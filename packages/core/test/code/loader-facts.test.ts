@@ -63,16 +63,19 @@ describe.skipIf(!phpPresent)('the loader facts', () => {
       const run = await runScript(
         [
           'echo json_encode([',
-          "  \\SuiteCode\\Frames::origin([['file' => '/srv/app/vendor/laravel/x.php', 'line' => 3], ['function' => 'f']]),",
-          "  \\SuiteCode\\Frames::relative('C:\\\\app\\\\x.php', ['C:/app']),",
-          "  \\SuiteCode\\Frames::relative('c:\\\\app\\\\sub\\\\y.php', ['C:/app/']),",
-          "  \\SuiteCode\\Frames::relative('/srv/other.php', ['/var/www/app', '/srv/app']),",
-          "  \\SuiteCode\\Frames::relative('/var/www/app/routes/web.php', ['/var/www/current', '/var/www/app']),",
+          "  \\SuiteFacts\\Frames::origin([['file' => '/srv/app/vendor/laravel/x.php', 'line' => 3], ['function' => 'f']], ['/srv/app'], fn () => false),",
+          "  \\SuiteFacts\\Frames::origin([['file' => '/srv/hook.php', 'line' => 9], ['file' => '/srv/app/app/Shop.php', 'line' => 4]], ['/srv/app'], fn (string $file) => $file === '/srv/hook.php'),",
+          "  \\SuiteFacts\\Frames::relative('C:\\\\app\\\\x.php', ['C:/app']),",
+          "  \\SuiteFacts\\Frames::relative('c:\\\\app\\\\sub\\\\y.php', ['C:/app/']),",
+          "  \\SuiteFacts\\Frames::relative('/srv/other.php', ['/var/www/app', '/srv/app']),",
+          "  \\SuiteFacts\\Frames::relative('/var/www/app/routes/web.php', ['/var/www/current', '/var/www/app']),",
           ']);',
         ].join('\n'),
       );
       expect(JSON.parse(stdout(run))).toEqual([
         [null, null],
+        // A hidden file ({brand}'s own) is never the origin: the first application frame past it is.
+        [{ file: 'app/Shop.php', line: 4 }, null],
         'x.php',
         'sub/y.php',
         '/srv/other.php',
@@ -107,11 +110,12 @@ describe.skipIf(!phpPresent)('the loader facts', () => {
 
     it('marks a value that isn’t a scalar as altered', async () => {
       const run = await runScript(
-        "echo json_encode([\\SuiteCode\\Bindings::encode(null, [new stdClass]), \\SuiteCode\\Bindings::encode(null, ['a', 1, 1.5, null])]);",
+        "echo json_encode([\\SuiteFacts\\Bindings::encode(null, [new stdClass], 10240), \\SuiteFacts\\Bindings::encode(null, ['a', 1, 1.5, null], 10240), \\SuiteFacts\\Bindings::encode(null, ['abcdef'], 3)]);",
       );
       expect(JSON.parse(stdout(run))).toEqual([
         [['stdClass'], true],
         [['a', 1, 1.5, null], false],
+        [['abc'], true],
       ]);
     });
   });

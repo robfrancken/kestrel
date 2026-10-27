@@ -1,7 +1,7 @@
 import type { CodeRunEvent } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { analyse, type QueryEvent } from '#app/applets/code/features/workbench/lens';
+import { analyse, type QueryEvent } from '#app/shared/lens';
 import { diffQueries } from '../queries';
 
 // Query-lens design §6.2 "Queries" and the plan's Review Focus 4: count and time per shape before → after, the N+1

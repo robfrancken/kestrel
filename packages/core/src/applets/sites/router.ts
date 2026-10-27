@@ -1,6 +1,8 @@
 import { brand } from '@suite/brand';
 import { formatDeepLink, isSuiteError, TEST_NAME_PATTERN } from '@suite/contracts';
 import type {
+  CaptureBatch,
+  CaptureSite,
   LoopbackRouter,
   RouterCert,
   RouterPages,
@@ -25,6 +27,9 @@ import { routerUrl, siteHost } from './branches/names';
 // local CA on the router also serves HTTPS, with a leaf per site the core issues. The leaves go to the worker at every
 // start (a restarted one included), on every route change and once a day. A site's URL is then https: on its `.test`
 // name with names and the CA on, on its `.localhost` name with only the CA.
+//
+// Capture (capture and snapshot design §4.2): each site's capture mode goes to every worker it starts, a restarted one
+// included, so capture never stops silently after a crash; each worker's batches go to onCaptured's listeners.
 
 export type SiteRouterState = 'stopped' | 'listening' | 'portInUse' | 'failed';
 
@@ -53,10 +58,18 @@ export interface SiteRouter {
    * (its `.test` name, when names are on) or else `host` while HTTPS serves, else http on `host`.
    */
   urlFor(host: string, test?: string | null): string | null;
+  /** The hosts the router served lately (plan §3.6), for the idle watch. */
+  onActivity(listener: (hosts: string[]) => void): void;
+  /** A request waits for a suspended site at `host`. */
+  onWake(listener: (host: string) => void): void;
   /** Replaces every share's listener in the router's worker (plan §3.4). */
   setShares(routes: readonly ShareRoute[]): void;
   /** A share's listener opened, couldn't, or closed at its expiry. */
   onShare(listener: (event: ShareEvent) => void): void;
+  /** Replaces every site's capture mode, and how much of a body is kept; every worker started later gets it too. */
+  setCapture(sites: readonly CaptureSite[], bodyBytes: number): void;
+  /** Each batch of records the router's worker took, raw: the listener redacts before anything is stored. */
+  onCaptured(listener: (batch: Omit<CaptureBatch, 'seq'>) => void): void;
   /**
    * The router's worker is gone (a crash, a replacement on a new port), whether or not another starts: every share
    * listener went with it.
@@ -121,11 +134,14 @@ export function siteRoutes(
   store: Pick<AppStore, 'sites' | 'projects'>,
   servedPort: (siteId: string) => number | null,
   testNames: SystemChangeRow | null = null,
+  wakes: (siteId: string) => boolean = () => false,
 ): RouterRoute[] {
   return store.sites.list().flatMap((record) => {
     const port = servedPort(record.id);
     const link = openSiteLink(record, store);
-    return siteNames(record, store, testNames).router.map((host) => ({ host, port, link }));
+    // Phase 3 (plan §3.6): a suspended site's route asks to wake it.
+    const wake = port === null && wakes(record.id) ? { wake: true } : {};
+    return siteNames(record, store, testNames).router.map((host) => ({ host, port, link, ...wake }));
   });
 }
 
@@ -135,8 +151,13 @@ export function createSiteRouter(deps: SiteRouterDeps): SiteRouter {
   /** The HTTPS port the running router was asked for (it may not have listened: its httpsPort says). */
   let askedHttps: number | null = null;
   let renewTimer: ReturnType<typeof setInterval> | null = null;
+  const activityListeners: ((hosts: string[]) => void)[] = [];
+  const wakeListeners: ((host: string) => void)[] = [];
   let shares: ShareRoute[] = [];
   const shareListeners: ((event: ShareEvent) => void)[] = [];
+  /** The capture modes, sent to every worker started; null until the core sets them. */
+  let capture: { sites: CaptureSite[]; bodyBytes: number } | null = null;
+  const capturedListeners: ((batch: Omit<CaptureBatch, 'seq'>) => void)[] = [];
   const lostListeners: (() => void)[] = [];
   /** Tells the shares that their listeners are gone, at once: a tunnel must never point at a freed port. */
   const workerLost = () => {
@@ -189,9 +210,19 @@ export function createSiteRouter(deps: SiteRouterDeps): SiteRouter {
       state = 'listening';
       failedPort = null;
       started.onExit(() => crashed(started));
+      started.onActivity((hosts) => {
+        for (const listener of activityListeners) listener(hosts);
+      });
+      started.onWake((host) => {
+        for (const listener of wakeListeners) listener(host);
+      });
       started.onShare((event) => {
         for (const listener of shareListeners) listener(event);
       });
+      started.onCaptured((batch) => {
+        for (const listener of capturedListeners) listener(batch);
+      });
+      if (capture !== null) started.setCapture(capture.sites, capture.bodyBytes);
       // Shares set while no worker ran (a lost one ended its own).
       if (shares.length > 0) started.setShares(shares);
       started.setRoutes(deps.routes());
@@ -280,11 +311,18 @@ export function createSiteRouter(deps: SiteRouterDeps): SiteRouter {
 
     state: () => ({ state, port: router?.port ?? deps.port() }),
 
+    onActivity: (listener) => void activityListeners.push(listener),
+    onWake: (listener) => void wakeListeners.push(listener),
     setShares(routes) {
       shares = [...routes];
       router?.setShares(shares);
     },
     onShare: (listener) => void shareListeners.push(listener),
+    setCapture(sites, bodyBytes) {
+      capture = { sites: [...sites], bodyBytes };
+      router?.setCapture(capture.sites, bodyBytes);
+    },
+    onCaptured: (listener) => void capturedListeners.push(listener),
     onWorkerLost: (listener) => void lostListeners.push(listener),
 
     urlFor(host, test = null) {

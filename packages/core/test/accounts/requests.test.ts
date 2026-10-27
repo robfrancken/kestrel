@@ -103,7 +103,13 @@ describe('API paths', () => {
     return {
       gate,
       sent: (async () =>
-        calls.send('a1', 'github.acme.internal', 'ghp_x', request, AbortSignal.timeout(5_000)))(),
+        calls.send(
+          'a1',
+          { kind: 'github', host: 'github.acme.internal' },
+          'ghp_x',
+          request,
+          AbortSignal.timeout(5_000),
+        ))(),
     };
   };
 

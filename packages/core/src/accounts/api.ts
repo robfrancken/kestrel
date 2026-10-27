@@ -4,12 +4,19 @@ import type { Account, AccountKind } from '@suite/contracts';
 // applet can reuse a sign-in). Frozen by WP 14.1 so WPs 14.2 and 14.3 can be built at the same time; WP 14.2
 // implements it in this folder. Tokens never leave it.
 
-/** One authorized JSON request to the account's API root (https://api.github.com, https://<host>/api/v3 …). */
+/**
+ * One authorized JSON request to the account's API root (https://api.github.com, https://<host>/api/v3, GitLab's
+ * https://<host>/api/v4 …).
+ */
 export interface AccountRequest {
-  method: 'GET' | 'POST' | 'PATCH';
-  /** From the API root, e.g. `/repos/acme/shop/pulls`; each segment already encoded. Never a query string. */
+  method: 'GET' | 'POST' | 'PATCH' | 'PUT';
+  /**
+   * From the API root, e.g. `/repos/acme/shop/pulls`; each segment already encoded. Never a query string. On GitLab a
+   * segment may be a whole path with its slashes encoded (`/projects/acme%2Fweb%2Fshop`).
+   */
   path: string;
-  query?: Record<string, string>;
+  /** A list repeats its key (`refs[]=a&refs[]=b`, GitLab's merge_base). */
+  query?: Record<string, string | readonly string[]>;
   body?: unknown;
   /** Sent as If-None-Match; a 304 resolves with status 304 and a null body, and costs no rate limit. */
   etag?: string | null;

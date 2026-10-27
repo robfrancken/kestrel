@@ -23,9 +23,12 @@ export {
   secureContexts,
   type PageText,
   type RouterCert,
+  type RouterHooks,
+  type RouterListener,
   type RouterPages,
   type RouterRoute,
   type SecureLookup,
 } from './router/proxy';
+export type { CaptureBatch, CaptureSite, RecordedBody, RouterRecord } from './router/capture';
 export { resolvesToLoopback } from './router/resolve';
 export { isPrivateAddress } from './share/address';

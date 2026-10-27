@@ -10,11 +10,13 @@ import HomeCard from '#app/shell/components/home/HomeCard.vue';
 import HomeCards from '#app/shell/components/home/HomeCards.vue';
 import { useShell } from '#app/shell/use-shell';
 import { openInBrowser } from '#app/applets/sites/features/manager/composables/commands';
+import { shareActive } from '#app/applets/sites/features/manager/composables/shares';
 import { homeSites, stateTone } from '#app/applets/sites/features/manager/composables/view';
 import { useSitesStore } from '#app/applets/sites/features/manager/stores/sites';
 
 // Home's Sites section (local sites design §10.5): a row card per site that serves, main and branch, with its state and
-// URL. The card opens the site's view (sites.openSite); its quick actions are Open in browser and Stop.
+// URL, and a Shared badge while it is shared (Phase 3 plan §3.4). The card opens the site's view (sites.openSite); its
+// quick actions are Open in browser and Stop.
 const props = defineProps<{ navigateAway: () => void }>();
 const ctx = useShell();
 const { t } = useI18n();
@@ -46,6 +48,12 @@ async function open(site: Site): Promise<void> {
         <span class="flex min-w-0 items-center gap-2">
           <span class="truncate font-medium" :title="site.name">{{ site.name }}</span>
           <StatusPill :tone="stateTone(site.runtime.state)" :label="t(`sites.state.${site.runtime.state}`)" />
+          <StatusPill
+            v-if="shareActive(site.share)"
+            tone="warning"
+            :label="t('sites.home.shared')"
+            :data-testid="`home.card.site.${site.id}.shared`"
+          />
         </span>
         <span
           v-if="site.url"

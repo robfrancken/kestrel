@@ -60,14 +60,26 @@ export function createWithdraw(deps: ReviewDeps, sessions: Sessions): Withdraw {
         data: { reason: 'nothingToWithdraw' },
       });
     const check = session.checklist.check;
-    if (!signsWithCheckRuns(deps.hosting(account.kind).capabilities, account))
+    const api = deps.hosting(account.kind);
+    if (!signsWithCheckRuns(api.capabilities, account)) {
+      // Review Phase 3 plan §3.3.5 (GitLab): the external status check's failed too, and the tester's approval
+      // withdrawn while it stands, each in the preview and its hash.
+      const { repository, number } = session;
+      const external = api.capabilities.externalChecks
+        ? await api.externalCheck(account.id, repository, number, check, signal)
+        : null;
+      const unapprove =
+        !api.capabilities.requestChanges &&
+        (await api.reviews(account.id, repository, number, signal)).items.some(
+          (review) => review.state === 'APPROVED' && sameLogin(review.login, account.login),
+        );
       return {
         sha: approved.sha,
         record: { kind: 'status', context: check, state: 'failure', description: TITLE },
-        // Review Phase 3 plan §3.3.5: GitLab's external check and unapprove arrive with WP 14.18.
-        externalCheck: null,
-        unapprove: false,
+        externalCheck: external === null ? null : { name: external.name, status: 'failed' },
+        unapprove,
       };
+    }
     const was = quiet(inline(latest.session.baseRef));
     const now = quiet(inline(session.currentBaseRef));
     return {
@@ -137,8 +149,35 @@ export function createWithdraw(deps: ReviewDeps, sessions: Sessions): Withdraw {
               { context: record.context, state: 'failure', description: record.description, targetUrl: null },
               signal,
             );
+      // Plan §3.3.5 (GitLab): the external status check's failed, then the tester's approval withdrawn.
+      let external: WithdrawRecord['external'] = null;
+      if (found.externalCheck !== null) {
+        const check = await api.externalCheck(
+          account.id,
+          row.repository,
+          row.number,
+          found.externalCheck.name,
+          signal,
+        );
+        if (check !== null) {
+          const answered = await api.respondExternalCheck(
+            account.id,
+            row.repository,
+            row.number,
+            { checkId: check.id, sha: found.sha, status: 'failed' },
+            signal,
+          );
+          external = { id: answered.id, url: answered.url };
+        }
+      }
+      let unapproved: boolean | null = null;
+      if (found.unapprove)
+        unapproved = await api.unapprove(account.id, row.repository, row.number, signal).then(
+          () => true,
+          () => false,
+        );
       deps.logger.info('Withdrew a QA check after a retarget', { sessionId, kind: record.kind });
-      return { record: { kind: record.kind, id: item.id, url: item.url }, external: null, unapproved: null };
+      return { record: { kind: record.kind, id: item.id, url: item.url }, external, unapproved };
     },
   };
 }

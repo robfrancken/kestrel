@@ -71,7 +71,8 @@ export interface RequiredCheck {
  */
 export interface RawBranchRules {
   reviewsRequired: number | null;
-  dismissStale: boolean;
+  /** Whether approvals go when new commits come; null when the host doesn't say (GitLab). */
+  dismissStale: boolean | null;
   checks: RequiredCheck[];
   skippedChecks: number;
 }
@@ -157,6 +158,12 @@ export interface HostingCapabilities {
   requestChanges: boolean;
 }
 
+/** A commit of the range walk (review Phase 3 plan §3.4): its id and its parents', the first parent first. */
+export interface RawCommit {
+  sha: string;
+  parents: string[];
+}
+
 /** A project's external status check (GitLab), which a sign-off answers. */
 export interface ExternalCheck {
   id: string;
@@ -166,6 +173,8 @@ export interface ExternalCheck {
 export interface HostingApi {
   kind: AccountKind;
   capabilities: HostingCapabilities;
+  /** The page where the repository's merge rules are set: GitHub's rulesets, GitLab's merge request settings. */
+  rulesPage(repo: RepoRef): string;
   /**
    * GET /repos/{o}/{r}: the default branch, `permissions.push` and `permissions.admin` (null when GitHub doesn't say;
    * preflight shows an admin the recommended branch rules).
@@ -278,6 +287,17 @@ export interface HostingApi {
   ): Promise<BoundedList<RawReview>>;
   /** Open pull requests whose review is requested from the user, newest first, at most PULLS_TO_TEST_MAX. */
   searchRequested(accountId: string, host: string, signal: AbortSignal): Promise<RawSearchPull[]>;
+  /**
+   * Review Phase 3 plan §3.4: the commits reachable from `from`, newest first, `from` itself first, at most `max` (in
+   * pages of 100); `truncated` when there may be more. NOT_FOUND for a commit the host doesn't have.
+   */
+  commits(
+    accountId: string,
+    repo: RepoRef,
+    from: string,
+    max: number,
+    signal: AbortSignal,
+  ): Promise<{ commits: RawCommit[]; truncated: boolean }>;
   /** What the account's last answer said of its rate limit, a 304 included; null before any. */
   rateLimit(accountId: string): { remaining: number; resetAt: string } | null;
 
@@ -290,6 +310,11 @@ export interface HostingApi {
     name: string,
     signal: AbortSignal,
   ): Promise<ExternalCheck | null>;
+  /**
+   * Review Phase 3 plan §3.3.5: withdraws the user's approval of the pull request (GitLab's Request changes and
+   * Withdraw); nothing when there is none. UNSUPPORTED where `requestChanges` is true: a review does it there.
+   */
+  unapprove(accountId: string, repo: RepoRef, number: number, signal: AbortSignal): Promise<void>;
   /** Answers the external status check on `sha` of the pull request. */
   respondExternalCheck(
     accountId: string,

@@ -1,20 +1,26 @@
-import { useTestGitHub } from '@suite/core';
+import { useTestGitHub, useTestGitLab } from '@suite/core';
 import { startFakeGitHub, type FakeGitHub } from '@suite/fake-github';
+import { startFakeGitLab, type FakeGitLab } from '@suite/fake-gitlab';
 import { afterAll, beforeAll, expect } from 'vitest';
 
 import { contract, nextEvent } from './_harness';
 
 // accounts.* (review design §3.2, §3.6). Owner: WP 14.2. The core signs in to the fake GitHub (test/fake-github) on
 // loopback: its device flow approves on the first poll, and it refuses tokens that start with `bad`, as the mock does.
+// Review Phase 3 plan §3.3.7: gitlab.com is the fake GitLab (test/fake-gitlab), whose `glbot-` tokens are a bot's.
 
 let fake: FakeGitHub;
+let gitlab: FakeGitLab;
 beforeAll(async () => {
   fake = await startFakeGitHub();
   useTestGitHub(fake.url);
+  gitlab = await startFakeGitLab();
+  useTestGitLab(gitlab.url);
 });
 afterAll(async () => {
   useTestGitHub(null);
-  await fake.close();
+  useTestGitLab(null);
+  await Promise.all([fake.close(), gitlab.close()]);
 });
 
 contract('accounts', ({ test }) => {
@@ -106,24 +112,20 @@ contract('accounts', ({ test }) => {
     await expect(core.accounts.remove({ accountId: 'nope' })).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 
-  // Review Phase 3 plan §3.3.2 (2.33.0): mock only until WP 14.18.
-  test(
-    'signs in to gitlab.com with a token, refusing a bot token and a host another kind uses',
-    async ({ core }) => {
-      const gitlab = await core.accounts.addToken({ kind: 'gitlab', token: 'glpat-contract' });
-      expect(gitlab).toMatchObject({ kind: 'gitlab', host: 'gitlab.com', auth: 'token' });
-      await expect(core.accounts.addToken({ kind: 'gitlab', token: 'glbot-contract' })).rejects.toMatchObject(
-        {
-          code: 'INVALID_INPUT',
-          data: { reason: 'botToken' },
-        },
-      );
-      await expect(
-        core.accounts.addToken({ kind: 'github', host: 'gitlab.com', token: 'ghp_contract' }),
-      ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'hostKindTaken' } });
-    },
-    { mockOnly: '14.18' },
-  );
+  // Review Phase 3 plan §3.3.2 (2.33.0).
+  test('signs in to gitlab.com with a token, refusing a bot token and a host another kind uses', async ({
+    core,
+  }) => {
+    const gitlab = await core.accounts.addToken({ kind: 'gitlab', token: 'glpat-contract' });
+    expect(gitlab).toMatchObject({ kind: 'gitlab', host: 'gitlab.com', auth: 'token' });
+    await expect(core.accounts.addToken({ kind: 'gitlab', token: 'glbot-contract' })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'botToken' },
+    });
+    await expect(
+      core.accounts.addToken({ kind: 'github', host: 'gitlab.com', token: 'ghp_contract' }),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'hostKindTaken' } });
+  });
 
   test('refuses a host that is not a DNS name, and a token with spaces', async ({ core }) => {
     await expect(core.accounts.signIn.start({ kind: 'github', host: 'localhost' })).rejects.toMatchObject({

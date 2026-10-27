@@ -241,6 +241,7 @@ export function sharesService(deps: SharesDeps): SharesService {
       expiresAt: iso(now + params.minutes * MINUTE),
       requireKey: params.requireKey,
       problem,
+      recordingVisitors: false, // nothing records a share's visitors until capture's router side (WP 13.20b)
     };
     last.set(record.id, share);
     deps.changed(record.id);
@@ -423,6 +424,7 @@ export function sharesService(deps: SharesDeps): SharesService {
           expiresAt: iso(expiresAt),
           requireKey: params.requireKey,
           problem: null,
+          recordingVisitors: false, // nothing records a share's visitors until capture's router side (WP 13.20b)
         },
         pid: null,
         rules: [],

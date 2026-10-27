@@ -8,7 +8,6 @@ import {
   type RepoRef,
 } from '@suite/contracts';
 
-import { hostEndpoints } from '#core/accounts/hosts';
 import { baseChecklists } from './checklists';
 import { requireHost, sameLogin, type ReviewDeps } from './deps';
 import type { HostingApi, RawBranch, RawBranchRules, RequiredCheck } from './hosting/api';
@@ -103,7 +102,14 @@ export function recommendedRuleset(branch: string, check: string): string {
 function warningsOf(
   facts: BaseFacts,
   required: RequiredCheck[],
-  pull: { canPush: boolean | null; mine: boolean; auth: AccountAuth; check: string; checkRuns: boolean },
+  pull: {
+    canPush: boolean | null;
+    mine: boolean;
+    auth: AccountAuth;
+    check: string;
+    checkRuns: boolean;
+    pinned: boolean;
+  },
 ): PreflightWarning[] {
   const { rulesets, classic } = facts;
   const rulesetsRead = rulesets !== undefined;
@@ -125,6 +131,13 @@ function warningsOf(
       pull.checkRuns && pull.auth === 'token' && required.some((c) => c.context === pull.check && c.app),
     ],
     ['checkNameDiffers', required.length > 0 && allSeen && !requiresCheck],
+    // Review Phase 3 plan §3.3.5: where an approval is given to one head (GitLab), a project that keeps approvals after
+    // new commits carries them to commits nobody tested.
+    [
+      'approvalsKept',
+      // Kept approvals, or a setting the host doesn't show, are trusted less (security review of #358).
+      pull.pinned && rulesetsRead && rulesets !== null && rulesets.dismissStale !== true,
+    ],
   ];
   return found.filter(([, applies]) => applies).map(([warning]) => warning);
 }
@@ -184,7 +197,6 @@ export function createPreflight(deps: ReviewDeps): Preflight {
     const classicChecks = facts.classic?.checks ?? null;
     const required = merged(rulesetChecks, classicChecks);
     const mine = sameLogin(pull.author.login, account.login);
-    const enc = encodeURIComponent;
     return {
       canPush,
       admin,
@@ -197,6 +209,7 @@ export function createPreflight(deps: ReviewDeps): Preflight {
         auth: account.auth,
         check: posts,
         checkRuns: api.capabilities.checkRuns,
+        pinned: api.capabilities.approvalPinnedToHead,
       }),
       // The install link needs the App's slug, which brand.json doesn't have yet (plan §1.2 item 12).
       installUrl: null,
@@ -210,7 +223,7 @@ export function createPreflight(deps: ReviewDeps): Preflight {
           rulesetChecks === null && classicChecks === null ? null : required.slice(0, PREFLIGHT_CHECKS_MAX),
         reviewsRequired: facts.rulesets?.reviewsRequired ?? null,
         dismissStale: facts.rulesets ? facts.rulesets.dismissStale : null,
-        rulesUrl: `${hostEndpoints(repository.host).web}/${enc(repository.owner)}/${enc(repository.name)}/settings/rules`,
+        rulesUrl: api.rulesPage(repository),
       },
     };
   };

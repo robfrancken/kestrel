@@ -19,6 +19,11 @@ import type { LoopbackListener } from '../loopback';
 //
 // A share's listener (plan §3.4, share/listener.ts) reuses this proxy core through listenProxy: the same limits,
 // header filter, upgrade relay and pages, with its own decision for each request and one site behind it.
+//
+// Capture (capture and snapshot design §4.2, WP 13.20b): a forward with a `capture` target is recorded by the
+// listener's CaptureSink (capture.ts, which the worker passes in): an `X-Request-Id` set after the header filter and on
+// the answer, and both bodies teed as they stream. Without a target, the request is forwarded exactly as without
+// capture.
 
 /** One page's text, already localised by the core. */
 export interface PageText {
@@ -36,6 +41,8 @@ export interface RouterPages {
   unreachable: PageText;
   /** A share's visitor without its key: 403. Without it, the 403 has no body. */
   denied?: PageText;
+  /** A suspended site still starting after the wait: 503, refreshing every 2 s. Without it, the stopped page. */
+  starting?: PageText;
 }
 
 export interface RouterRoute {
@@ -45,6 +52,58 @@ export interface RouterRoute {
   port: number | null;
   /** The link a stopped or unreachable site's page offers (the core's `sites.openSite` deep link), if any. */
   link: string | null;
+  /** Phase 3 (plan §3.6): a suspended site, stopped for now; a request asks the core to start it, and waits. */
+  wake?: boolean;
+}
+
+/** What the router tells its owner (Phase 3 plan §3.6). */
+export interface RouterHooks {
+  /** A request reached a suspended site: start it. Called once per wait, however many requests wait. */
+  wake?(host: string): void;
+  /** A request was forwarded to `host`: the activity the idle watch reads. */
+  served?(host: string): void;
+  /** How long a request waits for its site to start (default 30 s). */
+  parkMs?: number;
+  /** Records the requests of the sites whose capture is on; without it, nothing is recorded. */
+  capture?: RouterCapture;
+}
+
+/** Who a forwarded request is recorded for (capture and snapshot design §3.1, §5.4). */
+export interface CaptureTarget {
+  siteId: string;
+  via: 'router' | 'share';
+  /** A share's visitor: the LAN peer's address, or 'tunnel'; null through the router. */
+  visitor: string | null;
+}
+
+/** One forwarded request's recording. Each call only notes what passes: none delays the forwarding. */
+export interface CaptureRecorder {
+  /** `X-Request-Id`, on the forwarded request (after the header filter) and on the answer. */
+  readonly requestId: string;
+  /** The headers sent to the site (raw, name and value alternating). */
+  request(rawHeaders: readonly string[]): void;
+  /** A chunk of the request's body as it goes to the site. */
+  requestChunk(chunk: Buffer): void;
+  /** The answer's status and the headers sent back (raw); for a page the router answered itself, none. */
+  response(status: number, rawHeaders: readonly string[]): void;
+  responseChunk(chunk: Buffer): void;
+  /** The exchange is over: `complete` is false when either side went away first. Later calls do nothing. */
+  end(complete: boolean): void;
+}
+
+export interface CaptureSink {
+  begin(req: http.IncomingMessage, target: CaptureTarget, secure: boolean, upgrade: boolean): CaptureRecorder;
+}
+
+/** The router's capture: who each host's requests are recorded for, and the sink that records them. */
+export interface RouterCapture extends CaptureSink {
+  /** Null when capture is off for the host's site, or it has none. */
+  targetFor(host: string): CaptureTarget | null;
+}
+
+/** The router's listener, told when the routes change so the requests waiting on a site can go on. */
+export interface RouterListener extends LoopbackListener {
+  routesChanged(): void;
 }
 
 /** A leaf the core issued, for every name it covers (`shop.test`, `*.shop.test`, …): PEM. */
@@ -83,6 +142,9 @@ const PAGE_STYLE =
 const HOP_BY_HOP = new Set(['connection', 'keep-alive', 'te', 'trailer', 'transfer-encoding', 'upgrade']);
 /** Never dropped, even when `Connection` names them: a client could otherwise strip the Host or the body's framing. */
 const END_TO_END = new Set(['host', 'content-length']);
+/** {brand}'s own headers to a site: only a listener sets them, and only when it records or is a share. */
+const SUITE_HEADERS = new Set(['x-request-id', 'x-suite-via']);
+const REQUEST_ID = new Set(['x-request-id']);
 
 /** Forwards a request to a site on 127.0.0.1. */
 export interface Forward {
@@ -97,14 +159,23 @@ export interface Forward {
   forwardedPort: number | null;
   /** Rewrites the client's raw headers before they are filtered and forwarded (a share drops its key cookie). */
   rewrite?: (rawHeaders: string[]) => string[];
+  /**
+   * The listener's own headers (a share's `X-Suite-Via`), set after the filter. With them, or with a capture target,
+   * a client's `X-Request-Id` and `X-Suite-Via` never reach the site.
+   */
+  own?: readonly (readonly [string, string])[];
+  /** Records the request for this site (capture.ts); absent, nothing is recorded. */
+  capture?: CaptureTarget;
 }
 
 /** What a listener does with a request, decided before any byte reaches a site. */
 export type Decision =
-  | { kind: 'refuse'; status: 400 | 403 | 414 | 421 }
-  | { kind: 'page'; status: 403 | 404 | 503; page: PageText; link: string | null }
+  | { kind: 'refuse'; status: 400 | 403 | 414 | 421 | 503 }
+  | { kind: 'page'; status: 403 | 404 | 503; page: PageText; link: string | null; refresh?: number }
   | { kind: 'redirect'; location: string; cookie: string }
-  | Forward;
+  | Forward
+  /** Held until the promise says what to do: a request waiting for its suspended site. */
+  | { kind: 'wait'; until: Promise<Decision> };
 
 export interface ProxyOptions {
   /** Bound at one port: the first must bind; a later one is left out when the system lacks it (no IPv6 loopback). */
@@ -117,19 +188,22 @@ export interface ProxyOptions {
   unreachable: PageText;
   /** What to do with a request, given the listener's own port; `upgrade` for a WebSocket's (never a redirect). */
   decide(req: http.IncomingMessage, port: number, upgrade: boolean): Decision;
+  /** Records the forwards whose decision has a capture target. */
+  capture?: CaptureSink | null;
 }
 
 const ENTITIES: Record<string, string> = { '&': 'amp', '<': 'lt', '>': 'gt', '"': 'quot', "'": '#39' };
 const escapeHtml = (text: string): string => text.replace(/[&<>"']/g, (char) => `&${ENTITIES[char] ?? ''};`);
 
-function renderPage(page: PageText, link: string | null): string {
+function renderPage(page: PageText, link: string | null, refresh?: number): string {
   const title = escapeHtml(page.title);
+  const reload = refresh === undefined ? '' : `<meta http-equiv="refresh" content="${Math.trunc(refresh)}">`;
   const action =
     link === null || page.linkText === undefined
       ? ''
       : `<p><a href="${escapeHtml(link)}">${escapeHtml(page.linkText)}</a></p>`;
   return (
-    `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">` +
+    `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">${reload}` +
     `<title>${title}</title><style>${PAGE_STYLE}</style></head>` +
     `<body><main><h1>${title}</h1><p>${escapeHtml(page.body)}</p>${action}</main></body></html>`
   );
@@ -193,14 +267,31 @@ function endToEnd(
   return kept;
 }
 
+/** `rawHeaders` without the headers `names` (lowercase) lists. */
+function without(rawHeaders: string[], names: ReadonlySet<string>): string[] {
+  const kept: string[] = [];
+  for (let index = 0; index + 1 < rawHeaders.length; index += 2)
+    if (!names.has((rawHeaders[index] ?? '').toLowerCase()))
+      kept.push(rawHeaders[index]!, rawHeaders[index + 1]!);
+  return kept;
+}
+
 /**
  * The headers sent to the site: the client's end-to-end headers, Host as sent (Laravel builds URLs from it), then the
  * listener's own `X-Forwarded-*`. Every `Forwarded` and `X-Forwarded-*` header the client sent (in any spelling) is
- * dropped first, so a page can't spoof them.
+ * dropped first, so a page can't spoof them. Then the listener's own headers and capture's `X-Request-Id` (`requestId`),
+ * with any the client sent of those names gone.
  */
-function siteHeaders(req: http.IncomingMessage, upgrade: boolean, target: Forward): string[] {
+function siteHeaders(
+  req: http.IncomingMessage,
+  upgrade: boolean,
+  target: Forward,
+  requestId: string | null = null,
+): string[] {
   const raw = target.rewrite ? target.rewrite(req.rawHeaders) : req.rawHeaders;
-  const headers = endToEnd(raw, connectionTokens(req.headers.connection), upgrade, true);
+  const own = [...(target.own ?? []).flat(), ...(requestId === null ? [] : ['X-Request-Id', requestId])];
+  const filtered = endToEnd(raw, connectionTokens(req.headers.connection), upgrade, true);
+  const headers = own.length === 0 ? filtered : without(filtered, SUITE_HEADERS);
   if (upgrade) headers.push('Connection', 'Upgrade');
   // Node has removed the chunked framing; it frames the body again when this header is set.
   else if (req.headers['transfer-encoding'] !== undefined) headers.push('Transfer-Encoding', 'chunked');
@@ -213,6 +304,7 @@ function siteHeaders(req: http.IncomingMessage, upgrade: boolean, target: Forwar
     req.headers.host ?? '',
   );
   if (target.forwardedPort !== null) headers.push('X-Forwarded-Port', String(target.forwardedPort));
+  headers.push(...own);
   return headers;
 }
 
@@ -227,12 +319,70 @@ export function malformed(req: http.IncomingMessage): 400 | 414 | null {
   return (req.headersDistinct.host ?? []).length === 1 ? null : 400;
 }
 
+/** How long a request waits for a suspended site, and how many may wait for one. */
+const PARK_MS = 30_000;
+const MAX_PARKED = 32;
+
+type ParkOutcome = RouterRoute | 'stopped' | 'starting';
+
+/**
+ * The requests waiting for suspended sites, by host: the first one asks to wake the site; each goes on once its route
+ * has a port, gets the stopped page when its route no longer wakes, or the starting page after the wait. One whose
+ * client went away gives its place back at once.
+ */
+function routeParker(route: (host: string) => RouterRoute | undefined, hooks: RouterHooks) {
+  const waiting = new Map<string, Set<(outcome: ParkOutcome) => void>>();
+  const parkMs = hooks.parkMs ?? PARK_MS;
+  return {
+    /** A wait for `host`'s site on the client's `socket`, or null when 32 already wait or the client went away. */
+    park(host: string, socket: net.Socket): Promise<ParkOutcome> | null {
+      if (socket.destroyed) return null;
+      let held = waiting.get(host);
+      if (held === undefined) {
+        held = new Set();
+        waiting.set(host, held);
+        hooks.wake?.(host);
+      }
+      if (held.size >= MAX_PARKED) return null;
+      const set = held;
+      return new Promise((resolve) => {
+        const gone = () => done('stopped');
+        const done = (outcome: ParkOutcome) => {
+          clearTimeout(timer);
+          socket.off('close', gone);
+          set.delete(done);
+          if (set.size === 0 && waiting.get(host) === set) waiting.delete(host);
+          resolve(outcome);
+        };
+        const timer = setTimeout(() => done('starting'), parkMs);
+        socket.once('close', gone);
+        set.add(done);
+      });
+    },
+    release(): void {
+      for (const [host, set] of [...waiting]) {
+        const found = route(host);
+        const outcome: ParkOutcome | null =
+          found !== undefined && found.port !== null ? found : found?.wake === true ? null : 'stopped';
+        if (outcome !== null) for (const done of [...set]) done(outcome);
+      }
+    },
+    close(): void {
+      for (const set of [...waiting.values()]) for (const done of [...set]) done('stopped');
+    },
+  };
+}
+
+type Parker = ReturnType<typeof routeParker>;
+
 function decide(
   req: http.IncomingMessage,
   routerPort: number,
   route: (host: string) => RouterRoute | undefined,
   pages: RouterPages,
   secure: boolean,
+  parker: Parker | null = null,
+  hooks: RouterHooks = {},
 ): Decision {
   const status = malformed(req);
   if (status !== null) return { kind: 'refuse', status };
@@ -242,13 +392,32 @@ function decide(
   const name = siteName(host, routerPort, secure);
   const found = name === null ? undefined : route(name);
   if (found === undefined) return { kind: 'page', status: 404, page: pages.unknown, link: null };
-  if (found.port === null) return { kind: 'page', status: 503, page: pages.stopped, link: found.link };
+  const forwardTo = (target: RouterRoute & { port: number }): Decision => {
+    hooks.served?.(target.host);
+    const capture = hooks.capture?.targetFor(target.host) ?? null;
+    return {
+      kind: 'forward',
+      port: target.port,
+      link: target.link,
+      proto: secure ? 'https' : 'http',
+      forwardedPort: routerPort,
+      ...(capture === null ? {} : { capture }),
+    };
+  };
+  if (found.port !== null) return forwardTo({ ...found, port: found.port });
+  const stopped: Decision = { kind: 'page', status: 503, page: pages.stopped, link: found.link };
+  if (found.wake !== true || parker === null || name === null) return stopped;
+  // A suspended site: ask to wake it, and hold the request until it can go on.
+  const held = parker.park(name, req.socket);
+  if (held === null) return { kind: 'refuse', status: 503 };
   return {
-    kind: 'forward',
-    port: found.port,
-    link: found.link,
-    proto: secure ? 'https' : 'http',
-    forwardedPort: routerPort,
+    kind: 'wait',
+    until: held.then((outcome): Decision => {
+      if (outcome === 'stopped') return stopped;
+      if (outcome === 'starting')
+        return { kind: 'page', status: 503, page: pages.starting ?? pages.stopped, link: null, refresh: 2 };
+      return outcome.port === null ? stopped : forwardTo({ ...outcome, port: outcome.port });
+    }),
   };
 }
 
@@ -277,8 +446,14 @@ function connectSite(port: number, done: (result: net.Socket | 502 | 504) => voi
   });
 }
 
-function sendPage(res: http.ServerResponse, status: number, page: PageText, link: string | null): void {
-  const body = renderPage(page, link);
+function sendPage(
+  res: http.ServerResponse,
+  status: number,
+  page: PageText,
+  link: string | null,
+  refresh?: number,
+): void {
+  const body = renderPage(page, link, refresh);
   res.writeHead(status, { ...PAGE_HEADERS, 'Content-Length': Buffer.byteLength(body) }).end(body);
 }
 
@@ -316,30 +491,44 @@ function forward(
   res: http.ServerResponse,
   decision: Forward,
   unreachable: PageText,
+  recorder: CaptureRecorder | null,
 ): void {
+  if (recorder !== null) res.once('close', () => recorder.end(res.writableFinished));
+  const page = (status: number) => {
+    recorder?.response(status, []);
+    sendPage(res, status, unreachable, decision.link);
+  };
   connectSite(decision.port, (upstream) => {
-    if (typeof upstream === 'number') return sendPage(res, upstream, unreachable, decision.link);
+    if (typeof upstream === 'number') return page(upstream);
     if (req.socket.destroyed) return void upstream.destroy();
     let outgoing: http.ClientRequest;
+    const headers = siteHeaders(req, false, decision, recorder?.requestId ?? null);
     try {
       outgoing = http.request({
         createConnection: () => upstream,
         method: req.method,
         path: req.url,
-        headers: siteHeaders(req, false, decision),
+        headers,
       });
     } catch {
       // Something Node's parser let through but its client refuses: never a reason for the router to stop.
       upstream.destroy();
       return refuse(res, 400);
     }
+    recorder?.request(headers);
     outgoing.on('response', (incoming) => {
-      const headers = endToEnd(
+      let headers = endToEnd(
         incoming.rawHeaders,
         connectionTokens(incoming.headers.connection),
         false,
         false,
       );
+      if (recorder !== null) {
+        // The app's own value never reaches the client: the id is the router's.
+        headers = [...without(headers, REQUEST_ID), 'X-Request-Id', recorder.requestId];
+        recorder.response(incoming.statusCode ?? 502, headers);
+        incoming.on('data', (chunk: Buffer) => recorder.responseChunk(chunk));
+      }
       try {
         res.writeHead(incoming.statusCode ?? 502, incoming.statusMessage, headers);
       } catch {
@@ -350,16 +539,18 @@ function forward(
     });
     outgoing.on('error', () => {
       if (res.headersSent) res.destroy();
-      else sendPage(res, 502, unreachable, decision.link);
+      else page(502);
     });
     // Ended with no answer (a 101 to a request that asked for no upgrade, say): the client isn't left waiting.
     outgoing.on('close', () => {
-      if (!res.headersSent && !res.destroyed) sendPage(res, 502, unreachable, decision.link);
+      if (!res.headersSent && !res.destroyed) page(502);
     });
     // The client went away first: the site's side goes too.
     res.on('close', () => {
       if (!res.writableFinished) outgoing.destroy();
     });
+    // Capture only watches the chunks go by: pipeline's backpressure paces the request as without it.
+    if (recorder !== null) req.on('data', (chunk: Buffer) => recorder.requestChunk(chunk));
     // Streams both ways with backpressure; nothing is buffered, so bodies have no size cap here.
     pipeline(req, outgoing, () => undefined);
   });
@@ -383,7 +574,12 @@ const SWITCHED = /^HTTP\/1\.[01] 101(?: |$)/;
  * Passes the site's answer to an upgrade back, and the client's bytes (those after its request head included) on only
  * once that answer is 101: a site that refuses the upgrade never becomes a raw tunnel to whatever the client sends.
  */
-function relayUpgrade(client: net.Socket, upstream: net.Socket, head: Buffer): void {
+function relayUpgrade(
+  client: net.Socket,
+  upstream: net.Socket,
+  head: Buffer,
+  onAnswer: (status: number) => void,
+): void {
   let answer = Buffer.alloc(0);
   let waiting = true;
   const fail = () => {
@@ -400,7 +596,9 @@ function relayUpgrade(client: net.Socket, upstream: net.Socket, head: Buffer): v
     upstream.pause();
     upstream.off('data', onData);
     client.write(answer);
-    if (SWITCHED.test(answer.toString('latin1', 0, answer.indexOf('\r\n')))) {
+    const statusLine = answer.toString('latin1', 0, answer.indexOf('\r\n'));
+    onAnswer(Number(/^HTTP\/1\.[01] (\d{3})/.exec(statusLine)?.[1] ?? 502));
+    if (SWITCHED.test(statusLine)) {
       if (head.length > 0) upstream.write(head);
       return splice(client, upstream);
     }
@@ -411,19 +609,38 @@ function relayUpgrade(client: net.Socket, upstream: net.Socket, head: Buffer): v
   upstream.on('data', onData);
 }
 
-function upgrade(req: http.IncomingMessage, socket: net.Socket, head: Buffer, decision: Decision): void {
+/** A WebSocket's upgrade: one record, its request and the answer's status, and none of the frames. */
+function upgrade(
+  req: http.IncomingMessage,
+  socket: net.Socket,
+  head: Buffer,
+  decision: Exclude<Decision, { kind: 'wait' }>,
+  sink: CaptureSink | null,
+  secure: boolean,
+): void {
   if (decision.kind === 'redirect') return refuse(socket, 400);
   if (decision.kind !== 'forward') return refuse(socket, decision.status);
+  const recorder =
+    decision.capture !== undefined && sink !== null ? sink.begin(req, decision.capture, secure, true) : null;
+  if (recorder !== null) socket.once('close', () => recorder.end(false));
+  const answered = (status: number) => {
+    recorder?.response(status, []);
+    recorder?.end(true);
+  };
   connectSite(decision.port, (upstream) => {
-    if (typeof upstream === 'number') return refuse(socket, upstream);
+    if (typeof upstream === 'number') {
+      answered(upstream);
+      return refuse(socket, upstream);
+    }
     if (socket.destroyed) return void upstream.destroy();
-    const headers = siteHeaders(req, true, decision);
+    const headers = siteHeaders(req, true, decision, recorder?.requestId ?? null);
+    recorder?.request(headers);
     const lines = [];
     for (let index = 0; index + 1 < headers.length; index += 2)
       lines.push(`${headers[index]}: ${headers[index + 1]}\r\n`);
     // Node reads a request's head as latin1: written back the same way, every byte is the client's own.
     upstream.write(`${req.method} ${req.url} HTTP/1.1\r\n${lines.join('')}\r\n`, 'latin1');
-    relayUpgrade(socket, upstream, head);
+    relayUpgrade(socket, upstream, head, answered);
   });
 }
 
@@ -458,8 +675,9 @@ export function listenLoopbackHttp(
   port: number,
   route: (host: string) => RouterRoute | undefined,
   pages: RouterPages,
-): Promise<LoopbackListener> {
-  return listenRouter(port, route, pages, null);
+  hooks: RouterHooks = {},
+): Promise<RouterListener> {
+  return listenRouter(port, route, pages, null, hooks);
 }
 
 /** The same router behind TLS (Phase 3 plan §3.2.3): `secure` gives each SNI name's leaf. */
@@ -468,23 +686,36 @@ export function listenLoopbackHttps(
   route: (host: string) => RouterRoute | undefined,
   pages: RouterPages,
   secure: SecureLookup,
-): Promise<LoopbackListener> {
-  return listenRouter(port, route, pages, secure);
+  hooks: RouterHooks = {},
+): Promise<RouterListener> {
+  return listenRouter(port, route, pages, secure, hooks);
 }
 
-function listenRouter(
+async function listenRouter(
   port: number,
   route: (host: string) => RouterRoute | undefined,
   pages: RouterPages,
   secure: SecureLookup | null,
-): Promise<LoopbackListener> {
-  return listenProxy({
+  hooks: RouterHooks,
+): Promise<RouterListener> {
+  const parker = routeParker(route, hooks);
+  const listener = await listenProxy({
     addresses: ADDRESSES,
     port,
     secure,
     unreachable: pages.unreachable,
-    decide: (req, routerPort) => decide(req, routerPort, route, pages, secure !== null),
+    decide: (req, routerPort) => decide(req, routerPort, route, pages, secure !== null, parker, hooks),
+    capture: hooks.capture ?? null,
   });
+  return {
+    port: listener.port,
+    address: () => listener.address(),
+    routesChanged: () => parker.release(),
+    close() {
+      parker.close();
+      return listener.close();
+    },
+  };
 }
 
 /**
@@ -494,6 +725,8 @@ function listenRouter(
  */
 export async function listenProxy(options: ProxyOptions): Promise<LoopbackListener> {
   const { secure: secureLookup, unreachable } = options;
+  const sink = options.capture ?? null;
+  const secure = secureLookup !== null;
   const sockets = new Set<net.Socket>();
   const servers: (http.Server | https.Server)[] = [];
   let boundPort = options.port;
@@ -531,11 +764,22 @@ export async function listenProxy(options: ProxyOptions): Promise<LoopbackListen
       socket.once('close', () => sockets.delete(socket));
     });
     server.on('request', (req: http.IncomingMessage, res: http.ServerResponse) => {
-      const decision = options.decide(req, boundPort, false);
-      if (decision.kind === 'refuse') refuse(res, decision.status);
-      else if (decision.kind === 'page') sendPage(res, decision.status, decision.page, decision.link);
-      else if (decision.kind === 'redirect') redirect(res, decision.location, decision.cookie);
-      else forward(req, res, decision, unreachable);
+      const respond = (decision: Decision): void => {
+        // A held request whose client went away is dropped.
+        if (decision.kind === 'wait')
+          return void decision.until.then((next) => (res.destroyed ? undefined : respond(next)));
+        if (decision.kind === 'refuse') refuse(res, decision.status);
+        else if (decision.kind === 'page')
+          sendPage(res, decision.status, decision.page, decision.link, decision.refresh);
+        else if (decision.kind === 'redirect') redirect(res, decision.location, decision.cookie);
+        else {
+          const target = decision.capture;
+          const recorder =
+            target !== undefined && sink !== null ? sink.begin(req, target, secure, false) : null;
+          forward(req, res, decision, unreachable, recorder);
+        }
+      };
+      respond(options.decide(req, boundPort, false));
     });
     server.on('upgrade', (req: http.IncomingMessage, socket: net.Socket, head: Buffer) => {
       // Node has handed the socket over: from here it has no error handler or idle timeout but these.
@@ -543,7 +787,12 @@ export async function listenProxy(options: ProxyOptions): Promise<LoopbackListen
       socket.setTimeout(0);
       const websocket = (req.headers.upgrade ?? '').toLowerCase() === 'websocket';
       if (!websocket) return refuse(socket, 400);
-      upgrade(req, socket, head, options.decide(req, boundPort, true));
+      const respond = (decision: Decision): void => {
+        if (decision.kind === 'wait')
+          return void decision.until.then((next) => (socket.destroyed ? undefined : respond(next)));
+        upgrade(req, socket, head, decision, sink, secure);
+      };
+      respond(options.decide(req, boundPort, true));
     });
     server.on('connect', (_req: http.IncomingMessage, socket: net.Socket) => {
       socket.on('error', () => socket.destroy());

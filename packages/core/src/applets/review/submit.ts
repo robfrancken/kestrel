@@ -16,7 +16,8 @@ import { sha256 } from '#core/files/hash-cache';
 import type { ReviewPostedText, ReviewSessionRow, ReviewSubmissionRow } from '#core/store/types';
 import { requireHost, sameLogin, type ReviewDeps } from './deps';
 import type { HostingApi } from './hosting/api';
-import { isCarried, shortSha, signOffText } from './markdown';
+import { approvedMarker, checkMarker, isCarried, shortSha, signOffText } from './markdown';
+import { approvedHead } from './sign-offs';
 import { pullSubmissions, type Sessions } from './sessions';
 import { signOffEvent } from './timeline';
 
@@ -27,6 +28,11 @@ import { signOffEvent } from './timeline';
 // recorded as it succeeds; a failure leaves the submission partial with its error, and Retry the rest posts only the
 // missing parts, from the text stored with it, so it also works after a restart. No ladder class: a sign-off touches
 // no environment (§3.11); the user's own press after the preview is the guard.
+//
+// Review Phase 3 plan §3.3.5 (PR 4): on a host with no review body or Request changes (GitLab), Approve is an approval
+// of the tested head, the review's text joins the summary note (which ends with the check's marker, so the gate can
+// tell which head an approver tested), the record is a commit status, the project's external status check of the
+// check's name is answered after it, and Request changes withdraws the tester's standing approval last.
 
 export interface SubmitPostParams {
   sessionId: string;
@@ -66,6 +72,9 @@ const hashOf = (session: ReviewSession, posted: ReviewPostedText, mode: 'create'
         review: posted.review,
         record: posted.record,
         comment: { mode, body: posted.comment.body },
+        // Review Phase 3 plan §3.3.5: every call a GitLab sign-off makes is in the hash.
+        externalCheck: posted.externalCheck ?? null,
+        unapprove: posted.unapprove ?? false,
       }),
       'utf8',
     ),
@@ -117,7 +126,7 @@ export function createSubmit(deps: ReviewDeps, sessions: Sessions): Submit {
       signal,
     );
     const session = sessions.view(fresh);
-    const posted = signOffText({
+    const text = signOffText({
       session,
       account,
       verdict,
@@ -125,8 +134,56 @@ export function createSubmit(deps: ReviewDeps, sessions: Sessions): Submit {
       history: history(fresh),
       capabilities: api.capabilities,
     });
+    const posted = api.capabilities.requestChanges
+      ? text
+      : await withoutReview(text, session, account, api, verdict, existing?.body ?? null, signal);
     const mode = existing ? 'update' : 'create';
     return { session, posted, mode, hash: hashOf(session, posted, mode) };
+  }
+
+  /**
+   * Plan §3.3.5: a sign-off on a host without a review (GitLab). The review's text joins the note, and the check's
+   * marker ends it; the external status check named like the check is answered when the project has one; Request
+   * changes withdraws the tester's approval when it stands.
+   */
+  async function withoutReview(
+    text: ReviewPostedText,
+    session: ReviewSession,
+    account: Account,
+    api: HostingApi,
+    verdict: Verdict,
+    previous: string | null,
+    signal: AbortSignal,
+  ): Promise<ReviewPostedText> {
+    const { repository, number } = session;
+    const { record } = text;
+    const check =
+      record.kind === 'status' && api.capabilities.externalChecks
+        ? await api.externalCheck(account.id, repository, number, record.context, signal)
+        : null;
+    const standing =
+      verdict === 'requestChanges' &&
+      (await api.reviews(account.id, repository, number, signal)).items.some(
+        (review) => review.state === 'APPROVED' && sameLogin(review.login, account.login),
+      );
+    // The head approved: Approve's own, Comment only's carried from the tester's note, none after Request changes
+    // (security review of #358: the gate counts an approval only for the head this names).
+    const approved =
+      verdict === 'approve'
+        ? session.testedSha
+        : verdict === 'comment' && previous !== null
+          ? approvedHead(previous)
+          : null;
+    const markers = `${approved === null ? '' : `${approvedMarker(approved)}\n`}${checkMarker(session.baseRef, session.testedSha)}`;
+    return {
+      ...text,
+      comment: { body: `${text.comment.body}\n\n${text.review.body}\n\n${markers}` },
+      externalCheck:
+        check === null || record.kind !== 'status'
+          ? null
+          : { name: check.name, status: record.state === 'success' ? 'passed' : 'failed' },
+      unapprove: standing,
+    };
   }
 
   /** Posts what `stored` still lacks, in order, recording each part as it succeeds. */
@@ -141,7 +198,9 @@ export function createSubmit(deps: ReviewDeps, sessions: Sessions): Submit {
     const { repository, number } = row;
     const api = deps.hosting(account.kind);
     try {
-      if (submission.review === null) {
+      // GitLab has a review only for Approve: its approval. The other verdicts' text is in the note.
+      const reviews = api.capabilities.requestChanges || posted.review.event === 'APPROVE';
+      if (submission.review === null && reviews) {
         const item = await api.createReview(
           account.id,
           repository,
@@ -202,6 +261,30 @@ export function createSubmit(deps: ReviewDeps, sessions: Sessions): Submit {
                 signal,
               );
         submission.record = { kind: record.kind, id: item.id, url: item.url };
+        store.reviewSubmissions.update(submission);
+      }
+      // Plan §3.3.5 (GitLab): the external status check's answer, then the tester's approval withdrawn.
+      const external = posted.externalCheck ?? null;
+      if (external !== null && submission.external === null) {
+        const check = await api.externalCheck(account.id, repository, number, external.name, signal);
+        if (check === null)
+          throw suiteError(
+            'NOT_FOUND',
+            `The project has no external status check named ${external.name} any more`,
+          );
+        const item = await api.respondExternalCheck(
+          account.id,
+          repository,
+          number,
+          { checkId: check.id, sha: submission.sha, status: external.status },
+          signal,
+        );
+        submission.external = { id: item.id, url: item.url };
+        store.reviewSubmissions.update(submission);
+      }
+      if (posted.unapprove === true && submission.unapproved !== true) {
+        await api.unapprove(account.id, repository, number, signal);
+        submission.unapproved = true;
       }
       submission.state = 'posted';
       submission.error = null;
@@ -287,9 +370,8 @@ export function createSubmit(deps: ReviewDeps, sessions: Sessions): Submit {
         record: posted.record,
         comment: { mode, body: posted.comment.body },
         warnings,
-        // Review Phase 3 plan §3.3.5: GitLab's external status check and unapprove, from WP 14.18.
-        externalCheck: null,
-        unapprove: false,
+        externalCheck: posted.externalCheck ?? null,
+        unapprove: posted.unapprove ?? false,
       };
     },
 
@@ -356,7 +438,8 @@ export function createSubmit(deps: ReviewDeps, sessions: Sessions): Submit {
             error: null,
             at: deps.now().toISOString(),
             external: null,
-            unapproved: null,
+            // False until it is done, so Retry the rest makes it; null when nothing is withdrawn.
+            unapproved: posted.unapprove === true ? false : null,
           },
           posted,
           summary: preview.summary,

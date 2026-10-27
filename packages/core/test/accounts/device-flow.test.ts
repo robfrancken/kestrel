@@ -185,10 +185,10 @@ describe('the device flow', () => {
     const stop = h.service.onRemoved((accountId) => removed.push(accountId));
     const first = await signIn(h);
     const second = await signIn(h);
-    h.service.remove(second);
+    await h.service.remove(second);
     expect(removed).toEqual([first, second]);
     stop();
-    h.service.remove(await signIn(h));
+    await h.service.remove(await signIn(h));
     expect(removed).toHaveLength(2);
   });
 });

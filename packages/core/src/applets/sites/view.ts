@@ -30,6 +30,7 @@ import type { SiteRecord } from '#core/store/types';
 import { GUI_EXTRA_DIRS, realFileSystem, which } from '#core/util/which';
 import { fillArgv } from './argv';
 import { detectSite, processTemplates, type SiteFacts } from './detect';
+import type { WakePhase } from './idle';
 import { siteState } from './machine';
 import { recipeLines, type RecipeKey } from './recipe/approval';
 import { layeredTemplates, recipeFacts, type LayeredTemplate } from './recipe/layers';
@@ -154,6 +155,15 @@ export function servedPort(processOf: (key: string) => SiteProcessRuntime | unde
   return served?.port ?? null;
 }
 
+/** Where the site's URL process is, for a woken site's route (idle.ts): serving, still coming up, or down. */
+export function urlPhase(processOf: (key: string) => SiteProcessRuntime | undefined): WakePhase {
+  if (servedPort(processOf) !== null) return 'serving';
+  const coming = URL_PROCESSES.map(processOf).some(
+    (process) => process?.state === 'starting' || process?.state === 'restarting',
+  );
+  return coming ? 'starting' : 'down';
+}
+
 /**
  * The site as the renderer sees it. `routed` is the router's URL for it while the router listens (sites Phase 2 plan,
  * builder's choice 6): its `url` while it serves, and `directUrl` stays the loopback one. `tasks` are the fix tasks
@@ -165,10 +175,11 @@ export function siteView(
   routed: string | null = null,
   tasks: readonly string[] = [],
   share: Site['share'] = null,
+  suspended = false,
 ): Site {
   const { record } = context;
   const processes = processesOf(context);
-  const runtime = siteRuntime(processes, runtimeOf, tasks);
+  const runtime = siteRuntime(processes, runtimeOf, tasks, suspended);
   const port = servedPort((key) => runtime.processes[key]);
   const direct = port === null ? null : `http://127.0.0.1:${port}`;
   return {
@@ -201,13 +212,15 @@ export function siteRuntime(
   processes: readonly SiteProcess[],
   runtimeOf: (key: string) => SiteProcessRuntime,
   tasks: readonly string[] = [],
+  suspended = false,
 ): SiteRuntime {
   const runtimes = Object.fromEntries(processes.map((process) => [process.key, runtimeOf(process.key)]));
   const state = siteState(
     processes.map((process) => ({ enabled: process.enabled, state: runtimes[process.key]!.state })),
   );
   for (const task of tasks) runtimes[task] = runtimeOf(task);
-  return { state, processes: runtimes };
+  // Phase 3 (plan §3.6): stopped by the idle watch, and waiting for a request to wake it.
+  return { state, processes: runtimes, ...(suspended && state === 'stopped' ? { suspended: true } : {}) };
 }
 
 /** The PATH entry of an environment, whatever its case on Windows. */

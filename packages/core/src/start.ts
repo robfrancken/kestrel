@@ -18,7 +18,9 @@ import { runtimeInternals } from './runtime/internals';
 import { closeHooks, releaseOriginHooks } from './runtime/lifecycle';
 import { migrateConfirmTags } from './runtime/migrate-confirm-tags';
 import { useManagedRuntimes } from './runtimes';
+import { startCaptureInstall } from './capture/php/install';
 import { cleanPartial } from './runtimes/managed';
+import { startSnapshots } from './snapshots/service';
 import { createDriverRegistry, loadBuiltinDrivers } from './server/drivers';
 import { createEventBus } from './server/events';
 import { collectHandlers, loadHandlerModules, toRpcHandlers } from './server/handlers';
@@ -155,6 +157,15 @@ export function startCore(options: StartCoreOptions): CoreHandle {
       code: (error as NodeJS.ErrnoException | null)?.code,
     }),
   );
+  // Capture and snapshot design §4.3 (WP 13.20c): the capture hook's PHP files, written afresh from the bundle at every
+  // start, since a site's code runs as the user and could have changed them; sites checks them again before each use.
+  void startCaptureInstall(paths.dataDir).catch((error: unknown) =>
+    logger.warn('Writing the capture hook’s PHP files failed', {
+      code: (error as NodeJS.ErrnoException | null)?.code,
+    }),
+  );
+  // Capture and snapshot design §11 (WP 13.19a): the snapshot sweep, now and every hour.
+  startSnapshots(services);
 
   // Drops links to targets deleted while the app was closed, and watches the Projects open in a window.
   const projects = runtimeInternals(services).projects;

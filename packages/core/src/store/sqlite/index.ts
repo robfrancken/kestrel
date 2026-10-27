@@ -22,6 +22,7 @@ import { createProjectsRepo } from './projects';
 import { createReviewResultsRepo } from './review-results';
 import { createReviewSessionsRepo } from './review-sessions';
 import { createReviewEvidenceRepo } from './review-evidence';
+import { createReviewBrowseHostsRepo, createReviewCapturesRepo } from './review-captures';
 import { createReviewSubmissionsRepo } from './review-submissions';
 import { createSavedQueriesRepo } from './saved-queries';
 import { createSecretsRepo } from './secrets';
@@ -40,6 +41,7 @@ import {
   createSiteSystemChangesRepo,
   createTunnelSecretsRepo,
 } from './sites';
+import { createSnapshotsRepo } from './snapshots';
 import { createSqlFileGrantsRepo } from './sql-file-grants';
 import { createTimelineRepo } from './timeline';
 import { createUiStateRepo } from './ui-state';
@@ -89,6 +91,7 @@ export function createSqliteStore(file: string, options: SqliteStoreOptions = {}
     siteProcesses: createSiteProcessesRepo(ctx),
     siteCa: createSiteCaRepo(ctx),
     siteSystemChanges: createSiteSystemChangesRepo(ctx),
+    snapshots: createSnapshotsRepo(ctx),
     nativeServices: createNativeServicesRepo(ctx),
     siteShares: createSiteSharesRepo(ctx),
     tunnelSecrets: createTunnelSecretsRepo(ctx),
@@ -101,6 +104,8 @@ export function createSqliteStore(file: string, options: SqliteStoreOptions = {}
     reviewSessions: createReviewSessionsRepo(ctx),
     reviewResults: createReviewResultsRepo(ctx),
     reviewSubmissions: createReviewSubmissionsRepo(ctx),
+    reviewCaptures: createReviewCapturesRepo(ctx),
+    reviewBrowseHosts: createReviewBrowseHostsRepo(ctx),
     reviewEvidence: createReviewEvidenceRepo(ctx),
     close() {
       if (closed) return;

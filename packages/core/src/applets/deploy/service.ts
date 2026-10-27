@@ -17,11 +17,12 @@ import {
 import { releaseGates } from '#core/gates';
 import { runtimeInternals } from '#core/runtime/internals';
 import { onLifecycle } from '#core/runtime/lifecycle';
+import { registerEnvironmentTargets } from '#core/servers/environment-targets';
 import { probeServer } from '#core/servers/probe';
 import type { CoreServices, EventBus, OriginPort } from '#core/services';
 import { deployBackend, deployer, type DeployBackend } from './backend';
 import { createServerChanges, type ServerChanges } from './changes/plan';
-import { createDeployEnv, type DeployEnv } from './env';
+import { createDeployEnv, environmentTarget, type DeployEnv } from './env';
 import { inspectTarget, lockView } from './inspect';
 import { createServerJobs, type ServerJobs } from './jobs/jobs';
 import { createJobRunner } from './jobs/protocol';
@@ -100,6 +101,13 @@ export interface DeployService {
 }
 
 const services = new WeakMap<CoreServices, DeployService>();
+
+// Sites Phase 3 plan §3.5: `sites` compares a local site with its environment's server; deploy says where that
+// environment's `.env` lives, for any core, whether or not its deploy service has started.
+registerEnvironmentTargets((core, query) => {
+  const { projects, protection } = runtimeInternals(core);
+  return environmentTarget({ store: core.store, projects, protection }, query);
+});
 
 export function deployService(core: CoreServices): DeployService {
   const existing = services.get(core);

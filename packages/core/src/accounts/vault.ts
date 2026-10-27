@@ -73,8 +73,8 @@ export function createVault({ store, secrets }: VaultDeps): Vault {
       auth: a.auth,
       state: a.state,
       refreshExpiresAt: a.refreshExpiresAt,
-      // Review Phase 3 plan §3.3.2: a GitLab token's own expiry, read by WP 14.18.
-      tokenExpiresAt: null,
+      // Review Phase 3 plan §3.3.2: a pasted token is its own access token, so its expiry (GitLab's) is the token's.
+      tokenExpiresAt: a.auth === 'token' ? a.accessExpiresAt : null,
       memoryOnly: memory.has(a.id),
     }),
 

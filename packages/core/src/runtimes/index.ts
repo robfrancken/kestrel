@@ -2,7 +2,7 @@
 // matching, a child's environment and the site-target registry. Shared core code: it imports no applet.
 
 export { discoverRuntimes, type DiscoveredRuntimes } from './cache';
-export { useManagedRuntimes } from './candidates';
+export { useManagedRuntimes, versionOutput } from './candidates';
 export {
   nodeSatisfies,
   phpSatisfies,

@@ -51,6 +51,7 @@ describe('the hand-off catalogue (§5.3)', () => {
       'database.createConnectionFromEnv',
       'deploy.runSmokeChecks',
       'database.cloneTables',
+      'database.openSnapshotDiff',
       'sites.resetBranchDatabase',
       // It carries SQL, and a link must never put SQL on screen under "This SQL runs on deploy" (deploy Phase 2 plan
       // §1.2 edit 6): the link form is deploy.previewMigrations.
@@ -92,8 +93,37 @@ describe('the hand-off catalogue (§5.3)', () => {
       'review.approvalFor',
     ])
       expect(handoffSpec(id)?.provisional, id).toBe(false);
-    for (const id of ['database.cloneTables', 'deploy.runSmokeChecks'])
-      expect(handoffSpec(id)?.provisional, id).toBe(true);
+    // Capture and snapshot design §16.4 (2.34.0): masking has its design, so the clone is final.
+    for (const id of ['database.cloneTables', 'database.openSnapshotDiff'])
+      expect(handoffSpec(id)?.provisional, id).toBe(false);
+    expect(handoffSpec('deploy.runSmokeChecks')?.provisional).toBe(true);
+  });
+
+  it('clones tables masked by the project file’s rules, and opens a step diff by id (§16.4)', () => {
+    const clone = handoffSpec('database.cloneTables')!;
+    expect(clone.link).toBe(false);
+    expect(clone.workflows).toEqual([11]);
+    expect(clone.payload.safeParse({ fromEnv: 'staging', toEnv: 'local', tables: ['orders'] }).success).toBe(
+      false,
+    );
+    expect(
+      clone.payload.safeParse({ fromEnv: 'staging', toEnv: 'local', tables: ['orders'], masking: 'none' })
+        .success,
+    ).toBe(false);
+    expect(
+      clone.payload.safeParse({
+        fromEnv: 'staging',
+        toEnv: 'local',
+        tables: ['o'.repeat(257)],
+        masking: 'project',
+      }).success,
+    ).toBe(false);
+    const diff = handoffSpec('database.openSnapshotDiff')!;
+    expect(diff.link).toBe(false);
+    expect(diff.workflows).toEqual([7]);
+    expect(diff.payload.safeParse({ diffId: '0192f3a4-7b2c-4d4e-8f90-1a2b3c4d5e6f' }).success).toBe(true);
+    for (const diffId of ['', '../x', 'D1'])
+      expect(diff.payload.safeParse({ diffId }).success, diffId).toBe(false);
   });
 
   it('names a database connection as the target the SQL hand-offs resolve', () => {

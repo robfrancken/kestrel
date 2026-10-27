@@ -21,6 +21,7 @@ import type {
   RawBranch,
   RawBranchRules,
   RawCheckRun,
+  RawCommit,
   RawComparison,
   RawReview,
   RawSearchPull,
@@ -68,6 +69,7 @@ export interface Transport {
 
 type Reads = Pick<
   GitHubApi,
+  | 'commits'
   | 'compare'
   | 'branchRules'
   | 'branch'
@@ -317,6 +319,16 @@ function reviewOf(value: unknown, host: string): RawReview | null {
   };
 }
 
+/** A commit of the list (GET /commits): its id and its parents' ids, the first parent first; null otherwise. */
+function rawCommit(value: unknown): RawCommit | null {
+  const item = obj(value);
+  const sha = item?.['sha'];
+  const parents = item?.['parents'];
+  if (!isSha(sha) || !Array.isArray(parents)) return null;
+  const ids = parents.map((parent) => obj(parent)?.['sha']);
+  return ids.every(isSha) ? { sha, parents: ids } : null;
+}
+
 /** A search result whose repository is on the account's API host, or null. */
 function searchPullOf(value: unknown, host: string): RawSearchPull | null {
   const item = obj(value);
@@ -325,7 +337,7 @@ function searchPullOf(value: unknown, host: string): RawSearchPull | null {
   const url = hostPage(item?.['html_url'], host);
   const updatedAt = isoDate(item?.['updated_at']);
   const repositoryUrl = str(item?.['repository_url']);
-  const prefix = `${hostEndpoints(host).api}/repos/`;
+  const prefix = `${hostEndpoints(host, 'github').api}/repos/`;
   if (number === null || number < 1 || title === null || url === null || updatedAt === null) return null;
   if (repositoryUrl === null || !repositoryUrl.startsWith(prefix)) return null;
   const [owner, name, ...rest] = repositoryUrl.slice(prefix.length).split('/');
@@ -334,8 +346,31 @@ function searchPullOf(value: unknown, host: string): RawSearchPull | null {
   return { repository: repository.data, number, title: cut(title, PULL_TITLE_MAX), url, updatedAt };
 }
 
+/** The commit list's page size. */
+const COMMITS_PAGE = 100;
+
 export function phase2Reads({ check, call, cachedGet }: Transport): Reads {
   return {
+    // Review Phase 3 plan §3.4: the range walk's list, in pages of 100. Unlike the lists above, a commit that doesn't
+    // parse fails the whole list: a walk past a gap could reach the wrong commit, so the gate says unknown instead.
+    async commits(accountId, repo, from, max, signal) {
+      check(accountId, repo);
+      requireSha(from);
+      const commits: RawCommit[] = [];
+      for (let page = 1; commits.length < max; page++) {
+        const answer = await cachedGet(
+          accountId,
+          `${repoPath(repo)}/commits`,
+          { sha: from, per_page: String(COMMITS_PAGE), page: String(page) },
+          signal,
+        );
+        if (!Array.isArray(answer)) malformed('the commits');
+        for (const item of answer) commits.push(rawCommit(item) ?? malformed('the commits'));
+        if (answer.length < COMMITS_PAGE) return { commits: commits.slice(0, max), truncated: false };
+      }
+      return { commits: commits.slice(0, max), truncated: true };
+    },
+
     async compare(accountId, repo, from, to, signal) {
       check(accountId, repo);
       requireSha(from);

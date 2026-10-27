@@ -14,6 +14,7 @@ import type { OriginPort } from '@suite/rpc';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { choosePorts, nativeFolders, type Argv, type NativeContext } from '#core/applets/sites/native/config';
+import { runFolder } from '#core/applets/sites/native/folders';
 import { mailpit } from '#core/applets/sites/native/mailpit';
 import { postgres } from '#core/applets/sites/native/postgres';
 import { createNativeService, type NativeServiceDeps } from '#core/applets/sites/native/service';
@@ -431,8 +432,11 @@ describe('the service', () => {
     const f = serviceHarness();
     const list = await createNativeService(f.deps).list();
     expect(list.map((s) => [s.id, s.state, s.problem])).toEqual([
+      ['mysql-8.4', 'notInstalled', 'serviceNotInstalled'],
+      ['mariadb-11.8', 'notInstalled', null],
       ['postgres-17', 'notInstalled', 'serviceNotInstalled'],
       ['postgres-18', 'stopped', null],
+      ['redis-9', 'notInstalled', null],
       ['mailpit-1', 'notInstalled', 'serviceNotInstalled'],
     ]);
     const pg = list.find((s) => s.id === 'postgres-18');
@@ -444,6 +448,30 @@ describe('the service', () => {
       { key: 'DB_USERNAME', value: 'postgres' },
       { key: 'DB_PASSWORD', value: '' },
     ]);
+  });
+
+  it('has no MariaDB or Redis on a Mac, and no Redis on Windows: a site uses Compose for them there', async () => {
+    const availability = async (platform: NodeJS.Platform, arch: NodeJS.Architecture) => {
+      const f = serviceHarness();
+      f.deps = { ...f.deps, platform, arch };
+      const list = await createNativeService(f.deps).list();
+      return Object.fromEntries(list.map((s) => [s.id, s.available]));
+    };
+    expect(await availability('darwin', 'arm64')).toMatchObject({
+      'mysql-8.4': true,
+      'mariadb-11.8': false,
+      'redis-9': false,
+    });
+    expect(await availability('win32', 'x64')).toMatchObject({
+      'mysql-8.4': true,
+      'mariadb-11.8': true,
+      'redis-9': false,
+    });
+    expect(await availability('linux', 'x64')).toMatchObject({
+      'mysql-8.4': true,
+      'mariadb-11.8': true,
+      'redis-9': true,
+    });
   });
 
   it('gives two lines started at once ports of their own', async () => {
@@ -511,6 +539,39 @@ describe('the service', () => {
     ]);
   });
 
+  it('starts one instance for a DB_* triple MySQL and MariaDB both read, never a second on a port one holds', async () => {
+    // Review of #355, item 1: DB_CONNECTION=mysql is MySQL's driver, and MariaDB's too.
+    const f = serviceHarness({ DB_CONNECTION: 'mysql', DB_HOST: '127.0.0.1', DB_PORT: '3306' });
+    const listed = await f.deps.installed();
+    f.deps = { ...f.deps, platform: 'linux', arch: 'x64' };
+    f.deps.installed = () =>
+      Promise.resolve([
+        ...listed,
+        ...(['mysql', 'mariadb'] as const).map((kind) => {
+          const version = kind === 'mysql' ? '8.4.13' : '11.8.9';
+          const root = path.join(f.deps.dataDir, 'runtimes', kind, version);
+          return {
+            kind,
+            version,
+            path: root,
+            bin: path.join(root, 'bin', kind === 'mysql' ? 'mysqld' : 'mariadbd'),
+          };
+        }),
+      ]);
+    const service = createNativeService(f.deps);
+    const [site] = f.deps.store.sites.list();
+    await service.ensureFor(site!, origin, signal);
+    expect(f.starts).toEqual(['mysql-8.4:3306']);
+    expect((await service.usedBy(site!)).map((used) => used.id)).toEqual(['mysql-8.4']);
+
+    // MariaDB's driver picks MariaDB, which goes elsewhere than the port MySQL now holds.
+    const maria = serviceHarness({ DB_CONNECTION: 'mariadb', DB_HOST: '127.0.0.1', DB_PORT: '3306' });
+    const mariaDeps = maria.deps;
+    maria.deps = { ...f.deps, siteEnv: (root) => mariaDeps.siteEnv(root), supervisor: mariaDeps.supervisor };
+    const other = createNativeService(maria.deps);
+    expect((await other.usedBy(site!)).map((used) => used.id)).toEqual([]);
+  });
+
   it('leaves a site alone whose .env points elsewhere', async () => {
     const f = serviceHarness({ DB_CONNECTION: 'pgsql', DB_HOST: 'db.example.com', DB_PORT: '5432' });
     const service = createNativeService(f.deps);
@@ -541,4 +602,27 @@ describe('the service', () => {
     expect(f.approvals).toContain('destructive:postgres-18');
     expect(existsSync(dir)).toBe(false);
   });
+
+  it.skipIf(process.platform === 'win32')(
+    'removes the short run folder with the data, when the instance has one',
+    async () => {
+      // Review of #355, item 6: a data folder too deep for a socket path gets one under /tmp (folders.ts).
+      const f = serviceHarness();
+      const deep = path.join(f.deps.dataDir, 'd'.repeat(90));
+      mkdirSync(deep, { recursive: true });
+      f.deps = { ...f.deps, dataDir: deep };
+      const service = createNativeService(f.deps);
+      await service.start('postgres-18', origin, signal);
+      const run = runFolder(
+        nativeFolders(deep, 'postgres-18').run,
+        process.platform,
+        process.getuid!(),
+        process.env,
+      );
+      expect(run.startsWith(deep)).toBe(false);
+      mkdirSync(run, { recursive: true, mode: 0o700 });
+      await service.remove('postgres-18', true, 'postgres-18', origin, signal);
+      expect(existsSync(run)).toBe(false);
+    },
+  );
 });

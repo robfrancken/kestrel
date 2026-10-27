@@ -1,15 +1,18 @@
 import type { RoutedEvent } from '@suite/contracts';
 import { createEgressGate, memoryLedgerSink, type EgressGate } from '@suite/egress';
+import type { AccountKind } from '@suite/contracts';
 import { startFakeGitHub, type FakeGitHub, type FakeGitHubOptions } from '@suite/fake-github';
+import { startFakeGitLab, type FakeGitLab } from '@suite/fake-gitlab';
 
-import { useTestGitHub } from '#core/accounts/hosts';
+import { useTestGitHub, useTestGitLab } from '#core/accounts/hosts';
 import { createAccountsService, type AccountsDeps, type AccountsService } from '#core/accounts/service';
 import type { EventBus, Logger, OriginPort } from '#core/services';
 import { createMemoryStore } from '#core/store/memory';
 import type { AppStore } from '#core/store/types';
 
 // WP 14.2's tests: an accounts service on a memory store and a real egress gate, against the fake GitHub
-// (test/fake-github), with every event and log line kept for assertions.
+// (test/fake-github) and, from review Phase 3, the fake GitLab (test/fake-gitlab), with every event and log line kept
+// for assertions.
 
 export interface Logged {
   level: string;
@@ -19,6 +22,8 @@ export interface Logged {
 
 export interface Harness {
   fake: FakeGitHub;
+  /** The fake GitLab, serving gitlab.com (review Phase 3 plan §3.3.7). */
+  gitlab: FakeGitLab;
   service: AccountsService;
   store: AppStore;
   gate: EgressGate;
@@ -46,6 +51,8 @@ export async function harness(
 ): Promise<Harness> {
   const fake = await startFakeGitHub(options);
   useTestGitHub(fake.url);
+  const gitlab = await startFakeGitLab({ intervalSeconds: options.intervalSeconds ?? 1 });
+  useTestGitLab(gitlab.url);
   const store = options.store ?? createMemoryStore();
   const gate = createEgressGate({ sink: memoryLedgerSink() });
   const broadcasts: Harness['broadcasts'] = [];
@@ -80,6 +87,7 @@ export async function harness(
   });
   return {
     fake,
+    gitlab,
     service,
     store,
     gate,
@@ -91,7 +99,8 @@ export async function harness(
     async close() {
       service.close();
       useTestGitHub(null);
-      await fake.close();
+      useTestGitLab(null);
+      await Promise.all([fake.close(), gitlab.close()]);
     },
   };
 }
@@ -117,10 +126,10 @@ export async function settled(
   }
 }
 
-/** Signs in through the device flow and returns the account id. */
+/** Signs in through the device flow (GitHub's unless `kind` says otherwise) and returns the account id. */
 export async function signIn(
   h: Harness,
-  params: { clientId?: string; memoryOnly?: boolean } = {},
+  params: { kind?: AccountKind; clientId?: string; memoryOnly?: boolean } = {},
 ): Promise<string> {
   const flow = await h.service.startSignIn({ kind: 'github', ...params }, h.origin);
   const end = await settled(h, flow.flowId);

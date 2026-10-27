@@ -113,6 +113,7 @@ export async function startShare(
     expiresAt: new Date(now + params.minutes * 60_000).toISOString(),
     requireKey: params.requireKey,
     problem,
+    recordingVisitors: params.recordVisitors,
   };
   if (problem === null)
     await requireApproval(

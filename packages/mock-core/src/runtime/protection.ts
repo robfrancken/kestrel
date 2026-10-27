@@ -18,7 +18,7 @@ import {
 } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
 
-import { projectFileAt, projectRecord, projectView } from './projects';
+import { connectionLinks, projectFileAt, projectRecord, projectView } from './projects';
 import type { MockState } from './state';
 import { appendTimeline, invalidInput } from './timeline';
 
@@ -58,12 +58,10 @@ export function floorForConnection(
   mock: MockState,
   connectionId: string,
 ): { floor: SafetyFloor; from: (TeamOrigin & { rungs: SafetyFloor })[] } | null {
-  const found = mock.projectLinks
-    .filter((l) => l.applet === 'database' && l.kind === 'connection' && l.targetId === connectionId)
-    .flatMap((link) => {
-      const floor = floorFor(mock, link.projectId, link.environmentKey);
-      return floor ? [{ ...floor, environmentKey: link.environmentKey }] : [];
-    });
+  const found = connectionLinks(mock, connectionId).flatMap((link) => {
+    const floor = floorFor(mock, link.projectId, link.environmentKey);
+    return floor ? [{ ...floor, environmentKey: link.environmentKey }] : [];
+  });
   if (found.length === 0) return null;
   return {
     floor: mergeFloors(found.map((f) => f.rungs)),

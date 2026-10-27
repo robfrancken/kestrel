@@ -83,6 +83,10 @@ export function createReviewSessionsRepo({ db, open }: RepoContext): AppStore['r
   const moveEvidence = db.prepare<[string, string]>(
     'UPDATE review_evidence SET session_id = ? WHERE session_id = ?',
   );
+  // Review Phase 3 plan §3.1.6: captures move with the evidence.
+  const moveCaptures = db.prepare<[string, string]>(
+    'UPDATE review_captures SET session_id = ? WHERE session_id = ?',
+  );
   const supersede = db.prepare<[string, string]>(
     "UPDATE review_sessions SET state = 'superseded', updated_at = ? WHERE id = ?",
   );
@@ -143,7 +147,10 @@ export function createReviewSessionsRepo({ db, open }: RepoContext): AppStore['r
         updatedAt: row.updatedAt,
       });
       // The new row exists now, so the evidence's and the results' foreign keys hold.
-      if (supersedes !== undefined) moveEvidence.run(row.id, supersedes);
+      if (supersedes !== undefined) {
+        moveEvidence.run(row.id, supersedes);
+        moveCaptures.run(row.id, supersedes);
+      }
       for (const result of results)
         insertResult.run(row.id, result.stepId, result.result, result.note, result.updatedAt);
     },

@@ -1,0 +1,146 @@
+import type { ShareTool, Site, SiteShare } from '@suite/contracts';
+import { createPinia, setActivePinia } from 'pinia';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { FeatureContext } from '#app/shell/types';
+import { attachManager } from '../composables/context';
+import { keyedUrl, minutesLeft, shareActive, usesVite } from '../composables/shares';
+import { useSharesStore } from '../stores/shares';
+import { byTestId, mountSites, showSites, SITE_IDS, waitFor, type TestApp } from './helpers';
+
+// The Share dialog's logic (local sites Phase 3 plan §3.4, PR 15): the key rides only in the URL the dialog builds for
+// Copy and the QR code; minutes left count up to the next minute; a site with Vite's dev server gets the warning. A
+// share's start that rejects because Stop raced it says nothing; a token is sent once and never kept.
+
+const share = (patch: Partial<SiteShare> = {}): SiteShare => ({
+  kind: 'cloudflare',
+  state: 'on',
+  url: 'https://quiet-river-4821.trycloudflare.com/',
+  address: null,
+  startedAt: '2026-10-28T10:00:00.000Z',
+  expiresAt: '2026-10-28T11:00:00.000Z',
+  requireKey: true,
+  problem: null,
+  recordingVisitors: false,
+  ...patch,
+});
+
+describe('share helpers', () => {
+  it('appends the key to the URL for Copy and the QR code, and only then', () => {
+    expect(keyedUrl('https://a.trycloudflare.com/', '0123456789abcdef0123456789abcdef')).toBe(
+      'https://a.trycloudflare.com/?share-key=0123456789abcdef0123456789abcdef',
+    );
+    expect(keyedUrl('http://192.168.1.20:12000/', null)).toBe('http://192.168.1.20:12000/');
+  });
+
+  it('counts the minutes left up to the next one, and none once past', () => {
+    expect(minutesLeft(share(), Date.parse('2026-10-28T10:07:30.000Z'))).toBe(53);
+    expect(minutesLeft(share(), Date.parse('2026-10-28T11:00:01.000Z'))).toBe(0);
+  });
+
+  it('tells a share that is on or starting, and a site with Vite’s dev server', () => {
+    expect([share(), share({ state: 'starting', url: null })].every(shareActive)).toBe(true);
+    expect(shareActive(share({ state: 'ended', problem: 'expired', url: null }))).toBe(false);
+    expect(shareActive(null)).toBe(false);
+    const site = (keys: string[]) => ({ processes: keys.map((key) => ({ key })) }) as unknown as Site;
+    expect(usesVite(site(['web', 'vite']))).toBe(true);
+    expect(usesVite(site(['web', 'queue']))).toBe(false);
+  });
+});
+
+describe('the shares store', () => {
+  const toasts: unknown[] = [];
+  const calls: unknown[] = [];
+  let rejectStart: (error: unknown) => void = () => undefined;
+  const tools: ShareTool[] = [
+    { kind: 'ngrok', binary: '/opt/ngrok', version: '3', managed: false, hasToken: false, tokenNeeded: true },
+  ];
+
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    toasts.length = 0;
+    calls.length = 0;
+    attachManager({
+      core: {
+        sites: {
+          shares: {
+            start: () => new Promise((_resolve, reject) => (rejectStart = reject)),
+            stop: (params: unknown) => {
+              calls.push(['stop', params]);
+              return Promise.resolve();
+            },
+            setToken: (params: unknown) => {
+              calls.push(['setToken', params]);
+              tools[0]!.hasToken = (params as { token: string | null }).token !== null;
+              return Promise.resolve();
+            },
+            tools: () => Promise.resolve({ tools: structuredClone(tools), addresses: [] }),
+          },
+        },
+      },
+      toasts: { show: (toast: unknown) => void toasts.push(toast) },
+      i18n: { t: (key: string) => key },
+    } as unknown as FeatureContext);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('says nothing when a start rejects because Stop raced it, and shows any other failure', async () => {
+    const store = useSharesStore();
+    const raced = store.start({
+      siteId: 's1',
+      kind: 'cloudflare',
+      minutes: 60,
+      requireKey: true,
+      recordVisitors: false,
+    });
+    await store.stop('s1');
+    rejectStart(Object.assign(new Error('The share ended'), { code: 'INVALID_INPUT' }));
+    await raced;
+    expect(toasts).toEqual([]);
+    expect(calls).toEqual([['stop', { siteId: 's1' }]]);
+
+    const failed = store.start({
+      siteId: 's1',
+      kind: 'cloudflare',
+      minutes: 60,
+      requireKey: true,
+      recordVisitors: false,
+    });
+    rejectStart(Object.assign(new Error('cloudflared exited'), { code: 'TOOL_FAILED' }));
+    await failed;
+    expect(toasts).toHaveLength(1);
+  });
+
+  it('sends a token once and keeps only whether one is set', async () => {
+    const store = useSharesStore();
+    await store.loadTools();
+
+    await store.saveToken('ngrok', 'secret-token-DISTINCT');
+
+    expect(calls).toEqual([['setToken', { kind: 'ngrok', token: 'secret-token-DISTINCT' }]]);
+    expect(store.tools?.tools[0]?.hasToken).toBe(true);
+    expect(JSON.stringify(store.$state)).not.toContain('DISTINCT');
+  });
+});
+
+describe('the Share dialog', () => {
+  let app: TestApp;
+  afterEach(() => app.unmount());
+
+  it('starts at 60 minutes with the key on and visitors not recorded, warns when the key is off, and about Vite', async () => {
+    app = await mountSites();
+    await showSites(app);
+    byTestId(`sites.sidebar.site.${SITE_IDS.shop}`)!.click();
+    (await waitFor('sites.header.share')).click();
+    await waitFor('sites.share.dialog');
+
+    expect((byTestId('sites.share.minutes') as HTMLSelectElement).value).toBe('60');
+    expect(byTestId('sites.share.requireKey')!.getAttribute('aria-checked')).toBe('true');
+    expect(byTestId('sites.share.recordVisitors')!.getAttribute('aria-checked')).toBe('false');
+    expect(byTestId('sites.share.viteWarning')).not.toBeNull();
+    expect(byTestId('sites.share.keyOffWarning')).toBeNull();
+
+    byTestId('sites.share.requireKey')!.click();
+    await waitFor('sites.share.keyOffWarning');
+  });
+});

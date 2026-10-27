@@ -13,6 +13,7 @@ import {
 import type { SshSession } from '@suite/ssh';
 
 import type { Protection } from '#core/runtime/protection';
+import type { EnvironmentTarget, EnvironmentTargetQuery } from '#core/servers/environment-targets';
 import type { OriginPort } from '#core/services';
 import type { AppStore } from '#core/store/types';
 import { shellQuote } from '#core/util/shell-quote';
@@ -29,7 +30,7 @@ import {
 } from './remote';
 import { deployEnvFile, deployMetaDir } from './runner/layout';
 import { ENV_KEYS_PROGRAM, ENV_LIBRARY } from './runner/script';
-import type { UsableTarget } from './targets';
+import { targetInfos, type TargetDeps, type UsableTarget } from './targets';
 import { approveWrite } from './write-approval';
 
 // The `.env` key editor and the keys changed since the last good deploy (deploy Phase 2 plan §3.6; DEPLOY-17,
@@ -250,6 +251,25 @@ function summaryOf(changes: readonly DeployEnvChange[]): string {
   const parts = [...(set.length > 0 ? [`Set ${named(set)}`] : [])];
   if (removed.length > 0) parts.push(`${parts.length > 0 ? 'remove' : 'Remove'} ${named(removed)}`);
   return parts.join('; ');
+}
+
+/**
+ * The environment's `.env` on its migrate Server and the recipe's PHP, for `sites`' parity (sites Phase 3 plan §3.5,
+ * registered in service.ts): read with readEnvKeys, names only. Null when the environment has no deploy target yet.
+ */
+export async function environmentTarget(
+  deps: TargetDeps,
+  { projectId, environmentKey }: EnvironmentTargetQuery,
+): Promise<EnvironmentTarget | null> {
+  const { targets } = await targetInfos(deps, projectId);
+  const target = targets.find((info) => info.environment.key === environmentKey)?.target ?? null;
+  if (target === null) return null;
+  const file = deployEnvFile(target.settings.path, target.recipe.strategy);
+  return {
+    serverId: target.server.id,
+    php: target.recipe.php,
+    envKeys: (session, signal) => readEnvKeys(session, file, signal),
+  };
 }
 
 export interface DeployEnvDeps {

@@ -114,6 +114,19 @@ describe('postgres', () => {
     ]);
   });
 
+  it('drops every PG variable from its environment: libpq and the server read them', () => {
+    // Review of #355, item 7.
+    expect(
+      postgres.env?.({
+        PATH: '/usr/bin',
+        PGDATA: '/elsewhere',
+        PGPORT: '1',
+        PGPASSWORD: 'x',
+        PGOPTIONS: '-c x=y',
+      }),
+    ).toEqual({ PATH: '/usr/bin' });
+  });
+
   it('listens on 5432 when it is free', () => {
     expect(postgres.standard).toEqual({ port: 5432, uiPort: null });
   });

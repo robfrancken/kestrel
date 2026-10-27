@@ -6,10 +6,14 @@ import { describe, expect, it } from 'vitest';
 import { loaderOptionsFor } from '#core/applets/code/levels';
 import { buildScript, CODE_RUN_LIMITS, newMarker, type LoaderOptions } from '#core/applets/code/script';
 
-const loaderSource = readFileSync(
-  fileURLToPath(new URL('../../src/applets/code/loader/loader.php', import.meta.url)),
-  'utf8',
-);
+const source = (file: string) =>
+  readFileSync(fileURLToPath(new URL(`../../src/${file}`, import.meta.url)), 'utf8').replace(
+    /^\s*<\?php\b/,
+    '',
+  );
+const loaderSource = source('applets/code/loader/loader.php');
+// WP 13.20c: the query facts the loader shares with the capture hook, evaluated with it.
+const factsSource = source('capture/php/query-facts.php');
 
 // Run-code design §3.2 and §10: the script piped to php.
 
@@ -42,7 +46,7 @@ describe('newMarker', () => {
 describe('buildScript', () => {
   const code = "<?php\necho 'hi'; ?>'); system('x'); //";
 
-  it('checks the PHP version first, then evals the loader once, then calls run', () => {
+  it('checks the PHP version first, then evals the query facts and the loader once, then calls run', () => {
     const script = buildScript(code, options());
     const lines = script.split('\n');
     expect(lines[0]).toBe('<?php');
@@ -51,7 +55,7 @@ describe('buildScript', () => {
     expect(lines[2]).toMatch(/^eval\(base64_decode\('/);
     expect(lines[3]).toMatch(/^\\SuiteCode\\run\(base64_decode\('/);
     const [loader, ...rest] = decodedCalls(script);
-    expect(loader).toBe(loaderSource.replace(/^\s*<\?php\b/, ''));
+    expect(loader).toBe(`${factsSource}\n${loaderSource}`);
     expect(rest).not.toContain(loader);
   });
 

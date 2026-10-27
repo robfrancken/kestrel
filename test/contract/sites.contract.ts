@@ -438,27 +438,19 @@ contract('sites', ({ test }) => {
     await core.sites.remove({ siteId: site.id });
   });
 
-  test(
-    'compares an environment with no site and no server as problems, not errors',
-    async ({ core }) => {
-      const project = await core.projects.create({ rootPath: await chosenFolder(core, folder()) });
-      const parity = await core.sites.parity({ projectId: project.id, environmentKey: 'local' });
-      expect(parity).toMatchObject({ site: null, server: null, serverEnv: 'unknown' });
-      expect(parity.problems).toEqual(expect.arrayContaining(['noLocalSite', 'noServer']));
-    },
-    { mockOnly: '13.21' },
-  );
+  test('compares an environment with no site and no server as problems, not errors', async ({ core }) => {
+    const project = await core.projects.create({ rootPath: await chosenFolder(core, folder()) });
+    const parity = await core.sites.parity({ projectId: project.id, environmentKey: 'local' });
+    expect(parity).toMatchObject({ site: null, server: null, serverEnv: 'unknown' });
+    expect(parity.problems).toEqual(expect.arrayContaining(['noLocalSite', 'noServer']));
+  });
 
-  test(
-    'lists no worktrees made elsewhere for a repository that has none',
-    async ({ core, target }) => {
-      const root = target === 'core' ? pullRequestRepository() : folder();
-      const project = await core.projects.create({ rootPath: await chosenFolder(core, root) });
-      expect(await core.sites.branches.worktrees({ projectId: project.id })).toEqual([]);
-      await expect(
-        core.sites.branches.adopt({ projectId: project.id, path: path.join(root, 'elsewhere') }),
-      ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
-    },
-    { mockOnly: '13.22' },
-  );
+  test('lists no worktrees made elsewhere for a repository that has none', async ({ core, target }) => {
+    const root = target === 'core' ? pullRequestRepository() : folder();
+    const project = await core.projects.create({ rootPath: await chosenFolder(core, root) });
+    expect(await core.sites.branches.worktrees({ projectId: project.id })).toEqual([]);
+    await expect(
+      core.sites.branches.adopt({ projectId: project.id, path: path.join(root, 'elsewhere') }),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+  });
 });

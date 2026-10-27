@@ -14,6 +14,7 @@ import { CODE_METHODS } from './applets/code/methods';
 import { SITES_METHODS } from './applets/sites/methods';
 import { REVIEW_METHODS } from './applets/review/methods';
 import { DEPLOY_METHODS } from './applets/deploy/methods';
+import { CAPTURE_METHODS } from './capture';
 import { method, NoParams, VoidResult, type ParamsOf, type ResultOf } from './catalog';
 import {
   ConnectionConfigSchema,
@@ -70,6 +71,7 @@ import { ConfirmationRequiredSchema, StatementSummarySchema } from './safety';
 import { ServerDraftSchema, ServerSchema, ServerTestResultSchema } from './servers';
 import { SessionKeySchema, SessionStateSchema } from './sessions';
 import { SettingKeySchema, SettingsSchema } from './settings';
+import { SNAPSHOTS_METHODS } from './snapshots';
 import { SnippetFileEntryListSchema, SnippetFileReadSchema } from './snippets';
 import {
   SQL_FILE_FORGET_KEEP_MAX,
@@ -895,6 +897,9 @@ export const CORE_METHODS = {
   ...REVIEW_METHODS,
   // Deploy applet design §3.8.
   ...DEPLOY_METHODS,
+  // Capture and snapshot design §8.2 and §16.2: the shared capture.* and snapshots.* namespaces.
+  ...CAPTURE_METHODS,
+  ...SNAPSHOTS_METHODS,
 } as const;
 
 export type CoreMethodName = keyof typeof CORE_METHODS;

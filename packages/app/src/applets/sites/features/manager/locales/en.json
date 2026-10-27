@@ -35,7 +35,8 @@
       "otherEmpty": "No other sites",
       "start": "Start {name}",
       "stop": "Stop {name}",
-      "branch": "Branch site of {name}"
+      "branch": "Branch site of {name}",
+      "shared": "Shared"
     },
     "empty": {
       "none": "Run a project’s site from {brand}.",
@@ -87,7 +88,8 @@
       "tinker": "Tinker here",
       "tinkerName": "Tinker: {branch}",
       "hostsMissing": "{name} isn’t in the hosts file yet.",
-      "updateHosts": "Update hosts file"
+      "updateHosts": "Update hosts file",
+      "share": "Share…"
     },
     "tabs": {
       "overview": "Overview",
@@ -567,7 +569,8 @@
       "title": "Sites",
       "all": "All sites",
       "open": "Open {name} in the browser",
-      "stop": "Stop {name}"
+      "stop": "Stop {name}",
+      "shared": "Shared"
     },
     "health": {
       "migrationsUnchecked": "Migrations not checked yet: checking boots the app",
@@ -866,6 +869,92 @@
         "stop": "Couldn’t stop the service",
         "logs": "Couldn’t read the service’s logs",
         "remove": "Couldn’t remove the service"
+      }
+    },
+    "share": {
+      "title": "Share {name}",
+      "description": "Let another device or person open this site for a while. It ends by itself when the time is up or the site stops, and when you press Stop.",
+      "way": "How to share",
+      "kind": {
+        "lan": "On this network (LAN)",
+        "cloudflare": "Cloudflare quick tunnel",
+        "ngrok": "ngrok",
+        "expose": "Expose"
+      },
+      "noAddress": "This computer has no private address on its networks.",
+      "toolMissing": {
+        "cloudflare": "Install cloudflared from Runtimes first.",
+        "ngrok": "ngrok wasn’t found. Install it, then open this dialog again.",
+        "expose": "Expose wasn’t found. Install it, then open this dialog again."
+      },
+      "tokenNeeded": "Save your token first.",
+      "address": "Address",
+      "addressOption": "{address} ({name})",
+      "public": "A tunnel is public: anyone on the internet who has the URL can reach the site.",
+      "toolNote": {
+        "cloudflare": "Cloudflare’s quick tunnel needs no account. Its URL changes each time.",
+        "ngrok": "ngrok runs with its local request inspector turned off.",
+        "expose": "Expose keeps its own request dashboard, with replay, on 127.0.0.1:4040. Only Expose’s own configuration turns it off."
+      },
+      "exposeWebSockets": "WebSockets don’t work through Expose: it rewrites the Host header, so the share refuses them. Pages still load.",
+      "token": {
+        "label": {
+          "ngrok": "ngrok authtoken",
+          "expose": "Expose token"
+        },
+        "placeholder": "Paste the token",
+        "replace": "Paste a new token to replace the saved one",
+        "save": "Save",
+        "clear": "Clear",
+        "saved": "A token is saved. It is never shown again.",
+        "none": "No token saved."
+      },
+      "minutes": "For",
+      "duration": {
+        "15": "15 minutes",
+        "60": "1 hour",
+        "240": "4 hours",
+        "480": "8 hours"
+      },
+      "requireKey": "Require the share key",
+      "keyOff": "Without the key, anyone who has the URL can reach the site.",
+      "recordVisitors": "Record visitors",
+      "recordVisitorsHint": "Keeps each visitor’s requests in the request inspector, with their address. Off, nothing visitors do is recorded.",
+      "problem": {
+        "toolNotFound": "The tool for this way of sharing wasn’t found.",
+        "tokenMissing": "This tunnel needs your token: save it below.",
+        "toolFailed": "The tunnel’s tool stopped. Its output is in the share log.",
+        "urlNotFound": "The tunnel’s tool gave no public URL in time.",
+        "expired": "The share ended: its time was up.",
+        "siteStopped": "The share ended: the site stopped.",
+        "addressGone": "The share ended: this computer left the network it was shared on.",
+        "viteNotShared": "This page loads its assets from Vite’s dev server, which other devices can’t reach. Build the assets first (npm run build), or the shared page may look broken."
+      },
+      "start": "Share",
+      "cancel": "Cancel",
+      "close": "Close",
+      "stop": "Stop sharing",
+      "starting": {
+        "lan": "Opening the listener…",
+        "cloudflare": "Starting the tunnel…",
+        "ngrok": "Starting the tunnel…",
+        "expose": "Starting the tunnel…"
+      },
+      "on": "Shared · {minutes} min left",
+      "copy": "Copy",
+      "copied": "Share link copied",
+      "qrLabel": "QR code of the link to {name}",
+      "recordingVisitors": "Recording visitors",
+      "pill": "Shared · {minutes} min left",
+      "pillStarting": "Sharing…",
+      "pillRecording": "· Recording visitors",
+      "pillTitle": "Shared: the link, its QR code and Stop",
+      "error": {
+        "tools": "Couldn’t list the ways to share",
+        "link": "Couldn’t read the share link",
+        "start": "Couldn’t share the site",
+        "stop": "Couldn’t stop sharing",
+        "token": "Couldn’t save the token"
       }
     }
   },

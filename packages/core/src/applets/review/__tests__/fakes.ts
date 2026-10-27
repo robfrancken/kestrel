@@ -13,7 +13,7 @@ import type { NotificationInput } from '#core/notifications/service';
 import { silentLogger } from '#core/server/logger';
 import type { EventBus } from '#core/services';
 import { createMemoryStore } from '#core/store/memory';
-import type { AppStore, ProjectRecordData } from '#core/store/types';
+import type { AppStore, ProjectRecordData, ReviewCaptureRow } from '#core/store/types';
 import { createTimelineService } from '#core/timeline/service';
 import type { ReviewAccounts, ReviewDeps } from '../deps';
 import { GITHUB_CAPABILITIES } from '../github/client';
@@ -24,6 +24,7 @@ import type {
   RawBranch,
   RawBranchRules,
   RawCheckRun,
+  RawCommit,
   RawCommitPull,
   RawComparison,
   RawPullDetail,
@@ -107,7 +108,7 @@ export const projectData = (gitRemote: string | null = null): ProjectRecordData 
 });
 
 export interface Posted {
-  kind: 'review' | 'checkRun' | 'status' | 'comment';
+  kind: 'review' | 'checkRun' | 'status' | 'comment' | 'unapprove' | 'external';
   number?: number;
   sha?: string;
   data: Record<string, unknown>;
@@ -131,6 +132,8 @@ export interface FakeGitHub extends GitHubApi {
   branchRulesOf: Map<string, RawBranchRules | null>;
   branches: Map<string, RawBranch>;
   commitPullsOf: Map<string, RawCommitPull[]>;
+  /** Review Phase 3 (PR 5): the history the range walk reads, newest first. */
+  history: RawCommit[];
   checkRunsOf: Map<string, RawCheckRun[]>;
   statusesOf: Map<string, RawStatus[]>;
   reviewsOf: Map<number, RawReview[]>;
@@ -167,6 +170,7 @@ export function fakeGitHub(
   };
   const fake: FakeGitHub = {
     ...host,
+    rulesPage: (repo) => `https://${repo.host}/${repo.owner}/${repo.name}/settings/rules`,
     pullRequests: [
       pullOf(128),
       pullOf(131, { fork: true, author: { login: 'cy', association: 'NONE' } }),
@@ -185,6 +189,7 @@ export function fakeGitHub(
     branchRulesOf: new Map(),
     branches: new Map(),
     commitPullsOf: new Map(),
+    history: [],
     checkRunsOf: new Map(),
     statusesOf: new Map(),
     reviewsOf: new Map(),
@@ -273,6 +278,13 @@ export function fakeGitHub(
       }),
     commitPulls: (_account, _repo, commit) =>
       answer('commitPulls', () => fake.commitPullsOf.get(commit) ?? []),
+    commits: (_account, _repo, from, max) =>
+      answer('commits', () => {
+        const start = fake.history.findIndex((commit) => commit.sha === from);
+        if (start < 0) throw suiteError('NOT_FOUND', `Commit ${from} not found`);
+        const commits = fake.history.slice(start, start + max);
+        return { commits, truncated: start + max < fake.history.length };
+      }),
     checkRuns: (_account, _repo, commit, name) =>
       answer('checkRuns', () => (fake.checkRunsOf.get(commit) ?? []).filter((run) => run.name === name)),
     statuses: (_account, _repo, commit) => answer('statuses', () => fake.statusesOf.get(commit) ?? []),
@@ -285,6 +297,10 @@ export function fakeGitHub(
     rateLimit: (accountId) => fake.rateLimits.get(accountId) ?? null,
     externalCheck: () => answer('externalCheck', () => null),
     respondExternalCheck: () => answer('respondExternalCheck', () => posted(null)),
+    unapprove: (_account, _repo, number) =>
+      answer('unapprove', () => {
+        fake.posts.push({ kind: 'unapprove', number, data: {} });
+      }),
   };
   return fake;
 }
@@ -400,3 +416,25 @@ export function harness(
 /** The `review.sessions.changed` reasons broadcast so far. */
 export const sessionEvents = (h: Harness) =>
   h.events.filter((e) => e.event === 'review.sessions.changed').map((e) => e.payload);
+
+/** A stored capture from the review window (review Phase 3 plan §3.1.6), empty unless `fields` fill it. */
+export const captureRow = (
+  session: { id: string; testedSha: string },
+  stepId: string,
+  fields: Partial<ReviewCaptureRow> = {},
+): ReviewCaptureRow => ({
+  id: `capture-${++captures}`,
+  sessionId: session.id,
+  stepId,
+  evidenceId: null,
+  sha: session.testedSha,
+  url: '',
+  console: [],
+  network: [],
+  dropped: { console: 0, network: 0 },
+  counts: { console: 0, errors: 0, requests: 0, failed: 0 },
+  bytes: 0,
+  createdAt: '2026-10-28T10:00:00.000Z',
+  ...fields,
+});
+let captures = 0;

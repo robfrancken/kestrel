@@ -9,7 +9,7 @@ import { ExternalLink, Telescope, TriangleAlert } from '@lucide/vue';
 
 import type { CommandDefinition, HandoffArgs } from '#app/shell/types';
 import { attempt, workbench } from '../composables/context';
-import { dialectForDriver } from '../lens';
+import { dialectForDriver } from '#app/shared/lens';
 import { storedRun, useRunsStore, type QueryEvent, type RunRecord } from '../stores/runs';
 import { useWorkbenchUiStore } from '../stores/ui';
 import { chooseConnection, enginesForDriver } from './choose';

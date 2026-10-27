@@ -41,6 +41,15 @@ const setupSites: MockAppletSetup = (mock) => {
     const record = store.records.get(targetId);
     return record && { name: record.name };
   });
+  mock.siteFacts = (siteId) => {
+    const record = store.records.get(siteId);
+    if (!record) return undefined;
+    return {
+      slug: record.slug,
+      kind: siteView(mock, record).kind,
+      mainSiteId: record.branch?.mainSiteId ?? null,
+    };
+  };
   // A personal command is kept as the user wrote it ({php} unfilled), so a reload gives back the same approval key.
   const saved = mock.appletSlice(SITES_SLICE, SiteListSchema, () =>
     [...store.records.values()].map((record) => {

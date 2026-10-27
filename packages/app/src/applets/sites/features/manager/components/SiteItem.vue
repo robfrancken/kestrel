@@ -1,17 +1,19 @@
 <script setup lang="ts">
 import type { Site } from '@suite/contracts';
-import { Play, Square } from '@lucide/vue';
+import { Play, Radio, Square } from '@lucide/vue';
 import { CommonButton } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { toggleSite } from '../composables/commands';
+import { shareActive } from '../composables/shares';
 import { isActive, stateTone, type Tone } from '../composables/view';
 import { useSitesStore } from '../stores/sites';
 import { useManagerUiStore } from '../stores/ui';
 
 // One site in the sidebar (local sites design §11.1): its state dot, its name, and Start or Stop on hover. A branch
-// site sits indented under its main site. The dot always has its state in words for assistive technology.
+// site sits indented under its main site. The dot always has its state in words for assistive technology. A shared
+// site (Phase 3 plan §3.4) has a badge, in words too.
 const props = defineProps<{ site: Site; active: boolean }>();
 const { t } = useI18n();
 const store = useSitesStore();
@@ -25,6 +27,7 @@ const DOT: Record<Tone, string> = {
 };
 const state = computed(() => props.site.runtime.state);
 const running = computed(() => isActive(state.value));
+const shared = computed(() => shareActive(props.site.share));
 const mainName = computed(() =>
   props.site.branch === null ? null : (store.byId(props.site.branch.mainSiteId)?.name ?? null),
 );
@@ -54,6 +57,10 @@ const mainName = computed(() =>
         aria-hidden="true"
       />
       <span class="min-w-0 flex-1 truncate">{{ site.name }}</span>
+      <span v-if="shared" class="text-warning shrink-0" :data-testid="`sites.sidebar.shared.${site.id}`">
+        <Radio class="size-3" aria-hidden="true" />
+        <span class="sr-only">{{ t('sites.sidebar.shared') }}</span>
+      </span>
       <span class="sr-only">{{ t(`sites.state.${state}`) }}</span>
     </button>
     <CommonButton

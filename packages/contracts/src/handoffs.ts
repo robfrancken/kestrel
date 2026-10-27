@@ -7,6 +7,7 @@ import { DeployIdSchema } from './applets/deploy/runs';
 import { EnvironmentKeySchema } from './projects';
 import { ObjectRefSchema } from './objects';
 import { SafetyReasonSchema } from './safety';
+import { SNAPSHOT_ID_PATTERN, SNAPSHOT_TABLES_MAX } from './snapshots';
 import { hasControl } from './text';
 import { TimelineFilterSchema } from './timeline';
 import { CellValueSchema } from './values';
@@ -274,16 +275,23 @@ const ENTRIES: readonly HandoffSpec[] = [
       })
       .refine((payload) => payload.branch !== undefined || payload.sha !== undefined, 'Give branch or sha'),
   }),
-  // Masking waits for its design (§10).
+  // Capture and snapshot design §10.2 and §16.4 (2.34.0): the envelope's Project; opens database's clone dialog with
+  // the plan, masked by the project file's rules (§13). It never runs on arrival.
   handoff('database.cloneTables', {
     workflows: [11],
     link: false,
-    provisional: true,
     payload: z.strictObject({
       fromEnv: EnvironmentKeySchema,
       toEnv: EnvironmentKeySchema,
-      tables: z.array(z.string().min(1)).min(1).max(1000),
+      tables: z.array(z.string().min(1).max(256)).min(1).max(SNAPSHOT_TABLES_MAX),
+      masking: z.literal('project'),
     }),
+  }),
+  // §14 and §16.4: database's diff view of a step diff, which review's finding and sites' snapshot list open.
+  handoff('database.openSnapshotDiff', {
+    workflows: [7],
+    link: false,
+    payload: z.strictObject({ diffId: z.string().regex(SNAPSHOT_ID_PATTERN) }),
   }),
   // §5.3's environmentKey is the envelope's.
   handoff('sites.compareEnvironment', {

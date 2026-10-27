@@ -1,5 +1,7 @@
 import path from 'node:path';
 
+import { brand } from '@suite/brand';
+
 import {
   suiteError,
   type BranchDatabaseMode,
@@ -10,6 +12,7 @@ import {
 
 import type { SiteRecord } from '#core/store/types';
 import { approvalContext } from '../records';
+import { sitesError } from '../view';
 import { createStatement, dropStatement, engineOf } from './database';
 import { envValues } from './env';
 import { privateRef } from './git';
@@ -116,7 +119,17 @@ export async function sitePlan(
     create: null,
   };
 
+  // Phase 3 (plan §3.6): a worktree made outside {brand} and adopted. Its worktree and database aren't {brand}'s, so
+  // remove only forgets the site, and its database is never reset.
+  const adopted = branch.worktreeOwner === 'user';
+
   if (request.kind === 'resetDatabase') {
+    if (adopted)
+      throw sitesError(
+        'INVALID_INPUT',
+        `${record.name} is a worktree made outside ${brand.name}: its database isn’t one to reset`,
+        'notCreatedHere',
+      );
     if (db === null) throw suiteError('INVALID_INPUT', `${record.name} has no database of its own to reset`);
     if (
       db.engine !== 'sqlite' &&
@@ -147,11 +160,11 @@ export async function sitePlan(
   }
 
   const present = await deps.exists(worktree);
-  const dirty = present && (await deps.git.dirty(worktree));
+  const dirty = !adopted && present && (await deps.git.dirty(worktree));
   const real = present ? await deps.realpath(worktree) : worktree;
   const registered = present && (await deps.git.worktrees(repository)).some((entry) => entry.path === real);
   const fetched = privateRef(branch.slug);
-  const hasRef = (await deps.git.commit(repository, fetched)) !== null;
+  const hasRef = !adopted && (await deps.git.commit(repository, fetched)) !== null;
   const mainText = await deps.readText(path.join(mainRoot, '.env'));
   const kept = keepsDatabase(
     db,
@@ -166,23 +179,31 @@ export async function sitePlan(
     processLines: [],
     steps: [
       { id: 'stop', do: 'stop' },
-      { id: 'dropDatabase', do: 'dropDatabase', skip: kept },
+      {
+        id: 'dropDatabase',
+        do: 'dropDatabase',
+        skip: adopted ? `Its database wasn’t made by ${brand.name}: it stays` : kept,
+      },
       {
         id: 'removeWorktree',
         do: 'removeWorktree',
         force: dirty,
-        skip: !present
-          ? `${worktree} is gone already`
-          : registered
-            ? null
-            : `${worktree} isn’t a worktree of ${repository}`,
+        skip: adopted
+          ? `${worktree} was made outside ${brand.name}: it stays`
+          : !present
+            ? `${worktree} is gone already`
+            : registered
+              ? null
+              : `${worktree} isn’t a worktree of ${repository}`,
       },
       ...(hasRef ? [{ id: 'removeRef' as const, do: 'removeRef' as const, ref: fetched }] : []),
       { id: 'forget', do: 'forget' },
     ],
   };
   const statements =
-    kept === null && db !== null && db.engine !== 'sqlite' ? [dropStatement(db.engine, db.name)] : [];
+    !adopted && kept === null && db !== null && db.engine !== 'sqlite'
+      ? [dropStatement(db.engine, db.name)]
+      : [];
   return finish(
     job,
     {

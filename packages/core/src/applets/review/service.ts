@@ -1,7 +1,7 @@
 import os from 'node:os';
 import path from 'node:path';
 
-import { suiteError, type BaseChecklists, type RepoRef } from '@suite/contracts';
+import type { AccountKind, BaseChecklists, RepoRef } from '@suite/contracts';
 import { v7 as uuidv7 } from 'uuid';
 
 import { accountsService } from '#core/accounts';
@@ -9,10 +9,12 @@ import { runtimeInternals } from '#core/runtime/internals';
 import { onLifecycle } from '#core/runtime/lifecycle';
 import type { CoreServices } from '#core/services';
 import { createApprovals, type Approvals } from './approvals';
+import { createCaptures, type Captures } from './capture/store';
 import { baseChecklists } from './checklists';
 import { requireHost, type ReviewDeps } from './deps';
 import { createEvidence, type Evidence } from './evidence/store';
 import { createGitHubApi } from './github/client';
+import { createGitLabApi } from './gitlab/client';
 import type { HostingApi } from './hosting/api';
 import { createPreflight, type Preflight } from './preflight';
 import { createPulls, type Pulls } from './pulls';
@@ -26,20 +28,21 @@ import { createWithdraw, type Withdraw } from './withdraw';
 
 // The review applet's core service (review design §3.1), created on first use per core like the code applet's. It runs
 // nothing and opens no connection itself: every code host call goes through a HostingApi over the accounts service,
-// whose requests pass the egress gate. GitLab's client arrives with review Phase 3's PR 4 (WP 14.18).
+// whose requests pass the egress gate: GitHub's, and GitLab's from review Phase 3's PR 4 (WP 14.18).
 
 export interface ReviewService {
   repositories: Repositories;
   /** With Home's list across repositories (Phase 2 plan §3.8). */
   pulls: Omit<Pulls, 'trackClosed'> & ToTest;
   checklists(repository: RepoRef, baseRef: string, signal: AbortSignal): Promise<BaseChecklists>;
-  /** With review Phase 2's compare and Update (retest.ts). */
-  sessions: Omit<Sessions, 'live' | 'refreshHead' | 'view' | 'changed' | 'lastSession' | 'checklistAt'> &
-    Retest;
+  /** With review Phase 2's compare and Update (retest.ts); `live` for the review window (browser/service.ts). */
+  sessions: Omit<Sessions, 'refreshHead' | 'view' | 'changed' | 'lastSession' | 'checklistAt'> & Retest;
   submit: Submit;
   withdraw: Withdraw;
   /** Review Phase 2 plan §3.4: screenshots per step. */
   evidence: Evidence;
+  /** Review Phase 3 plan §3.1.6: the review window's captures per step. */
+  captures: Captures;
   /** Review Phase 2 plan §3.5: warnings before testing, and the recommended branch rules for an admin. */
   preflight: Preflight;
   /** Whether a commit was signed off: review.approvals.forCommit and the release gate (Phase 2 plan §3.7). */
@@ -64,6 +67,7 @@ export function createReviewService(deps: ReviewDeps): ReviewService {
     submit: createSubmit(deps, sessions),
     withdraw: createWithdraw(deps, sessions),
     evidence,
+    captures: createCaptures(deps, sessions),
     preflight: createPreflight(deps),
     approvals: createApprovals(deps),
     watch: createWatcher(deps, { sessions, pulls, retest, evidence }),
@@ -83,12 +87,9 @@ export function osLabel(platform: NodeJS.Platform, release: string): string {
   return `${platform} ${release}`.slice(0, 80);
 }
 
-/** The client per kind of code host: GitHub's; GitLab's arrives with review Phase 3's PR 4. */
-function hostingClients(github: HostingApi): ReviewDeps['hosting'] {
-  return (kind) => {
-    if (kind === 'github') return github;
-    throw suiteError('UNSUPPORTED', 'Reviewing GitLab merge requests arrives with a later update (WP 14.18)');
-  };
+/** The client per kind of code host (review Phase 3 plan §3.3.4). */
+function hostingClients(clients: Record<AccountKind, HostingApi>): ReviewDeps['hosting'] {
+  return (kind) => clients[kind];
 }
 
 const services = new WeakMap<CoreServices, ReviewService>();
@@ -104,7 +105,7 @@ export function reviewService(core: CoreServices): ReviewService {
     timeline: runtimeInternals(core).timeline,
     notifications: runtimeInternals(core).notifications,
     accounts,
-    hosting: hostingClients(createGitHubApi(accounts)),
+    hosting: hostingClients({ github: createGitHubApi(accounts), gitlab: createGitLabApi(accounts) }),
     os: osLabel(process.platform, os.release()),
     now: () => new Date(),
     newId: () => uuidv7(),

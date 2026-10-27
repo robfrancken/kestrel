@@ -256,7 +256,7 @@ export function captureStep(
         ms: 41,
         failed: null,
         blocked: false,
-        requestId: `r_${'0'.repeat(28)}a1b2`,
+        requestId: 'r_0192f3a47b2c7d4e8f901a2b3c4da1b2',
       },
       {
         method: 'POST',
@@ -268,7 +268,7 @@ export function captureStep(
         ms: 120,
         failed: null,
         blocked: false,
-        requestId: `r_${'0'.repeat(28)}a1b3`,
+        requestId: 'r_0192f3a47b2c7d4e8f901a2b3c4da1b3',
       },
       {
         method: 'GET',

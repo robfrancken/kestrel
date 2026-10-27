@@ -120,6 +120,106 @@
     "unpackedMax": 56623104
   },
   {
+    "kind": "mariadb",
+    "version": "11.8.9",
+    "line": "11.8",
+    "os": "linux",
+    "arch": "x64",
+    "url": "https://archive.mariadb.org/mariadb-11.8.9/bintar-linux-systemd-x86_64/mariadb-11.8.9-linux-systemd-x86_64.tar.gz",
+    "archive": "tar.gz",
+    "strip": 1,
+    "bin": "bin/mariadbd",
+    "licence": "GPL-2.0-only",
+    "upstream": {
+      "checksums": "https://archive.mariadb.org/mariadb-11.8.9/bintar-linux-systemd-x86_64/sha256sums.txt",
+      "signature": null
+    },
+    "hosts": ["archive.mariadb.org"],
+    "size": 447936227,
+    "sha256": "32f8871a2aa38b36aa418b7f4abc6fc0c6ef1ba5a45798cacb2afa52c8a6113b",
+    "unpackedMax": 2147483648
+  },
+  {
+    "kind": "mariadb",
+    "version": "11.8.9",
+    "line": "11.8",
+    "os": "win32",
+    "arch": "x64",
+    "url": "https://archive.mariadb.org/mariadb-11.8.9/winx64-packages/mariadb-11.8.9-winx64.zip",
+    "archive": "zip",
+    "strip": 1,
+    "bin": "bin/mariadbd.exe",
+    "licence": "GPL-2.0-only",
+    "upstream": {
+      "checksums": "https://archive.mariadb.org/mariadb-11.8.9/winx64-packages/sha256sums.txt",
+      "signature": null
+    },
+    "hosts": ["archive.mariadb.org"],
+    "size": 97016251,
+    "sha256": "830c46727d9278eae212ae3eca44eeb9e71b2a68704e95f344a64fba7b1963f5",
+    "unpackedMax": 2147483648
+  },
+  {
+    "kind": "mysql",
+    "version": "8.4.13",
+    "line": "8.4",
+    "os": "darwin",
+    "arch": "arm64",
+    "url": "https://cdn.mysql.com/Downloads/MySQL-8.4/mysql-8.4.13-macos15-arm64.tar.gz",
+    "archive": "tar.gz",
+    "strip": 1,
+    "bin": "bin/mysqld",
+    "licence": "GPL-2.0-only",
+    "upstream": {
+      "checksums": null,
+      "signature": "gpg"
+    },
+    "hosts": ["cdn.mysql.com"],
+    "size": 165362783,
+    "sha256": "f324f8950e24d4147470bbc6a6ef0b90ef93b91d3fc74154b3d2ba085b44912a",
+    "unpackedMax": 1334837248
+  },
+  {
+    "kind": "mysql",
+    "version": "8.4.13",
+    "line": "8.4",
+    "os": "linux",
+    "arch": "x64",
+    "url": "https://cdn.mysql.com/Downloads/MySQL-8.4/mysql-8.4.13-linux-glibc2.28-x86_64-minimal.tar.xz",
+    "archive": "tar.xz",
+    "strip": 1,
+    "bin": "bin/mysqld",
+    "licence": "GPL-2.0-only",
+    "upstream": {
+      "checksums": null,
+      "signature": "gpg"
+    },
+    "hosts": ["cdn.mysql.com"],
+    "size": 79753532,
+    "sha256": "5dfbb764f731df40ef9e4f5d69aed32bdac8ba1af20bd96b7d40a942d83d4ed2",
+    "unpackedMax": 847249408
+  },
+  {
+    "kind": "mysql",
+    "version": "8.4.13",
+    "line": "8.4",
+    "os": "win32",
+    "arch": "x64",
+    "url": "https://cdn.mysql.com/Downloads/MySQL-8.4/mysql-8.4.13-winx64.zip",
+    "archive": "zip",
+    "strip": 1,
+    "bin": "bin/mysqld.exe",
+    "licence": "GPL-2.0-only",
+    "upstream": {
+      "checksums": null,
+      "signature": "gpg"
+    },
+    "hosts": ["cdn.mysql.com"],
+    "size": 281154912,
+    "sha256": "e9cd98b1d23f122987b1afca26ad942efec5891481103d48ae3cde237fa3ea54",
+    "unpackedMax": 2527068160
+  },
+  {
     "kind": "node",
     "version": "22.23.4",
     "line": "22",
@@ -962,5 +1062,45 @@
     "size": 48730935,
     "sha256": "d82142f3a9a49be8467f0e87f5a079f627515539f94a070fe1463208fa8eb3c6",
     "unpackedMax": 1073741824
+  },
+  {
+    "kind": "redis",
+    "version": "9.0.6",
+    "line": "9",
+    "os": "linux",
+    "arch": "arm64",
+    "url": "https://download.valkey.io/releases/valkey-9.0.6-jammy-arm64.tar.gz",
+    "archive": "tar.gz",
+    "strip": 1,
+    "bin": "bin/valkey-server",
+    "licence": "BSD-3-Clause",
+    "upstream": {
+      "checksums": "https://download.valkey.io/releases/valkey-9.0.6-jammy-arm64.tar.gz.sha256",
+      "signature": null
+    },
+    "hosts": ["download.valkey.io"],
+    "size": 38127141,
+    "sha256": "c8bcafe7351a40f4932d9c0522d9de26faba59905d86a731699b54c3bb4eb0aa",
+    "unpackedMax": 268435456
+  },
+  {
+    "kind": "redis",
+    "version": "9.0.6",
+    "line": "9",
+    "os": "linux",
+    "arch": "x64",
+    "url": "https://download.valkey.io/releases/valkey-9.0.6-jammy-x86_64.tar.gz",
+    "archive": "tar.gz",
+    "strip": 1,
+    "bin": "bin/valkey-server",
+    "licence": "BSD-3-Clause",
+    "upstream": {
+      "checksums": "https://download.valkey.io/releases/valkey-9.0.6-jammy-x86_64.tar.gz.sha256",
+      "signature": null
+    },
+    "hosts": ["download.valkey.io"],
+    "size": 38115760,
+    "sha256": "b79800f433bc4f26177b437f63fc9e0b4a02b73049e927407fb1269d0d59d41b",
+    "unpackedMax": 268435456
   }
 ]

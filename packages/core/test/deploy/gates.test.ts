@@ -5,6 +5,7 @@ import {
   gateLines,
   gateRequest,
   gatedRung,
+  liveCommit,
   NO_COMMIT,
   timelineGates,
   unmetGates,
@@ -145,6 +146,75 @@ describe('gateRequest', () => {
     expect(gateRequest({ ...rollback, sha }, true)).toBeNull();
     expect(gateRequest({ ...rollback, sha }, false)).toEqual(ask({ sha }));
     expect(gateRequest({ ...rollback, sha: null }, false)).toBe('noCommit');
+  });
+
+  it('tells the gates what is live on a deploy, or that it can’t say, and never on a rollback (review Phase 3 plan §3.4)', () => {
+    const live = 'b'.repeat(40);
+    expect(gateRequest({ ...releases, sha, ref: 'main' }, false, live)).toEqual({
+      ...ask({ sha }),
+      since: { sha: live },
+    });
+    expect(gateRequest({ ...script, sha: null, ref: 'main' }, false, null)).toEqual({
+      ...ask({ branch: 'main' }),
+      since: null,
+    });
+    const rollback = { ...releases, kind: 'rollback' as const, ref: '20261024-1' };
+    expect(gateRequest({ ...rollback, sha }, false, live)).toEqual(ask({ sha }));
+  });
+});
+
+describe('liveCommit (review Phase 3 plan §3.4, Q18)', () => {
+  const live = 'c'.repeat(40);
+  const older = 'd'.repeat(40);
+  const entry = (
+    sha: string | null,
+    finishedAt: string,
+    outcome: 'succeeded' | 'failed' = 'succeeded',
+    kind: 'deploy' | 'rollback' = 'deploy',
+  ) => ({
+    deployId: `dep_${finishedAt}`,
+    kind,
+    releaseId: null,
+    sha,
+    branch: 'main',
+    by: 'ana',
+    startedAt: finishedAt,
+    finishedAt,
+    outcome,
+  });
+  const history = [
+    entry(older, '2026-10-20T08:00:00.000Z'),
+    entry(live, '2026-10-24T08:00:00.000Z'),
+    entry('e'.repeat(40), '2026-10-25T08:00:00.000Z', 'failed'),
+  ];
+
+  it('is the newest succeeded deploy or rollback’s SHA, when every Server agrees', () => {
+    expect(liveCommit([history])).toBe(live);
+    expect(liveCommit([history, [...history].reverse()])).toBe(live);
+    expect(
+      liveCommit([[...history, entry(older, '2026-10-26T08:00:00.000Z', 'succeeded', 'rollback')]]),
+    ).toBe(older);
+  });
+
+  it('is null with no Server, no history, Servers that disagree, or a newest one without a full SHA', () => {
+    expect(liveCommit([])).toBeNull();
+    expect(liveCommit([[]])).toBeNull();
+    expect(liveCommit([history, [entry(older, '2026-10-24T08:00:00.000Z')]])).toBeNull();
+    expect(liveCommit([[...history, entry(null, '2026-10-26T08:00:00.000Z')]])).toBeNull();
+    expect(liveCommit([[...history, entry('abc1234', '2026-10-26T08:00:00.000Z')]])).toBeNull();
+  });
+
+  it('sends a SHA only in full and lowercase', () => {
+    expect(liveCommit([[entry(live.toUpperCase(), '2026-10-24T08:00:00.000Z')]])).toBe(live);
+    expect(liveCommit([[entry(`${live} `, '2026-10-24T08:00:00.000Z')]])).toBeNull();
+  });
+});
+
+describe('gateLines for a range', () => {
+  it('says a range that couldn’t be traced may start at a hotfix deployed from another branch', () => {
+    const [line] = gateLines([result({ state: 'unknown', data: { reason: 'rangeTooLarge' } })]);
+    expect(line).toMatch(/hotfix deployed from another branch/);
+    expect(gateLines([result()])[0]).not.toMatch(/hotfix/);
   });
 });
 

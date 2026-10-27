@@ -28,9 +28,10 @@ export const MANIFEST_FILE = path.join(root, 'packages/core/src/runtimes/managed
 const MIB = 1024 ** 2;
 /**
  * Where hashes come from a checksums file, nothing is unpacked here to measure: each kind's cap leaves room for a few
- * releases' growth. Node's archives unpack to under 300 MiB, theseus-rs's Postgres to under 400 MiB.
+ * releases' growth. Node's archives unpack to under 300 MiB, theseus-rs's Postgres to under 400 MiB, MariaDB 11.8's
+ * Linux tarball to 1.4 GB (its Windows zip to 310 MB), Valkey's to 93 MB.
  */
-const UNPACKED_MAX = { node: 512 * MIB, postgres: 1024 * MIB };
+const UNPACKED_MAX = { node: 512 * MIB, postgres: 1024 * MIB, mariadb: 2048 * MIB, redis: 256 * MIB };
 const MAX_REDIRECTS = 5;
 
 const STATIC_PHP = 'https://dl.static-php.dev/static-php-cli';
@@ -56,6 +57,26 @@ const MAILPIT_TARGETS = /** @type {const} */ ([
   ['win32', 'x64', 'windows-amd64', 'zip'],
   ['win32', 'arm64', 'windows-arm64', 'zip'],
 ]);
+// MySQL's CDN (plan §3.1.2): macOS 15 on arm64 only (8.4 has no Intel build any more), Linux's minimal glibc 2.28 tar.xz
+// on x64 (arm64 has only the full 800 MB build, so it uses a Compose service), and the Windows zip.
+const MYSQL = 'https://cdn.mysql.com/Downloads';
+const MYSQL_TARGETS = /** @type {const} */ ([
+  ['darwin', 'arm64', 'macos15-arm64', 'tar.gz'],
+  ['linux', 'x64', 'linux-glibc2.28-x86_64-minimal', 'tar.xz'],
+  ['win32', 'x64', 'winx64', 'zip'],
+]);
+// MariaDB's archive: Linux x64 and Windows x64; it builds nothing for macOS.
+const MARIADB = 'https://archive.mariadb.org';
+const MARIADB_TARGETS = /** @type {const} */ ([
+  ['linux', 'x64', 'bintar-linux-systemd-x86_64', 'linux-systemd-x86_64', 'tar.gz'],
+  ['win32', 'x64', 'winx64-packages', 'winx64', 'zip'],
+]);
+// Valkey's Ubuntu 22.04 builds, for Redis: Linux only.
+const VALKEY = 'https://download.valkey.io/releases';
+const VALKEY_TARGETS = /** @type {const} */ ([
+  ['linux', 'arm64', 'jammy-arm64'],
+  ['linux', 'x64', 'jammy-x86_64'],
+]);
 const NODE_TARGETS = /** @type {const} */ ([
   ['darwin', 'arm64', 'darwin-arm64', 'tar.gz'],
   ['darwin', 'x64', 'darwin-x64', 'tar.gz'],
@@ -66,9 +87,10 @@ const NODE_TARGETS = /** @type {const} */ ([
 ]);
 
 /**
- * @typedef {{ kind: 'php' | 'node' | 'postgres' | 'mailpit', version: string, line: string,
- *   os: 'darwin' | 'win32' | 'linux',
- *   arch: 'arm64' | 'x64', url: string, archive: 'tar.gz' | 'zip', strip: number, bin: string, licence: string,
+ * @typedef {{ kind: 'php' | 'node' | 'postgres' | 'mailpit' | 'mysql' | 'mariadb' | 'redis', version: string,
+ *   line: string, os: 'darwin' | 'win32' | 'linux',
+ *   arch: 'arm64' | 'x64', url: string, archive: 'tar.gz' | 'tar.xz' | 'zip', strip: number, bin: string,
+ *   licence: string,
  *   upstream: { checksums: string | null, signature: 'gpg' | 'authenticode' | null }, signer?: string }} Target
  * @typedef {Target & { hosts: string[], size: number, sha256: string, unpackedMax: number }} Entry
  */
@@ -161,14 +183,65 @@ export function targetsFor(kind, version) {
       upstream: { checksums: null, signature: null },
     }));
   }
-  throw new Error(`The pin script knows php, node, postgres and mailpit, not ${kind}`);
+  if (kind === 'mysql')
+    return MYSQL_TARGETS.map(([os, arch, name, archive]) => ({
+      kind,
+      version,
+      line: `${major}.${minor}`,
+      os,
+      arch,
+      url: `${MYSQL}/MySQL-${major}.${minor}/mysql-${version}-${name}.${archive}`,
+      archive,
+      strip: 1,
+      bin: os === 'win32' ? 'bin/mysqld.exe' : 'bin/mysqld',
+      licence: 'GPL-2.0-only',
+      // Each file has a GPG .asc but no SHA-256 is published: the script hashes the download.
+      upstream: { checksums: null, signature: 'gpg' },
+    }));
+  if (kind === 'mariadb') {
+    const release = `${MARIADB}/mariadb-${version}`;
+    return MARIADB_TARGETS.map(([os, arch, folder, name, archive]) => ({
+      kind,
+      version,
+      line: `${major}.${minor}`,
+      os,
+      arch,
+      url: `${release}/${folder}/mariadb-${version}-${name}.${archive}`,
+      archive,
+      strip: 1,
+      bin: os === 'win32' ? 'bin/mariadbd.exe' : 'bin/mariadbd',
+      licence: 'GPL-2.0-only',
+      upstream: { checksums: `${release}/${folder}/sha256sums.txt`, signature: null },
+    }));
+  }
+  if (kind === 'redis')
+    return VALKEY_TARGETS.map(([os, arch, name]) => {
+      const url = `${VALKEY}/valkey-${version}-${name}.tar.gz`;
+      return {
+        kind,
+        version,
+        line: major,
+        os,
+        arch,
+        url,
+        archive: 'tar.gz',
+        strip: 1,
+        bin: 'bin/valkey-server',
+        licence: 'BSD-3-Clause',
+        upstream: { checksums: `${url}.sha256`, signature: null },
+      };
+    });
+  throw new Error(
+    `The pin script doesn’t know ${kind}: php, node, postgres, mailpit, mysql, mariadb and redis only`,
+  );
 }
 
 /** A SHASUMS256.txt's lines (`<hex>  <file>`) as file → lowercase hash. */
 export function parseShasums(text) {
   const sums = new Map();
   for (const line of text.split(/\r?\n/)) {
-    const match = /^([0-9a-fA-F]{64}) [ *]?(\S+)$/.exec(line.trim());
+    // MariaDB's Windows list names its files from the current folder: `./mariadb-11.8.9-winx64.zip`.
+    const match = /^([0-9a-fA-F]{64}) [ *]?(?:\.\/)?(\S+)$/.exec(line.trim());
     if (match) sums.set(match[2], match[1].toLowerCase());
   }
   return sums;
@@ -192,6 +265,7 @@ export function entryProblem(entry) {
   if (url.protocol !== 'https:') return `${entry.url} isn’t https`;
   if (!entry.hosts.includes(url.hostname))
     return `${url.hostname} isn’t among ${entry.kind} ${entry.version}’s hosts`;
+  if (entry.archive === 'tar.xz' && entry.os !== 'linux') return `${entry.url}: tar.xz is for Linux only`;
   if (!/^[0-9a-f]{64}$/.test(entry.sha256)) return `${entry.url} has no SHA-256`;
   if (!Number.isInteger(entry.size) || entry.size <= 0) return `${entry.url} has no size`;
   return null;

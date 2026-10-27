@@ -56,11 +56,12 @@ export function requirePullNumber(number: number): void {
 /** A page on `host` (an html_url) of at most URL_MAX characters; anything else is no page. */
 export function hostPage(value: unknown, host: string): string | null {
   const url = str(value);
-  return url !== null && url.length <= URL_MAX && isHostPage(host, url) ? url : null;
+  return url !== null && url.length <= URL_MAX && isHostPage(host, url, 'github') ? url : null;
 }
 
-export function malformed(what: string): never {
-  throw suiteError('IO_ERROR', `GitHub sent an unexpected answer for ${what}`);
+/** IO_ERROR naming what didn't parse and who sent it: GitHub unless `host` names the code host (GitLab's client). */
+export function malformed(what: string, host = 'GitHub'): never {
+  throw suiteError('IO_ERROR', `${host} sent an unexpected answer for ${what}`);
 }
 
 /** A pull request on `host`, or null when GitHub sent something else. */
