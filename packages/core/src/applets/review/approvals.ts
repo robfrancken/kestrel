@@ -31,6 +31,7 @@ import { accountFor, type ReviewDeps } from './deps';
 import type { HostingApi, RawCommitPull } from './hosting/api';
 import { shortSha } from './markdown';
 import { firstParents, IN_FLIGHT, mapLimited, pullOf, rangeAnswer } from './range';
+import { RESERVE } from './watch';
 import { projectRepositoryText } from './repository';
 import { checkRunSignOff, decisions, newest, producer, statusSignOff } from './sign-offs';
 import { cut } from './text';
@@ -174,11 +175,14 @@ const describePull = (p: RawCommitPull): NonNullable<ApprovalStatus['pull']> => 
 });
 
 /**
- * A merged pull request's verdict in a range is kept this long, so deploy's second call, at approve, reads nothing
- * again.
+ * Which pull request a first-parent commit came from never changes, so it is kept, per repository and branch: a
+ * repeated walk reads only the sign-offs again. Nothing that can change is kept (security review of #356: a sign-off
+ * withdrawn while deploy's prompt was open must be seen, as #309 asks).
  */
-const VERDICT_KEPT_MS = 10 * 60_000;
-const VERDICTS_MAX = 200;
+const SOURCES_MAX = 5_000;
+
+/** Merging a range's pull requests stops here: one more than RANGE_PULLS_MAX is enough to answer rangeTooLarge. */
+class TooManyPulls extends Error {}
 
 /** One pull request's answer (plan choice 9): the state, why, one line, and what it was read from. */
 type Verdict = Pick<ApprovalStatus, 'state' | 'reason' | 'summary' | 'pull' | 'record' | 'approvedBy'>;
@@ -196,7 +200,7 @@ interface Reading {
 }
 
 export function createApprovals(deps: ReviewDeps): Approvals {
-  const verdicts = new Map<string, { at: number; verdict: Verdict }>();
+  const sources = new Map<string, RawCommitPull | null>();
 
   /**
    * Whether pull request `p` was signed off, as one function decides it for the single commit and for each pull
@@ -297,28 +301,24 @@ export function createApprovals(deps: ReviewDeps): Approvals {
     return verdict('pending', null, `#${p.number} hasn't been signed off on ${shortSha(h)}`, details);
   }
 
-  /** pullVerdict, kept VERDICT_KEPT_MS for a merged pull request, whose head and record no longer move. */
-  async function keptVerdict(r: Reading, p: RawCommitPull): Promise<Verdict> {
-    if (!p.merged) return pullVerdict(r, p);
+  /** The merged pull request first-parent commit `c` came from (null: a direct push), read once per repository and branch. */
+  async function sourceOf(r: Reading, c: string, signal: AbortSignal): Promise<RawCommitPull | null> {
+    const { account, api, repository, target } = r;
     const key = JSON.stringify([
-      r.account.id,
-      r.repository.host,
-      r.repository.owner.toLowerCase(),
-      r.repository.name.toLowerCase(),
-      r.check,
-      r.target?.branch ?? null,
-      p.number,
-      p.headSha,
+      account.id,
+      repository.host,
+      repository.owner.toLowerCase(),
+      repository.name.toLowerCase(),
+      target?.branch ?? null,
+      c,
     ]);
-    const now = deps.now().getTime();
-    const kept = verdicts.get(key);
-    if (kept && now - kept.at < VERDICT_KEPT_MS) return kept.verdict;
-    const verdict = await pullVerdict(r, p);
-    verdicts.delete(key);
-    verdicts.set(key, { at: now, verdict });
-    const [oldest] = verdicts.keys();
-    if (verdicts.size > VERDICTS_MAX && oldest !== undefined) verdicts.delete(oldest);
-    return verdict;
+    if (sources.has(key)) return sources.get(key)!;
+    const found =
+      pullOf(await api.commitPulls(account.id, repository, c, signal), c, target?.branch ?? null) ?? null;
+    sources.set(key, found);
+    const [oldest] = sources.keys();
+    if (sources.size > SOURCES_MAX && oldest !== undefined) sources.delete(oldest);
+    return found;
   }
 
   async function lookup(query: ApprovalQuery, signal: AbortSignal): Promise<ApprovalStatus> {
@@ -408,19 +408,41 @@ export function createApprovals(deps: ReviewDeps): Approvals {
       const chain = firstParents(commits, sha, since);
       if (chain === null)
         return tooLarge(`the last deploy's commit isn't within ${RANGE_COMMITS_MAX} commits of this one`);
-      const sources = await mapLimited(chain, IN_FLIGHT, async (c) =>
-        pullOf(await api.commitPulls(account!.id, repository!, c, signal), c, target?.branch ?? null),
-      );
-      const pulls = new Map<number, RawCommitPull>();
-      for (const p of sources) if (p !== undefined && !pulls.has(p.number)) pulls.set(p.number, p);
-      const unreviewed = sources.filter((p) => p === undefined).length;
-      if (pulls.size > RANGE_PULLS_MAX)
-        return tooLarge(
-          `${pulls.size} pull requests since ${shortSha(since)}: more than ${RANGE_PULLS_MAX} to check`,
-          unreviewed,
+      // What the range may cost: a read per commit not yet mapped, and two per pull request (its record, its
+      // reviews). Refused up front when that would dig into the watcher's reserve (security review of #356).
+      const left = api.rateLimit(account!.id);
+      const cost = chain.length + 2 * RANGE_PULLS_MAX;
+      if (left !== null && left.remaining < cost + RESERVE && Date.parse(left.resetAt) > deps.now().getTime())
+        return unknownBecause('rateLimited');
+      const found = new Set<number>();
+      let mapped: (RawCommitPull | null)[];
+      try {
+        mapped = await mapLimited(
+          chain,
+          IN_FLIGHT,
+          async (c, shared) => {
+            const p = await sourceOf(reading, c, shared);
+            if (p !== null) found.add(p.number);
+            if (found.size > RANGE_PULLS_MAX) throw new TooManyPulls();
+            return p;
+          },
+          signal,
         );
+      } catch (error) {
+        if (!(error instanceof TooManyPulls)) throw error;
+        return tooLarge(`more than ${RANGE_PULLS_MAX} pull requests since ${shortSha(since)} to check`);
+      }
+      const pulls = new Map<number, RawCommitPull>();
+      for (const p of mapped) if (p !== null && !pulls.has(p.number)) pulls.set(p.number, p);
+      const unreviewed = mapped.filter((p) => p === null).length;
       const merged = [...pulls.values()];
-      const each = await mapLimited(merged, IN_FLIGHT, (p) => keptVerdict(reading, p));
+      // Each pull request's record and reviews are read on every call, with ETags: a withdrawn sign-off shows at once.
+      const each = await mapLimited(
+        merged,
+        IN_FLIGHT,
+        (p, shared) => pullVerdict({ ...reading, signal: shared }, p),
+        signal,
+      );
       const lines = merged.map((p, index) => ({
         number: p.number,
         title: cut(p.title, PULL_TITLE_MAX),
@@ -430,7 +452,7 @@ export function createApprovals(deps: ReviewDeps): Approvals {
       }));
       const { state, reason, summary, range } = rangeAnswer(since, lines, unreviewed);
       // D's own pull request, when it came from one, is the one the answer describes.
-      const own = sources[0] === undefined ? undefined : each[merged.indexOf(sources[0])];
+      const own = mapped[0] === null || mapped[0] === undefined ? undefined : each[merged.indexOf(mapped[0])];
       return answer(state, reason, summary, { ...own, range });
     }
 

@@ -197,7 +197,7 @@ describe('the gate across a range', () => {
 
   it('answers unknown (rangeTooLarge) past 30 pull requests, without reading their sign-offs', async () => {
     const h = harness();
-    const numbers = Array.from({ length: RANGE_PULLS_MAX + 1 }, (_, i) => 200 + i);
+    const numbers = Array.from({ length: RANGE_PULLS_MAX + 20 }, (_, i) => 200 + i);
     const d = branch(h.github, numbers);
     for (const number of numbers) signOff(h.github, number);
 
@@ -207,6 +207,8 @@ describe('the gate across a range', () => {
       range: { since: SINCE, pulls: [], truncated: true },
     });
     expect(h.github.calls).not.toContain('checkRuns');
+    // It stops mapping commits once the 31st pull request is found.
+    expect(h.github.calls.filter((call) => call === 'commitPulls').length).toBeLessThan(RANGE_PULLS_MAX + 20);
   });
 
   it('answers unknown (rangeTooLarge) when the live commit is more than 500 commits back, or isn’t on the branch', async () => {
@@ -234,20 +236,44 @@ describe('the gate across a range', () => {
     expect(await forCommit(h, d, SINCE)).toMatchObject({ state: 'unknown', reason: 'unreachable' });
   });
 
-  it('keeps a merged pull request’s verdict for 10 minutes', async () => {
+  it('sees a sign-off withdrawn since the last call at once: only the commits’ pull requests are kept (#309)', async () => {
     const h = harness();
     const d = branch(h.github, [128, 131]);
     signOff(h.github, 128);
     signOff(h.github, 131);
-    const reads = () => h.github.calls.filter((call) => call === 'checkRuns').length;
+    const reads = (name: string) => h.github.calls.filter((call) => call === name).length;
+    expect((await forCommit(h, d, SINCE)).state).toBe('approved');
 
-    await forCommit(h, d, SINCE);
-    expect(reads()).toBe(2);
-    await forCommit(h, d, SINCE);
-    expect(reads()).toBe(2);
-    h.clock.now = new Date(h.clock.now.getTime() + 11 * 60_000);
-    await forCommit(h, d, SINCE);
-    expect(reads()).toBe(4);
+    // A failure run on #128's head, within a minute: deploy's check after its prompt must see it.
+    signOff(h.github, 128, 'changesRequested');
+    h.clock.now = new Date(h.clock.now.getTime() + 60_000);
+    expect((await forCommit(h, d, SINCE)).state).toBe('changesRequested');
+    expect(reads('checkRuns')).toBe(4);
+    expect(reads('reviews')).toBe(4);
+    // Which pull request each commit came from never changes, so it isn't read again.
+    expect(reads('commitPulls')).toBe(2);
+  });
+
+  it('stops every read of the range once one fails', async () => {
+    const h = harness();
+    const numbers = Array.from({ length: 25 }, (_, i) => 300 + i);
+    const d = branch(h.github, [...numbers, ...Array.from({ length: 75 }, () => null)]);
+    h.github.failNext('commitPulls', suiteError('RATE_LIMITED', 'github.com’s rate limit is used up'));
+
+    expect(await forCommit(h, d, SINCE)).toMatchObject({ state: 'unknown', reason: 'rateLimited' });
+    const read = h.github.calls.filter((call) => call === 'commitPulls').length;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(h.github.calls.filter((call) => call === 'commitPulls')).toHaveLength(read);
+    expect(read).toBeLessThan(20);
+  });
+
+  it('answers rateLimited before reading the range when the requests left can’t cover it and the reserve', async () => {
+    const h = harness();
+    const d = branch(h.github, [128, 131]);
+    h.github.rateLimits.set(ana.id, { remaining: 560, resetAt: '2026-10-21T11:00:00.000Z' });
+
+    expect(await forCommit(h, d, SINCE)).toMatchObject({ state: 'unknown', reason: 'rateLimited' });
+    expect(h.github.calls).not.toContain('commitPulls');
   });
 
   it('gives the release gate one line, data of at most 4 KiB with the range, and a link carrying since', async () => {

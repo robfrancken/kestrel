@@ -31,7 +31,7 @@ const WATCH_MAX = 50;
 const WATCH_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Requests of an account's rate limit the watcher leaves for the tester. */
-const RESERVE = 500;
+export const RESERVE = 500;
 /** How long an account waits when GitHub limited it without saying until when. */
 const PAUSE_MS = 15 * 60 * 1000;
 /** The first tick after start, then every review.refreshMinutes (or a minute, at 0, to see the setting change). */
