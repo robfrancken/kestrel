@@ -1,9 +1,9 @@
 import { brand } from '@suite/brand';
-import { formatDeepLink, isSuiteError } from '@suite/contracts';
-import type { LoopbackRouter, RouterPages, RouterRoute } from '@suite/egress';
+import { formatDeepLink, isSuiteError, TEST_NAME_PATTERN } from '@suite/contracts';
+import type { LoopbackRouter, RouterCert, RouterPages, RouterRoute } from '@suite/egress';
 
 import type { CoreServices } from '#core/services';
-import type { AppStore, SiteRecord } from '#core/store/types';
+import type { AppStore, SiteRecord, SystemChangeRow } from '#core/store/types';
 import { routerUrl, siteHost } from './branches/names';
 
 // The core's side of the `*.localhost` router (sites Phase 2 plan §3.2, builder's choices 5 and 6). The router itself
@@ -13,13 +13,22 @@ import { routerUrl, siteHost } from './branches/names';
 // after five crashes in two minutes. A site's URL is the router's only while it listens on a port other than 80:
 // `http://shop.localhost` has no port, which main's isAllowedExternalUrl refuses, so on 80 the site keeps its direct
 // URL (the router still answers a typed address).
+//
+// Phase 3 (plan §3.2.2, §3.2.3): each site's `.test` name routes too while the system change covers it, and with the
+// local CA on the router also serves HTTPS, with a leaf per site the core issues. The leaves go to the worker at every
+// start (a restarted one included), on every route change and once a day. A site's URL is then https: on its `.test`
+// name with names and the CA on, on its `.localhost` name with only the CA.
 
 export type SiteRouterState = 'stopped' | 'listening' | 'portInUse' | 'failed';
 
 export interface SiteRouterDeps {
-  start(options: { port: number; pages: RouterPages }): Promise<LoopbackRouter>;
+  start(options: { port: number; httpsPort?: number; pages: RouterPages }): Promise<LoopbackRouter>;
   /** `sites.routerPort`. */
   port(): number;
+  /** `sites.httpsPort` while the local CA is on, else null: no HTTPS. */
+  httpsPort?: () => number | null;
+  /** The leaves HTTPS serves, one per site. */
+  certs?: () => Promise<RouterCert[]>;
   pages(): RouterPages;
   /** Every site's route, as it is now. */
   routes(): RouterRoute[];
@@ -32,8 +41,11 @@ export interface SiteRouter {
   /** Starts again after `portInUse` or `failed` (the health ladder's fix). */
   retry(): void;
   state(): { state: SiteRouterState; port: number };
-  /** The router's URL for a host while it listens, else null (the site's URL is then its direct one). */
-  urlFor(host: string): string | null;
+  /**
+   * The router's URL for a site while it listens, else null (the site's URL is then its direct one): https on `test`
+   * (its `.test` name, when names are on) or else `host` while HTTPS serves, else http on `host`.
+   */
+  urlFor(host: string, test?: string | null): string | null;
   close(): Promise<void>;
 }
 
@@ -41,6 +53,8 @@ const CRASH_WINDOW_MS = 120_000;
 const MAX_CRASHES = 5;
 const FIRST_RESTART_MS = 1_000;
 const MAX_RESTART_MS = 30_000;
+/** How often the leaves are sent again, so one past 60 days is issued afresh long before it expires. */
+const RENEW_MS = 24 * 60 * 60 * 1000;
 
 /**
  * The link a site's page offers: `sites.openSite` for its Project environment, which resolves the site through the
@@ -60,20 +74,54 @@ function openSiteLink(record: SiteRecord, store: Pick<AppStore, 'projects'>): st
   );
 }
 
-/** Every site's route: its host, the port it serves on (null while stopped), and the link its page offers. */
+/**
+ * A site's names (plan §3.2.2): `router`, every name the router routes for it; `test`, its `.test` name while the
+ * `testNames` change covers it. Through a resolver that is every site's, branches too; through the hosts block, a main
+ * site's only, and only while the block lists it.
+ */
+export function siteNames(
+  record: SiteRecord,
+  store: Pick<AppStore, 'sites' | 'projects'>,
+  testNames: SystemChangeRow | null,
+): { router: string[]; test: string[] } {
+  const host = siteHost(record, store);
+  const name = host.replace(/\.localhost$/, '.test');
+  const covered =
+    testNames !== null &&
+    TEST_NAME_PATTERN.test(name) &&
+    (testNames.mechanism !== 'hostsBlock' ||
+      (record.branch === null && (testNames.details.names ?? []).includes(name)));
+  return covered ? { router: [host, name], test: [name] } : { router: [host], test: [] };
+}
+
+/** The slug each site's leaf is for: its main site's, whose leaf covers its branches one label down. */
+export function leafSlugs(store: Pick<AppStore, 'sites' | 'projects'>): string[] {
+  const slugs = store.sites.list().map((record) => siteHost(record, store).split('.').at(-2) ?? '');
+  return [...new Set(slugs)];
+}
+
+/** Every site's routes, one per name: the port it serves on (null while stopped), and the link its page offers. */
 export function siteRoutes(
   store: Pick<AppStore, 'sites' | 'projects'>,
   servedPort: (siteId: string) => number | null,
+  testNames: SystemChangeRow | null = null,
 ): RouterRoute[] {
-  return store.sites.list().map((record) => ({
-    host: siteHost(record, store),
-    port: servedPort(record.id),
-    link: openSiteLink(record, store),
-  }));
+  return store.sites.list().flatMap((record) => {
+    const port = servedPort(record.id);
+    const link = openSiteLink(record, store);
+    return siteNames(record, store, testNames).router.map((host) => ({ host, port, link }));
+  });
 }
 
 export function createSiteRouter(deps: SiteRouterDeps): SiteRouter {
+  const wantedHttps = (): number | null => deps.httpsPort?.() ?? null;
   let router: LoopbackRouter | null = null;
+  /** The HTTPS port the running router was asked for (it may not have listened: its httpsPort says). */
+  let askedHttps: number | null = null;
+  let renewTimer: ReturnType<typeof setInterval> | null = null;
+  /** Each certs() call's number, and the newest whose leaves were sent: an older result that lands later is dropped. */
+  let certsAsked = 0;
+  let certsSent = 0;
   let starting: Promise<void> | null = null;
   let state: SiteRouterState = 'stopped';
   /** The port the router last failed on: a refresh doesn't try it again by itself. */
@@ -82,15 +130,48 @@ export function createSiteRouter(deps: SiteRouterDeps): SiteRouter {
   let restartTimer: ReturnType<typeof setTimeout> | null = null;
   let closed = false;
 
+  /** Sends the leaves to `target`, if it serves HTTPS and is still the router once they're issued. */
+  function sendCerts(target: LoopbackRouter): void {
+    if (target.httpsPort === null || !deps.certs) return;
+    const asked = ++certsAsked;
+    deps.certs().then(
+      (certs) => {
+        if (router !== target || asked < certsSent) return;
+        certsSent = asked;
+        target.setCerts(certs);
+      },
+      (error: unknown) =>
+        deps.logger.warn('The site router’s certificates could not be issued', {
+          code: isSuiteError(error) ? error.code : undefined,
+        }),
+    );
+  }
+
+  function stopRenewing(): void {
+    if (renewTimer) clearInterval(renewTimer);
+    renewTimer = null;
+  }
+
   async function start(port: number): Promise<void> {
+    const httpsPort = wantedHttps();
     try {
-      const started = await deps.start({ port, pages: deps.pages() });
+      const started = await deps.start({
+        port,
+        ...(httpsPort === null ? {} : { httpsPort }),
+        pages: deps.pages(),
+      });
       if (closed) return await started.close();
       router = started;
+      askedHttps = httpsPort;
       state = 'listening';
       failedPort = null;
       started.onExit(() => crashed(started));
       started.setRoutes(deps.routes());
+      sendCerts(started);
+      stopRenewing();
+      renewTimer = setInterval(() => {
+        if (router) sendCerts(router);
+      }, RENEW_MS);
     } catch (error) {
       if (closed) return;
       const inUse = isSuiteError(error) && error.data?.['reason'] === 'routerPortInUse';
@@ -117,6 +198,7 @@ export function createSiteRouter(deps: SiteRouterDeps): SiteRouter {
     if (closed || router !== which) return;
     router = null;
     state = 'stopped';
+    stopRenewing();
     const now = Date.now();
     crashes = [...crashes.filter((at) => now - at < CRASH_WINDOW_MS), now];
     deps.logger.warn('The site router stopped', { crashes: crashes.length });
@@ -137,9 +219,13 @@ export function createSiteRouter(deps: SiteRouterDeps): SiteRouter {
     const port = deps.port();
     const current = router;
     if (current) {
-      if (current.port === port) return current.setRoutes(deps.routes());
+      if (current.port === port && askedHttps === wantedHttps()) {
+        current.setRoutes(deps.routes());
+        return sendCerts(current);
+      }
       router = null;
       state = 'stopped';
+      stopRenewing();
       return launch(() => current.close());
     }
     if (failedPort === port && (state === 'portInUse' || state === 'failed')) return;
@@ -164,16 +250,20 @@ export function createSiteRouter(deps: SiteRouterDeps): SiteRouter {
 
     state: () => ({ state, port: router?.port ?? deps.port() }),
 
-    urlFor(host) {
-      // A changed sites.routerPort shows here first when no site event came since.
-      if (router && router.port !== deps.port()) refresh();
-      return router && state === 'listening' && router.port !== 80 ? routerUrl(host, router.port) : null;
+    urlFor(host, test = null) {
+      // A changed sites.routerPort, or the CA turned on or off, shows here first when no site event came since.
+      if (router && (router.port !== deps.port() || askedHttps !== wantedHttps())) refresh();
+      if (!router || state !== 'listening') return null;
+      const { httpsPort } = router;
+      if (httpsPort !== null) return `https://${test ?? host}${httpsPort === 443 ? '' : `:${httpsPort}`}`;
+      return router.port !== 80 ? routerUrl(host, router.port) : null;
     },
 
     async close() {
       closed = true;
       if (restartTimer) clearTimeout(restartTimer);
       restartTimer = null;
+      stopRenewing();
       await starting;
       const current = router;
       router = null;

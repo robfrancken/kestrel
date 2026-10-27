@@ -16,6 +16,8 @@ import { checkKey, keyCookie, keyCookieName, withoutKeyCookies } from './key.ts'
 /** How often the wall clock is checked against the expiry: timers stop while the computer sleeps, the clock doesn't. */
 const EXPIRY_CHECK_MS = 10_000;
 const KEY_PATTERN = /^[0-9a-f]{32}$/;
+/** The longest share (480 minutes), plus a minute for the clocks of the core and this thread. */
+const MAX_SHARE_MS = (8 * 60 + 1) * 60_000;
 
 /** Why a route can't be listened for, as the error's `code`, or null. */
 function routeProblem(route: ShareRoute): 'notPrivate' | 'invalid' | 'expired' | null {
@@ -23,7 +25,20 @@ function routeProblem(route: ShareRoute): 'notPrivate' | 'invalid' | 'expired' |
   const portOk = Number.isInteger(route.target) && route.target >= 1 && route.target <= 65_535;
   const keyOk = route.shareSecret === null || KEY_PATTERN.test(route.shareSecret);
   if (!portOk || !keyOk || (route.proto !== 'http' && route.proto !== 'https')) return 'invalid';
-  return Number.isFinite(route.expiresAt) && route.expiresAt > Date.now() ? null : 'expired';
+  if (!Number.isFinite(route.expiresAt) || route.expiresAt <= Date.now()) return 'expired';
+  return route.expiresAt > Date.now() + MAX_SHARE_MS ? 'invalid' : null;
+}
+
+/**
+ * Whether a WebSocket handshake comes from the share's own pages: no Origin, or `<proto>://<Host>`. SameSite=Lax doesn't
+ * cover it: LAN shares on one address are same-site with each other, as are tunnels under a domain the public suffix
+ * list doesn't name.
+ */
+function sameOrigin(req: http.IncomingMessage, proto: ShareRoute['proto']): boolean {
+  const { origin } = req.headers;
+  return (
+    origin === undefined || origin.toLowerCase() === `${proto}://${(req.headers.host ?? '').toLowerCase()}`
+  );
 }
 
 function decideShare(
@@ -43,6 +58,8 @@ function decideShare(
     proto: route.proto,
     // The visitor's port is Host's own (LAN) or the scheme's default (a tunnel).
     forwardedPort: null,
+    // Every share's key cookie, this one's or another's, never reaches a site, the key off or on.
+    rewrite: withoutKeyCookies,
   };
   if (route.shareSecret === null) return forward;
   const name = keyCookieName(port);
@@ -52,11 +69,11 @@ function decideShare(
     const cookie = keyCookie(name, route.shareSecret, route.expiresAt, route.proto === 'https');
     return { kind: 'redirect', location: key.location, cookie };
   }
-  if (key.kind !== 'cookie')
+  if (key.kind !== 'cookie' || (upgrade && !sameOrigin(req, route.proto)))
     return pages.denied
       ? { kind: 'page', status: 403, page: pages.denied, link: null }
       : { kind: 'refuse', status: 403 };
-  return { ...forward, rewrite: withoutKeyCookies };
+  return forward;
 }
 
 /**

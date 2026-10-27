@@ -51,16 +51,13 @@ export const JOB_TIMEOUT_SECONDS = 30 * 60;
 const MARKER = /^[0-9a-f]{32}$/;
 const PLAIN_PATH = /^(?:\/[A-Za-z0-9._-]+)+$/;
 /**
- * The programs a change set may run (review of #284): the tools the areas drive, by name on root's PATH. Never a shell
- * or `env`; apt and dpkg run only from the packages operation, as apply.sh shapes them.
+ * The programs a change set may run with any arguments (review of #284): the tools the areas drive, by name on root's
+ * PATH. Never a shell or `env`; apt and dpkg run only from the packages operation, as apply.sh shapes them; `ln` only
+ * as a site's link, and the programs in SHAPES only in their exact argv.
  */
 const PROGRAMS: ReadonlySet<string> = new Set([
   'nginx',
   'supervisorctl',
-  'systemctl',
-  'ln',
-  'rm',
-  'install',
   'certbot',
   'ufw',
   'update-alternatives',
@@ -93,13 +90,79 @@ const swapSize = (arg: string | undefined): boolean => {
   return mib !== undefined && ProvisionSwapMiBSchema.safeParse(Number(mib)).success;
 };
 
+const SSHD_FOLDER = '/etc/ssh/';
+/** The units sshd runs as: none is reloaded or restarted but by an sshd change set, behind its timed revert. */
+const SSH_UNITS: ReadonlySet<string> = new Set(['ssh', 'ssh.service', 'ssh.socket', 'sshd', 'sshd.service']);
+const SSHD_RELOAD = ['systemctl', 'reload', 'ssh'];
+const LIB = `/var/lib/${exe}`;
+/** The folders the areas make, each with its only mode and owner (review of #318). */
+const FOLDERS: readonly (readonly string[])[] = [
+  ['-d', '-m', '0755', LIB, `${LIB}/acme`], // the site's ACME challenges
+  ['-d', '-m', '0755', '--', LIB],
+  ['-d', '-m', '0755', '--', `/etc/ssh/${exe}-keys`],
+  ['-d', '-m', '0755', '--', `/etc/${exe}`],
+  ['-d', '-m', '0700', '--', COMPOSER_STAGING],
+  ['-m', '0600', '--', '/dev/null', SWAP_FILE], // an empty swap file only root reads, before fallocate
+];
+const WORKER_LOGS = `/var/log/${exe}/`;
+const SLUG = /^[A-Za-z0-9_-]{1,60}$/;
+
+/** The folders `install` makes: a fixed one, the deploy user's /var/www (its own owner only), or a worker log folder. */
+function isFolder(args: readonly string[]): boolean {
+  if (FOLDERS.some((shape) => same(args, shape))) return true;
+  const user = args[2] ?? '';
+  if (args[1] === '-o')
+    return (
+      ProvisionDeployUserSchema.safeParse(user).success &&
+      same(args, ['-d', '-o', user, '-g', user, '-m', '0755', '--', '/var/www'])
+    );
+  // areas/workers.ts: root's, readable by the app's own group only.
+  const [group = '', log = ''] = args.slice(6);
+  return (
+    UNIX_NAME.test(group) &&
+    log.startsWith(WORKER_LOGS) &&
+    SLUG.test(log.slice(WORKER_LOGS.length)) &&
+    same(args, ['-d', '-m', '0750', '-o', 'root', '-g', group, log])
+  );
+}
+
 /**
- * The programs provisioning adds (deploy Phase 3 plan §3.2), each allowed only in the exact argv it needs, as a link
- * is: a user without sudo or a password, the swap file, the clock, sshd's own check, and Composer's verified
- * installer from its two fixed URLs. Each value in them is the contract's own check (a deploy user's name, a time
- * zone, a swap size).
+ * The units the areas enable, start, stop or restart: the services, nginx, Supervisor, fail2ban and the swap unit,
+ * and each PHP's FPM. sshd's are reloaded only by an sshd change set, behind its guard (checkSshd).
+ */
+const UNITS: ReadonlySet<string> = new Set([
+  'mysql',
+  'mariadb',
+  'postgresql',
+  'redis-server',
+  'nginx',
+  'supervisor',
+  'fail2ban',
+  `${exe}-swap.service`,
+]);
+const PHP_UNIT = /^php\d{1,2}\.\d{1,2}-fpm$/;
+const isUnit = (name: string): boolean => UNITS.has(name) || PHP_UNIT.test(name);
+
+/** systemctl's argv: daemon-reload, a reload of nginx, a PHP-FPM or sshd, or a unit enabled, started, stopped… */
+function isSystemctl(args: readonly string[]): boolean {
+  const [verb = '', first = '', second = ''] = args;
+  if (args.length === 1) return verb === 'daemon-reload';
+  if (args.length === 3) return verb === 'enable' && first === '--now' && isUnit(second);
+  if (args.length !== 2) return false;
+  if (verb === 'reload') return first === 'nginx' || first === 'ssh' || PHP_UNIT.test(first);
+  return ['start', 'stop', 'restart'].includes(verb) && isUnit(first);
+}
+
+/**
+ * The programs allowed only in the exact argv the areas need, as a link is: the folders, the staging files and the
+ * units (review of #318), and provisioning's own (deploy Phase 3 plan §3.2: a user without sudo or a password, the swap
+ * file, the clock, sshd's own check, and Composer's verified installer from its two fixed URLs). Each value in them is
+ * the contract's own check (a deploy user's name, a time zone, a swap size).
  */
 const SHAPES: ReadonlyMap<string, (args: readonly string[]) => boolean> = new Map([
+  ['install', isFolder],
+  ['rm', (args) => same(args, ['-f', '--', COMPOSER_SETUP, COMPOSER_SIG])],
+  ['systemctl', isSystemctl],
   [
     'useradd',
     (args) =>
@@ -168,10 +231,6 @@ export interface SshdGuard {
 
 export type JobGuard = FirewallGuard | SshdGuard;
 
-const SSHD_FOLDER = '/etc/ssh/';
-/** The units sshd runs as: none is reloaded or restarted but by an sshd change set, behind its timed revert. */
-const SSH_UNITS: ReadonlySet<string> = new Set(['ssh', 'ssh.service', 'ssh.socket', 'sshd', 'sshd.service']);
-const SSHD_RELOAD = ['systemctl', 'reload', 'ssh'];
 /** A line as `sshd -T` prints it: a lowercase keyword, a space, and printable ASCII. */
 const SSHD_LINE = /^[a-z]{1,64} [ -~]{1,512}$/;
 const MAX_LOGINS = 8;
@@ -273,16 +332,23 @@ export function checkOperations(operations: readonly ServerOperation[]): Phase[]
     } else if (op.kind === 'command') {
       const program = op.argv[0] ?? '';
       const shape = SHAPES.get(program);
-      if (shape !== undefined) {
-        if (!shape(op.argv.slice(1)))
-          throw new Error(
-            `A change set runs ${program} only as provisioning needs it: this argv isn’t allowed`,
-          );
-      } else if (!PROGRAMS.has(program) && !PHP_FPM.test(program))
-        throw new Error(`A change set may not run ${program}: only the programs its areas drive are allowed`);
       if ((program === 'ufw') !== (op.why === 'firewall'))
         throw new Error('ufw runs only as a firewall command, and a firewall command only runs ufw');
       if (op.why === 'link') linkOf(op.argv);
+      else if (program === 'ln') throw new Error('ln runs only as a link command, for a managed site’s link');
+      else if (
+        program === 'systemctl' &&
+        op.argv.some((arg) => SSH_UNITS.has(arg)) &&
+        !same(op.argv, SSHD_RELOAD)
+      )
+        throw new Error('sshd is reloaded only with systemctl reload ssh, behind its timed revert');
+      else if (shape !== undefined) {
+        if (!shape(op.argv.slice(1)))
+          throw new Error(
+            `A change set runs ${program} only in the shapes its areas need: this argv isn’t allowed`,
+          );
+      } else if (!PROGRAMS.has(program) && !PHP_FPM.test(program))
+        throw new Error(`A change set may not run ${program}: only the programs its areas drive are allowed`);
     }
   }
   return phases(operations);

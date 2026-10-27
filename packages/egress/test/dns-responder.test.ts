@@ -1,6 +1,6 @@
 import dgram from 'node:dgram';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { listenLoopbackDns, type DnsListener } from '../src';
 
@@ -37,6 +37,21 @@ function query(
   tail.writeUInt16BE(type, 0);
   tail.writeUInt16BE(1, 2);
   return Buffer.concat([header, ...labels, Buffer.from([0]), tail]);
+}
+
+/** A standard A query whose labels are exactly these bytes (a label may hold a dot or a NUL). */
+function rawQuery(labels: readonly string[], type: number): Buffer {
+  const header = Buffer.alloc(12);
+  header.writeUInt16BE(0x4321, 0);
+  header.writeUInt16BE(0x0100, 2);
+  header.writeUInt16BE(1, 4);
+  const encoded = labels.map((label) =>
+    Buffer.concat([Buffer.from([Buffer.byteLength(label, 'latin1')]), Buffer.from(label, 'latin1')]),
+  );
+  const tail = Buffer.alloc(4);
+  tail.writeUInt16BE(type, 0);
+  tail.writeUInt16BE(1, 2);
+  return Buffer.concat([header, ...encoded, Buffer.from([0]), tail]);
 }
 
 /** Sends `packet` to the responder; the reply, or null when none came within 500 ms. */
@@ -128,5 +143,49 @@ describe('the .test responder', () => {
   it('keeps answering after a bad packet', async () => {
     await send(Buffer.from([0xff]));
     expect(await send(query('shop.test', A))).not.toBeNull();
+  });
+
+  it('judges the suffix by the last label alone, and refuses labels with anything but letters, digits and hyphens', async () => {
+    expect(answers((await send(rawQuery(['xn--bcher-kva', 'shop', 'test'], A)))!)).toBe(1);
+    for (const labels of [
+      ['evil.test'],
+      ['shop', 'evil.test'],
+      ['_dmarc', 'shop', 'test'],
+      ['sh\0p', 'test'],
+      ['sh op', 'test'],
+    ]) {
+      const reply = await send(rawQuery(labels, A));
+      expect(reply && rcode(reply), JSON.stringify(labels)).toBe(5);
+      expect(reply && answers(reply), JSON.stringify(labels)).toBe(0);
+    }
+  });
+
+  it('claims authority only for its own names, never on REFUSED', async () => {
+    const ours = await send(query('shop.test', A));
+    const theirs = await send(query('example.com', A));
+    expect(ours && ours.readUInt8(2) & 0x04).toBe(0x04);
+    expect(theirs && theirs.readUInt8(2) & 0x04).toBe(0);
+  });
+
+  it('takes a name of up to 255 bytes on the wire, and nothing longer', async () => {
+    const name = (filler: number) => [...Array<string>(3).fill('a'.repeat(63)), 'b'.repeat(filler), 'test'];
+    // 3 × 64 + (56 + 1) + 5 + the root's 1 = 255.
+    expect(await send(rawQuery(name(56), A))).not.toBeNull();
+    expect(await send(rawQuery(name(57), A))).toBeNull();
+  });
+});
+
+describe('the .test responder on a taken port', () => {
+  it('rejects, and leaves no socket open', async () => {
+    const udpSockets = () => process.getActiveResourcesInfo().filter((kind) => kind === 'UDPWrap').length;
+    // Earlier tests' client sockets finish closing first, so only the responder's own is left. A closed handle leaves
+    // the list a moment after its close; a leaked one never does.
+    await vi.waitFor(() => expect(udpSockets()).toBe(1), { timeout: 1_000 });
+
+    await expect(listenLoopbackDns(responder.port, { suffix: 'test' })).rejects.toMatchObject({
+      code: 'EADDRINUSE',
+    });
+
+    await vi.waitFor(() => expect(udpSockets()).toBe(1), { timeout: 500 });
   });
 });

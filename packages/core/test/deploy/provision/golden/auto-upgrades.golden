@@ -1,0 +1,4 @@
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+Unattended-Upgrade::Origins-Pattern:: "origin=LP-PPA-ondrej-php";
+Unattended-Upgrade::Origins-Pattern:: "site=deb.nodesource.com";

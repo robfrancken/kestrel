@@ -42,14 +42,22 @@ import {
   type ReviewSubmissionRow,
   type SavedPathGrant,
   type SavedPathKind,
+  type NativeServiceRow,
+  type SiteCaRow,
   type SiteProcessRow,
   type SiteRecord,
+  type SiteShareRow,
+  type SystemChangeRow,
+  type TunnelProvider,
   type SqlFileGrant,
   type StoredAccount,
   type StoredDeployRun,
   type StoredSecret,
+  type StoredProvisionRun,
   type StoredServerJob,
+  provisionRunSummary,
   serverJobSummary,
+  UNFINISHED_PROVISION_RUN_STATES,
   UNFINISHED_SERVER_JOB_STATES,
 } from './types';
 
@@ -114,6 +122,14 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
   const sites = new Map<string, SiteRecord>();
   const siteProcesses = new Map<string, SiteProcessRow>();
   const siteProcessKey = (siteId: string, processKey: string): string => `${siteId}\0${processKey}`;
+  let siteCa: SiteCaRow | null = null;
+  const systemChanges = new Map<string, SystemChangeRow>();
+  const nativeServices = new Map<string, NativeServiceRow>();
+  const siteShares = new Map<string, SiteShareRow>();
+  const tunnelSecrets = new Map<TunnelProvider, StoredSecret>();
+  /** Rows in the order of their key, as SQLite's ORDER BY gives them. */
+  const byKey = <T>(rows: Map<string, T>): T[] =>
+    [...rows.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, row]) => copy(row));
   // Oldest first; seq grows like SQLite's INTEGER PRIMARY KEY.
   let timeline: { seq: number; event: TimelineEvent }[] = [];
   let timelineSeq = 0;
@@ -152,6 +168,16 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
       .map(({ row }) => row);
   const unfinishedJob = (row: StoredServerJob): boolean =>
     UNFINISHED_SERVER_JOB_STATES.includes(row.job.state);
+  // Provisioning runs, as server jobs are kept.
+  let provisionRuns: StoredProvisionRun[] = [];
+  const newestProvisions = (serverId: string): StoredProvisionRun[] =>
+    provisionRuns
+      .map((row, seq) => ({ row, seq }))
+      .filter(({ row }) => row.run.serverId === serverId)
+      .sort((a, b) => b.row.run.startedAt.localeCompare(a.row.run.startedAt) || b.seq - a.seq)
+      .map(({ row }) => row);
+  const unfinishedProvision = (row: StoredProvisionRun): boolean =>
+    UNFINISHED_PROVISION_RUN_STATES.includes(row.run.state);
   const reviewSessions = new Map<string, ReviewSessionRow>();
   // Per session, by step id.
   const reviewResults = new Map<string, Map<string, ReviewResultRow>>();
@@ -609,6 +635,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
         );
         // As its ON DELETE CASCADE does.
         serverJobs = serverJobs.filter((row) => row.job.serverId !== id);
+        provisionRuns = provisionRuns.filter((row) => row.run.serverId !== id);
       },
     },
     accounts: {
@@ -764,6 +791,51 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
         return before - serverJobs.length;
       },
     },
+    provisionRuns: {
+      put(row) {
+        open();
+        // A run needs its Server, as the SQLite store's foreign key does.
+        if (!servers.has(row.run.serverId))
+          throw suiteError('INTERNAL', `No Server with id ${row.run.serverId}`);
+        const at = provisionRuns.findIndex((stored) => stored.run.provisionId === row.run.provisionId);
+        if (at === -1) provisionRuns.push(copy(row));
+        else provisionRuns[at] = copy(row);
+      },
+      get(provisionId) {
+        open();
+        const row = provisionRuns.find((stored) => stored.run.provisionId === provisionId);
+        return row ? copy(row) : null;
+      },
+      list(serverId, { after, limit }) {
+        open();
+        const rows = newestProvisions(serverId);
+        let start = 0;
+        if (after !== undefined) {
+          const at = rows.findIndex((row) => row.run.provisionId === after);
+          if (at === -1) return null;
+          start = at + 1;
+        }
+        const runs = rows.slice(start, start + limit).map(({ run }) => provisionRunSummary(run));
+        return { runs, more: rows.length > start + limit };
+      },
+      unfinished() {
+        open();
+        return provisionRuns
+          .map((row, seq) => ({ row, seq }))
+          .filter(({ row }) => unfinishedProvision(row))
+          .sort((a, b) => a.row.run.startedAt.localeCompare(b.row.run.startedAt) || a.seq - b.seq)
+          .map(({ row }) => copy(row));
+      },
+      prune(serverId, keep) {
+        open();
+        const kept = new Set(newestProvisions(serverId).slice(0, keep));
+        const before = provisionRuns.length;
+        provisionRuns = provisionRuns.filter(
+          (row) => row.run.serverId !== serverId || kept.has(row) || unfinishedProvision(row),
+        );
+        return before - provisionRuns.length;
+      },
+    },
     serverSecrets: {
       get(serverId, key) {
         open();
@@ -856,6 +928,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
         open();
         sites.delete(id);
         for (const [key, row] of siteProcesses) if (row.siteId === id) siteProcesses.delete(key);
+        for (const [key, row] of siteShares) if (row.siteId === id) siteShares.delete(key);
       },
     },
     siteProcesses: {
@@ -878,6 +951,81 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
       requestStopAll() {
         open();
         for (const row of siteProcesses.values()) row.stopRequested = true;
+      },
+    },
+    siteCa: {
+      get() {
+        open();
+        return siteCa === null ? null : copy(siteCa);
+      },
+      set(row) {
+        open();
+        siteCa = copy(row);
+      },
+      remove() {
+        open();
+        siteCa = null;
+      },
+    },
+    siteSystemChanges: {
+      list() {
+        open();
+        return byKey(systemChanges);
+      },
+      get(kind) {
+        open();
+        const row = systemChanges.get(kind);
+        return row ? copy(row) : null;
+      },
+      put(row) {
+        open();
+        systemChanges.set(row.kind, copy(row));
+      },
+      remove(kind) {
+        open();
+        systemChanges.delete(kind);
+      },
+    },
+    nativeServices: {
+      list() {
+        open();
+        return byKey(nativeServices);
+      },
+      put(row) {
+        open();
+        nativeServices.set(row.id, copy(row));
+      },
+      remove(id) {
+        open();
+        nativeServices.delete(id);
+      },
+    },
+    siteShares: {
+      list() {
+        open();
+        return byKey(siteShares);
+      },
+      put(row) {
+        open();
+        // As the SQLite store's foreign key requires.
+        if (!sites.has(row.siteId)) throw suiteError('INTERNAL', `No site with id ${row.siteId}`);
+        siteShares.set(row.id, copy(row));
+      },
+      remove(id) {
+        open();
+        siteShares.delete(id);
+      },
+    },
+    tunnelSecrets: {
+      get(provider) {
+        open();
+        const value = tunnelSecrets.get(provider);
+        return value ? copy(value) : null;
+      },
+      set(provider, value) {
+        open();
+        if (value === null) tunnelSecrets.delete(provider);
+        else tunnelSecrets.set(provider, copy(value));
       },
     },
     codeRuns: {
