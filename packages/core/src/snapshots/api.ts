@@ -13,8 +13,9 @@ import { snapshotsOf, type SnapshotsService } from './service';
 
 // SnapshotsApi (capture and snapshot design §16.3, WP 13.19b): the core-internal API review's step diff (14.14) and
 // sites' seeded snapshots (13.19d) call. `rows` takes a rows snapshot of a branch site's own local database; `diff`
-// merges two of one database into a step diff, deletes both (§11: rows snapshots go as soon as their diff is made)
-// and keeps the diff for snapshots.diff.get, the newest 32 for a day, in memory (review copies it into its finding);
+// merges two of one database, earlier then later, into a step diff, then deletes both (§11: rows snapshots go as soon as
+// their diff is made; a diff that fails keeps them), and keeps the diff for snapshots.diff.get, the newest 32 for a
+// day, in memory (review copies it into its finding);
 // `restorable` is the service's. Beyond §16.3: `rows` takes the requester, whose window answers a sign-in, as
 // `restorable` does. Every target is refused unless it is local (§12), whoever calls.
 
@@ -71,21 +72,23 @@ export function snapshotsApi(core: CoreServices): SnapshotsApi {
       const [from, to] = [rowsSnapshot(before), rowsSnapshot(after)];
       if (from.connectionId !== to.connectionId || from.database !== to.database)
         throw suiteError('INVALID_INPUT', 'A step diff compares two rows snapshots of one database');
-      try {
-        // The folders by their ids, as the snapshot made them, never a path read back from the store.
-        const folder = (row: SnapshotRow) => path.join(snapshotsDir(core.paths.dataDir), row.id);
-        const diff = await diffRows(folder(from), folder(to), { id: randomUUID(), signal });
-        const diffs = keptOf(core);
-        diffs.set(diff.id, { diff: structuredClone(diff), at: Date.now() });
-        for (const [id] of diffs) {
-          if (diffs.size <= DIFFS_KEPT) break;
-          diffs.delete(id);
-        }
-        return diff;
-      } finally {
-        await remove(from);
-        await remove(to);
+      // The review of #374: the step's first snapshot, then its last.
+      if (Date.parse(from.createdAt) > Date.parse(to.createdAt))
+        throw suiteError('INVALID_INPUT', 'A step diff compares an earlier rows snapshot with a later one');
+      // The folders by their ids, as the snapshot made them, never a path read back from the store.
+      const folder = (row: SnapshotRow) => path.join(snapshotsDir(core.paths.dataDir), row.id);
+      const diff = await diffRows(folder(from), folder(to), { id: randomUUID(), signal });
+      // Only once the diff is made do both go (§11): a diff that failed can be made again, and the sweep removes
+      // them a day after they were taken whatever happens.
+      await remove(from);
+      await remove(to);
+      const diffs = keptOf(core);
+      diffs.set(diff.id, { diff: structuredClone(diff), at: Date.now() });
+      for (const [id] of diffs) {
+        if (diffs.size <= DIFFS_KEPT) break;
+        diffs.delete(id);
       }
+      return diff;
     },
 
     restorable: (...args) => snapshotsOf(core).restorable(...args),

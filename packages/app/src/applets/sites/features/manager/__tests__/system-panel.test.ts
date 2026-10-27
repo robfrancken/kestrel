@@ -1,3 +1,5 @@
+import { X509Certificate } from 'node:crypto';
+
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { byTestId, click, mountSites, showSites, textOf, until, waitFor, type TestApp } from './helpers';
@@ -49,6 +51,7 @@ describe('the panel', () => {
     for (const kind of ['testNames', 'caTrust', 'lowPorts']) expect(state(kind)).toBe('off');
     expect(textOf('sites.system.testNames')).toContain('macOS resolver file');
     expect(textOf('sites.system.caTrust')).toContain('login keychain');
+    expect(textOf('sites.system.lowPorts.note.systemWide')).toContain('every program on this computer');
     expect(byTestId('sites.system.testNames.undo')).toBeNull();
     expect(byTestId('sites.system.undoAll')).toBeNull();
   });
@@ -78,9 +81,9 @@ describe('the panel', () => {
     const undone = watchParams(app, 'sites.system.undo');
     await openPanel(app);
     await click('sites.system.caTrust.apply');
-    await waitFor('sites.system.dialog.step.0');
-    expect(textOf('sites.system.dialog.step.0')).toContain(
-      'security add-trusted-cert -r trustRoot -k /Users/dev/Library/Keychains/login.keychain-db',
+    await waitFor('sites.system.dialog.step.1');
+    expect(textOf('sites.system.dialog.step.1')).toContain(
+      'security add-trusted-cert -r trustRoot -p ssl -k /Users/dev/Library/Keychains/login.keychain-db',
     );
     expect(previewed).toEqual([{ kind: 'caTrust' }]);
     await confirm();
@@ -89,13 +92,32 @@ describe('the panel', () => {
     const sent = applied[0] as { kind: string; previewHash: string };
     expect(sent.kind).toBe('caTrust');
     expect(sent.previewHash).toMatch(/^[0-9a-f]{64}$/);
-    expect(textOf('sites.system.caTrust')).toContain('3F9A');
     await click('sites.system.caTrust.undo');
-    await waitFor('sites.system.dialog.step.1');
+    await waitFor('sites.system.dialog.step.0');
     expect(previewed.at(-1)).toEqual({ kind: 'caTrust', undo: true });
     await confirm();
     await until(() => state('caTrust') === 'off');
     expect(undone).toHaveLength(1);
+  });
+
+  it('names the certificate by its SHA-256 and SHA-1 before trusting it, and once on, says a removal by hand goes unseen', async () => {
+    app = await mountSites();
+    await openPanel(app);
+    await click('sites.system.caTrust.apply');
+    const written = await waitFor('sites.system.dialog.step.0');
+    const root = new X509Certificate(written.querySelector('pre')?.textContent ?? '');
+    const hex = (colons: string) => colons.replaceAll(':', '');
+    const sha1 = (hex(root.fingerprint).match(/.{8}/g) ?? []).join(' ');
+    const sha256 = (hex(root.fingerprint256).slice(0, 16).match(/.{4}/g) ?? []).join(' ');
+    await until(() => byTestId('sites.system.dialog.certificate') !== null);
+    expect(textOf('sites.system.dialog.certificate')).toContain(`SHA-256 ${sha256}`);
+    expect(textOf('sites.system.dialog.certificate')).toContain(`SHA-1 ${sha1}`);
+
+    await confirm();
+    await until(() => state('caTrust') === 'on');
+    expect(textOf('sites.system.caTrust')).toContain(`SHA-256 ${sha256}`);
+    expect(textOf('sites.system.caTrust.note.handRemoval')).toContain('won’t notice');
+    expect(textOf('sites.system.caTrust.state')).toBe('On');
   });
 
   it('shows the script to run by hand, with Copy, where it can’t ask for admin; Check records it', async () => {

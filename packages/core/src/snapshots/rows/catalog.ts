@@ -14,7 +14,7 @@ export interface RowsTable {
   schema: string | null;
   name: string;
   /** The primary key's columns in key order, each with whether it orders by value; null for a keyless table. */
-  key: { column: string; numeric: boolean }[] | null;
+  key: { column: string; numeric: boolean; type: string }[] | null;
 }
 
 type Quoting = Pick<Dialect, 'quoteIdentifier' | 'literal'>;
@@ -42,14 +42,14 @@ const MYSQL_NUMERIC = new Set([
 ]);
 
 /**
- * The catalog read: one row per key column of each table (schema, table, column, whether it orders by value), and one
- * row with no column for a keyless table, in table and key order.
+ * The catalog read: one row per key column of each table (schema, table, column, whether it orders by value, its
+ * type), and one row with no column for a keyless table, in table and key order.
  */
 export function catalogSql(engine: RowsEngine, dialect: Quoting, database: string): string {
   switch (engine) {
     case 'postgres':
       return [
-        "SELECT n.nspname, c.relname, a.attname, t.typcategory = 'N'",
+        "SELECT n.nspname, c.relname, a.attname, t.typcategory = 'N', format_type(a.atttypid, a.atttypmod)",
         'FROM pg_catalog.pg_class c',
         'JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace',
         'LEFT JOIN pg_catalog.pg_index i ON i.indrelid = c.oid AND i.indisprimary',
@@ -63,7 +63,7 @@ export function catalogSql(engine: RowsEngine, dialect: Quoting, database: strin
     case 'mysql':
     case 'mariadb':
       return [
-        'SELECT NULL, t.TABLE_NAME, k.COLUMN_NAME, c.DATA_TYPE',
+        'SELECT NULL, t.TABLE_NAME, k.COLUMN_NAME, c.DATA_TYPE, c.COLUMN_TYPE',
         'FROM information_schema.TABLES t',
         'LEFT JOIN information_schema.KEY_COLUMN_USAGE k',
         "ON k.TABLE_SCHEMA = t.TABLE_SCHEMA AND k.TABLE_NAME = t.TABLE_NAME AND k.CONSTRAINT_NAME = 'PRIMARY'",
@@ -75,7 +75,7 @@ export function catalogSql(engine: RowsEngine, dialect: Quoting, database: strin
     case 'sqlite':
       // SQLite orders a column's numbers by value whatever its collation, and COLLATE BINARY covers its text.
       return [
-        'SELECT NULL, m.name, p.name, NULL',
+        'SELECT NULL, m.name, p.name, NULL, p.type',
         'FROM sqlite_master m LEFT JOIN pragma_table_info(m.name) p ON p.pk > 0',
         "WHERE m.type = 'table' AND m.name NOT LIKE 'sqlite\\_%' ESCAPE '\\'",
         'ORDER BY m.name, p.pk',
@@ -88,7 +88,7 @@ const text = (value: unknown): string | null => (typeof value === 'string' ? val
 /** The catalog read's rows as tables, in its order. */
 export function tablesOf(engine: RowsEngine, rows: readonly unknown[][]): RowsTable[] {
   const tables: RowsTable[] = [];
-  for (const [schema, name, column, numeric] of rows) {
+  for (const [schema, name, column, numeric, type] of rows) {
     const tableName = text(name);
     if (tableName === null) continue;
     const last = tables.at(-1);
@@ -102,7 +102,7 @@ export function tablesOf(engine: RowsEngine, rows: readonly unknown[][]): RowsTa
       engine === 'mysql' || engine === 'mariadb'
         ? MYSQL_NUMERIC.has(String(numeric).toLowerCase())
         : numeric === true || numeric === 1;
-    (table.key ??= []).push({ column: keyColumn, numeric: byValue });
+    (table.key ??= []).push({ column: keyColumn, numeric: byValue, type: text(type) ?? '' });
   }
   return tables;
 }
@@ -124,6 +124,14 @@ export function selectSql(engine: RowsEngine, dialect: Quoting, database: string
   });
   return `SELECT * FROM ${qualified(engine, dialect, database, table)} ORDER BY ${order.join(', ')}`;
 }
+
+/** No rows, only the columns: whether a table named like a session table is one. */
+export const columnsSql = (
+  engine: RowsEngine,
+  dialect: Quoting,
+  database: string,
+  table: RowsTable,
+): string => `SELECT * FROM ${qualified(engine, dialect, database, table)} WHERE 1 = 0`;
 
 export const countSql = (engine: RowsEngine, dialect: Quoting, database: string, table: RowsTable): string =>
   `SELECT count(*) FROM ${qualified(engine, dialect, database, table)}`;

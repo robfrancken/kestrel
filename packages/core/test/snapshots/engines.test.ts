@@ -234,7 +234,14 @@ describe('a restore never drops its target before it can rebuild it', () => {
 
   it('never targets one of {brand}’s own databases', async () => {
     const { ctx } = fake();
-    for (const database of [SNAP, 'shop__masking_1a2b3c4d5e6f', 'main__restore_1a2b3c4d5e6f'])
+    for (const database of [
+      SNAP,
+      'shop__masking_1a2b3c4d5e6f',
+      'main__restore_1a2b3c4d5e6f',
+      // A server's own (the review of #381).
+      'postgres',
+      'template1',
+    ])
       await expect(
         restorePlan(
           ctx,

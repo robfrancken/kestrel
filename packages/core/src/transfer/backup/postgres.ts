@@ -26,11 +26,12 @@ export function pgDumpArgs(
   endpoint: ToolEndpoint,
   database: string | null,
   options: BackupOptions,
-  outFile: string,
+  /** Null writes to stdout: a masked clone pipes it straight into the restore tool (WP 13.19c). */
+  outFile: string | null,
 ): string[] {
   const args = [
     ...pgConnectionArgs(endpoint, database),
-    `--file=${outFile}`,
+    ...(outFile === null ? [] : [`--file=${outFile}`]),
     `--format=${options.format === 'custom' ? 'custom' : 'plain'}`,
     '--verbose',
   ];

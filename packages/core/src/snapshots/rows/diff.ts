@@ -8,6 +8,7 @@ import {
   ROWS_DIFF_ROWS_MAX,
   ROWS_DIFF_TABLES_MAX,
   RowsDiffSchema,
+  RowsDiffTableSchema,
   suiteError,
   type CellValue,
   type RowsDiff,
@@ -25,13 +26,17 @@ import { compareKeys, compareText, cutValue, sameValue } from './values';
 // and new value) and deleted rows by primary key; a keyless table by how many rows were added or removed. At most 50
 // tables, 100 rows a table and 1 MB of JSON, values cut at 1 KiB; what was left out is counted. Secret columns read
 // [redacted] wherever they show, keys included, though their changes are still found. A table either snapshot didn't
-// read, whose key changed, or whose file isn't in key order (a collation the snapshot couldn't set aside) counts as
-// left out: never shown wrong.
+// read, whose key or key type changed, whose file isn't in key order (a collation the snapshot couldn't set aside),
+// whose name or a column's is longer than the contract shows, or that fails the contract's own check counts as left
+// out: never shown wrong, and never failing the whole diff (the review of #374). Postgres tables are told apart by
+// schema and name.
 
 /** Room for the diff's own fields around its tables. */
 const ENVELOPE_BYTES = 256;
 /** Room for a table's own fields around its rows. */
 const TABLE_BYTES = 128;
+/** The longest table or column name the contract's RowsDiff shows. */
+const NAME_MAX = 256;
 
 class Budget {
   constructor(public left: number) {}
@@ -45,8 +50,8 @@ class Budget {
   }
 }
 
-/** Thrown when a table's file breaks its key order. */
-class OutOfOrder extends Error {}
+/** Thrown when a table can't be compared: its file breaks its key order, or a column's name is too long to show. */
+class NotComparable extends Error {}
 
 interface Side {
   dir: string;
@@ -78,21 +83,21 @@ async function openTable(side: Side | undefined, key: readonly string[]) {
     try {
       return JSON.parse(line);
     } catch {
-      throw new OutOfOrder();
+      throw new NotComparable();
     }
   };
   const header = await iterator.next().catch(() => {
-    throw new OutOfOrder();
+    throw new NotComparable();
   });
   const columns = header.done ? null : parse(header.value);
   if (!Array.isArray(columns) || !columns.every((name) => typeof name === 'string')) {
     close();
-    throw new OutOfOrder();
+    throw new NotComparable();
   }
   const at = key.map((name) => columns.indexOf(name));
-  if (at.includes(-1)) {
+  if (at.includes(-1) || columns.some((name) => name.length > NAME_MAX)) {
     close();
-    throw new OutOfOrder();
+    throw new NotComparable();
   }
   let previous: CellValue[] | null = null;
   return {
@@ -101,9 +106,9 @@ async function openTable(side: Side | undefined, key: readonly string[]) {
       const line = await iterator.next();
       if (line.done) return null;
       const row = parse(line.value);
-      if (!Array.isArray(row)) throw new OutOfOrder();
+      if (!Array.isArray(row)) throw new NotComparable();
       const keyOf = at.map((i) => (row[i] ?? null) as CellValue);
-      if (previous !== null && compareKeys(previous, keyOf) >= 0) throw new OutOfOrder();
+      if (previous !== null && compareKeys(previous, keyOf) >= 0) throw new NotComparable();
       previous = keyOf;
       return { key: keyOf, row: row as CellValue[] };
     },
@@ -125,8 +130,8 @@ async function diffTable(
   signal: AbortSignal,
 ): Promise<Outcome> {
   if (from?.table.read === false || to?.table.read === false) return { kind: 'omitted', bytes: 0 };
-  if (from && to && JSON.stringify(from.table.key) !== JSON.stringify(to.table.key))
-    return { kind: 'omitted', bytes: 0 };
+  const keyOf = (side: Side) => JSON.stringify([side.table.key, side.table.keyTypes]);
+  if (from && to && keyOf(from) !== keyOf(to)) return { kind: 'omitted', bytes: 0 };
   const key = (to ?? from)!.table.key;
   if (key === null) {
     const added = Math.abs((to?.table.rows ?? 0) - (from?.table.rows ?? 0));
@@ -207,7 +212,7 @@ async function diffTable(
       }
     }
   } catch (error) {
-    if (!(error instanceof OutOfOrder)) throw error;
+    if (!(error instanceof NotComparable)) throw error;
     return { kind: 'omitted', bytes };
   } finally {
     left?.close();
@@ -216,9 +221,16 @@ async function diffTable(
   return changed ? { kind: 'changed', table, bytes } : { kind: 'unchanged' };
 }
 
-/** How a diff names a table: with its schema, unless that is Postgres's `public` or the engine has none. */
+/**
+ * How a diff names a table: with its schema, unless the engine has none or it is Postgres's `public` and the name has
+ * no dot of its own (`public.billing.orders` is never `billing.orders`).
+ */
 const labelOf = (table: RowsManifestTable): string =>
-  table.schema === null || table.schema === 'public' ? table.name : `${table.schema}.${table.name}`;
+  table.schema === null || (table.schema === 'public' && !table.name.includes('.'))
+    ? table.name
+    : `${table.schema}.${table.name}`;
+/** A table by schema and name, which no two tables share. */
+const idOf = (table: RowsManifestTable): string => JSON.stringify([table.schema, table.name]);
 
 export async function diffRows(
   beforeDir: string,
@@ -227,26 +239,32 @@ export async function diffRows(
 ): Promise<RowsDiff> {
   const [before, after] = await Promise.all([readManifest(beforeDir), readManifest(afterDir)]);
   const sides = (dir: string, tables: RowsManifestTable[]) =>
-    new Map(tables.map((table) => [labelOf(table), { dir, table }]));
+    new Map(tables.map((table) => [idOf(table), { dir, table }]));
   const from = sides(beforeDir, before.tables);
   const to = sides(afterDir, after.tables);
-  const names = [...new Set([...from.keys(), ...to.keys()])].sort(compareText);
+  const labels = new Map(
+    [...from.values(), ...to.values()].map(({ table }) => [idOf(table), labelOf(table)] as const),
+  );
+  const ids = [...labels.keys()].sort((a, b) => compareText(labels.get(a)!, labels.get(b)!));
 
   const budget = new Budget(ROWS_DIFF_MAX_BYTES - ENVELOPE_BYTES);
   const tables: RowsDiffTable[] = [];
   let omittedTables = Math.max(before.more, after.more);
-  for (const name of names) {
+  for (const id of ids) {
     throwIfCancelled(options.signal);
+    const name = labels.get(id)!;
     const header = TABLE_BYTES + Buffer.byteLength(JSON.stringify(name));
     // Past the table cap, a table is still compared, with no room, so a change in it is counted.
     const room = tables.length < ROWS_DIFF_TABLES_MAX && budget.take(header);
-    const outcome = await diffTable(
-      name,
-      from.get(name),
-      to.get(name),
-      room ? budget : new Budget(0),
-      options.signal,
-    );
+    const compared =
+      name.length > NAME_MAX
+        ? ({ kind: 'omitted', bytes: 0 } as const)
+        : await diffTable(name, from.get(id), to.get(id), room ? budget : new Budget(0), options.signal);
+    // The contract's own check of the table, so one table it refuses never fails the diff.
+    const outcome =
+      compared.kind === 'changed' && !RowsDiffTableSchema.safeParse(compared.table).success
+        ? ({ kind: 'omitted', bytes: compared.bytes } as const)
+        : compared;
     if (outcome.kind !== 'changed' || !room) {
       if (room) budget.give(header + (outcome.kind === 'unchanged' ? 0 : outcome.bytes));
       if (outcome.kind !== 'unchanged') omittedTables += 1;

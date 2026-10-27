@@ -18,6 +18,9 @@ import type { CoreServices, JobHandle, OriginPort } from '#core/services';
 import type { SnapshotRow } from '#core/store/types';
 import { canonicalJson } from '#core/util/canonical';
 import { createPlan, removePlan, restorePlan, type BuildContext, type Built } from './engines';
+import { clonePlan } from './masking/clone';
+import { newSecrets, type CloneSecrets } from './masking/sql';
+import { isStagingRecord, removeStagingPlan } from './masking/staging';
 import { PENDING_MS, sweepSnapshots } from './sweep';
 import { refusal, requireLocal } from './targets';
 
@@ -34,12 +37,16 @@ const GIB = 1024 ** 3;
 const SWEEP_EVERY_MS = 60 * 60 * 1000;
 /** What a crash's leftover reads in the list (review of #364): a copy to remove through the normal remove plan. */
 const LEFTOVER_LABEL = 'Left by an interrupted snapshot';
+/** And one an interrupted clone left (WP 13.19c): its staging database, on the target's local server. */
+const STAGING_LABEL = 'Left by an interrupted clone: unmasked data, remove it';
 
 interface Kept {
   action: SnapshotAction;
   newId: string;
   hash: string;
   at: number;
+  /** A clone's salt and shift (WP 13.19c): in core memory with its plan only, gone with it. */
+  secrets?: CloneSecrets;
 }
 
 export interface SnapshotsService {
@@ -78,9 +85,6 @@ const toSnapshot = (row: SnapshotRow): Snapshot => ({
 
 /** A template copy still being made, or left by a crash: it has no size yet. */
 const pending = (row: SnapshotRow): boolean => row.method === 'template' && row.bytes === null;
-/** One a crash left: pending past PENDING_MS. Listed, and removable, so the user decides (review of #364). */
-const leftover = (row: SnapshotRow, now: number): boolean =>
-  pending(row) && now - Date.parse(row.createdAt) > PENDING_MS;
 
 const previewRequired = (reason: PreviewRequiredData['reason'], riskClass: RiskClass, target: string) =>
   suiteError('PREVIEW_REQUIRED', 'The plan changed or expired since it was made: plan it again', {
@@ -141,12 +145,22 @@ export function snapshotsOf(core: CoreServices): SnapshotsService {
   /** Snapshots being made now: the sweep leaves their files alone. */
   const inFlight = new Set<string>();
 
+  /**
+   * One a crash left, listed and removable, so the user decides (review of #364): a template copy pending past
+   * PENDING_MS; a clone's staging database as soon as no clone of this core runs it (WP 13.19c), since it holds
+   * unmasked data until it is removed.
+   */
+  const leftover = (row: SnapshotRow, now: number): boolean =>
+    pending(row) &&
+    (isStagingRecord(row) ? !inFlight.has(row.id) : now - Date.parse(row.createdAt) > PENDING_MS);
+
   const context = (
     origin: OriginPort,
     signal: AbortSignal | undefined,
     newId: string,
     made: SnapshotRow['origin'],
     label: string | null,
+    secrets?: CloneSecrets,
   ): BuildContext => ({
     services: core,
     origin,
@@ -155,6 +169,8 @@ export function snapshotsOf(core: CoreServices): SnapshotsService {
     made,
     label,
     siteId: null,
+    ...(secrets === undefined ? {} : { secrets }),
+    busy: (id) => inFlight.has(id),
     created: (row) => {
       store.snapshots.put(row);
       return Promise.resolve();
@@ -182,13 +198,23 @@ export function snapshotsOf(core: CoreServices): SnapshotsService {
     switch (action.action) {
       case 'create':
         return createPlan(ctx, action);
-      case 'restore':
-        return restorePlan(ctx, action, snapshotOf(action.snapshotId));
-      case 'remove':
-        return removePlan(ctx, action, snapshotOf(action.snapshotId));
+      case 'restore': {
+        const row = snapshotOf(action.snapshotId);
+        if (isStagingRecord(row))
+          throw suiteError(
+            'INVALID_INPUT',
+            'What an interrupted clone left holds unmasked data: it can only be removed',
+          );
+        return restorePlan(ctx, action, row);
+      }
+      case 'remove': {
+        const row = snapshotOf(action.snapshotId);
+        return isStagingRecord(row)
+          ? Promise.resolve(removeStagingPlan(ctx, action, row))
+          : removePlan(ctx, action, row);
+      }
       case 'clone':
-        // Masked clones (workflow 11) are WP 13.19c.
-        throw suiteError('UNSUPPORTED', 'Clones from another environment aren’t available yet');
+        return clonePlan(ctx, action);
     }
   }
 
@@ -233,15 +259,28 @@ export function snapshotsOf(core: CoreServices): SnapshotsService {
         )
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))
         .slice(0, SNAPSHOTS_LIST_MAX)
-        .map((row) => toSnapshot(pending(row) ? { ...row, label: row.label ?? LEFTOVER_LABEL } : row));
+        .map((row) =>
+          toSnapshot(
+            pending(row)
+              ? { ...row, label: row.label ?? (isStagingRecord(row) ? STAGING_LABEL : LEFTOVER_LABEL) }
+              : row,
+          ),
+        );
     },
 
     async plan(action, origin, signal) {
       const newId = randomUUID();
       const label = action.action === 'create' ? (action.label ?? null) : null;
-      const { plan } = await planned(context(origin, signal, newId, 'user', label), action);
+      const secrets = action.action === 'clone' ? newSecrets() : undefined;
+      const { plan } = await planned(context(origin, signal, newId, 'user', label, secrets), action);
       const planId = `snap_plan_${randomBytes(12).toString('hex')}`;
-      remember(planId, { action: structuredClone(action), newId, hash: hashOf(plan), at: Date.now() });
+      remember(planId, {
+        action: structuredClone(action),
+        newId,
+        hash: hashOf(plan),
+        at: Date.now(),
+        ...(secrets === undefined ? {} : { secrets }),
+      });
       return { planId, ...plan };
     },
 
@@ -252,7 +291,10 @@ export function snapshotsOf(core: CoreServices): SnapshotsService {
       if (kept === undefined) throw previewRequired('missing', 'write', planId);
       if (Date.now() - kept.at > PREVIEW_TTL_MS) throw previewRequired('expired', 'write', planId);
       const label = kept.action.action === 'create' ? (kept.action.label ?? null) : null;
-      const { built, plan } = await planned(context(origin, signal, kept.newId, 'user', label), kept.action);
+      const { built, plan } = await planned(
+        context(origin, signal, kept.newId, 'user', label, kept.secrets),
+        kept.action,
+      );
       const { riskClass, target, summary, atLeast, context: approvalContext } = built.approval;
       if (hashOf(plan) !== kept.hash) throw previewRequired('mismatch', riskClass, target);
       await gated(built, confirmationToken);

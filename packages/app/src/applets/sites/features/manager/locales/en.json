@@ -613,7 +613,7 @@
       "installedSize": "Installed · {size} on disk",
       "download": "{size} from {host} · {licence}",
       "inUse": "{details} · In use",
-      "inUseHint": "A running site or service uses it: stop that first",
+      "inUseHint": "A running site, service or code run uses it: stop that first",
       "install": "Install",
       "update": "Update to {version}",
       "remove": "Remove",
@@ -670,7 +670,8 @@
       "state": {
         "off": "Off",
         "on": "On",
-        "drifted": "Changed outside {brand}"
+        "drifted": "Changed outside {brand}",
+        "onProblem": "On, with a problem"
       },
       "mechanism": {
         "resolverFile": "A macOS resolver file for .test",
@@ -683,7 +684,7 @@
       },
       "detail": {
         "names": "{names} | {n} names: {names}",
-        "fingerprint": "Certificate {fingerprint}",
+        "fingerprint": "Certificate SHA-256 {fingerprint}",
         "nss": "{n} browser database | {n} browser databases"
       },
       "problem": {
@@ -694,6 +695,12 @@
         "portBusy": "Port 80 or 443 is used by another program, often Herd, Valet or a web server.",
         "unsupportedDistro": "{brand} doesn’t know how to trust a certificate on this system.",
         "weakSecretBackend": "The certificate’s key would be stored without encryption on this system."
+      },
+      "problemUndo": "Undo removes what was set up before it stopped.",
+      "note": {
+        "systemWide": "System-wide: while this is on, every program on this computer can use ports from 80, not only {brand}.",
+        "nssNone": "No browser’s own certificate database took it, so Firefox, and Chrome on Linux, may still warn on these sites. Install certutil (libnss3-tools on Debian and Ubuntu, nss-tools on Fedora), open each browser once, then Undo and turn HTTPS on again.",
+        "handRemoval": "If you remove the certificate yourself, {brand} won’t notice and this still says On. Undo still works."
       },
       "preview": "Preview",
       "applyAsk": "Turn on…",
@@ -717,9 +724,10 @@
         "steps": "Steps",
         "noSteps": "Nothing on this computer changes: only {brand}’s own settings.",
         "changed": "This change is different from when you opened it. Here it is as it is now.",
-        "systemWide": "This lets every program on this computer use ports 80 and up, not only {brand}.",
         "cancel": "Cancel",
-        "close": "Close"
+        "close": "Close",
+        "certificate": "The certificate it trusts: SHA-256 {sha256}, SHA-1 {sha1}",
+        "thumbprint": "Windows asks before it trusts this certificate, and shows its SHA-1 as the thumbprint: check that they match."
       },
       "step": {
         "writeFile": "Write {path}",

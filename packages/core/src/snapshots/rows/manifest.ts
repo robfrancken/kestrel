@@ -8,25 +8,32 @@ import { snapshotsDir } from '../engines';
 
 // A rows snapshot's folder (capture and snapshot design §10.3, WP 13.19b): `<dataDir>/snapshots/<id>/`, 0700, with a
 // file per keyed table it read, `<n>.ndjson` (the column names on the first line, then each row's values in key
-// order, one JSON array a line), and `index.json`, written last, which lists every table: its key (null: keyless, its
-// count only), its file, its rows, and whether it was read (the 256 MB cap or the 200-table cap stops a snapshot;
+// order, one JSON array a line), and `index.json`, written last, which lists every table: its key and the key's types
+// (null: keyless or a session table, its count only), its file, its rows, and whether it was read (the 256 MB cap or the 200-table cap stops a snapshot;
 // tables past SNAPSHOT_TABLES_MAX are only counted, in `more`). Every file is 0600. The diff reads only these.
 
 export const MANIFEST = 'index.json';
 export const tableFile = (n: number): string => `${n}.ndjson`;
 
 const ManifestSchema = z.strictObject({
-  version: z.literal(1),
+  // 2: each key column's type (the review of #374).
+  version: z.literal(2),
   tables: z
     .array(
-      z.strictObject({
-        schema: z.string().nullable(),
-        name: z.string(),
-        key: z.array(z.string()).min(1).nullable(),
-        file: z.number().int().nonnegative().nullable(),
-        rows: z.number().int().nonnegative(),
-        read: z.boolean(),
-      }),
+      z
+        .strictObject({
+          schema: z.string().nullable(),
+          name: z.string(),
+          key: z.array(z.string()).min(1).nullable(),
+          keyTypes: z.array(z.string()).nullable(),
+          file: z.number().int().nonnegative().nullable(),
+          rows: z.number().int().nonnegative(),
+          read: z.boolean(),
+        })
+        .refine(
+          (table) => (table.key?.length ?? 0) === (table.keyTypes?.length ?? 0),
+          'A type for each key column',
+        ),
     )
     .max(SNAPSHOT_TABLES_MAX),
   more: z.number().int().nonnegative(),

@@ -18,7 +18,7 @@
       "updated": "{count} updated",
       "deleted": "{count} deleted"
     },
-    "keyless": "No primary key, so only its row count is compared: {count} row added or removed | No primary key, so only its row count is compared: {count} rows added or removed",
+    "keyless": "Compared by its row count only (it has no primary key, or holds sessions): {count} row added or removed | Compared by its row count only (it has no primary key, or holds sessions): {count} rows added or removed",
     "omittedRows": "{count} more changed row isn’t shown | {count} more changed rows aren’t shown",
     "inserted": "Inserted rows",
     "updated": "Updated rows",
@@ -28,6 +28,11 @@
     "before": "Before",
     "after": "After",
     "redacted": "Hidden: this column looks like it holds a secret",
-    "cut": "Cut at 1 KiB of {size} bytes"
+    "cut": "Cut at 1 KiB of {size} bytes",
+    "notes": {
+      "dropped": "A column dropped during the step shows its new value as NULL.",
+      "keyless": "A table compared by its row count only shows nothing when rows were added and removed in equal numbers.",
+      "secrets": "Secret columns show as [redacted]. One that is part of a table's key is kept on disk as it is, in a private folder, for a day at most."
+    }
   }
 }

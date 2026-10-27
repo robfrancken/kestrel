@@ -1,8 +1,8 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
 // The sites applet (local sites design §11): the sites sidebar, the shown site's header and tabs, its processes, the
-// Logs tab, Add site, the Run branch dialog with a branch site's line, and the Recipe tab and personal processes
-// (Phase 2).
+// Logs tab, Add site, the Run branch dialog with a branch site's line, the Recipe tab and personal processes
+// (Phase 2), and the Requests tab of the request inspector (capture and snapshot design §8.4).
 
 export class SitesApplet {
   readonly sidebar: Locator;
@@ -56,7 +56,7 @@ export class SitesApplet {
     await expect(this.page.getByTestId('sites.add.dialog')).toBeHidden();
   }
 
-  tab(name: 'overview' | 'logs' | 'settings' | 'recipe'): Locator {
+  tab(name: 'overview' | 'logs' | 'settings' | 'recipe' | 'requests'): Locator {
     return this.page.getByTestId(`sites.tabs.${name}`);
   }
 
@@ -112,6 +112,31 @@ export class SitesApplet {
     await expect(this.branchOutcome).toContainText('is removed', { timeout: 60_000 });
     await this.page.getByTestId('sites.branch.close').click();
     await expect(this.branchDialog).toBeHidden();
+  }
+
+  /** A recorded request's row on the Requests tab, by its path. */
+  request(path: string): Locator {
+    return this.page.locator(`[data-testid^="sites.requests.row."][data-path="${path}"]`);
+  }
+
+  /** Turns on the app side (Record queries, logs and mail) and confirms; the site's PHP processes restart. */
+  async recordApp(): Promise<void> {
+    await this.page.getByTestId('sites.requests.recordApp').click();
+    await expect(this.page.getByTestId('sites.requests.recordApp.dialog')).toBeVisible();
+    await this.page.getByTestId('sites.requests.recordApp.confirm').click();
+    await expect(this.page.getByTestId('sites.requests.stopApp')).toBeVisible({ timeout: 30_000 });
+  }
+
+  /** A tab of the picked request (`request`, `response`, `queries`, `logs`, …). */
+  requestTab(name: 'request' | 'response' | 'queries' | 'logs' | 'exceptions' | 'mail' | 'jobs'): Locator {
+    return this.page.getByTestId(`sites.requests.detail.tab.${name}`);
+  }
+
+  /** The picked request's query `index`, or one of its parts (`origin`, `copy`). */
+  query(index: number, part?: 'origin' | 'copy'): Locator {
+    return this.page.getByTestId(
+      part === undefined ? `sites.requests.query.${index}` : `sites.requests.query.${index}.${part}`,
+    );
   }
 
   /** Waits for the header's state pill to read `state` (Running, Stopped, …). */
