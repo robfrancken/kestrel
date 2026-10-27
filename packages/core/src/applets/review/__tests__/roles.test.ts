@@ -118,7 +118,7 @@ describe('signing off a session that left steps out', () => {
     expect(preview.warnings).toContain('partialChecklist');
     expect(preview.review.body).toContain('Tested in product mode');
     expect(preview.comment.body).toContain('Tested in product mode');
-    expect(preview.comment.body).toContain('1 step of the checklist for other roles wasn’t in this session');
+    expect(preview.comment.body).toContain('1 step for QA wasn’t in this session, so no QA check is posted');
   });
 
   it('posts no commit status either, with a token', async () => {
@@ -135,6 +135,26 @@ describe('signing off a session that left steps out', () => {
     expect(preview.record).toMatchObject({ kind: 'checkRun', name: 'Design' });
     expect(preview.warnings).not.toContain('partialChecklist');
     expect(preview.comment.body).toContain('Tested in design mode');
+  });
+
+  // Coordinator's decision on the security review of #369: only the steps for the check's role count.
+  it('posts the QA check of a QA session once every QA step is done, product steps left out or not', async () => {
+    const h = withRoles(harness());
+    const { session, preview } = await signOff(h, 'smoke', 'qa');
+    expect(session.steps.map((step) => step.id)).toEqual(['sign-in', 'refunds']);
+    expect(preview.record).toMatchObject({ kind: 'checkRun', name: 'QA' });
+    expect(preview.warnings).not.toContain('partialChecklist');
+    expect(preview.comment.body).not.toMatch(/weren’t in this session|wasn’t in this session/);
+  });
+
+  it('posts no Design check from a QA session that left the Design checklist’s steps out: the check’s role is its own', async () => {
+    const h = withRoles(harness());
+    const { preview } = await signOff(h, 'design', 'qa');
+    expect(preview.record).toEqual({ kind: 'none' });
+    expect(preview.warnings).toContain('partialChecklist');
+    expect(preview.comment.body).toContain(
+      '2 steps for Design weren’t in this session, so no Design check is posted',
+    );
   });
 
   it('posts the check as before in QA mode when no step was left out', async () => {
