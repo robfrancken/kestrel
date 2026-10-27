@@ -939,3 +939,59 @@ describe('the GitHub client, Phase 2 hardening', () => {
     expect(h.fake.requests.length).toBe(before);
   });
 });
+
+// Review Phase 3 plan §3.4 (PR 5): the range walk's commit list.
+describe('the GitHub client: commits for the range walk', () => {
+  const ids = Array.from({ length: 250 }, (_, i) => (i + 1).toString(16).padStart(40, '0'));
+  const side = 'f'.repeat(40);
+  const history = ids.map((sha, i) => ({ sha, parents: i + 1 < ids.length ? [ids[i + 1]!, side] : [] }));
+  const pages = () => h.fake.requests.filter((r) => r.path === '/repos/acme/shop/commits').length;
+
+  it('lists the commits from a sha in pages of 100, the first parent first, up to the most asked', async () => {
+    const { id, github } = await app();
+    h.fake.setHistory('shop', history);
+
+    const all = await github.commits(id, shop, ids[0]!, 500, signal());
+    expect(all.commits).toHaveLength(250);
+    expect(all.truncated).toBe(false);
+    expect(all.commits[0]).toEqual({ sha: ids[0], parents: [ids[1], side] });
+    expect(pages()).toBe(3);
+
+    const some = await github.commits(id, shop, ids[0]!, 200, signal());
+    expect(some.commits.map((c) => c.sha)).toEqual(ids.slice(0, 200));
+    expect(some.truncated).toBe(true);
+    expect(pages()).toBe(5);
+  });
+
+  it('refuses a page that doesn’t parse, rather than walking a part of it', async () => {
+    const { id, github } = await app();
+    h.fake.setHistory('shop', history);
+    h.fake.respondNext(
+      { path: '/repos/acme/shop/commits' },
+      { status: 200, body: [{ sha: 'nope', parents: [] }] },
+    );
+    await expect(github.commits(id, shop, ids[0]!, 500, signal())).rejects.toMatchObject({
+      code: 'IO_ERROR',
+    });
+    h.fake.respondNext(
+      { path: '/repos/acme/shop/commits' },
+      { status: 200, body: { message: 'not a list' } },
+    );
+    await expect(github.commits(id, shop, ids[0]!, 500, signal())).rejects.toMatchObject({
+      code: 'IO_ERROR',
+    });
+  });
+
+  it('refuses a commit id that isn’t one before asking, and answers NOT_FOUND for one GitHub lacks', async () => {
+    const { id, github } = await app();
+    h.fake.setHistory('shop', history);
+    const before = h.fake.requests.length;
+    await expect(github.commits(id, shop, 'main', 500, signal())).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+    expect(h.fake.requests.length).toBe(before);
+    await expect(github.commits(id, shop, 'a'.repeat(40), 500, signal())).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+  });
+});

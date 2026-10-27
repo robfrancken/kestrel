@@ -16,7 +16,7 @@ import type { RawPull } from './hosting/api';
 import type { Pulls } from './pulls';
 import type { Retest } from './retest';
 import type { Sessions } from './sessions';
-import { cut } from './text';
+import { counted, cut } from './text';
 
 // Review Phase 2 plan §3.3 (REVIEW-10): a background reader of the tested pull requests, so a tester hears of new
 // commits, a new base or a merge from any applet. Every review.refreshMinutes (none at 0), it lists each watched
@@ -52,7 +52,6 @@ export interface WatchParts {
 
 const codeOf = (error: unknown): unknown => (error as { code?: unknown } | null)?.code;
 const short = (sha: string): string => sha.slice(0, 7);
-const counted = (count: number, what: string): string => `${count} ${what}${count === 1 ? '' : 's'}`;
 
 /** What a new head brings, as the banner says it (§3.1). */
 function newCommits(row: ReviewSessionRow, comparison: SessionComparison | null): string {

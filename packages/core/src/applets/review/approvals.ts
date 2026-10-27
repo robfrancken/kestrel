@@ -8,8 +8,12 @@ import {
   isDeployRepository,
   isSuiteError,
   parseRepoText,
+  PULL_TITLE_MAX,
+  RANGE_COMMITS_MAX,
+  RANGE_PULLS_MAX,
   repoSlug,
   suiteError,
+  type Account,
   type ApprovalQuerySchema,
   type ApprovalReason,
   type ApprovalStatus,
@@ -24,7 +28,9 @@ import type { z } from 'zod';
 
 import type { AppStore, ProjectRecord } from '#core/store/types';
 import { accountFor, type ReviewDeps } from './deps';
+import type { HostingApi, RawCommitPull } from './hosting/api';
 import { shortSha } from './markdown';
+import { firstParents, IN_FLIGHT, mapLimited, pullOf, rangeAnswer } from './range';
 import { projectRepositoryText } from './repository';
 import { checkRunSignOff, decisions, newest, producer, statusSignOff } from './sign-offs';
 import { cut } from './text';
@@ -35,6 +41,9 @@ import { cut } from './text';
 // P's author. review.approvals.forCommit answers with it, and `review`'s release gate is built from that answer, so
 // deploy's plan row and the approval view can't disagree (plan choice 15). Every read is a GET; nothing is written.
 // It fails safe: GitHub that is unknown or can't be reached gives `unknown`, and only the full chain gives `approved`.
+// Review Phase 3 plan §3.4 (PR 5, REVIEW-23): with `since`, the commit live on the environment, every pull request
+// merged after it goes through the same verdict (range.ts), and a required gate that doesn't know what is live answers
+// `unknown`.
 
 type ApprovalQuery = z.infer<typeof ApprovalQuerySchema>;
 
@@ -153,7 +162,165 @@ const UNKNOWN_TEXT: Partial<Record<ApprovalReason, (repository: RepoRef | null) 
   noRepository: () => 'no repository for this Project',
 };
 
+/** A pull request as an approval describes it. */
+const describePull = (p: RawCommitPull): NonNullable<ApprovalStatus['pull']> => ({
+  number: p.number,
+  title: p.title,
+  url: p.url,
+  state: p.merged ? 'merged' : p.state,
+  headSha: p.headSha,
+  baseRef: p.baseRef,
+  mergeSha: p.merged ? p.mergeSha : null,
+});
+
+/**
+ * A merged pull request's verdict in a range is kept this long, so deploy's second call, at approve, reads nothing
+ * again.
+ */
+const VERDICT_KEPT_MS = 10 * 60_000;
+const VERDICTS_MAX = 200;
+
+/** One pull request's answer (plan choice 9): the state, why, one line, and what it was read from. */
+type Verdict = Pick<ApprovalStatus, 'state' | 'reason' | 'summary' | 'pull' | 'record' | 'approvedBy'>;
+
+/** Where one lookup reads the sign-offs. */
+interface Reading {
+  account: Account;
+  api: HostingApi;
+  repository: RepoRef;
+  check: string;
+  /** What the environment deploys, when asked for one. */
+  target: { repository: string | null; branch: string } | null;
+  environmentKey: string | undefined;
+  signal: AbortSignal;
+}
+
 export function createApprovals(deps: ReviewDeps): Approvals {
+  const verdicts = new Map<string, { at: number; verdict: Verdict }>();
+
+  /**
+   * Whether pull request `p` was signed off, as one function decides it for the single commit and for each pull
+   * request of a range (plan choice 9): this App's newest record on its final head H and the base it recorded, the
+   * branch the environment deploys, and an approving review on H by someone other than its author.
+   */
+  async function pullVerdict(r: Reading, p: RawCommitPull): Promise<Verdict> {
+    const { account, api, repository, check, signal } = r;
+    const h = p.headSha;
+    const pull = describePull(p);
+    const verdict = (
+      state: ReleaseGateState,
+      reason: ApprovalReason | null,
+      summary: string,
+      found: Pick<Verdict, 'record' | 'approvedBy'> = { record: null, approvedBy: null },
+    ): Verdict => ({ state, reason, summary, pull, ...found });
+
+    // The App's own check runs where the host names their App (Phase 3 plan §3.3.4); else any status of the name.
+    const token = !(account.auth === 'app' && api.capabilities.appIdentity);
+    const found = token
+      ? statusSignOff(await api.statuses(account.id, repository, h, signal), h, check)
+      : checkRunSignOff(
+          await api.checkRuns(account.id, repository, h, check, signal),
+          h,
+          check,
+          deps.accounts.appClientId(account.id),
+        );
+    if (found === 'noAppIdentity')
+      return verdict('unknown', 'noAppIdentity', UNKNOWN_TEXT.noAppIdentity!(repository));
+    const reviews = await api.reviews(account.id, repository, p.number, signal);
+    // More reviews than the client reads: a later one might withdraw an approval, so nothing is concluded.
+    if (reviews.truncated)
+      return verdict('unknown', 'unreachable', `#${p.number} has more reviews than can be read`, {
+        record: found,
+        approvedBy: null,
+      });
+    const reviewers = decisions(reviews.items, p.author.login);
+    const approval = newest(
+      reviewers.filter((review) => review.state === 'APPROVED' && review.commitId === h),
+      (review) => review.submittedAt,
+    );
+    const older = reviewers.find((review) => review.state === 'APPROVED' && review.commitId !== h);
+    const approvedBy = approval
+      ? { login: approval.login, at: approval.submittedAt, url: approval.url }
+      : null;
+    const details = { record: found, approvedBy };
+    const tag = `#${p.number}, base ${p.baseRef}`;
+
+    if (found?.conclusion === 'failure')
+      return verdict('changesRequested', null, `changes requested on ${shortSha(h)} (${tag})`, details);
+    if (found?.conclusion === 'success') {
+      // A status may have had no room for its base, so token mode passes without one, and says so (#295).
+      if (found.base === null && !token)
+        return verdict(
+          'stale',
+          'baseChanged',
+          `the sign-off on ${shortSha(h)} doesn't record its base: test #${p.number} again`,
+          details,
+        );
+      if (found.base !== null && found.base !== p.baseRef)
+        return verdict(
+          'stale',
+          'baseChanged',
+          `signed off for ${found.base}, but #${p.number} now targets ${p.baseRef}`,
+          details,
+        );
+      // Signed off against another branch than the one the environment deploys (security review of #303).
+      if (r.target !== null && p.baseRef !== r.target.branch)
+        return verdict(
+          'stale',
+          'baseChanged',
+          `#${p.number} targets ${p.baseRef}, but ${r.environmentKey} deploys ${r.target.branch}`,
+          details,
+        );
+      if (approvedBy === null)
+        return verdict(
+          'pending',
+          'noApproval',
+          `#${p.number} has no approving review on ${shortSha(h)}`,
+          details,
+        );
+      const base = found.base === null ? `#${p.number}, base not recorded` : tag;
+      const statusNote = token ? '; from a commit status, which any collaborator can set' : '';
+      return verdict(
+        'approved',
+        null,
+        `approved by @${approvedBy.login} on ${shortSha(h)} (${base}), ${ago(approvedBy.at, deps.now())}${statusNote}`,
+        details,
+      );
+    }
+    if (older !== undefined)
+      return verdict(
+        'stale',
+        'headMoved',
+        `#${p.number} has new commits since @${older.login}'s approval`,
+        details,
+      );
+    return verdict('pending', null, `#${p.number} hasn't been signed off on ${shortSha(h)}`, details);
+  }
+
+  /** pullVerdict, kept VERDICT_KEPT_MS for a merged pull request, whose head and record no longer move. */
+  async function keptVerdict(r: Reading, p: RawCommitPull): Promise<Verdict> {
+    if (!p.merged) return pullVerdict(r, p);
+    const key = JSON.stringify([
+      r.account.id,
+      r.repository.host,
+      r.repository.owner.toLowerCase(),
+      r.repository.name.toLowerCase(),
+      r.check,
+      r.target?.branch ?? null,
+      p.number,
+      p.headSha,
+    ]);
+    const now = deps.now().getTime();
+    const kept = verdicts.get(key);
+    if (kept && now - kept.at < VERDICT_KEPT_MS) return kept.verdict;
+    const verdict = await pullVerdict(r, p);
+    verdicts.delete(key);
+    verdicts.set(key, { at: now, verdict });
+    const [oldest] = verdicts.keys();
+    if (verdicts.size > VERDICTS_MAX && oldest !== undefined) verdicts.delete(oldest);
+    return verdict;
+  }
+
   async function lookup(query: ApprovalQuery, signal: AbortSignal): Promise<ApprovalStatus> {
     const record = query.projectId === undefined ? null : projectRecord(deps.store, query.projectId);
     const mode =
@@ -167,11 +334,7 @@ export function createApprovals(deps: ReviewDeps): Approvals {
       state: ReleaseGateState,
       reason: ApprovalReason | null,
       summary: string,
-      found: Pick<ApprovalStatus, 'pull' | 'record' | 'approvedBy'> = {
-        pull: null,
-        record: null,
-        approvedBy: null,
-      },
+      found: Partial<Pick<ApprovalStatus, 'pull' | 'record' | 'approvedBy' | 'range'>> = {},
     ): ApprovalStatus => ({
       repository,
       sha: d,
@@ -179,9 +342,10 @@ export function createApprovals(deps: ReviewDeps): Approvals {
       reason,
       mode,
       summary: oneLine(`${check}: ${summary}`),
-      ...found,
-      // Review Phase 3 plan §3.4: the range arrives with its own PR.
-      range: null,
+      pull: found.pull ?? null,
+      record: found.record ?? null,
+      approvedBy: found.approvedBy ?? null,
+      range: found.range ?? null,
     });
     const unknownBecause = (reason: ApprovalReason) =>
       answer(
@@ -213,117 +377,85 @@ export function createApprovals(deps: ReviewDeps): Approvals {
     const limit = api.rateLimit(account.id);
     if (limit !== null && limit.remaining === 0 && Date.parse(limit.resetAt) > deps.now().getTime())
       return unknownBecause('rateLimited');
+    const reading: Reading = { account, api, repository: repository!, check, target, environmentKey, signal };
+
+    /** Phase 2's answer: D's pull request P, which must have D as its head or its merge. */
+    async function single(sha: string): Promise<ApprovalStatus> {
+      const p = producer(await api.commitPulls(account!.id, repository!, sha, signal), sha);
+      if (p === undefined) return answer('none', null, `no pull request contains ${shortSha(sha)}`);
+      if (sha !== p.headSha && sha !== (p.merged ? p.mergeSha : null))
+        return answer(
+          'stale',
+          'intermediateCommit',
+          `${shortSha(sha)} is inside #${p.number} but isn't what was signed off`,
+          { pull: describePull(p) },
+        );
+      // Read afresh each time, as in Phase 2: only a range's verdicts are kept.
+      const verdict = await pullVerdict(reading, p);
+      return answer(verdict.state, verdict.reason, verdict.summary, verdict);
+    }
+
+    /**
+     * Plan §3.4: every pull request merged after `since` up to D, by D's first parents, each through the same verdict.
+     * Not reaching `since` within RANGE_COMMITS_MAX commits, or more than RANGE_PULLS_MAX pull requests, is unknown.
+     */
+    async function ranged(sha: string, since: string): Promise<ApprovalStatus> {
+      const tooLarge = (summary: string, unreviewed = 0) =>
+        answer('unknown', 'rangeTooLarge', summary, {
+          range: { since, pulls: [], unreviewed, truncated: true },
+        });
+      const { commits } = await api.commits(account!.id, repository!, sha, RANGE_COMMITS_MAX, signal);
+      const chain = firstParents(commits, sha, since);
+      if (chain === null)
+        return tooLarge(`the last deploy's commit isn't within ${RANGE_COMMITS_MAX} commits of this one`);
+      const sources = await mapLimited(chain, IN_FLIGHT, async (c) =>
+        pullOf(await api.commitPulls(account!.id, repository!, c, signal), c, target?.branch ?? null),
+      );
+      const pulls = new Map<number, RawCommitPull>();
+      for (const p of sources) if (p !== undefined && !pulls.has(p.number)) pulls.set(p.number, p);
+      const unreviewed = sources.filter((p) => p === undefined).length;
+      if (pulls.size > RANGE_PULLS_MAX)
+        return tooLarge(
+          `${pulls.size} pull requests since ${shortSha(since)}: more than ${RANGE_PULLS_MAX} to check`,
+          unreviewed,
+        );
+      const merged = [...pulls.values()];
+      const each = await mapLimited(merged, IN_FLIGHT, (p) => keptVerdict(reading, p));
+      const lines = merged.map((p, index) => ({
+        number: p.number,
+        title: cut(p.title, PULL_TITLE_MAX),
+        url: p.url,
+        state: each[index]!.state,
+        reason: each[index]!.reason,
+      }));
+      const { state, reason, summary, range } = rangeAnswer(since, lines, unreviewed);
+      // D's own pull request, when it came from one, is the one the answer describes.
+      const own = sources[0] === undefined ? undefined : each[merged.indexOf(sources[0])];
+      return answer(state, reason, summary, { ...own, range });
+    }
+
+    /** Q17: what is live isn't known, so a required gate can't vouch for the range; elsewhere D's answer says so. */
+    const unranged = (status: ApprovalStatus): ApprovalStatus =>
+      mode === 'required'
+        ? answer(
+            'unknown',
+            'rangeUnknown',
+            `can't tell what is live on ${environmentKey}, so the pull requests since the last deploy weren't checked`,
+            status,
+          )
+        : {
+            ...status,
+            summary: oneLine(`${status.summary}; the pull requests since the last deploy weren't checked`),
+          };
 
     try {
       // The App reaches the repository (else notInstalled), then: D, P, H, its record, its approver.
       await api.repository(account.id, repository!, signal);
       d ??= (await api.branch(account.id, repository!, query.branch!, signal)).sha;
-      const p = producer(await api.commitPulls(account.id, repository!, d, signal), d);
-      if (p === undefined) return answer('none', null, `no pull request contains ${shortSha(d)}`);
-      const h = p.headSha;
-      const mergeSha = p.merged ? p.mergeSha : null;
-      const pull: ApprovalStatus['pull'] = {
-        number: p.number,
-        title: p.title,
-        url: p.url,
-        state: p.merged ? 'merged' : p.state,
-        headSha: h,
-        baseRef: p.baseRef,
-        mergeSha,
-      };
-      if (d !== h && d !== mergeSha)
-        return answer(
-          'stale',
-          'intermediateCommit',
-          `${shortSha(d)} is inside #${p.number} but isn't what was signed off`,
-          {
-            pull,
-            record: null,
-            approvedBy: null,
-          },
-        );
-
-      // The App's own check runs where the host names their App (Phase 3 plan §3.3.4); else any status of the name.
-      const token = !(account.auth === 'app' && api.capabilities.appIdentity);
-      const found = token
-        ? statusSignOff(await api.statuses(account.id, repository!, h, signal), h, check)
-        : checkRunSignOff(
-            await api.checkRuns(account.id, repository!, h, check, signal),
-            h,
-            check,
-            deps.accounts.appClientId(account.id),
-          );
-      if (found === 'noAppIdentity') return unknownBecause('noAppIdentity');
-      const reviews = await api.reviews(account.id, repository!, p.number, signal);
-      // More reviews than the client reads: a later one might withdraw an approval, so nothing is concluded.
-      if (reviews.truncated)
-        return answer('unknown', 'unreachable', `#${p.number} has more reviews than can be read`, {
-          pull,
-          record: found,
-          approvedBy: null,
-        });
-      const reviewers = decisions(reviews.items, p.author.login);
-      const approval = newest(
-        reviewers.filter((r) => r.state === 'APPROVED' && r.commitId === h),
-        (r) => r.submittedAt,
-      );
-      const older = reviewers.find((r) => r.state === 'APPROVED' && r.commitId !== h);
-      const approvedBy = approval
-        ? { login: approval.login, at: approval.submittedAt, url: approval.url }
-        : null;
-      const details = { pull, record: found, approvedBy };
-      const tag = `#${p.number}, base ${p.baseRef}`;
-
-      if (found?.conclusion === 'failure')
-        return answer('changesRequested', null, `changes requested on ${shortSha(h)} (${tag})`, details);
-      if (found?.conclusion === 'success') {
-        // A status may have had no room for its base, so token mode passes without one, and says so (#295).
-        if (found.base === null && !token)
-          return answer(
-            'stale',
-            'baseChanged',
-            `the sign-off on ${shortSha(h)} doesn't record its base: test #${p.number} again`,
-            details,
-          );
-        if (found.base !== null && found.base !== p.baseRef)
-          return answer(
-            'stale',
-            'baseChanged',
-            `signed off for ${found.base}, but #${p.number} now targets ${p.baseRef}`,
-            details,
-          );
-        // Signed off against another branch than the one the environment deploys (security review of #303).
-        if (target !== null && p.baseRef !== target.branch)
-          return answer(
-            'stale',
-            'baseChanged',
-            `#${p.number} targets ${p.baseRef}, but ${environmentKey} deploys ${target.branch}`,
-            details,
-          );
-        if (approvedBy === null)
-          return answer(
-            'pending',
-            'noApproval',
-            `#${p.number} has no approving review on ${shortSha(h)}`,
-            details,
-          );
-        const base = found.base === null ? `#${p.number}, base not recorded` : tag;
-        const statusNote = token ? '; from a commit status, which any collaborator can set' : '';
-        return answer(
-          'approved',
-          null,
-          `approved by @${approvedBy.login} on ${shortSha(h)} (${base}), ${ago(approvedBy.at, deps.now())}${statusNote}`,
-          details,
-        );
-      }
-      if (older !== undefined)
-        return answer(
-          'stale',
-          'headMoved',
-          `#${p.number} has new commits since @${older.login}'s approval`,
-          details,
-        );
-      return answer('pending', null, `#${p.number} hasn't been signed off on ${shortSha(h)}`, details);
+      const { since } = query;
+      if (since === undefined || since === d) return await single(d);
+      if (since === null) return unranged(await single(d));
+      return await ranged(d, since);
     } catch (error) {
       const reason = unavailable(error);
       if (reason === null) throw error;
@@ -335,11 +467,14 @@ export function createApprovals(deps: ReviewDeps): Approvals {
     forCommit: lookup,
 
     async gate(req, mode, signal) {
+      // Plan §3.4: deploy's live commit, when it says, asks about the range; the link carries it to the view.
+      const since = req.since === undefined ? {} : { since: req.since?.sha ?? null };
       const status = await lookup(
-        { projectId: req.projectId, environmentKey: req.environmentKey, ...req.ref },
+        { projectId: req.projectId, environmentKey: req.environmentKey, ...req.ref, ...since },
         signal,
       );
       const record = projectRecord(deps.store, req.projectId);
+      const range = status.range;
       return {
         gate: 'review',
         mode,
@@ -350,7 +485,7 @@ export function createApprovals(deps: ReviewDeps): Approvals {
             commandId: 'review.approvalFor',
             project: record.data.lastGoodFile?.name ?? record.data.name,
             env: req.environmentKey,
-            payload: status.sha === null ? req.ref : { sha: status.sha },
+            payload: { ...(status.sha === null ? req.ref : { sha: status.sha }), ...since },
           },
           brand.executableName,
         ),
@@ -361,6 +496,17 @@ export function createApprovals(deps: ReviewDeps): Approvals {
           check: checkName(record),
           approvedBy: status.approvedBy?.login ?? null,
           reason: status.reason,
+          // At most RANGE_PULLS_MAX numbers and states: well under the 4 KiB the registry takes.
+          ...(range === null
+            ? {}
+            : {
+                range: {
+                  since: range.since,
+                  pulls: range.pulls.map((p) => ({ number: p.number, state: p.state })),
+                  unreviewed: range.unreviewed,
+                  truncated: range.truncated,
+                },
+              }),
         },
       };
     },
