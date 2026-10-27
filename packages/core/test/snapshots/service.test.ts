@@ -313,4 +313,27 @@ describe('storage', () => {
       ['0192f3a4-7b2c-4d4e-8f90-1a2b3c4d5e81', 'Left by an interrupted snapshot'],
     ]);
   });
+
+  it('lists what an interrupted clone left at once, holding unmasked data, and never restores from it', async () => {
+    const { core, connectionId } = await boot();
+    const service = snapshotsOf(core.services);
+    const windowId = { id: 'core', windowId: 'w1' };
+    const id = '0192f3a4-7b2c-4d4e-8f90-1a2b3c4d5e83';
+    core.services.store.snapshots.put(
+      record({
+        id,
+        connectionId,
+        method: 'template',
+        serverName: `shop__masking_${id.replaceAll('-', '').slice(-12)}`,
+        bytes: null,
+        createdAt: new Date(Date.now() - 60 * 1000).toISOString(),
+      }),
+    );
+    expect(service.list({ connectionId }).map((s) => [s.id, s.label])).toEqual([
+      [id, 'Left by an interrupted clone: unmasked data, remove it'],
+    ]);
+    await expect(
+      service.plan({ action: 'restore', snapshotId: id, into: { connectionId, database: 'main' } }, windowId),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+  });
 });

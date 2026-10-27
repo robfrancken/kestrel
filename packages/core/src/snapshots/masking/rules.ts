@@ -1,10 +1,12 @@
 import type { DatabaseMasking, MaskingFunction, SnapshotPlan } from '@suite/contracts';
 
+import { isSecretColumn, isSessionTable } from '../rows/secret';
 import { refusal } from '../targets';
 
 // Which of a clone's columns are masked, and why (capture and snapshot design §13.1, WP 13.19c):
-// 1. secret columns, always, whatever the rules say: `text`, or NULL when the column allows it, so a clone never
-//    carries a usable hash or token;
+// 0. a framework's session table (rows/secret.ts): emptied in the staging database, every row a secret;
+// 1. secret columns (rows/secret.ts, shared with the step diff), always, whatever the rules say: `text`, or NULL when
+//    the column allows it, so a clone never carries a usable hash or token;
 // 2. the team's rules in the project file's `database.masking` (a table's column, then a column of that name in any
 //    table; `keep` turns a detected column off), looked up as own properties only;
 // 3. names, as whole words of the column's name (and `name` alone only on tables of people), with the #352 note's
@@ -55,8 +57,6 @@ const NAMES: readonly (readonly [string, MaskingFunction])[] = [
   ['tax_id', 'hash'],
   ['passport', 'hash'],
 ];
-/** §13.1's secret names, always masked: `remember_token` and `api_token` have the word `token`. */
-const SECRETS: readonly string[] = ['password', 'token', 'secret'];
 /** `name` alone is a person's name only on tables like these. */
 const PEOPLE = /^(?:users?|customers?|people|persons?|contacts?|members?)$/i;
 
@@ -107,9 +107,6 @@ function hasWords(column: string, entry: string): boolean {
   return have.some((_, start) => want.every((word, n) => have[start + n] === word));
 }
 
-export const isSecretColumn = (name: string): boolean =>
-  SECRETS.some((secret) => hasWords(name, secret)) || /^two_factor_/i.test(name);
-
 /** A rule by name, as an own property only: a column named `constructor` is not Object's. */
 const own = <T>(record: Record<string, T> | undefined, key: string): T | undefined =>
   record !== undefined && Object.hasOwn(record, key) ? record[key] : undefined;
@@ -135,7 +132,8 @@ function fit(wanted: MaskingFunction, column: SourceColumn): MaskingFunction | n
 }
 
 function wanted(table: SourceTable, column: SourceColumn, rules: readonly DatabaseMasking[]) {
-  if (isSecretColumn(column.name)) return { fn: column.nullable ? 'null' : 'text', reason: 'secret' } as const;
+  if (isSecretColumn(column.name))
+    return { fn: column.nullable ? 'null' : 'text', reason: 'secret' } as const;
   const ruled = rules
     .map((rule) => own(own(rule.tables, table.name), column.name) ?? own(rule.columns, column.name))
     .find((fn) => fn !== undefined);
@@ -147,14 +145,27 @@ function wanted(table: SourceTable, column: SourceColumn, rules: readonly Databa
   return typed ? ({ fn: typed, reason: 'type' } as const) : null;
 }
 
-/** The masking table of a clone of `tables`, and the text and JSON columns no rule names. */
+/** The session tables among `tables`, which the clone empties rather than masks. */
+export const sessionTables = (tables: readonly SourceTable[]): string[] =>
+  tables
+    .filter((table) =>
+      isSessionTable(
+        table.name,
+        table.columns.map((column) => column.name),
+      ),
+    )
+    .map((table) => table.name);
+
+/** The masking table of a clone of `tables`, and the text and JSON columns no rule names; session tables aside. */
 export function maskingOf(
   tables: readonly SourceTable[],
   rules: readonly DatabaseMasking[],
 ): Pick<SnapshotPlan, 'masking' | 'checkByHand'> {
   const masking: Masked[] = [];
   const checkByHand: SnapshotPlan['checkByHand'] = [];
+  const emptied = new Set(sessionTables(tables));
   for (const table of tables) {
+    if (emptied.has(table.name)) continue;
     const masked: Masked[] = [];
     for (const column of table.columns) {
       const want = wanted(table, column, rules);

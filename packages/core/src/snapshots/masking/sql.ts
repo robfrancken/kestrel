@@ -42,7 +42,10 @@ export interface MaskedColumn {
 type Quoting = Pick<Dialect, 'quoteIdentifier'>;
 
 const SALT = { postgres: "current_setting('suite.masking_salt')", mysql: '@suite_masking_salt' } as const;
-const SHIFT = { postgres: "current_setting('suite.masking_shift')::int", mysql: '@suite_masking_shift' } as const;
+const SHIFT = {
+  postgres: "current_setting('suite.masking_shift')::int",
+  mysql: '@suite_masking_shift',
+} as const;
 const family = (engine: CloneEngine): 'postgres' | 'mysql' => (engine === 'postgres' ? 'postgres' : 'mysql');
 
 /** The statement that sets the clone's salt and shift on the session; with no secrets, as the plan shows it. */
@@ -145,7 +148,9 @@ export function checkSql(
       return `${from} AND NOT (${pg ? `${q}::text` : q} = '[masked]')`;
     default: {
       const pattern = CHECK_PATTERNS[masked.fn];
-      return pg ? `${from} AND NOT (${q}::text ~ '${pattern}')` : `${from} AND NOT (${q} REGEXP '${pattern}')`;
+      return pg
+        ? `${from} AND NOT (${q}::text ~ '${pattern}')`
+        : `${from} AND NOT (${q} REGEXP '${pattern}')`;
     }
   }
 }

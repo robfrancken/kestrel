@@ -2,7 +2,12 @@ import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { suiteError, type ConnectionConfig, type EnvironmentTag, type SnapshotAction } from '@suite/contracts';
+import {
+  suiteError,
+  type ConnectionConfig,
+  type EnvironmentTag,
+  type SnapshotAction,
+} from '@suite/contracts';
 import { mysqlDescriptor } from '@suite/driver-mysql';
 import { postgresDescriptor } from '@suite/driver-postgres';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -68,7 +73,7 @@ function fake(options: Options = {}) {
   const dataDir = realpathSync(mkdtempSync(path.join(tmpdir(), 'suite-clone-')));
   dirs.push(dataDir);
   const store = createMemoryStore();
-  const connection = (id: string, environment: EnvironmentTag, kind = engine): ConnectionConfig =>
+  const connection = (id: string, environment: EnvironmentTag, kind: string = engine): ConnectionConfig =>
     ({
       id,
       name: id,
@@ -180,7 +185,12 @@ const clone = (patch: Partial<Extract<SnapshotAction, { action: 'clone' }>> = {}
   }) as Extract<SnapshotAction, { action: 'clone' }>;
 
 /** Links `connectionId` to a Project environment tagged `tag`, whose project file has `database`. */
-function link(store: CoreServices['store'], tag: EnvironmentTag, connectionId: string, database?: unknown): void {
+function link(
+  store: CoreServices['store'],
+  tag: EnvironmentTag,
+  connectionId: string,
+  database?: unknown,
+): void {
   const environments = [{ key: 'env', name: 'Env', tag }];
   const project = store.projects.insert({
     rootPath: `/projects/${tag}`,
@@ -221,23 +231,40 @@ describe('a masked clone’s plan', () => {
     const { ctx, store } = fake();
     link(store, 'staging', 'staging', { masking: { columns: { notes: 'text' } } });
     const built = await clonePlan(ctx, clone());
-    expect(built.plan.masking).toContainEqual({ table: 'users', column: 'notes', fn: 'text', reason: 'rule' });
+    expect(built.plan.masking).toContainEqual({
+      table: 'users',
+      column: 'notes',
+      fn: 'text',
+      reason: 'rule',
+    });
     expect(built.plan.checkByHand).toEqual([]);
   });
 
   it('refuses another engine, SQLite, one of {brand}’s own names and a table the source hasn’t', async () => {
     const { ctx } = fake();
-    await expect(clonePlan(ctx, clone({ into: { connectionId: 'other', database: 'shop_dev' } }))).rejects.toMatchObject({
+    await expect(
+      clonePlan(ctx, clone({ into: { connectionId: 'other', database: 'shop_dev' } })),
+    ).rejects.toMatchObject({
       code: 'INVALID_INPUT',
     });
     await expect(
-      clonePlan(ctx, clone({ from: { connectionId: 'lite', database: 'main' }, into: { connectionId: 'lite', database: 'x' }, masking: 'none' })),
+      clonePlan(
+        ctx,
+        clone({
+          from: { connectionId: 'lite', database: 'main' },
+          into: { connectionId: 'lite', database: 'x' },
+          masking: 'none',
+        }),
+      ),
     ).rejects.toMatchObject({ code: 'UNSUPPORTED' });
     await expect(
       clonePlan(ctx, clone({ into: { connectionId: 'local', database: 'shop__snap_1a2b3c4d5e6f' } })),
     ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
     await expect(
-      clonePlan(ctx, clone({ from: { connectionId: 'staging', database: 'shop', tables: ['users', 'ghosts'] } })),
+      clonePlan(
+        ctx,
+        clone({ from: { connectionId: 'staging', database: 'shop', tables: ['users', 'ghosts'] } }),
+      ),
     ).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 
@@ -291,8 +318,10 @@ describe('a masked clone on Postgres', () => {
     expect(ran.filter((r) => r.sql.includes(SECRETS.salt))).toHaveLength(1);
     // Streamed: pg_dump of the chosen tables into psql on the staging database, through no file.
     expect(runPipe).toHaveBeenCalledTimes(1);
-    const [source, sink] = vi.mocked(runPipe).mock.calls[0]! as [PipeEnd, PipeEnd];
-    expect(source.args).toEqual(expect.arrayContaining(['--table="public"."users"', '--table="public"."orders"']));
+    const [source, sink] = vi.mocked(runPipe).mock.calls[0]! as unknown as [PipeEnd, PipeEnd];
+    expect(source.args).toEqual(
+      expect.arrayContaining(['--table="public"."users"', '--table="public"."orders"']),
+    );
     expect(source.args.some((arg) => arg.startsWith('--file'))).toBe(false);
     expect(sink.command).toContain('psql');
     expect(sink.args).toContain(`--dbname=dbname='${STAGING}'`);
@@ -372,7 +401,7 @@ describe('a masked clone on MySQL', () => {
     const setter = index(ran, /^SET @suite_masking_salt/);
     const move = index(ran, /^RENAME TABLE /);
     const check = index(ran, /^SELECT clone_id FROM /);
-    const dropStaging = index(ran, new RegExp(`^DROP DATABASE \`${STAGING}\`$`));
+    const dropStaging = index(ran, new RegExp(`^DROP DATABASE IF EXISTS \`${STAGING}\`$`));
     expect([marker, setter, move, check, dropStaging].every((n) => n >= 0)).toBe(true);
     expect(marker < setter && setter < move && move < check && check < dropStaging).toBe(true);
     expect(ran[move]!.sql).toBe(

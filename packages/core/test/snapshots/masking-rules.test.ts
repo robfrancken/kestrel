@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { maskingOf, type SourceTable } from '#core/snapshots/masking/rules';
+import { maskingOf, sessionTables, type SourceTable } from '#core/snapshots/masking/rules';
 
 // Capture and snapshot design §13.1 and the #352 notes (WP 13.19c): which columns a clone masks, and why. The team's
 // rules first (a table's column, then a column of that name anywhere, `keep` turning a detected column off), then
@@ -53,6 +53,35 @@ describe('a clone’s masked columns', () => {
       { table: 'users', column: 'settings' },
       { table: 'users', column: 'locale' },
     ]);
+  });
+
+  it('masks the #374 review’s secret names as secrets, and leaves a session table to be emptied', () => {
+    const accounts: SourceTable = {
+      schema: 'public',
+      name: 'accounts',
+      columns: [
+        col('pwd'),
+        col('otp_code'),
+        col('stripe_key'),
+        col('salt'),
+        col('pin', 'character varying', false),
+      ],
+    };
+    const sessions: SourceTable = {
+      schema: 'public',
+      name: 'sessions',
+      columns: [col('id', 'character varying', false), col('payload', 'text', false), col('ip_address')],
+    };
+    const { masking, checkByHand } = maskingOf([accounts, sessions], []);
+    expect(masking.map((m) => [m.table, m.column, m.fn, m.reason])).toEqual([
+      ['accounts', 'pwd', 'null', 'secret'],
+      ['accounts', 'otp_code', 'null', 'secret'],
+      ['accounts', 'stripe_key', 'null', 'secret'],
+      ['accounts', 'salt', 'null', 'secret'],
+      ['accounts', 'pin', 'text', 'secret'],
+    ]);
+    expect(checkByHand).toEqual([]);
+    expect(sessionTables([accounts, sessions])).toEqual(['sessions']);
   });
 
   it('detects user_name and login as names too', () => {
