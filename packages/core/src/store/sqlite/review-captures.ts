@@ -4,7 +4,7 @@ import { captureSummary, type AppStore, type ReviewCaptureRow } from '../types';
 import { fromJson, toJson, type RepoContext } from './context';
 
 // Review Phase 3 plan §3.1.7 (WP 14.15): the review window's captures, oldest first, and the hosts remembered per
-// repository (migration 022). A capture's console and network are JSON text, already redacted and capped.
+// repository (migration 023). A capture's console and network are JSON text, already redacted and capped.
 
 interface Row {
   id: string;
