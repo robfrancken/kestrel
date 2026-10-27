@@ -1,15 +1,20 @@
 import { randomUUID } from 'node:crypto';
+import { stat } from 'node:fs/promises';
 import path from 'node:path';
 
 import { suiteError, type RowsDiff } from '@suite/contracts';
 
+import { savedGrantsOf } from '#core/files';
+import { requireDatabaseFile } from '#core/runtime/connection-files';
 import type { CoreServices, OriginPort } from '#core/services';
 import type { SnapshotRow } from '#core/store/types';
-import { snapshotsDir } from './engines';
+import { serverFacts, snapshotsDir } from './engines';
+import { rowsEngine } from './rows/catalog';
 import { diffRows } from './rows/diff';
 import { removeRowsFolder } from './rows/manifest';
-import { takeRows } from './rows/take';
+import { requireBranchDatabase, takeRows, type RowsOptions } from './rows/take';
 import { snapshotsOf, type SnapshotsService } from './service';
+import { requireLocal } from './targets';
 
 // SnapshotsApi (capture and snapshot design §16.3, WP 13.19b): the core-internal API review's step diff (14.14) and
 // sites' seeded snapshots (13.19d) call. `rows` takes a rows snapshot of a branch site's own local database; `diff`
@@ -18,17 +23,29 @@ import { snapshotsOf, type SnapshotsService } from './service';
 // day, in memory (review copies it into its finding);
 // `restorable` is the service's. Beyond §16.3: `rows` takes the requester, whose window answers a sign-in, as
 // `restorable` does. Every target is refused unless it is local (§12), whoever calls.
+//
+// WP 14.14a (the review of #374): `estimate` says how big a branch database is before a snapshot of it (the engine's
+// own figure, a SQLite file's size); `rows` runs as the caller's job and reports its progress table by table;
+// `discard` removes a finished step snapshot no diff will use (a step left before its finding); and a diff no longer
+// kept in memory (a restart) is answered from the finding that copied it.
 
 const DIFFS_KEPT = 32;
 const DIFF_KEPT_MS = 24 * 60 * 60 * 1000;
 
+type RowsTarget = { connectionId: string; database: string };
+
 export interface SnapshotsApi {
+  /** The database's size in bytes as its engine estimates it, null when it doesn't say; refused as `rows` is. */
+  estimate(target: RowsTarget, requester: OriginPort, signal: AbortSignal): Promise<number | null>;
   rows(
-    target: { connectionId: string; database: string },
+    target: RowsTarget,
     requester: OriginPort,
     signal: AbortSignal,
+    options?: Omit<RowsOptions, 'maxBytes'>,
   ): Promise<{ snapshotId: string }>;
   diff(before: string, after: string, signal: AbortSignal): Promise<RowsDiff>;
+  /** Removes a finished rows snapshot and its folder; one already gone is a no-op, another kind NOT_FOUND. */
+  discard(snapshotId: string): Promise<void>;
   restorable: SnapshotsService['restorable'];
 }
 
@@ -41,12 +58,13 @@ function keptOf(core: CoreServices): Kept {
   return diffs;
 }
 
-/** snapshots.diff.get: a diff made in the last day, of the newest 32, or NOT_FOUND. */
+/** snapshots.diff.get: a diff made in the last day, of the newest 32, else a finding's copy of it, or NOT_FOUND. */
 export function keptDiff(core: CoreServices, diffId: string): RowsDiff {
   const found = keptOf(core).get(diffId);
-  if (found === undefined || Date.now() - found.at > DIFF_KEPT_MS)
-    throw suiteError('NOT_FOUND', 'That diff is no longer kept');
-  return structuredClone(found.diff);
+  if (found !== undefined && Date.now() - found.at <= DIFF_KEPT_MS) return structuredClone(found.diff);
+  const copied = core.store.reviewFindings.diff(diffId);
+  if (copied === null) throw suiteError('NOT_FOUND', 'That diff is no longer kept');
+  return copied;
 }
 
 export function snapshotsApi(core: CoreServices): SnapshotsApi {
@@ -64,7 +82,23 @@ export function snapshotsApi(core: CoreServices): SnapshotsApi {
   };
 
   return {
-    rows: (target, requester, signal) => takeRows(core, target, requester, signal),
+    async estimate(target, requester, signal) {
+      const { config } = requireLocal(core, target.connectionId);
+      rowsEngine(config.engine);
+      requireBranchDatabase(core, config, target.database);
+      if (config.engine === 'sqlite') {
+        const file = await requireDatabaseFile(config, savedGrantsOf(core));
+        return (await stat(file).catch(() => null))?.size ?? null;
+      }
+      const facts = await serverFacts(
+        { services: core, origin: requester, signal, newId: randomUUID() },
+        config,
+        target.database,
+      );
+      return facts.bytes;
+    },
+
+    rows: (target, requester, signal, options) => takeRows(core, target, requester, signal, options),
 
     async diff(before, after, signal) {
       if (before === after)
@@ -89,6 +123,11 @@ export function snapshotsApi(core: CoreServices): SnapshotsApi {
         diffs.delete(id);
       }
       return diff;
+    },
+
+    async discard(snapshotId) {
+      if (core.store.snapshots.get(snapshotId) === null) return;
+      await remove(rowsSnapshot(snapshotId));
     },
 
     restorable: (...args) => snapshotsOf(core).restorable(...args),

@@ -176,12 +176,15 @@ const naming = (sql: string): StatementSummary => ({
 });
 export const reindexed = (statements: StatementSummary[]) => statements.map((s, index) => ({ ...s, index }));
 
+/** What {brand}'s own reads need of a build: the services, the window that asked, its signal, an id for the session. */
+export type ReadContext = Pick<BuildContext, 'services' | 'origin' | 'signal' | 'newId'>;
+
 /**
  * {brand}'s own reads at plan time, on a session of its own, through checkAppReads: on Postgres's maintenance database
  * unless `database` names another (a clone reads its source's schema there).
  */
 export async function reads<T>(
-  ctx: BuildContext,
+  ctx: ReadContext,
   config: ConnectionConfig,
   run: (read: (sql: string) => Promise<unknown[][]>, session: ManagedSession) => Promise<T>,
   database?: string,
@@ -229,7 +232,7 @@ interface ServerFacts {
 }
 
 export async function serverFacts(
-  ctx: BuildContext,
+  ctx: ReadContext,
   config: ConnectionConfig,
   database: string,
 ): Promise<ServerFacts> {
