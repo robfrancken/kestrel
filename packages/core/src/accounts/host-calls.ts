@@ -93,13 +93,16 @@ export interface HostCalls {
     accessToken: string,
     signal: AbortSignal,
   ): Promise<{ login: string; name: string | null; bot: boolean }>;
-  /** GitLab: a pasted token's own expiry (GET /personal_access_tokens/self), or null when GitLab doesn't say. */
-  tokenExpiry(
+  /**
+   * GitLab: a pasted token's own expiry and scopes (GET /personal_access_tokens/self); each null when GitLab doesn't
+   * say, and both on GitHub.
+   */
+  tokenInfo(
     sourceId: string,
     where: HostRef,
     accessToken: string,
     signal: AbortSignal,
-  ): Promise<string | null>;
+  ): Promise<{ expiresAt: string | null; scopes: string[] | null }>;
   /** The device flow's and a refresh's token answer, or null when it holds none. */
   tokensFrom(body: unknown): Tokens | null;
 }
@@ -154,7 +157,7 @@ export function createHostCalls(gate: EgressGate, now: () => Date): HostCalls {
         { method: 'GET', path: '/user', reason: 'api' },
         signal,
       );
-      if (result.status !== 200) throw hostError(where.host, result, now(), where.kind);
+      if (result.status !== 200) throw hostError(where.host, result, now(), where.kind, [accessToken]);
       const answer = result.body as {
         login?: unknown;
         username?: unknown;
@@ -167,8 +170,8 @@ export function createHostCalls(gate: EgressGate, now: () => Date): HostCalls {
       return { login, name: str(answer?.name), bot: where.kind === 'gitlab' && answer?.bot === true };
     },
 
-    async tokenExpiry(sourceId, where, accessToken, signal) {
-      if (where.kind !== 'gitlab') return null;
+    async tokenInfo(sourceId, where, accessToken, signal) {
+      if (where.kind !== 'gitlab') return { expiresAt: null, scopes: null };
       const result = await send(
         sourceId,
         where,
@@ -176,9 +179,12 @@ export function createHostCalls(gate: EgressGate, now: () => Date): HostCalls {
         { method: 'GET', path: '/personal_access_tokens/self', reason: 'api' },
         signal,
       );
-      return result.status === 200
-        ? dayExpiry((result.body as { expires_at?: unknown } | null)?.expires_at)
+      if (result.status !== 200) return { expiresAt: null, scopes: null };
+      const answer = result.body as { expires_at?: unknown; scopes?: unknown } | null;
+      const scopes = Array.isArray(answer?.scopes)
+        ? answer.scopes.filter((s) => typeof s === 'string')
         : null;
+      return { expiresAt: dayExpiry(answer?.expires_at), scopes };
     },
 
     tokensFrom(body) {

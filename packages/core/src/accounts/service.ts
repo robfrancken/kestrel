@@ -67,6 +67,23 @@ const REFRESH_AHEAD_MS = 5 * 60_000;
 const TOKEN_CHECK_MS = 60_000;
 /** Revoking a token at sign-out waits at most this long: the sign-out happens either way. */
 const REVOKE_MS = 10_000;
+/** A refresh runs under its own limit, not its first caller's signal (security review of #353). */
+const REFRESH_MS = 30_000;
+
+/**
+ * Waits for `work`, but stops waiting (CANCELLED) once `signal` fires; the work itself goes on, so a refresh another
+ * caller shares, or whose rotated pair must be kept, is never cut short by one caller giving up.
+ */
+function waitFor<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  const cancelled = () => suiteError('CANCELLED', 'The request was cancelled');
+  if (signal.aborted) return Promise.reject(cancelled());
+  let stop = (): void => undefined;
+  const stopped = new Promise<never>((_resolve, reject) => {
+    stop = () => reject(cancelled());
+    signal.addEventListener('abort', stop, { once: true });
+  });
+  return Promise.race([work, stopped]).finally(() => signal.removeEventListener('abort', stop));
+}
 
 const defaultSleep = (ms: number, signal: AbortSignal): Promise<void> =>
   new Promise((resolve, reject) => {
@@ -83,6 +100,7 @@ const defaultSleep = (ms: number, signal: AbortSignal): Promise<void> =>
 
 const expired = (host: string) =>
   suiteError('AUTH_FAILED', `The sign-in to ${host} has expired`, { data: { reason: 'expired' } });
+const notFound = (id: string) => suiteError('NOT_FOUND', `Account ${id} not found`);
 const revoked = (host: string) =>
   suiteError('AUTH_FAILED', `${host} no longer accepts this sign-in`, { data: { reason: 'revoked' } });
 
@@ -93,6 +111,8 @@ export function createAccountsService(deps: AccountsDeps): AccountsService {
   const calls = createHostCalls(gate, now);
   const flows = new Map<string, { origin: OriginPort; controller: AbortController }>();
   const refreshing = new Map<string, Promise<void>>();
+  /** Sign-outs in progress: a second one waits for the first, and no request or refresh starts meanwhile. */
+  const removals = new Map<string, Promise<void>>();
   const removedListeners = new Set<(accountId: string) => void>();
 
   const registerRules = (a: StoredAccount) =>
@@ -128,31 +148,33 @@ export function createAccountsService(deps: AccountsDeps): AccountsService {
       });
   }
 
+  /** Whether signing out revokes the account's token at its host: an OAuth sign-in to GitLab, not a pasted token. */
+  const revocable = (account: StoredAccount): boolean =>
+    OAUTH_PATHS[account.kind].revoke !== null && account.auth === 'app' && account.clientId !== null;
+
   /**
-   * At sign-out: an OAuth token is revoked at the host (GitLab's), best effort, while the account's rule still stands.
-   * Null when there is nothing to revoke: a pasted token, which the user may use elsewhere, or a GitHub sign-in.
+   * Revokes `token` at the account's host, best effort, under `sourceId`'s rules (the account's own, or at a
+   * replacement the new account's, which has the same host). A failure is logged by its code only.
    */
-  function revoke(account: StoredAccount): Promise<void> | null {
-    const path = OAUTH_PATHS[account.kind].revoke;
-    const clientId = account.clientId;
-    if (path === null || account.auth !== 'app' || clientId === null) return null;
-    return (async () => {
-      const token = await vault.token(account.id, 'accessToken');
-      if (token !== null)
-        await calls.postForm(
-          account.id,
-          account,
-          path,
-          { token, client_id: clientId },
-          AbortSignal.timeout(REVOKE_MS),
-        );
-    })().catch((error: unknown) => {
+  async function revokeToken(account: StoredAccount, token: string, sourceId: string): Promise<void> {
+    try {
+      await calls.postForm(
+        sourceId,
+        account,
+        OAUTH_PATHS[account.kind].revoke!,
+        { token, client_id: account.clientId! },
+        AbortSignal.timeout(REVOKE_MS),
+      );
+    } catch (error) {
       logger.warn("Couldn't revoke a sign-in at its host", {
         host: account.host,
         code: toSuiteError(error).code,
       });
-    });
+    }
   }
+
+  /** The account's access token, or null when it has none or can't be read: a revoke is best effort. */
+  const tokenOf = (id: string): Promise<string | null> => vault.token(id, 'accessToken').catch(() => null);
 
   /** Saves a new sign-in, replacing the one for the same kind and host (§3.2: one account per host). */
   async function save(
@@ -169,24 +191,35 @@ export function createAccountsService(deps: AccountsDeps): AccountsService {
       createdAt: now().toISOString(),
     };
     const write = await vault.prepare(account, tokens, memoryOnly);
-    const previous = vault.all().find((a) => a.kind === input.kind && a.host === input.host);
+    const sameHost = () => vault.all().find((a) => a.kind === input.kind && a.host === input.host);
+    const replaced = sameHost();
+    const oldToken = replaced !== undefined && revocable(replaced) ? await tokenOf(replaced.id) : null;
+    // Another sign-in may have been saved while this one was checked and sealed: one kind per host, checked again
+    // just before the write, with nothing awaited between (security review of #353).
+    refuseOtherKind(input.kind, input.host);
+    const previous = sameHost();
     if (previous) forget(previous.id);
     write();
     registerRules(account);
+    // The replaced OAuth sign-in's token is revoked too, best effort, under the new account's rules (same host).
+    if (oldToken !== null && previous !== undefined && previous.id === replaced?.id)
+      void revokeToken(previous, oldToken, account.id);
     logger.info('Signed in to a code host', { host: account.host, auth: account.auth, memoryOnly });
     events.broadcast('accounts.changed', { accountId: account.id, reason: 'created' });
     return vault.view(account);
   }
 
   /**
-   * Refreshes the access token, single-flight per account (§3.2). A refused refresh (a 4xx, or an answer without
-   * tokens) marks the account expired; a host error (5xx) is only retried later. GitLab rotates the refresh token, so
-   * the new pair is kept before any request uses it, and a refused refresh is never tried again (review focus 5).
+   * Refreshes the access token, single-flight per account (§3.2), under its own time limit: callers wait on it and
+   * may stop waiting, but it goes on, so GitLab's rotated pair is always kept (security review of #353). A refused
+   * refresh marks the account expired; anything else is only retried later. GitLab rotates the refresh token, so the
+   * new pair is kept before any request uses it, and a refused refresh is never tried again (review focus 5).
    */
-  function refresh(id: string, signal: AbortSignal): Promise<void> {
+  function refresh(id: string): Promise<void> {
     const running = refreshing.get(id);
     if (running) return running;
     const run = (async () => {
+      if (removals.has(id)) throw notFound(id);
       const account = vault.get(id);
       const refreshToken = await vault.token(id, 'refreshToken');
       if (refreshToken === null || account.clientId === null) {
@@ -198,9 +231,12 @@ export function createAccountsService(deps: AccountsDeps): AccountsService {
         account,
         OAUTH_PATHS[account.kind].token,
         { client_id: account.clientId, grant_type: 'refresh_token', refresh_token: refreshToken },
-        signal,
+        AbortSignal.timeout(REFRESH_MS),
       );
-      if (result.status >= 500) throw hostError(account.host, result, now(), account.kind);
+      // Only a refusal expires the account: a 400 or 401 (GitLab's invalid_grant), or a 200 without tokens (GitHub's
+      // bad_refresh_token). A 429, a rate-limit or firewall 403, or a 5xx is the host's trouble: tried again later.
+      if (result.status !== 200 && result.status !== 400 && result.status !== 401)
+        throw hostError(account.host, result, now(), account.kind, [refreshToken]);
       const tokens = result.status === 200 ? calls.tokensFrom(result.body) : null;
       if (tokens === null) {
         expire(id);
@@ -218,21 +254,26 @@ export function createAccountsService(deps: AccountsDeps): AccountsService {
     Date.parse(a.accessExpiresAt) - now().getTime() < REFRESH_AHEAD_MS;
 
   const request: AccountsApi['request'] = async (accountId, req, signal) => {
+    // An account being signed out takes no more requests, so nothing rotates its tokens while they are revoked.
+    if (removals.has(accountId)) throw notFound(accountId);
     const account = vault.get(accountId);
     if (account.state === 'expired') throw expired(account.host);
-    if (expiresSoon(account)) await refresh(accountId, signal);
-    const attempt = async () =>
-      calls.send(accountId, account, (await vault.token(accountId, 'accessToken')) ?? '', req, signal);
+    if (expiresSoon(account)) await waitFor(refresh(accountId), signal);
+    let sent = '';
+    const attempt = async () => {
+      sent = (await vault.token(accountId, 'accessToken')) ?? '';
+      return calls.send(accountId, account, sent, req, signal);
+    };
     let result = await attempt();
     if (result.status === 401 && account.auth === 'app') {
-      await refresh(accountId, signal);
+      await waitFor(refresh(accountId), signal);
       result = await attempt();
     }
     if (result.status === 401) {
       expire(accountId);
       throw revoked(account.host);
     }
-    if (result.status >= 400) throw hostError(account.host, result, now(), account.kind);
+    if (result.status >= 400) throw hostError(account.host, result, now(), account.kind, [sent]);
     return {
       status: result.status,
       etag: result.headers.get('etag'),
@@ -330,7 +371,13 @@ export function createAccountsService(deps: AccountsDeps): AccountsService {
               data: { reason: 'botToken' },
             },
           );
-        const expiresAt = await calls.tokenExpiry(checkId, { kind, host }, token, signal);
+        const { expiresAt, scopes } = await calls.tokenInfo(checkId, { kind, host }, token, signal);
+        // A read_api token can't approve, note or set a status (Phase 3 plan §3.3.2).
+        if (scopes !== null && !scopes.includes('api'))
+          throw suiteError(
+            'INVALID_INPUT',
+            `This token lacks the api scope, which signing off on ${host} needs`,
+          );
         return await save(
           { kind, host, login, name, auth: 'token', clientId: null },
           { accessToken: token, refreshToken: null, accessExpiresAt: expiresAt, refreshExpiresAt: null },
@@ -349,13 +396,24 @@ export function createAccountsService(deps: AccountsDeps): AccountsService {
     },
 
     remove(accountId) {
-      const revoking = revoke(vault.get(accountId));
-      // Nothing to revoke: forgotten at once.
-      if (revoking === null) {
+      const running = removals.get(accountId);
+      if (running) return running;
+      const account = vault.get(accountId);
+      // Nothing to revoke or wait for: forgotten at once.
+      if (!revocable(account) && !refreshing.has(accountId)) {
         forget(accountId);
         return Promise.resolve();
       }
-      return revoking.then(() => forget(accountId));
+      // One sign-out at a time (security review of #353). No request or refresh starts now; one already running
+      // finishes first, so the token revoked is the newest, never one a refresh has just replaced.
+      const removal = (async () => {
+        await refreshing.get(accountId)?.catch(() => undefined);
+        const token = revocable(account) ? await tokenOf(accountId) : null;
+        if (token !== null) await revokeToken(account, token, accountId);
+        forget(accountId);
+      })().finally(() => removals.delete(accountId));
+      removals.set(accountId, removal);
+      return removal;
     },
 
     releaseOrigin(origin) {

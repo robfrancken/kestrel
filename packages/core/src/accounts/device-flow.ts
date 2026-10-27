@@ -82,6 +82,13 @@ export async function startDeviceFlow(
   };
 }
 
+/**
+ * An RFC 8628 error code as a host may send it, at most 100 characters of `[a-z_]`; null for anything else, which is
+ * then never passed on (security review of #353).
+ */
+const errorCode = (value: unknown): string | null =>
+  typeof value === 'string' && /^[a-z_]{1,100}$/.test(value) ? value : null;
+
 async function poll(
   deps: DeviceFlowDeps,
   flow: FlowStart & { deviceCode: string; interval: number; expiresAt: number },
@@ -106,10 +113,10 @@ async function poll(
         signal,
       );
       const answer = result.body as { error?: unknown; interval?: unknown } | null;
-      const error = str(answer?.error);
+      const error = errorCode(answer?.error);
       // RFC 8628 §3.5's errors come as a 400 (GitLab) or a 200 (GitHub); any other status is the host failing.
       if (result.status !== 200 && !(result.status === 400 && error !== null))
-        throw hostError(host, result, now(), kind);
+        throw hostError(host, result, now(), kind, [flow.deviceCode]);
       const tokens = result.status === 200 ? calls.tokensFrom(result.body) : null;
       if (tokens !== null) {
         const { login, name } = await calls.whoAmI(flowId, { kind, host }, tokens.accessToken, signal);

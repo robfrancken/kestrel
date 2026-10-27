@@ -115,11 +115,15 @@ const flatten = (message: object): string =>
     .map(([field, said]) => `${field} ${Array.isArray(said) ? said.map(String).join(', ') : String(said)}`)
     .join('; ');
 
+/** A secret short enough to be a common word isn't searched for: no token is. */
+const SECRET_MIN = 8;
+
 /**
  * The host's own message, a string or (GitLab) an object of fields: one line, at most 500 characters, with any token
- * it echoes taken out.
+ * it echoes taken out: each of `sent` (the request's own, whatever its shape: GitLab's OAuth tokens have no prefix),
+ * then any token with a known prefix (security review of #353).
  */
-export function hostMessage(body: unknown): string | undefined {
+export function hostMessage(body: unknown, sent: readonly string[] = []): string | undefined {
   const message = (body as { message?: unknown } | null)?.message;
   const text =
     typeof message === 'string'
@@ -127,7 +131,11 @@ export function hostMessage(body: unknown): string | undefined {
       : message !== null && typeof message === 'object'
         ? flatten(message)
         : null;
-  return text === null ? undefined : text.replace(TOKEN, '[token]').replace(/\s+/g, ' ').trim().slice(0, 500);
+  if (text === null) return undefined;
+  const scrubbed = sent
+    .filter((secret) => secret.length >= SECRET_MIN)
+    .reduce((out, secret) => out.replaceAll(secret, '[token]'), text);
+  return scrubbed.replace(TOKEN, '[token]').replace(/\s+/g, ' ').trim().slice(0, 500);
 }
 
 /**
@@ -146,15 +154,17 @@ export function rateLimitOf(headers: Headers, now: Date): { remaining: number; r
 
 /**
  * A non-2xx answer as a SuiteError (§3.2). A 401's `data.reason` is the caller's to set. On GitLab a 409 is a conflict
- * (an approve of a head that moved), which the provider turns into REVIEW_STALE (Phase 3 plan §3.3.3).
+ * (an approve of a head that moved), which the provider turns into REVIEW_STALE (Phase 3 plan §3.3.3). `sent`: the
+ * secrets the request carried, kept out of the detail.
  */
 export function hostError(
   host: string,
   result: HttpResult,
   now: Date,
   kind: AccountKind = 'github',
+  sent: readonly string[] = [],
 ): SuiteErrorException {
-  const detail = hostMessage(result.body);
+  const detail = hostMessage(result.body, sent);
   const extras = detail === undefined ? {} : { detail };
   const { status, headers } = result;
   if (status === 401)
