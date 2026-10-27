@@ -268,9 +268,9 @@ Section numbers are the review design's unless named otherwise.
 
 **In the core** (`review/capture/**`, PR 8):
 1. The answer is parsed with the contract's bounded schemas: main is trusted, but its data came from the page.
-2. **Redaction** (`capture/redact.ts`, one function):
+2. **Redaction** (`capture/redact.ts`, one function, built on what exists: `REDACTED` from `core/src/util/redact.ts` and `isSecretKeyName` from contracts):
    - URLs keep scheme, host, port and path. Each query value becomes `…` (at most 50 keys kept), the fragment and any user name go, and a path segment of 24 or more base64url or hex characters becomes `…`;
-   - console text and exception messages: `Bearer <token>`, JWT-shaped strings, `key=value` and `"key": "value"` pairs whose key is secret-looking (`isSecretKeyName`), and runs of 32 or more base64 or hex characters become `[redacted]`.
+   - console text and exception messages: `Bearer <token>`, JWT-shaped strings, `key=value` and `"key": "value"` pairs whose key is secret-looking, and runs of 32 or more base64 or hex characters become `[redacted]`. No helper scrubs text by shape today (`redactTexts` replaces known values), so this one goes beside it in `util/redact.ts` as `redactSecretShapes(text)`, where `sites`' request inspector (13.20) can use it too.
 3. **Caps:** at most 500 console entries and 500 requests (the newest kept, `dropped` counts the rest), at most 512 KiB of JSON.
 4. **Stored:** the PNG through `review.evidence.add`'s pipeline (sniff, walk, strip), as the step's screenshot; the record in `review_captures`, linked to it.
 5. **Limits:** at most 50 captures per session (`tooMany`); their bytes count toward the 2 GiB evidence total (`storageFull`).
@@ -320,7 +320,7 @@ review_browse_hosts(repo_host, owner, name, host, port, created_at, PRIMARY KEY 
 
 - In design mode with a review window open, **Overlay a mock-up…** picks a local image (PNG, JPEG or WebP, through a file input) → `review.browser.overlay { browserId, image: base64, opacity (0.1–0.9), offset: { x, y } (−4,096 to 4,096), follow }` (or `{ browserId, off: true }`).
 - The core runs Phase 2's `sniff` and `strip` on it (type by bytes, the full walk, the pixel caps), stores nothing, and sends `main.reviewWindow.overlay` (choice 7).
-- **Main** shows it in a child `BrowserWindow` of the review window: frameless, transparent, `focusable: false`, no shadow, `setIgnoreMouseEvents(true)` so clicks and scrolling reach the site below, its bounds following the site view's. It loads `overlay.html` from the app bundle (CSP above) with a two-message preload (`set`, `offset`). It shows only {brand}'s page, never the site's.
+- **Main** shows it in a child `BrowserWindow` of the review window: frameless, transparent, `focusable: false`, no shadow, `setIgnoreMouseEvents(true)` so clicks and scrolling reach the site below, its bounds following the site view's. It loads `overlay.html` from the app bundle (CSP above) with a preload that only receives two messages from main (`set`, `offset`) and sends nothing back, so no `ipcMain` channel is added. It shows only {brand}'s page, never the site's.
 - **`follow`** keeps the image aligned with the page as it scrolls: main reads `scrollX` and `scrollY` through the DevTools Protocol in an isolated world it creates (`Page.createIsolatedWorld`), 20 times a second while the overlay is on, so the page can't fake its position.
 - **Controls in the strip:** opacity, nudge (arrow keys; ⇧ for 10 px), **Difference** (`mix-blend-mode: difference`), show and hide (`O`), remove.
 - The image stays in core memory (to re-send after a reload) and the overlay page. It is never stored, posted or shown to the site.
@@ -333,9 +333,9 @@ review_browse_hosts(repo_host, owner, name, host, port, created_at, PRIMARY KEY 
 - **Product mode's panel:** plain words for the results ("Works", "Doesn't work", "Couldn't check", "Not relevant", which are pass, fail, blocked and N/A), step details open, no SHAs, paths or target menus, the finish dialog in plain words with the same preview tabs. Posted text says "Tested in product mode".
 - **Design mode** puts design steps first and shows the overlay controls.
 
-#### 3.2.4 The AI seam (no contract now; choice 11)
+#### 3.2.4 The AI seam (no contract and no code now; choice 11)
 
-- `packages/core/src/applets/review/suggest.ts` declares the interface and nothing else:
+- Nothing is built for it in this plan: an interface with no implementation would be dead code. WP 5.16 adds `packages/core/src/applets/review/suggest.ts` with this shape, and registers its implementation from its `core/src/ai/`:
   ```ts
   export interface StepSuggestion { title: string; detail: string | null }
   export interface StepSuggester {
@@ -345,11 +345,11 @@ review_browse_hosts(repo_host, owner, name, host, port, created_at, PRIMARY KEY 
     ): Promise<StepSuggestion[]>;
   }
   ```
-  WP 5.16 registers an implementation (its `core/src/ai/`), and its contract adds `review.steps.suggest { sessionId }`.
+  5.16's contract adds `review.steps.suggest { sessionId }`. These rules go into its plan:
 - **What it may see:** the pull request's title and body (≤ 8 KiB), the changed file names (≤ 300) and the session's step titles. Never code, `.env`, tokens, evidence, captures or notes. The data leaves only through 5.16's provider, under its own egress rule and consent.
 - **What comes back** is untrusted: at most 10 suggestions, titles ≤ 200, details ≤ 2,000, schema-checked, shown as text.
 - **The user adds each one** with **Add**, as an *Added by the tester* step marked `suggested` and posted "(suggested)". Nothing is added, answered or posted by itself.
-- **Never auto-approving, by structure:** the suggester gets none of `submit`, `withdraw`, `explore.post` or the result setters; `review.submit.post` still needs the previewed hash and the user's press. A test asserts what the review service hands it.
+- **Never auto-approving, by structure:** the suggester gets none of `submit`, `withdraw`, `explore.post` or the result setters; `review.submit.post` still needs the previewed hash and the user's press. 5.16's PR has a test that asserts what the review service hands it.
 
 ### 3.3 GitLab (14.18, REVIEW-22)
 
@@ -508,7 +508,7 @@ The compare answer holds diffs, so the 10 MB cap applies, as on GitHub: too larg
 
 **What `sites` must add** (for a later `sites` PR):
 1. In its project-file section: `personas: { list: [{ id, label, detail? }] (≤ 20; ids `^[a-z0-9][a-z0-9-]{0,31}$`), login: argv with a `{persona}` placeholder }`.
-2. A core-internal `personaLogin(siteId, personaId, signal) → URL`, registered for `review` in a shared registry (as release gates are), never an RPC method: the URL is a credential.
+2. A core-internal `personaLogin(siteId, personaId, signal) → URL`, registered for `review` in a small shared-core registry in the `site-targets.ts` style (core applets don't import each other), never an RPC method: the URL is a credential.
 3. It runs the argv in the site's worktree with its `.env`, through the recipe's approval ("Run a program?", the recipe's hash), with a 30 s timeout and at most 4 KiB of output; the first line must be an `http(s)` URL on the site's own origin, else it is refused.
 4. The URL is never logged, stored, put in an error or returned to a renderer.
 
@@ -577,9 +577,9 @@ Rows are `reviewing-for-security`'s. "—" means the row's trigger isn't in the 
 | 4 GitLab provider | — | — | `web_url`s on the account's host only (`isHostPage`) | posted notes escaped as Phase 2 | the store's SQL static, values bound | — | file paths encoded per segment | every answer read defensively: iids, SHAs, refs (`isRefName`), usernames, access levels; approvals counted only from Developers and up, never bots, never the author | the token only through `AccountsApi.request` | — |
 | 5 Range | — | — | the gate's `link` a deep link | — | — | — | — | the walk capped (500 commits, 30 pull requests), each page read defensively; any gap is `unknown` | logs codes only | — |
 | 6 Deploy's `since` | — | — | — | — | — | — | — | the history's SHA checked as a SHA; Servers that disagree give `null` | — | — |
-| 7 Proxy and window | the review window isn't a `WindowManager` window, so `ipc.ts` refuses its sender (test) | sandbox, context isolation, no preload, no node, no webview; its own in-memory partition; every permission denied; `hardenWebContents`' exception in one tested function | navigation, popups and redirects only to covered `http(s)`; `file:`, `devtools:`, `chrome:` and the dev server refused; `https:` popups to `openExternal` | the overlay page is {brand}'s, with its own CSP; the site's CSP untouched | — | — | — | the proxy parses strictly; loopback only for the window's origins; resolved addresses checked against loopback, private and link-local (review focus 2); CDP buffers capped (review focus 1); WebRTC UDP off | proxy credentials per window, constant-time compared, never logged; no account token in the window | none: Electron and `node:net` |
+| 7 Proxy and window | the review window isn't a `WindowManager` window, so `onInvoke`/`onMessage` (`ipc.ts`) refuse its sender (test); the overlay's preload only receives; the `main.reviewWindow.*` handlers re-validate their params | sandbox, context isolation, no preload, no node, no webview; its own in-memory partition; every permission denied; `hardenWebContents`' exception in one tested function | navigation, popups and redirects only to covered `http(s)`; `file:`, `devtools:`, `chrome:` and the dev server refused; `https:` popups to `openExternal` | the overlay page is {brand}'s, with its own CSP; the site's CSP untouched | — | — | — | the proxy parses strictly; loopback only for the window's origins; resolved addresses checked against loopback, private and link-local (review focus 2); CDP buffers capped (review focus 1); WebRTC UDP off | proxy credentials per window, constant-time compared, never logged; the field is named `password`, so `redact()` scrubs it, and `main.reviewWindow.open` stays out of the RPC log; no account token in the window | none: Electron and `node:net` |
 | 8 Browser core, captures | — | — | typed URLs checked; events carry URLs with query values elided | — | the store's SQL static, values bound | — | export file names from validated parts (as Phase 2) | main's capture data re-validated; redaction (review focus 3); caps; the overlay image sniffed and walked | captures may hold customer data: local only, never posted, exported only to a chosen folder | — |
-| 9 Explore, notes, roles, posted text | — | — | — | notes and the charter escaped as Phase 2 (review focus 7) | the store's SQL static, values bound | — | — | `roles` by schema; the suggester's output capped and schema-checked | the suggester sees no secret, code or evidence; it gets no write call (test) | — |
+| 9 Explore, notes, roles, posted text | — | — | — | notes and the charter escaped as Phase 2 (review focus 7) | the store's SQL static, values bound | — | — | `roles` by schema; notes and the charter bounded | the wrap-up carries no URL from a capture | — |
 | 10 UI review window | — | — | **Open in browser** through `openExternal` (`https:` only) | console and network text as text nodes | — | — | — | the address field's text checked by the core | no proxy credential or login URL in Pinia | — |
 | 11 UI roles, overlay | — | — | — | notes as text | — | — | — | the overlay file input accepts three types; the core re-checks | the overlay image never stored | — |
 | 12 UI GitLab, range | — | — | links to merge requests through `openExternal`, the account's host only | text nodes | — | — | — | — | the token field write-only, cleared after use | — |
@@ -836,7 +836,7 @@ Title: `feat(desktop): the review window, isolated, with every connection throug
 
 Title: `feat(review): drive the review window and keep captures per step (REVIEW-18, REVIEW-20)`.
 
-**Lane:** `packages/core/src/applets/review/{browser,capture}/**`, `handlers/{browser,captures}.ts`, `evidence/export.ts` (captures in the export), `evidence/store.ts` (captures counted in the total; moved on supersede), `service.ts` (one block), the migration of §3.1.7, `store/sqlite/review-{captures,browse-hosts}.ts`, and tests.
+**Lane:** `packages/core/src/applets/review/{browser,capture}/**`, `core/src/util/redact.ts` (`redactSecretShapes`, Q18), `handlers/{browser,captures}.ts`, `evidence/export.ts` (captures in the export), `evidence/store.ts` (captures counted in the total; moved on supersede), `service.ts` (one block), the migration of §3.1.7, `store/sqlite/review-{captures,browse-hosts}.ts`, and tests.
 
 - [ ] **Tests first:**
   - `browser.test.ts` (with a fake `main.reviewWindow.*`): open builds the lists and registers the gate rules; close revokes them; only the opening window drives it; typed URLs checked (`notCovered`); remembered hosts per repository; `releaseOrigin` closes the windows;
@@ -850,14 +850,13 @@ Title: `feat(review): drive the review window and keep captures per step (REVIEW
 
 Title: `feat(review): exploratory sessions, notes and role modes (REVIEW-19, REVIEW-21)`.
 
-**Lane:** `packages/core/src/applets/review/{explore,notes,suggest,markdown,checklists,sessions}.ts`, `submit.ts` (`partialChecklist`, after PR 4), `handlers/{explore,notes,sessions}.ts`, `service.ts` (one block), the migration of §3.2.1, `store/sqlite/review-notes.ts`, and tests.
+**Lane:** `packages/core/src/applets/review/{explore,notes,markdown,checklists,sessions}.ts`, `submit.ts` (`partialChecklist`, after PR 4), `handlers/{explore,notes,sessions}.ts`, `service.ts` (one block), the migration of §3.2.1, `store/sqlite/review-notes.ts`, and tests.
 
 - [ ] **Tests first:**
   - `explore.test.ts`: the timer across pause and resume; notes' caps; the wrap-up's preview and hash; its text escaped (review focus 7); a second wrap-up updates the same comment; no review, check, status or timeline entry;
   - `roles.test.ts`: the snapshot by mode; `partialChecklist` skips the record; a checklist whose own check matches posts it;
-  - `markdown.test.ts`: capture counts, "Tested in product mode";
-  - `suggest.test.ts`: the service gives the suggester no write call.
-- [ ] §3.2.1, §3.2.3, §3.2.4.
+  - `markdown.test.ts`: capture counts, "Tested in product mode".
+- [ ] §3.2.1, §3.2.3. (§3.2.4 is WP 5.16's to build.)
 
 ### PR 10 — UI: the review window strip, captures and allowed hosts — M
 
@@ -936,7 +935,7 @@ Title: `test(review): Phase 3 e2e specs and manual checks (REVIEW-18 to REVIEW-2
 | Q15 | **The image hand-off** (§3.5): CI builds an image per head and records it as a `preview-image` commit status; {brand} runs it through `sites`; `review`'s side is PR 14, after `sites` adds its items? | Yes: confirm the direction. Nothing is built before you do |
 | Q16 | Personas through a committed login command `sites` runs, opening only in the review window, one session per persona (§3.6)? | Yes |
 | Q17 | The range: deploy says what is live; an unknown live commit under a `required` gate is `unknown`; more than 500 commits or 30 pull requests is `unknown`; a direct push counts as not approved? | Yes |
-| Q18 | **Lane amendments:** PR 1 into `egress.ts`, `main.ts`, `gates.ts` and `sites/branches.ts`; PR 2 into `core-entry.ts`, `pnpm-workspace.yaml` and `fake-github`'s exports; PR 6 in deploy's lane; PR 7 into `apps/desktop` and `packages/egress`; PR 10 into the Network locale; PR 13 into `e2e/manual-checks.yaml`? | Approved |
+| Q18 | **Lane amendments:** PR 1 into `egress.ts`, `main.ts`, `gates.ts`, `sites/branches.ts` and `apps/desktop/src/main/main-rpc.ts` (UNSUPPORTED stubs); PR 8 into `core/src/util/redact.ts`; PR 2 into `core-entry.ts`, `pnpm-workspace.yaml` and `fake-github`'s exports; PR 6 in deploy's lane; PR 7 into `apps/desktop` and `packages/egress`; PR 10 into the Network locale; PR 13 into `e2e/manual-checks.yaml`? | Approved |
 | Q19 | Requirement ids REVIEW-18 to REVIEW-26 (§9)? | Yes |
 | Q20 | **GitLab facts to verify** before the PRs that rely on them: (1) the device authorization grant on gitlab.com and the first self-managed version that has it on (PR 2); (2) a public client refreshes with `client_id` alone, and the refresh token rotates (PR 2); (3) `approve` with `sha` answers 409 on a moved head (PR 4); (4) whether a REST call sets GitLab's own "request changes" state (PR 4); (5) which role may respond to an external status check (PR 4); (6) the commit status description's length limit (PR 4); (7) `protected_branches` and `approvals` readable by a Developer (PR 4). | The build follows GitLab's documentation; PR 13's manual checks confirm them |
 | Q21 | 14.14 waits for the capture and snapshot specs; §3.8's list goes to whoever writes them, beside `sites`' Phase 3 plan §3.7? | Yes |
