@@ -10,17 +10,28 @@ import StatusPill from '#app/shared/components/StatusPill.vue';
 import { useShell } from '#app/shell/use-shell';
 import { available, openInBrowser, runBranchOf, runHandoff, tinkerOf } from '../composables/commands';
 import { openDatabaseHandoff } from '../composables/handoffs';
+import { hostsMissing } from '../composables/system';
 import { isActive, isStarting, primaryAction, stateTone } from '../composables/view';
 import { useSitesStore } from '../stores/sites';
+import { useSystemStore } from '../stores/system';
 
 // The shown site's header (local sites design §11.1): name, state pill, URL and the direct loopback URL beside it
 // (click to copy; §7.2), PHP, kind and environment; exactly one primary button, Start site when nothing serves and
 // Open in browser once it does, then Restart and Stop; for a Project's main site, Run branch… (Phase 2); and the
-// hand-offs (§4.6), Open database and Tinker here, each shown only while its applet's command exists.
+// hand-offs (§4.6), Open database and Tinker here, each shown only while its applet's command exists. Phase 3 plan
+// §3.2.2: where `.test` names go through the hosts file, a main site the block lacks offers Update hosts file, which
+// opens that change's preview; it never asks by itself.
 const props = defineProps<{ site: Site; project: Project | null }>();
 const { t } = useI18n();
 const ctx = useShell();
 const store = useSitesStore();
+const system = useSystemStore();
+const missingName = computed(() =>
+  hostsMissing(
+    props.site,
+    system.changes.find((change) => change.kind === 'testNames'),
+  ),
+);
 
 const state = computed(() => props.site.runtime.state);
 const primary = computed(() => primaryAction(props.site));
@@ -170,6 +181,16 @@ async function copyUrl(url: string): Promise<void> {
     </div>
     <p v-if="site.missing" class="text-danger text-xs" role="alert" data-testid="sites.header.missing">
       {{ t('sites.header.missing', { path: site.rootPath }) }}
+    </p>
+    <p v-if="missingName" class="text-text-2 flex flex-wrap items-center gap-2 text-xs" role="status">
+      {{ t('sites.header.hostsMissing', { name: missingName }) }}
+      <CommonButton
+        size="sm"
+        variant="outline"
+        data-testid="sites.header.hostsMissing"
+        @click="system.ask('testNames', false)"
+        >{{ t('sites.header.updateHosts') }}</CommonButton
+      >
     </p>
   </header>
 </template>

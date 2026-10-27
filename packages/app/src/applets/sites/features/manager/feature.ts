@@ -7,6 +7,7 @@ import { useSiteLogsStore } from './stores/logs';
 import { useManagedStore } from './stores/managed';
 import { useRecipeStore } from './stores/recipe';
 import { useSitesStore } from './stores/sites';
+import { useSystemStore } from './stores/system';
 import { useManagerUiStore } from './stores/ui';
 
 // The sites applet's manager (local sites design §11): the sites sidebar, the shown site's header, Overview, Logs and
@@ -45,6 +46,7 @@ export default defineFeature({
       useBranchStore().listen(ctx),
       useRecipeStore().listen(ctx),
       useManagedStore().listen(ctx),
+      useSystemStore().listen(ctx),
       // Home's Sites section (§10.5): the sites that serve, after Servers; hidden while none does.
       ctx.home.section({
         id: 'sites',

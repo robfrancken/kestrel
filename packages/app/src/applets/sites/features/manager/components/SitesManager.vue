@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { CommonResizableHandle, CommonResizablePanel, CommonResizablePanelGroup } from '@suite/ui-kit';
-import { computed } from 'vue';
+import { computed, onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { useWorkspaceStore } from '#app/shell/stores/workspace';
 import { useSitesStore } from '../stores/sites';
+import { useSystemStore } from '../stores/system';
 import { useManagerUiStore } from '../stores/ui';
 import AddSiteDialog from './AddSiteDialog.vue';
 import RuntimeInstallConfirm from './RuntimeInstallConfirm.vue';
@@ -13,15 +14,20 @@ import BranchDialog from './BranchDialog.vue';
 import SitesEmpty from './SitesEmpty.vue';
 import SitesSidebar from './SitesSidebar.vue';
 import SiteView from './SiteView.vue';
+import SystemPanel from './SystemPanel.vue';
+import SystemPreviewDialog from './SystemPreviewDialog.vue';
 
 // The sites applet's whole view (local sites design §11.1): the shell renders a later applet only through its welcome
 // view, so the manager lays out its own sidebar (sized and toggled like the shell's, ⌘B, in the applet's saved layout),
-// the shown site, or the empty state, the Add site dialog and the Run branch dialog.
+// the shown site, or the empty state, the Add site dialog and the Run branch dialog; the runtimes and System integration
+// panels. The system changes are read once it shows: a site's header says when the hosts file lacks its name.
 const { t } = useI18n();
 const workspace = useWorkspaceStore();
 const store = useSitesStore();
 const ui = useManagerUiStore();
 const layout = computed(() => workspace.layout);
+const system = useSystemStore();
+onMounted(() => void system.load());
 
 function onResize(size: number): void {
   // Splitters report 0 while hidden or before layout (and always in DOM-less tests): keep the saved size.
@@ -59,5 +65,7 @@ function onResize(size: number): void {
     <BranchDialog />
     <RuntimesPanel />
     <RuntimeInstallConfirm />
+    <SystemPanel />
+    <SystemPreviewDialog />
   </div>
 </template>
