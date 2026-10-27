@@ -403,7 +403,7 @@ export function sitesService(core: CoreServices): SitesService {
     router.refresh();
   }
   // System integration (Phase 3 plan §3.2): a change re-routes every site (its `.test` name) and changes its URL.
-  const system = createSystemService(core, platform, (kind) => {
+  const system = createSystemService(core, platform, ca, (kind) => {
     events.broadcast('sites.system.changed', { kind });
     for (const record of store.sites.list()) announce(record.id, 'updated');
   });

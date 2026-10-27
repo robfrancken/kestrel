@@ -301,6 +301,31 @@
   verified: not yet walked
   version: none
   os: [macOS, Linux, Windows]
+- id: SITES-16-trust
+  title: Trusting Outpost's local CA asks once, trusts it for the user where the OS allows, and Undo removes the trust and the CA
+  steps:
+    - 'In Outpost, System integration, press Preview on HTTPS. The steps list the root certificate as text, its SHA-256 fingerprint, and every command with its arguments; the same steps run when you press Turn on. Kestrel asks for confirmation at least, even on local.'
+    - 'macOS: Turn on asks nothing as administrator; macOS''s own dialog asks to change your certificate trust settings. Keychain Access then shows "Kestrel sites CA" in the login keychain (not System), marked as trusted for this account. Safari, Chrome and curl (without --cacert) open https://shop.test:<https port>/ as secure. Confirm Safari and Keychain accept the leaf with an empty subject and the CA''s name constraints: the certificate viewer shows no error.'
+    - "Windows: Turn on shows Windows' own security warning to install the certificate for the current user, and no UAC prompt. certmgr.msc lists it under Trusted Root Certification Authorities, Current User, and not under Local Computer. Edge and Chrome open https://shop.test:<https port>/ as secure."
+    - 'Linux: Turn on gives one polkit prompt. The anchor appears as kestrel-sites.crt (Debian, Ubuntu) or kestrel-sites.pem (Fedora, openSUSE, Arch) in the distribution''s anchors folder, owned by root, and curl https://shop.test:<https port>/ succeeds without --cacert. With certutil installed (libnss3-tools or nss-tools), certutil -d sql:$HOME/.pki/nssdb -L and the same for each Firefox profile list "Kestrel sites CA", added as you, not root; Firefox and Chromium open the site as secure. Without certutil, the change says the NSS databases were skipped. Record which distribution you walked.'
+    - 'Cancel the prompt once on each OS: nothing changes and the row stays off. On macOS, Keychain Access then lists no Kestrel certificate at all, trusted or not. On Windows, the row says the prompt was cancelled, not that it failed; the warning appears even though certutil runs hidden.'
+    - "Undo on each OS: the trust is gone (Keychain Access, certmgr.msc, the anchor file and each NSS database no longer list it), the CA is destroyed, and the site's HTTPS stops working until HTTPS is turned on again, which makes a new CA with a new fingerprint. Remove the Linux anchor by hand before Undo once: the row shows drifted, and Undo leaves the system store alone."
+    - 'macOS: Keychain Access shows the certificate trusted for SSL only (Get Info, Trust: "Secure Sockets Layer (SSL)" Always Trust, every other policy unset), and Safari opens the site as secure.'
+    - 'Undo after removing the certificate by hand first (Keychain Access, certmgr.msc, or certutil -D on Linux for one NSS database): Undo still ends, removes what is left, and destroys the CA. NSS lists the CA as "Kestrel sites CA" followed by the first 16 characters of its fingerprint.'
+    - "Linux: run Firefox once with sudo so its profile's cert9.db belongs to root, then Turn on. The row shows on, with a problem; the anchor is recorded, and Undo removes it and the CA from the other databases."
+  verified: not yet walked
+  version: none
+  os: [macOS, Linux, Windows]
+- id: SITES-16-ports
+  title: Ports 80 and 443 for Outpost's sites, with the system-wide effect on Linux stated and Undo restoring the value before
+  steps:
+    - 'Linux: note cat /proc/sys/net/ipv4/ip_unprivileged_port_start (usually 1024). Press Preview on ports 80 and 443: it says every program on the computer may then bind ports 80 and up, and lists /etc/sysctl.d/60-kestrel-sites-ports.conf and sysctl -w net.ipv4.ip_unprivileged_port_start=80. Turn on gives one polkit prompt; the value becomes 80 and stays 80 after a reboot.'
+    - 'Linux: the router moves to ports 80 and 443, and http://shop.test/ and https://shop.test/ open with no port in the URL. Undo gives one prompt, removes the drop-in, and the value goes back to the one you noted; the router goes back to 8180 and 8443.'
+    - 'Linux without pkexec: run the previewed script with sudo, then quit Kestrel before pressing Check. Start it again and preview ports 80 and 443: the preview adopts the drop-in, which names the value before ("# Undo restores 1024"); Check turns the row on, and Undo puts that value back and removes the drop-in.'
+    - 'macOS and Windows: there is no prompt. The toggle moves the router to ports 80 and 443, and http://shop.test/ opens with no port. With another program already listening on port 80 (python3 -m http.server 80 on macOS), the toggle refuses and says the port is busy, and the router stays on 8180 and 8443. Turning it off moves the router back.'
+  verified: not yet walked
+  version: none
+  os: [macOS, Linux, Windows]
 - id: SITES-18
   title: A share reaches the site from another device only with its key, and ends on time, with its site, or with Outpost
   steps:

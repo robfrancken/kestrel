@@ -19,16 +19,29 @@ import type { OriginPort } from '@suite/rpc';
 import type { AppStore, RecordedSystemStep, SystemChangeDetails, SystemChangeRow } from '#core/store/types';
 import { siteHost } from '../branches/names';
 import { canonical } from '../branches/job';
-import { renderScript, SystemChangeError, type ElevationOutcome } from './elevate';
+import { renderScript, sha256, SystemChangeError, type ElevationOutcome } from './elevate';
 import { isHostsName } from './hosts';
 import { namesDrifted, namesMechanism, namesPaths, planTestNames, type NamesMechanism } from './names';
+import { PORT_START, portsDrifted, portsPaths, portsPlan, setLowPorts, sysctlDropIn } from './ports';
+import {
+  linuxStore,
+  NSS_CERTUTIL,
+  nssListing,
+  trustDrifted,
+  userStoreLists,
+  trustMechanism,
+  trustPaths,
+  trustPlan,
+} from './trust';
 
 // The system-change engine (sites Phase 3 plan §3.2.1). A preview shows the exact steps and their hash. Apply and
 // Undo plan again from what is on disk now, refuse a hash that differs (PREVIEW_REQUIRED), ask the provision rung
 // (confirm on local, Q14), then run the admin steps behind one OS prompt. Nothing is recorded until the result reads
 // back right without admin. Undo works from the record. Where {brand} can't ask for admin (Linux without pkexec), the
 // preview carries the script for the user to run, and Check records the preview they ran. WP 13.16c plans `.test`
-// names; the CA's trust and ports 80 and 443 arrive with WP 13.16d.
+// names; WP 13.16d the CA's trust (trust.ts) and ports 80 and 443 (ports.ts). Steps that need no admin (trust on macOS
+// and Windows, NSS databases on Linux) run as the user after the elevated script, and Undo of the trust destroys the
+// CA's key. Ports off Linux need no system change: that row moves the router's two settings, with no prompt.
 
 export type Files = ReadonlyMap<string, string | null>;
 
@@ -36,11 +49,29 @@ export type Files = ReadonlyMap<string, string | null>;
 export interface ChangePlan {
   kind: SystemChangeKind;
   undo: boolean;
-  mechanism: SystemMechanism;
+  /** Null: no system change at all (ports 80 and 443 off Linux), only settings. */
+  mechanism: SystemMechanism | null;
   steps: SystemStep[];
   targets: string[];
   details: SystemChangeDetails;
-  verify(files: Files): boolean;
+  /** Reads the result back without admin: the files, and for trust the store's own listing. */
+  verify(files: Files): boolean | Promise<boolean>;
+  /** The details as they read back after a run stopped part way (trust: the NSS databases that list the CA). */
+  readBack?(): Promise<SystemChangeDetails>;
+}
+
+/** Every system file a change may write on `platform`: what the elevated script accepts, and nothing else. */
+export function systemPaths(platform: NodeJS.Platform): string[] {
+  return [...namesPaths(platform), ...trustPaths(platform), ...(platform === 'linux' ? portsPaths() : [])];
+}
+
+/** Whether a plan's admin files read back as it leaves them: the script the user ran has done its part. */
+function adminDone(planned: ChangePlan, files: Files): boolean {
+  return planned.steps.every((step) => {
+    if (!step.admin || step.action === 'run') return true;
+    const current = files.get(step.path) ?? null;
+    return step.action === 'removeFile' ? current === null : current === step.content;
+  });
 }
 
 /** What a preview binds: SHA-256 of the canonical JSON of the kind, the direction, the mechanism and the steps. */
@@ -59,9 +90,34 @@ export interface SystemServiceDeps {
     resolvConf(): Promise<string | null>;
     resolvectl(): Promise<boolean>;
     pkexec(): Promise<boolean>;
+    /** Whether a file or folder exists: a trust tool, an anchors folder. */
+    exists: (file: string) => Promise<boolean>;
+    /** The user's NSS databases (folders holding cert9.db): ~/.pki/nssdb and Firefox's profiles. */
+    nssDatabases(): Promise<string[]>;
+    /** Whether {brand} could listen on this loopback port now. */
+    portFree: (port: number) => Promise<boolean>;
   };
   /** Runs the admin steps behind one OS prompt. */
   elevate(steps: readonly SystemStep[], prompt: string): Promise<ElevationOutcome>;
+  /** Runs the steps that need no admin, as the user, in order; the OS may ask in its own dialog. */
+  runUser(steps: readonly SystemStep[]): Promise<ElevationOutcome>;
+  /** Runs a read-only command as the user, to read trust back. */
+  command: (argv: readonly string[]) => Promise<{ code: number | null; stdout: string }>;
+  /**
+   * The local CA: stored() as it is (null without one), ensure() making it first for a preview's fingerprint and root
+   * (never the key), destroy() when its trust is undone.
+   */
+  ca: {
+    stored(): { fingerprint: string; rootPem: string } | null;
+    ensure(): Promise<{ fingerprint: string; rootPem: string }>;
+    destroy(): Promise<void>;
+  };
+  /** Whether main's secret backend is weak (Linux basic_text), which the CA's key would be stored with. */
+  secretsWeak(): Promise<boolean>;
+  /** Sets sites.routerPort and sites.httpsPort, and tells every window. */
+  setPorts: (router: number, https: number) => void;
+  home: string;
+  dataDir: string;
   approve(request: ApprovalRequest, origin: OriginPort, signal?: AbortSignal): Promise<unknown>;
   /** The `.test` responder: on while a resolver points at it. */
   responder: { start(port: number): Promise<void>; stop(): Promise<void> };
@@ -80,8 +136,16 @@ export interface SystemService {
     signal?: AbortSignal,
   ): Promise<SystemChange>;
   undo(kind: SystemChangeKind, hash: string, origin: OriginPort, signal?: AbortSignal): Promise<SystemChange>;
-  /** After the user ran a preview's script themselves: records it if it reads back right. */
-  check(kind: SystemChangeKind, hash: string): Promise<SystemChange>;
+  /**
+   * After the user ran a preview's script themselves (a change with admin steps and no way to ask for admin): records
+   * it if it reads back right. The user's own steps run after the provision approval, as apply's do.
+   */
+  check(
+    kind: SystemChangeKind,
+    hash: string,
+    origin: OriginPort,
+    signal?: AbortSignal,
+  ): Promise<SystemChange>;
   /** At start: the responder runs again when a resolver points at it. */
   start(): Promise<void>;
   close(): Promise<void>;
@@ -104,21 +168,14 @@ const RESOLVERS: readonly SystemMechanism[] = ['resolverFile', 'resolvedDropIn']
 /** How many previews Check can name: one per kind and direction is plenty. */
 const MAX_PREVIEWS = 16;
 
-const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
-
 const previewRequired = (kind: SystemChangeKind) =>
   suiteError('PREVIEW_REQUIRED', 'The change differs from the preview. Review it again.', {
     data: { riskClass: 'provision', target: kind, reason: 'mismatch' },
   });
 
-const notYet = () =>
-  suiteError(
-    'UNSUPPORTED',
-    'The local CA’s trust and ports 80 and 443 arrive with a later update (WP 13.16d)',
-  );
-
 export function systemService(deps: SystemServiceDeps): SystemService {
   const { store, platform } = deps;
+  const ports = { portFree: deps.probe.portFree, setPorts: deps.setPorts };
   /** The previews shown lately, by hash, so Check records the one the user ran. */
   const previews = new Map<string, { plan: ChangePlan; at: number }>();
 
@@ -154,8 +211,59 @@ export function systemService(deps: SystemServiceDeps): SystemService {
     return namesMechanism(platform, resolvConf, resolvectl);
   }
 
+  /**
+   * NSS's certutil, and the databases a trust change touches: every one found for Turn on, the recorded ones that still
+   * list the CA for Undo; none without certutil (Linux).
+   */
+  async function nssNow(undo: boolean): Promise<{ certutil: boolean; nss: string[] }> {
+    if (platform !== 'linux' || !(await deps.probe.exists(NSS_CERTUTIL))) return { certutil: false, nss: [] };
+    if (!undo) return { certutil: true, nss: await deps.probe.nssDatabases() };
+    const { nss = [], fingerprint } = store.siteSystemChanges.get('caTrust')?.details ?? {};
+    return {
+      certutil: true,
+      nss: fingerprint === undefined ? [] : await nssListing(nss, deps.command, fingerprint),
+    };
+  }
+
+  async function planTrust(undo: boolean): Promise<ChangePlan> {
+    const recorded = store.siteSystemChanges.get('caTrust');
+    // A preview of Turn on makes the CA, so it can show the root's fingerprint; Undo never makes one.
+    const ca = undo ? deps.ca.stored() : await deps.ca.ensure();
+    const linux = platform === 'linux' ? await linuxStore(deps.probe.exists) : null;
+    const sha1 = recorded?.details.sha1;
+    return trustPlan(undo, {
+      listed: undo && sha1 !== undefined && (await userStoreLists(platform, deps.home, sha1, deps.command)),
+      platform,
+      home: deps.home,
+      dataDir: deps.dataDir,
+      ca,
+      store: linux,
+      ...(await nssNow(undo)),
+      files: await snapshot(trustPaths(platform)),
+      recorded,
+      command: deps.command,
+    });
+  }
+
+  async function planPorts(undo: boolean): Promise<ChangePlan> {
+    const files = platform === 'linux' ? await snapshot([sysctlDropIn(), PORT_START]) : new Map();
+    const recorded = store.siteSystemChanges.get('lowPorts');
+    return (
+      portsPlan(undo, platform, { files, recorded }) ?? {
+        kind: 'lowPorts',
+        undo,
+        mechanism: null,
+        steps: [],
+        targets: [],
+        details: {},
+        verify: () => true,
+      }
+    );
+  }
+
   async function plan(kind: SystemChangeKind, undo: boolean): Promise<ChangePlan> {
-    if (kind !== 'testNames') throw notYet();
+    if (kind === 'caTrust') return planTrust(undo);
+    if (kind === 'lowPorts') return planPorts(undo);
     const recorded = store.siteSystemChanges.get('testNames');
     const paths = [
       ...namesPaths(platform),
@@ -198,20 +306,85 @@ export function systemService(deps: SystemServiceDeps): SystemService {
     return platform === 'linux' && planned.steps.some((step) => step.admin) && !(await deps.probe.pkexec());
   }
 
+  async function trustChangeOf(problem: SystemProblem | null): Promise<SystemChange> {
+    const recorded = store.siteSystemChanges.get('caTrust');
+    const manualHere = platform === 'linux' && !(await deps.probe.pkexec());
+    const base = { kind: 'caTrust' as const, available: true, mechanism: trustMechanism(platform) };
+    const nss = (count: number) => (platform === 'linux' ? { nss: Math.min(count, 64) } : {});
+    if (recorded === null) {
+      const unsupported = platform === 'linux' && (await linuxStore(deps.probe.exists)) === null;
+      const weak = !unsupported && (await deps.secretsWeak());
+      return {
+        ...base,
+        state: 'off',
+        appliedAt: null,
+        problem: problem ?? (unsupported ? 'unsupportedDistro' : weak ? 'weakSecretBackend' : null),
+        detail: manualHere ? { manual: true } : {},
+      };
+    }
+    const fingerprint = recorded.details.fingerprint;
+    // The CA it trusted is gone or replaced, or (Linux) the anchor isn't what was written: drifted.
+    const anchors = platform === 'linux' ? await snapshot(trustPaths(platform)).catch(() => null) : new Map();
+    const drifted =
+      deps.ca.stored()?.fingerprint !== fingerprint || anchors === null || trustDrifted(recorded, anchors);
+    return {
+      ...base,
+      mechanism: recorded.mechanism,
+      state: drifted ? 'drifted' : 'on',
+      appliedAt: recorded.appliedAt,
+      problem,
+      detail: {
+        ...(manualHere ? { manual: true } : {}),
+        ...(fingerprint === undefined ? {} : { fingerprint }),
+        ...nss(recorded.details.nss?.length ?? 0),
+      },
+    };
+  }
+
+  async function portsChangeOf(problem: SystemProblem | null): Promise<SystemChange> {
+    if (platform !== 'linux') {
+      const settings = store.settings.get();
+      const on = settings['sites.routerPort'] === 80 && settings['sites.httpsPort'] === 443;
+      return {
+        kind: 'lowPorts',
+        available: false,
+        state: on ? 'on' : 'off',
+        mechanism: null,
+        appliedAt: null,
+        problem,
+        detail: {},
+      };
+    }
+    const recorded = store.siteSystemChanges.get('lowPorts');
+    const detail = (await deps.probe.pkexec()) ? {} : { manual: true };
+    if (recorded === null)
+      return {
+        kind: 'lowPorts',
+        available: true,
+        state: 'off',
+        mechanism: 'sysctl',
+        appliedAt: null,
+        problem,
+        detail,
+      };
+    const files = await snapshot([sysctlDropIn()]).catch(() => null);
+    return {
+      kind: 'lowPorts',
+      available: true,
+      state: files === null || portsDrifted(recorded, files) ? 'drifted' : 'on',
+      mechanism: recorded.mechanism,
+      appliedAt: recorded.appliedAt,
+      problem,
+      detail,
+    };
+  }
+
   async function changeOf(
     kind: SystemChangeKind,
     problem: SystemProblem | null = null,
   ): Promise<SystemChange> {
-    if (kind !== 'testNames')
-      return {
-        kind,
-        available: false,
-        state: 'off',
-        mechanism: null,
-        appliedAt: null,
-        problem: null,
-        detail: {},
-      };
+    if (kind === 'caTrust') return trustChangeOf(problem);
+    if (kind === 'lowPorts') return portsChangeOf(problem);
     const recorded = store.siteSystemChanges.get('testNames');
     const manualHere = platform === 'linux' && !(await deps.probe.pkexec());
     const detail = manualHere ? { manual: true } : {};
@@ -240,11 +413,18 @@ export function systemService(deps: SystemServiceDeps): SystemService {
     };
   }
 
-  /** Writes or deletes the record once the result read back right, and follows it with the responder. */
-  async function record(planned: ChangePlan, after: Files): Promise<void> {
+  /**
+   * Writes or deletes the record once the result read back right, and follows it: the responder, the CA (Undo of its
+   * trust destroys its key), and the router's ports. `changed` comes last, so the router re-reads all of it at once.
+   * Returns a problem the follow-up met (ports another program holds).
+   */
+  async function record(planned: ChangePlan, after: Files): Promise<SystemProblem | null> {
+    const mechanism = planned.mechanism;
+    if (mechanism === null) throw new Error('A settings-only change has no record');
     if (planned.undo) {
       store.siteSystemChanges.remove(planned.kind);
-      if (RESOLVERS.includes(planned.mechanism)) await deps.responder.stop();
+      if (RESOLVERS.includes(mechanism)) await deps.responder.stop();
+      if (planned.kind === 'caTrust') await deps.ca.destroy();
     } else {
       const steps: RecordedSystemStep[] = planned.steps.map((step) =>
         step.action === 'writeFile' || step.action === 'replaceFile'
@@ -253,16 +433,77 @@ export function systemService(deps: SystemServiceDeps): SystemService {
       );
       const row: SystemChangeRow = {
         kind: planned.kind,
-        mechanism: planned.mechanism,
+        mechanism,
         steps,
         details: planned.details,
         appliedAt: deps.now().toISOString(),
       };
       store.siteSystemChanges.put(row);
-      if (RESOLVERS.includes(planned.mechanism))
-        await deps.responder.start(store.settings.get()['sites.dnsPort']);
+      if (RESOLVERS.includes(mechanism)) await deps.responder.start(store.settings.get()['sites.dnsPort']);
     }
+    const problem = planned.kind === 'lowPorts' ? await setLowPorts(!planned.undo, ports) : null;
     deps.changed(planned.kind);
+    return problem;
+  }
+
+  /** Runs a change's steps: the admin ones behind one OS prompt, then the user's own. */
+  async function run(planned: ChangePlan, prompt: string): Promise<ElevationOutcome> {
+    const admin = planned.steps.filter((step) => step.admin);
+    const user = planned.steps.filter((step) => !step.admin);
+    let outcome: ElevationOutcome = 'done';
+    try {
+      if (admin.length > 0) outcome = await deps.elevate(admin, prompt);
+      if (outcome === 'done' && user.length > 0) outcome = await deps.runUser(user);
+    } catch (error) {
+      outcome =
+        error instanceof SystemChangeError && error.problem === 'changedOutside'
+          ? 'changedOutside'
+          : 'failed';
+    }
+    return outcome;
+  }
+
+  /** The provision rung (confirm on local, Q14), bound to the preview's hash. */
+  function approve(
+    planned: ChangePlan,
+    hash: string,
+    origin: OriginPort,
+    signal: AbortSignal | undefined,
+  ): Promise<unknown> {
+    const prompt = planned.steps.some((step) => step.admin) ? ', one administrator prompt' : '';
+    return deps.approve(
+      {
+        applet: 'sites',
+        riskClass: 'provision',
+        target: planned.kind,
+        context: { tag: 'local', name: brand.name },
+        previewHash: hash,
+        summary: `${planned.undo ? 'Undo' : 'Turn on'} ${LABELS[planned.kind]}: ${planned.steps.length} step(s)${prompt}`,
+        atLeast: 'confirm',
+      },
+      origin,
+      signal,
+    );
+  }
+
+  /**
+   * After a Turn on that stopped part way (a later step failed, or the read-back did): what reads back as written is
+   * recorded, so the row shows it with the problem and Undo removes it, rather than a system change no one can see
+   * (security review of #348, B3). Nothing is recorded when nothing was written.
+   */
+  async function recordPart(planned: ChangePlan): Promise<void> {
+    if (planned.undo) return;
+    const after = await snapshot(planned.targets).catch(() => null);
+    if (after === null) return;
+    const wrote = planned.steps.filter(
+      (step) =>
+        step.admin &&
+        (step.action === 'writeFile' || step.action === 'replaceFile') &&
+        after.get(step.path) === step.content,
+    );
+    if (wrote.length === 0) return;
+    const details = (await planned.readBack?.()) ?? planned.details;
+    await record({ ...planned, steps: wrote, details }, after);
   }
 
   async function change(
@@ -274,40 +515,27 @@ export function systemService(deps: SystemServiceDeps): SystemService {
   ): Promise<SystemChange> {
     const planned = await plan(kind, undo);
     if (previewHash(planned) !== hash) throw previewRequired(kind);
+    // Ports off Linux: no system change, so no prompt; only the router's two settings, once both ports are free.
+    if (planned.mechanism === null) {
+      const problem = await setLowPorts(!undo, ports);
+      if (problem === null) deps.changed(kind);
+      return changeOf(kind, problem);
+    }
     if (await manual(planned)) {
       const current = await changeOf(kind, 'noElevation');
       return { ...current, detail: { ...current.detail, manual: true } };
     }
-    await deps.approve(
-      {
-        applet: 'sites',
-        riskClass: 'provision',
-        target: kind,
-        context: { tag: 'local', name: brand.name },
-        previewHash: hash,
-        summary: `${undo ? 'Undo' : 'Turn on'} ${LABELS[kind]}: ${planned.steps.length} step(s), one administrator prompt`,
-        atLeast: 'confirm',
-      },
-      origin,
-      signal,
+    await approve(planned, hash, origin, signal);
+    const outcome = await run(
+      planned,
+      `${brand.name} needs administrator rights to ${undo ? 'undo' : 'turn on'} ${LABELS[kind]}.`,
     );
-    let outcome: ElevationOutcome;
-    try {
-      outcome = await deps.elevate(
-        planned.steps,
-        `${brand.name} needs administrator rights to ${undo ? 'undo' : 'turn on'} ${LABELS[kind]}.`,
-      );
-    } catch (error) {
-      outcome =
-        error instanceof SystemChangeError && error.problem === 'changedOutside'
-          ? 'changedOutside'
-          : 'failed';
+    if (outcome === 'done') {
+      const after = await snapshot(planned.targets);
+      if (await planned.verify(after)) return changeOf(kind, await record(planned, after));
     }
-    if (outcome !== 'done') return changeOf(kind, PROBLEMS[outcome]);
-    const after = await snapshot(planned.targets);
-    if (!planned.verify(after)) return changeOf(kind, 'elevationFailed');
-    await record(planned, after);
-    return changeOf(kind);
+    await recordPart(planned);
+    return changeOf(kind, outcome === 'done' ? 'elevationFailed' : PROBLEMS[outcome]);
   }
 
   function remember(hash: string, planned: ChangePlan): void {
@@ -333,21 +561,42 @@ export function systemService(deps: SystemServiceDeps): SystemService {
         mechanism: planned.mechanism,
         steps: planned.steps,
         manual: byHand,
-        script: byHand ? renderScript(admin, platform, namesPaths(platform)) : null,
+        script: byHand ? renderScript(admin, platform, systemPaths(platform)) : null,
       };
     },
 
     apply: (kind, hash, origin, signal) => change(kind, false, hash, origin, signal),
     undo: (kind, hash, origin, signal) => change(kind, true, hash, origin, signal),
 
-    async check(kind, hash) {
+    async check(kind, hash, origin, signal) {
       const shown = previews.get(hash)?.plan;
-      if (shown === undefined || shown.kind !== kind) throw previewRequired(kind);
+      if (shown === undefined || shown.kind !== kind || shown.mechanism === null) throw previewRequired(kind);
+      // Only a change the user runs by hand is checked; any other goes through apply or undo and their approval
+      // (security review of #348, B1).
+      if (!(await manual(shown)))
+        throw suiteError(
+          'INVALID_INPUT',
+          'Only a change you run yourself is checked: turn it on or undo it instead',
+          {
+            data: { reason: 'notManual' },
+          },
+        );
       const after = await snapshot(shown.targets);
-      if (!shown.verify(after)) return changeOf(kind);
-      await record(shown, after);
+      if (!adminDone(shown, after)) return changeOf(kind);
+      // The user ran the admin part; the user's own steps (NSS databases) are {brand}'s to run, once approved.
+      const user = shown.steps.filter((step) => !step.admin);
+      if (user.length > 0) {
+        await approve(shown, hash, origin, signal);
+        const outcome = await deps.runUser(user);
+        if (outcome !== 'done') {
+          await recordPart(shown);
+          return changeOf(kind, PROBLEMS[outcome]);
+        }
+      }
+      if (!(await shown.verify(after))) return changeOf(kind);
+      const problem = await record(shown, after);
       previews.delete(hash);
-      return changeOf(kind);
+      return changeOf(kind, problem);
     },
 
     async start() {

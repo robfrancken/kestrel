@@ -172,6 +172,8 @@ export interface SystemChangeDetails {
   names?: string[];
   fingerprint?: string;
   serial?: string;
+  /** The root's SHA-1 (upper-case hex): what macOS's security names a certificate by. */
+  sha1?: string;
   /** The NSS databases the CA was added to. */
   nss?: string[];
   /** The sysctl value before the change. */
