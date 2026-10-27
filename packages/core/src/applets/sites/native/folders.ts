@@ -11,15 +11,37 @@ import { sitesError } from '../view';
 
 const SOCKET_PATH_MAX: Partial<Record<NodeJS.Platform, number>> = { darwin: 103 };
 const SOCKET_PATH_MAX_ELSEWHERE = 107;
+
+/** The longest Unix socket path this OS takes: sun_path less its NUL. */
+export const socketPathMax = (platform: NodeJS.Platform): number =>
+  SOCKET_PATH_MAX[platform] ?? SOCKET_PATH_MAX_ELSEWHERE;
+
+/** The user {brand} runs as, whose own the private folders must be; -1 where the OS has no uid (Windows). */
+export const ownerUid = (): number => process.getuid?.() ?? -1;
 /** The longest socket name a kind makes in its run folder: `.s.PGSQL.65535`, `mariadbd.sock`. */
 const SOCKET_NAME_MAX = 16;
 
-/** The instance's run folder `run`, or a short one under /tmp where a socket in `run` would pass the OS's limit. */
-export function runFolder(run: string, platform: NodeJS.Platform, uid: number): string {
+/**
+ * The instance's run folder `run`, or a short one where a socket in `run` would pass the OS's limit: under the
+ * session's XDG_RUNTIME_DIR on Linux (the user's own, cleared at logout; review of #355) when it has one short enough,
+ * else /tmp/suite-<uid>/.
+ */
+export function runFolder(
+  run: string,
+  platform: NodeJS.Platform,
+  uid: number,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
   if (platform === 'win32') return run;
-  const max = SOCKET_PATH_MAX[platform] ?? SOCKET_PATH_MAX_ELSEWHERE;
-  if (Buffer.byteLength(run) + 1 + SOCKET_NAME_MAX <= max) return run;
+  const max = socketPathMax(platform);
+  const fits = (folder: string) => Buffer.byteLength(folder) + 1 + SOCKET_NAME_MAX <= max;
+  if (fits(run)) return run;
   const hash = createHash('sha256').update(run).digest('hex').slice(0, 16);
+  const xdg = env['XDG_RUNTIME_DIR'];
+  if (platform === 'linux' && xdg !== undefined && path.posix.isAbsolute(xdg)) {
+    const short = path.posix.join(xdg, 'suite', hash);
+    if (fits(short)) return short;
+  }
   return path.posix.join('/tmp', `suite-${uid}`, hash);
 }
 
