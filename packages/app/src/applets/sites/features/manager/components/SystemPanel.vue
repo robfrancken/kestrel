@@ -13,13 +13,21 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import StatusPill from '#app/shared/components/StatusPill.vue';
-import { fingerprintText, rowAction, SYSTEM_KINDS, undoOrder } from '../composables/system';
+import {
+  fingerprintText,
+  rowAction,
+  rowNotes,
+  rowState,
+  SYSTEM_KINDS,
+  undoOrder,
+} from '../composables/system';
 import { useSystemStore } from '../stores/system';
 
 // System integration (local sites Phase 3 plan §3.2): `.test` names, HTTPS through the local CA, and ports 80 and 443.
 // Each row says whether it is on, how this computer does it, and what is wrong; Preview shows the exact steps, and Turn
 // on and Undo go through that same preview before anything changes. Where ports need no system change (macOS,
-// Windows) the row is a toggle. Undo everything, before uninstalling {brand}, undoes each change in reverse order.
+// Windows) the row is a toggle. Undo everything, before uninstalling {brand}, undoes each change in reverse order. A
+// row also says what its state means here: ports that are system-wide, browsers left out, a removal it can't see.
 const { t } = useI18n();
 const store = useSystemStore();
 const rows = computed(() =>
@@ -29,7 +37,7 @@ const rows = computed(() =>
 );
 const undoable = computed(() => undoOrder(store.changes).length > 0);
 
-const TONES = { off: 'neutral', on: 'success', drifted: 'warning' } as const;
+const TONES = { off: 'neutral', on: 'success', onProblem: 'warning', drifted: 'warning' } as const;
 
 function details(change: SystemChange): string {
   const parts: string[] = [];
@@ -71,14 +79,23 @@ const id = (change: SystemChange, part?: string): string =>
               <p class="text-text-3 text-xs">{{ t(`sites.system.kind.${change.kind}.description`) }}</p>
             </div>
             <StatusPill
-              :tone="TONES[change.state]"
-              :label="t(`sites.system.state.${change.state}`)"
+              :tone="TONES[rowState(change)]"
+              :label="t(`sites.system.state.${rowState(change)}`)"
               :data-testid="id(change, 'state')"
             />
           </div>
           <p v-if="details(change)" class="text-text-2 text-xs break-words">{{ details(change) }}</p>
+          <p
+            v-for="note in rowNotes(change)"
+            :key="note"
+            class="text-text-2 text-xs"
+            :data-testid="id(change, `note.${note}`)"
+          >
+            {{ t(`sites.system.note.${note}`) }}
+          </p>
           <p v-if="change.problem" class="text-danger text-xs" role="alert">
             {{ t(`sites.system.problem.${change.problem}`) }}
+            <template v-if="rowState(change) === 'onProblem'">{{ t('sites.system.problemUndo') }}</template>
           </p>
           <div class="flex flex-wrap items-center gap-2">
             <template v-if="rowAction(change) === 'toggle'">

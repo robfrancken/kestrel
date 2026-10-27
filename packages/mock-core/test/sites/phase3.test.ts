@@ -1,3 +1,4 @@
+import type { SystemStep } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -38,6 +39,8 @@ async function eventually(predicate: () => Promise<boolean>): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
 }
+
+const KEYCHAIN = '/Users/dev/Library/Keychains/login.keychain-db';
 
 const failure = (promise: Promise<unknown>): Promise<unknown> =>
   promise.then(
@@ -111,6 +114,44 @@ describe('system integration', () => {
       state: 'on',
       mechanism: 'resolverFile',
     });
+  });
+
+  it('trusts the CA as the core does on macOS, naming its certificate by the SHA-256 and SHA-1 it has', async () => {
+    const { core } = sites();
+    confirmAll(core);
+    const preview = await core.sites.system.preview({ kind: 'caTrust' });
+    const [write, add, remove] = preview.steps as [SystemStep, SystemStep, SystemStep];
+    expect(write).toMatchObject({ action: 'writeFile', admin: false });
+    const pem = write.action === 'writeFile' ? write.content : '';
+    const der = Uint8Array.from(atob(pem.replace(/-----[A-Z ]+-----|\s/g, '')), (char) => char.charCodeAt(0));
+    const digest = async (algorithm: string) =>
+      [...new Uint8Array(await crypto.subtle.digest(algorithm, der))]
+        .map((byte) => byte.toString(16).padStart(2, '0'))
+        .join('');
+    const file = write.action === 'writeFile' ? write.path : '';
+    expect(add).toMatchObject({
+      action: 'run',
+      argv: ['/usr/bin/security', 'add-trusted-cert', '-r', 'trustRoot', '-p', 'ssl', '-k', KEYCHAIN, file],
+    });
+    expect(remove).toMatchObject({ action: 'removeFile', path: file });
+
+    const on = await core.sites.system.apply({ kind: 'caTrust', previewHash: preview.previewHash });
+    expect(on.detail.fingerprint).toBe(await digest('SHA-256'));
+    const undo = await core.sites.system.preview({ kind: 'caTrust', undo: true });
+    expect(undo.steps).toEqual([
+      {
+        action: 'run',
+        argv: [
+          '/usr/bin/security',
+          'delete-certificate',
+          '-t',
+          '-Z',
+          (await digest('SHA-1')).toUpperCase(),
+          KEYCHAIN,
+        ],
+        admin: false,
+      },
+    ]);
   });
 
   it('offers low ports as a manual script, and Check records exactly the script the user ran', async () => {

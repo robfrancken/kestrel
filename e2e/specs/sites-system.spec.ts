@@ -39,6 +39,9 @@ test('each row’s Preview shows its steps and changes nothing', async ({ page, 
     const dialog = page.getByTestId('sites.system.dialog');
     await expect(dialog).toBeVisible();
     await expect(page.getByTestId(`sites.system.dialog.${change.kind}`)).toBeVisible();
+    // HTTPS's Turn on names the root by SHA-256 and SHA-1, the thumbprint Windows' own prompt shows.
+    if (change.kind === 'caTrust' && change.state === 'off')
+      await expect(page.getByTestId('sites.system.dialog.certificate')).toContainText('SHA-1');
     await expect(page.getByTestId('sites.system.dialog.confirm')).toHaveCount(0);
     await page.getByTestId('sites.system.dialog.cancel').click();
     await expect(dialog).toBeHidden();
