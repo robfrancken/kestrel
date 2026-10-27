@@ -141,12 +141,31 @@ export function createRequest(form: CreateForm): BranchPlanRequest | null {
  * to the branch's new head, which keeps its database (review Phase 2 plan §1.2 item 1). The hand-off's pull request goes
  * with either, so an update is pinned to the commit reviewed. Null while the field isn't a branch the core would take.
  */
-export function planRequest(
-  form: CreateForm,
-  sites: readonly (Pick<Site, 'id' | 'projectId'> & { branch: { name: string } | null })[],
-): BranchPlanRequest | null {
+type BranchSite = Pick<Site, 'id' | 'projectId'> & {
+  branch: { name: string; worktreeOwner?: 'sites' | 'user' } | null;
+};
+
+/**
+ * The branch site that runs the form's branch in the user's own worktree (adopted, #347 review): {brand} never updates
+ * it, as moving it to a new head would detach the HEAD of a checkout that isn't {brand}'s.
+ */
+export function userWorktreeSite(form: CreateForm, sites: readonly BranchSite[]): BranchSite | null {
+  const create = createRequest(form);
+  if (create?.kind !== 'create') return null;
+  return (
+    sites.find(
+      (site) =>
+        site.projectId === create.projectId &&
+        site.branch?.name === create.branch &&
+        site.branch.worktreeOwner === 'user',
+    ) ?? null
+  );
+}
+
+export function planRequest(form: CreateForm, sites: readonly BranchSite[]): BranchPlanRequest | null {
   const create = createRequest(form);
   if (create?.kind !== 'create') return create;
+  if (userWorktreeSite(form, sites) !== null) return null;
   const running = sites.find(
     (site) => site.projectId === create.projectId && site.branch?.name === create.branch,
   );
