@@ -56,6 +56,17 @@ import {
   ReviewNoteSchema,
 } from './explore';
 import { ReviewRoleSchema } from './checklists';
+import {
+  FINDINGS_PER_SESSION_MAX,
+  FindingCreateSchema,
+  FindingIdSchema,
+  FindingPostedSchema,
+  FindingPreviewSchema,
+  FindingTargetSchema,
+  FindingTrackingSchema,
+  ReviewFindingSchema,
+  ReviewFindingSummarySchema,
+} from './findings';
 
 // Review design §3.6. The review work packages are numbered 14.x: the core implements these in WP 14.3 on WP 14.2's
 // GitHub client; until then it answers UNSUPPORTED and the mock answers. Every call needs an account for the
@@ -71,6 +82,8 @@ const id = z.string().min(1).max(256);
 const byBrowser = z.strictObject({ browserId: id });
 const byCapture = z.strictObject({ captureId: id });
 const byNote = z.strictObject({ noteId: id });
+// WP 14.14a's: ids by pattern.
+const byFinding = z.strictObject({ findingId: FindingIdSchema });
 
 export const REVIEW_METHODS = {
   // A Project's repository (its `review.repository`, else its git remote), or one typed as owner/name or a URL; give
@@ -311,4 +324,44 @@ export const REVIEW_METHODS = {
   ),
   'review.captures.get': method(byCapture, ReviewCaptureSchema, '14.15'),
   'review.captures.remove': method(byCapture, VoidResult, '14.15'),
+
+  // Capture and snapshot design §8.3, §14 and §16.3 (WP 14.14a, 2.35.0): findings with server-side evidence, filed
+  // from a step and kept with their own copy of it. NOT_FOUND for another session's finding as for an unknown one.
+  // INVALID_INPUT (data.reason a FINDING_REFUSALS) past FINDINGS_PER_SESSION_MAX, on a superseded session, or past
+  // the evidence total. They go with their session, move with its evidence on Update and Start over (RV13), and keep
+  // their record, with a null evidenceId or captureId, when that screenshot or capture is removed.
+  'review.findings.create': method(FindingCreateSchema, ReviewFindingSchema, '14.14'),
+  'review.findings.list': method(
+    session,
+    z.array(ReviewFindingSummarySchema).max(FINDINGS_PER_SESSION_MAX),
+    '14.14',
+  ),
+  'review.findings.get': method(byFinding, ReviewFindingSchema, '14.14'),
+  'review.findings.remove': method(byFinding, VoidResult, '14.14'),
+  // What a post would send, exactly, with its hash; nothing is posted. An issue needs the App's Issues permission.
+  'review.findings.preview': method(
+    z.strictObject({ ...byFinding.shape, as: FindingTargetSchema }),
+    FindingPreviewSchema,
+    '14.14',
+  ),
+  // Posts the previewed comment or issue: PREVIEW_REQUIRED (SignOffPreviewRequiredData) when nothing was previewed
+  // with that hash, it expired, or what it would post changed; REMOTE_FORBIDDEN when an issue isn't allowed.
+  'review.findings.post': method(
+    z.strictObject({ ...byFinding.shape, previewHash: Sha256HexSchema }),
+    FindingPostedSchema,
+    '14.14',
+  ),
+  // Track database changes (design §14): the session's state, turning it on or off (INVALID_INPUT notTrackable
+  // without a local branch database), and a step focused for the first time, whose snapshot it then takes.
+  'review.findings.tracking': method(session, FindingTrackingSchema, '14.14'),
+  'review.findings.track': method(
+    z.strictObject({ ...session.shape, on: z.boolean() }),
+    FindingTrackingSchema,
+    '14.14',
+  ),
+  'review.findings.stepStarted': method(
+    z.strictObject({ ...session.shape, stepId: ReviewIdSchema }),
+    FindingTrackingSchema,
+    '14.14',
+  ),
 } as const;

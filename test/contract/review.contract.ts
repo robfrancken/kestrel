@@ -626,6 +626,69 @@ contract('review', ({ test }) => {
   );
 
   test(
+    'files a finding from a captured step, previews it, and posts exactly what was previewed',
+    async ({ core }) => {
+      await signIn(core, 'token');
+      const session = await passedSession(core);
+      await core.review.sessions.update({
+        sessionId: session.id,
+        patch: { target: { kind: 'url', url: 'http://pr-128.shop.localhost:8180/' } },
+      });
+      const window = await core.review.browser.open({ sessionId: session.id });
+      const { evidence, capture } = await core.review.browser.capture({
+        browserId: window.id,
+        stepId: 'refunds',
+      });
+      const finding = await core.review.findings.create({
+        sessionId: session.id,
+        stepId: 'refunds',
+        title: 'Refunding two orders fails',
+      });
+      expect(finding).toMatchObject({ stepId: 'refunds', evidenceId: evidence.id, captureId: capture.id });
+      expect((await core.review.findings.list({ sessionId: session.id })).map((f) => f.id)).toEqual([
+        finding.id,
+      ]);
+      expect((await core.review.findings.get({ findingId: finding.id })).id).toBe(finding.id);
+      const preview = await core.review.findings.preview({ findingId: finding.id, as: 'comment' });
+      expect(preview).toMatchObject({ as: 'comment', title: null });
+      await expect(
+        core.review.findings.post({ findingId: finding.id, previewHash: 'f'.repeat(64) }),
+      ).rejects.toMatchObject({ code: 'PREVIEW_REQUIRED' });
+      const posted = await core.review.findings.post({
+        findingId: finding.id,
+        previewHash: preview.previewHash,
+      });
+      expect(posted.url).toMatch(/^https:\/\//);
+      await core.review.findings.remove({ findingId: finding.id });
+      await expect(core.review.findings.get({ findingId: finding.id })).rejects.toMatchObject({
+        code: 'NOT_FOUND',
+      });
+      await core.review.browser.close({ browserId: window.id });
+    },
+    { ...SLOW, mockOnly: '14.14' },
+  );
+
+  test("refuses findings' params out of bounds or with an id that isn't one", async ({ core }) => {
+    const finding = '0192f3a4-7b2c-7d4e-8f90-1a2b3c4d5e6f';
+    const refused = (call: Promise<unknown>) => expect(call).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await refused(core.review.findings.get({ findingId: '../x' }));
+    await refused(core.review.findings.remove({ findingId: finding.toUpperCase() }));
+    await refused(
+      core.review.findings.create({ sessionId: 's1', stepId: 'refunds', title: 'x'.repeat(201) }),
+    );
+    await refused(core.review.findings.create({ sessionId: 's1', stepId: 'refunds', title: 'two\nlines' }));
+    await refused(core.review.findings.create({ sessionId: 's1', stepId: '../refunds', title: 'x' }));
+    await refused(
+      core.review.findings.create({ sessionId: 's1', stepId: 'refunds', title: 'x', evidenceId: 'e1' }),
+    );
+    await refused(core.review.findings.preview({ findingId: finding, as: 'review' as never }));
+    await refused(
+      core.review.findings.post({ findingId: finding, previewHash: 'x', body: 'injected' } as never),
+    );
+    await refused(core.review.findings.track({ sessionId: 's1', on: 'yes' as never }));
+  });
+
+  test(
     'asks about every pull request merged since the live commit',
     async ({ core }) => {
       await signIn(core);
