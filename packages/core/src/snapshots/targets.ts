@@ -21,7 +21,7 @@ export interface SnapshotTarget {
 }
 
 /** The tags of the Project environments the connection is linked to. */
-function linkedTags(services: Pick<CoreServices, 'store'>, connectionId: string): EnvironmentTag[] {
+export function linkedTags(services: Pick<CoreServices, 'store'>, connectionId: string): EnvironmentTag[] {
   return services.store.projectLinks.forTarget('database', 'connection', connectionId).flatMap((link) => {
     const found = services.store.projects
       .get(link.projectId)

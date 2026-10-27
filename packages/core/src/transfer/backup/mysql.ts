@@ -34,11 +34,13 @@ export function mysqlDumpArgs(
   endpoint: ToolEndpoint,
   database: string,
   options: BackupOptions,
-  outFile: string,
+  /** Null writes to stdout: a masked clone pipes it straight into the client (WP 13.19c). */
+  outFile: string | null,
   tool: DumpToolFlags = {},
 ): string[] {
   void endpoint;
-  const args = [`--defaults-extra-file=${optionFile}`, `--result-file=${outFile}`];
+  const args = [`--defaults-extra-file=${optionFile}`];
+  if (outFile !== null) args.push(`--result-file=${outFile}`);
   // MySQL's mysqldump writes SET @@GLOBAL.GTID_PURGED on servers with GTIDs, which fails when the dump is restored
   // into another database of a server that already has them; MariaDB's tools have no such option.
   if (tool.gtidPurgedOff) args.push('--set-gtid-purged=OFF');

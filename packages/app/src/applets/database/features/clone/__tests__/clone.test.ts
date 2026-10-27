@@ -1,0 +1,125 @@
+import type { PromptRequest } from '@suite/contracts';
+import { PROJECT_IDS } from '@suite/mock-core/testing';
+import type { RpcMessage } from '@suite/rpc';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { byTestId, mountTestApp, settle, waitFor, type TestApp } from '#app/shell/__tests__/harness';
+import type { FeatureEntry } from '#app/shell/registry';
+import feature from '../feature';
+import catalog from '../locales/en.json';
+
+// database.cloneTables (capture and snapshot design §10.2, §13 and §16.4, WP 13.19c, workflow 11, XFER-5): a Project
+// hands over two environments and the tables to clone. The dialog opens with the plan, and nothing runs on arrival:
+// the masking table (each column, its function and why), the text and JSON columns to check by hand, what masking
+// doesn't promise, and every step as text. Clone applies that plan, the core's approval answered; the target's name
+// can change, which plans again before anything can run.
+
+vi.setConfig({ testTimeout: 60_000 });
+
+let app: TestApp | null = null;
+afterEach(() => {
+  app?.unmount();
+  app = null;
+});
+
+async function mount(): Promise<{
+  app: TestApp;
+  asked: PromptRequest[];
+  sent: { method: string; params: unknown }[];
+}> {
+  const features: FeatureEntry[] = [{ feature, applet: 'database' }];
+  const mounted = await mountTestApp({ features, catalogs: [catalog], scenario: 'projects' });
+  const core = mounted.shell.featureContext.core;
+  const asked: PromptRequest[] = [];
+  core.on('prompt.request', (request) => {
+    asked.push(request);
+    if (request.kind !== 'confirm') return;
+    void core.prompts.respond({
+      promptId: request.promptId,
+      response: {
+        kind: 'confirm',
+        confirmed: true,
+        ...(request.typed ? { typedText: request.typed.expected } : {}),
+      },
+    });
+  });
+  const sent: { method: string; params: unknown }[] = [];
+  const transport = mounted.transport();
+  const send = transport.send.bind(transport);
+  transport.send = (message: RpcMessage) => {
+    if (message.t === 'req' && message.method.startsWith('snapshots.'))
+      sent.push({ method: message.method, params: message.params });
+    send(message);
+  };
+  app = mounted;
+  return { app: mounted, asked, sent };
+}
+
+const handOver = (target: TestApp, fromEnv = 'staging') =>
+  target.shell.commands.execute('database.cloneTables', {
+    projectId: PROJECT_IDS.shop,
+    payload: { fromEnv, toEnv: 'local', tables: ['customers', 'orders'], masking: 'project' },
+  });
+
+const rows = (id: string) => [...document.querySelectorAll<HTMLElement>(`[data-testid="${id}"]`)];
+
+describe('database.cloneTables', () => {
+  it('opens with the plan, the masking table and its limits, and runs nothing on arrival', async () => {
+    const { app: mounted, sent } = await mount();
+    await handOver(mounted);
+    await waitFor('clone.dialog');
+    await vi.waitFor(() => expect(rows('clone.masking.row').length).toBeGreaterThan(0));
+    expect(byTestId('clone.source')?.textContent).toContain('staging');
+    expect(byTestId('clone.limits')?.textContent).toContain('not anonymisation');
+    const masked = rows('clone.masking.row').map((row) => row.textContent ?? '');
+    expect(masked.some((text) => text.includes('email'))).toBe(true);
+    expect(rows('clone.step').length).toBeGreaterThan(0);
+    expect(sent.map((s) => s.method)).toEqual(['snapshots.plan']);
+    expect(sent[0]?.params).toMatchObject({
+      action: 'clone',
+      from: { tables: ['customers', 'orders'] },
+      masking: 'project',
+    });
+  });
+
+  it('clones with the plan it showed, answering the core’s approval', async () => {
+    const { app: mounted, sent, asked } = await mount();
+    await handOver(mounted);
+    await waitFor('clone.dialog');
+    await vi.waitFor(() =>
+      expect((byTestId('clone.apply') as HTMLButtonElement | null)?.disabled).toBe(false),
+    );
+    byTestId('clone.apply')?.click();
+    await vi.waitFor(() => expect(sent.map((s) => s.method)).toContain('snapshots.apply'));
+    const applied = sent.find((s) => s.method === 'snapshots.apply')?.params as { planId: string };
+    expect(applied.planId).toMatch(/^snap_plan_/);
+    await vi.waitFor(() => expect(byTestId('clone.dialog')).toBeNull());
+    expect(asked.some((request) => request.kind === 'confirm')).toBe(true);
+  });
+
+  it('plans again when the target’s name changes, before Clone can run', async () => {
+    const { app: mounted, sent } = await mount();
+    await handOver(mounted);
+    await waitFor('clone.dialog');
+    await vi.waitFor(() =>
+      expect((byTestId('clone.apply') as HTMLButtonElement | null)?.disabled).toBe(false),
+    );
+    const input = byTestId('clone.database') as HTMLInputElement;
+    input.value = 'shop_copy';
+    input.dispatchEvent(new Event('input'));
+    await settle();
+    expect((byTestId('clone.apply') as HTMLButtonElement).disabled).toBe(true);
+    byTestId('clone.plan')?.click();
+    await vi.waitFor(() => expect(sent.filter((s) => s.method === 'snapshots.plan')).toHaveLength(2));
+    expect(sent.at(-1)?.params).toMatchObject({ into: { database: 'shop_copy' } });
+  });
+
+  it('shows the core’s refusal of a production source, and clones nothing', async () => {
+    const { app: mounted, sent } = await mount();
+    await handOver(mounted, 'production');
+    await waitFor('clone.dialog');
+    await vi.waitFor(() => expect(byTestId('shared.errorBlock')).not.toBeNull());
+    expect((byTestId('clone.apply') as HTMLButtonElement).disabled).toBe(true);
+    expect(sent.map((s) => s.method)).toEqual(['snapshots.plan']);
+  });
+});
