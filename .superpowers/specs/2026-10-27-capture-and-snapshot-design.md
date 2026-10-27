@@ -52,7 +52,7 @@
 | CS5 | Retention | 24 hours and 256 MB per site, whichever comes first; what a finding needs is copied into it (§5.3) |
 | CS6 | Two kinds of snapshot | *Restorable* snapshots (WP 2.5's backup formats, or a Postgres template) for 13.19 and clones; *row* snapshots (each table's rows in key order) for diffs (§9) |
 | CS7 | The safety gate | Reads through `checkAppReads`; every clone, restore and masking statement through origin `restore`, previewed and approved; targets only `local`-tagged environments (§12) |
-| CS8 | Masking | In a staging database on the local server, before it gets its final name; the unmasked dump deleted in a `finally`; a sweep at start drops any half-masked database (§13) |
+| CS8 | Masking | The source is streamed from dump tool to restore tool, never written to a file, into a staging database on the local server, masked and checked there before it gets its final name; a `finally` drops it on failure, and a sweep at start drops any left by a crash (§13) |
 
 ## Part A — Runtime capture
 
@@ -146,7 +146,7 @@ A request the app handled without the router (a direct port, a test client) stil
    - for a recipe's own PHP process, it passes the same setting through an extra ini scan directory (`PHP_INI_SCAN_DIR`), which `php -S` children inherit (Q2 checks whether `artisan serve` passes it on);
    - its `queue` process gets the same, so jobs run by the worker can be recorded later (not in v1).
 2. The prepend file (`packages/core/src/capture/php/prepend.php`, shipped with the app) runs before `public/index.php`. It:
-   - returns at once unless `SUITE_CAPTURE_DIR` is set and the request is a web request;
+   - returns at once unless `SUITE_CAPTURE_DIR` is set and the request is a web request, or when the request carries `X-Suite-Via: share` (§5.4);
    - sets `APP_PACKAGES_CACHE` to `<dataDir>/capture/sites/<siteId>/packages.php`, Laravel's own override for where it keeps its package manifest (Q2);
    - when that file is missing or older than `vendor/composer/installed.json`, builds it with the app's own `Illuminate\Foundation\PackageManifest` (so discovery and `dont-discover` work exactly as Laravel does), adds {brand}'s provider entry, and writes it to a temporary file renamed into place;
    - registers an autoloader for {brand}'s namespace only (`SuiteCapture\`), mapped to files under `<dataDir>/capture/php/`.
