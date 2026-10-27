@@ -1,8 +1,8 @@
 import { z } from 'zod';
 
-import { CapturedRequestSchema, type CapturedRequest } from '../../capture';
-import { Sha256HexSchema } from '../../protection';
-import { RowsDiffSchema, type RowsDiff } from '../../snapshots';
+import { CapturedRequestSchema, type CapturedRequest } from '#contracts/capture';
+import { Sha256HexSchema } from '#contracts/protection';
+import { RowsDiffSchema, type RowsDiff } from '#contracts/snapshots';
 import { BrowserUrlSchema } from './browser';
 import { ReviewIdSchema } from './checklists';
 import { GitShaSchema } from './repos';
@@ -129,7 +129,10 @@ const count = z.number().int().nonnegative();
 const entityId = z.string().min(1).max(256);
 const at = z.string().max(64);
 /** A posted comment's or issue's page: https only. */
-const postedUrl = z.string().max(2048).regex(/^https:\/\/\S+$/);
+const postedUrl = z
+  .string()
+  .max(2048)
+  .regex(/^https:\/\/\S+$/);
 
 export const FindingTitleSchema = z
   .string()
@@ -139,9 +142,7 @@ export const FindingTitleSchema = z
   .regex(/^[^\r\n]*$/, 'One line');
 export const FindingDescriptionSchema = z.string().max(FINDING_DESCRIPTION_MAX);
 
-const posted = z
-  .array(z.object({ as: FindingTargetSchema, url: postedUrl, at }))
-  .max(FINDING_POSTS_MAX);
+const posted = z.array(z.object({ as: FindingTargetSchema, url: postedUrl, at })).max(FINDING_POSTS_MAX);
 
 export const ReviewFindingSchema = z
   .object({

@@ -134,7 +134,12 @@ describe('the link sheet', () => {
 
   it("says which applet a link needs when this version doesn't have it", async () => {
     app = await mount();
-    await open(app, url('review.openFinding', null, null, { findingId: 'f1' }));
+    // Only the query feature, left out here, registers it. (review.openFinding was the example until 2.35.0 took it
+    // off the link allowlist.)
+    await open(
+      app,
+      url('database.openSqlWithPlan', null, null, { sql: 'SELECT 1', bindings: [], mode: 'plan' }),
+    );
     expect(await sheetText()).toContain("which this version doesn't have");
     expect(byTestId('handoffs.sheet.open')).toBeNull();
   });

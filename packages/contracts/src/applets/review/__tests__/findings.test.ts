@@ -123,7 +123,9 @@ describe('review.findings.* (WP 14.14a, 2.35.0)', () => {
     const create = REVIEW_METHODS['review.findings.create'].params;
     const valid = { sessionId: SESSION_ID, stepId: 'refunds', title: 'It fails' };
     expect(create.safeParse(valid).success).toBe(true);
-    expect(create.safeParse({ ...valid, description: 'x'.repeat(FINDING_DESCRIPTION_MAX) }).success).toBe(true);
+    expect(create.safeParse({ ...valid, description: 'x'.repeat(FINDING_DESCRIPTION_MAX) }).success).toBe(
+      true,
+    );
     for (const bad of [
       { ...valid, title: '' },
       { ...valid, title: ' ' },
@@ -148,7 +150,8 @@ describe('review.findings.* (WP 14.14a, 2.35.0)', () => {
       expect(REVIEW_METHODS[name].params.safeParse({ findingId: '../x' }).success, name).toBe(false);
 
     const preview = REVIEW_METHODS['review.findings.preview'].params;
-    for (const as of FINDING_TARGETS) expect(preview.safeParse({ findingId: FINDING_ID, as }).success).toBe(true);
+    for (const as of FINDING_TARGETS)
+      expect(preview.safeParse({ findingId: FINDING_ID, as }).success).toBe(true);
     expect(preview.safeParse({ findingId: FINDING_ID, as: 'review' }).success).toBe(false);
 
     const post = REVIEW_METHODS['review.findings.post'].params;
@@ -167,7 +170,9 @@ describe('review.findings.* (WP 14.14a, 2.35.0)', () => {
 
   it('bundles the step’s evidence, redacted and bounded, with what was left out counted', () => {
     expect(ReviewFindingSchema.parse(finding)).toEqual(finding);
-    expect(ReviewFindingSchema.safeParse({ ...finding, diff: null, diffState: 'notTracked' }).success).toBe(true);
+    expect(ReviewFindingSchema.safeParse({ ...finding, diff: null, diffState: 'notTracked' }).success).toBe(
+      true,
+    );
     expect(
       ReviewFindingSchema.safeParse({
         ...finding,
@@ -188,7 +193,8 @@ describe('review.findings.* (WP 14.14a, 2.35.0)', () => {
     const count = Math.ceil(FINDING_MAX_BYTES / 1_000_000) + 1;
     expect(count).toBeLessThanOrEqual(FINDING_REQUESTS_MAX);
     expect(
-      ReviewFindingSchema.safeParse({ ...finding, requests: Array.from({ length: count }, () => heavy) }).success,
+      ReviewFindingSchema.safeParse({ ...finding, requests: Array.from({ length: count }, () => heavy) })
+        .success,
     ).toBe(false);
   });
 
@@ -215,16 +221,25 @@ describe('review.findings.* (WP 14.14a, 2.35.0)', () => {
 
   it('previews what a post sends, bounded, with an issue’s title only for an issue', () => {
     const comment = { previewHash: HASH, as: 'comment', title: null, body: 'Finding: …', warnings: [] };
-    const issue = { ...comment, as: 'issue', title: 'Refunding two orders fails', warnings: ['issuesPermission'] };
+    const issue = {
+      ...comment,
+      as: 'issue',
+      title: 'Refunding two orders fails',
+      warnings: ['issuesPermission'],
+    };
     expect(FindingPreviewSchema.parse(comment)).toEqual(comment);
     expect(FindingPreviewSchema.parse(issue)).toEqual(issue);
     expect(FindingPreviewSchema.safeParse({ ...issue, title: null }).success).toBe(false);
     expect(FindingPreviewSchema.safeParse({ ...comment, title: 'x' }).success).toBe(false);
-    expect(FindingPreviewSchema.safeParse({ ...comment, body: 'x'.repeat(POSTED_BODY_MAX + 1) }).success).toBe(false);
+    expect(
+      FindingPreviewSchema.safeParse({ ...comment, body: 'x'.repeat(POSTED_BODY_MAX + 1) }).success,
+    ).toBe(false);
     expect(FINDING_POST_WARNINGS).toEqual(['issuesPermission', 'alreadyPosted', 'headMoved']);
     expect(FINDING_REFUSALS).toEqual(['tooMany', 'superseded', 'notTrackable']);
     const posted = REVIEW_METHODS['review.findings.post'].result;
-    expect(posted.safeParse({ as: 'issue', url: 'https://github.com/acme/shop/issues/9' }).success).toBe(true);
+    expect(posted.safeParse({ as: 'issue', url: 'https://github.com/acme/shop/issues/9' }).success).toBe(
+      true,
+    );
     expect(posted.safeParse({ as: 'issue', url: 'javascript:alert(1)' }).success).toBe(false);
   });
 
@@ -237,10 +252,12 @@ describe('review.findings.* (WP 14.14a, 2.35.0)', () => {
       step: { stepId: 'refunds', state: 'snapshotting', progress: 0.4 },
     };
     expect(FindingTrackingSchema.parse(tracking)).toEqual(tracking);
-    expect(FindingTrackingSchema.safeParse({ ...tracking, step: null, estimateBytes: null }).success).toBe(true);
-    expect(FindingTrackingSchema.safeParse({ ...tracking, step: { ...tracking.step, progress: 2 } }).success).toBe(
-      false,
+    expect(FindingTrackingSchema.safeParse({ ...tracking, step: null, estimateBytes: null }).success).toBe(
+      true,
     );
+    expect(
+      FindingTrackingSchema.safeParse({ ...tracking, step: { ...tracking.step, progress: 2 } }).success,
+    ).toBe(false);
   });
 
   it('makes review.openFinding final and keeps it off the link allowlist', () => {
