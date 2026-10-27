@@ -133,7 +133,11 @@ function warningsOf(
     ['checkNameDiffers', required.length > 0 && allSeen && !requiresCheck],
     // Review Phase 3 plan §3.3.5: where an approval is given to one head (GitLab), a project that keeps approvals after
     // new commits carries them to commits nobody tested.
-    ['approvalsKept', pull.pinned && rulesetsRead && rulesets?.dismissStale === false],
+    [
+      'approvalsKept',
+      // Kept approvals, or a setting the host doesn't show, are trusted less (security review of #358).
+      pull.pinned && rulesetsRead && rulesets !== null && rulesets.dismissStale !== true,
+    ],
   ];
   return found.filter(([, applies]) => applies).map(([warning]) => warning);
 }

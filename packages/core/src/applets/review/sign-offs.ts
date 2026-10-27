@@ -45,6 +45,16 @@ export function markedHead(text: string): string | null {
   return match === null ? null : match[2]!;
 }
 
+const APPROVED = /<!-- suite:review-approved head=([0-9a-f]{40}|[0-9a-f]{64}) -->/gu;
+
+/**
+ * The head a GitLab note's approved marker names (the last one), or null: a note that approved nothing, or whose
+ * approval Request changes withdrew (security review of #358).
+ */
+export function approvedHead(text: string): string | null {
+  return [...text.matchAll(APPROVED)].at(-1)?.[1] ?? null;
+}
+
 function statusBase(description: string): string | null {
   const match = STATUS_BASE.exec(description);
   return match === null ? null : refOf(match[1]!);

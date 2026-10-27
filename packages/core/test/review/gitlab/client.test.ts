@@ -3,7 +3,7 @@ import { SUMMARY_COMMENT_MARKER } from '@suite/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { createGitLabApi } from '#core/applets/review/gitlab/client';
-import { checkMarker } from '#core/applets/review/markdown';
+import { approvedMarker, checkMarker } from '#core/applets/review/markdown';
 import { harness, type Harness } from '../../accounts/helpers';
 
 // Review Phase 3 plan §3.3.4–§3.3.6 (PR 4): the GitLab client behind the provider interface, against the fake
@@ -203,7 +203,9 @@ describe('the GitLab client', () => {
   it('derives reviews from the approvals, each approver’s access level, and their newest marked note', async () => {
     const { id, api } = await gitlab();
     const note = (user: string, head: string) =>
-      as(user, 'POST', '/projects/7/merge_requests/12/notes', { body: `ok\n${checkMarker('main', head)}` });
+      as(user, 'POST', '/projects/7/merge_requests/12/notes', {
+        body: `ok\n${approvedMarker(head)}\n${checkMarker('main', head)}`,
+      });
     for (const user of ['ana', 'rita', 'bob'] as const)
       await as(user, 'POST', '/projects/7/merge_requests/12/approve', { sha: sha('a') });
     await fetch(`${h.gitlab.url}/api/v4/projects/7/merge_requests/12/approve`, {
@@ -302,5 +304,93 @@ describe('the GitLab client', () => {
       code: 'REMOTE_FORBIDDEN',
       message: expect.stringContaining('api scope') as string,
     });
+  });
+
+  it('records an approval that already stands as done, never approving twice (#358 B2)', async () => {
+    const { id, api } = await gitlab();
+    const approve = () =>
+      api.createReview(id, storefront, 12, { commitId: sha('a'), event: 'APPROVE', body: '' }, signal());
+    await approve();
+    await approve();
+    expect(paths().filter((p) => p.endsWith('/approve'))).toHaveLength(1);
+    expect(h.service.list()[0]?.state).toBe('ok');
+  });
+
+  it('refuses to approve, sending nothing, where the user can’t approve', async () => {
+    const { id, api } = await gitlab();
+    // !15 is ana's own.
+    await expect(
+      api.createReview(id, storefront, 15, { commitId: sha('a'), event: 'APPROVE', body: '' }, signal()),
+    ).rejects.toMatchObject({ code: 'REMOTE_FORBIDDEN' });
+    expect(paths().filter((p) => p.endsWith('/approve'))).toEqual([]);
+  });
+
+  it('answers reviews as truncated when the notes run past what is read', async () => {
+    const { id, api } = await gitlab();
+    await as('rita', 'POST', '/projects/7/merge_requests/12/approve', { sha: sha('a') });
+    const page = Array.from({ length: 100 }, (_, i) => ({
+      id: i + 1,
+      body: 'chatter',
+      author: { id: 2, username: 'bob' },
+      system: false,
+      created_at: '2026-10-27T09:00:00.000Z',
+    }));
+    for (let n = 0; n < 10; n++)
+      h.gitlab.respondNext({ path: '/projects/7/merge_requests/12/notes' }, { status: 200, body: page });
+    expect((await api.reviews(id, storefront, 12, signal())).truncated).toBe(true);
+  });
+
+  it('reads no stale-approval setting as unknown, and names gitlab.com in an answer it can’t read', async () => {
+    const { id, api } = await gitlab();
+    h.gitlab.respondNext({ path: '/projects/7/approvals' }, { status: 200, body: {} });
+    expect(await api.branchRules(id, storefront, 'main', signal())).toMatchObject({ dismissStale: null });
+    h.gitlab.respondNext({ path: '/projects/7/merge_requests/12' }, { status: 200, body: {} });
+    await expect(api.pull(id, storefront, 12, signal())).rejects.toMatchObject({
+      code: 'IO_ERROR',
+      message: expect.stringContaining('gitlab.com') as string,
+    });
+  });
+
+  it('leaves out a merge request whose link or author is longer than the contract holds', async () => {
+    const { id, api } = await gitlab();
+    const mr = (iid: number, patch: Record<string, unknown>) => ({
+      iid,
+      title: `Merge request ${iid}`,
+      web_url: `https://gitlab.com/acme/web/storefront/-/merge_requests/${iid}`,
+      author: { username: 'bob' },
+      source_branch: 'feature/x',
+      target_branch: 'main',
+      sha: sha('a'),
+      state: 'opened',
+      source_project_id: 7,
+      target_project_id: 7,
+      updated_at: '2026-10-27T09:00:00.000Z',
+      ...patch,
+    });
+    await api.repository(id, storefront, signal());
+    h.gitlab.respondNext(
+      { path: '/projects/7/merge_requests' },
+      {
+        status: 200,
+        body: [
+          mr(1, {}),
+          mr(2, { web_url: `https://gitlab.com/acme/web/storefront/-/merge_requests/2?${'x'.repeat(3000)}` }),
+          mr(3, { author: { username: 'b'.repeat(300) } }),
+        ],
+      },
+    );
+    expect((await api.pulls(id, storefront, signal())).map((p) => p.number)).toEqual([1]);
+  });
+
+  it('neutralises GitLab quick actions in a note: a line starting with / never runs', async () => {
+    const { id, api } = await gitlab();
+    await api.upsertComment(
+      id,
+      storefront,
+      12,
+      { id: null, body: 'Tested.\n/merge\n  /close\na/b' },
+      signal(),
+    );
+    expect(h.gitlab.requests.at(-1)?.body).toEqual({ body: 'Tested.\n\\/merge\n  \\/close\na/b' });
   });
 });

@@ -326,10 +326,12 @@ export async function startFakeGitLab(options: FakeGitLabOptions = {}): Promise<
     if (!found) throw new HttpError(404, '404 Not found');
     return found;
   };
+  /** A user as GitLab shows one in a list (approvals, members, an author): without `bot`, which only their own record has. */
   const userJson = (id: number) => {
     const u = USERS.find((candidate) => candidate.id === id) ?? USERS[0]!;
-    return { id: u.id, username: u.username, name: u.name, bot: u.bot };
+    return { id: u.id, username: u.username, name: u.name };
   };
+  const userRecord = (id: number) => ({ ...userJson(id), bot: USERS.find((u) => u.id === id)?.bot ?? false });
   const mrJson = (project: Project, m: Mr) => ({
     id: project.id * 1000 + m.iid,
     iid: m.iid,
@@ -371,7 +373,15 @@ export async function startFakeGitLab(options: FakeGitLabOptions = {}): Promise<
     m.reviewers.some((id) => userJson(id).username === query['reviewer_username']);
 
   const ROUTES: [string, RegExp, (c: Context) => Answer][] = [
-    ['GET', /^\/user$/, ({ user }) => userJson(user.id)],
+    ['GET', /^\/user$/, ({ user }) => userRecord(user.id)],
+    [
+      'GET',
+      /^\/users\/(\d+)$/,
+      ({ params }) => {
+        if (!USERS.some((u) => String(u.id) === params[0])) throw new HttpError(404, '404 User Not Found');
+        return userRecord(Number(params[0]));
+      },
+    ],
     [
       'GET',
       /^\/personal_access_tokens\/self$/,
@@ -440,7 +450,9 @@ export async function startFakeGitLab(options: FakeGitLabOptions = {}): Promise<
         const m = mrOf(projectOf(params[0]!), params[1]!);
         if (typeof body['sha'] === 'string' && body['sha'] !== m.sha)
           throw new HttpError(409, 'SHA does not match HEAD of source branch');
-        if (!m.approvedBy.includes(user.id)) m.approvedBy.push(user.id);
+        // As GitLab does: a user whose approval stands gets a 401.
+        if (m.approvedBy.includes(user.id)) throw new HttpError(401, '401 Unauthorized');
+        m.approvedBy.push(user.id);
         return created({ approved: true, approved_by: m.approvedBy.map((id) => ({ user: userJson(id) })) });
       },
     ],
@@ -457,11 +469,16 @@ export async function startFakeGitLab(options: FakeGitLabOptions = {}): Promise<
     [
       'GET',
       /^\/projects\/([^/]+)\/merge_requests\/(\d+)\/approvals$/,
-      ({ params }) => {
-        const m = mrOf(projectOf(params[0]!), params[1]!);
+      ({ params, user }) => {
+        const p = projectOf(params[0]!);
+        const m = mrOf(p, params[1]!);
+        const approved = m.approvedBy.includes(user.id);
         return {
           approved: m.approvedBy.length > 0,
           approved_by: m.approvedBy.map((id) => ({ user: userJson(id) })),
+          user_has_approved: approved,
+          // A Developer or more may approve once, and not their own merge request.
+          user_can_approve: !approved && (p.members[user.id] ?? 0) >= 30 && m.author !== user.id,
         };
       },
     ],

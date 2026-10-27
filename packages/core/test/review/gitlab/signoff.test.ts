@@ -130,36 +130,68 @@ describe('signing off on GitLab', () => {
 });
 
 describe('withdrawing on GitLab', () => {
+  /** The merge request now targets another branch, for the next `times` reads of it. */
+  const retargeted = (times: number) => {
+    for (let n = 0; n < times; n++)
+      t.h.gitlab.respondNext(
+        { path: '/projects/8/merge_requests/21' },
+        {
+          status: 200,
+          body: {
+            iid: 21,
+            title: 'Merge request 21',
+            web_url: 'https://gitlab.com/acme/shop/-/merge_requests/21',
+            author: { username: 'bob' },
+            source_branch: 'feature/21',
+            target_branch: 'release',
+            sha: sha('d'),
+            state: 'opened',
+            source_project_id: 8,
+            target_project_id: 8,
+            updated_at: '2026-10-27T09:00:00.000Z',
+            description: '',
+          },
+        },
+      );
+  };
+
   it('previews and posts the failed status, the external check’s failed, and the approval withdrawn', async () => {
     t = await gitlabReview();
     const session = await passed(shop, 21);
     await signOff(session.id, 'approve');
-    // The merge request now targets another branch.
-    t.h.gitlab.respondNext(
-      { path: '/projects/8/merge_requests/21' },
-      {
-        status: 200,
-        body: {
-          iid: 21,
-          title: 'Merge request 21',
-          web_url: 'https://gitlab.com/acme/shop/-/merge_requests/21',
-          author: { username: 'bob' },
-          source_branch: 'feature/21',
-          target_branch: 'release',
-          sha: sha('d'),
-          state: 'opened',
-          source_project_id: 8,
-          target_project_id: 8,
-          updated_at: '2026-10-27T09:00:00.000Z',
-          description: '',
-        },
-      },
-    );
+    retargeted(2);
     const shown = await t.review.withdraw.preview(session.id, t.signal);
     expect(shown).toMatchObject({
       record: { kind: 'status', state: 'failure' },
       externalCheck: { name: 'QA', status: 'failed' },
       unapprove: true,
     });
+    const before = writes(t.h).length;
+    const done = await t.review.withdraw.post(
+      { sessionId: session.id, previewHash: shown.previewHash },
+      t.signal,
+    );
+    expect(writes(t.h).slice(before)).toEqual([
+      `POST /projects/8/statuses/${sha('d')}`,
+      'POST /projects/8/merge_requests/21/status_check_responses',
+      'POST /projects/8/merge_requests/21/unapprove',
+    ]);
+    expect(done).toMatchObject({
+      record: { kind: 'status' },
+      external: { id: expect.any(String) as string },
+      unapproved: true,
+    });
+  });
+
+  it('says the approval wasn’t withdrawn when that call fails', async () => {
+    t = await gitlabReview();
+    const session = await passed(shop, 21);
+    await signOff(session.id, 'approve');
+    retargeted(2);
+    const shown = await t.review.withdraw.preview(session.id, t.signal);
+    t.h.gitlab.respondNext({ path: '/projects/8/merge_requests/21/unapprove' }, { status: 500, body: {} });
+    expect(
+      await t.review.withdraw.post({ sessionId: session.id, previewHash: shown.previewHash }, t.signal),
+    ).toMatchObject({ unapproved: false });
   });
 });

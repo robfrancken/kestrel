@@ -16,7 +16,8 @@ import { sha256 } from '#core/files/hash-cache';
 import type { ReviewPostedText, ReviewSessionRow, ReviewSubmissionRow } from '#core/store/types';
 import { requireHost, sameLogin, type ReviewDeps } from './deps';
 import type { HostingApi } from './hosting/api';
-import { checkMarker, isCarried, shortSha, signOffText } from './markdown';
+import { approvedMarker, checkMarker, isCarried, shortSha, signOffText } from './markdown';
+import { approvedHead } from './sign-offs';
 import { pullSubmissions, type Sessions } from './sessions';
 import { signOffEvent } from './timeline';
 
@@ -135,7 +136,7 @@ export function createSubmit(deps: ReviewDeps, sessions: Sessions): Submit {
     });
     const posted = api.capabilities.requestChanges
       ? text
-      : await withoutReview(text, session, account, api, verdict, signal);
+      : await withoutReview(text, session, account, api, verdict, existing?.body ?? null, signal);
     const mode = existing ? 'update' : 'create';
     return { session, posted, mode, hash: hashOf(session, posted, mode) };
   }
@@ -151,6 +152,7 @@ export function createSubmit(deps: ReviewDeps, sessions: Sessions): Submit {
     account: Account,
     api: HostingApi,
     verdict: Verdict,
+    previous: string | null,
     signal: AbortSignal,
   ): Promise<ReviewPostedText> {
     const { repository, number } = session;
@@ -164,11 +166,18 @@ export function createSubmit(deps: ReviewDeps, sessions: Sessions): Submit {
       (await api.reviews(account.id, repository, number, signal)).items.some(
         (review) => review.state === 'APPROVED' && sameLogin(review.login, account.login),
       );
+    // The head approved: Approve's own, Comment only's carried from the tester's note, none after Request changes
+    // (security review of #358: the gate counts an approval only for the head this names).
+    const approved =
+      verdict === 'approve'
+        ? session.testedSha
+        : verdict === 'comment' && previous !== null
+          ? approvedHead(previous)
+          : null;
+    const markers = `${approved === null ? '' : `${approvedMarker(approved)}\n`}${checkMarker(session.baseRef, session.testedSha)}`;
     return {
       ...text,
-      comment: {
-        body: `${text.comment.body}\n\n${text.review.body}\n\n${checkMarker(session.baseRef, session.testedSha)}`,
-      },
+      comment: { body: `${text.comment.body}\n\n${text.review.body}\n\n${markers}` },
       externalCheck:
         check === null || record.kind !== 'status'
           ? null

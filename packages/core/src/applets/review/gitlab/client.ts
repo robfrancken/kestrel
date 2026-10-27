@@ -3,10 +3,12 @@ import {
   COMPARE_PATH_MAX,
   GitShaSchema,
   isRefName,
+  LOGIN_MAX,
   isSuiteError,
   PULL_TITLE_MAX,
   REPOSITORIES_LIST_MAX,
   RepoRefSchema,
+  URL_MAX,
   suiteError,
   type Account,
   type BoundedList,
@@ -31,7 +33,7 @@ import type {
   RawSearchPull,
   RawStatus,
 } from '../hosting/api';
-import { markedHead } from '../sign-offs';
+import { approvedHead, markedHead } from '../sign-offs';
 import { cut } from '../text';
 
 // Review Phase 3 plan §3.3.4–§3.3.6 (PR 4, REVIEW-22): GitLab behind the provider interface, over AccountsApi.request
@@ -60,6 +62,8 @@ const NOTE_PAGES = 10;
 const FILE_MAX = 1024 * 1024;
 /** Developer: the access level whose approval counts (§3.3.5). */
 const DEVELOPER = 30;
+/** A project's or a group's access token acts as a bot user named like this. */
+const BOT_USERNAME = /^(?:project|group)_\d+_bot/;
 const MAINTAINER = 40;
 
 const enc = encodeURIComponent;
@@ -167,7 +171,7 @@ export function createGitLabApi(accounts: AccountsApi): HostingApi {
       await get(accountId, `/projects/${enc(`${repo.owner}/${repo.name}`)}`, undefined, signal),
     );
     const id = int(answer?.['id']);
-    if (answer === null || id === null) malformed('the project');
+    if (answer === null || id === null) malformed('the project', repo.host);
     keep(projects, projectKey(accountId, repo), id, PROJECTS_MAX);
     return answer;
   }
@@ -186,7 +190,7 @@ export function createGitLabApi(accounts: AccountsApi): HostingApi {
   /** A merge request's page on the account's host, or null. */
   const page = (value: unknown, host: string): string | null => {
     const url = str(value);
-    return url !== null && isHostPage(host, url, 'gitlab') ? url : null;
+    return url !== null && url.length <= URL_MAX && isHostPage(host, url, 'gitlab') ? url : null;
   };
 
   /** A merge request as the interface's pull request, or null when a field doesn't parse. */
@@ -195,7 +199,7 @@ export function createGitLabApi(accounts: AccountsApi): HostingApi {
     const number = int(mr?.['iid']);
     const title = str(mr?.['title']);
     const url = page(mr?.['web_url'], host);
-    const login = str(obj(mr?.['author'])?.['username']);
+    const login = authorOf(mr?.['author']).username;
     const headRef = str(mr?.['source_branch']);
     const headSha = mr?.['sha'];
     const baseRef = str(mr?.['target_branch']);
@@ -251,12 +255,16 @@ export function createGitLabApi(accounts: AccountsApi): HostingApi {
   };
 
   /** The merge request's notes, oldest first, at most NOTE_PAGES pages. */
+  /**
+   * The merge request's notes, newest first, at most NOTE_PAGES pages; `truncated` when there may be more, so nothing
+   * concludes from a list that could miss a newer note (security review of #358).
+   */
   async function notes(
     accountId: string,
     repo: RepoRef,
     number: number,
     signal: AbortSignal,
-  ): Promise<Json[]> {
+  ): Promise<{ notes: Json[]; truncated: boolean }> {
     const path = `${await mrPath(accountId, repo, number, signal)}/notes`;
     const found: Json[] = [];
     for (let at = 1; at <= NOTE_PAGES; at++) {
@@ -264,7 +272,7 @@ export function createGitLabApi(accounts: AccountsApi): HostingApi {
         await get(
           accountId,
           path,
-          { sort: 'asc', order_by: 'created_at', per_page: '100', page: String(at) },
+          { sort: 'desc', order_by: 'created_at', per_page: '100', page: String(at) },
           signal,
         ),
       );
@@ -272,10 +280,26 @@ export function createGitLabApi(accounts: AccountsApi): HostingApi {
         const note = obj(item);
         if (note !== null && note['system'] !== true) found.push(note);
       }
-      if (answer.length < 100) break;
+      if (answer.length < 100) return { notes: found, truncated: false };
     }
-    return found;
+    return { notes: found, truncated: true };
   }
+
+  /** A note's author, the login bounded as the contract holds it. */
+  const authorOf = (value: unknown): { id: number | null; username: string | null } => {
+    const user = obj(value);
+    const username = str(user?.['username']);
+    return {
+      id: int(user?.['id']),
+      username: username !== null && username.length <= LOGIN_MAX ? username : null,
+    };
+  };
+
+  /**
+   * GitLab's quick actions run from any line of a note that starts with `/` (`/merge`, `/close`): every such line is
+   * escaped, so a summary or a step's note never acts (security review of #358).
+   */
+  const inert = (body: string): string => body.replace(/^([ \t]*)\//gm, '$1\\/');
 
   const noteUrl = (repo: RepoRef, number: number, id: string) =>
     `https://${repo.host}/${repo.owner}/${repo.name}/-/merge_requests/${number}#note_${id}`;
@@ -302,7 +326,7 @@ export function createGitLabApi(accounts: AccountsApi): HostingApi {
     signal: AbortSignal,
   ): Promise<RawPullDetail> {
     const answer = await get(accountId, await mrPath(accountId, repo, number, signal), undefined, signal);
-    const pull = rawPull(answer, repo.host) ?? malformed('the merge request');
+    const pull = rawPull(answer, repo.host) ?? malformed('the merge request', repo.host);
     const mr = obj(answer);
     return {
       ...pull,
@@ -323,7 +347,7 @@ export function createGitLabApi(accounts: AccountsApi): HostingApi {
     async repository(accountId, repo, signal) {
       const answer = await project(accountId, repo, signal);
       const defaultBranch = str(answer['default_branch']);
-      if (defaultBranch === null || !isRefName(defaultBranch)) malformed('the project');
+      if (defaultBranch === null || !isRefName(defaultBranch)) malformed('the project', repo.host);
       const permissions = obj(answer['permissions']);
       const levels = [obj(permissions?.['project_access']), obj(permissions?.['group_access'])].map(
         (access) => int(access?.['access_level']),
@@ -381,7 +405,8 @@ export function createGitLabApi(accounts: AccountsApi): HostingApi {
       if (answer === null) return null;
       const content = str(answer['content']);
       const blob = str(answer['blob_id']);
-      if (content === null || blob === null || answer['encoding'] !== 'base64') malformed('the project file');
+      if (content === null || blob === null || answer['encoding'] !== 'base64')
+        malformed('the project file', repo.host);
       const text = Buffer.from(content, 'base64');
       if (text.byteLength > FILE_MAX)
         throw suiteError('INVALID_INPUT', 'The project file is larger than 1 MB', {
@@ -394,7 +419,17 @@ export function createGitLabApi(accounts: AccountsApi): HostingApi {
       // GitLab has no review: Approve is an approval bound to the tested head; the rest is the note (submit.ts).
       if (review.event !== 'APPROVE') throw suiteError('UNSUPPORTED', 'GitLab has no review but an approval');
       requireSha(review.commitId);
-      const path = `${await mrPath(accountId, repo, number, signal)}/approve`;
+      const at = await mrPath(accountId, repo, number, signal);
+      // GitLab answers a second approve with a 401, which reads as a revoked sign-in (security review of #358): an
+      // approval that already stands is done, and one the user may not give is refused, both before any write.
+      const state = obj(await get(accountId, `${at}/approvals`, undefined, signal));
+      if (state?.['user_has_approved'] === true)
+        return { id: `approval-${number}`, url: pullUrl(repo, number) };
+      if (state?.['user_can_approve'] === false)
+        throw suiteError('REMOTE_FORBIDDEN', `${repo.host} doesn't let this account approve !${number}`, {
+          data: { reason: 'permission' },
+        });
+      const path = `${at}/approve`;
       try {
         await call(accountId, { method: 'POST', path, body: { sha: review.commitId } }, signal);
       } catch (error) {
@@ -436,17 +471,17 @@ export function createGitLabApi(accounts: AccountsApi): HostingApi {
         ),
       );
       const id = int(answer?.['id']);
-      if (id === null) malformed('the commit status');
+      if (id === null) malformed('the commit status', repo.host);
       return { id: String(id), url: null };
     },
 
     async findMarkedComment(accountId, repo, number, marker, login, signal) {
-      const mine = (await notes(accountId, repo, number, signal)).filter(
-        (note) =>
-          str(obj(note['author'])?.['username'])?.toLowerCase() === login.toLowerCase() &&
-          (str(note['body']) ?? '').includes(marker),
+      // Newest first: the tester's newest marked note.
+      const note = (await notes(accountId, repo, number, signal)).notes.find(
+        (found) =>
+          authorOf(found['author']).username?.toLowerCase() === login.toLowerCase() &&
+          (str(found['body']) ?? '').includes(marker),
       );
-      const note = mine.at(-1);
       const id = int(note?.['id']);
       if (note === undefined || id === null) return null;
       return { id: String(id), url: noteUrl(repo, number, String(id)), body: str(note['body']) ?? '' };
@@ -456,15 +491,15 @@ export function createGitLabApi(accounts: AccountsApi): HostingApi {
       const path = `${await mrPath(accountId, repo, number, signal)}/notes`;
       const answer = obj(
         comment.id === null
-          ? await call(accountId, { method: 'POST', path, body: { body: comment.body } }, signal)
+          ? await call(accountId, { method: 'POST', path, body: { body: inert(comment.body) } }, signal)
           : await call(
               accountId,
-              { method: 'PUT', path: `${path}/${enc(comment.id)}`, body: { body: comment.body } },
+              { method: 'PUT', path: `${path}/${enc(comment.id)}`, body: { body: inert(comment.body) } },
               signal,
             ),
       );
       const id = int(answer?.['id']);
-      if (id === null) malformed('the note');
+      if (id === null) malformed('the note', repo.host);
       return { id: String(id), url: noteUrl(repo, number, String(id)) };
     },
 
@@ -525,7 +560,11 @@ export function createGitLabApi(accounts: AccountsApi): HostingApi {
       return {
         reviewsRequired: int(approvals?.['approvals_before_merge']),
         // GitLab keeps approvals after new commits unless the project resets them (preflight's approvalsKept).
-        dismissStale: approvals?.['reset_approvals_on_push'] !== false,
+        // Null when GitLab doesn't say (an older version, a tier without the setting): preflight then warns.
+        dismissStale:
+          typeof approvals?.['reset_approvals_on_push'] === 'boolean'
+            ? approvals['reset_approvals_on_push']
+            : null,
         checks: names.map((context) => ({ context, app: false })),
         skippedChecks: 0,
       };
@@ -542,7 +581,7 @@ export function createGitLabApi(accounts: AccountsApi): HostingApi {
         ),
       );
       const sha = obj(answer?.['commit'])?.['id'];
-      if (!isSha(sha)) malformed('the branch');
+      if (!isSha(sha)) malformed('the branch', repo.host);
       const protectedBranch = answer?.['protected'];
       return {
         sha,
@@ -572,12 +611,13 @@ export function createGitLabApi(accounts: AccountsApi): HostingApi {
           { ref_name: from, per_page: '100', page: String(at) },
           signal,
         );
-        if (!Array.isArray(answer)) malformed('the commits');
+        if (!Array.isArray(answer)) malformed('the commits', repo.host);
         for (const item of answer) {
           const commit = obj(item);
           const id = commit?.['id'];
           const parents = commit?.['parent_ids'];
-          if (!isSha(id) || !Array.isArray(parents) || !parents.every(isSha)) malformed('the commits');
+          if (!isSha(id) || !Array.isArray(parents) || !parents.every(isSha))
+            malformed('the commits', repo.host);
           found.push({ sha: id, parents });
         }
         if (answer.length < 100) return { commits: found.slice(0, max), truncated: false };
@@ -612,7 +652,7 @@ export function createGitLabApi(accounts: AccountsApi): HostingApi {
                       ? 'error'
                       : 'pending',
               description: str(status?.['description']) ?? '',
-              creator: str(obj(status?.['author'])?.['username']),
+              creator: authorOf(status?.['author']).username,
               createdAt,
             },
           ];
@@ -630,39 +670,40 @@ export function createGitLabApi(accounts: AccountsApi): HostingApi {
       const approvers = list(
         obj(await get(accountId, `${path}/approvals`, undefined, signal))?.['approved_by'],
       )
-        .map((item) => obj(obj(item)?.['user']))
+        .map((item) => authorOf(obj(item)?.['user']))
         .filter(
-          (user): user is Json => user !== null && int(user['id']) !== null && str(user['username']) !== null,
+          (user): user is { id: number; username: string } => user.id !== null && user.username !== null,
         );
-      const all = approvers.length > 0 ? await notes(accountId, repo, number, signal) : [];
+      const read =
+        approvers.length > 0 ? await notes(accountId, repo, number, signal) : { notes: [], truncated: false };
       const items: RawReview[] = [];
-      for (const user of approvers.slice(0, 100)) {
-        const userId = int(user['id'])!;
-        const login = str(user['username'])!;
+      for (const { id: userId, username: login } of approvers.slice(0, 100)) {
         const member = obj(
           await orNone(() => get(accountId, `${project}/members/all/${userId}`, undefined, signal)),
         );
         const level = int(member?.['access_level']) ?? 0;
-        // Their newest note with a marker names the head they tested and approved.
-        const marked = all
-          .filter(
-            (note) =>
-              int(obj(note['author'])?.['id']) === userId && markedHead(str(note['body']) ?? '') !== null,
-          )
-          .at(-1);
-        const noteId = int(marked?.['id']);
+        // GitLab names a bot in neither approvals nor members: its own record does, and its username's shape.
+        const user = obj(await orNone(() => get(accountId, `/users/${userId}`, undefined, signal)));
+        const bot = user?.['bot'] === true || BOT_USERNAME.test(login);
+        // Their newest sign-off note (it carries the check's marker) names the head they approved, if any: Comment
+        // only carries it forward, Request changes drops it (security review of #358).
+        const signedOff = read.notes.find(
+          (note) => authorOf(note['author']).id === userId && markedHead(str(note['body']) ?? '') !== null,
+        );
+        const noteId = int(signedOff?.['id']);
         items.push({
           id: `approval-${userId}`,
           login,
           association: level >= DEVELOPER ? 'MEMBER' : 'NONE',
-          bot: user['bot'] === true || member?.['bot'] === true,
+          bot,
           state: 'APPROVED',
-          commitId: marked === undefined ? null : markedHead(str(marked['body']) ?? ''),
-          submittedAt: isoDate(marked?.['created_at']) ?? new Date(0).toISOString(),
+          commitId: signedOff === undefined ? null : approvedHead(str(signedOff['body']) ?? ''),
+          submittedAt: isoDate(signedOff?.['created_at']) ?? new Date(0).toISOString(),
           url: noteId === null ? pullUrl(repo, number) : noteUrl(repo, number, String(noteId)),
         });
       }
-      return { items, truncated: approvers.length > 100 };
+      // Notes past what is read could hold a newer sign-off: nothing is concluded then.
+      return { items, truncated: approvers.length > 100 || read.truncated };
     },
 
     async searchRequested(accountId, host, signal) {
@@ -717,7 +758,7 @@ export function createGitLabApi(accounts: AccountsApi): HostingApi {
         ),
       );
       const id = int(answer?.['id']);
-      if (id === null) malformed('the status check response');
+      if (id === null) malformed('the status check response', repo.host);
       return { id: String(id), url: pullUrl(repo, number) };
     },
   };

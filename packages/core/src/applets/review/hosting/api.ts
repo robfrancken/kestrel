@@ -71,7 +71,8 @@ export interface RequiredCheck {
  */
 export interface RawBranchRules {
   reviewsRequired: number | null;
-  dismissStale: boolean;
+  /** Whether approvals go when new commits come; null when the host doesn't say (GitLab). */
+  dismissStale: boolean | null;
   checks: RequiredCheck[];
   skippedChecks: number;
 }
