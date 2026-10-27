@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 
 import { brand } from '@suite/brand';
@@ -10,7 +11,9 @@ import { windowsSystemProgram } from '#core/util/which';
 // fixed template per OS. Every path must be on the change's allowed list and every command word must pass a strict
 // pattern; then one function quotes each value for the script's language. File contents travel as base64 and are
 // decoded by the script. replaceFile and removeFile compare the file's SHA-256 inside the script first and exit 3 when
-// it changed. The OS asks for the password in its own dialog: {brand} never sees one.
+// it changed. A written file's own SHA-256 is checked in the script before it is moved into place, so a later step (a
+// trust store's update tool) never reads anything but the bytes the preview showed. The OS asks for the password in its
+// own dialog: {brand} never sees one.
 
 /** Why a system change stopped, as the contract names it. */
 export class SystemChangeError extends Error {
@@ -37,6 +40,8 @@ const CHANGED_OUTSIDE = 3;
 const PKEXEC = '/usr/bin/pkexec';
 /** Windows passes a command line of at most 32,767 characters, the encoded script included. */
 const MAX_ENCODED = 30_000;
+/** Linux takes one argument of at most 128 KiB (MAX_ARG_STRLEN): pkexec's `sh -c <script>`. */
+const MAX_LINUX_SCRIPT = 128 * 1024 - 1;
 
 export type ElevationOutcome = 'done' | 'cancelled' | 'manual' | 'changedOutside' | 'failed';
 export interface ElevationResult {
@@ -59,6 +64,8 @@ function checkStep(step: SystemStep, allowed: ReadonlySet<string>): void {
 }
 
 const base64 = (text: string): string => Buffer.from(text, 'utf8').toString('base64');
+/** SHA-256 of text as UTF-8, in hex: what the scripts and the records compare files by. */
+export const sha256 = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
 
 /** Root's own PATH: never the user's, which could name a `mv` or `base64` from a folder the user can write. */
 const ROOT_PATH = 'PATH=/usr/bin:/bin:/usr/sbin:/sbin; export PATH';
@@ -69,10 +76,12 @@ function posixScript(steps: readonly SystemStep[], platform: NodeJS.Platform): s
   // The file must still be the one previewed (3); a hash that can't be read is a failure (1), not a change.
   const expect = (file: string, sha: string) =>
     `d=$(${hash} < ${file} | cut -d ' ' -f 1); [ -n "$d" ] || exit 1; [ "$d" = ${shellQuote(sha)} ] || exit ${CHANGED_OUTSIDE}`;
-  // A temp file in the target's folder, then a rename over it: a reader never sees half a file.
+  // A temp file in the target's folder (root's, so no one else can swap it), checked against the content's own
+  // SHA-256, then a rename over the target: a reader never sees half a file, or another one.
   const write = (target: string, content: string) => [
     `tmp=$(mktemp ${shellQuote(`${target}.XXXXXX`)})`,
     `printf '%s' ${shellQuote(base64(content))} | ${decode} > "$tmp"`,
+    `w=$(${hash} < "$tmp" | cut -d ' ' -f 1); [ "$w" = ${shellQuote(sha256(content))} ] || exit 1`,
     'chmod 0644 "$tmp"',
     `mv -f "$tmp" ${shellQuote(target)}`,
   ];
@@ -108,7 +117,7 @@ function powershellScript(steps: readonly SystemStep[]): string {
     `$d = (Get-FileHash -Algorithm SHA256 -LiteralPath ${file}).Hash; if (-not $d) { exit 1 }; if ($d.ToLowerInvariant() -ne ${powershellQuote(sha)}) { exit ${CHANGED_OUTSIDE} }`;
   const write = (target: string, content: string) => [
     `$tmp = ${powershellQuote(`${target}.${brand.executableName}-tmp`)}`,
-    `try { [IO.File]::WriteAllBytes($tmp, [Convert]::FromBase64String(${powershellQuote(base64(content))})); Move-Item -LiteralPath $tmp -Destination ${powershellQuote(target)} -Force } finally { if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force } }`,
+    `try { [IO.File]::WriteAllBytes($tmp, [Convert]::FromBase64String(${powershellQuote(base64(content))})); if ((Get-FileHash -Algorithm SHA256 -LiteralPath $tmp).Hash.ToLowerInvariant() -ne ${powershellQuote(sha256(content))}) { exit 1 }; Move-Item -LiteralPath $tmp -Destination ${powershellQuote(target)} -Force } finally { if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force } }`,
   ];
   const lines = ["$ErrorActionPreference = 'Stop'"];
   for (const step of steps) {
@@ -188,6 +197,8 @@ export async function runElevated(
     if (result.code === 1223) return 'cancelled';
     return result.code === CHANGED_OUTSIDE ? 'changedOutside' : 'failed';
   }
+  if (Buffer.byteLength(script) > MAX_LINUX_SCRIPT)
+    throw new SystemChangeError('elevationFailed', 'The change is too large for one Linux prompt');
   const result = await run(PKEXEC, ['/bin/sh', '-c', script]);
   if (result.missing || result.code === 127) return 'manual';
   if (result.code === 126) return 'cancelled';

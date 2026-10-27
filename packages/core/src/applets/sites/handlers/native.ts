@@ -1,12 +1,15 @@
-import { pendingHandlers } from '#core/server/handlers';
+import { defineHandlers } from '#core/server/handlers';
+import { nativeServiceOf } from '../native/service';
 
-// Native services (local sites design §8, Phase 3 plan §3.3, SITES-17): MySQL, MariaDB, Postgres, Redis and Mailpit,
-// one loopback instance per kind and line for every site. WP 13.17 implements them.
+// Native services (local sites design §8, Phase 3 plan §3.3, SITES-17): one loopback instance per kind and line for
+// every site, from managed runtimes. WP 13.17a runs Postgres and Mailpit; MySQL, MariaDB and Redis are WP 13.17b's.
 
-export default pendingHandlers('13.17', [
-  'sites.native.list',
-  'sites.native.start',
-  'sites.native.stop',
-  'sites.native.logs',
-  'sites.native.remove',
-]);
+export default defineHandlers({
+  'sites.native.list': (_params, { services }) => nativeServiceOf(services).list(),
+  'sites.native.start': ({ id }, { services, origin, signal }) =>
+    nativeServiceOf(services).start(id, origin, signal),
+  'sites.native.stop': ({ id }, { services }) => nativeServiceOf(services).stop(id),
+  'sites.native.logs': ({ id, tail }, { services }) => nativeServiceOf(services).logs(id, tail),
+  'sites.native.remove': ({ id, data, typed }, { services, origin, signal }) =>
+    nativeServiceOf(services).remove(id, data, typed, origin, signal),
+});

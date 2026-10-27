@@ -91,3 +91,24 @@ export function loopbackProbe(gate: EgressGate, purpose: EgressPurpose): PortPro
     }
   };
 }
+
+/** How many busy ports a service's port moves past before giving up. */
+const PORT_TRIES = 100;
+
+/**
+ * The first port from `from` up that `avoid` leaves and `probe` finds free; null after 100 busy ones. A service's port
+ * (Phase 2's Compose services, Phase 3's native instances) starts at its kind's standard one.
+ */
+export async function freePortFrom(
+  from: number,
+  avoid: (port: number) => boolean,
+  probe: PortProbe,
+): Promise<number | null> {
+  let tries = 0;
+  for (let port = from; port <= 65_535 && tries < PORT_TRIES; port += 1) {
+    if (avoid(port)) continue;
+    tries += 1;
+    if (await probe(port)) return port;
+  }
+  return null;
+}

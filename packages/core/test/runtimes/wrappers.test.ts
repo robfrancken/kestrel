@@ -37,14 +37,21 @@ describe('classifyScript', () => {
       'exec "$MISE" exec node -- node "$@"',
       '',
     ].join('\n');
-    expect(posix(node, '/Users/ada/.local/share/lerd/bin/node')).toEqual({ kind: 'wrapper', wrapper: 'lerd' });
+    expect(posix(node, '/Users/ada/.local/share/lerd/bin/node')).toEqual({
+      kind: 'wrapper',
+      wrapper: 'lerd',
+    });
     for (const tool of ['npm', 'npx', 'composer'])
-      expect(posix(`#!/bin/sh\nexec "$LERD" ${tool} "$@"\n`, `/Users/ada/.local/share/lerd/bin/${tool}`)).toEqual({
+      expect(
+        posix(`#!/bin/sh\nexec "$LERD" ${tool} "$@"\n`, `/Users/ada/.local/share/lerd/bin/${tool}`),
+      ).toEqual({
         kind: 'wrapper',
         wrapper: 'lerd',
       });
     // A script that only mentions lerd in passing is not one.
-    expect(posix('#!/bin/sh\n# installed alongside lerd-free tools\nexec /usr/local/bin/node "$@"\n')).toEqual({
+    expect(
+      posix('#!/bin/sh\n# installed alongside lerd-free tools\nexec /usr/local/bin/node "$@"\n'),
+    ).toEqual({
       kind: 'script',
     });
   });

@@ -1,5 +1,125 @@
 [
   {
+    "kind": "mailpit",
+    "version": "1.32.0",
+    "line": "1",
+    "os": "darwin",
+    "arch": "arm64",
+    "url": "https://github.com/axllent/mailpit/releases/download/v1.32.0/mailpit-darwin-arm64.tar.gz",
+    "archive": "tar.gz",
+    "strip": 0,
+    "bin": "mailpit",
+    "licence": "MIT",
+    "upstream": {
+      "checksums": null,
+      "signature": null
+    },
+    "hosts": ["github.com", "release-assets.githubusercontent.com"],
+    "size": 9968946,
+    "sha256": "23709bd727f20da2290de6a2a40c4685c48a3127586d77370efd1a3a595f9ef6",
+    "unpackedMax": 53477376
+  },
+  {
+    "kind": "mailpit",
+    "version": "1.32.0",
+    "line": "1",
+    "os": "darwin",
+    "arch": "x64",
+    "url": "https://github.com/axllent/mailpit/releases/download/v1.32.0/mailpit-darwin-amd64.tar.gz",
+    "archive": "tar.gz",
+    "strip": 0,
+    "bin": "mailpit",
+    "licence": "MIT",
+    "upstream": {
+      "checksums": null,
+      "signature": null
+    },
+    "hosts": ["github.com", "release-assets.githubusercontent.com"],
+    "size": 10557583,
+    "sha256": "d7f3d0964cd2ea4c2a7d10660a12e02876718e67d88ced390d9cd90350a453da",
+    "unpackedMax": 56623104
+  },
+  {
+    "kind": "mailpit",
+    "version": "1.32.0",
+    "line": "1",
+    "os": "linux",
+    "arch": "arm64",
+    "url": "https://github.com/axllent/mailpit/releases/download/v1.32.0/mailpit-linux-arm64.tar.gz",
+    "archive": "tar.gz",
+    "strip": 0,
+    "bin": "mailpit",
+    "licence": "MIT",
+    "upstream": {
+      "checksums": null,
+      "signature": null
+    },
+    "hosts": ["github.com", "release-assets.githubusercontent.com"],
+    "size": 9767050,
+    "sha256": "e1e45d1dc72bd497fb262a1e4100178eee057c42c5fc36d143eb8621769e1137",
+    "unpackedMax": 53477376
+  },
+  {
+    "kind": "mailpit",
+    "version": "1.32.0",
+    "line": "1",
+    "os": "linux",
+    "arch": "x64",
+    "url": "https://github.com/axllent/mailpit/releases/download/v1.32.0/mailpit-linux-amd64.tar.gz",
+    "archive": "tar.gz",
+    "strip": 0,
+    "bin": "mailpit",
+    "licence": "MIT",
+    "upstream": {
+      "checksums": null,
+      "signature": null
+    },
+    "hosts": ["github.com", "release-assets.githubusercontent.com"],
+    "size": 10583464,
+    "sha256": "4b5993c978e8604c70d43927e2ad103b311bba3b1822fa0cf1d4ee4ec890a93c",
+    "unpackedMax": 56623104
+  },
+  {
+    "kind": "mailpit",
+    "version": "1.32.0",
+    "line": "1",
+    "os": "win32",
+    "arch": "arm64",
+    "url": "https://github.com/axllent/mailpit/releases/download/v1.32.0/mailpit-windows-arm64.zip",
+    "archive": "zip",
+    "strip": 0,
+    "bin": "mailpit.exe",
+    "licence": "MIT",
+    "upstream": {
+      "checksums": null,
+      "signature": null
+    },
+    "hosts": ["github.com", "release-assets.githubusercontent.com"],
+    "size": 9727265,
+    "sha256": "663a92d2741421ef33be6aff5eff1c1ad95579d66a41d6067d1209ff78951acb",
+    "unpackedMax": 53477376
+  },
+  {
+    "kind": "mailpit",
+    "version": "1.32.0",
+    "line": "1",
+    "os": "win32",
+    "arch": "x64",
+    "url": "https://github.com/axllent/mailpit/releases/download/v1.32.0/mailpit-windows-amd64.zip",
+    "archive": "zip",
+    "strip": 0,
+    "bin": "mailpit.exe",
+    "licence": "MIT",
+    "upstream": {
+      "checksums": null,
+      "signature": null
+    },
+    "hosts": ["github.com", "release-assets.githubusercontent.com"],
+    "size": 10632291,
+    "sha256": "16915767a6c95dca569336e8f561f91cf355e9a33c57b91deedcc10a4bba7fd4",
+    "unpackedMax": 56623104
+  },
+  {
     "kind": "node",
     "version": "22.23.4",
     "line": "22",
@@ -642,5 +762,205 @@
     "size": 12931817,
     "sha256": "517a18e0f0874de35669fe134eb3c52508e128a6d1da5bf890760cb800ada410",
     "unpackedMax": 27262976
+  },
+  {
+    "kind": "postgres",
+    "version": "17.11",
+    "line": "17",
+    "os": "darwin",
+    "arch": "arm64",
+    "url": "https://github.com/theseus-rs/postgresql-binaries/releases/download/17.11.1/postgresql-17.11.1-aarch64-apple-darwin.tar.gz",
+    "archive": "tar.gz",
+    "strip": 1,
+    "bin": "bin/postgres",
+    "licence": "PostgreSQL",
+    "upstream": {
+      "checksums": "https://github.com/theseus-rs/postgresql-binaries/releases/download/17.11.1/postgresql-17.11.1-aarch64-apple-darwin.tar.gz.sha256",
+      "signature": null
+    },
+    "hosts": ["github.com", "release-assets.githubusercontent.com"],
+    "size": 90030572,
+    "sha256": "f4b2ff0587d80b6f22bf09ec2d133a3c2949b6423318d3fed0f4ddddddf2f004",
+    "unpackedMax": 1073741824
+  },
+  {
+    "kind": "postgres",
+    "version": "17.11",
+    "line": "17",
+    "os": "darwin",
+    "arch": "x64",
+    "url": "https://github.com/theseus-rs/postgresql-binaries/releases/download/17.11.1/postgresql-17.11.1-x86_64-apple-darwin.tar.gz",
+    "archive": "tar.gz",
+    "strip": 1,
+    "bin": "bin/postgres",
+    "licence": "PostgreSQL",
+    "upstream": {
+      "checksums": "https://github.com/theseus-rs/postgresql-binaries/releases/download/17.11.1/postgresql-17.11.1-x86_64-apple-darwin.tar.gz.sha256",
+      "signature": null
+    },
+    "hosts": ["github.com", "release-assets.githubusercontent.com"],
+    "size": 93265621,
+    "sha256": "edb44b25cf8bffec60fa300fbe100fa4238bf2cab4f4bd98d4b7255c61780df3",
+    "unpackedMax": 1073741824
+  },
+  {
+    "kind": "postgres",
+    "version": "17.11",
+    "line": "17",
+    "os": "linux",
+    "arch": "arm64",
+    "url": "https://github.com/theseus-rs/postgresql-binaries/releases/download/17.11.1/postgresql-17.11.1-aarch64-unknown-linux-gnu.tar.gz",
+    "archive": "tar.gz",
+    "strip": 1,
+    "bin": "bin/postgres",
+    "licence": "PostgreSQL",
+    "upstream": {
+      "checksums": "https://github.com/theseus-rs/postgresql-binaries/releases/download/17.11.1/postgresql-17.11.1-aarch64-unknown-linux-gnu.tar.gz.sha256",
+      "signature": null
+    },
+    "hosts": ["github.com", "release-assets.githubusercontent.com"],
+    "size": 39478345,
+    "sha256": "edaab3230a014680ebedd836824962628f66ceabd94c36ba3f953bf9e04dc166",
+    "unpackedMax": 1073741824
+  },
+  {
+    "kind": "postgres",
+    "version": "17.11",
+    "line": "17",
+    "os": "linux",
+    "arch": "x64",
+    "url": "https://github.com/theseus-rs/postgresql-binaries/releases/download/17.11.1/postgresql-17.11.1-x86_64-unknown-linux-gnu.tar.gz",
+    "archive": "tar.gz",
+    "strip": 1,
+    "bin": "bin/postgres",
+    "licence": "PostgreSQL",
+    "upstream": {
+      "checksums": "https://github.com/theseus-rs/postgresql-binaries/releases/download/17.11.1/postgresql-17.11.1-x86_64-unknown-linux-gnu.tar.gz.sha256",
+      "signature": null
+    },
+    "hosts": ["github.com", "release-assets.githubusercontent.com"],
+    "size": 40073705,
+    "sha256": "aa8e2e97574bd789119ac01f1dddcd7a038c84e5c308d7b753018618258f0fbd",
+    "unpackedMax": 1073741824
+  },
+  {
+    "kind": "postgres",
+    "version": "17.11",
+    "line": "17",
+    "os": "win32",
+    "arch": "x64",
+    "url": "https://github.com/theseus-rs/postgresql-binaries/releases/download/17.11.1/postgresql-17.11.1-x86_64-pc-windows-msvc.zip",
+    "archive": "zip",
+    "strip": 1,
+    "bin": "bin/postgres.exe",
+    "licence": "PostgreSQL",
+    "upstream": {
+      "checksums": "https://github.com/theseus-rs/postgresql-binaries/releases/download/17.11.1/postgresql-17.11.1-x86_64-pc-windows-msvc.zip.sha256",
+      "signature": null
+    },
+    "hosts": ["github.com", "release-assets.githubusercontent.com"],
+    "size": 48338921,
+    "sha256": "4dee656719d4182055219765c29c9e692993d14ba0d1b4344dd24a8ff7296782",
+    "unpackedMax": 1073741824
+  },
+  {
+    "kind": "postgres",
+    "version": "18.6",
+    "line": "18",
+    "os": "darwin",
+    "arch": "arm64",
+    "url": "https://github.com/theseus-rs/postgresql-binaries/releases/download/18.6.1/postgresql-18.6.1-aarch64-apple-darwin.tar.gz",
+    "archive": "tar.gz",
+    "strip": 1,
+    "bin": "bin/postgres",
+    "licence": "PostgreSQL",
+    "upstream": {
+      "checksums": "https://github.com/theseus-rs/postgresql-binaries/releases/download/18.6.1/postgresql-18.6.1-aarch64-apple-darwin.tar.gz.sha256",
+      "signature": null
+    },
+    "hosts": ["github.com", "release-assets.githubusercontent.com"],
+    "size": 88814625,
+    "sha256": "89e91cc80650a43d22c018b95ca356a0c9e15838a1182fed2880bfb5d7d9c9a6",
+    "unpackedMax": 1073741824
+  },
+  {
+    "kind": "postgres",
+    "version": "18.6",
+    "line": "18",
+    "os": "darwin",
+    "arch": "x64",
+    "url": "https://github.com/theseus-rs/postgresql-binaries/releases/download/18.6.1/postgresql-18.6.1-x86_64-apple-darwin.tar.gz",
+    "archive": "tar.gz",
+    "strip": 1,
+    "bin": "bin/postgres",
+    "licence": "PostgreSQL",
+    "upstream": {
+      "checksums": "https://github.com/theseus-rs/postgresql-binaries/releases/download/18.6.1/postgresql-18.6.1-x86_64-apple-darwin.tar.gz.sha256",
+      "signature": null
+    },
+    "hosts": ["github.com", "release-assets.githubusercontent.com"],
+    "size": 92085423,
+    "sha256": "4229812543e19c91864ebdf5d8f78883c5816d51d4cc5d065298260c1f64d37e",
+    "unpackedMax": 1073741824
+  },
+  {
+    "kind": "postgres",
+    "version": "18.6",
+    "line": "18",
+    "os": "linux",
+    "arch": "arm64",
+    "url": "https://github.com/theseus-rs/postgresql-binaries/releases/download/18.6.1/postgresql-18.6.1-aarch64-unknown-linux-gnu.tar.gz",
+    "archive": "tar.gz",
+    "strip": 1,
+    "bin": "bin/postgres",
+    "licence": "PostgreSQL",
+    "upstream": {
+      "checksums": "https://github.com/theseus-rs/postgresql-binaries/releases/download/18.6.1/postgresql-18.6.1-aarch64-unknown-linux-gnu.tar.gz.sha256",
+      "signature": null
+    },
+    "hosts": ["github.com", "release-assets.githubusercontent.com"],
+    "size": 39898635,
+    "sha256": "1ab47fa2f06ff70454309ad02e5d89c46488300d43977231481fd6b160b9d556",
+    "unpackedMax": 1073741824
+  },
+  {
+    "kind": "postgres",
+    "version": "18.6",
+    "line": "18",
+    "os": "linux",
+    "arch": "x64",
+    "url": "https://github.com/theseus-rs/postgresql-binaries/releases/download/18.6.1/postgresql-18.6.1-x86_64-unknown-linux-gnu.tar.gz",
+    "archive": "tar.gz",
+    "strip": 1,
+    "bin": "bin/postgres",
+    "licence": "PostgreSQL",
+    "upstream": {
+      "checksums": "https://github.com/theseus-rs/postgresql-binaries/releases/download/18.6.1/postgresql-18.6.1-x86_64-unknown-linux-gnu.tar.gz.sha256",
+      "signature": null
+    },
+    "hosts": ["github.com", "release-assets.githubusercontent.com"],
+    "size": 40484450,
+    "sha256": "e84b02dd8d0ce5879fb697330a789231c8b8f8d958dae3ad4d90fecc710b1315",
+    "unpackedMax": 1073741824
+  },
+  {
+    "kind": "postgres",
+    "version": "18.6",
+    "line": "18",
+    "os": "win32",
+    "arch": "x64",
+    "url": "https://github.com/theseus-rs/postgresql-binaries/releases/download/18.6.1/postgresql-18.6.1-x86_64-pc-windows-msvc.zip",
+    "archive": "zip",
+    "strip": 1,
+    "bin": "bin/postgres.exe",
+    "licence": "PostgreSQL",
+    "upstream": {
+      "checksums": "https://github.com/theseus-rs/postgresql-binaries/releases/download/18.6.1/postgresql-18.6.1-x86_64-pc-windows-msvc.zip.sha256",
+      "signature": null
+    },
+    "hosts": ["github.com", "release-assets.githubusercontent.com"],
+    "size": 48730935,
+    "sha256": "d82142f3a9a49be8467f0e87f5a079f627515539f94a070fe1463208fa8eb3c6",
+    "unpackedMax": 1073741824
   }
 ]
