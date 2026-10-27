@@ -62,6 +62,8 @@ export interface FakeGitHub {
   revokeRefreshTokens(): void;
   /** Someone pushed: the pull request's head moves to `sha`. */
   push(repo: string, number: number, sha: string): void;
+  /** The history of `repo` the commit list reads, newest first (review Phase 3 plan §3.4's range walk). */
+  setHistory(repo: string, commits: { sha: string; parents: string[] }[]): void;
   /** Someone changed the pull request's base branch (review Phase 2 plan §3.2). */
   retarget(repo: string, number: number, base: string): void;
   close(): Promise<void>;
@@ -374,6 +376,22 @@ export async function startFakeGitHub(options: FakeGitHubOptions = {}): Promise<
     clientId: string | null;
   }) => unknown;
 
+  // Review Phase 3 plan §3.4: shop's history for the range walk, as the fixtures describe the deploy gate's commits:
+  // c0c0c0c is live, #120 (7e7e7e0, 7e7e7e1) merges as e1e2e3f, and d0d1d2d is a direct push on top.
+  const fixtureSha = (prefix: string) => prefix.padEnd(40, '0');
+  const histories = new Map<string, { sha: string; parents: string[] }[]>([
+    [
+      'shop',
+      [
+        { sha: fixtureSha('d0d1d2d'), parents: [fixtureSha('e1e2e3f')] },
+        { sha: fixtureSha('e1e2e3f'), parents: [fixtureSha('c0c0c0c'), fixtureSha('7e7e7e1')] },
+        { sha: fixtureSha('7e7e7e1'), parents: [fixtureSha('7e7e7e0')] },
+        { sha: fixtureSha('7e7e7e0'), parents: [fixtureSha('c0c0c0c')] },
+        { sha: fixtureSha('c0c0c0c'), parents: [] },
+      ],
+    ],
+  ]);
+
   const ROUTES: [string, RegExp, Route][] = [
     ['GET', /^\/user$/, () => ({ login: MOCK_LOGIN.login, name: MOCK_LOGIN.name, id: 1 })],
     ['GET', /^\/rate_limit$/, () => ({ resources: { core: { limit: 5000, remaining, reset } } })],
@@ -570,6 +588,25 @@ export async function startFakeGitHub(options: FakeGitHubOptions = {}): Promise<
                 },
               };
         return { name, commit: { sha: known }, ...protection };
+      },
+    ],
+    [
+      'GET',
+      /^\/repos\/acme\/([^/]+)\/commits$/,
+      ({ params, query }) => {
+        // Review Phase 3 plan §3.4: the commits reachable from `sha`, newest first, in pages.
+        const history = histories.get(params[0]!) ?? [];
+        const start = history.findIndex((commit) => commit.sha === query['sha']);
+        if (start < 0) throw new HttpError(404, `No commit found for SHA: ${query['sha'] ?? ''}`);
+        const { slice, headers } = page(history.slice(start), query, `/repos/acme/${params[0]!}/commits`);
+        return {
+          headers,
+          body: slice.map((commit) => ({
+            sha: commit.sha,
+            parents: commit.parents.map((parent) => ({ sha: parent })),
+            commit: { message: '' },
+          })),
+        };
       },
     ],
     [
@@ -875,6 +912,7 @@ export async function startFakeGitHub(options: FakeGitHubOptions = {}): Promise<
       const pull = repos.find((r) => r.name === repo)?.pulls.find((p) => p.number === number);
       if (pull) pull.headSha = sha;
     },
+    setHistory: (repo, commits) => void histories.set(repo, commits),
     retarget(repo, number, baseRef) {
       const pull = repos.find((r) => r.name === repo)?.pulls.find((p) => p.number === number);
       if (pull) pull.baseRef = baseRef;

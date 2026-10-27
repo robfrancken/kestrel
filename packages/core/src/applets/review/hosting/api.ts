@@ -157,6 +157,12 @@ export interface HostingCapabilities {
   requestChanges: boolean;
 }
 
+/** A commit of the range walk (review Phase 3 plan §3.4): its id and its parents', the first parent first. */
+export interface RawCommit {
+  sha: string;
+  parents: string[];
+}
+
 /** A project's external status check (GitLab), which a sign-off answers. */
 export interface ExternalCheck {
   id: string;
@@ -278,6 +284,17 @@ export interface HostingApi {
   ): Promise<BoundedList<RawReview>>;
   /** Open pull requests whose review is requested from the user, newest first, at most PULLS_TO_TEST_MAX. */
   searchRequested(accountId: string, host: string, signal: AbortSignal): Promise<RawSearchPull[]>;
+  /**
+   * Review Phase 3 plan §3.4: the commits reachable from `from`, newest first, `from` itself first, at most `max` (in
+   * pages of 100); `truncated` when there may be more. NOT_FOUND for a commit the host doesn't have.
+   */
+  commits(
+    accountId: string,
+    repo: RepoRef,
+    from: string,
+    max: number,
+    signal: AbortSignal,
+  ): Promise<{ commits: RawCommit[]; truncated: boolean }>;
   /** What the account's last answer said of its rate limit, a 304 included; null before any. */
   rateLimit(accountId: string): { remaining: number; resetAt: string } | null;
 

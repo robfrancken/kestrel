@@ -637,7 +637,7 @@ contract('review', ({ test }) => {
         await core.review.approvals.forCommit({ repository: shop, sha: 'd0d1d2d'.padEnd(40, '0'), since }),
       ).toMatchObject({ state: 'pending', reason: 'unreviewedCommits' });
     },
-    { ...SLOW, mockOnly: '14.12 range (review Phase 3 PR 5)' },
+    SLOW,
   );
 
   test(
