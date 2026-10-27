@@ -57,6 +57,20 @@ export interface SnapshotsService {
     origin: OriginPort,
     signal?: AbortSignal,
   ): Promise<{ jobId: string }>;
+  /**
+   * An approval-free runner for another applet's own database steps (WP 13.19d; coordinator decision, review of #392):
+   * `action` planned with the id its caller chose, so the caller's plan can show these steps and find them the same
+   * when it runs; the run happens outside the job manager, gated with the token the caller passes. It never calls
+   * registerPreview or requireApproval: the caller must, with its own plan showing these steps, as `sites`' branch
+   * plans do (their apply registers the plan as the preview and asks the ladder, at the typed rung when a database is
+   * replaced).
+   */
+  prepare(
+    action: SnapshotAction,
+    options: { newId: string; made: SnapshotRow['origin']; siteId: string | null },
+    requester: OriginPort,
+    signal: AbortSignal,
+  ): Promise<Prepared>;
   /** §16.3: a restorable snapshot taken for another applet (`sites`' seeded ones), outside the job manager. */
   restorable(
     target: { connectionId: string; database: string },
@@ -66,6 +80,17 @@ export interface SnapshotsService {
     confirmationToken?: string,
   ): Promise<Snapshot>;
   sweep(): Promise<void>;
+}
+
+/** An action planned for another applet's own steps (SnapshotsService.prepare). */
+export interface Prepared {
+  /** The plan as the caller shows it; its confirmation's token is new each time it is prepared. */
+  plan: Omit<SnapshotPlan, 'planId'>;
+  /**
+   * Runs it, gated with `confirmationToken`: PREVIEW_REQUIRED when the gate asks and no valid token comes. The snapshot
+   * a create made, else null.
+   */
+  run(confirmationToken: string | undefined): Promise<Snapshot | null>;
 }
 
 /** A record as the renderer sees it: never its file's path or its server database's name. */
@@ -161,6 +186,7 @@ export function snapshotsOf(core: CoreServices): SnapshotsService {
     made: SnapshotRow['origin'],
     label: string | null,
     secrets?: CloneSecrets,
+    siteId: string | null = null,
   ): BuildContext => ({
     services: core,
     origin,
@@ -168,7 +194,7 @@ export function snapshotsOf(core: CoreServices): SnapshotsService {
     newId,
     made,
     label,
-    siteId: null,
+    siteId,
     ...(secrets === undefined ? {} : { secrets }),
     busy: (id) => inFlight.has(id),
     created: (row) => {
@@ -243,6 +269,29 @@ export function snapshotsOf(core: CoreServices): SnapshotsService {
         throw isSuiteError(error) && error.code === 'CONFIRMATION_INVALID' ? refused() : error;
       });
     if ('status' in allowed) throw refused();
+  }
+
+  /** A built plan run for another applet, outside the job manager: gated, then run, then every window told. */
+  async function outside(
+    built: Built,
+    newId: string,
+    signal: AbortSignal,
+    confirmationToken: string | undefined,
+  ): Promise<Snapshot | null> {
+    // Retiring a template copy is a DROP the gate may ask to confirm: the caller's plan carries the token then.
+    await gated(built, confirmationToken);
+    const job: JobHandle = { jobId: `snapshot-${newId}`, signal, progress: () => undefined };
+    inFlight.add(newId);
+    let changed: Awaited<ReturnType<Built['run']>>;
+    try {
+      changed = await built.run(job);
+    } finally {
+      inFlight.delete(newId);
+      await core.connections.closeSession(built.connectionId, `job:${job.jobId}`).catch(() => undefined);
+    }
+    if (changed === null) return null;
+    events.broadcast('snapshots.changed', changed);
+    return changed.reason === 'created' ? toSnapshot(snapshotOf(changed.snapshotId)) : null;
   }
 
   const service: SnapshotsService = {
@@ -330,23 +379,21 @@ export function snapshotsOf(core: CoreServices): SnapshotsService {
       return { jobId: info.jobId };
     },
 
+    async prepare(action, { newId, made, siteId }, requester, signal) {
+      const secrets = action.action === 'clone' ? newSecrets() : undefined;
+      const ctx = context(requester, signal, newId, made, null, secrets, siteId);
+      const { built, plan } = await planned(ctx, action);
+      return { plan, run: (confirmationToken) => outside(built, newId, signal, confirmationToken) };
+    },
+
     async restorable(target, made, requester, signal, confirmationToken) {
       requireLocal(core, target.connectionId);
       const newId = randomUUID();
-      const ctx = context(requester, signal, newId, made, null);
-      const { built } = await planned(ctx, { action: 'create', ...target });
-      // Retiring a template copy is a DROP the gate may ask to confirm: 13.19d's plan carries the token then.
-      await gated(built, confirmationToken);
-      const job: JobHandle = { jobId: `snapshot-${newId}`, signal, progress: () => undefined };
-      inFlight.add(newId);
-      try {
-        await built.run(job);
-      } finally {
-        inFlight.delete(newId);
-        await core.connections.closeSession(target.connectionId, `job:${job.jobId}`).catch(() => undefined);
-      }
-      events.broadcast('snapshots.changed', { snapshotId: newId, reason: 'created' });
-      return toSnapshot(snapshotOf(newId));
+      const { built } = await planned(context(requester, signal, newId, made, null), {
+        action: 'create',
+        ...target,
+      });
+      return (await outside(built, newId, signal, confirmationToken))!;
     },
 
     sweep: () => sweepSnapshots(core, inFlight),

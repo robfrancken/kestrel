@@ -193,6 +193,8 @@ describe('in the app', () => {
         args: {
           projectId: PROJECT_IDS.shop,
           environmentKey: 'local',
+          // The connection the branch's database was made on (dev-maria in the mock).
+          targetId: '0191f0a0-0000-7000-8000-000000000003',
           payload: { database: 'shop_feature_x' },
         },
       },

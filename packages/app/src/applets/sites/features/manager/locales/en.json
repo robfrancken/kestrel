@@ -103,7 +103,8 @@
       "settings": "Settings",
       "recipe": "Recipe",
       "services": "Services",
-      "requests": "Requests"
+      "requests": "Requests",
+      "snapshots": "Snapshots"
     },
     "overview": {
       "processes": "Processes",
@@ -346,7 +347,7 @@
         "seed": "Migrate, then seed",
         "migrate": "Migrate only",
         "empty": "Leave it empty",
-        "copy": "Copy the main SQLite file"
+        "copy": "Copy the main database"
       },
       "planning": "Working out the plan…",
       "changed": "The plan changed since you reviewed it. Review it again before running it.",
@@ -436,7 +437,11 @@
         "stop": "Stop the site",
         "dropDatabase": "Drop the database",
         "removeWorktree": "Remove the worktree",
-        "forget": "Forget the site"
+        "forget": "Forget the site",
+        "copyDatabase": "Copy the main database",
+        "restoreSeeded": "Restore the seeded snapshot",
+        "snapshot": "Take a snapshot to reset from",
+        "removeSnapshots": "Remove the site’s snapshots"
       },
       "line": {
         "label": "Branch",
@@ -449,7 +454,7 @@
           "cancelled": "The run was cancelled at {step}"
         },
         "showRun": "Show progress",
-        "reset": "Reset database…",
+        "reset": "Reset to clean state…",
         "remove": "Remove…",
         "timeline": "Runs"
       },
@@ -1133,6 +1138,46 @@
       "adopt": "Adopt",
       "adoptNamed": "Run {name} here as your own worktree",
       "error": "Couldn’t adopt the worktree"
+    },
+    "snapshots": {
+      "description": "Snapshots of this branch’s own database. One is taken after each seeding, and Reset to clean state restores it while the migrations haven’t changed.",
+      "noDatabase": "This branch has no database of its own that snapshots can reach.",
+      "empty": "No snapshots of {database} yet.",
+      "list": "Snapshots of {database}",
+      "origin": {
+        "user": "Taken by you",
+        "seeded": "After seeding",
+        "beforeMigrate": "Before migrating",
+        "step": "For a review step"
+      },
+      "separator": " · ",
+      "restore": "Restore…",
+      "remove": "Remove…",
+      "restoreNamed": "Restore {name}…",
+      "removeNamed": "Remove {name}…",
+      "stopFirst": "Stop the site to restore a snapshot: a restore replaces the database it uses.",
+      "dialog": {
+        "restore": "Restore “{name}”?",
+        "remove": "Remove “{name}”?",
+        "description": "These are the exact statements and commands. Your computer may ask before they run.",
+        "changed": "This plan is different from when you opened it. Here it is as it is now.",
+        "replaces": "This replaces {database} on {connection}, whole.",
+        "into": "Into a new database {database} on {connection}.",
+        "steps": "Steps",
+        "typed": "Type {name} to confirm",
+        "cancel": "Cancel",
+        "confirm": {
+          "restore": "Restore",
+          "remove": "Remove"
+        }
+      },
+      "error": {
+        "list": "The snapshots couldn’t be read",
+        "plan": "That couldn’t be planned",
+        "restore": "The snapshot couldn’t be restored",
+        "remove": "The snapshot couldn’t be removed",
+        "unreachable": "That snapshot can’t be reached: its connection is gone or isn’t local"
+      }
     }
   },
   "settings": {

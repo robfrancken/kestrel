@@ -177,13 +177,16 @@ export function planRequest(form: CreateForm, sites: readonly BranchSite[]): Bra
   };
 }
 
+/** The snapshot engine's steps (WP 13.19d), labelled here as BRANCH_STEPS are. */
+const SNAPSHOT_STEPS: readonly string[] = ['copyDatabase', 'restoreSeeded', 'snapshot', 'removeSnapshots'];
+
 /**
  * A step's label (an i18n key under `sites.branch.step`), numbered for the recipe's `setup.<n>` and `build.<n>`; null
  * for an id this version doesn't know, which shows the core's own title.
  */
 export function stepLabel(id: string, kind: BranchPlan['kind']): { key: string; n: number | null } | null {
   const [base = id, number] = id.split('.');
-  if (!(BRANCH_STEPS as readonly string[]).includes(base)) return null;
+  if (!(BRANCH_STEPS as readonly string[]).includes(base) && !SNAPSHOT_STEPS.includes(base)) return null;
   const key = base === 'database' && kind === 'resetDatabase' ? 'recreateDatabase' : base;
   return { key, n: number === undefined ? null : Number(number) };
 }
@@ -239,12 +242,17 @@ export function envRow(row: BranchPlan['env'][number], untrusted = false): EnvRo
   return { kind: 'changed', from: row.from, to: row.to };
 }
 
+/** The engines whose main database a branch can copy: SQLite's file, and the others through the snapshot engine. */
+const COPIES = new Set(['sqlite', 'mysql', 'mariadb', 'postgres', 'pgsql']);
+
 /**
- * The database choice (D6, seed first); `copy` copies the main SQLite file, so it is offered for SQLite only, and never
- * to an untrusted run, whose code would get the main database.
+ * The database choice (D6, seed first); `copy` copies the main database (WP 13.19d: MySQL, MariaDB and Postgres too),
+ * and is never offered to an untrusted run, whose code would get the main database.
  */
 export function databaseModes(engine: string | null, untrusted = false): BranchDatabaseMode[] {
-  return BRANCH_DATABASE_MODES.filter((mode) => mode !== 'copy' || (engine === 'sqlite' && !untrusted));
+  return BRANCH_DATABASE_MODES.filter(
+    (mode) => mode !== 'copy' || (engine !== null && COPIES.has(engine) && !untrusted),
+  );
 }
 
 const DIALECTS: Readonly<Record<string, SqlDialect>> = {

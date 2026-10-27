@@ -198,7 +198,9 @@ describe('the Settings tab', () => {
     await showSites(app);
     await showTab('settings');
     const select = (await waitFor('sites.settings.php')) as HTMLSelectElement;
-    await until(() => select.options.length === 4);
+    // The host's three, the managed PHP 8.4 the runtimes panel installed (sites Phase 3 plan §3.1.3), and Automatic.
+    await until(() => select.options.length === 5);
+    expect([...select.options].some((option) => option.value.startsWith('/mock/runtimes/php/'))).toBe(true);
     const lerd = [...select.options].find((option) => option.value.includes('lerd'));
     expect(lerd?.disabled).toBe(true);
     expect(lerd?.textContent).toContain('can’t serve here');

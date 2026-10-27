@@ -17,10 +17,12 @@ import SiteRecipe from './SiteRecipe.vue';
 import SiteRequests from './SiteRequests.vue';
 import SiteServices from './SiteServices.vue';
 import SiteSettings from './SiteSettings.vue';
+import SiteSnapshots from './SiteSnapshots.vue';
 
 // One site (local sites design §11.1): its header (and a branch site's branch line), then the Overview, Logs,
-// Requests (capture and snapshot design §8.4), Settings, Recipe and Services tabs. The Logs tab follows its process, and the Services tab polls, only while on screen. The
-// site's recipe is read when it is shown: Recipe edits it, and Settings edits the user's own commands it lists.
+// Requests (capture and snapshot design §8.4), Settings, Recipe and Services tabs, and a branch site's Snapshots
+// (§16.5 item 3). The Logs tab follows its process, and the Services tab polls, only while on screen. The site's recipe
+// is read when it is shown: Recipe edits it, and Settings edits the user's own commands it lists.
 const props = defineProps<{ site: Site }>();
 const { t } = useI18n();
 const ui = useManagerUiStore();
@@ -40,6 +42,10 @@ watch(
   { immediate: true },
 );
 
+const tabs = computed(() => SITE_TABS.filter((tab) => tab !== 'snapshots' || props.site.branch !== null));
+// A tab this site doesn't have (Snapshots, kept from a branch site) shows its Overview.
+const tab = computed(() => (tabs.value.includes(ui.tab) ? ui.tab : 'overview'));
+
 function onTab(value: string | number): void {
   if ((SITE_TABS as readonly unknown[]).includes(value)) ui.tab = value as SiteTab;
 }
@@ -50,14 +56,14 @@ function onTab(value: string | number): void {
   <div v-else class="flex min-h-0 flex-1 flex-col" :data-testid="`sites.site.${site.id}`">
     <SiteHeader :site="site" :project="project" />
     <BranchLine v-if="site.branch" :site="site" :branch="site.branch" />
-    <CommonTabs :model-value="ui.tab" class="flex min-h-0 flex-1 flex-col gap-0" @update:model-value="onTab">
+    <CommonTabs :model-value="tab" class="flex min-h-0 flex-1 flex-col gap-0" @update:model-value="onTab">
       <CommonTabsList class="mx-4 mt-2 self-start">
         <CommonTabsTrigger
-          v-for="tab in SITE_TABS"
-          :key="tab"
-          :value="tab"
-          :data-testid="`sites.tabs.${tab}`"
-          >{{ t(`sites.tabs.${tab}`) }}</CommonTabsTrigger
+          v-for="each in tabs"
+          :key="each"
+          :value="each"
+          :data-testid="`sites.tabs.${each}`"
+          >{{ t(`sites.tabs.${each}`) }}</CommonTabsTrigger
         >
       </CommonTabsList>
       <CommonTabsContent value="overview" class="min-h-0 flex-1 overflow-auto">
@@ -77,6 +83,9 @@ function onTab(value: string | number): void {
       </CommonTabsContent>
       <CommonTabsContent value="services" class="min-h-0 flex-1 overflow-auto">
         <SiteServices :site="site" />
+      </CommonTabsContent>
+      <CommonTabsContent v-if="site.branch" value="snapshots" class="min-h-0 flex-1 overflow-auto">
+        <SiteSnapshots :site="site" />
       </CommonTabsContent>
     </CommonTabs>
   </div>

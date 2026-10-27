@@ -20,9 +20,9 @@ import { requireLocal } from './targets';
 // sites' seeded snapshots (13.19d) call. `rows` takes a rows snapshot of a branch site's own local database; `diff`
 // merges two of one database, earlier then later, into a step diff, then deletes both (§11: rows snapshots go as soon as
 // their diff is made; a diff that fails keeps them), and keeps the diff for snapshots.diff.get, the newest 32 for a
-// day, in memory (review copies it into its finding);
-// `restorable` is the service's. Beyond §16.3: `rows` takes the requester, whose window answers a sign-in, as
-// `restorable` does. Every target is refused unless it is local (§12), whoever calls.
+// day, in memory (review copies it into its finding); `restorable` and `prepare` (sites' own database steps, 13.19d)
+// are the service's. Beyond §16.3: `rows` takes the requester, whose window answers a sign-in, as `restorable` does.
+// Every target is refused unless it is local (§12), whoever calls.
 //
 // WP 14.14a (the review of #374): `estimate` says how big a branch database is before a snapshot of it (the engine's
 // own figure, a SQLite file's size); `rows` runs as the caller's job and reports its progress table by table;
@@ -47,6 +47,7 @@ export interface SnapshotsApi {
   /** Removes a finished rows snapshot and its folder; one already gone is a no-op, another kind NOT_FOUND. */
   discard(snapshotId: string): Promise<void>;
   restorable: SnapshotsService['restorable'];
+  prepare: SnapshotsService['prepare'];
 }
 
 type Kept = Map<string, { diff: RowsDiff; at: number }>;
@@ -131,5 +132,6 @@ export function snapshotsApi(core: CoreServices): SnapshotsApi {
     },
 
     restorable: (...args) => snapshotsOf(core).restorable(...args),
+    prepare: (...args) => snapshotsOf(core).prepare(...args),
   };
 }

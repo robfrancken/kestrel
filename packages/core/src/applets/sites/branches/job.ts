@@ -18,6 +18,7 @@ import type { EnvChange } from './env';
 import { checkoutArgs, fetchArgs, refDeleteArgs, worktreeAddArgs, worktreeRemoveArgs } from './git';
 import { commandLine } from './recipe';
 import type { RemoteEndpoint } from './remote';
+import type { EngineRun } from './snapshots';
 
 // Local sites design §9.2: a branch run's job, what the runner does, made by the plan from the same reads as the plan
 // the renderer sees. Each job step is one plan step; describeStep is how the plan shows it, and planId hashes both,
@@ -64,7 +65,18 @@ export type JobStep =
       lockfile: string;
       install: string[];
     }
-  | { id: 'database'; do: 'database'; recreate: boolean }
+  // `engine`: the snapshot engine's clone of the main database (`copyDatabase`) or restore of the seeded snapshot
+  // (`restoreSeeded`) makes it (WP 13.19d), instead of the structure service's SQL.
+  | {
+      id: 'database' | 'copyDatabase' | 'restoreSeeded';
+      do: 'database';
+      recreate: boolean;
+      engine?: EngineRun;
+    }
+  // After seeding: the seeded snapshot Reset to clean state restores (WP 13.19d).
+  | { id: 'snapshot'; do: 'snapshot' }
+  // `kept`: why the snapshots the engine can't reach stay (their connection is gone), or null.
+  | { id: 'removeSnapshots'; do: 'removeSnapshots'; runs: EngineRun[]; kept: string | null }
   | { id: string; do: 'command'; argv: string[] }
   | { id: 'start'; do: 'start' }
   | { id: 'restart'; do: 'restart' }
@@ -196,7 +208,17 @@ export function describeStep(step: JobStep, job: BranchJob, php: string): Branch
         network: true,
       };
     case 'database':
-      return plain(`${step.recreate ? 'Recreate' : 'Create'} the database ${job.database!.name}`);
+      return plain(
+        step.engine?.title ?? `${step.recreate ? 'Recreate' : 'Create'} the database ${job.database!.name}`,
+      );
+    case 'snapshot':
+      return plain(`Take a snapshot of ${job.database!.name} after seeding, for Reset to clean state`);
+    case 'removeSnapshots': {
+      if (step.runs.length === 0) return plain(step.kept ?? 'No snapshots to remove');
+      const title =
+        step.runs.length === 1 ? step.runs[0]!.title : `Remove the site’s ${step.runs.length} snapshots`;
+      return plain(step.kept === null ? title : `${title}; ${step.kept}`);
+    }
     case 'command':
       return {
         id: step.id,
