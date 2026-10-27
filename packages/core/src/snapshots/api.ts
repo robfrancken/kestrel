@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
+import path from 'node:path';
 
 import { suiteError, type RowsDiff } from '@suite/contracts';
 
 import type { CoreServices, OriginPort } from '#core/services';
 import type { SnapshotRow } from '#core/store/types';
+import { snapshotsDir } from './engines';
 import { diffRows } from './rows/diff';
 import { removeRowsFolder } from './rows/manifest';
 import { takeRows } from './rows/take';
@@ -49,8 +51,10 @@ export function keptDiff(core: CoreServices, diffId: string): RowsDiff {
 export function snapshotsApi(core: CoreServices): SnapshotsApi {
   const rowsSnapshot = (id: string): SnapshotRow => {
     const found = core.store.snapshots.get(id);
-    if (found === null || found.kind !== 'rows' || found.file === null)
+    if (found === null || found.kind !== 'rows')
       throw suiteError('NOT_FOUND', 'That rows snapshot no longer exists');
+    // Still being taken: its folder isn't the diff's to remove yet.
+    if (found.bytes === null) throw suiteError('INVALID_INPUT', 'That rows snapshot isn’t finished yet');
     return found;
   };
   const remove = async (row: SnapshotRow): Promise<void> => {
@@ -68,7 +72,9 @@ export function snapshotsApi(core: CoreServices): SnapshotsApi {
       if (from.connectionId !== to.connectionId || from.database !== to.database)
         throw suiteError('INVALID_INPUT', 'A step diff compares two rows snapshots of one database');
       try {
-        const diff = await diffRows(from.file!, to.file!, { id: randomUUID(), signal });
+        // The folders by their ids, as the snapshot made them, never a path read back from the store.
+        const folder = (row: SnapshotRow) => path.join(snapshotsDir(core.paths.dataDir), row.id);
+        const diff = await diffRows(folder(from), folder(to), { id: randomUUID(), signal });
         const diffs = keptOf(core);
         diffs.set(diff.id, { diff: structuredClone(diff), at: Date.now() });
         for (const [id] of diffs) {

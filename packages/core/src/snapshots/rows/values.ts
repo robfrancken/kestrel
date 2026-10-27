@@ -183,5 +183,9 @@ export function cutValue(value: CellValue): CellValue {
   return { $t: 'large', kind: stored.kind, size: stored.size, preview: stored.preview };
 }
 
+/** A secret value as a snapshot keeps it: its digest alone, which tells a change and nothing else. */
+export const digestOf = (value: CellValue): CellValue =>
+  value === null ? null : `sha256:${createHash('sha256').update(JSON.stringify(value)).digest('hex')}`;
+
 /** Whether two stored values are the same value. */
 export const sameValue = (a: CellValue, b: CellValue): boolean => JSON.stringify(a) === JSON.stringify(b);

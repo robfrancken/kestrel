@@ -5,7 +5,7 @@ import path from 'node:path';
 import { SNAPSHOT_TABLES_MAX, type CellValue, type ConnectionConfig } from '@suite/contracts';
 
 import { jobSessionKey } from '#core/jobs';
-import { checkAppReads, summaries } from '#core/runtime/table/statements';
+import { checkAppReads, collect, summaries } from '#core/runtime/table/statements';
 import type { CoreServices, JobHandle, OriginPort } from '#core/services';
 import type { SiteRecord, SnapshotRow } from '#core/store/types';
 import { ensureOpen, jobSession, throwIfCancelled } from '#core/transfer/common';
@@ -16,7 +16,8 @@ import { requireRoom } from '../service';
 import { refusal, requireLocal } from '../targets';
 import { catalogSql, countSql, rowsEngine, selectSql, tablesOf } from './catalog';
 import { removeRowsFolder, sealFile, tableFile, writeManifest, type RowsManifestTable } from './manifest';
-import { storedValue } from './values';
+import { isSecretColumn } from './secret';
+import { digestOf, storedValue } from './values';
 
 // A rows snapshot (capture and snapshot design §10.3, §14, WP 13.19b): every table of a branch site's own local
 // database, each keyed one's rows in key order through the export engine's streaming read (never the result store),
@@ -57,18 +58,24 @@ function requireBranchDatabase(
 const countOf = (cell: unknown): number =>
   Number(typeof cell === 'object' && cell !== null && 'v' in cell ? (cell as { v: string }).v : cell);
 
-/** Streams one keyed table into `file`; null when the snapshot's `room` ran out, the file then removed. */
+/**
+ * Streams one keyed table into `file`; null when the snapshot's `room` ran out, the file then removed. A secret column
+ * that isn't part of the key is kept as its value's digest only: the diff shows it as [redacted] anyway, and still sees
+ * that it changed. A key column is kept as it is, which the merge's order needs.
+ */
 async function writeTable(
   services: CoreServices,
-  source: { connectionId: string; database: string | null; sql: string },
+  source: { connectionId: string; database: string | null; sql: string; key: readonly string[] },
   file: string,
   job: JobHandle,
   room: number,
 ): Promise<{ rows: number; bytes: number } | null> {
-  const [unit] = await resolveSource(services, { kind: 'query', ...source });
+  const { key, ...query } = source;
+  const [unit] = await resolveSource(services, { kind: 'query', ...query });
   const writer = await createTempFileWriter(file);
   let rows = 0;
   let bytes = 0;
+  let secret: boolean[] = [];
   const lines = async (values: unknown[]): Promise<void> => {
     let text = '';
     for (const value of values) {
@@ -81,9 +88,16 @@ async function writeTable(
   };
   try {
     await unit!.feed(job, {
-      columns: (names) => lines([names]),
+      columns: (names) => {
+        secret = names.map((name) => isSecretColumn(name) && !key.includes(name));
+        return lines([names]);
+      },
       rows: async (batch) => {
-        await lines(batch.map((row: CellValue[]) => row.map(storedValue)));
+        await lines(
+          batch.map((row: CellValue[]) =>
+            row.map((value, i) => (secret[i] ? digestOf(value) : storedValue(value))),
+          ),
+        );
         rows += batch.length;
       },
     });
@@ -138,21 +152,12 @@ export async function takeRows(
     await chmod(dir, 0o700);
     const session = await jobSession(services, config.id, job, database);
     const dialect = session.dialect();
-    const read = async (sql: string): Promise<unknown[][]> => {
+    const read = async (sql: string): Promise<CellValue[][]> => {
       throwIfCancelled(signal);
       await checkAppReads(services.safety, config.id, sessionKey, summaries([sql], dialect.sqlToolsDialect));
-      const rows: unknown[][] = [];
-      await session.execute(sql, {
-        origin: 'app',
-        signal,
-        batchSize: 1000,
-        onColumns: () => undefined,
-        onRows: (batch) => {
-          rows.push(...batch);
-          return Promise.resolve();
-        },
-      });
-      return rows;
+      const { collected, options } = collect(signal);
+      await session.execute(sql, { origin: 'app', ...options });
+      return collected.rows;
     };
 
     const tables = tablesOf(engine, await read(catalogSql(engine, dialect, target.database)));
@@ -183,6 +188,7 @@ export async function takeRows(
           connectionId: config.id,
           database,
           sql: selectSql(engine, dialect, target.database, table),
+          key: entry.key ?? [],
         },
         path.join(dir, tableFile(n)),
         job,

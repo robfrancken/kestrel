@@ -3,6 +3,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   realpathSync,
   rmSync,
   statSync,
@@ -133,8 +134,11 @@ describe('a rows snapshot and its step diff', () => {
     const { snapshotId: before } = await api.rows(target, windowA, signal());
     const folder = path.join(snapshotsDir(dataDir), before);
     expect(statSync(folder).mode & 0o777).toBe(0o700);
-    for (const name of readdirSync(folder))
+    for (const name of readdirSync(folder)) {
       expect(statSync(path.join(folder, name)).mode & 0o777).toBe(0o600);
+      // A secret column outside the key is kept as its digest only.
+      expect(readFileSync(path.join(folder, name), 'utf8')).not.toMatch(/"t[123]"/);
+    }
     const manifest = await readManifest(folder);
     expect(manifest.tables.map((t) => [t.name, t.key, t.rows, t.read])).toEqual([
       ['items', ['id'], 3, true],
@@ -230,8 +234,8 @@ describe('a rows snapshot and its step diff', () => {
     expect(result.omittedTables).toBe(manifest.tables.filter((t) => !t.read).length);
   });
 
-  it('refuses a diff of an unknown snapshot, or of one snapshot with itself', async () => {
-    const { target, api } = await boot();
+  it('refuses a diff of an unknown snapshot, of one snapshot with itself, or of one not finished', async () => {
+    const { core, target, dataDir, api } = await boot();
     const { snapshotId } = await api.rows(target, windowA, signal());
     await expect(
       api.diff(snapshotId, '0192f3a4-7b2c-4d4e-8f90-000000000000', signal()),
@@ -239,6 +243,13 @@ describe('a rows snapshot and its step diff', () => {
       code: 'NOT_FOUND',
     });
     await expect(api.diff(snapshotId, snapshotId, signal())).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    // One still being taken (its record has no size yet) is left alone.
+    const row = core.services.store.snapshots.get(snapshotId)!;
+    const { snapshotId: other } = await api.rows(target, windowA, signal());
+    core.services.store.snapshots.put({ ...row, bytes: null });
+    await expect(api.diff(other, snapshotId, signal())).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    expect(existsSync(path.join(snapshotsDir(dataDir), snapshotId, MANIFEST))).toBe(true);
+    expect(core.services.store.snapshots.get(other)).not.toBeNull();
   });
 
   it('answers NOT_FOUND for a diff it doesn’t keep', async () => {
