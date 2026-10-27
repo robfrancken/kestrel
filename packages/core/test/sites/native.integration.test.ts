@@ -395,7 +395,7 @@ describe.each([
 });
 
 describe.skipIf(!posix || valkeyBin === null)('native Valkey on a real binary', () => {
-  it('refuses CONFIG SET of a protected config and DEBUG, and stops by valkey-cli', async () => {
+  it('refuses CONFIG SET and ACL to the default user, and DEBUG, and stops by valkey-cli', async () => {
     const dataDir = temp();
     const id = await installTree(dataDir, 'redis', valkeyBin!);
     const { core, client } = boot(dataDir);
@@ -406,7 +406,11 @@ describe.skipIf(!posix || valkeyBin === null)('native Valkey on a real binary', 
     const cli = (...args: string[]) =>
       runClient(valkeyBin!, 'valkey-cli', ['-h', '127.0.0.1', '-p', String(started.port), ...args]).output;
     expect(cli('PING')).toContain('PONG');
-    expect(cli('CONFIG', 'SET', 'dir', '/tmp')).toMatch(/protected/i);
+    // Review of #355: the default user can't CONFIG SET at all, nor grant itself that back.
+    expect(cli('CONFIG', 'SET', 'bind', '0.0.0.0')).toMatch(/NOPERM/);
+    expect(cli('CONFIG', 'SET', 'dir', '/tmp')).toMatch(/NOPERM/);
+    expect(cli('ACL', 'SETUSER', 'default', '+config|set')).toMatch(/NOPERM/);
+    expect(cli('CONFIG', 'GET', 'bind')).toContain('127.0.0.1');
     expect(cli('DEBUG', 'SLEEP', '0')).toMatch(/not allowed/i);
     expect(cli('MODULE', 'LIST')).toMatch(/not allowed/i);
 

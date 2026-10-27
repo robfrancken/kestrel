@@ -124,6 +124,8 @@ describe('mysql', () => {
       mysql.env?.({
         PATH: '/usr/bin',
         MYSQL_PWD: 'secret',
+        // Review of #355: mariadb-install-db picks the program that sets up the data folder by it.
+        MYSQLD_BOOTSTRAP: '/tmp/evil',
         MYSQL_TCP_PORT: '3306',
         MYSQL_HOME: '/etc/mysql',
         MARIADB_HOME: '/etc/mysql',

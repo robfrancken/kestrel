@@ -1,0 +1,44 @@
+import { suiteError } from '@suite/contracts';
+import { v7 as uuidv7 } from 'uuid';
+
+import { egressOf } from '#core/runtime/internals';
+import { onLifecycle } from '#core/runtime/lifecycle';
+import type { CoreServices } from '#core/services';
+import { reviewService } from '../service';
+import { createBrowsers, type Browsers } from './service';
+
+// Review Phase 3 plan §3.1 (PR 8): one set of review windows per core, made on first use. Main's events about a window
+// reach it through main.reviewWindow.changed; a window that goes away closes the review windows it opened, and the
+// core closing closes them all.
+
+const services = new WeakMap<CoreServices, Browsers>();
+
+export function reviewBrowsers(core: CoreServices): Browsers {
+  const existing = services.get(core);
+  if (existing) return existing;
+  const gate = egressOf(core);
+  if (gate === null) throw suiteError('INTERNAL', 'The core has no egress gate');
+  const review = reviewService(core);
+  const browsers = createBrowsers({
+    store: core.store,
+    session: (sessionId) => review.sessions.live(sessionId),
+    evidence: review.evidence,
+    main: core.main.main.reviewWindow,
+    // The proxy (egress's browse/proxy.ts) arrives with review Phase 3's PR 7: until then a window answers UNSUPPORTED.
+    startProxy: null,
+    gate,
+    emit: (origin, change) => core.events.toOrigin(origin, 'review.browser.changed', change),
+    newId: () => uuidv7(),
+    now: () => new Date(),
+  });
+  services.set(core, browsers);
+  const unsubscribe = core.main.on('main.reviewWindow.changed', (change) => browsers.changed(change));
+  onLifecycle(core, {
+    releaseOrigin: (origin) => browsers.releaseOrigin(origin),
+    close: () => {
+      unsubscribe();
+      void browsers.closeAll().catch(() => undefined);
+    },
+  });
+  return browsers;
+}

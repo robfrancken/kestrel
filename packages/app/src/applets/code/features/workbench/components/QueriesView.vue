@@ -4,7 +4,7 @@ import { computed, shallowReactive, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { runLens, summaryText, useSlowMs } from '../composables/lens';
-import type { LensGroup, LensQuery } from '../lens';
+import type { LensGroup, LensQuery } from '#app/shared/lens';
 import type { RunRecord } from '../stores/runs';
 import QueryGroupRow from './QueryGroupRow.vue';
 import QueryRow from './QueryRow.vue';
