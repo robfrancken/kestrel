@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import {
   chmodSync,
   existsSync,
@@ -19,6 +19,7 @@ import type { SshSession } from '@suite/ssh';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { envFileValue, refuseUnsupportedEnv, writeEnv } from '#core/applets/deploy/env';
+import { usablePhp } from '../code/php';
 import { LOCAL_ENV, localSession } from './local-shell';
 
 // Deploy Phase 2 plan §3.6 (DEPLOY-18): the write-only `.env` editor. Values go only to the write script's stdin, as
@@ -31,7 +32,9 @@ const root = mkdtempSync(join(tmpdir(), 'deploy-env-write-'));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 const program = fileURLToPath(new URL('../../src/applets/deploy/runner/env-keys.awk', import.meta.url));
 const autoload = fileURLToPath(new URL('../code/fixtures/laravel/vendor/autoload.php', import.meta.url));
-const phpdotenv = posix && existsSync(autoload) && spawnSync('php', ['--version']).status === 0;
+// The local php that can run a script, never a wrapper by name (Lerd's starts a container): see usablePhp.
+const php = usablePhp();
+const phpdotenv = posix && existsSync(autoload) && php !== null;
 let count = 0;
 
 /** A session that records each command it runs: the values must never be in one. */
@@ -67,8 +70,8 @@ const set = (name: string, secret: string | null): DeployEnvChange => ({ name, s
 
 /** The values as phpdotenv loads them. */
 function loaded(dir: string): Record<string, string> {
-  const php = '$d = Dotenv\\Dotenv::createArrayBacked($argv[2]); echo json_encode($d->load());';
-  const out = execFileSync('php', ['-r', `require $argv[1]; ${php}`, autoload, dir], { encoding: 'utf8' });
+  const code = '$d = Dotenv\\Dotenv::createArrayBacked($argv[2]); echo json_encode($d->load());';
+  const out = execFileSync(php!, ['-r', `require $argv[1]; ${code}`, autoload, dir], { encoding: 'utf8' });
   return JSON.parse(out) as Record<string, string>;
 }
 
