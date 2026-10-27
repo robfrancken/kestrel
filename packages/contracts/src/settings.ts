@@ -9,6 +9,7 @@ import { SnippetLibrarySchema, type Snippet } from './snippets';
 import { DEFAULT_THEME_FOR_KIND, ThemeIdSchema } from './themes';
 import { TimelineRetentionSchema } from './timeline';
 import { KeybindingSpecSchema } from './ui';
+import { ReviewRoleSchema } from './applets/review/checklists';
 
 // Spec 02 §11. Settings is defined by this one schema, defaults included. Adding a key is a contract change (§12).
 
@@ -125,6 +126,8 @@ export const SettingsSchema = z.object({
   // Review Phase 2 plan §3.4: days a closed pull request's screenshots are kept; its session goes after the longer of
   // this and 90 days.
   'review.evidence.retentionDays': int(7, 365).default(90),
+  // Review Phase 3 plan §3.2.3: the mode a new session starts in, whose steps it keeps; the tester's own choice.
+  'review.mode': ReviewRoleSchema.default('qa'),
   // Deploy applet design §3.8: deploy runs kept locally per Project; older ones are pruned (the server's history isn't).
   'deploy.historyLimit': int(10, 10_000).default(200),
   // WP 5.13 (snippets.ts): the snippets library, global or per connection. Portable: sync carries it.

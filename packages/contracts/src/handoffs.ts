@@ -266,7 +266,12 @@ const ENTRIES: readonly HandoffSpec[] = [
     workflows: [10],
     link: true,
     payload: z
-      .strictObject({ branch: GitRefNameSchema.optional(), sha: GitShaSchema.optional() })
+      .strictObject({
+        branch: GitRefNameSchema.optional(),
+        sha: GitShaSchema.optional(),
+        // Review Phase 3 plan §3.4: the commit live on the environment; the view lists the range's pull requests.
+        since: GitShaSchema.optional(),
+      })
       .refine((payload) => payload.branch !== undefined || payload.sha !== undefined, 'Give branch or sha'),
   }),
   // Masking waits for its design (§10).

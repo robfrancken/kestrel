@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { LOGIN_MAX } from '#contracts/accounts';
 import { SuiteErrorSchema, type SuiteError } from '#contracts/errors';
 import { EnvironmentKeySchema } from '#contracts/projects';
+import { CAPTURE_LIMITS } from './captures';
 import { PULL_CHECKBOXES_MAX } from './checkboxes';
 import { EVIDENCE_PER_SESSION_MAX } from './evidence';
 import {
@@ -10,9 +11,12 @@ import {
   REVIEW_LIMITS,
   ReviewChecklistStepSchema,
   ReviewIdSchema,
+  ReviewRoleSchema,
   StepTitleSchema,
   type ReviewChecklistStep,
+  type ReviewRole,
 } from './checklists';
+import { CharterSchema, ExploreMinutesSchema, ExploreStateSchema, type ExploreMinutes, type ExploreState } from './explore';
 import { GitRefNameSchema, GitShaSchema, PullNumberSchema, RepoRefSchema, type RepoRef } from './repos';
 
 // Review design §3.3 and §3.5: a test session pins the pull request's head as the tested commit, snapshots its
@@ -58,9 +62,15 @@ export const URL_MAX = 2_048;
 export type ReviewTarget =
   { kind: 'none' } | { kind: 'url'; url: string } | { kind: 'site'; branch: string; siteId: string | null };
 
-/** Which checklist a session starts with: one from the base branch's file, the built-in one, or typed-in steps. */
+/**
+ * Which checklist a session starts with: one from the base branch's file, the built-in one, or typed-in steps. Review
+ * Phase 3 plan §3.2.1: or an exploratory session, with a charter and a time box.
+ */
 export type ChecklistChoice =
-  { kind: 'file'; id: string } | { kind: 'builtIn' } | { kind: 'adhoc'; name: string; steps: string[] };
+  | { kind: 'file'; id: string }
+  | { kind: 'builtIn' }
+  | { kind: 'adhoc'; name: string; steps: string[] }
+  | { kind: 'explore'; charter: string; minutes: ExploreMinutes };
 
 /** The OS (filled in by the core) and the browser (chosen by the tester, remembered by the UI). */
 export interface ReviewEnvironment {
@@ -93,6 +103,8 @@ export interface ReviewStep extends ReviewChecklistStep {
   retest: boolean;
   previous: { sha: string; result: StepResult; note: string } | null;
   evidence: number;
+  /** Review Phase 3 plan §3.1.6: how many review-window captures it has. Defaults to 0. */
+  captures: number;
   result: StepResult | null;
   note: string;
 }
@@ -115,6 +127,8 @@ export interface ReviewSubmission {
   review: { id: string; url: string } | null;
   record: { kind: 'checkRun' | 'status'; id: string; url: string | null } | null; // null for Comment only
   comment: { id: string; url: string } | null;
+  /** Review Phase 3 plan §3.3.5: GitLab's external status check it answered, when the project has one. */
+  external: { id: string; url: string | null } | null;
   error: SuiteError | null; // why a partial submission stopped; Retry the rest posts the missing parts
   at: string;
 }
@@ -140,6 +154,10 @@ export interface ReviewSession {
   submissions: ReviewSubmission[]; // oldest first
   /** The session Update started this one from, at which commit, and what the comparison found (null otherwise). */
   updatedFrom: { sessionId: string; sha: string; comparison: ComparisonStatus } | null;
+  /** Review Phase 3 plan §3.2.3: whose steps it kept (stepsForMode); `qa` for a Phase 2 session. */
+  mode: ReviewRole;
+  /** Review Phase 3 plan §3.2.1: an exploratory session's charter and timer; null for a checklist session. */
+  explore: ExploreState | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -174,24 +192,34 @@ export interface ReviewSessionSummary {
 }
 
 /** Why a verdict can't be chosen (§3.5): the finish dialog explains each. */
-export type VerdictBlock = 'ownPullRequest' | 'stepsUnanswered' | 'stepsFailed' | 'baseChanged';
+export type VerdictBlock = 'ownPullRequest' | 'stepsUnanswered' | 'stepsFailed' | 'baseChanged' | 'headMoved';
 
 /**
  * §3.5: Approve needs every step answered, none failed, and someone else's pull request; Request changes needs
  * someone else's pull request; Comment only is always offered. Null when the verdict can be chosen. Phase 2 plan §3.2:
- * Approve also needs the base the session was tested against; a retargeted pull request is updated first.
+ * Approve also needs the base the session was tested against; a retargeted pull request is updated first. Phase 3
+ * plan §3.3.4: where the code host binds an approval to the head (GitLab, `approvalPinnedToHead`), Approve also needs
+ * the head the session tested.
  */
 export function verdictBlocks(
-  session: Pick<ReviewSession, 'mine' | 'steps'> & Partial<Pick<ReviewSession, 'baseRef' | 'currentBaseRef'>>,
+  session: Pick<ReviewSession, 'mine' | 'steps'> &
+    Partial<Pick<ReviewSession, 'baseRef' | 'currentBaseRef' | 'testedSha' | 'headSha'>>,
+  options: { approvalPinnedToHead?: boolean } = {},
 ): Record<Verdict, VerdictBlock | null> {
   const own = session.mine ? 'ownPullRequest' : null;
   const retargeted =
     session.baseRef !== undefined &&
     session.currentBaseRef !== undefined &&
     session.baseRef !== session.currentBaseRef;
+  const moved =
+    options.approvalPinnedToHead === true &&
+    session.testedSha !== undefined &&
+    session.headSha !== undefined &&
+    session.testedSha !== session.headSha;
   const approve =
     own ??
     (retargeted ? 'baseChanged' : null) ??
+    (moved ? 'headMoved' : null) ??
     (session.steps.some((step) => step.result === 'fail')
       ? 'stepsFailed'
       : session.steps.some((step) => step.result === null)
@@ -241,12 +269,13 @@ export const ChecklistChoiceSchema = z.discriminatedUnion('kind', [
     name: label,
     steps: z.array(StepTitleSchema).min(1).max(REVIEW_LIMITS.steps),
   }),
+  z.object({ kind: z.literal('explore'), charter: CharterSchema, minutes: ExploreMinutesSchema }),
 ]);
 
 export const ReviewEnvironmentSchema = z.object({ os: label, browser: label.nullable() });
 
 export const SessionChecklistSchema = z.object({
-  kind: z.enum(['file', 'builtIn', 'adhoc']),
+  kind: z.enum(['file', 'builtIn', 'adhoc', 'explore']),
   id: ReviewIdSchema.nullable(),
   name: z.string().min(1).max(REVIEW_LIMITS.checklistName),
   check: CheckNameSchema,
@@ -263,6 +292,7 @@ export const ReviewStepSchema = z.object({
     .nullable()
     .default(null),
   evidence: z.number().int().min(0).max(EVIDENCE_PER_SESSION_MAX).default(0),
+  captures: z.number().int().min(0).max(CAPTURE_LIMITS.perSession).default(0),
   result: StepResultSchema.nullable(),
   note: z.string().max(NOTE_MAX),
 });
@@ -289,6 +319,10 @@ export const ReviewSubmissionSchema = z.object({
   comment: z.object({ id: z.string(), url: z.string().max(URL_MAX) }).nullable(),
   error: SuiteErrorSchema.nullable(),
   at: z.string(),
+  external: z
+    .object({ id: z.string().max(256), url: z.string().max(URL_MAX).nullable() })
+    .nullable()
+    .default(null),
 });
 
 export const ReviewSessionSchema = z.object({
@@ -313,6 +347,8 @@ export const ReviewSessionSchema = z.object({
   updatedFrom: z
     .object({ sessionId: z.string().max(256), sha: GitShaSchema, comparison: ComparisonStatusSchema })
     .nullable(),
+  mode: ReviewRoleSchema.default('qa'),
+  explore: ExploreStateSchema.nullable().default(null),
   createdAt: z.string(),
   updatedAt: z.string(),
 });

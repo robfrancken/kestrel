@@ -38,7 +38,24 @@ import {
   ReviewEvidenceSchema,
 } from './evidence';
 import { PullPreflightSchema } from './preflight';
-import { SubmitPreviewSchema, WithdrawPreviewSchema, WithdrawRecordSchema } from './submit';
+import { POSTED_BODY_MAX, SubmitPreviewSchema, WithdrawPreviewSchema, WithdrawRecordSchema } from './submit';
+import {
+  BROWSER_HOSTS_MAX,
+  BROWSERS_MAX,
+  BrowserHostSchema,
+  BrowserNavigationSchema,
+  BrowserOverlayParamsSchema,
+  ReviewBrowserSchema,
+} from './browser';
+import { CAPTURE_LIMITS, ReviewCaptureSchema, ReviewCaptureSummarySchema } from './captures';
+import {
+  ExploreStateSchema,
+  NoteKindSchema,
+  NOTES_PER_SESSION_MAX,
+  NoteTextSchema,
+  ReviewNoteSchema,
+} from './explore';
+import { ReviewRoleSchema } from './checklists';
 
 // Review design §3.6. The review work packages are numbered 14.x: the core implements these in WP 14.3 on WP 14.2's
 // GitHub client; until then it answers UNSUPPORTED and the mock answers. Every call needs an account for the
@@ -49,6 +66,11 @@ const byRepository = z.object({ repository: RepoRefSchema });
 // Phase 2's methods refuse unknown keys.
 const session = z.strictObject({ sessionId: z.string().min(1).max(256) });
 const byEvidence = z.strictObject({ evidenceId: z.string().min(1).max(256) });
+// Phase 3's.
+const id = z.string().min(1).max(256);
+const byBrowser = z.strictObject({ browserId: id });
+const byCapture = z.strictObject({ captureId: id });
+const byNote = z.strictObject({ noteId: id });
 
 export const REVIEW_METHODS = {
   // A Project's repository (its `review.repository`, else its git remote), or one typed as owner/name or a URL; give
@@ -111,6 +133,8 @@ export const REVIEW_METHODS = {
       restart: z.boolean().optional(),
       // Phase 2 plan §3.6: the pull request's own checkboxes become steps unless false.
       pullSteps: z.boolean().optional(),
+      // Phase 3 plan §3.2.3: whose steps the session keeps (stepsForMode); default the setting review.mode.
+      mode: ReviewRoleSchema.optional(),
     }),
     ReviewSessionSchema,
     '14.3',
@@ -134,7 +158,8 @@ export const REVIEW_METHODS = {
     '14.3',
   ),
   // A session that isn't superseded; a submitted one may be signed off again. Rejects INVALID_INPUT (data.reason: the
-  // VerdictBlock) for a verdict verdictBlocks refuses.
+  // VerdictBlock) for a verdict verdictBlocks refuses, and (Phase 3) 'exploratory' for an exploratory session, which
+  // posts a wrap-up instead.
   'review.submit.preview': method(
     z.object({ sessionId: z.string(), verdict: VerdictSchema, summary: z.string().max(SUMMARY_MAX) }),
     SubmitPreviewSchema,
@@ -202,4 +227,88 @@ export const REVIEW_METHODS = {
 
   // Phase 2 plan §3.8: Home's *Pull requests to test*, across every account's repositories. Reads only.
   'review.pulls.toTest': method(NoParams, PullsToTestSchema, '14.13'),
+
+  // Phase 3 plan §3.2.1: an exploratory session's timer, notes and wrap-up. INVALID_INPUT (data.reason
+  // 'notExploratory') for a checklist session, 'superseded' for a superseded one.
+  'review.explore.timer': method(
+    z.strictObject({ sessionId: session.shape.sessionId, action: z.enum(['start', 'pause', 'resume']) }),
+    ExploreStateSchema,
+    '14.17',
+  ),
+  // The one comment a wrap-up posts (no review, check, status or approval), with its hash; post refuses
+  // PREVIEW_REQUIRED as review.submit.post does.
+  'review.explore.preview': method(
+    z.strictObject({ sessionId: session.shape.sessionId, summary: z.string().max(SUMMARY_MAX) }),
+    z.object({
+      previewHash: Sha256HexSchema,
+      comment: z.object({ mode: z.enum(['create', 'update']), body: z.string().max(POSTED_BODY_MAX) }),
+    }),
+    '14.17',
+  ),
+  'review.explore.post': method(
+    z.strictObject({ sessionId: session.shape.sessionId, previewHash: Sha256HexSchema }),
+    z.object({ comment: z.object({ id: z.string().max(256), url: z.string().max(2048) }) }),
+    '14.17',
+  ),
+  'review.notes.list': method(session, z.array(ReviewNoteSchema).max(NOTES_PER_SESSION_MAX), '14.17'),
+  // INVALID_INPUT (data.reason 'tooMany') past NOTES_PER_SESSION_MAX.
+  'review.notes.add': method(
+    z.strictObject({
+      sessionId: session.shape.sessionId,
+      kind: NoteKindSchema,
+      text: NoteTextSchema,
+      evidenceId: id.optional(),
+    }),
+    ReviewNoteSchema,
+    '14.17',
+  ),
+  'review.notes.update': method(
+    z.strictObject({ noteId: id, kind: NoteKindSchema.optional(), text: NoteTextSchema.optional() }),
+    ReviewNoteSchema,
+    '14.17',
+  ),
+  'review.notes.remove': method(byNote, VoidResult, '14.17'),
+
+  // Phase 3 plan §3.1: the review window, driven only by the window that opened it (NOT_FOUND otherwise). Open needs
+  // the session's target to be a ready site or an http(s) URL target (INVALID_INPUT, data.reason 'noTarget').
+  'review.browser.open': method(session, ReviewBrowserSchema, '14.15'),
+  // A URL the window may not reach is INVALID_INPUT (data.reason 'notCovered', data.host): allow its host first.
+  'review.browser.navigate': method(
+    z.strictObject({ browserId: id, to: BrowserNavigationSchema }),
+    VoidResult,
+    '14.15',
+  ),
+  // `remember` keeps the host for every review window of the session's repository.
+  'review.browser.allow': method(
+    z.strictObject({ browserId: id, ...BrowserHostSchema.shape, remember: z.boolean() }),
+    ReviewBrowserSchema,
+    '14.15',
+  ),
+  'review.browser.hosts': method(
+    z.strictObject(byRepository.shape),
+    z.array(BrowserHostSchema).max(BROWSER_HOSTS_MAX),
+    '14.15',
+  ),
+  'review.browser.forget': method(
+    z.strictObject({ ...byRepository.shape, ...BrowserHostSchema.shape }),
+    VoidResult,
+    '14.15',
+  ),
+  // A screenshot of the step (through review.evidence.add's checks) and the console and network since the last one.
+  'review.browser.capture': method(
+    z.strictObject({ browserId: id, stepId: ReviewIdSchema }),
+    z.object({ evidence: ReviewEvidenceSchema, capture: ReviewCaptureSummarySchema }),
+    '14.15',
+  ),
+  // The image is checked as evidence is (INVALID_INPUT with an EvidenceReason), shown, and never stored.
+  'review.browser.overlay': method(BrowserOverlayParamsSchema, VoidResult, '14.15'),
+  'review.browser.close': method(byBrowser, VoidResult, '14.15'),
+  'review.browser.list': method(NoParams, z.array(ReviewBrowserSchema).max(BROWSERS_MAX), '14.15'),
+  'review.captures.list': method(
+    session,
+    z.array(ReviewCaptureSummarySchema).max(CAPTURE_LIMITS.perSession),
+    '14.15',
+  ),
+  'review.captures.get': method(byCapture, ReviewCaptureSchema, '14.15'),
+  'review.captures.remove': method(byCapture, VoidResult, '14.15'),
 } as const;

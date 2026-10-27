@@ -27,6 +27,12 @@ export interface ReleaseGateRequest {
   projectId: string;
   environmentKey: string;
   ref: { sha: string } | { branch: string };
+  /**
+   * Review Phase 3 plan §3.4: the commit live on the environment, so a provider checks every pull request merged
+   * since; null when deploy can't say (a first deploy, a history it can't read, Servers that disagree). Absent: only
+   * the deployed commit is asked about.
+   */
+  since?: { sha: string } | null;
 }
 
 /**
@@ -48,13 +54,16 @@ export const RELEASE_GATE_DATA_MAX_BYTES = 4096;
 export const ReleaseGateModeSchema = z.enum(RELEASE_GATE_MODES);
 export const ReleaseGateStateSchema = z.enum(RELEASE_GATE_STATES);
 
+const sha = z.string().regex(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/);
+
 export const ReleaseGateRequestSchema = z.object({
   projectId: z.string().min(1).max(256),
   environmentKey: EnvironmentKeySchema,
   ref: z.union([
-    z.strictObject({ sha: z.string().regex(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/) }),
+    z.strictObject({ sha }),
     z.strictObject({ branch: z.string().min(1).max(255).refine(isRefName, 'Not a git branch') }),
   ]),
+  since: z.strictObject({ sha }).nullable().optional(),
 });
 
 export const ReleaseGateResultSchema = z.object({

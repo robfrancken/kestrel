@@ -18,6 +18,7 @@ export const PREFLIGHT_WARNINGS = [
   'reviewsNotRequired', // rulesets read and none asks for an approving review, and classic protection is off
   'statusNotAccepted', // token mode, and the required check is pinned to an app: a commit status won't count
   'checkNameDiffers', // a check is required, but not the one this checklist posts
+  'approvalsKept', // Phase 3, GitLab: approvals survive new commits, so one says nothing about the head by itself
 ] as const;
 export type PreflightWarning = (typeof PREFLIGHT_WARNINGS)[number];
 
