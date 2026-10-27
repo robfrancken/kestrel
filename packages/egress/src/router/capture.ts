@@ -195,6 +195,21 @@ const uncompressed = (encoding: string | undefined) =>
 
 export type CaptureQueue = ReturnType<typeof captureQueue>;
 
+const headerBytes = (headers: readonly [string, string][]) =>
+  headers.reduce((sum, [name, value]) => sum + name.length + value.length, 0);
+
+/** Near enough what a record holds: its kept bodies, headers and target. The core's queue counts by it too. */
+export function recordBytes(record: RouterRecord): number {
+  return (
+    record.path.length +
+    record.query.length +
+    headerBytes(record.request.headers) +
+    headerBytes(record.response?.headers ?? []) +
+    (record.request.body?.kept?.length ?? 0) +
+    (record.response?.body?.kept?.length ?? 0)
+  );
+}
+
 /** Finished records on their way to the core, shed over budget (§6), posted every flushMs or at batchRecords. */
 export function captureQueue(options: QueueOptions) {
   const now = options.now ?? Date.now;
@@ -210,16 +225,7 @@ export function captureQueue(options: QueueOptions) {
   let seq = 0;
   let awaiting: { seq: number; at: number } | null = null;
 
-  const headerBytes = (headers: readonly [string, string][]) =>
-    headers.reduce((sum, [name, value]) => sum + name.length + value.length, 0);
-  /** Near enough what a record holds: its kept bodies, headers and target. */
-  const sizeOf = (record: RouterRecord) =>
-    record.path.length +
-    record.query.length +
-    headerBytes(record.request.headers) +
-    headerBytes(record.response?.headers ?? []) +
-    (record.request.body?.kept?.length ?? 0) +
-    (record.response?.body?.kept?.length ?? 0);
+  const sizeOf = recordBytes;
   const over = () =>
     pending.length > maxRecords ||
     bytes + held > maxBytes ||
