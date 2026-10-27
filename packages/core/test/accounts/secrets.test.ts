@@ -86,7 +86,7 @@ describe('account secrets', () => {
   it('deletes the tokens with the account', async () => {
     h = await harness();
     const id = await signIn(h);
-    h.service.remove(id);
+    await h.service.remove(id);
     expect(h.store.accountSecrets.get(id, 'accessToken')).toBeNull();
     expect(h.store.accountSecrets.get(id, 'refreshToken')).toBeNull();
     expect(() => h!.service.remove(id)).toThrow(expect.objectContaining({ code: 'NOT_FOUND' }));

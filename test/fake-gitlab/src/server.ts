@@ -58,6 +58,11 @@ export interface FakeGitLab {
   revokeRefreshTokens(): void;
   /** Approves the grants of `gl.pending` waiting now. */
   approvePending(): void;
+  /**
+   * The next POST to an OAuth `path` (`/oauth/token`, `/oauth/revoke`) is done at once (a refresh rotates), but its
+   * answer waits until the function returned is called: what a slow network looks like to a caller that gives up.
+   */
+  holdNext(path: string): () => void;
   /** Someone pushed: the merge request's head moves to `sha`. */
   push(project: number, iid: number, sha: string): void;
   close(): Promise<void>;
@@ -212,6 +217,8 @@ interface Context {
   search: URLSearchParams;
   body: Record<string, unknown>;
   user: User;
+  /** The token the request carried, for what the fake says of it (never recorded). */
+  token: string;
 }
 
 /** A route's answer: its JSON, or `{ status, body }` for another status than 200. */
@@ -230,6 +237,7 @@ export async function startFakeGitLab(options: FakeGitLabOptions = {}): Promise<
   let remaining = 2000;
   const reset = Math.floor(Date.now() / 1000) + 60;
   let base = '';
+  const holds: { path: string; released: Promise<void> }[] = [];
 
   const issue = () => {
     const n = next++;
@@ -360,7 +368,14 @@ export async function startFakeGitLab(options: FakeGitLabOptions = {}): Promise<
     [
       'GET',
       /^\/personal_access_tokens\/self$/,
-      ({ user }) => ({ id: 77, name: 'suite', scopes: ['api'], expires_at: '2027-01-31', user_id: user.id }),
+      // A `glpat-read…` token has only read_api, which can't approve, note or set a status.
+      ({ user, token }) => ({
+        id: 77,
+        name: 'suite',
+        scopes: token.startsWith('glpat-read') ? ['read_api'] : ['api'],
+        expires_at: '2027-01-31',
+        user_id: user.id,
+      }),
     ],
     [
       'GET',
@@ -643,6 +658,8 @@ export async function startFakeGitLab(options: FakeGitLabOptions = {}): Promise<
     if (raw.startsWith('/oauth/')) {
       if (method !== 'POST') return json(res, 404, { message: '404 Not Found' });
       const answer = oauth(raw, (body ?? {}) as Record<string, string>);
+      const held = holds.findIndex((hold) => hold.path === raw);
+      if (held >= 0) await holds.splice(held, 1)[0]!.released;
       return json(res, answer.status, answer.body);
     }
     if (!raw.startsWith('/api/v4/')) return json(res, 404, { message: '404 Not Found' });
@@ -662,6 +679,7 @@ export async function startFakeGitLab(options: FakeGitLabOptions = {}): Promise<
         search: url.searchParams,
         body: (body ?? {}) as Record<string, unknown>,
         user: userOf(req),
+        token: bearer(req),
       });
       const wrapped =
         out !== null && typeof out === 'object' && 'status' in out && 'body' in out
@@ -693,6 +711,11 @@ export async function startFakeGitLab(options: FakeGitLabOptions = {}): Promise<
     url: base,
     requests: recorder.requests,
     respondNext: recorder.respondNext,
+    holdNext(path) {
+      let release = () => {};
+      holds.push({ path, released: new Promise<void>((resolve) => (release = resolve)) });
+      return () => release();
+    },
     expireAccessTokens: () => {
       for (const token of access.values()) token.expiresAt = 0;
     },
