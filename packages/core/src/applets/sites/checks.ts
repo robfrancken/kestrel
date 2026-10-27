@@ -1,6 +1,6 @@
 import type { Site, SiteCheck, SiteCheckAction, SiteProblem } from '@suite/contracts';
 
-import { nodeSatisfies } from '#core/runtimes';
+import { nodeSatisfies, phpSatisfies } from '#core/runtimes';
 import type { SiteFacts } from './detect';
 import { MIGRATIONS_TIMEOUT_MS, type MigrationsOutcome } from './health/migrations';
 import type { SiteRouter } from './router';
@@ -8,7 +8,9 @@ import type { SiteRouter } from './router';
 // Local sites design §10.4 (SITES-6, SITES-13): the health ladder, one row per rung in SITE_CHECK_IDS order, `port`
 // once per port-taking process. The UI marks the first row that isn't ok or skipped, with its one action. The rows
 // read what detection found and probe loopback only: a database on another host is never reached from here, and
-// Check migrations' count is whatever the caller found when the user asked for it.
+// Check migrations' count is whatever the caller found when the user asked for it. Sites Phase 3 plan §3.1.3: when no
+// usable runtime here serves the site, the php and node rows offer the manifest's build that does, as the caller
+// picked it; `values` names it (`kind`, `install`), and sites.fixCheck installs that same pick.
 
 export interface CheckProbes {
   /** Whether something accepts connections on this loopback host and port. */
@@ -29,6 +31,8 @@ export interface LadderInputs {
   router: ReturnType<SiteRouter['state']>;
   /** The last Check migrations; null until the user asks. */
   migrations: MigrationsOutcome | null;
+  /** The manifest's newest build that would serve the site and isn't installed (managed.installable), or null. */
+  installable: { php: string | null; node: string | null };
 }
 
 const row = (
@@ -40,23 +44,54 @@ const row = (
   action: SiteCheckAction | null = null,
 ): SiteCheck => ({ id, process, state, problem, values, action });
 
-function phpCheck(site: Site, facts: SiteFacts): SiteCheck {
-  if (site.kind !== 'laravel' && site.kind !== 'php') return row('php', 'skipped');
-  const { runtime, problem } = site.php;
-  if (runtime === null)
-    return row('php', 'problem', problem ?? 'phpNotFound', { constraint: facts.phpConstraint ?? '' });
-  const values = { version: runtime.version, binary: runtime.binary, constraint: facts.phpConstraint ?? '' };
-  if (problem === 'phpWrapper') return row('php', 'problem', problem, values);
-  return row('php', problem === null ? 'ok' : 'warning', problem, values);
+/** A managed build as the row's action, when the site has no usable runtime that serves it. */
+function install(
+  kind: 'php' | 'node',
+  version: string | null,
+  served: boolean,
+): { values: Record<string, string>; action: SiteCheckAction | null } {
+  return served || version === null
+    ? { values: {}, action: null }
+    : { values: { kind, install: version }, action: kind === 'php' ? 'installPhp' : 'installNode' };
 }
 
-function nodeCheck(site: Site, facts: SiteFacts): SiteCheck {
+function phpCheck(site: Site, facts: SiteFacts, installable: string | null): SiteCheck {
+  if (site.kind !== 'laravel' && site.kind !== 'php') return row('php', 'skipped');
+  const { runtime, problem } = site.php;
+  const served =
+    runtime !== null &&
+    runtime.usable &&
+    problem === null &&
+    phpSatisfies(runtime.version, facts.phpConstraint);
+  const offer = install('php', installable, served);
+  if (runtime === null)
+    return row(
+      'php',
+      'problem',
+      problem ?? 'phpNotFound',
+      { constraint: facts.phpConstraint ?? '', ...offer.values },
+      null,
+      offer.action,
+    );
+  const values = {
+    version: runtime.version,
+    binary: runtime.binary,
+    constraint: facts.phpConstraint ?? '',
+    ...offer.values,
+  };
+  if (problem === 'phpWrapper') return row('php', 'problem', problem, values, null, offer.action);
+  return row('php', problem === null ? 'ok' : 'warning', problem, values, null, offer.action);
+}
+
+function nodeCheck(site: Site, facts: SiteFacts, installable: string | null): SiteCheck {
   if (site.node === null) return row('node', 'skipped');
   const { runtime } = site.node;
-  if (runtime === null) return row('node', 'problem', 'nodeNotFound');
-  const values = { version: runtime.version, constraint: facts.nodeConstraint ?? '' };
+  const served = runtime !== null && nodeSatisfies(runtime.version, facts.nodeConstraint);
+  const offer = install('node', installable, served);
+  if (runtime === null) return row('node', 'problem', 'nodeNotFound', offer.values, null, offer.action);
+  const values = { version: runtime.version, constraint: facts.nodeConstraint ?? '', ...offer.values };
   // Phase 1 has no per-site Node choice: the closest runs when none matches, and the check says so.
-  return row('node', nodeSatisfies(runtime.version, facts.nodeConstraint) ? 'ok' : 'warning', null, values);
+  return row('node', served ? 'ok' : 'warning', null, values, null, offer.action);
 }
 
 function vendorCheck(site: Site, facts: SiteFacts): SiteCheck {
@@ -188,8 +223,8 @@ export async function siteChecks(inputs: LadderInputs, probes: CheckProbes): Pro
       : inputs.wslPath
         ? row('windowsPath', 'warning', 'wslPath')
         : row('windowsPath', 'ok'),
-    phpCheck(site, facts),
-    nodeCheck(site, facts),
+    phpCheck(site, facts, inputs.installable.php),
+    nodeCheck(site, facts, inputs.installable.node),
     vendorCheck(site, facts),
     nodeModulesCheck(site, facts),
     envCheck(site, facts),

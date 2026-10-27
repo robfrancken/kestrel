@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Package, Plus } from '@lucide/vue';
+import { Package, Plus, ShieldCheck } from '@lucide/vue';
 import { CommonButton } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -7,6 +7,7 @@ import { useI18n } from 'vue-i18n';
 import { sidebarGroups } from '../composables/view';
 import { useManagedStore } from '../stores/managed';
 import { useSitesStore } from '../stores/sites';
+import { useSystemStore } from '../stores/system';
 import { useManagerUiStore } from '../stores/ui';
 import SiteItem from './SiteItem.vue';
 
@@ -16,6 +17,7 @@ const { t } = useI18n();
 const store = useSitesStore();
 const ui = useManagerUiStore();
 const managed = useManagedStore();
+const system = useSystemStore();
 const groups = computed(() => sidebarGroups(store.sites, store.projectId));
 
 const HEADING = 'text-text-3 px-3 pt-3 pb-1 text-xs font-medium';
@@ -41,6 +43,17 @@ const EMPTY = 'text-text-3 px-3 py-1 text-xs';
         @click="managed.show()"
       >
         <Package class="size-3.5" aria-hidden="true" />
+      </CommonButton>
+      <CommonButton
+        size="icon-xs"
+        variant="ghost"
+        class="text-text-2"
+        :aria-label="t('sites.system.title')"
+        :title="t('sites.system.title')"
+        data-testid="sites.system.open"
+        @click="system.show()"
+      >
+        <ShieldCheck class="size-3.5" aria-hidden="true" />
       </CommonButton>
       <CommonButton
         size="icon-xs"
