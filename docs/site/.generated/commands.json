@@ -925,6 +925,18 @@
       "menus": []
     },
     {
+      "id": "database.cloneTables",
+      "title": "Clone tables from another environment, masked",
+      "category": "Clone",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
       "id": "connections.new",
       "title": "New connection…",
       "category": "Connections",

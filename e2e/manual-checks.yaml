@@ -419,13 +419,43 @@
   version: none
   os: [macOS, Linux, Windows]
 - id: SITES-20
-  title: The router records a site's requests for the request inspector within its performance budget, on an idle Mac
+  title: The request inspector on real apps and machines, the router within its performance budget, the hook in real Laravel apps on macOS, Windows and Linux, and a 50 MB spool
   steps:
     - 'Quit every other heavy app (no other build, test run or agent), plug the Mac in, and wait until uptime shows a load average under 2.'
     - 'Run node packages/egress/test/router-capture.bench.ts (10 s cells, about 7 minutes). It prints a row per cell: capture off, then on, at 50, 200 and 1,000 requests a second with 0, 4 and 64 KiB bodies both ways.'
     - 'Expect, for capture on against off in every cell, Δp50 ≤ 0.5 ms and Δp99 ≤ 2 ms; at 200 req/s with 64 KiB bodies, Δ loop use ≤ 15%; heap MB plus buffers MB with capture on at most 64 MB above capture off; and no failed requests at 50 and 200 req/s.'
     - 'For reference, the security review of #362 measured on a busy machine: 200 req/s with 64 KiB bodies, Δp50 +0.08 ms, Δp99 +0.06 ms, loop use +2.4%.'
     - 'Record the table, the Mac and the date in the pull request that walks this check. A cell over budget is a bug in WP 13.20b: file it with that row.'
+    - 'Real Laravel apps with the hook: take a Livewire 3 app, an Inertia app (Vue or React) and a Laravel app built with Vite, each on Laravel 11 or 12. Add each in Outpost, start it, and on the Requests tab press Record queries, logs and mail.'
+    - "In each app, click through a page that queries, one that logs, one that throws (reported through a reportable), one that sends mail and one that queues a job. Expect each request on the Requests tab with its route and status; its queries with their origins in your own files (a Livewire component's method, a controller), not the framework's; its log lines, exception, mail (HTML shown as source) and queued job on their tabs."
+    - "Livewire: each update (POST /livewire/update) is its own request with the component's queries. Inertia: a visit shows its JSON page. Vite: hot reload keeps working with recording on, and the asset requests hide until Show assets is ticked."
+    - 'Press Stop recording the app: the PHP processes restart, new requests show no queries, and nothing in the project changed (git status is clean, bootstrap/cache holds only what the app writes itself).'
+    - "The hook on Windows and Linux: repeat the first app on Windows 11 (PHP from windows.php.net, in a folder whose path has a space) and on Ubuntu 24.04. Expect the same records. On Windows, the site's PHP starts with the hook from a path with spaces, and stopping the site leaves no php.exe running (Task Manager)."
+    - "A 50 MB spool: add a route that writes 50 MB of log lines and runs 5,000 queries in one request, and open it. Expect the request recorded, with Only the first queries were kept, the record within its 2 MiB cap; the window stays responsive while the core reads the spool (scroll the list, switch tabs); and Kestrel's capture/sites/<id>/spool folder is empty again within a minute."
+    - 'Record what you walked (the apps and their versions, the OS) in the pull request that walks this check.'
+  verified: not yet walked
+  version: none
+  os: [macOS, Windows, Linux]
+- id: SITES-19
+  title: A snapshot of a branch database on Outpost's native Postgres takes the template path, and restores
+  steps:
+    - "Run a branch site whose database is on Outpost's native Postgres (Outpost's Services, Postgres 18), with its migrations and seed done."
+    - "Close every Nebula tab on that database, then take a snapshot of it (Outpost's Snapshots list, or snapshots.plan with action create). Expect the plan's first steps to end Kestrel's own sessions and copy with CREATE DATABASE … TEMPLATE, the snapshot made in seconds, and a <database>__snap_<id> database on the server that Nebula's database list doesn't show."
+    - "Open psql on the database from a terminal and plan another snapshot: expect the plan to say another program is connected and to use pg_dump instead, never ending psql's session."
+    - 'Restore the template snapshot into a new database, then into the branch database itself, typing its name. Expect the same rows as when the snapshot was taken, and, if you stop the native Postgres in the middle of the second restore, the branch database as it was.'
+    - 'Remove the snapshot: its __snap_ database is gone from the server.'
   verified: not yet walked
   version: none
   os: [macOS]
+- id: XFER-5
+  title: A real staging-to-local masked clone over SSH, on MySQL, MariaDB and Postgres, with their collations
+  steps:
+    - "Make a Project with a staging environment linked to a MySQL 8.4 server reached through an SSH tunnel (a bastion), and a local environment linked to a local MySQL. In staging, fill users (email, full_name, password, remember_token, notes), orders (with a user_email column holding users' emails, and a trigger) and sessions, with utf8mb4_0900_ai_ci, mixed-case emails and accented names (José, Zoë)."
+    - 'Open the clone dialog for staging → local with users, orders and sessions (the hand-off database.cloneTables). Expect the masking table to list users.email, users.full_name, users.password (a secret) and users.remember_token (a secret), notes under Check by hand, the limits (no triggers copied on MySQL), and every step with argv that holds no password.'
+    - "Clone, and answer Nebula's confirmation. Expect the job to finish; in the local database, every email user-<12 hex>@example.test, full_name Person <12 hex>, passwords [masked] or NULL, sessions empty, no trigger on orders, and orders.user_email matching its user's masked email whenever it matched before (a join gives the same rows). No __masking_ database is left (SHOW DATABASES), and Kestrel's tools temporary folder is empty."
+    - 'Clone again and cancel during the stream: expect the target as it was and no __masking_ database left. Quit Kestrel during another clone: on the next start the leftover is listed with Left by an interrupted clone, and the next clone into that server removes it.'
+    - "Repeat with MariaDB 11.8 (utf8mb4_uca1400_ai_ci and utf8mb4_general_ci) and with Postgres 18 over the same tunnel. On Postgres, a pg_dump older than 17.6 is refused before anything is written; with a current one, the clone renames its staging database into place, and an enum column's table fails to clone and replaces nothing."
+    - 'Record the servers, their collations and the tool versions in the pull request that walks this check.'
+  verified: not yet walked
+  version: none
+  os: [macOS, Linux]

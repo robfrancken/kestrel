@@ -30,6 +30,13 @@ Open it from the applet rail on the left of the window, or with <kbd>⌥⌘3</kb
 - [Choose a PHP binary](./php-and-node.md#choose-a-php-binary), and [Run a program?](./php-and-node.md#run-a-program), the approval for a PHP {brand} didn't find itself.
 - [Which Node runs](./php-and-node.md#which-node-runs), and which package manager.
 
+## The request inspector
+
+- [What is recorded](./requests.md#what-is-recorded): every request through the router, and for a Laravel site, after one press, its queries, logs, exceptions, mail and queued jobs.
+- [Reading a request](./requests.md#reading-a-request), its queries and their origins, and [explaining a captured query](./requests.md#explain) in {applet.database}.
+- [Redaction](./requests.md#redaction) and [how long requests are kept](./requests.md#how-long-requests-are-kept).
+- [Shares](./requests.md#shares): visitors are recorded only with **Record visitors**.
+
 ## Limits
 
 {applet.sites} is new, and does less than it will:
