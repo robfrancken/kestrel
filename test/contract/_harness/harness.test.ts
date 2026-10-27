@@ -1,5 +1,10 @@
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
+import { binaryOnPath } from './index';
 import { createTarget, selectedTargets, TARGETS, testMainClient, type ConfirmCommandCall } from './targets';
 
 describe('contract targets', () => {
@@ -55,6 +60,30 @@ describe('contract targets', () => {
     } finally {
       first.close();
       second.close();
+    }
+  });
+});
+
+describe.skipIf(process.platform === 'win32')('binaryOnPath', () => {
+  it('passes over a script on PATH (a wrapper such as Lerd’s php) without running it, for the next program', () => {
+    const base = mkdtempSync(join(tmpdir(), 'suite-harness-path-'));
+    try {
+      const shims = join(base, 'shims');
+      const bins = join(base, 'bins');
+      mkdirSync(shims);
+      mkdirSync(bins);
+      const ran = join(base, 'ran');
+      writeFileSync(join(shims, 'php'), `#!/bin/sh\ntouch '${ran}'\nexec lerd php "$@"\n`);
+      chmodSync(join(shims, 'php'), 0o755);
+      copyFileSync('/bin/echo', join(bins, 'php'));
+      chmodSync(join(bins, 'php'), 0o755);
+
+      expect(binaryOnPath('php', [shims, bins].join(delimiter))).toBe(join(bins, 'php'));
+      expect(binaryOnPath('php', shims)).toBeNull();
+      expect(binaryOnPath('php', ['relative/dir', bins].join(delimiter))).toBe(join(bins, 'php'));
+      expect(existsSync(ran)).toBe(false);
+    } finally {
+      rmSync(base, { recursive: true, force: true });
     }
   });
 });
