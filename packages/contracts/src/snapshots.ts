@@ -144,6 +144,8 @@ const name = z
   .max(256)
   .refine((value) => !hasControl(value), 'No control characters');
 const snapshotId = z.string().regex(SNAPSHOT_ID_PATTERN);
+/** Review of #352: a plan's id, as the core makes it. */
+export const SnapshotPlanIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 const target = z.strictObject({ connectionId: id, database: name });
 
 export const SnapshotKindSchema = z.enum(SNAPSHOT_KINDS);
@@ -188,7 +190,7 @@ export const SnapshotActionSchema = z.discriminatedUnion('action', [
 const column = z.object({ table: z.string().max(256), column: z.string().max(256) });
 
 export const SnapshotPlanSchema = z.object({
-  planId: z.string().min(1).max(64),
+  planId: SnapshotPlanIdSchema,
   action: z.enum(['create', 'restore', 'clone', 'remove']),
   target: z
     .object({
@@ -265,7 +267,7 @@ export const SNAPSHOTS_METHODS = {
   // Asks the safety ladder (§12), then runs the plan as a job; `confirmationToken` answers the plan's `confirmation`.
   'snapshots.apply': method(
     z.strictObject({
-      planId: z.string().min(1).max(64),
+      planId: SnapshotPlanIdSchema,
       confirmationToken: z.string().min(1).max(256).optional(),
     }),
     z.object({ jobId: z.string() }),

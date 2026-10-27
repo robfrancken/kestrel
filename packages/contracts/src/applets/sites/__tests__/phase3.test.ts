@@ -143,8 +143,12 @@ describe('the Phase 3 methods and events', () => {
         kind: 'cloudflare',
         minutes: 15,
         requireKey: true,
+        recordVisitors: false,
       },
     );
+    // Capture and snapshot design §5.4 (2.34.0): a share records nothing unless the tester ticks Record visitors.
+    expect(ok('sites.shares.start', { ...start, recordVisitors: true })).toBe(true);
+    expect(ok('sites.shares.start', { ...start, recordVisitors: 'yes' })).toBe(false);
     expect([...SHARE_MINUTES]).toEqual([15, 60, 240, 480]);
     expect(ok('sites.shares.start', { ...start, minutes: 30 })).toBe(false);
     expect(ok('sites.shares.start', { ...start, minutes: undefined })).toBe(false);
@@ -259,6 +263,11 @@ describe('the Phase 3 types', () => {
       problem: null,
     };
     expect(SiteShareSchema.safeParse(share).success).toBe(true);
+    // A share from before 2.34.0 records no visitors.
+    expect(SiteShareSchema.parse(share)).toMatchObject({ recordingVisitors: false });
+    expect(SiteShareSchema.parse({ ...share, recordingVisitors: true })).toMatchObject({
+      recordingVisitors: true,
+    });
     expect(SiteSchema.shape.share.safeParse(null).success).toBe(true);
     // The URL a site carries never holds the share key, nor anything but http(s) (review of #317).
     for (const url of [

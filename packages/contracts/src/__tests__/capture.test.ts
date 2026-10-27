@@ -257,6 +257,19 @@ describe('capture (capture and snapshot design §8)', () => {
     expect(withBody('a'.repeat(1024 * 1024 + 1))).toBe(false);
   });
 
+  it('fails closed on a record whose secret headers aren’t redacted, on either side', () => {
+    const leak = (side: 'request' | 'response', name: string) =>
+      CapturedRequestSchema.safeParse({
+        ...record,
+        [side]: { headers: [[name, 'laravel_session=abc']], body: null },
+      }).success;
+    for (const name of ['Cookie', 'set-cookie', 'AUTHORIZATION', 'Proxy-Authorization']) {
+      expect(leak('request', name), name).toBe(false);
+      expect(leak('response', name), name).toBe(false);
+    }
+    expect(leak('request', 'accept')).toBe(true);
+  });
+
   it('names the headers whose values are never kept', () => {
     expect([...CAPTURE_REDACTED_HEADERS]).toEqual([
       'cookie',

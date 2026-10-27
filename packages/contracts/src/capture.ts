@@ -178,6 +178,7 @@ export interface CapturedRequestPage {
   dropped: number; // records the router didn't keep for this site since its last clear (§6)
 }
 
+const NEVER_KEPT: ReadonlySet<string> = new Set(CAPTURE_REDACTED_HEADERS);
 const name = (max: number) => z.string().min(1).max(max);
 const count = z.number().int().nonnegative();
 const timestamp = z.string().max(64);
@@ -300,7 +301,14 @@ export const CapturedRequestSchema = CapturedRequestSummarySchema.extend({
   jobs: z.array(CapturedJobSchema).max(CAPTURE_JOBS_MAX),
   approximate: z.boolean(),
   truncated: z.object({ body: z.boolean(), queries: z.boolean(), logs: z.boolean() }),
-});
+}).refine(
+  // Review of #352: fails closed. A record whose cookie or authorization reached it unredacted is never a result.
+  (record) =>
+    [...record.request.headers, ...(record.response?.headers ?? [])].every(
+      ([name, value]) => !NEVER_KEPT.has(name.toLowerCase()) || value === CAPTURE_REDACTED,
+    ),
+  'Cookie, Set-Cookie and authorization headers are kept only as [redacted]',
+);
 
 export const CapturedRequestPageSchema = z.object({
   items: z.array(CapturedRequestSummarySchema).max(CAPTURE_PAGE_MAX),

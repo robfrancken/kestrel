@@ -129,6 +129,9 @@ describe('snapshots (capture and snapshot design §16.2)', () => {
     expect(apply.safeParse({ planId: 'plan-1', confirmationToken: 'tok' }).success).toBe(true);
     expect(apply.safeParse({ planId: '' }).success).toBe(false);
     expect(apply.safeParse({ planId: 'p'.repeat(65) }).success).toBe(false);
+    for (const planId of ['../plan', 'plan 1', 'plan\n1', 'plän'])
+      expect(apply.safeParse({ planId }).success, planId).toBe(false);
+    expect(SnapshotPlanSchema.safeParse({ ...plan, planId: '../plan' }).success).toBe(false);
     expect(apply.safeParse({ planId: 'plan-1', confirmationToken: 't'.repeat(257) }).success).toBe(false);
   });
 
@@ -244,11 +247,40 @@ describe('masking rules in the project file’s database section (§13)', () => 
     expect(parse({ keep: Array.from({ length: 1001 }, (_, n) => `t.c${n}`) })).toBe(false);
   });
 
-  it('refuses the project file’s forbidden keys, as the whole file does', () => {
-    const section = { masking: { columns: { password: 'text' } } };
-    expect(DatabaseProjectSectionSchema.safeParse(section).success).toBe(false);
+  it('names any table or column, `user` and `username` included: their values are only function names', () => {
+    const section = {
+      masking: {
+        tables: { user: { username: 'name', password: 'text' } },
+        columns: { username: 'name', token: 'text' },
+        keep: ['user.locale'],
+      },
+    };
+    expect(DatabaseProjectSectionSchema.safeParse(section).success).toBe(true);
     expect(ProjectFileSchema.safeParse({ version: 1, environments: [], database: section }).success).toBe(
-      false,
+      true,
     );
+  });
+
+  it('refuses the project file’s forbidden keys anywhere else, as the whole file does', () => {
+    const file = (database: unknown) =>
+      ProjectFileSchema.safeParse({ version: 1, environments: [], database });
+    for (const section of [
+      { token: 'x' },
+      { masking: { columns: { phone: 'phone' } }, user: 'ana' },
+      // Only a rule's own key is a table or column name: anything nested under one is checked again.
+      { masking: { tables: { user: { email: { password: 'x' } } } } },
+      { masking: { columns: { phone: { secret: 'x' } } } },
+    ]) {
+      expect(DatabaseProjectSectionSchema.safeParse(section).success, JSON.stringify(section)).toBe(false);
+      expect(file(section).success, JSON.stringify(section)).toBe(false);
+    }
+    // Another applet's section never gets the exemption.
+    expect(
+      ProjectFileSchema.safeParse({
+        version: 1,
+        environments: [],
+        code: { masking: { columns: { user: 'x' } } },
+      }).success,
+    ).toBe(false);
   });
 });

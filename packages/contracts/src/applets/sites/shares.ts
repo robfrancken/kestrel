@@ -55,6 +55,8 @@ export interface SiteShare {
   expiresAt: string;
   requireKey: boolean;
   problem: ShareProblem | null;
+  // Capture and snapshot design §5.4 (2.34.0): the tester ticked Record visitors for this share; off by default.
+  recordingVisitors: boolean;
 }
 
 export interface ShareTool {
@@ -101,6 +103,7 @@ export const SiteShareSchema = z
     expiresAt: iso,
     requireKey: z.boolean(),
     problem: z.enum(SHARE_PROBLEMS).nullable(),
+    recordingVisitors: z.boolean().default(false),
   })
   .superRefine((share, ctx) => {
     if (share.state === 'ended' && !(ENDED_SHARE_PROBLEMS as readonly string[]).includes(share.problem ?? ''))
@@ -108,7 +111,13 @@ export const SiteShareSchema = z
   });
 
 const siteId = z.string().min(1).max(64);
-const startCommon = { siteId, minutes: ShareMinutesSchema, requireKey: z.boolean().default(true) };
+// Capture and snapshot design §5.4 (2.34.0): `recordVisitors` turns the share's capture on, unchecked at every new share.
+const startCommon = {
+  siteId,
+  minutes: ShareMinutesSchema,
+  requireKey: z.boolean().default(true),
+  recordVisitors: z.boolean().default(false),
+};
 const tunnelStart = <K extends (typeof TUNNEL_KINDS)[number]>(kind: K) =>
   z.object({ ...startCommon, kind: z.literal(kind) });
 

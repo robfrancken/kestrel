@@ -77,4 +77,4 @@ export const DatabaseMaskingSchema = z.strictObject({
 
 export const DatabaseProjectSectionSchema = z
   .looseObject({ masking: DatabaseMaskingSchema.optional() })
-  .superRefine(refuseForbiddenFileKeys);
+  .superRefine((section, ctx) => refuseForbiddenFileKeys(section, ctx, ['database']));
