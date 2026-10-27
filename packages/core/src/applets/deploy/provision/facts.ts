@@ -47,7 +47,13 @@ const SSHD_KEYWORDS = [
   'kbdinteractiveauthentication',
   'permitrootlogin',
   'authorizedkeysfile',
+  'allowusers',
+  'denyusers',
+  'allowgroups',
+  'denygroups',
 ] as const;
+/** What `sshd -T` prints for a value: printable ASCII (review of #330). */
+const SSHD_VALUE = /^[ -~]{1,512}$/;
 const KEYWORDS: ReadonlySet<string> = new Set(SSHD_KEYWORDS);
 
 function names(what: string, values: readonly string[], pattern: RegExp, max: number): readonly string[] {
@@ -101,7 +107,7 @@ export function factsScript(marker: string, request: FactsRequest): string {
     ...call('pkg', names('packages', request.packages, PACKAGE, LIST_MAX)),
     ...call('unit', names('units', request.units, UNIT, LIST_MAX)),
     ...call('user', names('users', request.users, UNIX_NAME, NAMES_MAX)),
-    'say www "$(stat -c %U -- /var/www 2>/dev/null | first)"',
+    'say www "$(stat -c %U -- /var/www 2>/dev/null | first)" "$(if [ -L /var/www ]; then printf link; fi)"',
     `if r grep -qisE '^[[:space:]]*Match[[:space:]]' -- /etc/ssh/sshd_config /etc/ssh/sshd_config.d/*.conf; then say match yes; fi`,
     ...call('login', names('logins', request.sshdLogins, UNIX_NAME, NAMES_MAX)),
     'if [ -x /usr/local/bin/composer ]; then say composer "$(t /usr/local/bin/composer --no-interaction --version 2>/dev/null | first)"; fi',
@@ -146,7 +152,7 @@ export function parseFacts(output: string, marker: string, request: FactsRequest
           });
         break;
       case 'sshd': {
-        if (!wantedLogins.has(name) || !KEYWORDS.has(a ?? '')) break;
+        if (!wantedLogins.has(name) || !KEYWORDS.has(a ?? '') || !SSHD_VALUE.test(cut(b))) break;
         const settings = sshd.get(name) ?? new Map<string, string>();
         if (!settings.has(a!)) settings.set(a!, cut(b));
         sshd.set(name, settings);
@@ -176,6 +182,7 @@ export function parseFacts(output: string, marker: string, request: FactsRequest
     units,
     users,
     wwwOwner: UNIX_NAME.test(www) ? www : null,
+    wwwLink: single.get('www')?.[1] === 'link',
     sshdMatch: yes(field('match')),
     sshd,
     composer: /\b(\d{1,3}\.\d{1,3}(?:\.\d{1,3})?)\b/.exec(cut(field('composer')))?.[1] ?? null,

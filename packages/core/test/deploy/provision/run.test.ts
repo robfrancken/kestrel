@@ -442,6 +442,14 @@ describe('applying a provisioning plan', () => {
     expect(t.approvals).toEqual([]);
   });
 
+  // Review of #330: at apply too, no login of the machine would be locked out by the hardening approved.
+  it('refuses at apply when a record of the machine now logs in by password', async () => {
+    const t = setup();
+    t.store.servers.insert({ ...t.server, name: 'web-1 (ops)', user: 'ops', auth: 'password' });
+    expect(await rejection(t.apply())).toMatchObject({ data: { reason: 'keyLoginRequired' } });
+    expect(t.approvals).toEqual([]);
+  });
+
   it('registers the preview again when the approval is declined, and starts nothing', async () => {
     const t = setup({ decline: true });
     expect(await rejection(t.apply())).toMatchObject({ code: 'PROMPT_CANCELLED' });

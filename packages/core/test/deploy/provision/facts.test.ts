@@ -71,6 +71,7 @@ describe('the provisioning facts', () => {
         ['ubuntu', { uid: 1000, groups: ['ubuntu', 'adm', 'sudo'], nopasswd: true, admin: true }],
       ]),
       wwwOwner: 'root',
+      wwwLink: false,
       sshdMatch: false,
       sshd: new Map([
         [
@@ -117,6 +118,33 @@ describe('the provisioning facts', () => {
     expect(facts.users.get('deploy')).toMatchObject({ admin: true, nopasswd: false });
     expect(facts.users.get('deploy')!.groups).not.toContain('sudo');
     expect(factsScript(MARKER, request)).toContain("grep -qxE 'sudo|admin|wheel'");
+  });
+
+  // Review of #330: sshd's answer is the Server's own text; only printable ASCII reaches `found` or a comparison.
+  it('keeps only printable sshd values, and reads who sshd lets in', () => {
+    const facts = parseFacts(
+      out(
+        ['sshd', 'deploy', 'permitrootlogin', 'no\u00e9'],
+        ['sshd', 'deploy', 'passwordauthentication', 'no'],
+        ['sshd', 'deploy', 'allowusers', 'root ops'],
+      ),
+      MARKER,
+      request,
+    );
+    expect(facts.sshd.get('deploy')).toEqual(
+      new Map([
+        ['passwordauthentication', 'no'],
+        ['allowusers', 'root ops'],
+      ]),
+    );
+  });
+
+  it('says when /var/www is a link, which no root step follows', () => {
+    expect(parseFacts(out(['www', 'root', 'link']), MARKER, request)).toMatchObject({
+      wwwLink: true,
+      wwwOwner: 'root',
+    });
+    expect(parseFacts(out(['www', 'root', '']), MARKER, request).wwwLink).toBe(false);
   });
 
   it('never reads a line with another marker, the first of each kind wins', () => {

@@ -29,6 +29,7 @@ export interface FakeHost {
   units: Map<string, [boolean, boolean]>;
   users: Map<string, { uid: number; groups: string; nopasswd: boolean }>;
   wwwOwner: string;
+  wwwLink: boolean;
   match: boolean;
   sshd: Map<string, Map<string, string>>;
   /** Managed files by path: their whole text, header included. */
@@ -57,6 +58,7 @@ export function freshHost(patch: Partial<FakeHost> = {}): FakeHost {
     units: new Map(),
     users: new Map([['root', { uid: 0, groups: 'root', nopasswd: false }]]),
     wwwOwner: 'root',
+    wwwLink: false,
     match: false,
     sshd: new Map(),
     files: new Map(),
@@ -130,7 +132,7 @@ function answer(host: FakeHost, script: string): string {
           user.groups.split(' ').some((group) => ['sudo', 'admin', 'wheel'].includes(group)) ? 'yes' : '',
         );
     }
-    say('www', host.wwwOwner);
+    say('www', host.wwwOwner, host.wwwLink ? 'link' : '');
     if (root && host.match) say('match', 'yes');
     if (root)
       for (const login of calls(script, 'login'))

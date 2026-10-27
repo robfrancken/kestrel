@@ -28,7 +28,7 @@ import { errorOf } from '../active';
 import { bindingOf, stale, type ServerBinding, type ServerChanges } from '../changes/plan';
 import type { ServerJobs } from '../jobs/jobs';
 import { refusal } from '../refusals';
-import { summaryOf, type ProvisionPlanner } from './plan';
+import { refuseLogins, summaryOf, type ProvisionPlanner } from './plan';
 import { createProvisionRecorder, provisionLink, type ProvisionRecorder } from './records';
 
 // A provisioning run (deploy Phase 3 plan §3.3, review of #315): deploy.provision.apply walks the `provision` rung once
@@ -350,6 +350,8 @@ export function createProvisionRuns(deps: ProvisionRunsDeps): ProvisionRuns {
           )
         )
           throw stale('provision', plan.serverName, 'mismatch');
+        // No login of the machine would be locked out by what the user approves (review of #330).
+        refuseLogins(store, server, plan.profile);
         // One run at a time on a machine, from this one, whichever of its records it goes through.
         const busy = [...active.values()].some(({ row }) => {
           const other = store.servers.get(row.run.serverId);

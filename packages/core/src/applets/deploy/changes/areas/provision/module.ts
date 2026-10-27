@@ -20,8 +20,11 @@ import type { LiveFile } from '#core/applets/deploy/changes/read';
 
 const exe = brand.executableName;
 
-/** The managed files the steps write, besides the deploy user's and sshd's (PR 5). */
+/** The managed files the steps write; the deploy user's keys file is `${keysDir}/<user>`. */
 export const PROVISION_PATHS = {
+  keysDir: `/etc/ssh/${exe}-keys`,
+  keysDropIn: `/etc/ssh/sshd_config.d/00-${exe}-keys.conf`,
+  hardening: `/etc/ssh/sshd_config.d/00-${exe}-hardening.conf`,
   swapUnit: `/etc/systemd/system/${exe}-swap.service`,
   swapFile: `/var/lib/${exe}/swapfile`,
   autoUpgrades: `/etc/apt/apt.conf.d/${exe}-auto-upgrades`,
@@ -53,9 +56,14 @@ export interface ProvisionRead {
   users: ReadonlyMap<string, { uid: number; groups: string[]; nopasswd: boolean; admin: boolean }>;
   /** `/var/www`'s owner. */
   wwwOwner: string | null;
+  /** `/var/www` is a link: no root step changes it (review of #330). */
+  wwwLink: boolean;
   /** sshd_config or a drop-in holds a Match block (read as root only). */
   sshdMatch: boolean;
-  /** `sshd -T -C` for each login asked for (as root only): keyword → value, for the keywords provisioning checks. */
+  /**
+   * `sshd -T -C` for each login asked for (as root only): keyword → value (printable ASCII only), for the keywords
+   * provisioning checks and those that limit who logs in (AllowUsers and the like).
+   */
   sshd: ReadonlyMap<string, ReadonlyMap<string, string>>;
   /** The version `/usr/local/bin/composer --version` names. */
   composer: string | null;
@@ -100,7 +108,8 @@ export type StepRequest<S extends ProvisionStepId> = ProvisionStepRequest & { st
 /** One step of the `provision` area: the managed files it reads, and its change set (area.ts). */
 export interface ProvisionStep<S extends ProvisionStepId> {
   paths(request: StepRequest<S>): string[];
-  plan(input: AreaInput<StepRequest<S>>): AreaPlan;
+  /** `inspected` is what the provisioning plan read; a step that needs it refuses without it. */
+  plan(input: AreaInput<StepRequest<S>, ProvisionRead>): AreaPlan;
 }
 
 export type ProvisionSteps = { [S in ProvisionStepId]?: ProvisionStep<S> };

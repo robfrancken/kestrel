@@ -80,8 +80,6 @@ describe('the provision area', () => {
 
   it('refuses the steps later work packages build, naming them', () => {
     const later: [ProvisionStepRequest, string][] = [
-      [{ area: 'provision', step: 'user', user: 'deploy', keys: [profile.authorizedKeys[0]!] }, '15.18d'],
-      [{ area: 'provision', step: 'ssh', user: 'deploy', rootLogin: 'keys' }, '15.18d'],
       [{ area: 'provision', step: 'composer' }, '15.18e'],
       [{ area: 'provision', step: 'nodeSource', major: 24 }, '15.18e'],
       [{ area: 'provision', step: 'node', source: 'archive', major: null }, '15.18e'],
