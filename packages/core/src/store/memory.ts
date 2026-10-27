@@ -1308,7 +1308,11 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
         if (results.length > 0)
           reviewResults.set(row.id, new Map(results.map((result) => [result.stepId, { ...result }])));
         if (old)
-          for (const moved of [...reviewEvidence.values(), ...reviewNotes.values(), ...reviewCaptures.values()])
+          for (const moved of [
+            ...reviewEvidence.values(),
+            ...reviewNotes.values(),
+            ...reviewCaptures.values(),
+          ])
             if (moved.sessionId === old.id) moved.sessionId = row.id;
       },
       get(id) {

@@ -15,7 +15,7 @@ import { sha256 } from '#core/files/hash-cache';
 import type { ReviewPostedText, ReviewSessionRow, ReviewSubmissionRow } from '#core/store/types';
 import { requireHost, sameLogin, type ReviewDeps } from './deps';
 import type { HostingApi } from './hosting/api';
-import { approvedMarker, checkMarker, isCarried, shortSha, signOffText } from './markdown';
+import { approvedMarker, captureCounts, checkMarker, isCarried, shortSha, signOffText } from './markdown';
 import { createPreviews, type Previewed } from './previews';
 import { approvedHead } from './sign-offs';
 import { pullSubmissions, type Sessions } from './sessions';
@@ -127,6 +127,7 @@ export function createSubmit(deps: ReviewDeps, sessions: Sessions): Submit {
     const text = signOffText({
       session,
       leftOut: fresh.leftOut,
+      captures: captureCounts(store.reviewCaptures.summaries(fresh.id)),
       account,
       verdict,
       summary,

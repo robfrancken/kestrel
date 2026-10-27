@@ -9,6 +9,7 @@ import {
   type Account,
   type ExploreState,
   type NoteKind,
+  type ReviewCaptureSummary,
   type ReviewNote,
   type ReviewSession,
   type ReviewStep,
@@ -35,7 +36,8 @@ import { signsWithCheckRuns, type HostingCapabilities } from './hosting/api';
 // Review Phase 3 plan §3.2.1 and §3.2.3 (PR 9): a session tested in another mode than QA says so, and one whose mode
 // left steps out says how many and posts no check run or status. An exploratory session's wrap-up is one comment: its
 // time, commit and charter, its notes grouped by kind with their times, and the tester's summary. The charter and the
-// notes post as plain text: no mention, image, link or reference (review focus 7).
+// notes post as plain text: no mention, image, link or reference (review focus 7). Each step's captures from the
+// review window are counted (§3.1.6); no URL, console line or path from one is ever posted (RV6).
 
 export const VERDICT_TEXT: Record<Verdict, string> = {
   approve: 'Approved',
@@ -206,17 +208,62 @@ function resultCell(step: ReviewStep): string {
     : RESULT_TEXT[step.result];
 }
 
-/** The note, and how many screenshots the tester kept for the step (RV6: they stay on the tester's machine). */
-function noteCell(step: ReviewStep, login: string): string {
+/** Phase 3 plan §3.1.6: a step's captures, as posted text counts them (RV6: what they hold is never posted). */
+export interface CaptureCount {
+  captures: number;
+  errors: number;
+  failed: number;
+}
+
+const counted = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
+
+/** "1 capture: 2 console errors, 1 failed request"; '' for none. */
+function captureText(count: CaptureCount | undefined): string {
+  if (count === undefined || count.captures === 0) return '';
+  const found = [
+    ...(count.errors > 0 ? [counted(count.errors, 'console error', 'console errors')] : []),
+    ...(count.failed > 0 ? [counted(count.failed, 'failed request', 'failed requests')] : []),
+  ];
+  return `${counted(count.captures, 'capture', 'captures')}${found.length > 0 ? `: ${found.join(', ')}` : ''}`;
+}
+
+/** Each step's captures, from the session's capture summaries. */
+export function captureCounts(
+  summaries: readonly Pick<ReviewCaptureSummary, 'stepId' | 'counts'>[],
+): Map<string, CaptureCount> {
+  const counts = new Map<string, CaptureCount>();
+  for (const { stepId, counts: each } of summaries) {
+    const count = counts.get(stepId) ?? { captures: 0, errors: 0, failed: 0 };
+    counts.set(stepId, {
+      captures: count.captures + 1,
+      errors: count.errors + each.errors,
+      failed: count.failed + each.failed,
+    });
+  }
+  return counts;
+}
+
+/**
+ * The note, how many screenshots the tester kept for the step (RV6: they stay on the tester's machine), and its
+ * captures' counts.
+ */
+function noteCell(step: ReviewStep, login: string, captures: CaptureCount | undefined): string {
   const shots =
     step.evidence > 0
       ? `${step.evidence} ${step.evidence === 1 ? 'screenshot' : 'screenshots'} kept by @${inline(login)}`
       : '';
-  return [inline(step.note), shots].filter(Boolean).join(' · ');
+  return [inline(step.note), shots, captureText(captures)].filter(Boolean).join(' · ');
 }
 
-const tableRows = (session: ReviewSession, login: string): string[] =>
-  session.steps.map((step) => `| ${stepTitle(step)} | ${resultCell(step)} | ${noteCell(step, login)} |`);
+const tableRows = (
+  session: ReviewSession,
+  login: string,
+  captures: ReadonlyMap<string, CaptureCount>,
+): string[] =>
+  session.steps.map(
+    (step) =>
+      `| ${stepTitle(step)} | ${resultCell(step)} | ${noteCell(step, login, captures.get(step.id))} |`,
+  );
 
 /**
  * "Tested in product mode · 3 steps of the checklist for other roles weren't in this session" (Phase 3 plan §3.2.3):
@@ -236,6 +283,8 @@ export interface SignOffInput {
   session: ReviewSession;
   /** Phase 3 plan §3.2.3: how many of the checklist's steps the session's mode left out; then no record is posted. */
   leftOut?: number;
+  /** Phase 3 plan §3.1.6: each step's captures (captureCounts). */
+  captures?: ReadonlyMap<string, CaptureCount>;
   account: Pick<Account, 'login' | 'auth'>;
   /** What the code host can do: a check run needs `checkRuns` and an App sign-in, else the record is a status. */
   capabilities: Pick<HostingCapabilities, 'checkRuns'>;
@@ -250,6 +299,7 @@ export interface SignOffInput {
 export function signOffText({
   session,
   leftOut = 0,
+  captures = new Map(),
   account,
   capabilities,
   verdict,
@@ -278,7 +328,7 @@ export function signOffText({
     body: fitted([heading, prose(summary)].filter(Boolean).join('\n\n'), problems, footer),
   };
 
-  const rows = tableRows(session, account.login);
+  const rows = tableRows(session, account.login, captures);
   let record: SubmitRecord;
   // A session that left steps out never posts the check: it would pass a check nobody ran in full (§3.2.3).
   if (leftOut > 0) record = { kind: 'none' };
@@ -346,10 +396,12 @@ export interface WrapUpInput {
   summary: string;
   /** The timer's time the wrap-up states. */
   elapsedMs: number;
+  /** Phase 3 plan §3.1.6: the session's captures, counted (they all belong to its one step). */
+  captures?: CaptureCount;
 }
 
 /** Phase 3 plan §3.2.1: the one comment an exploratory session's wrap-up posts. */
-export function wrapUpText({ session, notes, login, summary, elapsedMs }: WrapUpInput): string {
+export function wrapUpText({ session, notes, login, summary, elapsedMs, captures }: WrapUpInput): string {
   const { explore } = session;
   const title = [
     `**Exploratory session** · ${minutes(elapsedMs)} of ${explore.minutes} min · ${shortSha(session.testedSha)} (base ${quiet(inline(session.baseRef))})`,
@@ -370,7 +422,12 @@ export function wrapUpText({ session, notes, login, summary, elapsedMs }: WrapUp
   const shots = session.steps.reduce((sum, step) => sum + step.evidence, 0);
   const tail = [
     prose(summary),
-    shots > 0 ? `${shots} ${shots === 1 ? 'screenshot' : 'screenshots'} kept by @${inline(login)}` : '',
+    [
+      shots > 0 ? `${counted(shots, 'screenshot', 'screenshots')} kept by @${inline(login)}` : '',
+      captureText(captures),
+    ]
+      .filter(Boolean)
+      .join(' · '),
     testedBy(session, login),
   ]
     .filter(Boolean)

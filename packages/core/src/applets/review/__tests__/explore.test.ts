@@ -12,7 +12,7 @@ import {
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { base64, fixture } from '../evidence/__tests__/images';
-import { harness, projectData, sessionEvents, shop, type Harness } from './fakes';
+import { captureRow, harness, projectData, sessionEvents, shop, type Harness } from './fakes';
 
 // Review Phase 3 plan §3.2.1 (PR 9, REVIEW-19): an exploratory session has a charter, a time box and one step; the
 // core keeps its timer, so two windows agree; the tester takes notes; the wrap-up posts one comment after its preview
@@ -344,6 +344,17 @@ describe('the wrap-up', () => {
     expect(comment.body.length).toBeLessThanOrEqual(POSTED_BODY_MAX);
     expect(comment.body).toMatch(/… and \d+ more notes/);
     expect(comment.body).toContain('y'.repeat(4_000));
+  });
+
+  it('counts the session’s captures, never posting what they hold (§3.1.6)', async () => {
+    const h = harness();
+    const session = await noted(h);
+    h.store.reviewCaptures.insert(
+      captureRow(session, 'charter', { counts: { console: 3, errors: 1, requests: 4, failed: 2 } }),
+    );
+    expect((await h.service.sessions.get(session.id, h.signal)).steps[0]?.captures).toBe(1);
+    const { comment } = await h.service.explore.preview({ sessionId: session.id, summary: '' }, h.signal);
+    expect(comment.body).toContain('1 capture: 1 console error, 2 failed requests');
   });
 
   it('is the only way to post from an exploratory session: a sign-off is refused', async () => {

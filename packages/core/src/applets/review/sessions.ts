@@ -117,6 +117,9 @@ export function createSessions(deps: ReviewDeps): Sessions {
     const evidence = new Map<string, number>();
     for (const { stepId } of store.reviewEvidence.list(row.id))
       evidence.set(stepId, (evidence.get(stepId) ?? 0) + 1);
+    const captures = new Map<string, number>();
+    for (const { stepId } of store.reviewCaptures.summaries(row.id))
+      captures.set(stepId, (captures.get(stepId) ?? 0) + 1);
     return {
       id: row.id,
       repository: row.repository,
@@ -139,9 +142,9 @@ export function createSessions(deps: ReviewDeps): Sessions {
         retest: step.retest ?? false,
         previous: step.previous ?? null,
         evidence: evidence.get(step.id) ?? 0,
-        // Review Phase 3 plan §3.2.3 and §3.1.6: a step from before roles is for everyone; captures from WP 14.15.
+        // Review Phase 3 plan §3.2.3 and §3.1.6: a step from before roles is for everyone.
         roles: step.roles ?? [],
-        captures: 0,
+        captures: captures.get(step.id) ?? 0,
         result: results.get(step.id)?.result ?? null,
         note: results.get(step.id)?.note ?? '',
       })),

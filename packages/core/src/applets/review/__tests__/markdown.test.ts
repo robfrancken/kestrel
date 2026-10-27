@@ -372,6 +372,21 @@ describe('signOffText, Phase 2', () => {
   });
 });
 
+describe('capture counts (review Phase 3 plan §3.1.6)', () => {
+  it('counts each step’s captures, their console errors and failed requests, and nothing else', () => {
+    const posted = text(session({ steps: [step('a', 'Sign in', 'pass'), step('b', 'Refund', 'pass')] }), {
+      captures: new Map([
+        ['a', { captures: 1, errors: 2, failed: 1 }],
+        ['b', { captures: 2, errors: 0, failed: 0 }],
+      ]),
+    });
+    for (const body of [bodies(posted).record, posted.comment.body]) {
+      expect(body).toContain('| Sign in | Passed | 1 capture: 2 console errors, 1 failed request |');
+      expect(body).toContain('| Refund | Passed | 2 captures |');
+    }
+  });
+});
+
 const bodies = (posted: ReturnType<typeof signOffText>) => ({
   review: posted.review.body,
   record: posted.record.kind === 'checkRun' ? posted.record.summary : '',

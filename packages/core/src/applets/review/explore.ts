@@ -1,9 +1,9 @@
-import { suiteError, type ExploreState } from '@suite/contracts';
+import { EXPLORE_STEP_ID, suiteError, type ExploreState } from '@suite/contracts';
 
 import { sha256 } from '#core/files/hash-cache';
 import type { ReviewSessionRow } from '#core/store/types';
 import { requireHost, type ReviewDeps } from './deps';
-import { exploreMarker, wrapUpText } from './markdown';
+import { captureCounts, exploreMarker, wrapUpText } from './markdown';
 import { createPreviews, type Previewed } from './previews';
 import type { Sessions } from './sessions';
 
@@ -68,6 +68,7 @@ export function createExplore(deps: ReviewDeps, sessions: Sessions): Explore {
       login: account.login,
       summary,
       elapsedMs,
+      captures: captureCounts(deps.store.reviewCaptures.summaries(row.id)).get(EXPLORE_STEP_ID),
     });
     const mode = existing ? ('update' as const) : ('create' as const);
     const hash = sha256(
