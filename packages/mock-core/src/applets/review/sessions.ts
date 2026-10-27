@@ -42,7 +42,7 @@ export interface MockReview {
   captures: Map<string, ReviewCapture>;
   /** Review Phase 3 plan §3.2.1: exploratory notes, by id; and each session's last wrap-up preview hash. */
   notes: Map<string, ReviewNote>;
-  wrapUps: Map<string, { hash: string; summary: string }>;
+  wrapUps: Map<string, { hash: string; summary: string; at: number }>;
 }
 
 const stores = new WeakMap<MockState, MockReview>();

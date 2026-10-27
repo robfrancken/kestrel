@@ -753,6 +753,58 @@ describe('every RPC method', () => {
           seeded.core.review.approvals.forCommit({ repository: shop, branch: 'main' }),
         );
         await call('review.pulls.toTest', () => seeded.core.review.pulls.toTest());
+
+        // Review Phase 3 (plan §6.3, §6.4): the storefront's exploratory session, and a review window on #131.
+        const explore = sessions.find((s) => s.number === 14)!;
+        await call('review.explore.timer', () =>
+          seeded.core.review.explore.timer({ sessionId: explore.id, action: 'start' }),
+        );
+        const notes = await call('review.notes.list', () => seeded.core.review.notes.list({ sessionId: explore.id }));
+        const added = await call('review.notes.add', () =>
+          seeded.core.review.notes.add({ sessionId: explore.id, kind: 'bug', text: 'Totals off by a cent' }),
+        );
+        await call('review.notes.update', () => seeded.core.review.notes.update({ noteId: added.id, kind: 'idea' }));
+        await call('review.notes.remove', () => seeded.core.review.notes.remove({ noteId: notes[0]!.id }));
+        const wrapUp = await call('review.explore.preview', () =>
+          seeded.core.review.explore.preview({ sessionId: explore.id, summary: 'Two bugs in discounts.' }),
+        );
+        await call('review.explore.post', () =>
+          seeded.core.review.explore.post({ sessionId: explore.id, previewHash: wrapUp.previewHash }),
+        );
+        await seeded.core.review.sessions.update({
+          sessionId: updated.id,
+          patch: { target: { kind: 'url', url: 'http://pr-131.shop.localhost:8180/' } },
+        });
+        const window = await call('review.browser.open', () =>
+          seeded.core.review.browser.open({ sessionId: updated.id }),
+        );
+        await call('review.browser.allow', () =>
+          seeded.core.review.browser.allow({ browserId: window.id, host: 'fonts.bunny.net', port: 443, remember: true }),
+        );
+        await call('review.browser.navigate', () =>
+          seeded.core.review.browser.navigate({ browserId: window.id, to: 'reload' }),
+        );
+        await call('review.browser.hosts', () => seeded.core.review.browser.hosts({ repository: shop }));
+        await call('review.browser.forget', () =>
+          seeded.core.review.browser.forget({ repository: shop, host: 'fonts.bunny.net', port: 443 }),
+        );
+        const { capture } = await call('review.browser.capture', () =>
+          seeded.core.review.browser.capture({ browserId: window.id, stepId: 'refunds' }),
+        );
+        await call('review.browser.overlay', () =>
+          seeded.core.review.browser.overlay({
+            browserId: window.id,
+            image: data,
+            opacity: 0.5,
+            offset: { x: 0, y: 0 },
+            follow: false,
+          }),
+        );
+        await call('review.browser.list', () => seeded.core.review.browser.list());
+        await call('review.captures.list', () => seeded.core.review.captures.list({ sessionId: updated.id }));
+        await call('review.captures.get', () => seeded.core.review.captures.get({ captureId: capture.id }));
+        await call('review.captures.remove', () => seeded.core.review.captures.remove({ captureId: capture.id }));
+        await call('review.browser.close', () => seeded.core.review.browser.close({ browserId: window.id }));
       } finally {
         seeded.close();
       }

@@ -127,7 +127,8 @@ const SHOP_SECTION: ReviewSection = {
         'Totals update without a reload',
         "A refunded order shows in the customer's history",
         'The refund email is queued',
-        'Partial refunds keep the order open',
+        // Review Phase 3 plan §3.2.3: a QA-only step, which a product-mode session leaves out.
+        { title: 'Partial refunds keep the order open', roles: ['qa'] },
         "Nothing changes for orders that weren't paid",
       ],
     },

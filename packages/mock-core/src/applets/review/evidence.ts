@@ -72,6 +72,29 @@ function sniff(b: Uint8Array): { mime: EvidenceMime; width: number; height: numb
 }
 
 /** review.evidence.add. */
+/** A 1 × 1 PNG, as a pasted screenshot or the review window's capture would arrive. */
+export const TINY_PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+/**
+ * The image's type, size and bytes, refused as the core refuses it: too large, not PNG, JPEG or WebP, or too many
+ * pixels. Review Phase 3 plan §3.2.2: the overlay's mock-up is checked the same way, and never kept.
+ */
+export function checkImage(data: string): { mime: EvidenceMime; width: number; height: number; bytes: number } {
+  const bytes = bytesOf(data);
+  if (bytes.length > EVIDENCE_MAX_BYTES) throw refused('tooLarge', 'A screenshot can be at most 10 MB');
+  const found = sniff(bytes);
+  if (found === null || found.width < 1 || found.height < 1)
+    throw refused('unsupportedImage', 'Only PNG, JPEG and WebP images can be kept');
+  if (
+    found.width > EVIDENCE_MAX_SIDE ||
+    found.height > EVIDENCE_MAX_SIDE ||
+    found.width * found.height > EVIDENCE_MAX_PIXELS
+  )
+    throw refused('tooManyPixels', 'The image is too large to show');
+  return { ...found, bytes: bytes.length };
+}
+
 export function addEvidence(
   mock: MockState,
   params: { sessionId: string; stepId: string; data: string },
@@ -84,23 +107,13 @@ export function addEvidence(
     [...store.values()].filter((kept) => kept.evidence.sessionId === s.id).length >= EVIDENCE_PER_SESSION_MAX
   )
     throw refused('tooMany', `A session keeps at most ${EVIDENCE_PER_SESSION_MAX} screenshots`);
-  const bytes = bytesOf(params.data);
-  if (bytes.length > EVIDENCE_MAX_BYTES) throw refused('tooLarge', 'A screenshot can be at most 10 MB');
-  const found = sniff(bytes);
-  if (found === null || found.width < 1 || found.height < 1)
-    throw refused('unsupportedImage', 'Only PNG, JPEG and WebP images can be kept');
-  if (
-    found.width > EVIDENCE_MAX_SIDE ||
-    found.height > EVIDENCE_MAX_SIDE ||
-    found.width * found.height > EVIDENCE_MAX_PIXELS
-  )
-    throw refused('tooManyPixels', 'The image is too large to show');
+  const { bytes, ...found } = checkImage(params.data);
   const evidence: ReviewEvidence = {
     id: mock.id(),
     sessionId: s.id,
     stepId: params.stepId,
     ...found,
-    bytes: bytes.length,
+    bytes,
     sha: s.testedSha,
     createdAt: mock.iso(),
   };
@@ -131,7 +144,9 @@ export function removeEvidence(mock: MockState, evidenceId: string): void {
 /** review.evidence.export: `<path>/<owner>-<name>-<number>-<sha7>[-n]/` with the images and report.md. */
 export function exportEvidence(mock: MockState, params: { sessionId: string; path: string }): EvidenceExport {
   const s = session(mock, params.sessionId);
-  const base = `${params.path.replace(/[\\/]+$/, '')}/${s.repository.owner}-${s.repository.name}-${s.number}-${shortSha(s.testedSha)}`;
+  // A GitLab namespace's groups are joined with '-', so the folder stays one level deep (review Phase 3 plan §6.2).
+  const owner = s.repository.owner.replace(/\//g, '-');
+  const base = `${params.path.replace(/[\\/]+$/, '')}/${owner}-${s.repository.name}-${s.number}-${shortSha(s.testedSha)}`;
   const taken = (folder: string) => [...mock.files.keys()].some((file) => file.startsWith(`${folder}/`));
   let folder = base;
   for (let n = 2; taken(folder); n++) {
