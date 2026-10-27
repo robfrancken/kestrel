@@ -115,7 +115,8 @@ export const useDeployUiStore = defineStore('deploy.ui', () => {
     chosenKey.value = restored.environmentKey;
     tab.value = restored.tab;
     runId.value = restored.deployId;
-    server.value = restored.serverId === null ? null : { serverId: restored.serverId, jobId: null };
+    server.value =
+      restored.serverId === null ? null : { serverId: restored.serverId, jobId: null, provisionId: null };
     const offs = [
       watch([chosenKey, tab, runId, server], save),
       watch(
