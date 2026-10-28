@@ -24,6 +24,7 @@ import {
 import { BRIDGE_HANDLERS, bridgeCallHandlers, type BridgeMethodHandlers } from './handlers';
 import { REVIEW_HANDLERS } from './review';
 import { projectForRoot, toolsFor, visibleConnections } from './scope';
+import { SITES_HANDLERS } from './sites';
 import { startBridgeServer, type BridgeClient, type BridgeServer } from './server';
 import { randomSecret, removeTokenFile, writeTokenFile } from './token';
 
@@ -113,7 +114,13 @@ function createMcpBridge(services: CoreServices, options: McpBridgeOptions): Mcp
     services,
     activity,
     clientOf: (rpc) => running?.server.client(rpc) ?? null,
-    implemented: { ...BRIDGE_HANDLERS, ...DATABASE_HANDLERS, ...REVIEW_HANDLERS, ...options.handlers },
+    implemented: {
+      ...BRIDGE_HANDLERS,
+      ...DATABASE_HANDLERS,
+      ...REVIEW_HANDLERS,
+      ...SITES_HANDLERS,
+      ...options.handlers,
+    },
   });
 
   async function start(): Promise<void> {

@@ -1,6 +1,7 @@
 import {
   isSuiteError,
   MCP_BRIDGE_METHODS,
+  MCP_BRIDGE_SERVER_LINE_MAX,
   MCP_CALLS_PER_CLIENT_MAX,
   MCP_PROTECTED_CALLS_MAX,
   MCP_REASONS,
@@ -38,6 +39,8 @@ export interface BridgeCallContext {
   signal: AbortSignal;
   /** The connection the call names, already checked visible; null for a call that names none. */
   connection: VisibleConnection | null;
+  /** Names what the call read in the activity log, once the handler knows the agent may see it: a site's name. */
+  target: (name: string) => void;
 }
 
 export type BridgeMethodHandler<M extends BridgeCallMethod> = (
@@ -66,6 +69,9 @@ const TOOL_OF: Record<BridgeCallMethod, McpTool> = {
 /** A bridge refusal: INVALID_INPUT with its reason, and what to do instead when there is something. */
 export const refusal = (reason: McpReason, message: string, hint?: string) =>
   suiteError('INVALID_INPUT', message, { ...(hint === undefined ? {} : { hint }), data: { reason } });
+
+/** The most a handler's result may hold as JSON: the bridge's line, less room for the reply's own frame around it. */
+export const BRIDGE_RESULT_MAX_BYTES = MCP_BRIDGE_SERVER_LINE_MAX - 4096;
 
 /** One answer for an unknown id, one not opted in, one out of scope and one that needs confirming again. */
 export const notVisible = () => refusal('notVisible', 'No connection with that id is available to agents');
@@ -145,6 +151,9 @@ export function bridgeCallHandlers(deps: {
             client: proven,
             signal: AbortSignal.any([signal, controller.signal]),
             connection,
+            target: (name) => {
+              entry.target = name;
+            },
           });
           // Access turned off as the handler finished: what it read never reaches the agent (review of #433).
           if (controller.signal.aborted) throw cancelled();

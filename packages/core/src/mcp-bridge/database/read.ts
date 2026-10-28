@@ -11,6 +11,7 @@ import { engineDialect, summarize } from '#core/runtime/safety';
 import { unseal } from '#core/runtime/sealed';
 import { readOnlyStatements } from '#core/runtime/session-read-only';
 import type { CoreServices, InternalSessionKey, OriginPort } from '#core/services';
+import { jsonBytes } from '#core/util/utf8';
 import { refusal, type BridgeCallContext, type BridgeMethodHandler } from '../handlers';
 import { cutText, resultCells } from './cells';
 import { agentError, connectFailure } from './errors';
@@ -28,8 +29,6 @@ import { readStatement } from './statement';
 export const MCP_COLUMNS_MAX = 1000;
 /** A column's name and type are cut to this many characters. */
 export const MCP_COLUMN_NAME_MAX = 256;
-
-const jsonBytes = (value: unknown): number => Buffer.byteLength(JSON.stringify(value));
 
 /** The checked connection of a call that names one. */
 export function connectionOf(context: BridgeCallContext): ConnectionConfig {
