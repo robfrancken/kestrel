@@ -18,14 +18,47 @@ const ENTRY = path.resolve(here, '../../../packages/mcp-server/src/bin.ts');
 export const MCP_SCRIPT = `${brand.executableName}-mcp.js`;
 
 /**
- * What the SDK brings for its HTTP transports and OAuth, which a stdio server never loads: none of it may end up in
- * the bundle (security review of #425).
+ * What must not end up in the bundle (security reviews of #425 and #434): what the SDK brings for its HTTP transports,
+ * OAuth and its client (express, hono, jose, cross-spawn, eventsource, and its own files for them), which a stdio
+ * server never loads; and of egress anything but the local socket, which `@suite/egress/local-socket` keeps out (the
+ * router, shares, the browse proxy and DNS).
  */
-const FORBIDDEN = /[\\/]node_modules[\\/](?:express|hono|@hono|jose)[\\/]/;
+const FORBIDDEN = new RegExp(
+  [
+    String.raw`[\\/]node_modules[\\/](?:express|hono|@hono|jose|cross-spawn|eventsource)[\\/]`,
+    String.raw`[\\/]@modelcontextprotocol[\\/]sdk[\\/]dist[\\/](?:esm|cjs)[\\/](?:client[\\/]|shared[\\/]auth|server[\\/](?:auth[\\/]|middleware[\\/]|(?:express|sse|sseKeepAlive|streamableHttp|webStandardStreamableHttp|requestBody)\.js))`,
+    String.raw`[\\/]packages[\\/]egress[\\/]src[\\/](?!local-socket\.ts$)`,
+  ].join('|'),
+);
 
 /** The bundled modules that must not be there. */
 export function forbiddenModules(moduleIds) {
   return moduleIds.filter((id) => FORBIDDEN.test(id));
+}
+
+/**
+ * The Node modules the bundle may import: what a stdio server, zod, ajv and the local socket use. No http, tls, dgram,
+ * dns or child_process (review of #434).
+ */
+const ALLOWED_IMPORTS = new Set([
+  'buffer',
+  'crypto',
+  'events',
+  'fs',
+  'fs/promises',
+  'net',
+  'os',
+  'path',
+  // The SDK's stdio transport imports `node:process`.
+  'process',
+  'stream',
+  'url',
+  'util',
+]);
+
+/** The imports of the bundle outside ALLOWED_IMPORTS. */
+export function disallowedImports(imports) {
+  return imports.filter((id) => !ALLOWED_IMPORTS.has(id.replace(/^node:/, '')));
 }
 
 /** Builds the bundle into `outDir` and returns its path; throws when a forbidden module got in. */
@@ -57,6 +90,9 @@ export async function buildMcp({ outDir = path.resolve(here, '../out/mcp') } = {
   const forbidden = forbiddenModules(chunks.flatMap((chunk) => chunk.moduleIds));
   if (forbidden.length > 0)
     throw new Error(`${MCP_SCRIPT} must not bundle these modules:\n${forbidden.join('\n')}`);
+  const imports = disallowedImports(chunks.flatMap((chunk) => [...chunk.imports, ...chunk.dynamicImports]));
+  if (imports.length > 0)
+    throw new Error(`${MCP_SCRIPT} must not import these modules:\n${imports.join('\n')}`);
   return path.join(outDir, MCP_SCRIPT);
 }
 

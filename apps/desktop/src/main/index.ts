@@ -115,6 +115,7 @@ const mcpFacts: McpLauncherFacts = {
   isPackaged: app.isPackaged,
   appPath: app.getAppPath(),
   appImage: process.env['APPIMAGE'] ?? null,
+  appDir: process.env['APPDIR'] ?? null,
   dataDir,
   usrBinTarget: process.platform === 'linux' ? usrBinTarget() : null,
 };

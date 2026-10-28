@@ -1,4 +1,4 @@
-import { connectLocalSocket } from '@suite/egress';
+import { connectLocalSocket } from '@suite/egress/local-socket';
 
 import { runStdio } from './main';
 

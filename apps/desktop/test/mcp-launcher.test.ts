@@ -28,6 +28,7 @@ const mac = (app: string): McpLauncherFacts => ({
   isPackaged: true,
   appPath: `${app}/Contents/Resources/app.asar`,
   appImage: null,
+  appDir: null,
   dataDir: `/Users/zoë/Library/Application Support/${brand.dataFolder}`,
   usrBinTarget: null,
 });
@@ -39,6 +40,7 @@ const windows = (install: string): McpLauncherFacts => ({
   isPackaged: true,
   appPath: `${install}\\resources\\app.asar`,
   appImage: null,
+  appDir: null,
   dataDir: `C:\\Users\\Zoë O'Brien\\AppData\\Roaming\\${brand.dataFolder}`,
   usrBinTarget: null,
 });
@@ -51,6 +53,7 @@ const linux = (extra: Partial<McpLauncherFacts> = {}): McpLauncherFacts => ({
   isPackaged: true,
   appPath: `${opt}/resources/app.asar`,
   appImage: null,
+  appDir: null,
   dataDir: `/home/dev/.config/${brand.dataFolder}`,
   usrBinTarget: null,
   ...extra,
@@ -106,6 +109,7 @@ describe('mcpLauncher', () => {
       execPath: `/tmp/.mount_${exe}AbC/${exe}`,
       resourcesPath: `/tmp/.mount_${exe}AbC/resources`,
       appImage: `/home/dev/Apps/${brand.name}.AppImage`,
+      appDir: `/tmp/.mount_${exe}AbC`,
     });
     expect(mcpLauncher(facts)).toEqual({
       command: `/home/dev/Apps/${brand.name}.AppImage`,
@@ -113,6 +117,22 @@ describe('mcpLauncher', () => {
       env: ENV,
       temporary: false,
     });
+  });
+
+  // Review of #434, item 3: $APPIMAGE is only an environment variable, which a deb install inherits when an AppImage
+  // started it. The runtime also sets $APPDIR, its mount, and the binary running is inside it only in the AppImage.
+  it('Linux: $APPIMAGE counts only when $APPDIR is set and holds the running binary', () => {
+    const image = `/home/dev/Apps/${brand.name}.AppImage`;
+    const direct = [
+      `${opt}/resources/mcp/${MCP_SCRIPT}`,
+      '--data-dir',
+      `/home/dev/.config/${brand.dataFolder}`,
+    ];
+    expect(mcpLauncher(linux({ appImage: image })).args).toEqual(direct);
+    expect(mcpLauncher(linux({ appImage: image, appDir: `/tmp/.mount_${exe}AbC` })).args).toEqual(direct);
+    // A folder whose name only starts like the binary's.
+    expect(mcpLauncher(linux({ appImage: image, appDir: `${opt}-old` })).args).toEqual(direct);
+    expect(mcpLauncher(linux({ appImage: image, appDir: opt })).command).toBe(image);
   });
 
   it('development: Electron from node_modules runs the script built into out/mcp', () => {
@@ -123,6 +143,7 @@ describe('mcpLauncher', () => {
       isPackaged: false,
       appPath: '/work/apps/desktop',
       appImage: '/ignored/when/unpackaged.AppImage',
+      appDir: '/work/node_modules/electron/dist',
       dataDir: '/work/.suite-dev',
       usrBinTarget: null,
     };
@@ -140,7 +161,7 @@ describe('mcpLauncher', () => {
       mac('/Applications/A.app'),
       windows('C:\\A'),
       linux(),
-      linux({ appImage: '/a.AppImage' }),
+      linux({ appImage: '/a.AppImage', appDir: opt }),
     ])
       expect(McpLauncherSchema.safeParse(mcpLauncher(facts)).success).toBe(true);
   });

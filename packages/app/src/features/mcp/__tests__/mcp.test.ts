@@ -471,6 +471,8 @@ describe('Settings → Agents', () => {
     await click('mcp.snippets.copy.claudeCode');
     expect(writeText).toHaveBeenCalledWith(claude!.text);
     expect(claude!.text).not.toMatch(/token|bridge\.json/i);
+    if (opened.shell.featureContext.platform.platform !== 'win32')
+      expect(text('mcp.snippets.hint.claudeCode')).toBe(t.snippets.command);
 
     const status = await opened.mock.createClient().mcp.status();
     opened.mock.state.events.broadcast('mcp.changed', {
@@ -480,6 +482,19 @@ describe('Settings → Agents', () => {
     await until(() => byTestId('mcp.snippets.temporary') !== null, 'the temporary note');
     expect(text('mcp.snippets.temporary')).toBe(withBrand(t.snippets.temporary));
     expect(byTestId('mcp.snippets.copy.claudeCode')).toBeNull();
+  });
+
+  // Review of #434, item 2: on Windows the core writes the command for PowerShell, and the hint says so.
+  it('says where to run the command: PowerShell on Windows', async () => {
+    app = await mountTestApp({
+      scenario: 'projects',
+      features: discoverFeatures(),
+      catalogs: discoverFeatureLocales(),
+    });
+    app.shell.featureContext.platform.platform = 'win32';
+    await app.shell.commands.execute('settings.open', { section: 'mcp' });
+    await until(() => byTestId('mcp.snippets.hint.claudeCode') !== null, 'the snippets');
+    expect(text('mcp.snippets.hint.claudeCode')).toBe(t.snippets.powershell);
   });
 
   it('lists connected agents and follows the activity, as text', async () => {

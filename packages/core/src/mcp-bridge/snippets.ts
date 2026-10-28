@@ -11,13 +11,15 @@ export function posixWord(word: string): string {
 }
 
 /**
- * A word as Windows reads a command line back (`CommandLineToArgvW`): bare when plain, else in double quotes, which
- * cmd and PowerShell both pass on whole (a `'`, `&` or `,` would end a bare word in one of them). Inside the quotes a
- * run of backslashes is literal unless a quote follows it, so those runs are doubled. A Windows path can't hold `"`.
+ * A word as PowerShell reads it back, which the Windows snippet is written for (review of #434): bare when plain, else
+ * in single quotes, where nothing expands (`$x` and a backtick stay as they are) and each of PowerShell's single quotes
+ * (`'` and the curly ‘ ’ ‚ ‛, which it reads the same) is doubled. A bare `--` would end the parameters of npm's
+ * `claude.ps1` shim, which would drop it, so it is quoted too. PowerShell 7.3 and later pass each word on whole; a
+ * Windows path can't hold `"`.
  */
-export function windowsWord(word: string): string {
-  if (/^[\w.:\\/=+-]+$/.test(word)) return word;
-  return `"${word.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1')}"`;
+export function powershellWord(word: string): string {
+  if (word !== '--' && /^[\w.:\\/=+-]+$/.test(word)) return word;
+  return `'${word.replace(/['\u2018-\u201b]/g, '$&$&')}'`;
 }
 
 /** Cursor's user-scope config file. */
@@ -26,7 +28,7 @@ const cursorFile = (platform: NodeJS.Platform): string =>
 
 /** The snippets for `platform`'s shell and paths: Claude Code's command, Cursor's JSON, and the generic JSON. */
 export function setupSnippets(launcher: McpLauncher, name: string, platform: NodeJS.Platform): McpSnippet[] {
-  const word = platform === 'win32' ? windowsWord : posixWord;
+  const word = platform === 'win32' ? powershellWord : posixWord;
   const server = { command: launcher.command, args: launcher.args, env: launcher.env };
   const claude = [
     'claude',

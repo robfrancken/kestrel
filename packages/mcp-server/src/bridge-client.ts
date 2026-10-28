@@ -8,7 +8,7 @@ import {
   MCP_BRIDGE_SERVER_LINE_MAX,
   type McpTool,
 } from '@suite/contracts';
-import { bridgeProof } from '@suite/egress';
+import { bridgeProof } from '@suite/egress/local-socket';
 import {
   createBridgeClient,
   streamTransport,

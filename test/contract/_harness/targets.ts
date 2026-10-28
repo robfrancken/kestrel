@@ -137,6 +137,15 @@ function coreTarget(): Target {
     logger: silentLogger,
     main: testMainClient(confirmCommandCalls),
     validateResults: true,
+    // What main hands a packaged core (WP 5.18 plan §3.6), so `mcp.snippets` has something to build from.
+    mcp: {
+      launcher: {
+        command: '/Applications/Suite.app/Contents/MacOS/Suite',
+        args: ['/Applications/Suite.app/Contents/Resources/mcp/suite-mcp.js', '--data-dir', dataDir],
+        env: { ELECTRON_RUN_AS_NODE: '1' },
+        temporary: false,
+      },
+    },
   });
   const chooseFiles: Target['chooseFiles'] = (paths, access = 'sql') => parent.grant(access, paths);
   return {

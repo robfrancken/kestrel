@@ -100,6 +100,8 @@ contract('mcp', ({ test }) => {
   test('snippets carry the launcher, never the token or a pipe name', async ({ core }) => {
     await core.mcp.setEnabled({ enabled: true });
     const snippets = await core.mcp.snippets();
+    // Both targets have a launcher, so the checks below see every client's snippet (review of #434).
+    expect(snippets.map((snippet) => snippet.client)).toEqual(['claudeCode', 'cursor', 'generic']);
     for (const snippet of snippets) {
       // A pipe name, raw or escaped in JSON, and anything shaped like the 32-byte base64url token.
       expect(snippet.text.toLowerCase(), snippet.client).not.toContain('pipe\\');

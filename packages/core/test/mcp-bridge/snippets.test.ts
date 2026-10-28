@@ -52,6 +52,16 @@ const LAUNCHERS: { install: string; platform: NodeJS.Platform; launcher: McpLaun
     ]),
   },
   {
+    // Review of #434, item 2: PowerShell expands $x and `x inside double quotes, and reads ’ as a single quote.
+    install: 'Windows, a name PowerShell would read',
+    platform: 'win32',
+    launcher: launcher(`C:\\Users\\Zoë O’Brien \`$x\\${name}.exe`, [
+      `C:\\Users\\Zoë O’Brien \`$x\\resources\\mcp\\${script}`,
+      '--data-dir',
+      `C:\\Users\\it's 100% ‘done’\\`,
+    ]),
+  },
+  {
     install: 'Linux deb',
     platform: 'linux',
     launcher: launcher(`/usr/bin/${name}`, [
@@ -94,44 +104,48 @@ function posixArgv(command: string): string[] {
   return ['claude', ...out.split('\0').slice(0, -1)];
 }
 
-/** How Windows splits a command line into argv (`CommandLineToArgvW`, for every argument after the program). */
-function windowsArgv(line: string): string[] {
+/** PowerShell's single quotes: ' and the curly ‘ ’ ‚ ‛ alike, any two of them in a row standing for one. */
+const PS_QUOTES = new Set(["'", '\u2018', '\u2019', '\u201a', '\u201b']);
+/** What PowerShell would read as more than text in a bare word: variables, escapes, subexpressions, splats, operators. */
+const PS_SPECIAL = /[$`"@(){};&|<>#,\u201c\u201d\u201e]/;
+
+/**
+ * The words PowerShell passes to `claude` for `line`, as its tokenizer reads arguments: a bare word must hold nothing
+ * PowerShell would expand, and a bare `--` would end a script's parameters (npm's `claude.ps1` shim), so it fails.
+ */
+function powershellArgv(line: string): string[] {
   const args: string[] = [];
   let word = '';
   let quoted = false;
   let started = false;
-  for (let at = 0; at < line.length;) {
+  let bare = '';
+  const end = () => {
+    if (!started) return;
+    if (bare === '--' && word === '--') throw new Error('A bare -- ends a script’s parameters');
+    args.push(word);
+    word = '';
+    bare = '';
+    started = false;
+  };
+  for (let at = 0; at < line.length; at++) {
     const char = line[at]!;
-    if (char === '\\') {
-      let count = 0;
-      while (line[at] === '\\') {
-        count++;
-        at++;
-      }
-      if (line[at] === '"') {
-        word += '\\'.repeat(Math.floor(count / 2));
-        if (count % 2 === 1) {
-          word += '"';
-          at++;
-        }
-      } else word += '\\'.repeat(count);
+    if (quoted) {
+      if (!PS_QUOTES.has(char)) word += char;
+      else if (PS_QUOTES.has(line[at + 1] ?? '')) word += line[++at];
+      else quoted = false;
+    } else if (PS_QUOTES.has(char)) {
+      quoted = true;
       started = true;
-    } else if (char === '"') {
-      quoted = !quoted;
-      started = true;
-      at++;
-    } else if (!quoted && /\s/.test(char)) {
-      if (started) args.push(word);
-      word = '';
-      started = false;
-      at++;
-    } else {
+    } else if (/\s/.test(char)) end();
+    else {
+      if (PS_SPECIAL.test(char)) throw new Error(`PowerShell would read ${char} in a bare word`);
       word += char;
+      bare += char;
       started = true;
-      at++;
     }
   }
-  if (started) args.push(word);
+  if (quoted) throw new Error('An unclosed quote');
+  end();
   return args;
 }
 
@@ -193,13 +207,25 @@ describe('setupSnippets', () => {
           l.command,
           ...l.args,
         ];
-        if (platform === 'win32') expect(windowsArgv(command.text)).toEqual(argv);
+        if (platform === 'win32') expect(powershellArgv(command.text)).toEqual(argv);
         else if (process.platform !== 'win32') expect(posixArgv(command.text)).toEqual(argv);
       });
     });
 
+  it('quotes for PowerShell on Windows: $x and ` stay as they are, and a quote is doubled', () => {
+    const [claude] = setupSnippets(LAUNCHERS[3]!.launcher, name, 'win32');
+    expect(claude!.text).toBe(
+      `claude mcp add --scope user -e ELECTRON_RUN_AS_NODE=1 --transport stdio ${name} '--' ` +
+        `'C:\\Users\\Zoë O’’Brien \`$x\\${name}.exe' ` +
+        `'C:\\Users\\Zoë O’’Brien \`$x\\resources\\mcp\\${script}' --data-dir ` +
+        `'C:\\Users\\it''s 100% ‘‘done’’\\'`,
+    );
+    expect(() => powershellArgv('claude $x')).toThrow(/\$/);
+    expect(() => powershellArgv('claude -- x')).toThrow(/--/);
+  });
+
   it('writes a plain word bare', () => {
-    const [claude] = setupSnippets(LAUNCHERS[5]!.launcher, name, 'darwin');
+    const [claude] = setupSnippets(LAUNCHERS[6]!.launcher, name, 'darwin');
     expect(claude!.text).toBe(
       `claude mcp add --scope user -e ELECTRON_RUN_AS_NODE=1 --transport stdio ${name} -- ` +
         `/work/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron /work/apps/desktop/out/mcp/${script} ` +

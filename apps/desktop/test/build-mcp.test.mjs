@@ -9,25 +9,72 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import brandFile from '@suite/brand/brand.json' with { type: 'json' };
 
-import { buildMcp, forbiddenModules, MCP_SCRIPT } from '../scripts/build-mcp.mjs';
+import { buildMcp, disallowedImports, forbiddenModules, MCP_SCRIPT } from '../scripts/build-mcp.mjs';
 
-// WP 5.18 plan §3.6 (MCP-7): suite-mcp's bundle. It holds none of what the SDK brings for HTTP and OAuth (express,
-// hono, jose), and it answers MCP over stdio, reaching the bridge through egress's local-socket connector.
+// WP 5.18 plan §3.6 (MCP-7): suite-mcp's bundle. It holds none of what the SDK brings for HTTP, OAuth or its client
+// (express, hono, jose, cross-spawn, eventsource), and of egress only the local-socket connector; it imports no Node
+// module beyond the few a stdio server and that connector need. It answers MCP over stdio, reaching the bridge
+// through egress's local-socket connector.
+
+const SDK =
+  '/r/node_modules/.pnpm/@modelcontextprotocol+sdk@1.32.2/node_modules/@modelcontextprotocol/sdk/dist';
 
 describe('forbiddenModules', () => {
-  it('names express, hono and jose wherever pnpm put them, and nothing else', () => {
+  it('names the SDK’s HTTP, OAuth and client code and egress beyond its local socket, and nothing else', () => {
     const forbidden = [
       '/r/node_modules/.pnpm/express@5.1.0/node_modules/express/lib/express.js',
       '/r/node_modules/.pnpm/hono@4.9.0/node_modules/hono/dist/index.js',
       '/r/node_modules/.pnpm/@hono+node-server@1.19.0/node_modules/@hono/node-server/dist/index.js',
       'C:\\r\\node_modules\\jose\\dist\\node\\cjs\\index.js',
+      '/r/node_modules/.pnpm/cross-spawn@7.0.6/node_modules/cross-spawn/index.js',
+      '/r/node_modules/.pnpm/eventsource@3.0.7/node_modules/eventsource/dist/index.js',
+      `${SDK}/esm/client/stdio.js`,
+      `${SDK}/cjs/client/index.js`,
+      `${SDK}/esm/server/streamableHttp.js`,
+      `${SDK}/esm/server/webStandardStreamableHttp.js`,
+      `${SDK}/esm/server/sse.js`,
+      `${SDK}/esm/server/express.js`,
+      `${SDK}/esm/server/auth/router.js`,
+      `${SDK}/esm/server/middleware/hostHeaderValidation.js`,
+      `${SDK}/esm/shared/auth.js`,
+      '/r/packages/egress/src/index.ts',
+      '/r/packages/egress/src/router/proxy.ts',
+      '/r/packages/egress/src/loopback.ts',
+      'C:\\r\\packages\\egress\\src\\share\\address.ts',
     ];
     const allowed = [
       '/r/node_modules/.pnpm/zod@4.1.0/node_modules/zod/index.js',
-      '/r/node_modules/@modelcontextprotocol/sdk/dist/esm/server/stdio.js',
+      `${SDK}/esm/server/stdio.js`,
+      `${SDK}/esm/server/index.js`,
+      `${SDK}/esm/shared/protocol.js`,
+      `${SDK}/esm/types.js`,
+      '/r/packages/egress/src/local-socket.ts',
+      'C:\\r\\packages\\egress\\src\\local-socket.ts',
       '/r/packages/mcp-server/src/express-like-name.ts',
     ];
     expect(forbiddenModules([...allowed, ...forbidden])).toEqual(forbidden);
+  });
+});
+
+// Review of #434, item 1: an allow-list, so a module that reaches the network some other way can't slip in.
+describe('disallowedImports', () => {
+  it('allows only the Node modules a stdio server and the local socket need, with or without node:', () => {
+    const allowed = [
+      'node:net',
+      'crypto',
+      'node:fs',
+      'node:fs/promises',
+      'path',
+      'node:stream',
+      'node:url',
+      'util',
+      'node:os',
+      'node:events',
+      'buffer',
+      'node:process',
+    ];
+    const disallowed = ['node:http', 'https', 'node:tls', 'dgram', 'node:child_process', 'node:dns', 'zod'];
+    expect(disallowedImports([...allowed, ...disallowed])).toEqual(disallowed);
   });
 });
 

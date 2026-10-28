@@ -16,11 +16,11 @@ export type ProjectRef = { id: string; name: string } | null;
 
 /** `\\host\share` or `//host/share`: never resolved, since realpath would reach the network (review of #421). */
 const NETWORK_SHARE = /^[\\/]{2}/;
-/** macOS's `/net/<host>` automount, which mounts on first access (review of #427). */
+/** The `/net/<host>` automount, which macOS and Linux's autofs mount on first access (reviews of #427 and #434). */
 const AUTOMOUNT = /^\/net(\/|$)/;
 
 const reachesNetwork = (root: string, platform: NodeJS.Platform): boolean =>
-  (platform === 'win32' && NETWORK_SHARE.test(root)) || (platform === 'darwin' && AUTOMOUNT.test(root));
+  platform === 'win32' ? NETWORK_SHARE.test(root) : AUTOMOUNT.test(root);
 
 const contains = (folder: string, inner: string): boolean => {
   const relative = path.relative(folder, inner);
