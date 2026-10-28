@@ -274,20 +274,16 @@ contract('code', ({ test }) => {
   // It starts PHP (each detected candidate's version, then the class-name listing) and docker compose: 2.5 s alone,
   // past Vitest's 5 s under the full contract run's load (fix-dev-checks-1027), so it gets the time the other
   // process-starting cases get.
-  test(
-    'detects PHP and the folder, and lists class names',
-    async ({ core }) => {
-      const detected = await core.code.detect({ path: await chosenFolder(core, folder()) });
-      expect(detected).toMatchObject({ laravel: false, dockerServices: [] });
-      if (detected.php !== null) {
-        expect(typeof detected.php.binary).toBe('string');
-        expect(typeof detected.php.version).toBe('string');
-      }
-      const project = await core.projects.create({ rootPath: await chosenFolder(core, folder()) });
-      expect(Array.isArray(await core.code.classNames({ projectId: project.id }))).toBe(true);
-    },
-    { timeout: 20_000 },
-  );
+  test('detects PHP and the folder, and lists class names', async ({ core }) => {
+    const detected = await core.code.detect({ path: await chosenFolder(core, folder()) });
+    expect(detected).toMatchObject({ laravel: false, dockerServices: [] });
+    if (detected.php !== null) {
+      expect(typeof detected.php.binary).toBe('string');
+      expect(typeof detected.php.version).toBe('string');
+    }
+    const project = await core.projects.create({ rootPath: await chosenFolder(core, folder()) });
+    expect(Array.isArray(await core.code.classNames({ projectId: project.id }))).toBe(true);
+  });
 
   // Query-lens design §5.1: a level, or the run-code design's rollback flag, exactly one of the two.
   test(

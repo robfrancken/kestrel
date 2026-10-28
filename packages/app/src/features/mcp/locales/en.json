@@ -28,6 +28,7 @@
         "generic": "Other clients"
       },
       "command": "Run this in a terminal.",
+      "powershell": "Run this in PowerShell.",
       "file": "Add this to {file}.",
       "genericFile": "Add this to the client's MCP configuration. Start the client from the project's folder, or add --project followed by the folder to the arguments.",
       "copy": "Copy",

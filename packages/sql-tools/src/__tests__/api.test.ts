@@ -42,6 +42,7 @@ describe('@suite/sql-tools API (spec 02 §8)', () => {
       'splitStatements',
       'startupProblems',
       'statementAt',
+      'statementsIn',
       'substituteParameters',
       'tallyValue',
       'toCategory',

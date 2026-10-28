@@ -262,17 +262,13 @@ contract('sites', ({ test }) => {
   // §8 (2.28.0): a folder without a compose file has no services, whatever the container runtime's state.
   // It starts processes (the site's detection and docker compose): past Vitest's 5 s under the full contract run's
   // load (fix-dev-checks-1028), so it gets the time the other process-starting cases get.
-  test(
-    'lists no services for a folder without a compose file, and starts none',
-    async ({ core, target }) => {
-      const site = await core.sites.create({ rootPath: await plainFolder(core, target) });
-      const services = await core.sites.services.list({ siteId: site.id });
-      expect(services).toMatchObject({ source: { kind: 'none', file: null }, services: [] });
-      const started = core.sites.services.start({ siteId: site.id });
-      await expect(started).rejects.toMatchObject({ data: { reason: expect.any(String) as string } });
-    },
-    { timeout: 20_000 },
-  );
+  test('lists no services for a folder without a compose file, and starts none', async ({ core, target }) => {
+    const site = await core.sites.create({ rootPath: await plainFolder(core, target) });
+    const services = await core.sites.services.list({ siteId: site.id });
+    expect(services).toMatchObject({ source: { kind: 'none', file: null }, services: [] });
+    const started = core.sites.services.start({ siteId: site.id });
+    await expect(started).rejects.toMatchObject({ data: { reason: expect.any(String) as string } });
+  });
 
   // §10.4 (2.28.0): copyEnvExample never invents a .env, and only a Laravel site has the app log.
   test('copies no .env without a .env.example, and has no app log on a plain PHP site', async ({

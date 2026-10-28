@@ -17,6 +17,12 @@ await runStdio({
 
 `connect` opens the bridge's endpoint; the process entry passes egress's local-socket connector (`suite/no-raw-network` keeps `net` out of this package).
 
+## The process entry and its bundle
+
+`src/bin.ts` is the process entry: it calls `runStdio` with the process's streams and `connectLocalSocket` from `@suite/egress`, and writes a bad argument to stderr, never stdout. `apps/desktop/scripts/build-mcp.mjs` bundles it into one CommonJS file, `apps/desktop/out/mcp/<exe>-mcp.js`, with the SDK, zod and ajv inside, after `electron-vite build` in the desktop's `build` and `package*` scripts. The build fails if express, hono or jose (the SDK's HTTP and OAuth dependencies) get into the bundle. electron-builder ships it as `<resources>/mcp/`.
+
+A client runs it with the app's own binary as Node: `ELECTRON_RUN_AS_NODE=1 <binary> <resources>/mcp/<exe>-mcp.js --data-dir <data folder>`. The AppImage runs a short `-e` loader instead, which finds the script next to the mounted binary. `apps/desktop/src/main/mcp-launcher.ts` works out the command per OS and install, and the core builds Settings → Agents' setup snippets from it (`core/src/mcp-bridge/snippets.ts`).
+
 ## The bridge (`bridge-client.ts`)
 
 - **Reads `<data-dir>/mcp/bridge.json`** without following a symlink, at most 4 KiB, at every connection: the token and, on Windows, the pipe name change at every start.
