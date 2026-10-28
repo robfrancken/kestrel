@@ -85,6 +85,68 @@ const postgresInfo: DriverInfo = {
   fileExtensions: [],
 };
 
+/** Postgres's connection fields with another default port and database placeholder. */
+const postgresFieldsOn = (port: number, database: string): DriverInfo['fields'] =>
+  postgresInfo.fields.map((field) => {
+    if (field.key === 'port') return { ...field, defaultValue: port };
+    if (field.key === 'database') return { ...field, placeholder: database };
+    return field;
+  });
+
+// Hand copies of @suite/driver-postgres's CockroachDB and Amazon Redshift infos (WP 5.6 plan §2.8), profiles of its
+// Postgres driver. Amazon Redshift is a preview, not checked against a live cluster until WP 5.6 PR 7.
+const cockroachdbInfo: DriverInfo = {
+  engine: 'cockroachdb',
+  displayName: 'CockroachDB',
+  icon: 'cockroachdb',
+  defaultPort: 26257,
+  fields: postgresFieldsOn(26257, 'defaultdb'),
+  capabilities: {
+    schemas: true,
+    multipleDatabases: true,
+    databaseSwitchInSession: false,
+    transactionalDdl: false,
+    returning: 'full',
+    cancel: true,
+    explain: true,
+    columnReorder: false,
+    objectKinds: postgresInfo.capabilities.objectKinds.filter(
+      (kind) => kind !== 'partition' && kind !== 'foreignTable',
+    ),
+    backup: null,
+    identifierMaxLength: 63,
+    features: ['explainPlan', 'explainAnalyze', 'processList', 'killProcess', 'serverVariables'],
+    savepoints: true,
+  },
+  urlSchemes: ['cockroachdb'],
+  fileExtensions: [],
+};
+
+const redshiftInfo: DriverInfo = {
+  engine: 'redshift',
+  displayName: 'Amazon Redshift',
+  icon: 'redshift',
+  defaultPort: 5439,
+  fields: postgresFieldsOn(5439, 'dev'),
+  capabilities: {
+    schemas: true,
+    multipleDatabases: true,
+    databaseSwitchInSession: false,
+    transactionalDdl: false,
+    returning: 'none',
+    cancel: true,
+    explain: true,
+    columnReorder: false,
+    objectKinds: ['database', 'schema', 'table', 'view', 'materializedView', 'function', 'procedure'],
+    backup: null,
+    identifierMaxLength: 127,
+    features: ['explainPlan'],
+    savepoints: false,
+  },
+  urlSchemes: ['redshift'],
+  fileExtensions: [],
+};
+
 const fields: DriverInfo['fields'] = [
   { key: 'host', label: 'Host', kind: 'text', required: true, group: 'main', placeholder: 'localhost' },
   { key: 'port', label: 'Port', kind: 'number', required: true, group: 'main', defaultValue: 3306 },
@@ -307,11 +369,13 @@ const duckdbInfo: DriverInfo = {
 
 /** In the order the core's registry lists them (by driver file name). */
 export const DRIVERS: readonly DriverInfo[] = [
+  cockroachdbInfo,
   duckdbInfo,
   libsqlInfo,
   mysqlInfo,
   mariadbInfo,
   postgresInfo,
+  redshiftInfo,
   sqliteInfo,
 ];
 

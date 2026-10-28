@@ -15,11 +15,13 @@ describe('fixture connections and drivers', () => {
     for (const c of FIXTURE_CONNECTIONS) expect(ConnectionConfigSchema.parse(c)).toEqual(c);
     for (const d of DRIVERS) expect(DriverInfoSchema.parse(d)).toEqual(d);
     expect(DRIVERS.map((d) => d.engine)).toEqual([
+      'cockroachdb',
       'duckdb',
       'libsql',
       'mysql',
       'mariadb',
       'postgres',
+      'redshift',
       'sqlite',
     ]);
   });
