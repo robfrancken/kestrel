@@ -23,8 +23,10 @@ import {
 // staging's Server is reached directly and production's only through a jump host. Set up plans the install; the plan
 // names what goes on the Server, and its Copy deploy key shows the fingerprint and the secret's name, never the key,
 // which main puts on the clipboard. Write workflow file says the path, writes nothing before the press, and sends the
-// hash the user saw. `stale` offers Update. The gate note says {brand}'s gate doesn't apply to CI deploys, and
-// `copied: false` tells the user to rotate.
+// hash the user saw. `stale` offers Update. The gate note says CI deploys skip {brand}'s gate and its migration
+// preview, and `copied: false` tells the user to rotate. From #411's review: the plan says the committed workflow
+// names the host, port and login, that a public repository's Actions log shows the deploy's output, and that clipboard
+// history or sync (macOS) may keep the key. Push-to-deploy reaches one Server for now.
 
 let app: TestApp | null = null;
 afterEach(() => {
@@ -63,9 +65,16 @@ describe('the CI tab', () => {
     app = await ciTab();
     expect(textOf('deploy.ci.state')).toBe('Not set up');
     expect(byTestId('deploy.ci.install')).not.toBeNull();
-    expect(textOf('deploy.ci.gate')).toContain('release gate doesn’t apply to CI deploys');
+    expect(textOf('deploy.ci.gate')).toContain('release gate');
+    expect(textOf('deploy.ci.gate')).toContain('migration preview');
     expect(textOf('deploy.ci.gate')).toContain('required checks');
     expect(byTestId('deploy.ci.workflow.write')).toBeNull();
+  });
+
+  it('says push-to-deploy reaches one Server for now, on an environment with several', async () => {
+    app = await ciTab('fleet');
+    expect(textOf('deploy.ci.several')).toContain('one Server');
+    expect(byTestId('deploy.ci.install')).toBeNull();
   });
 
   it('says a Server behind a jump host can’t take CI deploys, and offers no Set up', async () => {
@@ -84,7 +93,10 @@ describe('Copy deploy key', () => {
     expect(textOf('deploy.ci.plan.fingerprint')).toMatch(/^SHA256:/);
     expect(textOf('deploy.ci.plan.variable')).toBe(variable);
     expect(textOf('deploy.ci.plan.apply')).toBe('Copy deploy key');
-    expect(textOf('deploy.ci.plan.gate')).toContain('release gate doesn’t apply to CI deploys');
+    expect(textOf('deploy.ci.plan.gate')).toContain('migration preview');
+    expect(textOf('deploy.ci.plan.exposure')).toContain('host, port and login');
+    expect(textOf('deploy.ci.plan.exposure')).toContain('Actions log');
+    expect(textOf('deploy.ci.plan.clipboard')).toContain('macOS');
     const shown = textOf('deploy.ci.plan.fingerprint');
 
     const applied = watchParams(app, 'deploy.ci.apply');

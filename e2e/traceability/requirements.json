@@ -1149,6 +1149,13 @@
     "phase": 4
   },
   {
+    "id": "DEPLOY-43",
+    "area": "Deploy",
+    "title": "Push-to-deploy with a forced-command key",
+    "text": "Push-to-deploy with a forced-command key.",
+    "phase": 4
+  },
+  {
     "id": "ACT-1",
     "area": "Server activity",
     "title": "The list, blocking chain and locks are correct on Postgres 14 and 18, MySQL 8.0, 8.4 and 9, and MariaDB 10.11 and 11.8, with one session blocked by another's open transaction",

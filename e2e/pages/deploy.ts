@@ -6,7 +6,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 // tab's `.env` editor, and the Server page: its Overview, sections, managed files with their drift, Review changes and
 // the job a change set starts.
 
-export type DeployTab = 'activity' | 'releases' | 'recipe' | 'checks' | 'environment';
+export type DeployTab = 'activity' | 'releases' | 'recipe' | 'checks' | 'environment' | 'ci';
 export type ServerTab =
   | 'overview'
   | 'sites'
