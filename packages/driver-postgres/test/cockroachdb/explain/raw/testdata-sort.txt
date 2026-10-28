@@ -1,0 +1,20 @@
+distribution: local
+vectorized: true
+
+• sort
+│ columns: (a, b)
+│ estimated row count: 10 (missing stats)
+│ order: +b
+│
+└── • index join
+    │ columns: (a, b)
+    │ estimated row count: 10 (missing stats)
+    │ table: tc@tc_pkey
+    │ key columns: rowid
+    │ parallel
+    │
+    └── • scan
+          columns: (a, rowid)
+          estimated row count: 10 (missing stats)
+          table: tc@c
+          spans: /10-/11

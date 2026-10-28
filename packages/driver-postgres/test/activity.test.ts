@@ -19,6 +19,7 @@ import { serverStatus, toServerStatus, type PgStatusRow } from '../src/activity/
 import { serverVariables } from '../src/activity/variables';
 import { postgresDescriptor, postgresInfo } from '../src/descriptor';
 import { reportingCatalog, type Catalog } from '../src/introspect/catalog';
+import { postgresProfile } from '../src/profiles/postgres';
 
 // Server activity on Postgres (WP 5.10 plan §2.2, Task 2.1): pg_stat_activity, pg_locks, the status summary and
 // pg_settings, each one catalog statement mapped to the contract's shapes.
@@ -282,10 +283,15 @@ describe('the descriptor', () => {
     expect(postgresInfo.capabilities.features).toEqual(
       expect.arrayContaining(['processList', 'locks', 'serverStatus', 'serverVariables', 'killProcess']),
     );
-    expect(postgresDescriptor).toHaveProperty('processList', processListPostgres);
-    expect(postgresDescriptor).toHaveProperty('locks', locksPostgres);
-    expect(postgresDescriptor).toHaveProperty('serverStatus', serverStatusPostgres);
-    expect(postgresDescriptor).toHaveProperty('serverVariables', serverVariablesPostgres);
+    // The descriptor dispatches to the session's profile (CockroachDB's too, WP 5.6); Postgres's are these.
+    expect(postgresProfile.admin).toMatchObject({
+      processList: processListPostgres,
+      locks: locksPostgres,
+      serverStatus: serverStatusPostgres,
+      serverVariables: serverVariablesPostgres,
+    });
+    for (const method of ['processList', 'locks', 'serverStatus', 'serverVariables'] as const)
+      expect(typeof postgresDescriptor[method], method).toBe('function');
   });
 });
 

@@ -24,13 +24,13 @@ import { estimateCount, listTypes } from './introspect/types';
 
 export class PostgresIntrospector implements Introspector {
   constructor(
-    private readonly catalog: Catalog,
+    protected readonly catalog: Catalog,
     private readonly completionCapBytes = COMPLETION_CAP_BYTES,
-    private readonly sql: CatalogSql = POSTGRES_CATALOG_SQL,
+    protected readonly sql: CatalogSql = POSTGRES_CATALOG_SQL,
   ) {}
 
   /** The catalog, reporting each query to `opts.onStatement` when there is one. */
-  private on(opts?: IntrospectOptions): Catalog {
+  protected on(opts?: IntrospectOptions): Catalog {
     return reportingCatalog(this.catalog, opts);
   }
 

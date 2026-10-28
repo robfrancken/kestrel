@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { postgresCapabilitiesFor } from '../src/capabilities';
 import { postgresDescriptor } from '../src/descriptor';
 import { explainPostgres, explainSql } from '../src/explain';
+import { postgresProfile } from '../src/profiles/postgres';
 
 // explainPlan on Postgres (WP 5.9 plan, Task D1): one EXPLAIN statement through the session's own execute, reported
 // to onStatement, its JSON cell normalised.
@@ -74,7 +75,9 @@ describe('explainPostgres', () => {
   });
 
   it('is the descriptor’s explainPlan, declared with ANALYZE on every version', () => {
-    expect(postgresDescriptor).toHaveProperty('explainPlan', explainPostgres);
+    // The descriptor dispatches to the session's profile (CockroachDB's too, WP 5.6); Postgres's is explainPostgres.
+    expect(postgresProfile.admin.explainPlan).toBe(explainPostgres);
+    expect(typeof postgresDescriptor.explainPlan).toBe('function');
     for (const versionNumber of [110000, 140013, 180000, null])
       expect(postgresCapabilitiesFor({ version: '', versionNumber, flavor: null }).features).toEqual(
         expect.arrayContaining(['explainPlan', 'explainAnalyze']),

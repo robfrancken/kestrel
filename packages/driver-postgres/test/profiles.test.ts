@@ -31,12 +31,9 @@ describe('profileOf', () => {
   });
 
   it('gives the profile the server’s flavor names, and the fallback’s for a flavor without one', () => {
-    // PR 3 registers only Postgres's profile; PRs 4 and 5 expect their own here.
+    // Redshift's profile comes with PR 5, which expects its own here; CockroachDB's is test/cockroachdb's.
     expect(
-      profileOf(
-        { version: 'CockroachDB CCL v25.4.18', versionNumber: 250418, flavor: 'cockroachdb' },
-        'postgres',
-      ).id,
+      profileOf({ version: 'Redshift 1.0.85742', versionNumber: 85742, flavor: 'redshift' }, 'postgres').id,
     ).toBe('postgres');
     expect(profileOf({ version: '18.0', versionNumber: 180000, flavor: null }, 'postgres')).toBe(
       postgresProfile,
@@ -100,8 +97,8 @@ describe('postgresProfile', () => {
 });
 
 describe('descriptorFor', () => {
-  it('is Postgres’s descriptor for postgres, with the profile’s own methods', () => {
-    expect(descriptorFor('postgres')).toMatchObject({
+  it('is Postgres’s descriptor over Postgres’s profile alone, with the profile’s own methods', () => {
+    expect(descriptorFor('postgres', [postgresProfile])).toMatchObject({
       info: postgresProfile.info,
       createDialect: postgresProfile.dialect,
       cancel: postgresProfile.cancel,
@@ -115,7 +112,7 @@ describe('descriptorFor', () => {
     expect(() => descriptorFor('redshift')).toThrow(/No redshift profile/);
   });
 
-  // PR 3 registers Postgres's profile alone; a second one, as PR 4 adds, makes the methods that differ dispatch.
+  // A second profile, as PR 4 adds CockroachDB's, makes the methods that differ dispatch.
   describe('with a second profile', () => {
     const SECOND = 'cockroachdb';
     const locks = vi.fn(() => Promise.resolve([]));

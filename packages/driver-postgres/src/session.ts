@@ -143,7 +143,8 @@ export class PostgresSession implements DriverSession {
     const facts = rows[0];
     if (typeof facts?.pid !== 'string' || typeof facts.database !== 'string')
       throw suiteError('INTERNAL', 'The server did not describe itself after connecting.');
-    const server = profile.serverInfo(facts);
+    // The profile is the one source of the flavor, so the descriptor (server.flavor) and the session agree.
+    const server = { ...profile.serverInfo(facts), flavor: profile.id === 'postgres' ? null : profile.id };
     return new PostgresSession(
       client,
       protocol,

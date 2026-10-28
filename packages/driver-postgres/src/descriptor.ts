@@ -2,25 +2,14 @@ import { suiteError } from '@suite/contracts';
 import type { DriverDescriptor, DriverSession, ServerInfo } from '@suite/driver-api';
 
 import { connectPostgres } from './connect';
-import { PROFILES, profileNamed, profileOf } from './profiles';
+import { profileNamed, profileOf, profilesFor } from './profiles';
 import { postgresInfo } from './profiles/postgres';
-import type { PostgresProfile, ProfileAdmin, ProfileId } from './profiles/types';
+import { ADMIN, type PostgresProfile, type ProfileId } from './profiles/types';
 import { parsePostgresUrl } from './url';
 
 // The Postgres driver descriptor (spec 02 §7.1, WP 1.1 item 1), built from the engine's profile (WP 5.6 plan §2.1).
 
 export { postgresInfo };
-
-const ADMIN = [
-  'explainPlan',
-  'processList',
-  'locks',
-  'serverStatus',
-  'serverVariables',
-  'principals',
-  'currentAccount',
-  'privileges',
-] as const satisfies readonly (keyof ProfileAdmin)[];
 
 type AdminMethod = (session: DriverSession, ...rest: never[]) => Promise<unknown>;
 
@@ -35,14 +24,15 @@ function shared<F>(
 }
 
 /**
- * The descriptor of the engine `id`. A member every registered profile shares is that profile's own; one that differs
- * resolves the session's profile from its server's flavor (`profileOf`), so a PostgreSQL session that detection moved
- * to CockroachDB is served by CockroachDB's. An admin method is declared when any profile has it, and refused with
- * UNSUPPORTED for a session whose profile lacks it (its capabilities don't list the feature either).
+ * The descriptor of the engine `id`, over the profiles detection can pick for it (`profilesFor`). A member they all
+ * share is that profile's own; one that differs resolves the session's profile from its server's flavor
+ * (`profileOf`), so a PostgreSQL session that detection moved to CockroachDB is served by CockroachDB's. An admin
+ * method is declared when any of them has it, and refused with UNSUPPORTED for a session whose profile lacks it (its
+ * capabilities don't list the feature either).
  */
 export function descriptorFor(
   id: ProfileId,
-  profiles: readonly PostgresProfile[] = PROFILES,
+  profiles: readonly PostgresProfile[] = profilesFor(id),
 ): DriverDescriptor {
   const own = profileNamed(id, id, profiles);
   const of = (server: ServerInfo | null) => profileOf(server, id, profiles);
@@ -84,3 +74,5 @@ export function descriptorFor(
 }
 
 export const postgresDescriptor: DriverDescriptor = descriptorFor('postgres');
+
+export const cockroachdbDescriptor: DriverDescriptor = descriptorFor('cockroachdb');

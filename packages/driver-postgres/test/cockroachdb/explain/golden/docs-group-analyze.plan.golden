@@ -1,0 +1,67 @@
+{
+  "engine": "cockroachdb",
+  "analyzed": true,
+  "root": {
+    "id": "n1",
+    "type": "group (streaming)",
+    "relation": null,
+    "detail": "city",
+    "estimatedRows": 9,
+    "actualRows": 9,
+    "loops": null,
+    "startupCost": null,
+    "totalCost": null,
+    "actualTimeMs": null,
+    "buffers": null,
+    "spilled": null,
+    "fullScan": false,
+    "extra": {
+      "sql nodes": "n1",
+      "regions": "us-east1",
+      "sql cpu time": "237µs",
+      "group by": "city",
+      "ordered": "+city"
+    },
+    "children": [
+      {
+        "id": "n2",
+        "type": "scan",
+        "relation": {
+          "connectionId": "",
+          "database": null,
+          "schema": null,
+          "name": "rides",
+          "kind": "table"
+        },
+        "detail": "FULL SCAN",
+        "estimatedRows": 500,
+        "actualRows": 500,
+        "loops": null,
+        "startupCost": null,
+        "totalCost": null,
+        "actualTimeMs": null,
+        "buffers": null,
+        "spilled": null,
+        "fullScan": true,
+        "extra": {
+          "sql nodes": "n1",
+          "kv nodes": "n1",
+          "regions": "us-east1",
+          "KV time": "4ms",
+          "KV contention time": "0µs",
+          "KV rows decoded": "500",
+          "KV bytes read": "87 KiB",
+          "KV gRPC calls": "1",
+          "estimated max memory allocated": "130 KiB",
+          "sql cpu time": "205µs",
+          "spans": "FULL SCAN"
+        },
+        "children": []
+      }
+    ]
+  },
+  "planningMs": 4,
+  "executionMs": 5,
+  "highlights": [],
+  "truncated": false
+}
