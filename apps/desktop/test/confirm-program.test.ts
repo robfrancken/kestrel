@@ -289,6 +289,38 @@ describe('createProgramConfirmer', () => {
     ]);
   });
 
+  it('says the checks run after each deploy when the environment says so (2.38.0)', async () => {
+    const s = setup();
+    const recipe = {
+      project: 'shop',
+      environment: 'Production',
+      server: 'web-1',
+      repository: null,
+      healthCheckUrl: null,
+      commands: [],
+      smoke: [{ kind: 'sql' as const, name: 'Users', text: 'select 1' }],
+    };
+    await s.ask({
+      use: 'deployRecipe',
+      name: '',
+      program: '/var/www/shop',
+      recipe: { ...recipe, smokeAfterDeploy: true },
+    });
+    expect(lines(s.options()?.detail).slice(3)).toEqual([
+      'Checks after a deploy:',
+      'Run after each deploy',
+      'Users (SQL):',
+      '  select 1',
+    ]);
+    await s.ask({
+      use: 'deployRecipe',
+      name: '',
+      program: '/var/www/shop',
+      recipe: { ...recipe, smokeAfterDeploy: false },
+    });
+    expect(lines(s.options()?.detail)).not.toContain('Run after each deploy');
+  });
+
   it('shows a repository or health check URL with hidden characters escaped', async () => {
     const s = setup();
     await s.ask({

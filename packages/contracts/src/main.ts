@@ -78,7 +78,8 @@ export const MAIN_METHODS = {
   // Deploy Phase 2 plan §5.2: `processes` are the worker, scheduler and cron lines the Server page installs, which run
   // on the Server too ("Keeps running", "On a schedule"); `uploadFrom` is the local Project folder an `upload` recipe
   // archives ("Uploads from"). Deploy Phase 4 plan §3.1.1: `smoke` lists the recipe's smoke checks, each verbatim
-  // ("Checks after a deploy"), since a code check runs on the Server too.
+  // ("Checks after a deploy"), since a code check runs on the Server too. 2.38.0 (review of #404): `smokeAfterDeploy`
+  // says the environment runs them after each deploy that succeeds ("Run after each deploy"), only beside checks.
   // siteCommand (local sites design D8, WP 13.6): a Project's branch recipe (the project file's sites.branch setup and
   // build commands); `name` is the Project's, `program` its folder, and `args` the command lines, one per command.
   // siteRecipe (2.37.0, 02 §5.an): a main site's own recipe, as siteCommand but run in the site's own folder, which
@@ -131,6 +132,7 @@ export const MAIN_METHODS = {
               )
               .max(SMOKE_CHECKS_MAX)
               .optional(),
+            smokeAfterDeploy: z.boolean().optional(),
           })
           .refine(
             (recipe) =>
@@ -144,6 +146,10 @@ export const MAIN_METHODS = {
               path: ['commands'],
             },
           )
+          .refine((recipe) => recipe.smokeAfterDeploy !== true || (recipe.smoke?.length ?? 0) > 0, {
+            message: 'Checks run after each deploy only when the recipe lists some',
+            path: ['smokeAfterDeploy'],
+          })
           .optional(),
       })
       .refine((params) => (params.use === 'deployRecipe') === (params.recipe !== undefined), {
