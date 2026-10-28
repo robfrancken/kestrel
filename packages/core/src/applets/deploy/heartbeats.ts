@@ -11,7 +11,7 @@ import { listHeartbeatUnits } from './changes/areas/heartbeat-read';
 // units of, by its host alone. No answer, event, log or error holds a URL; the change-set engine reads one through
 // `secret` only to render the file the job's Server pings from (changes/areas/heartbeat.ts).
 
-const PREFIX = 'heartbeat:';
+const PREFIX = heartbeatKey('');
 
 export interface DeployHeartbeats {
   /** NOT_FOUND for a Server that isn't saved. */

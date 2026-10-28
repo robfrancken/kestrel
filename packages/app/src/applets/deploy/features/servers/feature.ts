@@ -3,6 +3,7 @@ import { Server } from '@lucide/vue';
 import { defineFeature, type TabOf } from '#app/shell/types';
 import { attachServers } from './composables/context';
 import { useBackupsStore } from './stores/backups';
+import { useHeartbeatsStore } from './stores/heartbeats';
 import { useJobsStore } from './stores/jobs';
 import { useServerPageStore } from './stores/page';
 import { useProvisionRunsStore } from './stores/runs';
@@ -37,6 +38,7 @@ export default defineFeature({
       useJobsStore().listen(ctx),
       useProvisionRunsStore().listen(ctx),
       useBackupsStore().listen(ctx),
+      useHeartbeatsStore().listen(ctx),
     ];
     return () => {
       for (const stop of stops.reverse()) stop();

@@ -5,9 +5,9 @@ import { DeployServer, FIXTURE_REPOSITORY, seedDeployProject } from '../seed/dep
 // The Server page's Backups tab (deploy Phase 4 plan §3.4, PR 8; DEPLOY-41) against the test environment's server-lab
 // container. It has no systemd timers and no database engine, so a timer can't run there: the VM scenarios (PR 12)
 // cover a timer that fires and keeps its dumps. Here the tab reads the server's backups as root and lists none, the
-// form refuses each bad value on its field before anything reaches the core, and a MySQL backup's plan is refused,
-// worded from the locale, because MySQL isn't installed. Untagged until PR 12 adds DEPLOY-38 to DEPLOY-43 to the
-// traceability matrix.
+// form refuses each bad value on its field before anything reaches the core, and a MySQL backup's plan is refused in
+// the core's words (review of #410), because MySQL isn't installed. Untagged until PR 12 adds DEPLOY-38 to DEPLOY-43
+// to the traceability matrix.
 
 const test = base.extend<{ lab: DeployServer }>({
   // eslint-disable-next-line no-empty-pattern -- Playwright requires the destructuring pattern.
@@ -64,7 +64,7 @@ test.describe('the Backups tab on server-lab', () => {
     await field('keep').fill('7');
     await field('engine').selectOption('mysql');
     await field('review').click();
-    await expect(shell.toast('A tool these changes need isn’t installed on the server.')).toBeVisible({
+    await expect(shell.toast(/MySQL isn’t installed on .+ Install it from the Services tab/)).toBeVisible({
       timeout: 60_000,
     });
     await expect(deploy.changes).toHaveCount(0);

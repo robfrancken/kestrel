@@ -18,6 +18,7 @@ import type { ServerPagePayload } from '../feature';
 import { useAuditStore } from '../stores/audit';
 import { useBackupsStore } from '../stores/backups';
 import { useChangesStore } from '../stores/changes';
+import { useHeartbeatsStore } from '../stores/heartbeats';
 import { useJobsStore } from '../stores/jobs';
 import { useProvisionStore } from '../stores/provision';
 import { SERVER_TABS, useServerPageStore, type ServerTab } from '../stores/page';
@@ -28,6 +29,7 @@ import BackupsTab from './BackupsTab.vue';
 import ChangeSetSheet from './ChangeSetSheet.vue';
 import CronTab from './CronTab.vue';
 import FirewallTab from './FirewallTab.vue';
+import HeartbeatsTab from './HeartbeatsTab.vue';
 import OverviewTab from './OverviewTab.vue';
 import PhpTab from './PhpTab.vue';
 import ProvisionTab from './ProvisionTab.vue';
@@ -37,7 +39,7 @@ import WorkersTab from './WorkersTab.vue';
 
 // The Server page (tab type `deploy.server`; design §4.1, plan PR 14): the Server's name, environment pill and address,
 // Refresh (the probe and the managed state again), then Overview, Provision (deploy Phase 3), Sites, PHP, Services,
-// Workers, Cron, Firewall, Backups and Audit (deploy Phase 4), and Activity. The deploys workbench mounts it once per Server; a payload with a job opens
+// Workers, Cron, Firewall, Backups, Heartbeats and Audit (deploy Phase 4), and Activity. The deploys workbench mounts it once per Server; a payload with a job opens
 // Activity at that job, and one with a provisioning run opens the Provision tab at that run, which it only reads.
 const props = defineProps<{ tab: TabOf<ServerPagePayload> }>();
 const { t } = useI18n();
@@ -48,6 +50,7 @@ const provision = useProvisionStore();
 const runs = useProvisionRunsStore();
 const audit = useAuditStore();
 const backups = useBackupsStore();
+const heartbeats = useHeartbeatsStore();
 
 const SECTIONS = {
   overview: OverviewTab,
@@ -59,6 +62,7 @@ const SECTIONS = {
   cron: CronTab,
   firewall: FirewallTab,
   backups: BackupsTab,
+  heartbeats: HeartbeatsTab,
   audit: AuditTab,
   activity: ActivityTab,
 } as const satisfies Record<ServerTab, unknown>;
@@ -86,6 +90,7 @@ onBeforeUnmount(() => {
   provision.hide();
   audit.hide();
   backups.hide();
+  heartbeats.hide();
   runs.reset();
   jobs.reset();
   page.hide();

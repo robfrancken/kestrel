@@ -107,7 +107,9 @@ function install(request: Install, slug: string, input: AreaInput<HeartbeatReque
   const timer = `${heartbeatUnitOf(slug)}.timer`;
   const timerLive = live.get(paths.timer)?.kind === 'file';
   const secretFiles: SecretFile[] = [{ path: paths.conf, text: configLine(url) }];
-  if (after !== null) secretFiles.push({ path: paths.failConf, text: configLine(failUrl(url)) });
+  // The failure URL as URL serialized it, checked as the URL was before it meets curl's config line.
+  if (after !== null)
+    secretFiles.push({ path: paths.failConf, text: configLine(checkedUrl(failUrl(url)).href) });
   const operations: PlannedOperation[] = [
     // Off first: systemctl disables a timer only while its file is there.
     ...(every === null && timerLive ? [command('stop', 'systemctl', 'disable', '--now', timer)] : []),

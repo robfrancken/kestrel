@@ -74,6 +74,8 @@ const WORDED: ReadonlySet<DeployReason> = new Set<DeployReason>([
  */
 const CORE_WORDED: ReadonlyMap<ServerArea, ReadonlySet<DeployReason>> = new Map([
   ['backup', new Set<DeployReason>(['notManaged', 'toolMissing'])],
+  // A link or a folder not root's where a heartbeat's file goes, or a backup's unit it can't ping after.
+  ['heartbeat', new Set<DeployReason>(['notManaged'])],
 ]);
 
 /** Worded here, then the core's hint: the engine's own fix (and that a password in /root/.my.cnf doesn't count). */
