@@ -19,7 +19,9 @@ const shell = useShell();
 const { t } = useI18n();
 
 function hint(snippet: McpSnippet): string {
-  if (snippet.kind === 'command') return t('mcp.snippets.command');
+  // The core writes the command for the shell it expects here: PowerShell on Windows (review of #434).
+  if (snippet.kind === 'command')
+    return t(shell.platform.platform === 'win32' ? 'mcp.snippets.powershell' : 'mcp.snippets.command');
   return snippet.file === null
     ? t('mcp.snippets.genericFile')
     : t('mcp.snippets.file', { file: snippet.file });
@@ -66,7 +68,9 @@ async function copy(snippet: McpSnippet): Promise<void> {
           :value="snippet.client"
           class="flex flex-col items-start gap-2"
         >
-          <p class="text-text-2 text-sm">{{ hint(snippet) }}</p>
+          <p class="text-text-2 text-sm" :data-testid="`mcp.snippets.hint.${snippet.client}`">
+            {{ hint(snippet) }}
+          </p>
           <pre
             dir="ltr"
             class="bg-surface-1 border-line w-full overflow-x-auto rounded-lg border p-2.5 font-mono text-xs whitespace-pre-wrap break-all"
