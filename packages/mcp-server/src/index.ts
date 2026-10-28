@@ -1,7 +1,6 @@
 export { parseArgs, fallbackRoot, type Args } from './args';
 export {
   BridgeUnavailable,
-  bridgeProof,
   createBridge,
   type Bridge,
   type BridgeOptions,

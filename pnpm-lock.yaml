@@ -694,6 +694,9 @@ importers:
       '@suite/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@suite/egress':
+        specifier: workspace:*
+        version: link:../egress
       '@suite/rpc':
         specifier: workspace:*
         version: link:../rpc

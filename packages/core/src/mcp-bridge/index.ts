@@ -9,8 +9,9 @@ import {
   bridgeFolder,
   clearStaleSocket,
   hostFacts,
-  removeSocket,
+  removeEndpoint,
   restrictSocket,
+  type BridgeEndpoint,
   type HostFacts,
 } from './endpoint';
 import { BRIDGE_HANDLERS, bridgeCallHandlers, type BridgeMethodHandlers } from './handlers';
@@ -21,9 +22,10 @@ import { randomSecret, removeTokenFile, writeTokenFile } from './token';
 export type { BridgeMethodHandlers } from './handlers';
 
 // WP 5.18 plan §3.1: the MCP bridge, which the core serves on a local socket or named pipe only while the user has it
-// on. Off means nothing exists: no socket, no pipe, no bridge.json. Each start, and each rotation, makes a new token;
-// a rotation and turning it off disconnect every client. Access, sources and the Project's links are read again on
-// every call, and each proven client is told when its tools change.
+// on. Off means nothing exists: no socket, no pipe, no bridge.json, not even one a crash or a failed start left. Each
+// start, and each rotation, makes a new token; a rotation and turning it off disconnect every client. Access, sources,
+// the Project's links and protection are read again on every call; when they change, a running call that can no
+// longer see its connection is cancelled, and each proven client is told when its tools change.
 
 /** Test seams. */
 export interface McpBridgeOptions {
@@ -41,7 +43,10 @@ export interface McpBridge {
   rotate(): Promise<void>;
   /** A connection's access changed: calls that can no longer see it are cancelled, and clients told. */
   accessChanged(connectionId: string): void;
-  /** Access, sources or links changed: each proven client whose tools differ is told. */
+  /**
+   * Sources, links or a saved connection changed (scope or protection, review of #427): calls that can no longer see
+   * their connection are cancelled, and each proven client whose tools differ is told.
+   */
   changed(): void;
   activity(limit?: number): McpActivity[];
   /** Stops at once; the core is closing. */
@@ -52,7 +57,7 @@ const HANDSHAKE_MS = 5000;
 const bridges = new WeakMap<CoreServices, McpBridge>();
 
 interface Running {
-  endpoint: string;
+  endpoint: BridgeEndpoint;
   server: BridgeServer;
 }
 
@@ -91,6 +96,9 @@ function createMcpBridge(services: CoreServices, options: McpBridgeOptions): Mcp
     return now;
   };
 
+  const stillVisible = (client: BridgeClient, connectionId: string): boolean =>
+    visibleConnections(services, client.info?.project ?? null).some((v) => v.config.id === connectionId);
+
   const { handlers, calls } = bridgeCallHandlers({
     services,
     activity,
@@ -100,33 +108,36 @@ function createMcpBridge(services: CoreServices, options: McpBridgeOptions): Mcp
 
   async function start(): Promise<void> {
     const endpoint = await bridgeEndpoint(paths.dataDir, host);
-    await clearStaleSocket(endpoint, host);
-    token = randomSecret();
-    const server = await startBridgeServer({
-      endpoint,
-      token: () => token,
-      handshakeMs: options.handshakeMs ?? HANDSHAKE_MS,
-      handlers,
-      async accept(client, params) {
-        const project = await projectForRoot(store, params.root, host.platform);
-        releases.set(client, prompts.withoutPrompts(client.origin));
-        return { project, tools: toolsFor(services, project) };
-      },
-      onClose(client) {
-        releases.get(client)?.();
-        releases.delete(client);
-        void runtimeInternals(services)
-          .releaseOrigin(client.origin)
-          .catch(() => undefined);
-        if (client.stage === 'ready') announce();
-      },
-    });
+    let server: BridgeServer | null = null;
     try {
-      await restrictSocket(endpoint, host);
-      await writeTokenFile(folder, { v: 1, endpoint, token, pid: process.pid });
+      await clearStaleSocket(endpoint.path, host);
+      token = randomSecret();
+      server = await startBridgeServer({
+        endpoint: endpoint.path,
+        token: () => token,
+        handshakeMs: options.handshakeMs ?? HANDSHAKE_MS,
+        handlers,
+        async accept(client, params) {
+          // Before the await, so a client that closes meanwhile has it released in onClose (review of #427).
+          releases.set(client, prompts.withoutPrompts(client.origin));
+          const project = await projectForRoot(store, params.root, host.platform);
+          return { project, tools: toolsFor(services, project) };
+        },
+        onClose(client) {
+          releases.get(client)?.();
+          releases.delete(client);
+          void runtimeInternals(services)
+            .releaseOrigin(client.origin)
+            .catch(() => undefined);
+          if (client.stage === 'ready') announce();
+        },
+      });
+      await restrictSocket(endpoint.path, host);
+      await writeTokenFile(folder, { v: 1, endpoint: endpoint.path, token, pid: process.pid });
     } catch (error) {
-      await server.close();
-      removeSocket(endpoint, host);
+      // What is at the path before listen is someone else's, unless it is in the folder made for this start.
+      if (server) await server.close();
+      if (server || endpoint.ownFolder !== null) removeEndpoint(endpoint, host);
       throw error;
     }
     running = { endpoint, server };
@@ -138,7 +149,7 @@ function createMcpBridge(services: CoreServices, options: McpBridgeOptions): Mcp
     removeTokenFile(folder);
     if (!current) return Promise.resolve();
     const closed = current.server.close();
-    removeSocket(current.endpoint, host);
+    removeEndpoint(current.endpoint, host);
     return closed;
   }
 
@@ -153,8 +164,9 @@ function createMcpBridge(services: CoreServices, options: McpBridgeOptions): Mcp
           try {
             await start();
           } catch (error) {
-            // A bridge that couldn't start is off, so the switch says what is true.
+            // A bridge that couldn't start is off, so the switch says what is true, and nothing of it is left.
             store.mcp.setEnabled(false);
+            removeTokenFile(folder);
             announce();
             throw error;
           }
@@ -170,19 +182,20 @@ function createMcpBridge(services: CoreServices, options: McpBridgeOptions): Mcp
     rotate: () =>
       serial(async () => {
         if (!running) return;
+        const { server, endpoint } = running;
         token = randomSecret();
-        await writeTokenFile(folder, { v: 1, endpoint: running.endpoint, token, pid: process.pid });
-        running.server.disconnectAll();
+        try {
+          await writeTokenFile(folder, { v: 1, endpoint: endpoint.path, token, pid: process.pid });
+        } finally {
+          // Even when the file can't be written: no client proven with the old token stays (review of #427).
+          server.disconnectAll();
+        }
       }),
 
-    accessChanged(connectionId) {
-      calls.revoke(connectionId, (client) =>
-        visibleConnections(services, client.info?.project ?? null).some((v) => v.config.id === connectionId),
-      );
-      bridge.changed();
-    },
+    accessChanged: () => bridge.changed(),
 
     changed() {
+      calls.revoke(stillVisible);
       if (!running) return;
       for (const client of proven()) {
         const tools = toolsFor(services, client.info?.project ?? null);
@@ -197,8 +210,9 @@ function createMcpBridge(services: CoreServices, options: McpBridgeOptions): Mcp
     },
   };
 
-  // The bridge comes back on at start when the user left it on, with a new token (Q17). A failure here leaves the
-  // switch on, so the next start tries again.
+  // Off means no bridge.json, even one a crash left. The bridge comes back on at start when the user left it on, with a
+  // new token (Q17). A failure here leaves the switch on, so the next start tries again.
+  removeTokenFile(folder);
   if (store.mcp.state().enabled)
     void serial(start)
       .then(announce)

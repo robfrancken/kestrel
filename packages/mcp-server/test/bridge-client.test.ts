@@ -1,9 +1,10 @@
 import { randomBytes } from 'node:crypto';
 import { posix } from 'node:path';
 
+import { bridgeProof } from '@suite/egress';
 import { describe, expect, it } from 'vitest';
 
-import { BridgeUnavailable, bridgeProof, createBridge, type BridgeScope } from '../src/bridge-client';
+import { BridgeUnavailable, createBridge, type BridgeScope } from '../src/bridge-client';
 
 import {
   ALL_TOOLS,
@@ -55,7 +56,7 @@ describe('bridgeProof', () => {
   });
 
   // Review of #425, item 2: the known answer posted on #425 (da9adf4f), worked out with openssl rather than with this
-  // code. @suite/egress's bridgeProof (#427) pins the same vector, as 02 §5.ap does.
+  // code. The proof is @suite/egress's since #427's follow-ups, whose own test pins the same vector, as 02 §5.ap does.
   it('matches the known answer', () => {
     const b64url = (hex: string) => Buffer.from(hex, 'hex').toString('base64url');
     const hex = (proof: string) => Buffer.from(proof, 'base64url').toString('hex');

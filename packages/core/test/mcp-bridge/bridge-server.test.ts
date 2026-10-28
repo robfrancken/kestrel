@@ -1,6 +1,15 @@
 import { createHmac } from 'node:crypto';
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import path from 'node:path';
+import { Duplex } from 'node:stream';
 
 import {
   CONTRACT_VERSION,
@@ -13,6 +22,7 @@ import { createBridgeClient, streamTransport } from '@suite/rpc';
 import { describe, expect, it, vi } from 'vitest';
 
 import { bridgeFolder } from '#core/mcp-bridge/endpoint';
+import { boundedSocketTransport } from '#core/mcp-bridge/server';
 import { randomSecret, readTokenFile } from '#core/mcp-bridge/token';
 import { agent, hello, line, rawSocket, useBridge } from './harness';
 
@@ -115,6 +125,44 @@ describe('the bridge’s lifecycle', () => {
     await Promise.all([a.closed, b.closed]);
     expect(existsSync(path.join(folder(), 'bridge.json'))).toBe(false);
   });
+
+  // Review of #427, item 2.
+  it.skipIf(!posix)('rotate disconnects clients even when the new token file can’t be written', async () => {
+    await f.app.mcp.setEnabled({ enabled: true });
+    const a = await agent(f);
+    chmodSync(folder(), 0o500);
+    try {
+      await expect(f.app.mcp.rotateToken()).rejects.toMatchObject({});
+    } finally {
+      chmodSync(folder(), 0o700);
+    }
+    await a.closed;
+  });
+
+  // Review of #427, item 5: off means nothing exists, a crash's leftovers and a failed start included.
+  it('a bridge.json left by a crash is removed when the core starts with the bridge off', () => {
+    mkdirSync(folder(), { recursive: true });
+    writeFileSync(path.join(folder(), 'bridge.json'), '{}');
+    f.restart({});
+    expect(existsSync(path.join(folder(), 'bridge.json'))).toBe(false);
+  });
+
+  it.skipIf(!posix)('a start that fails leaves no bridge.json, and the switch off', async () => {
+    mkdirSync(folder(), { recursive: true, mode: 0o700 });
+    // Not a socket, so the stale-socket check refuses to start.
+    writeFileSync(path.join(folder(), 'bridge.sock'), 'x');
+    writeFileSync(path.join(folder(), 'bridge.json'), '{}');
+    await expect(f.app.mcp.setEnabled({ enabled: true })).rejects.toMatchObject({ code: 'IO_ERROR' });
+    expect(existsSync(path.join(folder(), 'bridge.json'))).toBe(false);
+    expect((await f.app.mcp.status()).enabled).toBe(false);
+  });
+
+  // Review of #427, item 8.
+  it('an agent’s name and version lose control and format characters', async () => {
+    await f.app.mcp.setEnabled({ enabled: true });
+    await agent(f, { name: 'cl\u202eau\u200bde', version: '1.\u00072\ufeff.0' });
+    expect((await f.app.mcp.status()).clients).toMatchObject([{ name: 'claude', version: '1.2.0' }]);
+  });
 });
 
 describe('a hostile or broken peer is closed without a reply', () => {
@@ -175,6 +223,16 @@ describe('a hostile or broken peer is closed without a reply', () => {
     expect(raw.received.join('')).not.toContain('"id":2');
   });
 
+  // Review of #427, item 4: a bridge client has no window, whatever rpc's hello says.
+  it('a client that names a window in its hello is closed without a reply', async () => {
+    await f.app.mcp.setEnabled({ enabled: true });
+    const raw = await rawSocket(f);
+    raw.socket.write(line({ ...hello(CONTRACT_VERSION), windowId: 'w1' }));
+    raw.socket.write(line({ t: 'req', id: 1, method: 'bridge.hello', params: { nonce: randomSecret() } }));
+    await raw.closed;
+    expect(raw.received.join('')).not.toContain('"t":"res"');
+  });
+
   it('no hello within the handshake time closes the socket', async () => {
     await f.app.mcp.setEnabled({ enabled: true });
     const raw = await rawSocket(f);
@@ -189,14 +247,74 @@ describe('a hostile or broken peer is closed without a reply', () => {
     await raw.closed;
     expect(raw.received).toEqual([]);
   });
+});
 
-  it(`a client past the ${MCP_CLIENTS_MAX}th is closed`, async () => {
+// Review of #427, item 1: only proven agents take the slots, so connections that never prove can't keep agents out.
+describe('client slots', () => {
+  const f = useBridge();
+
+  it(`unproven connections have ${MCP_CLIENTS_MAX} slots of their own, and a new one drops the oldest`, async () => {
     await f.app.mcp.setEnabled({ enabled: true });
-    const agents = [];
-    for (let i = 0; i < MCP_CLIENTS_MAX; i++) agents.push(await agent(f, { name: `agent-${i}` }));
-    const ninth = await rawSocket(f);
-    await ninth.closed;
-    expect((await f.app.mcp.status()).clients).toHaveLength(MCP_CLIENTS_MAX);
+    const idle = [];
+    for (let i = 0; i < MCP_CLIENTS_MAX; i++) idle.push(await rawSocket(f));
+    await expect(agent(f)).resolves.toMatchObject({ project: null });
+    await idle[0]!.closed;
+    expect((await f.app.mcp.status()).clients).toHaveLength(1);
+  });
+
+  it(`an agent past the ${MCP_CLIENTS_MAX}th proven one is closed at prove`, async () => {
+    await f.app.mcp.setEnabled({ enabled: true });
+    for (let i = 0; i < MCP_CLIENTS_MAX; i++) await agent(f, { name: `agent-${i}` });
+    await expect(agent(f, { name: 'one-more' })).rejects.toMatchObject({});
+    const { clients } = await f.app.mcp.status();
+    expect(clients).toHaveLength(MCP_CLIENTS_MAX);
+    expect(clients.map((c) => c.name)).not.toContain('one-more');
+  });
+});
+
+// Review of #427, item 7: replies the peer doesn't read pile up in memory; past the cap the client is closed.
+describe('backpressure', () => {
+  /** A socket whose peer never reads: every write stays buffered. */
+  const stuckSocket = () => {
+    const socket = new Duplex({ read: () => undefined, write: () => undefined });
+    return socket;
+  };
+
+  it('closes the client once the socket holds more than its cap unsent', () => {
+    const socket = stuckSocket();
+    const transport = boundedSocketTransport(socket, 1024);
+    let closed = false;
+    transport.onClose?.(() => (closed = true));
+    for (let i = 0; i < 20 && !closed; i++)
+      transport.send({ t: 'res', id: i, ok: true, result: 'x'.repeat(200) });
+    expect(closed).toBe(true);
+    expect(socket.destroyed).toBe(true);
+  });
+});
+
+describe('results', () => {
+  const f = useBridge({
+    handlers: {
+      'bridge.connections': () =>
+        [
+          {
+            id: 'c1',
+            name: 'shop',
+            engine: 'postgres',
+            environment: { tag: 'local', key: null, name: null },
+            project: null,
+            writes: false,
+            password: 'hunter2-secret',
+          },
+        ] as never,
+    },
+  });
+
+  it('are checked against the contract: a field nobody allow-listed never reaches the agent', async () => {
+    await f.app.mcp.setEnabled({ enabled: true });
+    const a = await agent(f);
+    await expect(a.bridge.bridge.connections()).rejects.toMatchObject({ code: 'INTERNAL' });
+    expect(a.received.join('')).not.toContain('hunter2-secret');
   });
 });
 

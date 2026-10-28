@@ -19,7 +19,13 @@ import { brand } from '@suite/brand';
 import { bridgeProof, listenLocalSocket } from '@suite/egress';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { bridgeEndpoint, clearStaleSocket, privateFolder, type HostFacts } from '#core/mcp-bridge/endpoint';
+import {
+  bridgeEndpoint,
+  clearStaleSocket,
+  privateFolder,
+  removeEndpoint,
+  type HostFacts,
+} from '#core/mcp-bridge/endpoint';
 import { readTokenFile, sameProof, writeTokenFile } from '#core/mcp-bridge/token';
 
 // WP 5.18 plan §3.1.1: the bridge's folder is the guard, checked with lstat (ours, a directory, 0700) before listen;
@@ -85,7 +91,7 @@ describe('bridgeEndpoint', () => {
     const dataDir = path.join(root, 'data');
     mkdirSync(dataDir);
     const endpoint = await bridgeEndpoint(dataDir, host());
-    expect(endpoint).toBe(path.join(dataDir, 'mcp', 'bridge.sock'));
+    expect(endpoint).toEqual({ path: path.join(dataDir, 'mcp', 'bridge.sock'), ownFolder: null });
     expect(mode(path.join(dataDir, 'mcp'))).toBe(0o700);
   });
 
@@ -94,8 +100,9 @@ describe('bridgeEndpoint', () => {
     const facts = host({ platform: 'win32' });
     const a = await bridgeEndpoint(dataDir, facts);
     const b = await bridgeEndpoint(dataDir, facts);
-    expect(a).toMatch(new RegExp(`^\\\\\\\\\\.\\\\pipe\\\\${brand.executableName}-mcp-[0-9a-f]{32}$`));
-    expect(a).not.toBe(b);
+    expect(a.path).toMatch(new RegExp(`^\\\\\\\\\\.\\\\pipe\\\\${brand.executableName}-mcp-[0-9a-f]{32}$`));
+    expect(a.path).not.toBe(b.path);
+    expect(a.ownFolder).toBeNull();
   });
 
   describe.skipIf(!posix)('when <dataDir>/mcp/bridge.sock is too long for a socket', () => {
@@ -113,22 +120,27 @@ describe('bridgeEndpoint', () => {
     };
     const hashOf = (dataDir: string): string =>
       createHash('sha256').update(dataDir).digest('hex').slice(0, 12);
+    const fallback = (): RegExp =>
+      new RegExp(`^${short}/${brand.executableName}-mcp-[A-Za-z0-9]{6}/bridge\\.sock$`);
 
-    it('the long-path fallback is ours and 0700', async () => {
+    // Review of #427, item 6: bridge.json publishes the endpoint, so the folder is new at every start (mkdtemp) and
+    // nobody can make it first in a shared /tmp; it goes when the bridge stops.
+    it('the long-path fallback is a new folder of ours, 0700, removed with the socket', async () => {
       const dataDir = longDataDir();
       const endpoint = await bridgeEndpoint(dataDir, host({ tmpdir: short }));
-      expect(endpoint).toBe(
-        path.join(short, `${brand.executableName}-mcp-${uid}-${hashOf(dataDir)}`, 'bridge.sock'),
-      );
-      expect(Buffer.byteLength(endpoint)).toBeLessThanOrEqual(103);
-      expect(mode(path.dirname(endpoint))).toBe(0o700);
+      expect(endpoint.path).toMatch(fallback());
+      expect(endpoint.ownFolder).toBe(path.dirname(endpoint.path));
+      expect(Buffer.byteLength(endpoint.path)).toBeLessThanOrEqual(103);
+      expect(mode(path.dirname(endpoint.path))).toBe(0o700);
       expect(mode(path.join(dataDir, 'mcp'))).toBe(0o700);
-      // Someone else's folder in a shared /tmp is refused, not used.
-      chmodSync(path.dirname(endpoint), 0o777);
-      await expect(bridgeEndpoint(dataDir, host({ tmpdir: short, uid: uid + 1 }))).rejects.toMatchObject({
-        code: 'IO_ERROR',
-      });
-      expect(mode(path.dirname(endpoint))).toBe(0o777);
+      const again = await bridgeEndpoint(dataDir, host({ tmpdir: short }));
+      expect(again.path).not.toBe(endpoint.path);
+
+      writeFileSync(endpoint.path, 'x');
+      removeEndpoint(endpoint, host({ tmpdir: short }));
+      expect(existsSync(endpoint.ownFolder!)).toBe(false);
+      removeEndpoint(again, host({ tmpdir: short }));
+      expect(existsSync(again.ownFolder!)).toBe(false);
     });
 
     it('on Linux it goes to XDG_RUNTIME_DIR when that folder is ours and 0700', async () => {
@@ -136,15 +148,24 @@ describe('bridgeEndpoint', () => {
       const runtimeDir = path.join(short, 'run');
       mkdirSync(runtimeDir, { mode: 0o700 });
       const facts = host({ platform: 'linux', tmpdir: short, runtimeDir });
-      await expect(bridgeEndpoint(dataDir, facts)).resolves.toBe(
-        path.join(runtimeDir, `${brand.executableName}-mcp-${hashOf(dataDir)}.sock`),
-      );
+      await expect(bridgeEndpoint(dataDir, facts)).resolves.toEqual({
+        path: path.join(runtimeDir, `${brand.executableName}-mcp-${hashOf(dataDir)}.sock`),
+        ownFolder: null,
+      });
       chmodSync(runtimeDir, 0o755);
-      await expect(bridgeEndpoint(dataDir, facts)).resolves.toBe(
-        path.join(short, `${brand.executableName}-mcp-${uid}-${hashOf(dataDir)}`, 'bridge.sock'),
-      );
+      expect((await bridgeEndpoint(dataDir, facts)).path).toMatch(fallback());
       expect(mode(runtimeDir)).toBe(0o755);
     });
+  });
+
+  it.skipIf(!posix)('removing the endpoint in the data folder leaves the folder', async () => {
+    const dataDir = path.join(root, 'data');
+    mkdirSync(dataDir);
+    const endpoint = await bridgeEndpoint(dataDir, host());
+    writeFileSync(endpoint.path, 'x');
+    removeEndpoint(endpoint, host());
+    expect(existsSync(endpoint.path)).toBe(false);
+    expect(existsSync(path.join(dataDir, 'mcp'))).toBe(true);
   });
 });
 

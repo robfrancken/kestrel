@@ -7,6 +7,7 @@ import {
   suiteError,
   type McpActivity,
   type McpBridgeMethodName,
+  type McpClientInfo,
   type McpReason,
   type McpTool,
   type ParsedParamsOf,
@@ -14,7 +15,7 @@ import {
 } from '@suite/contracts';
 import type { BridgeHandlers } from '@suite/rpc';
 
-import type { CoreServices } from '#core/services';
+import type { CoreServices, OriginPort } from '#core/services';
 import type { ActivityLog } from './activity';
 import { toMcpConnection, visibleConnections, type VisibleConnection } from './scope';
 import type { BridgeClient } from './server';
@@ -30,7 +31,8 @@ export type BridgeCallMethod = Exclude<McpBridgeMethodName, 'bridge.hello' | 'br
 
 export interface BridgeCallContext {
   services: CoreServices;
-  client: BridgeClient & { info: NonNullable<BridgeClient['info']> };
+  /** The agent: its core origin, which has no window, and what it proved. Never the rpc connection (review of #427). */
+  client: { readonly origin: OriginPort; readonly info: McpClientInfo };
   /** Aborted when the client cancels or goes, or when the connection's access no longer lets it see it. */
   signal: AbortSignal;
   /** The connection the call names, already checked visible; null for a call that names none. */
@@ -76,8 +78,8 @@ const reasonOf = (error: unknown): McpReason | null => {
 export interface CallRegistry {
   /** Calls on `connectionId`, across every client. */
   on(connectionId: string): number;
-  /** Aborts the calls on `connectionId` whose client may no longer see it. */
-  revoke(connectionId: string, stillVisible: (client: BridgeClient) => boolean): void;
+  /** Aborts every call on a connection its client may no longer see. */
+  revoke(stillVisible: (client: BridgeClient, connectionId: string) => boolean): void;
 }
 
 /** The bridge's handlers for calls after prove: each method in the catalog, implemented or not, is checked first. */
@@ -103,7 +105,7 @@ export function bridgeCallHandlers(deps: {
     ) => {
       const client = deps.clientOf(origin);
       if (!client?.info) throw suiteError('INTERNAL', 'Not proven');
-      const proven = client as BridgeCallContext['client'];
+      const proven: BridgeCallContext['client'] = { origin: client.origin, info: client.info };
       const started = Date.now();
       // NoParams parses to undefined.
       const named = params as { connectionId?: string } | undefined;
@@ -165,9 +167,9 @@ export function bridgeCallHandlers(deps: {
 
   const calls: CallRegistry = {
     on: (connectionId) => [...running].filter((call) => call.connectionId === connectionId).length,
-    revoke(connectionId, stillVisible) {
-      for (const call of running)
-        if (call.connectionId === connectionId && !stillVisible(call.client)) call.controller.abort();
+    revoke(stillVisible) {
+      for (const { client, connectionId, controller } of running)
+        if (connectionId !== null && !stillVisible(client, connectionId)) controller.abort();
     },
   };
 
