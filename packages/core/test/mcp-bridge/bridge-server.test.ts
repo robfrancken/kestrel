@@ -24,7 +24,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { bridgeFolder } from '#core/mcp-bridge/endpoint';
 import { boundedSocketTransport } from '#core/mcp-bridge/server';
 import { randomSecret, readTokenFile } from '#core/mcp-bridge/token';
-import { agent, hello, line, rawSocket, useBridge } from './harness';
+import { agent, connection, hello, line, link, project, rawSocket, useBridge } from './harness';
 
 // WP 5.18 PR 2 (MCP-1, review focus 2 and 4): the bridge exists only while it is on; each side proves it holds the
 // token and neither sends it; a hostile or broken peer is closed without a reply; turning it off or rotating the
@@ -374,5 +374,44 @@ describe('what suite-mcp (WP 5.18 PR 4, #425) expects, byte for byte', () => {
     await raw.closed;
     await expect(proved).rejects.toMatchObject({ code: 'CORE_RESTARTED' });
     expect((await f.app.mcp.status()).clients).toEqual([]);
+  });
+});
+
+// Follow-up to #435: a client's Project comes from the folder it gave at prove, and is found again whenever Projects
+// change. Only a client whose Project is now another one is disconnected, so it proves again in its new scope.
+describe('a client’s Project when Projects change', () => {
+  const f = useBridge();
+
+  it('a new Project around an agent’s folder disconnects that agent only', async () => {
+    await f.app.mcp.setEnabled({ enabled: true });
+    const shop = await project(f, 'shop');
+    const inShop = await agent(f, { root: shop.root });
+    const blog = path.join(f.root, 'blog');
+    mkdirSync(blog);
+    const outside = await agent(f, { name: 'cursor', root: blog });
+    expect(outside.project).toBeNull();
+    await project(f, 'blog');
+    await outside.closed;
+    await expect(inShop.bridge.bridge.connections()).resolves.toEqual([]);
+    expect((await f.app.mcp.status()).clients.map((c) => [c.name, c.project?.id])).toEqual([
+      ['claude-code', shop.id],
+    ]);
+  });
+
+  it('removing an agent’s Project disconnects that agent; a link or a rename disconnects none', async () => {
+    await f.app.mcp.setEnabled({ enabled: true });
+    const shop = await project(f, 'shop');
+    const blog = await project(f, 'blog');
+    const inShop = await agent(f, { root: shop.root });
+    const inBlog = await agent(f, { name: 'cursor', root: blog.root });
+    await link(f, shop.id, 'local', await connection(f, 'shop-dev'));
+    await f.app.projects.update({ projectId: shop.id, patch: { name: 'Shop' } });
+    await f.app.projects.remove({ projectId: blog.id });
+    await inBlog.closed;
+    await expect(inShop.bridge.bridge.connections()).resolves.toHaveLength(1);
+    // The renamed Project is the same one: the client's listing takes its new name.
+    expect((await f.app.mcp.status()).clients.map((c) => [c.name, c.project])).toEqual([
+      ['claude-code', { id: shop.id, name: 'Shop' }],
+    ]);
   });
 });

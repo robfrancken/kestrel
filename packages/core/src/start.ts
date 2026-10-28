@@ -121,10 +121,10 @@ export function startCore(options: StartCoreOptions): CoreHandle {
       // protected (review of #433), so the bridge hears when either changes.
       broadcast(event, payload) {
         bus.broadcast(event, payload);
-        if (
-          event === 'projects.changed' ||
-          (event === 'settings.changed' &&
-            (payload as EventPayload<'settings.changed'>).keys.includes('safety.ladder'))
+        if (event === 'projects.changed') mcp?.projectsChanged();
+        else if (
+          event === 'settings.changed' &&
+          (payload as EventPayload<'settings.changed'>).keys.includes('safety.ladder')
         )
           mcp?.changed();
       },
