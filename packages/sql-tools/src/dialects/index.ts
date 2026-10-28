@@ -43,6 +43,12 @@ export interface DialectRules {
   readonly mariadbExecutableComments: boolean;
   /** `@var` and `@@var` are identifiers. */
   readonly userVariables: boolean;
+  /** `#name` and `##name` are identifiers (T-SQL's temporary tables), not comments. */
+  readonly hashIdentifiers: boolean;
+  /** `N'…'` is one string. */
+  readonly nationalStrings: boolean;
+  /** `$` starts a money literal (`$1.50`) or a word (`$action`), never a parameter. */
+  readonly moneyLiterals: boolean;
   /** The characters that start a named parameter (`:name`, `@name`, `$name`). `?` and `?1` are parameters in every dialect. */
   readonly namedParameterPrefixes: string;
   /** `?`, `?|` and `?&` are also operators (Postgres jsonb): findParameters reads a `?` between operands as one. */
@@ -72,6 +78,18 @@ export interface DialectRules {
   readonly metaCommands: boolean;
   /** The client-side `DELIMITER` directive. */
   readonly delimiterDirective: boolean;
+  /**
+   * A line whose only content is `GO` (any case, then an optional `--` comment) ends the piece and belongs to none;
+   * `GO <count>` ends it too and is a piece of its own. SQL Server's tools send each piece as one batch.
+   */
+  readonly batchSeparator: boolean;
+  /** `;` ends a piece. False where pieces are batches: `;` then ends a statement inside one, never the batch. */
+  readonly semicolonEnds: boolean;
+  /**
+   * The largest piece a stream holds, in UTF-16 bytes (the driver's count); a stream fails as soon as the piece it
+   * holds passes it, before reading on. Null for no cap.
+   */
+  readonly maxPieceBytes: number | null;
 
   // Classification.
   /**

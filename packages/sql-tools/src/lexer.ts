@@ -23,6 +23,8 @@ const NUMBER = /0[xX][\da-fA-F]+|0[bB][01]+|0[oO][0-7]+|(?:\d+(?:\.\d*)?|\.\d+)(
 const OPERATOR = /::|<>|<=|>=|!=|\|\||->>|->|[-+*/%<>=~!^&|]/y;
 const NAMED_PARAMETER = /[:@$][\p{L}_][\p{L}\p{N}_]*|\?\d*/uy;
 const MYSQL_VARIABLE = /@@?[\p{L}_][\p{L}\p{N}_.$]*/uy;
+/** T-SQL's temporary tables: `#t`, `##t`. */
+const HASH_NAME = /#[\p{L}\p{N}_@#$]+/uy;
 /** Postgres identifiers: ASCII letters, `_` and every non-ASCII character, then digits and `$` too. */
 const PG_WORD = /[A-Za-z_\u0080-\uffff][A-Za-z0-9_$\u0080-\uffff]*/y;
 /** Postgres dollar-quote tag characters (an identifier without `$`; no length limit). */
@@ -76,6 +78,11 @@ export class Lexer {
   private readonly dashCommentNeedsSpace: boolean;
   private readonly nestedComments: boolean;
   private readonly userVariables: boolean;
+  private readonly hashIdentifiers: boolean;
+  private readonly nationalStrings: boolean;
+  private readonly moneyLiterals: boolean;
+  /** `;` ends the splitter's piece. */
+  private readonly semicolonEnds: boolean;
   private readonly unicodeIdentifiers: boolean;
   /** Non-ASCII spaces that separate words even with `unicodeIdentifiers` (DuckDB's). */
   private readonly extraSpaces: ReadonlySet<number>;
@@ -89,6 +96,12 @@ export class Lexer {
   private readonly parameterStarts = new Uint8Array(128);
   /** The splitter's statement delimiter (MySQL `DELIMITER`); `;` otherwise. */
   delimiter = ';';
+  /**
+   * Splitting only: nothing but whitespace since the last line break or the start. The lexer sets it when it skips a
+   * line break; the splitter clears it when it takes any other token. Only `batchSeparator` dialects keep it: their
+   * `skipPlain` stops at every line break, and the splitter calls it only while this is false.
+   */
+  lineStart = true;
   /** Set by the splitter after `COPY … FROM STDIN`: data lines start after the next newline. */
   copyPending = false;
   private copyData = false;
@@ -147,6 +160,10 @@ export class Lexer {
     this.dashCommentNeedsSpace = rules.dashCommentNeedsSpace;
     this.nestedComments = rules.nestedComments;
     this.userVariables = rules.userVariables;
+    this.hashIdentifiers = rules.hashIdentifiers;
+    this.nationalStrings = rules.nationalStrings;
+    this.moneyLiterals = rules.moneyLiterals;
+    this.semicolonEnds = rules.semicolonEnds;
     this.unicodeIdentifiers = rules.unicodeIdentifiers;
     const extraSpaces = new Set([...rules.extraSpaces].map((char) => char.charCodeAt(0)));
     this.extraSpaces = extraSpaces;
@@ -156,7 +173,10 @@ export class Lexer {
     this.mariadbComments = rules.mariadbExecutableComments;
     for (const char of rules.namedParameterPrefixes) this.parameterStarts[char.charCodeAt(0)] = 1;
     const stops =
-      `'"-/;` +
+      `'"-/` +
+      (rules.semicolonEnds ? ';' : '') +
+      // A GO line is checked at each line start.
+      (rules.batchSeparator ? '\n' : '') +
       (rules.dollarQuotes ? '$' : '') +
       (rules.parenthesesHoldDelimiter ? '()' : '') +
       (rules.backtickIdentifiers ? '`' : '') +
@@ -350,6 +370,7 @@ export class Lexer {
       const from = at;
       let code = text.charCodeAt(at - base);
       while (at < this.limit && (code === 32 || code === 10 || code === 9 || code === 13)) {
+        if (code === 10) this.lineStart = true;
         at++;
         code = text.charCodeAt(at - base);
       }
@@ -378,7 +399,7 @@ export class Lexer {
       case 13:
         return this.whitespace(at);
       case 59: // ;
-        this.isDelimiter = this.splitting && this.delimiter === ';';
+        this.isDelimiter = this.splitting && this.semicolonEnds && this.delimiter === ';';
         return this.token('punctuation', at + 1);
       case 44: // ,
       case 40: // (
@@ -415,6 +436,10 @@ export class Lexer {
         break;
       case 35: // #
         if (this.hashComments) return this.long(Long.Line, at, at + 1, 'comment', 0, '', false);
+        if (this.hashIdentifiers) {
+          const length = this.match(HASH_NAME, at);
+          if (length) return this.token('identifier', at + length);
+        }
         break;
       case 47: // /
         if (this.code(at + 1) === 42) return this.blockComment(at);
@@ -430,8 +455,14 @@ export class Lexer {
         if (this.escapeStrings && this.code(at + 1) === 39)
           return this.long(Long.Quoted, at, at + 2, 'string', 0, "'", true);
         break;
+      case 78: // N
+      case 110: // n
+        if (this.nationalStrings && this.code(at + 1) === 39)
+          return this.long(Long.Quoted, at, at + 2, 'string', 0, "'", false);
+        break;
       case 36: // $
         if (this.dollarQuotes) return this.dollar(at);
+        if (this.moneyLiterals) return this.money(at);
         break;
       case 64: // @
         if (this.userVariables) {
@@ -514,6 +545,7 @@ export class Lexer {
     } else {
       end = this.run(end, this.blank);
     }
+    if (this.splitting && text.slice(at - base, end - base).includes('\n')) this.lineStart = true;
     this.token('whitespace', end);
   }
 
@@ -544,6 +576,19 @@ export class Lexer {
     while (isTagChar(this.code(end))) end++;
     if (this.code(end) !== 36) return this.token('other', at + 1);
     this.long(Long.Dollar, at, end + 1, 'string', 0, this.slice(at, end + 1), false);
+  }
+
+  /** T-SQL's `$`: a money literal (`$1.50`), a word (`$action`, `$identity`), or a lone `$`. */
+  private money(at: number): void {
+    const next = this.code(at + 1);
+    const number = isDigit(next) || next === 46 ? this.match(NUMBER, at + 1) : 0;
+    if (number) {
+      // As for a bare number: `$1e` at the window's edge may continue.
+      if (!this.final && at + 1 + number + 3 > this.limit) throw MORE;
+      return this.token('number', at + 1 + number);
+    }
+    const word = this.match(WORD, at + 1);
+    this.token(word ? 'identifier' : 'other', at + 1 + word);
   }
 
   /** A word token. The splitter tells keywords apart itself, so only `tokenize` looks them up. */

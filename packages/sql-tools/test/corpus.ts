@@ -8,7 +8,15 @@ import type { SqlDialect, StatementRange } from '../src/types';
 // Loads the corpus in test/corpus (see its README). Shared by corpus.test.ts and the stream property test.
 
 export const CORPUS_DIR = join(import.meta.dirname, 'corpus');
-export const DIALECTS: SqlDialect[] = ['postgres', 'mysql', 'mariadb', 'sqlite', 'generic', 'duckdb'];
+export const DIALECTS: SqlDialect[] = [
+  'postgres',
+  'mysql',
+  'mariadb',
+  'sqlite',
+  'generic',
+  'duckdb',
+  'sqlserver',
+];
 
 export interface ExpectedClassification {
   kind: StatementKind;
