@@ -468,6 +468,8 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
       protection,
       open: openServer,
       copySecret: async (secret, signal) => (await core.main.main.copySecret({ secret }, { signal })).copied,
+      timeline: internals.timeline,
+      logger: core.logger,
     }),
   };
 }

@@ -367,7 +367,7 @@ describe('the heartbeat area', () => {
     });
   });
 
-  it('keeps a salted digest of the URL an install wrote, once its job succeeds, and a remove forgets it', () => {
+  it('keeps a salted digest of the URL an install wrote, once its job succeeds, and a remove forgets it and the URL', () => {
     const kept = plan(EVERY).keepOnSuccess;
     expect(kept).toEqual([{ key: 'heartbeat-applied:app', value: expect.any(String) as unknown }]);
     const digest = kept?.[0]?.value ?? '';
@@ -376,8 +376,10 @@ describe('the heartbeat area', () => {
     // Salted: the same URL keeps another digest each time, so equal URLs don't look alike.
     expect(plan(EVERY).keepOnSuccess?.[0]?.value).not.toBe(digest);
     const live = new Map([[SERVICE, managed(SERVICE, 'old')]]);
+    // The URL goes too once the remove succeeded (2.41.0, the review of #416), so the heartbeat leaves the list.
     expect(plan(REMOVE, { live, url: null }).keepOnSuccess).toEqual([
       { key: 'heartbeat-applied:app', value: null },
+      { key: 'heartbeat:app', value: null },
     ]);
   });
 

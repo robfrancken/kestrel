@@ -1,9 +1,10 @@
 import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { brand } from '@suite/brand';
-import { SshCiKeyLineSchema, type DeployProjectSection } from '@suite/contracts';
+import { DeployCiTimelineDataSchema, SshCiKeyLineSchema, type DeployProjectSection } from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { fingerprintOf } from '#core/applets/deploy/ci/keys';
@@ -53,7 +54,12 @@ describe('a push-to-deploy plan', () => {
       ciVariable: `${exe.toUpperCase().replace(/[^A-Z0-9]/g, '_')}_DEPLOY_KEY`,
       problems: [],
     });
+    // The status shows the workflow text its hash covers (2.41.0, the review of #418).
+    const { workflow } = await t.client.deploy.ci.status(dev(t.projectId));
+    expect(workflow.text.split('\n')[0]).toBe(workflowHeader('dev'));
+    expect(createHash('sha256').update(workflow.text, 'utf8').digest('hex')).toBe(workflow.hash);
     const plan = await t.client.deploy.ci.plan({ ...dev(t.projectId), action: 'install' });
+    expect(plan.workflow?.text).toBe(workflow.text);
     expect(plan).toMatchObject({
       action: 'install',
       keyPlace: 'home',
@@ -246,6 +252,17 @@ describe('applying it', () => {
     expect(t.server.ci(t.serverId).keys).toEqual([]);
     expect(t.secrets).toHaveLength(2);
     expect((await t.client.deploy.ci.status(dev(t.projectId))).state).toBe('none');
+    // Each change is on the timeline with its public fingerprint, the revoked key's for revoke (2.41.0).
+    const { events } = await t.client.timeline.list({ projectId: t.projectId, filter: { kind: 'ciKey' } });
+    expect(events.map((event) => [event.environmentKey, event.outcome, event.rung])).toEqual(
+      [revoke, rotate, install].map((plan) => ['dev', 'ok', plan.rung.rung]),
+    );
+    expect(events.map((event) => DeployCiTimelineDataSchema.parse(event.data))).toEqual([
+      { serverId: t.serverId, action: 'revoke', fingerprint: rotate.fingerprint },
+      { serverId: t.serverId, action: 'rotate', fingerprint: rotate.fingerprint },
+      { serverId: t.serverId, action: 'install', fingerprint: install.fingerprint },
+    ]);
+    expect(JSON.stringify(events)).not.toMatch(/PRIVATE KEY|ssh-ed25519|command=/);
   });
 });
 
@@ -265,6 +282,12 @@ describe('a key line someone changed', () => {
     await t.client.deploy.ci.apply({ planId: revoke.planId, hash: revoke.hash });
     expect(fake.keys).toEqual([]);
     expect((await t.client.deploy.ci.status(dev(t.projectId))).state).toBe('none');
+    const { events } = await t.client.timeline.list({ projectId: t.projectId, filter: { kind: 'ciKey' } });
+    expect(events[0]?.data).toEqual({
+      serverId: t.serverId,
+      action: 'revoke',
+      fingerprint: plan.fingerprint,
+    });
   });
 
   it('reads two lines for the environment as stale', async () => {

@@ -35,7 +35,8 @@ export type SmokeCheckStatus = (typeof SMOKE_CHECK_STATUSES)[number];
 
 /**
  * Why a check errored or was skipped: no linked connection, a connection that failed, a statement the gate refused as
- * a write, `code` not here or unable to enforce read-only (plain PHP), its 30 s, or the run's 3 minutes.
+ * a write, `code` not here or unable to enforce read-only (plain PHP), its 30 s, the run's 3 minutes, or (2.41.0, #415)
+ * the deploy's release no longer live where the code check would run (`notCurrent`, as the runner reads `current`).
  */
 export const SMOKE_CHECK_REASONS = [
   'notLinked',
@@ -46,6 +47,7 @@ export const SMOKE_CHECK_REASONS = [
   'timeout',
   'outOfTime',
   'failed',
+  'notCurrent',
 ] as const;
 export type SmokeCheckReason = (typeof SMOKE_CHECK_REASONS)[number];
 
