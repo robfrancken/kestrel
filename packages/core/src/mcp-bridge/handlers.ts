@@ -62,8 +62,9 @@ const TOOL_OF: Record<BridgeCallMethod, McpTool> = {
   'bridge.deploys.list': 'list_deploys',
 };
 
-const refusal = (reason: McpReason, message: string) =>
-  suiteError('INVALID_INPUT', message, { data: { reason } });
+/** A bridge refusal: INVALID_INPUT with its reason, and what to do instead when there is something. */
+export const refusal = (reason: McpReason, message: string, hint?: string) =>
+  suiteError('INVALID_INPUT', message, { ...(hint === undefined ? {} : { hint }), data: { reason } });
 
 /** One answer for an unknown id, one not opted in, one out of scope and one that needs confirming again. */
 export const notVisible = () => refusal('notVisible', 'No connection with that id is available to agents');

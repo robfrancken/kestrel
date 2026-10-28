@@ -2,6 +2,7 @@ import { MCP_CALLS_PER_CLIENT_MAX, MCP_PROTECTED_CALLS_MAX } from '@suite/contra
 import { describe, expect, it, vi } from 'vitest';
 
 import type { BridgeMethodHandlers } from '#core/mcp-bridge';
+import { runtimeInternals } from '#core/runtime/internals';
 import { agent, connection, link, project, useBridge } from './harness';
 
 // WP 5.18 PR 2 (MCP-2, review focus 4, plan §3.1.4): per-connection access, held by the core and checked on every
@@ -160,6 +161,33 @@ describe('who sees what', () => {
     store.connections.save({ ...store.connections.get(id)!, name: 'shop-dev-2' });
     held.releaseAll();
     await expect(running).resolves.toEqual({ databases: [], omitted: 0 });
+  });
+});
+
+describe('protection', () => {
+  const f = useBridge();
+
+  // Review of #430: the tag alone protects, so lowering production's execute rung changes nothing for agents.
+  it('a production connection stays protected when its execute rung is lowered to allow', async () => {
+    await f.app.mcp.setEnabled({ enabled: true });
+    const { 'safety.ladder': ladder } = await f.app.settings.get();
+    await f.app.settings.set({
+      key: 'safety.ladder',
+      value: { ...ladder, production: { ...ladder.production, execute: 'allow' } },
+    });
+    const id = await connection(f, 'shop-prod', 'production', { read: false });
+    expect(runtimeInternals(f.core.services).protection.connectionPolicy(id).protected).toBe(false);
+    await expect(
+      f.app.mcp.access.set({ connectionId: id, read: true, writes: true, confirmName: 'shop-prod' }),
+    ).rejects.toMatchObject({ data: { reason: 'protectedEnvironment' } });
+    await expect(f.app.mcp.access.set({ connectionId: id, read: true, writes: false })).rejects.toMatchObject(
+      {
+        data: { reason: 'nameMismatch' },
+      },
+    );
+    await f.app.mcp.access.set({ connectionId: id, read: true, writes: false, confirmName: 'shop-prod' });
+    const a = await agent(f);
+    await expect(a.bridge.bridge.connections()).resolves.toMatchObject([{ id, writes: false }]);
   });
 });
 
