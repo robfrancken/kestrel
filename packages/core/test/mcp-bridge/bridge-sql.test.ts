@@ -153,6 +153,25 @@ describe('layer 1: the bridge’s own check', () => {
     expect(reasonOf(() => readStatement(' ; ', 'postgres', 'postgres'))).toBe('oneStatement');
   });
 
+  // WP 5.6 (§2.11): CockroachDB and Redshift have dialects of their own, and Postgres's lists and Unicode-escape check.
+  it.each(
+    POSTGRES_FUNCTIONS.flatMap((sql) => [
+      [sql, 'cockroachdb'],
+      [sql, 'redshift'],
+    ]),
+  )('refuses %s on %s with functionNotAllowed', (sql, engine) => {
+    expect(reasonOf(() => readStatement(sql, engine as SqlDialect, engine))).toBe('functionNotAllowed');
+  });
+
+  it.each(
+    LOCKING_READS.filter(([, dialect]) => dialect === 'postgres').flatMap(([sql]) => [
+      [sql, 'cockroachdb'],
+      [sql, 'redshift'],
+    ]),
+  )('refuses the locking read %s on %s with readsOnly', (sql, engine) => {
+    expect(reasonOf(() => readStatement(sql, engine as SqlDialect, engine))).toBe('readsOnly');
+  });
+
   it('gives a Postgres-compatible engine Postgres’s list through its dialect', () => {
     expect(MCP_REFUSED_FUNCTIONS['postgres']).toContain('pg_read_file');
     expect(reasonOf(() => readStatement("SELECT pg_read_file('x')", 'postgres', 'pg-fork'))).toBe(

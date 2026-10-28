@@ -1,0 +1,156 @@
+{
+  "backslash before a quote, read two ways": {
+    "statements": ["SELECT 'a\\' || '", "DELETE FROM t"],
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement", "ambiguousSql"],
+        "returnsRows": true
+      },
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"]
+      }
+    ]
+  },
+  "one statement as Redshift reads it, two as Postgres does": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["missingWhere", "deleteAll", "unknownStatement", "ambiguousSql"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "doubled backslashes read alike": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "doubled quotes and backslashes read alike": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "bit string ends at its first quote": {
+    "statements": ["SELECT b'\\'", "DELETE FROM t"],
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement", "ambiguousSql"],
+        "returnsRows": true
+      },
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"]
+      }
+    ]
+  },
+  "UNLOAD": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "UNLOAD with CLEANPATH": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement", "dataLoss"]
+      }
+    ]
+  },
+  "UNLOAD with ALLOWOVERWRITE": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement", "dataLoss"]
+      }
+    ]
+  },
+  "COPY from S3": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "COPY to STDOUT": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "query priority": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "statement source": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "Unicode-escaped pg_terminate_backend": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "Unicode-escaped pg_read_file": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "Unicode-escaped dblink_exec": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "UESCAPE": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "Unicode-escaped string": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  }
+}

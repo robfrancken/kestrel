@@ -1344,5 +1344,53 @@
     "area": "DuckDB driver",
     "title": "No network, no extension loading, and no file access beyond the connection's own file",
     "text": "No network, no extension loading, and no file access beyond the connection's own file. (v2, [WP 5.4](wp/5.4-driver-duckdb.md))"
+  },
+  {
+    "id": "MCP-1",
+    "area": "MCP server",
+    "title": "The MCP bridge exists only while it is on",
+    "text": "The MCP bridge exists only while it is on: a local socket or named pipe, a token file only the user can read, a wrong token refused, and token rotation. (v2, [WP 5.18](wp/5.18-mcp-server.md))"
+  },
+  {
+    "id": "MCP-2",
+    "area": "MCP server",
+    "title": "Per-connection opt-in, held by the core",
+    "text": "Per-connection opt-in, held by the core and typed for protected connections; the agent's folder picks its Project. (v2, [WP 5.18](wp/5.18-mcp-server.md))"
+  },
+  {
+    "id": "MCP-3",
+    "area": "MCP server",
+    "title": "Reads through the safety gate with origin `mcp`",
+    "text": "Reads through the safety gate with origin `mcp`: one statement, no function that reaches files, the network or SQL in a string, a read-only session, caps, secret-looking columns masked and never `EXPLAIN ANALYZE`; the injected-`COMMIT` regression. (v2, [WP 5.18](wp/5.18-mcp-server.md))"
+  },
+  {
+    "id": "MCP-4",
+    "area": "MCP server",
+    "title": "Writes only with Writes on",
+    "text": "Writes only with Writes on: DML only, never destructive, on local environments only and never confirmed; refusals on protected connections go to the timeline under the agent's name. (v2, [WP 5.18](wp/5.18-mcp-server.md))"
+  },
+  {
+    "id": "MCP-5",
+    "area": "MCP server",
+    "title": "Untrusted content in a nonce envelope",
+    "text": "Untrusted content in a nonce envelope; no tool sends data anywhere; each tool classified. (v2, [WP 5.18](wp/5.18-mcp-server.md))"
+  },
+  {
+    "id": "MCP-6",
+    "area": "MCP server",
+    "title": "Console entries with origin `mcp` and the agent",
+    "text": "Console entries with origin `mcp` and the agent, an MCP badge, and an activity log. (v2, [WP 5.18](wp/5.18-mcp-server.md))"
+  },
+  {
+    "id": "MCP-7",
+    "area": "MCP server",
+    "title": "The launcher per OS and setup snippets for Claude Code, Cursor and generic clients",
+    "text": "The launcher per OS and setup snippets for Claude Code, Cursor and generic clients, generated and validated. (v2, [WP 5.18](wp/5.18-mcp-server.md))"
+  },
+  {
+    "id": "MCP-8",
+    "area": "MCP server",
+    "title": "Findings, captured requests and deploy history, each off until turned on",
+    "text": "Findings, captured requests and deploy history, each off until turned on, scoped to the Project and read-only. (v2, [WP 5.18](wp/5.18-mcp-server.md))"
   }
 ]

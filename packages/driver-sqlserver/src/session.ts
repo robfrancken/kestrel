@@ -9,9 +9,11 @@ import type {
 import { quoteIdentifier } from '@suite/sql-tools';
 
 import { commandOf, prepareBatch } from './batch';
+import { planTooLarge, SHOWPLAN_MAX_BYTES, showplanStatements } from './explain/normalize';
 import { bindParams } from './bind';
 import { sqlserverError } from './errors';
-import { assertReadOnlyAllowed } from './read-only';
+import { SqlserverIntrospector } from './introspector';
+import { assertReadOnlyAllowed, transactionControl } from './read-only';
 import { Results } from './results';
 import { IGNORE, rowsOf, type TdsPort } from './tds-port';
 
@@ -29,48 +31,73 @@ export interface SessionOptions {
 
 /** Statements whose OUTPUT rows are rows they changed, so the DONE count is still rows affected. */
 const ROW_CHANGES = new Set(['INSERT', 'UPDATE', 'DELETE', 'MERGE']);
-const QUERY_PLAN: ColumnMeta = {
-  name: 'QueryPlan',
-  typeName: 'xml',
-  kind: 'other',
-  nullable: false,
-  source: null,
-};
+/** The column SQL Server names each showplan result set's one column. */
+const SHOWPLAN_COLUMN = 'Microsoft SQL Server 2005 XML Showplan';
+const PLAN_COLUMNS: ColumnMeta[] = [
+  { name: 'StatementText', typeName: 'nvarchar(max)', kind: 'text', nullable: false, source: null },
+  { name: 'QueryPlan', typeName: 'xml', kind: 'other', nullable: false, source: null },
+];
 
 const closed = () => suiteError('CONNECTION_LOST', 'The SQL Server session is closed');
-
-/** PR 4 (plan Task 4.2) replaces this with the catalog introspector. */
-const notYet = (): Promise<never> =>
-  Promise.reject(suiteError('UNSUPPORTED', "This driver doesn't read SQL Server's catalog yet"));
-const NO_INTROSPECTION: Introspector = {
-  databases: notYet,
-  schemas: notYet,
-  objects: notYet,
-  table: notYet,
-  ddl: notYet,
-  completion: notYet,
-  types: notYet,
-  estimateCount: notYet,
-};
+/** The savepoint a read-only batch inside the caller's transaction is rolled back to. */
+const READ_ONLY_SAVEPOINT = '__suite_ro';
 
 export class SqlserverSession implements DriverSession {
-  readonly introspector: Introspector = NO_INTROSPECTION;
+  readonly introspector: Introspector;
   /** XACT_STATE() was -1 after an error: only a ROLLBACK helps. */
   private failed = false;
   /** A read-only batch's rollback wrap is open: no transaction the caller sees. */
   private wrapped = false;
   private dead = false;
+  /** A caller's batch is running: the only request a cancel may stop (never the session's own rollback). */
+  private running = false;
 
   constructor(
     private readonly port: TdsPort,
     readonly server: ServerInfo,
     readonly backendId: string,
     private readonly options: SessionOptions,
-  ) {}
+  ) {
+    this.introspector = new SqlserverIntrospector((sql, params) => this.run(sql, params), server);
+  }
 
-  /** Sends an attention for the batch that is running (cancel.ts). */
+  /**
+   * A catalog query's rows, keyed by column name, with tedious's values; `?` placeholders bound. Only the introspector
+   * holds it: it sends SQL the gate never saw.
+   */
+  private async run(sql: string, params: readonly CellValue[] = []): Promise<Record<string, unknown>[]> {
+    if (!this.isAlive()) throw closed();
+    const bound = params.length > 0 ? bindParams(sql, params) : null;
+    let names: string[] = [];
+    const rows: Record<string, unknown>[] = [];
+    const handlers = {
+      ...IGNORE,
+      columns: (columns: { colName: string }[]) => {
+        names = columns.map((column) => column.colName);
+      },
+      row: (values: unknown[]) => rows.push(Object.fromEntries(names.map((name, i) => [name, values[i]]))),
+    };
+    try {
+      if (bound) await this.port.rpc(bound.sql, bound.params, handlers);
+      else await this.port.batch(sql, handlers);
+    } catch (error) {
+      throw sqlserverError(error, { sql, password: this.options.password });
+    }
+    return rows;
+  }
+
+  /** Sends an attention for the caller's batch that is running, if one is (cancel.ts). */
   cancel(): void {
-    this.port.cancel();
+    if (this.running) this.port.cancel();
+  }
+
+  /**
+   * A session that can't reset itself (a rollback that failed, a planning setting left on) closes its connection: the
+   * server then rolls back its transaction and frees its locks, and the core reconnects.
+   */
+  private async closeBroken(): Promise<void> {
+    this.dead = true;
+    await this.port.close().catch(() => undefined);
   }
 
   async execute(sql: string, options: ExecuteOptions): Promise<ExecuteResult> {
@@ -81,27 +108,50 @@ export class SqlserverSession implements DriverSession {
       return { returnedRows: false, rowsAffected: null, command: prepared.noop, lastInsertId: null };
     // Plan-only: nothing in the batch runs, so a read-only session lets it through unwrapped.
     if ('explain' in prepared) return this.explain(prepared.explain, options);
-    // Read-only: a batch of transaction control runs as it is, and so does any batch inside the caller's transaction,
-    // which ends as the caller ends it. Any other runs inside a transaction the session rolls back.
-    const wrap =
-      this.options.readOnly && assertReadOnlyAllowed(prepared.run) === 'wrap' && !this.port.inTransaction();
-    if (!wrap) return this.run(prepared.run, options);
+    // Read-only: a batch of transaction control runs as it is. Any other is undone after it runs: inside a transaction
+    // the session opens and rolls back, or, inside the caller's own, back to a savepoint, so a COMMIT commits nothing.
+    if (!this.options.readOnly || assertReadOnlyAllowed(prepared.run) === 'transaction')
+      return this.runBatch(prepared.run, options);
+    return this.port.inTransaction()
+      ? this.inSavepoint(prepared.run, options)
+      : this.inRolledBackTransaction(prepared.run, options);
+  }
+
+  private async inRolledBackTransaction(sql: string, options: ExecuteOptions): Promise<ExecuteResult> {
     this.wrapped = true;
     try {
       await this.quiet('BEGIN TRANSACTION');
-      return await this.run(prepared.run, options);
+      return await this.runBatch(sql, options);
     } finally {
-      // After an error or a cancel too. A session whose rollback failed may hold the batch's changes: it is done.
-      await this.port.batch('IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION', IGNORE).catch(() => {
-        this.dead = true;
-      });
+      // After an error or a cancel too. A session that still holds a transaction may hold the batch's changes.
+      const undone = await this.port.batch('IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION', IGNORE).then(
+        () => !this.port.inTransaction(),
+        () => false,
+      );
       this.wrapped = false;
+      if (!undone) await this.closeBroken();
     }
   }
 
-  private async run(sql: string, options: ExecuteOptions): Promise<ExecuteResult> {
+  /** Inside the caller's transaction: a savepoint before the batch and a rollback to it after, or of all when doomed. */
+  private async inSavepoint(sql: string, options: ExecuteOptions): Promise<ExecuteResult> {
+    // A distributed transaction takes no savepoint: the batch doesn't run.
+    await this.quiet(`SAVE TRANSACTION ${READ_ONLY_SAVEPOINT}`);
+    try {
+      return await this.runBatch(sql, options);
+    } finally {
+      await this.port
+        .batch(
+          `IF XACT_STATE() = 1 ROLLBACK TRANSACTION ${READ_ONLY_SAVEPOINT} ELSE IF XACT_STATE() = -1 ROLLBACK TRANSACTION`,
+          IGNORE,
+        )
+        .catch(() => this.closeBroken());
+    }
+  }
+
+  private async runBatch(sql: string, options: ExecuteOptions): Promise<ExecuteResult> {
     const bound = options.params && options.params.length > 0 ? bindParams(sql, options.params) : null;
-    const results = new Results(this.port, options);
+    const results = new Results(this.port, options, () => this.cancel());
     try {
       await this.request(sql, options.signal, () =>
         bound
@@ -130,26 +180,83 @@ export class SqlserverSession implements DriverSession {
     };
   }
 
-  /** Plan-only (§2.10): SHOWPLAN_XML, alone in its batch, makes the server plan the batch instead of running it. */
-  private async explain(batch: string, options: ExecuteOptions): Promise<ExecuteResult> {
-    await this.quiet('SET SHOWPLAN_XML ON');
-    const plans: CellValue[][] = [];
+  /**
+   * The showplan XML of each statement in `batch` (§2.10). Plan-only (`SHOWPLAN_XML`) the server plans the batch and
+   * runs nothing; analysed (`STATISTICS XML`) it runs it, and the data result sets are dropped. Each setting is alone
+   * in its batch, and is turned off in a `finally`: a session left planning instead of running is closed, so the core
+   * reconnects. Past SHOWPLAN_MAX_BYTES the batch is cancelled: those plans would be refused anyway.
+   */
+  async showplans(batch: string, analyze: boolean, signal: AbortSignal): Promise<string[]> {
+    if (!this.isAlive()) throw closed();
+    if (analyze) {
+      if (this.options.readOnly) assertReadOnlyAllowed(batch);
+      // The core runs ANALYZE inside a transaction it rolls back. A batch that ends it keeps the changes made before,
+      // and one that turns NOEXEC or SHOWPLAN on stops the rollback running.
+      const control = transactionControl(batch);
+      if (control.transactions > 0 || control.stopsRunning)
+        throw suiteError(
+          'INVALID_INPUT',
+          "EXPLAIN ANALYZE can't run a statement that ends a transaction or stops the server running statements.",
+          {
+            hint:
+              'Leave out COMMIT, ROLLBACK, SAVE TRANSACTION, BEGIN TRANSACTION, and SET NOEXEC, PARSEONLY, FMTONLY' +
+              ' or SHOWPLAN, or use a plan-only EXPLAIN.',
+          },
+        );
+    }
+    const transaction = this.port.transactionId();
+    const setting = analyze ? 'STATISTICS XML' : 'SHOWPLAN_XML';
+    await this.quiet(`SET ${setting} ON`);
+    const plans: string[] = [];
+    let showplan = false;
+    let bytes = 0;
+    let failure: { error: unknown } | null = null;
     try {
-      await this.request(batch, options.signal, () =>
+      await this.request(batch, signal, () =>
         this.port.batch(batch, {
           ...IGNORE,
-          row: (values) => plans.push([{ $t: 'other', v: String(values[0]), typeName: 'xml' }]),
-          info: (message) => options.onNotice?.(message),
+          columns: (columns) => {
+            showplan = columns.length === 1 && columns[0]?.colName === SHOWPLAN_COLUMN;
+          },
+          row: (values) => {
+            const xml = values[0];
+            if (!showplan || typeof xml !== 'string' || bytes > SHOWPLAN_MAX_BYTES) return;
+            bytes += xml.length * 2;
+            if (bytes > SHOWPLAN_MAX_BYTES) this.port.cancel();
+            else plans.push(xml);
+          },
         }),
       );
+    } catch (error) {
+      failure = { error };
     } finally {
-      // A session left planning instead of running is no use: the core reconnects.
-      await this.port.batch('SET SHOWPLAN_XML OFF', IGNORE).catch(() => {
-        this.dead = true;
-      });
+      await this.port.batch(`SET ${setting} OFF`, IGNORE).catch(() => this.closeBroken());
     }
-    options.onColumns([QUERY_PLAN]);
-    if (plans.length > 0) await options.onRows(plans);
+    // EXEC('COMMIT') passes the check above, and so does any statement the classifier misses.
+    if (analyze && transaction !== null && this.port.transactionId() !== transaction)
+      throw suiteError(
+        'QUERY_ERROR',
+        'The batch ended the transaction EXPLAIN ANALYZE ran in, so its changes may have been kept.',
+        {
+          hint: "A COMMIT or ROLLBACK inside the batch, an EXEC's included, ends it. Check the data the batch changed.",
+        },
+      );
+    if (bytes > SHOWPLAN_MAX_BYTES) throw planTooLarge();
+    if (failure) throw failure.error;
+    return plans;
+  }
+
+  /** Plan-only EXPLAIN as a result: each statement's text and its showplan. */
+  private async explain(batch: string, options: ExecuteOptions): Promise<ExecuteResult> {
+    const documents = await this.showplans(batch, false, options.signal);
+    options.onColumns(PLAN_COLUMNS);
+    const rows = documents.map((xml): CellValue[] => [
+      showplanStatements([xml])
+        .map((statement) => statement.text)
+        .join('\n'),
+      { $t: 'other', v: xml, typeName: 'xml' },
+    ]);
+    if (rows.length > 0) await options.onRows(rows);
     return { returnedRows: true, rowsAffected: null, command: 'EXPLAIN', lastInsertId: null };
   }
 
@@ -158,6 +265,9 @@ export class SqlserverSession implements DriverSession {
    * over every result set and every wait for `onRows`. Maps its error.
    */
   private async request(sql: string, signal: AbortSignal, send: () => Promise<void>): Promise<void> {
+    // A cancel that came while the session was getting ready (its BEGIN or SAVE TRANSACTION): nothing is sent.
+    if (signal.aborted) throw suiteError('CANCELLED', 'The batch was cancelled');
+    this.running = true;
     let timedOut = false;
     const stop = () => this.port.cancel();
     signal.addEventListener('abort', stop, { once: true });
@@ -174,6 +284,7 @@ export class SqlserverSession implements DriverSession {
     } catch (error) {
       throw await this.failure(error, sql, timedOut);
     } finally {
+      this.running = false;
       if (timer) clearTimeout(timer);
       signal.removeEventListener('abort', stop);
       if (!this.port.inTransaction()) this.failed = false;

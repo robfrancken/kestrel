@@ -17,6 +17,12 @@ await runStdio({
 
 `connect` opens the bridge's endpoint; the process entry passes egress's local-socket connector (`suite/no-raw-network` keeps `net` out of this package).
 
+## The process entry and its bundle
+
+`src/bin.ts` is the process entry: it calls `runStdio` with the process's streams and `connectLocalSocket` from `@suite/egress`, and writes a bad argument to stderr, never stdout. `apps/desktop/scripts/build-mcp.mjs` bundles it into one CommonJS file, `apps/desktop/out/mcp/<exe>-mcp.js`, with the SDK, zod and ajv inside, after `electron-vite build` in the desktop's `build` and `package*` scripts. The build fails if express, hono or jose (the SDK's HTTP and OAuth dependencies) get into the bundle. electron-builder ships it as `<resources>/mcp/`.
+
+A client runs it with the app's own binary as Node: `ELECTRON_RUN_AS_NODE=1 <binary> <resources>/mcp/<exe>-mcp.js --data-dir <data folder>`. The AppImage runs a short `-e` loader instead, which finds the script next to the mounted binary. `apps/desktop/src/main/mcp-launcher.ts` works out the command per OS and install, and the core builds Settings → Agents' setup snippets from it (`core/src/mcp-bridge/snippets.ts`).
+
 ## The bridge (`bridge-client.ts`)
 
 - **Reads `<data-dir>/mcp/bridge.json`** without following a symlink, at most 4 KiB, at every connection: the token and, on Windows, the pipe name change at every start.
@@ -30,6 +36,7 @@ await runStdio({
 - The five reads are listed even while the bridge can't be reached, and each call then says why. `run_write` is listed only when the bridge offers it.
 - `run_write` runs one INSERT, UPDATE, DELETE, MERGE or REPLACE, in a transaction of its own that the core commits only if the user didn't turn writes off while it ran. The core's checks read the statement, not what the database does because of it: triggers, user functions, and postgres_fdw or FEDERATED tables the statement touches run whatever the database defines, on the database's own terms. Turn writes on only for a database whose triggers and functions you know.
 - `list_findings` and `get_finding` (`tools/review.ts`, plan §3.5.1) are listed only when the user turned findings on and the agent's folder is in a Project. They read; nothing here posts or resolves a finding. `get_finding` adds a finding's captured requests, diff and screenshot only when `include` asks, and says what was left out. A screenshot is an image block after a line that says it can show text written by others.
+- `list_requests` and `get_request` (`tools/sites.ts`, plan §3.5.2) are listed only when the user turned captured requests on and the agent's folder is in a Project. They read the requests captured from the Project's local sites; a share's visitors' requests are never among them. `list_requests` pages with `cursor`; `get_request` says which parts were cut short.
 - Results are text only: no `structuredContent`, no `outputSchema`.
 - **Every byte from a database, or a core message that can quote one, is inside a per-result nonce envelope** (`untrusted.ts`): one JSON line with every `<` written as `<`, so nothing inside can close it. Our own lines sit outside.
 - **`MCP_TOOL_CLASSES`** classifies each tool (plan §3.4.2). Its `sends` is the literal `false`: a tool declares that its results go only to the agent. What keeps it true is the lint and the egress test: `suite/no-raw-network` keeps `net`, `http` and the like out of this package, `suite/boundaries` keeps `node:child_process` and the `fs` write APIs out (`tools/eslint-plugin/src/policy.js`), and `test/egress` fails on a TCP destination the egress ledger doesn't list. What an agent reads is sent to its AI provider; the user turns on only what the agent needs.

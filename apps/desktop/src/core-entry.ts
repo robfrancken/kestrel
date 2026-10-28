@@ -59,6 +59,8 @@ const core = startCore({
     logsDir: path.join(args.dataDir, 'logs'),
     appDirs: args.appDirs,
   },
+  // WP 5.18 plan §3.6: what Settings → Agents' setup snippets are built from.
+  mcp: { launcher: args.mcpLauncher },
 });
 
 // Graceful shutdown on quit (WP 1.8 item 2): close every window and connection, then exit. The main process kills

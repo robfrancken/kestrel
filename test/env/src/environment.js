@@ -53,13 +53,25 @@ export function testCredentials() {
     twoFactorPassword: get('SUITE_2FA_PASSWORD'),
     totpSecret: get('SUITE_TOTP_SECRET'),
     keyPassphrase: get('SUITE_KEY_PASSPHRASE'),
+    mssqlPassword: get('SUITE_MSSQL_PASSWORD'),
   };
 }
 
 /**
- * @typedef {{ service: string, engine: 'postgres' | 'mysql' | 'mariadb', host: string, port: number, tls: boolean }}
- *   DatabaseEndpoint
+ * @typedef {{
+ *   service: string,
+ *   engine: 'postgres' | 'mysql' | 'mariadb' | 'sqlserver',
+ *   host: string,
+ *   port: number,
+ *   tls: boolean,
+ * }} DatabaseEndpoint
  */
+
+/**
+ * SQL Server (WP 5.3) runs in a compose profile of its own, started and waited for after the other services, so one
+ * that doesn't start (it runs under Rosetta on Apple Silicon) fails only its own checks.
+ */
+export const MSSQL = { service: 'mssql2022', profile: 'mssql' };
 
 /** Databases published on the host (spec 04 §2.2). @type {DatabaseEndpoint[]} */
 export const PUBLIC_DATABASES = [
@@ -70,6 +82,7 @@ export const PUBLIC_DATABASES = [
   { service: 'mysql9', engine: 'mysql', host: '127.0.0.1', port: 33090, tls: false },
   { service: 'mariadb1011', engine: 'mariadb', host: '127.0.0.1', port: 33111, tls: false },
   { service: 'mariadb118', engine: 'mariadb', host: '127.0.0.1', port: 33118, tls: false },
+  { service: MSSQL.service, engine: 'sqlserver', host: '127.0.0.1', port: 31433, tls: true },
 ];
 
 /** Reachable only through bastion-a → bastion-b; host and port are as seen from bastion-b. @type {DatabaseEndpoint[]} */

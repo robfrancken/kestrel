@@ -14,7 +14,11 @@ export type ReadOnlyStatements = (on: boolean, openedReadOnly: boolean) => strin
 export function readOnlyStatements(engine: EngineId): ReadOnlyStatements | null {
   switch (engine) {
     case 'postgres':
+    case 'cockroachdb':
       return (on) => [`SET SESSION CHARACTERISTICS AS TRANSACTION ${on ? 'READ ONLY' : 'READ WRITE'}`];
+    // WP 5.6: whether Redshift enforces the Postgres statement is unverified (PR 7's checklist), so it has none.
+    case 'redshift':
+      return null;
     case 'mysql':
     case 'mariadb':
       return (on) => [`SET SESSION TRANSACTION ${on ? 'READ ONLY' : 'READ WRITE'}`];

@@ -42,6 +42,8 @@ const REDIRECT_HINT =
   "Azure redirected this connection to another server, which this connection doesn't allow. Set the server's " +
   'connection policy to Proxy, or connect from outside Azure (Proxy is the default there).';
 const ENCRYPTION_HINT = 'This server requires encryption. Choose TLS mode require or verify-full.';
+const NO_ENCRYPTION_HINT =
+  "This server can't encrypt. Mode disable reaches it only on this computer or through an SSH tunnel.";
 
 /** The first error of an AggregateError, or the error itself. */
 const first = (error: unknown): unknown =>
@@ -94,7 +96,10 @@ function map(error: unknown, context: ErrorContext): SuiteError {
   const root = rootCause(fields);
   if (isSuiteError(root)) {
     const plain = toPlainSuiteError(root);
-    return plain.code === 'EGRESS_DENIED' ? { ...plain, hint: REDIRECT_HINT } : plain;
+    // tedious names the server it was redirected from in its message; any other refusal keeps the gate's own hint.
+    return plain.code === 'EGRESS_DENIED' && /\(redirected from /.test(message)
+      ? { ...plain, hint: REDIRECT_HINT }
+      : plain;
   }
   switch (fields.code) {
     case 'ELOGIN': {
@@ -102,7 +107,9 @@ function map(error: unknown, context: ErrorContext): SuiteError {
       return missing ? make('DATABASE_NOT_FOUND', { message: missing.message }) : make('AUTH_FAILED');
     }
     case 'EENCRYPT':
-      return make('TLS_ERROR', { hint: ENCRYPTION_HINT });
+      return make('TLS_ERROR', {
+        hint: /requires encryption/i.test(message) ? ENCRYPTION_HINT : NO_ENCRYPTION_HINT,
+      });
     case 'ECANCEL':
       return context.timedOut
         ? make('TIMEOUT', { message: 'The batch ran past its timeout' })

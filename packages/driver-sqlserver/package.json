@@ -15,6 +15,7 @@
     "@suite/contracts": "workspace:*",
     "@suite/driver-api": "workspace:*",
     "@suite/sql-tools": "workspace:*",
+    "sax": "1.6.1",
     "tedious": "20.3.8"
   },
   "devDependencies": {

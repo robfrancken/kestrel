@@ -1,8 +1,10 @@
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-// The arguments the main process forks the core with (WP 1.8 item 2): its paths and log level. Shared by
-// core-process.ts (writes them) and core-entry.ts (reads them).
+import { McpLauncherSchema, type McpLauncher } from '@suite/contracts';
+
+// The arguments the main process forks the core with (WP 1.8 item 2): its paths and log level, and how an agent's
+// client starts suite-mcp (WP 5.18). Shared by core-process.ts (writes them) and core-entry.ts (reads them).
 
 export type CoreLogLevel = 'error' | 'warn' | 'info' | 'debug';
 const LEVELS: readonly CoreLogLevel[] = ['error', 'warn', 'info', 'debug'];
@@ -14,6 +16,8 @@ export interface CoreArgs {
   mainLogFile: string | null;
   /** The app's install and resources folders, which SQL files can't lead into (database 1.x §6.4). */
   appDirs: string[];
+  /** How a client starts suite-mcp here (WP 5.18 plan §3.6); null when this build has none. */
+  mcpLauncher: McpLauncher | null;
 }
 
 /**
@@ -35,13 +39,29 @@ export function coreArgs(args: {
   logLevel: CoreLogLevel;
   mainLogFile: string;
   appDirs: readonly string[];
+  mcpLauncher?: McpLauncher | null;
 }): string[] {
   return [
     `--data-dir=${args.dataDir}`,
     `--log-level=${args.logLevel}`,
     `--main-log=${args.mainLogFile}`,
     ...args.appDirs.map((dir) => `--app-dir=${dir}`),
+    // Base64url JSON: one argument whatever the paths and the AppImage's loader hold.
+    ...(args.mcpLauncher
+      ? [`--mcp-launcher=${Buffer.from(JSON.stringify(args.mcpLauncher)).toString('base64url')}`]
+      : []),
   ];
+}
+
+/** The launcher main passed, or null when there is none or it isn't one. */
+function parseLauncher(value: string | undefined): McpLauncher | null {
+  if (!value) return null;
+  try {
+    const parsed = McpLauncherSchema.safeParse(JSON.parse(Buffer.from(value, 'base64url').toString('utf8')));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
 }
 
 export function parseCoreArgs(argv: readonly string[], env: Record<string, string | undefined>): CoreArgs {
@@ -57,6 +77,7 @@ export function parseCoreArgs(argv: readonly string[], env: Record<string, strin
       .filter((arg) => arg.startsWith('--app-dir='))
       .map((arg) => arg.slice('--app-dir='.length))
       .filter((dir) => path.isAbsolute(dir)),
+    mcpLauncher: parseLauncher(value('mcp-launcher')),
   };
 }
 

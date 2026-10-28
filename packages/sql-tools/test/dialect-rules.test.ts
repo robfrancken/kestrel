@@ -84,13 +84,15 @@ describe('dialect rules (WP 4.1)', () => {
     expect(formatSql('select @x, :y, ?', 'sqlserver', options)).toBe('SELECT\n  @x,\n  :y,\n  ?');
   });
 
-  // WP 5.6: CockroachDB and Amazon Redshift start from the Postgres rules; WP 5.6 PR 2 adds what each reads
-  // differently.
-  it('splits, classifies and quotes cockroachdb and redshift like postgres', () => {
+  // WP 5.6: CockroachDB and Amazon Redshift start from the Postgres rules, and CockroachDB's SQL is in them (PR 2).
+  // Redshift reads a backslash in a string as an escape, and every COPY is unknown there (it has no FROM STDIN), so
+  // only Postgres SQL with neither reads alike there.
+  it('splits, classifies and quotes cockroachdb, and redshift without backslashes or COPY, like postgres', () => {
     const cases = loadCorpus().filter((c) => c.dialect === 'postgres');
     expect(cases.length).toBeGreaterThan(20);
     for (const dialect of ['cockroachdb', 'redshift'] as const) {
       for (const { id, sql } of cases) {
+        if (dialect === 'redshift' && /\\|\bcopy\b/i.test(sql)) continue;
         const postgres = splitStatements(sql, 'postgres');
         expect(splitStatements(sql, dialect), `${dialect} ${id}`).toEqual(postgres);
         for (const { text } of postgres)

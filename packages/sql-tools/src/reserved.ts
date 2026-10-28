@@ -14,6 +14,20 @@ export const POSTGRES_RESERVED = words(`
   returning right select session_user similar some symmetric system_user table tablesample then to trailing true union
   unique user using variadic verbose when where window with`);
 
+/** Amazon Redshift's own reserved words (its "Reserved words" page), on top of Postgres's. */
+export const REDSHIFT_RESERVED = words(`
+  aes128 aes256 all allowoverwrite analyse analyze and any array as asc authorization az64 backup between binary
+  blanksasnull both bytedict bzip2 case cast check collate column constraint create credentials cross current_date
+  current_time current_timestamp current_user current_user_id default deferrable deflate defrag delta delta32k desc
+  disable distinct do else emptyasnull enable encode encrypt encryption end except explicit false for foreign freeze
+  from full globaldict256 globaldict64k grant group gzip having identity ignore ilike in initially inner intersect
+  interval into is isnull join leading left like limit localtime localtimestamp lun luns lzo lzop minus mostly16
+  mostly32 mostly8 natural new not notnull null nulls off offline offset oid old on only open or order outer overlaps
+  parallel partition percent permissions pivot placing primary raw readratio recover references rejectlog resort
+  respect restore right select session_user similar snapshot some sysdate system table tag tdes text255 text32k then
+  timestamp to top trailing true truncatecolumns union unique unnest unpivot user using verbose wallet when where with
+  without`);
+
 export const MYSQL_RESERVED = words(`
   accessible add all alter analyze and as asc asensitive before between bigint binary blob both by call cascade case
   change char character check collate column condition constraint continue convert create cross cube cume_dist
@@ -47,4 +61,8 @@ export const SQLITE_RESERVED = words(`
   unbounded union unique update using vacuum values view virtual when where window with without`);
 
 /** Every reserved word of every dialect. */
-export const ANY_RESERVED: ReadonlySet<string> = new Set([...POSTGRES_RESERVED, ...MYSQL_RESERVED, ...SQLITE_RESERVED]);
+export const ANY_RESERVED: ReadonlySet<string> = new Set([
+  ...POSTGRES_RESERVED,
+  ...MYSQL_RESERVED,
+  ...SQLITE_RESERVED,
+]);

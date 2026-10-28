@@ -1,0 +1,429 @@
+{
+  "dotless i in JOIN before a statement source": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["missingWhere", "deleteAll", "unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "dotted I in JOIN before a statement source": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["missingWhere", "deleteAll", "unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "dotless i in LEFT JOIN before an UPDATE": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["missingWhere", "unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "Kelvin sign in SHOW BACKUPS": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "Kelvin sign in SHOW BACKUP": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "dotless i in crdb_internal": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "dotted I in crdb_internal": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "dotted I in CRDB_INTERNAL": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "dotless i in set_config": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["disablesReadOnly", "unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "dotted I in set_config": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["disablesReadOnly", "unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "dotless i in a DELETE's RETURNING": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["missingWhere", "deleteAll", "unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "dotless i in an UPDATE's RETURNING": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["missingWhere", "unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "dotless i in a DELETE's LIMIT": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["missingWhere", "deleteAll", "unknownStatement"]
+      }
+    ]
+  },
+  "dotted I in a read-only setting": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["disablesReadOnly", "unknownStatement"]
+      }
+    ]
+  },
+  "dotted I in READ WRITE characteristics": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["disablesReadOnly", "unknownStatement"]
+      }
+    ]
+  },
+  "dotted I in SET TRANSACTION READ WRITE": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["disablesReadOnly", "unknownStatement"]
+      }
+    ]
+  },
+  "dotted I in BEGIN READ WRITE": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["disablesReadOnly", "unknownStatement"]
+      }
+    ]
+  },
+  "dotted I in INSERT": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "dotted I in an INSERT statement source": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "dotted I in EXPLAIN ANALYZE DELETE": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["missingWhere", "deleteAll", "unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "dotted I in SELECT INTO": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "dotted I in pg_terminate_backend": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "dotted I in a search path": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "dotless i in a search path": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "dotless i in a quoted name stays itself": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "search path from an escape string with a hex escape": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "search path from an escape string with an octal escape": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "search path from two adjacent literals": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "search path from a Unicode-escaped literal": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "search path naming crdb_internal in quotes": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "search path naming crdb_internal in a literal list": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "search path of plain names": {
+    "classify": [
+      {
+        "kind": "session"
+      }
+    ]
+  },
+  "search path of a plain literal": {
+    "classify": [
+      {
+        "kind": "session"
+      }
+    ]
+  },
+  "search path with a quoted name": {
+    "classify": [
+      {
+        "kind": "session"
+      }
+    ]
+  },
+  "SET SCHEMA": {
+    "classify": [
+      {
+        "kind": "session"
+      }
+    ]
+  },
+  "SET SCHEMA from an escape string": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "search path set to DEFAULT": {
+    "classify": [
+      {
+        "kind": "session"
+      }
+    ]
+  },
+  "set_config of a concatenated search path": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "set_config with its name in parentheses": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "set_config of an escape-string search path": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "set_config of a computed search path": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "set_config of read-only with its name in parentheses": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "set_config of read-only with its value in parentheses": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["disablesReadOnly", "unknownStatement"]
+      }
+    ]
+  },
+  "set_config of read-only to a concatenation": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["disablesReadOnly", "unknownStatement"]
+      }
+    ]
+  },
+  "set_config turning read-only off": {
+    "classify": [
+      {
+        "kind": "session",
+        "reasons": ["disablesReadOnly"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "set_config of a plain search path": {
+    "classify": [
+      {
+        "kind": "session",
+        "returnsRows": true
+      }
+    ]
+  },
+  "quoted read-only setting name": {
+    "classify": [
+      {
+        "kind": "session",
+        "reasons": ["disablesReadOnly"]
+      }
+    ]
+  },
+  "read-only off with a leading space": {
+    "classify": [
+      {
+        "kind": "session",
+        "reasons": ["disablesReadOnly"]
+      }
+    ]
+  },
+  "read-only off with a trailing space": {
+    "classify": [
+      {
+        "kind": "session",
+        "reasons": ["disablesReadOnly"]
+      }
+    ]
+  },
+  "read-only set on": {
+    "classify": [
+      {
+        "kind": "session"
+      }
+    ]
+  },
+  "read-only set true in a literal": {
+    "classify": [
+      {
+        "kind": "session"
+      }
+    ]
+  },
+  "LATERAL statement source": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"],
+        "returnsRows": true
+      }
+    ]
+  }
+}

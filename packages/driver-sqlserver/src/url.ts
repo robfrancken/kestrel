@@ -13,6 +13,11 @@ export interface ParsedUrl {
 export const DEFAULT_PORT = 1433;
 const SCHEMES = new Set(['mssql', 'sqlserver']);
 const NAMED_INSTANCE_WARNING = "Named instances are reached by their port: enter the instance's port.";
+const BARE_WORD_WARNING =
+  "Text after a ';' in the URL has no key=value and is ignored. A value that holds ';' goes in braces: password={…}.";
+/** A key after the password may be the rest of a password that holds `;`, so it is never named. */
+const AFTER_PASSWORD_WARNING =
+  "A parameter after the password is not supported and is ignored. A password that holds ';' goes in braces: password={…}.";
 
 const invalid = (why: string) => suiteError('INVALID_INPUT', `Not a valid SQL Server URL: ${why}`);
 
@@ -32,9 +37,9 @@ function properties(text: string): [string, string][] {
     const eq = text.indexOf('=', i);
     const semi = text.indexOf(';', i);
     if (eq === -1 || (semi !== -1 && semi < eq)) {
-      // A bare word (`;foo;`): a key with no value.
+      // A bare word (`;foo;`), which may be part of an unbraced password: kept nameless, so no warning echoes it.
       const end = semi === -1 ? text.length : semi;
-      if (text.slice(i, end).trim() !== '') pairs.push([text.slice(i, end).trim(), '']);
+      if (text.slice(i, end).trim() !== '') pairs.push(['', '']);
       i = end + 1;
       continue;
     }
@@ -122,6 +127,10 @@ export function parseSqlserverUrl(input: string): ParsedUrl {
 
   let encrypt: Encrypt = 'on';
   let trust = false;
+  let afterPassword = false;
+  const warn = (warning: string) => {
+    if (!warnings.includes(warning)) warnings.push(warning);
+  };
   for (const [key, value] of pairs) {
     switch (key.toLowerCase()) {
       case 'database':
@@ -136,6 +145,7 @@ export function parseSqlserverUrl(input: string): ParsedUrl {
         break;
       case 'password':
         password = value;
+        afterPassword = true;
         break;
       case 'encrypt': {
         const mode = ENCRYPT[value.toLowerCase()];
@@ -146,8 +156,15 @@ export function parseSqlserverUrl(input: string): ParsedUrl {
       case 'trustservercertificate':
         trust = TRUE.test(value);
         break;
+      case '':
+        warn(BARE_WORD_WARNING);
+        break;
       default:
-        warnings.push(`The URL parameter ${key} is not supported and is ignored.`);
+        warn(
+          afterPassword
+            ? AFTER_PASSWORD_WARNING
+            : `The URL parameter ${key} is not supported and is ignored.`,
+        );
     }
   }
 

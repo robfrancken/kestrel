@@ -16,6 +16,8 @@ export const DIALECTS: SqlDialect[] = [
   'generic',
   'duckdb',
   'sqlserver',
+  'cockroachdb',
+  'redshift',
 ];
 
 export interface ExpectedClassification {

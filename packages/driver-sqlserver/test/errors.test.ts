@@ -78,16 +78,33 @@ describe('sqlserverError', () => {
       code: 'TLS_ERROR',
       hint: 'This server requires encryption. Choose TLS mode require or verify-full.',
     });
+    expect(map(tediousError('Server did not negotiate encryption', 'EENCRYPT'))).toMatchObject({
+      code: 'TLS_ERROR',
+      hint: "This server can't encrypt. Mode disable reaches it only on this computer or through an SSH tunnel.",
+    });
   });
 
-  it("passes the egress gate's refusal on, with a hint for an Azure redirect", () => {
+  it("passes the egress gate's refusal on, with the redirect hint only for a redirect", () => {
     const denied = suiteError(
       'EGRESS_DENIED',
       'This connection may not reach cr4.database.windows.net:11002',
+      {
+        hint: "The gate's own hint",
+      },
     );
-    const mapped = map(wrapped('ESOCKET', denied));
+    const redirected = Object.assign(
+      new Error(
+        'Failed to connect to cr4.database.windows.net:11002 (redirected from db.database.windows.net:1433) - x',
+      ),
+      { code: 'ESOCKET', cause: denied },
+    );
+    const mapped = map(redirected);
     expect(mapped).toMatchObject({ code: 'EGRESS_DENIED', message: denied.message });
     expect(mapped.hint).toMatch(/^Azure redirected this connection/);
+    expect(map(wrapped('ESOCKET', denied))).toMatchObject({
+      code: 'EGRESS_DENIED',
+      hint: "The gate's own hint",
+    });
   });
 
   it('maps cancels, timeouts, retryable conflicts and permissions', () => {

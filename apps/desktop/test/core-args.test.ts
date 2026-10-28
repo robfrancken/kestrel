@@ -1,5 +1,6 @@
 import path from 'node:path';
 
+import type { McpLauncher } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { appDirsOf, coreArgs, coreForkOptions, parseCoreArgs } from '../src/main/core-args';
@@ -18,7 +19,38 @@ describe('core arguments', () => {
       logLevel: 'debug',
       mainLogFile: path.resolve('/data/x/logs/main.log'),
       appDirs,
+      mcpLauncher: null,
     });
+  });
+
+  // WP 5.18 plan §3.6: main works the launcher out once and the core builds the setup snippets from it.
+  it('round-trips the MCP launcher, quotes and spaces included', () => {
+    const mcpLauncher: McpLauncher = {
+      command: '/home/dev/Apps/App 1.0.AppImage',
+      args: ['-e', 'require("x")', '--', '--data-dir', "/home/zoë o'brien/.config/app $x"],
+      env: { ELECTRON_RUN_AS_NODE: '1' },
+      temporary: false,
+    };
+    const argv = coreArgs({
+      dataDir: '/data/x',
+      logLevel: 'info',
+      mainLogFile: '/data/x/logs/main.log',
+      appDirs: [],
+      mcpLauncher,
+    });
+    expect(argv.filter((arg) => arg.startsWith('--mcp-launcher='))).toHaveLength(1);
+    expect(parseCoreArgs(argv, {}).mcpLauncher).toEqual(mcpLauncher);
+  });
+
+  it('ignores an MCP launcher that is not one', () => {
+    const bad = (value: unknown) =>
+      `--mcp-launcher=${Buffer.from(JSON.stringify(value)).toString('base64url')}`;
+    for (const arg of [
+      '--mcp-launcher=not-base64-json',
+      bad({ command: '' }),
+      bad({ command: 'x', args: [] }),
+    ])
+      expect(parseCoreArgs([arg], {}).mcpLauncher, arg).toBeNull();
   });
 
   it('keeps only absolute app folders', () => {
@@ -31,6 +63,7 @@ describe('core arguments', () => {
       logLevel: 'info',
       mainLogFile: null,
       appDirs: [],
+      mcpLauncher: null,
     });
   });
 });

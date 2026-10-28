@@ -88,6 +88,7 @@ describe('electron-builder config', () => {
     expect(built.asarUnpack).toEqual(['**/*.node', '**/node_modules/@duckdb/node-bindings-*/**']);
     expect(built.files).toEqual([
       'out/**/*',
+      '!out/mcp/**',
       'package.json',
       '!**/node_modules/@duckdb/node-bindings-*/**',
       '**/node_modules/@duckdb/node-bindings-${platform}-${arch}/**',
@@ -230,6 +231,14 @@ describe('electron-builder config', () => {
       expect(entry?.from).toMatch(new RegExp(`${pkg}/LICENSE$`));
       expect(readFileSync(entry.from, 'utf8')).toContain('SIL OPEN FONT LICENSE');
     }
+  });
+
+  // WP 5.18 plan §3.6: suite-mcp, which an agent's client runs with the app's binary as Node, beside the app on every
+  // OS, and not a second time inside the asar.
+  it('ships the MCP bundle as resources/mcp, outside the asar', () => {
+    const built = builderConfig(brand, {});
+    expect(built.extraResources).toContainEqual({ from: 'out/mcp', to: 'mcp' });
+    expect(built.files).toContain('!out/mcp/**');
   });
 
   it('bundles the What’s new excerpt next to the app', () => {

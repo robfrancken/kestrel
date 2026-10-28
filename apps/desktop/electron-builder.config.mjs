@@ -12,6 +12,11 @@ const BOTH_ARCHES = ['x64', 'arm64'];
 const CLI = 'build/cli';
 // The window and About panel icon src/main/app-icon.ts loads on Windows and Linux (ICON_SOURCE → ICON_RESOURCE).
 const RUNTIME_ICON = { from: 'build/icons/512x512.png', to: 'icon.png' };
+// suite-mcp (WP 5.18 plan §3.6), built by scripts/build-mcp.mjs: beside the app as resources/mcp/, where an agent's
+// client runs it with the app's binary as Node, and not a second time inside the asar. Node mode needs Electron's
+// RunAsNode fuse, which stays on (nothing here sets electronFuses). Turning it off later costs only a `--mcp-stdio`
+// entry point: the launcher becomes `<binary> --mcp-stdio` (src/main/mcp-launcher.ts), and runStdio doesn't change.
+const MCP = { from: 'out/mcp', to: 'mcp' };
 // The OFL-1.1 text travels with the bundled Geist fonts (design language DL5; the fonts are in the renderer's assets).
 const require = createRequire(import.meta.url);
 const FONT_LICENSES = [
@@ -91,12 +96,13 @@ export function builderConfig(brand, env = {}, repository = undefined) {
     directories: { output: 'dist', buildResources: 'build' },
     files: [
       'out/**/*',
+      '!out/mcp/**',
       'package.json',
       // DuckDB's binding (WP 5.4): one package per platform and arch; each build keeps only its own.
       '!**/node_modules/@duckdb/node-bindings-*/**',
       '**/node_modules/@duckdb/node-bindings-${platform}-${arch}/**',
     ],
-    extraResources: [{ from: 'build/whats-new.md', to: 'whats-new.md' }, ...FONT_LICENSES],
+    extraResources: [{ from: 'build/whats-new.md', to: 'whats-new.md' }, MCP, ...FONT_LICENSES],
     // duckdb.node loads libduckdb from its own folder (@rpath), so the whole binding package leaves the asar.
     asarUnpack: ['**/*.node', '**/node_modules/@duckdb/node-bindings-*/**'],
     // better-sqlite3 ships N-API prebuilds for every platform, so nothing needs compiling here.
