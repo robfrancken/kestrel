@@ -102,6 +102,8 @@ export interface TestDeployServerOptions {
   previewError?: string;
   /** Holds an upload until the promise settles, or until its signal aborts it (a cancel). */
   holdUpload?: (deployId: string) => Promise<void> | null;
+  /** Holds a log follow's process until the promise settles (deploy Phase 4 plan §3.2). */
+  holdFollow?: () => Promise<void> | null;
 }
 
 /** The pending migrations the fake's Laravel app has: the second one is destructive. */
@@ -772,15 +774,14 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
       const app = Buffer.byteLength(logText(serverId, `${dir}/laravel.log`));
       const stat = words(script, 'LOGS_STAT').slice(4);
       const lines = [['app', 'laravel.log', String(app)]];
-      if (stat.length > 0) lines.push(['root', '1']);
-      for (let n = 0; n + 1 < stat.length; n += 2)
-        lines.push(
-          ['stat', `${stat[n]} root 755 4096 directory`],
-          [
-            'stat',
-            `${stat[n + 1]} root 640 ${Buffer.byteLength(logText(serverId, stat[n + 1] ?? ''))} regular file`,
-          ],
-        );
+      if (stat.length > 0) lines.push(['root', '1'], ['hardlinks', '1']);
+      for (const entry of stat)
+        lines.push([
+          'stat',
+          entry.endsWith('.log')
+            ? `${entry} root root 640 1 ${Buffer.byteLength(logText(serverId, entry))} regular file`
+            : `${entry} root root 755 2 4096 directory`,
+        ]);
       return answer(framed(marker, lines));
     }
     const [, , from = '+1', , file = ''] = words(script, 'LOGS_READ');
@@ -789,9 +790,12 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
       start,
       start + number(script, 'LOGS_BYTES'),
     );
-    const records = window.toString('utf8').split('\n');
-    if (records.at(-1) === '') records.pop();
-    let first = number(script, 'LOGS_SKIP') === 1 && records.length > 1 ? 1 : 0;
+    // As awk reads the window with the newline the shell adds: an empty last record means the window ended on a line's
+    // end; otherwise a window that stops before the file's end leaves its unfinished last line out.
+    const records = `${window.toString('utf8')}\n`.split('\n');
+    records.pop();
+    if (records.at(-1) === '' || number(script, 'LOGS_EARLY') === 1) records.pop();
+    let first = number(script, 'LOGS_SKIP') === 1 ? 1 : 0;
     first = Math.max(first, records.length - number(script, 'LOGS_LINES'));
     const dropped = records.slice(0, first).reduce((sum, record) => sum + Buffer.byteLength(record) + 1, 0);
     const cut = number(script, 'LOGS_CUT');
@@ -869,7 +873,8 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
         spawn: (command) => {
           const script = unwrap(command);
           if (script.startsWith(ENV_WRITE_HEADER)) return Promise.resolve(envWrite(serverId, script));
-          if (script.startsWith(LOGS_HEADER)) return Promise.resolve(followLog(serverId));
+          if (script.startsWith(LOGS_HEADER))
+            return (options.holdFollow?.() ?? Promise.resolve()).then(() => followLog(serverId));
           return Promise.reject(new Error('The fake deploy server runs no other processes'));
         },
         close: () => Promise.resolve(),

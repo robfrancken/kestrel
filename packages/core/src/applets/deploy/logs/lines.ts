@@ -4,11 +4,13 @@ import { redactSecretShapes } from '#core/util/redact';
 import { cutUtf8 } from '../text';
 
 // One log line as a window gets it (deploy Phase 4 plan §3.2, review focus 2 and 3). The Server has already masked the
-// `.env`'s values and cut the line at LOG_CUT_BYTES. Here ANSI escapes go whole and every other control character but
-// tab goes, anything shaped like a secret is redacted (the Server's mask knows only the `.env`'s values), and the line
-// is cut at DEPLOY_LOG_LINE_MAX_BYTES on a whole character, ending in …. Its time, when it starts the way one of the
-// sources writes it, places it among the deploy markers (deploy.releases.list's history); a time without a zone is
-// UTC, as on a Server left at its default.
+// `.env`'s values and cut the line at LOG_CUT_BYTES. Here the raw line is cut at DEPLOY_LOG_LINE_MAX_BYTES on a whole
+// character first, ending in …, so what shows starts within the bytes the Server's mask saw whole (#405's review, item
+// 4). Then ANSI escapes go whole, every other control character but tab goes, and so do the bidi and invisible
+// formatting characters that could make a line read as another (item 5). Anything shaped like a secret is redacted
+// (the Server's mask knows only the `.env`'s values), and the line is cut again if that made it longer. Its time, when
+// it starts the way one of the sources writes it, places it among the deploy markers (deploy.releases.list's history);
+// a time without a zone is UTC, as on a Server left at its default.
 
 /**
  * Where the Server cuts a line, before its mask: twice a window's line, so a secret of up to 4 KiB that starts in what
@@ -18,14 +20,20 @@ export const LOG_CUT_BYTES = 2 * DEPLOY_LOG_LINE_MAX_BYTES + 1;
 
 // eslint-disable-next-line no-control-regex
 const ANSI = /\u001b\[[0-?]{0,32}[ -/]{0,8}[@-~]|\u009b[0-?]{0,32}[ -/]{0,8}[@-~]|\u001b[@-_]/g;
-// eslint-disable-next-line no-control-regex
-const CONTROL = /[\u0000-\u0008\u000a-\u001f\u007f-\u009f]/g;
+const CONTROL =
+  // eslint-disable-next-line no-control-regex
+  /[\u0000-\u0008\u000a-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g;
 const ELLIPSIS = '…';
+const ELLIPSIS_BYTES = Buffer.byteLength(ELLIPSIS);
 
 export function cleanLine(raw: string): DeployLogLine {
-  let text = redactSecretShapes(raw.replace(ANSI, '').replace(CONTROL, ''));
-  const cut = Buffer.byteLength(raw) >= LOG_CUT_BYTES || Buffer.byteLength(text) > DEPLOY_LOG_LINE_MAX_BYTES;
-  if (cut) text = cutUtf8(text, DEPLOY_LOG_LINE_MAX_BYTES - Buffer.byteLength(ELLIPSIS)) + ELLIPSIS;
+  const long = Buffer.byteLength(raw) > DEPLOY_LOG_LINE_MAX_BYTES;
+  const kept = long ? cutUtf8(raw, DEPLOY_LOG_LINE_MAX_BYTES - ELLIPSIS_BYTES) : raw;
+  let text = redactSecretShapes(kept.replace(ANSI, '').replace(CONTROL, ''));
+  const grown = Buffer.byteLength(text) > DEPLOY_LOG_LINE_MAX_BYTES - (long ? ELLIPSIS_BYTES : 0);
+  if (grown) text = cutUtf8(text, DEPLOY_LOG_LINE_MAX_BYTES - ELLIPSIS_BYTES);
+  const cut = long || grown;
+  if (cut) text += ELLIPSIS;
   return { text, cut, at: lineTime(text) };
 }
 

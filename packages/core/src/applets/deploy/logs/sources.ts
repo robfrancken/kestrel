@@ -11,7 +11,8 @@ import { deployPath, slug } from '#core/applets/deploy/changes/templates';
 import type { UsableTarget } from '../targets';
 
 // An environment's logs (deploy Phase 4 plan §3.2, DEPLOY-39), from its project file and never from a path a window
-// sends: the app's own, read as the SSH login (a link there leads only to what that login can already read), and
+// sends: the app's own, read as the SSH login (a link there leads only to what that login can already read; a root
+// login reads none, `unsafeLogPath`, since the app's user could point it at any file), and
 // nginx's, PHP-FPM's and the workers', root's, where the site and workers areas write them (templates/nginx-site.conf,
 // areas/workers.ts).
 

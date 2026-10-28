@@ -1,5 +1,6 @@
 import { brand } from '@suite/brand';
 import { DEPLOY_LOG_FOLLOWS_MAX, type DeployLogSource } from '@suite/contracts';
+import { createCoreClient, createMemoryPair } from '@suite/rpc';
 import { describe, expect, it } from 'vitest';
 
 import { SECTION, useDeployCore, type DeployTestCore } from './core';
@@ -144,5 +145,32 @@ describe('deploy.logs', () => {
     // A restart closes this core first.
     t.restart();
     await until(() => t.server.following(serverId) === 0);
+  });
+
+  it('stops a follow whose window went while it started (#405’s review, item 6)', async () => {
+    let open!: () => void;
+    const gate = new Promise<void>((resolve) => (open = resolve));
+    let held = false;
+    let spawned = false;
+    const t = start({
+      holdFollow: () => {
+        held = true;
+        return gate.then(() => {
+          spawned = true;
+        });
+      },
+    });
+    const { dev, serverId } = await linked(t);
+    const [transport, port] = createMemoryPair();
+    t.core.connect(port);
+    const window = createCoreClient(transport, { windowId: 'w2', validateResults: true });
+    const asked = window.deploy.logs.follow({ ...dev, source: 'app' }).catch((error: unknown) => error);
+    await until(() => held);
+    transport.close();
+    await asked;
+    open();
+    await until(() => spawned);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(t.server.following(serverId)).toBe(0);
   });
 });

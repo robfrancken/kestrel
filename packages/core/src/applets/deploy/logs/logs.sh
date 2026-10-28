@@ -23,10 +23,15 @@ logs_root() {
   LOGS_AS=(sudo -n --)
 }
 
-# A read as root needs root; the app's own is the login's.
+# A read as root needs root; the app's own is the login's, and never a root login's: the app's user could point it at
+# any file.
 logs_as() {
   LOGS_AS=()
-  [ "$LOGS_ROOT" = 1 ] || return 0
+  if [ "$LOGS_ROOT" != 1 ]; then
+    [ "$(id -u)" != 0 ] && return 0
+    say status rootLogin >&2
+    return 1
+  fi
   logs_root && return 0
   say status noroot >&2
   return 1
@@ -37,41 +42,52 @@ logs_mask() {
   LC_ALL=C awk ${LOGS_AWK_FLAGS[@]+"${LOGS_AWK_FLAGS[@]}"} -v env="$LOGS_ENV" "$LOGS_MASK_PROGRAM"
 }
 
-# A read's window, at most 256 KiB and one byte: with LOGS_SKIP, its first record is the end of a line that began
-# before the window, and goes. Only the last LOGS_LINES stay, each cut at LOGS_CUT bytes. The bytes of the lines that
-# went go to stderr, so the core knows where the first line starts.
+# A read's window, at most 256 KiB and one byte, then a newline the read adds: an empty last record is that newline
+# after the window's own last one. Otherwise the window's last line is unfinished, and goes when the window stops before
+# the file's end (LOGS_EARLY), as a `before` inside a line would show part of it. With LOGS_SKIP, the first record is
+# the end of a line that began before the window, and goes too, even when it is the only one. Only the last LOGS_LINES
+# stay, each cut at LOGS_CUT bytes. The bytes of the lines before them go to stderr, so the core knows where they start.
 LOGS_WINDOW='{ line[NR] = $0 }
 END {
-  first = (skip && NR > 1) ? 2 : 1
-  if (NR - first + 1 > max) first = NR - max + 1
+  last = NR
+  if (last > 0 && (line[last] == "" || early)) last--
+  first = skip ? 2 : 1
+  if (last - first + 1 > max) first = last - max + 1
   dropped = 0
-  for (i = 1; i < first; i++) dropped += length(line[i]) + 1
+  for (i = 1; i < first && i <= last; i++) dropped += length(line[i]) + 1
   printf "\036%s\037from\037%d\n", k, dropped > "/dev/stderr"
-  for (i = first; i <= NR; i++) print substr(line[i], 1, cut)
+  for (i = first; i <= last; i++) print substr(line[i], 1, cut)
 }'
 
-# The app's log is laravel.log or a daily laravel-YYYY-MM-DD.log, whichever was written last. Root's sources are
-# stat'ed with their folders through one argv; the core judges what it says.
+# The app's log is laravel.log or a daily laravel-YYYY-MM-DD.log, whichever was written last; a root login reads
+# none. Root's sources are stat'ed with every folder from /var/log down through one argv, and the kernel's hard link
+# protection is read as the login; the core judges what they say.
 logs_check() {
   local f='' g line
-  for g in "$LOGS_APP_DIR"/laravel.log "$LOGS_APP_DIR"/laravel-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].log; do
-    [ -f "$g" ] && [ -r "$g" ] || continue
-    if [ -z "$f" ] || [ "$g" -nt "$f" ]; then f=$g; fi
-  done
-  [ -z "$f" ] || say app "${f##*/}" "$(wc -c < "$f" | tr -d ' ')"
+  if [ "$(id -u)" = 0 ]; then
+    say rootLogin
+  else
+    for g in "$LOGS_APP_DIR"/laravel.log "$LOGS_APP_DIR"/laravel-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].log; do
+      [ -f "$g" ] && [ -r "$g" ] || continue
+      if [ -z "$f" ] || [ "$g" -nt "$f" ]; then f=$g; fi
+    done
+    [ -z "$f" ] || say app "${f##*/}" "$(wc -c < "$f" | tr -d ' ')"
+  fi
   [ "${#LOGS_STAT[@]}" -gt 0 ] || return 0
   if ! logs_root; then
     say root 0
     return 0
   fi
   say root 1
+  say hardlinks "$(head -c 4 /proc/sys/fs/protected_hardlinks 2>/dev/null | tr -cd 0-9)"
   while IFS= read -r line; do say stat "$line"; done < <(${LOGS_AS[@]+"${LOGS_AS[@]}"} "${LOGS_STAT[@]}" 2>/dev/null </dev/null | head -c 65536)
 }
 
 logs_read() {
   logs_as || return 0
-  ${LOGS_AS[@]+"${LOGS_AS[@]}"} "${LOGS_READ[@]}" 2>/dev/null </dev/null | head -c "$LOGS_BYTES" |
-    LC_ALL=C awk -v k="$LOGS_MARKER" -v skip="$LOGS_SKIP" -v max="$LOGS_LINES" -v cut="$LOGS_CUT" "$LOGS_WINDOW" |
+  ${LOGS_AS[@]+"${LOGS_AS[@]}"} "${LOGS_READ[@]}" 2>/dev/null </dev/null | head -c "$LOGS_BYTES" | { cat; echo; } |
+    LC_ALL=C awk -v k="$LOGS_MARKER" -v skip="$LOGS_SKIP" -v early="$LOGS_EARLY" -v max="$LOGS_LINES" \
+      -v cut="$LOGS_CUT" "$LOGS_WINDOW" |
     logs_mask
   say status "${PIPESTATUS[0]}" >&2
 }

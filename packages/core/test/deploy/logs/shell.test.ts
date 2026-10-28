@@ -49,8 +49,18 @@ const sources = logSources({
   recipe: { strategy: 'releases', php: null },
 } as never);
 
-async function app() {
-  const [checked] = await checkSources(session, { sources });
+/** A login that is root, as `id -u` says (#405's review, item 2). */
+function rootShim(): string {
+  const dir = join(root, 'as-root');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'id'), '#!/bin/sh\n[ "$1" = -u ] && { echo 0; exit 0; }\nexec /usr/bin/id "$@"\n', {
+    mode: 0o755,
+  });
+  return dir;
+}
+
+async function app(on = session) {
+  const [checked] = await checkSources(on, { sources });
   if (!checked || checked.id !== 'app') throw new Error('no app source');
   return checked;
 }
@@ -104,6 +114,44 @@ describe.runIf(process.platform !== 'win32')('the app’s log, read and followed
     expect(older.lines[0]?.text).toBe(line(0));
     expect(older.lines.at(-1)?.text).toBe(line(689));
     expect(older).toMatchObject({ from: 0, atStart: true });
+  });
+
+  it('sends whole lines only: a chosen before inside a secret shows no part of it', async () => {
+    // #405's review, item 1: a window that ends inside a line leaves that line out.
+    const start = 'first line\n[2026-10-28 09:00:01] production.ERROR: pass ';
+    writeFileSync(join(logs, 'laravel.log'), `${start}${SECRET} rejected\nlast line\n`);
+    const inside = Buffer.byteLength(`${start}${SECRET.slice(0, 8)}`);
+    const read = await readSource(session, { source: await app(), envFile, before: inside });
+    expect(read.lines.map((line: DeployLogLine) => line.text)).toEqual(['first line']);
+    expect(read).toMatchObject({ from: 0, atStart: true });
+    expect(JSON.stringify(read)).not.toContain(SECRET.slice(0, 8));
+
+    // A window wholly inside one line sends nothing of it, and pages back from where it starts.
+    const long = `${'.'.repeat(300_000)} pass `;
+    writeFileSync(join(logs, 'laravel.log'), `${long}${SECRET} rejected\n`);
+    const at = Buffer.byteLength(`${long}${SECRET.slice(0, 8)}`);
+    const within = await readSource(session, { source: await app(), envFile, before: at });
+    expect(within.lines).toEqual([]);
+    expect(within.from).toBeLessThan(at);
+    expect(JSON.stringify(within)).not.toContain(SECRET.slice(0, 8));
+  });
+
+  it('keeps a last line still being written when the window reaches the file’s end', async () => {
+    writeFileSync(join(logs, 'laravel.log'), 'done\nhalf written');
+    const read = await readSource(session, { source: await app(), envFile });
+    expect(read.lines.map((line: DeployLogLine) => line.text)).toEqual(['done', 'half written']);
+  });
+
+  it('marks the app log unsafeLogPath for a root login, and never reads it as root', async () => {
+    // The app's user could point laravel.log at /etc/shadow (#405's review, item 2).
+    writeFileSync(join(logs, 'laravel.log'), 'line\n');
+    const asRoot = localSession({ ...LOCAL_ENV, PATH: `${rootShim()}:${shims()}:${LOCAL_ENV.PATH}` });
+    const checked = await app(asRoot);
+    expect(checked).toMatchObject({ id: 'app', available: false, reason: 'unsafeLogPath' });
+    // A read the check let through, as a root login: refused on the Server.
+    await expect(readSource(asRoot, { source: await app(), envFile })).rejects.toMatchObject({
+      code: 'TOOL_FAILED',
+    });
   });
 
   it('keeps the newest 2,000 lines of a window', async () => {

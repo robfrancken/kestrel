@@ -98,10 +98,27 @@ describe('the argv root may run (changes/script.ts)', () => {
   const listed = new Set([access, '/var/log/php8.3-fpm.log', `${WORKERS}/queue.log`]);
 
   it('allows stat, tail -c +N and a timed tail -F of a listed source, and nothing else', () => {
-    expect(isLogRead(['stat', '-c', LOG_STAT_FORMAT, '--', '/var/log/nginx', access], listed)).toBe(true);
+    // stat takes each source after every folder from /var/log down to it (#405's review, item 3).
+    expect(
+      isLogRead(['stat', '-c', LOG_STAT_FORMAT, '--', '/var/log', '/var/log/nginx', access], listed),
+    ).toBe(true);
     expect(
       isLogRead(
-        ['stat', '-c', LOG_STAT_FORMAT, '--', '/var/log/nginx', access, WORKERS, `${WORKERS}/queue.log`],
+        [
+          'stat',
+          '-c',
+          LOG_STAT_FORMAT,
+          '--',
+          '/var/log',
+          '/var/log/nginx',
+          access,
+          '/var/log',
+          `/var/log/${exe}`,
+          WORKERS,
+          `${WORKERS}/queue.log`,
+          '/var/log',
+          '/var/log/php8.3-fpm.log',
+        ],
         listed,
       ),
     ).toBe(true);
@@ -126,9 +143,12 @@ describe('the argv root may run (changes/script.ts)', () => {
     ['tail with -f', ['timeout', '1800', 'tail', '-n', '0', '-f', '--', access]],
     ['a longer follow', ['timeout', '3600', 'tail', '-n', '0', '-F', '--', access]],
     ['a follow from older lines', ['timeout', '1800', 'tail', '-n', '10', '-F', '--', access]],
-    ['stat through links', ['stat', '-L', '-c', LOG_STAT_FORMAT, '--', '/var/log/nginx', access]],
-    ['stat of another folder', ['stat', '-c', LOG_STAT_FORMAT, '--', '/var/log', access]],
-    ['stat in another format', ['stat', '-c', '%n', '--', '/var/log/nginx', access]],
+    ['stat through links', ['stat', '-L', '-c', LOG_STAT_FORMAT, '--', '/var/log', '/var/log/nginx', access]],
+    ['stat of the file’s own folder only', ['stat', '-c', LOG_STAT_FORMAT, '--', '/var/log/nginx', access]],
+    ['stat skipping a folder', ['stat', '-c', LOG_STAT_FORMAT, '--', '/var/log', access]],
+    ['stat of another folder', ['stat', '-c', LOG_STAT_FORMAT, '--', '/var/log', '/etc', access]],
+    ['stat of folders alone', ['stat', '-c', LOG_STAT_FORMAT, '--', '/var/log', '/var/log/nginx']],
+    ['stat in another format', ['stat', '-c', '%n', '--', '/var/log', '/var/log/nginx', access]],
     ['another program', ['cat', '--', access]],
   ])('refuses %s', (_what, argv) => {
     expect(isLogRead(argv, new Set([...listed, '/etc/shadow', '/var/log/nginx/../../etc/shadow']))).toBe(
@@ -139,19 +159,30 @@ describe('the argv root may run (changes/script.ts)', () => {
 
 const sources = logSources(target());
 const ENV = '/var/www/shop/shared/.env';
-const ok = (path: string, user: string, mode: string, size: number, type: string) =>
-  `\x1e${MARKER}\x1fstat\x1f${path} ${user} ${mode} ${size} ${type}\n`;
+const ok = (
+  path: string,
+  user: string,
+  mode: string,
+  size: number,
+  type: string,
+  group = 'root',
+  links = 1,
+) => `\x1e${MARKER}\x1fstat\x1f${path} ${user} ${group} ${mode} ${links} ${size} ${type}\n`;
 const framed = (...fields: string[]) => `\x1e${MARKER}\x1f${fields.join('\x1f')}\n`;
 
 describe('the check', () => {
   it('stats every root source and its folder through one allow-listed argv, under sudo -n only', () => {
     const script = checkScript({ marker: MARKER, sources });
     expect(script.startsWith(LOGS_HEADER)).toBe(true);
+    const chain = (...folders: string[]) => ['/var/log', ...folders].map((folder) => `'${folder}'`).join(' ');
     expect(script).toContain(
-      `LOGS_STAT=('stat' '-c' '${LOG_STAT_FORMAT}' '--' '/var/log/nginx' '${NGINX}.access.log' '/var/log/nginx' ` +
-        `'${NGINX}.error.log' '/var/log' '/var/log/php8.3-fpm.log' '${WORKERS}' '${WORKERS}/queue.log' '${WORKERS}' ` +
+      `LOGS_STAT=('stat' '-c' '${LOG_STAT_FORMAT}' '--' ${chain('/var/log/nginx')} '${NGINX}.access.log' ` +
+        `${chain('/var/log/nginx')} '${NGINX}.error.log' ${chain()} '/var/log/php8.3-fpm.log' ` +
+        `${chain(`/var/log/${exe}`, WORKERS)} '${WORKERS}/queue.log' ${chain(`/var/log/${exe}`, WORKERS)} ` +
         `'${WORKERS}/mail.log')`,
     );
+    // The login reads whether the kernel keeps others from hard-linking files they don't own.
+    expect(script).toContain('/proc/sys/fs/protected_hardlinks');
     expect(script).toContain("LOGS_APP_DIR='/var/www/shop/current/storage/logs'");
     expect(script.trimEnd().endsWith('logs_check')).toBe(true);
     // The only sudo is the library's `sudo -n`, and it runs only the core's argv: never awk, cut or a shell.
@@ -167,15 +198,19 @@ describe('the check', () => {
       expect(line).toMatch(/\$\{LOGS_AS\[@\]\+"\$\{LOGS_AS\[@\]\}"\} "\$\{LOGS_(?:STAT|READ|FOLLOW)\[@\]\}"/);
   });
 
-  it('reads a regular file in a folder only root can write; a link, a FIFO or a folder others can write is unsafe', () => {
+  it('reads a regular file linked once, in folders from /var/log down that only root (or Ubuntu’s syslog group) can write', () => {
     const output = [
       framed('app', 'laravel-2026-10-28.log', '512'),
       framed('root', '1'),
-      ok('/var/log/nginx', 'root', '750', 4096, 'directory'),
-      ok(`${NGINX}.access.log`, 'www-data', '640', 2048, 'regular file'),
+      framed('hardlinks', '1'),
+      // Ubuntu's /var/log is 0775 root:syslog.
+      ok('/var/log', 'root', '775', 4096, 'directory', 'syslog'),
+      ok('/var/log/nginx', 'root', '755', 4096, 'directory', 'adm'),
+      ok(`${NGINX}.access.log`, 'www-data', '640', 2048, 'regular file', 'adm'),
       ok(`${NGINX}.error.log`, 'root', '777', 11, 'symbolic link'),
-      ok('/var/log', 'root', '775', 4096, 'directory'),
-      ok('/var/log/php8.3-fpm.log', 'root', '600', 0, 'regular empty file'),
+      // A second name for the file: a hard link someone made to another one.
+      ok('/var/log/php8.3-fpm.log', 'root', '600', 0, 'regular empty file', 'root', 2),
+      ok(`/var/log/${exe}`, 'root', '755', 4096, 'directory'),
       ok(WORKERS, 'deploy', '750', 4096, 'directory'),
       ok(`${WORKERS}/queue.log`, 'root', '640', 10, 'regular file'),
       // Another marker: a login banner or a profile's echo, never read.
@@ -199,8 +234,41 @@ describe('the check', () => {
     ]);
   });
 
+  it.each([
+    ['a folder above group-writable for a group other than syslog', 'root', '775', 'adm', '1'],
+    ['a folder above that others can write', 'root', '777', 'syslog', '1'],
+    ['a folder above that isn’t root’s', 'syslog', '755', 'root', '1'],
+    ['a kernel that lets anyone hard-link a file', 'root', '755', 'root', '0'],
+  ])('refuses %s', (_what, user, mode, group, hardlinks) => {
+    const output = [
+      framed('root', '1'),
+      framed('hardlinks', hardlinks),
+      ok('/var/log', user, mode, 4096, 'directory', group),
+      ok('/var/log/nginx', 'root', '755', 4096, 'directory'),
+      ok(`${NGINX}.access.log`, 'www-data', '640', 2048, 'regular file'),
+    ].join('');
+    expect(parseCheck(output, MARKER, sources).find((s) => s.id === 'nginxAccess')).toMatchObject({
+      available: false,
+      reason: 'unsafeLogPath',
+    });
+  });
+
+  it('marks the app log unsafeLogPath for a root login, which would read through a link the app’s user made', () => {
+    const output = framed('rootLogin') + framed('root', '1') + framed('hardlinks', '1');
+    expect(parseCheck(output, MARKER, sources)[0]).toMatchObject({
+      id: 'app',
+      available: false,
+      reason: 'unsafeLogPath',
+    });
+  });
+
   it('says missing for a file or folder that isn’t there, and sudoRequired for root’s without sudo', () => {
-    const root = [framed('root', '1'), ok('/var/log/nginx', 'root', '750', 4096, 'directory')].join('');
+    const root = [
+      framed('root', '1'),
+      framed('hardlinks', '1'),
+      ok('/var/log', 'root', '755', 4096, 'directory'),
+      ok('/var/log/nginx', 'root', '750', 4096, 'directory'),
+    ].join('');
     expect(parseCheck(root, MARKER, sources).map((s) => s.reason)).toEqual([
       'missing',
       'missing',
@@ -238,6 +306,8 @@ const checkedSource = (id: string, size: number) => {
     [
       framed('app', 'laravel.log', String(size)),
       framed('root', '1'),
+      framed('hardlinks', '1'),
+      ok('/var/log', 'root', '755', 4096, 'directory'),
       ok('/var/log/nginx', 'root', '750', 4096, 'directory'),
       ok(`${NGINX}.access.log`, 'www-data', '640', size, 'regular file'),
     ].join(''),
@@ -250,19 +320,23 @@ const checkedSource = (id: string, size: number) => {
 
 describe('a read', () => {
   it('is the last 256 KiB, from one byte before so a line cut in half is left out', () => {
-    expect(readWindow(100, undefined)).toEqual({ start: 0, bytes: 100, skip: false });
+    expect(readWindow(100, undefined)).toEqual({ start: 0, bytes: 100, skip: false, early: false });
     expect(readWindow(1_000_000, undefined)).toEqual({
       start: 1_000_000 - 262_144 - 1,
       bytes: 262_145,
       skip: true,
+      early: false,
     });
+    // One that stops before the end leaves out a last line it ends inside of (#405's review, item 1).
     expect(readWindow(1_000_000, 300_000)).toEqual({
       start: 300_000 - 262_144 - 1,
       bytes: 262_145,
       skip: true,
+      early: true,
     });
-    expect(readWindow(100, 5_000)).toEqual({ start: 0, bytes: 100, skip: false });
-    expect(readWindow(0, undefined)).toEqual({ start: 0, bytes: 0, skip: false });
+    expect(readWindow(100, 50)).toEqual({ start: 0, bytes: 50, skip: false, early: true });
+    expect(readWindow(100, 5_000)).toEqual({ start: 0, bytes: 100, skip: false, early: false });
+    expect(readWindow(0, undefined)).toEqual({ start: 0, bytes: 0, skip: false, early: false });
   });
 
   it('runs root’s tail as the core’s argv, then the cut and the mask in the login’s shell', () => {
@@ -277,6 +351,7 @@ describe('a read', () => {
     expect(script).toContain('LOGS_ROOT=1');
     expect(script).toContain('LOGS_BYTES=262145');
     expect(script).toContain('LOGS_SKIP=1');
+    expect(script).toContain('LOGS_EARLY=0');
     expect(script).toContain(`LOGS_ENV='${ENV}'`);
     expect(script.trimEnd().endsWith('logs_read')).toBe(true);
     const app = readScript({
@@ -358,6 +433,22 @@ describe('a line', () => {
     expect(cleanLine('\x1b[1;31mERROR\x1b[0m\tdone\r\x07\x00\x9b2J\x1b]0;title\x07end').text).toBe(
       'ERROR\tdone0;titleend',
     );
+  });
+
+  it('loses bidi and invisible formatting characters, which could make a line read as another', () => {
+    expect(cleanLine('a\u202ab\u202ec\u2066d\u2069e\u200ef\u200fg\u061ch\u2028i\u2029j').text).toBe(
+      'abcdefghij',
+    );
+  });
+
+  it('cuts the raw line before stripping and redacting it, so nothing past its first 4 KiB shows', () => {
+    // The Server masks a .env value only whole, within its first 8 KiB: what shows must start within 4 KiB.
+    const line = cleanLine(`${'\x1b[0m'.repeat(1000)}${'x'.repeat(200)}AFTER`);
+    expect(line.cut).toBe(true);
+    expect(line.text).not.toContain('AFTER');
+    // Redaction can lengthen a line (`password=x` grows), never past 4 KiB.
+    const grown = cleanLine(' password=x'.repeat(370));
+    expect(Buffer.byteLength(grown.text)).toBeLessThanOrEqual(DEPLOY_LOG_LINE_MAX_BYTES);
   });
 
   it('redacts secret shapes the Server’s mask didn’t know', () => {

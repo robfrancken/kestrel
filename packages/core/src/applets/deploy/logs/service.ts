@@ -130,6 +130,11 @@ function createDeployLogs(core: CoreServices, backend: DeployBackend): DeployLog
         const [checked] = await checkSources(session, { sources: [wanted], signal });
         const source = available(checked, wanted.id);
         const process = await startFollow(session, { source, envFile });
+        // The window may have gone while the follow started (#405's review, item 6): its follows were released already.
+        if (signal.aborted) {
+          process.kill();
+          throw suiteError('CANCELLED', 'The window closed');
+        }
         // Another follow of this window may have started while this one was checked.
         if (follows.count(origin) >= DEPLOY_LOG_FOLLOWS_MAX) {
           process.kill();
