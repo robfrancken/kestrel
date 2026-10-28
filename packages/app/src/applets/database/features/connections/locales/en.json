@@ -118,7 +118,8 @@
       "engine": "Database engine",
       "preview": {
         "label": "Preview:",
-        "redshift": "Not checked against a live Amazon Redshift cluster yet."
+        "redshift": "Not checked against a live Amazon Redshift cluster yet.",
+        "sqlserver": "Not checked against a live SQL Server yet."
       },
       "name": "Name",
       "group": "Group",

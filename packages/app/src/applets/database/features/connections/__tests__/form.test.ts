@@ -85,8 +85,9 @@ describe('engine and fields', () => {
     );
   });
 
-  // WP 5.6 (plan §2.9): Amazon Redshift is a preview until PR 7 checks it against a live cluster.
-  it('notes that Amazon Redshift is a preview, and no other engine', async () => {
+  // WP 5.6 (plan §2.9): Amazon Redshift is a preview until PR 7 checks it against a live cluster. SQL Server is one
+  // too (WP 5.3), as its docs say.
+  it('notes that Amazon Redshift and SQL Server are previews, and no other engine', async () => {
     app = await mountConnections();
     await openNew();
     for (const engine of ['postgres', 'cockroachdb', 'mysql', 'mariadb', 'sqlite', 'libsql', 'duckdb']) {
@@ -96,6 +97,10 @@ describe('engine and fields', () => {
     await click('connections.form.engine.redshift');
     expect(byTestId('connections.form.engine.preview')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
       'Preview: Not checked against a live Amazon Redshift cluster yet.',
+    );
+    await click('connections.form.engine.sqlserver');
+    expect(byTestId('connections.form.engine.preview')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'Preview: Not checked against a live SQL Server yet.',
     );
   });
 
