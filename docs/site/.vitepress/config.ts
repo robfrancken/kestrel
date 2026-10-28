@@ -162,6 +162,7 @@ export default defineConfig({
             { text: 'Releases and rollback', link: '/deploy/releases' },
             { text: 'Smoke checks', link: '/deploy/smoke-checks' },
             { text: 'Logs', link: '/deploy/logs' },
+            { text: 'Push-to-deploy', link: '/deploy/push-to-deploy' },
             { text: 'Several Servers', link: '/deploy/several-servers' },
             { text: '.env and the deploy key', link: '/deploy/environment' },
             { text: 'The Server page', link: '/deploy/servers' },

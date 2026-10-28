@@ -32,8 +32,12 @@ import { stubMessageBoxes } from './helpers';
 // Backups (DEPLOY-41) aren't here: server-lab has no systemd timers and no database engine, so install, remove and
 // purge can't run in a container. deploy-backups.spec.ts covers the tab there; a timer that fires, Remove and purge are
 // the VM scenarios' (packages/core/test/vm) and e2e/manual-checks.yaml's, as a heartbeat that pings is theirs
-// (deploy-heartbeats.spec.ts covers its tab). Push-to-deploy (DEPLOY-43) gets its own describe block below once its UI
-// is in.
+// (deploy-heartbeats.spec.ts covers its tab).
+//
+// - Push-to-deploy (DEPLOY-43): Rotate replaces the key line on the Server with a new key's, and Revoke takes it away,
+//   each at the deploy rung, with each private key only on main's clipboard. deploy-ci.spec.ts covers setting it up and
+//   the workflow file. `copied: false` can't be made here (a test build's clipboard always takes the key): the CI tab's
+//   own tests (ci.test.ts) cover its Rotate offer.
 //
 // Each test has its own deploy paths, /srv/deploy/<id>-<environment> (seed/deploy.ts). Main's "Run a program?" box,
 // which lists the recipe's commands and its smoke checks, is answered Run.
@@ -361,6 +365,85 @@ test.describe('heartbeats on server-lab', () => {
         { slug, host: 'hc.example.com', urlSet: true, every: null, after: null, installed: false },
       ]);
       expect(await written()).toBe('0');
+    },
+  );
+});
+
+test.describe('push-to-deploy on php-app', () => {
+  test.use({ requires: ['php-app'] });
+
+  test(
+    'Rotate replaces the key on the Server and Revoke takes it away, and no private key reaches the window',
+    { tag: ['@DEPLOY-43'] },
+    async ({ page, core, pick, server, mainHook }) => {
+      test.setTimeout(300_000);
+      // Production, so the key line (`<exe>-ci-production`, in the login's authorized_keys) is this test's alone:
+      // deploy-ci.spec.ts sets up staging. Its rung is typed.
+      const exe = brand.executableName;
+      const comment = `${exe}-ci-production`;
+      const script = `~/.${exe}/ci/deploy-production.sh`;
+      const clean = () => server.sh(`sed -i '/ ${comment}$/d' ~/.ssh/authorized_keys; rm -f ${script}`);
+      const keyLines = async () =>
+        (await server.sh(`grep -- ' ${comment}$' ~/.ssh/authorized_keys || true`))
+          .split('\n')
+          .filter(Boolean);
+      const noKeyInWindow = () => expect(page.locator('body')).not.toContainText('PRIVATE KEY');
+      await clean();
+      try {
+        const project = await seedDeployProject(core, pick, {
+          deploy: releasesSection(server, { build: [] }, ['production']),
+        });
+        await reloadApp(page);
+        const { deploy } = pagesFor(page);
+        await deploy.show(project.projectId);
+        await deploy.openTarget('production');
+        await deploy.allowRecipe();
+        await deploy.tab('ci');
+        await expect(page.getByTestId('deploy.ci.state')).toHaveText('Not set up');
+
+        /** Plans with `button`, applies at the typed rung, and resolves the plan's fingerprint (empty for revoke). */
+        const run = async (button: 'install' | 'rotate' | 'revoke'): Promise<string> => {
+          await page.getByTestId(`deploy.ci.${button}`).click();
+          await expect(page.getByTestId('deploy.ci.plan')).toBeVisible({ timeout: 60_000 });
+          const fingerprint =
+            button === 'revoke'
+              ? ''
+              : ((await page.getByTestId('deploy.ci.plan.fingerprint').textContent()) ?? '');
+          await page.getByTestId('deploy.ci.plan.apply').click();
+          await deploy.confirm('production');
+          await expect(page.getByTestId('deploy.ci.plan')).toBeHidden({ timeout: 60_000 });
+          await noKeyInWindow();
+          return fingerprint;
+        };
+
+        const first = await run('install');
+        expect(first).toMatch(/^SHA256:/);
+        await expect(page.getByTestId('deploy.ci.fingerprint')).toHaveText(first);
+        const firstKey = await mainHook('clipboardText');
+        expect(firstKey).toContain('-----BEGIN OPENSSH PRIVATE KEY-----');
+        const [firstLine, ...more] = await keyLines();
+        expect(more).toEqual([]);
+
+        const second = await run('rotate');
+        expect(second).toMatch(/^SHA256:/);
+        expect(second).not.toBe(first);
+        await expect(page.getByTestId('deploy.ci.state')).toHaveText('Set up');
+        await expect(page.getByTestId('deploy.ci.fingerprint')).toHaveText(second);
+        const secondKey = await mainHook('clipboardText');
+        expect(secondKey).toContain('-----BEGIN OPENSSH PRIVATE KEY-----');
+        expect(secondKey).not.toBe(firstKey);
+        // One line still, the new key's: the old key no longer gets in.
+        const lines = await keyLines();
+        expect(lines).toHaveLength(1);
+        expect(lines[0]).not.toBe(firstLine);
+
+        await run('revoke');
+        await expect(page.getByTestId('deploy.ci.state')).toHaveText('Not set up');
+        expect(await keyLines()).toEqual([]);
+        expect((await server.sh(`test -e ${script} && echo there || true`)).trim()).toBe('');
+      } finally {
+        await clean();
+      }
     },
   );
 });

@@ -29,6 +29,7 @@ Open it from the applet rail on the left of the window, or with <kbd>⌥⌘5</kb
 - [Approve and go live](./deploying.md#approve-and-go-live), with the environment's name typed for production.
 - [Cancel](./deploying.md#cancel) a deploy, and what it undoes.
 - [The log](./deploying.md#the-log) of each step, with secrets masked.
+- [Push-to-deploy](./push-to-deploy.md): GitHub Actions deploys each push to the branch, through a key that runs only the deploy script, for one commit already on the branch.
 
 ## Releases and rollback
 
