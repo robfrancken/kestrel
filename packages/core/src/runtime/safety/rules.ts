@@ -13,6 +13,7 @@ import {
   type SuiteErrorException,
 } from '@suite/contracts';
 import {
+  countStatements,
   opensFiles,
   STARTUP_SQL_MAX_STATEMENTS,
   startupProblems,
@@ -186,11 +187,14 @@ export function decide(input: {
   const { level, origin, statements, dialect } = input;
   if (statements.some((s) => opensFiles(s.sql, dialect)))
     return { reject: toPlainSuiteError(opensFilesError(dialect)) };
-  if (origin === 'startup')
-    return statements.length <= STARTUP_SQL_MAX_STATEMENTS &&
+  if (origin === 'startup') {
+    // A T-SQL piece is a batch of statements: count what's inside (review of WP 5.3 PR 2).
+    const count = statements.reduce((sum, s) => sum + countStatements(s.sql, dialect), 0);
+    return count <= STARTUP_SQL_MAX_STATEMENTS &&
       statements.every((s) => startupProblems(s.sql, dialect).length === 0)
       ? 'allow'
       : startupViolation();
+  }
   const writes = statements.some((s) => !isRead(s));
   if (origin === 'mcp' && writes && level !== 'readOnly') {
     if (input.mcpWrites !== true) return mcpRefusal('writesOff');

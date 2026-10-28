@@ -1,12 +1,16 @@
 import type { Classification, SafetyReason, StatementKind } from '@suite/contracts';
 
-import { rulesFor, type DialectRules } from './dialects';
+import { rulesFor, type DialectRules, type ImplicitStatements } from './dialects';
+import { asciiUpper } from './lexer';
+import { splitStatements } from './split';
 import { significant, tokenizeWith } from './tokenize';
 import type { SqlDialect, Token } from './types';
 
 // The classifier (spec 02 §2.8, WP 1.4 item 4). It reads tokens, never text, so strings and comments can't fool it,
 // and it is conservative: whatever it can't place is `unknown`, which the safety gate treats as a write. It never
 // returns `read` for a statement that can modify data; the README lists every data-modifying form it knows.
+// T-SQL (WP 5.3 §2.12) needs no semicolons: a batch's statements start at the grammar's start words, a reserved word
+// that fits no statement starts one of its own, which is unknown, and every statement is classified.
 
 const READ_ONLY_SETTINGS = new Set([
   'DEFAULT_TRANSACTION_READ_ONLY',
@@ -63,7 +67,7 @@ const EXPLAINABLE = new Set([
 ]);
 /** Statements MariaDB's `ANALYZE <statement>` runs (unlike `ANALYZE TABLE`). */
 const ANALYZABLE = new Set(['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'REPLACE', 'WITH']);
-/** Where an UPDATE's or DELETE's WHERE condition ends. */
+/** Where an UPDATE's or DELETE's WHERE condition ends; in T-SQL also at `OPTION (…)`. */
 const AFTER_WHERE = new Set(['RETURNING', 'ORDER', 'LIMIT']);
 
 /** SQLite pragmas that only report something (an argument names the object to report on). */
@@ -145,11 +149,16 @@ const REASON_ORDER: SafetyReason[] = [
   'unknownStatement',
 ];
 
-/** A significant token: its upper-cased text for words, its text otherwise, and its paren depth in the statement. */
+/**
+ * A significant token: its upper-cased text for words, its text otherwise, its paren depth in the statement, and its
+ * offsets in the classified text.
+ */
 interface Tok {
   word: string;
   type: Token['type'];
   depth: number;
+  start: number;
+  end: number;
 }
 
 interface Analysis {
@@ -188,7 +197,7 @@ const isOff = (value: string): boolean =>
 
 /** A function name: a word, or a quoted identifier without its quotes (`"nextval"`), upper-cased. */
 const functionName = (tok: Tok): string =>
-  tok.type === 'quotedIdentifier' ? tok.word.slice(1, -1).toUpperCase() : isWord(tok) ? tok.word : '';
+  tok.type === 'quotedIdentifier' ? asciiUpper(tok.word.slice(1, -1)) : isWord(tok) ? tok.word : '';
 
 function toks(statement: string, rules: DialectRules, executableComments: boolean): Tok[] {
   const out: Tok[] = [];
@@ -198,8 +207,8 @@ function toks(statement: string, rules: DialectRules, executableComments: boolea
     if (token.type === 'other' && (token.text.startsWith('/*') || token.text === '*/')) continue;
     if (token.text === ')') depth = Math.max(0, depth - 1);
     const word =
-      token.type === 'keyword' || token.type === 'identifier' ? token.text.toUpperCase() : token.text;
-    out.push({ word, type: token.type, depth });
+      token.type === 'keyword' || token.type === 'identifier' ? asciiUpper(token.text) : token.text;
+    out.push({ word, type: token.type, depth, start: token.start, end: token.end });
     if (token.text === '(') depth++;
   }
   return out;
@@ -260,11 +269,14 @@ function triviallyTrue(condition: Tok[]): boolean {
 }
 
 /** The reasons an UPDATE or DELETE has for being destructive: no WHERE of its own, or a trivially true one. */
-function whereReasons(list: Tok[], deleting: boolean): SafetyReason[] {
+function whereReasons(list: Tok[], deleting: boolean, rules: DialectRules): SafetyReason[] {
   const where = top(list, 'WHERE');
   let missing = where === -1;
   if (!missing) {
-    const end = list.findIndex((tok, i) => i > where && tok.depth === 0 && AFTER_WHERE.has(tok.word));
+    const option = rules.implicitStatements ? top(list, 'OPTION', where) : -1;
+    const end = list.findIndex(
+      (tok, i) => i > where && tok.depth === 0 && (AFTER_WHERE.has(tok.word) || i === option),
+    );
     missing = triviallyTrue(list.slice(where + 1, end === -1 ? list.length : end));
   }
   if (!missing) return [];
@@ -296,18 +308,24 @@ function query(list: Tok[], rules: DialectRules): Analysis {
     // Postgres (and standard SQL): SELECT … INTO creates a table.
     return rules.selectInto === 'createsTable' ? result('ddl') : unknown();
   }
+  // A side effect makes the whole statement unknown too (`analyzeStatements`); here it also returns no rows.
+  if (hasSideEffects(list, rules)) return unknown();
   let configured: Analysis | null = null;
   for (const [i, tok] of list.entries()) {
-    const name = functionName(tok);
-    if (!name || at(list, i + 1) !== '(') continue;
-    if (rules.sideEffectFunctions.has(name)) return unknown();
-    if (rules.setConfig && name === 'SET_CONFIG') {
-      const off = READ_ONLY_SETTINGS.has(valueOf(list[i + 2])) && isOff(valueOf(list[i + 4]));
-      if (!configured || off) configured = result('session', off ? ['disablesReadOnly'] : [], true);
-    }
+    if (!rules.setConfig || functionName(tok) !== 'SET_CONFIG' || at(list, i + 1) !== '(') continue;
+    const off = READ_ONLY_SETTINGS.has(valueOf(list[i + 2])) && isOff(valueOf(list[i + 4]));
+    if (!configured || off) configured = result('session', off ? ['disablesReadOnly'] : [], true);
   }
   return configured ?? result('read', [], true);
 }
+
+/** Whether a statement calls a function with side effects, at any depth, or advances a sequence (`NEXT VALUE FOR`). */
+const hasSideEffects = (list: Tok[], rules: DialectRules): boolean =>
+  list.some(
+    (tok, i) =>
+      (rules.sideEffectFunctions.has(functionName(tok)) && at(list, i + 1) === '(') ||
+      (tok.word === 'NEXT' && at(list, i + 1) === 'VALUE' && at(list, i + 2) === 'FOR'),
+  );
 
 function explain(list: Tok[], rules: DialectRules): Analysis {
   if (rules.strictExplain) {
@@ -333,7 +351,8 @@ function explain(list: Tok[], rules: DialectRules): Analysis {
     // MySQL's `EXPLAIN t` (and `DESC t`) describes a table.
     return rules.mysqlExplain && list.length > 1 ? result('read', [], true) : unknown();
   }
-  const inner = analyzeList(rebase(list.slice(i)), rules);
+  // T-SQL's EXPLAIN (the core's plan-only form) takes the rest of its batch.
+  const inner = (rules.implicitStatements ? analyzeStatements : analyzeList)(rebase(list.slice(i)), rules);
   // SQLite's EXPLAIN never runs the statement; ANALYZE runs it in Postgres and MySQL.
   if (!analyze || !rules.explainAnalyzeRuns || inner.kind === 'read') return result('read', [], true);
   return { ...inner, rows: true };
@@ -421,7 +440,10 @@ const replacesTable = (list: Tok[]): boolean => {
   return at(list, i) === 'TABLE';
 };
 
-function analyzeList(list: Tok[], rules: DialectRules): Analysis {
+/** One statement; `alone` when it is all its text holds (T-SQL's bare `BEGIN` then starts a transaction). */
+function analyzeList(list: Tok[], rules: DialectRules, alone = false): Analysis {
+  const tsql = rules.implicitStatements ? tsqlStatement(list, rules.implicitStatements, alone) : null;
+  if (tsql) return tsql;
   let first = list[0];
   // `(SELECT 1) UNION (SELECT 2)`: a query in parentheses.
   if (first?.word === '(') {
@@ -431,7 +453,9 @@ function analyzeList(list: Tok[], rules: DialectRules): Analysis {
   }
   if (!first || !isWord(first)) return unknown();
   const word = first.word;
-  const returning = top(list, 'RETURNING') !== -1;
+  // T-SQL's `OUTPUT …` returns rows unless it goes `INTO` a table.
+  const output = rules.implicitStatements ? top(list, 'OUTPUT') : -1;
+  const returning = top(list, 'RETURNING') !== -1 || (output !== -1 && top(list, 'INTO', output) === -1);
 
   if (QUERY_STARTS.has(word) || rules.extraQueryStarts.has(word)) return query(list, rules);
   if (word === 'EXPLAIN') return explain(list, rules);
@@ -467,8 +491,8 @@ function analyzeList(list: Tok[], rules: DialectRules): Analysis {
     if (word === 'ALTER' && disablesReadOnly(list)) reasons.push('disablesReadOnly');
     return result('ddl', reasons);
   }
-  if (word === 'UPDATE') return result('write', whereReasons(list, false), returning);
-  if (word === 'DELETE') return result('write', whereReasons(list, true), returning);
+  if (word === 'UPDATE') return result('write', whereReasons(list, false, rules), returning);
+  if (word === 'DELETE') return result('write', whereReasons(list, true, rules), returning);
   if (word === 'INSERT' || word === 'MERGE' || word === 'REPLACE') return result('write', [], returning);
   if (word === 'COPY' && rules.copy) {
     const to = top(list, 'TO');
@@ -487,8 +511,328 @@ function analyzeList(list: Tok[], rules: DialectRules): Analysis {
   return unknown();
 }
 
-/** The statements of a token list, split at its top-level semicolons; empty ones are dropped. */
-function statementsOf(list: Tok[]): Tok[][] {
+/** T-SQL statements that only read or steer control flow: the statements they hold are classified on their own. */
+const TSQL_READS = new Set([
+  'DECLARE',
+  'PRINT',
+  'THROW',
+  'IF',
+  'ELSE',
+  'WHILE',
+  'RETURN',
+  'BREAK',
+  'CONTINUE',
+  'GOTO',
+  'OPEN',
+  'CLOSE',
+  'DEALLOCATE',
+]);
+/** T-SQL statements that write: text and image columns, bulk loads and Service Broker. */
+const TSQL_WRITES = new Set(['WRITETEXT', 'UPDATETEXT', 'BULK', 'RECEIVE', 'SEND', 'MOVE', 'GET']);
+/** T-SQL statements nobody can undo or bound: backups to the server's disks, ending sessions, server settings. */
+const TSQL_UNKNOWN = new Set(['BACKUP', 'KILL', 'SHUTDOWN', 'RECONFIGURE', 'CHECKPOINT']);
+/** DBCC commands that only report. */
+const DBCC_READS = new Set(['SHOW_STATISTICS', 'USEROPTIONS', 'INPUTBUFFER', 'OPENTRAN']);
+/** Where a system procedure may be named: unqualified, `sys.`, `master.sys.` or `master..` (joined with dots). */
+const SYSTEM_QUALIFIERS = new Set(['', 'SYS', 'MASTER.SYS', 'MASTER.']);
+/** What CREATE and ALTER define with a body, which is the rest of the batch and doesn't run. */
+const MODULES = new Set(['PROC', 'PROCEDURE', 'FUNCTION', 'TRIGGER', 'VIEW']);
+/** The statements a common table expression may lead. */
+const CTE_MAINS = new Set(['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'MERGE']);
+/** Start words that continue an ALTER: `ALTER TABLE … ADD`, `DROP`, `ALTER COLUMN`, `ENABLE` and `DISABLE` (SET too). */
+const ALTER_CONTINUES = new Set(['ADD', 'DROP', 'ALTER', 'ENABLE', 'DISABLE']);
+/** Start words that are an option after a WITH that continues: `WITH EXECUTE AS`, `WITH ROLLBACK IMMEDIATE`, … */
+const WITH_OPTION_STARTS = new Set(['EXEC', 'EXECUTE', 'ROLLBACK', 'GRANT']);
+
+/**
+ * T-SQL's plan-only EXPLAIN, the core's (WP 5.3 §2.5): the batch's first token, then a statement. Anywhere else EXPLAIN
+ * is a name (`EXPLAIN:` is a label), and the statement it starts is unknown (review of WP 5.3 PR 2).
+ */
+const planOnly = (list: Tok[]): boolean =>
+  isWord(list[0]) && at(list, 0) === 'EXPLAIN' && EXPLAINABLE.has(at(list, 1));
+
+/** Whether the statement at `i` takes the rest of its batch: a module's body, or the core's plan-only EXPLAIN. */
+function takesRest(list: Tok[], i: number): boolean {
+  const word = at(list, i);
+  if (word === 'EXPLAIN') return i === 0 && planOnly(list);
+  if (word !== 'CREATE' && word !== 'ALTER') return false;
+  return MODULES.has(at(list, at(list, i + 1) === 'OR' && at(list, i + 2) === 'ALTER' ? i + 3 : i + 1));
+}
+
+/** A T-SQL statement being read: the word whose rules it follows, and what its continuation rules track. */
+interface Open {
+  /** Its first word; a common table expression's main statement once it starts; EXEC for a procedure by name. */
+  kind: string;
+  /** `CASE`s at its top level without their `END` yet. */
+  cases: number;
+  /** An UPDATE, or a MERGE's `THEN UPDATE`, without its SET yet. */
+  needsSet: boolean;
+  /** An INSERT without its rows yet (SELECT, EXEC, VALUES or DEFAULT VALUES). */
+  needsSource: boolean;
+  /** A GRANT, DENY or REVOKE still in its list of permissions, before ON, TO or FROM. */
+  permissions: boolean;
+  /** It has taken an OFFSET, so `ROWS FETCH` continues it. */
+  offset: boolean;
+}
+
+function opened(first: Tok, next: string, grammar: ImplicitStatements): Open {
+  const word = first.word === '(' ? 'SELECT' : isWord(first) ? first.word : '';
+  const named = !grammar.starts.has(word) && !grammar.reserved.has(word);
+  return {
+    kind: named && (word !== '' || first.type === 'quotedIdentifier') ? 'EXEC' : word,
+    cases: 0,
+    needsSet: word === 'UPDATE' && next !== 'STATISTICS',
+    needsSource: word === 'INSERT',
+    permissions: word === 'GRANT' || word === 'DENY' || word === 'REVOKE',
+    offset: false,
+  };
+}
+
+/**
+ * Whether the WITH at `i`, inside a statement, starts one: a common table expression (`WITH name [(…)] AS (`),
+ * XMLNAMESPACES, or a start word that isn't an option. Otherwise it leads table hints or options.
+ */
+function withStarts(list: Tok[], i: number, grammar: ImplicitStatements): boolean {
+  const next = at(list, i + 1);
+  if (next === 'XMLNAMESPACES') return true;
+  if (grammar.starts.has(next)) return !WITH_OPTION_STARTS.has(next);
+  const columns = at(list, i + 2) === '(' ? closing(list, i + 2) : i + 1;
+  return columns !== -1 && at(list, columns + 1) === 'AS' && at(list, columns + 2) === '(';
+}
+
+/** Whether the start word at `i` continues the statement `current` holds (§2.12); the rules are the plan's list. */
+function continues(list: Tok[], i: number, current: Tok[], open: Open, grammar: ImplicitStatements): boolean {
+  const word = at(list, i);
+  const before = at(list, i - 1);
+  if (open.permissions) return true;
+  if (before === 'WITH' && current.length > 1 && WITH_OPTION_STARTS.has(word)) return true;
+  if (open.kind === 'WITH' && before === ')' && CTE_MAINS.has(word)) return true;
+  const cursor = before === 'FOR' && (open.kind === 'DECLARE' || open.kind === 'SET');
+  const merge = before === 'THEN' && open.kind === 'MERGE';
+  switch (word) {
+    case 'SELECT':
+      return (
+        open.needsSource ||
+        cursor ||
+        before === 'UNION' ||
+        before === 'EXCEPT' ||
+        before === 'INTERSECT' ||
+        (before === 'ALL' && at(list, i - 2) === 'UNION')
+      );
+    case 'EXEC':
+    case 'EXECUTE':
+      return open.needsSource;
+    case 'INSERT':
+      return merge || open.kind === 'BULK';
+    case 'UPDATE':
+      return merge || cursor;
+    case 'DELETE':
+      return merge;
+    case 'SET':
+      return open.needsSet || open.kind === 'ALTER';
+    case 'ELSE':
+    case 'END':
+      return open.cases > 0;
+    case 'WITH':
+      return !withStarts(list, i, grammar);
+    case 'FETCH':
+      return (before === 'ROWS' || before === 'ROW') && open.offset;
+    case 'IF':
+      return (open.kind === 'DROP' || open.kind === 'ALTER') && at(list, i + 1) === 'EXISTS';
+    default:
+      return open.kind === 'ALTER' && ALTER_CONTINUES.has(word);
+  }
+}
+
+/** Follows a word the statement took, for the continuation rules that come after it. */
+function track(open: Open, word: string, before: string): void {
+  if (word === 'CASE') open.cases++;
+  else if (word === 'END') open.cases--;
+  else if (word === 'SET') open.needsSet = false;
+  else if (
+    word === 'SELECT' ||
+    word === 'EXEC' ||
+    word === 'EXECUTE' ||
+    word === 'VALUES' ||
+    word === 'DEFAULT'
+  )
+    open.needsSource = false;
+  else if (word === 'ON' || word === 'TO' || word === 'FROM') open.permissions = false;
+  else if (word === 'OFFSET') open.offset = true;
+  if (open.kind === 'WITH' && before === ')' && CTE_MAINS.has(word)) {
+    open.kind = word;
+    open.needsSet = word === 'UPDATE';
+    open.needsSource = word === 'INSERT';
+  } else if (word === 'UPDATE' && before === 'THEN') open.needsSet = true;
+}
+
+/**
+ * A T-SQL batch's statements (§2.12): a statement ends at a top-level `;`, and one starts at a start word the
+ * continuation rules don't keep in the statement before, or at a reserved word that statement doesn't take.
+ */
+function implicitStatements(list: Tok[], grammar: ImplicitStatements): Tok[][] {
+  const statements: Tok[][] = [];
+  let current: Tok[] = [];
+  // Set at each statement's first token, before any rule reads it.
+  let open: Open = {
+    kind: '',
+    cases: 0,
+    needsSet: false,
+    needsSource: false,
+    permissions: false,
+    offset: false,
+  };
+  for (const [i, tok] of list.entries()) {
+    if (tok.depth === 0 && tok.word === ';' && tok.type === 'punctuation') {
+      if (current.length > 0) statements.push(current);
+      current = [];
+      continue;
+    }
+    const word = tok.depth === 0 && isWord(tok) ? tok.word : '';
+    const starts =
+      current.length === 0 ||
+      (grammar.starts.has(word)
+        ? !continues(list, i, current, open, grammar)
+        : grammar.reserved.has(word) && !(grammar.clauses.get(open.kind)?.has(word) ?? true));
+    if (!starts) {
+      current.push(tok);
+      if (word !== '') track(open, word, at(list, i - 1));
+      continue;
+    }
+    if (current.length > 0) statements.push(current);
+    if (takesRest(list, i)) {
+      statements.push(list.slice(i));
+      return statements;
+    }
+    current = [tok];
+    open = opened(tok, at(list, i + 1), grammar);
+  }
+  if (current.length > 0) statements.push(current);
+  return statements;
+}
+
+/**
+ * A T-SQL statement's analysis (§2.12), or null for the statements every dialect shares (SELECT, INSERT, UPDATE,
+ * DELETE, MERGE, WITH, CREATE, ALTER, DROP, TRUNCATE, GRANT, REVOKE, SET options, USE, COMMIT, ROLLBACK, EXPLAIN).
+ */
+function tsqlStatement(list: Tok[], grammar: ImplicitStatements, alone: boolean): Analysis | null {
+  const first = isWord(list[0]) ? at(list, 0) : '';
+  const second = at(list, 1);
+  if (TSQL_READS.has(first)) return result('read');
+  if (TSQL_WRITES.has(first)) return result('write');
+  if (TSQL_UNKNOWN.has(first)) return unknown();
+  switch (first) {
+    case 'FETCH':
+      return result('read', [], top(list, 'INTO') === -1);
+    case 'READTEXT':
+      return result('read', [], true);
+    case 'RAISERROR':
+      return top(list, 'LOG') === -1 ? result('read') : unknown();
+    case 'WAITFOR':
+      // `WAITFOR (RECEIVE …)` and `WAITFOR (GET CONVERSATION GROUP …)` take messages off a queue.
+      if (second === '(') return result('write');
+      return second === 'DELAY' || second === 'TIME' ? result('read') : unknown();
+    case 'SET':
+      // `SET @x = …` sets a variable; any other SET is a session option.
+      return second.startsWith('@') ? result('read') : null;
+    case 'BEGIN':
+      return tsqlBegin(list, alone);
+    case 'END':
+      if (second === 'CONVERSATION') return result('write');
+      return list.length === 1 || second === 'TRY' || second === 'CATCH' ? result('read') : unknown();
+    case 'SAVE':
+      return result('transaction');
+    case 'SETUSER':
+    case 'REVERT':
+      return result('session');
+    case 'ADD':
+      return second === 'SIGNATURE' || second === 'COUNTERSIGNATURE' ? result('ddl') : unknown();
+    case 'DENY':
+    case 'ENABLE':
+    case 'DISABLE':
+      return result('ddl');
+    case 'RESTORE':
+      // It replaces a database.
+      return result('ddl', ['drop']);
+    case 'DBCC':
+      return dbcc(list, grammar);
+    case 'EXEC':
+    case 'EXECUTE':
+      return second === 'AS' ? result('session') : procedure(list, 1, grammar);
+    case 'INSERT':
+      // `INSERT … EXEC p` runs a procedure.
+      return top(list, 'EXEC') === -1 && top(list, 'EXECUTE') === -1 ? null : unknown();
+    case 'UPDATE':
+      return second === 'STATISTICS' ? result('ddl') : null;
+    case 'CREATE':
+    case 'ALTER':
+      return takesRest(list, 0) ? result('ddl') : null;
+    case 'EXPLAIN':
+      // The plan-only form takes its whole batch, so it is the batch's only statement.
+      return alone && planOnly(list) ? null : unknown();
+  }
+  if (grammar.starts.has(first) || list[0]?.word === '(') return null;
+  // `name:` is a label. Anything else runs a procedure by name, or starts with a reserved word that starts nothing.
+  return list.length === 2 && second === ':' && first !== '' ? result('read') : procedure(list, 0, grammar);
+}
+
+/** `BEGIN …`: a transaction, a Service Broker dialog or timer, a TRY or CATCH block, or a plain block. */
+function tsqlBegin(list: Tok[], alone: boolean): Analysis {
+  const second = at(list, 1);
+  if (second === 'TRAN' || second === 'TRANSACTION' || second === 'DISTRIBUTED') return result('transaction');
+  if (second === 'DIALOG' || second === 'CONVERSATION') return result('write');
+  // A bare BEGIN opens a block, unless it is its batch's only statement: the core's start of a transaction.
+  if (list.length === 1) return result(alone ? 'transaction' : 'read');
+  return list.length === 2 && (second === 'TRY' || second === 'CATCH') ? result('read') : unknown();
+}
+
+/** `DBCC <command> [(…)] [WITH <options>]`: a read for the commands that only report, unknown for any other. */
+function dbcc(list: Tok[], grammar: ImplicitStatements): Analysis {
+  const name = at(list, 1);
+  const close = at(list, 2) === '(' ? closing(list, 2) : 1;
+  if (close === -1) return unknown();
+  const args = list.slice(3, close);
+  const rest = list.slice(close + 1);
+  // Options change how it reports (`WITH NO_INFOMSGS, TABLERESULTS`), never what it does.
+  const options =
+    rest.length === 0 ||
+    (rest[0]?.word === 'WITH' &&
+      rest.slice(1).every((tok) => tok.word === ',' || (isWord(tok) && !grammar.reserved.has(tok.word))));
+  const reads =
+    DBCC_READS.has(name) || (name === 'SQLPERF' && args.length === 1 && at(args, 0) === 'LOGSPACE');
+  return reads && options ? result('read', [], true) : unknown();
+}
+
+/**
+ * `[EXEC] [@rc =] name …`: a system procedure the grammar knows, by its name; any other procedure, and a name that
+ * isn't one (dynamic SQL, a variable), is unknown.
+ */
+function procedure(list: Tok[], from: number, grammar: ImplicitStatements): Analysis {
+  let i = at(list, from).startsWith('@') && at(list, from + 1) === '=' ? from + 2 : from;
+  const parts = [''];
+  for (let tok = list[i]; tok !== undefined; tok = list[++i]) {
+    if (tok.word === '.') parts.push('');
+    else if (parts.at(-1) === '' && (isWord(tok) || tok.type === 'quotedIdentifier'))
+      parts[parts.length - 1] = functionName(tok);
+    else break;
+  }
+  const path = parts.join('.');
+  const dot = path.lastIndexOf('.');
+  const known = SYSTEM_QUALIFIERS.has(path.slice(0, Math.max(dot, 0)))
+    ? grammar.procedures.get(path.slice(dot + 1))
+    : undefined;
+  if (!known) return unknown();
+  const args = list.slice(i);
+  const limit = known.maxArguments ?? Infinity;
+  const count = args.length === 0 ? 0 : args.filter((tok) => tok.depth === 0 && tok.word === ',').length + 1;
+  // A named argument may be any of the procedure's parameters.
+  if (count > limit || (limit !== Infinity && args.some((tok) => tok.word === '='))) return unknown();
+  return result(known.kind, [], known.kind === 'read');
+}
+
+/** The statements of a token list: split at its top-level semicolons, empty ones dropped; T-SQL's as above. */
+function statementsOf(list: Tok[], rules: DialectRules): Tok[][] {
+  if (rules.implicitStatements) return implicitStatements(list, rules.implicitStatements);
   const statements: Tok[][] = [[]];
   for (const tok of list) {
     if (tok.depth === 0 && tok.word === ';' && tok.type === 'punctuation') statements.push([]);
@@ -497,15 +841,34 @@ function statementsOf(list: Tok[]): Tok[][] {
   return statements.filter((statement) => statement.length > 0);
 }
 
-/** Classifies a token list that may hold several statements (a MySQL script under `DELIMITER`): the riskiest wins. */
+/**
+ * Classifies a token list that may hold several statements (a MySQL script under `DELIMITER`, a T-SQL batch): the
+ * riskiest wins. A statement that calls a function with side effects anywhere, at any depth, is unknown as well.
+ */
 function analyzeStatements(list: Tok[], rules: DialectRules): Analysis {
-  const parts = statementsOf(list).map((part) => analyzeList(part, rules));
-  if (parts.length < 2) return parts[0] ?? unknown();
-  return combine(
-    parts,
-    parts.some((part) => part.rows),
-  );
+  const statements = statementsOf(list, rules);
+  const parts = statements.map((part) => {
+    const analysis = analyzeList(part, rules, statements.length === 1);
+    return hasSideEffects(part, rules) ? combine([analysis, unknown()], analysis.rows) : analysis;
+  });
+  const analysis =
+    parts.length < 2
+      ? (parts[0] ?? unknown())
+      : combine(
+          parts,
+          parts.some((part) => part.rows),
+        );
+  return rules.numbersEndAtDigits && gluedWord(list)
+    ? combine([analysis, unknown()], analysis.rows)
+    : analysis;
 }
+
+/**
+ * A word right after a number, with nothing between (`0xUPDATE`, `1eEXEC`, `$KILL`). T-SQL reads the word as the start
+ * of what follows, which may be a statement, so the batch fails closed (review of WP 5.3 PR 2).
+ */
+const gluedWord = (list: Tok[]): boolean =>
+  list.some((tok, i) => tok.type === 'number' && isWord(list[i + 1]) && list[i + 1]?.start === tok.end);
 
 /**
  * Whether SQL (one statement or several) opens or writes a file it names, or installs or loads an extension. The
@@ -523,7 +886,7 @@ export function opensFiles(sql: string, dialect: SqlDialect): boolean {
   const rules = rulesFor(dialect);
   const words = firstWords(rules);
   if (!words || !words.test(sql)) return false;
-  return statementsOf(toks(sql, rules, false)).some(
+  return statementsOf(toks(sql, rules, false), rules).some(
     (statement) =>
       (rules.attach && sqliteOpensFile(statement)) ||
       rules.fileStatements.some((leading) => startsWith(statementBody(statement), leading)),
@@ -560,11 +923,46 @@ function firstWords(rules: DialectRules): RegExp | null {
   if (!FIRST_WORDS.has(rules)) {
     const words = [
       ...(rules.attach ? ['ATTACH', 'VACUUM'] : []),
-      ...rules.fileStatements.map(([first]) => first ?? ''),
-    ].filter((word) => word !== '');
+      ...rules.fileStatements.flatMap((leading) => leading.slice(0, 1)),
+    ];
     FIRST_WORDS.set(rules, words.length === 0 ? null : new RegExp([...new Set(words)].join('|'), 'i'));
   }
   return FIRST_WORDS.get(rules) ?? null;
+}
+
+/** The statements `classify` finds in one piece of a script: the piece, or the statements of a T-SQL batch. */
+export function statementsIn(piece: string, dialect: SqlDialect): string[] {
+  const rules = rulesFor(dialect);
+  if (!rules.implicitStatements) return [piece];
+  // A statement's tokens are in order: its first starts it and its last ends it.
+  return statementsOf(toks(piece, rules, true), rules).map((statement) =>
+    piece.slice(statement[0]?.start ?? 0, statement.at(-1)?.end ?? 0),
+  );
+}
+
+/**
+ * How many statements `sql` holds (WP 5.3 §2.18): the statements `classify` finds in each piece `splitStatements`
+ * returns. For a T-SQL script, whose pieces are batches, that counts the statements inside them, with or without
+ * semicolons; for every other dialect it is the number of non-empty pieces. Callers that limit statements use it.
+ */
+export function countStatements(sql: string, dialect: SqlDialect): number {
+  return splitStatements(sql, dialect).reduce(
+    (count, piece) => count + statementsIn(piece.text, dialect).length,
+    0,
+  );
+}
+
+/**
+ * The batch a T-SQL plan-only `EXPLAIN <batch>` explains (WP 5.3 §2.5): the text from the statement after EXPLAIN to
+ * the end, or null when `sql` isn't one, and it then runs as written. EXPLAIN must be the batch's first token and a
+ * statement must follow it, as `classify` reads it, so the drivers and the gate decide plan-only alike. Always null for
+ * a dialect whose pieces aren't batches (no `implicitStatements`).
+ */
+export function explainedBatch(sql: string, dialect: SqlDialect): string | null {
+  const rules = rulesFor(dialect);
+  if (!rules.implicitStatements) return null;
+  const list = toks(sql, rules, true);
+  return planOnly(list) ? sql.slice(list[1]?.start ?? sql.length) : null;
 }
 
 export function classify(statement: string, dialect: SqlDialect): Classification {

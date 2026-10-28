@@ -14,8 +14,13 @@ import type { SqlDialect, StatementRange } from './types';
 // - MySQL/MariaDB: the client-side `DELIMITER` directive. Its line is part of no statement, and statements then end
 //   with the active delimiter.
 // - SQLite: `CREATE TRIGGER … BEGIN … END` bodies (with `CASE … END` inside).
+// - SQL Server: pieces are batches, which end at GO lines only (`batchSeparator`); `GO <count>` is a piece of its own.
 // A range starts at the statement's first token that is not whitespace or a comment, and ends after its last token
 // that is not whitespace, before the delimiter. Statements that are only whitespace or comments are dropped.
+
+/** The rest of a GO line after `GO`: nothing but whitespace and a `--` comment; or a count first. */
+const GO_LINE = /^[ \t\r]*(?:--.*)?$/;
+const GO_COUNT = /^[ \t]+\d+(?=[ \t\r]*(?:--.*)?$)/;
 
 /** Lower-case char codes of the first letters of the words the splitter tracks. */
 const TRACKED_INITIALS = [...'abcdefst'].map((letter) => letter.charCodeAt(0));
@@ -75,6 +80,14 @@ class Splitter {
         this.position = end;
         continue;
       }
+      if (this.rules.batchSeparator) {
+        if (lexer.lineStart) {
+          const go = this.goLine(out, start, end, type);
+          if (go === 'wait') break;
+          if (go === 'done') continue;
+        }
+        lexer.lineStart = false;
+      }
       if (type === 'comment') {
         if (this.start >= 0) this.lastEnd = end;
         this.position = end;
@@ -130,11 +143,37 @@ class Splitter {
   }
 
   /**
+   * Handles a GO line, whose `GO` is the token at `start`: ends the open piece, and makes `GO <count>` a piece of its
+   * own. Returns 'wait' when the token may be one but the rest of its line hasn't arrived (`position` stays put).
+   */
+  private goLine(out: Piece[], start: number, end: number, type: string): 'no' | 'done' | 'wait' {
+    const lexer = this.lexer;
+    if (type !== 'identifier' || end - start !== 2 || lexer.slice(start, end).toUpperCase() !== 'GO')
+      return 'no';
+    const lineEnd = lexer.lineEnd(end);
+    if (lineEnd === -1) return 'wait';
+    const rest = lexer.slice(end, lineEnd);
+    const count = GO_COUNT.exec(rest)?.[0];
+    if (count === undefined && !GO_LINE.test(rest)) return 'no';
+    this.finish(out, end);
+    if (count !== undefined) {
+      const range = { start, end: end + count.length, text: lexer.slice(start, end + count.length) };
+      out.push({ range, delimiterEnd: range.end });
+    }
+    lexer.lineStart = false;
+    this.position = lineEnd;
+    return 'done';
+  }
+
+  /**
    * Whether the rest of the open statement can be skipped as plain text up to the next quote, comment, delimiter or
-   * parenthesis: always in MySQL and generic SQL; in Postgres and SQLite once the first word shows it isn't a CREATE
-   * (BEGIN ATOMIC bodies, triggers) or a COPY (FROM STDIN).
+   * parenthesis (or line break, where GO lines end batches): always in MySQL and generic SQL; in SQL Server except at a
+   * line start; in Postgres and SQLite once the first word shows it isn't a CREATE (BEGIN ATOMIC bodies, triggers) or a
+   * COPY (FROM STDIN).
    */
   private plain(): boolean {
+    // At a line start, a GO line's `GO` may come next.
+    if (this.rules.batchSeparator && this.lexer.lineStart) return false;
     if (!this.tracksWords) return true;
     return this.words > 0 && this.first !== 'CREATE' && this.first !== 'COPY';
   }
@@ -239,6 +278,12 @@ export function statementAt(sql: string, offset: number, dialect: SqlDialect): S
   return onSameLine && significant(tokenize(tail, dialect)).length === 0 ? before.range : null;
 }
 
+const pieceTooLong = (cap: number) =>
+  suiteError(
+    'INVALID_INPUT',
+    `This script has more than ${cap / 1024 / 1024} MB without a GO line. Put GO lines between its statements.`,
+  );
+
 /**
  * Splits a script that arrives in chunks (SQL files, restores). Offsets are absolute across chunks, and the result
  * equals `splitStatements` on the whole text. Each chunk is read once; the stream keeps only the unfinished statement
@@ -249,6 +294,7 @@ export function createStatementStream(dialect: SqlDialect): {
   end(): StatementRange[];
 } {
   const splitter = new Splitter(dialect);
+  const cap = rulesFor(dialect).maxPieceBytes;
   let buffer = '';
   let base = 0;
   let ended = false;
@@ -259,6 +305,12 @@ export function createStatementStream(dialect: SqlDialect): {
       buffer = buffer.slice(keep - base);
       base = keep;
     }
+    // UTF-16 bytes: what the stream holds is the open piece.
+    if (
+      cap !== null &&
+      [buffer, ...out.map((piece) => piece.range.text)].some((text) => text.length * 2 > cap)
+    )
+      throw pieceTooLong(cap);
     return out.map((piece) => piece.range);
   };
   return {

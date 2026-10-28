@@ -1,5 +1,6 @@
 import { STARTUP_SQL_MAX_LENGTH } from '@suite/contracts';
 import {
+  countStatements,
   splitStatements,
   startupProblems,
   STARTUP_SQL_MAX_STATEMENTS,
@@ -68,9 +69,8 @@ export function startupMessages(sql: string, dialect: SqlDialect): Message[] {
   );
 }
 
-/** How many statements the startup SQL runs (the rule's count: empty and comment-only ones don't). */
-export const statementCount = (sql: string, dialect: SqlDialect): number =>
-  startupStatements(sql, dialect).length;
+/** How many statements the startup SQL runs: the rule's count, which counts each statement of a T-SQL batch. */
+export const statementCount = (sql: string, dialect: SqlDialect): number => countStatements(sql, dialect);
 
 /** The collapsed section's line: "Startup SQL: 2 statements · Pre-connect: aws", each part only when set. */
 export function startupSummary(draft: FormDraft): Message[] {

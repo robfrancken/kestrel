@@ -1,6 +1,6 @@
 import { STARTUP_SQL_MAX_LENGTH, type StatementKind } from '@suite/contracts';
 
-import { classify, opensFiles } from './classify';
+import { classify, countStatements, opensFiles, statementsIn } from './classify';
 import { rulesFor, type DialectRules } from './dialects';
 import { splitStatements } from './split';
 import { significant, tokenize, tokenizeWith } from './tokenize';
@@ -103,8 +103,8 @@ function words(tokens: Token[], rules: DialectRules): Word[] {
 /** The engine refusal of one reading's words; see `engineRefusal`. */
 function wordRefusal(list: { text: string }[], rules: DialectRules): StartupProblemReason | null {
   const first = list[0]?.text;
+  if (rules.startupRefusesUse && first === 'USE') return 'switchesDatabase';
   if (rules.mysqlSet) {
-    if (first === 'USE') return 'switchesDatabase';
     if (first === 'SET') {
       // `SET STATEMENT var = value FOR <statement>` runs a statement of any kind.
       if (list[1]?.text === 'STATEMENT') return 'notAllowed';
@@ -193,14 +193,17 @@ function charsetRefusal(list: Word[]): StartupProblemReason | null {
 export function engineRefusal(sql: string, dialect: SqlDialect): StartupProblemReason | null {
   if (opensFiles(sql, dialect)) return 'notAllowed';
   const rules = rulesFor(dialect);
-  for (const tokens of readings(sql, rules)) {
-    const list = words(tokens, rules);
-    const reason =
-      wordRefusal(
-        list.filter((token) => token.word),
-        rules,
-      ) ?? (rules.mysqlSet ? charsetRefusal(list) : null);
-    if (reason) return reason;
+  // A T-SQL batch holds several statements: each is checked.
+  for (const statement of statementsIn(sql, dialect)) {
+    for (const tokens of readings(statement, rules)) {
+      const list = words(tokens, rules);
+      const reason =
+        wordRefusal(
+          list.filter((token) => token.word),
+          rules,
+        ) ?? (rules.mysqlSet ? charsetRefusal(list) : null);
+      if (reason) return reason;
+    }
   }
   return null;
 }
@@ -212,7 +215,8 @@ export function startupProblems(sql: string, dialect: SqlDialect): StartupProble
     (range) => significant(tokenize(range.text, dialect)).length > 0,
   );
   if (sql.length > STARTUP_SQL_MAX_LENGTH) problems.push({ statement: null, reason: 'tooLong', kind: null });
-  if (statements.length > STARTUP_SQL_MAX_STATEMENTS)
+  // A T-SQL batch is one piece but may hold many statements: the limit counts statements.
+  if (countStatements(sql, dialect) > STARTUP_SQL_MAX_STATEMENTS)
     problems.push({ statement: null, reason: 'tooManyStatements', kind: null });
   // A whole-text problem: the statements themselves are read past a backslash the server may read otherwise.
   if (rules.settingsDecideBackslash && sql.includes('\\'))

@@ -9,7 +9,7 @@ import type {
   SmokeRunState,
   SmokeSqlCheckResult,
 } from '@suite/contracts';
-import { classify, splitStatements, tokenize, type SqlDialect } from '@suite/sql-tools';
+import { classify, countStatements, tokenize, type SqlDialect } from '@suite/sql-tools';
 
 import type { SmokeCodeOutcome } from '#core/smoke';
 
@@ -24,11 +24,8 @@ const LOCKS = new Set(['UPDATE', 'SHARE', 'NO', 'KEY']);
 
 /** Whether `sql` is anything but one read without a lock or an INTO: refused before it reaches the database. */
 export function sqlRefusal(sql: string, dialect: SqlDialect): boolean {
-  if (
-    splitStatements(sql, dialect).filter((range) => sql.slice(range.start, range.end).trim() !== '')
-      .length !== 1
-  )
-    return true;
+  // The statements classify finds: a T-SQL batch holds several without semicolons (WP 5.3).
+  if (countStatements(sql, dialect) !== 1) return true;
   if (classify(sql, dialect).kind !== 'read') return true;
   const words = tokenize(sql, dialect)
     .filter((token) => token.type === 'keyword' || token.type === 'identifier')

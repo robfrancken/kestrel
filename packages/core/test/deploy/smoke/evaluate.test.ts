@@ -48,6 +48,13 @@ describe('SQL a smoke check may run', () => {
     ] as const)
       expect(sqlRefusal(sql, dialect), sql).toBe(true);
   });
+
+  // WP 5.3 (§2.18): a T-SQL batch holds statements without semicolons, so the rule counts what classify finds.
+  it('counts the statements inside a SQL Server batch', () => {
+    expect(sqlRefusal('SELECT COUNT(*) FROM users', 'sqlserver')).toBe(false);
+    for (const sql of ['SELECT 1 SELECT 2', 'SELECT 1; SELECT 2', 'SELECT 1 DELETE FROM t'])
+      expect(sqlRefusal(sql, 'sqlserver'), sql).toBe(true);
+  });
 });
 
 describe('a SQL check’s value', () => {
