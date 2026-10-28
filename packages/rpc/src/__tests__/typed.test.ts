@@ -17,6 +17,8 @@ import {
   createCoreServer,
   createMainClient,
   createMainServer,
+  createBridgeClient,
+  createBridgeServer,
   type CoreClient,
 } from '../typed';
 
@@ -70,6 +72,23 @@ describe('typed helpers', () => {
       weak: false,
     });
     await expect(main.main.secrets.encrypt({ plaintext: 'x' })).rejects.toMatchObject({
+      code: 'UNSUPPORTED',
+    });
+  });
+
+  it('serves bridge.* to suite-mcp, and nothing of the core catalog (WP 5.18)', async () => {
+    const [clientSide, serverSide] = pair();
+    const nonce = 'N'.repeat(43);
+    createBridgeServer({
+      handlers: { 'bridge.hello': () => ({ nonce, proof: 'P'.repeat(43) }) },
+    }).connect(serverSide);
+    const bridge = createBridgeClient(clientSide);
+    await expect(bridge.bridge.hello({ nonce })).resolves.toEqual({ nonce, proof: 'P'.repeat(43) });
+    await expect(bridge.bridge.connections()).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+    // A client speaking the core's catalog over the same kind of socket reaches nothing.
+    const [otherClient, otherServer] = pair();
+    createBridgeServer({ handlers: {} }).connect(otherServer);
+    await expect(createCoreClient(otherClient).connections.list()).rejects.toMatchObject({
       code: 'UNSUPPORTED',
     });
   });
@@ -151,6 +170,8 @@ describe('typed helpers', () => {
         | 'deploy.logs.lines'
         | 'capture.requests.added'
         | 'snapshots.changed'
+        | 'mcp.changed'
+        | 'mcp.activity'
       >();
     expectTypeOf<Parameters<Parameters<CoreClient['on']>[1]>[0]>().not.toBeAny();
     expectTypeOf<CoreClient>().not.toHaveProperty('nope');

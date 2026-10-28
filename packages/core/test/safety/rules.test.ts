@@ -129,6 +129,65 @@ describe('decide', () => {
   });
 });
 
+describe('decide for origin mcp (WP 5.18: an agent over the MCP bridge, which can ask nobody)', () => {
+  const mcp = (level: SafeModeLevel, statements: StatementSummary[], mcpWrites?: boolean) =>
+    decide({ level, origin: 'mcp', statements, dialect: 'generic', ...(mcpWrites ? { mcpWrites } : {}) });
+  const reasonOf = (decision: ReturnType<typeof decide>) =>
+    typeof decision === 'object'
+      ? (decision.reject.data as { reason?: string } | undefined)?.reason
+      : decision;
+
+  it('mcp: reads are allowed at every level', () => {
+    for (const level of LEVELS) expect(mcp(level, MIXES['read'] ?? []), level).toBe('allow');
+  });
+
+  it('mcp: a write is rejected without mcpWrites, and so are transaction and session statements', () => {
+    for (const level of LEVELS)
+      for (const [mix, statements] of Object.entries(MIXES)) {
+        if (mix === 'read') continue;
+        const decision = mcp(level, statements);
+        expect(typeof decision, `${level} ${mix}`).toBe('object');
+        expect(reasonOf(decision), `${level} ${mix}`).toBe(level === 'readOnly' ? undefined : 'writesOff');
+      }
+  });
+
+  it('mcp: with mcpWrites a confirm decision is rejected, never asked', () => {
+    for (const level of LEVELS)
+      for (const [mix, statements] of Object.entries(MIXES))
+        expect(mcp(level, statements, true), `${level} ${mix}`).not.toBe('confirm');
+    expect(reasonOf(mcp('confirmWrites', MIXES['write'] ?? [], true))).toBe('needsConfirmation');
+    expect(reasonOf(mcp('confirmAll', MIXES['write'] ?? [], true))).toBe('needsConfirmation');
+  });
+
+  it('mcp: with mcpWrites at level off a destructive write is still rejected', () => {
+    expect(mcp('off', MIXES['write'] ?? [], true)).toBe('allow');
+    expect(mcp('confirmDestructive', MIXES['write'] ?? [], true)).toBe('allow');
+    for (const mix of ['destructiveWrite', 'destructiveDdl', 'modifyingCte', 'disablesReadOnly'])
+      for (const level of ['off', 'confirmDestructive'] as const)
+        expect(reasonOf(mcp(level, MIXES[mix] ?? [], true)), `${level} ${mix}`).toBe('needsConfirmation');
+  });
+
+  it('mcp: level readOnly rejects writes even with mcpWrites', () => {
+    const decision = mcp('readOnly', MIXES['write'] ?? [], true);
+    if (typeof decision === 'string') throw new Error(`expected a rejection, got ${decision}`);
+    expect(decision.reject).toMatchObject({
+      code: 'READ_ONLY_VIOLATION',
+      message: 'This connection is read-only',
+    });
+  });
+
+  it('mcp: refusals say what to do in the app', () => {
+    for (const decision of [
+      mcp('off', MIXES['write'] ?? []),
+      mcp('confirmWrites', MIXES['write'] ?? [], true),
+    ]) {
+      if (typeof decision === 'string') throw new Error(`expected a rejection, got ${decision}`);
+      expect(decision.reject).toMatchObject({ code: 'READ_ONLY_VIOLATION', retryable: false });
+      expect(decision.reject.hint).toBeTruthy();
+    }
+  });
+});
+
 describe('decide on SQLite statements that open or write files', () => {
   // ROB-124: ATTACH opens or creates any file and VACUUM INTO writes one, past the files the user chose.
   const MESSAGE =

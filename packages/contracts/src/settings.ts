@@ -140,6 +140,10 @@ export const SettingsSchema = z.object({
   'snapshots.autoKeep': int(1, 20).default(3),
   // WP 5.13 (snippets.ts): the snippets library, global or per connection. Portable: sync carries it.
   'snippets.library': SnippetLibrarySchema.default((): Snippet[] => []),
+  // WP 5.18 plan Q16 (2.39.0): rows an agent's query returns at most, and seconds it may run. The bridge's switch and
+  // each connection's access are held by the core, never here.
+  'mcp.maxRows': int(1, 5000).default(500),
+  'mcp.timeoutSeconds': int(1, 300).default(30),
 });
 
 export type Settings = z.output<typeof SettingsSchema>;

@@ -6,6 +6,7 @@ import { SITES_EVENTS } from './applets/sites/events';
 import { REVIEW_EVENTS } from './applets/review/events';
 import { DEPLOY_EVENTS } from './applets/deploy/events';
 import { CAPTURE_EVENTS } from './capture';
+import { MCP_EVENTS } from './mcp';
 import { event, type PayloadOf } from './catalog';
 import { ConnectionStateSchema } from './connections';
 import { ConsoleEntrySchema } from './console';
@@ -134,6 +135,8 @@ export const CORE_EVENTS = {
   // Capture and snapshot design §8.2 and §16.2.
   ...CAPTURE_EVENTS,
   ...SNAPSHOTS_EVENTS,
+  // WP 5.18 (2.39.0).
+  ...MCP_EVENTS,
 } as const;
 
 export type CoreEventName = keyof typeof CORE_EVENTS;

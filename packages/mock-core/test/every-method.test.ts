@@ -700,6 +700,18 @@ describe('every RPC method', () => {
       await core.snapshots.apply({ planId: removing.planId });
       await call('snapshots.diff.get', () => core.snapshots.diff.get({ diffId: MOCK_DIFF_ID }));
     }
+    // mcp.* (WP 5.18, 2.39.0): the bridge on, a local connection opted in with writes, a source on, then off again.
+    await call('mcp.status', () => core.mcp.status());
+    await call('mcp.setEnabled', () => core.mcp.setEnabled({ enabled: true }));
+    await call('mcp.access.set', () =>
+      core.mcp.access.set({ connectionId: ids.localSqlite, read: true, writes: true }),
+    );
+    await call('mcp.access.list', () => core.mcp.access.list());
+    await call('mcp.sources.set', () => core.mcp.sources.set({ source: 'requests', enabled: true }));
+    await call('mcp.snippets', () => core.mcp.snippets());
+    await call('mcp.rotateToken', () => core.mcp.rotateToken());
+    await call('mcp.activity.list', () => core.mcp.activity.list({ limit: 10 }));
+    await core.mcp.setEnabled({ enabled: false });
     // accounts and review (WP 14.1): sign in with a token, then sign off on acme/shop#128 tested at a URL.
     const flow = await call('accounts.signIn.start', () => core.accounts.signIn.start({ kind: 'github' }));
     await call('accounts.signIn.cancel', () => core.accounts.signIn.cancel({ flowId: flow.flowId }));

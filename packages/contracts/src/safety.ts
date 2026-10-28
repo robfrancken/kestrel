@@ -37,8 +37,10 @@ export interface Classification {
 // 'startup' (database 1.x §7.3): a connection's startup SQL, allowed or rejected at every level, never confirmed.
 // 'admin' (WP 4.1): `activity.kill` and `users.apply`. The gate decides it as it does `structure`; the console log
 // shows it apart from structure edits.
+// 'mcp' (WP 5.18): an agent's SQL over the MCP bridge. Reads at every level; writes only when the bridge allows them,
+// at least as confirmDestructive; never confirmed, because the bridge can't ask anyone.
 export type SafetyOrigin =
-  'editor' | 'grid' | 'structure' | 'import' | 'sqlFile' | 'restore' | 'app' | 'startup' | 'admin';
+  'editor' | 'grid' | 'structure' | 'import' | 'sqlFile' | 'restore' | 'app' | 'startup' | 'admin' | 'mcp';
 
 export interface StatementSummary {
   index: number;
@@ -101,6 +103,7 @@ export const SafetyOriginSchema = z.enum([
   'app',
   'startup',
   'admin',
+  'mcp',
 ]);
 
 export const StatementSummarySchema = z.object({

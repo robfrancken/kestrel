@@ -30,6 +30,8 @@ export * from './history';
 export * from './links';
 export * from './masking';
 export * from './main';
+export * from './mcp';
+export * from './mcp-bridge';
 export * from './methods';
 export * from './notifications';
 export * from './objects';

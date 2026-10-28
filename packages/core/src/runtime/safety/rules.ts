@@ -70,6 +70,31 @@ export const opensFilesError = (dialect: SqlDialect, at = ''): SuiteErrorExcepti
         { hint: 'Open the other database file as its own connection, or back this one up instead.' },
       );
 
+/**
+ * Origin `mcp` (WP 5.18): an agent's statement over the MCP bridge. `writesOff` when the connection doesn't let agents
+ * write; `needsConfirmation` where any other origin would ask, because the bridge can ask nobody.
+ */
+function mcpRefusal(reason: 'writesOff' | 'needsConfirmation'): { reject: SuiteError } {
+  return {
+    reject: toPlainSuiteError(
+      reason === 'writesOff'
+        ? suiteError('READ_ONLY_VIOLATION', 'Agents may only read this connection', {
+            hint: 'Let agents write to this connection in the agent settings. Only local environments allow it.',
+            data: { reason },
+          })
+        : suiteError('READ_ONLY_VIOLATION', 'This statement needs a person to confirm it', {
+            hint: 'Run it in the app, where you can review it and confirm.',
+            data: { reason },
+          }),
+    ),
+  };
+}
+
+/** Origin `mcp` never confirms: a confirmation becomes a refusal. Every other decision stands. */
+export function withoutConfirmation(origin: SafetyOrigin, decision: Decision): Decision {
+  return origin === 'mcp' && decision === 'confirm' ? mcpRefusal('needsConfirmation') : decision;
+}
+
 function startupViolation(): { reject: SuiteError } {
   return {
     reject: toPlainSuiteError(
@@ -84,7 +109,8 @@ function startupViolation(): { reject: SuiteError } {
  * Allow, confirm or reject (spec 01 §4.5). SQL that opens or writes a file by name is rejected first, everywhere;
  * unknown statements count as writes; `app` never prompts and only reads; `startup` never prompts either and takes
  * what the shared startup rule admits (spec 10.5 §7.3), at every level; `confirmAll` confirms every statement only
- * from the editor and SQL files, and writes from anywhere else.
+ * from the editor and SQL files, and writes from anywhere else. `mcp` (WP 5.18) reads at every level, and writes only
+ * with `mcpWrites`, decided as the editor at no less than `confirmDestructive`, and never confirmed.
  */
 export function decide(input: {
   level: SafeModeLevel;
@@ -92,6 +118,8 @@ export function decide(input: {
   statements: StatementSummary[];
   /** The connection's dialect. */
   dialect: SqlDialect;
+  /** Origin `mcp` only: the bridge found the connection lets agents write, on an environment that isn't protected. */
+  mcpWrites?: boolean;
 }): Decision {
   const { level, origin, statements, dialect } = input;
   if (statements.some((s) => opensFiles(s.sql, dialect)))
@@ -102,6 +130,16 @@ export function decide(input: {
       ? 'allow'
       : startupViolation();
   const writes = statements.some((s) => !isRead(s));
+  if (origin === 'mcp' && writes && level !== 'readOnly') {
+    if (input.mcpWrites !== true) return mcpRefusal('writesOff');
+    const asEditor = decide({
+      level: level === 'off' ? 'confirmDestructive' : level,
+      origin: 'editor',
+      statements,
+      dialect,
+    });
+    return withoutConfirmation('mcp', asEditor);
+  }
   if (origin === 'app' || level === 'readOnly') return writes ? readOnlyViolation(origin) : 'allow';
   if (statements.length === 0) return 'allow';
   switch (level) {

@@ -15,6 +15,7 @@ import { SITES_METHODS } from './applets/sites/methods';
 import { REVIEW_METHODS } from './applets/review/methods';
 import { DEPLOY_METHODS } from './applets/deploy/methods';
 import { CAPTURE_METHODS } from './capture';
+import { MCP_METHODS } from './mcp';
 import { method, NoParams, VoidResult, type ParamsOf, type ResultOf } from './catalog';
 import {
   ConnectionConfigSchema,
@@ -900,6 +901,9 @@ export const CORE_METHODS = {
   // Capture and snapshot design §8.2 and §16.2: the shared capture.* and snapshots.* namespaces.
   ...CAPTURE_METHODS,
   ...SNAPSHOTS_METHODS,
+  // WP 5.18 (2.39.0): the suite MCP server's switch, access, snippets and activity. The bridge's own methods are
+  // MCP_BRIDGE_METHODS, which no window can call.
+  ...MCP_METHODS,
 } as const;
 
 export type CoreMethodName = keyof typeof CORE_METHODS;
