@@ -23,6 +23,7 @@ export const rules: DialectRules = {
   setPassword: true,
   // `NO_BACKSLASH_ESCAPES`.
   settingsDecideBackslash: true,
+  startupRefusesUse: true,
   mysqlSet: true,
   formatter: mysql,
   formatterParams: null,

@@ -9,6 +9,24 @@ import { rules as postgres } from './postgres';
 import { rules as sqlite } from './sqlite';
 import { rules as sqlserver } from './sqlserver';
 
+/** A system procedure `classify` knows (T-SQL's `sp_help`): what it does, and how many arguments, by position, keep it so. */
+export interface Procedure {
+  readonly kind: 'read' | 'ddl';
+  readonly maxArguments?: number;
+}
+
+/**
+ * The grammar that finds statements without semicolons (T-SQL, WP 5.3 §2.12): the words that start a statement, the
+ * reserved words, the reserved words each statement takes (`clauses`; a start word not listed takes any), and the
+ * system procedures by upper-case name.
+ */
+export interface ImplicitStatements {
+  readonly starts: ReadonlySet<string>;
+  readonly reserved: ReadonlySet<string>;
+  readonly clauses: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly procedures: ReadonlyMap<string, Procedure>;
+}
+
 // Every way the dialects differ, as data. The lexer, splitter, classifier, quoting, startup rule and formatter read
 // these flags and never test the dialect itself (test/dialect-rules.test.ts), so a dialect is one file here: it
 // overrides `generic` (or the dialect it is built on) and is listed in RULES.
@@ -101,7 +119,12 @@ export interface DialectRules {
   readonly extraQueryStarts: ReadonlySet<string>;
   /** `CREATE OR REPLACE TABLE` replaces the table's rows, so it counts as a drop. */
   readonly replaceTableDrops: boolean;
-  /** Built-in functions with side effects, upper-cased: a SELECT that calls one is `unknown`. */
+  /**
+   * Statements need no `;`: a statement also starts at one of the grammar's start words, unless a continuation rule
+   * keeps the word in the statement before (T-SQL). Null where `;` alone ends a statement.
+   */
+  readonly implicitStatements: ImplicitStatements | null;
+  /** Built-in functions with side effects, upper-cased: a statement that calls one, anywhere, is `unknown`. */
   readonly sideEffectFunctions: ReadonlySet<string>;
   /** `set_config(name, value, …)` sets a session setting. */
   readonly setConfig: boolean;
@@ -135,8 +158,10 @@ export interface DialectRules {
    * session SET. A backslash anywhere in startup SQL is refused outright. SQLite's never escapes.
    */
   readonly settingsDecideBackslash: boolean;
-  /** MySQL's SET rules: `USE`, server scopes, `SET STATEMENT`, `autocommit` and the client character set are refused,
-   *  and SET reads quoted names as words. */
+  /** A statement that starts with `USE` is refused: the connection picks the database. */
+  readonly startupRefusesUse: boolean;
+  /** MySQL's SET rules: server scopes, `SET STATEMENT`, `autocommit` and the client character set are refused, and SET
+   *  reads quoted names as words. */
   readonly mysqlSet: boolean;
   /** Functions startup SQL may not call, upper-cased. */
   readonly refusedStartupFunctions: ReadonlySet<string>;

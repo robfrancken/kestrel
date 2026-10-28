@@ -1,6 +1,7 @@
 import type { PreConnectCommand } from '@suite/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { statementCount } from '../composables/startup';
 import { useConnectionDraftStore } from '../stores/draft';
 import { useConnectionsUiStore } from '../stores/ui';
 import {
@@ -142,5 +143,13 @@ describe('the Startup section', () => {
     useConnectionDraftStore().draft!.startupSql = '  \n ';
     await click('connections.form.save');
     expect(app.mock.state.connections.get(CONNECTION_IDS.stagingShop)?.startupSql).toBeNull();
+  });
+});
+
+describe('the startup statement count', () => {
+  // WP 5.3 (§2.18): a SQL Server batch holds statements without semicolons; the summary counts each.
+  it('counts the statements inside a SQL Server batch', () => {
+    expect(statementCount('SET NOCOUNT ON\nSET LANGUAGE British\nGO\nSELECT 1', 'sqlserver')).toBe(3);
+    expect(statementCount("SET TIME ZONE 'UTC'; SELECT 1", 'postgres')).toBe(2);
   });
 });

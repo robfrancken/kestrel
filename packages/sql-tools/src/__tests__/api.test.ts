@@ -22,6 +22,7 @@ describe('@suite/sql-tools API (spec 02 §8)', () => {
       'chartProblem',
       'chartProblemError',
       'classify',
+      'countStatements',
       'createStatementStream',
       'dialectOfEngine',
       'findParameters',

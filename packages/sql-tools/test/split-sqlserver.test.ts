@@ -78,7 +78,10 @@ describe('the piece cap', () => {
   const LINE = 'INSERT INTO t VALUES (1000000);\n';
   const MB = LINE.repeat(16_384);
 
-  it('fails a stream as soon as the piece it holds passes 64 MB without a GO line', () => {
+  // Each streams more than 64 MB.
+  const SLOW = { timeout: 60_000 };
+
+  it('fails a stream as soon as the piece it holds passes 64 MB without a GO line', SLOW, () => {
     const stream = createStatementStream('sqlserver');
     let pushed = 0;
     let error: unknown;
@@ -95,7 +98,7 @@ describe('the piece cap', () => {
     });
   });
 
-  it('streams a longer script with a GO line every 1,000 statements to the end', () => {
+  it('streams a longer script with a GO line every 1,000 statements to the end', SLOW, () => {
     const chunk = `${LINE.repeat(1_000)}GO\n`.repeat(16);
     const stream = createStatementStream('sqlserver');
     let batches = 0;
@@ -104,7 +107,7 @@ describe('the piece cap', () => {
     expect(batches).toBe(70 * 16);
   });
 
-  it('caps no other dialect', () => {
+  it('caps no other dialect', SLOW, () => {
     const stream = createStatementStream('generic');
     expect(stream.push('SELECT 1 '.repeat(3_800_000))).toEqual([]);
     expect(stream.end()).toHaveLength(1);

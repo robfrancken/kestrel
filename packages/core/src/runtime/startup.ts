@@ -11,6 +11,7 @@ import {
 } from '@suite/contracts';
 import type { DriverDescriptor, DriverSession } from '@suite/driver-api';
 import {
+  countStatements,
   STARTUP_SQL_MAX_STATEMENTS,
   startupProblems,
   type SqlDialect,
@@ -202,8 +203,9 @@ export async function runStartupSql(
 ): Promise<number> {
   const statements = summarize(sql, options.dialect);
   if (statements.length === 0) return 0;
-  // The check sees one statement at a time, so the count is checked first (connections.save checks it too).
-  if (statements.length > STARTUP_SQL_MAX_STATEMENTS) throw tooMany();
+  // The check sees one statement at a time, so the count is checked first (connections.save checks it too). It counts
+  // statements, not pieces: a T-SQL batch holds several (WP 5.3).
+  if (countStatements(sql, options.dialect) > STARTUP_SQL_MAX_STATEMENTS) throw tooMany();
   for (const [at, statement] of statements.entries()) {
     try {
       await options.check(statement);
