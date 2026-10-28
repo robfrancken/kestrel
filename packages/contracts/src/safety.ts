@@ -19,6 +19,9 @@ export type StatementKind = 'read' | 'write' | 'ddl' | 'transaction' | 'session'
 // narrowed attribute or a new password). The core sets it on users.apply; the classifier never gives it.
 // 'ambiguousSql' (WP 5.6, 2.40.0): the dialect's two readings of a batch disagree on where a statement ends or what
 // it is (Redshift's backslashes in strings). The statement is unknown, and destructive.
+// 'reachesOutside' (WP 5.17, 2.42.0): for origin `ai` only, the gate's: the statement calls a function that reaches
+// files, the network or SQL in a string, or spells a name the tokenizer can't read the way the server will. It makes
+// the statement destructive, so it asks at every level, readOnly included. The classifier never gives it.
 export type SafetyReason =
   | 'missingWhere'
   | 'drop'
@@ -29,7 +32,8 @@ export type SafetyReason =
   | 'unknownStatement'
   | 'dataLoss'
   | 'revokesAccess'
-  | 'ambiguousSql';
+  | 'ambiguousSql'
+  | 'reachesOutside';
 
 export interface Classification {
   kind: StatementKind;
@@ -43,8 +47,20 @@ export interface Classification {
 // shows it apart from structure edits.
 // 'mcp' (WP 5.18): an agent's SQL over the MCP bridge. Reads at every level; writes only when the bridge allows them,
 // at least as confirmDestructive; never confirmed, because the bridge can't ask anyone.
+// 'ai' (WP 5.17, 2.42.0): editor text the user accepted from the AI. Every statement that isn't a read, and every
+// destructive one, asks at every level, off included; readOnly rejects writes; otherwise the editor's rule.
 export type SafetyOrigin =
-  'editor' | 'grid' | 'structure' | 'import' | 'sqlFile' | 'restore' | 'app' | 'startup' | 'admin' | 'mcp';
+  | 'editor'
+  | 'grid'
+  | 'structure'
+  | 'import'
+  | 'sqlFile'
+  | 'restore'
+  | 'app'
+  | 'startup'
+  | 'admin'
+  | 'mcp'
+  | 'ai';
 
 export interface StatementSummary {
   index: number;
@@ -89,6 +105,7 @@ export const SafetyReasonSchema = z.enum([
   'dataLoss',
   'revokesAccess',
   'ambiguousSql',
+  'reachesOutside',
 ]);
 
 export const ClassificationSchema = z.object({
@@ -109,7 +126,12 @@ export const SafetyOriginSchema = z.enum([
   'startup',
   'admin',
   'mcp',
+  'ai',
 ]);
+
+/** The origins `query.run` and `explain.plan` take (WP 5.17, 2.42.0): typed text, or text the user accepted from AI. */
+export const RunOriginSchema = SafetyOriginSchema.extract(['editor', 'ai']);
+export type RunOrigin = z.infer<typeof RunOriginSchema>;
 
 export const StatementSummarySchema = z.object({
   index: z.number().int().nonnegative(),

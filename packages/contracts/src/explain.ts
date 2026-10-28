@@ -120,21 +120,34 @@ function nodeCount(node: ExplainNode): number {
   return total;
 }
 
+const planFields = {
+  engine: EngineIdSchema,
+  analyzed: z.boolean(),
+  root: ExplainNodeSchema,
+  planningMs: count,
+  executionMs: count,
+  highlights: z.array(ExplainHighlightSchema),
+  truncated: z.boolean(),
+};
+
+const nodeCap = {
+  check: (plan: { root: ExplainNode }) => nodeCount(plan.root) <= EXPLAIN_MAX_NODES,
+  message: { message: `A plan may have at most ${EXPLAIN_MAX_NODES} nodes`, path: ['root'] },
+};
+
 export const ExplainPlanSchema = z
   .object({
-    engine: EngineIdSchema,
-    analyzed: z.boolean(),
-    root: ExplainNodeSchema,
-    planningMs: count,
-    executionMs: count,
+    ...planFields,
     raw: z.object({ format: z.enum(['json', 'text']), text: utf8Text(EXPLAIN_RAW_MAX_BYTES, 'A raw plan') }),
-    highlights: z.array(ExplainHighlightSchema),
-    truncated: z.boolean(),
   })
-  .refine((plan) => nodeCount(plan.root) <= EXPLAIN_MAX_NODES, {
-    message: `A plan may have at most ${EXPLAIN_MAX_NODES} nodes`,
-    path: ['root'],
-  });
+  .refine(nodeCap.check, nodeCap.message);
+
+/**
+ * A plan without the engine's own text (WP 5.16, 2.42.0): the normalised tree an AI request may carry. Strict, so a
+ * plan that still has `raw` is refused rather than quietly stripped.
+ */
+export const ExplainPlanWithoutRawSchema = z.strictObject(planFields).refine(nodeCap.check, nodeCap.message);
+export type ExplainPlanWithoutRaw = Omit<ExplainPlan, 'raw'>;
 
 /** `explain.plan`'s statement. */
 export const ExplainSqlSchema = utf8Text(EXPLAIN_SQL_MAX_BYTES, 'The statement').min(1);

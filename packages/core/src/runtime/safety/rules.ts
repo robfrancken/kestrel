@@ -173,7 +173,9 @@ function startupViolation(): { reject: SuiteError } {
  * unknown statements count as writes; `app` never prompts and only reads; `startup` never prompts either and takes
  * what the shared startup rule admits (spec 10.5 §7.3), at every level; `confirmAll` confirms every statement only
  * from the editor and SQL files, and writes from anywhere else. `mcp` (WP 5.18) reads at every level, and writes only
- * DML with `mcpWrites`, decided as the editor at no less than `confirmDestructive`, and never confirmed.
+ * DML with `mcpWrites`, decided as the editor at no less than `confirmDestructive`, and never confirmed. `ai` (WP 5.17)
+ * asks before every statement that isn't a read, and every destructive one, at every level, `off` included: at
+ * `readOnly` a write is rejected and a destructive read (the gate's reachesOutside) asks; anything else is the editor's.
  */
 export function decide(input: {
   level: SafeModeLevel;
@@ -196,6 +198,11 @@ export function decide(input: {
       : startupViolation();
   }
   const writes = statements.some((s) => !isRead(s));
+  if (origin === 'ai') {
+    if (level === 'readOnly' && writes) return readOnlyViolation(origin);
+    if (writes || statements.some(isDestructive)) return 'confirm';
+    return decide({ ...input, origin: 'editor' });
+  }
   if (origin === 'mcp' && writes && level !== 'readOnly') {
     if (input.mcpWrites !== true) return mcpRefusal('writesOff');
     if (!statements.every((s) => isMcpDml(s, dialect))) return mcpRefusal('kindNotAllowed');

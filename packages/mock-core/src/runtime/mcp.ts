@@ -1,7 +1,6 @@
 import { brand } from '@suite/brand';
 import {
   suiteError,
-  type EnvironmentTag,
   type McpAccess,
   type McpActivity,
   type McpLauncher,
@@ -10,8 +9,7 @@ import {
   type McpStatus,
 } from '@suite/contracts';
 
-import { connectionLinks, projectRecord, projectView } from './projects';
-import { connectionPolicy } from './protection';
+import { isProtectedConnection } from './protection';
 import type { MockState } from './state';
 
 // mcp.* emulated (WP 5.18, 2.39.0): the bridge's switch, each connection's access and the readable sources, with the
@@ -88,34 +86,12 @@ export function setMcpSource(mock: MockState, source: McpSource, enabled: boolea
   return changed(mock);
 }
 
-const PROTECTED_TAGS: ReadonlySet<EnvironmentTag> = new Set(['staging', 'production']);
-
-/**
- * Plan §3.1.4 and the coordinator's rule (review of #430): protected when its own tag is staging or production, when
- * its effective policy is, or when it is linked to a staging or production Project environment. The tag counts on its
- * own, so lowering production's execute rung doesn't unprotect it.
- */
-function isProtected(mock: MockState, connectionId: string): boolean {
-  const config = mock.connections.get(connectionId);
-  if (config && PROTECTED_TAGS.has(config.environment)) return true;
-  if (connectionPolicy(mock, connectionId).protected) return true;
-  return connectionLinks(mock, connectionId).some((link) => {
-    const record = mock.projectRecords.get(link.projectId);
-    const tag = record
-      ? projectView(mock, projectRecord(mock, link.projectId)).environments.find(
-          (e) => e.key === link.environmentKey,
-        )?.tag
-      : undefined;
-    return tag !== undefined && PROTECTED_TAGS.has(tag);
-  });
-}
-
 function accessView(mock: MockState, connectionId: string, stored: StoredAccess): McpAccess {
   return {
     connectionId,
     read: true,
     writes: stored.writes,
-    needsConfirm: !stored.confirmedProtected && isProtected(mock, connectionId),
+    needsConfirm: !stored.confirmedProtected && isProtectedConnection(mock, connectionId),
     updatedAt: stored.updatedAt,
   };
 }
@@ -141,7 +117,7 @@ export function setMcpAccess(
     state.access.delete(config.id);
     return { connectionId: config.id, read: false, writes: false, needsConfirm: false, updatedAt };
   }
-  const guarded = isProtected(mock, config.id);
+  const guarded = isProtectedConnection(mock, config.id);
   if (guarded && params.writes)
     throw refused('protectedEnvironment', 'Agents can’t write to a protected connection');
   const existing = state.access.get(config.id);

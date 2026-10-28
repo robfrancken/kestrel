@@ -21,18 +21,12 @@ import { writeStatement } from './statement';
 // origin mcp and mcpWrites, where a confirmation is a refusal. It runs on a job session of its own that isn't
 // read-only, in a transaction of its own that commits only if nothing stopped the call and the agent may still write
 // there; otherwise the session's closing rollback undoes it (security review of #441). A write that changed more than
-// MCP_WRITE_ROWS_MAX rows is refused inside that transaction, so the rollback undoes it too, and so is one whose
-// driver didn't say how many rows it changed, so the cap always holds (#448). A revoke also cancels the
+// the setting `mcp.writeRowsMax` rows is refused inside that transaction (`tooManyRows`), so the rollback undoes it
+// too, and so is one whose driver didn't say how many rows it changed, so the cap always holds (#448). A revoke also cancels the
 // statement on the server (MySQL's KILL QUERY). A refusal on a protected connection linked to the agent's Project
 // goes on that Project's timeline with the agent as actor, as any block does; the statement isn't kept, since it can
 // hold data. At most one a minute for each connection in each Project: retention keeps a Project's newest events, so
 // an agent looping on the refusal would otherwise push the Project's history out.
-
-/**
- * The rows one agent write may change, at most: past it the write is rolled back and refused. A setting (default 1,000)
- * once a contract PR adds the field.
- */
-export const MCP_WRITE_ROWS_MAX = 1000;
 
 /** How often a Project's timeline records blocked writes to one connection, at most. */
 const BLOCKED_EVERY_MS = 60_000;
@@ -112,6 +106,9 @@ export const runWrite: BridgeMethodHandler<'bridge.runWrite'> = async (params, c
   const statement = writeStatement(params.sql, engineDialect(services.drivers, config.engine), config.engine);
   await openForAgent(services, config, client.origin, signal);
   const started = Date.now();
+  const settings = services.store.settings.get();
+  // Read once, when the call starts: a change while the write runs applies to the next one.
+  const rowsMax = settings['mcp.writeRowsMax'];
   try {
     const { rowsAffected } = await onJobSession(
       services,
@@ -126,7 +123,7 @@ export const runWrite: BridgeMethodHandler<'bridge.runWrite'> = async (params, c
         readOnly: [],
         // Commits only while the agent may still write here (security review of #441).
         commitIf: () => writableNow(context, config),
-        timeoutMs: services.store.settings.get()['mcp.timeoutSeconds'] * 1000,
+        timeoutMs: settings['mcp.timeoutSeconds'] * 1000,
         signal,
       },
       async (driver, tools, stop) => {
@@ -150,11 +147,11 @@ export const runWrite: BridgeMethodHandler<'bridge.runWrite'> = async (params, c
             'The database didn’t say how many rows the write changed, so it was rolled back',
             { hint: `Make the change in ${brand.name}.` },
           );
-        if (result.rowsAffected > MCP_WRITE_ROWS_MAX)
-          throw suiteError(
-            'INVALID_INPUT',
-            `The write changed more than ${MCP_WRITE_ROWS_MAX} rows, so it was rolled back`,
-            { hint: `Change fewer rows in each call, or make the change in ${brand.name}.` },
+        if (result.rowsAffected > rowsMax)
+          throw refusal(
+            'tooManyRows',
+            `The write changed more than ${rowsMax} rows, so it was rolled back`,
+            `Change fewer rows in each call, or make the change in ${brand.name}.`,
           );
         return result;
       },

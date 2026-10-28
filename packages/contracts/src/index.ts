@@ -2,6 +2,7 @@
 // No Vue, Electron or Node imports: only zod (spec 01 §3.1).
 export * from './accounts';
 export * from './activity';
+export * from './ai';
 export * from './applets';
 export * from './applets/code';
 export * from './applets/sites';

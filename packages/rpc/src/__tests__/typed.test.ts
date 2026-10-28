@@ -172,6 +172,9 @@ describe('typed helpers', () => {
         | 'snapshots.changed'
         | 'mcp.changed'
         | 'mcp.activity'
+        | 'ai.changed'
+        | 'ai.delta'
+        | 'ai.finished'
       >();
     expectTypeOf<Parameters<Parameters<CoreClient['on']>[1]>[0]>().not.toBeAny();
     expectTypeOf<CoreClient>().not.toHaveProperty('nope');

@@ -16,6 +16,7 @@ import { REVIEW_METHODS } from './applets/review/methods';
 import { DEPLOY_METHODS } from './applets/deploy/methods';
 import { CAPTURE_METHODS } from './capture';
 import { MCP_METHODS } from './mcp';
+import { AI_METHODS } from './ai';
 import { method, NoParams, VoidResult, type ParamsOf, type ResultOf } from './catalog';
 import {
   ConnectionConfigSchema,
@@ -68,7 +69,7 @@ import { QueryParamsSchema } from './params';
 import { PromptResponseSchema } from './prompts';
 import { EffectiveSafetyPolicySchema } from './protection';
 import { ResultInfoSchema } from './results';
-import { ConfirmationRequiredSchema, StatementSummarySchema } from './safety';
+import { ConfirmationRequiredSchema, RunOriginSchema, StatementSummarySchema } from './safety';
 import { ServerDraftSchema, ServerSchema, ServerTestResultSchema } from './servers';
 import { SessionKeySchema, SessionStateSchema } from './sessions';
 import { SettingKeySchema, SettingsSchema } from './settings';
@@ -351,6 +352,9 @@ export const CORE_METHODS = {
       database: z.string().nullable().optional(),
       sql: z.string(),
       sqlOffset: z.number().int().nonnegative(),
+      // WP 5.17 (2.42.0): `ai` when the text runs AI-written SQL the user accepted; the gate, the console and history
+      // get it. Default `editor`.
+      origin: RunOriginSchema.optional(),
       // WP 4.1 for WP 5.13 (params.ts): values by key. The core refuses any until 5.13. A key the text uses without a
       // value is INVALID_INPUT `missingParameter`; a `large` value or a cut `binary` is `unbindableValue` (both with
       // `data.key`).
@@ -764,6 +768,8 @@ export const CORE_METHODS = {
       database: z.string().nullable().optional(),
       sql: ExplainSqlSchema,
       analyze: z.boolean().optional(),
+      // WP 5.17 (2.42.0): as query.run's. ANALYZE of AI text is a run of AI text.
+      origin: RunOriginSchema.optional(),
       ...confirmationToken,
     }),
     z.union([z.object({ status: z.literal('done'), plan: ExplainPlanSchema }), ConfirmationRequiredSchema]),
@@ -904,6 +910,8 @@ export const CORE_METHODS = {
   // WP 5.18 (2.39.0): the suite MCP server's switch, access, snippets and activity. The bridge's own methods are
   // MCP_BRIDGE_METHODS, which no window can call.
   ...MCP_METHODS,
+  // WPs 5.16 and 5.17 (2.42.0): AI providers, each connection's opt-in, the context and completions.
+  ...AI_METHODS,
 } as const;
 
 export type CoreMethodName = keyof typeof CORE_METHODS;

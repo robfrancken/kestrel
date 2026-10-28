@@ -1,6 +1,7 @@
 import { withBrand } from '@suite/brand';
 import {
   DEFAULT_SAFETY_LADDER,
+  MCP_REASONS,
   suiteError,
   type McpAccess,
   type McpActivity,
@@ -152,6 +153,12 @@ describe('groupConnections', () => {
       access: [],
     });
     expect(groups[0]?.rows[0]?.preConnect).toBe(true);
+  });
+});
+
+describe('the activity log’s reasons', () => {
+  it('has a label for every MCP refusal reason', () => {
+    expect(Object.keys(t.reason).sort()).toEqual([...MCP_REASONS].sort());
   });
 });
 
@@ -564,5 +571,12 @@ describe('Settings → Agents', () => {
     rows.dispatchEvent(new Event('change', { bubbles: true }));
     await until(() => byTestId('mcp.limits.maxRows.error') !== null, 'an inline error');
     expect(opened.shell.settings.settings['mcp.maxRows']).toBe(250);
+    // #448 (2.42.0): the most rows one agent write may change.
+    const writes = byTestId('mcp.limits.writeRowsMax') as HTMLInputElement;
+    expect(writes.closest('[data-setting-key="mcp.writeRowsMax"]')).not.toBeNull();
+    expect(writes.value).toBe('1000');
+    writes.value = '50';
+    writes.dispatchEvent(new Event('change', { bubbles: true }));
+    await until(() => opened.shell.settings.settings['mcp.writeRowsMax'] === 50, 'the write cap changes');
   });
 });

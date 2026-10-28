@@ -70,6 +70,7 @@ const rotate = (): Promise<void> =>
       <h4 class="text-text text-sm font-medium">{{ t('mcp.limits.heading') }}</h4>
       <LimitField setting-key="mcp.maxRows" field="maxRows" :min="1" :max="5000" />
       <LimitField setting-key="mcp.timeoutSeconds" field="timeoutSeconds" :min="1" :max="300" />
+      <LimitField setting-key="mcp.writeRowsMax" field="writeRowsMax" :min="1" :max="100000" />
     </section>
 
     <ActivityLog :activity="agents.activity.value" />

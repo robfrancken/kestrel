@@ -139,6 +139,12 @@ describe('mcp.* (window methods)', () => {
   });
 });
 
+describe('#448 (2.42.0)', () => {
+  it('tooManyRows is an MCP refusal reason', () => {
+    expect(MCP_REASONS).toContain('tooManyRows');
+  });
+});
+
 describe('the bridge catalog', () => {
   it('shares no name with the core catalog, so no window can call a bridge method', () => {
     for (const name of Object.keys(MCP_BRIDGE_METHODS)) {

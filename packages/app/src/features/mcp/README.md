@@ -30,8 +30,8 @@ them again on every bridge call; this section only shows and changes them.
    include rows and bindings from connections that aren't turned on (Q6).
 5. **Token:** **Rotate token** (`mcp.rotateToken`), which disconnects every agent; offered only while the bridge
    listens.
-6. **Limits:** `mcp.maxRows` and `mcp.timeoutSeconds`, applied on change, with an inline error when the core rejects a
-   value. Their labels live under `settings.setting.mcp.*` in this feature's locale.
+6. **Limits:** `mcp.maxRows`, `mcp.timeoutSeconds` and `mcp.writeRowsMax` (#448), applied on change, with an inline
+   error when the core rejects a value. Their labels live under `settings.setting.mcp.*` in this feature's locale.
 7. **Activity:** the last 100 calls, newest first (`mcp.activity.list`, then `mcp.activity`): when, agent, tool,
    target, outcome and reason.
 

@@ -13,6 +13,7 @@ import {
   type ParsedParamsOf,
   type QueryParams,
   type ResultInfo,
+  type RunOrigin,
   type StatementSummary,
 } from '@suite/contracts';
 import type { ExecuteResult } from '@suite/driver-api';
@@ -79,6 +80,8 @@ const BATCH_SIZE = 1000;
 interface Run {
   runId: string;
   origin: OriginPort;
+  /** The gate's, the console's and history's origin: typed text, or text the user accepted from AI (WP 5.17). */
+  safetyOrigin: RunOrigin;
   connectionId: string;
   sessionKey: RunParams['sessionKey'];
   /** Chosen once, after the gate allowed the run: every statement runs there. */
@@ -262,7 +265,7 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
       run.current = session;
       run.onDriver = null;
       result = await session.execute(sql, {
-        origin: 'editor',
+        origin: run.safetyOrigin,
         ...(bound?.values ? { params: bound.values } : {}),
         ...(consoleEntry ? { consoleEntry } : {}),
         onStart: (onDriver) => (run.onDriver = onDriver),
@@ -409,7 +412,7 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
         rowCount: opened ? rowCount : null,
         rowsAffected: result?.rowsAffected ?? null,
         errorMessage: error?.message ?? null,
-        origin: 'editor',
+        origin: run.safetyOrigin,
         ...historyParamsOf(plan, statement),
       });
     } catch (caught) {
@@ -481,7 +484,7 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
         connectionId: params.connectionId,
         sessionKey: params.sessionKey,
         statements,
-        origin: 'editor',
+        origin: params.origin ?? 'editor',
         ...(plan && plan.digest !== '' ? { paramsDigest: plan.digest } : {}),
         ...(params.confirmationToken === undefined ? {} : { confirmationToken: params.confirmationToken }),
       });
@@ -493,6 +496,7 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
       const run: Run = {
         runId: `run_${randomUUID()}`,
         origin,
+        safetyOrigin: params.origin ?? 'editor',
         connectionId: params.connectionId,
         sessionKey: params.sessionKey,
         database: runtime.selectedDatabase(params.sessionKey),

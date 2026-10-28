@@ -391,6 +391,20 @@ const SPEC_METHODS = [
   'mcp.rotateToken',
   'mcp.snippets',
   'mcp.activity.list',
+  // WPs 5.16 and 5.17 (2.42.0, 02 §5.as): AI providers, each connection's opt-in, the context and completions.
+  'ai.status',
+  'ai.setEnabled',
+  'ai.providers.save',
+  'ai.providers.remove',
+  'ai.providers.setKey',
+  'ai.providers.setDefault',
+  'ai.providers.test',
+  'ai.providers.models',
+  'ai.access.list',
+  'ai.access.set',
+  'ai.context',
+  'ai.complete',
+  'ai.cancel',
 ];
 
 const BROADCAST = [
@@ -420,6 +434,7 @@ const BROADCAST = [
   'snapshots.changed',
   'mcp.changed',
   'mcp.activity',
+  'ai.changed',
 ];
 const ORIGIN_ROUTED = [
   'prompt.request',
@@ -443,12 +458,14 @@ const ORIGIN_ROUTED = [
   'deploy.job.step',
   'deploy.job.output',
   'deploy.logs.lines',
+  'ai.delta',
+  'ai.finished',
 ];
 
 describe('RPC catalog (spec 02 §5)', () => {
   it('has exactly the methods in the spec', () => {
     expect(Object.keys(CORE_METHODS).sort()).toEqual([...SPEC_METHODS].sort());
-    expect(Object.keys(CORE_METHODS)).toHaveLength(352);
+    expect(Object.keys(CORE_METHODS)).toHaveLength(365);
   });
 
   it('has exactly the events in the spec, with their routing', () => {
@@ -792,6 +809,7 @@ describe('derived catalog types', () => {
       | 'snapshots.changed'
       | 'mcp.changed'
       | 'mcp.activity'
+      | 'ai.changed'
     >();
     expectTypeOf<SettingKey>().toEqualTypeOf<keyof Settings>();
   });

@@ -712,6 +712,49 @@ describe('every RPC method', () => {
     await call('mcp.rotateToken', () => core.mcp.rotateToken());
     await call('mcp.activity.list', () => core.mcp.activity.list({ limit: 10 }));
     await core.mcp.setEnabled({ enabled: false });
+    // ai.* (WPs 5.16 and 5.17, 2.42.0): AI on, a local provider, the local connection opted in, one answer streamed
+    // and one cancelled, then the provider removed and AI off again.
+    await call('ai.status', () => core.ai.status());
+    await call('ai.setEnabled', () => core.ai.setEnabled({ enabled: true }));
+    const provider = await call('ai.providers.save', () =>
+      core.ai.providers.save({
+        provider: {
+          kind: 'openaiCompatible',
+          name: 'Ollama',
+          baseUrl: 'http://localhost:11434/v1',
+          model: 'llama3.1',
+        },
+      }),
+    );
+    await call('ai.providers.setKey', () => core.ai.providers.setKey({ id: provider.id, key: 'sk-local' }));
+    await call('ai.providers.setDefault', () => core.ai.providers.setDefault({ id: provider.id }));
+    await call('ai.providers.test', () => core.ai.providers.test({ id: provider.id }));
+    await call('ai.providers.models', () => core.ai.providers.models({ id: provider.id }));
+    await call('ai.access.set', () => core.ai.access.set({ connectionId: ids.localSqlite, enabled: true }));
+    await call('ai.access.list', () => core.ai.access.list());
+    const aiRequest = {
+      providerId: null,
+      task: 'explainQuery' as const,
+      prompt: '',
+      connectionId: ids.localSqlite,
+      database: null,
+      schema: null,
+      sql: 'SELECT * FROM orders',
+      error: null,
+      plan: null,
+      rows: null,
+    };
+    let aiFinished = 0;
+    core.on('ai.finished', () => aiFinished++);
+    const aiPreview = await call('ai.context', () => core.ai.context({ request: aiRequest }));
+    await call('ai.complete', () => core.ai.complete({ contextHash: aiPreview.hash }));
+    const aiSecond = await core.ai.complete({
+      contextHash: (await core.ai.context({ request: aiRequest })).hash,
+    });
+    await call('ai.cancel', () => core.ai.cancel({ runId: aiSecond.runId }));
+    await until(() => aiFinished === 2);
+    await call('ai.providers.remove', () => core.ai.providers.remove({ id: provider.id }));
+    await core.ai.setEnabled({ enabled: false });
     // accounts and review (WP 14.1): sign in with a token, then sign off on acme/shop#128 tested at a URL.
     const flow = await call('accounts.signIn.start', () => core.accounts.signIn.start({ kind: 'github' }));
     await call('accounts.signIn.cancel', () => core.accounts.signIn.cancel({ flowId: flow.flowId }));

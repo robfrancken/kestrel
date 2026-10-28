@@ -25,7 +25,8 @@
       "unknownStatement": "Not a statement {brand} recognises, so it is treated as a write",
       "dataLoss": "Can lose data that can't be recovered",
       "revokesAccess": "Can stop accounts or apps that use it from connecting or working",
-      "ambiguousSql": "Its strings can be read two ways, so where its statements end isn't certain"
+      "ambiguousSql": "Its strings can be read two ways, so where its statements end isn't certain",
+      "reachesOutside": "Can reach files, the network or other SQL outside the connection, or spells a name two ways"
     },
     "confirm": {
       "heading": {
@@ -36,7 +37,8 @@
         "import": "Import data into {connection} ({environment})?",
         "sqlFile": "Run the SQL file on {connection} ({environment})?",
         "restore": "Restore a backup to {connection} ({environment})?",
-        "admin": "Run {count} administrative statement on {connection} ({environment})? | Run {count} administrative statements on {connection} ({environment})?"
+        "admin": "Run {count} administrative statement on {connection} ({environment})? | Run {count} administrative statements on {connection} ({environment})?",
+        "ai": "Run {count} statement written by AI on {connection} ({environment})? | Run {count} statements written by AI on {connection} ({environment})?"
       },
       "action": {
         "editor": "Run {count} statement | Run {count} statements",
@@ -46,7 +48,8 @@
         "import": "Import",
         "sqlFile": "Run file",
         "restore": "Restore",
-        "admin": "Run"
+        "admin": "Run",
+        "ai": "Run {count} statement | Run {count} statements"
       },
       "origin": {
         "editor": "From the SQL editor. Safe mode on this connection asks before these statements run.",
@@ -56,7 +59,8 @@
         "import": "These statements write the imported rows.",
         "sqlFile": "These statements come from the SQL file you chose.",
         "restore": "These statements come from the backup you are restoring.",
-        "admin": "Safe mode on this connection asks before administrative statements run."
+        "admin": "Safe mode on this connection asks before administrative statements run.",
+        "ai": "Written by AI. {brand} asks before AI-written SQL that writes, or reaches outside the connection, runs."
       },
       "statements": "Statements to run",
       "destructive": "Destructive",

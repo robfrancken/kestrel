@@ -13,6 +13,7 @@ import type { DriverRegistry, SafetyGate, SafetyGateInput } from '#core/services
 import type { AppStore } from '#core/store/types';
 import { effectiveLevel } from '../levels';
 import type { Protection } from '../protection';
+import { reachesOutside } from './functions';
 import { applyFloor, decide, requiresTypedName, teamFor, withoutConfirmation } from './rules';
 import { createTokenIssuer, statementsDigest } from './tokens';
 
@@ -48,6 +49,29 @@ export function engineDialect(drivers: Pick<DriverRegistry, 'get'>, engine: Engi
   }
 }
 
+/**
+ * Origin `ai` (WP 5.17 plan §3.5): a statement that calls a function that reaches files, the network or SQL in a string,
+ * or that the tokenizer can't read plainly, gets the reason reachesOutside, which makes it destructive.
+ */
+function withReachesOutside(
+  statements: StatementSummary[],
+  dialect: SqlDialect,
+  engine: EngineId,
+): StatementSummary[] {
+  return statements.map((s) =>
+    reachesOutside(s.sql, dialect, engine) === null
+      ? s
+      : {
+          ...s,
+          classification: {
+            ...s.classification,
+            destructive: true,
+            reasons: [...s.classification.reasons, 'reachesOutside' as const],
+          },
+        },
+  );
+}
+
 export function createSafetyGate(deps: {
   store: AppStore;
   /** Team floors; none without it (handler tests with hand-built services). */
@@ -71,21 +95,23 @@ export function createSafetyGate(deps: {
     const settings = store.settings.get();
     const { level } = effectiveLevel(config, settings);
     const dialect = (deps.dialectOf ?? dialectFromEngine)(config);
+    const statements =
+      input.origin === 'ai' ? withReachesOutside(input.statements, dialect, config.engine) : input.statements;
     const base = decide({
       level,
       origin: input.origin,
-      statements: input.statements,
+      statements,
       dialect,
       ...(input.mcpWrites === true ? { mcpWrites: true } : {}),
     });
     const floors = deps.floors?.floorForConnection(input.connectionId) ?? null;
-    const team = floors ? teamFor(floors, input.statements) : null;
+    const team = floors ? teamFor(floors, statements) : null;
     const floored =
       floors && team
         ? applyFloor({
             decision: base,
             origin: input.origin,
-            statements: input.statements,
+            statements,
             floor: floors.floor,
             team,
           })
@@ -100,20 +126,20 @@ export function createSafetyGate(deps: {
       connectionId: input.connectionId,
       sessionKey: input.sessionKey,
       level,
-      statementsDigest: statementsDigest(input.statements.map((s) => s.sql)),
+      statementsDigest: statementsDigest(statements.map((s) => s.sql)),
       floor: floored.rung,
       purpose: input.purpose ?? 'run',
       paramsDigest: input.paramsDigest ?? '',
     };
-    return { config, settings, level, decision, binding, floored, team };
+    return { config, settings, level, statements, decision, binding, floored, team };
   }
 
   function confirmationFor(input: SafetyGateInput): ConfirmationRequired | null {
-    const { config, settings, level, decision, binding, floored, team } = evaluate(input);
+    const { config, settings, level, statements, decision, binding, floored, team } = evaluate(input);
     if (decision === 'allow') return null;
     const typedBySafeMode = requiresTypedName(
       config.environment,
-      input.statements,
+      statements,
       settings['safety.typedConfirmationForProduction'],
     );
     // The team line shows when the floor asked for more than the safe mode did.
@@ -127,7 +153,7 @@ export function createSafetyGate(deps: {
       level,
       environment: config.environment,
       connectionName: config.name,
-      statements: input.statements,
+      statements,
       requireTypedName: typedBySafeMode || floored.typed,
       ...teamFloor,
     };

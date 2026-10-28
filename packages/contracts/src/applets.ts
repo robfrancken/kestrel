@@ -52,6 +52,7 @@ export const NAMESPACE_OWNERS: Readonly<Record<string, 'shared' | 'database'>> =
   capture: 'shared', // capture and snapshot design §8: the inspector in sites, findings in review
   snapshots: 'shared', // §16.2: database's clones and diffs, sites' branch databases, review's step diffs
   mcp: 'shared', // WP 5.18: the suite MCP server, for connections and every applet's readable sources
+  ai: 'shared', // WPs 5.16 and 5.17: AI providers, for the database editor first and any applet after
   drivers: 'database',
   connections: 'database',
   connection: 'database',

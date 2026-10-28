@@ -10,10 +10,12 @@ import { describe, expect, it } from 'vitest';
 
 import { agentError } from '#core/mcp-bridge/database/errors';
 import { MCP_COLUMN_NAME_MAX, MCP_COLUMNS_MAX } from '#core/mcp-bridge/database/read';
-import { MCP_REFUSED_FUNCTIONS, readStatement } from '#core/mcp-bridge/database/statement';
+import { readStatement } from '#core/mcp-bridge/database/statement';
+import { OUTSIDE_FUNCTIONS } from '#core/runtime/safety/functions';
 import { boundedRead } from '#core/runtime/query/bounded-read';
 import { summarize } from '#core/runtime/safety';
 import { decide } from '#core/runtime/safety/rules';
+import { MYSQL_FUNCTIONS, PLAIN_READS, POSTGRES_FUNCTIONS } from '../safety/outside-sql';
 import { agent, canary, connection, sqliteConnection, useBridge, type BridgeFixture } from './harness';
 
 // WP 5.18 PR 3 (MCP-3, MCP-6, review focus 1): an agent's reads. Layer 1, the bridge, takes one statement per call, a
@@ -34,46 +36,6 @@ const COMMIT_PAYLOADS: [string, string][] = [
   ['DELETE FROM mcp_canary', 'readsOnly'],
 ];
 
-const POSTGRES_FUNCTIONS = [
-  "SELECT pg_read_file('/etc/passwd')",
-  "SELECT * FROM pg_ls_dir('.')",
-  "SELECT dblink_exec('dbname=x', 'DROP TABLE t')",
-  "SELECT http_get('https://example.com')",
-  "SELECT pg_notify('c', 'x')",
-  "SELECT lo_import('/etc/passwd')",
-  "SELECT query_to_xml('DELETE FROM t RETURNING *', true, true, '')",
-  `SELECT "PG_READ_FILE"('x')`,
-  "SELECT pg_catalog.pg_read_file('x')",
-  "SELECT pg_read_file /* a comment */ ('x')",
-  "SELECT ts_stat('SELECT 1')",
-  // Review of #433, item 1: a Unicode-escaped name spells any function.
-  'SELECT U&"\\0070g_read_file"(\'/etc/passwd\')',
-  "SELECT u&\"\\0064blink_exec\"('host=evil','DELETE FROM t')",
-  "SELECT U&\"!0070g_read_file\" UESCAPE '!' ('/etc/passwd')",
-  // Item 3: SQL in a string, adminpack's files, and Aurora's S3 and Lambda.
-  "SELECT ts_rewrite('a & b'::tsquery, 'SELECT t, s FROM aliases')",
-  "SELECT * FROM crosstab('SELECT 1, 2, 3') AS t(a int, b int)",
-  "SELECT * FROM crosstab2('SELECT 1, 2, 3')",
-  "SELECT * FROM connectby('t', 'id', 'parent', '1', 0) AS t(id int, parent int, level int)",
-  "SELECT pg_file_unlink('postgresql.conf')",
-  "SELECT pg_file_rename('a', 'b')",
-  "SELECT pg_file_sync('a')",
-  'SELECT * FROM pg_logdir_ls()',
-  "SELECT * FROM aws_s3.query_export_to_s3('SELECT 1', aws_commons.create_s3_uri('b', 'k', 'r'))",
-  "SELECT aws_s3.table_import_from_s3('t', '', '(format csv)', 'b', 'k', 'r')",
-  "SELECT aws_lambda.invoke('arn:aws:lambda:x', '{}'::json)",
-];
-const MYSQL_FUNCTIONS = [
-  "SELECT LOAD_FILE('/etc/passwd')",
-  "SELECT sys_exec('id')",
-  "SELECT sys_eval('id')",
-  // Review of #433, item 3: Aurora MySQL's Lambda calls.
-  "SELECT lambda_sync('arn:aws:lambda:x', '{}')",
-  "SELECT mysql.lambda_async('arn:aws:lambda:x', '{}')",
-  // Item 2: with NO_BACKSLASH_ESCAPES the string ends at the backslash, and with ANSI_QUOTES "…" is a name.
-  "SELECT 'a\\', LOAD_FILE(0x2f6574632f706173737764), 'b'",
-  'SELECT "LOAD_FILE"(\'/etc/passwd\')',
-];
 /** Review of #433, item 5: reads that lock rows or take a named lock. */
 const LOCKING_READS: [string, SqlDialect][] = [
   ['SELECT * FROM orders FOR UPDATE', 'postgres'],
@@ -126,20 +88,7 @@ describe('layer 1: the bridge’s own check', () => {
   });
 
   it('never matches text in strings, comments or a name that only starts the same', () => {
-    for (const sql of [
-      "SELECT 'pg_read_file(1)' AS x",
-      'SELECT 1 -- pg_read_file(1)',
-      'SELECT pg_read_file_count FROM stats',
-      'SELECT lower(name) FROM users',
-      'SELECT 1;',
-      'SELECT 1; -- done',
-      // A Unicode-escaped string is a value, not a name; a bitwise & beside a quoted name is no escape.
-      "SELECT U&'\\0041' AS a",
-      'SELECT u & "flags" FROM settings',
-      // Postgres reads a backslash in a string as itself.
-      "SELECT 'C:\\temp' AS path",
-      'SELECT * FROM orders FOR_UPDATE',
-    ])
+    for (const sql of PLAIN_READS)
       expect(readStatement(sql, 'postgres', 'postgres').sql, sql).toMatch(/^SELECT/);
     expect(readStatement('SELECT "invoked" FROM t', 'mysql', 'mysql').sql).toMatch(/^SELECT/);
   });
@@ -173,7 +122,7 @@ describe('layer 1: the bridge’s own check', () => {
   });
 
   it('gives a Postgres-compatible engine Postgres’s list through its dialect', () => {
-    expect(MCP_REFUSED_FUNCTIONS['postgres']).toContain('pg_read_file');
+    expect(OUTSIDE_FUNCTIONS['postgres']).toContain('pg_read_file');
     expect(reasonOf(() => readStatement("SELECT pg_read_file('x')", 'postgres', 'pg-fork'))).toBe(
       'functionNotAllowed',
     );
