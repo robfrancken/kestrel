@@ -663,3 +663,60 @@
   verified: not yet walked
   version: none
   os: [macOS, Linux]
+- id: MCP-7
+  title: Claude Code, Cursor and a generic client reach Kestrel's MCP server on macOS, from the installed app
+  steps:
+    - Install the DMG into /Applications and start Kestrel. In Settings → Agents, turn on Let coding agents connect (Listening), make a Project for a repository folder, link a local SQLite or Postgres connection to it and turn on Read for it. Leave a second connection linked but not opted in.
+    - "Claude Code: copy the Claude Code snippet, run it in Terminal, then start claude in the Project's folder. Ask it to list the connections and to count the rows of a table. Expect only the opted-in connection, the count, and in Nebula's console log the statement marked MCP · claude-code. Settings → Agents lists the agent under Connected agents, with the Project, and its calls under Activity."
+    - Ask Claude Code to run an UPDATE through run_query. Expect a refusal that says run_query runs reads only, and no new row in the console log.
+    - Start claude in a folder in no Project. Expect it to see no connection.
+    - "Cursor: add the Cursor snippet to ~/.cursor/mcp.json, open the Project's folder and ask the agent the same questions: the same answers, marked MCP · cursor (or the name Cursor gives)."
+    - "Generic client: run npx @modelcontextprotocol/inspector, choose stdio, and enter the command, arguments and environment from the Other clients snippet plus --project and the Project's folder. Call list_connections and run_query: each result is inside an <untrusted-data-…> block."
+    - Turn Let coding agents connect off. Expect each client's next call to say the agent bridge is off, and ~/Library/Application Support/Kestrel/mcp/ to hold no bridge.json and no socket.
+    - 'Run Kestrel from the mounted DMG instead: Settings → Agents says to move it to Applications first, and offers no snippet.'
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: MCP-7
+  title: Claude Code, Cursor and a generic client reach Kestrel's MCP server on Windows, over its named pipe
+  steps:
+    - Install Kestrel per user (and once per machine) and set it up as in the macOS check, with a Project, an opted-in connection and one not opted in.
+    - "Claude Code: open PowerShell 7 (Settings → Agents says Run this in PowerShell), paste the Claude Code snippet and run it; then start claude in the Project's folder. Expect the same answers as on macOS and MCP · claude-code in the console log. Repeat with a user name holding an apostrophe or a $ if you have one: the command still adds the server unchanged (claude mcp get kestrel shows the paths as written)."
+    - "In Windows PowerShell 5.1, the docs' Known limits apply: a path that ends in \\ breaks there. The JSON snippet works in every case."
+    - "Cursor: add the Cursor snippet to %USERPROFILE%\\.cursor\\mcp.json and ask the same questions: the same answers."
+    - "Generic client: the MCP Inspector with the Other clients snippet's command, arguments and environment, plus --project: list_connections and run_query answer inside the envelope."
+    - Turn Let coding agents connect off and on again. Expect each client's next call to fail with the bridge off, then to work again after the switch is back on, without restarting the agent. %APPDATA%\Kestrel\mcp\bridge.json is gone while it's off.
+  verified: not yet walked
+  version: none
+  os: [Windows]
+- id: MCP-7
+  title: Claude Code, Cursor and a generic client reach Kestrel's MCP server on Linux, from the deb and from the AppImage
+  steps:
+    - Install the deb and set Kestrel up as in the macOS check. The Claude Code snippet's command is /usr/bin/kestrel when that link leads to the installed binary.
+    - 'Claude Code, Cursor and the MCP Inspector, each as in the macOS check: the same answers, and MCP · <agent> in the console log.'
+    - Remove the deb and run the AppImage from ~/Apps. Settings → Agents shows snippets whose command is the AppImage file itself, with -e and Kestrel's loader. Copy the Claude Code one, run it, and start claude in the Project's folder. Expect the same answers; the loader finds the script inside the AppImage's mount, which changes at every start.
+    - Move the AppImage to another folder. Expect the agent to fail to start until you copy the snippet again (the docs' Known limits).
+    - Turn Let coding agents connect off. Expect ~/.config/Kestrel/mcp/ (or the /tmp fallback for a long path) to hold no socket and no bridge.json.
+  verified: not yet walked
+  version: none
+  os: [Linux]
+- id: MCP-1
+  title: Another Windows user can't use Kestrel's MCP server, even with the pipe's name
+  steps:
+    - As user A, turn on Let coding agents connect. In PowerShell, list the pipes ([System.IO.Directory]::GetFiles('\\.\pipe\')) and note the one Kestrel opened; any local user can list it, so its name guards nothing.
+    - Sign in as user B (a standard user). Expect B can't read A's %APPDATA%\Kestrel\mcp\bridge.json (access denied), and that the snippet's command with --data-dir pointing at A's data folder says the bridge's files can't be used or the bridge is off.
+    - "As B, open the pipe with a small Node script that sends a hello with a random 43-character base64url nonce and then a prove with a random proof. Expect Kestrel to close the connection without answering the prove, B's script to receive no token, and A's Settings → Agents to show no connected agent and no activity."
+    - Back as A, call a tool from Claude Code. Expect it still to work.
+  verified: not yet walked
+  version: none
+  os: [Windows]
+- id: MCP-1
+  title: A squatted pipe or a stale bridge.json gets nothing from Kestrel's MCP server on Windows
+  steps:
+    - With Kestrel's bridge on, copy %APPDATA%\Kestrel\mcp\bridge.json somewhere safe, then quit Kestrel. The file is removed.
+    - Put the copy back, and start a squatter on the pipe it names, logging what it receives (node -e "require('net').createServer(s=>s.on('data',d=>console.log(String(d)))).listen(process.argv[1])" with the pipe name from the file).
+    - From Claude Code, call list_connections. Expect the agent to say something other than Kestrel answered, so nothing was sent to it, and the squatter's log to hold only the hello with a nonce, with no folder, no Project, no client name and no token.
+    - Stop the squatter, delete the copied bridge.json and start Kestrel with the bridge on. Expect a fresh pipe name, and the agent's next call to work.
+  verified: not yet walked
+  version: none
+  os: [Windows]

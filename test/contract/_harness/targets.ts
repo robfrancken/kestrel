@@ -42,6 +42,8 @@ export interface Target {
    * once the core answered; nothing on the mock, which has no dialogs and refuses no path.
    */
   chooseFiles(paths: readonly string[], access?: FileGrantAccess): Promise<void>;
+  /** The core's data folder, which a local client such as `suite-mcp` reads (test/mcp); null on the mock. */
+  readonly dataDir: string | null;
   close(): void;
 }
 
@@ -67,6 +69,7 @@ function mockTarget(): Target {
       return client;
     },
     chooseFiles,
+    dataDir: null,
     close: () => mock.close(),
   };
 }
@@ -159,6 +162,7 @@ function coreTarget(): Target {
       return client;
     },
     chooseFiles,
+    dataDir,
     close() {
       core.close();
       rmSync(dataDir, { recursive: true, force: true });
