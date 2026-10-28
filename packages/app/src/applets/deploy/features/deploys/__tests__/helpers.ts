@@ -80,7 +80,7 @@ export const textOf = (testId: string): string => byTestId(testId)?.textContent?
 
 /** Shows a sub-tab: Reka's tab triggers activate on mousedown, not click. */
 export async function showTab(
-  tab: 'activity' | 'releases' | 'recipe' | 'checks' | 'environment' | 'smoke',
+  tab: 'activity' | 'releases' | 'recipe' | 'checks' | 'environment' | 'smoke' | 'ci',
 ): Promise<void> {
   const trigger = await waitFor(`deploy.tabs.${tab}`);
   trigger.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
