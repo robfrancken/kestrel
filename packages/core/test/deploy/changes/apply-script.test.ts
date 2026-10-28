@@ -482,6 +482,7 @@ describe.runIf(unix)('a backup timer through the job (deploy Phase 4 plan §3.4)
       [`/usr/local/lib/${exe}`, { kind: 'absent' }],
       [`/var/backups/${exe}`, { kind: 'absent' }],
     ]),
+    listed: null,
   };
   const probe = {
     services: [{ id: 'mysql', installed: true, active: true, version: '8.0.39' }],
@@ -489,7 +490,7 @@ describe.runIf(unix)('a backup timer through the job (deploy Phase 4 plan §3.4)
   beforeEach(() => mkdirSync(at('etc/systemd/system'), { recursive: true }));
 
   /** The backup area's change set over the fake Server's files, as the engine would make it from what it read. */
-  function planned(request: BackupChangeRequest): ServerOperation[] {
+  function planned(request: BackupChangeRequest, inspected: BackupChecks = checks): ServerOperation[] {
     const live = new Map<string, LiveFile>();
     for (const path of backup.reads(request, null).paths) {
       const text = read(path);
@@ -503,7 +504,7 @@ describe.runIf(unix)('a backup timer through the job (deploy Phase 4 plan §3.4)
       environment: null,
       appUser: null,
       live,
-      inspected: checks,
+      inspected,
     }).operations;
     return operations.flatMap((op): ServerOperation[] => {
       if (op.kind === 'command') return [{ ...op, sudo: true }];
@@ -559,6 +560,27 @@ describe.runIf(unix)('a backup timer through the job (deploy Phase 4 plan §3.4)
     expect((await run(planned(INSTALL))).outcome?.result).toBe('ok');
     writeFileSync(at(DUMP), 'dump');
     const purged = await run(planned({ area: 'backup', action: 'remove', slug: 'nightly', purge: true }));
+    expect(purged.outcome?.result).toBe('ok');
+    expect(existsSync(at(FOLDER))).toBe(false);
+  });
+
+  it('purges the dumps a plain remove kept, with the rm -rf alone (review of #403, item 1)', async () => {
+    expect((await run(planned(INSTALL))).outcome?.result).toBe('ok');
+    writeFileSync(at(DUMP), 'dump');
+    const remove = { area: 'backup', action: 'remove', slug: 'nightly', purge: false } as const;
+    expect((await run(planned(remove))).outcome?.result).toBe('ok');
+    expect(read(DUMP)).toBe('dump');
+    // What root's checks now read: the backups folder listed in full, with the backup's folder in it.
+    const kept: BackupChecks = {
+      ...checks,
+      folders: new Map([
+        ...checks.folders,
+        [`/var/backups/${exe}`, { kind: 'dir', uid: 0, mode: 0o755 }],
+        [FOLDER, { kind: 'dir', uid: 0, mode: 0o700 }],
+      ]),
+      listed: 'yes',
+    };
+    const purged = await run(planned({ ...remove, purge: true }, kept));
     expect(purged.outcome?.result).toBe('ok');
     expect(existsSync(at(FOLDER))).toBe(false);
   });

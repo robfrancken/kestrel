@@ -1,4 +1,7 @@
 import { spawnSync } from 'node:child_process';
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 
 import { brand } from '@suite/brand';
 import {
@@ -10,7 +13,7 @@ import {
   type ServerServiceId,
 } from '@suite/contracts';
 import type { SshSession } from '@suite/ssh';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 
 import type { PlannedOperation } from '#core/applets/deploy/changes/area';
 import { AREAS } from '#core/applets/deploy/changes/areas';
@@ -71,7 +74,17 @@ function ready(overrides: Partial<BackupChecks['engines']> = {}): BackupChecks {
       [LIB, { kind: 'absent' }],
       [ROOT, { kind: 'absent' }],
     ]),
+    listed: null,
   };
+}
+
+/** The checks once root listed the backups folder in full and found the backup's own folder, root's alone. */
+function withFolder(state: BackupChecks['folders'] extends Map<string, infer S> ? S : never): BackupChecks {
+  const checks = ready();
+  checks.folders.set(ROOT, { kind: 'dir', uid: 0, mode: 0o755 });
+  checks.folders.set(FOLDER, state);
+  checks.listed = 'yes';
+  return checks;
 }
 
 const INSTALL: Extract<BackupChangeRequest, { action: 'install' }> = {
@@ -259,6 +272,15 @@ describe('the backup area', () => {
     expect(reasonOf(() => plan(INSTALL, { checks: ready({ mysql: noSocket }) }))).toEqual({
       reason: 'backupNeedsSocketAuth',
     });
+    // The timer can't read root's home (ProtectHome=yes), so a password in its option file doesn't count (review of
+    // #403, item 3), and the hint says so.
+    let hint: unknown;
+    try {
+      plan(INSTALL, { checks: ready({ mysql: noSocket }) });
+    } catch (error) {
+      hint = (error as { hint?: unknown }).hint;
+    }
+    expect(hint).toContain('/root/.my.cnf');
     const postgres = probeWith('postgresql', { installed: true, active: true });
     expect(
       reasonOf(() =>
@@ -329,8 +351,21 @@ describe('the backup area', () => {
     expect(reasonOf(() => plan(INSTALL, { checks: unseen }))).toEqual({ reason: 'notManaged' });
     const ours = ready();
     for (const path of [LIB, ROOT, FOLDER]) ours.folders.set(path, { kind: 'dir', uid: 0, mode: 0o700 });
+    ours.listed = 'yes';
     expect(() => plan(INSTALL, { checks: ours })).not.toThrow();
   });
+
+  it.each(['no', 'cut', null] as const)(
+    'refuses when root’s listing of the backups folder was %s: a folder it missed may be a link (review of #403)',
+    (listed) => {
+      const checks = withFolder({ kind: 'dir', uid: 0, mode: 0o700 });
+      checks.folders.delete(FOLDER);
+      checks.listed = listed;
+      expect(reasonOf(() => plan(INSTALL, { checks }))).toEqual({ reason: 'notManaged' });
+      checks.listed = 'yes';
+      expect(() => plan(INSTALL, { checks })).not.toThrow();
+    },
+  );
 
   it('restarts the timer when it changes an installed backup, so its new schedule applies', () => {
     const changed = plan({ ...INSTALL, schedule: 'hourly' }, { live: installed() });
@@ -347,9 +382,16 @@ describe('the backup area', () => {
     expect(plan(start, { live: installed() })).toEqual({
       riskClass: 'execute',
       operations: [
-        { kind: 'command', argv: ['systemctl', 'start', `${exe}-backup-nightly.service`], why: 'start' },
+        // --no-block: the job ends once the run starts, so the dump doesn't hold the Server's lock (review of #403,
+        // item 4); the listing reports how it ended.
+        {
+          kind: 'command',
+          argv: ['systemctl', 'start', '--no-block', `${exe}-backup-nightly.service`],
+          why: 'start',
+        },
       ],
     });
+    expect(() => checkOperations(asOperations(plan(start, { live: installed() }).operations))).not.toThrow();
     expect(() => plan(start)).toThrow(expect.objectContaining({ code: 'NOT_FOUND' }));
     const foreign = new Map([[SERVICE, file('[Service]\nExecStart=/bin/true\n')]]);
     expect(reasonOf(() => plan(start, { live: foreign }))).toEqual({ reason: 'notManaged' });
@@ -389,6 +431,55 @@ describe('the backup area', () => {
     expect(() => plan({ area: 'backup', action: 'remove', slug: 'nightly', purge: false })).toThrow(
       expect.objectContaining({ code: 'NOT_FOUND' }),
     );
+  });
+
+  it('purges the dumps a plain remove kept: the rm -rf alone, at the destructive rung (review of #403, item 1)', () => {
+    const purge = { area: 'backup', action: 'remove', slug: 'nightly', purge: true } as const;
+    const kept = withFolder({ kind: 'dir', uid: 0, mode: 0o700 });
+    const purged = plan(purge, { checks: kept });
+    expect(purged).toEqual({
+      riskClass: 'destructive',
+      operations: [{ kind: 'command', argv: ['rm', '-rf', '--', FOLDER], why: 'remove' }],
+    });
+    expect(() => checkOperations(asOperations(purged.operations))).not.toThrow();
+    // Without purge there is nothing left to remove; nor with it, once the folder is gone too.
+    expect(() => plan({ ...purge, purge: false }, { checks: kept })).toThrow(
+      expect.objectContaining({ code: 'NOT_FOUND' }),
+    );
+    const listedEmpty = withFolder({ kind: 'dir', uid: 0, mode: 0o700 });
+    listedEmpty.folders.delete(FOLDER);
+    expect(() => plan(purge, { checks: listedEmpty })).toThrow(
+      expect.objectContaining({ code: 'NOT_FOUND' }),
+    );
+  });
+
+  it.each([
+    ['the backup’s folder is a link', withFolder({ kind: 'link' })],
+    ['the backup’s folder isn’t root’s', withFolder({ kind: 'dir', uid: 1000, mode: 0o700 })],
+    [
+      'the backups folder is a link',
+      (() => {
+        const checks = withFolder({ kind: 'dir', uid: 0, mode: 0o700 });
+        checks.folders.set(ROOT, { kind: 'link' });
+        return checks;
+      })(),
+    ],
+    [
+      'root’s listing was cut short',
+      (() => {
+        const checks = withFolder({ kind: 'dir', uid: 0, mode: 0o700 });
+        checks.folders.delete(FOLDER);
+        checks.listed = 'cut';
+        return checks;
+      })(),
+    ],
+  ])('checks the folders before the purge’s rm -rf: refuses when %s', (_, checks) => {
+    for (const live of [installed(), new Map<string, LiveFile>()])
+      expect(
+        reasonOf(() =>
+          plan({ area: 'backup', action: 'remove', slug: 'nightly', purge: true }, { checks, live }),
+        ),
+      ).toEqual({ reason: 'notManaged' });
   });
 });
 
@@ -439,6 +530,10 @@ describe('the backup files in the engine', () => {
     ['systemctl', 'start', `${exe}-backup-nightly.timer`],
     ['systemctl', 'disable', '--now', 'nginx'],
     ['systemctl', 'start', `${exe}-backup-Nightly.service`],
+    ['systemctl', 'start', `${exe}-backup-nightly.service`],
+    ['systemctl', 'start', '--no-block', `${exe}-backup-nightly.timer`],
+    ['systemctl', 'start', '--no-block', 'nginx'],
+    ['systemctl', '--no-block', 'start', `${exe}-backup-nightly.service`],
     ['systemctl', 'restart', `${exe}-backup-x-fail.timer`],
     ['rm', '-rf', '--', `/var/backups/${exe}`],
     ['rm', '-rf', '--', `/var/backups/${exe}/../../etc`],
@@ -476,7 +571,14 @@ describe('the backup checks', () => {
     const script = backupChecksScript(MARKER, 'sudo', ['mysql', 'postgresql']);
     expect(script.split('\n')[0]).toBe(BACKUP_CHECKS_HEADER);
     expect(script).toContain(`r() { sudo -n -- "$@"; }`);
-    expect(script).toContain(`mysql --connect-timeout=10 -NBe 'show databases'`);
+    // Root's option files are ignored, as the timer can't read them (review of #403, item 3).
+    expect(script).toContain(`mysql --no-defaults --connect-timeout=10 -NBe 'show databases'`);
+    expect(backupChecksScript(MARKER, 'root', ['mariadb'])).toContain(
+      `mariadb --no-defaults --connect-timeout=10 -NBe 'show databases'`,
+    );
+    // The backups folder is listed as root, never globbed as the login (review of #403, item 2).
+    expect(script).toContain(`r find "$B" -mindepth 1 -maxdepth 1 -printf '%f\\0'`);
+    expect(script).not.toContain(`for d in '${ROOT}'/*`);
     expect(script).toContain('runuser -u postgres -- psql -XAtq -c');
     expect(script).not.toContain('mariadb');
     expect(script).not.toMatch(/\b(?:rm|install|mkdir|chmod|chown|tee|mv)\b/);
@@ -498,6 +600,8 @@ describe('the backup checks', () => {
         say('folder', FOLDER, 'link'),
         say('folder', '/etc', 'dir', '0 755'),
         say('folder', `${ROOT}/x`, 'dir', 'zero'),
+        say('listed', 'maybe'),
+        say('listed', 'cut'),
         'not framed\n',
       ].join(''),
       MARKER,
@@ -512,7 +616,56 @@ describe('the backup checks', () => {
         [FOLDER, { kind: 'link' }],
       ]),
     );
+    expect(checks.listed).toBe('cut');
+    expect(parseBackupChecks('', MARKER).listed).toBeNull();
   });
+});
+
+describe.runIf(process.platform !== 'win32')('the backup checks’ folder listing, run by bash', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'backup-checks-'));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  // A fake sudo for the folder reads: the backups folder is a folder of root's, root's find lists `$ENTRIES` names
+  // and exits `$FIND_EXIT`, and the engine checks find nothing.
+  writeFileSync(
+    path.join(dir, 'sudo'),
+    `#!/bin/bash
+[ "$1" = -n ] && shift; [ "$1" = -- ] && shift
+case "$1" in
+  test) [ "$2" = -L ] && exit 1; exit 0 ;;
+  stat) echo '0 700' ;;
+  find) for i in $(seq 1 "$ENTRIES"); do printf 'b%s\\0' "$i"; done; exit "$FIND_EXIT" ;;
+  *) exit 1 ;;
+esac
+`,
+  );
+  chmodSync(path.join(dir, 'sudo'), 0o755);
+
+  const listing = (entries: number, findExit = 0): BackupChecks => {
+    const ran = spawnSync('bash', ['-s'], {
+      input: backupChecksScript(MARKER, 'sudo', []),
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        PATH: `${dir}:${process.env['PATH'] ?? ''}`,
+        ENTRIES: String(entries),
+        FIND_EXIT: String(findExit),
+      },
+    });
+    expect(ran.status).toBe(0);
+    return parseBackupChecks(ran.stdout, MARKER);
+  };
+
+  it('reports each folder root lists, and that the listing was whole', () => {
+    const checks = listing(3);
+    expect(checks.listed).toBe('yes');
+    expect([...checks.folders.keys()]).toEqual([LIB, ROOT, `${ROOT}/b1`, `${ROOT}/b2`, `${ROOT}/b3`]);
+  });
+
+  it('says so when the listing was cut short or failed', () => {
+    expect(listing(101).listed).toBe('cut');
+    expect(listing(100).listed).toBe('yes');
+    expect(listing(2, 1).listed).toBe('no');
+  }, 60_000); // each listed folder runs the fake sudo four times
 });
 
 describe('the backups listing', () => {

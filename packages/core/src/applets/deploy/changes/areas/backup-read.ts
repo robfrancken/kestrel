@@ -43,7 +43,11 @@ export function pathsOf(slug: string) {
   };
 }
 
-/** Each engine: its name for people, its dump tool, the dump the script runs, and the socket login the checks try. */
+/**
+ * Each engine: its name for people, its dump tool, the dump the script runs, and the socket login the checks try. The
+ * MySQL and MariaDB logins ignore option files (`--no-defaults`): under sudo, a password in /root/.my.cnf would pass,
+ * though the timer's unit can't read root's home (`ProtectHome=yes`), so its dump would fail (review of #403).
+ */
 export const ENGINES: Record<
   BackupEngine,
   { name: string; tool: string; dump: (database: string) => string; login: string }
@@ -52,13 +56,13 @@ export const ENGINES: Record<
     name: 'MySQL',
     tool: 'mysqldump',
     dump: (database) => `mysqldump --single-transaction --routines --events ${database}`,
-    login: `mysql --connect-timeout=10 -NBe 'show databases'`,
+    login: `mysql --no-defaults --connect-timeout=10 -NBe 'show databases'`,
   },
   mariadb: {
     name: 'MariaDB',
     tool: 'mariadb-dump',
     dump: (database) => `mariadb-dump --single-transaction --routines --events ${database}`,
-    login: `mariadb --connect-timeout=10 -NBe 'show databases'`,
+    login: `mariadb --no-defaults --connect-timeout=10 -NBe 'show databases'`,
   },
   postgresql: {
     name: 'PostgreSQL',
@@ -77,6 +81,11 @@ export interface BackupChecks {
   engines: Record<BackupEngine, { tool: boolean; auth: boolean; databases: Set<string> }>;
   /** {brand}'s scripts folder, its backups folder, and the backup folders in it. */
   folders: Map<string, FolderState>;
+  /**
+   * How root's listing of the backups folder went: `yes` in full, `cut` past FOLDERS_MAX entries, `no` when it failed;
+   * null when it wasn't listed (not a folder, or a link). A folder missing from a listing that isn't `yes` may be there.
+   */
+  listed: 'yes' | 'no' | 'cut' | null;
 }
 
 /** The checks script's first line, so tests can tell it apart. */
@@ -90,7 +99,9 @@ const PLAIN = `tr -d '\\000-\\011\\013-\\036\\177'`;
 
 /**
  * Reads, as root: the folders, then for each engine the probe found installed its dump tool and whether root (or
- * postgres, by peer authentication) logs in over the socket, by listing its databases. Changes nothing.
+ * postgres, by peer authentication) logs in over the socket, by listing its databases. Changes nothing. Root lists the
+ * backups folder (never the login, which may not read it), unless it is a link: each entry NUL-terminated, then an
+ * empty one that only a whole listing ends with, so a listing cut short or failed is told apart from an empty one.
  */
 export function backupChecksScript(
   marker: string,
@@ -109,7 +120,16 @@ export function backupChecksScript(
       `elif r test -d "$1"; then say folder "$1" dir "$(r stat -c '%u %a' -- "$1")"; else say folder "$1" other; fi; }`,
     `folder ${shellQuote(SCRIPTS)}`,
     `folder ${shellQuote(BACKUPS)}`,
-    `n=0; for d in ${shellQuote(BACKUPS)}/*; do n=$((n + 1)); [ "$n" -le ${FOLDERS_MAX} ] || break; folder "$d"; done`,
+    `B=${shellQuote(BACKUPS)}`,
+    'if r test -d "$B" && ! r test -L "$B"; then',
+    '  n=0; listed=no',
+    "  while IFS= read -r -d '' e; do",
+    '    if [ -z "$e" ]; then listed=yes; break; fi',
+    `    n=$((n + 1)); if [ "$n" -gt ${FOLDERS_MAX} ]; then listed=cut; break; fi`,
+    '    folder "$B/$e"',
+    `  done < <(r find "$B" -mindepth 1 -maxdepth 1 -printf '%f\\0' 2>/dev/null && printf '\\0')`,
+    '  say listed "$listed"',
+    'fi',
     ...engines.flatMap((engine) => {
       const { tool, login } = ENGINES[engine];
       return [
@@ -134,7 +154,12 @@ export function parseBackupChecks(output: string, marker: string): BackupChecks 
     BACKUP_ENGINES.map((engine) => [engine, { tool: false, auth: false, databases: new Set<string>() }]),
   ) as BackupChecks['engines'];
   const folders = new Map<string, FolderState>();
+  let listed: BackupChecks['listed'] = null;
   for (const [key = '', first = '', second = '', third = ''] of framedLines(output, marker)) {
+    if (key === 'listed') {
+      if (first === 'yes' || first === 'no' || first === 'cut') listed = first;
+      continue;
+    }
     if (key === 'folder') {
       if (!isCheckedFolder(first) || folders.has(first)) continue;
       if (second === 'absent' || second === 'link' || second === 'other')
@@ -151,7 +176,7 @@ export function parseBackupChecks(output: string, marker: string): BackupChecks 
     else if (key === 'db' && BACKUP_DATABASE_PATTERN.test(second) && found.databases.size < DATABASES_MAX)
       found.databases.add(second);
   }
-  return { engines, folders };
+  return { engines, folders, listed };
 }
 
 // ── deploy.backups.list ──────────────────────────────────────────────────────────────────────────────────────────

@@ -26,6 +26,7 @@ import {
   SCRIPTS,
   unitOf,
   type BackupChecks,
+  type FolderState,
 } from './backup-read';
 
 // Backup timers (deploy Phase 4 plan §3.4, DEPLOY-41): a systemd timer, changed only through the change-set engine
@@ -39,26 +40,38 @@ import {
 // Before an install, a read-only script checks, as root: the dump tool, the socket login (by listing the databases, so
 // a missing one is `backupDatabaseMissing`), and that the folders the script and the dumps go in are root's, written
 // by no one else and not links (review of #343). Undo is the job's own revert when a step fails, and `remove`: the
-// timer disabled first, then its files, then systemd reloaded; the dumps stay unless `purge` (the destructive rung).
+// timer disabled first, then its files, then systemd reloaded; the dumps stay unless `purge` (the destructive rung),
+// which checks the folders it removes first, and also removes the dumps a plain remove kept. Run now starts the
+// service without waiting (`--no-block`), so the dump never holds the Server's lock.
 // The checks' script and deploy.backups.list's are backup-read.ts.
 
 type BackupRequest = Extract<ServerChangeRequest, { area: 'backup' }>;
 
-/** INVALID_INPUT `notManaged` unless each folder the script or the dumps go in is absent, or root's alone. */
-function checkFolders(checks: BackupChecks, folder: string, server: Server): void {
+/**
+ * A backup's folder as the checks saw it: root lists the backups folder's entries, so one a whole listing doesn't
+ * name isn't there, nor is any under a backups folder that is absent. undefined when the checks can't tell.
+ */
+function folderOf(checks: BackupChecks, folder: string): FolderState | undefined {
   const parent = checks.folders.get(BACKUPS);
-  // The checks list the backups folder's entries: one not listed in a folder they read isn't there.
-  const own =
-    checks.folders.get(folder) ??
-    (parent?.kind === 'absent' || parent?.kind === 'dir' ? { kind: 'absent' } : undefined);
+  const listedInFull = parent?.kind === 'dir' && checks.listed === 'yes';
+  return (
+    checks.folders.get(folder) ?? (parent?.kind === 'absent' || listedInFull ? { kind: 'absent' } : undefined)
+  );
+}
+
+/**
+ * INVALID_INPUT `notManaged` unless each folder is absent, or root's alone and no link: those the script and the dumps
+ * go in before an install, and those the purge's `rm -rf` runs in (review of #403).
+ */
+function checkFolders(checks: BackupChecks, folder: string, server: Server, purge = false): void {
   for (const [path, state] of [
-    [SCRIPTS, checks.folders.get(SCRIPTS)],
-    [BACKUPS, parent],
-    [folder, own],
+    ...(purge ? [] : [[SCRIPTS, checks.folders.get(SCRIPTS)] as const]),
+    [BACKUPS, checks.folders.get(BACKUPS)],
+    [folder, folderOf(checks, folder)],
   ] as const) {
     const why =
       state === undefined
-        ? 'not readable'
+        ? 'not readable in full'
         : state.kind === 'link'
           ? 'a link'
           : state.kind === 'other'
@@ -72,7 +85,11 @@ function checkFolders(checks: BackupChecks, folder: string, server: Server): voi
       throw refusal(
         'INVALID_INPUT',
         'notManaged',
-        withBrand(`${path} on ${server.name} is ${why}: {brand} puts no script root runs, or a dump, there`),
+        withBrand(
+          purge
+            ? `${path} on ${server.name} is ${why}: {brand} removes nothing there`
+            : `${path} on ${server.name} is ${why}: {brand} puts no script root runs, or a dump, there`,
+        ),
         'Make it a folder of root’s that only root writes, or remove it, then try again.',
       );
   }
@@ -111,7 +128,8 @@ function checkEngine(
       ),
       engine === 'postgresql'
         ? 'Let postgres log in by peer authentication (pg_hba.conf’s `local all postgres peer`), then try again.'
-        : `Let root log in through the socket (${engine === 'mysql' ? 'auth_socket' : 'unix_socket'}), then try again.`,
+        : `Let root log in through the socket (${engine === 'mysql' ? 'auth_socket' : 'unix_socket'}), then try again. ` +
+            'A password in /root/.my.cnf doesn’t count: the timer can’t read root’s home.',
     );
   if (!found.databases.has(database))
     throw refusal(
@@ -201,7 +219,7 @@ export const backup: AreaModule<BackupRequest, BackupChecks> = {
   },
 
   plan(input) {
-    const { request, server, live } = input;
+    const { request, server, live, inspected } = input;
     const slug = checked('slug', request.slug, BACKUP_SLUG_PATTERN);
     if (request.action === 'install') return install(request, slug, input);
     const paths = pathsOf(slug);
@@ -217,11 +235,22 @@ export const backup: AreaModule<BackupRequest, BackupChecks> = {
         );
       return {
         riskClass: 'execute',
-        operations: [command('start', 'systemctl', 'start', `${unitOf(slug)}.service`)],
+        // Without waiting for the dump, which would hold the Server's lock: the listing says how it ended.
+        operations: [command('start', 'systemctl', 'start', '--no-block', `${unitOf(slug)}.service`)],
       };
     }
     const files = [paths.script, paths.service, paths.timer];
-    if (files.every((path) => (live.get(path)?.kind ?? 'absent') === 'absent')) throw notFound(slug, server);
+    const gone = files.every((path) => (live.get(path)?.kind ?? 'absent') === 'absent');
+    if (request.purge) {
+      if (inspected === undefined) throw new Error('A purge is planned from what its checks read');
+      checkFolders(inspected, paths.folder, server, true);
+    }
+    const dumps =
+      request.purge && inspected !== undefined && folderOf(inspected, paths.folder)?.kind === 'dir';
+    if (gone && !dumps) throw notFound(slug, server);
+    // A plain remove kept the dumps: the purge is their folder alone.
+    if (gone)
+      return { riskClass: 'destructive', operations: [command('remove', 'rm', '-rf', '--', paths.folder)] };
     const operations: PlannedOperation[] = [
       // Off first: systemctl disables a timer only while its file is there.
       ...(live.get(paths.timer)?.kind === 'file'

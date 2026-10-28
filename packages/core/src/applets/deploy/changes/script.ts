@@ -168,21 +168,22 @@ const isBackupUnit = (name: string, kind: 'service' | 'timer'): boolean => {
 
 /**
  * systemctl's argv: daemon-reload, a reload of nginx, a PHP-FPM or sshd, or a unit enabled, started, stopped…; and a
- * backup's timer enabled, disabled or restarted, or its service started (Run now).
+ * backup's timer enabled, disabled or restarted, or its service started without waiting (Run now).
  */
 function isSystemctl(args: readonly string[]): boolean {
   const [verb = '', first = '', second = ''] = args;
   if (args.length === 1) return verb === 'daemon-reload';
   if (args.length === 3)
     return (
-      first === '--now' &&
-      ((verb === 'enable' && (isUnit(second) || isBackupUnit(second, 'timer'))) ||
-        (verb === 'disable' && isBackupUnit(second, 'timer')))
+      (first === '--now' &&
+        ((verb === 'enable' && (isUnit(second) || isBackupUnit(second, 'timer'))) ||
+          (verb === 'disable' && isBackupUnit(second, 'timer')))) ||
+      // Run now, without waiting for the dump (review of #403).
+      (verb === 'start' && first === '--no-block' && isBackupUnit(second, 'service'))
     );
   if (args.length !== 2) return false;
   if (verb === 'reload') return first === 'nginx' || first === 'ssh' || PHP_UNIT.test(first);
   if (verb === 'restart' && isBackupUnit(first, 'timer')) return true;
-  if (verb === 'start' && isBackupUnit(first, 'service')) return true;
   return ['start', 'stop', 'restart'].includes(verb) && isUnit(first);
 }
 
