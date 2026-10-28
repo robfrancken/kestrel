@@ -1392,5 +1392,41 @@
     "area": "MCP server",
     "title": "Findings, captured requests and deploy history, each off until turned on",
     "text": "Findings, captured requests and deploy history, each off until turned on, scoped to the Project and read-only. (v2, [WP 5.18](wp/5.18-mcp-server.md))"
+  },
+  {
+    "id": "MSSQL-1",
+    "area": "SQL Server driver",
+    "title": "Connect to SQL Server 2017 or later, Azure SQL Database or Azure SQL Managed Instance by host and port, or by a `sqlserver://` or `mssql://` URL, with a SQL login, and browse, query, edit, change structure, import and export",
+    "text": "Connect to SQL Server 2017 or later, Azure SQL Database or Azure SQL Managed Instance by host and port, or by a `sqlserver://` or `mssql://` URL, with a SQL login, and browse, query, edit, change structure, import and export. (v2, [WP 5.3](wp/5.3-driver-sqlserver.md))"
+  },
+  {
+    "id": "MSSQL-2",
+    "area": "SQL Server driver",
+    "title": "Connections are encrypted by default",
+    "text": "Connections are encrypted by default: `verify-ca` and `verify-full` check the certificate, strict (TDS 8.0) encryption is available, and unencrypted TDS goes only to this computer or inside an SSH tunnel. Every socket goes through the egress gate. (v2, [WP 5.3](wp/5.3-driver-sqlserver.md))"
+  },
+  {
+    "id": "MSSQL-3",
+    "area": "SQL Server driver",
+    "title": "T-SQL scripts run batch by batch, split on `GO` lines",
+    "text": "T-SQL scripts run batch by batch, split on `GO` lines. A batch runs as one unit, and the safety gate classifies it by every statement in it, with EXEC and dynamic SQL as unknown. (v2, [WP 5.3](wp/5.3-driver-sqlserver.md))"
+  },
+  {
+    "id": "MSSQL-4",
+    "area": "SQL Server driver",
+    "title": "Values are exact",
+    "text": "Values are exact: `bigint`, `decimal(38,18)`, `money`, `datetime2(7)`, `time(7)`, `datetimeoffset` with its offset, `uniqueidentifier`, binary types, `xml` and `sql_variant`. (v2, [WP 5.3](wp/5.3-driver-sqlserver.md))"
+  },
+  {
+    "id": "MSSQL-5",
+    "area": "SQL Server driver",
+    "title": "Cancel and the statement timeout end a running batch within 1 s, and read-only connections refuse anything but reads before sending",
+    "text": "Cancel and the statement timeout end a running batch within 1 s, and read-only connections refuse anything but reads before sending. (v2, [WP 5.3](wp/5.3-driver-sqlserver.md))"
+  },
+  {
+    "id": "MSSQL-6",
+    "area": "SQL Server driver",
+    "title": "Estimated and actual plans show in the visual explain",
+    "text": "Estimated and actual plans show in the visual explain. (v2, [WP 5.3](wp/5.3-driver-sqlserver.md))"
   }
 ]
