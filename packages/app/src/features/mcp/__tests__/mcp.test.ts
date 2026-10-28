@@ -1,6 +1,7 @@
 import { withBrand } from '@suite/brand';
 import {
   DEFAULT_SAFETY_LADDER,
+  MCP_REASONS,
   suiteError,
   type McpAccess,
   type McpActivity,
@@ -152,6 +153,12 @@ describe('groupConnections', () => {
       access: [],
     });
     expect(groups[0]?.rows[0]?.preConnect).toBe(true);
+  });
+});
+
+describe('the activity log’s reasons', () => {
+  it('has a label for every MCP refusal reason', () => {
+    expect(Object.keys(t.reason).sort()).toEqual([...MCP_REASONS].sort());
   });
 });
 

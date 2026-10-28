@@ -131,6 +131,7 @@ function blockedBefore(
   if (!state.enabled) return 'aiDisabled';
   if (!provider) return 'noProvider';
   if (provider.kind === 'anthropic' && !provider.hasKey) return 'noKey';
+  if (provider.model === '') return 'noModel';
   if (request.connectionId === null) return null;
   mock.connection(request.connectionId);
   const access = state.access.get(request.connectionId);

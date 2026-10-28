@@ -46,6 +46,8 @@ const REFUSALS: Record<McpReason, string> = {
     "This database can't make a session read-only, so agents can read it only when its safe mode in {brand} is read-only.",
   busy: 'Too many calls are running. Wait for one to finish, then try again.',
   nameMismatch: "The connection's name didn't match.",
+  tooManyRows:
+    'The write changed more rows than one agent write may (Settings → Agents in {brand}), so it was rolled back. Change fewer rows in each call.',
 };
 
 const NO_CONNECTION = "{brand} couldn't connect to the database.";

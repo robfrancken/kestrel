@@ -3,7 +3,7 @@ import type { CoreClient } from '@suite/rpc';
 import { expect } from 'vitest';
 
 import { contract, nextEvent } from './_harness';
-import { openFixture, openSqlite } from './_harness/live';
+import { openSqlite } from './_harness/live';
 
 // ai.* (WPs 5.16 and 5.17, 2.42.0, 02 §5.as): the AI switch, providers and keys, each connection's opt-in, the context
 // and completions. Owner: WP 5.16. Mock only until its PR 4, when the core calls a local mock provider.
@@ -35,6 +35,22 @@ const ask = (overrides: Partial<AiRequest> = {}): AiRequest => ({
 async function aiOn(core: CoreClient): Promise<string> {
   await core.ai.setEnabled({ enabled: true });
   return (await core.ai.providers.save({ provider: ollama })).id;
+}
+
+/** Makes the connection a production one, as its form would, and resolves with its name. */
+async function protect(core: CoreClient, connectionId: string): Promise<string> {
+  const config = await core.connections.get({ id: connectionId });
+  const { order: _o, storedSecrets: _s, createdAt: _c, updatedAt: _u, lastUsedAt: _l, ...draft } = config;
+  void [_o, _s, _c, _u, _l];
+  await core.connections.save({ draft: { ...draft, environment: 'production' } });
+  return config.name;
+}
+
+/** Sends a context and waits for its answer to finish. */
+async function send(core: CoreClient, contextHash: string): Promise<void> {
+  const finished = nextEvent(core, 'ai.finished');
+  await core.ai.complete({ contextHash });
+  await finished;
 }
 
 /** Runs `sql` on the tab and resolves with the result it opened. */
@@ -162,15 +178,17 @@ contract('ai', ({ test }) => {
 
   test(
     'access.set needs the name for a protected connection',
-    async ({ core }) => {
-      const prod = await openFixture(core, 'prod-eu');
-      await expect(core.ai.access.set({ connectionId: prod, enabled: true })).rejects.toMatchObject({
-        code: 'INVALID_INPUT',
-        data: { reason: 'nameMismatch' },
-      });
+    async ({ core, target }) => {
+      const connectionId = await openSqlite(core, target);
+      const name = await protect(core, connectionId);
+      for (const confirmName of [undefined, `${name} `, name.toUpperCase()])
+        await expect(
+          core.ai.access.set({ connectionId, enabled: true, confirmName }),
+          JSON.stringify(confirmName),
+        ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'nameMismatch' } });
       await expect(
-        core.ai.access.set({ connectionId: prod, enabled: true, confirmName: 'prod-eu' }),
-      ).resolves.toMatchObject({ connectionId: prod, needsConfirm: false });
+        core.ai.access.set({ connectionId, enabled: true, confirmName: name }),
+      ).resolves.toMatchObject({ connectionId, needsConfirm: false });
     },
     MOCK,
   );
@@ -181,10 +199,7 @@ contract('ai', ({ test }) => {
       await aiOn(core);
       const connectionId = await openSqlite(core, target);
       await core.ai.access.set({ connectionId, enabled: true });
-      const config = await core.connections.get({ id: connectionId });
-      const { order: _o, storedSecrets: _s, createdAt: _c, updatedAt: _u, lastUsedAt: _l, ...draft } = config;
-      void [_o, _s, _c, _u, _l];
-      await core.connections.save({ draft: { ...draft, environment: 'production' } });
+      await protect(core, connectionId);
       await expect(core.ai.access.list()).resolves.toEqual([
         expect.objectContaining({ connectionId, needsConfirm: true }),
       ]);
@@ -197,14 +212,41 @@ contract('ai', ({ test }) => {
 
   test(
     'rows from a protected connection are blocked',
-    async ({ core }) => {
+    async ({ core, target }) => {
       await aiOn(core);
-      const prod = await openFixture(core, 'prod-eu');
-      await core.ai.access.set({ connectionId: prod, enabled: true, confirmName: 'prod-eu' });
-      const resultId = await resultOf(core, prod, 'SELECT * FROM customers LIMIT 3');
+      const connectionId = await openSqlite(core, target);
+      const confirmName = await protect(core, connectionId);
+      await core.ai.access.set({ connectionId, enabled: true, confirmName });
+      const resultId = await resultOf(core, connectionId, 'SELECT 1 AS a');
       await expect(
-        core.ai.context({ request: ask({ connectionId: prod, rows: { resultId, count: 3 } }) }),
+        core.ai.context({ request: ask({ connectionId, rows: { resultId, count: 1 } }) }),
       ).resolves.toMatchObject({ blocked: 'protectedRows' });
+    },
+    MOCK,
+  );
+
+  test(
+    'rows from another connection than the request’s are refused',
+    async ({ core, target }) => {
+      await aiOn(core);
+      // Never opted in: a request without a connection can't carry its rows out either.
+      const connectionId = await openSqlite(core, target);
+      const resultId = await resultOf(core, connectionId, 'SELECT 1 AS a');
+      await expect(core.ai.context({ request: ask({ rows: { resultId, count: 1 } }) })).rejects.toMatchObject(
+        { code: 'INVALID_INPUT', data: { reason: 'resultMismatch' } },
+      );
+    },
+    MOCK,
+  );
+
+  test(
+    'a provider without a model is blocked',
+    async ({ core }) => {
+      await core.ai.setEnabled({ enabled: true });
+      const { id } = await core.ai.providers.save({ provider: { ...ollama, model: '' } });
+      await expect(core.ai.context({ request: ask({ providerId: id }) })).resolves.toMatchObject({
+        blocked: 'noModel',
+      });
     },
     MOCK,
   );
@@ -217,9 +259,7 @@ contract('ai', ({ test }) => {
       await core.ai.access.set({ connectionId, enabled: true });
       const first = await core.ai.context({ request: ask({ connectionId }) });
       expect(first).toMatchObject({ needsReview: true, blocked: null });
-      const finished = nextEvent(core, 'ai.finished');
-      await core.ai.complete({ contextHash: first.hash });
-      await finished;
+      await send(core, first.hash);
       await expect(core.ai.context({ request: ask({ connectionId }) })).resolves.toMatchObject({
         needsReview: false,
       });
@@ -229,6 +269,48 @@ contract('ai', ({ test }) => {
       });
       expect(withRows).toMatchObject({ needsReview: true, blocked: null });
       expect(withRows.parts).toContainEqual(expect.objectContaining({ kind: 'rows', count: 1 }));
+    },
+    MOCK,
+  );
+
+  test(
+    'a connection needs review again for a new provider host',
+    async ({ core, target }) => {
+      await aiOn(core);
+      const connectionId = await openSqlite(core, target);
+      await core.ai.access.set({ connectionId, enabled: true });
+      await send(core, (await core.ai.context({ request: ask({ connectionId }) })).hash);
+      await expect(core.ai.context({ request: ask({ connectionId }) })).resolves.toMatchObject({
+        needsReview: false,
+      });
+      const lmStudio = await core.ai.providers.save({
+        provider: { ...ollama, name: 'LM Studio', baseUrl: 'http://127.0.0.1:1234/v1' },
+      });
+      await expect(
+        core.ai.context({ request: ask({ connectionId, providerId: lmStudio.id }) }),
+      ).resolves.toMatchObject({ provider: { host: '127.0.0.1:1234' }, needsReview: true, blocked: null });
+    },
+    MOCK,
+  );
+
+  test(
+    'complete refuses a context whose provider’s model, base URL or kind changed',
+    async ({ core }) => {
+      await core.ai.setEnabled({ enabled: true });
+      for (const change of [
+        { model: 'qwen2.5-coder' },
+        { baseUrl: 'http://127.0.0.1:11434/v1' },
+        { kind: 'anthropic' },
+      ] as const) {
+        const { id } = await core.ai.providers.save({ provider: ollama });
+        const { hash, blocked } = await core.ai.context({ request: ask({ providerId: id }) });
+        expect(blocked).toBeNull();
+        await core.ai.providers.save({ provider: { ...ollama, id, ...change } });
+        await expect(core.ai.complete({ contextHash: hash }), JSON.stringify(change)).rejects.toMatchObject({
+          code: 'INVALID_INPUT',
+          data: { reason: 'staleContext' },
+        });
+      }
     },
     MOCK,
   );

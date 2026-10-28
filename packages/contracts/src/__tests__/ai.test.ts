@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   AI_BLOCKED,
+  AI_CONTEXT_MAX_BYTES,
   AI_DELTA_MAX_BYTES,
   AI_KEY_MAX,
   AI_PLAN_MAX_BYTES,
@@ -12,6 +13,7 @@ import {
   AiContextPreviewSchema,
   AiProviderSchema,
   AiRequestSchema,
+  AiStatusSchema,
   CORE_EVENTS,
   CORE_METHODS,
   NAMESPACE_OWNERS,
@@ -132,12 +134,28 @@ describe('ai.* (WPs 5.16 and 5.17)', () => {
       ['busy', 'insecureUrl', 'nameMismatch', 'planMismatch', 'resultMismatch', 'staleContext'].sort(),
     );
     expect([...AI_BLOCKED].sort()).toEqual(
-      ['aiDisabled', 'needsConfirm', 'noAccess', 'noKey', 'noProvider', 'protectedRows', 'tooLarge'].sort(),
+      [
+        'aiDisabled',
+        'needsConfirm',
+        'noAccess',
+        'noKey',
+        'noModel',
+        'noProvider',
+        'protectedRows',
+        'tooLarge',
+      ].sort(),
     );
   });
 
-  it('a provider has hasKey, never a key', () => {
-    expect(AiProviderSchema.parse({ ...provider, key: 'sk-secret' })).not.toHaveProperty('key');
+  it('a provider has hasKey, never a key: one that carries a key fails, alone or in the status', () => {
+    expect(AiProviderSchema.safeParse(provider).success).toBe(true);
+    expect(AiProviderSchema.safeParse({ ...provider, key: 'sk-secret' }).success).toBe(false);
+    const status = { enabled: true, defaultProviderId: 'p1', providers: [provider] };
+    expect(AiStatusSchema.safeParse(status).success).toBe(true);
+    expect(
+      AiStatusSchema.safeParse({ ...status, providers: [{ ...provider, apiKey: 'sk-secret' }] }).success,
+    ).toBe(false);
+    expect(AiStatusSchema.safeParse({ ...status, key: 'sk-secret' }).success).toBe(false);
     expect(AiProviderSchema.safeParse({ ...provider, name: 'x'.repeat(65) }).success).toBe(false);
     expect(AiProviderSchema.safeParse({ ...provider, model: 'x'.repeat(201) }).success).toBe(false);
     expect(AiProviderSchema.safeParse({ ...provider, kind: 'gemini' }).success).toBe(false);
@@ -252,6 +270,21 @@ describe('the preview and the stream', () => {
     ).toBe(true);
     expect(AiContextPreviewSchema.safeParse({ ...preview, hash: 'not-a-hash' }).success).toBe(false);
     expect(AiContextPreviewSchema.safeParse({ ...preview, blocked: 'offline' }).success).toBe(false);
+    expect(AiContextPreviewSchema.safeParse({ ...preview, blocked: 'noModel', model: '' }).success).toBe(
+      true,
+    );
+  });
+
+  it('its provider carries no key, and system and user hold at most 1 MiB each', () => {
+    expect(
+      AiContextPreviewSchema.safeParse({ ...preview, provider: { ...preview.provider, key: 'sk-secret' } })
+        .success,
+    ).toBe(false);
+    for (const field of ['system', 'user']) {
+      const sized = (bytes: number) => ({ ...preview, [field]: 'x'.repeat(bytes) });
+      expect(AiContextPreviewSchema.safeParse(sized(AI_CONTEXT_MAX_BYTES)).success, field).toBe(true);
+      expect(AiContextPreviewSchema.safeParse(sized(AI_CONTEXT_MAX_BYTES + 1)).success, field).toBe(false);
+    }
   });
 
   it('complete takes only the hash; a delta holds at most 64 KiB', () => {
@@ -260,6 +293,23 @@ describe('the preview and the stream', () => {
     const delta = CORE_EVENTS['ai.delta'].payload;
     expect(delta.safeParse({ runId: 'r1', text: 'x'.repeat(AI_DELTA_MAX_BYTES) }).success).toBe(true);
     expect(delta.safeParse({ runId: 'r1', text: 'x'.repeat(AI_DELTA_MAX_BYTES + 1) }).success).toBe(false);
+  });
+
+  it('a run id is 1 to 128 characters, in complete’s result, cancel and both events', () => {
+    const complete = CORE_METHODS['ai.complete'].result;
+    const delta = CORE_EVENTS['ai.delta'].payload;
+    const finished = CORE_EVENTS['ai.finished'].payload;
+    const done = { status: 'ok', error: null, usage: null, truncated: false };
+    for (const [runId, ok] of [
+      ['r'.repeat(128), true],
+      ['r'.repeat(129), false],
+      ['', false],
+    ] as const) {
+      expect(complete.safeParse({ runId }).success, `complete ${runId.length}`).toBe(ok);
+      expect(accepts('ai.cancel', { runId }), `cancel ${runId.length}`).toBe(ok);
+      expect(delta.safeParse({ runId, text: 'x' }).success, `delta ${runId.length}`).toBe(ok);
+      expect(finished.safeParse({ runId, ...done }).success, `finished ${runId.length}`).toBe(ok);
+    }
   });
 
   it('finished says ok, error or cancelled, once, with usage and whether the answer was cut', () => {

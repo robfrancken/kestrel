@@ -25,14 +25,15 @@ export type AiPartKind = (typeof AI_PART_KINDS)[number];
 
 /**
  * Why a context can't be sent (`AiContextPreview.blocked`; `aiDisabled` is also `ai.complete`'s UNSUPPORTED
- * `data.blocked`). `noKey`: an Anthropic provider without a key (an OpenAI-compatible one may need none);
- * `needsConfirm`: the connection became protected after its opt-in; `protectedRows`: rows from a protected
+ * `data.blocked`). `noKey`: an Anthropic provider without a key (an OpenAI-compatible one may need none); `noModel`:
+ * a provider whose model is empty, so nothing is sent until the user picks one; `needsConfirm`: the connection became protected after its opt-in; `protectedRows`: rows from a protected
  * connection; `tooLarge`: the SQL and the error alone pass `ai.maxContextTokens`.
  */
 export const AI_BLOCKED = [
   'aiDisabled',
   'noProvider',
   'noKey',
+  'noModel',
   'noAccess',
   'needsConfirm',
   'protectedRows',
@@ -70,6 +71,12 @@ export const AI_BASE_URL_MAX_BYTES = 2048;
 export const AI_MODEL_MAX_BYTES = 200;
 /** One `ai.delta`'s text. */
 export const AI_DELTA_MAX_BYTES = 64 * 1024;
+/**
+ * A preview's `system` and `user` text, each. The largest context `ai.maxContextTokens` allows is about 600,000 bytes
+ * (200,000 tokens of 3 bytes).
+ */
+export const AI_CONTEXT_MAX_BYTES = 1024 * 1024;
+export const AI_RUN_ID_MAX = 128;
 
 export const AiProviderKindSchema = z.enum(AI_PROVIDER_KINDS);
 export const AiTaskSchema = z.enum(AI_TASKS);
@@ -82,14 +89,20 @@ const connectionId = z.string().min(1).max(256);
 const name = z.string().min(1).max(AI_PROVIDER_NAME_MAX);
 const baseUrl = utf8Text(AI_BASE_URL_MAX_BYTES, 'A base URL').min(1);
 const model = utf8Text(AI_MODEL_MAX_BYTES, 'A model name');
+const runId = z.string().min(1).max(AI_RUN_ID_MAX);
 
 /** A key as `setKey` takes it: printable ASCII without spaces, so no header can be split (plan §3.1.3). */
 export const AiKeySchema = z
   .string()
-  .regex(/^[\x21-\x7e]{1,4096}$/, 'A key is printable ASCII without spaces');
+  .min(1)
+  .max(AI_KEY_MAX)
+  .regex(/^[\x21-\x7e]+$/, 'A key is printable ASCII without spaces');
 
-/** `local`: the base URL's host is loopback, so the UI names the host and port it is sent to. */
-export const AiProviderSchema = z.object({
+/**
+ * `local`: the base URL's host is loopback, so the UI names the host and port it is sent to. Strict, as every shape
+ * that carries a provider is, so a leaked `key` field fails validation rather than reaching the renderer.
+ */
+export const AiProviderSchema = z.strictObject({
   id,
   kind: AiProviderKindSchema,
   name,
@@ -110,7 +123,7 @@ export const AiProviderDraftSchema = z.strictObject({
 });
 export type AiProviderDraft = z.infer<typeof AiProviderDraftSchema>;
 
-export const AiStatusSchema = z.object({
+export const AiStatusSchema = z.strictObject({
   enabled: z.boolean(),
   defaultProviderId: id.nullable(),
   providers: z.array(AiProviderSchema),
@@ -196,10 +209,10 @@ export type AiContextPart = z.infer<typeof AiContextPartSchema>;
  */
 export const AiContextPreviewSchema = z.object({
   hash: z.string().regex(/^[0-9a-f]{64}$/),
-  provider: z.object({ id, name, host: z.string().max(256), local: z.boolean() }).nullable(),
+  provider: z.strictObject({ id, name, host: z.string().max(256), local: z.boolean() }).nullable(),
   model: model.nullable(),
-  system: z.string(),
-  user: z.string(),
+  system: utf8Text(AI_CONTEXT_MAX_BYTES, 'The system text'),
+  user: utf8Text(AI_CONTEXT_MAX_BYTES, 'The user text'),
   parts: z.array(AiContextPartSchema).max(AI_PART_KINDS.length),
   estimatedTokens: z.number().int().nonnegative(),
   needsReview: z.boolean(),
@@ -255,20 +268,20 @@ export const AI_METHODS = {
   // `data.blocked: 'aiDisabled'` while off. Events follow the answer: `ai.delta`, then exactly one `ai.finished`.
   'ai.complete': method(
     z.strictObject({ contextHash: z.string().regex(/^[0-9a-f]{64}$/) }),
-    z.object({ runId: z.string().min(1) }),
+    z.object({ runId }),
     '5.16',
   ),
   // NOT_FOUND for a run another window owns.
-  'ai.cancel': method(z.strictObject({ runId: z.string().min(1).max(128) }), VoidResult, '5.16'),
+  'ai.cancel': method(z.strictObject({ runId }), VoidResult, '5.16'),
 } as const;
 
 export const AI_EVENTS = {
   // Also sent when a connection's access changes.
   'ai.changed': event(AiStatusSchema, 'broadcast'),
-  'ai.delta': event(z.object({ runId: z.string(), text: utf8Text(AI_DELTA_MAX_BYTES, 'A delta') }), 'origin'),
+  'ai.delta': event(z.object({ runId, text: utf8Text(AI_DELTA_MAX_BYTES, 'A delta') }), 'origin'),
   'ai.finished': event(
     z.object({
-      runId: z.string(),
+      runId,
       status: z.enum(['ok', 'error', 'cancelled']),
       error: SuiteErrorSchema.nullable(),
       usage: AiUsageSchema.nullable(),

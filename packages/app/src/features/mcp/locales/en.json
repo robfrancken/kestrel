@@ -124,7 +124,8 @@
       "preConnectCommand": "Open it in {brand} first",
       "readOnlyUnavailable": "No read-only session",
       "busy": "Too many calls at once",
-      "nameMismatch": "Name doesn't match"
+      "nameMismatch": "Name doesn't match",
+      "tooManyRows": "Too many rows changed"
     }
   },
   "settings": {
