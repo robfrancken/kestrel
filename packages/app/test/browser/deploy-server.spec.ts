@@ -110,7 +110,7 @@ test('works from the keyboard alone', async ({ page }) => {
   await page.keyboard.press('End');
   await expect(page.getByTestId('deploy.server.tabs.activity')).toHaveAttribute('data-state', 'active');
   await page.keyboard.press('ArrowLeft');
-  await expect(page.getByTestId('deploy.server.tabs.firewall')).toHaveAttribute('data-state', 'active');
+  await expect(page.getByTestId('deploy.server.tabs.audit')).toHaveAttribute('data-state', 'active');
   await page.keyboard.press('ArrowRight');
   await page.getByTestId('deploy.job.row.job_seed_site_1').focus();
   await page.keyboard.press('Enter');

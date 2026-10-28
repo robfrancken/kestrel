@@ -1,0 +1,193 @@
+<script setup lang="ts">
+import { Plus } from '@lucide/vue';
+import { BACKUPS_MAX, type ServerBackup, type ServerChangeRequest } from '@suite/contracts';
+import { CommonButton, CommonSpinner } from '@suite/ui-kit';
+import { computed, shallowRef, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
+import { formatDateTime } from '#app/shared/dates';
+import { bytesOf, defaultEngine, scheduleTime } from '../composables/backups';
+import { canChange, facts, unitText } from '../composables/view';
+import { useBackupsStore } from '../stores/backups';
+import { useChangesStore } from '../stores/changes';
+import { useServerPageStore } from '../stores/page';
+import BackupForm from './BackupForm.vue';
+import ServerSection from './ServerSection.vue';
+
+// The Server's backup timers (deploy Phase 4 plan §3.4, PR 8; DEPLOY-41): each with its engine, database, schedule
+// and retention, systemd's next and last run, and its dumps by name, size and time (deploy.backups.list, read when the
+// tab shows and after each job), all as text. Add and Edit open the form; Run now, Remove (the install's undo, which
+// keeps the dumps) and Remove with dumps (the destructive rung) each plan a change set, which the sheet shows before
+// Apply asks at its rung. Without root or passwordless sudo, the section says what to add and reads nothing.
+const { t } = useI18n();
+const page = useServerPageStore();
+const store = useBackupsStore();
+const changes = useChangesStore();
+
+const locked = computed(() => page.probe !== null && !canChange(page.probe.privilege));
+watch(
+  locked,
+  (now) => {
+    if (!now && page.serverId !== null) void store.load(page.serverId);
+  },
+  { immediate: true },
+);
+
+const list = computed(() => store.backups);
+const slugs = computed(() => (list.value ?? []).map((backup) => backup.slug));
+/** The form on screen: a new backup (null), or the one it edits. */
+const form = shallowRef<{ backup: ServerBackup | null } | null>(null);
+
+const size = (bytes: number): string => {
+  const { unit, value } = bytesOf(bytes);
+  return unitText(value, unit);
+};
+
+const scheduleText = (schedule: string): string => {
+  const at = scheduleTime(schedule);
+  return at
+    ? t('deploy.server.backups.schedule.dailyAt', { time: at })
+    : t(`deploy.server.backups.schedule.${schedule === 'hourly' ? 'hourly' : 'daily'}`);
+};
+
+const settingsOf = (backup: ServerBackup): string =>
+  facts(
+    t(`deploy.server.backups.engine.${backup.engine}`),
+    backup.database,
+    scheduleText(backup.schedule),
+    t('deploy.server.backups.keeps', { n: backup.keep }, backup.keep),
+  );
+
+const lastOf = (backup: ServerBackup): string =>
+  backup.lastRun
+    ? t('deploy.server.backups.last', {
+        time: formatDateTime(backup.lastRun.at),
+        result: t(`deploy.server.backups.result.${backup.lastRun.ok ? 'ok' : 'failed'}`),
+      })
+    : t('deploy.server.backups.neverRun');
+
+/** Each row's change sets: Run now, Remove (the dumps stay) and Remove with dumps, styled as the danger it is. */
+const actionsOf = (slug: string): { id: string; request: ServerChangeRequest }[] => [
+  { id: 'start', request: { area: 'backup', action: 'start', slug } },
+  { id: 'remove', request: { area: 'backup', action: 'remove', slug, purge: false } },
+  { id: 'purge', request: { area: 'backup', action: 'remove', slug, purge: true } },
+];
+</script>
+
+<template>
+  <ServerSection section="backups">
+    <div class="flex flex-wrap items-center gap-2">
+      <p class="text-text-2 min-w-0 flex-1 text-sm">{{ t('deploy.server.backups.intro') }}</p>
+      <CommonButton
+        v-if="form === null"
+        size="sm"
+        variant="outline"
+        :disabled="list === null || slugs.length >= BACKUPS_MAX"
+        data-testid="deploy.server.backups.add"
+        @click="form = { backup: null }"
+      >
+        <Plus class="size-3.5" aria-hidden="true" />
+        {{ t('deploy.server.backups.add') }}
+      </CommonButton>
+    </div>
+    <BackupForm
+      v-if="form"
+      :key="form.backup?.slug ?? ''"
+      :backup="form.backup"
+      :taken="slugs"
+      :engine="defaultEngine(page.probe?.services)"
+      @close="form = null"
+    />
+    <ErrorBlock v-if="store.error" :error="store.error" :title="t('deploy.server.backups.error')" />
+    <p
+      v-else-if="list === null"
+      class="text-text-2 flex items-center gap-2 text-sm"
+      role="status"
+      data-testid="deploy.server.backups.loading"
+    >
+      <CommonSpinner class="size-3.5" aria-hidden="true" />
+      {{ t('deploy.server.backups.loading') }}
+    </p>
+    <p v-else-if="list.length === 0" class="text-text-2 text-sm" data-testid="deploy.server.backups.empty">
+      {{ t('deploy.server.backups.empty') }}
+    </p>
+    <ul v-else class="grid gap-2" data-testid="deploy.server.backups.list">
+      <li
+        v-for="backup in list"
+        :key="backup.slug"
+        class="border-line grid gap-2 rounded-[var(--suite-radius-card)] border px-3 py-2 text-sm"
+        :data-testid="`deploy.server.backups.${backup.slug}`"
+      >
+        <div class="flex flex-wrap items-start gap-x-3 gap-y-1.5">
+          <span class="grid min-w-0 flex-1 gap-0.5">
+            <span
+              class="text-text font-medium break-words"
+              :data-testid="`deploy.server.backups.${backup.slug}.title`"
+              >{{ backup.slug }}</span
+            >
+            <span
+              class="text-text-2 text-xs"
+              :data-testid="`deploy.server.backups.${backup.slug}.settings`"
+              >{{ settingsOf(backup) }}</span
+            >
+            <span class="text-text-2 text-xs" :data-testid="`deploy.server.backups.${backup.slug}.next`">{{
+              backup.nextRunAt
+                ? t('deploy.server.backups.next', { time: formatDateTime(backup.nextRunAt) })
+                : t('deploy.server.backups.noNext')
+            }}</span>
+            <span class="text-text-2 text-xs" :data-testid="`deploy.server.backups.${backup.slug}.last`">{{
+              lastOf(backup)
+            }}</span>
+            <span
+              v-if="backup.heartbeat"
+              class="text-text-2 text-xs"
+              :data-testid="`deploy.server.backups.${backup.slug}.heartbeat`"
+              >{{ t('deploy.server.backups.heartbeat', { slug: backup.heartbeat }) }}</span
+            >
+          </span>
+          <span class="flex shrink-0 flex-wrap gap-1.5">
+            <CommonButton
+              size="sm"
+              variant="outline"
+              :disabled="changes.busy"
+              :data-testid="`deploy.server.backups.${backup.slug}.edit`"
+              @click="form = { backup }"
+              >{{ t('deploy.server.backups.edit') }}</CommonButton
+            >
+            <CommonButton
+              v-for="action in actionsOf(backup.slug)"
+              :key="action.id"
+              size="sm"
+              :variant="action.id === 'purge' ? 'destructive' : 'outline'"
+              :disabled="changes.busy"
+              :data-testid="`deploy.server.backups.${backup.slug}.${action.id}`"
+              @click="changes.reviewHere(action.request)"
+              >{{ t(`deploy.server.backups.action.${action.id}`) }}</CommonButton
+            >
+          </span>
+        </div>
+        <ul
+          v-if="backup.dumps.length > 0"
+          class="grid gap-0.5"
+          :aria-label="t('deploy.server.backups.dumps', { slug: backup.slug })"
+          :data-testid="`deploy.server.backups.${backup.slug}.dumps`"
+        >
+          <li
+            v-for="(dump, n) in backup.dumps"
+            :key="dump.name"
+            class="flex flex-wrap gap-x-3 text-xs"
+            :data-testid="`deploy.server.backups.${backup.slug}.dump.${n}`"
+          >
+            <code class="text-text font-mono break-all">{{ dump.name }}</code>
+            <span class="text-text-2 tabular-nums">{{ size(dump.bytes) }}</span>
+            <span class="text-text-3">{{ formatDateTime(dump.at) }}</span>
+          </li>
+        </ul>
+        <p v-else class="text-text-3 text-xs" :data-testid="`deploy.server.backups.${backup.slug}.noDumps`">
+          {{ t('deploy.server.backups.noDumps') }}
+        </p>
+      </li>
+    </ul>
+  </ServerSection>
+</template>

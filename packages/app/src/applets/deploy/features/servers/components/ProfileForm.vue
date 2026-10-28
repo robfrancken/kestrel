@@ -18,7 +18,7 @@ import {
   type NodeChoice,
   type ProfileField,
 } from '../composables/provision';
-import { sizeOf } from '../composables/view';
+import { sizeOf, unitText } from '../composables/view';
 import { useServerPageStore } from '../stores/page';
 import { useProvisionStore } from '../stores/provision';
 import AuthorizedKeys from './AuthorizedKeys.vue';
@@ -46,10 +46,7 @@ const swapHint = computed(() => {
   const kb = facts.value?.swapKb ?? 0;
   if (kb === 0) return t('deploy.provision.hint.swapNone');
   const { unit, value } = sizeOf(kb);
-  const size = new Intl.NumberFormat(undefined, { style: 'unit', unit, maximumFractionDigits: 1 }).format(
-    value,
-  );
-  return t('deploy.provision.hint.swapActive', { size });
+  return t('deploy.provision.hint.swapActive', { size: unitText(value, unit) });
 });
 
 const invalid = (field: ProfileField): true | undefined => (provision.invalid === field ? true : undefined);
