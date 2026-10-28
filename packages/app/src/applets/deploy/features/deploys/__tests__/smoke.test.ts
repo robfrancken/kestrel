@@ -213,7 +213,14 @@ describe('the words', () => {
     const i18n = { t: (key: string, values?: Record<string, unknown>) => global.t(key, values ?? {}) };
     const refused = (reason: string) =>
       failureText(suiteError('INVALID_INPUT', 'x', { data: { reason } }), i18n);
-    expect(refused('notCurrent')).toBe('Smoke checks run only against the release that’s live now.');
+    // The core refuses notCurrent for three cases (review of #404, #409): each is named.
+    expect(refused('notCurrent')).toBe(
+      'Smoke checks run only against the release that’s live now: not while another deploy is in progress, and not for a deploy that went to another server or path.',
+    );
     expect(refused('noSmokeChecks')).toBe('The deploy recipe lists no smoke checks.');
+    // refusedWrite also stands for code checks where the environment's execute rung is block.
+    expect(i18n.t('deploy.smoke.reason.refusedWrite')).toBe(
+      'Refused: a smoke check may only read, or running code is blocked in this environment.',
+    );
   });
 });
