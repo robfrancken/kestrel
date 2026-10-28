@@ -97,7 +97,7 @@ The sys catalog views, every value bound, every query reported. A database other
 ## Plans
 
 - **Plan-only** runs the batch under `SET SHOWPLAN_XML ON`, which runs nothing. **Analysed** runs it under `SET STATISTICS XML ON` and drops the data result sets. Each setting is turned off in a `finally`.
-- **Analysed plans and transactions.** The core runs ANALYZE inside a transaction it rolls back. A batch holding a transaction statement is refused before anything is sent. A batch that still changes the server's transaction descriptor, as `EXEC('COMMIT')` does, fails with QUERY_ERROR: its changes may have been kept.
+- **Analysed plans and transactions.** The core runs ANALYZE inside a transaction it rolls back. A batch holding a transaction statement, or a `SET` of NOEXEC, PARSEONLY, FMTONLY or SHOWPLAN, which would stop that rollback running, is refused before anything is sent. A batch that still changes the server's transaction descriptor, as `EXEC('COMMIT')` does, fails with QUERY_ERROR: its changes may have been kept.
 - `normalizeShowplan` reads the XML with `sax` in strict mode, with no external entities and no fetches. It builds the tree with a stack, capped at `EXPLAIN_MAX_NODES` and `EXPLAIN_MAX_DEPTH`. Plans over 16 MB in all are refused: the session cancels the batch once the plans it has received pass that size, and the parser never sees them.
 - `test/explain/raw` holds hand-written showplans until the dev run captures the server's own.
 

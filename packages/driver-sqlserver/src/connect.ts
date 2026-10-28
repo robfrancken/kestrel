@@ -60,6 +60,41 @@ export function connectionConfig(params: ConnectParams): ConnectionConfiguration
   };
 }
 
+/**
+ * The server facts after login (server-info.ts), under the connect's signal and its deadline: when either stops the
+ * wait, the connection closes and the call rejects CANCELLED or CONNECTION_TIMEOUT.
+ */
+export function readServerFacts(port: TdsPort, signal: AbortSignal, timeoutMs: number): Promise<unknown[]> {
+  return new Promise((resolve, reject) => {
+    const settle = (error: Error) => {
+      cleanup();
+      void port.close().catch(() => undefined);
+      reject(error);
+    };
+    const onAbort = () => settle(suiteError('CANCELLED', 'Connecting was cancelled.'));
+    const timer = setTimeout(
+      () => settle(suiteError('CONNECTION_TIMEOUT', "The server didn't answer in time after signing in.")),
+      timeoutMs,
+    );
+    const cleanup = () => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', onAbort);
+    };
+    if (signal.aborted) return onAbort();
+    signal.addEventListener('abort', onAbort, { once: true });
+    rowsOf(port, SERVER_FACTS_SQL).then(
+      ([facts = []]) => {
+        cleanup();
+        resolve(facts);
+      },
+      (error: unknown) => {
+        cleanup();
+        reject(error instanceof Error ? error : new Error(String(error)));
+      },
+    );
+  });
+}
+
 export async function connectSqlserver(
   params: ConnectParams,
   signal: AbortSignal,
@@ -73,7 +108,11 @@ export async function connectSqlserver(
     throw sqlserverError(error, context);
   }
   try {
-    const [[productVersion, engineEdition, spid] = []] = await rowsOf(port, SERVER_FACTS_SQL);
+    const [productVersion, engineEdition, spid] = await readServerFacts(
+      port,
+      signal,
+      params.connectTimeoutMs,
+    );
     const server = serverInfoOf({
       productVersion: typeof productVersion === 'string' ? productVersion : '',
       engineEdition: Number(engineEdition),
