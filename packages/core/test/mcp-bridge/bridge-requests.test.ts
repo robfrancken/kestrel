@@ -229,10 +229,37 @@ describe('bridge.requests', () => {
     });
     // A record the app made alone has no HTTP side, and is the site's own.
     expect(await a.bridge.bridge.requests.get({ requestId: appOnly! })).toMatchObject({ via: 'app' });
-    // A page never ends on a visitor's record while it holds one of the site's own, so no cursor names it.
-    const pages = await allPages(a, { limit: 2 });
-    expect(pages.flatMap(idsOf)).toEqual([appOnly, own]);
-    expect(JSON.stringify(pages)).not.toContain(visitor);
+    // No cursor names a visitor's record, nor when it was made, even on a page of theirs alone (review of #440).
+    for (const limit of [1, 2]) {
+      const pages = await allPages(a, { limit });
+      expect(pages.flatMap(idsOf)).toEqual([appOnly, own]);
+      for (const shown of [visitor!, visitor!.slice(2), String(Date.parse(at(2)))])
+        expect(JSON.stringify(pages)).not.toContain(shown);
+    }
+    expect((await a.bridge.bridge.requests.list({ limit: 1 })).next).toMatch(/^[A-Za-z0-9_-]+$/);
+  });
+
+  // Review of #440: a token in a path is a secret, wherever the path shows.
+  it('a secret-shaped part of a path is redacted, in the list and in get', async () => {
+    const { shop, inShop } = await setUp(f);
+    const jwt =
+      'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U';
+    const reset = '3f7a9c2b1e4d5a6b7c8d9e0f1a2b3c4d5e6f7a8b';
+    const [login, password, plain] = capture(f, site(f, shop.id, 'shop'), [
+      { http: http(1, { path: `/magic-login/${jwt}` }) },
+      { http: http(2, { path: `/reset-password/${reset}` }) },
+      { http: http(3, { path: '/api/v2/orders/128' }) },
+    ]);
+    const a = await inShop();
+    const paths = new Map(
+      (await a.bridge.bridge.requests.list({})).items.map((item) => [item.requestId, item.path]),
+    );
+    expect(paths.get(login!)).toBe('/magic-login/[redacted]');
+    // A token after a secret-looking part redacts the whole run, as redactSecretShapes does everywhere.
+    expect(paths.get(password!)).toBe('[redacted]');
+    expect(paths.get(plain!)).toBe('/api/v2/orders/128');
+    expect((await a.bridge.bridge.requests.get({ requestId: login! })).path).toBe('/magic-login/[redacted]');
+    expect((await a.bridge.bridge.requests.get({ requestId: password! })).path).toBe('[redacted]');
   });
 
   it('paging with cursor', async () => {
@@ -269,12 +296,13 @@ describe('bridge.requests', () => {
       b[0],
     ]);
     expect(idsOf(await agentInShop.bridge.bridge.requests.list({ status: 'error' }))).toEqual([b[1]]);
-    // Twenty by default; a cursor the store didn't make is an empty page.
+    // Twenty by default. A cursor this core didn't make (another run's, or the capture store's own) is refused, so an
+    // agent never takes it for the end of the list.
     expect(idsOf(await agentInShop.bridge.bridge.requests.list({}))).toEqual(newestFirst);
-    await expect(agentInShop.bridge.bridge.requests.list({ cursor: 'x' })).resolves.toMatchObject({
-      items: [],
-      next: null,
-    });
+    for (const cursor of ['x', `${Date.parse(at(5))}:${a1[2]}`])
+      await expect(agentInShop.bridge.bridge.requests.list({ cursor })).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+      });
   });
 
   it("get cuts a record to the caps and fits the bridge's line", async () => {
