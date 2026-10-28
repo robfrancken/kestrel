@@ -42,6 +42,11 @@ window keeps its choice (environment, sub-tab, open run) in `applets.deploy.data
   `deploy.smoke.changed`, and Run, which goes through `withApprovedRecipe` like a deploy. `composables/smoke-view.ts`:
   each result in words from the locale (rows and the first value, the type code returned, the class it threw, or why
   it didn't run), since the core keeps no text of a result.
+  `composables/ci.ts`: push-to-deploy's status, plan, apply and workflow file (deploy Phase 4 plan §3.6), on the
+  environment's one Server. The private key never reaches the window: apply's result says only whether main's
+  clipboard took it, and `copied: false` asks for a rotate. A Project or environment switch discards the open plan and
+  reads the status again, dropping any answer for the one before, so Copy deploy key reaches only the Server on screen.
+  A `PREVIEW_REQUIRED` apply drops the plan for Plan again; a `PREVIEW_REQUIRED` workflow write reads the status again.
   `composables/frames.ts`: the failed tail's PHP stack frames (`…/releases/<id>/app/X.php:42`, `… line 42`), matched
   by a strict pattern and linked only under the run's own release folder. `composables/logs.ts`: the Logs tab's lines
   (deploy Phase 4 plan §3.2), at most 5,000 a source, ANSI codes, control and bidi characters stripped once more, and
@@ -50,12 +55,16 @@ window keeps its choice (environment, sub-tab, open run) in `applets.deploy.data
   ones on screen (at most four) and their follows, which start only on Follow and stop when the tab goes away, a
   source is hidden or Follow is pressed again; a follow that ran out of time offers Keep following.
 - `components/`: the workbench, sidebar (environments, then saved Servers), target view (toolbar, empty states, recipe
-  approval, Activity, Releases, Recipe, Checks, Environment, Smoke checks, Logs), run view (step list, each Server's
-  leg with Roll back all, smoke checks for a run that succeeded, plan panel, log), the Deploy sheet and Home's section.
+  approval, Activity, Releases, Recipe, Checks, Environment, Smoke checks, Logs, CI), run view (step list, each
+  Server's leg with Roll back all, smoke checks for a run that succeeded, plan panel, log), the Deploy sheet and Home's section.
   `SmokeChecks.vue` is the run view's section and the Smoke checks tab (with the environment's recent runs): the
   recipe's checks, Run on the press only, each result as text, and Roll back… after a failure, which opens Releases.
   Server text (log lines, SQL, check details, the failed
-  tail) renders as text, never HTML, and is never logged.
+  tail) renders as text, never HTML, and is never logged. `CiTab.vue` is push-to-deploy: the gate note (CI deploys
+  skip {brand}'s gate and migration preview), Set up, Update, Rotate and Revoke, each through `CiPlanPanel.vue` (the
+  fingerprint and the CI secret's name, never the key, then the script, key line and workflow as they will be, and
+  Copy deploy key), `CiResult.vue` for what applying did, and Write workflow file, which names its path and writes
+  nothing before the press.
 - Hand-offs (workflows 8 and 9): the plan's migrations open in `database.openSqlReview` (not a link: it carries SQL),
   hidden while that command isn't registered or the environment has no linked connection. A failed run's tail links
   its stack frames to `shell.openInEditor` (`remoteRoot` the release folder), and its Investigate row offers

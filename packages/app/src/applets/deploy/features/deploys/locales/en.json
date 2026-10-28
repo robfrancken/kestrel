@@ -129,7 +129,8 @@
       "checks": "Checks",
       "environment": "Environment",
       "smoke": "Smoke checks",
-      "logs": "Logs"
+      "logs": "Logs",
+      "ci": "CI"
     },
     "approval": {
       "title": "Allow this recipe to run",
@@ -473,7 +474,10 @@
       "sourceUnavailable": "That log can’t be read now. Refresh to see why.",
       "notLinked": "That Server isn’t linked to this environment.",
       "notCurrent": "Smoke checks run only against the release that’s live now: not while another deploy is in progress, and not for a deploy that went to another server or path.",
-      "noSmokeChecks": "The deploy recipe lists no smoke checks."
+      "noSmokeChecks": "The deploy recipe lists no smoke checks.",
+      "ciNeedsDirectSsh": "The Server is behind a jump host, which the CI’s ssh can’t take.",
+      "ciNotInstalled": "Push-to-deploy isn’t set up for this environment yet: its key and script go on the Server first.",
+      "workflowForeign": "A file {brand} didn’t write is at the workflow’s path, so it stays as it is. Move or remove it, then write the workflow again."
     },
     "error": {
       "load": "Couldn’t load the deploy targets",
@@ -497,7 +501,11 @@
       "changedSince": "Couldn’t compare the .env keys",
       "handoff": "Couldn’t open that",
       "smokeRun": "Couldn’t run the smoke checks",
-      "smokeLoad": "Couldn’t load the smoke checks"
+      "smokeLoad": "Couldn’t load the smoke checks",
+      "ciStatus": "Couldn’t read push-to-deploy",
+      "ciPlan": "Couldn’t plan push-to-deploy",
+      "ciApply": "Couldn’t set up push-to-deploy",
+      "ciWorkflow": "Couldn’t write the workflow file"
     },
     "leg": {
       "pending": "Waiting",
@@ -632,6 +640,81 @@
         "timeout": "Took longer than 30 seconds.",
         "outOfTime": "The run’s 3 minutes were up.",
         "failed": "Didn’t meet its expectation."
+      }
+    },
+    "ci": {
+      "title": "Push-to-deploy",
+      "intro": "Your CI deploys each push to {branch} by running ssh to {server} with the pushed commit. A key that runs only the deploy script deploys it, and only a full commit SHA already on {branch}.",
+      "gate": "CI deploys skip {brand}’s release gate and its migration preview. Use your CI’s own required checks instead, such as needs: on your QA workflow, or branch protection.",
+      "stateLabel": "Push-to-deploy",
+      "state": {
+        "none": "Not set up",
+        "installed": "Set up",
+        "stale": "Out of date"
+      },
+      "staleBody": "The recipe changed since the deploy script went on the Server, or its key line was changed there. Update installs the current script with a new key.",
+      "ciNeedsDirectSsh": "{server} is behind a jump host, which the CI’s ssh can’t take. Push-to-deploy needs a Server the CI reaches directly.",
+      "several": "{environment} deploys to several Servers, and push-to-deploy reaches one Server for now. Deploy it from {applet.deploy}.",
+      "loadFailed": "Couldn’t read push-to-deploy for this environment.",
+      "retry": "Retry",
+      "planChanged": "The plan changed or expired before it was applied, so nothing changed on the Server. Plan again to see what it does now.",
+      "planAgain": "Plan again",
+      "fingerprintLabel": "Key fingerprint",
+      "noFingerprint": "Unknown",
+      "variableLabel": "CI secret",
+      "keyPlaceLabel": "Key line in",
+      "keyPlace": {
+        "home": "The deploy user’s ~/.ssh/authorized_keys",
+        "managed": "The deploy user’s keys file that {brand} manages"
+      },
+      "install": "Set up push-to-deploy…",
+      "update": "Update…",
+      "rotate": "Rotate key…",
+      "revoke": "Revoke…",
+      "noReleases": "Push-to-deploy deploys releases the Server fetches from a repository. Use the releases strategy with a repository, not the script strategy or an upload.",
+      "plan": {
+        "title": {
+          "install": "Set up push-to-deploy",
+          "rotate": "Rotate the deploy key",
+          "revoke": "Revoke the deploy key"
+        },
+        "body": {
+          "install": "This puts the deploy script and a new key’s line on the Server for {environment}, and copies the new private key to the clipboard.",
+          "rotate": "This replaces the key’s line on the Server with a new key’s, and copies the new private key to the clipboard. The old key stops working.",
+          "revoke": "This removes the key’s line and the deploy script from the Server. The CI can’t deploy {environment} any more."
+        },
+        "secret": "Paste the key into {variable}: a GitHub environment secret, on an environment named {environment}, limited to the branch by a deployment-branch rule. Then only workflow runs on that branch can read it.",
+        "sudo": "The deploy user has sudo. The forced command still limits this key to the deploy script.",
+        "exposure": "The workflow file you commit names the Server’s host, port and login. On a public repository, anyone can read the Actions log, which shows the deploy’s output with secrets masked.",
+        "show": {
+          "script": "Show the deploy script",
+          "keyLine": "Show the key line",
+          "workflow": "Show the workflow"
+        },
+        "copy": "Copy deploy key",
+        "revoke": "Revoke key",
+        "cancel": "Cancel",
+        "clipboard": "The key stays on the clipboard for 60 seconds, then {brand} clears it. Clipboard history or sync can keep a copy: on macOS, Universal Clipboard and clipboard managers do."
+      },
+      "result": {
+        "copied": "The private key is on the clipboard for 60 seconds: paste it into the CI secret {variable} now. {brand} keeps no copy. Key fingerprint: {fingerprint}.",
+        "notCopied": "The key’s line is on the Server, but the clipboard didn’t take its private key, and {brand} keeps no copy. Rotate the key to get a new one.",
+        "revoked": "The key is gone from the Server, and the CI can’t deploy with it any more. Remove {variable} from the CI too."
+      },
+      "workflow": {
+        "title": "Workflow file",
+        "state": {
+          "absent": "Not written yet",
+          "ours": "Up to date",
+          "stale": "Out of date",
+          "foreign": "Someone else’s file"
+        },
+        "foreign": "A file {brand} didn’t write is at this path, so {brand} leaves it as it is. Move or remove it to write the workflow.",
+        "body": "Writes {path} into the Project folder. Nothing is written before you press it.",
+        "write": "Write workflow file",
+        "written": "Wrote {path}. Commit it and push to {branch}.",
+        "changed": "The workflow changed",
+        "changedBody": "It changed since this tab read it, so nothing was written. Press Write workflow file again to write the current one."
       }
     }
   },

@@ -23,6 +23,7 @@ export const TARGET_TABS = [
   'environment',
   'smoke',
   'logs',
+  'ci',
 ] as const;
 export type TargetTab = (typeof TARGET_TABS)[number];
 
