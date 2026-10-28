@@ -121,6 +121,26 @@ contract('deploy-phase4', ({ test }) => {
     });
   });
 
+  test('asks for the recipe again once an environment runs its smoke checks after each deploy (2.38.0)', async ({
+    core,
+  }) => {
+    const { dev } = await linked(core);
+    const problem = async () =>
+      (await core.deploy.targets.list({ projectId: dev.projectId })).find((t) => t.environmentKey === 'dev')
+        ?.problem;
+    await core.deploy.recipe.approve(dev);
+    expect(await problem()).toBeNull();
+    const { section } = await core.deploy.recipe.get({ projectId: dev.projectId });
+    const settings = { ...section!.environments['dev']!, smokeAfterDeploy: true };
+    await core.deploy.recipe.save({
+      projectId: dev.projectId,
+      section: { ...section!, environments: { ...section!.environments, dev: settings } },
+    });
+    expect(await problem()).toBe('recipeNotApproved');
+    await core.deploy.recipe.approve(dev);
+    expect(await problem()).toBeNull();
+  });
+
   test('lists an environment’s log sources by id, reads the app’s log bounded, and refuses a source it doesn’t have', async ({
     core,
   }) => {

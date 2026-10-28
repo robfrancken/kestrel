@@ -4,8 +4,9 @@ Deploy Phase 2 plan §3.1–§3.5, PRs 14 and 15 (WP 15.15a, 15.15b): a saved Se
 read-only probe, each section shows what {applet.deploy} manages there with its drift, Activity lists the Server's
 jobs, and every change goes through Review changes. Deploy Phase 3 plan §3.8, PR 7 (WP 15.19a) adds the Provision tab,
 and PR 8 (WP 15.19b) its runs, their history and the deploy user's Server. Deploy Phase 4 plan §3.3, PR 6 (WP 15.24)
-adds the Audit tab. It talks only to `deploy.servers.*`, `deploy.changes.*`, `deploy.jobs.*`, `deploy.provision.*`,
-`deploy.audit.*`, `deploy.recipe.get` (read-only), `servers.get`,
+adds the Audit tab, and §3.4, PR 8 (WP 15.25) the Backups tab. It talks only to `deploy.servers.*`, `deploy.changes.*`,
+`deploy.jobs.*`, `deploy.provision.*`, `deploy.audit.*`, `deploy.backups.list`, `deploy.recipe.get` (read-only),
+`servers.get`,
 `servers.list` and `servers.create` (the deploy user's record, with nothing secret). It never sees a secret, never
 takes a sudo password, and starts nothing on arrival: Apply and Provision change a Server only after their rung asks,
 and only Continue resumes a provisioning run this machine lost.
@@ -42,6 +43,8 @@ the navigation: the sidebar's Servers group runs `deploy.openServer`, its UI sto
   (read-only, on the Server and here). Fix closes a provisioning run on screen, sets the finding's fields in the
   Provision form (`stores/provision.ts`'s `fix`, which names the finding above the form) and shows the Provision tab.
   Nothing is planned or applied: the user does that there.
+- `stores/backups.ts`: the Backups tab's listing (`deploy.backups.list`, read-only), read when the tab shows and again
+  when a job on the Server ends. Its changes go through `stores/changes.ts` like every other section's.
 - `stores/runs.ts`: the Server's provisioning runs from this machine (`deploy.provision.list`, kept current by
   `deploy.provision.changed`) and the run on screen. Opening one only reads it (`deploy.provision.get`, which follows
   the current job and never starts the next); each change reads it again, and only the newest read counts. Continue is
@@ -51,6 +54,9 @@ the navigation: the sidebar's Servers group runs `deploy.openServer`, its UI sto
   user, root's first), so a deploy user's page names the record to use for server changes instead of the sudo hint.
 - `composables/audit.ts`: the fields each finding's Fix sets (root login off, or keys only when root is the login;
   unattended upgrades; fail2ban; none for the ssh and firewall modules, which every plan runs) and each severity's tone.
+- `composables/backups.ts`: the backup form as typed, the install request it makes (read with the contract's
+  `BackupChangeRequestSchema`, so each bad field is named, and a new backup can't take another's name), the form for a
+  backup the Server has, the engine the probe found, and a dump's size.
 - `composables/view.ts`: pure rules (job tones, `sudo -n -- <argv>` as shown, diff lines, sizes, uptime, a change
   request in words, the rung line). `composables/provision.ts`: the Provision tab's (the form from the recorded profile
   or the suggestion, the keys checklist with each key once by fingerprint, a pasted key checked with the contract's
@@ -92,6 +98,12 @@ the navigation: the sidebar's Servers group runs `deploy.openServer`, its UI sto
   **Save a server for deploy@…** (or Open, once saved) and **Link environments** (`projects.showOverview`). Activity
   lists the runs above the jobs, and one opens here. The Overview offers **Provision this server** while a supported
   Server it can change records no profile (`/etc/<exe>/provision.conf` in the managed state).
+- `BackupsTab`: each backup timer with its engine, database, schedule and retention, its next and last run, the
+  heartbeat that pings after it, and its dumps by name, size and time, all as text nodes; **Edit**, **Run now**,
+  **Remove** (the install's undo: the timer and its files go, the dumps stay) and **Remove with dumps** (the
+  destructive rung), each through Review changes. `BackupForm` adds or edits one (the name stays when editing): each
+  value is checked on its field once changed or on Review, and there is no field for a password, since dumps log in by
+  socket or peer authentication. Without root or passwordless sudo the section says what to add and reads nothing.
 - `AuditTab`: Run audit, the last audit's time, what a partial audit left out (with the sudoers hint), each finding with
   its severity, what it means and **Fix in <module>** when a provisioning module fixes it, then the listening ports,
   the admin groups' members and whether sudo asks them for a password, and the security updates waiting. Subjects,

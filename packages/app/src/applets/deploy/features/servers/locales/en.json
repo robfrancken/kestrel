@@ -10,6 +10,7 @@
         "workers": "Workers",
         "cron": "Cron",
         "firewall": "Firewall",
+        "backups": "Backups",
         "audit": "Audit",
         "activity": "Activity"
       },
@@ -159,6 +160,73 @@
           "comment": "Rule {n}: a comment takes letters, digits, spaces and . _ - only, up to 64."
         }
       },
+      "backups": {
+        "intro": "Timers on this server that dump a database to /var/backups on a schedule, keeping the newest dumps. Every change shows here first, and Apply asks before it runs.",
+        "add": "Add a backup",
+        "addTitle": "New backup",
+        "editTitle": "Edit backup {slug}",
+        "edit": "Edit",
+        "cancel": "Cancel",
+        "loading": "Reading the server’s backups…",
+        "error": "Couldn’t read the server’s backups",
+        "empty": "No backups on this server yet.",
+        "action": {
+          "start": "Run now",
+          "remove": "Remove",
+          "purge": "Remove with dumps"
+        },
+        "withDumps": "with dumps",
+        "engine": {
+          "mysql": "MySQL",
+          "mariadb": "MariaDB",
+          "postgresql": "PostgreSQL"
+        },
+        "schedule": {
+          "hourly": "Hourly",
+          "daily": "Daily",
+          "dailyAt": "Daily at {time}"
+        },
+        "scheduleKind": {
+          "dailyAt": "Daily at…",
+          "daily": "Daily",
+          "hourly": "Hourly"
+        },
+        "keeps": "Keeps {n} dump | Keeps {n} dumps",
+        "next": "Next run {time}",
+        "noNext": "No next run scheduled",
+        "last": "Last run {time} · {result}",
+        "result": {
+          "ok": "Succeeded",
+          "failed": "Failed"
+        },
+        "neverRun": "Not run yet",
+        "heartbeat": "Pings heartbeat {slug} after each run",
+        "dumps": "Dumps of {slug}",
+        "noDumps": "No dumps yet.",
+        "field": {
+          "engine": "Engine",
+          "slug": "Name",
+          "database": "Database",
+          "keep": "Dumps to keep",
+          "schedule": "Schedule",
+          "time": "Time of day"
+        },
+        "hint": {
+          "slug": "Names the timer and its folder, {folder}.",
+          "database": "The database to dump, as the engine names it.",
+          "keep": "Older dumps are deleted after each run.",
+          "schedule": "Times are in the server’s time zone."
+        },
+        "invalid": {
+          "slug": "Use lowercase letters, digits and -, at most 32, not ending in -fail.",
+          "taken": "This server already has a backup named {slug}. Edit that one instead.",
+          "engine": "Choose MySQL, MariaDB or PostgreSQL.",
+          "database": "Use letters, digits and _, at most 64.",
+          "time": "Use a time from 00:00 to 23:59, as HH:MM.",
+          "keep": "Keep from 1 to 90 dumps."
+        },
+        "noPassword": "Dumps log in through the engine’s socket as root (or postgres), so nothing here asks for a password, and no file on the server holds one."
+      },
       "activity": {
         "empty": "No changes made to this server through {applet.deploy} yet.",
         "serverLevel": "Server",
@@ -196,7 +264,9 @@
         "sshdOverridden": "sshd isn’t using the settings that were written: another file or a Match block overrides them, so they were restored.",
         "sshReverted": "No fresh session reached the server after the SSH change, so it was restored.",
         "revertFailed": "The revert couldn’t restore every file. Look at the server before you change it again.",
-        "notWaiting": "This run isn’t waiting to continue."
+        "notWaiting": "This run isn’t waiting to continue.",
+        "backupNeedsSocketAuth": "The database engine’s admin login needs a password, and {brand} never puts one in a timer.",
+        "backupDatabaseMissing": "That database doesn’t exist on the server."
       },
       "files": "Managed files",
       "environment": "{projectName} · {environmentKey}",
@@ -226,7 +296,7 @@
         "handEditedOverwritten": "A file was edited on the server. Applying replaces the edit, as its diff shows.",
         "foreignFile": "A file at a managed path wasn’t written by {brand}. Applying replaces it.",
         "packagesStay": "If the job fails, its revert restores files but never uninstalls packages.",
-        "dataStays": "Removing the service keeps its data on the server.",
+        "dataStays": "Removing it keeps its data on the server: a service’s data, or a backup’s dumps.",
         "dnsNotHere": "The domains don’t resolve to this server’s addresses yet, so certbot may fail.",
         "acmeNeedsPort80": "Let’s Encrypt has to reach this server on port 80.",
         "appUserSudo": "The app’s user has passwordless sudo: a bug in the app can run commands as root.",

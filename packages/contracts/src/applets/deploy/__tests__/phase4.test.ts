@@ -26,9 +26,11 @@ import {
   MANAGED_PATH_PATTERNS,
   ManagedPathSchema,
   SERVER_AREAS,
+  SERVER_CHANGE_WARNINGS,
   ServerAuditSchema,
   ServerBackupSchema,
   ServerChangeRequestSchema,
+  ServerChangeWarningSchema,
   SMOKE_CHECKS_MAX,
   SMOKE_TEXT_MAX_LENGTH,
   SmokeCheckResultSchema,
@@ -137,6 +139,38 @@ describe('smoke checks in the recipe (§3.1.1)', () => {
     // A recipe whose only lines are smoke checks still has something to approve.
     expect(confirm.safeParse(box).success).toBe(true);
     expect(confirm.safeParse({ ...box, recipe: { ...box.recipe, smoke: [] } }).success).toBe(false);
+  });
+
+  it('says in the box whether the checks run after each deploy, only beside checks (2.38.0, review of #404)', () => {
+    const confirm = MAIN_METHODS['main.confirmProgram'].params;
+    const box = {
+      windowId: null,
+      use: 'deployRecipe',
+      name: '',
+      program: '/var/www/shop',
+      args: [],
+      recipe: {
+        project: 'shop',
+        environment: 'Production',
+        server: 'web-1',
+        repository: null,
+        healthCheckUrl: null,
+        commands: [],
+        smoke: [{ kind: 'sql', name: sql.name, text: sql.sql }],
+      },
+    };
+    for (const smokeAfterDeploy of [true, false])
+      expect(confirm.safeParse({ ...box, recipe: { ...box.recipe, smokeAfterDeploy } }).success).toBe(true);
+    const commandsOnly = { ...box.recipe, commands: ['composer install'], smoke: undefined };
+    expect(confirm.safeParse({ ...box, recipe: { ...commandsOnly, smokeAfterDeploy: true } }).success).toBe(
+      false,
+    );
+    expect(confirm.safeParse({ ...box, recipe: { ...commandsOnly, smokeAfterDeploy: false } }).success).toBe(
+      true,
+    );
+    expect(confirm.safeParse({ ...box, recipe: { ...box.recipe, smokeAfterDeploy: 'yes' } }).success).toBe(
+      false,
+    );
   });
 });
 
@@ -408,6 +442,11 @@ describe('backup and heartbeat timers (§3.4, §3.5)', () => {
     expect(DEPLOY_METHODS['deploy.heartbeats.setUrl'].result.safeParse(null).success).toBe(true);
     const heartbeats = DEPLOY_METHODS['deploy.heartbeats.list'].result;
     expect(schemaKeys(heartbeats).filter((key) => /url/i.test(key))).toEqual(['heartbeats.urlSet']);
+  });
+
+  it('warns when the backup folder’s disk has less free space than twice the last dump (2.38.0, §3.4)', () => {
+    expect(SERVER_CHANGE_WARNINGS).toContain('backupDiskLow');
+    expect(ServerChangeWarningSchema.safeParse('backupDiskLow').success).toBe(true);
   });
 
   it('lists a backup with its dumps by name and size, never their contents', () => {
