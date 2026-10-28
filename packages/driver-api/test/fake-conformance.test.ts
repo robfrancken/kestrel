@@ -1,7 +1,12 @@
-import { suiteError } from '@suite/contracts';
+import { isSuiteError, suiteError } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { CONFORMANCE_CASES, CONFORMANCE_GROUPS, runConformanceSuite } from '../src/conformance';
+import {
+  CONFORMANCE_CASES,
+  CONFORMANCE_GROUPS,
+  runConformanceSuite,
+  type ConformanceGroup,
+} from '../src/conformance';
 import { fakeSql, type Dialect, type DriverDescriptor } from '../src';
 import { createFakeFixture } from './fake.fixture';
 
@@ -22,9 +27,19 @@ runConformanceSuite(fixture, {
   fetch: true,
 });
 
+/** Skips every group but `only`, which the runs below check one declared case in; the first run covers the rest. */
+const onlyGroup = (only: ConformanceGroup): Partial<Record<ConformanceGroup, string>> =>
+  Object.fromEntries(
+    CONFORMANCE_GROUPS.filter((group) => group !== only).map((group) => [group, 'the first run covers it']),
+  );
+
 describe('declared conformance cases (WP 5.4)', () => {
   it('lists the cases a run can declare', () => {
-    expect(CONFORMANCE_CASES).toEqual(['structure.addForeignKey', 'introspection.foreignKeyCascade']);
+    expect(CONFORMANCE_CASES).toEqual([
+      'structure.addForeignKey',
+      'introspection.foreignKeyCascade',
+      'errors.unknownDatabase',
+    ]);
   });
 });
 
@@ -51,12 +66,7 @@ runConformanceSuite(
     env: { label: 'no foreign keys', host: null, port: null, user: null, password: null, tempDir: null },
     databaseName: 'suite_2610230000fake_skip_cases',
     splitStatements: (sql) => [sql],
-    skip: Object.fromEntries(
-      CONFORMANCE_GROUPS.filter((group) => group !== 'structure').map((group) => [
-        group,
-        'the run above covers it',
-      ]),
-    ),
+    skip: onlyGroup('structure'),
     skipCases: { 'structure.addForeignKey': 'cannot add a foreign key to an existing table' },
   },
 );
@@ -76,11 +86,32 @@ runConformanceSuite(noCascade, {
   },
   databaseName: 'suite_2610230000fake_no_cascade',
   splitStatements: (sql) => [sql],
-  skip: Object.fromEntries(
-    CONFORMANCE_GROUPS.filter((group) => group !== 'introspection').map((group) => [
-      group,
-      'the first run covers it',
-    ]),
-  ),
+  skip: onlyGroup('introspection'),
   skipCases: { 'introspection.foreignKeyCascade': 'no cascading foreign keys' },
 });
+
+// An engine that accepts any database name at connect, and errors only when a name resolves (CockroachDB, WP 5.6),
+// declares the case: the rest of the errors group still runs, and the unknown-database test is skipped with its reason.
+// This fake connects to no database instead of failing, so the run fails unless the case is skipped.
+const { fixture: anyDatabase } = createFakeFixture();
+const strict = anyDatabase.descriptor;
+const lenient: DriverDescriptor = {
+  ...strict,
+  connect: (params, signal) =>
+    strict.connect(params, signal).catch((error: unknown) => {
+      if (isSuiteError(error) && error.code === 'DATABASE_NOT_FOUND')
+        return strict.connect({ ...params, database: null }, signal);
+      throw error;
+    }),
+};
+
+runConformanceSuite(
+  { ...anyDatabase, descriptor: lenient },
+  {
+    env: { label: 'any database name', host: null, port: null, user: null, password: null, tempDir: null },
+    databaseName: 'suite_2610290000fake_any_database',
+    splitStatements: (sql) => [sql],
+    skip: onlyGroup('errors'),
+    skipCases: { 'errors.unknownDatabase': 'accepts any database name at connect' },
+  },
+);

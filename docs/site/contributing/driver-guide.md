@@ -254,7 +254,7 @@ The `connect` and `typeSamples` groups need only `quoteIdentifier`, `qualify` an
 - `rowChanges(…)` turns grid edits into `INSERT`, `UPDATE` and `DELETE` statements keyed by `keyColumns`.
 - `structure(op, current)` turns a structure change into statements, with warnings and whether it can run in a transaction.
 - `explain(sql)` and `typeCatalog()` for the type picker.
-- `engine`, `sqlToolsDialect` (`'postgres'`, `'mysql'`, `'mariadb'`, `'sqlite'`, `'duckdb'`, `'sqlserver'` or `'generic'`) and `formatterLanguage`.
+- `engine`, `sqlToolsDialect` (`'postgres'`, `'mysql'`, `'mariadb'`, `'sqlite'`, `'duckdb'`, `'sqlserver'`, `'cockroachdb'`, `'redshift'` or `'generic'`) and `formatterLanguage`.
 
 ## 7. The conformance fixture
 
@@ -384,6 +384,12 @@ The groups, and what each needs from you:
 | `fetch`                   | Every HTTP request, cancels included, goes through `params.fetch` | `ConnectParams.fetch`, set by the fixture's `paramsFor`, and the `fetch: true` option  |
 
 Skip a group the engine genuinely can't support, with the reason as its value: the report shows it.
+
+To skip one test and keep the rest of its group, declare it in `skipCases` instead, again with its reason. The cases are `CONFORMANCE_CASES`:
+
+- `structure.addForeignKey`: the engine can't add a foreign key to an existing table.
+- `introspection.foreignKeyCascade`: the engine has no cascading foreign keys. The fixture creates `suite_orders`' key with no delete action, and the suite checks that instead.
+- `errors.unknownDatabase`: the engine accepts any database name at connect, and errors only when a name resolves (CockroachDB).
 
 ## 9. Run it
 

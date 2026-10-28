@@ -4,7 +4,8 @@ import type pg from 'pg';
 import Cursor from 'pg-cursor';
 
 import { bindValues } from './bind';
-import type { ColumnResolver, FieldInfo } from './columns';
+import type { FieldInfo } from './columns';
+import type { ColumnTypes } from './profiles/types';
 import { RAW_TYPES } from './raw-types';
 import type { PgType } from './types';
 import { toCellValue } from './values';
@@ -18,7 +19,7 @@ import { toCellValue } from './values';
 /** What `execute` needs from the session. */
 export interface ExecuteContext {
   client: pg.Client;
-  resolver: ColumnResolver;
+  resolver: ColumnTypes;
   database: string | null;
   /** The last CommandComplete tag the connection saw. */
   takeCommandTag(): string | null;

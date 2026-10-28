@@ -56,7 +56,15 @@ describe('@suite/sql-tools API (spec 02 §8)', () => {
 
   it('has the spec’s types and signatures', () => {
     expectTypeOf<SqlDialect>().toEqualTypeOf<
-      'postgres' | 'mysql' | 'mariadb' | 'sqlite' | 'generic' | 'duckdb' | 'sqlserver'
+      | 'postgres'
+      | 'mysql'
+      | 'mariadb'
+      | 'sqlite'
+      | 'generic'
+      | 'duckdb'
+      | 'sqlserver'
+      | 'cockroachdb'
+      | 'redshift'
     >();
     expectTypeOf<StatementRange>().toEqualTypeOf<{ start: number; end: number; text: string }>();
     // WP 4.1, for WP 5.13's findParameters.

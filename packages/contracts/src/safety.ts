@@ -13,9 +13,12 @@ import { RungSchema, TeamOriginSchema, type Rung } from './protection';
 
 export type StatementKind = 'read' | 'write' | 'ddl' | 'transaction' | 'session' | 'unknown';
 // 'dataLoss' (WP 4.1 for 5.12): a statement the schema diff knows loses data (a narrowed type, a dropped enum value).
-// The classifier never gives it; like every reason but unknownStatement it makes the statement destructive.
+// The classifier gives it only for Redshift's UNLOAD with CLEANPATH or ALLOWOVERWRITE, which deletes S3 objects
+// (WP 5.6, 2.40.0). Like every reason but unknownStatement it makes the statement destructive.
 // 'revokesAccess' (WP 5.11): a statement that removes access an account or role has now (a revoke, a lock, a rename, a
-// narrowed attribute or a new password). The core sets it on users.apply; the classifier never gives it either.
+// narrowed attribute or a new password). The core sets it on users.apply; the classifier never gives it.
+// 'ambiguousSql' (WP 5.6, 2.40.0): the dialect's two readings of a batch disagree on where a statement ends or what
+// it is (Redshift's backslashes in strings). The statement is unknown, and destructive.
 export type SafetyReason =
   | 'missingWhere'
   | 'drop'
@@ -25,7 +28,8 @@ export type SafetyReason =
   | 'disablesReadOnly'
   | 'unknownStatement'
   | 'dataLoss'
-  | 'revokesAccess';
+  | 'revokesAccess'
+  | 'ambiguousSql';
 
 export interface Classification {
   kind: StatementKind;
@@ -84,6 +88,7 @@ export const SafetyReasonSchema = z.enum([
   'unknownStatement',
   'dataLoss',
   'revokesAccess',
+  'ambiguousSql',
 ]);
 
 export const ClassificationSchema = z.object({

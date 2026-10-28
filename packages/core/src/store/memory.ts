@@ -35,6 +35,8 @@ import { definedOnly } from './patch';
 import {
   TIMELINE_EXPORT_MAX,
   type AppStore,
+  type McpAccessRecord,
+  type McpStateRecord,
   captureSummary,
   findingSummary,
   scratchpadKey,
@@ -264,6 +266,11 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
   let notifications: SuiteNotification[] = [];
   const ledger = memoryLedgerSink();
   const approvals = new Set<string>();
+  const mcpState: McpStateRecord = {
+    enabled: false,
+    sources: { findings: false, requests: false, deploys: false },
+  };
+  const mcpAccess = new Map<string, McpAccessRecord>();
   const grants = new Map<string, SqlFileGrant>();
   const savedGrants = new Map<string, SavedPathGrant>();
   let seedMarker = true;
@@ -327,6 +334,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
         open();
         connections.delete(id);
         for (const key of secretKeys(id)) secrets.delete(secretId(id, key));
+        mcpAccess.delete(id);
       },
       touch(id) {
         open();
@@ -823,10 +831,12 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
       },
       list(projectId, environmentKey, limit) {
         open();
-        return newestSmokeRuns(projectId, environmentKey)
-          .slice(0, limit)
-          // eslint-disable-next-line @typescript-eslint/no-unused-vars -- a summary leaves the results out
-          .map(({ checks, ...summary }) => copy(summary));
+        return (
+          newestSmokeRuns(projectId, environmentKey)
+            .slice(0, limit)
+            // eslint-disable-next-line @typescript-eslint/no-unused-vars -- a summary leaves the results out
+            .map(({ checks, ...summary }) => copy(summary))
+        );
       },
       prune(projectId, environmentKey, keep) {
         open();
@@ -1314,6 +1324,43 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
       add(hash) {
         open();
         approvals.add(hash);
+      },
+    },
+    mcp: {
+      state() {
+        open();
+        return copy(mcpState);
+      },
+      setEnabled(enabled) {
+        open();
+        mcpState.enabled = enabled;
+      },
+      setSource(source, enabled) {
+        open();
+        mcpState.sources[source] = enabled;
+      },
+      access() {
+        open();
+        return [...mcpAccess.values()]
+          .sort((a, b) => (a.connectionId < b.connectionId ? -1 : a.connectionId > b.connectionId ? 1 : 0))
+          .map(copy);
+      },
+      accessFor(connectionId) {
+        open();
+        const found = mcpAccess.get(connectionId);
+        return found ? copy(found) : null;
+      },
+      setAccess({ connectionId, writes, confirmedProtected }) {
+        open();
+        if (!connections.has(connectionId))
+          throw suiteError('NOT_FOUND', `Connection ${connectionId} not found`);
+        const record = { connectionId, writes, confirmedProtected, updatedAt: now() };
+        mcpAccess.set(connectionId, record);
+        return copy(record);
+      },
+      removeAccess(connectionId) {
+        open();
+        mcpAccess.delete(connectionId);
       },
     },
     savedPathGrants: {

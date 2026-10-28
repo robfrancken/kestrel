@@ -30,7 +30,8 @@
       "disablesReadOnly": "Turns off read-only",
       "unknownStatement": "Not recognized",
       "dataLoss": "Can lose data",
-      "revokesAccess": "Revokes access"
+      "revokesAccess": "Revokes access",
+      "ambiguousSql": "Read two ways"
     }
   }
 }

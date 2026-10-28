@@ -8,7 +8,9 @@ WP 1.4 replaced WP 0.2's placeholder internals without changing the API; `src/__
 
 ## Dialect rules
 
-Each dialect is one file in `src/dialects/`: a `DialectRules` object that overrides `generic` (or the dialect it is built on, as MariaDB is on MySQL and DuckDB on Postgres) and is listed in `RULES`. The lexer, splitter, classifier, quoting, startup rule and formatter read its flags and never test the dialect itself; `test/dialect-rules.test.ts` keeps it that way. Adding a dialect means adding its `SqlDialect` value, one file here and its `RULES` entry.
+Each dialect is one file in `src/dialects/`: a `DialectRules` object that overrides `generic` (or the dialect it is built on, as MariaDB is on MySQL, and DuckDB, CockroachDB and Amazon Redshift are on Postgres) and is listed in `RULES`. The lexer, splitter, classifier, quoting, startup rule and formatter read its flags and never test the dialect itself; `test/dialect-rules.test.ts` keeps it that way. Adding a dialect means adding its `SqlDialect` value, one file here and its `RULES` entry.
+
+`cockroachdb` and `redshift` (WP 5.6) have Postgres's rules for now. Redshift has no jsonb `?` operators, so a `?` is always a parameter there, and it formats with sql-formatter's `redshift` language. WP 5.6 PR 2 puts CockroachDB's SQL into the Postgres rules, so a PostgreSQL connection that reaches CockroachDB is guarded too, and gives Redshift its own reading of backslashes in strings.
 
 |                    | Postgres                                                                           | MySQL / MariaDB                                                        | SQLite                                                | Generic          | SQL Server                                                                                            |
 | ------------------ | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------- | ----------------------------------------------------- | ---------------- | ----------------------------------------------------------------------------------------------------- |
@@ -78,7 +80,8 @@ Either would need patching in the places that matter most for safety, and `sql-q
 ## API
 
 ```ts
-type SqlDialect = 'postgres' | 'mysql' | 'mariadb' | 'sqlite' | 'generic' | 'duckdb' | 'sqlserver';
+type SqlDialect =
+  'postgres' | 'mysql' | 'mariadb' | 'sqlite' | 'generic' | 'duckdb' | 'sqlserver' | 'cockroachdb' | 'redshift';
 interface StatementRange { start: number; end: number; text: string } // end exclusive; excludes the delimiter
 
 splitStatements(sql, dialect): StatementRange[];

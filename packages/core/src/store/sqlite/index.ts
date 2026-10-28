@@ -16,6 +16,7 @@ import { createEgressLedgerRepo } from './egress-ledger';
 import { createGroupsRepo } from './groups';
 import { createHistoryRepo } from './history';
 import { createKnownHostsRepo } from './known-hosts';
+import { createMcpRepo } from './mcp';
 import { createNotificationsRepo } from './notifications';
 import { createProgramApprovalsRepo } from './program-approvals';
 import { createProjectLinksRepo } from './project-links';
@@ -105,6 +106,7 @@ export function createSqliteStore(file: string, options: SqliteStoreOptions = {}
     notifications: createNotificationsRepo(ctx),
     egressLedger: createEgressLedgerRepo(ctx),
     programApprovals: createProgramApprovalsRepo(ctx),
+    mcp: createMcpRepo(ctx),
     savedPathGrants: createSavedPathGrantsRepo(ctx),
     sqlFileGrants: createSqlFileGrantsRepo(ctx),
     reviewSessions: createReviewSessionsRepo(ctx),

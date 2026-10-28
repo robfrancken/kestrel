@@ -38,9 +38,16 @@ export function errorsGroup(ctx: SuiteContext): void {
     await expectCode(ctx.connect({ password: 'suite-conformance-wrong-password' }), 'AUTH_FAILED');
   });
 
-  it.skipIf(!hasField(ctx, 'database'))('maps an unknown database to DATABASE_NOT_FOUND', async () => {
-    await expectCode(ctx.connect({}, `${ctx.databaseName}_missing`), 'DATABASE_NOT_FOUND');
-  });
+  // An engine that accepts any database name at connect declares the case (WP 5.6).
+  const anyDatabase = ctx.options.skipCases?.['errors.unknownDatabase'];
+  it.skipIf(!hasField(ctx, 'database') || anyDatabase !== undefined)(
+    anyDatabase === undefined
+      ? 'maps an unknown database to DATABASE_NOT_FOUND'
+      : `maps an unknown database to DATABASE_NOT_FOUND (skipped: ${anyDatabase})`,
+    async () => {
+      await expectCode(ctx.connect({}, `${ctx.databaseName}_missing`), 'DATABASE_NOT_FOUND');
+    },
+  );
 
   it('maps a syntax error to QUERY_ERROR with a position', async () => {
     const error: unknown = await run(ctx.session, 'SELEC 1').catch((e: unknown) => e);

@@ -16,6 +16,7 @@ import type {
   HistoryEntry,
   HistoryQuery,
   KnownHost,
+  McpSource,
   ProjectEnvironment,
   ProjectFacts,
   ProjectFile,
@@ -906,6 +907,22 @@ export interface AppStore {
     add(hash: string): void;
   };
   /**
+   * WP 5.18 (plan §3.1.3–§3.1.4): the MCP bridge's switch and sources, and the connections agents may read. Only
+   * mcp.* handlers write them; never settings, a connection or an import.
+   */
+  mcp: {
+    state(): McpStateRecord;
+    setEnabled(enabled: boolean): void;
+    setSource(source: McpSource, enabled: boolean): void;
+    /** Ordered by connection id. */
+    access(): McpAccessRecord[];
+    accessFor(connectionId: string): McpAccessRecord | null;
+    /** Sets or replaces a connection's row, stamped now; throws NOT_FOUND for an unknown connection. */
+    setAccess(access: Omit<McpAccessRecord, 'updatedAt'>): McpAccessRecord;
+    /** Removing a row that isn't there is a no-op. */
+    removeAccess(connectionId: string): void;
+  };
+  /**
    * ROB-121: the saved paths the user chose, by kind and real path. Only the core writes them: main's grants over the
    * parent port, the one-time seed and the sweep. No RPC method does.
    */
@@ -1088,6 +1105,23 @@ export interface AppStore {
     update(submission: ReviewSubmission): void;
   };
   close(): void;
+}
+
+/** The MCP bridge's switch and the sources agents may read besides connections (WP 5.18). */
+export interface McpStateRecord {
+  enabled: boolean;
+  sources: Record<McpSource, boolean>;
+}
+
+/**
+ * A connection agents may read (WP 5.18 plan §3.1.4). `confirmedProtected`: read was turned on with the connection's
+ * name typed while it was protected; one that became protected since needs confirming again.
+ */
+export interface McpAccessRecord {
+  connectionId: string;
+  writes: boolean;
+  confirmedProtected: boolean;
+  updatedAt: string;
 }
 
 /** The most events one timeline export writes. */

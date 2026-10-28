@@ -20,6 +20,9 @@ const DIALECTS: Record<SqlDialect, SQLDialect> = {
   // WP 5.4: DuckDB's SQL is closest to Postgres's.
   duckdb: PostgreSQL,
   sqlserver: MSSQL,
+  // WP 5.6: CockroachDB and Amazon Redshift write Postgres's SQL, with additions.
+  cockroachdb: PostgreSQL,
+  redshift: PostgreSQL,
 };
 
 export const dialectFor = (dialect: SqlDialect): SQLDialect => DIALECTS[dialect];

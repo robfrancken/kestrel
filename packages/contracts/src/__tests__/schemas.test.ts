@@ -9,6 +9,7 @@ import {
   ConnectionDraftSchema,
   ConnectionStateSchema,
   DetectedExternalSourceSchema,
+  DriverCapabilitiesSchema,
   ENV_NAME_PATTERN,
   FilterGroupSchema,
   PRE_CONNECT_LIMITS,
@@ -22,6 +23,7 @@ import {
   SQL_FILE_MAX_BYTES,
   SQL_FILE_STAT_MAX,
   SafetyOriginSchema,
+  SafetyReasonSchema,
   SecretKeySchema,
   SessionKeySchema,
   SqlFileEncodingSchema,
@@ -35,6 +37,7 @@ import {
   TestStepSchema,
   contractMajor,
   type ConnectionDraft,
+  type DriverCapabilities,
   type PreConnectCommand,
   type SqlFileVersion,
 } from '../index';
@@ -142,8 +145,8 @@ describe('schemas parse what the spec allows and reject the rest', () => {
     );
   });
 
-  it('the contract version is 2.39.0', () => {
-    expect(CONTRACT_VERSION).toBe('2.39.0');
+  it('the contract version is 2.40.0', () => {
+    expect(CONTRACT_VERSION).toBe('2.40.0');
     expect(contractMajor('2.3.4')).toBe(2);
     expect(contractMajor('banana')).toBeNull();
   });
@@ -557,5 +560,33 @@ describe('app.info (spec 02 §5.1, database 1.x §6.1)', () => {
     const { homeDir: _homeDir, ...withoutHome } = info;
     void _homeDir;
     expect(AppInfoSchema.safeParse(withoutHome).success).toBe(false);
+  });
+});
+
+// WP 5.6 (PGC-5): engines without savepoints (Amazon Redshift), and batches a dialect reads two ways.
+describe('Postgres-compatible engines (WP 5.6)', () => {
+  const v1: DriverCapabilities = {
+    schemas: true,
+    multipleDatabases: true,
+    databaseSwitchInSession: false,
+    transactionalDdl: false,
+    returning: 'none',
+    cancel: true,
+    explain: true,
+    columnReorder: false,
+    objectKinds: ['table'],
+    backup: null,
+    identifierMaxLength: 127,
+  };
+
+  it('declares an engine without savepoints, and a driver that says nothing has them', () => {
+    expect(DriverCapabilitiesSchema.parse(v1)).toEqual(v1);
+    expect(DriverCapabilitiesSchema.parse(v1).savepoints).toBeUndefined();
+    expect(DriverCapabilitiesSchema.parse({ ...v1, savepoints: false }).savepoints).toBe(false);
+    expect(DriverCapabilitiesSchema.safeParse({ ...v1, savepoints: 'no' }).success).toBe(false);
+  });
+
+  it('gives ambiguousSql as a reason', () => {
+    expect(SafetyReasonSchema.parse('ambiguousSql')).toBe('ambiguousSql');
   });
 });

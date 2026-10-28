@@ -3,19 +3,20 @@ import type { ConnectParams } from '@suite/driver-api';
 import pg from 'pg';
 
 import { mapConnectionError } from './errors';
+import { profileNamed } from './profiles';
+import { detectProfile } from './profiles/detect';
+import { postgresProfile } from './profiles/postgres';
+import type { PostgresProfile, ProfileId, StartupPlan } from './profiles/types';
 import { RAW_TYPES } from './raw-types';
 import { PostgresSession } from './session';
 
 // Opening a session (spec 02 §7.2, WP 1.1 item 2): client options, TLS modes, per-client raw type parsing,
-// timeouts, keepalive and read-only sessions.
+// timeouts, keepalive and read-only sessions. The engine's profile gives the startup settings, and the server's
+// startup parameters pick the session's profile (WP 5.6, profiles/detect.ts).
 
 type SslOptions = Exclude<pg.ClientConfig['ssl'], boolean | undefined>;
 
 const NO_SSL_MESSAGE = 'The server does not support SSL connections';
-
-/** libpq's `options` syntax: backslash-escape spaces and backslashes in each `-c name=value`. */
-const startupSetting = (name: string, value: string): string =>
-  `-c ${name}=${value.replace(/\\/g, '\\\\').replace(/ /g, '\\ ')}`;
 
 function sslOptions(params: ConnectParams): SslOptions | false {
   const { mode, ca, cert, key, servername } = params.ssl;
@@ -32,17 +33,11 @@ function sslOptions(params: ConnectParams): SslOptions | false {
   return options;
 }
 
-export function pgClientConfig(params: ConnectParams, how: { plain?: boolean } = {}): pg.ClientConfig {
-  const settings = [
-    startupSetting('DateStyle', 'ISO,MDY'),
-    startupSetting('IntervalStyle', 'postgres'),
-    startupSetting('bytea_output', 'hex'),
-  ];
-  const searchPath = params.options['search_path'];
-  if (searchPath) settings.push(startupSetting('search_path', searchPath));
-  const timezone = params.options['timezone'];
-  if (timezone) settings.push(startupSetting('TimeZone', timezone));
-  if (params.readOnly) settings.push(startupSetting('default_transaction_read_only', 'on'));
+export function pgClientConfig(
+  params: ConnectParams,
+  how: { plain?: boolean; profile?: PostgresProfile } = {},
+): pg.ClientConfig {
+  const startup = (how.profile ?? postgresProfile).startup(params);
   const config: pg.ClientConfig = {
     host: params.socketPath ?? params.host ?? 'localhost',
     port: params.port ?? 5432,
@@ -52,8 +47,8 @@ export function pgClientConfig(params: ConnectParams, how: { plain?: boolean } =
     keepAliveInitialDelayMillis: 10_000,
     ssl: how.plain ? false : sslOptions(params),
     types: RAW_TYPES,
-    options: settings.join(' '),
   };
+  if (startup.options.length > 0) config.options = startup.options.join(' ');
   // The core's egress gate (suite principles §3.2): pg connects the socket itself and upgrades TLS over it. A Unix
   // socket keeps pg's own path, including a host that names the socket's folder (as libpq reads it).
   const { socketFactory } = params;
@@ -61,12 +56,29 @@ export function pgClientConfig(params: ConnectParams, how: { plain?: boolean } =
   if (params.user !== null) config.user = params.user;
   if (params.password !== null) config.password = params.password;
   if (params.database !== null) config.database = params.database;
-  if (params.statementTimeoutMs !== null) config.statement_timeout = params.statementTimeoutMs;
+  if (params.statementTimeoutMs !== null && startup.statementTimeoutAtStartup)
+    config.statement_timeout = params.statementTimeoutMs;
   return config;
 }
 
-async function open(config: pg.ClientConfig, signal: AbortSignal): Promise<pg.Client> {
+/** Settings a profile sends once connected (StartupPlan.afterConnect), each through set_config with bound values. */
+export async function applySettings(client: pg.Client, settings: StartupPlan['afterConnect']): Promise<void> {
+  for (const { name, value } of settings)
+    await client.query('SELECT set_config($1, $2, false)', [name, value]);
+}
+
+interface Opened {
+  client: pg.Client;
+  /** The ParameterStatus messages the server sent while connecting. */
+  parameters: Map<string, string>;
+}
+
+async function open(config: pg.ClientConfig, signal: AbortSignal): Promise<Opened> {
   const client = new pg.Client(config);
+  const parameters = new Map<string, string>();
+  client.connection.on('parameterStatus', (message: { parameterName: string; parameterValue: string }) => {
+    parameters.set(message.parameterName, message.parameterValue);
+  });
   // A socket error before `connect` settles also rejects it; this keeps it from becoming an uncaught event.
   client.on('error', () => undefined);
   const aborted = () => {
@@ -75,7 +87,7 @@ async function open(config: pg.ClientConfig, signal: AbortSignal): Promise<pg.Cl
   signal.addEventListener('abort', aborted, { once: true });
   try {
     await client.connect();
-    return client;
+    return { client, parameters };
   } catch (error) {
     if (signal.aborted) throw suiteError('CANCELLED', 'Connecting was cancelled.');
     throw mapConnectionError(error);
@@ -84,19 +96,32 @@ async function open(config: pg.ClientConfig, signal: AbortSignal): Promise<pg.Cl
   }
 }
 
-export async function connectPostgres(params: ConnectParams, signal: AbortSignal): Promise<PostgresSession> {
+/**
+ * A session of `engine`. The startup packet carries the engine's own settings, since it goes out before the server is
+ * known; the session is built with the profile its startup parameters pick (detectProfile), or refused before any
+ * query runs.
+ */
+export async function connectPostgres(
+  params: ConnectParams,
+  signal: AbortSignal,
+  engine: ProfileId = 'postgres',
+): Promise<PostgresSession> {
   const cancelSockets = params.socketPath === null ? params.socketFactory : undefined;
   if (signal.aborted) throw suiteError('CANCELLED', 'Connecting was cancelled.');
-  let client: pg.Client;
+  const own = profileNamed(engine, engine);
+  let opened: Opened;
   try {
-    client = await open(pgClientConfig(params), signal);
+    opened = await open(pgClientConfig(params, { profile: own }), signal);
   } catch (error) {
     // prefer: try TLS, and fall back to a plain connection only when the server says it has no TLS.
     if (params.ssl.mode !== 'prefer' || (error as Error).message !== NO_SSL_MESSAGE) throw error;
-    client = await open(pgClientConfig(params, { plain: true }), signal);
+    opened = await open(pgClientConfig(params, { plain: true, profile: own }), signal);
   }
+  const { client, parameters } = opened;
   try {
-    return await PostgresSession.start(client, cancelSockets);
+    const profile = profileNamed(detectProfile(parameters, engine), engine);
+    await applySettings(client, own.startup(params).afterConnect);
+    return await PostgresSession.start(client, profile, cancelSockets);
   } catch (error) {
     await client.end().catch(() => undefined);
     throw mapConnectionError(error);

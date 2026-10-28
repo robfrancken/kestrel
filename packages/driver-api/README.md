@@ -65,9 +65,11 @@ runConformanceSuite(fixture, {
   skip: { ddlRoundTrip: 'reason shown in the report' },
   // Single cases of a group the engine can't do; the rest of the group runs (CONFORMANCE_CASES). For an engine
   // without cascading foreign keys, suite_orders' key has no delete action, and the suite checks that instead.
+  // errors.unknownDatabase: the engine accepts any database name at connect (CockroachDB).
   skipCases: {
     'structure.addForeignKey': 'reason shown in the report',
     'introspection.foreignKeyCascade': 'reason shown in the report',
+    'errors.unknownDatabase': 'reason shown in the report',
   },
 });
 ```
