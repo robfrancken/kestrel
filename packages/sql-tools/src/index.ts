@@ -13,7 +13,7 @@ export {
   toTime,
 } from './charts';
 export type { ChartAggregate, ChartProblem, ChartProblemReason, ColumnRole, Tally } from './charts';
-export { classify, countStatements, opensFiles } from './classify';
+export { classify, countStatements, explainedBatch, opensFiles } from './classify';
 export { dialectOfEngine } from './dialects';
 export { formatSql } from './format';
 export {

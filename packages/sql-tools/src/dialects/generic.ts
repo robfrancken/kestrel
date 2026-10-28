@@ -22,6 +22,7 @@ export const rules: DialectRules = {
   hashIdentifiers: false,
   nationalStrings: false,
   moneyLiterals: false,
+  numbersEndAtDigits: false,
   namedParameterPrefixes: ':@$',
   questionMarkOperator: false,
   unicodeIdentifiers: false,

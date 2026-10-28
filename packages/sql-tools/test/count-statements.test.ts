@@ -28,6 +28,12 @@ describe('countStatements', () => {
     expect(countStatements(' ; -- nothing\n;', 'postgres')).toBe(0);
   });
 
+  it('counts a batch of 100,000 tokens without overflowing the stack (review of #431)', () => {
+    const sql = `SELECT ${'1,'.repeat(100_000)}1`;
+    expect(sql.length).toBeGreaterThan(200_000);
+    expect(countStatements(sql, 'sqlserver')).toBe(1);
+  });
+
   it("equals the count of non-empty splitStatements pieces for every other dialect's corpus", () => {
     const corpus = loadCorpus().filter((item) => item.dialect !== 'sqlserver');
     expect(corpus.length).toBeGreaterThan(300);

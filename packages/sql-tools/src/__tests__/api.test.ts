@@ -25,6 +25,7 @@ describe('@suite/sql-tools API (spec 02 §8)', () => {
       'countStatements',
       'createStatementStream',
       'dialectOfEngine',
+      'explainedBatch',
       'findParameters',
       'formatSql',
       'historyParameters',

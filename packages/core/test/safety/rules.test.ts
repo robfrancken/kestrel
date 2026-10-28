@@ -428,6 +428,15 @@ describe('decide for origin startup', () => {
     expect(typeof startup('off', many)).toBe('object');
   });
 
+  it('counts the statements inside a T-SQL batch, not the batches (review of #431)', () => {
+    const settings = (count: number) => 'SET NOCOUNT ON\n'.repeat(count);
+    expect(startup('off', settings(STARTUP_SQL_MAX_STATEMENTS), 'sqlserver')).toBe('allow');
+    expect(typeof startup('off', settings(STARTUP_SQL_MAX_STATEMENTS + 1), 'sqlserver')).toBe('object');
+    expect(
+      typeof startup('off', `${settings(STARTUP_SQL_MAX_STATEMENTS)}GO\nSET NOCOUNT ON`, 'sqlserver'),
+    ).toBe('object');
+  });
+
   it('is left as it is by a team floor', () => {
     const statements = summarize('SET search_path = app', 'postgres');
     for (const write of ['confirm', 'block', 'typed'] as const) {

@@ -306,7 +306,7 @@ SELECT CASE WHEN 1 = 1 THEN 1 END THEN DELETE FROM t
 UPDATE t SET a = 1 WHERE id = 1 SET NOCOUNT ON
 -- @case: a label hides nothing
 x: DELETE FROM t
--- @case: explain analyze runs the batch
+-- @case: explain analyze is a name, not the plan-only form
 EXPLAIN ANALYZE SELECT 1 DELETE FROM t
 -- @case: a reserved word that starts nothing
 SELECT 1 DUMP DATABASE d TO DISK = 'x'
@@ -336,3 +336,43 @@ BEGIN ATOMIC
 DBCC SQLPERF(LOGSPACE
 -- @case: an option that hides nothing
 SELECT 1 WITH DELETE FROM t
+-- @case: an explain label after a statement hides nothing
+SELECT 1; EXPLAIN: EXECUTE xp_cmdshell 'whoami'
+-- @case: an explain label on its own line hides nothing
+SELECT 1;
+EXPLAIN:
+UPDATE t SET a = 1
+-- @case: an explain after a semicolon is a name
+SELECT 1; EXPLAIN SELECT 2
+-- @case: an explain after a query is its alias
+SELECT 1 EXPLAIN SELECT 2
+-- @case: an explain label first is a name
+EXPLAIN: DELETE FROM t
+-- @case: an explain before a table hint is a name
+SELECT 1; EXPLAIN WITH (NOLOCK) DELETE FROM t
+-- @case: an empty binary glued to update
+SELECT 0xUPDATE t SET a = 1
+-- @case: an empty binary glued to shutdown
+PRINT 0xSHUTDOWN
+-- @case: an empty binary glued to kill
+PRINT 0xKILL 55
+-- @case: an empty binary glued to grant
+SELECT 0xGRANT CONTROL TO u
+-- @case: a float without exponent digits glued to exec
+SELECT 1eEXEC xp_cmdshell 'dir'
+-- @case: a float without exponent digits glued to delete
+SELECT 1eDELETE FROM t
+-- @case: a money sign glued to update
+SELECT $UPDATE t SET a = 1
+-- @case: a number glued to a name
+SELECT 1abc
+-- @case: an empty binary, a bare exponent and a bare money sign
+SELECT 0x, 1e, $, 0x1F, 1e5, $1.50
+-- @case: the pseudo-columns
+SELECT $IDENTITY, $ROWGUID, $PARTITION.pf(1) FROM t
+-- @case: a long s isn't an s
+ſelect 1
+-- @case: a long s in a procedure name
+EXEC ſp_who
+-- @case: a dotless i in a procedure name
+sp_helpındex 't'

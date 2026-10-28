@@ -1086,11 +1086,11 @@
       }
     ]
   },
-  "explain analyze runs the batch": {
+  "explain analyze is a name, not the plan-only form": {
     "classify": [
       {
-        "kind": "write",
-        "reasons": ["missingWhere", "deleteAll"],
+        "kind": "unknown",
+        "reasons": ["missingWhere", "deleteAll", "unknownStatement"],
         "returnsRows": true
       }
     ]
@@ -1207,6 +1207,168 @@
         "kind": "unknown",
         "reasons": ["missingWhere", "deleteAll", "unknownStatement"],
         "returnsRows": true
+      }
+    ]
+  },
+  "an explain label after a statement hides nothing": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "an explain label on its own line hides nothing": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["missingWhere", "unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "an explain after a semicolon is a name": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "an explain after a query is its alias": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "an explain label first is a name": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["missingWhere", "deleteAll", "unknownStatement"]
+      }
+    ]
+  },
+  "an explain before a table hint is a name": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["missingWhere", "deleteAll", "unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "an empty binary glued to update": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["missingWhere", "unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "an empty binary glued to shutdown": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "an empty binary glued to kill": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "an empty binary glued to grant": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "a float without exponent digits glued to exec": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "a float without exponent digits glued to delete": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["missingWhere", "deleteAll", "unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "a money sign glued to update": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["missingWhere", "unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "a number glued to a name": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "an empty binary, a bare exponent and a bare money sign": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "the pseudo-columns": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "a long s isn't an s": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a long s in a procedure name": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a dotless i in a procedure name": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
       }
     ]
   }

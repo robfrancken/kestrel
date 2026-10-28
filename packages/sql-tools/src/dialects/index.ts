@@ -65,8 +65,16 @@ export interface DialectRules {
   readonly hashIdentifiers: boolean;
   /** `N'…'` is one string. */
   readonly nationalStrings: boolean;
-  /** `$` starts a money literal (`$1.50`) or a word (`$action`), never a parameter. */
+  /**
+   * `$` starts a money literal (`$1.50`, or a bare `$`), never a parameter; `$action` and the other pseudo-columns are
+   * words.
+   */
   readonly moneyLiterals: boolean;
+  /**
+   * A number ends where its digits end: `0x` is an empty binary and `1e` a float, so a word right after one is a token
+   * of its own (`0xUPDATE` is `0x UPDATE`), which `classify` fails closed on (T-SQL; review of WP 5.3 PR 2).
+   */
+  readonly numbersEndAtDigits: boolean;
   /** The characters that start a named parameter (`:name`, `@name`, `$name`). `?` and `?1` are parameters in every dialect. */
   readonly namedParameterPrefixes: string;
   /** `?`, `?|` and `?&` are also operators (Postgres jsonb): findParameters reads a `?` between operands as one. */

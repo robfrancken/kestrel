@@ -29,6 +29,14 @@ describe('startup SQL on sqlserver', () => {
     ]);
   });
 
+  it('refuses what an EXPLAIN label or a glued keyword hides (review of #431)', () => {
+    for (const sql of [
+      "SET DATEFORMAT ymd; EXPLAIN: EXECUTE xp_cmdshell 'x'",
+      'SET CONTEXT_INFO 0xUPDATE t SET a = 1',
+    ])
+      expect(startupProblems(sql, 'sqlserver'), sql).not.toEqual([]);
+  });
+
   it('counts the statements inside a batch against the limit', () => {
     const sql = 'SET NOCOUNT ON\n'.repeat(STARTUP_SQL_MAX_STATEMENTS + 1);
     expect(startupProblems(sql, 'sqlserver')).toEqual([

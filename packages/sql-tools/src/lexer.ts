@@ -20,6 +20,19 @@ const KEYWORDS = new Set(
 
 const WORD = /[\p{L}_][\p{L}\p{N}_$]*/uy;
 const NUMBER = /0[xX][\da-fA-F]+|0[bB][01]+|0[oO][0-7]+|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?/y;
+/** T-SQL's numbers (`numbersEndAtDigits`): `0x` with no digits is an empty binary, and `1e` with none a float. */
+const TSQL_NUMBER = /0[xX][\da-fA-F]*|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d*)?/y;
+/** T-SQL's pseudo-columns: the only words that start with `$`. */
+const PSEUDO_COLUMNS = new Set([
+  'ACTION',
+  'IDENTITY',
+  'ROWGUID',
+  'NODE_ID',
+  'EDGE_ID',
+  'FROM_ID',
+  'TO_ID',
+  'PARTITION',
+]);
 const OPERATOR = /::|<>|<=|>=|!=|\|\||->>|->|[-+*/%<>=~!^&|]/y;
 const NAMED_PARAMETER = /[:@$][\p{L}_][\p{L}\p{N}_]*|\?\d*/uy;
 const MYSQL_VARIABLE = /@@?[\p{L}_][\p{L}\p{N}_.$]*/uy;
@@ -66,6 +79,13 @@ const isWordStart = (code: number): boolean =>
   (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || code === 95;
 const isWordPart = (code: number): boolean => isWordStart(code) || isDigit(code) || code === 36;
 
+/**
+ * Upper case for matching keywords and names: ASCII letters only, as the servers match them. Full Unicode folding
+ * would read `ſelect` as SELECT and `sp_helpındex` as SP_HELPINDEX (review of WP 5.3 PR 2).
+ */
+export const asciiUpper = (text: string): string =>
+  /[\u0080-\uffff]/.test(text) ? text.replace(/[a-z]+/g, (run) => run.toUpperCase()) : text.toUpperCase();
+
 export class Lexer {
   // The dialect's rules (src/dialects), copied into fields for the hot loops.
   private readonly backtickIdentifiers: boolean;
@@ -81,6 +101,8 @@ export class Lexer {
   private readonly hashIdentifiers: boolean;
   private readonly nationalStrings: boolean;
   private readonly moneyLiterals: boolean;
+  /** NUMBER, or TSQL_NUMBER with `numbersEndAtDigits`. */
+  private readonly number: RegExp;
   /** `;` ends the splitter's piece. */
   private readonly semicolonEnds: boolean;
   private readonly unicodeIdentifiers: boolean;
@@ -163,6 +185,7 @@ export class Lexer {
     this.hashIdentifiers = rules.hashIdentifiers;
     this.nationalStrings = rules.nationalStrings;
     this.moneyLiterals = rules.moneyLiterals;
+    this.number = rules.numbersEndAtDigits ? TSQL_NUMBER : NUMBER;
     this.semicolonEnds = rules.semicolonEnds;
     this.unicodeIdentifiers = rules.unicodeIdentifiers;
     const extraSpaces = new Set([...rules.extraSpaces].map((char) => char.charCodeAt(0)));
@@ -489,7 +512,7 @@ export class Lexer {
     } else if (char > 0x7f && (this.extraSpaces.has(char) || (isSpace(char) && !this.unicodeIdentifiers))) {
       return this.whitespace(at);
     }
-    const number = this.match(NUMBER, at);
+    const number = this.match(this.number, at);
     if (number) {
       // `1e`, `1e+`, `0x` at the window's edge may continue (`1e+5`, `0x1F`): wait for more before deciding.
       if (!this.final && at + number + 3 > this.limit) throw MORE;
@@ -578,17 +601,22 @@ export class Lexer {
     this.long(Long.Dollar, at, end + 1, 'string', 0, this.slice(at, end + 1), false);
   }
 
-  /** T-SQL's `$`: a money literal (`$1.50`), a word (`$action`, `$identity`), or a lone `$`. */
+  /**
+   * T-SQL's `$`: a money literal (`$1.50`), a pseudo-column (`$action`, `$identity`), or a bare `$`, which is a money
+   * literal too (0.00): a word right after it is a token of its own (`$UPDATE` is `$ UPDATE`).
+   */
   private money(at: number): void {
     const next = this.code(at + 1);
-    const number = isDigit(next) || next === 46 ? this.match(NUMBER, at + 1) : 0;
+    const number = isDigit(next) || next === 46 ? this.match(this.number, at + 1) : 0;
     if (number) {
       // As for a bare number: `$1e` at the window's edge may continue.
       if (!this.final && at + 1 + number + 3 > this.limit) throw MORE;
       return this.token('number', at + 1 + number);
     }
     const word = this.match(WORD, at + 1);
-    this.token(word ? 'identifier' : 'other', at + 1 + word);
+    if (word && PSEUDO_COLUMNS.has(asciiUpper(this.slice(at + 1, at + 1 + word))))
+      return this.token('identifier', at + 1 + word);
+    this.token('number', at + 1);
   }
 
   /** A word token. The splitter tells keywords apart itself, so only `tokenize` looks them up. */
@@ -598,8 +626,7 @@ export class Lexer {
       const cut = this.slice(at, at + length).indexOf(this.delimiter);
       if (cut > 0) length = cut;
     }
-    const keyword =
-      !this.splitting && length <= 12 && KEYWORDS.has(this.slice(at, at + length).toUpperCase());
+    const keyword = !this.splitting && length <= 12 && KEYWORDS.has(asciiUpper(this.slice(at, at + length)));
     this.token(keyword ? 'keyword' : 'identifier', at + length);
   }
 

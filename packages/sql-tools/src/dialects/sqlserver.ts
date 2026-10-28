@@ -139,6 +139,7 @@ export const rules: DialectRules = {
   hashIdentifiers: true,
   nationalStrings: true,
   moneyLiterals: true,
+  numbersEndAtDigits: true,
   namedParameterPrefixes: ':',
   batchSeparator: true,
   semicolonEnds: false,

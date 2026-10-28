@@ -1,6 +1,7 @@
 import type { Classification, SafetyReason, StatementKind } from '@suite/contracts';
 
 import { rulesFor, type DialectRules, type ImplicitStatements } from './dialects';
+import { asciiUpper } from './lexer';
 import { splitStatements } from './split';
 import { significant, tokenizeWith } from './tokenize';
 import type { SqlDialect, Token } from './types';
@@ -196,7 +197,7 @@ const isOff = (value: string): boolean =>
 
 /** A function name: a word, or a quoted identifier without its quotes (`"nextval"`), upper-cased. */
 const functionName = (tok: Tok): string =>
-  tok.type === 'quotedIdentifier' ? tok.word.slice(1, -1).toUpperCase() : isWord(tok) ? tok.word : '';
+  tok.type === 'quotedIdentifier' ? asciiUpper(tok.word.slice(1, -1)) : isWord(tok) ? tok.word : '';
 
 function toks(statement: string, rules: DialectRules, executableComments: boolean): Tok[] {
   const out: Tok[] = [];
@@ -206,7 +207,7 @@ function toks(statement: string, rules: DialectRules, executableComments: boolea
     if (token.type === 'other' && (token.text.startsWith('/*') || token.text === '*/')) continue;
     if (token.text === ')') depth = Math.max(0, depth - 1);
     const word =
-      token.type === 'keyword' || token.type === 'identifier' ? token.text.toUpperCase() : token.text;
+      token.type === 'keyword' || token.type === 'identifier' ? asciiUpper(token.text) : token.text;
     out.push({ word, type: token.type, depth, start: token.start, end: token.end });
     if (token.text === '(') depth++;
   }
@@ -543,10 +544,17 @@ const ALTER_CONTINUES = new Set(['ADD', 'DROP', 'ALTER', 'ENABLE', 'DISABLE']);
 /** Start words that are an option after a WITH that continues: `WITH EXECUTE AS`, `WITH ROLLBACK IMMEDIATE`, … */
 const WITH_OPTION_STARTS = new Set(['EXEC', 'EXECUTE', 'ROLLBACK', 'GRANT']);
 
+/**
+ * T-SQL's plan-only EXPLAIN, the core's (WP 5.3 §2.5): the batch's first token, then a statement. Anywhere else EXPLAIN
+ * is a name (`EXPLAIN:` is a label), and the statement it starts is unknown (review of WP 5.3 PR 2).
+ */
+const planOnly = (list: Tok[]): boolean =>
+  isWord(list[0]) && at(list, 0) === 'EXPLAIN' && EXPLAINABLE.has(at(list, 1));
+
 /** Whether the statement at `i` takes the rest of its batch: a module's body, or the core's plan-only EXPLAIN. */
 function takesRest(list: Tok[], i: number): boolean {
   const word = at(list, i);
-  if (word === 'EXPLAIN') return true;
+  if (word === 'EXPLAIN') return i === 0 && planOnly(list);
   if (word !== 'CREATE' && word !== 'ALTER') return false;
   return MODULES.has(at(list, at(list, i + 1) === 'OR' && at(list, i + 2) === 'ALTER' ? i + 3 : i + 1));
 }
@@ -563,6 +571,8 @@ interface Open {
   needsSource: boolean;
   /** A GRANT, DENY or REVOKE still in its list of permissions, before ON, TO or FROM. */
   permissions: boolean;
+  /** It has taken an OFFSET, so `ROWS FETCH` continues it. */
+  offset: boolean;
 }
 
 function opened(first: Tok, next: string, grammar: ImplicitStatements): Open {
@@ -574,6 +584,7 @@ function opened(first: Tok, next: string, grammar: ImplicitStatements): Open {
     needsSet: word === 'UPDATE' && next !== 'STATISTICS',
     needsSource: word === 'INSERT',
     permissions: word === 'GRANT' || word === 'DENY' || word === 'REVOKE',
+    offset: false,
   };
 }
 
@@ -625,7 +636,7 @@ function continues(list: Tok[], i: number, current: Tok[], open: Open, grammar: 
     case 'WITH':
       return !withStarts(list, i, grammar);
     case 'FETCH':
-      return (before === 'ROWS' || before === 'ROW') && top(current, 'OFFSET') !== -1;
+      return (before === 'ROWS' || before === 'ROW') && open.offset;
     case 'IF':
       return (open.kind === 'DROP' || open.kind === 'ALTER') && at(list, i + 1) === 'EXISTS';
     default:
@@ -647,6 +658,7 @@ function track(open: Open, word: string, before: string): void {
   )
     open.needsSource = false;
   else if (word === 'ON' || word === 'TO' || word === 'FROM') open.permissions = false;
+  else if (word === 'OFFSET') open.offset = true;
   if (open.kind === 'WITH' && before === ')' && CTE_MAINS.has(word)) {
     open.kind = word;
     open.needsSet = word === 'UPDATE';
@@ -662,7 +674,14 @@ function implicitStatements(list: Tok[], grammar: ImplicitStatements): Tok[][] {
   const statements: Tok[][] = [];
   let current: Tok[] = [];
   // Set at each statement's first token, before any rule reads it.
-  let open: Open = { kind: '', cases: 0, needsSet: false, needsSource: false, permissions: false };
+  let open: Open = {
+    kind: '',
+    cases: 0,
+    needsSet: false,
+    needsSource: false,
+    permissions: false,
+    offset: false,
+  };
   for (const [i, tok] of list.entries()) {
     if (tok.depth === 0 && tok.word === ';' && tok.type === 'punctuation') {
       if (current.length > 0) statements.push(current);
@@ -748,8 +767,11 @@ function tsqlStatement(list: Tok[], grammar: ImplicitStatements, alone: boolean)
     case 'CREATE':
     case 'ALTER':
       return takesRest(list, 0) ? result('ddl') : null;
+    case 'EXPLAIN':
+      // The plan-only form takes its whole batch, so it is the batch's only statement.
+      return alone && planOnly(list) ? null : unknown();
   }
-  if (grammar.starts.has(first) || first === 'EXPLAIN' || list[0]?.word === '(') return null;
+  if (grammar.starts.has(first) || list[0]?.word === '(') return null;
   // `name:` is a label. Anything else runs a procedure by name, or starts with a reserved word that starts nothing.
   return list.length === 2 && second === ':' && first !== '' ? result('read') : procedure(list, 0, grammar);
 }
@@ -829,12 +851,24 @@ function analyzeStatements(list: Tok[], rules: DialectRules): Analysis {
     const analysis = analyzeList(part, rules, statements.length === 1);
     return hasSideEffects(part, rules) ? combine([analysis, unknown()], analysis.rows) : analysis;
   });
-  if (parts.length < 2) return parts[0] ?? unknown();
-  return combine(
-    parts,
-    parts.some((part) => part.rows),
-  );
+  const analysis =
+    parts.length < 2
+      ? (parts[0] ?? unknown())
+      : combine(
+          parts,
+          parts.some((part) => part.rows),
+        );
+  return rules.numbersEndAtDigits && gluedWord(list)
+    ? combine([analysis, unknown()], analysis.rows)
+    : analysis;
 }
+
+/**
+ * A word right after a number, with nothing between (`0xUPDATE`, `1eEXEC`, `$KILL`). T-SQL reads the word as the start
+ * of what follows, which may be a statement, so the batch fails closed (review of WP 5.3 PR 2).
+ */
+const gluedWord = (list: Tok[]): boolean =>
+  list.some((tok, i) => tok.type === 'number' && isWord(list[i + 1]) && list[i + 1]?.start === tok.end);
 
 /**
  * Whether SQL (one statement or several) opens or writes a file it names, or installs or loads an extension. The
@@ -900,8 +934,9 @@ function firstWords(rules: DialectRules): RegExp | null {
 export function statementsIn(piece: string, dialect: SqlDialect): string[] {
   const rules = rulesFor(dialect);
   if (!rules.implicitStatements) return [piece];
+  // A statement's tokens are in order: its first starts it and its last ends it.
   return statementsOf(toks(piece, rules, true), rules).map((statement) =>
-    piece.slice(Math.min(...statement.map((tok) => tok.start)), Math.max(...statement.map((tok) => tok.end))),
+    piece.slice(statement[0]?.start ?? 0, statement.at(-1)?.end ?? 0),
   );
 }
 
@@ -915,6 +950,19 @@ export function countStatements(sql: string, dialect: SqlDialect): number {
     (count, piece) => count + statementsIn(piece.text, dialect).length,
     0,
   );
+}
+
+/**
+ * The batch a T-SQL plan-only `EXPLAIN <batch>` explains (WP 5.3 §2.5): the text from the statement after EXPLAIN to
+ * the end, or null when `sql` isn't one, and it then runs as written. EXPLAIN must be the batch's first token and a
+ * statement must follow it, as `classify` reads it, so the drivers and the gate decide plan-only alike. Always null for
+ * a dialect whose pieces aren't batches (no `implicitStatements`).
+ */
+export function explainedBatch(sql: string, dialect: SqlDialect): string | null {
+  const rules = rulesFor(dialect);
+  if (!rules.implicitStatements) return null;
+  const list = toks(sql, rules, true);
+  return planOnly(list) ? sql.slice(list[1]?.start ?? sql.length) : null;
 }
 
 export function classify(statement: string, dialect: SqlDialect): Classification {
