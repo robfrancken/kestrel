@@ -1,5 +1,9 @@
 [Unit]
 Description=Backup {{slug}}: a dump of {{database}}
+{{#if heartbeat}}
+OnSuccess={{heartbeat}}.service
+OnFailure={{heartbeat}}-fail.service
+{{/if}}
 
 [Service]
 Type=oneshot

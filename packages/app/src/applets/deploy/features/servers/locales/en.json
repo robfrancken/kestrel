@@ -11,6 +11,7 @@
         "cron": "Cron",
         "firewall": "Firewall",
         "backups": "Backups",
+        "heartbeats": "Heartbeats",
         "audit": "Audit",
         "activity": "Activity"
       },
@@ -226,6 +227,57 @@
           "keep": "Keep from 1 to 90 dumps."
         },
         "noPassword": "Dumps log in through the engine’s socket as root (or postgres), so nothing here asks for a password, and no file on the server holds one."
+      },
+      "heartbeats": {
+        "intro": "Pings this server sends to a URL you choose, such as a Healthchecks.io check, every few minutes or after a backup. {brand} keeps the URL encrypted and writes it to one file on the server that only root reads. Every change shows here first, and Apply asks before it runs.",
+        "add": "Add a heartbeat",
+        "addTitle": "New heartbeat",
+        "editTitle": "Edit heartbeat {slug}",
+        "replaceTitle": "Replace the URL of heartbeat {slug}",
+        "edit": "Edit",
+        "install": "Install",
+        "replace": "Replace URL",
+        "cancel": "Cancel",
+        "loading": "Reading the server’s heartbeats…",
+        "error": "Couldn’t read the server’s heartbeats",
+        "empty": "No heartbeats on this server yet.",
+        "urlSet": "•••• set · {host}",
+        "urlSetNoHost": "•••• set",
+        "noUrl": "No URL yet",
+        "when": {
+          "every": "Every {n} minute | Every {n} minutes",
+          "after": "After backup {slug}, and when it fails",
+          "both": "Every {n} minutes, and after backup {slug}",
+          "notInstalled": "Not on the server yet"
+        },
+        "action": {
+          "start": "Send a test ping",
+          "remove": "Remove"
+        },
+        "field": {
+          "slug": "Name",
+          "url": "URL",
+          "onMyNetwork": "It’s on my network",
+          "every": "Ping every",
+          "after": "After backup"
+        },
+        "everyNone": "Not on a schedule",
+        "minutes": "{n} minute | {n} minutes",
+        "afterNone": "No backup",
+        "hint": {
+          "slug": "Names its timer, {unit}.",
+          "url": "The https URL to ping. {brand} sends it to the server once and never shows it again.",
+          "every": "The server pings on its own clock, first a minute after it starts.",
+          "after": "Pings when that backup succeeds, and the URL with /fail added when it fails."
+        },
+        "invalid": {
+          "slug": "Use lowercase letters, digits and -, at most 32, not ending in -fail.",
+          "taken": "This server already has a heartbeat named {slug}. Edit that one instead.",
+          "url": "Use an https URL with no user name, password, #, space, quote or backslash.",
+          "missing": "Enter the URL to ping.",
+          "local": "That’s an address or localhost: turn on “It’s on my network” to ping it.",
+          "every": "Ping every few minutes, after a backup, or both."
+        }
       },
       "activity": {
         "empty": "No changes made to this server through {applet.deploy} yet.",

@@ -2,6 +2,7 @@ import type { AreaModules } from '../area';
 import { backup } from './backup';
 import { cron } from './cron';
 import { firewall } from './firewall';
+import { heartbeat } from './heartbeat';
 import { keepLive } from './keep-live';
 import { php } from './php';
 import { provision } from './provision';
@@ -24,4 +25,5 @@ export const AREAS: AreaModules = {
   firewall,
   provision,
   backup,
+  heartbeat,
 };

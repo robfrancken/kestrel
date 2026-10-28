@@ -29,17 +29,18 @@ import type { ServerJobs } from '../jobs/jobs';
 import { checkSshdLogins } from '../jobs/guard';
 import { requireRoot, type RootPrivilege } from '../jobs/privilege';
 import { storedChangeSet } from '../jobs/records';
+import { removeSecretFiles, writeSecretFiles } from '../jobs/secrets';
 import { recipeProcesses, type RecipeProcess } from '../recipe-approval';
 import { refusal } from '../refusals';
-import type { AreaGuard, AreaModule, AreaModules, LinkedEnvironment, PlannedFile } from './area';
+import type { AreaGuard, AreaModule, AreaModules, LinkedEnvironment, PlannedFile, SecretFile } from './area';
 import { AREAS } from './areas';
 import { driftOf } from './drift';
 import { appUserOf, linkedEnvironment, linkedEnvironments, type EnvironmentDeps } from './environments';
-import { changeSetHash } from './hash';
+import { changeSetHash, secretsDigest } from './hash';
 import { parseManaged, stampHeader, type HeaderLabel } from './header';
 import { readServer, type LiveFile } from './read';
 import { rungFor, serverContext } from './rung';
-import { buildJobScript, checkOperations, SERVER_LOCK_DIR } from './script';
+import { buildJobScript, checkOperations, isSecretFile, SERVER_LOCK_DIR } from './script';
 import { managedState, ownersToRead } from './state';
 import { isManagedPath } from './templates';
 
@@ -52,6 +53,11 @@ import { isManagedPath } from './templates';
 // the jobs service. Change sets live in core memory for PREVIEW_TTL_MS and apply once. Each area (site, TLS, PHP,
 // services, workers, cron, the firewall, Keep live) is a module in areas/ (area.ts). A firewall change set's lockout
 // guard (§3.5) runs again once it is approved, over a connection opened for it, before its job starts.
+//
+// A heartbeat's URL (deploy Phase 4 plan §3.5, review focus 5) is a secret the core holds: the area renders from it
+// and hands back the file that holds it, never an operation. The hash binds a salted digest of the values the change
+// set was planned with, the salt kept here; apply reads them again and refuses `mismatch` once one has changed (a
+// deploy.heartbeats.setUrl after the plan), and once approved, the files are written over stdin before the job.
 
 export interface ServerChangesDeps extends EnvironmentDeps {
   store: EnvironmentDeps['store'] & Pick<AppStore, 'servers'>;
@@ -64,6 +70,8 @@ export interface ServerChangesDeps extends EnvironmentDeps {
   now?: () => Date;
   /** The area modules; the tests swap in their own. */
   areas?: AreaModules;
+  /** A secret of the Server's the core holds (a heartbeat's URL), decrypted; null when there is none. */
+  secret?(serverId: string, key: string): Promise<string | null>;
   /**
    * Main's approval of the environment's recipe with exactly the worker, scheduler and cron lines a change set rendered
    * (Q9, review of #292): `changed` when the project file names others now. Without it, a change set that runs those
@@ -158,6 +166,11 @@ export interface PlannedChangeSet {
     name: string;
     processes: RecipeProcess[];
   } | null;
+  /**
+   * The secrets the change set was planned with (a heartbeat's URL): their keys, the salt and digest its hash binds,
+   * the files the core writes before the job, and those the job removes once it has ended well. Core memory only.
+   */
+  secrets: { keys: string[]; salt: string; digest: string; files: SecretFile[]; drop: string[] } | null;
 }
 
 /** The most change sets the core keeps; the oldest go first. */
@@ -307,6 +320,25 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
     changeSets.set(stored.changeSet.changeSetId, stored);
   }
 
+  /** The secrets `keys` names that the core holds for the Server, decrypted, by key. */
+  async function readSecrets(serverId: string, keys: readonly string[]): Promise<Map<string, string>> {
+    const values = new Map<string, string>();
+    for (const key of keys) {
+      const value = (await deps.secret?.(serverId, key)) ?? null;
+      if (value !== null) values.set(key, value);
+    }
+    return values;
+  }
+
+  /** PREVIEW_REQUIRED `mismatch` when a secret the change set was planned with has changed since, or gone. */
+  async function requireSameSecrets(stored: PlannedChangeSet): Promise<void> {
+    const { changeSet, secrets } = stored;
+    if (secrets === null) return;
+    const values = await readSecrets(changeSet.serverId, secrets.keys);
+    if (secretsDigest(values, secrets.salt) !== secrets.digest)
+      throw stale(changeSet.riskClass, changeSet.serverName, 'mismatch');
+  }
+
   async function withSession<T>(
     serverId: string,
     origin: OriginPort,
@@ -347,6 +379,7 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
         owners: deployPath === null ? [] : [deployPath],
         certificates: wants.certificates === true,
         resolve: wants.resolve ?? [],
+        backupUnits: wants.backupUnits === true,
       },
       signal,
     );
@@ -371,6 +404,7 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
             privilege,
             ...(signal === undefined ? {} : { signal }),
           });
+    const secretValues = await readSecrets(server.id, wants.secrets ?? []);
     const planned = module.plan({
       request,
       server,
@@ -384,7 +418,25 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
       inspected,
       ...(wants.certificates === true ? { certificates: read.certificates } : {}),
       dns: read.dns,
+      ...(wants.secrets === undefined ? {} : { secrets: secretValues }),
     });
+    const secretFiles = planned.secretFiles ?? [];
+    const drop = planned.dropSecrets ?? [];
+    if ((secretFiles.length > 0 || drop.length > 0) && (wants.secrets ?? []).length === 0)
+      throw new Error('An area writes a secret file only from the secrets it read');
+    for (const path of [...secretFiles.map((file) => file.path), ...drop])
+      if (!isSecretFile(path)) throw new Error(`${path} is not a secret file`);
+    const secretSalt = randomBytes(32).toString('hex');
+    const secrets =
+      (wants.secrets ?? []).length === 0
+        ? null
+        : {
+            keys: [...(wants.secrets ?? [])],
+            salt: secretSalt,
+            digest: secretsDigest(secretValues, secretSalt),
+            files: secretFiles,
+            drop,
+          };
     const label = environment && {
       project: environment.project.name,
       environmentKey: environment.environment.key,
@@ -422,7 +474,11 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
       ...facts,
       rung,
       context,
-      hash: changeSetHash(facts, randomBytes(32).toString('hex')),
+      // The secrets' digest, never their values: the change set shows none of them.
+      hash: changeSetHash(
+        { ...facts, ...(secrets === null ? {} : { secrets: secrets.digest }) },
+        randomBytes(32).toString('hex'),
+      ),
       serverReaches: [...new Set(planned.serverReaches ?? [])],
       warnings: warningsOf(operations, [...(planned.warnings ?? []), app?.warning ?? null]),
       expiresAt: new Date(at.getTime() + PREVIEW_TTL_MS).toISOString(),
@@ -443,6 +499,7 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
               processes: recipeProcesses(environment.settings),
             }
           : null,
+      secrets,
     };
   }
 
@@ -452,7 +509,7 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
     origin: OriginPort,
     signal: AbortSignal | undefined,
   ): Promise<{ jobId: string }> {
-    const { changeSet, guard } = stored;
+    const { changeSet, guard, secrets } = stored;
     // The rules must still let this machine through from where it is now, over a connection made after the approval.
     if (guard !== null)
       await withSession(changeSet.serverId, origin, signal, async (session) => {
@@ -460,23 +517,44 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
           await checkSshdLogins(session, guard.job.logins, changeSet.request, signal);
         await guard.recheck(session, signal);
       });
-    return deps.jobs.start(
-      {
-        changeSet,
-        home: stored.home,
-        build: (job) =>
-          buildJobScript({
-            ...job,
-            lockDir: SERVER_LOCK_DIR,
-            by: deps.by,
-            privilege: stored.privilege,
-            operations: changeSet.operations,
-            ...(guard === null ? {} : { guard: guard.job }),
-          }),
-      },
-      origin,
-      signal,
-    );
+    // The URLs the approval covered, still (a setUrl while the prompt was open), written before the job checks them.
+    await requireSameSecrets(stored);
+    const written =
+      secrets === null || secrets.files.length === 0
+        ? []
+        : await withSession(changeSet.serverId, origin, signal, (session) =>
+            writeSecretFiles(session, stored.privilege, secrets.files, signal),
+          );
+    try {
+      return await deps.jobs.start(
+        {
+          changeSet,
+          home: stored.home,
+          build: (job) =>
+            buildJobScript({
+              ...job,
+              lockDir: SERVER_LOCK_DIR,
+              by: deps.by,
+              privilege: stored.privilege,
+              operations: changeSet.operations,
+              ...(guard === null ? {} : { guard: guard.job }),
+              secrets: written,
+              dropSecrets: secrets?.drop ?? [],
+            }),
+        },
+        origin,
+        signal,
+      );
+    } catch (error) {
+      // No job removes the files it made: these go now, as best they can (security review of #416). A job that did
+      // start after all finds them gone in `verify`, and changes nothing.
+      const made = written.filter((file) => file.isNew).map((file) => file.path);
+      if (made.length > 0)
+        await withSession(changeSet.serverId, origin, undefined, (session) =>
+          removeSecretFiles(session, stored.privilege, made),
+        ).catch(() => undefined);
+      throw error;
+    }
   }
 
   return {
@@ -535,6 +613,8 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
         Object.entries(stored.binding).some(([key, value]) => binding[key as keyof ServerBinding] !== value)
       )
         throw stale(changeSet.riskClass, changeSet.serverName, 'mismatch');
+      // A heartbeat's URL the user saw it with, still (review of #394, item 6): a setUrl since is a mismatch.
+      await requireSameSecrets(stored);
       // Worker and cron lines run only once main's box approved them with the recipe (Q9), checked when they would run:
       // the lines this change set rendered, which must still be the project file's (review of #292).
       const { needsApproval } = stored;

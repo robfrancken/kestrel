@@ -5,9 +5,10 @@
 #
 # The job runs detached as the SSH user. Each privileged action is one argv run as root (`sudo -n -- <argv>`, or as it
 # is when the SSH user is root): the change set's own commands exactly as shown, and this library's fixed file
-# handling (test, cat, cp -p, install, rm, ln, readlink, mkdir, ps) and, for the firewall, its timed revert (setsid -f
-# nohup bash revert.sh). Events are lines "\x1e<marker>\x1f<JSON>"; every other line is output of the step that is
-# running. On exit it writes job.status with the same outcome as its last event.
+# handling (test, cat, cp -p, install, rm, ln, readlink, mkdir, ps, and find for a heartbeat file's mode) and, for the
+# firewall, its timed revert (setsid -f nohup bash revert.sh). Events are lines "\x1e<marker>\x1f<JSON>"; every
+# other line is output of the step that is running. On exit it writes job.status with the same outcome as its last
+# event.
 
 set -Eeuo pipefail
 umask 077
@@ -194,6 +195,7 @@ job_unlock() {
 # ── The steps ────────────────────────────────────────────────────────────────────────────────────────────────────
 
 # Every file is as the change set saw it: the same SHA-256, or still absent when it was new. Nothing is touched before.
+# Each heartbeat file the core wrote before the job (deploy Phase 4 plan §3.5) is a regular file of root's, 0600.
 job_verify() {
   local i p
   job_begin verify
@@ -205,7 +207,31 @@ job_verify() {
       job_changed "$p"
     fi
   done
+  for p in ${JOB_SECRETS[@]+"${JOB_SECRETS[@]}"}; do
+    if job_root test -L "$p" || ! job_root test -f "$p" || ! job_root test -O "$p" ||
+      [ -z "$(job_root find "$p" -maxdepth 0 -perm 600 2>/dev/null)" ]; then
+      job_changed "$p"
+    fi
+  done
   job_end verify
+}
+
+# The heartbeat files the change no longer needs, once every step went well. What they held is gone with them.
+job_secrets_drop() {
+  local p
+  for p in ${JOB_SECRETS_DROP[@]+"${JOB_SECRETS_DROP[@]}"}; do
+    job_root rm -f -- "$p" || job_say "Could not remove $p."
+  done
+}
+
+# A job that didn't end well removes each heartbeat file the core made for it, and keeps one it replaced.
+job_secrets_undo() {
+  local k p
+  for k in ${JOB_SECRETS[@]+"${!JOB_SECRETS[@]}"}; do
+    [ "${JOB_SECRETS_NEW[$k]}" = 1 ] || continue
+    p=${JOB_SECRETS[$k]}
+    if job_root rm -f -- "$p"; then job_say "Removed $p"; else job_say "Could not remove $p."; fi
+  done
 }
 
 job_apt() { # <apt-get arguments>
@@ -613,6 +639,7 @@ job_finish() {
   elif [ "$JOB_RESULT" != ok ] && [ "$JOB_TOUCHED_COUNT" -gt 0 ]; then
     job_revert
   fi
+  [ "$JOB_RESULT" = ok ] || job_secrets_undo
   job_unlock
   outcome="{\"result\":\"$JOB_RESULT\",\"failedStep\":$(job_json_or_null "$JOB_FAILED_STEP"),\"exitCode\":${JOB_EXIT_CODE:-null},\"reverted\":$JOB_REVERTED,\"reason\":$(job_json_or_null "$JOB_REASON"),\"revert\":$(job_json_or_null "$JOB_REVERT")}"
   printf '%s\n' "$outcome" > "$JOB_STATUS.tmp" && mv -f -- "$JOB_STATUS.tmp" "$JOB_STATUS"

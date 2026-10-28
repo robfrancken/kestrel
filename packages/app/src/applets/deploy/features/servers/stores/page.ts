@@ -33,6 +33,7 @@ export const SERVER_TABS = [
   'cron',
   'firewall',
   'backups',
+  'heartbeats',
   'audit',
   'activity',
 ] as const;

@@ -16,6 +16,7 @@ import type { SshSession } from '@suite/ssh';
 import type { RootPrivilege } from '#core/applets/deploy/jobs/privilege';
 import { framedLines, newMarker, runRemote, withSignal } from '#core/applets/deploy/remote';
 import { shellQuote } from '#core/util/shell-quote';
+import { pingedBy } from './heartbeat-read';
 
 // What the backup area (backup.ts) reads from the Server, read-only (deploy Phase 4 plan §3.4): the checks before an
 // install, as root (the dump tool, the socket login by listing the databases, the folders the script and the dumps
@@ -210,8 +211,9 @@ export function parseBackupChecks(output: string, marker: string): BackupChecks 
 export const BACKUP_LIST_HEADER = '# backups (read-only)';
 
 /**
- * Reads each backup timer (at most BACKUPS_MAX): its script's settings line, when systemd runs it next and how its
- * last run ended, and, as root, its dumps' names, sizes and times. Changes nothing.
+ * Reads each backup timer (at most BACKUPS_MAX): its script's settings line, the heartbeat its service pings after it,
+ * when systemd runs it next and how its last run ended, and, as root, its dumps' names, sizes and times. Changes
+ * nothing.
  */
 export function backupListScript(marker: string, root: RootPrivilege): string {
   return [
@@ -228,6 +230,7 @@ export function backupListScript(marker: string, root: RootPrivilege): string {
     '  case "$s" in \'\'|*[!a-z0-9-]*) continue ;; esac',
     `  n=$((n + 1)); [ "$n" -le ${BACKUPS_MAX} ] || break`,
     `  say backup "$s" "$(sed -n 's/^# settings: //p' "/usr/local/lib/$X/backup-$s.sh" 2>/dev/null | line)"`,
+    `  say ping "$s" "$(sed -n 's/^OnSuccess=//p' "/etc/systemd/system/$X-backup-$s.service" 2>/dev/null | line)"`,
     '  say next "$s" "$(systemctl show --timestamp=unix -P NextElapseUSecRealtime -- "$X-backup-$s.timer" 2>/dev/null | line)"',
     '  say last "$s" "$(systemctl show --timestamp=unix -P ExecMainExitTimestamp -- "$X-backup-$s.service" 2>/dev/null | line)" ' +
       '"$(systemctl show -P Result -- "$X-backup-$s.service" 2>/dev/null | line)"',
@@ -260,18 +263,19 @@ function dumpOf(name: string, bytes: string, mtime: string): ServerBackupDump | 
 export function parseBackupList(output: string, marker: string): ServerBackup[] {
   const found = new Map<
     string,
-    { settings: string; next: string; last: [string, string]; dumps: ServerBackupDump[] }
+    { settings: string; next: string; last: [string, string]; ping: string; dumps: ServerBackupDump[] }
   >();
   for (const [key = '', slug = '', first = '', second = '', third = ''] of framedLines(output, marker)) {
     if (!BACKUP_SLUG_PATTERN.test(slug)) continue;
     if (key === 'backup') {
       if (!found.has(slug) && found.size < BACKUPS_MAX)
-        found.set(slug, { settings: first, next: '', last: ['', ''], dumps: [] });
+        found.set(slug, { settings: first, next: '', last: ['', ''], ping: '', dumps: [] });
       continue;
     }
     const entry = found.get(slug);
     if (entry === undefined) continue;
     if (key === 'next') entry.next = first;
+    else if (key === 'ping') entry.ping = first;
     else if (key === 'last') entry.last = [first, second];
     else if (key === 'dump' && entry.dumps.length < DUMPS_READ_MAX) {
       const dump = dumpOf(first, second, third);
@@ -289,7 +293,8 @@ export function parseBackupList(output: string, marker: string): ServerBackup[] 
       keep: Number(keep),
       nextRunAt: unixTime(entry.next),
       lastRun: lastAt === null ? null : { at: lastAt, ok: entry.last[1] === 'success' },
-      heartbeat: null,
+      // The heartbeat its service pings after each run (deploy Phase 4 plan §3.5).
+      heartbeat: pingedBy(entry.ping),
       dumps: entry.dumps.sort((a, b) => b.at.localeCompare(a.at)).slice(0, BACKUP_KEEP_MAX),
     });
     return parsed.success ? [parsed.data] : [];
