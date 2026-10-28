@@ -219,6 +219,45 @@ describe('connections.test', () => {
     const result = await tester.test(draftOf({ id: 'conn-1', secrets: {} }), windowA);
     expect(result.ok).toBe(true);
   });
+
+  // fix/test-secret-endpoint: testing an edited draft never sends the saved password to a new endpoint.
+  it.each([
+    ['host', { host: 'elsewhere.example' }],
+    ['port', { port: 6543 }],
+    ['TLS mode', { ssl: { mode: 'require', caFile: null, certFile: null, keyFile: null } }],
+  ] as const)('sends no stored password once the draft changes the %s', async (_what, changed) => {
+    const { tester, store, signIns } = setup();
+    store.connections.save(connectionConfig());
+    store.secrets.set('conn-1', 'dbPassword', { ciphertext: `enc:${PASSWORD}`, backend: 'keychain' });
+    const result = await tester.test(draftOf({ id: 'conn-1', secrets: {}, ...changed }), windowA);
+    expect(result.ok).toBe(false);
+    expect(signIns.map((s) => s.password)).toEqual([null]);
+  });
+
+  it('uses the password typed in a draft that changes the host', async () => {
+    const { tester, store, signIns } = setup();
+    store.connections.save(connectionConfig());
+    store.secrets.set('conn-1', 'dbPassword', { ciphertext: 'enc:the-old-one', backend: 'keychain' });
+    const result = await tester.test(draftOf({ id: 'conn-1', host: 'elsewhere.example' }), windowA);
+    expect(result.ok).toBe(true);
+    expect(signIns.map((s) => s.password)).toEqual([PASSWORD]);
+  });
+
+  it('asks for no saved password once the draft changes the host, and asks while it keeps it', async () => {
+    const { tester, store, events } = setup();
+    store.connections.save(connectionConfig({ secretPolicy: { dbPassword: 'ask' } }));
+    const moved = await tester.test(
+      draftOf({ id: 'conn-1', secrets: {}, host: 'elsewhere.example' }),
+      windowA,
+    );
+    expect(moved.ok).toBe(false);
+    expect(events.of('prompt.request')).toEqual([]);
+    const controller = new AbortController();
+    const kept = tester.test(draftOf({ id: 'conn-1', secrets: {} }), windowA, controller.signal);
+    await expect.poll(() => events.of('prompt.request').length).toBe(1);
+    controller.abort();
+    await kept.catch(() => undefined);
+  });
 });
 
 const TOKEN = 'token-from-command-5c1e';

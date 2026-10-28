@@ -170,6 +170,45 @@ contract('connections.runtime', ({ test }) => {
     expect(result.steps.at(-1)?.error).toMatchObject(refusal);
   });
 
+  // fix/test-secret-endpoint: a saved connection's own password, stored or asked for, goes only to the endpoint it
+  // was saved for. The prompt comes before the network, so both targets show it for a server that isn't there.
+  test("asks for a saved connection's password only while the tested draft keeps its endpoint", async ({
+    core,
+  }) => {
+    const draft = {
+      name: 'asks',
+      engine: 'postgres' as const,
+      groupId: null,
+      color: null,
+      environment: 'development' as const,
+      safeMode: 'default' as const,
+      host: '127.0.0.1',
+      port: 9,
+      socketPath: null,
+      database: 'postgres',
+      user: 'nobody',
+      file: null,
+      ssl: { mode: 'disable' as const, caFile: null, certFile: null, keyFile: null },
+      ssh: null,
+      options: {},
+      secretPolicy: { dbPassword: 'ask' as const },
+    };
+    const { id } = await core.connections.save({ draft });
+    const asked: string[] = [];
+    core.on('prompt.request', (prompt) => {
+      asked.push(prompt.kind === 'secret' ? prompt.secret : prompt.kind);
+      void core.prompts.respond({
+        promptId: prompt.promptId,
+        response: { kind: 'secret', value: null, remember: false },
+      });
+    });
+    expect((await core.connections.test({ draft: { ...draft, id } })).ok).toBe(false);
+    expect(asked).toEqual(['dbPassword']);
+    for (const moved of [{ port: 10 }, { ssl: { ...draft.ssl, mode: 'require' as const } }])
+      expect((await core.connections.test({ draft: { ...draft, id, ...moved } })).ok).toBe(false);
+    expect(asked).toEqual(['dbPassword']);
+  });
+
   test('stops at a failing pre-connect command and skips the rest', async ({ core, target }) => {
     const result = await withSteps(core, target, { preConnect: command(target, 1) });
     expect(result.ok).toBe(false);

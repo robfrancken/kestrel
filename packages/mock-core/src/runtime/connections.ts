@@ -396,9 +396,73 @@ export function refuseCloudConflict(draft: ConnectionDraft): void {
     });
 }
 
+/**
+ * Where a connection sends its secrets, as the core's secretEndpoint: the engine, host, port, socket, TLS mode, each
+ * hop's alias, host, port and user, and every option the driver doesn't declare as a file (fix/test-secret-endpoint).
+ */
+function secretEndpoint(
+  config: Pick<ConnectionDraft, 'engine' | 'host' | 'port' | 'socketPath' | 'ssl' | 'ssh' | 'options'>,
+): string {
+  const files = new Set(
+    (driverInfo(config.engine)?.fields ?? []).filter((f) => f.kind === 'file').map((f) => f.key),
+  );
+  const options = Object.entries(config.options)
+    .filter(([key]) => !files.has(`options.${key}`))
+    .sort(([a], [b]) => a.localeCompare(b));
+  return JSON.stringify([
+    config.engine,
+    config.host,
+    config.port,
+    config.socketPath,
+    config.ssl.mode,
+    config.ssh?.hops.map((hop) => [hop.alias, hop.host, hop.port, hop.user]) ?? null,
+    options,
+  ]);
+}
+
+/**
+ * How a test signs in, as the core's: with the draft's password, its command's output, or the saved connection's own
+ * (stored, or asked for while it has none), but that one only while the draft keeps the saved endpoint. `withheld`:
+ * the saved one wasn't sent to a moved draft, so the server refuses the sign-in.
+ */
+async function testPassword(
+  mock: MockState,
+  draft: ConnectionDraft,
+  origin: OriginPort,
+  signal: AbortSignal,
+): Promise<'ok' | 'withheld'> {
+  const saved = draft.id === undefined ? undefined : mock.connections.get(draft.id);
+  if (
+    !saved ||
+    asMockEngine(draft.engine) === 'sqlite' ||
+    (draft.preConnect?.output ?? 'none') !== 'none' ||
+    draft.secrets?.dbPassword !== undefined
+  )
+    return 'ok';
+  const stored = saved.storedSecrets.includes('dbPassword');
+  const asks = saved.secretPolicy.dbPassword === 'ask' && !stored;
+  if (secretEndpoint(saved) !== secretEndpoint(draft)) return stored || asks ? 'withheld' : 'ok';
+  if (!asks) return 'ok';
+  const answer = await mock.prompts.ask<'secret'>(
+    origin,
+    {
+      kind: 'secret',
+      connectionId: saved.id,
+      serverId: null,
+      secret: 'dbPassword',
+      label: `Password for ${saved.user ?? 'user'}@${saved.host ?? 'localhost'}`,
+      canRemember: true,
+    },
+    signal,
+  );
+  if (answer.value === null) throw suiteError('PROMPT_CANCELLED', 'No secret was entered');
+  return 'ok';
+}
+
 export async function testConnection(
   mock: MockState,
   draft: ConnectionDraft,
+  origin: OriginPort,
   signal: AbortSignal,
 ): Promise<TestResult> {
   refuseCloudConflict(draft);
@@ -482,11 +546,43 @@ export async function testConnection(
     });
     return { ok: false, steps, serverVersion: null };
   }
+  const tls = draft.ssl.mode !== 'disable' && engine !== 'sqlite';
+  let password: 'ok' | 'withheld' = 'ok';
+  if (ok)
+    try {
+      password = await testPassword(mock, draft, origin, signal);
+    } catch (error) {
+      if (signal.aborted) throw error;
+      // The core asks before it connects, and reports a failure there at `ready`, the steps before it as passed.
+      const cancelled = toSuiteError(error);
+      steps.push(
+        { step: 'tcp', status: 'ok', durationMs: 0 },
+        { step: 'tls', status: tls ? 'ok' : 'skipped', durationMs: 0 },
+        { step: 'auth', status: 'ok', durationMs: 0 },
+      );
+      if (draft.startupSql?.trim()) steps.push({ step: 'startup', status: 'skipped', durationMs: 0 });
+      steps.push({
+        step: 'ready',
+        status: 'error',
+        durationMs: 0,
+        message: cancelled.message,
+        error: cancelled,
+      });
+      return { ok: false, steps, serverVersion: null };
+    }
   ok &&= await run('tcp', refused);
-  if (ok && draft.ssl.mode !== 'disable' && engine !== 'sqlite') ok &&= await run('tls', null);
+  if (ok && tls) ok &&= await run('tls', null);
   else steps.push({ step: 'tls', status: 'skipped', durationMs: 0 });
   if (ok && draft.auth) ok &&= await run('token', null, undefined, draft.auth.kind);
-  if (ok) ok &&= await run('auth', failure ?? null);
+  const signInRefused: SuiteError | null =
+    password === 'withheld'
+      ? {
+          code: 'AUTH_FAILED',
+          message: `password authentication failed for user "${draft.user ?? 'user'}"`,
+          retryable: false,
+        }
+      : null;
+  if (ok) ok &&= await run('auth', failure ?? signInRefused);
   const sql = draft.startupSql ?? '';
   if (ok && sql.trim() !== '') {
     const count = startupStatements(sql, sqlDialect(engine)).length;

@@ -169,7 +169,7 @@ export default defineMockHandlers({
     }
     return { imported, skipped };
   },
-  'connections.test': ({ draft }, { mock, signal }) => testConnection(mock, draft, signal),
+  'connections.test': ({ draft }, { mock, origin, signal }) => testConnection(mock, draft, origin, signal),
   'connections.open': ({ id }, { mock, origin, signal }) => openConnection(mock, id, origin, signal),
   'connections.close': ({ id }, { mock, origin }) => closeConnection(mock, id, origin),
   'connections.state': ({ id }, { mock }) => {
