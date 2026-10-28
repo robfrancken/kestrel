@@ -213,6 +213,51 @@ describe('backup and heartbeat timers', () => {
     expect(JSON.stringify(heartbeats)).not.toContain('0f3c5d7e');
   });
 
+  it('warns when twice the last dump is more than the disk has free (2.38.0, §3.4)', async () => {
+    const { core } = open();
+    const request = {
+      area: 'backup',
+      action: 'install',
+      engine: 'mysql',
+      schedule: 'daily',
+      keep: 7,
+    } as const;
+    // The mock's `huge` database last dumped 30 GB; the Server has about 52 GB free.
+    const huge = await core.deploy.changes.plan({
+      serverId: STAGING,
+      request: { ...request, slug: 'huge', database: 'huge' },
+    });
+    expect(huge.warnings).toContain('backupDiskLow');
+    const small = await core.deploy.changes.plan({
+      serverId: STAGING,
+      request: { ...request, slug: 'reports', database: 'reports' },
+    });
+    expect(small.warnings).not.toContain('backupDiskLow');
+  });
+
+  it('asks again once an environment runs its checks after each deploy (2.38.0)', async () => {
+    const { core } = open();
+    expect(
+      (await core.deploy.targets.list({ projectId: SHOP })).find((t) => t.environmentKey === 'staging')
+        ?.problem,
+    ).toBeNull();
+    const { section } = await core.deploy.recipe.get({ projectId: SHOP });
+    const settings = { ...section!.environments['staging']!, smokeAfterDeploy: true };
+    await core.deploy.recipe.save({
+      projectId: SHOP,
+      section: { ...section!, environments: { ...section!.environments, staging: settings } },
+    });
+    expect(
+      (await core.deploy.targets.list({ projectId: SHOP })).find((t) => t.environmentKey === 'staging')
+        ?.problem,
+    ).toBe('recipeNotApproved');
+    await core.deploy.recipe.approve(staging);
+    expect(
+      (await core.deploy.targets.list({ projectId: SHOP })).find((t) => t.environmentKey === 'staging')
+        ?.problem,
+    ).toBeNull();
+  });
+
   it('installs a backup by change set, runs it now, and refuses a heartbeat before its URL', async () => {
     const { core } = open();
     const { off } = confirmAll(core);

@@ -147,6 +147,8 @@ export const SERVER_CHANGE_WARNINGS = [
   'appUserSudo', // the app's user has passwordless sudo: a bug in the app can run commands as root
   'sshRestricted', // the SSH rule allows only some sources: teammates elsewhere may lose access
   'firewallInactive',
+  // 2.38.0 (deploy Phase 4 plan §3.4): the backup folder's disk has less free space than twice the last dump.
+  'backupDiskLow',
 ] as const;
 export type ServerChangeWarning = (typeof SERVER_CHANGE_WARNINGS)[number];
 

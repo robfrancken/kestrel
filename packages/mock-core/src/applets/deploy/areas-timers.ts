@@ -10,7 +10,7 @@ import {
 import { sha256Hex } from '#mock-core/runtime/hash';
 import type { MockState } from '#mock-core/runtime/state';
 import { command, fileOp, writeFiles, type Planned } from './change-ops';
-import type { FakeMachine } from './machine';
+import { FAKE_DISK, type FakeMachine } from './machine';
 import { refusal } from './refusals';
 import { deployStore, type FakeBackup, type ServerTimers } from './store';
 import type { Rendered } from './templates';
@@ -154,6 +154,18 @@ function heartbeatFiles(slug: string, every: number | null, after: string | null
 
 const notFound = (what: string, slug: string) => suiteError('NOT_FOUND', `No ${what} ${slug} on this server`);
 
+/** The mock's `huge` database last dumped this much, a test's stand-in for a large database. */
+const HUGE_DUMP_BYTES = 30 * 1024 ** 3;
+
+/**
+ * 2.38.0 (deploy Phase 4 plan §3.4): the backup folder's disk has less free space than twice the last dump, the
+ * backup's newest (or `huge`'s 30 GB).
+ */
+function diskLow(backup: Pick<FakeBackup, 'database' | 'dumps'>): boolean {
+  const last = backup.database === 'huge' ? HUGE_DUMP_BYTES : (backup.dumps[0]?.bytes ?? 0);
+  return last * 2 > FAKE_DISK.freeKb * 1024;
+}
+
 /** The engine is installed and running: a dump needs it, and its socket. */
 function engineReady(machine: FakeMachine, engine: FakeBackup['engine']): void {
   const service = machine.services.find((s) => s.id === engine);
@@ -199,7 +211,7 @@ export async function planBackup(
     return {
       operations,
       riskClass: 'write',
-      warnings: [],
+      warnings: diskLow(backup) ? ['backupDiskLow'] : [],
       serverReaches: [],
       effect: () => {
         writeFiles(machine, files, null);

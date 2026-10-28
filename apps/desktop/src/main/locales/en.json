@@ -54,6 +54,7 @@
   "program.keepsRunning": "Keeps running:",
   "program.onSchedule": "On a schedule:",
   "program.smokeChecks": "Checks after a deploy:",
+  "program.smokeAfterDeploy": "Run after each deploy",
   "program.smokeCheck.sql": "{name} (SQL):",
   "program.smokeCheck.code": "{name} (PHP code):",
   "program.run": "Run",

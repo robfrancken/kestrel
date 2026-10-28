@@ -132,13 +132,17 @@ export function recipeProcesses(settings: DeployEnvironmentSettings): RecipeProc
   ];
 }
 
-/** What an approval covers: the Project environment, its Servers and path, and the recipe exactly as it will run. */
+/**
+ * What an approval covers: the Project environment, its Servers and path, the recipe exactly as it will run, and
+ * (2.38.0) that its smoke checks run after each deploy, when they do: turning that on asks again.
+ */
 const approvalKey = ({ project, environment, servers, settings, recipe }: UsableTarget): string =>
   `${project.id}\u0000${environment.key}\u0000${JSON.stringify({
     serverIds: servers.map((s) => s.id),
     path: settings.path,
     recipe,
     processes: recipeProcesses(settings),
+    ...(recipe.smoke.length > 0 && settings.smokeAfterDeploy === true ? { smokeAfterDeploy: true } : {}),
   })}`;
 
 /** A recipe that runs no command line and installs no process has nothing to approve. */
