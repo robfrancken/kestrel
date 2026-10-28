@@ -11,6 +11,7 @@ export const ALLOWED_DEPENDENCIES = /** @type {Readonly<Record<string, readonly 
   'driver-duckdb': ['driver-api', 'contracts', 'sql-tools'],
   // WP 5.7: libSQL writes SQLite's SQL, so it builds on the SQLite driver's family entry (and only that).
   'driver-libsql': ['driver-api', 'contracts', 'sql-tools', 'driver-sqlite'],
+  'driver-sqlserver': ['driver-api', 'contracts', 'sql-tools'],
   // The egress gate (suite principles §3.2): only the processes that open connections import it.
   egress: ['contracts'],
   ssh: ['contracts', 'egress'],
@@ -23,6 +24,7 @@ export const ALLOWED_DEPENDENCIES = /** @type {Readonly<Record<string, readonly 
     'driver-sqlite',
     'driver-duckdb',
     'driver-libsql',
+    'driver-sqlserver',
     'egress',
     'ssh',
     'sql-tools',

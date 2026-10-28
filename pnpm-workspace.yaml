@@ -59,3 +59,9 @@ trustPolicyExclude:
 
 # Transitive dependencies must come from the registry, never from git repositories or tarball URLs.
 blockExoticSubdeps: true
+
+# Local patches, each applied to one exact version (pnpm fails the install when one no longer applies). tedious's
+# keeps decimal, money and datetimeoffset values exact and loads Azure's identity library only for Entra sign-ins
+# (WP 5.3 plan §2.6).
+patchedDependencies:
+  tedious@20.3.8: patches/tedious@20.3.8.patch

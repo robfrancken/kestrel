@@ -1,0 +1,23 @@
+{
+  "name": "@suite/driver-sqlserver",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint .",
+    "test": "vitest run --root ../.. --project driver-sqlserver"
+  },
+  "dependencies": {
+    "@suite/contracts": "workspace:*",
+    "@suite/driver-api": "workspace:*",
+    "@suite/sql-tools": "workspace:*",
+    "tedious": "20.3.8"
+  },
+  "devDependencies": {
+    "@suite/test-env": "workspace:*"
+  }
+}
