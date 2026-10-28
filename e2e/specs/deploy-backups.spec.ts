@@ -6,8 +6,8 @@ import { DeployServer, FIXTURE_REPOSITORY, seedDeployProject } from '../seed/dep
 // container. It has no systemd timers and no database engine, so a timer can't run there: the VM scenarios (PR 12)
 // cover a timer that fires and keeps its dumps. Here the tab reads the server's backups as root and lists none, the
 // form refuses each bad value on its field before anything reaches the core, and a MySQL backup's plan is refused,
-// worded from the locale, because MySQL isn't installed. Untagged until PR 12 adds DEPLOY-38 to DEPLOY-43 to the
-// traceability matrix.
+// worded from the locale, because MySQL isn't installed. Install, Remove and purge, each at its rung, are the VM
+// scenarios' and e2e/manual-checks.yaml's.
 
 const test = base.extend<{ lab: DeployServer }>({
   // eslint-disable-next-line no-empty-pattern -- Playwright requires the destructuring pattern.
@@ -24,51 +24,50 @@ const test = base.extend<{ lab: DeployServer }>({
 test.describe('the Backups tab on server-lab', () => {
   test.use({ requires: ['server-lab'] });
 
-  test('lists no backups, refuses bad values inline, and refuses a backup of an engine the server lacks', async ({
-    page,
-    core,
-    pick,
-    lab,
-  }) => {
-    const project = await seedDeployProject(core, pick, {
-      deploy: {
-        recipe: {
-          strategy: 'releases',
-          repository: FIXTURE_REPOSITORY,
-          php: '8.3',
-          shared: [],
-          migrate: null,
-          healthCheck: null,
+  test(
+    'lists no backups, refuses bad values inline, and refuses a backup of an engine the server lacks',
+    { tag: ['@DEPLOY-41'] },
+    async ({ page, core, pick, lab }) => {
+      const project = await seedDeployProject(core, pick, {
+        deploy: {
+          recipe: {
+            strategy: 'releases',
+            repository: FIXTURE_REPOSITORY,
+            php: '8.3',
+            shared: [],
+            migrate: null,
+            healthCheck: null,
+          },
+          environments: { staging: { path: lab.path('staging'), branch: 'main' } },
         },
-        environments: { staging: { path: lab.path('staging'), branch: 'main' } },
-      },
-      servers: ['server-lab'],
-    });
-    await reloadApp(page);
-    const { deploy, shell } = pagesFor(page);
-    await deploy.show(project.projectId);
-    await deploy.openServer(project.serverId);
-    await deploy.serverTab('backups');
-    await expect(page.getByTestId('deploy.server.backups.empty')).toBeVisible({ timeout: 30_000 });
+        servers: ['server-lab'],
+      });
+      await reloadApp(page);
+      const { deploy, shell } = pagesFor(page);
+      await deploy.show(project.projectId);
+      await deploy.openServer(project.serverId);
+      await deploy.serverTab('backups');
+      await expect(page.getByTestId('deploy.server.backups.empty')).toBeVisible({ timeout: 30_000 });
 
-    const field = (name: string) => page.getByTestId(`deploy.server.backups.form.${name}`);
-    await page.getByTestId('deploy.server.backups.add').click();
-    await field('slug').fill('Nightly');
-    await field('database').fill('app; drop');
-    await field('keep').fill('91');
-    for (const name of ['slug', 'database', 'keep']) await expect(field(`${name}.error`)).toBeVisible();
-    await expect(deploy.changes).toHaveCount(0);
+      const field = (name: string) => page.getByTestId(`deploy.server.backups.form.${name}`);
+      await page.getByTestId('deploy.server.backups.add').click();
+      await field('slug').fill('Nightly');
+      await field('database').fill('app; drop');
+      await field('keep').fill('91');
+      for (const name of ['slug', 'database', 'keep']) await expect(field(`${name}.error`)).toBeVisible();
+      await expect(deploy.changes).toHaveCount(0);
 
-    await field('slug').fill('nightly');
-    await field('database').fill('app');
-    await field('keep').fill('7');
-    await field('engine').selectOption('mysql');
-    await field('review').click();
-    await expect(shell.toast('A tool these changes need isn’t installed on the server.')).toBeVisible({
-      timeout: 60_000,
-    });
-    await expect(deploy.changes).toHaveCount(0);
-    // Nothing was written on the server.
-    expect((await lab.sh('ls /etc/systemd/system | grep -c -- -backup- || true')).trim()).toBe('0');
-  });
+      await field('slug').fill('nightly');
+      await field('database').fill('app');
+      await field('keep').fill('7');
+      await field('engine').selectOption('mysql');
+      await field('review').click();
+      await expect(shell.toast('A tool these changes need isn’t installed on the server.')).toBeVisible({
+        timeout: 60_000,
+      });
+      await expect(deploy.changes).toHaveCount(0);
+      // Nothing was written on the server.
+      expect((await lab.sh('ls /etc/systemd/system | grep -c -- -backup- || true')).trim()).toBe('0');
+    },
+  );
 });
