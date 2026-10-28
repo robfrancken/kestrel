@@ -154,9 +154,7 @@ function checkEngine(
 function diskWarnings(checks: BackupChecks | undefined, folder: string): Pick<AreaPlan, 'warnings'> {
   const last = checks?.lastDumps.get(folder);
   const freeKb = checks?.freeKb ?? null;
-  return last !== undefined && freeKb !== null && last * 2 > freeKb * 1024
-    ? { warnings: ['backupDiskLow'] }
-    : {};
+  return last !== undefined && freeKb !== null && last * 2 > freeKb * 1024 ? { warnings: ['backupDiskLow'] } : {};
 }
 
 const notFound = (slug: string, server: Server) =>

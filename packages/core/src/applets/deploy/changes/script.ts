@@ -198,26 +198,35 @@ function isSystemctl(args: readonly string[]): boolean {
 }
 
 /**
- * A heartbeat's file, which holds its URL (deploy Phase 4 plan §3.5): `/etc/<exe>/heartbeat-<slug>[-fail].conf`. Never
- * a managed path, so no change set holds one as an operation.
+ * A heartbeat's file, which holds its URL (deploy Phase 4 plan §3.5): `/etc/<exe>/heartbeat-<slug>[-fail].conf`, or
+ * the `.new` file beside it that a write fills before moving it in place. Never a managed path, so no change set holds
+ * one as an operation.
  */
 export function isSecretFile(path: string): boolean {
   const prefix = `/etc/${exe}/heartbeat-`;
-  if (!path.startsWith(prefix) || !path.endsWith('.conf')) return false;
-  const name = path.slice(prefix.length, -'.conf'.length);
+  const file = path.endsWith('.conf.new') ? path.slice(0, -'.new'.length) : path;
+  if (!file.startsWith(prefix) || !file.endsWith('.conf')) return false;
+  const name = file.slice(prefix.length, -'.conf'.length);
   return BACKUP_SLUG_PATTERN.test(name.endsWith('-fail') ? name.slice(0, -'-fail'.length) : name);
 }
 
 /**
- * The only argv root runs to write a secret file, before the job (jobs/secrets.ts): the file made empty, root's and
- * 0600, then `tee` filling it from stdin, so its text is never in a command line.
+ * The only argv root runs on a secret file, outside the job (jobs/secrets.ts): the `.new` file beside it made empty,
+ * root's and 0600, then `tee` filling it from stdin, so its text is never in a command line, then moved in place in one
+ * rename (security review of #416), or discarded; and the file removed when the job it was written for didn't start.
  */
-export function secretWriteArgv(path: string): [string[], string[]] {
-  if (!isSecretFile(path)) throw new Error(`${path} is not a heartbeat’s file`);
-  return [
-    ['install', '-m', '0600', '-o', 'root', '-g', 'root', '/dev/null', path],
-    ['tee', '--', path],
-  ];
+export function secretFileArgv(
+  path: string,
+): Record<'empty' | 'fill' | 'move' | 'discard' | 'remove', string[]> {
+  if (!isSecretFile(path) || !path.endsWith('.conf')) throw new Error(`${path} is not a heartbeat’s file`);
+  const fresh = `${path}.new`;
+  return {
+    empty: ['install', '-m', '0600', '-o', 'root', '-g', 'root', '/dev/null', fresh],
+    fill: ['tee', '--', fresh],
+    move: ['mv', '-f', '--', fresh, path],
+    discard: ['rm', '-f', '--', fresh],
+    remove: ['rm', '-f', '--', path],
+  };
 }
 
 /**

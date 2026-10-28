@@ -6,8 +6,9 @@
 # The job runs detached as the SSH user. Each privileged action is one argv run as root (`sudo -n -- <argv>`, or as it
 # is when the SSH user is root): the change set's own commands exactly as shown, and this library's fixed file
 # handling (test, cat, cp -p, install, rm, ln, readlink, mkdir, ps, and find for a heartbeat file's mode) and, for the
-# firewall, its timed revert (setsid -f nohup bash revert.sh). Events are lines "\x1e<marker>\x1f<JSON>"; every other line is output of the step that is
-# running. On exit it writes job.status with the same outcome as its last event.
+# firewall, its timed revert (setsid -f nohup bash revert.sh). Events are lines "\x1e<marker>\x1f<JSON>"; every
+# other line is output of the step that is running. On exit it writes job.status with the same outcome as its last
+# event.
 
 set -Eeuo pipefail
 umask 077

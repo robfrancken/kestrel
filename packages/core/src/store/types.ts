@@ -126,13 +126,13 @@ export interface ProjectRecord {
   data: ProjectRecordData;
 }
 
-/** A stored secret: ciphertext only, encrypted through main (spec 01 §4.7). */
 /**
  * A Server's secret as the core keeps it: a login's (ServerSecretKey, which a prompt can name), or a heartbeat's URL
  * (deploy Phase 4 plan §3.5), which only the core reads and no prompt or window ever names.
  */
 export type ServerStoreSecretKey = ServerSecretKey | `heartbeat:${string}`;
 
+/** A stored secret: ciphertext only, encrypted through main (spec 01 §4.7). */
 export interface StoredSecret {
   ciphertext: string;
   backend: string;

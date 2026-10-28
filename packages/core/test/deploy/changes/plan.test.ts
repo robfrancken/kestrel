@@ -32,7 +32,7 @@ import { createServerChanges, type ServerChangesDeps } from '#core/applets/deplo
 import { READ_HEADER } from '#core/applets/deploy/changes/read';
 import { managedName } from '#core/applets/deploy/changes/templates';
 import type { JobStart } from '#core/applets/deploy/jobs/jobs';
-import { SECRET_WRITE_HEADER } from '#core/applets/deploy/jobs/secrets';
+import { SECRET_REMOVE_HEADER, SECRET_WRITE_HEADER } from '#core/applets/deploy/jobs/secrets';
 import { jobFiles, jobRunDir } from '#core/applets/deploy/jobs/protocol';
 import { projectFilePath } from '#core/projects/file';
 import { emptyFirewallRead } from '#core/applets/deploy/changes/areas/firewall';
@@ -305,6 +305,8 @@ function setup(options: { areas?: AreaModules; tag?: EnvironmentTag } = {}) {
   const approvals: ApprovalRequest[] = [];
   const starts: JobStart[] = [];
   const approve = { decline: false };
+  /** The jobs service fails to start the job (an upload or a start that didn't take). */
+  const jobStart = { fail: false };
   let now = Date.parse('2026-10-24T09:00:00.000Z');
   const deps: ServerChangesDeps = {
     store,
@@ -335,6 +337,7 @@ function setup(options: { areas?: AreaModules; tag?: EnvironmentTag } = {}) {
     },
     jobs: {
       start: (input) => {
+        if (jobStart.fail) return Promise.reject(suiteError('TOOL_FAILED', 'Could not start the job'));
         starts.push(input);
         return Promise.resolve({ jobId: 'job_1' });
       },
@@ -359,6 +362,7 @@ function setup(options: { areas?: AreaModules; tag?: EnvironmentTag } = {}) {
     approvals,
     starts,
     approve,
+    jobStart,
     advance: (ms: number) => (now += ms),
     plan: (request: ServerChangeRequest) => changes.plan(server.id, request, windowA, signal),
     apply: (changeSetId: string, hash: string) => changes.apply(changeSetId, hash, windowA, signal),
@@ -1025,6 +1029,25 @@ describe('a heartbeat’s URL through the engine (deploy Phase 4 plan §3.5, rev
       'url = "https://ping.example.com/replaced"\n',
     ]);
     expect(built(t.starts[0])?.text).toContain("JOB_SECRETS_NEW=('0')");
+  });
+
+  it('removes the files it made when the job doesn’t start, and keeps one it replaced (security review of #416)', async () => {
+    const t = setup();
+    t.urls.set('heartbeat:app', PING);
+    t.jobStart.fail = true;
+    const made = await t.plan(INSTALL);
+    expect(await rejection(t.apply(made.changeSetId, made.hash))).toMatchObject({ code: 'TOOL_FAILED' });
+    const removals = t.fake.scripts.filter((script) => script.startsWith(SECRET_REMOVE_HEADER));
+    expect(removals).toHaveLength(1);
+    expect(removals[0]).toContain(`'rm' '-f' '--' '${CONF}'`);
+    expect(removals[0]).not.toContain(SECRET_PART);
+    // A Replace: the file was there, and keeps the URL the user approved.
+    t.fake.writeExit = 0;
+    const replaced = await t.plan(INSTALL);
+    expect(await rejection(t.apply(replaced.changeSetId, replaced.hash))).toMatchObject({
+      code: 'TOOL_FAILED',
+    });
+    expect(t.fake.scripts.filter((script) => script.startsWith(SECRET_REMOVE_HEADER))).toHaveLength(1);
   });
 
   it('starts no job when its file can’t be written: a link, or a file that isn’t root’s alone', async () => {

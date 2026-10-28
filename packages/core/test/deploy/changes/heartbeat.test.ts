@@ -26,7 +26,7 @@ import {
   buildJobScript,
   checkOperations,
   isSecretFile,
-  secretWriteArgv,
+  secretFileArgv,
 } from '#core/applets/deploy/changes/script';
 import { command, isManagedPath, rootFile } from '#core/applets/deploy/changes/templates';
 import { jobFiles, jobRunDir } from '#core/applets/deploy/jobs/protocol';
@@ -170,7 +170,8 @@ describe('the heartbeat area', () => {
       'Type=oneshot',
       'DynamicUser=yes',
       `LoadCredential=ping:${CONF}`,
-      'ExecStart=/usr/bin/curl --proto =https --proto-redir =https -fsS -m 10 --retry 3 --config ${CREDENTIALS_DIRECTORY}/ping',
+      // The answer goes nowhere: a custom endpoint's body never reaches the journal (security review of #416).
+      'ExecStart=/usr/bin/curl --proto =https --proto-redir =https -fsS -m 10 --retry 3 -o /dev/null --config ${CREDENTIALS_DIRECTORY}/ping',
       'PrivateTmp=yes',
       'ProtectSystem=strict',
       'ProtectHome=yes',
@@ -463,11 +464,17 @@ describe('the heartbeat commands in the engine', () => {
     expect(() => checkOperations(asOperations([rootFile(CONF, `url = "${PING}"\n`)]))).toThrow();
   });
 
-  it('writes a heartbeat’s file with two argv only, and only at a heartbeat’s path', () => {
-    expect(secretWriteArgv(CONF)).toEqual([
-      ['install', '-m', '0600', '-o', 'root', '-g', 'root', '/dev/null', CONF],
-      ['tee', '--', CONF],
-    ]);
+  it('writes a heartbeat’s file beside it, then moves it in place, and only at a heartbeat’s path', () => {
+    expect(secretFileArgv(CONF)).toEqual({
+      empty: ['install', '-m', '0600', '-o', 'root', '-g', 'root', '/dev/null', `${CONF}.new`],
+      fill: ['tee', '--', `${CONF}.new`],
+      move: ['mv', '-f', '--', `${CONF}.new`, CONF],
+      discard: ['rm', '-f', '--', `${CONF}.new`],
+      remove: ['rm', '-f', '--', CONF],
+    });
+    // The file beside it is a heartbeat's file too, but never one argv is built for.
+    expect(isSecretFile(`${CONF}.new`)).toBe(true);
+    expect(() => secretFileArgv(`${CONF}.new`)).toThrow();
     for (const path of [
       `/etc/${exe}/provision.conf`,
       `/etc/${exe}/heartbeat-App.conf`,
@@ -476,9 +483,11 @@ describe('the heartbeat commands in the engine', () => {
       `/etc/${exe}/sub/heartbeat-app.conf`,
       '/etc/other/heartbeat-app.conf',
       '/etc/shadow',
+      `/etc/${exe}/heartbeat-app.conf.new.new`,
+      `/etc/${exe}/heartbeat-app.new`,
     ]) {
       expect(isSecretFile(path), path).toBe(false);
-      expect(() => secretWriteArgv(path), path).toThrow();
+      expect(() => secretFileArgv(path), path).toThrow();
     }
   });
 

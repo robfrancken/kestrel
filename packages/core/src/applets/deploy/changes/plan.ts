@@ -29,7 +29,7 @@ import type { ServerJobs } from '../jobs/jobs';
 import { checkSshdLogins } from '../jobs/guard';
 import { requireRoot, type RootPrivilege } from '../jobs/privilege';
 import { storedChangeSet } from '../jobs/records';
-import { writeSecretFiles } from '../jobs/secrets';
+import { removeSecretFiles, writeSecretFiles } from '../jobs/secrets';
 import { recipeProcesses, type RecipeProcess } from '../recipe-approval';
 import { refusal } from '../refusals';
 import type { AreaGuard, AreaModule, AreaModules, LinkedEnvironment, PlannedFile, SecretFile } from './area';
@@ -525,25 +525,36 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
         : await withSession(changeSet.serverId, origin, signal, (session) =>
             writeSecretFiles(session, stored.privilege, secrets.files, signal),
           );
-    return deps.jobs.start(
-      {
-        changeSet,
-        home: stored.home,
-        build: (job) =>
-          buildJobScript({
-            ...job,
-            lockDir: SERVER_LOCK_DIR,
-            by: deps.by,
-            privilege: stored.privilege,
-            operations: changeSet.operations,
-            ...(guard === null ? {} : { guard: guard.job }),
-            secrets: written,
-            dropSecrets: secrets?.drop ?? [],
-          }),
-      },
-      origin,
-      signal,
-    );
+    try {
+      return await deps.jobs.start(
+        {
+          changeSet,
+          home: stored.home,
+          build: (job) =>
+            buildJobScript({
+              ...job,
+              lockDir: SERVER_LOCK_DIR,
+              by: deps.by,
+              privilege: stored.privilege,
+              operations: changeSet.operations,
+              ...(guard === null ? {} : { guard: guard.job }),
+              secrets: written,
+              dropSecrets: secrets?.drop ?? [],
+            }),
+        },
+        origin,
+        signal,
+      );
+    } catch (error) {
+      // No job removes the files it made: these go now, as best they can (security review of #416). A job that did
+      // start after all finds them gone in `verify`, and changes nothing.
+      const made = written.filter((file) => file.isNew).map((file) => file.path);
+      if (made.length > 0)
+        await withSession(changeSet.serverId, origin, undefined, (session) =>
+          removeSecretFiles(session, stored.privilege, made),
+        ).catch(() => undefined);
+      throw error;
+    }
   }
 
   return {

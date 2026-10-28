@@ -823,12 +823,10 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
       },
       list(projectId, environmentKey, limit) {
         open();
-        return (
-          newestSmokeRuns(projectId, environmentKey)
-            .slice(0, limit)
-            // eslint-disable-next-line @typescript-eslint/no-unused-vars -- a summary leaves the results out
-            .map(({ checks, ...summary }) => copy(summary))
-        );
+        return newestSmokeRuns(projectId, environmentKey)
+          .slice(0, limit)
+          // eslint-disable-next-line @typescript-eslint/no-unused-vars -- a summary leaves the results out
+          .map(({ checks, ...summary }) => copy(summary));
       },
       prune(projectId, environmentKey, keep) {
         open();

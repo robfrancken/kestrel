@@ -28,7 +28,7 @@ import { stampHeader } from '#core/applets/deploy/changes/header';
 import type { LiveFile } from '#core/applets/deploy/changes/read';
 import { buildJobScript, COMPOSER_VERIFY, type JobScriptInput } from '#core/applets/deploy/changes/script';
 import { jobFiles, jobRunDir, parseJobOutcome, type JobOutcome } from '#core/applets/deploy/jobs/protocol';
-import { writeSecretFiles } from '#core/applets/deploy/jobs/secrets';
+import { removeSecretFiles, writeSecretFiles } from '#core/applets/deploy/jobs/secrets';
 import { localSession } from '../local-shell';
 
 // The job script (deploy Phase 2 plan §3.1, review focus 3) run here with this machine's bash. A fake `sudo` runs its
@@ -620,21 +620,38 @@ describe.runIf(unix)('a heartbeat’s file through the job (deploy Phase 4 plan 
     expect(read(FAIL_CONF)).toBe(`url = "${PING}/fail"\n`);
     expect(statSync(at(CONF)).mode & 0o777).toBe(0o600);
     expect(statSync(at(path.dirname(CONF))).mode & 0o777).toBe(0o755);
-    // Root runs only the two argv for each, and nothing it runs names the URL.
+    // Root writes each beside it and moves it in place (security review of #416), and nothing it runs names the URL.
     const sudo = log('sudo.log');
     expect(sudo).toEqual(
       expect.arrayContaining([
-        `install -m 0600 -o root -g root /dev/null ${CONF}`,
-        `tee -- ${CONF}`,
         `install -d -m 0755 -- /etc/${exe}`,
+        `install -m 0600 -o root -g root /dev/null ${CONF}.new`,
+        `tee -- ${CONF}.new`,
+        `mv -f -- ${CONF}.new ${CONF}`,
       ]),
     );
     expect(sudo.join('\n')).not.toContain('5b2f8c1e');
+    expect(read(`${CONF}.new`)).toBeNull();
     // A Replace: the file was there.
     expect(await writeSecretFiles(localSession(env), 'sudo', [{ path: CONF, text: 'url = "x"\n' }])).toEqual([
       { path: CONF, isNew: false },
     ]);
     expect(read(CONF)).toBe('url = "x"\n');
+  });
+
+  it('keeps the file it would replace when the text didn’t all arrive, and leaves nothing beside it', async () => {
+    write(CONF, 'url = "old"\n');
+    // tee writes three bytes of it: a short write the size check catches before the move.
+    script('tee', 'head -c 3 > "${@: -1}"; cat > /dev/null');
+    try {
+      await expect(
+        writeSecretFiles(localSession(env), 'sudo', [{ path: CONF, text: `url = "${PING}"\n` }]),
+      ).rejects.toMatchObject({ code: 'TOOL_FAILED' });
+    } finally {
+      rmSync(path.join(bin, 'tee'));
+    }
+    expect(read(CONF)).toBe('url = "old"\n');
+    expect(read(`${CONF}.new`)).toBeNull();
   });
 
   it('writes nothing through a link, or over something that isn’t a file', async () => {
@@ -652,6 +669,21 @@ describe.runIf(unix)('a heartbeat’s file through the job (deploy Phase 4 plan 
     await expect(
       writeSecretFiles(localSession(env), 'sudo', [{ path: CONF, text: 'url = "x"\n' }]),
     ).rejects.toMatchObject({ data: { reason: 'notManaged' } });
+    // Nor through a link where the new text goes first.
+    rmSync(at(CONF), { recursive: true });
+    symlinkSync(at('etc/target'), at(`${CONF}.new`));
+    await expect(
+      writeSecretFiles(localSession(env), 'sudo', [{ path: CONF, text: 'url = "x"\n' }]),
+    ).rejects.toMatchObject({ data: { reason: 'notManaged' } });
+    expect(readFileSync(at('etc/target'), 'utf8')).toBe('root’s own\n');
+  });
+
+  it('removes the files it made, as root, when a job couldn’t start', async () => {
+    write(CONF, 'url = "new"\n');
+    await removeSecretFiles(localSession(env), 'sudo', [CONF]);
+    expect(read(CONF)).toBeNull();
+    expect(log('sudo.log')).toContain(`rm -f -- ${CONF}`);
+    await expect(removeSecretFiles(localSession(env), 'sudo', ['/etc/shadow'])).rejects.toThrow();
   });
 
   it('checks each file before anything changes: root’s, 0600, and never a link', async () => {
