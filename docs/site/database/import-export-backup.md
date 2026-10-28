@@ -33,7 +33,7 @@ Choose **Export…** from:
 | NDJSON (one object per line) | One JSON object per line, with no options                                                                                                             |
 | SQL INSERT statements        | **Rows per INSERT**, the **Table name** to use, and **Include CREATE TABLE**                                                                          |
 
-Exports stream straight to the file, so even millions of rows don't fill up memory.
+Exports stream straight to the file, so even millions of rows don't fill up memory. A SQL export for SQL Server holds at most 1,000 rows in one `INSERT`, which is SQL Server's limit, and ends every 1,000 statements with a `GO` line, so the file runs batch by batch.
 
 ## Import a CSV file
 
@@ -61,6 +61,8 @@ When safe mode asks you to confirm, nothing runs until you do: the confirmation 
 ## Back up and restore
 
 Choose **File → Back up…** or **File → Restore…**, or right-click a database in the explorer (a schema on PostgreSQL) or a connection on the start page, which opens it first. In the command palette, "dump" finds **Back up…** and "load dump" finds **Restore…**.
+
+Backups are for PostgreSQL, MySQL, MariaDB and SQLite. DuckDB, libSQL and SQL Server connections have none yet, so their menus don't offer **Back up…** and **Restore…**: export their tables instead (see [Export data](#export-data)).
 
 **PostgreSQL** uses `pg_dump`, `pg_restore` and `psql`. **MySQL and MariaDB** use `mysqldump` and `mysql`, or `mariadb-dump` and `mariadb`. These tools need to be installed on your computer:
 

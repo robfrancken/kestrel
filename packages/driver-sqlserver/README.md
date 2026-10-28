@@ -1,6 +1,6 @@
 # @suite/driver-sqlserver
 
-The SQL Server driver (WP 5.3), on `tedious` 20.3.8, pinned exactly and patched (below). It connects to SQL Server 2017 and later, Azure SQL Database and Azure SQL Managed Instance with a SQL login. WP 5.3 PR 6 registers the driver in the core.
+The SQL Server driver (WP 5.3), on `tedious` 20.3.8, pinned exactly and patched (below). It connects to SQL Server 2017 and later, Azure SQL Database and Azure SQL Managed Instance with a SQL login. The core registers it in `packages/core/src/drivers/sqlserver.ts`; the docs call it a preview until it has run against a live SQL Server.
 
 ## Public API
 
@@ -118,7 +118,7 @@ The sys catalog views, every value bound, every query reported. A database other
 - `lib/value-parser.js`:
   - `decimal`, `numeric`, `money` and `smallmoney` are read as exact decimal strings (tedious divides them into a JS number);
   - a `datetimeoffset` keeps its offset, as a non-enumerable `offsetMinutes` (tedious reads it and drops it).
-- `lib/connection.js`: `@azure/identity` loads only when an Entra credential is built, which this driver never does. Loading tedious then loads no Azure library and no HTTP client that would bypass the egress gate.
+- `lib/connection.js`: `@azure/identity` loads only when an Entra credential is built, which this driver never does. Loading tedious then loads none of Azure's sign-in libraries and no HTTP client that would bypass the egress gate: only `@azure/core-auth`, the `@azure/core-util` and `@azure/abort-controller` it loads, and ts-http-runtime's internal util. The desktop build ships those and leaves out the rest (`apps/desktop/electron-builder.config.mjs`).
 
 `test/tedious-patch.test.ts` checks both changes. Upstream issues asking for both changes haven't been filed yet. Each part of the patch goes when a tedious release has it.
 

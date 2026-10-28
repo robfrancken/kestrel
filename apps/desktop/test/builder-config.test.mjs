@@ -1,5 +1,7 @@
-import { existsSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join, relative, sep } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
@@ -28,6 +30,37 @@ const AZURE_SIGNING = {
   SUITE_AZURE_SIGNING_PROFILE: 'acme-profile',
   SUITE_WIN_PUBLISHER_NAME: 'Acme Contributors',
 };
+
+// electron-builder copies dependencies through its own filter, which keeps only the `!` patterns of `files`
+// (app-builder-lib's getNodeModuleFileMatcher): a dependency's file ships unless one of them leaves it out.
+const { FileMatcher, getNodeModuleFileMatcher } = createRequire(import.meta.url)(
+  'app-builder-lib/out/fileMatcher.js',
+);
+
+/** Whether a `platform`-`arch` build copies node_modules/`file` (a path inside node_modules, `/`-separated). */
+function ships(file, platform = 'darwin', arch = 'arm64') {
+  const expand = (text) => text.replaceAll('${platform}', platform).replaceAll('${arch}', arch);
+  const packager = { config: { files: builderConfig(brand).files }, debugLogger: { isEnabled: false } };
+  const { patterns } = getNodeModuleFileMatcher('/app', '/out', expand, {}, packager);
+  const filter = new FileMatcher('/dep', '/out/node_modules/dep', expand, patterns).createFilter();
+  return filter(`/dep/${file}`, { isDirectory: () => false, moduleFullFilePath: `node_modules/${file}` });
+}
+
+const NODE_MODULES = join(import.meta.dirname, '..', '..', '..', 'node_modules');
+
+/** Every file of the installed package `name`, as paths inside node_modules. */
+function packageFiles(name) {
+  const files = [];
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else files.push(relative(NODE_MODULES, path).split(sep).join('/'));
+    }
+  };
+  walk(join(NODE_MODULES, name));
+  return files;
+}
 
 const targetsOf = (platform) =>
   Object.fromEntries(platform.target.map((entry) => [entry.target, [...entry.arch].sort()]));
@@ -82,17 +115,74 @@ describe('electron-builder config', () => {
   });
 
   // WP 5.4: DuckDB's binding loads libduckdb from its own folder, so the whole package leaves the asar, and each
-  // build keeps only its own platform and arch's (117 MB on macOS).
+  // build keeps only its own platform and arch's (117 MB on macOS). A `!` pattern names the others: a pattern that
+  // includes a dependency's files again is one electron-builder never reads.
   it("unpacks DuckDB's binding with its library, and ships only the target's", () => {
     const built = builderConfig(brand, {});
     expect(built.asarUnpack).toEqual(['**/*.node', '**/node_modules/@duckdb/node-bindings-*/**']);
-    expect(built.files).toEqual([
+    expect(built.files.slice(0, 4)).toEqual([
       'out/**/*',
       '!out/mcp/**',
       'package.json',
-      '!**/node_modules/@duckdb/node-bindings-*/**',
-      '**/node_modules/@duckdb/node-bindings-${platform}-${arch}/**',
+      '!**/node_modules/@duckdb/node-bindings-!(${platform}-${arch})/**',
     ]);
+    const binding = (target) => `@duckdb/node-bindings-${target}/duckdb.node`;
+    for (const [platform, arch] of [
+      ['darwin', 'arm64'],
+      ['darwin', 'x64'],
+      ['win32', 'x64'],
+      ['linux', 'arm64'],
+    ]) {
+      const target = `${platform}-${arch}`;
+      expect(ships(binding(target), platform, arch), target).toBe(true);
+      for (const other of [
+        'darwin-arm64',
+        'darwin-x64',
+        'win32-x64',
+        'win32-arm64',
+        'linux-x64',
+        'linux-arm64',
+      ])
+        if (other !== target)
+          expect(ships(binding(other), platform, arch), `${other} in ${target}`).toBe(false);
+      expect(ships('@duckdb/node-api/package.json', platform, arch)).toBe(true);
+    }
+  });
+
+  // WP 5.3 plan §2.1 and Q16: tedious lists Azure's sign-in libraries as dependencies, but its patch loads only
+  // @azure/core-auth, which loads @azure/core-util, @azure/abort-controller and ts-http-runtime's internal util. The
+  // build ships those and leaves out the rest, every HTTP client and proxy agent among them, which would make
+  // requests outside the egress gate, and @types/node, which tedious lists too (about 50 MB).
+  it('ships every module loading tedious loads, and no other Azure package, HTTP client, proxy agent or @types/node', () => {
+    const loaded = JSON.parse(
+      execFileSync(
+        process.execPath,
+        ['-e', "require('tedious'); console.log(JSON.stringify(Object.keys(require.cache)))"],
+        { cwd: dirname(import.meta.dirname), encoding: 'utf8' },
+      ),
+    )
+      .filter((path) => path.startsWith(NODE_MODULES))
+      .map((path) => relative(NODE_MODULES, path).split(sep).join('/'));
+    expect(loaded.some((file) => file.startsWith('@azure/core-auth/'))).toBe(true);
+    for (const file of loaded) expect(ships(file), file).toBe(true);
+
+    const azure = readdirSync(join(NODE_MODULES, '@azure')).map((name) => `@azure/${name}`);
+    const shipped = azure.filter((name) => packageFiles(name).some((file) => ships(file)));
+    expect(shipped.sort()).toEqual(['@azure/abort-controller', '@azure/core-auth', '@azure/core-util']);
+    const runtime = packageFiles('@typespec/ts-http-runtime').filter((file) => ships(file));
+    expect(runtime).toContain('@typespec/ts-http-runtime/dist/commonjs/util/internal.js');
+    expect(runtime).toContain('@typespec/ts-http-runtime/dist/commonjs/package.json');
+    for (const file of runtime)
+      expect(file).toMatch(
+        /^@typespec\/ts-http-runtime\/([^/]+|dist\/commonjs\/(util\/.+|env\.js|package\.json))$/,
+      );
+    for (const name of ['agent-base', 'http-proxy-agent', 'https-proxy-agent', '@types/node', 'undici-types'])
+      expect(
+        packageFiles(name).filter((file) => ships(file)),
+        name,
+      ).toEqual([]);
+    expect(ships('tedious/lib/connection.js')).toBe(true);
+    expect(ships('sax/lib/sax.js')).toBe(true);
   });
 
   // The builder keeps the target's binding, so one install must hold both arches' (macOS and Windows build x64 and
@@ -246,6 +336,20 @@ describe('electron-builder config', () => {
       from: 'build/whats-new.md',
       to: 'whats-new.md',
     });
+  });
+
+  // WP 5.3: the SQL Server driver's libraries ship as dependencies, pinned as the driver pins them, and the core
+  // requires them on a SQL Server session's first use (PERF-2's lazy stand-ins).
+  it('ships tedious and sax, exactly pinned, and loads them lazily', () => {
+    const app = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+    const driver = JSON.parse(
+      readFileSync(new URL('../../../packages/driver-sqlserver/package.json', import.meta.url), 'utf8'),
+    );
+    for (const name of ['tedious', 'sax']) {
+      expect(app.dependencies[name], name).toBe(driver.dependencies[name]);
+      expect(app.dependencies[name], name).toMatch(/^\d+\.\d+\.\d+$/);
+    }
+    expect(viteConfig.main.build.externalizeDeps.exclude).toEqual(expect.arrayContaining(['tedious', 'sax']));
   });
 });
 

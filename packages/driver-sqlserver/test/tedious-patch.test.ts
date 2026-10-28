@@ -101,8 +101,17 @@ describe('the patched value parser', () => {
       ['-e', "require('tedious'); console.log(JSON.stringify(Object.keys(require.cache)))"],
       { cwd: new URL('..', import.meta.url), encoding: 'utf8' },
     );
-    const paths = JSON.parse(loaded) as string[];
+    const paths = (JSON.parse(loaded) as string[]).map((path) => path.replaceAll('\\', '/'));
     expect(paths.some((path) => path.includes('tedious'))).toBe(true);
-    expect(paths.filter((path) => /@azure[\\/](identity|msal-)/.test(path))).toEqual([]);
+    expect(paths.filter((path) => /@azure\/(identity|msal-)/.test(path))).toEqual([]);
+    // Review of #436 (for PR 6, which ships what this loads): of Azure's packages only core-auth and the three it
+    // loads, ts-http-runtime's internal util and no HTTP client, and no proxy agent.
+    const azure = new Set(paths.flatMap((path) => /@azure\/([^/]+)\//.exec(path)?.[1] ?? []));
+    expect([...azure].sort()).toEqual(['abort-controller', 'core-auth', 'core-util']);
+    expect(paths.filter((path) => path.includes('/@azure/core-rest-pipeline/'))).toEqual([]);
+    const runtime = paths.flatMap((path) => /@typespec\/ts-http-runtime\/(.+)$/.exec(path)?.[1] ?? []);
+    expect(runtime).toContain('dist/commonjs/util/internal.js');
+    expect(runtime.filter((file) => !/^dist\/commonjs\/(util\/[^/]+|env)\.js$/.test(file))).toEqual([]);
+    expect(paths.filter((path) => /\/node_modules\/(agent-base|[^/]*-proxy-agent)\//.test(path))).toEqual([]);
   });
 });

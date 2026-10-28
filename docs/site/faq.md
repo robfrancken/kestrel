@@ -6,7 +6,7 @@ Yes. Every feature is free, for everyone, forever. There's no paid tier, no tria
 
 ## Which databases does it support?
 
-PostgreSQL 14 to 18, MySQL 8.0, 8.4 and 9.x, MariaDB 10.11, 11.4 and 11.8, SQLite files, Turso databases and libSQL servers, and DuckDB databases, with Parquet, CSV and JSON files opened as tables. Hosted PostgreSQL such as Amazon RDS, Aurora, Supabase and Neon should work too, through the same driver. More engines are planned.
+PostgreSQL 14 to 18, MySQL 8.0, 8.4 and 9.x, MariaDB 10.11, 11.4 and 11.8, SQLite files, Turso databases and libSQL servers, DuckDB databases (with Parquet, CSV and JSON files opened as tables), and, as a preview, SQL Server 2017 and later, Azure SQL Database and Azure SQL Managed Instance. Hosted PostgreSQL such as Amazon RDS, Aurora, Supabase and Neon should work too, through the same driver. More engines are planned.
 
 ## Does {brand} collect any data about me?
 

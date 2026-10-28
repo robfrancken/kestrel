@@ -28,17 +28,17 @@ Saved user names and passwords are in `credentials-config.json` in the same fold
 
 ### What comes across
 
-| DBeaver                                              | In {brand}                                                                                                                                                      |
-| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Name, host, port, database, user                     | The same. Connections set up by JDBC URL take the host, port and database from the URL.                                                                         |
-| PostgreSQL, MySQL, MariaDB, SQLite (with its file)   | The same engine                                                                                                                                                 |
-| Other drivers                                        | Listed, not imported                                                                                                                                            |
-| Connection type Development, Test, Production        | Environment development, testing, production, which also sets the [safe mode](../safety.md) default. Custom types become development, with a warning.           |
-| Folders                                              | Groups inside the "DBeaver" group                                                                                                                               |
-| SSL settings                                         | TLS mode with the CA, certificate and key files                                                                                                                 |
-| SSH tunnel with a password, a public key or an agent | One SSH hop with the same host, port, user and key file. Jump servers aren't imported: the wizard warns you, and you add the extra hops in the connection form. |
-| Saved passwords and SSH passwords or key passphrases | Imported only if you turn on **Also import saved passwords**                                                                                                    |
-| Bootstrap queries and other connection settings      | Not imported; the wizard lists them as a warning. Add bootstrap queries as [startup SQL](../connections.md#startup-sql) yourself.                               |
+| DBeaver                                                        | In {brand}                                                                                                                                                      |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Name, host, port, database, user                               | The same. Connections set up by JDBC URL take the host, port and database from the URL, SQL Server's `;databaseName=` too.                                      |
+| PostgreSQL, MySQL, MariaDB, SQL Server, SQLite (with its file) | The same engine                                                                                                                                                 |
+| Other drivers                                                  | Listed, not imported                                                                                                                                            |
+| Connection type Development, Test, Production                  | Environment development, testing, production, which also sets the [safe mode](../safety.md) default. Custom types become development, with a warning.           |
+| Folders                                                        | Groups inside the "DBeaver" group                                                                                                                               |
+| SSL settings                                                   | TLS mode with the CA, certificate and key files                                                                                                                 |
+| SSH tunnel with a password, a public key or an agent           | One SSH hop with the same host, port, user and key file. Jump servers aren't imported: the wizard warns you, and you add the extra hops in the connection form. |
+| Saved passwords and SSH passwords or key passphrases           | Imported only if you turn on **Also import saved passwords**                                                                                                    |
+| Bootstrap queries and other connection settings                | Not imported; the wizard lists them as a warning. Add bootstrap queries as [startup SQL](../connections.md#startup-sql) yourself.                               |
 
 Check the imported connections with **Test** in the connection form; it shows each step, from the SSH hop to the login.
 

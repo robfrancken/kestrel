@@ -31,7 +31,7 @@ With no connections yet, the start page helps you make the first one.
 
 <DocsScreenshot name="database-first-run" alt="The start page before any connection: a tile for each database engine, a box to paste a connection URL, and the apps to import connections from" caption="The start page: Connect your first database" />
 
-- **Pick an engine:** click a tile (**MySQL**, **MariaDB**, **PostgreSQL** or **SQLite**) to open the connection form with that engine chosen.
+- **Pick an engine:** click a tile (**DuckDB**, **libSQL / Turso**, **MySQL**, **MariaDB**, **PostgreSQL**, **SQLite** or **SQL Server**) to open the connection form with that engine chosen.
 - **Or paste a connection URL** and click **Continue** to open the form filled in. A password in the URL is set to **Ask every time**, so it is only saved if you choose **Store**.
 - **Import from other apps** lists the apps {brand} found connections in, with **Import** for each, and **Import a file…** for a {brand} connection file. See [Export and import connection files](#export-and-import-connection-files).
 
@@ -41,7 +41,7 @@ With no connections yet, the start page helps you make the first one.
 
 <DocsScreenshot name="connection-form" alt="The New connection form for a PostgreSQL connection named shop-eu, in production, with its host, port, database, user and a password to store" caption="The connection form" />
 
-- **Database engine:** DuckDB, libSQL / Turso, MySQL, MariaDB, PostgreSQL or SQLite. The fields below change with the engine: a host, port, database and user for a server, a **Database file** for SQLite, a **Database or data file** for DuckDB (see [DuckDB and data files](#duckdb-and-data-files)), a host and an **Auth token** for libSQL (see [libSQL and Turso](#libsql-and-turso)). Less common options sit under **Advanced**.
+- **Database engine:** DuckDB, libSQL / Turso, MySQL, MariaDB, PostgreSQL, SQLite or SQL Server. The fields below change with the engine: a host, port, database and user for a server, a **Database file** for SQLite, a **Database or data file** for DuckDB (see [DuckDB and data files](#duckdb-and-data-files)), a host and an **Auth token** for libSQL (see [libSQL and Turso](#libsql-and-turso)). SQL Server has its own TLS rules (see [SQL Server and Azure SQL](#sql-server-and-azure-sql)). Less common options sit under **Advanced**.
 - **Name** and **Group:** how the connection appears on the start page.
 - **Environment:** local, development, testing, staging or production. It sets the default safe mode and the colour of the environment badge.
 - **Safe mode:** **Use environment default**, or a level of your own. See [Safe mode](./safety.md).
@@ -51,7 +51,7 @@ Fields marked with an asterisk are required, and {brand} checks them as you type
 
 ### Paste a connection URL
 
-Paste a URL into the **Host** field, or click **Import from URL**, paste it and click **Fill in**. {brand} understands `postgres://`, `postgresql://`, `mysql://`, `mariadb://`, `sqlite://`, `libsql://` and `duckdb://` URLs, and plain file paths for SQLite and DuckDB: a file's extension says which. Query options such as `sslmode` fill in the matching fields.
+Paste a URL into the **Host** field, or click **Import from URL**, paste it and click **Fill in**. {brand} understands `postgres://`, `postgresql://`, `mysql://`, `mariadb://`, `sqlite://`, `libsql://`, `duckdb://`, `mssql://` and `sqlserver://` URLs, and plain file paths for SQLite and DuckDB: a file's extension says which. Query options such as `sslmode` fill in the matching fields.
 
 ## Passwords and other secrets
 
@@ -125,6 +125,47 @@ Quick connect and the command line take these files' paths too, and so does doub
 - A `PIVOT` needs its values listed (`PIVOT t ON city IN ('Amsterdam', 'Brussels')`).
 - Plans and analysed plans show in **Explain**. **Cancel** stops a query within a second.
 - There's no backup: copy the file while no connection has it open.
+
+## SQL Server and Azure SQL
+
+::: info Preview
+SQL Server support is a preview: it hasn't been checked against a live SQL Server yet.
+:::
+
+A **SQL Server** connection reaches SQL Server 2017 or later, Azure SQL Database or Azure SQL Managed Instance, and signs in with a SQL login: a user name and a password.
+
+- **Host** and **Port:** the server's host name and port, 1433 unless it was changed. A named instance (`db.example.com\SQLEXPRESS`) is reached by its own port, which SQL Server Configuration Manager shows. Paste a `mssql://` or `sqlserver://` URL into **Host** to fill the form, such as `mssql://sa@db.example.com:1433/shop` or `sqlserver://db.example.com:1433;databaseName=shop;user=sa`. A password in the URL goes into **Password**, never into the connection's settings.
+- **Database:** the database to open; `master` if you leave it empty. On Azure SQL Database, which can't switch databases in a session, each database you open gets a session of its own.
+- **TLS:**
+  - **Prefer** and **Require** encrypt the connection without checking the server's certificate, which suits a local server with a self-signed one. Unlike PostgreSQL's, SQL Server's **Prefer** never falls back to an unencrypted connection: a server that can't encrypt fails to connect.
+  - **Require and verify the CA** also checks the host name, as **Require and verify the CA and host name** does.
+  - **Off** sends everything unencrypted, the password included, so it's allowed only to a server on this computer or inside an SSH tunnel.
+  - **Strict encryption (TDS 8.0)**, under **Advanced**, starts TLS before anything else, as a server set to force strict encryption requires. It needs one of the verify modes.
+  - SQL Server doesn't sign in with client certificates, so a connection with a client certificate or key is refused.
+- Windows sign-ins and Microsoft Entra ID aren't supported yet.
+
+Every connection goes to the connection's own host and port and shows in the **Network** ledger. Inside Azure, Azure SQL Database may redirect a connection to another server, which {brand} refuses: set the server's connection policy to **Proxy**, or connect from outside Azure.
+
+**Scripts and `GO`.** SQL Server runs a script batch by batch, and {brand} splits scripts at `GO` lines, as SQL Server's own tools do, in the editor and in SQL files. Variables (`DECLARE @id int`) last for one batch. A batch shows its first result; later results in the same batch are counted in a notice, so put a `GO` line between queries to see each. A repeat count (`GO 5`) isn't supported. Safe mode looks at every statement in a batch: `SELECT 1 DELETE FROM orders` asks as a delete does, and `EXEC` and SQL held in a string count as unknown.
+
+**Read-only.** SQL Server has no read-only session. A connection whose safe mode is read-only refuses, before sending, any batch that isn't a read, and runs each batch it does send inside a transaction it then rolls back. That undoes changes to data and structure that slip through, but it can't undo:
+
+- sequence and identity values;
+- `xp_cmdshell`, OLE automation and CLR code;
+- anything run on a linked server;
+- `KILL` and `SHUTDOWN`.
+
+For a hard guarantee, connect with a login that has only the `db_datareader` role. Agents (see [MCP](../guide/mcp.md)) and deploy smoke checks read a SQL Server connection only when its safe mode is read-only.
+
+**Values.** `bigint`, `decimal`, `numeric`, `money` and `smallmoney` are exact. Dates and times keep their own precision, and a `datetimeoffset` keeps its offset. `uniqueidentifier` shows as text, binary columns as bytes, and `xml` and `sql_variant` as text.
+
+**What differs from PostgreSQL and MySQL:**
+
+- **Edit definition** opens a view, procedure, function or trigger as `CREATE OR ALTER`, which keeps its permissions.
+- Plans and analysed plans show in **Explain**.
+- **Cancel** and the statement timeout stop a batch within a second, but neither rolls back an open transaction.
+- A SQL export holds at most 1,000 rows in one `INSERT`, and ends every 1,000 statements with a `GO` line.
+- There's no backup and restore yet: export the tables instead.
 
 ## SSH tunnels
 
