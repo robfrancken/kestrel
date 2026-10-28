@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { brand } from '@suite/brand';
 import {
+  DEPLOY_FINAL_STATES,
   formatDeepLink,
   isSuiteError,
   SMOKE_RUNS_KEPT,
@@ -68,14 +69,31 @@ const currentFolder = (run: Pick<DeployRun, 'path' | 'strategy'>): string =>
 /** How many runs back `notCurrent` looks for the run whose release is live. */
 const CURRENT_LOOKBACK = 50;
 
-/** Whether `run` is the environment's current release by this machine's records: the newest run that left one live. */
-function isCurrent(deps: SmokeDeps, run: DeployRecord): boolean {
+/**
+ * Why `run` isn't the environment's current release by this machine's records, or null when it is: the newest run that
+ * left a release live must be it, and it must have succeeded. No deploy to the environment may be in progress either:
+ * its release could switch while the checks run (review of #404).
+ */
+function notCurrent(deps: SmokeDeps, run: DeployRecord): string | null {
   const { runs } = deps.services.store.deployRuns.list(run.projectId, {
     environmentKey: run.environmentKey,
     limit: CURRENT_LOOKBACK,
   }) ?? { runs: [] };
+  if (runs.some((row) => !DEPLOY_FINAL_STATES.includes(row.run.state)))
+    return 'A deploy to this environment is in progress';
   const live = runs.find((row) => row.run.live);
-  return live?.run.deployId === run.deployId && run.state === 'succeeded';
+  return live?.run.deployId === run.deployId && run.state === 'succeeded'
+    ? null
+    : 'Smoke checks run only against the release that is live now';
+}
+
+/** Where a run's checks run: the deploy, the linked connection, the window asking, and whether code may run there. */
+interface Where {
+  deploy: DeployRecord;
+  connectionId: string | null;
+  origin: OriginPort | null;
+  /** The environment's effective `execute` rung is `block` (review of #404): code checks are refused. */
+  codeBlocked: boolean;
 }
 
 /** The `database` connection linked to the environment, when one is and it still exists. */
@@ -128,9 +146,10 @@ export function createDeploySmoke(deps: SmokeDeps): DeploySmoke {
   async function runOne(
     check: DeploySmokeCheck,
     signal: AbortSignal,
-    where: { deploy: DeployRecord; connectionId: string | null; origin: OriginPort | null },
+    where: Where,
   ): Promise<SmokeCheckResult> {
     if (check.kind === 'sql') return runSqlCheck(services, check, where.connectionId, where.origin, signal);
+    if (where.codeBlocked) return blankResult(check, 'error', 'refusedWrite', 0);
     const runner = smokeRunners().code;
     if (runner === undefined) return blankResult(check, 'skipped', 'codeUnavailable', null);
     const { serverId } = where.deploy;
@@ -209,7 +228,7 @@ export function createDeploySmoke(deps: SmokeDeps): DeploySmoke {
   async function execute(
     start: SmokeRun,
     checks: DeploySmokeCheck[],
-    where: { deploy: DeployRecord; connectionId: string | null; origin: OriginPort | null },
+    where: Where,
     target: UsableTarget,
     controller: AbortController,
   ): Promise<void> {
@@ -254,17 +273,33 @@ export function createDeploySmoke(deps: SmokeDeps): DeploySmoke {
     if (!deploy) throw suiteError('NOT_FOUND', `Deploy ${deployId} not found`);
     const running = runningFor(deployId);
     if (running) return running;
-    if (!isCurrent(deps, deploy))
+    const why = notCurrent(deps, deploy);
+    if (why !== null)
       throw refusal(
         'INVALID_INPUT',
         'notCurrent',
-        'Smoke checks run only against the release that is live now',
+        why,
         'Run them from the deploy that put the live release in place.',
       );
     const target = await usableTarget(deps.targets, deploy.projectId, deploy.environmentKey, 'approved');
+    // The deploy went to the environment as it is now: one of its Servers, at its path (review of #404).
+    if (
+      deploy.serverId === null ||
+      !target.servers.some((server) => server.id === deploy.serverId) ||
+      deploy.path !== target.settings.path
+    )
+      throw refusal(
+        'INVALID_INPUT',
+        'notCurrent',
+        'That deploy went to another Server or path than the environment deploys to now',
+      );
     const checks = target.recipe.smoke?.checks ?? [];
     if (checks.length === 0)
       throw refusal('INVALID_INPUT', 'noSmokeChecks', 'The deploy recipe lists no smoke checks');
+    const { rungs } = await deps.targets.protection.effective({
+      projectId: deploy.projectId,
+      environmentKey: deploy.environmentKey,
+    });
     // Another start may have begun one while the target was read.
     const begun = runningFor(deployId);
     if (begun) return begun;
@@ -286,10 +321,11 @@ export function createDeploySmoke(deps: SmokeDeps): DeploySmoke {
     const controller = new AbortController();
     active.set(run.smokeRunId, { run, controller });
     changed(run);
-    const where = {
+    const where: Where = {
       deploy,
       connectionId: linkedConnection(deps, deploy.projectId, deploy.environmentKey),
       origin,
+      codeBlocked: rungs.execute === 'block',
     };
     void execute(run, checks, where, target, controller).catch((error: unknown) => {
       active.delete(run.smokeRunId);

@@ -281,7 +281,8 @@ export function approveRecipe(
         ...[repository, uploadFrom, healthCheckUrl].filter((piece) => piece !== null),
         ...commands,
         ...processes.flatMap((p) => [p.command, ...(p.schedule === null ? [] : [p.schedule])]),
-        ...smoke.flatMap((check) => [check.name, check.text]),
+        // Each line of a check apart, as main shows them (review of #404): the line limit counts what the box shows.
+        ...smoke.flatMap((check) => [check.name, ...check.text.split('\n')]),
       ],
       signal: context.signal,
       ask: (signal) => deps.main.main.confirmProgram(params, signal === undefined ? {} : { signal }),

@@ -4,10 +4,12 @@ import path from 'node:path';
 
 import Database from 'better-sqlite3';
 import {
+  DEFAULT_SAFETY_LADDER,
   SmokeRunSchema,
   SmokeTimelineDataSchema,
   type DeployProjectSection,
   type DeploySmokeCheck,
+  type Settings,
   type SmokeRun,
 } from '@suite/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -226,28 +228,37 @@ describe('deploy.smoke.run', () => {
     const t = start();
     fake.runners = {
       code: {
-        run: () =>
-          Promise.resolve({ kind: 'error', reason: 'refusedWrite', exception: 'RuntimeException' }),
+        run: () => Promise.resolve({ kind: 'error', reason: 'refusedWrite', exception: 'RuntimeException' }),
       },
     };
     const save = { ...QUEUE, id: 'save', code: "App\\Models\\User::first()->update(['role' => 'x']);" };
     const { deployId } = await deployed(t, withChecks([save]), false);
     const run = await settled(t, (await t.client.deploy.smoke.run({ deployId })).smokeRunId);
     expect(run.checks).toEqual([
-      expect.objectContaining({ id: 'save', status: 'error', reason: 'refusedWrite', exception: 'RuntimeException' }),
+      expect.objectContaining({
+        id: 'save',
+        status: 'error',
+        reason: 'refusedWrite',
+        exception: 'RuntimeException',
+      }),
     ]);
   });
 
   it('fails a check whose expectation isn’t met, keeps going, and notifies with names only; the deploy stays', async () => {
     const t = start();
     fake.runners = {
-      code: { run: () => Promise.resolve({ kind: 'exception', exception: 'Illuminate\\Database\\QueryException' }) },
+      code: {
+        run: () => Promise.resolve({ kind: 'exception', exception: 'Illuminate\\Database\\QueryException' }),
+      },
     };
     const none = { ...USERS, id: 'none', name: 'No users', expect: 'noRows' as const };
     const { deployId, projectId } = await deployed(t, withChecks([none, QUEUE, USERS]));
     const run = await settled(t, (await t.client.deploy.smoke.run({ deployId })).smokeRunId);
     expect(run).toMatchObject({ state: 'failed', passed: 1, failed: 2 });
-    expect(run.checks[1]).toMatchObject({ status: 'failed', exception: 'Illuminate\\Database\\QueryException' });
+    expect(run.checks[1]).toMatchObject({
+      status: 'failed',
+      exception: 'Illuminate\\Database\\QueryException',
+    });
 
     const notes = (await t.client.notifications.list()).filter((n) => n.title.includes('Smoke checks'));
     expect(notes.map((n) => [n.level, n.title, n.body])).toEqual([
@@ -265,7 +276,11 @@ describe('deploy.smoke.run', () => {
 
   it('keeps no text of a failed statement: its code only, never the message (redaction)', async () => {
     const t = start();
-    const broken = { ...USERS, id: 'broken', sql: "select password from members where password = 'hunter2-secret'" };
+    const broken = {
+      ...USERS,
+      id: 'broken',
+      sql: "select password from members where password = 'hunter2-secret'",
+    };
     const { deployId } = await deployed(t, withChecks([broken]));
     const run = await settled(t, (await t.client.deploy.smoke.run({ deployId })).smokeRunId);
     expect(run.checks[0]).toMatchObject({ status: 'error', reason: 'failed', rows: null, value: null });
@@ -316,6 +331,44 @@ describe('deploy.smoke.run', () => {
     });
   });
 
+  it('runs only on the deploy’s own Server and path, and never while another deploy runs (review of #404)', async () => {
+    const t = start();
+    const { deployId, dev, projectId } = await deployed(t, withChecks([USERS]));
+    // Another path for dev: the deploy's release isn't the one the recipe now deploys.
+    await t.client.deploy.recipe.save({
+      projectId,
+      section: withChecks([USERS], { path: '/var/www/elsewhere' }),
+    });
+    await t.client.deploy.recipe.approve(dev);
+    await expect(t.client.deploy.smoke.run({ deployId })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'notCurrent' },
+    });
+    await t.client.deploy.recipe.save({ projectId, section: withChecks([USERS]) });
+    await t.client.deploy.recipe.approve(dev);
+    // A deploy waiting for approval is in progress: its release may switch at any moment.
+    const { deployId: next } = await t.client.deploy.start(dev);
+    await t.reach(next, 'awaitingApproval');
+    await expect(t.client.deploy.smoke.run({ deployId })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'notCurrent' },
+    });
+  });
+
+  it('refuses code checks where the environment’s execute rung is block (review of #404)', async () => {
+    const t = start();
+    const ladder = structuredClone(DEFAULT_SAFETY_LADDER) as Settings['safety.ladder'];
+    ladder.development = { ...ladder.development, execute: 'block' };
+    await t.client.settings.set({ key: 'safety.ladder', value: ladder });
+    const { deployId } = await deployed(t, withChecks([QUEUE, USERS]));
+    const run = await settled(t, (await t.client.deploy.smoke.run({ deployId })).smokeRunId);
+    expect(run.checks.map((c) => [c.id, c.status, c.reason])).toEqual([
+      ['queue', 'error', 'refusedWrite'],
+      ['users', 'passed', null],
+    ]);
+    expect(fake.requests).toEqual([]);
+  });
+
   it('knows no deploy or run it didn’t make', async () => {
     const t = start();
     await expect(t.client.deploy.smoke.run({ deployId: 'dep_nope' })).rejects.toMatchObject({
@@ -330,7 +383,9 @@ describe('deploy.smoke.run', () => {
 describe('after a deploy', () => {
   it('runs the checks once a deploy succeeds when the environment asks, and never fails the deploy', async () => {
     const t = start();
-    fake.runners = { code: { run: () => Promise.resolve({ kind: 'exception', exception: 'RuntimeException' }) } };
+    fake.runners = {
+      code: { run: () => Promise.resolve({ kind: 'exception', exception: 'RuntimeException' }) },
+    };
     const { deployId, projectId } = await deployed(t, withChecks([QUEUE], { smokeAfterDeploy: true }));
     let runs = t.store.deploySmokeRuns.list(projectId, 'dev', 10);
     for (let n = 0; runs.length === 0 || runs[0]?.state === 'running'; n++) {

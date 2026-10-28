@@ -12,6 +12,7 @@ import {
 import { runtimeInternals } from '#core/runtime/internals';
 import { defineSmokeRunners, type SmokeCodeOutcome, type SmokeCodeRequest } from '#core/smoke/registry';
 import { loaderOptionsFor } from './levels';
+import { lint } from './lint';
 import { createServerRunner, type ServerTarget } from './runners/server';
 import { RunnerStartError, within, type Runner, type RunnerProcess } from './runners/types';
 import { buildScript, CODE_RUN_LIMITS, newMarker } from './script';
@@ -103,12 +104,17 @@ export function codeOutcome(seen: SeenRun): SmokeCodeOutcome {
   return error('failed');
 }
 
-/** Runs one snippet on `<serverId>:<path>` at readOnly through `runner`; never throws for the run itself. */
+/**
+ * Runs one snippet on `<serverId>:<path>` at readOnly through `runner`; never throws for the run itself. readOnly guards
+ * only the database, so a snippet code's lint flags at all (a shell call, a file write, mail, an Artisan command, a
+ * dispatch) is refused as `refusedWrite` before anything starts (review of #404).
+ */
 export async function runSmokeCode(
   runner: Runner<ServerTarget>,
   request: Omit<SmokeCodeRequest, 'services'>,
 ): Promise<SmokeCodeOutcome> {
   const { serverId, path, code, timeoutSeconds, origin, signal } = request;
+  if (lint(code).length > 0) return { kind: 'error', reason: 'refusedWrite', exception: null };
   const seen: SeenRun = { result: null, exception: null, statuses: [], timedOut: false, startFailed: null };
   let process: RunnerProcess;
   try {

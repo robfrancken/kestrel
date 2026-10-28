@@ -136,6 +136,24 @@ describe('running a snippet', () => {
     expect(await outcome).toEqual({ kind: 'value', valueType: 'int', value: 3, truthy: true });
   });
 
+  it('refuses a snippet the lint flags as refusedWrite, before anything starts (review of #404)', async () => {
+    for (const code of [
+      "exec('rm -rf storage');",
+      "Storage::delete('invoices/1.pdf');",
+      "Mail::raw('hi', fn ($m) => $m->to('a@example.com'));",
+      "Artisan::call('down');",
+    ]) {
+      const start = vi.fn();
+      const runner = { start } as unknown as Runner<ServerTarget>;
+      expect(await runSmokeCode(runner, { ...request, code }), code).toEqual({
+        kind: 'error',
+        reason: 'refusedWrite',
+        exception: null,
+      });
+      expect(start).not.toHaveBeenCalled();
+    }
+  });
+
   it('stops a snippet past its time, as a timeout', async () => {
     const process = fakeProcess();
     const runner = { start: () => Promise.resolve(process) } as unknown as Runner<ServerTarget>;

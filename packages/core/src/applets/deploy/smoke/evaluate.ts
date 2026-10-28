@@ -51,15 +51,21 @@ function numberOf(text: string): number | null {
   return /^-?\d+$/.test(text.trim()) && !Number.isSafeInteger(value) ? null : value;
 }
 
-/** A cell as a result keeps it: a number or a boolean, else null; never text. */
+/**
+ * A cell as a result keeps it: a number, a boolean, or a tagged bigint or decimal, else null. Never text, even text that
+ * reads as a number (review of #404): a card number in a text column is still a card number.
+ */
 export function cellValue(cell: CellValue | undefined): number | boolean | null {
   if (typeof cell === 'number') return Number.isFinite(cell) ? cell : null;
   if (typeof cell === 'boolean') return cell;
-  if (typeof cell === 'string') return numberOf(cell);
   if (cell !== null && cell !== undefined && typeof cell === 'object' && '$t' in cell)
     return cell.$t === 'bigint' || cell.$t === 'decimal' ? numberOf(cell.v) : null;
   return null;
 }
+
+/** A cell as a number to compare with, text that reads as one included; never kept. */
+const comparable = (cell: CellValue | undefined): number | boolean | null =>
+  typeof cell === 'string' ? numberOf(cell) : cellValue(cell);
 
 /** The first cell as text, only to compare with the user's own expected text. */
 const cellText = (cell: CellValue | undefined): string | null =>
@@ -79,16 +85,11 @@ export function sqlMatched(expect: DeploySmokeSqlExpect, rows: readonly CellValu
   if (rows.length === 0 || first === undefined) return false;
   const { op, value } = expect;
   if (op === 'gt' || op === 'lt') {
-    const got = cellValue(first);
+    const got = comparable(first);
     if (typeof got !== 'number' || typeof value !== 'number') return false;
     return op === 'gt' ? got > value : got < value;
   }
-  const same =
-    typeof value === 'number'
-      ? cellValue(first) === value
-      : typeof value === 'boolean'
-        ? cellValue(first) === value
-        : cellText(first) === value;
+  const same = typeof value === 'string' ? cellText(first) === value : comparable(first) === value;
   return op === 'eq' ? same : !same;
 }
 

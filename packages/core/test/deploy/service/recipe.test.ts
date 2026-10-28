@@ -458,6 +458,18 @@ describe('deploy.recipe.approve', () => {
     expect(t.programs[1]?.recipe?.smoke?.[1]?.text).toBe("return config('queue.connections');");
   });
 
+  it('counts each line of a check against the review limit (review of #404)', async () => {
+    const t = start();
+    const sql = ['select count(*)', ...Array.from({ length: 40 }, () => '-- x'), 'from users'].join('\n');
+    const recipe = { ...SECTION.recipe, smoke: { checks: [{ ...USERS_CHECK, sql }] } };
+    const { projectId } = await t.project({ deploy: { ...SECTION, recipe } });
+    await expect(t.client.deploy.recipe.approve({ projectId, environmentKey: 'dev' })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'tooLongToConfirm' },
+    });
+    expect(t.programs).toEqual([]);
+  });
+
   it('asks for a recipe that runs nothing on the Server but a smoke check', async () => {
     const t = start();
     const recipe: DeployRecipe = {

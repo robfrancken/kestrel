@@ -51,12 +51,14 @@ describe('SQL a smoke check may run', () => {
 });
 
 describe('a SQL check’s value', () => {
-  it('keeps a number or a boolean, numbers the drivers send as text among them, and never text', () => {
+  it('keeps a number, a boolean or a tagged bigint or decimal, and never text, even text that reads as a number', () => {
     expect(cellValue(42)).toBe(42);
     expect(cellValue(true)).toBe(true);
     expect(cellValue({ $t: 'bigint', v: '12' })).toBe(12);
     expect(cellValue({ $t: 'decimal', v: '10.50' })).toBe(10.5);
-    expect(cellValue('7')).toBe(7);
+    // A card number in a text column is text (review of #404): it is never kept.
+    expect(cellValue('4111111111111111')).toBeNull();
+    expect(cellValue('7')).toBeNull();
     expect(cellValue('alice@example.com')).toBeNull();
     expect(cellValue({ $t: 'bigint', v: '99999999999999999999' })).toBeNull();
     expect(cellValue(null)).toBeNull();
@@ -68,6 +70,9 @@ describe('a SQL check’s value', () => {
     expect(sqlMatched('noRows', [])).toBe(true);
     expect(sqlMatched({ op: 'gt', value: 0 }, [[{ $t: 'bigint', v: '3' }]])).toBe(true);
     expect(sqlMatched({ op: 'lt', value: 2 }, [[5]])).toBe(false);
+    // Text that reads as a number still compares as one; it just isn't kept.
+    expect(sqlMatched({ op: 'gt', value: 5 }, [['7']])).toBe(true);
+    expect(sqlMatched({ op: 'eq', value: 7 }, [['7']])).toBe(true);
     expect(sqlMatched({ op: 'eq', value: 'redis' }, [['redis']])).toBe(true);
     expect(sqlMatched({ op: 'ne', value: 'redis' }, [['sync']])).toBe(true);
     expect(sqlMatched({ op: 'eq', value: true }, [[true]])).toBe(true);

@@ -234,6 +234,39 @@ describe('createProgramConfirmer', () => {
     ]);
   });
 
+  it('lists a deploy recipe’s smoke checks line by line, hidden characters escaped (review of #404)', async () => {
+    const s = setup();
+    await s.ask({
+      use: 'deployRecipe',
+      name: '',
+      program: '/var/www/shop',
+      recipe: {
+        project: 'shop',
+        environment: 'Production',
+        server: 'web-1',
+        repository: null,
+        healthCheckUrl: null,
+        commands: [],
+        smoke: [
+          { kind: 'sql', name: 'Users table answers', text: 'select count(*)\nfrom users' },
+          { kind: 'code', name: 'Q\u202Eueue', text: "exec('rm -rf /');\u200B\nreturn 1;" },
+        ],
+      },
+    });
+    expect(lines(s.options()?.detail)).toEqual([
+      'In:',
+      '"/var/www/shop"',
+      '',
+      'Checks after a deploy:',
+      'Users table answers (SQL):',
+      '  select count(*)',
+      '  from users',
+      'Q\\u{202E}ueue (PHP code):',
+      "  exec('rm -rf /');\\u{200B}",
+      '  return 1;',
+    ]);
+  });
+
   it('shows a repository or health check URL with hidden characters escaped', async () => {
     const s = setup();
     await s.ask({
