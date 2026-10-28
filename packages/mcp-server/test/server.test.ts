@@ -247,6 +247,20 @@ describe('the tool list', () => {
     expect(await toolNames((await connect({ tools: ALL_TOOLS })).client)).toContain('run_write');
   });
 
+  // Security review of #441, item 4: the checks read the statement, not what the database runs because of it.
+  it('run_write says triggers, user functions and foreign tables run whatever the database defines', async () => {
+    const { tools } = await (await connect({ tools: ALL_TOOLS })).client.listTools();
+    const description = tools.find((tool) => tool.name === 'run_write')?.description ?? '';
+    for (const words of [
+      /triggers/,
+      /user functions/,
+      /postgres_fdw/,
+      /FEDERATED/,
+      /whatever the database defines/,
+    ])
+      expect(description).toMatch(words);
+  });
+
   // Review of #425, item 5: listed or not, run_write never reaches a bridge that doesn't offer it.
   it('run_write is never called while the bridge does not list it', async () => {
     for (const setup of [{ tools: READ_TOOLS }, { refuse: true }]) {

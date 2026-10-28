@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { silentLogger } from '#core/index';
 import { runQuery } from '#core/mcp-bridge/database/read';
 import type { BridgeCallContext } from '#core/mcp-bridge/handlers';
-import { allowAll, boundedRead } from '#core/runtime/query/bounded-read';
+import { allowAll, boundedRead, onJobSession } from '#core/runtime/query/bounded-read';
 import { readOnlyStatements } from '#core/runtime/session-read-only';
 import { createDriverRegistry } from '#core/server/drivers';
 import type { CoreServices } from '#core/services';
@@ -207,5 +207,51 @@ describe.each(['mysql80', 'mariadb118'])('sql_mode on %s', (service) => {
     await expect(bypassed(sql, [`SET SESSION sql_mode = '${mode}'`])).resolves.toMatchObject({
       rows: [expect.any(Array)],
     });
+  });
+});
+
+// Security review of #441, item 1: a write stopped while it runs is rolled back, though the driver runs it to its end:
+// MySQL's UPDATE commits at once under autocommit, and a Postgres UPDATE … RETURNING of more than one batch commits when
+// its cursor closes. In a transaction of its own that commits only if nothing stopped it, neither leaves a row changed.
+describe.each(['pg14', 'mysql80', 'mariadb118'])('a write stopped while it runs on %s', (service) => {
+  it('is rolled back, and the call says CANCELLED', async () => {
+    const { target, live, services, canary } = await setup(service);
+    const tab = await live.internals.connections.session('db', 'tab:setup');
+    await tab.execute(
+      `INSERT INTO mcp_canary (id, note) SELECT n, 'alive' FROM (${Array.from({ length: 150 }, (_, i) => `SELECT ${i + 2} AS n`).join(' UNION ALL ')}) AS s`,
+      opts(),
+    );
+    const sql =
+      target.engine === 'postgres'
+        ? "UPDATE mcp_canary SET note = 'written' WHERE id > 0 RETURNING id"
+        : "UPDATE mcp_canary SET note = 'written' WHERE id > 0";
+    const caller = new AbortController();
+    const write = onJobSession(
+      services,
+      {
+        connectionId: 'db',
+        sql,
+        origin: 'mcp',
+        job: 'mcp',
+        check: allowAll,
+        readOnly: [],
+        commitIf: () => undefined,
+        signal: caller.signal,
+      },
+      async (driver, _tools, stop) => {
+        // The revoke comes with the first batch of returned rows, or once the statement ended.
+        await driver
+          .execute(sql, {
+            signal: stop.signal,
+            batchSize: 100,
+            onColumns: () => undefined,
+            onRows: () => (caller.abort(), Promise.resolve()),
+          })
+          .catch(() => undefined);
+        caller.abort();
+      },
+    );
+    await expect(write).rejects.toMatchObject({ code: 'CANCELLED' });
+    expect(new Set((await canary()).map(([note]) => note))).toEqual(new Set(['alive']));
   });
 });
