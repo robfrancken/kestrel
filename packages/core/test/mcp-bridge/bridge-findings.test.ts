@@ -272,6 +272,21 @@ describe('bridge.findings', () => {
     expect(activity[0]).toMatchObject({ target: elsewhere.id, status: 'error', reason: 'NOT_FOUND' });
   });
 
+  // Review of #435, item 2: the page as review kept it, with secret-looking query keys dropped, as capture drops their
+  // values, and secret shapes redacted.
+  it("redacts the finding's page", async () => {
+    const { shop, inShop } = await setUp(f);
+    const jwt =
+      'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U';
+    const filed = finding(f, session(f, shop.id), {
+      url: `http://pr-128.shop.localhost:8180/orders/${jwt}?token=abc&page=2&api%5Fkey=x&_token=y&sort=…#top`,
+    });
+    const a = await inShop();
+    const expected = 'http://pr-128.shop.localhost:8180/orders/[redacted]?page=2&sort=…#top';
+    expect((await a.bridge.bridge.findings.list({}))[0]?.url).toBe(expected);
+    expect((await a.bridge.bridge.findings.get({ findingId: filed.id })).finding.url).toBe(expected);
+  });
+
   it('requests and diff only when included, cut to the caps', async () => {
     const { shop, inShop } = await setUp(f);
     const body = { type: 'application/json', bytes: 20_000, text: 'é'.repeat(10_000), truncated: false };

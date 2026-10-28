@@ -8,7 +8,9 @@ import {
   type McpFindingSummary,
 } from '@suite/contracts';
 
+import { secretKey } from '#core/capture/redact';
 import type { CoreServices } from '#core/services';
+import { redactSecretShapes } from '#core/util/redact';
 import { mcpSources } from '../applets';
 import { requestForAgent } from '../captured';
 import type { BridgeMethodHandler } from '../handlers';
@@ -39,6 +41,34 @@ function projectFindings(
   return lent(services, projectId);
 }
 
+const decodedKey = (pair: string): string => {
+  const key = pair.split('=', 1)[0] ?? '';
+  try {
+    return decodeURIComponent(key.replaceAll('+', ' '));
+  } catch {
+    return key;
+  }
+};
+
+/**
+ * The finding's page as an agent gets it (review of #435): review kept it with its query values elided; a
+ * secret-looking query key, whose value capture redacts, is dropped too, then secret shapes are redacted. The rest is
+ * kept as review wrote it.
+ */
+export function agentUrl(url: string): string {
+  const hash = url.indexOf('#');
+  const end = hash === -1 ? url.length : hash;
+  const query = url.indexOf('?');
+  if (query === -1 || query > end) return redactSecretShapes(url);
+  const kept = url
+    .slice(query + 1, end)
+    .split('&')
+    .filter((pair) => !secretKey(decodedKey(pair)));
+  return redactSecretShapes(
+    `${url.slice(0, query)}${kept.length > 0 ? `?${kept.join('&')}` : ''}${url.slice(end)}`,
+  );
+}
+
 /** One answer for an unknown id, a finding of no Project and one of another Project. */
 const notFound = () => suiteError('NOT_FOUND', 'No finding with that id is available to agents');
 
@@ -52,7 +82,7 @@ const head = ({ finding, pull, step }: ProjectFinding) => ({
   pull: { number: pull.number, title: pull.title },
   step: step && { title: step.title },
   sha: finding.sha,
-  url: finding.url,
+  url: finding.url === null ? null : agentUrl(finding.url),
   createdAt: finding.createdAt,
 });
 

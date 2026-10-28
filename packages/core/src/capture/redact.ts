@@ -62,7 +62,8 @@ export interface AppPart extends Pick<
 const NEVER_KEPT: ReadonlySet<string> = new Set(CAPTURE_REDACTED_HEADERS);
 /** JSON deeper than this is redacted whole: a hostile body can't exhaust the stack. */
 const MAX_DEPTH = 64;
-const secretKey = (key: string): boolean => key === '_token' || isSecretField(key);
+/** A query, form or JSON key whose value capture redacts: secret-looking, or Laravel's `_token`. */
+export const secretKey = (key: string): boolean => key === '_token' || isSecretField(key);
 
 /**
  * `text` within `maxBytes` of UTF-8: redaction can lengthen a field past its cap ([redacted] is longer than a short
