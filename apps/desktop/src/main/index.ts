@@ -178,8 +178,10 @@ function main(): void {
   };
   const confirmCommand = createCommandConfirmer(confirmerDeps);
   const confirmProgram = createProgramConfirmer(confirmerDeps);
-  // Deploy Phase 4 plan §3.6: push-to-deploy's private key, onto the clipboard for 60 s; test builds keep their own.
+  // Deploy Phase 4 plan §3.6: push-to-deploy's private key, onto the clipboard for 60 s or until the app quits; test
+  // builds keep their own.
   const copySecret = createSecretCopier({
+    onQuit: (listener) => app.on('will-quit', listener),
     clipboard: testBuild
       ? {
           writeText: (text) => void (testClipboard = text),

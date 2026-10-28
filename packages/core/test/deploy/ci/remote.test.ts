@@ -74,7 +74,15 @@ describe.skipIf(process.platform === 'win32')('push-to-deploy on the Server', ()
   it('never takes a line whose forced command and comment name different environments as its own', async () => {
     const crossed = lineFor('production').replace('deploy-production.sh', 'deploy-staging.sh');
     writeFileSync(keys(), `${OTHER}\n${crossed}\n`);
-    expect((await readCi(session(), 'production')).keyLine).toBeNull();
+    expect(await readCi(session(), 'production')).toMatchObject({ keyLine: null, keyLines: [crossed] });
+  });
+
+  it('reads every line ending in the environment’s comment, and revoke takes a widened one away', async () => {
+    const widened = lineFor('production').replace(',no-pty', '');
+    writeFileSync(keys(), `${OTHER}\n${widened}\n`);
+    expect(await readCi(session(), 'production')).toMatchObject({ keyLine: null, keyLines: [widened] });
+    await writeCi(session(), 'production', null);
+    expect(readFileSync(keys(), 'utf8')).toBe(`${OTHER}\n`);
   });
 
   it('writes through no link: a linked authorized_keys stops it, and its target stays as it was', async () => {

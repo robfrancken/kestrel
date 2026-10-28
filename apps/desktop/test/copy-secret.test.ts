@@ -49,6 +49,37 @@ describe('createSecretCopier', () => {
     expect(clipboard.clear).not.toHaveBeenCalled();
   });
 
+  it('clears the clipboard when the app quits while it still holds the key, and leaves it otherwise', () => {
+    const quits: (() => void)[] = [];
+    const onQuit = (listener: () => void) => void quits.push(listener);
+    const clipboard = fakeClipboard();
+    createSecretCopier({ clipboard, onQuit })({ secret: KEY });
+    expect(quits).toHaveLength(1);
+    quits.forEach((quit) => quit());
+    expect(clipboard.text).toBe('');
+
+    const changed = fakeClipboard();
+    const quitsToo: (() => void)[] = [];
+    createSecretCopier({ clipboard: changed, onQuit: (listener) => void quitsToo.push(listener) })({
+      secret: KEY,
+    });
+    changed.text = 'the user copied this';
+    quitsToo.forEach((quit) => quit());
+    expect(changed.text).toBe('the user copied this');
+    expect(changed.clear).not.toHaveBeenCalled();
+  });
+
+  it('has nothing to clear at quit once the 60 s have cleared it', async () => {
+    vi.useFakeTimers();
+    const quits: (() => void)[] = [];
+    const clipboard = fakeClipboard();
+    createSecretCopier({ clipboard, onQuit: (listener) => void quits.push(listener) })({ secret: KEY });
+    await vi.advanceTimersByTimeAsync(60_000);
+    clipboard.text = KEY; // the user copied the same text again, themselves
+    quits.forEach((quit) => quit());
+    expect(clipboard.clear).toHaveBeenCalledTimes(1);
+  });
+
   it('says not copied when the clipboard refuses it', () => {
     const clipboard = fakeClipboard();
     clipboard.writeText.mockImplementation(() => {

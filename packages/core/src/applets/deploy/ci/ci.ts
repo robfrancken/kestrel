@@ -22,7 +22,7 @@ import { recipeApproved, recipeUse } from '../recipe-approval';
 import { refusal } from '../refusals';
 import { withSession } from '../remote';
 import { buildCiScript } from '../runner/script';
-import { rungInfo, type UsableTarget } from '../targets';
+import { onOneServer, rungInfo, type UsableTarget } from '../targets';
 import { ciKeyPair, fingerprintOf } from './keys';
 import { readCi, writeCi, type CiRead } from './remote';
 import { CI_VARIABLE, ciComment, ciKeyLine, workflowHeader, workflowPath, workflowText } from './render';
@@ -39,7 +39,7 @@ import { CI_VARIABLE, ciComment, ciKeyLine, workflowHeader, workflowPath, workfl
 type OnServer = { projectId: string; environmentKey: string; serverId?: string };
 
 export interface DeployCiDeps {
-  /** One Server of the environment: the one asked for, else the migrate one (NOT_FOUND `notLinked`). */
+  /** The environment as it deploys, on every one of its Servers. */
   target(params: OnServer): Promise<UsableTarget>;
   store: Pick<AppStore, 'servers' | 'programApprovals'>;
   protection: Pick<Protection, 'registerPreview' | 'requireApproval' | 'effective'>;
@@ -70,13 +70,27 @@ export interface DeployCi {
   ): Promise<{ path: string }>;
 }
 
-/** A plan in core memory: what was shown, what the Server must still be, and the private key until apply. */
+/**
+ * A plan in core memory: what was shown, what the Server must still be, and the private key until apply, a discard or
+ * the plan's expiry, whichever comes first (`drop`, review of #411).
+ */
 interface HeldPlan {
   plan: DeployCiPlan;
   label: string;
   binding: Pick<Server, 'host' | 'port' | 'user'>;
   privateKey: string | null;
+  expiry: ReturnType<typeof setTimeout> | null;
 }
+
+function drop(held: HeldPlan): void {
+  if (held.expiry !== null) clearTimeout(held.expiry);
+  held.expiry = null;
+  held.privateKey = null;
+}
+
+/** The ed25519 key's blob in a key line, as it was found; null when it has none. */
+const blobOf = (line: string): string | null =>
+  / ssh-ed25519 ([A-Za-z0-9+/]+={0,2})(?: |$)/.exec(line)?.[1] ?? null;
 
 const PLANS_MAX = 20;
 const sha256 = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
@@ -172,12 +186,32 @@ export function createDeployCi(deps: DeployCiDeps): DeployCi {
       payloadHash: held.plan.hash,
       summary: summaryOf(held.plan, held.label),
     });
+  const forget = (planId: string) => {
+    const held = plans.get(planId);
+    if (held) drop(held);
+    plans.delete(planId);
+  };
   const keep = (held: HeldPlan) => {
     const at = now().getTime();
-    for (const [id, other] of plans) if (Date.parse(other.plan.expiresAt) < at) plans.delete(id);
-    while (plans.size >= PLANS_MAX) plans.delete(plans.keys().next().value as string);
+    for (const [id, other] of plans) if (Date.parse(other.plan.expiresAt) < at) forget(id);
+    while (plans.size >= PLANS_MAX) forget(plans.keys().next().value as string);
     plans.set(held.plan.planId, held);
+    if (held.privateKey === null) return;
+    held.expiry = setTimeout(() => drop(held), Math.max(0, Date.parse(held.plan.expiresAt) - at));
+    held.expiry.unref?.();
   };
+  /** The environment on the Server asked for (else its migrate one), and whether it deploys to more than that one. */
+  const resolve = async (params: OnServer) => {
+    const all = await deps.target(params);
+    return { target: onOneServer(all, params.serverId), several: all.servers.length > 1 };
+  };
+  const severalServers = (target: UsableTarget) =>
+    refusal(
+      'DEPLOY_TARGET_INVALID',
+      'severalServers',
+      `Push-to-deploy deploys to one Server, and ${target.environment.name} deploys to several`,
+      'Deploy an environment with several Servers from the app for now.',
+    );
   const notInstalled = (target: UsableTarget) =>
     refusal(
       'INVALID_INPUT',
@@ -188,7 +222,7 @@ export function createDeployCi(deps: DeployCiDeps): DeployCi {
 
   return {
     async status(params, origin, signal) {
-      const target = await deps.target(params);
+      const { target } = await resolve(params);
       const server = serverOf(store, target);
       const read = await onServer(target, origin, signal, (session) =>
         readCi(session, target.environment.key, signal),
@@ -201,19 +235,21 @@ export function createDeployCi(deps: DeployCiDeps): DeployCi {
       } catch {
         // A recipe push-to-deploy can't run: whatever is installed is stale.
       }
-      const blob = read.keyLine?.split(' ')[2] ?? null;
+      const found = read.keyLine ?? read.keyLines[0] ?? null;
+      const blob = found === null ? null : blobOf(found);
       return {
         projectId: target.project.id,
         environmentKey: target.environment.key,
         serverId: target.server.id,
+        // A line someone changed, or more than one, is stale: never none, so it is never left on the Server unseen.
         state:
-          read.keyLine === null
+          read.keyLines.length === 0
             ? 'none'
-            : read.script !== null && read.script === expected
+            : read.keyLine !== null && read.script !== null && read.script === expected
               ? 'installed'
               : 'stale',
         fingerprint: blob === null ? null : fingerprintOf(blob),
-        keyPlace: read.keyLine === null ? null : 'home',
+        keyPlace: read.keyLines.length === 0 ? null : 'home',
         workflow: {
           path: relative,
           state: await workflowState(
@@ -229,7 +265,7 @@ export function createDeployCi(deps: DeployCiDeps): DeployCi {
     },
 
     async plan(params, origin, signal) {
-      const target = await deps.target(params);
+      const { target, several } = await resolve(params);
       const server = serverOf(store, target);
       if (server.jumpHosts.length > 0)
         throw refusal(
@@ -239,6 +275,8 @@ export function createDeployCi(deps: DeployCiDeps): DeployCi {
           'Push-to-deploy needs a Server the CI reaches directly.',
         );
       const revoke = params.action === 'revoke';
+      // One Server for now (review of #411): the workflow reaches one host. Revoke still takes a key away.
+      if (several && !revoke) throw severalServers(target);
       const script = revoke ? null : scriptOf(target);
       if (!revoke && !recipeApproved(store, recipeUse(target)))
         throw refusal(
@@ -250,7 +288,7 @@ export function createDeployCi(deps: DeployCiDeps): DeployCi {
       const read = await onServer(target, origin, signal, (session) =>
         readCi(session, target.environment.key, signal),
       );
-      if (params.action !== 'install' && read.keyLine === null) throw notInstalled(target);
+      if (params.action !== 'install' && read.keyLines.length === 0) throw notInstalled(target);
       const workflow = revoke ? null : workflowOf(target, server, read);
       const pair = revoke ? null : ciKeyPair(ciComment(target.environment.key));
       const keyLine = pair === null ? null : ciKeyLine(read.home, target.environment.key, pair.publicKey);
@@ -284,6 +322,7 @@ export function createDeployCi(deps: DeployCiDeps): DeployCi {
         label: target.label,
         binding: { host: server.host, port: server.port, user: server.user },
         privateKey: pair?.privateKey ?? null,
+        expiry: null,
       };
       keep(held);
       register(held);
@@ -295,8 +334,12 @@ export function createDeployCi(deps: DeployCiDeps): DeployCi {
       if (!held) throw stale('deploy', planId, 'missing');
       const { plan, label } = held;
       if (hash !== plan.hash) throw stale('deploy', label, 'mismatch');
-      if (now().getTime() > Date.parse(plan.expiresAt)) {
-        plans.delete(planId);
+      // Past its expiry, or its key already dropped at it (whatever this clock says), the plan is spent.
+      if (
+        now().getTime() > Date.parse(plan.expiresAt) ||
+        (plan.action !== 'revoke' && held.privateKey === null)
+      ) {
+        forget(planId);
         throw stale('deploy', label, 'expired');
       }
       // The Server the plan read, still: the same address and login (so the key line goes where the plan said).
@@ -328,9 +371,10 @@ export function createDeployCi(deps: DeployCiDeps): DeployCi {
       }
       // Each plan applies once: another apply, or a discard, may have taken it while the prompt was open.
       if (plans.get(planId) !== held) throw stale('deploy', label, 'missing');
-      plans.delete(planId);
       const secret = held.privateKey;
-      held.privateKey = null;
+      forget(planId);
+      // The key went at the expiry while the prompt was open: no line goes on the Server without its key in hand.
+      if (plan.action !== 'revoke' && secret === null) throw stale('deploy', label, 'expired');
       const change =
         plan.keyLine === null || plan.script === null ? null : { keyLine: plan.keyLine, script: plan.script };
       await withSession(
@@ -342,16 +386,17 @@ export function createDeployCi(deps: DeployCiDeps): DeployCi {
     },
 
     discard(planId) {
-      plans.delete(planId);
+      forget(planId);
     },
 
     async writeWorkflow(params, origin, signal) {
-      const target = await deps.target(params);
+      const { target, several } = await resolve(params);
+      if (several) throw severalServers(target);
       const server = serverOf(store, target);
       const read = await onServer(target, origin, signal, (session) =>
         readCi(session, target.environment.key, signal),
       );
-      if (read.keyLine === null) throw notInstalled(target);
+      if (read.keyLines.length === 0) throw notInstalled(target);
       const rendered = workflowOf(target, server, read);
       if (sha256(rendered) !== params.hash) throw stale('deploy', target.label, 'mismatch');
       const relative = workflowPath(target.environment.key);

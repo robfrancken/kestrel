@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import { brand } from '@suite/brand';
 import { SshCiKeyLineSchema, type DeployProjectSection } from '@suite/contracts';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { fingerprintOf } from '#core/applets/deploy/ci/keys';
 import { keyLineEnvironment, workflowHeader, workflowPath } from '#core/applets/deploy/ci/render';
@@ -121,6 +121,38 @@ describe('a push-to-deploy plan', () => {
     });
   });
 
+  it('refuses an environment with several Servers for now, and still answers its status', async () => {
+    const t = await ready();
+    const { id: secondId } = await t.client.servers.create({
+      draft: serverDraft({ name: 'web-2', host: 'web-2.example.com' }),
+    });
+    await t.client.projects.link({
+      projectId: t.projectId,
+      environmentKey: 'dev',
+      applet: 'shared',
+      kind: 'server',
+      targetId: secondId,
+    });
+    const servers = [{ host: 'web-1.example.com', migrate: true }, { host: 'web-2.example.com' }];
+    await t.client.deploy.recipe.save({
+      projectId: t.projectId,
+      section: {
+        ...SECTION,
+        environments: { ...SECTION.environments, dev: { ...SECTION.environments['dev']!, servers } },
+      },
+    });
+    await t.client.deploy.recipe.approve(dev(t.projectId));
+    expect((await t.client.deploy.ci.status(dev(t.projectId))).state).toBe('none');
+    await expect(t.client.deploy.ci.plan({ ...dev(t.projectId), action: 'install' })).rejects.toMatchObject({
+      code: 'DEPLOY_TARGET_INVALID',
+      data: { reason: 'severalServers' },
+    });
+    const status = await t.client.deploy.ci.status(dev(t.projectId));
+    await expect(
+      t.client.deploy.ci.writeWorkflow({ ...dev(t.projectId), hash: status.workflow.hash }),
+    ).rejects.toMatchObject({ data: { reason: 'severalServers' } });
+  });
+
   it('rotates and revokes only what is installed', async () => {
     const t = await ready();
     for (const action of ['rotate', 'revoke'] as const)
@@ -214,6 +246,55 @@ describe('applying it', () => {
     expect(t.server.ci(t.serverId).keys).toEqual([]);
     expect(t.secrets).toHaveLength(2);
     expect((await t.client.deploy.ci.status(dev(t.projectId))).state).toBe('none');
+  });
+});
+
+describe('a key line someone changed', () => {
+  it('reads as stale, never none, and revoke takes it away', async () => {
+    const t = await ready();
+    const plan = await t.client.deploy.ci.plan({ ...dev(t.projectId), action: 'install' });
+    await t.client.deploy.ci.apply({ planId: plan.planId, hash: plan.hash });
+    const fake = t.server.ci(t.serverId);
+    // Widened: the pty and port forwarding allowed again.
+    fake.keys = fake.keys.map((line) => line.replace('no-port-forwarding,', '').replace(',no-pty', ''));
+    expect(await t.client.deploy.ci.status(dev(t.projectId))).toMatchObject({
+      state: 'stale',
+      fingerprint: plan.fingerprint,
+    });
+    const revoke = await t.client.deploy.ci.plan({ ...dev(t.projectId), action: 'revoke' });
+    await t.client.deploy.ci.apply({ planId: revoke.planId, hash: revoke.hash });
+    expect(fake.keys).toEqual([]);
+    expect((await t.client.deploy.ci.status(dev(t.projectId))).state).toBe('none');
+  });
+
+  it('reads two lines for the environment as stale', async () => {
+    const t = await ready();
+    const plan = await t.client.deploy.ci.plan({ ...dev(t.projectId), action: 'install' });
+    await t.client.deploy.ci.apply({ planId: plan.planId, hash: plan.hash });
+    const fake = t.server.ci(t.serverId);
+    fake.keys = [...fake.keys, ...fake.keys];
+    expect((await t.client.deploy.ci.status(dev(t.projectId))).state).toBe('stale');
+  });
+});
+
+describe('the private key in memory', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('goes at the plan’s expiry: a plan whose key is gone never applies', async () => {
+    const t = await ready();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const plan = await t.client.deploy.ci.plan({ ...dev(t.projectId), action: 'install' });
+    vi.advanceTimersByTime(15 * 60_000 + 1);
+    vi.useRealTimers();
+    // The clock the core reads still says the plan is current; the key is gone all the same.
+    await expect(t.client.deploy.ci.apply({ planId: plan.planId, hash: plan.hash })).rejects.toMatchObject({
+      code: 'PREVIEW_REQUIRED',
+      data: { reason: 'expired' },
+    });
+    expect(t.server.ci(t.serverId).keys).toEqual([]);
+    expect(t.secrets).toEqual([]);
   });
 });
 

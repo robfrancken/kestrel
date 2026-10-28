@@ -44,7 +44,14 @@ import { createDeployRuns, type DeployRuns } from './runs';
 import { releasesView } from './server';
 import { createDeploySmoke, type DeploySmoke } from './smoke/service';
 import { createDeployRecorder } from './timeline';
-import { rungInfo, serverOf, targetInfos, usableTarget, type TargetDeps, type UsableTarget } from './targets';
+import {
+  onOneServer,
+  rungInfo,
+  targetInfos,
+  usableTarget,
+  type TargetDeps,
+  type UsableTarget,
+} from './targets';
 import { approveWrite } from './write-approval';
 
 // The deploy applet's core service (deploy applet design §3), created on first use per core like the code applet's:
@@ -265,9 +272,10 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
    * its checks, its folder and its lock are its own.
    */
   async function oneServer(params: Environment): Promise<UsableTarget> {
-    const target = await usableTarget(targetDeps, params.projectId, params.environmentKey, 'reachable');
-    const server = serverOf(target, params.serverId);
-    return { ...target, server, servers: [server], label: `${server.name}:${target.settings.path}` };
+    return onOneServer(
+      await usableTarget(targetDeps, params.projectId, params.environmentKey, 'reachable'),
+      params.serverId,
+    );
   }
 
   /** The server's metadata folder, over one session closed after. */
@@ -437,7 +445,7 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
     provision,
     audit: createServerAudits({ store: core.store, open }),
     ci: createDeployCi({
-      target: oneServer,
+      target: (params) => usableTarget(targetDeps, params.projectId, params.environmentKey, 'reachable'),
       store: core.store,
       protection,
       open: openServer,

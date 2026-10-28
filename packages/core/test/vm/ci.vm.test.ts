@@ -12,9 +12,10 @@ import { asRoot, PUBLIC_KEY, STATE, vmSession, vms, type Vm } from './vm';
 
 // Push-to-deploy's forced command on real Ubuntu VMs (deploy Phase 4 plan §3.6, §4.1; DEPLOY-43, review focus 6; the
 // approval's PR 10 note): the CI's key runs only the deploy script, which deploys only one full SHA already on the
-// recipe's branch. `;`, `$(…)`, a newline, a short SHA, any other command and another branch's commit all exit 2 and
-// change nothing; a SHA on the branch deploys, under the same lock and layout as a deploy from the app, with "by":"ci"
-// in the history. It runs only through `pnpm test:vm` (test/vm/README.md), never in `pnpm test`; the CI key is a test
+// recipe's branch. `;`, `$(…)`, a newline, a short SHA and any other command exit 2 before anything runs, and another
+// branch's commit is fetched, refused (exit 1) and changes nothing; a SHA on the branch deploys, under the same lock and
+// layout as a deploy from the app, with "by":"ci" in the history. The deploy runs detached from the CI's session
+// (review of #411): a CI that goes away mid-deploy stops following it, and the deploy still ends and frees the lock. It runs only through `pnpm test:vm` (test/vm/README.md), never in `pnpm test`; the CI key is a test
 // key under test/vm/.state, as the plan's PR 12 row says.
 
 const USER = 'cideploy';
@@ -66,7 +67,7 @@ for (const vm of vms())
           php: null,
           keepReleases: 3,
           shared: [],
-          build: [],
+          build: ['sleep 3'],
           migrate: null,
           beforeSwitch: [],
           afterSwitch: [],
@@ -118,7 +119,7 @@ for (const vm of vms())
       expect(await asRoot(vm, 'test -e /tmp/ci-pwned && echo yes || echo no')).toBe('no\n');
       expect(await current()).toBe('');
       // Another branch's commit: fetched, refused, nothing switched.
-      expect(await send(shas.other)).toBe(2);
+      expect(await send(shas.other)).toBe(1);
       expect(await current()).toBe('');
     }, 300_000);
 
@@ -129,6 +130,22 @@ for (const vm of vms())
       expect(history).toContain('"by":"ci"');
       expect(history).toContain(`"sha":"${shas.main}"`);
       expect(history).toContain('"outcome":"succeeded"');
+    }, 300_000);
+
+    it('finishes a deploy and frees the lock when the CI goes away mid-deploy', async () => {
+      const meta = deployMetaDir(PATH, 'releases');
+      const before = await asRoot(vm, `wc -l < ${meta}/history.jsonl`);
+      const session = await vmSession(vm, USER, 'key', keyFile);
+      await session.spawn(shas.main);
+      // In the 3 s build: the workflow is cancelled, and its ssh goes.
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      expect(await asRoot(vm, `test -d ${meta}/lock && echo held || echo free`)).toBe('held\n');
+      await session.close();
+      const until = Date.now() + 60_000;
+      while ((await asRoot(vm, `wc -l < ${meta}/history.jsonl`)) === before && Date.now() < until)
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      expect(await asRoot(vm, `tail -n 1 ${meta}/history.jsonl`)).toContain('"outcome":"succeeded"');
+      expect(await asRoot(vm, `test -d ${meta}/lock && echo held || echo free`)).toBe('free\n');
     }, 300_000);
 
     it('gives the key no pty and no forwarding', async () => {

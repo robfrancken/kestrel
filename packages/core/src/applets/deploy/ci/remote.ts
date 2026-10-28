@@ -9,7 +9,8 @@ import { ciComment, hostKeyLine, keyLineEnvironment, PLAIN_HOME } from './render
 // root writes nothing under a home (DEPLOY-37). The read reports the home, whether the login has sudo (the
 // `deployUserSudo` warning), the installed script, the environment's key line in ~/.ssh/authorized_keys, and the
 // Server's host keys for the workflow to pin; it inserts only checked values and frames every line with a random
-// marker. The write takes the key line and the script on stdin, never on argv: the script goes to
+// marker; every line ending in the environment's comment comes back, so a line someone widened reads as changed, never
+// as none. The write takes the key line and the script on stdin, never on argv: the script goes to
 // ~/.<exe>/ci/deploy-<env>.sh (0700), and the key line replaces the lines with its comment in authorized_keys (0600),
 // each through a temporary file renamed over it. A link where any of them goes stops it before anything is written.
 
@@ -27,7 +28,9 @@ export interface CiRead {
   sudo: boolean;
   /** The installed script's text; null when there is none (or one larger than any {brand} writes). */
   script: string | null;
-  /** The environment's key line, as {brand} writes it; null when there is none. */
+  /** Every line in authorized_keys ending in the environment's comment, as found: a changed one too (review of #411). */
+  keyLines: string[];
+  /** The environment's key line, when it is the only one and exactly as {brand} writes it; else null. */
   keyLine: string | null;
   /** The Server's host keys, each `<type> <blob>`. */
   hostKeys: string[];
@@ -65,7 +68,7 @@ export function ciReadScript(marker: string, environmentKey: string): string {
 }
 
 export function parseCiRead(output: string, marker: string, environmentKey: string): CiRead {
-  const read: CiRead = { home: '', sudo: false, script: null, keyLine: null, hostKeys: [] };
+  const read: CiRead = { home: '', sudo: false, script: null, keyLines: [], keyLine: null, hostKeys: [] };
   let scriptSeen = false;
   for (const [key = '', value = ''] of framedLines(output, marker)) {
     if (key === 'home' && read.home === '') read.home = value;
@@ -74,13 +77,15 @@ export function parseCiRead(output: string, marker: string, environmentKey: stri
       scriptSeen = true;
       const bytes = Buffer.from(value, 'base64');
       read.script = bytes.length > DEPLOY_CI_SCRIPT_MAX_BYTES ? '' : bytes.toString('utf8');
-    } else if (key === 'key' && read.keyLine === null && keyLineEnvironment(value) === environmentKey)
-      read.keyLine = value;
+    } else if (key === 'key' && read.keyLines.length < KEY_LINES_MAX) read.keyLines.push(value);
     else if (key === 'hostkey' && read.hostKeys.length < HOST_KEYS_MAX) {
       const line = hostKeyLine(value);
       if (line !== null && !read.hostKeys.includes(line)) read.hostKeys.push(line);
     }
   }
+  const [only] = read.keyLines;
+  if (read.keyLines.length === 1 && only !== undefined && keyLineEnvironment(only) === environmentKey)
+    read.keyLine = only;
   if (!PLAIN_HOME.test(read.home))
     throw suiteError(
       'TOOL_FAILED',
