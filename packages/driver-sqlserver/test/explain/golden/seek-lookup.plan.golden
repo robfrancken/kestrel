@@ -1,0 +1,107 @@
+{
+  "engine": "sqlserver",
+  "analyzed": false,
+  "root": {
+    "id": "s1",
+    "type": "SELECT",
+    "relation": null,
+    "detail": "SELECT * FROM suite_orders WHERE customer_id = 1",
+    "estimatedRows": 2,
+    "actualRows": null,
+    "loops": null,
+    "startupCost": null,
+    "totalCost": 0.0066,
+    "actualTimeMs": null,
+    "buffers": null,
+    "spilled": null,
+    "fullScan": null,
+    "extra": {},
+    "children": [
+      {
+        "id": "s1.n0",
+        "type": "Nested Loops",
+        "relation": null,
+        "detail": "Inner Join",
+        "estimatedRows": 2,
+        "actualRows": null,
+        "loops": null,
+        "startupCost": null,
+        "totalCost": 0.0066,
+        "actualTimeMs": null,
+        "buffers": null,
+        "spilled": null,
+        "fullScan": null,
+        "extra": {
+          "EstimateIO": 0,
+          "EstimateCPU": 0.0000084,
+          "Parallel": false,
+          "EstimatedExecutionMode": "Row"
+        },
+        "children": [
+          {
+            "id": "s1.n1",
+            "type": "Index Seek",
+            "relation": {
+              "connectionId": "",
+              "database": "suite_x",
+              "schema": "dbo",
+              "name": "suite_orders",
+              "kind": "table"
+            },
+            "detail": "Index Seek",
+            "estimatedRows": 2,
+            "actualRows": null,
+            "loops": null,
+            "startupCost": null,
+            "totalCost": 0.0032852,
+            "actualTimeMs": null,
+            "buffers": null,
+            "spilled": null,
+            "fullScan": false,
+            "extra": {
+              "EstimateIO": 0.003125,
+              "EstimateCPU": 0.0001602,
+              "Parallel": false,
+              "EstimatedExecutionMode": "Row",
+              "index": "suite_orders_customer_created"
+            },
+            "children": []
+          },
+          {
+            "id": "s1.n2",
+            "type": "Key Lookup",
+            "relation": {
+              "connectionId": "",
+              "database": "suite_x",
+              "schema": "dbo",
+              "name": "suite_orders",
+              "kind": "table"
+            },
+            "detail": "Key Lookup",
+            "estimatedRows": 1,
+            "actualRows": null,
+            "loops": null,
+            "startupCost": null,
+            "totalCost": 0.0033,
+            "actualTimeMs": null,
+            "buffers": null,
+            "spilled": null,
+            "fullScan": false,
+            "extra": {
+              "EstimateIO": 0.003125,
+              "EstimateCPU": 0.0001581,
+              "Parallel": false,
+              "EstimatedExecutionMode": "Row",
+              "index": "PK__suite_or__3213E83F"
+            },
+            "children": []
+          }
+        ]
+      }
+    ]
+  },
+  "planningMs": 1,
+  "executionMs": null,
+  "highlights": [],
+  "truncated": false
+}

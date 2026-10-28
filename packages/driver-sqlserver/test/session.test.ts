@@ -225,16 +225,19 @@ describe('transaction state', () => {
 });
 
 describe('plan-only EXPLAIN', () => {
-  it('turns SHOWPLAN_XML on around the batch, and returns each statement plan', async () => {
+  it('turns SHOWPLAN_XML on around the batch, and returns each statement with its plan', async () => {
+    const showplan = (text: string) =>
+      `<ShowPlanXML xmlns="http://schemas.microsoft.com/sqlserver/2004/07/showplan"><BatchSequence><Batch><Statements>` +
+      `<StmtSimple StatementText="${text}" StatementType="SELECT"/></Statements></Batch></BatchSequence></ShowPlanXML>`;
     const port = fakeTds((sql) =>
       sql === 'SELECT 1 DELETE FROM t'
         ? {
             events: [
               { columns: [column('Microsoft SQL Server 2005 XML Showplan', 'NText')] },
-              { row: ['<plan 1/>'] },
+              { row: [showplan('SELECT 1')] },
               { done: 1 },
               { columns: [column('Microsoft SQL Server 2005 XML Showplan', 'NText')] },
-              { row: ['<plan 2/>'] },
+              { row: [showplan('DELETE FROM t')] },
               { done: 1 },
             ],
           }
@@ -247,11 +250,14 @@ describe('plan-only EXPLAIN', () => {
       'SET SHOWPLAN_XML OFF',
     ]);
     expect(ran.columns).toEqual([
-      [{ name: 'QueryPlan', typeName: 'xml', kind: 'other', nullable: false, source: null }],
+      [
+        { name: 'StatementText', typeName: 'nvarchar(max)', kind: 'text', nullable: false, source: null },
+        { name: 'QueryPlan', typeName: 'xml', kind: 'other', nullable: false, source: null },
+      ],
     ]);
     expect(ran.batches.flat()).toEqual([
-      [{ $t: 'other', v: '<plan 1/>', typeName: 'xml' }],
-      [{ $t: 'other', v: '<plan 2/>', typeName: 'xml' }],
+      ['SELECT 1', { $t: 'other', v: showplan('SELECT 1'), typeName: 'xml' }],
+      ['DELETE FROM t', { $t: 'other', v: showplan('DELETE FROM t'), typeName: 'xml' }],
     ]);
     expect(ran.result).toEqual({
       returnedRows: true,
