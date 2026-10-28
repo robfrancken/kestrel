@@ -9,6 +9,7 @@ import type {
 import { quoteIdentifier } from '@suite/sql-tools';
 
 import { commandOf, prepareBatch } from './batch';
+import { showplanStatements } from './explain/normalize';
 import { bindParams } from './bind';
 import { sqlserverError } from './errors';
 import { SqlserverIntrospector } from './introspector';
@@ -30,13 +31,12 @@ export interface SessionOptions {
 
 /** Statements whose OUTPUT rows are rows they changed, so the DONE count is still rows affected. */
 const ROW_CHANGES = new Set(['INSERT', 'UPDATE', 'DELETE', 'MERGE']);
-const QUERY_PLAN: ColumnMeta = {
-  name: 'QueryPlan',
-  typeName: 'xml',
-  kind: 'other',
-  nullable: false,
-  source: null,
-};
+/** The column SQL Server names each showplan result set's one column. */
+const SHOWPLAN_COLUMN = 'Microsoft SQL Server 2005 XML Showplan';
+const PLAN_COLUMNS: ColumnMeta[] = [
+  { name: 'StatementText', typeName: 'nvarchar(max)', kind: 'text', nullable: false, source: null },
+  { name: 'QueryPlan', typeName: 'xml', kind: 'other', nullable: false, source: null },
+];
 
 const closed = () => suiteError('CONNECTION_LOST', 'The SQL Server session is closed');
 
@@ -141,26 +141,50 @@ export class SqlserverSession implements DriverSession {
     };
   }
 
-  /** Plan-only (§2.10): SHOWPLAN_XML, alone in its batch, makes the server plan the batch instead of running it. */
-  private async explain(batch: string, options: ExecuteOptions): Promise<ExecuteResult> {
-    await this.quiet('SET SHOWPLAN_XML ON');
-    const plans: CellValue[][] = [];
+  /**
+   * The showplan XML of each statement in `batch` (§2.10). Plan-only (`SHOWPLAN_XML`) the server plans the batch and
+   * runs nothing; analysed (`STATISTICS XML`) it runs it, and the data result sets are dropped. Each setting is alone
+   * in its batch, and is turned off in a `finally`: a session left planning instead of running is closed, so the core
+   * reconnects.
+   */
+  async showplans(batch: string, analyze: boolean, signal: AbortSignal): Promise<string[]> {
+    if (!this.isAlive()) throw closed();
+    if (analyze && this.options.readOnly) assertReadOnlyAllowed(batch);
+    const setting = analyze ? 'STATISTICS XML' : 'SHOWPLAN_XML';
+    await this.quiet(`SET ${setting} ON`);
+    const plans: string[] = [];
+    let showplan = false;
     try {
-      await this.request(batch, options.signal, () =>
+      await this.request(batch, signal, () =>
         this.port.batch(batch, {
           ...IGNORE,
-          row: (values) => plans.push([{ $t: 'other', v: String(values[0]), typeName: 'xml' }]),
-          info: (message) => options.onNotice?.(message),
+          columns: (columns) => {
+            showplan = columns.length === 1 && columns[0]?.colName === SHOWPLAN_COLUMN;
+          },
+          row: (values) => {
+            if (showplan && typeof values[0] === 'string') plans.push(values[0]);
+          },
         }),
       );
     } finally {
-      // A session left planning instead of running is no use: the core reconnects.
-      await this.port.batch('SET SHOWPLAN_XML OFF', IGNORE).catch(() => {
+      await this.port.batch(`SET ${setting} OFF`, IGNORE).catch(() => {
         this.dead = true;
       });
     }
-    options.onColumns([QUERY_PLAN]);
-    if (plans.length > 0) await options.onRows(plans);
+    return plans;
+  }
+
+  /** Plan-only EXPLAIN as a result: each statement's text and its showplan. */
+  private async explain(batch: string, options: ExecuteOptions): Promise<ExecuteResult> {
+    const documents = await this.showplans(batch, false, options.signal);
+    options.onColumns(PLAN_COLUMNS);
+    const rows = documents.map((xml): CellValue[] => [
+      showplanStatements([xml])
+        .map((statement) => statement.text)
+        .join('\n'),
+      { $t: 'other', v: xml, typeName: 'xml' },
+    ]);
+    if (rows.length > 0) await options.onRows(rows);
     return { returnedRows: true, rowsAffected: null, command: 'EXPLAIN', lastInsertId: null };
   }
 
