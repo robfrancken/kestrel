@@ -41,7 +41,7 @@ The **Workers** tab shows a card for each linked environment, each worker as **q
 
 <!-- screenshot: deploy-workers: the Workers tab of web-1 with shop · production's card: queue · runs 2 at once, 2 of 2 processes running, Review changes and Restart, and its managed file Up to date -->
 
-**Review changes** writes a Supervisor program for each worker, `/etc/supervisor/conf.d/<command>-var-www-shop-queue.conf`, named after the deploy path's folders and the worker's name. Supervisor restarts a process that stops, and stops a whole worker, its children included, when it goes. Its output goes to `/var/log/<command>/var-www-shop-queue.log`, a folder only root can write. The job checks the files with `supervisorctl avail`, then `supervisorctl update` starts, changes or stops the programs. A worker you take out of the project file is removed.
+**Review changes** writes a Supervisor program for each worker, `/etc/supervisor/conf.d/<command>-var-www-shop-queue.conf`, named after the deploy path's folders and the worker's name. Supervisor restarts a process that stops, and stops a whole worker, its children included, when it goes. Its output goes to `/var/log/<command>/var-www-shop/queue.log`, in a folder only root can write, and the [Logs](./logs.md) tab shows it. The job checks the files with `supervisorctl avail`, then `supervisorctl update` starts, changes or stops the programs. A worker you take out of the project file is removed.
 
 **Restart** restarts every process of the environment's workers, such as after a change to your app that they need. In a recipe, `php artisan queue:restart` in **After switch** does the same for Laravel's queue after each deploy.
 

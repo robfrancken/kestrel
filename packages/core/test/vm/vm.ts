@@ -1,8 +1,17 @@
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import type { ProvisionProfile, ProvisionRun, ProvisionRunState } from '@suite/contracts';
+import type {
+  DeployProjectSection,
+  ProjectEnvironment,
+  ProvisionProfile,
+  ProvisionRun,
+  ProvisionRunState,
+  ServerChangeRequest,
+  ServerChangeSet,
+  ServerJob,
+} from '@suite/contracts';
 import { createEgressGate, memoryLedgerSink } from '@suite/egress';
 import {
   createCoreClient,
@@ -14,7 +23,9 @@ import {
 import { openSshSession, type SshSession } from '@suite/ssh';
 
 import { createMemoryStore, silentLogger, startCore, type CoreHandle } from '#core/index';
+import { projectFilePath } from '#core/projects/file';
 import { shellQuote } from '#core/util/shell-quote';
+import { grantProjectFolder } from '../runtime/fakes';
 
 // The provisioning VM tests' helpers (deploy Phase 3 plan §6 PR 9; test/vm/README.md). `pnpm test:vm` sets
 // SUITE_VM_STATE to test/vm/.state, which `pnpm test:vm:up` filled: each VM's address in vms.json, the run's test key,
@@ -129,17 +140,27 @@ export function vmProfile(patch: Partial<ProvisionProfile> = {}): ProvisionProfi
 export interface VmCore {
   core: CoreHandle;
   client: CoreClient;
-  /** A Server record for `vm`, as root by the test key. */
-  server(vm: Vm): Promise<string>;
+  /** A Server record for `vm`, as `user` (root unless said) by the test key. */
+  server(vm: Vm, user?: string): Promise<string>;
   /** Plans with `profile` and applies the hash shown; resolves the run's id. */
   provision(serverId: string, profile: ProvisionProfile): Promise<string>;
   /** The run once it is in a state `done` accepts; fails past `timeoutMs`. */
   until(provisionId: string, done: (run: ProvisionRun) => boolean, timeoutMs?: number): Promise<ProvisionRun>;
+  /** A Project folder with a project file holding `deploy`, its one environment `vm` linked to `serverId`. */
+  project(deploy: DeployProjectSection, serverId: string): Promise<string>;
+  /** Plans `request`, applies the hash shown, and resolves the change set and the job once it ends. */
+  change(
+    serverId: string,
+    request: ServerChangeRequest,
+  ): Promise<{ changeSet: ServerChangeSet; job: ServerJob }>;
   close(): void;
 }
 
 const FINAL: readonly ProvisionRunState[] = ['succeeded', 'failed', 'cancelled'];
 export const finished = (run: ProvisionRun): boolean => FINAL.includes(run.state);
+const FINAL_JOBS: readonly ServerJob['state'][] = ['succeeded', 'failed', 'reverted', 'cancelled'];
+/** The one environment of the Phase 4 scenarios' projects. */
+export const ENVIRONMENT: ProjectEnvironment = { key: 'vm', name: 'VM', tag: 'production' };
 
 /**
  * A core with a memory store, every prompt answered as the person at the window would here: each VM's host key trusted
@@ -150,6 +171,7 @@ export function vmCore(): VmCore {
   const [mainClient, mainServer] = createMemoryPair();
   createMainServer({ handlers: { 'main.confirmProgram': () => ({ confirmed: true }) } }).connect(mainServer);
   const dataDir = mkdtempSync(path.join(tmpdir(), 'suite-provision-vm-'));
+  const dirs = [dataDir];
   const core = startCore({
     parentPort: null,
     paths: { dataDir, tempDir: dataDir, logsDir: dataDir },
@@ -189,13 +211,13 @@ export function vmCore(): VmCore {
     core,
     client,
 
-    async server(vm) {
+    async server(vm, user = 'root') {
       const { id } = await client.servers.create({
         draft: {
-          name: vm.name,
+          name: user === 'root' ? vm.name : `${vm.name}-${user}`,
           host: vm.address,
           port: 22,
-          user: 'root',
+          user,
           auth: 'key',
           keyPath: KEY(),
           jumpHosts: [],
@@ -224,9 +246,94 @@ export function vmCore(): VmCore {
       }
     },
 
+    async project(deploy, serverId) {
+      const root = mkdtempSync(path.join(tmpdir(), 'suite-vm-project-'));
+      dirs.push(root);
+      grantProjectFolder(store, root);
+      mkdirSync(path.dirname(projectFilePath(root)), { recursive: true });
+      writeFileSync(
+        projectFilePath(root),
+        JSON.stringify({ version: 1, name: 'shop', environments: [ENVIRONMENT], deploy }),
+      );
+      const { id: projectId } = await client.projects.create({ rootPath: root });
+      await client.projects.link({
+        projectId,
+        environmentKey: ENVIRONMENT.key,
+        applet: 'shared',
+        kind: 'server',
+        targetId: serverId,
+      });
+      return projectId;
+    },
+
+    async change(serverId, request) {
+      const changeSet = await client.deploy.changes.plan({ serverId, request });
+      const { jobId } = await client.deploy.changes.apply({
+        changeSetId: changeSet.changeSetId,
+        hash: changeSet.hash,
+      });
+      const started = Date.now();
+      for (;;) {
+        const job = await client.deploy.jobs.get({ jobId });
+        if (FINAL_JOBS.includes(job.state)) return { changeSet, job };
+        if (Date.now() - started > 10 * 60_000) throw new Error(`Job ${jobId} is still ${job.state}`);
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      }
+    },
+
     close() {
       core.close();
-      rmSync(dataDir, { recursive: true, force: true });
+      for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
     },
   };
+}
+
+/** What the Phase 4 scenarios need to know of a provisioned VM. */
+export interface Provisioned {
+  /** The CLI's PHP version, `8.4`: PHP-FPM's log is /var/log/php<php>-fpm.log. */
+  php: string;
+  database: 'mysql' | 'mariadb';
+}
+
+const phpVersion = async (vm: Vm): Promise<string> =>
+  (await asRoot(vm, 'php -r \'echo PHP_MAJOR_VERSION, ".", PHP_MINOR_VERSION;\'')).trim();
+
+/**
+ * `vm` provisioned as provision.vm.test.ts leaves it, which the deploy Phase 4 scenarios build on (a deploy user, nginx,
+ * PHP-FPM, the database, ufw). `pnpm test:vm` runs that file first; a Phase 4 file run on its own (`pnpm test:vm
+ * <file>`) on fresh VMs provisions here instead: 24.04 with MySQL, 26.04 with MariaDB and the archive's PHP, installed
+ * first since the ondrej PPA builds nothing for it.
+ */
+export async function provisioned(lab: VmCore, vm: Vm, serverId: string): Promise<Provisioned> {
+  const database = vm.release === '24.04' ? 'mysql' : 'mariadb';
+  const ready = await asRoot(
+    vm,
+    `if id -u deploy >/dev/null 2>&1 && systemctl is-active --quiet nginx && systemctl is-active --quiet ${database}; then echo yes; fi`,
+  );
+  if (ready.trim() !== 'yes') {
+    if (vm.release === '26.04')
+      await asRoot(
+        vm,
+        'export DEBIAN_FRONTEND=noninteractive; apt-get update -q && apt-get install -yq php-fpm',
+      );
+    const php = vm.release === '24.04' ? '8.4' : await phpVersion(vm);
+    const run = await lab.until(
+      await lab.provision(serverId, vmProfile({ php: [php], cliDefault: php, database })),
+      finished,
+      40 * 60_000,
+    );
+    if (run.state !== 'succeeded')
+      throw new Error(`Provisioning ${vm.name} ended ${run.state}: ${JSON.stringify(run.error)}`);
+  }
+  return { php: await phpVersion(vm), database };
+}
+
+/** A statement for the engine's own client, as root over the socket (or with /root/.my.cnf, if a test put one there). */
+export const sql = (found: Provisioned, statement: string): string =>
+  `${found.database === 'mysql' ? 'mysql' : 'mariadb'} -NBe "${statement}"`;
+
+/** Whether `text` holds any six characters in a row of `secret`: the masks may cut a value, never show a piece of it. */
+export function showsPartOf(text: string, secret: string): boolean {
+  for (let i = 0; i + 6 <= secret.length; i++) if (text.includes(secret.slice(i, i + 6))) return true;
+  return false;
 }

@@ -1156,6 +1156,27 @@
     "phase": 4
   },
   {
+    "id": "DEPLOY-40",
+    "area": "Deploy",
+    "title": "Read-only audit with fixes through modules",
+    "text": "Read-only audit with fixes through modules.",
+    "phase": 4
+  },
+  {
+    "id": "DEPLOY-41",
+    "area": "Deploy",
+    "title": "Backup timers through the engine, no credentials",
+    "text": "Backup timers through the engine, no credentials.",
+    "phase": 4
+  },
+  {
+    "id": "DEPLOY-42",
+    "area": "Deploy",
+    "title": "Heartbeats from the server, URL secret",
+    "text": "Heartbeats from the server, URL secret.",
+    "phase": 4
+  },
+  {
     "id": "DEPLOY-43",
     "area": "Deploy",
     "title": "Push-to-deploy with a forced-command key",
