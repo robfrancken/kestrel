@@ -61,6 +61,7 @@ const CODES: Partial<Record<SuiteErrorCode, string>> = {
   QUERY_ERROR: 'The statement failed.',
   READ_ONLY_VIOLATION: "{brand}'s safety gate refused the statement.",
   INVALID_INPUT: 'The agent bridge refused the call.',
+  NOT_FOUND: 'Nothing with that id is available to this agent.',
   CONNECTION_REFUSED: NO_CONNECTION,
   CONNECTION_TIMEOUT: NO_CONNECTION,
   CONNECTION_LOST: NO_CONNECTION,

@@ -126,6 +126,10 @@ const SOURCE_TOOLS: Record<McpSource, McpTool[]> = {
   deploys: ['list_deploys'],
 };
 
+/** The source a tool reads; null for a database tool, which each connection's access decides. */
+export const sourceOf = (tool: McpTool): McpSource | null =>
+  (Object.keys(SOURCE_TOOLS) as McpSource[]).find((source) => SOURCE_TOOLS[source].includes(tool)) ?? null;
+
 /** The tools an agent in `project` has now (plan §3.3): `run_write` with a writable connection, sources with a Project. */
 export function toolsFor(
   services: Pick<CoreServices, 'store' | 'connections'>,
