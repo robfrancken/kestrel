@@ -63,13 +63,15 @@ const TOOL_OF: Record<BridgeCallMethod, McpTool> = {
   'bridge.deploys.list': 'list_deploys',
 };
 
-const refusal = (reason: McpReason, message: string) =>
-  suiteError('INVALID_INPUT', message, { data: { reason } });
+/** A bridge refusal: INVALID_INPUT with its reason, and what to do instead when there is something. */
+export const refusal = (reason: McpReason, message: string, hint?: string) =>
+  suiteError('INVALID_INPUT', message, { ...(hint === undefined ? {} : { hint }), data: { reason } });
 
 /** One answer for an unknown id, one not opted in, one out of scope and one that needs confirming again. */
 export const notVisible = () => refusal('notVisible', 'No connection with that id is available to agents');
 const busy = () => refusal('busy', 'Too many calls are running; try again when one finishes');
 const sourceOff = () => refusal('sourceOff', 'The user hasn’t turned this on for agents');
+const cancelled = () => suiteError('CANCELLED', 'Cancelled: agents can no longer see this connection');
 
 const reasonOf = (error: unknown): McpReason | null => {
   const reason = isSuiteError(error) ? (error.data as { reason?: unknown } | undefined)?.reason : undefined;
@@ -144,12 +146,13 @@ export function bridgeCallHandlers(deps: {
             signal: AbortSignal.any([signal, controller.signal]),
             connection,
           });
+          // Access turned off as the handler finished: what it read never reaches the agent (review of #433).
+          if (controller.signal.aborted) throw cancelled();
           activity.record({ ...entry, status: 'ok', reason: null, ms: Date.now() - started });
           return result;
         } catch (error) {
           // Access turned off mid-call: whatever the handler threw, the agent hears CANCELLED.
-          if (controller.signal.aborted)
-            throw suiteError('CANCELLED', 'Cancelled: agents can no longer see this connection');
+          if (controller.signal.aborted) throw cancelled();
           throw error;
         } finally {
           running.delete(call);

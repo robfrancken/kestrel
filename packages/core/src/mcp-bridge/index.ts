@@ -4,6 +4,7 @@ import { runtimeInternals } from '#core/runtime/internals';
 import { onLifecycle } from '#core/runtime/lifecycle';
 import type { CoreServices } from '#core/services';
 import { createActivityLog } from './activity';
+import { DATABASE_HANDLERS } from './database';
 import {
   bridgeEndpoint,
   bridgeFolder,
@@ -104,7 +105,7 @@ function createMcpBridge(services: CoreServices, options: McpBridgeOptions): Mcp
     services,
     activity,
     clientOf: (rpc) => running?.server.client(rpc) ?? null,
-    implemented: { ...BRIDGE_HANDLERS, ...REVIEW_HANDLERS, ...options.handlers },
+    implemented: { ...BRIDGE_HANDLERS, ...DATABASE_HANDLERS, ...REVIEW_HANDLERS, ...options.handlers },
   });
 
   async function start(): Promise<void> {
