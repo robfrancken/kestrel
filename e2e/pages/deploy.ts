@@ -8,7 +8,17 @@ import { expect, type Locator, type Page } from '@playwright/test';
 
 export type DeployTab = 'activity' | 'releases' | 'recipe' | 'checks' | 'environment' | 'logs';
 export type ServerTab =
-  'overview' | 'sites' | 'php' | 'services' | 'workers' | 'cron' | 'firewall' | 'activity' | 'provision';
+  | 'overview'
+  | 'sites'
+  | 'php'
+  | 'services'
+  | 'workers'
+  | 'cron'
+  | 'firewall'
+  | 'backups'
+  | 'audit'
+  | 'activity'
+  | 'provision';
 
 export class DeployApplet {
   readonly workbench: Locator;

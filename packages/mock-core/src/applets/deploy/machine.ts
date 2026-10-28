@@ -64,6 +64,9 @@ export interface FakeMachine {
   client: { address: string; port: number };
 }
 
+/** Every fake Server's disk, as its probe reports it (and the backup area's free-disk warning reads it). */
+export const FAKE_DISK = { totalKb: 80_000_000, freeKb: 51_200_000 } as const;
+
 export const SERVICE_VERSIONS: Readonly<Record<ServerServiceId, string>> = {
   mysql: '8.0.39',
   mariadb: '10.11.8',
@@ -213,7 +216,7 @@ export function probe(mock: MockState, serverId: string): ServerProbe {
     uptimeSeconds: 1_209_600,
     load: [0.08, 0.12, 0.1],
     memory: { totalKb: 4_015_000, availableKb: 2_480_000 },
-    disk: { totalKb: 80_000_000, freeKb: 51_200_000 },
+    disk: { ...FAKE_DISK },
     privilege: machine.privilege,
     home: machine.home,
     php: structuredClone(machine.php),

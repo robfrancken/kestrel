@@ -12,7 +12,8 @@ import { t, type StringKey } from './strings';
 // review of #154 it also shows what the server fetches (the code it fetches runs too) and the URL it checks. Deploy
 // Phase 2 plan §5.2: the local folder an upload recipe archives, and the worker and cron lines the Server page
 // installs, which run on the Server too. Deploy Phase 4 plan §3.1.1 (review of #404): the smoke checks, each by its
-// name and kind, then its SQL or code line by line, so a check that runs code on the Server is never approved unseen.
+// name and kind, then its SQL or code line by line, so a check that runs code on the Server is never approved unseen,
+// and (2.38.0) whether the environment runs them after each deploy.
 // A branch recipe (siteCommand, local sites design D8) lists its lines and the Project folder whose branch checkouts
 // run them; a site's own recipe (siteRecipe, 2.37.0) its lines and the site's folder.
 
@@ -81,7 +82,10 @@ function detail(params: ProgramParams): string {
       ...section('program.commands', recipe.commands.map(quoted)),
       ...section('program.keepsRunning', processes.filter((p) => p.kind === 'worker').map(processLine)),
       ...section('program.onSchedule', processes.filter((p) => p.kind === 'cron').map(processLine)),
-      ...section('program.smokeChecks', (recipe.smoke ?? []).flatMap(smokeLines)),
+      ...section('program.smokeChecks', [
+        ...(recipe.smokeAfterDeploy === true ? [t('program.smokeAfterDeploy')] : []),
+        ...(recipe.smoke ?? []).flatMap(smokeLines),
+      ]),
     ]
       .map((lines) => lines.join('\n'))
       .join('\n\n');

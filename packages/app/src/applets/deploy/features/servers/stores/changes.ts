@@ -38,8 +38,11 @@ export const useChangesStore = defineStore('deploy.server.changes', () => {
   async function review(serverId: string, request: ServerChangeRequest): Promise<boolean> {
     if (busy.value) return false;
     busy.value = true;
-    const planned = await attempt('deploy.changes.error.plan', () =>
-      servers().core.deploy.changes.plan({ serverId, request }),
+    const planned = await attempt(
+      'deploy.changes.error.plan',
+      () => servers().core.deploy.changes.plan({ serverId, request }),
+      undefined,
+      request.area,
     );
     busy.value = false;
     if (!planned) return false;
