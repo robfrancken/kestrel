@@ -20,4 +20,10 @@ describe('readOnlyStatements', () => {
   it('gives Redshift none', () => {
     expect(readOnlyStatements('redshift')).toBeNull();
   });
+
+  // WP 5.3 plan §2.18: SQL Server has no statement that makes a session read-only; the driver's rollback wrap is its
+  // own, so smoke checks give readOnlyUnavailable and MCP reads it only at readOnly.
+  it('gives SQL Server none', () => {
+    expect(readOnlyStatements('sqlserver')).toBeNull();
+  });
 });

@@ -1,5 +1,5 @@
 import type { StatementSummary } from '@suite/contracts';
-import { tokenize, unquoteIdentifier, type SqlDialect, type Token } from '@suite/sql-tools';
+import { countStatements, tokenize, unquoteIdentifier, type SqlDialect, type Token } from '@suite/sql-tools';
 
 import { summarize } from '#core/runtime/safety';
 import { refusal } from '../handlers';
@@ -16,6 +16,11 @@ import { refusal } from '../handlers';
 // a string, which escapes or not as the server's sql_mode says. With ANSI_QUOTES a `"…"` string is a name, so one
 // followed by `(` is checked as a call. Reads that lock rows or take a named lock are refused too, as smoke's SQL
 // checks refuse them (deploy/smoke/evaluate.ts).
+//
+// SQL Server (WP 5.3 plan §2.18): a batch holds statements without semicolons, so "one statement" is sql-tools' count
+// of them, never the batches. On top of the list, any EXEC or a procedure called by name (a procedure can do
+// anything, and SQL Server's read-only system procedures classify as reads), and a four-part name, which runs on a
+// linked server, are refused; so are the lock hints that hold or take update and exclusive locks.
 
 /** Postgres's refused functions, which its compatible engines share (WP 5.6). */
 const POSTGRES_REFUSED: readonly string[] = [
@@ -48,7 +53,7 @@ const POSTGRES_REFUSED: readonly string[] = [
 /**
  * The functions an agent's statement may not call, by engine; `*` matches by prefix. An engine without a list takes
  * its dialect's (a Postgres-compatible engine, Postgres's). CockroachDB and Redshift have dialects of their own, so
- * they name Postgres's list (WP 5.6); WP 5.3 adds `sqlserver` when that engine lands.
+ * they name Postgres's list (WP 5.6).
  */
 export const MCP_REFUSED_FUNCTIONS: Readonly<Record<string, readonly string[]>> = {
   postgres: POSTGRES_REFUSED,
@@ -57,6 +62,18 @@ export const MCP_REFUSED_FUNCTIONS: Readonly<Record<string, readonly string[]>> 
   // Aurora MySQL's lambda_sync and lambda_async
   mysql: ['load_file', 'sys_exec', 'sys_eval', 'lambda_sync', 'lambda_async'],
   mariadb: ['load_file', 'sys_exec', 'sys_eval', 'lambda_sync', 'lambda_async'],
+  // WP 5.3: files and other servers, the audit, trace and transaction logs, and password checks
+  sqlserver: [
+    'openrowset',
+    'opendatasource',
+    'openquery',
+    'fn_get_audit_file',
+    'fn_xe_file_target_read_file',
+    'fn_trace_gettable',
+    'fn_dblog',
+    'loginproperty',
+    'pwdcompare',
+  ],
 };
 
 /** Functions that take a lock for longer than the statement, by engine, as MCP_REFUSED_FUNCTIONS. */
@@ -75,6 +92,14 @@ const LOCK_FUNCTIONS: Readonly<Record<string, readonly string[]>> = {
 
 /** The words after FOR that lock rows (FOR UPDATE, FOR NO KEY UPDATE, FOR SHARE, FOR KEY SHARE). */
 const ROW_LOCKS: ReadonlySet<string> = new Set(['update', 'share', 'no', 'key']);
+/** T-SQL's table hints that take update or exclusive locks or hold them (SERIALIZABLE is HOLDLOCK's other name). */
+const TSQL_LOCK_HINTS: ReadonlySet<string> = new Set([
+  'updlock',
+  'xlock',
+  'holdlock',
+  'tablockx',
+  'serializable',
+]);
 
 /** `table`'s list for `engine`, with its dialect's when they differ. */
 function listFor(table: Readonly<Record<string, readonly string[]>>, engine: string, dialect: SqlDialect) {
@@ -160,7 +185,7 @@ function ambiguity(sql: string, dialect: SqlDialect): string | null {
   return null;
 }
 
-/** Whether `sql` locks rows (FOR UPDATE, FOR SHARE, LOCK IN SHARE MODE) or takes a named lock. */
+/** Whether `sql` locks rows (FOR UPDATE, FOR SHARE, LOCK IN SHARE MODE, T-SQL's lock hints) or takes a named lock. */
 function locks(sql: string, dialect: SqlDialect, engine: string): boolean {
   const tokens = meaningfulTokens(sql, dialect);
   const words = tokens
@@ -170,9 +195,55 @@ function locks(sql: string, dialect: SqlDialect, engine: string): boolean {
     words.some(
       (word, index) =>
         (word === 'for' && ROW_LOCKS.has(words[index + 1] ?? '')) ||
-        (word === 'lock' && words[index + 1] === 'in'),
+        (word === 'lock' && words[index + 1] === 'in') ||
+        (dialect === 'sqlserver' && TSQL_LOCK_HINTS.has(word)),
     ) || calledFrom(tokens, dialect, listFor(LOCK_FUNCTIONS, engine, dialect)) !== null
   );
+}
+
+/** A name, or the gap a T-SQL name leaves for a part it doesn't give (`srv..dbo.t`). */
+const namePart = (token: Token | undefined, dialect: SqlDialect): boolean =>
+  token !== undefined && nameOf(token, dialect) !== null;
+
+/** Whether `tokens` hold a name of four parts or more, each `.` apart, a part possibly left out. */
+function fourPartName(tokens: readonly Token[], dialect: SqlDialect): boolean {
+  for (let i = 0; i < tokens.length; i++) {
+    if (!namePart(tokens[i], dialect)) continue;
+    let dots = 0;
+    let j = i + 1;
+    while (tokens[j]?.text === '.') {
+      dots++;
+      j += namePart(tokens[j + 1], dialect) ? 2 : 1;
+    }
+    if (dots >= 3) return true;
+    i = j - 1;
+  }
+  return false;
+}
+
+/** The words an agent's T-SQL statement may start with, a read's or DML's: a name on its own calls a procedure. */
+const TSQL_FIRST_WORDS: ReadonlySet<string> = new Set([
+  'select',
+  'with',
+  'insert',
+  'update',
+  'delete',
+  'merge',
+  '(',
+]);
+
+/** Why a T-SQL statement can't come from an agent: a procedure it runs, or a linked server it reaches; or null. */
+function tsqlRefusal(sql: string): string | null {
+  const tokens = meaningfulTokens(sql, 'sqlserver');
+  const first = tokens[0]?.text.toLowerCase() ?? '';
+  // The tokenizer reads some T-SQL words as names (`execute` in lower case), so words are matched by their text.
+  if (tokens.some((t) => (t.type === 'keyword' || t.type === 'identifier') && /^exec(ute)?$/i.test(t.text)))
+    return 'Agents can’t run EXEC: a procedure can do anything';
+  if (!TSQL_FIRST_WORDS.has(first))
+    return 'Agents’ T-SQL starts with SELECT, WITH, INSERT, UPDATE, DELETE or MERGE: a name on its own calls a procedure';
+  if (fourPartName(tokens, 'sqlserver'))
+    return 'Agents can’t name server.database.schema.object: that runs on a linked server';
+  return null;
 }
 
 /** Statements that hold anything but comments. */
@@ -185,7 +256,8 @@ const meaningful = (statements: StatementSummary[], dialect: SqlDialect): Statem
 export function oneStatement(sql: string, dialect: SqlDialect, engine: string): StatementSummary {
   const statements = meaningful(summarize(sql, dialect), dialect);
   const statement = statements[0];
-  if (statements.length !== 1 || !statement)
+  // A T-SQL piece is a batch, which may hold several statements.
+  if (statements.length !== 1 || !statement || countStatements(statement.sql, dialect) !== 1)
     throw refusal(
       'oneStatement',
       'Send one statement per call',
@@ -201,6 +273,8 @@ export function oneStatement(sql: string, dialect: SqlDialect, engine: string): 
       `Agents can’t call ${name}: it can reach files, the network or SQL held in a string`,
       'Run it in the app.',
     );
+  const tsql = dialect === 'sqlserver' ? tsqlRefusal(statement.sql) : null;
+  if (tsql !== null) throw refusal('functionNotAllowed', tsql, 'Run it in the app.');
   return statement;
 }
 
