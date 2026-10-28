@@ -1,5 +1,4 @@
 import {
-  MCP_BRIDGE_SERVER_LINE_MAX,
   MCP_FINDING_REQUESTS_MAX,
   MCP_SCREENSHOT_MAX_BYTES,
   suiteError,
@@ -9,9 +8,10 @@ import {
 } from '@suite/contracts';
 
 import type { CoreServices } from '#core/services';
+import { jsonBytes } from '#core/util/utf8';
 import { mcpSources } from '../applets';
 import { requestForAgent } from '../captured';
-import type { BridgeMethodHandler } from '../handlers';
+import { BRIDGE_RESULT_MAX_BYTES, type BridgeMethodHandler } from '../handlers';
 import type { ProjectFinding, ProjectFindings } from '../sources';
 
 // WP 5.18 PR 8 (14.14c, REVIEW-26, plan §3.5.1): review's findings for coding agents, read-only, through what review
@@ -24,11 +24,7 @@ import type { ProjectFinding, ProjectFindings } from '../sources';
 // while it fits. What was left out is counted, and suite-mcp says so. No finding is posted, removed or changed here.
 
 const PAGE = 20;
-/** Room in the bridge's line for the reply's own frame around the result. */
-const RESULT_MAX_BYTES = MCP_BRIDGE_SERVER_LINE_MAX - 4096;
 const SCREENSHOT_MIMES = ['image/png', 'image/jpeg'] as const;
-
-const jsonBytes = (value: unknown): number => Buffer.byteLength(JSON.stringify(value));
 
 function projectFindings(
   services: Pick<CoreServices, 'store' | 'paths'>,
@@ -94,7 +90,7 @@ export const getFinding: BridgeMethodHandler<'bridge.findings.get'> = async (
       const cut = requestForAgent(record);
       // Its JSON and the comma before the next.
       const size = jsonBytes(cut) + 1;
-      if (bytes + size > RESULT_MAX_BYTES) break;
+      if (bytes + size > BRIDGE_RESULT_MAX_BYTES) break;
       bytes += size;
       requests.push(cut);
     }
@@ -108,7 +104,8 @@ export const getFinding: BridgeMethodHandler<'bridge.findings.get'> = async (
       mimes: SCREENSHOT_MIMES,
     });
     const screenshot = image && { mime: image.mime, base64: Buffer.from(image.bytes).toString('base64') };
-    if (screenshot && bytes + jsonBytes(screenshot) <= RESULT_MAX_BYTES) result.screenshot = screenshot;
+    if (screenshot && bytes + jsonBytes(screenshot) <= BRIDGE_RESULT_MAX_BYTES)
+      result.screenshot = screenshot;
   }
   return result;
 };

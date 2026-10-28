@@ -169,6 +169,7 @@ describe.each(['pg14', 'mysql80', 'mariadb118'])('the injected COMMIT on %s', (s
         protected: false,
         environment: { tag: config.environment, key: null, name: null },
       },
+      target: () => undefined,
     };
     const call = async (sql: string) => runQuery({ connectionId: 'db', sql }, context);
     for (const sql of [
