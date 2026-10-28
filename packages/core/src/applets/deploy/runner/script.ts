@@ -22,7 +22,7 @@ import {
   stageStrategy,
 } from './layout';
 import { DEPLOY_EVENT_LINE_MAX_BYTES } from './stream';
-import type { StageInput, StageName, StageScript, StageUpload } from './types';
+import type { ResolvedRecipe, StageInput, StageName, StageScript, StageUpload } from './types';
 
 // The stage script builder (deploy applet design §3.4): one pure function from the run's values to the bash text that
 // runs on the server. It is the named builder `suite/no-shell-string` asks for. Every value goes into a DEPLOY_*
@@ -95,10 +95,27 @@ const NOT_LIVE_YET =
 /** The recipe's migrations, as this Server runs them: none on a Server that isn't the migrate one. */
 const migrations = (input: StageInput) => (input.migrate === false ? null : input.recipe.migrate);
 
+const lists = (list: string, variable: string): string =>
+  `deploy_run_list ${list} \${${variable}[@]+"\${${variable}[@]}"}`;
+
+/** Migrate and the before-switch lines. */
+const beforeSwitchOf = (input: StageInput): string[] => [
+  ...(migrations(input) === null ? [] : ['deploy_run migrate "$DEPLOY_MIGRATE"']),
+  lists('beforeSwitch', 'DEPLOY_BEFORE_SWITCH'),
+];
+
+/** From the switch on. A release that stays live after its health check records its .env keys (§3.6 of Phase 2). */
+const FROM_SWITCH = [
+  'deploy_switch',
+  lists('afterSwitch', 'DEPLOY_AFTER_SWITCH'),
+  'deploy_health',
+  'deploy_env_snapshot',
+  'deploy_prune',
+  'deploy_unlock',
+];
+
 function body(input: StageInput): string[] {
   const migrate = migrations(input);
-  const lists = (list: string, variable: string): string =>
-    `deploy_run_list ${list} \${${variable}[@]+"\${${variable}[@]}"}`;
   // Activate's steps, in the three parts that preswitch and switch share without copying them.
   const resume = [
     'deploy_resume_lock',
@@ -109,19 +126,8 @@ function body(input: StageInput): string[] {
     'deploy_set_previous',
     'deploy_link_php',
   ];
-  const beforeSwitch = [
-    ...(migrate === null ? [] : ['deploy_run migrate "$DEPLOY_MIGRATE"']),
-    lists('beforeSwitch', 'DEPLOY_BEFORE_SWITCH'),
-  ];
-  // A release that stays live after its health check records its .env keys (deploy Phase 2 plan §3.6).
-  const fromSwitch = [
-    'deploy_switch',
-    lists('afterSwitch', 'DEPLOY_AFTER_SWITCH'),
-    'deploy_health',
-    'deploy_env_snapshot',
-    'deploy_prune',
-    'deploy_unlock',
-  ];
+  const beforeSwitch = beforeSwitchOf(input);
+  const fromSwitch = FROM_SWITCH;
   switch (input.stage) {
     case 'prepare': {
       // The upload source unpacks the archive the core sent in place of fetch and checkout (deploy Phase 2 plan PR 18).
@@ -227,19 +233,17 @@ function checkUpload(input: StageInput, upload: StageUpload): void {
   if (!/^[0-9a-f]{64}$/.test(upload.sha256)) throw new Error('An upload’s SHA-256 is 64 hex characters');
 }
 
-/** The stage's bash script. Pure: the same input gives the same text. */
-export function buildStageScript(input: StageInput): StageScript {
-  check(input);
+/** The DEPLOY_* assignments a stage starts with, one per line, each `NAME=<value>`. */
+function assignmentsOf(input: StageInput): string[] {
   const { recipe } = input;
   const metaDir = deployMetaDir(input.path, input.strategy);
-  const runDir = deployRunDir(input.path, input.strategy, input.deployId);
   const continues = CONTINUES_PREPARE.includes(input.stage);
   const releaseId = continues || input.stage === 'rollback' ? (input.releaseId ?? '') : '';
   if ((continues || input.stage === 'rollback') && releaseId === '')
     throw new Error(`The ${input.stage} stage needs a release`);
   const health = recipe.healthCheck;
   const kind = input.stage === 'rollback' ? 'rollback' : 'deploy';
-  const assignments = [
+  return [
     assign('DEPLOY_STAGE', input.stage),
     assign('DEPLOY_ID', input.deployId),
     assign('DEPLOY_MARKER', input.marker),
@@ -294,10 +298,17 @@ export function buildStageScript(input: StageInput): StageScript {
           assign('DEPLOY_UPLOAD_COMMITS', JSON.stringify({ type: 'commits', ...input.upload.commits })),
         ]),
   ];
+}
+
+/** The stage's bash script. Pure: the same input gives the same text. */
+export function buildStageScript(input: StageInput): StageScript {
+  check(input);
+  const metaDir = deployMetaDir(input.path, input.strategy);
+  const runDir = deployRunDir(input.path, input.strategy, input.deployId);
   const text = [
     '#!/usr/bin/env bash',
     `# deploy ${input.deployId}, stage ${input.stage}: written by the deploy applet, run detached on this server.`,
-    ...assignments,
+    ...assignmentsOf(input),
     STAGE_LIBRARY.trimEnd(),
     ...body(input),
     'DEPLOY_DONE=true',
@@ -312,4 +323,86 @@ export function buildStageScript(input: StageInput): StageScript {
     marker: input.marker,
     text,
   };
+}
+
+// ── Push-to-deploy (deploy Phase 4 plan §3.6; DEPLOY-43, review focus 6) ──────────────────────────────────────────
+
+/** What the push-to-deploy script is rendered from: one environment's resolved recipe, releases strategy, fetched. */
+export interface CiScriptInput {
+  path: string;
+  environmentKey: string;
+  branch: string;
+  recipe: ResolvedRecipe;
+}
+
+/**
+ * The CI key's forced command: the commit comes only from $SSH_ORIGINAL_COMMAND, which must be one full lowercase SHA
+ * (written out, not a range, so no locale widens it), else it exits 2 before anything runs. Then the same library a
+ * deploy from the app runs, as one stage under the same lock: fetch, the commit on the recipe's branch (exit 2 if
+ * not), checkout, shared, build, migrate, switch, health. The run's id, marker and start come from the SHA and the
+ * clock; its history and release say "by":"ci". Pure: the same recipe gives the same text, so the core can tell the
+ * installed script from a stale one.
+ */
+export function buildCiScript(input: CiScriptInput): string {
+  const stage: StageInput = {
+    stage: 'prepare',
+    deployId: 'ci',
+    marker: '0'.repeat(32),
+    path: input.path,
+    strategy: 'releases',
+    recipe: input.recipe,
+    environmentKey: input.environmentKey,
+    branch: input.branch,
+    ref: input.branch,
+    releaseId: null,
+    sha: null,
+    by: 'ci',
+    startedAt: '',
+    migrationCount: 0,
+  };
+  check(stage);
+  const branch = JSON.stringify(input.branch);
+  const runtime: Record<string, string> = {
+    DEPLOY_STAGE: assign('DEPLOY_STAGE', 'ci'),
+    DEPLOY_ID: 'DEPLOY_ID="ci-$(date -u +%Y%m%d-%H%M%S)-${DEPLOY_SHA:0:12}"',
+    DEPLOY_MARKER: "DEPLOY_MARKER=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \\n')",
+    DEPLOY_REF: 'DEPLOY_REF=$DEPLOY_SHA',
+    DEPLOY_META_HEAD: `DEPLOY_META_HEAD=${shellQuote(`"branch":${branch},"deployId":"`)}"$DEPLOY_ID"'","by":"ci"'`,
+    DEPLOY_HISTORY_HEAD:
+      `DEPLOY_HISTORY_HEAD='"deployId":"'"$DEPLOY_ID"` +
+      `${shellQuote(`","kind":"deploy","branch":${branch},"by":"ci","startedAt":"`)}` +
+      `"$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)"'"'`,
+  };
+  const assignments = assignmentsOf(stage).map((line) => runtime[line.slice(0, line.indexOf('='))] ?? line);
+  const hex = '[0123456789abcdef]';
+  const body = [
+    'deploy_lock preparing',
+    'deploy_fetch',
+    // Some branch or tag holding the commit isn't enough: it must be on the recipe's branch.
+    'deploy_git merge-base --is-ancestor "$DEPLOY_COMMIT" "refs/heads/$DEPLOY_BRANCH" || ' +
+      '{ deploy_say "$DEPLOY_COMMIT is not on $DEPLOY_BRANCH: nothing deployed."; exit 2; }',
+    'deploy_checkout',
+    'deploy_shared',
+    lists('build', 'DEPLOY_BUILD'),
+    // Built: the release stays, as a prepared one does, whatever happens from the switch on.
+    "DEPLOY_NEW_RELEASE=''",
+    'deploy_write_owner activating',
+    'deploy_link_php',
+    ...beforeSwitchOf(stage),
+    ...FROM_SWITCH,
+  ];
+  return [
+    '#!/usr/bin/env bash',
+    `# push-to-deploy to ${input.environmentKey}: written by the deploy applet from the approved recipe.`,
+    'DEPLOY_SHA=${SSH_ORIGINAL_COMMAND-}',
+    `if ! [[ $DEPLOY_SHA =~ ^(${hex}{40}|${hex}{64})$ ]]; then`,
+    "  printf '%s\\n' 'Push-to-deploy takes one full commit SHA, and nothing else.' >&2",
+    '  exit 2',
+    'fi',
+    ...assignments,
+    STAGE_LIBRARY.trimEnd(),
+    ...body,
+    'DEPLOY_DONE=true',
+    '',
+  ].join('\n');
 }
