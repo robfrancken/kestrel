@@ -15,7 +15,7 @@ import { useTargetsStore } from './targets';
 // opens. The shell shows a later applet only through its welcome view, so the design's target, run and Server tabs are
 // the view's pages (the servers feature's tab type draws the Server's).
 
-export const TARGET_TABS = ['activity', 'releases', 'recipe', 'checks', 'environment'] as const;
+export const TARGET_TABS = ['activity', 'releases', 'recipe', 'checks', 'environment', 'smoke'] as const;
 export type TargetTab = (typeof TARGET_TABS)[number];
 
 interface Saved {
@@ -61,6 +61,11 @@ export const useDeployUiStore = defineStore('deploy.ui', () => {
   const draft = shallowRef<DeployProjectSection | null>(null);
   /** The environment deploy.runChecks asked to check: its Checks tab runs them, then clears this. */
   const checksAsked = shallowRef<string | null>(null);
+  /**
+   * The deploy deploy.runSmokeChecks opened (deploy Phase 4 plan §3.1.2): its run view shows its smoke checks and moves
+   * focus to them. Nothing runs until Run is pressed.
+   */
+  const smokeAsked = shallowRef<string | null>(null);
 
   const shownKey = computed((): string | null => {
     if (store.target(chosenKey.value)) return chosenKey.value;
@@ -141,6 +146,7 @@ export const useDeployUiStore = defineStore('deploy.ui', () => {
     sheet,
     draft,
     checksAsked,
+    smokeAsked,
     shownKey,
     shown,
     select,
