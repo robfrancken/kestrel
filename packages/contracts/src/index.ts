@@ -28,6 +28,7 @@ export * from './gates';
 export * from './git';
 export * from './handoffs';
 export * from './history';
+export * from './languages';
 export * from './links';
 export * from './masking';
 export * from './main';
