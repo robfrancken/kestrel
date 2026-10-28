@@ -254,6 +254,31 @@
   verified: not yet walked
   version: none
   os: [macOS]
+- id: DEPLOY-42
+  title: A heartbeat pings a real Healthchecks.io check on its timer and after a backup, with the /fail ping when the backup fails
+  steps:
+    - "On the server of DEPLOY-41's checks (Ubuntu 24.04, mysql-server with root on auth_socket, the database shop and the backup nightly installed), create two checks in a Healthchecks.io project: uptime with a 5-minute period, and nightly. Copy each check's ping URL (https://hc-ping.com/<uuid>) when you need it, and never paste it into a pull request or an issue."
+    - "Open the Server's Heartbeats tab and click Add a heartbeat. Name it uptime, paste uptime's URL, leave Ping every at 5 minutes and After backup at No backup, and press Review changes. Expect the change set to write <exe>-heartbeat-uptime.service and <exe>-heartbeat-uptime.timer, to say The server will reach hc-ping.com:443, and to show no part of the URL's path. Apply it at the confirm rung."
+    - "Within about 6 minutes, expect the uptime check on Healthchecks.io to go up, its pings coming from the server's address (never this computer's), and one every 5 minutes after that."
+    - 'Press Send a test ping on uptime. Expect the Run code rung, the job to succeed once curl has had its answer, and one more ping on the check at once.'
+    - "Add a heartbeat named nightly-hb with nightly's URL, Ping every set to Not on a schedule and After backup to nightly. Expect the change set to give nightly's service OnSuccess=<exe>-heartbeat-nightly-hb.service and OnFailure=<exe>-heartbeat-nightly-hb-fail.service, and to write the -fail unit, with no timer. Apply it: the Heartbeats tab says After backup nightly, and when it fails, and the Backups tab Pings heartbeat nightly-hb after each run."
+    - 'Press Run now on nightly. Once its Last run says Succeeded, expect a success ping on the nightly check.'
+    - "Break the backup: run sudo mysql -e 'DROP DATABASE shop' on the server, then press Run now on nightly again. Once its Last run says Failed, expect the nightly check to show a failure ping (the URL with /fail added) and go down. Create shop again, Run now once more, and expect the check up again."
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: DEPLOY-42
+  title: A heartbeat's URL is never shown back, a URL changed after review is reviewed again, and Remove takes its files off the server
+  steps:
+    - "With the heartbeats of the check above, expect the Heartbeats tab to show •••• set · hc-ping.com for each, and Edit to show the URL field as •••• set with Replace URL, never the URL. Search the window (Cmd+F or Ctrl+F) for the first 8 characters of each check's uuid: expect no match, here, in the change sets or in the jobs on the Activity tab."
+    - "On the server, expect sudo ls -l /etc/<exe> to show heartbeat-uptime.conf, heartbeat-nightly-hb.conf and heartbeat-nightly-hb-fail.conf, each root's with mode 0600, and systemctl cat <exe>-heartbeat-uptime.service to name only the file (LoadCredential=), never the URL. Expect sudo journalctl -u '<exe>-heartbeat-*' to hold no part of either uuid (pipe it to grep -c, without printing the uuid)."
+    - "Search this computer's data folder and the app's logs for both uuids with grep -rlF, without printing them. Expect no match: the app keeps the URLs only encrypted."
+    - "Press Replace URL on uptime, paste nightly's URL, and press Review changes. Before applying, set the URL again from a second window (New window, in the command palette) on the same Server's Heartbeats tab (Replace URL, uptime's URL again, Review changes there, then Discard). Press Apply in the first window: expect These changes are out of date. Review them again before applying., Review again in place of Apply, and no approval box. Review again, then Apply: the pings carry on, now to uptime's own check."
+    - "Press Replace URL on uptime, paste nightly's URL, press Review changes, then Discard. Expect uptime's pings to keep arriving at its own check, since the server still has its URL, while this computer now holds nightly's URL though nothing was applied: a known limit until it is fixed (the docs' Known limits say so). Replace URL with uptime's URL again, and apply it."
+    - "Press Remove on uptime, and Apply at the confirm rung. Expect the timer, the service and /etc/<exe>/heartbeat-uptime.conf gone from the server, the check going down after its grace time, and uptime still listed as Not on the server yet with its host: this computer keeps its URL for an install later. Press Remove on nightly-hb: expect nightly's service rewritten without its OnSuccess= and OnFailure= lines, nightly-hb's two units and two .conf files gone, and the Backups tab no longer naming a heartbeat."
+  verified: not yet walked
+  version: none
+  os: [macOS]
 - id: REVIEW-7
   title: A sign-off from Airlock satisfies a protected branch on real GitHub, goes stale on a push, and a token posts a status
   steps:

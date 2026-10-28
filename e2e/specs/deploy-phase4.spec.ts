@@ -1,3 +1,4 @@
+import { brand } from '@suite/brand';
 import { DEPLOY_FINAL_STATES, type DeployRunState } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 
@@ -23,10 +24,16 @@ import { stubMessageBoxes } from './helpers';
 //   nothing by itself. server-lab has no systemd, so Provision stops at that precondition and the form Fix fills isn't
 //   shown there.
 //
+// - Heartbeats (DEPLOY-42): a URL set again after Review changes refuses Apply until the change set is reviewed again,
+//   and only the URL's host is ever shown. Planning an install checks no systemd and no curl on the server (only root
+//   and a supported system), so server-lab reaches the plan; its systemctl shim can't start a heartbeat's timer, so
+//   nothing is applied here, and the refusal comes before anything is written.
+//
 // Backups (DEPLOY-41) aren't here: server-lab has no systemd timers and no database engine, so install, remove and
 // purge can't run in a container. deploy-backups.spec.ts covers the tab there; a timer that fires, Remove and purge are
-// the VM scenarios' (packages/core/test/vm) and e2e/manual-checks.yaml's. Heartbeats (DEPLOY-42) and push-to-deploy
-// (DEPLOY-43) get their own describe blocks below once their UI is in.
+// the VM scenarios' (packages/core/test/vm) and e2e/manual-checks.yaml's, as a heartbeat that pings is theirs
+// (deploy-heartbeats.spec.ts covers its tab). Push-to-deploy (DEPLOY-43) gets its own describe block below once its UI
+// is in.
 //
 // Each test has its own deploy paths, /srv/deploy/<id>-<environment> (seed/deploy.ts). Main's "Run a program?" box,
 // which lists the recipe's commands and its smoke checks, is answered Run.
@@ -55,6 +62,15 @@ const test = base.extend<{ server: DeployServer; lab: DeployServer }>({
 });
 
 const quote = (text: string): string => `'${text.replaceAll("'", "'\\''")}'`;
+
+/** A Project whose staging is server-lab, deployed to by no test here: for the Server page's tabs. */
+const labProject = (lab: DeployServer): Parameters<typeof seedDeployProject>[2] => ({
+  deploy: {
+    recipe: { strategy: 'releases', repository: FIXTURE_REPOSITORY, php: '8.3', shared: [], migrate: null },
+    environments: { staging: { path: lab.path('staging'), branch: 'main' } },
+  },
+  servers: ['server-lab'],
+});
 
 /** Appends `text` to the live release's laravel.log, as `[<now, UTC>] production.<text>`. */
 async function log(server: DeployServer, text: string): Promise<void> {
@@ -215,19 +231,7 @@ test.describe('the audit on server-lab', () => {
     { tag: ['@DEPLOY-40'] },
     async ({ page, core, pick, lab }) => {
       test.setTimeout(180_000);
-      const project = await seedDeployProject(core, pick, {
-        deploy: {
-          recipe: {
-            strategy: 'releases',
-            repository: FIXTURE_REPOSITORY,
-            php: '8.3',
-            shared: [],
-            migrate: null,
-          },
-          environments: { staging: { path: lab.path('staging'), branch: 'main' } },
-        },
-        servers: ['server-lab'],
-      });
+      const project = await seedDeployProject(core, pick, labProject(lab));
       await reloadApp(page);
       const { deploy } = pagesFor(page);
       await deploy.show(project.projectId);
@@ -266,6 +270,97 @@ test.describe('the audit on server-lab', () => {
       await expect(page.getByTestId('deploy.provision.plan')).toHaveCount(0);
       await expect(deploy.changes).toHaveCount(0);
       expect((await lab.sh('command -v fail2ban-client || true')).trim()).toBe('');
+    },
+  );
+});
+
+test.describe('heartbeats on server-lab', () => {
+  test.use({ requires: ['server-lab'] });
+
+  test(
+    'a URL set again after Review changes refuses Apply until reviewed again, writes nothing, and shows only hosts',
+    { tag: ['@DEPLOY-42'] },
+    async ({ page, core, pick, lab }) => {
+      test.setTimeout(240_000);
+      // example.com URLs: each path names a check, which only the server's own timer may ever see.
+      const first = 'https://hc.example.com/ping/0d3a4e6f-9a7b-4c2d-8e3f-4f5a6b7c8d9e';
+      const second = 'https://ping.example.com/ping/7c1e5a9b-2d4f-4b6a-9c8e-1a3b5d7f9e2c';
+      const pathOf = (url: string) => new URL(url).pathname;
+      const slug = 'uptime';
+      const exe = brand.executableName;
+      /** The heartbeat's units and the files that would hold its URL, as the server has them now. */
+      const written = async () =>
+        (
+          await lab.sh(
+            `ls /etc/systemd/system/${exe}-heartbeat-${slug}* /etc/${exe}/heartbeat-${slug}* 2>/dev/null | wc -l`,
+          )
+        ).trim();
+      const project = await seedDeployProject(core, pick, labProject(lab));
+      const { serverId } = project;
+      await reloadApp(page);
+      const { deploy } = pagesFor(page);
+      await deploy.show(project.projectId);
+      await deploy.openServer(serverId);
+      await deploy.serverTab('heartbeats');
+      await expect(page.getByTestId('deploy.server.heartbeats.empty')).toBeVisible({ timeout: 30_000 });
+
+      // The form sends the URL to the core once, then Review changes plans the install with it: the change set names
+      // the host and port the server will reach, and the list the host, never the URL.
+      const field = (name: string) => page.getByTestId(`deploy.server.heartbeats.form.${name}`);
+      await page.getByTestId('deploy.server.heartbeats.add').click();
+      await field('slug').fill(slug);
+      await field('url').fill(first);
+      await field('every').selectOption('5');
+      await deploy.review(field('review'));
+      await expect(page.getByTestId('deploy.changes.request')).toHaveText(`Heartbeat · install · ${slug}`);
+      await expect(page.getByTestId('deploy.changes.reaches')).toHaveText(
+        'The server will reach hc.example.com:443',
+      );
+      await expect(page.getByTestId(`deploy.server.heartbeats.${slug}.url`)).toHaveText(
+        '•••• set · hc.example.com',
+      );
+
+      // Another window sets a new URL while this one shows the change set planned with the first. Apply is refused
+      // before it asks (no approval box) and before anything reaches the server: the sheet asks for a new review.
+      await core.deploy.heartbeats.setUrl({ serverId, slug, secret: second });
+      await page.getByTestId('deploy.changes.apply').click();
+      await expect(page.getByTestId('deploy.changes.stale')).toHaveText(
+        'These changes are out of date. Review them again before applying.',
+      );
+      await expect(page.getByTestId('deploy.changes.apply')).toHaveCount(0);
+      await expect(page.getByTestId('projects.confirm')).toHaveCount(0);
+      expect(await written()).toBe('0');
+
+      // Review again plans with the URL the core holds now.
+      await page.getByTestId('deploy.changes.again').click();
+      await expect(page.getByTestId('deploy.changes.reaches')).toHaveText(
+        'The server will reach ping.example.com:443',
+        { timeout: 60_000 },
+      );
+      await expect(page.getByTestId('deploy.changes.stale')).toHaveCount(0);
+      await expect(page.getByTestId('deploy.changes.apply')).toBeEnabled();
+      const html = await page.content();
+      for (const url of [first, second]) expect(html).not.toContain(pathOf(url));
+      expect(html).toContain('ping.example.com');
+      await page.getByTestId('deploy.changes.discard').click();
+      await expect(deploy.changes).toHaveCount(0);
+
+      // The core's own answer to the same order: PREVIEW_REQUIRED `mismatch`. Its list holds the host alone.
+      const planned = await core.deploy.changes.plan({
+        serverId,
+        request: { area: 'heartbeat', action: 'install', slug, every: 5 },
+      });
+      expect(JSON.stringify(planned)).not.toContain(pathOf(second));
+      await core.deploy.heartbeats.setUrl({ serverId, slug, secret: first });
+      await expect(
+        core.deploy.changes.apply({ changeSetId: planned.changeSetId, hash: planned.hash }),
+      ).rejects.toMatchObject({ code: 'PREVIEW_REQUIRED', data: { reason: 'mismatch' } });
+      await core.deploy.changes.discard({ changeSetId: planned.changeSetId });
+      const { heartbeats } = await core.deploy.heartbeats.list({ serverId });
+      expect(heartbeats).toEqual([
+        { slug, host: 'hc.example.com', urlSet: true, every: null, after: null, installed: false },
+      ]);
+      expect(await written()).toBe('0');
     },
   );
 });

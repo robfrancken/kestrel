@@ -170,6 +170,7 @@ export default defineConfig({
             { text: 'Workers and cron', link: '/deploy/workers-and-cron' },
             { text: 'The firewall', link: '/deploy/firewall' },
             { text: 'Backups', link: '/deploy/backups' },
+            { text: 'Heartbeats', link: '/deploy/heartbeats' },
             { text: 'The security audit', link: '/deploy/audit' },
             { text: 'Provisioning', link: '/deploy/provisioning' },
           ],

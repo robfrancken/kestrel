@@ -59,6 +59,7 @@ Open it from the applet rail on the left of the window, or with <kbd>⌥⌘5</kb
 - [Workers and cron](./workers-and-cron.md): queue workers under Supervisor, Laravel's scheduler and your own jobs.
 - [The firewall](./firewall.md), which never locks you out.
 - [Backups](./backups.md): timers on the server that dump a database on a schedule, with no password anywhere.
+- [Heartbeats](./heartbeats.md): pings the server sends to a monitor such as Healthchecks.io, every few minutes or after a backup, its URL kept secret.
 - [The security audit](./audit.md): a read-only look at sshd, the firewall, updates, sudo and the open ports, each fix through Provisioning.
 
 ## Not yet

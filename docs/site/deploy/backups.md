@@ -17,7 +17,7 @@ The [Server page](./servers.md)'s **Backups** tab sets up timers on the server t
 
 3. Click **Review changes**, check the change set, and **Apply**.
 
-The tab lists each backup, such as **MySQL · shop · Daily at 03:00 · Keeps 7 dumps**, with its **Next run**, its last run (**Succeeded** or **Failed**, or **Not run yet**), and its dumps, newest first, each with its name, size and time.
+The tab lists each backup, such as **MySQL · shop · Daily at 03:00 · Keeps 7 dumps**, with its **Next run**, its last run (**Succeeded** or **Failed**, or **Not run yet**), and its dumps, newest first, each with its name, size and time. A backup that a [heartbeat](./heartbeats.md) follows says so, such as **Pings heartbeat nightly-hb after each run**.
 
 <!-- screenshot: deploy-backups: the Backups tab of web-1 with one backup, shop-db: MySQL · shop · Daily at 03:00 · Keeps 7 dumps, its next and last run, Edit, Run now, Remove and Remove with dumps, and three dumps with their sizes -->
 
@@ -28,7 +28,7 @@ The tab lists each backup, such as **MySQL · shop · Daily at 03:00 · Keeps 7 
 Each file is root's, written as the change set shows it:
 
 - `/usr/local/lib/<command>/backup-<name>.sh`: the script the timer runs.
-- `/etc/systemd/system/<command>-backup-<name>.service`: runs the script as root, at low CPU and disk priority, with the home folders hidden, and able to write only to the backup's folder.
+- `/etc/systemd/system/<command>-backup-<name>.service`: runs the script as root, at low CPU and disk priority, with the home folders hidden, and able to write only to the backup's folder. With a [heartbeat after it](./heartbeats.md#after-a-backup), it also starts the heartbeat's ping when a run succeeds (`OnSuccess=`), and its failure ping when one fails (`OnFailure=`).
 - `/etc/systemd/system/<command>-backup-<name>.timer`: the schedule. Each run starts within 10 minutes of its time, and a run missed while the server was off happens once it's back.
 - `/var/backups/<command>/<name>/`: the dumps' folder, which only root can open.
 
@@ -52,7 +52,7 @@ An engine whose admin login needs a password is refused: **The database engine's
 ## Run now and remove
 
 - **Run now** starts a dump straight away, without waiting for it to end, so the server stays free for other changes. **Last run** shows how it went once it has finished.
-- **Remove** turns the timer off, then removes its three files. The dumps stay in their folder: **Removing it keeps its data on the server: a service's data, or a backup's dumps.**
+- **Remove** turns the timer off, then removes its three files. The dumps stay in their folder: **Removing it keeps its data on the server: a service's data, or a backup's dumps.** A heartbeat that pinged after it stays on the server, with nothing to start it: edit or remove it on the [Heartbeats](./heartbeats.md) tab.
 - **Remove with dumps** also deletes the backup's folder, with every dump in it. Nothing brings them back.
 
 If a step of a change fails, the job puts the files back, as every change set does (see [Apply](./servers.md#apply)).
