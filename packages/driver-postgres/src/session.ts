@@ -1,26 +1,20 @@
 import type { Socket } from 'node:net';
 
 import { suiteError } from '@suite/contracts';
-import type {
-  DriverSession,
-  ExecuteOptions,
-  ExecuteResult,
-  Introspector,
-  ServerInfo,
-} from '@suite/driver-api';
+import type { DriverSession, ExecuteOptions, ExecuteResult, Introspector } from '@suite/driver-api';
 import type pg from 'pg';
 
 import { sendCancelRequest } from './cancel';
-import { ATTRIBUTES_SQL, ColumnResolver, TYPES_SQL, type AttributeRow, type TypeRow } from './columns';
+import { ATTRIBUTES_SQL, TYPES_SQL, type AttributeRow, type TypeRow } from './columns';
 import type { PostgresServerInfo } from './dialect';
-import { mapPostgresError } from './errors';
 import { executeStatement } from './execute';
 import { asJson, type Catalog } from './introspect/catalog';
-import { PostgresIntrospector } from './introspector';
+import type { ColumnTypes, PostgresProfile } from './profiles/types';
 
-// One live Postgres connection (spec 02 §7.3): one pg.Client per session.
+// One live Postgres connection (spec 02 §7.3): one pg.Client per session. Its profile (WP 5.6) says how it reads the
+// server's facts, how catalog rows come back, how result columns get their types and how errors read.
 
-interface StartupFacts {
+export interface StartupFacts {
   pid: string;
   version: string;
   version_num: string;
@@ -84,12 +78,13 @@ export class PostgresSession implements DriverSession {
   private ended = false;
   private cancelRequested = false;
   private noticeHandler: ((message: string) => void) | null = null;
-  private readonly resolver: ColumnResolver;
+  private readonly resolver: ColumnTypes;
 
   private constructor(
     readonly client: pg.Client,
     private readonly protocol: ProtocolState,
-    readonly server: ServerInfo,
+    readonly profile: PostgresProfile,
+    readonly server: PostgresServerInfo,
     readonly backendId: string,
     private readonly database: string,
     /** `standard_conforming_strings` at connect time: the dialect escapes literals for it. */
@@ -103,13 +98,15 @@ export class PostgresSession implements DriverSession {
       rows: async <T>(sql: string, params: unknown[] = []): Promise<T[]> => {
         if (this.ended)
           throw suiteError('CONNECTION_LOST', 'The connection to the server is closed.', { retryable: true });
-        const wrapped = asJson(sql);
+        // 'plain' rows come back as text, and the profile's introspector parses them.
+        const text = profile.catalogRows === 'json' ? asJson(sql) : sql;
         try {
-          const { rows } = await client.query<{ rows: string }>(wrapped, params);
+          if (profile.catalogRows === 'plain') return (await client.query(text, params)).rows as T[];
+          const { rows } = await client.query<{ rows: string }>(text, params);
           return JSON.parse(rows[0]?.rows ?? '[]') as T[];
         } catch (error) {
           // A position inside the driver's own catalog query means nothing to the user.
-          const { code, message, retryable, detail, hint, engineCode } = mapPostgresError(error, wrapped);
+          const { code, message, retryable, detail, hint, engineCode } = profile.mapError(error, text);
           throw suiteError(code, message, {
             retryable,
             ...(detail === undefined ? {} : { detail }),
@@ -119,8 +116,8 @@ export class PostgresSession implements DriverSession {
         }
       },
     });
-    this.introspector = new PostgresIntrospector(catalog);
-    this.resolver = new ColumnResolver({
+    this.introspector = profile.introspector(catalog);
+    this.resolver = profile.columnTypes({
       types: async (oids) => (await client.query<TypeRow>(TYPES_SQL, [oids])).rows,
       attributes: async (tables) => (await client.query<AttributeRow>(ATTRIBUTES_SQL, [tables])).rows,
     });
@@ -136,24 +133,25 @@ export class PostgresSession implements DriverSession {
   }
 
   /** Reads what the session needs to know about the server right after connecting. */
-  static async start(client: pg.Client, cancelSockets?: () => Socket): Promise<PostgresSession> {
+  static async start(
+    client: pg.Client,
+    profile: PostgresProfile,
+    cancelSockets?: () => Socket,
+  ): Promise<PostgresSession> {
     const protocol = new ProtocolState(client);
-    const { rows } = await client.query<StartupFacts>(
-      `SELECT pg_backend_pid()::text AS pid, current_setting('server_version') AS version,
-              current_setting('server_version_num') AS version_num,
-              current_setting('standard_conforming_strings') AS standard_strings,
-              current_database() AS database,
-              current_setting('scram_iterations', true) AS scram_iterations`,
-    );
+    const { rows } = await client.query<Record<string, string | null>>(profile.factsSql);
     const facts = rows[0];
-    if (!facts) throw suiteError('INTERNAL', 'The server did not describe itself after connecting.');
+    if (typeof facts?.pid !== 'string' || typeof facts.database !== 'string')
+      throw suiteError('INTERNAL', 'The server did not describe itself after connecting.');
+    const server = profile.serverInfo(facts);
     return new PostgresSession(
       client,
       protocol,
-      serverInfoOf(facts),
+      profile,
+      server,
       facts.pid,
       facts.database,
-      facts.standard_strings === 'on',
+      server.standardStrings === true,
       cancelSockets,
     );
   }
@@ -173,8 +171,7 @@ export class PostgresSession implements DriverSession {
           return tag;
         },
         requestCancel: () => {
-          this.cancelRequested = true;
-          void sendCancelRequest(this.client, this.cancelSockets);
+          void this.cancelByProtocol();
         },
         setNoticeHandler: (handler) => {
           this.noticeHandler = handler;
@@ -184,13 +181,22 @@ export class PostgresSession implements DriverSession {
       },
       sql,
       opts,
-      (error) => mapPostgresError(error, sql, this.cancelRequested),
+      (error) => this.profile.mapError(error, sql, this.cancelRequested),
     );
   }
 
   /** Marks the next 57014 as a user cancel rather than a statement timeout. */
   markCancelRequested(): void {
     this.cancelRequested = true;
+  }
+
+  /**
+   * Cancels what the session runs with the protocol's CancelRequest, over a socket from ConnectParams.socketFactory
+   * for TCP sessions; the next 57014 reads as a user cancel. Never rejects.
+   */
+  cancelByProtocol(): Promise<void> {
+    this.cancelRequested = true;
+    return sendCancelRequest(this.client, this.cancelSockets);
   }
 
   transactionState(): 'idle' | 'active' | 'failed' | 'unknown' {

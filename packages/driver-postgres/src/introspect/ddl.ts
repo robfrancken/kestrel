@@ -1,13 +1,8 @@
 import { suiteError, type ObjectRef } from '@suite/contracts';
 
 import { checkDatabase, notFound, qualifiedName, quoteIdent, stringLiteral, type Catalog } from './catalog';
-import {
-  SEQUENCE_COLUMNS,
-  loadTableCatalog,
-  type ColumnRow,
-  type SequenceRow,
-  type TableCatalog,
-} from './table';
+import type { CatalogSql } from './sql';
+import { loadTableCatalog, type ColumnRow, type SequenceRow, type TableCatalog } from './table';
 
 // `ddl()` (WP 1.1 item 7). Tables are assembled from the same catalog rows as `table()`: columns, then the
 // constraints from `pg_get_constraintdef`, then indexes that back no constraint, comments and triggers. Everything
@@ -166,58 +161,6 @@ export function viewDdl(table: TableCatalog, standardStrings: boolean): string {
   return parts.join('\n\n');
 }
 
-const ROUTINES_SQL = `SELECT pg_catalog.pg_get_functiondef(p.oid) AS definition
-FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
-WHERE p.proname = $2 AND p.prokind = $3 AND (n.nspname = $1 OR ($1::text IS NULL AND pg_catalog.pg_function_is_visible(p.oid)))
-  AND ($4::text IS NULL OR pg_catalog.pg_get_function_identity_arguments(p.oid) = $4)
-ORDER BY pg_catalog.pg_get_function_identity_arguments(p.oid)`;
-
-const SEQUENCE_SQL = `SELECT ${SEQUENCE_COLUMNS}
-FROM pg_catalog.pg_class s
-JOIN pg_catalog.pg_namespace sn ON sn.oid = s.relnamespace
-JOIN pg_catalog.pg_sequence q ON q.seqrelid = s.oid
-WHERE s.relname = $2 AND s.relkind = 'S'
-  AND (sn.nspname = $1 OR ($1::text IS NULL AND pg_catalog.pg_table_is_visible(s.oid)))`;
-
-const TRIGGER_SQL = `SELECT pg_catalog.pg_get_triggerdef(t.oid) AS definition, t.tgenabled <> 'D' AS enabled,
-  n.nspname AS schema, c.relname AS "table", t.tgname AS name
-FROM pg_catalog.pg_trigger t
-JOIN pg_catalog.pg_class c ON c.oid = t.tgrelid
-JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-WHERE t.tgname = $2 AND NOT t.tgisinternal
-  AND (n.nspname = $1 OR ($1::text IS NULL AND pg_catalog.pg_table_is_visible(c.oid)))
-  -- A trigger's ref carries its table in \`signature\` (objects() sets it); without one, every table's trigger.
-  AND ($3::text IS NULL OR c.relname = $3)
-ORDER BY c.relname`;
-
-const INDEX_SQL = `SELECT pg_catalog.pg_get_indexdef(c.oid) AS definition
-FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-WHERE c.relname = $2 AND c.relkind IN ('i', 'I')
-  AND (n.nspname = $1 OR ($1::text IS NULL AND pg_catalog.pg_table_is_visible(c.oid)))`;
-
-const TYPE_SQL = `SELECT n.nspname AS schema, t.typname AS name, t.typtype::text AS typtype,
-  pg_catalog.format_type(t.typbasetype, t.typtypmod) AS "baseType", t.typnotnull AS "notNull",
-  t.typdefault AS "default", pg_catalog.obj_description(t.oid, 'pg_type') AS comment,
-  CASE WHEN t.typcollation <> bt.typcollation THEN quote_ident(cn.nspname) || '.' || quote_ident(co.collname)
-  END AS "collationSql",
-  (SELECT array_agg(e.enumlabel ORDER BY e.enumsortorder) FROM pg_catalog.pg_enum e WHERE e.enumtypid = t.oid)
-    AS labels,
-  (SELECT coalesce(json_agg(json_build_object('name', c.conname, 'definition',
-                                              pg_catalog.pg_get_constraintdef(c.oid)) ORDER BY c.conname), '[]')
-   FROM pg_catalog.pg_constraint c WHERE c.contypid = t.oid AND c.contype = 'c') AS constraints,
-  (SELECT coalesce(json_agg(json_build_object('name', a.attname, 'dataType',
-                                              pg_catalog.format_type(a.atttypid, a.atttypmod)) ORDER BY a.attnum), '[]')
-   FROM pg_catalog.pg_attribute a WHERE a.attrelid = t.typrelid AND a.attnum > 0 AND NOT a.attisdropped)
-    AS attributes
-FROM pg_catalog.pg_type t
-JOIN pg_catalog.pg_namespace n ON n.oid = t.typnamespace
-LEFT JOIN pg_catalog.pg_type bt ON bt.oid = t.typbasetype
-LEFT JOIN pg_catalog.pg_collation co ON co.oid = t.typcollation
-LEFT JOIN pg_catalog.pg_namespace cn ON cn.oid = co.collnamespace
-LEFT JOIN pg_catalog.pg_class r ON r.oid = t.typrelid
-WHERE t.typname = $2 AND (t.typtype IN ('e', 'd') OR (t.typtype = 'c' AND r.relkind = 'c'))
-  AND (n.nspname = $1 OR ($1::text IS NULL AND pg_catalog.pg_type_is_visible(t.oid)))`;
-
 interface TypeRow {
   schema: string;
   name: string;
@@ -260,7 +203,7 @@ export function typeDdl(row: TypeRow, standardStrings: boolean): string {
 
 const signatureOf = (target: ObjectRef): string | null => target.signature ?? null;
 
-export async function objectDdl(catalog: Catalog, target: ObjectRef): Promise<string> {
+export async function objectDdl(catalog: Catalog, sql: CatalogSql, target: ObjectRef): Promise<string> {
   checkDatabase(catalog, target.database);
   const key = [target.schema, target.name];
   switch (target.kind) {
@@ -269,7 +212,7 @@ export async function objectDdl(catalog: Catalog, target: ObjectRef): Promise<st
     case 'foreignTable':
     case 'view':
     case 'materializedView': {
-      const table = await loadTableCatalog(catalog, target);
+      const table = await loadTableCatalog(catalog, sql, target);
       const relkind = table.relation.relkind;
       return relkind === 'v' || relkind === 'm'
         ? viewDdl(table, catalog.standardStrings)
@@ -278,7 +221,7 @@ export async function objectDdl(catalog: Catalog, target: ObjectRef): Promise<st
     case 'function':
     case 'procedure': {
       const prokind = target.kind === 'procedure' ? 'p' : 'f';
-      const rows = await catalog.rows<{ definition: string }>(ROUTINES_SQL, [
+      const rows = await catalog.rows<{ definition: string }>(sql.DDL_ROUTINES, [
         ...key,
         prokind,
         signatureOf(target),
@@ -287,7 +230,7 @@ export async function objectDdl(catalog: Catalog, target: ObjectRef): Promise<st
       return rows.map((row) => statement(row.definition)).join('\n\n');
     }
     case 'sequence': {
-      const [row] = await catalog.rows<Omit<SequenceRow, 'column'>>(SEQUENCE_SQL, key);
+      const [row] = await catalog.rows<Omit<SequenceRow, 'column'>>(sql.DDL_SEQUENCE, key);
       if (!row) throw notFound(target, 'sequence');
       return sequenceDdl(row);
     }
@@ -298,7 +241,7 @@ export async function objectDdl(catalog: Catalog, target: ObjectRef): Promise<st
         schema: string;
         table: string;
         name: string;
-      }>(TRIGGER_SQL, [...key, target.signature ?? null]);
+      }>(sql.DDL_TRIGGER, [...key, target.signature ?? null]);
       if (rows.length === 0) throw notFound(target, 'trigger');
       return rows
         .flatMap((row) => [
@@ -312,12 +255,12 @@ export async function objectDdl(catalog: Catalog, target: ObjectRef): Promise<st
         .join('\n\n');
     }
     case 'index': {
-      const [row] = await catalog.rows<{ definition: string }>(INDEX_SQL, key);
+      const [row] = await catalog.rows<{ definition: string }>(sql.DDL_INDEX, key);
       if (!row) throw notFound(target, 'index');
       return statement(row.definition);
     }
     case 'type': {
-      const [row] = await catalog.rows<TypeRow>(TYPE_SQL, key);
+      const [row] = await catalog.rows<TypeRow>(sql.DDL_TYPE, key);
       if (!row) throw notFound(target, 'type');
       return typeDdl(row, catalog.standardStrings);
     }
