@@ -92,6 +92,15 @@ export async function openProjectOverview(page: Page): Promise<void> {
   await expect(page.getByTestId('projects.overview')).toBeVisible();
 }
 
+/** Settings → Agents (WP 5.18) with the bridge on and the connections loaded. */
+async function openAgents(page: Page): Promise<void> {
+  await runFromPalette(page, 'Open settings');
+  await page.getByTestId('settings.sections.mcp').click();
+  await expect(page.getByTestId(`mcp.connection.${LOCAL_SQLITE}`)).toBeVisible();
+  await page.getByTestId('mcp.bridge.switch').click();
+  await expect(page.getByTestId('mcp.bridge.status')).toHaveText('Listening');
+}
+
 export const SCREENS: Screen[] = [
   {
     // WP 5.14 (PANE-5): a table and a query side by side, the query's pane active.
@@ -430,6 +439,21 @@ export const SCREENS: Screen[] = [
     scenario: 'projects',
     settings: { 'labs.projects': true },
     open: openProjectOverview,
+  },
+  {
+    // WP 5.18 (plan §3.8): Settings → Agents with the bridge on, then the typed opt-in for a production connection.
+    name: 'settings agents',
+    scenario: 'projects',
+    open: openAgents,
+  },
+  {
+    name: 'agents opt-in',
+    scenario: 'projects',
+    open: async (page) => {
+      await openAgents(page);
+      await page.getByTestId(`mcp.connection.${PROD_EU}.read`).click();
+      await expect(page.getByTestId('mcp.optIn.cancel')).toBeFocused();
+    },
   },
   {
     name: 'keymap',
