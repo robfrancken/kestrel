@@ -18,8 +18,11 @@ type ExplainPlanFn = NonNullable<DriverDescriptor['explainPlan']>;
 
 const notAPlan = () => suiteError('INTERNAL', 'Redshift answered EXPLAIN with something that is not a plan');
 
-/** A node's line: its text, then `(cost=<startup>..<total> rows=<n> width=<n>)`. */
-const NODE = /^(.*?)\s+\(cost=(\d+(?:\.\d+)?)\.\.(\d+(?:\.\d+)?) rows=(\d+) width=(\d+)\)$/;
+/**
+ * A node's line: its text, then `(cost=<startup>..<total> rows=<n> width=<n>)`. The text ends at a non-space, so each
+ * run of spaces is tried once: a lazy `.*?` before `\s+` retried every run from each of its characters (quadratic).
+ */
+const NODE = /^(.*\S)\s+\(cost=(\d+(?:\.\d+)?)\.\.(\d+(?:\.\d+)?) rows=(\d+) width=(\d+)\)$/;
 
 /** What `detail` shows: the first of these the node has. */
 const DETAIL_KEYS = ['Hash Cond', 'Merge Cond', 'Join Filter', 'Filter', 'Sort Key', 'Group Key'];

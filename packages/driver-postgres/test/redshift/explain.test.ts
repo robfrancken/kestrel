@@ -82,6 +82,28 @@ describe('normalizeRedshift', () => {
     for (const text of ['', 'secret value'])
       expect(() => normalizeRedshift(text)).toThrow(expect.objectContaining({ code: 'INTERNAL' }));
   });
+
+  // Review of #450, item 1: a node pattern that started with a lazy `.*?` before `\s+` backtracked over every run of
+  // spaces, so a 40,000-space line took seconds. Long space runs in a Filter: line and in a node line read linearly.
+  it('reads a 1 MB Filter: line and a 1 MB node line in time proportional to their length', () => {
+    const cpuMs = (spaces: number): number => {
+      const text = [
+        'XN Seq Scan on t  (cost=0.00..1.00 rows=1 width=4)',
+        `  Filter: (${' '.repeat(spaces)}x)`,
+        `  ->  XN Seq Scan on u${' '.repeat(spaces)}y  (cost=0.00..1.00 rows=1 width=4)`,
+      ].join('\n');
+      const started = process.cpuUsage();
+      normalizeRedshift(text);
+      const cpu = process.cpuUsage(started);
+      return (cpu.user + cpu.system) / 1000;
+    };
+    cpuMs(1024); // warm up
+    const small = cpuMs(64 * 1024);
+    expect(small).toBeLessThan(1000);
+    const large = cpuMs(1024 * 1024);
+    expect(large).toBeLessThan(Math.max(small, 5) * 40);
+    expect(large).toBeLessThan(2000);
+  });
 });
 
 describe('explainRedshift', () => {
