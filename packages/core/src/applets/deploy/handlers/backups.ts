@@ -1,8 +1,10 @@
-import { defineHandlers, pendingHandlers } from '#core/server/handlers';
+import { defineHandlers } from '#core/server/handlers';
+import { deployService } from '../service';
 
-// Backup timers (deploy Phase 4 plan §3.4): their change sets are deploy.changes.*; this lists them. It lands in WP
-// 15.25 (Phase 4 PR 7); until then it rejects UNSUPPORTED.
+// Backup timers (deploy Phase 4 plan §3.4): their change sets are deploy.changes.*'s `backup` area; this lists them,
+// as root reads them on the Server.
 
 export default defineHandlers({
-  ...pendingHandlers('15.25', ['deploy.backups.list']),
+  'deploy.backups.list': ({ serverId }, { services, origin, signal }) =>
+    deployService(services).backups.list(serverId, origin, signal),
 });

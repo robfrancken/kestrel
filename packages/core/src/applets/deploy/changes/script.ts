@@ -1,5 +1,6 @@
 import { brand } from '@suite/brand';
 import {
+  BACKUP_SLUG_PATTERN,
   DEPLOY_ID_PATTERN,
   isCidr,
   ProvisionDeployUserSchema,
@@ -95,6 +96,9 @@ const SSHD_FOLDER = '/etc/ssh/';
 const SSH_UNITS: ReadonlySet<string> = new Set(['ssh', 'ssh.service', 'ssh.socket', 'sshd', 'sshd.service']);
 const SSHD_RELOAD = ['systemctl', 'reload', 'ssh'];
 const LIB = `/var/lib/${exe}`;
+/** Where a backup's script goes, and its dumps (deploy Phase 4 plan §3.4). */
+const BACKUP_SCRIPTS = `/usr/local/lib/${exe}`;
+const BACKUPS = `/var/backups/${exe}/`;
 /** The folders the areas make, each with its only mode and owner (review of #318). */
 const FOLDERS: readonly (readonly string[])[] = [
   ['-d', '-m', '0755', LIB, `${LIB}/acme`], // the site's ACME challenges
@@ -103,13 +107,22 @@ const FOLDERS: readonly (readonly string[])[] = [
   ['-d', '-m', '0755', '--', `/etc/${exe}`],
   ['-d', '-m', '0700', '--', COMPOSER_STAGING],
   ['-m', '0600', '--', '/dev/null', SWAP_FILE], // an empty swap file only root reads, before fallocate
+  ['-d', '-m', '0755', '--', BACKUP_SCRIPTS],
 ];
 const WORKER_LOGS = `/var/log/${exe}/`;
 const SLUG = /^[A-Za-z0-9_-]{1,60}$/;
 
-/** The folders `install` makes: a fixed one, the deploy user's /var/www (its own owner only), or a worker log folder. */
+/** A backup's own folder, `/var/backups/<exe>/<slug>`: only root reads its dumps. */
+const isBackupFolder = (path: string | undefined): boolean =>
+  path !== undefined && path.startsWith(BACKUPS) && BACKUP_SLUG_PATTERN.test(path.slice(BACKUPS.length));
+
+/**
+ * The folders `install` makes: a fixed one, the deploy user's /var/www (its own owner only), a worker log folder, or
+ * a backup's folder (root's, 0700).
+ */
 function isFolder(args: readonly string[]): boolean {
   if (FOLDERS.some((shape) => same(args, shape))) return true;
+  if (isBackupFolder(args[4]) && same(args, ['-d', '-m', '0700', '--', args[4] ?? ''])) return true;
   const user = args[2] ?? '';
   if (args[1] === '-o')
     return (
@@ -142,14 +155,35 @@ const UNITS: ReadonlySet<string> = new Set([
 ]);
 const PHP_UNIT = /^php\d{1,2}\.\d{1,2}-fpm$/;
 const isUnit = (name: string): boolean => UNITS.has(name) || PHP_UNIT.test(name);
+/** A backup's unit of this kind, `<exe>-backup-<slug>.<kind>` (deploy Phase 4 plan §3.4). */
+const isBackupUnit = (name: string, kind: 'service' | 'timer'): boolean => {
+  const prefix = `${exe}-backup-`;
+  const suffix = `.${kind}`;
+  return (
+    name.startsWith(prefix) &&
+    name.endsWith(suffix) &&
+    BACKUP_SLUG_PATTERN.test(name.slice(prefix.length, -suffix.length))
+  );
+};
 
-/** systemctl's argv: daemon-reload, a reload of nginx, a PHP-FPM or sshd, or a unit enabled, started, stopped… */
+/**
+ * systemctl's argv: daemon-reload, a reload of nginx, a PHP-FPM or sshd, or a unit enabled, started, stopped…; and a
+ * backup's timer enabled, disabled or restarted, or its service started without waiting (Run now).
+ */
 function isSystemctl(args: readonly string[]): boolean {
   const [verb = '', first = '', second = ''] = args;
   if (args.length === 1) return verb === 'daemon-reload';
-  if (args.length === 3) return verb === 'enable' && first === '--now' && isUnit(second);
+  if (args.length === 3)
+    return (
+      (first === '--now' &&
+        ((verb === 'enable' && (isUnit(second) || isBackupUnit(second, 'timer'))) ||
+          (verb === 'disable' && isBackupUnit(second, 'timer')))) ||
+      // Run now, without waiting for the dump (review of #403).
+      (verb === 'start' && first === '--no-block' && isBackupUnit(second, 'service'))
+    );
   if (args.length !== 2) return false;
   if (verb === 'reload') return first === 'nginx' || first === 'ssh' || PHP_UNIT.test(first);
+  if (verb === 'restart' && isBackupUnit(first, 'timer')) return true;
   return ['start', 'stop', 'restart'].includes(verb) && isUnit(first);
 }
 
@@ -161,7 +195,12 @@ function isSystemctl(args: readonly string[]): boolean {
  */
 const SHAPES: ReadonlyMap<string, (args: readonly string[]) => boolean> = new Map([
   ['install', isFolder],
-  ['rm', (args) => same(args, ['-f', '--', COMPOSER_SETUP, COMPOSER_SIG])],
+  [
+    'rm',
+    (args) =>
+      same(args, ['-f', '--', COMPOSER_SETUP, COMPOSER_SIG]) ||
+      (isBackupFolder(args[2]) && same(args, ['-rf', '--', args[2] ?? ''])), // a backup's dumps, on purge
+  ],
   ['systemctl', isSystemctl],
   [
     'useradd',
@@ -274,6 +313,14 @@ function linkOf(argv: readonly string[]): { link: string; target: string | null 
   return { link, target: program === 'ln' ? (first ?? null) : null };
 }
 
+/** `systemctl daemon-reload`: systemd reads its units again, and a broken one fails only itself, so nothing validates it. */
+const isDaemonReload = (op: ServerOperation): boolean =>
+  op.kind === 'command' && same(op.argv, ['systemctl', 'daemon-reload']);
+
+/** A folder `install -d` makes (isFolder checked its shape). */
+const isFolderCommand = (op: ServerOperation): boolean =>
+  op.kind === 'command' && op.argv[0] === 'install' && op.argv[1] === '-d';
+
 function phaseOf(op: ServerOperation, seenFiles: boolean): Phase {
   if (op.kind === 'packages') return 'packages';
   if (op.kind === 'file') return 'files';
@@ -289,7 +336,12 @@ function phaseOf(op: ServerOperation, seenFiles: boolean): Phase {
   }
 }
 
-/** Each operation's phase, checked: in PHASES' order, commands on one side of the files only. */
+/**
+ * Each operation's phase, checked: in PHASES' order, commands on one side of the files only. A change set that makes
+ * the folders its files go in and runs commands after them (a backup's timer, enabled once its script is there:
+ * areas/backup.ts) makes those folders in its files step, so its one `commands` step is the one after; a revert leaves
+ * a folder it made, as it does a command run before the files.
+ */
 function phases(operations: readonly ServerOperation[]): Phase[] {
   const list: Phase[] = [];
   let seenFiles = false;
@@ -301,13 +353,24 @@ function phases(operations: readonly ServerOperation[]): Phase[] {
       throw new Error(`A change set's operations are out of order: ${phase} after ${last}`);
     list.push(phase);
   }
-  if (list.includes('before') && list.includes('after'))
-    throw new Error(
-      'A change set’s commands are out of order: they run before its files or after its reloads, not both',
-    );
+  if (list.includes('before') && list.includes('after')) {
+    if (operations.some((op, index) => list[index] === 'before' && !isFolderCommand(op)))
+      throw new Error(
+        'A change set’s commands are out of order: they run before its files or after its reloads, not both',
+      );
+    list.forEach((phase, index) => {
+      if (phase === 'before') list[index] = 'files';
+    });
+  }
   if (list.filter((phase) => phase === 'packages').length > 1)
     throw new Error('A change set has one packages operation');
-  if (list.includes('files') && list.includes('reload') && !list.includes('validate'))
+  const reloads = operations.filter((_, index) => list[index] === 'reload');
+  if (
+    list.includes('files') &&
+    reloads.length > 0 &&
+    !reloads.every(isDaemonReload) &&
+    !list.includes('validate')
+  )
     throw new Error('A change set that reloads files it wrote must validate them first');
   return list;
 }

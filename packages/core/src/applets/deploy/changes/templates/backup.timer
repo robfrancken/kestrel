@@ -1,0 +1,10 @@
+[Unit]
+Description=Backup {{slug}}: a dump of {{database}}, {{schedule}}
+
+[Timer]
+OnCalendar={{calendar}}
+Persistent=true
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target
