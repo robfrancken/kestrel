@@ -18,15 +18,15 @@ import CiResult from './CiResult.vue';
 const props = defineProps<{ target: DeployTarget }>();
 const { t } = useI18n();
 const store = useTargetsStore();
-const ci = useCi(
-  () => store.projectId,
-  () => props.target,
-);
-void ci.load();
-
 const environment = computed(
   () => store.environment(props.target.environmentKey)?.name ?? props.target.environmentKey,
 );
+const ci = useCi(
+  () => store.projectId,
+  () => props.target,
+  () => environment.value,
+);
+void ci.load();
 const status = computed(() => ci.status.value);
 const server = computed(
   () =>
@@ -56,6 +56,18 @@ const canWrite = computed(
       <p v-if="!ci.plan.value" class="text-text-2 text-xs" data-testid="deploy.ci.gate">
         {{ t('deploy.ci.gate') }}
       </p>
+    </section>
+
+    <section v-if="ci.failed.value" class="grid gap-2" data-testid="deploy.ci.loadFailed">
+      <p class="text-text-2 text-xs">{{ t('deploy.ci.loadFailed') }}</p>
+      <CommonButton
+        size="sm"
+        variant="outline"
+        class="justify-self-start"
+        data-testid="deploy.ci.retry"
+        @click="ci.load"
+        >{{ t('deploy.ci.retry') }}</CommonButton
+      >
     </section>
 
     <template v-if="status">
@@ -134,6 +146,17 @@ const canWrite = computed(
         :variable="variable"
         @rotate="ci.propose('rotate')"
       />
+      <section v-if="ci.replan.value" class="grid gap-2" data-testid="deploy.ci.planChanged">
+        <p class="text-text-2 text-xs">{{ t('deploy.ci.planChanged') }}</p>
+        <CommonButton
+          size="sm"
+          class="justify-self-start"
+          :disabled="ci.busy.value"
+          data-testid="deploy.ci.planAgain"
+          @click="ci.planAgain"
+          >{{ t('deploy.ci.planAgain') }}</CommonButton
+        >
+      </section>
       <CiPlanPanel
         v-if="ci.plan.value"
         :plan="ci.plan.value"

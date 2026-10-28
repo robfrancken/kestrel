@@ -1,9 +1,12 @@
+import { suiteError, toSuiteError, type DeployCiPlan } from '@suite/contracts';
 import { getActivePinia } from 'pinia';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { renderBefore } from '#app/shell/__tests__/harness';
 import CiResult from '../components/CiResult.vue';
-import { ciOutcome } from '../composables/ci';
+import CiTab from '../components/CiTab.vue';
+import { ciOutcome, ciRefusal } from '../composables/ci';
+import { useTargetsStore } from '../stores/targets';
 import {
   byTestId,
   click,
@@ -16,6 +19,8 @@ import {
   until,
   waitFor,
   watchParams,
+  watchResults,
+  watchToasts,
   type TestApp,
 } from './helpers';
 
@@ -26,7 +31,10 @@ import {
 // hash the user saw. `stale` offers Update. The gate note says CI deploys skip {brand}'s gate and its migration
 // preview, and `copied: false` tells the user to rotate. From #411's review: the plan says the committed workflow
 // names the host, port and login, that a public repository's Actions log shows the deploy's output, and that clipboard
-// history or sync (macOS) may keep the key. Push-to-deploy reaches one Server for now.
+// history or sync (macOS) may keep the key. Push-to-deploy reaches one Server for now. From #418's review: a Project or
+// environment switch discards the open plan and reads the status again; a plan the core refuses as changed or expired
+// offers Plan again; a workflow that changed since it was read is read again; a status that fails to load offers Retry;
+// and a severalServers refusal toasts the tab's own line.
 
 let app: TestApp | null = null;
 afterEach(() => {
@@ -207,5 +215,124 @@ describe('stale', () => {
     await click('deploy.ci.update');
     await waitFor('deploy.ci.plan');
     expect(plans).toEqual([{ ...STAGING, action: 'install' }]);
+  });
+});
+
+describe('a Project or environment switch', () => {
+  /** The CI tab on shop's staging, drawn on its own so it stays mounted while the Project changes under it. */
+  async function standalone(mounted: TestApp): Promise<() => void> {
+    await showDeploy(mounted, 'deploy.target.staging');
+    const store = useTargetsStore();
+    await until(() => store.target('staging') !== null);
+    const unmount = renderBefore(mounted, CiTab, { target: store.target('staging') });
+    await waitFor('deploy.ci.state');
+    return unmount;
+  }
+
+  it('discards the open plan, clears the status and reads it again for the new Project', async () => {
+    app = await mountDeploy();
+    const unmount = await standalone(app);
+    const discarded = watchParams(app, 'deploy.ci.discard');
+    const planned = watchResults(app, 'deploy.ci.plan') as DeployCiPlan[];
+    await click('deploy.ci.install');
+    await waitFor('deploy.ci.plan');
+    const statuses = watchParams(app, 'deploy.ci.status');
+
+    app.shell.workspace.setActiveProject({ projectId: PROJECT_IDS.oldShop, environmentKey: 'staging' });
+    await until(() => discarded.length === 1);
+    expect(discarded).toEqual([{ planId: planned[0]?.planId }]);
+    expect(byTestId('deploy.ci.plan')).toBeNull();
+    expect(byTestId('deploy.ci.plan.apply')).toBeNull();
+    expect(byTestId('deploy.ci.state')).toBeNull();
+    await until(() => statuses.length === 1);
+    expect(statuses).toEqual([{ projectId: PROJECT_IDS.oldShop, environmentKey: 'staging' }]);
+
+    app.shell.workspace.setActiveProject({ projectId: PROJECT_IDS.shop, environmentKey: 'staging' });
+    await until(() => textOf('deploy.ci.state') === 'Not set up');
+    expect(discarded).toHaveLength(1);
+    expect((await otherWindow(app).deploy.ci.status(STAGING)).state).toBe('none');
+    unmount();
+  });
+
+  it('offers Retry when the status fails to load, which reads it again', async () => {
+    app = await mountDeploy();
+    const unmount = await standalone(app);
+    app.shell.workspace.setActiveProject({ projectId: PROJECT_IDS.oldShop, environmentKey: 'staging' });
+    const retry = await waitFor('deploy.ci.retry');
+    expect(textOf('deploy.ci.loadFailed')).toContain('Couldn’t read push-to-deploy');
+    const statuses = watchParams(app, 'deploy.ci.status');
+    retry.click();
+    await until(() => statuses.length === 1);
+    expect(statuses).toEqual([{ projectId: PROJECT_IDS.oldShop, environmentKey: 'staging' }]);
+    unmount();
+  });
+});
+
+describe('a plan or workflow that changed', () => {
+  it('offers Plan again when the core no longer holds the plan, and plans the same action', async () => {
+    app = await ciTab();
+    const planned = watchResults(app, 'deploy.ci.plan') as DeployCiPlan[];
+    await click('deploy.ci.install');
+    await waitFor('deploy.ci.plan');
+    await otherWindow(app).deploy.ci.discard({ planId: planned[0]?.planId ?? '' });
+    const toasts = watchToasts(app);
+
+    await click('deploy.ci.plan.apply');
+    await waitFor('deploy.ci.planChanged');
+    expect(byTestId('deploy.ci.plan')).toBeNull();
+    expect(toasts).toEqual([]);
+    expect(textOf('deploy.ci.planChanged')).toContain('Plan again');
+
+    const plans = watchParams(app, 'deploy.ci.plan');
+    await click('deploy.ci.planAgain');
+    await waitFor('deploy.ci.plan');
+    expect(plans).toEqual([{ ...STAGING, action: 'install' }]);
+    expect(byTestId('deploy.ci.planChanged')).toBeNull();
+  });
+
+  it('reads the workflow again when it changed since the tab read it, and writes nothing', async () => {
+    app = await ciTab();
+    await install(app);
+    await waitFor('deploy.ci.workflow.write');
+    const client = otherWindow(app);
+    const { section } = await client.deploy.recipe.get({ projectId: PROJECT_IDS.shop });
+    const staging = section?.environments['staging'];
+    if (section === null || staging === undefined) throw new Error('shop has a recipe with staging');
+    await client.deploy.recipe.save({
+      projectId: PROJECT_IDS.shop,
+      section: {
+        ...section,
+        environments: { ...section.environments, staging: { ...staging, branch: 'release' } },
+      },
+    });
+    const toasts = watchToasts(app);
+    const statuses = watchParams(app, 'deploy.ci.status');
+
+    await click('deploy.ci.workflow.write');
+    await until(() => toasts.length === 1);
+    expect(toasts[0]).toMatchObject({ kind: 'warning', title: 'The workflow changed' });
+    expect(toasts[0]?.description).toContain('nothing was written');
+    await until(() => statuses.length === 1);
+    expect((await client.deploy.ci.status(STAGING)).workflow.state).toBe('absent');
+  });
+});
+
+describe('severalServers', () => {
+  it('toasts the tab’s own line, which names the environment', async () => {
+    app = await mountDeploy();
+    const toasts = watchToasts(app);
+    const refused = toSuiteError(
+      suiteError('DEPLOY_TARGET_INVALID', 'Push-to-deploy deploys to one Server', {
+        data: { reason: 'severalServers' },
+      }),
+    );
+    expect(ciRefusal('deploy.error.ciPlan', () => 'Fleet')(refused)).toBe(true);
+    expect(toasts).toEqual([
+      {
+        kind: 'error',
+        title: 'Couldn’t plan push-to-deploy',
+        description: expect.stringContaining('Fleet deploys to several Servers') as unknown,
+      },
+    ]);
   });
 });

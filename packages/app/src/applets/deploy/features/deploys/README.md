@@ -44,7 +44,9 @@ window keeps its choice (environment, sub-tab, open run) in `applets.deploy.data
   it didn't run), since the core keeps no text of a result.
   `composables/ci.ts`: push-to-deploy's status, plan, apply and workflow file (deploy Phase 4 plan §3.6), on the
   environment's one Server. The private key never reaches the window: apply's result says only whether main's
-  clipboard took it, and `copied: false` asks for a rotate.
+  clipboard took it, and `copied: false` asks for a rotate. A Project or environment switch discards the open plan and
+  reads the status again, dropping any answer for the one before, so Copy deploy key reaches only the Server on screen.
+  A `PREVIEW_REQUIRED` apply drops the plan for Plan again; a `PREVIEW_REQUIRED` workflow write reads the status again.
   `composables/frames.ts`: the failed tail's PHP stack frames (`…/releases/<id>/app/X.php:42`, `… line 42`), matched
   by a strict pattern and linked only under the run's own release folder. `composables/logs.ts`: the Logs tab's lines
   (deploy Phase 4 plan §3.2), at most 5,000 a source, ANSI codes, control and bidi characters stripped once more, and

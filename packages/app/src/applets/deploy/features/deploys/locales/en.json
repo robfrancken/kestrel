@@ -655,6 +655,10 @@
       "staleBody": "The recipe changed since the deploy script went on the Server, or its key line was changed there. Update installs the current script with a new key.",
       "ciNeedsDirectSsh": "{server} is behind a jump host, which the CI’s ssh can’t take. Push-to-deploy needs a Server the CI reaches directly.",
       "several": "{environment} deploys to several Servers, and push-to-deploy reaches one Server for now. Deploy it from {applet.deploy}.",
+      "loadFailed": "Couldn’t read push-to-deploy for this environment.",
+      "retry": "Retry",
+      "planChanged": "The plan changed or expired before it was applied, so nothing changed on the Server. Plan again to see what it does now.",
+      "planAgain": "Plan again",
       "fingerprintLabel": "Key fingerprint",
       "noFingerprint": "Unknown",
       "variableLabel": "CI secret",
@@ -708,7 +712,9 @@
         "foreign": "A file {brand} didn’t write is at this path, so {brand} leaves it as it is. Move or remove it to write the workflow.",
         "body": "Writes {path} into the Project folder. Nothing is written before you press it.",
         "write": "Write workflow file",
-        "written": "Wrote {path}. Commit it and push to {branch}."
+        "written": "Wrote {path}. Commit it and push to {branch}.",
+        "changed": "The workflow changed",
+        "changedBody": "It changed since this tab read it, so nothing was written. Press Write workflow file again to write the current one."
       }
     }
   },
