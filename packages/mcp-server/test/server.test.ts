@@ -283,6 +283,13 @@ describe('the tool list', () => {
       expect(description).toMatch(words);
   });
 
+  // Follow-up to the security review of #441: the core's row cap.
+  it('run_write says a write that changes too many rows is rolled back', async () => {
+    const { tools } = await (await connect({ tools: ALL_TOOLS })).client.listTools();
+    const description = tools.find((tool) => tool.name === 'run_write')?.description ?? '';
+    expect(description).toMatch(/changes more rows than .+ allows in one call is rolled back/);
+  });
+
   // Review of #425, item 5: listed or not, run_write never reaches a bridge that doesn't offer it.
   it('run_write is never called while the bridge does not list it', async () => {
     for (const setup of [{ tools: READ_TOOLS }, { refuse: true }]) {

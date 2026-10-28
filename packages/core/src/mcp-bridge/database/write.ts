@@ -1,5 +1,5 @@
 import { brand } from '@suite/brand';
-import { isSuiteError, type ConnectionConfig } from '@suite/contracts';
+import { isSuiteError, suiteError, type ConnectionConfig } from '@suite/contracts';
 import { reportStatement } from '@suite/driver-api';
 
 import { runtimeInternals } from '#core/runtime/internals';
@@ -20,11 +20,18 @@ import { writeStatement } from './statement';
 // isn't destructive and calls no listed function, checked again on the session's dialect, then by the gate with
 // origin mcp and mcpWrites, where a confirmation is a refusal. It runs on a job session of its own that isn't
 // read-only, in a transaction of its own that commits only if nothing stopped the call and the agent may still write
-// there; otherwise the session's closing rollback undoes it (security review of #441). A revoke also cancels the
+// there; otherwise the session's closing rollback undoes it (security review of #441). A write that changed more than
+// MCP_WRITE_ROWS_MAX rows is refused inside that transaction, so the rollback undoes it too. A revoke also cancels the
 // statement on the server (MySQL's KILL QUERY). A refusal on a protected connection linked to the agent's Project
 // goes on that Project's timeline with the agent as actor, as any block does; the statement isn't kept, since it can
 // hold data. At most one a minute for each connection in each Project: retention keeps a Project's newest events, so
 // an agent looping on the refusal would otherwise push the Project's history out.
+
+/**
+ * The rows one agent write may change, at most: past it the write is rolled back and refused. A setting (default 1,000)
+ * once a contract PR adds the field.
+ */
+export const MCP_WRITE_ROWS_MAX = 1000;
 
 /** How often a Project's timeline records blocked writes to one connection, at most. */
 const BLOCKED_EVERY_MS = 60_000;
@@ -121,8 +128,8 @@ export const runWrite: BridgeMethodHandler<'bridge.runWrite'> = async (params, c
         timeoutMs: services.store.settings.get()['mcp.timeoutSeconds'] * 1000,
         signal,
       },
-      (driver, tools, stop) =>
-        reportStatement(
+      async (driver, tools, stop) => {
+        const result = await reportStatement(
           tools.opts,
           statement.sql,
           () =>
@@ -134,7 +141,16 @@ export const runWrite: BridgeMethodHandler<'bridge.runWrite'> = async (params, c
               onRows: () => Promise.resolve(),
             }),
           () => null,
-        ),
+        );
+        // Still inside the write's transaction: the session's closing rollback undoes it.
+        if (result.rowsAffected !== null && result.rowsAffected > MCP_WRITE_ROWS_MAX)
+          throw suiteError(
+            'INVALID_INPUT',
+            `The write changed more than ${MCP_WRITE_ROWS_MAX} rows, so it was rolled back`,
+            { hint: `Change fewer rows in each call, or make the change in ${brand.name}.` },
+          );
+        return result;
+      },
     );
     return { rowsAffected, ms: Date.now() - started };
   } catch (error) {
