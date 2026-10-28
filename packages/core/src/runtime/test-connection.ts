@@ -18,6 +18,7 @@ import type { SavedPathGrants } from '../files/saved-grants';
 import type { DriverRegistry, EventBus, MainClient, OriginPort } from '../services';
 import type { AppStore } from '../store/types';
 import { requireConnectionFiles, usesFile } from './connection-files';
+import { secretEndpoint } from './secret-endpoint';
 import { createTunnelOpener } from './tunnel';
 import { effectiveLevel } from './levels';
 import { buildConnectParams } from './params';
@@ -77,8 +78,10 @@ const statementCount = (n: number): string => (n === 1 ? '1 statement' : `${n} s
 /**
  * `connections.test` (spec 02 §5.4): connects a draft through a temporary tunnel and session, and reports a step
  * per hop, then TCP, TLS, auth and ready. Draft secrets are used as given and never stored; a saved connection's
- * stored secrets fill in what the draft leaves out. Everything opened is closed, whatever happens, and the egress
- * rules the test needed (the draft's host, or its first SSH hop) end with it (suite principles §3.2).
+ * stored secrets fill in what the draft leaves out, but only while the draft keeps the saved endpoint
+ * (secret-endpoint.ts): a draft that moves it needs its secrets typed. Everything opened is closed, whatever
+ * happens, and the egress rules the test needed (the draft's host, or its first SSH hop) end with it (suite
+ * principles §3.2).
  *
  * Database 1.x §7.1: a draft's pre-connect command runs first, as step `preConnect` (confirmed like an opening's;
  * its message is the resolved path), and its output signs this test in; the startup SQL runs after auth, as step
@@ -93,16 +96,22 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
   const readFile = deps.readFile ?? ((path: string) => readFileFromDisk(path, 'utf8'));
   const openTunnel = createTunnelOpener(deps);
 
+  /**
+   * A secret the draft gives, else a saved connection's own, stored or asked for, but only while the draft keeps the
+   * endpoint it was saved for: the prompt names the saved host, and the stored secret was given for it.
+   */
   const secretOf = async (
     draft: ConnectionDraft,
     key: SecretKey,
+    info: DriverInfo,
     origin: OriginPort,
     signal?: AbortSignal,
   ): Promise<string | null> => {
     const given = draft.secrets?.[key];
     if (given !== undefined) return given;
-    if (draft.id === undefined || !store.connections.get(draft.id)) return null;
-    return secrets.get(draft.id, key, origin, signal);
+    const saved = draft.id === undefined ? null : store.connections.get(draft.id);
+    if (!saved || secretEndpoint(saved, info) !== secretEndpoint(draft, info)) return null;
+    return secrets.get(saved.id, key, origin, signal);
   };
 
   return {
@@ -187,6 +196,7 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
                 secretOf(
                   draft,
                   kind === 'password' ? `sshPassword:${hop}` : `sshPassphrase:${hop}`,
+                  descriptor.info,
                   origin,
                   signal,
                 ),
@@ -222,7 +232,9 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
         if (!tunnel) grant.allow(endpointRules(files, descriptor.info.defaultPort), EGRESS_REASONS.database);
         try {
           // §7.1: while the command provides the password, the draft's and the stored one are never read.
-          const password = signIn ? signIn.password : await secretOf(draft, 'dbPassword', origin, signal);
+          const password = signIn
+            ? signIn.password
+            : await secretOf(draft, 'dbPassword', descriptor.info, origin, signal);
           const params = await buildConnectParams(
             { ...files, user: signIn?.user ?? draft.user },
             {

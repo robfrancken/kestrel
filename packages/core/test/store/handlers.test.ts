@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  truncateSync,
+  writeFileSync,
+} from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -22,6 +30,7 @@ import connections from '#core/handlers/connections.store';
 import groups from '#core/handlers/groups';
 import history from '#core/handlers/history';
 import knownHosts from '#core/handlers/knownHosts';
+import { SETTINGS_FILE_MAX_BYTES } from '#core/importers/source-file';
 import savedQueries from '#core/handlers/savedQueries';
 import settings from '#core/handlers/settings';
 import workspace from '#core/handlers/workspace';
@@ -457,6 +466,17 @@ describe('connections.exportFile and importFile', () => {
     });
   });
 
+  // fix/test-secret-endpoint: the file is read like another app's, capped, in a reader thread with a deadline.
+  it('refuses a connections file over the import cap before parsing it', async () => {
+    mkdirSync(path.join(h.dir, 'out'), { recursive: true });
+    writeFileSync(exportPath(), '');
+    truncateSync(exportPath(), SETTINGS_FILE_MAX_BYTES + 1);
+    await h.choose('import', exportPath());
+    const refused = h.call('connections.importFile', { filePath: exportPath() });
+    await expect(refused).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(refused).rejects.toThrow(/is over 16 MB/);
+  });
+
   it("exports only to the save dialog's path and imports only the open dialog's file", async () => {
     const a = await save({ name: 'Shop' });
     const notChosen = { code: 'INVALID_INPUT', data: { reason: 'notChosen' } };
@@ -688,7 +708,11 @@ describe('history, saved queries, workspace, drafts and UI state', () => {
   });
 
   it("keeps a saved query's meta when a save leaves it out, and clears it with an empty one (WP 5.15, K3)", async () => {
-    const chart = { type: 'bar' as const, x: 'status', series: [{ column: 'total', aggregate: 'sum' as const }] };
+    const chart = {
+      type: 'bar' as const,
+      x: 'status',
+      series: [{ column: 'total', aggregate: 'sum' as const }],
+    };
     const query = (await h.call('savedQueries.save', {
       query: { name: 'Q', sql: 'SELECT 1', folderId: null, connectionId: null, order: 0, meta: { chart } },
     })) as { id: string };
@@ -697,7 +721,15 @@ describe('history, saved queries, workspace, drafts and UI state', () => {
     })) as { sql: string; meta?: unknown };
     expect(resaved).toMatchObject({ sql: 'SELECT 2', meta: { chart } });
     const cleared = (await h.call('savedQueries.save', {
-      query: { id: query.id, name: 'Q', sql: 'SELECT 2', folderId: null, connectionId: null, order: 0, meta: {} },
+      query: {
+        id: query.id,
+        name: 'Q',
+        sql: 'SELECT 2',
+        folderId: null,
+        connectionId: null,
+        order: 0,
+        meta: {},
+      },
     })) as { meta?: { chart?: unknown } };
     expect(cleared.meta?.chart).toBeUndefined();
     const fresh = (await h.call('savedQueries.save', {

@@ -153,6 +153,13 @@ describe('connections.open', () => {
     await expect(core.connections.open({ id: ids.stagingShop })).rejects.toMatchObject({
       code: 'CONNECTION_REFUSED',
     });
+    // dev-maria asks for its password first, as the core's test does; the server then refuses the sign-in.
+    core.on('prompt.request', (p) => {
+      void core.prompts.respond({
+        promptId: p.promptId,
+        response: { kind: 'secret', value: 'pw', remember: false },
+      });
+    });
     const test = await core.connections.test({
       draft: { ...(await core.connections.get({ id: ids.devMaria })) },
     });
@@ -341,6 +348,47 @@ describe('connections.test, parseUrl, save and files', () => {
       ['tcp', 'error'],
       ['tls', 'skipped'],
     ]);
+  });
+
+  // fix/test-secret-endpoint, as the core: a saved connection's own password goes only to the endpoint it was saved for.
+  it('sends a stored password only to the endpoint it was saved for, and a typed one anywhere', async () => {
+    const { core } = start();
+    const config = await core.connections.get({ id: ids.stagingShop });
+    expect((await core.connections.test({ draft: config })).ok).toBe(true);
+    const moved = await core.connections.test({ draft: { ...config, host: 'shop-replica.internal' } });
+    expect(moved.ok).toBe(false);
+    expect(moved.steps.find((s) => s.step === 'auth')).toMatchObject({
+      status: 'error',
+      error: { code: 'AUTH_FAILED' },
+    });
+    const typed = await core.connections.test({
+      draft: { ...config, host: 'shop-replica.internal', secrets: { dbPassword: 'pw' } },
+    });
+    expect(typed.ok).toBe(true);
+  });
+
+  it("asks for a saved connection's password only while the draft keeps its endpoint", async () => {
+    const { core } = start();
+    const config = await core.connections.get({ id: ids.devMaria });
+    const asked: string[] = [];
+    core.on('prompt.request', (p) => {
+      asked.push(p.kind);
+      void core.prompts.respond({
+        promptId: p.promptId,
+        response: { kind: 'secret', value: null, remember: false },
+      });
+    });
+    const kept = await core.connections.test({ draft: config });
+    expect(kept.ok).toBe(false);
+    expect(kept.steps.at(-1)).toMatchObject({
+      step: 'ready',
+      status: 'error',
+      error: { code: 'PROMPT_CANCELLED' },
+    });
+    expect(asked).toEqual(['secret']);
+    const moved = await core.connections.test({ draft: { ...config, port: 3307 } });
+    expect(moved.ok).toBe(false);
+    expect(asked).toEqual(['secret']);
   });
 
   it('parses connection URLs and file paths', async () => {

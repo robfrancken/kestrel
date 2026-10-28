@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import {
@@ -16,6 +16,7 @@ import { v7 as uuidv7 } from 'uuid';
 
 import { pathGrantsOf } from '../files';
 import { uniqueName } from '../importers/common';
+import { readSourceFile } from '../importers/source-file';
 import { removeTargetLinks } from '../projects/service';
 import { preConnectProblems } from '../runtime/pre-connect';
 import { egressOf, runtimeInternals } from '../runtime/internals';
@@ -203,15 +204,13 @@ async function exportFile(store: AppStore, ids: string[], filePath: string): Pro
   return { count: connections.length };
 }
 
+/**
+ * Reads the chosen file as the importers read another app's (fix/test-secret-endpoint): capped at
+ * SETTINGS_FILE_MAX_BYTES, in a reader thread with a deadline. NOT_FOUND, INVALID_INPUT (too large), TIMEOUT or
+ * IO_ERROR before it is parsed.
+ */
 async function readExportFile(filePath: string): Promise<{ groups: unknown[]; connections: unknown[] }> {
-  let text: string;
-  try {
-    text = await readFile(filePath, 'utf8');
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT')
-      throw suiteError('NOT_FOUND', `No file at ${filePath}`);
-    throw suiteError('IO_ERROR', `Could not read ${filePath}`, { detail: (error as Error).message });
-  }
+  const text = (await readSourceFile(filePath)).toString('utf8');
   let parsed: { format?: unknown; version?: unknown; groups?: unknown; connections?: unknown };
   try {
     parsed = JSON.parse(text) as typeof parsed;
