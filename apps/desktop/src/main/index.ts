@@ -7,6 +7,7 @@ import { createCoreClient, electronPortTransport, type CoreClient } from '@suite
 import {
   app,
   BrowserWindow,
+  clipboard,
   dialog,
   ipcMain,
   MessageChannelMain,
@@ -35,6 +36,7 @@ import { commandLineTool } from './cli';
 import { cliDirs } from './cli-install';
 import { createCommandConfirmer, type ConfirmerDeps } from './confirm-command';
 import { createProgramConfirmer } from './confirm-program';
+import { createSecretCopier } from './copy-secret';
 import { forkCoreProcess } from './core-process';
 import { createCoreSupervisor } from './core-supervisor';
 import { resolveDataDir } from './data-dir';
@@ -176,6 +178,16 @@ function main(): void {
   };
   const confirmCommand = createCommandConfirmer(confirmerDeps);
   const confirmProgram = createProgramConfirmer(confirmerDeps);
+  // Deploy Phase 4 plan §3.6: push-to-deploy's private key, onto the clipboard for 60 s; test builds keep their own.
+  const copySecret = createSecretCopier({
+    clipboard: testBuild
+      ? {
+          writeText: (text) => void (testClipboard = text),
+          readText: () => testClipboard,
+          clear: () => void (testClipboard = ''),
+        }
+      : clipboard,
+  });
   // Review Phase 3 plan §3.1: the review window, which the core drives over main.reviewWindow.*. Its site never sees
   // the dev server: main's filter refuses its origin, and so does the core's proxy, which inherits the same variable.
   const reviewWindows = createReviewWindows({
@@ -208,6 +220,7 @@ function main(): void {
         confirmCommand,
         confirmProgram,
         reviewWindows,
+        copySecret,
       );
       fileGrants.attach(currentCore);
     },
