@@ -2,6 +2,9 @@ export {
   ALL_DATABASES,
   BASTION_A,
   BASTION_B,
+  COCKROACH_SERVER,
+  cockroachCaFile,
+  cockroachPasswordProblem,
   COMPOSE_PROJECT,
   ENV_DIR,
   ensureLibsqlKeys,
@@ -16,6 +19,7 @@ export {
   PRIVATE_DATABASES,
   SERVER_LAB,
   PUBLIC_DATABASES,
+  SEPARATE_PROFILES,
   testCredentials,
   testEnvHome,
 } from './environment.js';

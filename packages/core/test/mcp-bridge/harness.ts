@@ -3,6 +3,7 @@ import type net from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+import Database from 'better-sqlite3';
 import {
   MCP_BRIDGE_CLIENT_LINE_MAX,
   MCP_BRIDGE_SERVER_LINE_MAX,
@@ -20,6 +21,7 @@ import {
 } from '@suite/rpc';
 import { afterEach, beforeEach, expect } from 'vitest';
 
+import { savedGrantsOf } from '#core/files';
 import { silentLogger, startCore, type CoreHandle } from '#core/index';
 import type { McpBridgeOptions } from '#core/mcp-bridge';
 import { bridgeFolder } from '#core/mcp-bridge/endpoint';
@@ -217,3 +219,66 @@ export const link = (
     kind: 'connection',
     targetId: connectionId,
   });
+
+/**
+ * A SQLite file with an `mcp_canary` row, then whatever `setup` adds, saved as the connection `shop-local` and opted in
+ * for agents to read, and to write when `writes` is on.
+ */
+export async function sqliteConnection(
+  fixture: BridgeFixture,
+  {
+    setup = () => undefined,
+    environment = 'development',
+    safeMode = 'off',
+    options = {},
+    writes = false,
+  }: {
+    setup?: (db: Database.Database) => void;
+    environment?: EnvironmentTag;
+    safeMode?: ConnectionDraft['safeMode'];
+    options?: Record<string, string>;
+    writes?: boolean;
+  } = {},
+): Promise<{ id: string; file: string }> {
+  const file = path.join(fixture.root, `shop-${Math.random().toString(36).slice(2)}.sqlite`);
+  const db = new Database(file);
+  db.exec(`
+    create table mcp_canary (id integer primary key, note text);
+    insert into mcp_canary (note) values ('alive');
+  `);
+  setup(db);
+  db.close();
+  await savedGrantsOf(fixture.core.services).grant('database', [file]);
+  const { id } = await fixture.app.connections.save({
+    draft: {
+      name: 'shop-local',
+      engine: 'sqlite',
+      groupId: null,
+      color: null,
+      environment,
+      safeMode,
+      host: null,
+      port: null,
+      socketPath: null,
+      database: null,
+      user: null,
+      file,
+      ssl: { mode: 'disable', caFile: null, certFile: null, keyFile: null },
+      ssh: null,
+      options,
+      secretPolicy: {},
+    },
+  });
+  await fixture.app.mcp.access.set({ connectionId: id, read: true, writes });
+  return { id, file };
+}
+
+/** The canary's notes, read straight from the file. */
+export function canary(file: string): unknown[] {
+  const db = new Database(file, { readonly: true });
+  try {
+    return db.prepare('select note from mcp_canary order by id').all();
+  } finally {
+    db.close();
+  }
+}

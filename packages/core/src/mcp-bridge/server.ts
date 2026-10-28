@@ -42,6 +42,8 @@ export interface BridgeClient {
   nonces: { client: string; server: string } | null;
   /** Set once proven. */
   info: McpClientInfo | null;
+  /** The folder it gave at prove, so its Project can be found again when Projects change (#435's follow-up). */
+  root: string | null;
   /** The tools last sent to it. */
   tools: McpTool[];
 }
@@ -69,6 +71,8 @@ export interface BridgeServer {
   client(rpc: { id: string }): BridgeClient | null;
   /** Tells one proven client its tools changed. */
   sendTools(client: BridgeClient, tools: McpTool[]): void;
+  /** Disconnects one client; it may connect and prove again. */
+  disconnect(client: BridgeClient): void;
   /** Disconnects every client and keeps listening (rotation). */
   disconnectAll(): void;
   /** Disconnects every client and stops listening. The socket file is the caller's. */
@@ -161,6 +165,7 @@ export async function startBridgeServer(options: BridgeServerOptions): Promise<B
           project: accepted.project,
           connectedAt: new Date().toISOString(),
         };
+        client.root = params.root;
         client.tools = accepted.tools;
         client.stage = 'ready';
         clearTimeout(client.timer);
@@ -181,6 +186,7 @@ export async function startBridgeServer(options: BridgeServerOptions): Promise<B
       stage: 'hello',
       nonces: null,
       info: null,
+      root: null,
       tools: [],
       timer: setTimeout(() => {
         if (client.stage !== 'ready') rpc.disconnect(origin);
@@ -201,6 +207,7 @@ export async function startBridgeServer(options: BridgeServerOptions): Promise<B
       client.tools = tools;
       rpc.toOrigin(client.rpc, 'bridge.changed', { tools });
     },
+    disconnect: (client) => rpc.disconnect(client.rpc),
     disconnectAll: () => rpc.close(),
     async close() {
       rpc.close();

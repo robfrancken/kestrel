@@ -147,8 +147,9 @@ export const explainQuery = defineTool({
 export const runWrite = defineTool({
   name: 'run_write',
   title: 'Run a write',
-  description:
-    "Runs one INSERT, UPDATE, DELETE, MERGE or REPLACE that isn't destructive, on a connection where the user turned writes on (local environments only). Never DDL, COPY, LOAD or a transaction statement.",
+  description: withBrand(
+    "Runs one INSERT, UPDATE, DELETE, MERGE or REPLACE that isn't destructive, on a connection where the user turned writes on (local environments only), in a transaction that is rolled back if the user turns writes off while it runs. A write that changes more rows than {brand} allows in one call is rolled back too, and the error gives the limit. Never DDL, COPY, LOAD or a transaction statement. The checks read the statement only: triggers, user functions, and postgres_fdw or FEDERATED tables it touches run whatever the database defines.",
+  ),
   input: z.strictObject({ connection, sql, database }),
   readOnly: false,
   async run(bridge, input) {

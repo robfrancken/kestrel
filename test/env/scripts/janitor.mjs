@@ -5,14 +5,17 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { compose } from '../src/compose.js';
-import { ALL_DATABASES, GENERATED_DIR, testCredentials } from '../src/environment.js';
+import { ALL_DATABASES, COCKROACH_SERVER, GENERATED_DIR, testCredentials } from '../src/environment.js';
 import { isExpiredTestDatabase } from '../src/names.js';
 import { sqlserverRows } from './db-checks.mjs';
 
+/** The CockroachDB node (WP 5.6), which its own client inside the container signs in to as root, with its certificate. */
+const COCKROACH = { ...COCKROACH_SERVER, engine: /** @type {const} */ ('cockroachdb') };
+
 /**
  * Runs one SQL statement on a database server and returns its output, one line per row, or null when it failed.
- * Postgres and MySQL run their own client inside the container; SQL Server goes through tedious from the host, over
- * TLS checked with the test CA, since `sqlcmd -P` would put the password on a command line.
+ * Postgres, MySQL and CockroachDB run their own client inside the container; SQL Server goes through tedious from the
+ * host, over TLS checked with the test CA, since `sqlcmd -P` would put the password on a command line.
  * @param {{ service: string, engine: string, host: string, port: number }} db
  * @param {string} sql
  * @returns {Promise<string[] | null>}
@@ -28,7 +31,10 @@ async function runSql(db, sql) {
     }
   }
   let result;
-  if (db.engine === 'postgres') {
+  if (db.engine === 'cockroachdb') {
+    const client = ['/cockroach/cockroach', 'sql', '--certs-dir=/cockroach/certs', '--host=127.0.0.1'];
+    result = compose(['exec', '-T', db.service, ...client, '--format=tsv', '-e', sql], { quiet: true });
+  } else if (db.engine === 'postgres') {
     result = compose(
       ['exec', '-T', db.service, 'psql', '-U', 'postgres', '-d', 'postgres', '-At', '-c', sql],
       {
@@ -48,6 +54,7 @@ async function runSql(db, sql) {
 /** Each engine's listing of the databases whose names could be test databases'. */
 const LIST_SQL = {
   postgres: "select datname from pg_database where datname like 'suite\\_%'",
+  cockroachdb: "select datname from pg_database where datname like 'suite\\_%'",
   mysql: "show databases like 'suite\\\\_%'",
   mariadb: "show databases like 'suite\\\\_%'",
   sqlserver: "SELECT name FROM sys.databases WHERE name LIKE 'suite[_]%'",
@@ -61,6 +68,7 @@ const LIST_SQL = {
  */
 function dropSql(engine, name) {
   if (engine === 'postgres') return `drop database if exists "${name}" with (force)`;
+  if (engine === 'cockroachdb') return `drop database if exists "${name}" cascade`;
   if (engine === 'sqlserver')
     return `IF DB_ID(N'${name}') IS NOT NULL BEGIN ALTER DATABASE [${name}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [${name}]; END`;
   return `drop database if exists \`${name}\``;
@@ -69,7 +77,7 @@ function dropSql(engine, name) {
 /** @param {Date} [now] */
 export async function runJanitor(now = new Date()) {
   let dropped = 0;
-  for (const db of ALL_DATABASES) {
+  for (const db of [...ALL_DATABASES, COCKROACH]) {
     const listing = await runSql(db, LIST_SQL[db.engine]);
     if (listing === null) {
       console.warn(`Skipping ${db.service}: could not list its databases.`);

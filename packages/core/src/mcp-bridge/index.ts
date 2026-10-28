@@ -11,6 +11,7 @@ import { onLifecycle } from '#core/runtime/lifecycle';
 import type { CoreServices } from '#core/services';
 import { createActivityLog } from './activity';
 import { DATABASE_HANDLERS } from './database';
+import { DEPLOY_HANDLERS } from './deploy';
 import {
   bridgeEndpoint,
   bridgeFolder,
@@ -23,7 +24,7 @@ import {
 } from './endpoint';
 import { BRIDGE_HANDLERS, bridgeCallHandlers, type BridgeMethodHandlers } from './handlers';
 import { REVIEW_HANDLERS } from './review';
-import { projectForRoot, toolsFor, visibleConnections } from './scope';
+import { projectForRoot, toolsFor, visibleConnections, writable } from './scope';
 import { SITES_HANDLERS } from './sites';
 import { startBridgeServer, type BridgeClient, type BridgeServer } from './server';
 import { randomSecret, removeTokenFile, writeTokenFile } from './token';
@@ -34,7 +35,9 @@ export type { BridgeMethodHandlers } from './handlers';
 // on. Off means nothing exists: no socket, no pipe, no bridge.json, not even one a crash or a failed start left. Each
 // start, and each rotation, makes a new token; a rotation and turning it off disconnect every client. Access, sources,
 // the Project's links and protection are read again on every call; when they change, a running call that can no
-// longer see its connection is cancelled, and each proven client is told when its tools change.
+// longer see its connection, or a write that can no longer write to it, is cancelled, and each proven client is told
+// when its tools change. When Projects change, each proven client's Project is found again from its folder, and a
+// client whose Project is now another one is disconnected, so it proves again in its new scope (#435's follow-up).
 
 /** What main worked out, and test seams. */
 export interface McpBridgeOptions {
@@ -59,6 +62,8 @@ export interface McpBridge {
    * their connection are cancelled, and each proven client whose tools differ is told.
    */
   changed(): void;
+  /** Projects changed: as `changed`, then each client whose folder is now in another Project is disconnected. */
+  projectsChanged(): void;
   activity(limit?: number): McpActivity[];
   /** Stops at once; the core is closing. */
   close(): void;
@@ -107,8 +112,10 @@ function createMcpBridge(services: CoreServices, options: McpBridgeOptions): Mcp
     return now;
   };
 
-  const stillVisible = (client: BridgeClient, connectionId: string): boolean =>
-    visibleConnections(services, client.info?.project ?? null).some((v) => v.config.id === connectionId);
+  const stillAllowed = (client: BridgeClient, connectionId: string, writes: boolean): boolean =>
+    visibleConnections(services, client.info?.project ?? null).some(
+      (v) => v.config.id === connectionId && (!writes || writable(v)),
+    );
 
   const { handlers, calls } = bridgeCallHandlers({
     services,
@@ -119,6 +126,7 @@ function createMcpBridge(services: CoreServices, options: McpBridgeOptions): Mcp
       ...DATABASE_HANDLERS,
       ...REVIEW_HANDLERS,
       ...SITES_HANDLERS,
+      ...DEPLOY_HANDLERS,
       ...options.handlers,
     },
   });
@@ -158,6 +166,22 @@ function createMcpBridge(services: CoreServices, options: McpBridgeOptions): Mcp
       throw error;
     }
     running = { endpoint, server };
+  }
+
+  /** Each proven client's Project, found again from its folder: one now in another is disconnected, a renamed one kept. */
+  async function reresolve(): Promise<void> {
+    let renamed = false;
+    for (const client of proven()) {
+      const project = await projectForRoot(store, client.root, host.platform);
+      // Closed meanwhile.
+      if (!running || !client.info || !proven().includes(client)) continue;
+      if (project?.id !== client.info.project?.id) running.server.disconnect(client);
+      else if (project && project.name !== client.info.project?.name) {
+        client.info.project = project;
+        renamed = true;
+      }
+    }
+    if (renamed) announce();
   }
 
   function stopNow(): Promise<void> {
@@ -212,12 +236,22 @@ function createMcpBridge(services: CoreServices, options: McpBridgeOptions): Mcp
     accessChanged: () => bridge.changed(),
 
     changed() {
-      calls.revoke(stillVisible);
+      calls.revoke(stillAllowed);
       if (!running) return;
       for (const client of proven()) {
         const tools = toolsFor(services, client.info?.project ?? null);
         if (tools.join() !== client.tools.join()) running.server.sendTools(client, tools);
       }
+    },
+
+    projectsChanged() {
+      bridge.changed();
+      // After any start, stop or rotation, and one at a time, so a later change's answer is the one that stays.
+      void serial(reresolve).catch((error: unknown) =>
+        logger.warn('Finding agents’ Projects again failed', {
+          code: isSuiteError(error) ? error.code : undefined,
+        }),
+      );
     },
 
     activity: (limit) => activity.list(limit),

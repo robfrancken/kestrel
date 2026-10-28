@@ -237,7 +237,8 @@
         "reviewSignOff": "Review sign-off",
         "branchRun": "Branch run",
         "snapshotRestore": "Snapshot restore",
-        "smoke": "Smoke checks"
+        "smoke": "Smoke checks",
+        "ciKey": "Push-to-deploy key"
       }
     },
     "home": {

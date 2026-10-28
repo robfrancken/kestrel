@@ -8,6 +8,13 @@ import type { ProfileId } from './types';
 // reverse, refuses to connect, since Redshift reads backslashes in strings differently. So detection never loosens
 // the gate.
 
+/** The profiles detectProfile can give a session of each engine: the engine's own, first. */
+export const DETECTABLE: Readonly<Record<ProfileId, readonly ProfileId[]>> = {
+  postgres: ['postgres', 'cockroachdb'],
+  cockroachdb: ['cockroachdb'],
+  redshift: ['redshift'],
+};
+
 const FOR_REDSHIFT = 'For Amazon Redshift, choose the Amazon Redshift engine.';
 const NOT_REDSHIFT = "This server isn't Amazon Redshift. Choose the PostgreSQL engine.";
 

@@ -4,19 +4,23 @@ import path from 'node:path';
 
 import { brand } from '@suite/brand';
 import {
+  isSuiteError,
   PREVIEW_TTL_MS,
   suiteError,
   type DeployCiAction,
   type DeployCiPlan,
   type DeployCiStatus,
+  type DeployCiTimelineData,
   type DeployCiWorkflowState,
   type Server,
 } from '@suite/contracts';
 import type { SshSession } from '@suite/ssh';
 
 import type { Protection } from '#core/runtime/protection';
-import type { OriginPort } from '#core/services';
+import type { Logger, OriginPort } from '#core/services';
 import type { AppStore } from '#core/store/types';
+import type { TimelineService } from '#core/timeline/service';
+import { summaryLine } from '#core/timeline/text';
 import { serverLink, stale } from '../changes/plan';
 import { recipeApproved, recipeUse } from '../recipe-approval';
 import { refusal } from '../refusals';
@@ -35,6 +39,8 @@ import { CI_VARIABLE, ciComment, ciKeyLine, workflowHeader, workflowPath, workfl
 // module keeps root's keys file to the profile's keys), then hands the private key to main.copySecret, its only way
 // out, and drops it. It is never in a result, a record, a log or a file. The workflow file goes into the Project folder
 // only through writeWorkflow, for the text the user saw, never over a file {brand} didn't write, never through a link.
+// Each apply leaves a `ciKey` timeline entry (2.41.0, the review of #411) with the public fingerprint of the key it put
+// on the Server, or for a revoke of the one it took away, as the plan read it.
 
 type OnServer = { projectId: string; environmentKey: string; serverId?: string };
 
@@ -46,6 +52,8 @@ export interface DeployCiDeps {
   open(serverId: string, origin: OriginPort, signal: AbortSignal): Promise<SshSession>;
   /** main.copySecret: whether main's clipboard took the private key. */
   copySecret(secret: string, signal: AbortSignal): Promise<boolean>;
+  timeline: Pick<TimelineService, 'append'>;
+  logger: Pick<Logger, 'warn'>;
   now?: () => Date;
 }
 
@@ -77,6 +85,8 @@ export interface DeployCi {
 interface HeldPlan {
   plan: DeployCiPlan;
   label: string;
+  /** For a revoke, the fingerprint of the key it takes away, as the plan read it. */
+  revoked: string | null;
   binding: Pick<Server, 'host' | 'port' | 'user'>;
   privateKey: string | null;
   expiry: ReturnType<typeof setTimeout> | null;
@@ -91,6 +101,13 @@ function drop(held: HeldPlan): void {
 /** The ed25519 key's blob in a key line, as it was found; null when it has none. */
 const blobOf = (line: string): string | null =>
   / ssh-ed25519 ([A-Za-z0-9+/]+={0,2})(?: |$)/.exec(line)?.[1] ?? null;
+
+/** The fingerprint of the key the Server has for the environment: its own line's, else the first that names it. */
+function installedFingerprint(read: CiRead): string | null {
+  const found = read.keyLine ?? read.keyLines[0] ?? null;
+  const blob = found === null ? null : blobOf(found);
+  return blob === null ? null : fingerprintOf(blob);
+}
 
 const PLANS_MAX = 20;
 const sha256 = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
@@ -220,6 +237,35 @@ export function createDeployCi(deps: DeployCiDeps): DeployCi {
       'Set it up first: its key and script go on the Server before the workflow.',
     );
 
+  /** The applied plan's timeline entry: the action and a public fingerprint, never the key line or the script. */
+  const record = (plan: DeployCiPlan, label: string, revoked: string | null): void => {
+    const data: DeployCiTimelineData = {
+      serverId: plan.serverId,
+      action: plan.action,
+      fingerprint: plan.fingerprint ?? revoked,
+    };
+    try {
+      deps.timeline.append({
+        projectId: plan.projectId,
+        environmentKey: plan.environmentKey,
+        applet: 'deploy',
+        kind: 'ciKey',
+        outcome: 'ok',
+        summary: summaryLine(summaryOf(plan, label)),
+        targetRef: plan.serverId,
+        rung: plan.rung.rung,
+        rungSource: plan.rung.source,
+        link: serverLink(plan.serverId),
+        data: { ...data },
+      });
+    } catch (error) {
+      // The Project may have gone meanwhile: recording never fails an apply that changed the Server.
+      deps.logger.warn('Recording a push-to-deploy key change failed', {
+        code: isSuiteError(error) ? error.code : undefined,
+      });
+    }
+  };
+
   return {
     async status(params, origin, signal) {
       const { target } = await resolve(params);
@@ -235,8 +281,6 @@ export function createDeployCi(deps: DeployCiDeps): DeployCi {
       } catch {
         // A recipe push-to-deploy can't run: whatever is installed is stale.
       }
-      const found = read.keyLine ?? read.keyLines[0] ?? null;
-      const blob = found === null ? null : blobOf(found);
       return {
         projectId: target.project.id,
         environmentKey: target.environment.key,
@@ -248,7 +292,7 @@ export function createDeployCi(deps: DeployCiDeps): DeployCi {
             : read.keyLine !== null && read.script !== null && read.script === expected
               ? 'installed'
               : 'stale',
-        fingerprint: blob === null ? null : fingerprintOf(blob),
+        fingerprint: installedFingerprint(read),
         keyPlace: read.keyLines.length === 0 ? null : 'home',
         workflow: {
           path: relative,
@@ -257,6 +301,7 @@ export function createDeployCi(deps: DeployCiDeps): DeployCi {
             target.environment.key,
             rendered,
           ),
+          text: rendered,
           hash: sha256(rendered),
         },
         ciVariable: CI_VARIABLE,
@@ -320,6 +365,7 @@ export function createDeployCi(deps: DeployCiDeps): DeployCi {
       const held: HeldPlan = {
         plan,
         label: target.label,
+        revoked: revoke ? installedFingerprint(read) : null,
         binding: { host: server.host, port: server.port, user: server.user },
         privateKey: pair?.privateKey ?? null,
         expiry: null,
@@ -381,6 +427,7 @@ export function createDeployCi(deps: DeployCiDeps): DeployCi {
         () => deps.open(plan.serverId, origin, signal),
         (session) => writeCi(session, plan.environmentKey, change, signal),
       );
+      record(plan, label, held.revoked);
       const copied = secret === null ? false : await deps.copySecret(secret, signal).catch(() => false);
       return { fingerprint: plan.fingerprint, copied, jobId: null };
     },

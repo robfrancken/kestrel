@@ -148,16 +148,18 @@ export const McpRowsSchema = z.strictObject({
 });
 export type McpRows = z.infer<typeof McpRowsSchema>;
 
-const McpTextSchema = z.strictObject({ text: z.string().max(MCP_TEXT_MAX), truncated: z.boolean() });
+/** Text an agent gets, at most MCP_TEXT_MAX characters (a finding's fields too, the review of #435). */
+const text = z.string().max(MCP_TEXT_MAX);
+const McpTextSchema = z.strictObject({ text, truncated: z.boolean() });
 
-const pull = z.strictObject({ number: z.number().int().positive(), title: z.string() });
+const pull = z.strictObject({ number: z.number().int().positive(), title: text });
 export const McpFindingSummarySchema = z.strictObject({
   id: FindingIdSchema,
-  title: z.string(),
+  title: text,
   pull,
-  step: z.strictObject({ title: z.string() }).nullable(),
-  sha: z.string(),
-  url: z.string().nullable(),
+  step: z.strictObject({ title: text }).nullable(),
+  sha: text,
+  url: text.nullable(),
   createdAt: instant,
   counts: z.strictObject({ requests: count, diffTables: count }),
   posted: z.boolean(),
@@ -168,7 +170,7 @@ export const MCP_FINDING_PARTS = ['requests', 'diff', 'screenshot'] as const;
 
 /** A finding with what `include` asked for; a part not asked for, or not there, is null. */
 export const McpFindingSchema = z.strictObject({
-  finding: McpFindingSummarySchema.omit({ counts: true, posted: true }).extend({ description: z.string() }),
+  finding: McpFindingSummarySchema.omit({ counts: true, posted: true }).extend({ description: text }),
   requests: z.array(CapturedRequestSchema).max(MCP_FINDING_REQUESTS_MAX).nullable(),
   requestsOmitted: count,
   diff: RowsDiffSchema.nullable(),

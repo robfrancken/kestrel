@@ -80,7 +80,7 @@ export const MCP_TOOL_CLASSES: { readonly [T in McpTool]: ToolClass } = {
   },
   list_deploys: {
     privateData: 'deploy records',
-    untrusted: "commit subjects and the failed step's one-line error",
+    untrusted: 'commit subjects, branch and release names',
     changes: 'no',
     sends: false,
   },

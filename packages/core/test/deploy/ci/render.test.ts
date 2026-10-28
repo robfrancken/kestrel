@@ -43,8 +43,8 @@ describe('the key line', () => {
   it('ties the forced command’s environment to the comment’s', () => {
     const line = ciKeyLine(home, 'production', pair.publicKey);
     const crossed = line.replace('deploy-production.sh', 'deploy-staging.sh');
-    // The contract's pattern alone lets the two differ; the core never takes such a line as its own.
-    expect(SshCiKeyLineSchema.safeParse(crossed).success).toBe(true);
+    // The contract refuses it too since 2.41.0 (the review of #411).
+    expect(SshCiKeyLineSchema.safeParse(crossed).success).toBe(false);
     expect(keyLineEnvironment(crossed)).toBeNull();
     expect(keyLineEnvironment(`${line} extra`)).toBeNull();
     expect(keyLineEnvironment(pair.publicKey)).toBeNull();

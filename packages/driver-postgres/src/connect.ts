@@ -76,9 +76,10 @@ interface Opened {
 async function open(config: pg.ClientConfig, signal: AbortSignal): Promise<Opened> {
   const client = new pg.Client(config);
   const parameters = new Map<string, string>();
-  client.connection.on('parameterStatus', (message: { parameterName: string; parameterValue: string }) => {
+  const parameterStatus = (message: { parameterName: string; parameterValue: string }) => {
     parameters.set(message.parameterName, message.parameterValue);
-  });
+  };
+  client.connection.on('parameterStatus', parameterStatus);
   // A socket error before `connect` settles also rejects it; this keeps it from becoming an uncaught event.
   client.on('error', () => undefined);
   const aborted = () => {
@@ -93,6 +94,8 @@ async function open(config: pg.ClientConfig, signal: AbortSignal): Promise<Opene
     throw mapConnectionError(error);
   } finally {
     signal.removeEventListener('abort', aborted);
+    // Detection reads the parameters the server sends while connecting; later ones (a SET) change nothing.
+    client.connection.off('parameterStatus', parameterStatus);
   }
 }
 

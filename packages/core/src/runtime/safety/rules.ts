@@ -34,7 +34,7 @@ const isRead = (s: StatementSummary): boolean =>
  * The placeholder classifier (WP 0.2, until WP 1.4) doesn't look inside a modifying CTE, so `WITH … AS (DELETE …)`
  * can come back `destructive: false`. Until then the gate treats any write that starts with WITH as destructive.
  */
-function modifyingCte(s: StatementSummary): boolean {
+export function modifyingCte(s: StatementSummary): boolean {
   if (s.classification.kind !== 'write') return false;
   const first = tokenize(s.sql, 'generic').find((t) => t.type !== 'whitespace' && t.type !== 'comment');
   return first?.text.toUpperCase() === 'WITH';
@@ -139,9 +139,9 @@ function mainVerb(tokens: Token[]): string | null {
  * What origin `mcp` may write with `mcpWrites` (review of #421): a write whose main statement is INSERT, UPDATE, DELETE,
  * MERGE or REPLACE, with no COPY, LOAD, OUTFILE or DUMPFILE anywhere outside strings and comments. Never DDL, a
  * transaction, a session statement or one the classifier doesn't know. A column named `load` is refused too: the gate
- * fails closed.
+ * fails closed. The MCP bridge refuses the same before the gate (run_write, WP 5.18 plan §3.2.5).
  */
-function isMcpDml(s: StatementSummary, dialect: SqlDialect): boolean {
+export function isMcpDml(s: StatementSummary, dialect: SqlDialect): boolean {
   if (s.classification.kind !== 'write') return false;
   const tokens = tokenize(s.sql, dialect).filter((t) => t.type !== 'whitespace' && t.type !== 'comment');
   if (

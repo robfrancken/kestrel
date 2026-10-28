@@ -97,6 +97,8 @@ describe('keyPathsNamed', () => {
       'appKey',
       'secretKey',
       'secretAccessKey',
+      'passwordDigest',
+      'passwordHash',
     ]);
     expect(SECRET_KEY_WORDS).toEqual(['pass', 'dsn']);
   });
@@ -127,6 +129,10 @@ describe('secretKeyPaths', () => {
       'SECRET_KEY',
       'STRIPE_SECRET_KEY',
       'AWS_SECRET_ACCESS_KEY',
+      'password_digest',
+      'password_hash',
+      'passwordHash',
+      'PASSWORD_DIGEST',
     ])
       expect(isSecretKeyName(key), key).toBe(true);
     for (const key of [
@@ -139,6 +145,10 @@ describe('secretKeyPaths', () => {
       'host',
       'user',
       'AWS_ACCESS_KEY_ID',
+      'hash',
+      'content_hash',
+      'digest',
+      'password_hashed_at',
     ])
       expect(isSecretKeyName(key), key).toBe(false);
   });

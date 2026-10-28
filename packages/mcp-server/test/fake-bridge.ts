@@ -30,8 +30,14 @@ export const DATABASE_TOOLS: McpTool[] = [
 export const READ_TOOLS: McpTool[] = DATABASE_TOOLS.filter((tool) => tool !== 'run_write');
 export const FINDINGS_TOOLS: McpTool[] = ['list_findings', 'get_finding'];
 export const REQUESTS_TOOLS: McpTool[] = ['list_requests', 'get_request'];
+export const DEPLOYS_TOOLS: McpTool[] = ['list_deploys'];
 /** Every tool this server has. */
-export const ALL_TOOLS: McpTool[] = [...DATABASE_TOOLS, ...FINDINGS_TOOLS, ...REQUESTS_TOOLS];
+export const ALL_TOOLS: McpTool[] = [
+  ...DATABASE_TOOLS,
+  ...FINDINGS_TOOLS,
+  ...REQUESTS_TOOLS,
+  ...DEPLOYS_TOOLS,
+];
 
 /**
  * The proof as plan §3.1.2 defines it, written out here rather than imported, so the tests pin the byte layout:

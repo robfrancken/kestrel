@@ -34,10 +34,13 @@ export type DeployCiKeyPlace = (typeof DEPLOY_CI_KEY_PLACES)[number];
 export type DeployCiAction = (typeof DEPLOY_CI_ACTIONS)[number];
 
 const environment = ENVIRONMENT_KEY_PATTERN.source.replace(/^\^|\$$/g, '');
+/** The environment a key line's forced command deploys. */
+const scriptEnvironment = new RegExp(`/ci/deploy-(${environment})\\.sh"`);
 
 /**
  * The one key line a CI key gets: a forced command naming the deploy script by its absolute path (no `..`), every
- * forwarding, the pty and the user's rc off, an ed25519 key, and `<exe>-ci-<environment>` as its comment.
+ * forwarding, the pty and the user's rc off, an ed25519 key, and `<exe>-ci-<environment>` as its comment, naming the
+ * script's environment (2.41.0, the review of #411).
  */
 export const SshCiKeyLineSchema = z
   .string()
@@ -56,12 +59,20 @@ export const SshCiKeyLineSchema = z
         ?.split('/')
         .some((part) => part === '..' || part === '.'),
     'No . or ..',
-  );
+  )
+  .refine((line) => {
+    const script = scriptEnvironment.exec(line)?.[1];
+    return script !== undefined && line.endsWith(`-ci-${script}`);
+  }, 'The comment names the environment the forced command deploys');
 
-/** `hash`: the SHA-256 of the text deploy.ci.writeWorkflow writes now, which it must name. */
+/**
+ * `text`: what deploy.ci.writeWorkflow writes now (2.41.0, the review of #418), so a `mismatch` can show it; `hash`: its
+ * SHA-256, which writeWorkflow must name.
+ */
 export interface DeployCiWorkflow {
   path: string; // relative to the Project folder
   state: DeployCiWorkflowState;
+  text: string;
   hash: string;
 }
 
@@ -75,6 +86,17 @@ export interface DeployCiStatus {
   workflow: DeployCiWorkflow;
   ciVariable: string; // the CI variable the private key goes in: `<EXE>_DEPLOY_KEY`
   problems: (typeof DEPLOY_CI_PROBLEMS)[number][];
+}
+
+/**
+ * `data` of a `ciKey` timeline entry (2.41.0, the review of #411): an applied install, rotate or revoke, with the
+ * public fingerprint of the key it put on the Server, or, for revoke, of the one it took away (null when that line's
+ * key couldn't be read). Never the key line, the script or the workflow.
+ */
+export interface DeployCiTimelineData {
+  serverId: string;
+  action: DeployCiAction;
+  fingerprint: string | null;
 }
 
 /**
@@ -117,6 +139,7 @@ export const DeployCiStatusSchema = z.object({
   workflow: z.object({
     path: DeployCiWorkflowPathSchema,
     state: z.enum(DEPLOY_CI_WORKFLOW_STATES),
+    text: utf8Text(DEPLOY_CI_WORKFLOW_MAX_BYTES, 'A workflow file'),
     hash: Sha256HexSchema,
   }),
   ciVariable: z.string().regex(DEPLOY_CI_VARIABLE_PATTERN),
@@ -156,4 +179,10 @@ export const DeployCiApplyResultSchema = z.object({
   fingerprint: DeploySshFingerprintSchema.nullable(),
   copied: z.boolean(),
   jobId: DeployRecordIdSchema.nullable(),
+});
+
+export const DeployCiTimelineDataSchema = z.strictObject({
+  serverId: DeployRecordIdSchema,
+  action: DeployCiActionSchema,
+  fingerprint: DeploySshFingerprintSchema.nullable(),
 });
