@@ -84,8 +84,19 @@ export interface RecipeUse {
   recipe: ResolvedDeployRecipe;
   processes: RecipeProcess[];
   /** The environment runs the smoke checks after each deploy that succeeds (2.38.0). */
-  smokeAfterDeploy?: boolean;
+  smokeAfterDeploy: boolean;
 }
+
+/**
+ * What of an environment's settings the approval covers besides its path: the worker, scheduler and cron lines, and
+ * whether the smoke checks run after each deploy. None when the environment has no settings.
+ */
+export const settingsUse = (
+  settings: DeployEnvironmentSettings | undefined,
+): Pick<RecipeUse, 'processes' | 'smokeAfterDeploy'> => ({
+  processes: settings ? recipeProcesses(settings) : [],
+  smokeAfterDeploy: settings?.smokeAfterDeploy === true,
+});
 
 /** A target as a RecipeUse. */
 export const recipeUse = (target: UsableTarget): RecipeUse => ({
@@ -94,8 +105,7 @@ export const recipeUse = (target: UsableTarget): RecipeUse => ({
   serverIds: target.servers.map((server) => server.id),
   path: target.settings.path,
   recipe: target.recipe,
-  processes: recipeProcesses(target.settings),
-  smokeAfterDeploy: target.settings.smokeAfterDeploy === true,
+  ...settingsUse(target.settings),
 });
 
 /** The Servers main's box names, in its 200 characters: as many names as fit, then how many more. */
@@ -141,7 +151,7 @@ function shownRecipe({
       name: check.name,
       text: smokeText(check),
     })),
-    smokeAfterDeploy: smokeAfterDeploy === true && (recipe.smoke?.checks.length ?? 0) > 0,
+    smokeAfterDeploy: smokeAfterDeploy && (recipe.smoke?.checks.length ?? 0) > 0,
   };
 }
 
@@ -243,10 +253,17 @@ const refused =
       case 'UNSUPPORTED':
         return suiteError('UNSUPPORTED', 'Approving a deploy recipe needs the confirmation dialog', { data });
       case 'tooLongToConfirm':
+        // A smoke check's lines count too (review of #409), so the hint names them when the recipe lists some.
         return suiteError(
           'INVALID_INPUT',
           `The deploy recipe is too long to review before it runs (${REVIEW_LIMIT})`,
-          { hint: 'Move long commands into a script in the repository.', data: { ...data, reason } },
+          {
+            hint:
+              (target.recipe.smoke?.checks.length ?? 0) > 0
+                ? 'Move long commands into a script in the repository, and shorten long smoke checks.'
+                : 'Move long commands into a script in the repository.',
+            data: { ...data, reason },
+          },
         );
     }
   };

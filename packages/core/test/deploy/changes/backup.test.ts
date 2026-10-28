@@ -75,6 +75,8 @@ function ready(overrides: Partial<BackupChecks['engines']> = {}): BackupChecks {
       [ROOT, { kind: 'absent' }],
     ]),
     listed: null,
+    freeKb: null,
+    lastDumps: new Map(),
   };
 }
 
@@ -397,6 +399,27 @@ describe('the backup area', () => {
     expect(reasonOf(() => plan(start, { live: foreign }))).toEqual({ reason: 'notManaged' });
   });
 
+  it('warns when the folder’s disk has less free space than twice the last dump, on an install or a run (§3.4)', () => {
+    const start = { area: 'backup', action: 'start', slug: 'nightly' } as const;
+    const remove = { area: 'backup', action: 'remove', slug: 'nightly', purge: false } as const;
+    const checks = withFolder({ kind: 'dir', uid: 0, mode: 0o700 });
+    checks.lastDumps.set(FOLDER, 6 * 1024 ** 3);
+    checks.freeKb = 12 * 1024 ** 2 - 1;
+    expect(plan(INSTALL, { checks }).warnings).toEqual(['backupDiskLow']);
+    expect(plan(start, { checks, live: installed() }).warnings).toEqual(['backupDiskLow']);
+    expect(plan(remove, { checks, live: installed() }).warnings).toEqual(['dataStays']);
+    // Twice the last dump fits, the folder has no dump yet, another folder's dump, or df gave no answer: no warning.
+    checks.freeKb = 12 * 1024 ** 2;
+    expect(plan(INSTALL, { checks }).warnings).toBeUndefined();
+    checks.freeKb = 1;
+    checks.lastDumps.clear();
+    checks.lastDumps.set(`${ROOT}/other`, 6 * 1024 ** 3);
+    expect(plan(INSTALL, { checks }).warnings).toBeUndefined();
+    checks.lastDumps.set(FOLDER, 6 * 1024 ** 3);
+    checks.freeKb = null;
+    expect(plan(start, { checks, live: installed() }).warnings).toBeUndefined();
+  });
+
   it('removes a backup as its Undo: the timer off first, its files, systemd reloaded, and its dumps kept', () => {
     const removed = plan(
       { area: 'backup', action: 'remove', slug: 'nightly', purge: false },
@@ -579,6 +602,11 @@ describe('the backup checks', () => {
     // The backups folder is listed as root, never globbed as the login (review of #403, item 2).
     expect(script).toContain(`r find "$B" -mindepth 1 -maxdepth 1 -printf '%f\\0'`);
     expect(script).not.toContain(`for d in '${ROOT}'/*`);
+    // The free space is the login's df on the backups folder, or the nearest folder above it that exists, and root
+    // reads each backup folder's newest dump, without following a link (§3.4).
+    expect(script).toContain(`say disk "$(df -Pk -- "$(nearest "$B")" 2>/dev/null | awk 'NR==2 {print $4}')"`);
+    expect(script).not.toContain('r df');
+    expect(script).toContain(`r find "$B" -mindepth 2 -maxdepth 2 -type f -name '*.sql.gz'`);
     expect(script).toContain('runuser -u postgres -- psql -XAtq -c');
     expect(script).not.toContain('mariadb');
     expect(script).not.toMatch(/\b(?:rm|install|mkdir|chmod|chown|tee|mv)\b/);
@@ -602,6 +630,13 @@ describe('the backup checks', () => {
         say('folder', `${ROOT}/x`, 'dir', 'zero'),
         say('listed', 'maybe'),
         say('listed', 'cut'),
+        say('disk', '10485760'),
+        say('dump', FOLDER, '2048'),
+        say('dump', FOLDER, '4096'),
+        say('dump', '/etc', '1'),
+        say('dump', ROOT, '1'),
+        say('dump', `${ROOT}/x`, '-1'),
+        say('dump', `${ROOT}/y`, '7', 'extra'),
         'not framed\n',
       ].join(''),
       MARKER,
@@ -617,7 +652,12 @@ describe('the backup checks', () => {
       ]),
     );
     expect(checks.listed).toBe('cut');
-    expect(parseBackupChecks('', MARKER).listed).toBeNull();
+    // The free space in KiB, and each backup folder's newest dump in bytes, as the first line names it.
+    expect(checks.freeKb).toBe(10485760);
+    expect(checks.lastDumps).toEqual(new Map([[FOLDER, 2048]]));
+    expect(parseBackupChecks('', MARKER)).toMatchObject({ listed: null, freeKb: null, lastDumps: new Map() });
+    for (const free of ['', '12G', '1e9', '-1', '1'.repeat(16), '10 20'])
+      expect(parseBackupChecks(say('disk', free), MARKER).freeKb).toBeNull();
   });
 });
 
@@ -625,7 +665,7 @@ describe.runIf(process.platform !== 'win32')('the backup checks’ folder listin
   const dir = mkdtempSync(path.join(tmpdir(), 'backup-checks-'));
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
   // A fake sudo for the folder reads: the backups folder is a folder of root's, root's find lists `$ENTRIES` names
-  // and exits `$FIND_EXIT`, and the engine checks find nothing.
+  // and exits `$FIND_EXIT`, its find of the dumps names three in b1 and b2, and the engine checks find nothing.
   writeFileSync(
     path.join(dir, 'sudo'),
     `#!/bin/bash
@@ -633,7 +673,9 @@ describe.runIf(process.platform !== 'win32')('the backup checks’ folder listin
 case "$1" in
   test) [ "$2" = -L ] && exit 1; exit 0 ;;
   stat) echo '0 700' ;;
-  find) for i in $(seq 1 "$ENTRIES"); do printf 'b%s\\0' "$i"; done; exit "$FIND_EXIT" ;;
+  find) if [ "$3" = -mindepth ] && [ "$4" = 2 ]; then
+      printf '%s\\037%s\\037%s\\n' "$2/b1" 1730000000.5 10 "$2/b1" 1730000100 20 "$2/b2" 1729999999 5; exit 0; fi
+    for i in $(seq 1 "$ENTRIES"); do printf 'b%s\\0' "$i"; done; exit "$FIND_EXIT" ;;
   *) exit 1 ;;
 esac
 `,
@@ -659,6 +701,14 @@ esac
     const checks = listing(3);
     expect(checks.listed).toBe('yes');
     expect([...checks.folders.keys()]).toEqual([LIB, ROOT, `${ROOT}/b1`, `${ROOT}/b2`, `${ROOT}/b3`]);
+    // df answers as the login, on the nearest folder that exists; each folder's newest dump is its own.
+    expect(checks.freeKb).toBeGreaterThan(0);
+    expect(checks.lastDumps).toEqual(
+      new Map([
+        [`${ROOT}/b1`, 20],
+        [`${ROOT}/b2`, 5],
+      ]),
+    );
   });
 
   it('says so when the listing was cut short or failed', () => {

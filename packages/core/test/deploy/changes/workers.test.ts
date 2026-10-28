@@ -24,8 +24,8 @@ import { createServerChanges } from '#core/applets/deploy/changes/plan';
 import { readRecipe, resolveRecipe } from '#core/applets/deploy/recipe';
 import {
   recipeApprovalHash,
-  recipeProcesses,
   renderedApproval,
+  settingsUse,
   type RecipeProcess,
   type RecipeUse,
 } from '#core/applets/deploy/recipe-approval';
@@ -410,7 +410,7 @@ describe('workers through the engine', () => {
         serverIds: [saved.id],
         path: settings.path,
         recipe: resolveRecipe(read.section.recipe, settings, detected, root),
-        processes: recipeProcesses(settings),
+        ...settingsUse(settings),
       };
     };
     const fake = createTestDeployServer();
