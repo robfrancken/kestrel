@@ -24,8 +24,8 @@ import { usableTarget } from './target';
 
 // Smoke checks in the mock (deploy Phase 4 plan §3.1): the recipe's checks against canned answers, for the deploy whose
 // release is live, refused `notCurrent` as the core refuses it: by this machine's records, while a deploy to the
-// environment is in progress, for a deploy to another Server or path, and, before code checks, when the Server's
-// `current` isn't the deploy's release. A SQL check reads through the environment's linked connection (none:
+// environment is in progress, and for a deploy to another Server or path; a code check errors `notCurrent` when the
+// Server's `current` isn't the deploy's release as it starts (#415). A SQL check reads through the environment's linked connection (none:
 // `notLinked`), opening it from the window that asked when it is closed (no window: `connectionFailed`); an after-deploy
 // run closes the connection it opened. Anything but a read is `refusedWrite`; it counts one row, whose first cell is 1,
 // or 0 for a statement about `orders`. Its result keeps that number, never text. A code check returns `"redis"`, kept
@@ -37,8 +37,9 @@ const READ = /^\s*(?:select|with|show|explain)\b/i;
 
 const summaryOf = (run: SmokeRun): SmokeRunSummary => omit(run, 'checks');
 
-/** Where a run's checks run: its linked connection, the window asking, and whether code may run there. */
+/** Where a run's checks run: the deploy, its linked connection, the window asking, and whether code may run there. */
 interface Where {
+  record: RunRecord;
   connectionId: string | null;
   origin: OriginPort | null;
   codeBlocked: boolean;
@@ -107,8 +108,19 @@ async function sqlResult(
   return { ...base, status: matched ? 'passed' : 'failed', ms: 12, reason: null, rows, value, matched };
 }
 
-function codeResult(check: DeploySmokeCheck & { kind: 'code' }, where: Where): SmokeCheckResult {
+function codeResult(
+  mock: MockState,
+  check: DeploySmokeCheck & { kind: 'code' },
+  where: Where,
+): SmokeCheckResult {
   if (where.codeBlocked) return blank(check, 'error', 'refusedWrite', 0);
+  // Code runs in the Server's live release: another machine may have deployed since this one's records.
+  const { serverId, run } = where.record;
+  if (
+    run.releaseId !== null &&
+    currentRelease(deployFolder(mock, serverId, run.path))?.releaseId !== run.releaseId
+  )
+    return blank(check, 'error', 'notCurrent', 0);
   const base = { id: check.id, name: check.name, kind: 'code' as const };
   if (/\bthrow\b/.test(check.code))
     return {
@@ -212,15 +224,8 @@ export async function runSmoke(
     );
   if (target.recipe.smoke.length === 0)
     throw refusal('INVALID_INPUT', 'noSmokeChecks', 'The recipe has no smoke checks');
-  // Code runs in the Server's live release: another machine may have deployed since this one's records.
-  const live = currentRelease(deployFolder(mock, record.serverId, run.path))?.releaseId ?? null;
-  if (target.recipe.smoke.some((check) => check.kind === 'code') && origin !== null && live !== run.releaseId)
-    throw refusal(
-      'INVALID_INPUT',
-      'notCurrent',
-      'The release live on the Server isn’t this deploy’s: another deploy replaced it',
-    );
   const where: Where = {
+    record,
     connectionId: linkedConnection(mock, run.projectId, run.environmentKey),
     origin,
     codeBlocked:
@@ -250,7 +255,7 @@ export async function runSmoke(
     checks.push(
       check.kind === 'sql'
         ? await sqlResult(mock, check, where, () => (opened = true))
-        : codeResult(check, where),
+        : codeResult(mock, check, where),
     );
   // A run after a deploy lets go of the connection it opened; a window that had it open keeps it.
   if (opened && trigger === 'afterDeploy' && where.connectionId !== null && origin !== null)

@@ -5,6 +5,7 @@ import path from 'node:path';
 import {
   DEPLOY_CHECK_IDS,
   DeployLockedDataSchema,
+  DeployLockStateSchema,
   DeployTimelineDataSchema,
   PREVIEW_TTL_MS,
   type CoreEvents,
@@ -481,8 +482,10 @@ contract('deploy', ({ test }) => {
     const locked: unknown = await core.deploy.start(staging).catch((error: unknown) => error);
     expect(locked).toMatchObject({
       code: 'DEPLOY_LOCKED',
-      data: { reason: 'locked', deployId: first.deployId, state: 'preparing' },
+      data: { reason: 'locked', deployId: first.deployId },
     });
+    // The first may be prepared by now (dev 232b3bd3): any state that still holds the lock.
+    expect(DeployLockStateSchema.options).toContain((locked as { data?: { state?: unknown } }).data?.state);
     expect(DeployLockedDataSchema.safeParse((locked as { data?: unknown }).data).success).toBe(true);
     await expect(core.deploy.lock.break({ ...staging, deployId: 'someone-else' })).rejects.toMatchObject(
       refused('lockOwnerMismatch'),
