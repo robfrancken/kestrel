@@ -1,0 +1,75 @@
+{
+  "source": "docs",
+  "answers": [
+    {
+      "params": ["100100"],
+      "rows": [
+        {
+          "name": "orders_customer_id_fkey",
+          "type": "f",
+          "conkey": "{2}",
+          "confkey": "{1}",
+          "refOid": "100200",
+          "refSchema": "public",
+          "refTable": "customers",
+          "onUpdate": "a",
+          "onDelete": "a"
+        },
+        {
+          "name": "orders_pkey",
+          "type": "p",
+          "conkey": "{1}",
+          "confkey": null,
+          "refOid": null,
+          "refSchema": null,
+          "refTable": null,
+          "onUpdate": " ",
+          "onDelete": " "
+        },
+        {
+          "name": "orders_status_key",
+          "type": "u",
+          "conkey": "{5,1}",
+          "confkey": null,
+          "refOid": null,
+          "refSchema": null,
+          "refTable": null,
+          "onUpdate": " ",
+          "onDelete": " "
+        }
+      ]
+    },
+    {
+      "params": ["100200"],
+      "rows": [
+        {
+          "name": "customers_pkey",
+          "type": "p",
+          "conkey": "{1}",
+          "confkey": null,
+          "refOid": null,
+          "refSchema": null,
+          "refTable": null,
+          "onUpdate": " ",
+          "onDelete": " "
+        }
+      ]
+    },
+    {
+      "params": ["100300"],
+      "rows": []
+    },
+    {
+      "params": ["100400"],
+      "rows": []
+    },
+    {
+      "params": ["100500"],
+      "rows": []
+    },
+    {
+      "params": ["100600"],
+      "rows": []
+    }
+  ]
+}

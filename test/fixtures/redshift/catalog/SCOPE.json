@@ -1,0 +1,13 @@
+{
+  "source": "docs",
+  "answers": [
+    {
+      "params": [],
+      "rows": [
+        {
+          "defaultSchema": "public"
+        }
+      ]
+    }
+  ]
+}

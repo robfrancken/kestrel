@@ -3,11 +3,15 @@ import { suiteError, type ConnectionDraft, type SslConfig } from '@suite/contrac
 // `connections.parseUrl` for Postgres (spec 02 §5.4, WP 1.1 item 1): libpq-style URLs, pure and without I/O.
 // The authority is split by hand because `URL` rejects multi-host lists and Unix socket paths.
 
-/** Each scheme's engine and default port: `cockroachdb://` is CockroachDB's (WP 5.6 plan Q5). */
-const SCHEMES: ReadonlyMap<string, { engine: string; port: number }> = new Map([
+/**
+ * Each scheme's engine, default port and TLS mode when the URL names none (WP 5.6 plan Q5): `cockroachdb://` is
+ * CockroachDB's, and `redshift://` Amazon Redshift's, verified by default since its certificates chain to public CAs.
+ */
+const SCHEMES: ReadonlyMap<string, { engine: string; port: number; tls?: SslConfig['mode'] }> = new Map([
   ['postgres', { engine: 'postgres', port: 5432 }],
   ['postgresql', { engine: 'postgres', port: 5432 }],
   ['cockroachdb', { engine: 'cockroachdb', port: 26257 }],
+  ['redshift', { engine: 'redshift', port: 5439, tls: 'verify-full' }],
 ]);
 const SSL_MODES: readonly SslConfig['mode'][] = ['disable', 'prefer', 'require', 'verify-ca', 'verify-full'];
 /** Settings in the `options` parameter that map to the driver's own connection fields. */
@@ -68,7 +72,8 @@ export function parsePostgresUrl(url: string): ParsedUrl {
   if (!match) throw invalid('expected postgres://user:password@host:port/database');
   const scheme = (match[1] ?? '').toLowerCase();
   const known = SCHEMES.get(scheme);
-  if (!known) throw invalid(`the scheme is "${scheme}", expected postgres, postgresql or cockroachdb`);
+  if (!known)
+    throw invalid(`the scheme is "${scheme}", expected postgres, postgresql, cockroachdb or redshift`);
   const authority = match[2] ?? '';
   const path = match[3] ?? '';
   const query = match[4] ?? '';
@@ -153,6 +158,7 @@ export function parsePostgresUrl(url: string): ParsedUrl {
     draft.host = host;
   }
   if (host !== null || port !== null) draft.port = port ?? known.port;
+  if (known.tls && !draft.ssl) draft.ssl = { mode: known.tls, caFile: null, certFile: null, keyFile: null };
   if (user) draft.user = user;
   if (database) draft.database = database;
   if (password !== null) draft.secrets = { dbPassword: password };

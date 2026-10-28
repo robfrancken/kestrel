@@ -1,0 +1,34 @@
+{
+  "engine": "redshift",
+  "analyzed": false,
+  "root": {
+    "id": "n1",
+    "type": "XN Seq Scan on venue",
+    "relation": {
+      "connectionId": "",
+      "database": null,
+      "schema": null,
+      "name": "venue",
+      "kind": "table"
+    },
+    "detail": "(venueseats IS NOT NULL)",
+    "estimatedRows": 187,
+    "actualRows": null,
+    "loops": null,
+    "startupCost": 0,
+    "totalCost": 2.02,
+    "actualTimeMs": null,
+    "buffers": null,
+    "spilled": null,
+    "fullScan": true,
+    "extra": {
+      "width": 45,
+      "Filter": "(venueseats IS NOT NULL)"
+    },
+    "children": []
+  },
+  "planningMs": null,
+  "executionMs": null,
+  "highlights": [],
+  "truncated": false
+}

@@ -1,6 +1,6 @@
-import { suiteError } from '@suite/contracts';
+import { SuiteErrorException, suiteError, toPlainSuiteError } from '@suite/contracts';
 
-import type { ProfileId } from './types';
+import type { ProfileId, StartupPlan } from './types';
 
 // Which profile a session gets (WP 5.6 plan §2.1), from the ParameterStatus messages the server sends while
 // connecting. The saved engine's profile stands, with two exceptions. A PostgreSQL connection to CockroachDB takes
@@ -45,4 +45,22 @@ export function detectProfile(parameters: ReadonlyMap<string, string>, engine: P
         });
       return 'postgres';
   }
+}
+
+/** The names of the settings a startup packet carries: its `-c name=value` options, `options` and statement_timeout. */
+const startupNames = (startup: StartupPlan): string[] => [
+  'options',
+  'statement_timeout',
+  ...startup.options.map((option) => /^-c ([^=]+)=/.exec(option)?.[1] ?? '').filter(Boolean),
+];
+
+/**
+ * A PostgreSQL connection's error, with the Redshift hint when it names a setting of the startup packet (review of
+ * #428, item 5). Redshift may refuse Postgres's settings before detection can say which server answered.
+ */
+export function redshiftStartupHint(error: SuiteErrorException, startup: StartupPlan): SuiteErrorException {
+  if (error.hint !== undefined) return error;
+  const message = error.message.toLowerCase();
+  if (!startupNames(startup).some((name) => message.includes(name.toLowerCase()))) return error;
+  return new SuiteErrorException({ ...toPlainSuiteError(error), hint: FOR_REDSHIFT });
 }

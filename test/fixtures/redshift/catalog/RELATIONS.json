@@ -1,0 +1,56 @@
+{
+  "source": "docs",
+  "answers": [
+    {
+      "params": ["public"],
+      "rows": [
+        {
+          "schema": "public",
+          "name": "clicks",
+          "relkind": "r",
+          "comment": null
+        },
+        {
+          "schema": "public",
+          "name": "customers",
+          "relkind": "r",
+          "comment": null
+        },
+        {
+          "schema": "public",
+          "name": "events",
+          "relkind": "r",
+          "comment": null
+        },
+        {
+          "schema": "public",
+          "name": "mv_tbl__order_totals__0",
+          "relkind": "r",
+          "comment": null
+        },
+        {
+          "schema": "public",
+          "name": "order_totals",
+          "relkind": "v",
+          "comment": null
+        },
+        {
+          "schema": "public",
+          "name": "orders",
+          "relkind": "r",
+          "comment": "Orders placed"
+        },
+        {
+          "schema": "public",
+          "name": "recent_orders",
+          "relkind": "v",
+          "comment": null
+        }
+      ]
+    },
+    {
+      "params": ["suite_scratch"],
+      "rows": []
+    }
+  ]
+}
