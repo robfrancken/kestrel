@@ -21,7 +21,7 @@ await runStdio({
 
 - **Reads `<data-dir>/mcp/bridge.json`** without following a symlink, at most 4 KiB, at every connection: the token and, on Windows, the pipe name change at every start.
 - **Checks the files first.** On macOS and Linux, `bridge.json` must be ours with no group or other bits, and the socket's folder ours, a directory and `0700`. Windows reports `0o666` and uid 0 for every file, so there the checks are skipped and the per-user profile's ACL holds the files. The tests play each platform with an in-memory file system.
-- **Proves the token both ways, never sending it** (plan §3.1.2). It sends a nonce; the server answers with its own and `HMAC(token, "server" ‖ Nc ‖ Ns)`. A wrong proof gets nothing more: no name, no folder. Then it proves itself with `HMAC(token, "client" ‖ Nc ‖ Ns)`, the agent's name and the folder to scope by. HMAC is HMAC-SHA256 keyed with the token's 32 bytes, over the ASCII label and the two nonces' 32 bytes each (`bridgeProof`).
+- **Proves the token both ways, never sending it** (plan §3.1.2). It sends a nonce; the server answers with its own and `HMAC(token, "server" ‖ Nc ‖ Ns)`. A wrong proof gets nothing more: no name, no folder. Then it proves itself with `HMAC(token, "client" ‖ Nc ‖ Ns)`, the agent's name and the folder to scope by. HMAC is HMAC-SHA256 keyed with the token's 32 bytes, over the ASCII label and the two nonces' 32 bytes each (`bridgeProof`, which `@suite/egress` holds for the core and this package alike).
 - **Scope** (plan §3.1.5): the client's roots (`roots/list`), the first inside a Project; then `--project`, `CLAUDE_PROJECT_DIR` or the working directory.
 - **Reconnects on the next call** after the bridge closes. It never starts the app.
 

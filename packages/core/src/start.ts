@@ -103,8 +103,16 @@ export function startCore(options: StartCoreOptions): CoreHandle {
   let server: CoreServer | null = null;
   let mcp: McpBridge | null = null;
   const bus = createEventBus(() => server);
+  const store = options.store ?? openStore(paths);
+  // WP 5.18 (review of #427): a save can retag a connection as protected, so the bridge hears of every one.
+  const saveConnection = store.connections.save.bind(store.connections);
+  store.connections.save = (config) => {
+    const saved = saveConnection(config);
+    mcp?.changed();
+    return saved;
+  };
   const base = {
-    store: options.store ?? openStore(paths),
+    store,
     main,
     drivers: createDriverRegistry(options.drivers ?? loadBuiltinDrivers()),
     events: {

@@ -15,6 +15,7 @@
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@suite/brand": "workspace:*",
     "@suite/contracts": "workspace:*",
+    "@suite/egress": "workspace:*",
     "@suite/rpc": "workspace:*",
     "zod": "^4.6.5"
   }

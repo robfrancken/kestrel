@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { posix, win32 } from 'node:path';
 
 import {
@@ -8,6 +8,7 @@ import {
   MCP_BRIDGE_SERVER_LINE_MAX,
   type McpTool,
 } from '@suite/contracts';
+import { bridgeProof } from '@suite/egress';
 import {
   createBridgeClient,
   streamTransport,
@@ -76,24 +77,6 @@ export interface Bridge {
   /** Called when the tools on offer may have changed: `bridge.changed`, or the connection closed. */
   onToolsChanged(listener: () => void): () => void;
   close(): void;
-}
-
-/**
- * The handshake's proof (plan §3.1.2): HMAC-SHA256 keyed with the token's 32 bytes, over the ASCII label, then the
- * client's nonce, then the server's (each 32 bytes), as base64url. The labels stop one side's proof passing as the
- * other's.
- */
-export function bridgeProof(
-  token: string,
-  label: 'server' | 'client',
-  clientNonce: string,
-  serverNonce: string,
-): string {
-  return createHmac('sha256', Buffer.from(token, 'base64url'))
-    .update(label)
-    .update(Buffer.from(clientNonce, 'base64url'))
-    .update(Buffer.from(serverNonce, 'base64url'))
-    .digest('base64url');
 }
 
 function sameProof(a: string, b: string): boolean {

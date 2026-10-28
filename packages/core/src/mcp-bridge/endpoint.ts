@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { rmSync } from 'node:fs';
-import { chmod, lstat, mkdir, unlink } from 'node:fs/promises';
+import { chmod, lstat, mkdir, mkdtemp, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -10,8 +10,9 @@ import { suiteError } from '@suite/contracts';
 // WP 5.18 plan §3.1.1: where the bridge listens. On macOS and Linux, a Unix socket in a folder that only this user can
 // enter: the folder is the guard, checked with lstat (ours, a directory, 0700) before listen, and the socket's own
 // 0600 is a second layer. On Windows, a named pipe with a new random name at every start; any local user can list
-// pipe names, so the name guards nothing and the two-way proof does (Q13). Mode and owner checks run only on macOS and
-// Linux: Windows reports 0o666 and uid 0 for every file, so they would refuse everything there.
+// pipe names, and a pipe can be reached over SMB, so the name guards nothing and the two-way proof does (Q13, review
+// of #427). Mode and owner checks run only on macOS and Linux: Windows reports 0o666 and uid 0 for every file, so
+// they would refuse everything there.
 
 /** What the checks need to know about this computer; tests pass a fake. */
 export interface HostFacts {
@@ -77,27 +78,41 @@ async function isPrivate(folder: string, host: HostFacts): Promise<boolean> {
   }
 }
 
+/** Where the bridge listens, and the folder made for it alone (the long-path fallback), which goes when it stops. */
+export interface BridgeEndpoint {
+  path: string;
+  ownFolder: string | null;
+}
+
 /**
  * Prepares `<dataDir>/mcp/` and returns where the bridge listens: `bridge.sock` in it, or, when that path is too long
  * for a socket, `$XDG_RUNTIME_DIR/<exe>-mcp-<h>.sock` on Linux when that folder is ours and 0700, else
- * `<tmpdir>/<exe>-mcp-<uid>-<h>/bridge.sock` in a folder checked as `<dataDir>/mcp/` is. `<h>` is the first 12 hex
- * digits of sha256(dataDir). On Windows, `\\.\pipe\<exe>-mcp-<32 random hex>`.
+ * `<tmpdir>/<exe>-mcp-XXXXXX/bridge.sock` in a new folder made by mkdtemp and checked as `<dataDir>/mcp/` is.
+ * `bridge.json` publishes the endpoint, so the fallback needn't be found again, and nobody can make it first in a
+ * shared /tmp (review of #427). `<h>` is the first 12 hex digits of sha256(dataDir). On Windows,
+ * `\\.\pipe\<exe>-mcp-<32 random hex>`.
  */
-export async function bridgeEndpoint(dataDir: string, host: HostFacts): Promise<string> {
+export async function bridgeEndpoint(dataDir: string, host: HostFacts): Promise<BridgeEndpoint> {
   const folder = bridgeFolder(dataDir);
   await privateFolder(folder, host);
   const exe = brand.executableName;
-  if (host.platform === 'win32') return `\\\\.\\pipe\\${exe}-mcp-${randomBytes(16).toString('hex')}`;
+  if (host.platform === 'win32')
+    return { path: `\\\\.\\pipe\\${exe}-mcp-${randomBytes(16).toString('hex')}`, ownFolder: null };
   const inFolder = path.join(folder, 'bridge.sock');
-  if (Buffer.byteLength(inFolder) <= SOCKET_PATH_MAX) return inFolder;
+  if (Buffer.byteLength(inFolder) <= SOCKET_PATH_MAX) return { path: inFolder, ownFolder: null };
   const h = createHash('sha256').update(dataDir).digest('hex').slice(0, 12);
   if (host.platform === 'linux' && host.runtimeDir !== null && (await isPrivate(host.runtimeDir, host))) {
     const socket = path.join(host.runtimeDir, `${exe}-mcp-${h}.sock`);
-    if (Buffer.byteLength(socket) <= SOCKET_PATH_MAX) return socket;
+    if (Buffer.byteLength(socket) <= SOCKET_PATH_MAX) return { path: socket, ownFolder: null };
   }
-  const fallback = path.join(host.tmpdir, `${exe}-mcp-${host.uid}-${h}`);
-  await privateFolder(fallback, host);
-  return path.join(fallback, 'bridge.sock');
+  const fallback = await mkdtemp(path.join(host.tmpdir, `${exe}-mcp-`));
+  try {
+    await privateFolder(fallback, host);
+  } catch (error) {
+    rmSync(fallback, { recursive: true, force: true });
+    throw error;
+  }
+  return { path: path.join(fallback, 'bridge.sock'), ownFolder: fallback };
 }
 
 /**
@@ -122,7 +137,9 @@ export async function restrictSocket(endpoint: string, host: HostFacts): Promise
   if (host.platform !== 'win32') await chmod(endpoint, 0o600);
 }
 
-/** On stop: the socket file goes; synchronous, so a closing core finishes it before it exits. */
-export function removeSocket(endpoint: string, host: HostFacts): void {
-  if (host.platform !== 'win32') rmSync(endpoint, { force: true });
+/** On stop: the socket file goes, and the fallback's folder with it; synchronous, so a closing core finishes it. */
+export function removeEndpoint(endpoint: BridgeEndpoint, host: HostFacts): void {
+  if (host.platform === 'win32') return;
+  rmSync(endpoint.path, { force: true });
+  if (endpoint.ownFolder !== null) rmSync(endpoint.ownFolder, { recursive: true, force: true });
 }

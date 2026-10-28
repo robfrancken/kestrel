@@ -120,7 +120,11 @@ export interface Agent {
 /** An agent as suite-mcp will be: hello, check the server's proof, then prove itself with a name and a folder. */
 export async function agent(
   fixture: BridgeFixture,
-  { name = 'claude-code', root = null }: { name?: string; root?: string | null } = {},
+  {
+    name = 'claude-code',
+    version = '1.0.0',
+    root = null,
+  }: { name?: string; version?: string | null; root?: string | null } = {},
 ): Promise<Agent> {
   const { token } = await readTokenFile(bridgeFolder(fixture.dataDir));
   const raw = await rawSocket(fixture);
@@ -136,7 +140,7 @@ export async function agent(
   expect(sameProof(hello.proof, bridgeProof(token, 'server', nonce, hello.nonce))).toBe(true);
   const proved = await bridge.bridge.prove({
     proof: bridgeProof(token, 'client', nonce, hello.nonce),
-    client: { name, version: '1.0.0' },
+    client: { name, version },
     root,
   });
   return { bridge, ...proved, sent: raw.sent, received: raw.received, closed: raw.closed };

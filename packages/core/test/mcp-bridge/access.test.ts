@@ -117,6 +117,50 @@ describe('who sees what', () => {
     });
     held.releaseAll();
   });
+
+  // Review of #427, item 3: scope and protection change outside mcp.access too, and a call running then is cancelled.
+  it('retagging the connection as production cancels the running call', async () => {
+    await f.app.mcp.setEnabled({ enabled: true });
+    const id = await connection(f, 'shop-dev');
+    const a = await agent(f);
+    const running = a.bridge.bridge.schemas({ connectionId: id });
+    await vi.waitFor(() => expect(held.waiting).toHaveLength(1));
+    const { store } = f.core.services;
+    store.connections.save({ ...store.connections.get(id)!, environment: 'production' });
+    await expect(running).rejects.toMatchObject({ code: 'CANCELLED' });
+    held.releaseAll();
+  });
+
+  it('unlinking the connection from the agent’s Project cancels the running call', async () => {
+    await f.app.mcp.setEnabled({ enabled: true });
+    const shop = await project(f, 'shop');
+    const id = await connection(f, 'shop-local', 'local');
+    await link(f, shop.id, 'local', id);
+    const a = await agent(f, { root: shop.root });
+    const running = a.bridge.bridge.schemas({ connectionId: id });
+    await vi.waitFor(() => expect(held.waiting).toHaveLength(1));
+    await f.app.projects.unlink({
+      projectId: shop.id,
+      environmentKey: 'local',
+      applet: 'database',
+      kind: 'connection',
+      targetId: id,
+    });
+    await expect(running).rejects.toMatchObject({ code: 'CANCELLED' });
+    held.releaseAll();
+  });
+
+  it('a change that leaves the connection visible doesn’t cancel the running call', async () => {
+    await f.app.mcp.setEnabled({ enabled: true });
+    const id = await connection(f, 'shop-dev');
+    const a = await agent(f);
+    const running = a.bridge.bridge.schemas({ connectionId: id });
+    await vi.waitFor(() => expect(held.waiting).toHaveLength(1));
+    const { store } = f.core.services;
+    store.connections.save({ ...store.connections.get(id)!, name: 'shop-dev-2' });
+    held.releaseAll();
+    await expect(running).resolves.toEqual({ databases: [], omitted: 0 });
+  });
 });
 
 describe('what each client is told', () => {
