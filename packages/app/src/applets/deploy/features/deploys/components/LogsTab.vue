@@ -1,14 +1,7 @@
 <script setup lang="ts">
 import { DEPLOY_LOG_FOLLOWS_MAX, type DeployLogSource, type DeployTarget } from '@suite/contracts';
 import { ArrowDownToLine, ChevronsUp, RefreshCw } from '@lucide/vue';
-import {
-  CommonButton,
-  CommonCheckbox,
-  CommonLabel,
-  CommonNativeSelect,
-  CommonNativeSelectOption,
-  CommonSpinner,
-} from '@suite/ui-kit';
+import { CommonButton, CommonCheckbox, CommonLabel, CommonSpinner } from '@suite/ui-kit';
 import { useVirtualizer } from '@tanstack/vue-virtual';
 import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -17,8 +10,10 @@ import { formatDateTime } from '#app/shared/dates';
 import { canReadEarlier, logRows, type LogRow } from '../composables/logs';
 import { useLogsView } from '../composables/logs-view';
 import type { Releases } from '../composables/releases';
+import { useServerChoice } from '../composables/server-choice';
 import { shortSha } from '../composables/view';
 import { useTargetsStore } from '../stores/targets';
+import ServerPicker from './ServerPicker.vue';
 
 // The Logs tab (deploy applet design §4.1, deploy Phase 4 plan §3.2): the environment's logs on its Server (the app's,
 // nginx's, PHP-FPM's and each worker's), each one that can't be read saying why; up to DEPLOY_LOG_FOLLOWS_MAX of them
@@ -31,15 +26,7 @@ const props = defineProps<{ target: DeployTarget; releases: Releases }>();
 const { t } = useI18n();
 const store = useTargetsStore();
 
-const serverId = shallowRef<string | null>(null);
-watch(
-  () => props.target.servers,
-  (servers) => {
-    if (!servers.some((server) => server.id === serverId.value)) serverId.value = servers[0]?.id ?? null;
-  },
-  { immediate: true },
-);
-const several = computed(() => props.target.servers.length > 1);
+const serverId = useServerChoice(() => props.target);
 
 const view = useLogsView(
   () => store.projectId,
@@ -128,21 +115,7 @@ function onScroll(): void {
 <template>
   <div class="flex min-h-0 flex-1 flex-col gap-2 px-4 py-3" data-testid="deploy.logs">
     <div class="flex shrink-0 flex-wrap items-center gap-2">
-      <template v-if="several">
-        <CommonLabel for="deploy-logs-server" class="text-text-2 text-xs font-medium">{{
-          t('deploy.env.server')
-        }}</CommonLabel>
-        <CommonNativeSelect
-          id="deploy-logs-server"
-          v-model="serverId"
-          class="h-8 text-xs"
-          data-testid="deploy.logs.server"
-        >
-          <CommonNativeSelectOption v-for="server in target.servers" :key="server.id" :value="server.id">{{
-            server.migrate ? t('deploy.env.serverMigrates', { name: server.name }) : server.name
-          }}</CommonNativeSelectOption>
-        </CommonNativeSelect>
-      </template>
+      <ServerPicker v-model="serverId" :servers="target.servers" tab="logs" />
       <CommonButton
         size="sm"
         :variant="view.following.value ? 'secondary' : 'ghost'"

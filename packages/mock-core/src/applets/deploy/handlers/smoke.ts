@@ -5,7 +5,7 @@ import { getSmoke, listSmoke, runSmoke } from '../smoke';
 // deploy.smoke.changed goes to every window.
 
 export default defineMockHandlers({
-  'deploy.smoke.run': ({ deployId }, { mock }) => runSmoke(mock, deployId),
+  'deploy.smoke.run': ({ deployId }, { mock, origin }) => runSmoke(mock, deployId, origin),
   'deploy.smoke.get': ({ smokeRunId }, { mock }) => getSmoke(mock, smokeRunId),
   'deploy.smoke.list': ({ projectId, environmentKey }, { mock }) =>
     listSmoke(mock, projectId, environmentKey),

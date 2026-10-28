@@ -19,7 +19,7 @@ import {
 // machine with Multipass, never in `pnpm test` (vitest.config.ts leaves test/vm out unless SUITE_VM_STATE is set) or
 // the daily dev run. Each VM goes through its scenarios in order; a later one builds on what the earlier ones left.
 //
-// - 24.04: a guard that can't be proved (UsePAM off; keys this machine doesn't hold) reverts and changes nothing;
+// - 24.04: the audit of the VM as cloud-init leaves it; a guard that can't be proved (UsePAM off; keys this machine doesn't hold) reverts and changes nothing;
 //   the core dying in the ssh guard leaves password login as it was; then a whole provision, a second plan that plans
 //   nothing, and a drop-in that sorts first and turns password login back on, which the plan refuses.
 // - 26.04: the release's own sudo-rs and uutils against the commands the core runs; a group without its user; a
@@ -124,6 +124,16 @@ describe.skipIf(STATE === '')('provisioning on the VMs', () => {
       const check = await lab.client.deploy.provision.check({ serverId });
       expect(check.preconditions.every((p) => p.status === 'ok')).toBe(true);
       expect(check.loginKeys.some((key) => key.offered)).toBe(true);
+      // The audit of a fresh server (deploy Phase 4, DEPLOY-40; audit.vm.test.ts has the provisioned one): passwords
+      // and the firewall off are found, each with the module that fixes it.
+      const audit = await lab.client.deploy.audit.run({ serverId });
+      expect(audit.partial).toBe(false);
+      expect(audit.findings).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: 'passwordLogin', fix: 'ssh' }),
+          expect.objectContaining({ id: 'firewallOff', fix: 'firewall' }),
+        ]),
+      );
     });
 
     // #338: a locked useradd account logs in by key only with UsePAM on. Off, the user guard can't be proved.

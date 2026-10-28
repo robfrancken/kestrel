@@ -1,3 +1,4 @@
+import { brand } from '@suite/brand';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
@@ -135,7 +136,7 @@ describe('the form', () => {
     await choose('deploy.server.backups.form.engine', 'postgresql');
     await click('deploy.server.backups.form.review');
     await until(() => toasts.length > 0);
-    expect(toasts[0]?.description).toBe('postgresql isn’t installed on this server');
+    expect(toasts[0]?.description).toBe('PostgreSQL isn’t installed on this server');
     const install = { area: 'backup', action: 'install', slug: 'hourly', database: 'shop', keep: 7 };
     expect(requests(planned)).toEqual([
       { ...install, engine: 'mysql', schedule: 'hourly' },
@@ -246,5 +247,33 @@ describe('through the change set', () => {
     await showTab('backups');
     await waitFor('deploy.server.backups.empty');
     expect(byTestId('deploy.server.backups.shop')).toBeNull();
+  });
+
+  it('after a plain Remove, offers Delete the dumps at the destructive rung until they are gone', async () => {
+    app = await backups();
+    const planned = watchParams(app, 'deploy.changes.plan');
+    await waitFor('deploy.server.backups.shop');
+    expect(byTestId('deploy.server.backups.keptDumps')).toBeNull();
+    await click('deploy.server.backups.shop.remove');
+    await waitFor('deploy.changes');
+    await applyAndWait();
+    await showTab('backups');
+    await waitFor('deploy.server.backups.keptDumps.shop');
+    expect(textOf('deploy.server.backups.keptDumps.shop')).toContain(
+      `/var/backups/${brand.executableName}/shop`,
+    );
+    expect(byTestId('deploy.server.backups.keptDumps.shop.purge')?.className).toContain('text-danger');
+    await click('deploy.server.backups.keptDumps.shop.purge');
+    await waitFor('deploy.changes');
+    expect(requests(planned).at(-1)).toEqual({ area: 'backup', action: 'remove', slug: 'shop', purge: true });
+    expect(textOf('deploy.changes.rung')).toBe('Changes here: type to confirm (default)');
+    await click('deploy.changes.apply');
+    await type('projects.confirm.typed', 'shop-staging');
+    await click('projects.confirm.run');
+    await waitFor('deploy.job');
+    await until(() => textOf('deploy.job.state') === 'Succeeded', 20_000);
+    await showTab('backups');
+    await waitFor('deploy.server.backups.empty');
+    await until(() => byTestId('deploy.server.backups.keptDumps') === null);
   });
 });

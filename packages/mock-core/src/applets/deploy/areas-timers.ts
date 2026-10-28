@@ -2,6 +2,7 @@ import { brand } from '@suite/brand';
 import {
   suiteError,
   type BackupChangeRequest,
+  type BackupEngine,
   type HeartbeatChangeRequest,
   type ServerBackup,
   type ServerHeartbeat,
@@ -24,9 +25,18 @@ const exe = brand.executableName;
 const UNITS = '/etc/systemd/system';
 const LIB = `/usr/local/lib/${exe}`;
 
+const BACKUPS = `/var/backups/${exe}`;
+
 const backupName = (slug: string) => `${exe}-backup-${slug}`;
 const heartbeatName = (slug: string) => `${exe}-heartbeat-${slug}`;
-const backupsFolder = (slug: string) => `/var/backups/${exe}/${slug}`;
+
+/** A backup's files and folder, by its slug, as the core names them. */
+const backupPaths = (slug: string) => ({
+  script: `${LIB}/backup-${slug}.sh`,
+  service: `${UNITS}/${backupName(slug)}.service`,
+  timer: `${UNITS}/${backupName(slug)}.timer`,
+  folder: `${BACKUPS}/${slug}`,
+});
 const urlKey = (serverId: string, slug: string) => `${serverId}\u0000${slug}`;
 /** The core salts a heartbeat URL's digest per install; the mock's salt is fixed, since the digest never leaves it. */
 const URL_SALT = 'mock-heartbeat-url';
@@ -48,7 +58,9 @@ const onCalendar = (schedule: string): string =>
       ? 'daily'
       : `*-*-* ${schedule.slice('daily at '.length)}:00`;
 
+/** The backup's script, service and timer, in the order the core writes them. */
 function backupFiles(slug: string, backup: FakeBackup, heartbeat: string | null): Rendered[] {
+  const paths = backupPaths(slug);
   const service = [
     '[Unit]',
     `Description=${brand.name} backup of ${backup.database}`,
@@ -62,14 +74,14 @@ function backupFiles(slug: string, backup: FakeBackup, heartbeat: string | null)
     '[Service]',
     'Type=oneshot',
     'User=root',
-    `ExecStart=${LIB}/backup-${slug}.sh`,
+    `ExecStart=${paths.script}`,
     'Nice=10',
     'IOSchedulingClass=idle',
     'PrivateTmp=yes',
     'ProtectSystem=strict',
     'ProtectHome=yes',
     'NoNewPrivileges=yes',
-    `ReadWritePaths=${backupsFolder(slug)}`,
+    `ReadWritePaths=${paths.folder}`,
     '',
   ].join('\n');
   const timer = [
@@ -93,7 +105,7 @@ function backupFiles(slug: string, backup: FakeBackup, heartbeat: string | null)
     '#!/usr/bin/env bash',
     'set -Eeuo pipefail',
     'umask 077',
-    `folder='${backupsFolder(slug)}'`,
+    `folder='${paths.folder}'`,
     `name="${backup.database}-$(date -u +%Y%m%d-%H%M%S).sql.gz"`,
     `${dump} | gzip > "$folder/.partial-$name"`,
     'mv -- "$folder/.partial-$name" "$folder/$name"',
@@ -101,9 +113,9 @@ function backupFiles(slug: string, backup: FakeBackup, heartbeat: string | null)
     '',
   ].join('\n');
   return [
-    { path: `${UNITS}/${backupName(slug)}.service`, body: service, area: 'backup', mode: '0644' },
-    { path: `${UNITS}/${backupName(slug)}.timer`, body: timer, area: 'backup', mode: '0644' },
-    { path: `${LIB}/backup-${slug}.sh`, body: script, area: 'backup', mode: '0755' },
+    { path: paths.script, body: script, area: 'backup', mode: '0755' },
+    { path: paths.service, body: service, area: 'backup', mode: '0644' },
+    { path: paths.timer, body: timer, area: 'backup', mode: '0644' },
   ];
 }
 
@@ -166,11 +178,41 @@ function diskLow(backup: Pick<FakeBackup, 'database' | 'dumps'>): boolean {
   return last * 2 > FAKE_DISK.freeKb * 1024;
 }
 
-/** The engine is installed and running: a dump needs it, and its socket. */
-function engineReady(machine: FakeMachine, engine: FakeBackup['engine']): void {
+const ENGINES: Record<BackupEngine, { name: string; tool: string }> = {
+  mysql: { name: 'MySQL', tool: 'mysqldump' },
+  mariadb: { name: 'MariaDB', tool: 'mariadb-dump' },
+  postgresql: { name: 'PostgreSQL', tool: 'pg_dump' },
+};
+
+/** As the core's checks: the engine is installed and running, has its dump tool, and its admin logs in by socket. */
+function engineReady(machine: FakeMachine, engine: BackupEngine): void {
+  const { name, tool } = ENGINES[engine];
   const service = machine.services.find((s) => s.id === engine);
   if (!service?.installed)
-    throw refusal('INVALID_INPUT', 'toolMissing', `${engine} isn’t installed on this server`);
+    throw refusal('INVALID_INPUT', 'toolMissing', `${name} isn’t installed on this server`);
+  if (!service.active) throw refusal('INVALID_INPUT', 'toolMissing', `${name} isn’t running on this server`);
+  if (machine.backupHost.noDumpTool.has(engine))
+    throw refusal('INVALID_INPUT', 'toolMissing', `${tool} isn’t installed on this server`);
+  if (machine.backupHost.passwordLogin.has(engine))
+    throw refusal(
+      'INVALID_INPUT',
+      'backupNeedsSocketAuth',
+      `${name}’s admin login on this server needs a password, and ${brand.name} never puts one in a timer`,
+    );
+}
+
+/**
+ * As the core: `notManaged` unless each folder is root's alone, those the script and the dumps go in before an install,
+ * and those a purge's `rm -rf` runs in.
+ */
+function foldersSafe(machine: FakeMachine, folders: readonly string[], purge: boolean): void {
+  const unsafe = folders.find((folder) => machine.backupHost.unsafeFolders.has(folder));
+  if (unsafe !== undefined)
+    throw refusal(
+      'INVALID_INPUT',
+      'notManaged',
+      `${unsafe} on this server isn’t root’s alone: ${brand.name} ${purge ? 'removes nothing there' : 'puts no script root runs, or a dump, there'}`,
+    );
 }
 
 export async function planBackup(
@@ -181,6 +223,8 @@ export async function planBackup(
 ): Promise<Planned> {
   const timers = timersOf(mock, serverId);
   const { slug } = request;
+  const paths = backupPaths(slug);
+  const timer = `${backupName(slug)}.timer`;
   const heartbeatAfter = [...timers.heartbeats].find(([, h]) => h.after === slug)?.[0] ?? null;
   if (request.action === 'install') {
     engineReady(machine, request.engine);
@@ -199,15 +243,18 @@ export async function planBackup(
       lastRun: timers.backups.get(slug)?.lastRun ?? null,
       dumps: timers.backups.get(slug)?.dumps ?? timers.kept.get(slug) ?? [],
     };
+    foldersSafe(machine, [LIB, BACKUPS, paths.folder], false);
     const files = backupFiles(slug, backup, heartbeatAfter);
-    const operations = await Promise.all(files.map((file) => fileOp(machine, file, null)));
-    operations.push(
+    const operations = [
+      // The folders first: the script's own goes before the script.
       command(machine, 'other', 'install', '-d', '-m', '0755', '--', LIB),
-      command(machine, 'other', 'install', '-d', '-m', '0700', '--', backupsFolder(slug)),
-      command(machine, 'validate', 'systemd-analyze', 'verify', `${backupName(slug)}.service`),
+      command(machine, 'other', 'install', '-d', '-m', '0700', '--', paths.folder),
+      ...(await Promise.all(files.map((file) => fileOp(machine, file, null)))),
       command(machine, 'reload', 'systemctl', 'daemon-reload'),
-      command(machine, 'enable', 'systemctl', 'enable', '--now', `${backupName(slug)}.timer`),
-    );
+      command(machine, 'enable', 'systemctl', 'enable', '--now', timer),
+      // A timer that was running keeps its old schedule until it starts again.
+      ...(machine.files.has(paths.timer) ? [command(machine, 'restart', 'systemctl', 'restart', timer)] : []),
+    ];
     return {
       operations,
       riskClass: 'write',
@@ -221,10 +268,12 @@ export async function planBackup(
     };
   }
   const backup = timers.backups.get(slug);
+  const purge = request.action === 'remove' && request.purge;
+  if (purge) foldersSafe(machine, [BACKUPS, paths.folder], true);
   // A plain remove kept the dumps (as the core since #403): the purge is their folder alone.
-  if (!backup && request.action === 'remove' && request.purge && timers.kept.has(slug))
+  if (!backup && purge && timers.kept.has(slug))
     return {
-      operations: [command(machine, 'remove', 'rm', '-rf', '--', backupsFolder(slug))],
+      operations: [command(machine, 'remove', 'rm', '-rf', '--', paths.folder)],
       riskClass: 'destructive',
       warnings: [],
       serverReaches: [],
@@ -233,7 +282,10 @@ export async function planBackup(
   if (!backup) throw notFound('backup', slug);
   if (request.action === 'start')
     return {
-      operations: [command(machine, 'start', 'systemctl', 'start', `${backupName(slug)}.service`)],
+      // Without waiting for the dump, as the core: the listing says how it ended.
+      operations: [
+        command(machine, 'start', 'systemctl', 'start', '--no-block', `${backupName(slug)}.service`),
+      ],
       riskClass: 'execute',
       warnings: diskLow(backup) ? ['backupDiskLow'] : [],
       serverReaches: [],
@@ -249,10 +301,11 @@ export async function planBackup(
     };
   const files = backupFiles(slug, backup, null).map((file) => ({ path: file.path, remove: true as const }));
   const operations = [
-    command(machine, 'stop', 'systemctl', 'disable', '--now', `${backupName(slug)}.timer`),
+    // Off first, then the dumps, which nothing brings back, then the files: the core's order.
+    command(machine, 'stop', 'systemctl', 'disable', '--now', timer),
+    ...(request.purge ? [command(machine, 'remove', 'rm', '-rf', '--', paths.folder)] : []),
     ...(await Promise.all(files.map((file) => fileOp(machine, file, null)))),
     command(machine, 'reload', 'systemctl', 'daemon-reload'),
-    ...(request.purge ? [command(machine, 'remove', 'rm', '-rf', '--', backupsFolder(slug))] : []),
   ];
   return {
     operations,
@@ -287,7 +340,9 @@ export async function planHeartbeat(
     const files = [
       ...heartbeatFiles(slug, every, after),
       // The backup's service pings it when it ends.
-      ...(after !== null && backup ? backupFiles(after, backup, slug).slice(0, 1) : []),
+      ...(after !== null && backup
+        ? backupFiles(after, backup, slug).filter((file) => file.path === backupPaths(after).service)
+        : []),
     ];
     const operations = await Promise.all(files.map((file) => fileOp(machine, file, null)));
     operations.push(

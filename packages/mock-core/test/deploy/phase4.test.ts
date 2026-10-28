@@ -344,9 +344,9 @@ describe('backup and heartbeat timers', () => {
     });
     const paths = plan.operations.flatMap((op) => (op.kind === 'file' ? [op.path] : []));
     expect(paths.map((p) => p.split('/').at(-1))).toEqual([
+      'backup-reports.sh',
       expect.stringMatching(/-backup-reports\.service$/),
       expect.stringMatching(/-backup-reports\.timer$/),
-      'backup-reports.sh',
     ]);
     expect(JSON.stringify(plan.operations)).not.toMatch(/password|passwd/i);
     await finished(

@@ -174,7 +174,8 @@
         "action": {
           "start": "Run now",
           "remove": "Remove",
-          "purge": "Remove with dumps"
+          "purge": "Remove with dumps",
+          "deleteDumps": "Delete the dumps"
         },
         "withDumps": "with dumps",
         "engine": {
@@ -204,6 +205,10 @@
         "heartbeat": "Pings heartbeat {slug} after each run",
         "dumps": "Dumps of {slug}",
         "noDumps": "No dumps yet.",
+        "keptDumps": {
+          "title": "Dumps left by a removed backup",
+          "intro": "These backups were removed without their dumps, which are still on the server. Delete the dumps removes their folder: nothing brings them back."
+        },
         "field": {
           "engine": "Engine",
           "slug": "Name",
