@@ -6,13 +6,15 @@ A **target** is somewhere {applet.deploy} deploys to: one environment of the [Pr
 
 The sidebar lists the Project's environments under **This project**, each with its tag, the server and folder it deploys to (such as **shop-prod · /var/www/shop**), or **No server linked**, and a dot for how its last deploy went. Without a Project, {applet.deploy} says **Deploys belong to a Project.**, with **Open folder as Project…**.
 
-Click an environment to show its target. The toolbar shows the release that's live, such as **main a1b2c3d · 2d**, and how careful a deploy there is, such as **Deploys: type to confirm** (see [Approve and go live](./deploying.md#approve-and-go-live)), with **Rollback…**, **Checks** and **Deploy**. Below are five tabs:
+Click an environment to show its target. The toolbar shows the release that's live, such as **main a1b2c3d · 2d**, and how careful a deploy there is, such as **Deploys: type to confirm** (see [Approve and go live](./deploying.md#approve-and-go-live)), with **Rollback…**, **Checks** and **Deploy**. Below are seven tabs:
 
 - **Activity**: this computer's deploys and rollbacks there, newest first. **Show in timeline** opens the Project's [timeline](../guide/projects.md#the-project-timeline).
 - **Releases**: what the server keeps. See [Releases and rollback](./releases.md).
 - **Recipe**: how to deploy. See [The recipe](./recipe.md).
 - **Checks**: tests of the server. See [Checks](#checks).
 - **Environment**: the app's `.env` on the server, and the server's deploy key. See [.env and the deploy key](./environment.md).
+- **Smoke checks**: read-only checks of the live release. See [Smoke checks](./smoke-checks.md).
+- **Logs**: the server's logs for the environment, with the deploys between the lines. See [Logs](./logs.md).
 
 <!-- screenshot: deploy-target: the Production target of shop: the toolbar with the live release, Deploys: type to confirm, Rollback…, Checks and Deploy, and the Activity tab with three deploys -->
 

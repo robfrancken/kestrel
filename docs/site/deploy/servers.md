@@ -6,7 +6,7 @@ Each saved [Server](../guide/servers.md) has a page in {applet.deploy}: what's o
 
 The sidebar's **Servers** group lists your saved Servers: click one to open its page. A change's notification opens it too, at that change.
 
-The header shows the Server's name, its environment, `user@host:port`, when it was **Read**, and **Refresh**, which reads the server again. Below are nine tabs: **Overview**, **Provision** (see [Provisioning](./provisioning.md)), **Sites**, **PHP**, **Services**, **Workers**, **Cron**, **Firewall** and **Activity**.
+The header shows the Server's name, its environment, `user@host:port`, when it was **Read**, and **Refresh**, which reads the server again. Below are eleven tabs: **Overview**, **Provision** (see [Provisioning](./provisioning.md)), **Sites**, **PHP**, **Services**, **Workers**, **Cron**, **Firewall**, **Backups** (see [Backups](./backups.md)), **Audit** (see [The security audit](./audit.md)) and **Activity**.
 
 Opening the page changes nothing: it only reads the server. **Apply** in a change set is the only button that changes a server.
 
