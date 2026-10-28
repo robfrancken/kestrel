@@ -12,11 +12,17 @@ import type { McpAccessRecord } from '#core/store/types';
 
 const PROTECTED_TAGS: ReadonlySet<EnvironmentTag> = new Set(['staging', 'production']);
 
-/** Protected by its own policy, or linked to a staging or production Project environment. */
+/**
+ * The coordinator's rule (review of #430): protected when its own tag is staging or production, when its effective
+ * policy is, or when it is linked to a staging or production Project environment. The tag counts on its own, so
+ * lowering production's execute rung to allow doesn't unprotect it. The mock and the UI use the same rule.
+ */
 export function isProtectedConnection(
   services: Pick<CoreServices, 'store' | 'connections'>,
   connectionId: string,
 ): boolean {
+  const config = services.store.connections.get(connectionId);
+  if (config && PROTECTED_TAGS.has(config.environment)) return true;
   if (runtimeInternals(services).protection.connectionPolicy(connectionId).protected) return true;
   return linkedTags(services, connectionId).some((tag) => PROTECTED_TAGS.has(tag));
 }

@@ -79,6 +79,22 @@ describe('mcp.* in the mock', () => {
     ).resolves.toMatchObject({ read: true, writes: false, needsConfirm: false });
   });
 
+  // Review of #430: the tag alone protects, so lowering production's execute rung changes nothing for agents.
+  it('a production connection stays protected when its execute rung is lowered to allow', async () => {
+    const { core } = mock();
+    const { 'safety.ladder': ladder } = await core.settings.get();
+    await core.settings.set({
+      key: 'safety.ladder',
+      value: { ...ladder, production: { ...ladder.production, execute: 'allow' } },
+    });
+    await expect(
+      core.mcp.access.set({ connectionId: ids.prodEu, read: true, writes: true, confirmName: 'prod-eu' }),
+    ).rejects.toMatchObject({ data: { reason: 'protectedEnvironment' } });
+    await expect(
+      core.mcp.access.set({ connectionId: ids.prodEu, read: true, writes: false }),
+    ).rejects.toMatchObject({ data: { reason: 'nameMismatch' } });
+  });
+
   it('asks for confirmation again once an opted-in connection becomes protected', async () => {
     const { core } = mock();
     await core.mcp.access.set({ connectionId: ids.devMaria, read: true, writes: true });

@@ -1,5 +1,3 @@
-import { randomUUID } from 'node:crypto';
-
 import {
   isSuiteError,
   SMOKE_ERROR_CODE_MAX_LENGTH,
@@ -8,9 +6,8 @@ import {
   type SuiteErrorCode,
   type SmokeSqlCheckResult,
 } from '@suite/contracts';
-import { reportStatement } from '@suite/driver-api';
-
 import { runtimeInternals } from '#core/runtime/internals';
+import { boundedRead } from '#core/runtime/query/bounded-read';
 import { engineDialect } from '#core/runtime/safety';
 import { readOnlyStatements } from '#core/runtime/session-read-only';
 import { checkAppReads, summaries } from '#core/runtime/table/statements';
@@ -21,7 +18,8 @@ import { blankResult, cellValue, sqlMatched, sqlRefusal } from './evaluate';
 // to the deploy's Project environment. Anything but one read with no lock and no INTO is refused before it is sent
 // (evaluate.ts); the statement then passes the safety gate as the app's own read (checkAppReads, as snapshots read),
 // which never prompts, and runs on a job session made read-only first, in the same slot, so a reconnect between them
-// can't lose the switch (review of #404's follow-ups), closed with a rollback after. An engine with no
+// can't lose the switch (review of #404's follow-ups), closed with a rollback after (boundedRead, which the MCP bridge
+// shares). An engine with no
 // way to make a session read-only errors with `readOnlyUnavailable` rather than run without it. At most ROWS_READ rows
 // are read; the result keeps how many came back, the first cell when it is a number or a boolean, whether the
 // expectation matched, and an error's code: never text, and never an error's message.
@@ -118,42 +116,17 @@ export async function runSqlCheck(
     return errorResult(check, 'connectionFailed', errorCodeOf(error), ms());
   }
 
-  const key = `job:smoke:${randomUUID()}` as const;
-  const rows: CellValue[][] = [];
-  // Past ROWS_READ the statement is stopped: what it read is enough.
-  const enough = new AbortController();
-  const stop = (): void => enough.abort();
-  signal.addEventListener('abort', stop, { once: true });
   try {
-    const session = await connections.session(config.id, key, {});
-    await checkAppReads(
-      services.safety,
-      config.id,
-      key,
-      summaries([check.sql], session.dialect().sqlToolsDialect),
-    );
-    await session.exclusive('app', async (driver, tools) => {
-      for (const sql of readOnly) await tools.exec(sql, signal);
-      try {
-        await reportStatement(
-          tools.opts,
-          check.sql,
-          () =>
-            driver.execute(check.sql, {
-              signal: enough.signal,
-              batchSize: ROWS_READ,
-              onColumns: () => undefined,
-              onRows: (batch) => {
-                rows.push(...batch.slice(0, ROWS_READ - rows.length));
-                if (rows.length >= ROWS_READ) enough.abort();
-                return Promise.resolve();
-              },
-            }),
-          () => rows.length,
-        );
-      } catch (error) {
-        if (!(enough.signal.aborted && !signal.aborted && rows.length >= ROWS_READ)) throw error;
-      }
+    const { rows } = await boundedRead(services, {
+      connectionId: config.id,
+      sql: check.sql,
+      origin: 'app',
+      job: 'smoke',
+      check: (sql, dialect, key) => checkAppReads(services.safety, config.id, key, summaries([sql], dialect)),
+      readOnly,
+      maxRows: ROWS_READ,
+      cell: (value: CellValue) => value,
+      signal,
     });
     return readResult(check, rows, ms());
   } catch (error) {
@@ -162,8 +135,5 @@ export async function runSqlCheck(
     if (code !== null && CONNECTION_CODES.has(code))
       return errorResult(check, 'connectionFailed', errorCodeOf(error), ms());
     return errorResult(check, 'failed', errorCodeOf(error), ms());
-  } finally {
-    signal.removeEventListener('abort', stop);
-    await connections.closeSession(config.id, key, 'rollback').catch(() => undefined);
   }
 }
