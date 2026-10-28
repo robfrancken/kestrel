@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { applySettings, connectPostgres, pgClientConfig } from '../src/connect';
 import { PROFILES, profileNamed } from '../src/profiles';
 import { detectProfile } from '../src/profiles/detect';
+import { cockroachdbProfile } from '../src/profiles/cockroachdb';
 import { postgresProfile } from '../src/profiles/postgres';
 import type { PostgresProfile, ProfileId } from '../src/profiles/types';
 
@@ -16,6 +17,7 @@ const server = vi.hoisted(() => ({
   parameters: {},
   queries: [] as { text: string; values: unknown[] | undefined }[],
   configs: [] as Record<string, unknown>[],
+  clients: [] as { connection: import('node:events').EventEmitter }[],
   ended: 0,
 }));
 
@@ -35,6 +37,7 @@ vi.mock('pg', async (importOriginal) => {
     constructor(config: Record<string, unknown>) {
       super();
       server.configs.push(config);
+      server.clients.push(this);
     }
     connect(): Promise<void> {
       for (const [parameterName, parameterValue] of Object.entries(server.parameters))
@@ -57,6 +60,7 @@ afterEach(() => {
   server.parameters = {};
   server.queries = [];
   server.configs = [];
+  server.clients = [];
   server.ended = 0;
 });
 
@@ -131,10 +135,13 @@ describe('detectProfile', () => {
           continue;
         }
         expect([engine, ...(engine === 'postgres' ? ['cockroachdb'] : [])]).toContain(detected);
-        // Only for engines with a profile: PR 3 registers Postgres's alone.
+        // Only for engines with a profile: Redshift's comes with PR 5.
         if (!PROFILES.some((profile) => profile.id === engine)) continue;
+        // The cockroachdb SQL rules are the postgres rules under their own id (sql-tools' dialects/cockroachdb.ts).
         const dialect = (id: ProfileId) => profileNamed(id, engine).dialect(null).sqlToolsDialect;
-        expect(dialect(detected)).toBe(dialect(engine));
+        expect([dialect(engine), ...(engine === 'postgres' ? ['cockroachdb'] : [])]).toContain(
+          dialect(detected),
+        );
       }
   });
 });
@@ -182,14 +189,26 @@ describe('applySettings', () => {
 describe('connectPostgres', () => {
   const connect = (engine?: ProfileId) => connectPostgres(params(), new AbortController().signal, engine);
 
-  it('builds the session from the detected profile, which is Postgres’s until CockroachDB’s is registered', async () => {
+  it('builds the session from the detected profile: CockroachDB’s for a PostgreSQL connection to CockroachDB', async () => {
     server.parameters = CRDB;
     const session = await connect();
-    // PR 4 registers CockroachDB's profile and expects it here, with the flavor 'cockroachdb'.
+    expect(session.profile).toBe(cockroachdbProfile);
+    expect(session.server.flavor).toBe('cockroachdb');
+    expect(server.queries.map((query) => query.text)).toEqual([cockroachdbProfile.factsSql]);
+    expect(String(server.configs[0]?.options)).toContain('-c DateStyle=ISO,MDY');
+  });
+
+  it('keeps Postgres’s profile for a PostgreSQL server', async () => {
+    server.parameters = { server_version: '18.0' };
+    const session = await connect();
     expect(session.profile).toBe(postgresProfile);
     expect(session.server.flavor).toBeNull();
-    expect(server.queries.map((query) => query.text)).toEqual([postgresProfile.factsSql]);
-    expect(String(server.configs[0]?.options)).toContain('-c DateStyle=ISO,MDY');
+  });
+
+  it('stops listening for ParameterStatus once connected', async () => {
+    server.parameters = CRDB;
+    await connect();
+    expect(server.clients[0]?.connection.listenerCount('parameterStatus')).toBe(0);
   });
 
   it('refuses a PostgreSQL connection to Redshift before running any query', async () => {

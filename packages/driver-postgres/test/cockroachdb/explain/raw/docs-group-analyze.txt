@@ -1,0 +1,40 @@
+planning time: 4ms
+execution time: 5ms
+distribution: full
+vectorized: true
+plan type: custom
+rows decoded from KV: 500 (87 KiB, 1 gRPC calls)
+cumulative time spent in KV: 4ms
+maximum memory usage: 240 KiB
+network usage: 0 B (0 messages)
+regions: us-east1
+sql cpu time: 443µs
+estimated RUs consumed: 0
+isolation level: serializable
+priority: normal
+quality of service: regular
+
+• group (streaming)
+│ sql nodes: n1
+│ regions: us-east1
+│ actual row count: 9
+│ sql cpu time: 237µs
+│ estimated row count: 9
+│ group by: city
+│ ordered: +city
+│
+└── • scan
+      sql nodes: n1
+      kv nodes: n1
+      regions: us-east1
+      actual row count: 500
+      KV time: 4ms
+      KV contention time: 0µs
+      KV rows decoded: 500
+      KV bytes read: 87 KiB
+      KV gRPC calls: 1
+      estimated max memory allocated: 130 KiB
+      sql cpu time: 205µs
+      estimated row count: 500 (100% of the table; stats collected 4 days ago)
+      table: rides@rides_pkey
+      spans: FULL SCAN

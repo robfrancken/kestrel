@@ -30,16 +30,17 @@ describe('profileOf', () => {
     expect(profileOf(null, 'postgres').id).toBe('postgres');
   });
 
-  it('gives the profile the server’s flavor names, and the fallback’s for a flavor without one', () => {
-    // PR 3 registers only Postgres's profile; PRs 4 and 5 expect their own here.
-    expect(
-      profileOf(
-        { version: 'CockroachDB CCL v25.4.18', versionNumber: 250418, flavor: 'cockroachdb' },
-        'postgres',
-      ).id,
-    ).toBe('postgres');
+  it('gives the profile the server’s flavor names, and the fallback’s without a flavor', () => {
     expect(profileOf({ version: '18.0', versionNumber: 180000, flavor: null }, 'postgres')).toBe(
       postgresProfile,
+    );
+  });
+
+  it('refuses a flavor outside the profiles it has, rather than lending it the fallback’s (review of #445)', () => {
+    const redshift = { version: 'Redshift 1.0.85742', versionNumber: 85742, flavor: 'redshift' };
+    expect(() => profileOf(redshift, 'postgres')).toThrow(/No redshift profile/);
+    expect(() => profileOf({ ...redshift, flavor: 'cockroachdb' }, 'postgres', [postgresProfile])).toThrow(
+      /No cockroachdb profile/,
     );
   });
 });
@@ -100,8 +101,8 @@ describe('postgresProfile', () => {
 });
 
 describe('descriptorFor', () => {
-  it('is Postgres’s descriptor for postgres, with the profile’s own methods', () => {
-    expect(descriptorFor('postgres')).toMatchObject({
+  it('is Postgres’s descriptor over Postgres’s profile alone, with the profile’s own methods', () => {
+    expect(descriptorFor('postgres', [postgresProfile])).toMatchObject({
       info: postgresProfile.info,
       createDialect: postgresProfile.dialect,
       cancel: postgresProfile.cancel,
@@ -115,7 +116,7 @@ describe('descriptorFor', () => {
     expect(() => descriptorFor('redshift')).toThrow(/No redshift profile/);
   });
 
-  // PR 3 registers Postgres's profile alone; a second one, as PR 4 adds, makes the methods that differ dispatch.
+  // A second profile, as PR 4 adds CockroachDB's, makes the methods that differ dispatch.
   describe('with a second profile', () => {
     const SECOND = 'cockroachdb';
     const locks = vi.fn(() => Promise.resolve([]));

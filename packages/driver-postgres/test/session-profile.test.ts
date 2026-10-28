@@ -34,6 +34,7 @@ const FACTS_SQL = 'SELECT 77 AS pid';
 /** A profile that differs from Postgres's where the session asks it. */
 const profile = (overrides: Partial<PostgresProfile>): PostgresProfile => ({
   ...postgresProfile,
+  id: 'redshift',
   factsSql: FACTS_SQL,
   serverInfo: (facts) => ({
     version: `Redshift ${facts.version}`,

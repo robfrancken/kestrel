@@ -3,8 +3,12 @@ import { suiteError, type ConnectionDraft, type SslConfig } from '@suite/contrac
 // `connections.parseUrl` for Postgres (spec 02 §5.4, WP 1.1 item 1): libpq-style URLs, pure and without I/O.
 // The authority is split by hand because `URL` rejects multi-host lists and Unix socket paths.
 
-const SCHEMES = new Set(['postgres', 'postgresql']);
-const DEFAULT_PORT = 5432;
+/** Each scheme's engine and default port: `cockroachdb://` is CockroachDB's (WP 5.6 plan Q5). */
+const SCHEMES: ReadonlyMap<string, { engine: string; port: number }> = new Map([
+  ['postgres', { engine: 'postgres', port: 5432 }],
+  ['postgresql', { engine: 'postgres', port: 5432 }],
+  ['cockroachdb', { engine: 'cockroachdb', port: 26257 }],
+]);
 const SSL_MODES: readonly SslConfig['mode'][] = ['disable', 'prefer', 'require', 'verify-ca', 'verify-full'];
 /** Settings in the `options` parameter that map to the driver's own connection fields. */
 const OPTION_FIELDS: Record<string, string> = { search_path: 'search_path', timezone: 'timezone' };
@@ -63,13 +67,14 @@ export function parsePostgresUrl(url: string): ParsedUrl {
   const match = /^([a-zA-Z][a-zA-Z0-9+.-]*):\/\/([^/?#]*)([^?#]*)(?:\?([^#]*))?(?:#.*)?$/.exec(url.trim());
   if (!match) throw invalid('expected postgres://user:password@host:port/database');
   const scheme = (match[1] ?? '').toLowerCase();
-  if (!SCHEMES.has(scheme)) throw invalid(`the scheme is "${scheme}", expected postgres or postgresql`);
+  const known = SCHEMES.get(scheme);
+  if (!known) throw invalid(`the scheme is "${scheme}", expected postgres, postgresql or cockroachdb`);
   const authority = match[2] ?? '';
   const path = match[3] ?? '';
   const query = match[4] ?? '';
 
   const warnings: string[] = [];
-  const draft: Partial<ConnectionDraft> = { engine: 'postgres' };
+  const draft: Partial<ConnectionDraft> = { engine: known.engine };
   let host: string | null = null;
   let port: number | null = null;
   let user: string | null = null;
@@ -147,7 +152,7 @@ export function parsePostgresUrl(url: string): ParsedUrl {
   } else if (host) {
     draft.host = host;
   }
-  if (host !== null || port !== null) draft.port = port ?? DEFAULT_PORT;
+  if (host !== null || port !== null) draft.port = port ?? known.port;
   if (user) draft.user = user;
   if (database) draft.database = database;
   if (password !== null) draft.secrets = { dbPassword: password };

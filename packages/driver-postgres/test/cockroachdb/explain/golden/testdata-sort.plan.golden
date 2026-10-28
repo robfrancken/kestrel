@@ -1,0 +1,83 @@
+{
+  "engine": "cockroachdb",
+  "analyzed": false,
+  "root": {
+    "id": "n1",
+    "type": "sort",
+    "relation": null,
+    "detail": "+b",
+    "estimatedRows": 10,
+    "actualRows": null,
+    "loops": null,
+    "startupCost": null,
+    "totalCost": null,
+    "actualTimeMs": null,
+    "buffers": null,
+    "spilled": null,
+    "fullScan": false,
+    "extra": {
+      "columns": "(a, b)",
+      "order": "+b"
+    },
+    "children": [
+      {
+        "id": "n2",
+        "type": "index join",
+        "relation": {
+          "connectionId": "",
+          "database": null,
+          "schema": null,
+          "name": "tc",
+          "kind": "table"
+        },
+        "detail": null,
+        "estimatedRows": 10,
+        "actualRows": null,
+        "loops": null,
+        "startupCost": null,
+        "totalCost": null,
+        "actualTimeMs": null,
+        "buffers": null,
+        "spilled": null,
+        "fullScan": false,
+        "extra": {
+          "columns": "(a, b)",
+          "key columns": "rowid",
+          "parallel": true
+        },
+        "children": [
+          {
+            "id": "n3",
+            "type": "scan",
+            "relation": {
+              "connectionId": "",
+              "database": null,
+              "schema": null,
+              "name": "tc",
+              "kind": "table"
+            },
+            "detail": "/10-/11",
+            "estimatedRows": 10,
+            "actualRows": null,
+            "loops": null,
+            "startupCost": null,
+            "totalCost": null,
+            "actualTimeMs": null,
+            "buffers": null,
+            "spilled": null,
+            "fullScan": false,
+            "extra": {
+              "columns": "(a, rowid)",
+              "spans": "/10-/11"
+            },
+            "children": []
+          }
+        ]
+      }
+    ]
+  },
+  "planningMs": null,
+  "executionMs": null,
+  "highlights": [],
+  "truncated": false
+}

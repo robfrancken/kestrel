@@ -24,18 +24,19 @@ export interface StartupPlan {
 /** Result-column types: pg_type lookups (ColumnResolver), or a fixed table that asks the server nothing. */
 export type ColumnTypes = Pick<ColumnResolver, 'describe' | 'typeOf'>;
 
-/** The admin methods a profile declares (WPs 5.9–5.11). */
-export type ProfileAdmin = Pick<
-  DriverDescriptor,
-  | 'explainPlan'
-  | 'processList'
-  | 'locks'
-  | 'serverStatus'
-  | 'serverVariables'
-  | 'principals'
-  | 'currentAccount'
-  | 'privileges'
->;
+/** The admin methods a profile may declare (WPs 5.9–5.11). */
+export const ADMIN = [
+  'explainPlan',
+  'processList',
+  'locks',
+  'serverStatus',
+  'serverVariables',
+  'principals',
+  'currentAccount',
+  'privileges',
+] as const satisfies readonly (keyof DriverDescriptor)[];
+
+export type ProfileAdmin = Pick<DriverDescriptor, (typeof ADMIN)[number]>;
 
 /** Its functions are plain values, called without `this`: the descriptor hands them on as they are. */
 export interface PostgresProfile {
