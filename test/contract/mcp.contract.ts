@@ -5,10 +5,10 @@ import { expect } from 'vitest';
 import { contract } from './_harness';
 
 // mcp.* (WP 5.18, 2.39.0, 02 §5.ap): the suite MCP server's switch, each connection's access, the readable sources and
-// the activity log. Owner: WP 5.18. Every param is bounded, so the bounds case runs on both targets now: the RPC server
-// refuses it before any handler. The rest run on the mock until WP 5.18's PR 2 implements the bridge in the core.
+// the activity log. Owner: WP 5.18. The core implements them since PR 2; the snippets case runs on the mock until PR 5
+// builds the launcher.
 
-const MOCK = { mockOnly: '5.18' } as const;
+const SNIPPETS = { mockOnly: '5.18' } as const;
 
 const draft = (name: string, environment: EnvironmentTag): ConnectionDraft => ({
   name,
@@ -45,80 +45,60 @@ contract('mcp', ({ test }) => {
     await refused(core.mcp.setEnabled({ enabled: 'yes' as never }));
   });
 
-  test(
-    'status shows no clients while off',
-    async ({ core }) => {
-      await expect(core.mcp.status()).resolves.toMatchObject({
-        enabled: false,
-        listening: false,
-        clients: [],
-      });
-      await core.mcp.setEnabled({ enabled: true });
-      await core.mcp.setEnabled({ enabled: false });
-      await expect(core.mcp.status()).resolves.toMatchObject({
-        enabled: false,
-        listening: false,
-        clients: [],
-      });
-    },
-    MOCK,
-  );
+  test('status shows no clients while off', async ({ core }) => {
+    await expect(core.mcp.status()).resolves.toMatchObject({
+      enabled: false,
+      listening: false,
+      clients: [],
+    });
+    await core.mcp.setEnabled({ enabled: true });
+    await core.mcp.setEnabled({ enabled: false });
+    await expect(core.mcp.status()).resolves.toMatchObject({
+      enabled: false,
+      listening: false,
+      clients: [],
+    });
+  });
 
-  test(
-    'lists access only for opted-in connections',
-    async ({ core }) => {
-      const local = await saved(core, 'mcp-local', 'local');
-      const dev = await saved(core, 'mcp-dev', 'development');
-      await core.mcp.access.set({ connectionId: local, read: true, writes: true });
-      await core.mcp.access.set({ connectionId: dev, read: true, writes: false });
-      await core.mcp.access.set({ connectionId: dev, read: false, writes: false });
-      const access = await core.mcp.access.list();
-      expect(access.map((a) => a.connectionId)).toEqual([local]);
-      expect(access[0]).toMatchObject({ read: true, writes: true, needsConfirm: false });
-    },
-    MOCK,
-  );
+  test('lists access only for opted-in connections', async ({ core }) => {
+    const local = await saved(core, 'mcp-local', 'local');
+    const dev = await saved(core, 'mcp-dev', 'development');
+    await core.mcp.access.set({ connectionId: local, read: true, writes: true });
+    await core.mcp.access.set({ connectionId: dev, read: true, writes: false });
+    await core.mcp.access.set({ connectionId: dev, read: false, writes: false });
+    const access = await core.mcp.access.list();
+    expect(access.map((a) => a.connectionId)).toEqual([local]);
+    expect(access[0]).toMatchObject({ read: true, writes: true, needsConfirm: false });
+  });
 
-  test(
-    'access.set refuses writes on production',
-    async ({ core }) => {
-      const prod = await saved(core, 'mcp-prod', 'production');
-      await expect(
-        core.mcp.access.set({ connectionId: prod, read: true, writes: true, confirmName: 'mcp-prod' }),
-      ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'protectedEnvironment' } });
-    },
-    MOCK,
-  );
+  test('access.set refuses writes on production', async ({ core }) => {
+    const prod = await saved(core, 'mcp-prod', 'production');
+    await expect(
+      core.mcp.access.set({ connectionId: prod, read: true, writes: true, confirmName: 'mcp-prod' }),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'protectedEnvironment' } });
+  });
 
-  test(
-    'access.set needs the name for production',
-    async ({ core }) => {
-      const prod = await saved(core, 'mcp-prod', 'production');
-      await expect(
-        core.mcp.access.set({ connectionId: prod, read: true, writes: false }),
-      ).rejects.toMatchObject({
-        code: 'INVALID_INPUT',
-        data: { reason: 'nameMismatch' },
-      });
-      await expect(
-        core.mcp.access.set({ connectionId: prod, read: true, writes: false, confirmName: 'mcp-prod' }),
-      ).resolves.toMatchObject({ read: true, writes: false, needsConfirm: false });
-    },
-    MOCK,
-  );
+  test('access.set needs the name for production', async ({ core }) => {
+    const prod = await saved(core, 'mcp-prod', 'production');
+    await expect(
+      core.mcp.access.set({ connectionId: prod, read: true, writes: false }),
+    ).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'nameMismatch' },
+    });
+    await expect(
+      core.mcp.access.set({ connectionId: prod, read: true, writes: false, confirmName: 'mcp-prod' }),
+    ).resolves.toMatchObject({ read: true, writes: false, needsConfirm: false });
+  });
 
-  test(
-    'access shows needsConfirm after a connection becomes protected',
-    async ({ core }) => {
-      const id = await saved(core, 'mcp-dev', 'development');
-      await core.mcp.access.set({ connectionId: id, read: true, writes: true });
-      await core.connections.save({ draft: { ...draft('mcp-dev', 'staging'), id } });
-      await expect(core.mcp.access.list()).resolves.toEqual([
-        expect.objectContaining({ connectionId: id, read: true, needsConfirm: true }),
-      ]);
-    },
-    MOCK,
-  );
+  test('access shows needsConfirm after a connection becomes protected', async ({ core }) => {
+    const id = await saved(core, 'mcp-dev', 'development');
+    await core.mcp.access.set({ connectionId: id, read: true, writes: true });
+    await core.connections.save({ draft: { ...draft('mcp-dev', 'staging'), id } });
+    await expect(core.mcp.access.list()).resolves.toEqual([
+      expect.objectContaining({ connectionId: id, read: true, needsConfirm: true }),
+    ]);
+  });
 
   test(
     'snippets carry the launcher, never the token or a pipe name',
@@ -133,44 +113,32 @@ contract('mcp', ({ test }) => {
       }
       await core.mcp.setEnabled({ enabled: false });
     },
-    MOCK,
+    SNIPPETS,
   );
 
-  test(
-    'rotating the token answers nothing and leaves the switch as it was',
-    async ({ core }) => {
-      await core.mcp.setEnabled({ enabled: true });
-      await expect(core.mcp.rotateToken()).resolves.toBeNull();
-      await expect(core.mcp.status()).resolves.toMatchObject({ enabled: true, listening: true, clients: [] });
-      await core.mcp.setEnabled({ enabled: false });
-      await expect(core.mcp.rotateToken()).resolves.toBeNull();
-      await expect(core.mcp.status()).resolves.toMatchObject({ enabled: false, listening: false });
-    },
-    MOCK,
-  );
+  test('rotating the token answers nothing and leaves the switch as it was', async ({ core }) => {
+    await core.mcp.setEnabled({ enabled: true });
+    await expect(core.mcp.rotateToken()).resolves.toBeNull();
+    await expect(core.mcp.status()).resolves.toMatchObject({ enabled: true, listening: true, clients: [] });
+    await core.mcp.setEnabled({ enabled: false });
+    await expect(core.mcp.rotateToken()).resolves.toBeNull();
+    await expect(core.mcp.status()).resolves.toMatchObject({ enabled: false, listening: false });
+  });
 
-  test(
-    'lists no activity before any agent connects, and honours the limit',
-    async ({ core }) => {
-      await expect(core.mcp.activity.list({})).resolves.toEqual([]);
-      await expect(core.mcp.activity.list({ limit: 1 })).resolves.toEqual([]);
-    },
-    MOCK,
-  );
+  test('lists no activity before any agent connects, and honours the limit', async ({ core }) => {
+    await expect(core.mcp.activity.list({})).resolves.toEqual([]);
+    await expect(core.mcp.activity.list({ limit: 1 })).resolves.toEqual([]);
+  });
 
-  test(
-    'turns a source on, and says so to every window',
-    async ({ core, openWindow }) => {
-      const other = openWindow('w2');
-      const changed = new Promise((resolve) => {
-        const off = other.on('mcp.changed', (status) => {
-          off();
-          resolve(status.sources);
-        });
+  test('turns a source on, and says so to every window', async ({ core, openWindow }) => {
+    const other = openWindow('w2');
+    const changed = new Promise((resolve) => {
+      const off = other.on('mcp.changed', (status) => {
+        off();
+        resolve(status.sources);
       });
-      await core.mcp.sources.set({ source: 'findings', enabled: true });
-      await expect(changed).resolves.toEqual({ findings: true, requests: false, deploys: false });
-    },
-    MOCK,
-  );
+    });
+    await core.mcp.sources.set({ source: 'findings', enabled: true });
+    await expect(changed).resolves.toEqual({ findings: true, requests: false, deploys: false });
+  });
 });

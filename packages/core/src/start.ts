@@ -33,7 +33,8 @@ import {
   windowPortMessage,
   type ParentPortLike,
 } from './server/ports';
-import type { CorePaths, CoreServices, Logger, OriginPort } from './services';
+import { startMcpBridge, type McpBridge, type McpBridgeOptions } from './mcp-bridge';
+import type { CorePaths, CoreServices, EventBus, Logger, OriginPort } from './services';
 import { openStore } from './store';
 import type { AppStore } from './store/types';
 import { customId, themesDir } from './themes/paths';
@@ -53,6 +54,8 @@ export interface StartCoreOptions {
   main?: MainClient;
   /** Validate every result against the catalog (spec 02 §4.5: tests only). */
   validateResults?: boolean;
+  /** Test seams for the MCP bridge (WP 5.18). */
+  mcp?: McpBridgeOptions;
 }
 
 export interface CoreHandle {
@@ -98,11 +101,20 @@ export function startCore(options: StartCoreOptions): CoreHandle {
   const main =
     options.main ?? (parentPort ? createMainClient(parentPortTransport(parentPort)) : detachedMainClient());
   let server: CoreServer | null = null;
+  let mcp: McpBridge | null = null;
+  const bus = createEventBus(() => server);
   const base = {
     store: options.store ?? openStore(paths),
     main,
     drivers: createDriverRegistry(options.drivers ?? loadBuiltinDrivers()),
-    events: createEventBus(() => server),
+    events: {
+      ...bus,
+      // WP 5.18: a Project's links decide what an MCP client sees, so the bridge hears when they change.
+      broadcast(event, payload) {
+        bus.broadcast(event, payload);
+        if (event === 'projects.changed') mcp?.changed();
+      },
+    } satisfies EventBus,
     logger,
     paths,
   };
@@ -166,6 +178,8 @@ export function startCore(options: StartCoreOptions): CoreHandle {
   );
   // Capture and snapshot design §11 (WP 13.19a): the snapshot sweep, now and every hour.
   startSnapshots(services);
+  // WP 5.18: the MCP bridge, back on if the user left it on.
+  mcp = startMcpBridge(services, options.mcp);
 
   // Drops links to targets deleted while the app was closed, and watches the Projects open in a window.
   const projects = runtimeInternals(services).projects;
