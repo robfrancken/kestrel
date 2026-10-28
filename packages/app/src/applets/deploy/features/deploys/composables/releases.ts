@@ -1,4 +1,10 @@
-import { toSuiteError, type CORE_METHODS, type DeployTarget, type ResultOf } from '@suite/contracts';
+import {
+  toSuiteError,
+  type CORE_METHODS,
+  type DeployRelease,
+  type DeployTarget,
+  type ResultOf,
+} from '@suite/contracts';
 import { onScopeDispose, shallowRef, watch, type Ref } from 'vue';
 
 import { useShell } from '#app/shell/use-shell';
@@ -18,6 +24,10 @@ export interface Releases {
   failure: Ref<string | null>;
   load(): Promise<void>;
 }
+
+/** The release live on the Server, when the Server says which. */
+export const liveRelease = (releases: ServerReleases | null): DeployRelease | null =>
+  releases?.releases.items.find((release) => release.current) ?? null;
 
 /** Whether the environment's Server can be read: it has settings, and nothing but an unapproved recipe stops it. */
 export const serverReadable = (target: DeployTarget): boolean =>

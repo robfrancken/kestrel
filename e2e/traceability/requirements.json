@@ -1142,6 +1142,13 @@
     "phase": 3
   },
   {
+    "id": "DEPLOY-38",
+    "area": "Deploy",
+    "title": "Smoke checks, read-only, approved, never roll back by themselves",
+    "text": "Smoke checks, read-only, approved, never roll back by themselves.",
+    "phase": 4
+  },
+  {
     "id": "DEPLOY-39",
     "area": "Deploy",
     "title": "Logs across sources with deploy markers, bounded and redacted",

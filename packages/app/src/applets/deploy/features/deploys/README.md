@@ -38,6 +38,10 @@ window keeps its choice (environment, sub-tab, open run) in `applets.deploy.data
   `composables/log.ts`: the run log's last 10,000 lines, ANSI codes stripped. `composables/releases.ts`: what the
   Server keeps, for the toolbar's live release and the Releases tab. `composables/handoffs.ts`: the run's hand-offs to
   other applets (deploy Phase 2 plan §3.8) as `{ command, args }`, each shown only while its command exists.
+  `composables/smoke.ts`: an environment's smoke runs, or one deploy's (deploy Phase 4 plan §3.1.2), kept current by
+  `deploy.smoke.changed`, and Run, which goes through `withApprovedRecipe` like a deploy. `composables/smoke-view.ts`:
+  each result in words from the locale (rows and the first value, the type code returned, the class it threw, or why
+  it didn't run), since the core keeps no text of a result.
   `composables/frames.ts`: the failed tail's PHP stack frames (`…/releases/<id>/app/X.php:42`, `… line 42`), matched
   by a strict pattern and linked only under the run's own release folder. `composables/logs.ts`: the Logs tab's lines
   (deploy Phase 4 plan §3.2), at most 5,000 a source, ANSI codes, control and bidi characters stripped once more, and
@@ -46,8 +50,11 @@ window keeps its choice (environment, sub-tab, open run) in `applets.deploy.data
   ones on screen (at most four) and their follows, which start only on Follow and stop when the tab goes away, a
   source is hidden or Follow is pressed again; a follow that ran out of time offers Keep following.
 - `components/`: the workbench, sidebar (environments, then saved Servers), target view (toolbar, empty states, recipe
-  approval, Activity, Releases, Recipe, Checks, Environment, Logs), run view (step list, each Server's leg with Roll back
-  all, plan panel, log), the Deploy sheet and Home's section. Server text (log lines, SQL, check details, the failed
+  approval, Activity, Releases, Recipe, Checks, Environment, Smoke checks, Logs), run view (step list, each Server's
+  leg with Roll back all, smoke checks for a run that succeeded, plan panel, log), the Deploy sheet and Home's section.
+  `SmokeChecks.vue` is the run view's section and the Smoke checks tab (with the environment's recent runs): the
+  recipe's checks, Run on the press only, each result as text, and Roll back… after a failure, which opens Releases.
+  Server text (log lines, SQL, check details, the failed
   tail) renders as text, never HTML, and is never logged.
 - Hand-offs (workflows 8 and 9): the plan's migrations open in `database.openSqlReview` (not a link: it carries SQL),
   hidden while that command isn't registered or the environment has no linked connection. A failed run's tail links
@@ -68,6 +75,7 @@ window keeps its choice (environment, sub-tab, open run) in `applets.deploy.data
 | `deploy.rollback`, `deploy.openTarget`, `deploy.runChecks`                 | —    | The environment's Releases, Activity, or Checks (which run)                        |
 | `deploy.openDeploy`, `deploy.openFailedDeploy`, `deploy.previewMigrations` | —    | Catalogue hand-offs: `{ payload: { deployId } }` opens the run                     |
 | `deploy.openServer`                                                        | —    | Hand-off `{ payload: { serverId, jobId?, provisionId? } }` opens the Server page   |
+| `deploy.runSmokeChecks`                                                    | —    | Hand-off `{ payload: { deployId } }` opens the run at its smoke checks; runs none  |
 
 Palette verbs: "deploy", "roll back", "open deploys". Settings → {applet.deploy}: `deploy.historyLimit`. Home: Recent
 deploys (`deploys`, order 40), hidden while this machine has no run. The target's

@@ -10,7 +10,8 @@
       "openDeploy": "Open deploy",
       "openFailedDeploy": "Open failed deploy",
       "previewMigrations": "Preview a deploy’s migrations",
-      "openServer": "Open server"
+      "openServer": "Open server",
+      "runSmokeChecks": "Open a deploy’s smoke checks"
     },
     "verb": {
       "deploy": "deploy",
@@ -23,7 +24,8 @@
       "openDeploy": "The deploy in {applet.deploy}",
       "openFailedDeploy": "The failed deploy, at its failing step",
       "previewMigrations": "The deploy’s plan, at its migrations",
-      "openServer": "The server’s page in {applet.deploy}"
+      "openServer": "The server’s page in {applet.deploy}",
+      "runSmokeChecks": "The deploy’s smoke checks, with Run"
     },
     "settings": {
       "title": "{applet.deploy}"
@@ -126,6 +128,7 @@
       "recipe": "Recipe",
       "checks": "Checks",
       "environment": "Environment",
+      "smoke": "Smoke checks",
       "logs": "Logs"
     },
     "approval": {
@@ -468,7 +471,9 @@
       "hostKeyChanged": "The git host’s key changed since you looked. Compare it again.",
       "noRepositoryHost": "The repository needs no SSH host key.",
       "followLimit": "This window already follows as many logs as it can. Stop following one first.",
-      "sourceUnavailable": "That log can’t be read now. Refresh to see why."
+      "sourceUnavailable": "That log can’t be read now. Refresh to see why.",
+      "notCurrent": "Smoke checks run only against the release that’s live now: not while another deploy is in progress, and not for a deploy that went to another server or path.",
+      "noSmokeChecks": "The deploy recipe lists no smoke checks."
     },
     "error": {
       "load": "Couldn’t load the deploy targets",
@@ -490,7 +495,9 @@
       "repoKey": "Couldn’t get the deploy key",
       "trustHost": "Couldn’t trust the git host",
       "changedSince": "Couldn’t compare the .env keys",
-      "handoff": "Couldn’t open that"
+      "handoff": "Couldn’t open that",
+      "smokeRun": "Couldn’t run the smoke checks",
+      "smokeLoad": "Couldn’t load the smoke checks"
     },
     "leg": {
       "pending": "Waiting",
@@ -545,6 +552,87 @@
       "title": "Recent deploys",
       "all": "All deploys",
       "where": "{project} · {environment}"
+    },
+    "smoke": {
+      "title": "Smoke checks",
+      "run": "Run smoke checks",
+      "rollback": "Roll back…",
+      "rollbackHint": "Nothing rolls back by itself. Roll back… opens Releases, where you choose the release.",
+      "intro": "Read-only checks of the live release: SQL through the linked database, code at the readOnly level. Nothing runs until you press Run.",
+      "none": "No smoke checks have run in {environment} yet.",
+      "noChecks": "The deploy recipe lists no smoke checks. Add them under deploy.recipe.smoke in the project file.",
+      "noLive": "Nothing is live in {environment} to check.",
+      "notRun": "Not run",
+      "counts": "{passed} passed",
+      "countsFailed": "{failed} failed",
+      "countsErrors": "{errors} couldn’t run",
+      "countsSkipped": "{skipped} skipped",
+      "history": "Recent runs",
+      "startedAt": "Started {time}",
+      "ms": "{ms} ms",
+      "trigger": {
+        "user": "Run by you",
+        "afterDeploy": "After the deploy"
+      },
+      "kind": {
+        "sql": "SQL",
+        "code": "Code"
+      },
+      "kindExpect": "{kind} · {expect}",
+      "state": {
+        "running": "Running",
+        "passed": "Passed",
+        "failed": "Failed",
+        "error": "Couldn’t all run"
+      },
+      "status": {
+        "passed": "Passed",
+        "failed": "Failed",
+        "error": "Error",
+        "skipped": "Skipped"
+      },
+      "expect": {
+        "rows": "Expects rows",
+        "noRows": "Expects no rows",
+        "compare": "Expects the first value {op} {value}",
+        "noException": "Expects no exception",
+        "truthy": "Expects a value that is true"
+      },
+      "op": {
+        "eq": "=",
+        "ne": "≠",
+        "gt": ">",
+        "lt": "<"
+      },
+      "result": {
+        "rows": "{rows} rows",
+        "row": "1 row",
+        "rowsValue": "{rows} · first value {value}",
+        "errorCode": "Failed with code {code}",
+        "threw": "Threw {exception}",
+        "threwUnknown": "Threw an exception",
+        "returned": "Returned {type}",
+        "returnedValue": "Returned {type} {value}"
+      },
+      "valueType": {
+        "null": "null",
+        "bool": "a boolean",
+        "int": "an integer",
+        "float": "a number",
+        "string": "a string",
+        "array": "an array",
+        "object": "an object"
+      },
+      "reason": {
+        "notLinked": "No database is linked to this environment.",
+        "connectionFailed": "Couldn’t reach the database or the server.",
+        "refusedWrite": "Refused: a smoke check may only read, or running code is blocked in this environment.",
+        "codeUnavailable": "Code checks need the {applet.code} applet.",
+        "readOnlyUnavailable": "Couldn’t make this run read-only, so it didn’t run.",
+        "timeout": "Took longer than 30 seconds.",
+        "outOfTime": "The run’s 3 minutes were up.",
+        "failed": "Didn’t meet its expectation."
+      }
     }
   },
   "settings": {
