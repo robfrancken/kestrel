@@ -94,6 +94,16 @@ describe('EXPLAIN ANALYZE and transactions', () => {
     expect(port.sent).toEqual([]);
   });
 
+  it('refuses a setting that would stop the rollback after it running, on a writable connection too', async () => {
+    const port = fakeTds();
+    port.transaction = true;
+    for (const sql of ['UPDATE t SET a = 1 SET NOEXEC ON', 'SET FMTONLY ON', 'SELECT 1; SET SHOWPLAN_XML ON'])
+      await expect(explainSqlserver(session(port), sql, analyze)).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+      });
+    expect(port.sent).toEqual([]);
+  });
+
   it('refuses the plans of a batch that ended the transaction it ran in', async () => {
     const port = fakeTds((sql) =>
       sql === "EXEC('COMMIT')"

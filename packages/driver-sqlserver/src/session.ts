@@ -190,13 +190,17 @@ export class SqlserverSession implements DriverSession {
     if (!this.isAlive()) throw closed();
     if (analyze) {
       if (this.options.readOnly) assertReadOnlyAllowed(batch);
-      // The core runs ANALYZE inside a transaction it rolls back; one the batch ends keeps the changes made before.
-      if (transactionControl(batch).transactions > 0)
+      // The core runs ANALYZE inside a transaction it rolls back. A batch that ends it keeps the changes made before,
+      // and one that turns NOEXEC or SHOWPLAN on stops the rollback running.
+      const control = transactionControl(batch);
+      if (control.transactions > 0 || control.stopsRunning)
         throw suiteError(
           'INVALID_INPUT',
-          "EXPLAIN ANALYZE can't run a statement that ends or starts a transaction.",
+          "EXPLAIN ANALYZE can't run a statement that ends a transaction or stops the server running statements.",
           {
-            hint: 'Leave out COMMIT, ROLLBACK, SAVE TRANSACTION and BEGIN TRANSACTION, or use a plan-only EXPLAIN.',
+            hint:
+              'Leave out COMMIT, ROLLBACK, SAVE TRANSACTION, BEGIN TRANSACTION, and SET NOEXEC, PARSEONLY, FMTONLY' +
+              ' or SHOWPLAN, or use a plan-only EXPLAIN.',
           },
         );
     }

@@ -28,20 +28,23 @@ function stopsRunning(statement: string): boolean {
 const violation = (hint: string) =>
   suiteError('READ_ONLY_VIOLATION', 'This connection is read-only', { hint });
 
-/** How many statements the batch holds, and how many of them control a transaction. */
-export function transactionControl(sql: string): { statements: number; transactions: number } {
+/**
+ * What in a batch bears on a rollback around it: how many statements it holds, how many of them control a
+ * transaction, and whether one sets an option under which the server runs nothing, that rollback included.
+ */
+export function transactionControl(sql: string): {
+  statements: number;
+  transactions: number;
+  stopsRunning: boolean;
+} {
   const statements = statementsIn(sql, 'sqlserver');
-  if (statements.some(stopsRunning))
-    throw violation(
-      'NOEXEC, PARSEONLY, FMTONLY and SHOWPLAN would stop this connection undoing what a batch writes.',
-    );
   // Among other statements a bare BEGIN opens a block, as the classifier reads the batch.
   const transactions = statements.filter(
     (statement) =>
       (statements.length === 1 || !/^BEGIN$/i.test(statement)) &&
       classify(statement, 'sqlserver').kind === 'transaction',
   ).length;
-  return { statements: statements.length, transactions };
+  return { statements: statements.length, transactions, stopsRunning: statements.some(stopsRunning) };
 }
 
 /**
@@ -51,7 +54,11 @@ export function transactionControl(sql: string): { statements: number; transacti
 export function assertReadOnlyAllowed(sql: string): 'wrap' | 'transaction' {
   if (!ALLOWED.has(classify(sql, 'sqlserver').kind))
     throw violation("Change the connection's safe mode to run statements that write.");
-  const { statements, transactions } = transactionControl(sql);
+  const { statements, transactions, stopsRunning } = transactionControl(sql);
+  if (stopsRunning)
+    throw violation(
+      'NOEXEC, PARSEONLY, FMTONLY and SHOWPLAN would stop this connection undoing what a batch writes.',
+    );
   if (transactions === 0) return 'wrap';
   if (transactions === statements) return 'transaction';
   throw violation(
