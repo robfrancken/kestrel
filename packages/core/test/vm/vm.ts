@@ -328,6 +328,10 @@ export async function provisioned(lab: VmCore, vm: Vm, serverId: string): Promis
   return { php: await phpVersion(vm), database };
 }
 
+/** A statement for the engine's own client, as root over the socket (or with /root/.my.cnf, if a test put one there). */
+export const sql = (found: Provisioned, statement: string): string =>
+  `${found.database === 'mysql' ? 'mysql' : 'mariadb'} -NBe "${statement}"`;
+
 /** Whether `text` holds any six characters in a row of `secret`: the masks may cut a value, never show a piece of it. */
 export function showsPartOf(text: string, secret: string): boolean {
   for (let i = 0; i + 6 <= secret.length; i++) if (text.includes(secret.slice(i, i + 6))) return true;

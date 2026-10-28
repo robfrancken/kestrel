@@ -8,6 +8,7 @@ import {
   asRoot,
   eventually,
   provisioned,
+  sql,
   STATE,
   vmCore,
   vms,
@@ -39,10 +40,6 @@ const FILES = {
   timer: `/etc/systemd/system/${UNIT}.timer`,
 };
 const FOLDER = `/var/backups/${exe}/${SLUG}`;
-
-/** The engine's own client, as root over the socket (or with /root/.my.cnf, once step 5 put a password there). */
-const sql = (found: Provisioned, statement: string) =>
-  `${found.database === 'mysql' ? 'mysql' : 'mariadb'} -NBe "${statement}"`;
 
 describe.skipIf(STATE === '')('backup timers on the VMs', () => {
   describe.each(['24.04', '26.04'] as const)('Ubuntu %s', (release) => {

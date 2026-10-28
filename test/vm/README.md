@@ -1,6 +1,6 @@
 # Provisioning VMs
 
-Two throwaway Multipass VMs, Ubuntu 24.04 and 26.04, for the deploy tests that need systemd, sshd and ufw: provisioning (deploy Phase 3 plan §6, PR 9), then backup timers, the audit, logs and push-to-deploy's forced command (deploy Phase 4 plan §6, PRs 10 and 12). They run only on a machine with Multipass, never in `pnpm test` or the daily dev run.
+Two throwaway Multipass VMs, Ubuntu 24.04 and 26.04, for the deploy tests that need systemd, sshd and ufw: provisioning (deploy Phase 3 plan §6, PR 9), then backup timers, heartbeats, the audit, logs and push-to-deploy's forced command (deploy Phase 4 plan §6, PRs 10 and 12). They run only on a machine with Multipass, never in `pnpm test` or the daily dev run.
 
 ```bash
 pnpm test:vm:up      # launch both VMs with a fresh test key and password (refuses if either exists)
@@ -92,6 +92,15 @@ Each file runs both VMs through its scenarios in order. They build on the provis
 3. A plain remove: the timer and its files go, the dumps stay.
 4. The purge after it: the folder alone, at the destructive rung (review of #403).
 5. root's login moved to a password kept in `/root/.my.cnf`: the plan refuses `backupNeedsSocketAuth`, since the timer's unit (`ProtectHome=yes`) can't read root's home.
+
+`heartbeats.vm.test.ts` (DEPLOY-42). A test endpoint on each VM, https on `localhost:8443` with a certificate the VM trusts for the run, records the paths the Server pings:
+
+1. A URL on localhost is refused unless it's on the user's network. The listing shows only its host.
+2. Every 5 minutes: the file with the URL is root's 0600, the timer pings within minutes, and no change set, job or journal line holds the URL.
+3. Send a test ping waits for curl, and the endpoint has it.
+4. A `setUrl` after the plan: its apply is `PREVIEW_REQUIRED` `mismatch`, and the Server keeps its URL.
+5. After a backup instead: its success pings the URL, and its failure (the database dropped) pings `<url>/fail`.
+6. Remove: the units, the files with the URL, and the backup's `OnSuccess=`/`OnFailure=` lines go.
 
 `audit.vm.test.ts` (DEPLOY-40). Each audit leaves sshd's settings, the firewall, sudo's rules and apt's cache as they were:
 
