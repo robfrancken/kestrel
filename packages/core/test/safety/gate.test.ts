@@ -250,6 +250,8 @@ describe('origin startup', () => {
     expect(engineDialect(drivers, 'oracle')).toBe('generic');
     // WP 5.4: DuckDB's dialect even before its driver is registered.
     expect(engineDialect(drivers, 'duckdb')).toBe('duckdb');
+    // WP 5.3: SQL Server's too.
+    expect(engineDialect(drivers, 'sqlserver')).toBe('sqlserver');
   });
 });
 

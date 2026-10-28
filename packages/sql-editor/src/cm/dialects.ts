@@ -1,4 +1,12 @@
-import { MariaSQL, MySQL, PostgreSQL, SQLite, StandardSQL, type SQLDialect } from '@codemirror/lang-sql';
+import {
+  MariaSQL,
+  MSSQL,
+  MySQL,
+  PostgreSQL,
+  SQLite,
+  StandardSQL,
+  type SQLDialect,
+} from '@codemirror/lang-sql';
 import { Facet } from '@codemirror/state';
 import type { SqlDialect } from '@suite/sql-tools';
 
@@ -11,6 +19,7 @@ const DIALECTS: Record<SqlDialect, SQLDialect> = {
   generic: StandardSQL,
   // WP 5.4: DuckDB's SQL is closest to Postgres's.
   duckdb: PostgreSQL,
+  sqlserver: MSSQL,
 };
 
 export const dialectFor = (dialect: SqlDialect): SQLDialect => DIALECTS[dialect];

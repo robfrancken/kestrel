@@ -7,6 +7,7 @@ import { rules as mariadb } from './mariadb';
 import { rules as mysql } from './mysql';
 import { rules as postgres } from './postgres';
 import { rules as sqlite } from './sqlite';
+import { rules as sqlserver } from './sqlserver';
 
 // Every way the dialects differ, as data. The lexer, splitter, classifier, quoting, startup rule and formatter read
 // these flags and never test the dialect itself (test/dialect-rules.test.ts), so a dialect is one file here: it
@@ -16,8 +17,8 @@ export interface DialectRules {
   readonly dialect: SqlDialect;
 
   // Tokens.
-  /** The quote `quoteIdentifier` uses. */
-  readonly identifierQuote: '"' | '`';
+  /** The quote `quoteIdentifier` uses; `[` closes with `]`. */
+  readonly identifierQuote: '"' | '`' | '[';
   /** `` `name` `` is a quoted identifier. */
   readonly backtickIdentifiers: boolean;
   /** `[name]` is a quoted identifier; otherwise `[` is punctuation. */
@@ -136,6 +137,7 @@ export const RULES: Readonly<Record<SqlDialect, DialectRules>> = {
   mariadb,
   sqlite,
   duckdb,
+  sqlserver,
 };
 
 export const rulesFor = (dialect: SqlDialect): DialectRules => RULES[dialect];
@@ -150,6 +152,7 @@ const OWN_ENGINES: Record<Exclude<SqlDialect, 'generic'>, SqlDialect> = {
   mariadb: 'mariadb',
   sqlite: 'sqlite',
   duckdb: 'duckdb',
+  sqlserver: 'sqlserver',
 };
 
 /** Engines that write another engine's SQL. */

@@ -20,6 +20,10 @@ describe('dialectOf', () => {
     expect(dialectOf('duckdb')).toBe('duckdb');
   });
 
+  it('is sqlserver for SQL Server (WP 5.3)', () => {
+    expect(dialectOf('sqlserver')).toBe('sqlserver');
+  });
+
   it('is sqlite for libSQL (WP 5.7)', () => {
     expect(dialectOf('libsql')).toBe('sqlite');
   });

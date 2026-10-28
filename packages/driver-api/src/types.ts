@@ -40,7 +40,7 @@ import type {
  * The `@suite/sql-tools` dialect ids (spec 02 §8). Re-declared here because driver-api may import only
  * contracts (spec 01 §3.1); a type test in `@suite/core` keeps the two identical.
  */
-export type SqlDialect = 'postgres' | 'mysql' | 'mariadb' | 'sqlite' | 'generic' | 'duckdb';
+export type SqlDialect = 'postgres' | 'mysql' | 'mariadb' | 'sqlite' | 'generic' | 'duckdb' | 'sqlserver';
 
 /**
  * What one driver package offers (spec 02 §7.1). The optional members (WP 4.1, for WPs 5.9–5.11) each need their

@@ -5,12 +5,13 @@ import { dialectOfEngine, splitStatements } from '../index';
 // The SQL dialect an engine writes (WP 5.7): one map for the app, the core's fallback and the mock.
 describe('dialectOfEngine', () => {
   it('names each dialect’s own engine', () => {
-    expect(['postgres', 'mysql', 'mariadb', 'sqlite', 'duckdb'].map(dialectOfEngine)).toEqual([
+    expect(['postgres', 'mysql', 'mariadb', 'sqlite', 'duckdb', 'sqlserver'].map(dialectOfEngine)).toEqual([
       'postgres',
       'mysql',
       'mariadb',
       'sqlite',
       'duckdb',
+      'sqlserver',
     ]);
   });
 
