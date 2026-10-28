@@ -37,22 +37,23 @@ export type ProfileAdmin = Pick<
   | 'privileges'
 >;
 
+/** Its functions are plain values, called without `this`: the descriptor hands them on as they are. */
 export interface PostgresProfile {
   /** Also the session's `ServerInfo.flavor` when it isn't Postgres. */
   readonly id: ProfileId;
   readonly info: DriverInfo;
-  capabilitiesFor(server: ServerInfo): DriverCapabilities;
-  startup(params: ConnectParams): StartupPlan;
+  readonly capabilitiesFor: (server: ServerInfo) => DriverCapabilities;
+  readonly startup: (params: ConnectParams) => StartupPlan;
   /** One row, with at least `pid` (the backend's id) and `database`; `serverInfo` reads the rest. */
   readonly factsSql: string;
-  serverInfo(facts: Readonly<Record<string, string | null>>): PostgresServerInfo;
+  readonly serverInfo: (facts: Readonly<Record<string, string | null>>) => PostgresServerInfo;
   /** 'json': one json_agg cell per catalog query (Postgres, CockroachDB). 'plain': rows as text (Redshift). */
   readonly catalogRows: 'json' | 'plain';
-  introspector(catalog: Catalog): Introspector;
-  columnTypes(lookup: CatalogLookup): ColumnTypes;
+  readonly introspector: (catalog: Catalog) => Introspector;
+  readonly columnTypes: (lookup: CatalogLookup) => ColumnTypes;
   /** A statement's error; `cancelRequested` tells a user cancel from a statement timeout. */
-  mapError(error: unknown, statement: string, cancelRequested?: boolean): SuiteErrorException;
-  cancel: DriverDescriptor['cancel'];
-  dialect(server: PostgresServerInfo | null): Dialect;
+  readonly mapError: (error: unknown, statement: string, cancelRequested?: boolean) => SuiteErrorException;
+  readonly cancel: DriverDescriptor['cancel'];
+  readonly dialect: (server: PostgresServerInfo | null) => Dialect;
   readonly admin: ProfileAdmin;
 }

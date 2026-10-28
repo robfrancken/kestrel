@@ -1,8 +1,10 @@
-import type { ConnectParams } from '@suite/driver-api';
-import { describe, expect, it } from 'vitest';
+import type { ConnectParams, DriverSession, ServerInfo } from '@suite/driver-api';
+import { describe, expect, it, vi } from 'vitest';
 
+import { descriptorFor, postgresDescriptor } from '../src/descriptor';
 import { profileOf } from '../src/profiles';
 import { postgresProfile } from '../src/profiles/postgres';
+import type { PostgresProfile } from '../src/profiles/types';
 
 // Engine profiles (WP 5.6 plan §2.1): Postgres's is today's driver, unchanged.
 
@@ -94,5 +96,62 @@ describe('postgresProfile', () => {
     expect(postgresProfile).toMatchObject({ id: 'postgres', catalogRows: 'json' });
     expect(postgresProfile.info.engine).toBe('postgres');
     expect(postgresProfile.dialect(null)).toMatchObject({ engine: 'postgres', sqlToolsDialect: 'postgres' });
+  });
+});
+
+describe('descriptorFor', () => {
+  it('is Postgres’s descriptor for postgres, with the profile’s own methods', () => {
+    expect(descriptorFor('postgres')).toMatchObject({
+      info: postgresProfile.info,
+      createDialect: postgresProfile.dialect,
+      cancel: postgresProfile.cancel,
+      capabilitiesFor: postgresProfile.capabilitiesFor,
+      ...postgresProfile.admin,
+    });
+    expect(postgresDescriptor.info).toBe(postgresProfile.info);
+  });
+
+  it('refuses an engine without a registered profile, rather than lending it Postgres’s', () => {
+    expect(() => descriptorFor('redshift')).toThrow(/No redshift profile/);
+  });
+
+  // PR 3 registers Postgres's profile alone; a second one, as PR 4 adds, makes the methods that differ dispatch.
+  describe('with a second profile', () => {
+    const SECOND = 'cockroachdb';
+    const locks = vi.fn(() => Promise.resolve([]));
+    const other: PostgresProfile = {
+      ...postgresProfile,
+      id: SECOND,
+      info: { ...postgresProfile.info, engine: SECOND, displayName: 'CockroachDB' },
+      capabilitiesFor: () => ({ ...postgresProfile.info.capabilities, features: [] }),
+      dialect: (server) => ({ ...postgresProfile.dialect(server), engine: SECOND }),
+      admin: { ...postgresProfile.admin, locks, processList: undefined },
+    };
+    const profiles = [postgresProfile, other];
+    const at = (flavor: string | null): ServerInfo => ({ version: '', versionNumber: null, flavor });
+    const session = (flavor: string | null) => ({ server: at(flavor) }) as DriverSession;
+
+    it('dispatches what differs on the server’s flavor, and keeps what every profile shares', () => {
+      const descriptor = descriptorFor('postgres', profiles);
+      expect(descriptor.info).toBe(postgresProfile.info);
+      expect(descriptor.createDialect(at(null)).engine).toBe('postgres');
+      expect(descriptor.createDialect(at(SECOND)).engine).toBe(SECOND);
+      expect(descriptor.capabilitiesFor(at(SECOND)).features).toEqual([]);
+      expect(descriptor).toHaveProperty('cancel', postgresProfile.cancel);
+      expect(descriptor).toHaveProperty('explainPlan', postgresProfile.admin.explainPlan);
+    });
+
+    it('declares a method any profile has, and refuses it for a session whose profile lacks it', async () => {
+      const descriptor = descriptorFor('postgres', profiles);
+      await descriptor.locks?.(session(SECOND));
+      expect(locks).toHaveBeenCalledTimes(1);
+      expect(descriptor).toHaveProperty('processList', expect.any(Function));
+      await expect(descriptor.processList?.(session(SECOND))).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+    });
+
+    it('uses the engine’s own profile without a server', () => {
+      expect(descriptorFor(SECOND, profiles).createDialect(null).engine).toBe(SECOND);
+      expect(descriptorFor(SECOND, profiles).info.displayName).toBe('CockroachDB');
+    });
   });
 });
