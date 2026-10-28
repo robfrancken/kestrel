@@ -203,9 +203,33 @@ const isOff = (value: string): boolean =>
   (value !== '' &&
     ('FALSE'.startsWith(value) || 'NO'.startsWith(value) || (value.length > 1 && 'OFF'.startsWith(value))));
 
+/**
+ * True for a value that leaves a boolean setting on: `1`, or a prefix of `true` or `yes` Postgres takes (`t`, `ye`), or
+ * `on`. A read-only setting set to anything else is turned off, so a value no server reads the same way (`' off'`,
+ * `@x`, `of'||'f`) fails closed.
+ */
+const isOn = (value: string): boolean =>
+  value === '1' || value === 'ON' || (value !== '' && ('TRUE'.startsWith(value) || 'YES'.startsWith(value)));
+
+/** A `'…'` literal without a prefix, a backslash or anything but printable ASCII: every server reads it the same way. */
+const plainLiteral = (tok: Tok | undefined): boolean =>
+  tok?.type === 'string' && /^'(?:[\x20-\x26\x28-\x5b\x5d-\x7e]|'')*'$/.test(tok.word);
+
+/** A search path's value as every server reads it: an ASCII name, a quoted ASCII name, or a plain literal. */
+const plainPathValue = (tok: Tok | undefined): boolean =>
+  (isWord(tok) && /^[A-Z_][A-Z0-9_$]*$/.test(tok!.word)) ||
+  (tok?.type === 'quotedIdentifier' && /^"[\x20-\x7e]*"$/.test(tok.word)) ||
+  plainLiteral(tok);
+
 /** A function name: a word, or a quoted identifier without its quotes (`"nextval"`), upper-cased. */
 const functionName = (tok: Tok | undefined): string =>
   tok?.type === 'quotedIdentifier' ? asciiUpper(tok.word.slice(1, -1)) : isWord(tok) ? tok!.word : '';
+
+/** The letters CockroachDB lower-cases to ASCII before it looks up key words: `İ`, `ı` and the Kelvin sign. */
+const FOLDED = /[\u0130\u0131\u212a]/;
+
+/** An upper-cased word as CockroachDB reads it, with `İ` and `ı` as `I` and the Kelvin sign as `K`. */
+const foldAscii = (word: string): string => word.replace(/[\u0130\u0131]/g, 'I').replace(/\u212a/g, 'K');
 
 /** Reads a batch with `lexAs`'s lexer (the dialect's own by default) and `rules`' brackets. */
 function read(
@@ -238,18 +262,37 @@ const rebase = (slice: Tok[]): Tok[] => {
   return base ? slice.map((tok) => ({ ...tok, depth: tok.depth - base })) : slice;
 };
 
+/**
+ * How many statements deep `analyzeList` may go: statement sources, CTE bodies, COPY's statement and EXPLAIN's nest
+ * it. A hostile batch nested thousands deep would take quadratic time and memory, so past this the statement is
+ * unknown (security review of #438).
+ */
+const MAX_NESTING = 32;
+
+/** How many `analyzeList` calls are under way: classifying is synchronous, so one counter serves every call. */
+let nesting = 0;
+
 /** Index of the `)` or `]` that closes the `(` or `[` at `open`, or -1. */
 function closing(list: Tok[], open: number): number {
   const depth = list[open]?.depth;
   const close = list[open]?.word === '[' ? ']' : ')';
-  return list.findIndex((tok, i) => i > open && tok.word === close && tok.depth === depth);
+  for (let i = open + 1; i < list.length; i++)
+    if (list[i]!.word === close && list[i]!.depth === depth) return i;
+  return -1;
 }
 
-/** A statement without the parentheses around all of it: `((DELETE …))` is `DELETE …`. */
-function unwrapped(list: Tok[]): Tok[] {
-  let inner = list;
-  while (inner[0]?.word === '(' && closing(inner, 0) === inner.length - 1) inner = rebase(inner.slice(1, -1));
-  return inner;
+/**
+ * The statement from `first` to `last`, rebased, without the parentheses around all of it: `((DELETE …))` is `DELETE
+ * …`. It copies the tokens once, however many layers it peels; past MAX_NESTING layers it gives nothing, which reads as
+ * an unknown statement.
+ */
+function unwrapped(list: Tok[], first: number, last: number): Tok[] {
+  for (let layers = 0; list[first]?.word === '(' && closing(list, first) === last; layers++) {
+    if (layers === MAX_NESTING) return [];
+    first++;
+    last--;
+  }
+  return rebase(list.slice(first, last + 1));
 }
 
 /** Tokens that end a value: a `[` after one is a subscript (`a[1]`, `ARRAY[1]`, `"key"[1]`, `(x)[1]`, `$1[1]`). */
@@ -260,18 +303,27 @@ const VALUE_ENDS = new Set<Token['type']>([
   'number',
   'parameter',
 ]);
-const endsValue = (tok: Tok | undefined): boolean =>
-  tok !== undefined && (VALUE_ENDS.has(tok.type) || tok.word === ')' || tok.word === ']');
+/** A reserved word (`LATERAL`, `JOIN`) is no value, whatever the lexer calls it; `ARRAY[…]` builds an array. */
+const endsValue = (tok: Tok | undefined, rules: DialectRules): boolean =>
+  tok !== undefined &&
+  (tok.word === ')' ||
+    tok.word === ']' ||
+    (VALUE_ENDS.has(tok.type) &&
+      !(
+        tok.type === 'identifier' &&
+        tok.word !== 'ARRAY' &&
+        rules.reservedWords.has(tok.word.toLowerCase())
+      )));
 
 /**
  * Where CockroachDB's statement sources (`FROM [DELETE … RETURNING id]`) open and close: each `[` that doesn't follow a
  * value, nor calls a function by its id (`[FUNCTION n]`). A key word before it counts as no value, so `key[1]` is one:
  * quote the name. `close` is -1 for one left open, which ends the list.
  */
-function sourceSpans(list: Tok[]): { open: number; close: number }[] {
+function sourceSpans(list: Tok[], rules: DialectRules): { open: number; close: number }[] {
   const spans: { open: number; close: number }[] = [];
   for (let i = 0; i < list.length; i++) {
-    if (list[i]?.word !== '[' || at(list, i + 1) === 'FUNCTION' || endsValue(list[i - 1])) continue;
+    if (list[i]?.word !== '[' || at(list, i + 1) === 'FUNCTION' || endsValue(list[i - 1], rules)) continue;
     const close = closing(list, i);
     spans.push({ open: i, close });
     if (close === -1) break;
@@ -286,8 +338,8 @@ function sourceSpans(list: Tok[]): { open: number; close: number }[] {
  * check can see: unknown wherever it is.
  */
 function statementSources(list: Tok[], rules: DialectRules): Analysis[] {
-  const found = sourceSpans(list).map(({ open, close }) =>
-    close === -1 ? unknown() : analyzeList(unwrapped(rebase(list.slice(open + 1, close))), rules),
+  const found = sourceSpans(list, rules).map(({ open, close }) =>
+    close === -1 ? unknown() : analyzeList(unwrapped(list, open + 1, close - 1), rules),
   );
   if (list.some((tok, i) => tok.word === '[' && at(list, i + 1) === 'FUNCTION')) found.push(unknown());
   return found;
@@ -295,9 +347,12 @@ function statementSources(list: Tok[], rules: DialectRules): Analysis[] {
 
 /** The tokens outside CockroachDB's statement sources, whose statements `statementSources` classifies on their own. */
 function outsideSources(list: Tok[], rules: DialectRules): Tok[] {
-  const spans = rules.statementSources ? sourceSpans(list) : [];
+  const spans = rules.statementSources ? sourceSpans(list, rules) : [];
   if (spans.length === 0) return list;
-  return list.filter((_, i) => !spans.some(({ open, close }) => i >= open && (close === -1 || i <= close)));
+  // One pass, however many sources there are.
+  const inside = new Uint8Array(list.length);
+  for (const { open, close } of spans) inside.fill(1, open, close === -1 ? list.length : close + 1);
+  return list.filter((_, i) => inside[i] === 0);
 }
 
 /** Whether a token names a schema whose functions have side effects (`crdb_internal`, `'public, crdb_internal'`). */
@@ -332,16 +387,22 @@ function disablesReadOnly(list: Tok[]): boolean {
     const next = at(list, i + 1);
     if (word === 'READ' && next === 'WRITE') return true;
     if (word === 'RESET' && (next === 'ALL' || READ_ONLY_SETTINGS.has(next))) return true;
-    const setting = word.replace(/^@@/, '').replace(/^(SESSION|GLOBAL|LOCAL|PERSIST)\./, '');
+    // A quoted name too (`"default_transaction_read_only"`), and CockroachDB lower-cases a setting's name, İ included.
+    const name = list[i]?.type === 'quotedIdentifier' ? functionName(list[i]) : word;
+    const setting = foldAscii(name.replace(/^@@/, '').replace(/^(SESSION|GLOBAL|LOCAL|PERSIST)\./, ''));
     // `=`, `TO`, or MySQL's `:=` (lexed as `:` and `=`).
     const value =
       next === '=' || next === 'TO' ? i + 2 : next === ':' && at(list, i + 2) === '=' ? i + 3 : -1;
-    return READ_ONLY_SETTINGS.has(setting) && value !== -1 && isOff(valueOf(list[value]));
+    return READ_ONLY_SETTINGS.has(setting) && value !== -1 && !isOn(valueOf(list[value]));
   });
 }
 
-/** True when a WHERE condition is trivially true: `TRUE`, `1`, `1 = 1`, `id = id`, `NOT FALSE`, or an OR with one. */
-function triviallyTrue(condition: Tok[]): boolean {
+/**
+ * True when a WHERE condition is trivially true: `TRUE`, `1`, `1 = 1`, `id = id`, `NOT FALSE`, or an OR with one. A
+ * condition in more than MAX_NESTING parentheses counts as one, so a hostile one can't take quadratic time.
+ */
+function triviallyTrue(condition: Tok[], layers = 0): boolean {
+  if (layers > MAX_NESTING) return true;
   const split = (list: Tok[], word: string): Tok[][] => {
     const parts: Tok[][] = [[]];
     for (const tok of list) {
@@ -353,7 +414,7 @@ function triviallyTrue(condition: Tok[]): boolean {
   const atom = (list: Tok[]): boolean => {
     const [first, second, third] = list;
     if (first?.word === '(' && closing(list, 0) === list.length - 1)
-      return triviallyTrue(rebase(list.slice(1, -1)));
+      return triviallyTrue(rebase(list.slice(1, -1)), layers + 1);
     if (list.length === 1)
       return TRUE_VALUES.has(valueOf(first)) || (first?.type === 'number' && Number(first.word) !== 0);
     if (list.length === 2) return first?.word === 'NOT' && (second?.word === 'FALSE' || second?.word === '0');
@@ -413,9 +474,14 @@ function query(statement: Tok[], rules: DialectRules): Analysis {
   let configured: Analysis | null = null;
   for (const [i, tok] of list.entries()) {
     if (!rules.setConfig || functionName(tok) !== 'SET_CONFIG' || at(list, i + 1) !== '(') continue;
+    // Only plain literals say what it sets: a concatenation, parentheses or an escape string may spell the search path
+    // or the read-only setting (security review of #438).
+    const [name, value] = [list[i + 2], list[i + 4]];
+    const off = READ_ONLY_SETTINGS.has(valueOf(name)) && !isOn(valueOf(value));
+    if (!plainLiteral(name) || at(list, i + 3) !== ',' || !plainLiteral(value) || at(list, i + 5) !== ',')
+      return result('unknown', off ? ['disablesReadOnly', 'unknownStatement'] : ['unknownStatement']);
     // A search path naming crdb_internal would let an unqualified call reach its functions.
-    if (namesSideEffectSchema(list[i + 4], rules)) return unknown();
-    const off = READ_ONLY_SETTINGS.has(valueOf(list[i + 2])) && isOff(valueOf(list[i + 4]));
+    if (namesSideEffectSchema(value, rules)) return unknown();
     if (!configured || off) configured = result('session', off ? ['disablesReadOnly'] : [], true);
   }
   return configured ?? result('read', [], true);
@@ -423,8 +489,9 @@ function query(statement: Tok[], rules: DialectRules): Analysis {
 
 /**
  * Whether a statement calls a function with side effects, at any depth (a listed one, or any of a listed schema:
- * `crdb_internal.f()`, quoted or not, which a case-folded name fails closed on), or advances a sequence (`NEXT VALUE
- * FOR`). The statement's comments are gone, so comments around the `.` change nothing.
+ * `crdb_internal.f()`, quoted or not; a quoted name is upper-cased in ASCII too, which fails closed), or advances a
+ * sequence (`NEXT VALUE FOR`). The statement's comments are gone, so comments around the `.` change nothing. A name
+ * CockroachDB folds to ASCII (`crdb_ınternal`) is caught by `classify`'s folded reading.
  */
 const hasSideEffects = (list: Tok[], rules: DialectRules): boolean =>
   list.some(
@@ -551,17 +618,36 @@ const replacesTable = (list: Tok[]): boolean => {
   return at(list, i) === 'TABLE';
 };
 
+/** Values every server reads the same way, separated by commas. */
+const plainPath = (values: Tok[]): boolean =>
+  values.length % 2 === 1 && values.every((tok, i) => (i % 2 === 0 ? plainPathValue(tok) : tok.word === ','));
+
+/** The values of `SET [SESSION | LOCAL] search_path {= | TO} …` or `SET SCHEMA …`, commas included; null for another SET. */
+function searchPath(list: Tok[]): Tok[] | null {
+  const i = at(list, 1) === 'SESSION' || at(list, 1) === 'LOCAL' ? 2 : 1;
+  const name = functionName(list[i]);
+  if (name === 'SCHEMA') return list.slice(i + 1);
+  if (name !== 'SEARCH_PATH') return null;
+  return at(list, i + 1) === '=' || at(list, i + 1) === 'TO' ? list.slice(i + 2) : [];
+}
+
 /**
  * One statement; `alone` when it is all its text holds (T-SQL's bare `BEGIN` then starts a transaction). With what it
  * holds that runs too: CockroachDB's statement sources (a plain EXPLAIN runs none: `explain` looks inside the statement
  * it explains), and a name spelled with Unicode escapes.
  */
 function analyzeList(list: Tok[], rules: DialectRules, alone = false): Analysis {
-  const analysis = analyzeOne(list, rules, alone);
-  const parts = [analysis];
-  if (rules.statementSources && at(list, 0) !== 'EXPLAIN') parts.push(...statementSources(list, rules));
-  if (rules.unicodeEscapes && unicodeEscaped(list)) parts.push(unknown());
-  return parts.length === 1 ? analysis : combine(parts, analysis.rows);
+  if (nesting > MAX_NESTING) return unknown();
+  nesting++;
+  try {
+    const analysis = analyzeOne(list, rules, alone);
+    const parts = [analysis];
+    if (rules.statementSources && at(list, 0) !== 'EXPLAIN') parts.push(...statementSources(list, rules));
+    if (rules.unicodeEscapes && unicodeEscaped(list)) parts.push(unknown());
+    return parts.length === 1 ? analysis : combine(parts, analysis.rows);
+  } finally {
+    nesting--;
+  }
 }
 
 function analyzeOne(list: Tok[], rules: DialectRules, alone: boolean): Analysis {
@@ -598,8 +684,10 @@ function analyzeOne(list: Tok[], rules: DialectRules, alone: boolean): Analysis 
     if (rules.clusterSettings && at(list, 1) === 'CLUSTER' && at(list, 2) === 'SETTING')
       return result('ddl', reasons);
     if (word === 'SET' && rules.setPassword && list[1]?.word === 'PASSWORD') return result('ddl');
-    // A search path naming crdb_internal would let an unqualified call reach its functions.
-    if (list.some((tok) => namesSideEffectSchema(tok, rules)))
+    // A search path naming crdb_internal would let an unqualified call reach its functions. Only plain values say what
+    // the path is: an escape string or adjacent literals may spell any schema (security review of #438).
+    const path = word === 'SET' ? searchPath(list) : null;
+    if ((path !== null && !plainPath(path)) || list.some((tok) => namesSideEffectSchema(tok, rules)))
       return combine([result('session', reasons), unknown()], false);
     return result('session', reasons);
   }
@@ -1102,6 +1190,17 @@ export function explainedBatch(sql: string, dialect: SqlDialect): string | null 
   return planOnly(list) ? sql.slice(list[1]!.start) : null;
 }
 
+/** An `E` right before a string with a backslash: `E'a\'` as a word and a string, in a reading without E strings. */
+const escapeStringPrefix = (list: Tok[]): boolean =>
+  list.some(
+    (tok, i) =>
+      tok.word === 'E' &&
+      isWord(tok) &&
+      list[i + 1]?.type === 'string' &&
+      list[i + 1]?.start === tok.end &&
+      list[i + 1]!.word.includes('\\'),
+  );
+
 /** Where a reading's statements start and end, and where its unclosed last token starts. */
 const shape = ({ list, unclosedAt }: Lexed, rules: DialectRules): string =>
   [...statementsOf(list, rules).map((part) => `${part[0]?.start}-${part.at(-1)?.end}`), unclosedAt].join(',');
@@ -1119,13 +1218,25 @@ export function classify(statement: string, dialect: SqlDialect): Classification
       analysis = combine([analysis, other], analysis.rows || other.rows);
     }
   }
+  // CockroachDB folds İ, ı and the Kelvin sign to ASCII where Postgres keeps them (`JOıN [DELETE …]`, `set_confıg`):
+  // classify CockroachDB's reading too, and call the statement unknown either way.
+  if (rules.foldsToAscii && lexed.list.some((tok) => isWord(tok) && FOLDED.test(tok.word))) {
+    const folded = lexed.list.map((tok) => (isWord(tok) ? { ...tok, word: foldAscii(tok.word) } : tok));
+    const other = analyzeStatements(folded, rules);
+    analysis = combine([analysis, other, unknown()], analysis.rows || other.rows);
+  }
   // Redshift's strings may be read the other way (Q8): classify that reading too, keeping the riskier. Where the two
   // disagree on where a statement ends or what it is, nobody can say what the server runs: unknown and destructive.
+  // So is an `E'…'` string with a backslash, which a third reading, with neither escapes nor E strings, ends early.
   if (rules.alsoLexedAs !== null) {
     const lexedOther = read(statement, rules, true, rules.alsoLexedAs);
     const other = analyzeStatements(lexedOther.list, rules);
     const parts = [analysis, other];
-    if (shape(lexed, rules) !== shape(lexedOther, rules) || other.kind !== analysis.kind)
+    if (
+      shape(lexed, rules) !== shape(lexedOther, rules) ||
+      other.kind !== analysis.kind ||
+      escapeStringPrefix(lexed.list)
+    )
       parts.push(result('unknown', ['unknownStatement', 'ambiguousSql']));
     analysis = combine(parts, analysis.rows || other.rows);
   }

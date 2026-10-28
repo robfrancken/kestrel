@@ -31,7 +31,8 @@ describe('Redshift backslashes, read both ways', () => {
     ["SELECT 'a\\\\b'", c('read', [], true)],
     // A value written with its quotes and backslashes doubled ends in the same place either way.
     ["SELECT 'a\\\\''b'", c('read', [], true)],
-    ["SELECT E'\\'', 'x'", c('read', [], true)],
+    // A reading with neither escapes nor E strings ends E'\' at its second quote (security review of #438).
+    ["SELECT E'\\'', 'x'", c('unknown', ['unknownStatement', 'ambiguousSql'], true)],
     ['SELECT 1; DELETE FROM t WHERE id = 1', c('write', [], true)],
     ["SELECT 'a\\\\'; DELETE FROM t", c('write', DELETES, true)],
     // Dollar quotes have no escapes in either reading.

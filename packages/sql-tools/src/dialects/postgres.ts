@@ -33,6 +33,7 @@ export const rules: DialectRules = {
   strictExplain: true,
   sideEffectSchemas: new Set(['CRDB_INTERNAL']),
   unicodeEscapes: true,
+  foldsToAscii: true,
   clusterSettings: true,
   externalShows: new Set(['BACKUP', 'BACKUPS']),
   sideEffectFunctions: new Set([

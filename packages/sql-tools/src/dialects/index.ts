@@ -166,6 +166,12 @@ export interface DialectRules {
    * statement with one, or with `UESCAPE`, is `unknown`. A `U&'…'` string is a value, and stays one.
    */
   readonly unicodeEscapes: boolean;
+  /**
+   * CockroachDB lower-cases `İ` (U+0130), `ı` (U+0131) and the Kelvin sign (U+212A) to ASCII before it looks up key
+   * words, where Postgres keeps them: a statement with an unquoted word holding one is `unknown`, and is also classified
+   * as CockroachDB reads it (security review of #438).
+   */
+  readonly foldsToAscii: boolean;
   /** `SET CLUSTER SETTING` and `RESET CLUSTER SETTING` change the whole cluster: `ddl`, never `session`. */
   readonly clusterSettings: boolean;
   /** Words after SHOW that read outside the database (CockroachDB's `SHOW BACKUP[S]`, from external storage): `unknown`. */

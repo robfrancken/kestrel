@@ -1330,9 +1330,8 @@
   "SELECT set_config(E'default_transaction_read_only', 'off', false)": {
     "classify": [
       {
-        "kind": "session",
-        "reasons": ["disablesReadOnly"],
-        "returnsRows": true
+        "kind": "unknown",
+        "reasons": ["disablesReadOnly", "unknownStatement"]
       }
     ]
   },
@@ -1363,7 +1362,8 @@
   "SET default_transaction_read_only = o": {
     "classify": [
       {
-        "kind": "session"
+        "kind": "session",
+        "reasons": ["disablesReadOnly"]
       }
     ]
   },
@@ -1393,9 +1393,8 @@
   "SELECT set_config($$default_transaction_read_only$$, 'off', false)": {
     "classify": [
       {
-        "kind": "session",
-        "reasons": ["disablesReadOnly"],
-        "returnsRows": true
+        "kind": "unknown",
+        "reasons": ["disablesReadOnly", "unknownStatement"]
       }
     ]
   },

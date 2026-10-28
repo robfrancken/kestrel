@@ -81,7 +81,8 @@ const isWordPart = (code: number): boolean => isWordStart(code) || isDigit(code)
 
 /**
  * Upper case for matching keywords and names: ASCII letters only, as the servers match them. Full Unicode folding
- * would read `ſelect` as SELECT and `sp_helpındex` as SP_HELPINDEX (review of WP 5.3 PR 2).
+ * would read `ſelect` as SELECT and `sp_helpındex` as SP_HELPINDEX (review of WP 5.3 PR 2). CockroachDB does fold
+ * `İ`, `ı` and the Kelvin sign to ASCII; the classifier reads a word with one both ways (`DialectRules.foldsToAscii`).
  */
 export const asciiUpper = (text: string): string =>
   /[\u0080-\uffff]/.test(text) ? text.replace(/[a-z]+/g, (run) => run.toUpperCase()) : text.toUpperCase();
@@ -546,6 +547,8 @@ export class Lexer {
   private prefixEscapes(letter: number): boolean | null {
     const lower = letter | 32;
     if (lower === 101 && this.escapeStrings) return true;
+    // CockroachDB's `b'…'` bytes take backslash escapes. Postgres reads `b'x\'` as a bit string that ends at the second
+    // quote, but `bit_in` refuses its `x` and `\`, which aborts the whole batch before any statement after it runs.
     if (letter === 98 && this.bytesLiterals) return true;
     if ((lower === 98 || lower === 120) && this.bitStrings) return false;
     return null;

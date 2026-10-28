@@ -51,6 +51,7 @@ export const rules: DialectRules = {
   sideEffectFunctions: new Set(),
   sideEffectSchemas: new Set(),
   unicodeEscapes: false,
+  foldsToAscii: false,
   clusterSettings: false,
   externalShows: new Set(),
   dataLossOptions: new Map(),
