@@ -27,9 +27,15 @@ const CONTROL =
   // eslint-disable-next-line no-control-regex
   /[\u0000-\u0008\u000a-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g;
 
-const clean = (line: DeployLogLine): DeployLogLine => ({
-  ...line,
-  text: stripAnsi(line.text).replace(CONTROL, ''),
+const cleanText = (text: string): string => stripAnsi(text).replace(CONTROL, '');
+
+const clean = (line: DeployLogLine): DeployLogLine => ({ ...line, text: cleanText(line.text) });
+
+/** A history entry's free text (who deployed, the branch) is the Server's too. */
+const cleanEntry = (entry: DeployHistoryEntry): DeployHistoryEntry => ({
+  ...entry,
+  by: cleanText(entry.by),
+  branch: entry.branch === null ? null : cleanText(entry.branch),
 });
 
 const held = (lines: readonly DeployLogLine[], first: number): HeldLine[] =>
@@ -91,6 +97,7 @@ function timed(source: string, log: SourceLog): Timed<LogRow>[] {
  */
 function markers(history: readonly DeployHistoryEntry[], since: number): Timed<LogRow>[] {
   const all = history
+    .map(cleanEntry)
     .flatMap((entry) =>
       (['started', 'finished'] as const).map((edge) => {
         const at = edge === 'started' ? entry.startedAt : entry.finishedAt;

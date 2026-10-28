@@ -127,6 +127,20 @@ describe('the rows', () => {
     expect(texts(logRows([{ source: 'app', log: app }], history))).toEqual(['finished:d2', 'app:no time']);
   });
 
+  it('strips control and bidi characters from a marker’s author and branch', () => {
+    // Review of #412, item 5: both come from the Server's history.
+    const app = fromRead({ lines: [line('no time')], from: 0, atStart: true });
+    const history = [
+      {
+        ...entry('d1', '2026-10-27T09:00:00Z', '2026-10-27T09:02:00Z'),
+        by: 'sam\u202e\u001b[31m',
+        branch: 'main\u2066x\n',
+      },
+    ];
+    const [marker] = logRows([{ source: 'app', log: app }], history);
+    expect(marker).toMatchObject({ kind: 'marker', entry: { by: 'sam', branch: 'mainx' } });
+  });
+
   it('shows no markers without lines', () => {
     expect(logRows([], [entry('d1', '2026-10-27T09:00:00Z', '2026-10-27T09:02:00Z')])).toEqual([]);
   });
@@ -140,6 +154,11 @@ describe('the words', () => {
       expect((logs['source'] as Record<string, unknown>)[kind]).toEqual(expect.any(String));
     for (const reason of DEPLOY_LOG_UNAVAILABLE_REASONS)
       expect((logs['unavailable'] as Record<string, unknown>)[reason]).toEqual(expect.any(String));
+  });
+
+  it('says a root login is why the app log isn’t read', () => {
+    // Review of #412, item 3: the core marks the app log unsafeLogPath for a root login (#405).
+    expect(en.deploy.logs.unavailable.unsafeLogPath).toContain('this login is root');
   });
 
   it('words the logs’ refusals', () => {

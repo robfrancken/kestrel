@@ -86,8 +86,7 @@ export function useLogsView(
   }
 
   function unfollow(source: string): void {
-    const followId = followed(source);
-    if (followId !== undefined) stop(followId);
+    for (const [followId, of] of [...follows]) if (of === source) stop(followId);
   }
 
   function release(): void {
@@ -101,8 +100,10 @@ export function useLogsView(
     if (following.value && followed(source) === undefined) {
       try {
         const { followId } = await ctx.core.deploy.logs.follow({ ...params(), source });
+        // Follow pressed off and on again before this answered: another open holds the source's follow.
+        const held = followed(source) !== undefined;
         follows.set(followId, source);
-        if (!wanted() || !following.value) stop(followId);
+        if (held || !wanted() || !following.value) stop(followId);
         else put(ended, source, undefined);
       } catch (error) {
         if (wanted()) fail(error);
@@ -200,8 +201,15 @@ export function useLogsView(
     );
   }
 
+  // Each value on its own: the target is a new object at every deploy.run.changed (review of #412).
   watch(
-    () => [projectId(), target().environmentKey, target().problem, serverId()],
+    [
+      projectId,
+      () => target().environmentKey,
+      () => target().problem,
+      () => target().settings !== null,
+      serverId,
+    ],
     () => void load(),
     { immediate: true },
   );

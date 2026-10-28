@@ -1,13 +1,16 @@
-import { DEPLOY_LOG_FOLLOWS_MAX } from '@suite/contracts';
+import { DEPLOY_LOG_FOLLOWS_MAX, suiteError } from '@suite/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { failureText } from '../composables/context';
 import en from '../locales/en.json';
+import { useTargetsStore } from '../stores/targets';
 import {
   byTestId,
   click,
   mountDeploy,
   otherWindow,
   PROJECT_IDS,
+  settle,
   showDeploy,
   showTab,
   textOf,
@@ -21,7 +24,7 @@ import {
 // Deploy Phase 4 plan PR 5 (DEPLOY-39): the target's Logs tab against the mock's `deploy` scenario. The environment's
 // sources and why one can't be read; the app log read from the end as text, with the deploy that was live when its
 // first line was written; other sources merged by time; Follow, the dropped-lines counter, a follow that ran out of
-// time, and the follow stopped when the tab closes.
+// time, and the follow stopped when the tab closes, but not by a deploy's steps (review of #412).
 
 let app: TestApp | null = null;
 // happy-dom has no layout: a box the virtualised view can draw its rows in.
@@ -159,5 +162,57 @@ describe('the Logs tab', () => {
       await app.shell.core.client.deploy.logs.follow({ ...staging, source: 'app' });
     await click('deploy.logs.source.nginxError');
     await until(() => textOf('deploy.logs.failure') === en.deploy.reason.followLimit);
+  });
+
+  it('keeps following through a deploy: each step that changes the target reloads nothing', async () => {
+    // Review of #412, item 1: every deploy.run.changed gave the target a new object, and the view reloaded.
+    app = await showLogs();
+    await until(() => lines().length > 0);
+    await follow(app);
+    const unfollows = watchParams(app, 'deploy.logs.unfollow');
+    const reads = watchParams(app, 'deploy.logs.read');
+    const { runs } = await otherWindow(app).deploy.runs.list({ ...staging, limit: 1 });
+    const targets = useTargetsStore();
+    const shown = () => targets.targets.find((target) => target.environmentKey === 'staging');
+    for (const state of ['running', 'succeeded'] as const) {
+      const before = shown();
+      app.mock.state.events.broadcast('deploy.run.changed', { run: { ...runs[0]!, state } });
+      await until(() => shown() !== before);
+    }
+    await settle(100);
+    expect(unfollows).toEqual([]);
+    expect(reads).toEqual([]);
+    expect(byTestId('deploy.logs.follow')?.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('holds one follow a source when Follow is pressed off and on before it answers, and hiding stops it', async () => {
+    // Review of #412, item 2.
+    app = await showLogs();
+    await until(() => lines().length > 0);
+    const followed = watchResults(app, 'deploy.logs.follow') as { followId: string }[];
+    const unfollows = watchParams(app, 'deploy.logs.unfollow');
+    const button = await waitFor('deploy.logs.follow');
+    button.click();
+    button.click();
+    button.click();
+    await until(() => followed.length === 2 && unfollows.length === 1);
+    await until(() => lines().some((text) => text.includes('Order 1044 paid')));
+    await settle(200);
+    expect(unfollows).toEqual([{ followId: followed[1]!.followId }]);
+    expect(lines().filter((text) => text.includes('Order 1044 paid'))).toHaveLength(1);
+    await click('deploy.logs.source.app');
+    await until(() => unfollows.length === 2);
+    expect(unfollows[1]).toEqual({ followId: followed[0]!.followId });
+  });
+
+  it('words a Server that isn’t linked, and gives the core’s words for a reason it has none for', async () => {
+    // Review of #412, item 4.
+    app = await mountDeploy();
+    const { global } = app.shell.i18n;
+    const i18n = { t: (key: string, values?: Record<string, unknown>) => global.t(key, values ?? {}) };
+    const refused = (reason: string) =>
+      failureText(suiteError('NOT_FOUND', 'The core’s own words.', { data: { reason } }), i18n);
+    expect(refused('notLinked')).toBe(en.deploy.reason.notLinked);
+    expect(refused('unsupportedOs')).toBe('The core’s own words.');
   });
 });
