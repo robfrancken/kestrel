@@ -2,6 +2,7 @@ import { createMainServer, type RpcTransport } from '@suite/rpc';
 
 import type { CommandConfirmer } from './confirm-command';
 import type { ProgramConfirmer } from './confirm-program';
+import type { SecretCopier } from './copy-secret';
 import type { MainEgress } from './egress';
 import type { ReviewWindows } from './review-window';
 import type { SecretService } from './secrets';
@@ -12,7 +13,8 @@ import type { SecretService } from './secrets';
 /**
  * Serves `main.*` over `transport`; returns a function that stops serving. Without `confirmCommand`,
  * `main.confirmCommand` answers UNSUPPORTED, so the core approves no pre-connect command; without `confirmProgram`,
- * `main.confirmProgram` does, so no configured program runs; without `reviewWindows`, `main.reviewWindow.*` does.
+ * `main.confirmProgram` does, so no configured program runs; without `reviewWindows`, `main.reviewWindow.*` does;
+ * without `copySecret`, `main.copySecret` does, so a key the core made goes nowhere.
  */
 export function serveMainRpc(
   transport: RpcTransport,
@@ -21,6 +23,7 @@ export function serveMainRpc(
   confirmCommand?: CommandConfirmer,
   confirmProgram?: ProgramConfirmer,
   reviewWindows?: ReviewWindows,
+  copySecret?: SecretCopier,
 ): () => void {
   const server = createMainServer({
     handlers: {
@@ -38,6 +41,9 @@ export function serveMainRpc(
       ...(confirmProgram && {
         'main.confirmProgram': (params, { signal }) => confirmProgram(params, signal),
       }),
+      // Deploy Phase 4 plan §3.6: push-to-deploy's private key, onto the clipboard and never into a window. Its params
+      // name the field `secret`, which the redactors scrub, and nothing here logs it.
+      ...(copySecret && { 'main.copySecret': (params) => copySecret(params) }),
       // Review Phase 3 plan §3.1: the review window. The server logs nothing, and nothing here logs either: open's
       // params carry the proxy password.
       ...(reviewWindows && {
