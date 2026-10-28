@@ -51,6 +51,7 @@ export const NAMESPACE_OWNERS: Readonly<Record<string, 'shared' | 'database'>> =
   accounts: 'shared', // review design §3.6 (RV2): sign-ins any applet may use
   capture: 'shared', // capture and snapshot design §8: the inspector in sites, findings in review
   snapshots: 'shared', // §16.2: database's clones and diffs, sites' branch databases, review's step diffs
+  mcp: 'shared', // WP 5.18: the suite MCP server, for connections and every applet's readable sources
   drivers: 'database',
   connections: 'database',
   connection: 'database',

@@ -13,7 +13,7 @@ import type { DriverRegistry, SafetyGate, SafetyGateInput } from '#core/services
 import type { AppStore } from '#core/store/types';
 import { effectiveLevel } from '../levels';
 import type { Protection } from '../protection';
-import { applyFloor, decide, requiresTypedName, teamFor } from './rules';
+import { applyFloor, decide, requiresTypedName, teamFor, withoutConfirmation } from './rules';
 import { createTokenIssuer, statementsDigest } from './tokens';
 
 // The safety gate (spec 01 §4.5, 02 §6.3): every SQL path asks it before running anything. A connection's safe mode
@@ -71,7 +71,13 @@ export function createSafetyGate(deps: {
     const settings = store.settings.get();
     const { level } = effectiveLevel(config, settings);
     const dialect = (deps.dialectOf ?? dialectFromEngine)(config);
-    const base = decide({ level, origin: input.origin, statements: input.statements, dialect });
+    const base = decide({
+      level,
+      origin: input.origin,
+      statements: input.statements,
+      dialect,
+      ...(input.mcpWrites === true ? { mcpWrites: true } : {}),
+    });
     const floors = deps.floors?.floorForConnection(input.connectionId) ?? null;
     const team = floors ? teamFor(floors, input.statements) : null;
     const floored =
@@ -84,9 +90,11 @@ export function createSafetyGate(deps: {
             team,
           })
         : { decision: base, rung: null, typed: false, raised: false };
-    // The caller's floor only turns an allow into a confirmation.
-    const decision =
-      floored.decision === 'allow' && input.atLeast === 'confirm' ? 'confirm' : floored.decision;
+    // The caller's floor only turns an allow into a confirmation; origin mcp turns any confirmation into a refusal.
+    const decision = withoutConfirmation(
+      input.origin,
+      floored.decision === 'allow' && input.atLeast === 'confirm' ? 'confirm' : floored.decision,
+    );
     if (typeof decision === 'object') throw new SuiteErrorException(decision.reject);
     const binding = {
       connectionId: input.connectionId,

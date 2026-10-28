@@ -233,6 +233,11 @@ export interface SafetyGateInput {
    * A token is bound to it, so a confirmation for one set of values never runs another.
    */
   paramsDigest?: string;
+  /**
+   * Origin `mcp` only (WP 5.18): the MCP bridge found that the connection lets agents write and isn't protected. Without
+   * it every statement from `mcp` that isn't a read is refused.
+   */
+  mcpWrites?: boolean;
 }
 
 /** `usersApply` (WP 5.11, review of #232): a users.apply token redeems nothing else, and nothing else redeems it. */

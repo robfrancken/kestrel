@@ -382,6 +382,15 @@ const SPEC_METHODS = [
   'snapshots.plan',
   'snapshots.apply',
   'snapshots.diff.get',
+  // WP 5.18 (2.39.0, 02 §5.ap): the suite MCP server's settings and status.
+  'mcp.status',
+  'mcp.setEnabled',
+  'mcp.access.list',
+  'mcp.access.set',
+  'mcp.sources.set',
+  'mcp.rotateToken',
+  'mcp.snippets',
+  'mcp.activity.list',
 ];
 
 const BROADCAST = [
@@ -409,6 +418,8 @@ const BROADCAST = [
   'deploy.smoke.changed',
   'capture.requests.added',
   'snapshots.changed',
+  'mcp.changed',
+  'mcp.activity',
 ];
 const ORIGIN_ROUTED = [
   'prompt.request',
@@ -437,7 +448,7 @@ const ORIGIN_ROUTED = [
 describe('RPC catalog (spec 02 §5)', () => {
   it('has exactly the methods in the spec', () => {
     expect(Object.keys(CORE_METHODS).sort()).toEqual([...SPEC_METHODS].sort());
-    expect(Object.keys(CORE_METHODS)).toHaveLength(344);
+    expect(Object.keys(CORE_METHODS)).toHaveLength(352);
   });
 
   it('has exactly the events in the spec, with their routing', () => {
@@ -779,6 +790,8 @@ describe('derived catalog types', () => {
       | 'deploy.smoke.changed'
       | 'capture.requests.added'
       | 'snapshots.changed'
+      | 'mcp.changed'
+      | 'mcp.activity'
     >();
     expectTypeOf<SettingKey>().toEqualTypeOf<keyof Settings>();
   });

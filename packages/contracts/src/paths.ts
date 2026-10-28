@@ -5,8 +5,11 @@ import { utf8Text } from './text';
 // Not exported from the package: path shapes that more than one namespace shares. The code applet re-exports
 // LocalAbsolutePathSchema from its targets, where it began.
 
-/** Absolute on macOS and Linux ('/…') or Windows ('C:\…' or 'C:/…'). */
-export const LocalAbsolutePathSchema = z.string().regex(/^(?:\/|[A-Za-z]:[\\/])/);
+/**
+ * Absolute on macOS and Linux ('/…') or Windows ('C:\…' or 'C:/…'). Never a network share: '//host/share' is a UNC path
+ * on Windows (review of #421), and '\\host\share' never matched.
+ */
+export const LocalAbsolutePathSchema = z.string().regex(/^(?:\/(?!\/)|[A-Za-z]:[\\/])/);
 
 const base64 = z.base64();
 

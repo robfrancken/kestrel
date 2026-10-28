@@ -15,6 +15,8 @@ const ALLOWED_GAPS: Partial<Record<SettingKey, string>> = {
     'retired by 11.3 (suite principles F3), migrated into safety.ladder; kept so old settings files load',
   'connections.ssmPluginPath': 'UI arrives with WP 5.19 (frozen by WP 4.1)',
   'general.language': 'UI arrives with WP 5.22 (frozen by WP 4.1)',
+  'mcp.maxRows': 'UI arrives with WP 5.18 PR 6, Settings → Agents (2.39.0)',
+  'mcp.timeoutSeconds': 'UI arrives with WP 5.18 PR 6, Settings → Agents (2.39.0)',
 };
 
 // Each section loads lazily: in a busy full run that takes longer than the harness's 2 s wait. (The helpers set the

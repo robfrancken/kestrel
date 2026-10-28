@@ -94,8 +94,10 @@ describe('settings (spec 02 §11)', () => {
       'snapshots.maxGiB': 10,
       'snapshots.autoKeep': 3,
       'snippets.library': [],
+      'mcp.maxRows': 500,
+      'mcp.timeoutSeconds': 30,
     });
-    expect(SETTING_KEYS).toHaveLength(75);
+    expect(SETTING_KEYS).toHaveLength(77);
   });
 
   it('names the settings an import or sync never carries, all of them real keys (WP 4.1)', () => {
@@ -373,13 +375,16 @@ describe('settings (spec 02 §11)', () => {
     expect(() => parseSettingValue('notifications.os', 'yes')).toThrow(SuiteErrorException);
   });
 
-  it('bounds capture and snapshots as the capture and snapshot design says (§5, §11)', () => {
+  it('bounds capture and snapshots as the capture and snapshot design says (§5, §11), and the MCP caps (WP 5.18)', () => {
     const bounds = {
       'capture.retentionHours': [1, 168],
       'capture.siteMiB': [16, 4096],
       'capture.bodyKiB': [0, 1024],
       'snapshots.maxGiB': [1, 200],
       'snapshots.autoKeep': [1, 20],
+      // WP 5.18 plan Q16: rows an agent's query returns at most, and seconds it may run.
+      'mcp.maxRows': [1, 5000],
+      'mcp.timeoutSeconds': [1, 300],
     } as const;
     for (const [key, [min, max]] of Object.entries(bounds) as [
       keyof typeof bounds,
