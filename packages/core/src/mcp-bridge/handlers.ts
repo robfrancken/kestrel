@@ -24,7 +24,8 @@ import type { BridgeClient } from './server';
 // flight for the client, refuses a source's call while the user has that source off (`sourceOff`, read again at every
 // call), checks that a connection the call names is visible to it (`notVisible`, one answer for every reason), refuses
 // `busy` past two calls on a protected connection across all clients, links the call's signal to its connection's
-// access so turning that off cancels it, and records the call in the activity log.
+// access so turning that off cancels it (for a write, turning its Writes switch off or protecting the connection
+// too), and records the call in the activity log.
 
 type Methods = typeof MCP_BRIDGE_METHODS;
 /** The methods a proven client calls; hello and prove are the handshake's. */
@@ -82,8 +83,8 @@ const reasonOf = (error: unknown): McpReason | null => {
 export interface CallRegistry {
   /** Calls on `connectionId`, across every client. */
   on(connectionId: string): number;
-  /** Aborts every call on a connection its client may no longer see. */
-  revoke(stillVisible: (client: BridgeClient, connectionId: string) => boolean): void;
+  /** Aborts every call on a connection its client may no longer see, or, for a write, no longer write to. */
+  revoke(stillAllowed: (client: BridgeClient, connectionId: string, writes: boolean) => boolean): void;
 }
 
 /** The bridge's handlers for calls after prove: each method in the catalog, implemented or not, is checked first. */
@@ -97,6 +98,7 @@ export function bridgeCallHandlers(deps: {
   const running = new Set<{
     client: BridgeClient;
     connectionId: string | null;
+    writes: boolean;
     controller: AbortController;
   }>();
   const inFlight = new Map<BridgeClient, number>();
@@ -136,7 +138,7 @@ export function bridgeCallHandlers(deps: {
         const handler = deps.implemented[method];
         if (!handler) throw suiteError('UNSUPPORTED', `${method} isn’t available yet`);
         const controller = new AbortController();
-        const call = { client, connectionId, controller };
+        const call = { client, connectionId, writes: method === 'bridge.runWrite', controller };
         running.add(call);
         inFlight.set(client, (inFlight.get(client) ?? 0) + 1);
         try {
@@ -174,9 +176,9 @@ export function bridgeCallHandlers(deps: {
 
   const calls: CallRegistry = {
     on: (connectionId) => [...running].filter((call) => call.connectionId === connectionId).length,
-    revoke(stillVisible) {
-      for (const { client, connectionId, controller } of running)
-        if (connectionId !== null && !stillVisible(client, connectionId)) controller.abort();
+    revoke(stillAllowed) {
+      for (const { client, connectionId, writes, controller } of running)
+        if (connectionId !== null && !stillAllowed(client, connectionId, writes)) controller.abort();
     },
   };
 

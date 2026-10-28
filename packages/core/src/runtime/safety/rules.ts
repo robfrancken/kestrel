@@ -139,9 +139,9 @@ function mainVerb(tokens: Token[]): string | null {
  * What origin `mcp` may write with `mcpWrites` (review of #421): a write whose main statement is INSERT, UPDATE, DELETE,
  * MERGE or REPLACE, with no COPY, LOAD, OUTFILE or DUMPFILE anywhere outside strings and comments. Never DDL, a
  * transaction, a session statement or one the classifier doesn't know. A column named `load` is refused too: the gate
- * fails closed.
+ * fails closed. The MCP bridge refuses the same before the gate (run_write, WP 5.18 plan §3.2.5).
  */
-function isMcpDml(s: StatementSummary, dialect: SqlDialect): boolean {
+export function isMcpDml(s: StatementSummary, dialect: SqlDialect): boolean {
   if (s.classification.kind !== 'write') return false;
   const tokens = tokenize(s.sql, dialect).filter((t) => t.type !== 'whitespace' && t.type !== 'comment');
   if (

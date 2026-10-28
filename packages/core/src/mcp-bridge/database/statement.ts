@@ -2,6 +2,7 @@ import type { StatementSummary } from '@suite/contracts';
 import { tokenize, unquoteIdentifier, type SqlDialect, type Token } from '@suite/sql-tools';
 
 import { summarize } from '#core/runtime/safety';
+import { isMcpDml } from '#core/runtime/safety/rules';
 import { refusal } from '../handlers';
 
 // WP 5.18 plan §3.2.1 and §3.2.3, layer 1 of the injected-COMMIT regression: before the gate, the bridge takes one
@@ -16,6 +17,10 @@ import { refusal } from '../handlers';
 // a string, which escapes or not as the server's sql_mode says. With ANSI_QUOTES a `"…"` string is a name, so one
 // followed by `(` is checked as a call. Reads that lock rows or take a named lock are refused too, as smoke's SQL
 // checks refuse them (deploy/smoke/evaluate.ts).
+//
+// run_write (§3.2.5) takes the same one statement, under the same rules, and only DML the gate's own rule admits with
+// mcpWrites (`isMcpDml`): INSERT, UPDATE, DELETE, MERGE or REPLACE, alone or as a WITH's main statement, with no COPY,
+// LOAD, OUTFILE or DUMPFILE, and never a destructive one, since that would need a person to confirm it.
 
 /**
  * The functions an agent's statement may not call, by engine; `*` matches by prefix. An engine without a list takes
@@ -199,5 +204,23 @@ export function readStatement(sql: string, dialect: SqlDialect, engine: string):
     throw refusal('readsOnly', 'run_query and explain_query only read', 'Run other statements in the app.');
   if (locks(statement.sql, dialect, engine))
     throw refusal('readsOnly', 'Agents’ reads don’t lock rows or take named locks', 'Run it in the app.');
+  return statement;
+}
+
+/** The checks of §3.2.5 for run_write: one DML statement the gate admits with mcpWrites, which isn't destructive. */
+export function writeStatement(sql: string, dialect: SqlDialect, engine: string): StatementSummary {
+  const statement = oneStatement(sql, dialect, engine);
+  if (!isMcpDml(statement, dialect))
+    throw refusal(
+      'kindNotAllowed',
+      'run_write runs one INSERT, UPDATE, DELETE, MERGE or REPLACE, never DDL, COPY, LOAD, a transaction or a session statement',
+      'Run other statements in the app.',
+    );
+  if (statement.classification.destructive)
+    throw refusal(
+      'kindNotAllowed',
+      'Agents never run a destructive statement, such as a DELETE or UPDATE without WHERE',
+      'Add a WHERE, or run it in the app, where you can confirm it.',
+    );
   return statement;
 }
