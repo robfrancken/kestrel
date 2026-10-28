@@ -1,96 +1,11 @@
-import type { DeployRunState, ServerDraft } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import type { ProjectRecordData, StoredDeployRun } from '#core/store/types';
-import { STORES, useStore, type StoreFixture } from './fixtures';
+import type { StoredDeployRun } from '#core/store/types';
+import { data, draft, setup } from './deploy-fixtures';
+import { STORES, useStore } from './fixtures';
 
 // Deploy applet design §3.9: this machine's deploy runs, in both stores. Runs go with their Project, keep their
 // Server's name once the Server is gone, page newest first, and prune to a limit that spares unfinished runs.
-
-const data: ProjectRecordData = {
-  name: 'shop',
-  color: null,
-  environments: [{ key: 'staging', name: 'Staging', tag: 'staging' }],
-  detected: {
-    laravel: true,
-    phpConstraint: null,
-    nodeEngines: null,
-    gitRemote: null,
-    defaultBranch: null,
-    envDatabase: null,
-  },
-  lastGoodFile: null,
-};
-
-const draft: ServerDraft = {
-  name: 'web-1',
-  host: 'web-1.example.com',
-  port: 22,
-  user: 'deploy',
-  auth: 'agent',
-  keyPath: null,
-  jumpHosts: [],
-  environment: 'staging',
-  color: null,
-  secretPolicy: 'store',
-};
-
-function setup(f: StoreFixture) {
-  const project = f.store.projects.insert({ rootPath: '/work/shop', data });
-  const server = f.store.servers.insert(draft);
-  let minute = 0;
-  const row = (
-    deployId: string,
-    patch: { state?: DeployRunState; environmentKey?: string; kind?: 'deploy' | 'rollback' } = {},
-  ): StoredDeployRun => {
-    minute++;
-    return {
-      run: {
-        deployId,
-        projectId: project.id,
-        environmentKey: patch.environmentKey ?? 'staging',
-        kind: patch.kind ?? 'deploy',
-        strategy: 'releases',
-        serverId: server.id,
-        serverName: 'web-1',
-        path: '/var/www/shop',
-        branch: 'main',
-        sha: 'a'.repeat(40),
-        commitSubject: 'Fix checkout',
-        releaseId: '20261020-104212-aaaaaaa',
-        state: patch.state ?? 'succeeded',
-        startedAt: `2026-10-20T10:${String(minute).padStart(2, '0')}:00.000Z`,
-        finishedAt: null,
-        failedStep: null,
-        revertedTo: null,
-        live: true,
-        serverCount: 1,
-        partial: false,
-        servers: [],
-        ref: 'main',
-        previousReleaseId: null,
-        approvalId: 'apr_1',
-        steps: [
-          {
-            id: 'build:1',
-            stage: 'prepare',
-            command: 'composer install',
-            state: 'ok',
-            startedAt: null,
-            durationMs: 5,
-            exitCode: 0,
-          },
-        ],
-        failedTail: null,
-        error: null,
-      },
-      planHash: 'f'.repeat(64),
-      migrations: null,
-      recipe: '{"build":["composer install"]}',
-    };
-  };
-  return { project, server, row };
-}
 
 const ids = (runs: StoredDeployRun[]): string[] => runs.map((r) => r.run.deployId);
 

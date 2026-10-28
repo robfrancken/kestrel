@@ -11,10 +11,10 @@ import { chosenFolder, contract } from './_harness';
 
 // deploy.smoke.*, deploy.logs.*, deploy.audit.*, deploy.backups.*, deploy.heartbeats.* and deploy.ci.* (deploy Phase 4
 // plan §3, §5.2). Frozen by deploy Phase 4's contract PR (2.36.0). The core rejects every method UNSUPPORTED until the
-// Phase 4 PR that builds it, so each case runs on the mock only until then: 15.22 (smoke checks, PR 2), 15.24 (the
-// audit, PR 6), 15.25 (timers: backups in PR 7, run on both; heartbeats in PR 9) and 15.26 (push-to-deploy, PR 10).
-// The logs (15.23, PR 4) run on both. Each case links one Server to a Project's dev environment, whose recipe has a
-// site, a worker and the scheduler, as in deploy-server.contract.ts.
+// Phase 4 PR that builds it, so each case runs on the mock only until then: 15.25 (heartbeats, PR 9) and 15.26
+// (push-to-deploy, PR 10). Smoke checks (15.22, PR 2), the logs (15.23, PR 4), the audit (15.24, PR 6) and backups
+// (15.25, PR 7) run on both. Each case links one Server to a Project's dev environment, whose recipe has a site, a
+// worker and the scheduler, as in deploy-server.contract.ts.
 
 const dirs: string[] = [];
 beforeAll(() => {
@@ -106,22 +106,20 @@ const answerConfirms = (core: CoreClient): (() => void) =>
   });
 
 contract('deploy-phase4', ({ test }) => {
-  test(
-    'keeps the smoke checks in the recipe, and knows no run or deploy it didn’t make',
-    async ({ core }) => {
-      const { dev } = await linked(core);
-      const { section } = await core.deploy.recipe.get({ projectId: dev.projectId });
-      expect(section?.recipe.smoke?.checks.map((check) => check.id)).toEqual(['users']);
-      expect(await core.deploy.smoke.list(dev)).toEqual({ runs: [] });
-      await expect(core.deploy.smoke.run({ deployId: 'dep_nope' })).rejects.toMatchObject({
-        code: 'NOT_FOUND',
-      });
-      await expect(core.deploy.smoke.get({ smokeRunId: 'smoke_nope' })).rejects.toMatchObject({
-        code: 'NOT_FOUND',
-      });
-    },
-    { mockOnly: '15.22' },
-  );
+  test('keeps the smoke checks in the recipe, and knows no run or deploy it didn’t make', async ({
+    core,
+  }) => {
+    const { dev } = await linked(core);
+    const { section } = await core.deploy.recipe.get({ projectId: dev.projectId });
+    expect(section?.recipe.smoke?.checks.map((check) => check.id)).toEqual(['users']);
+    expect(await core.deploy.smoke.list(dev)).toEqual({ runs: [] });
+    await expect(core.deploy.smoke.run({ deployId: 'dep_nope' })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+    await expect(core.deploy.smoke.get({ smokeRunId: 'smoke_nope' })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+  });
 
   test('lists an environment’s log sources by id, reads the app’s log bounded, and refuses a source it doesn’t have', async ({
     core,

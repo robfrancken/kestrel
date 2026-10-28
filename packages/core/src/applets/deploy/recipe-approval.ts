@@ -4,6 +4,7 @@ import { withBrand } from '@suite/brand';
 import {
   suiteError,
   type DeployEnvironmentSettings,
+  type DeploySmokeCheck,
   type MainMethods,
   type SuiteErrorException,
 } from '@suite/contracts';
@@ -28,12 +29,20 @@ import type { UsableTarget } from './targets';
 // strategy always has a step. Deploy Phase 2 plan Q9: the environment's worker, scheduler and cron lines run on the
 // Server as recipe lines do, so the box lists them ("Keeps running", "On a schedule") and the key covers them. Deploy
 // Phase 2 plan PR 18: an `upload` recipe fetches nothing on the Server, and its code comes from this machine's Project
-// folder instead, which the box shows ("Uploads from") and the key covers; it always has something to approve.
+// folder instead, which the box shows ("Uploads from") and the key covers; it always has something to approve. Deploy
+// Phase 4 plan §3.1.1: a recipe's smoke checks are in the box, each verbatim ("Checks after a deploy"), and in the key,
+// since a code check runs on the Server too and a SQL check reads the environment's database.
+
+type ConfirmedRecipe = NonNullable<MainMethods['main.confirmProgram']['params']['recipe']>;
 
 /** A worker, scheduler or cron line as main's box lists it. */
-export type RecipeProcess = NonNullable<
-  NonNullable<MainMethods['main.confirmProgram']['params']['recipe']>['processes']
->[number];
+export type RecipeProcess = NonNullable<ConfirmedRecipe['processes']>[number];
+
+/** A smoke check as main's box lists it: its kind, its name, and its SQL or code verbatim. */
+type ShownSmokeCheck = NonNullable<ConfirmedRecipe['smoke']>[number];
+
+/** What a smoke check runs: its SQL or its code, verbatim. */
+const smokeText = (check: DeploySmokeCheck): string => (check.kind === 'sql' ? check.sql : check.code);
 
 /** The worker, scheduler and cron lines the Server page installs from the environment's settings, in that order. */
 export function recipeProcesses(settings: DeployEnvironmentSettings): RecipeProcess[] {
@@ -101,17 +110,15 @@ export function shownServers(names: readonly string[], max = 200): string {
 /**
  * What main's box shows of a recipe: what the server fetches from (the script strategy and an upload fetch nothing),
  * the folder an upload comes from, the URL it checks after the switch (the script strategy checks none), every command
- * line in run order, and the worker, scheduler and cron lines.
+ * line in run order, the worker, scheduler and cron lines, and the smoke checks.
  */
-function shownRecipe(
-  recipe: ResolvedDeployRecipe,
-  processes: RecipeProcess[],
-): {
+function shownRecipe({ recipe, processes }: Pick<RecipeUse, 'recipe' | 'processes'>): {
   repository: string | null;
   uploadFrom: string | null;
   healthCheckUrl: string | null;
   commands: string[];
   processes: RecipeProcess[];
+  smoke: ShownSmokeCheck[];
 } {
   const releases = recipe.strategy === 'releases';
   const uploadFrom = releases ? (recipe.uploadFrom ?? null) : null;
@@ -121,18 +128,24 @@ function shownRecipe(
     healthCheckUrl: releases ? (recipe.healthCheck?.url ?? null) : null,
     commands: recipeCommands(recipe),
     processes,
+    smoke: (recipe.smoke?.checks ?? []).map((check) => ({
+      kind: check.kind,
+      name: check.name,
+      text: smokeText(check),
+    })),
   };
 }
 
 /**
- * Whether a recipe fetches nothing, uploads nothing and runs no line, its own or a process's: nothing of it reaches the
- * Server.
+ * Whether a recipe fetches nothing, uploads nothing and runs no line, its own, a process's or a smoke check's: nothing
+ * of it reaches the Server or the database.
  */
 const nothingToApprove = (shown: ReturnType<typeof shownRecipe>): boolean =>
   shown.repository === null &&
   shown.uploadFrom === null &&
   shown.commands.length === 0 &&
-  shown.processes.length === 0;
+  shown.processes.length === 0 &&
+  shown.smoke.length === 0;
 
 /**
  * The key of the user's approval: SHA-256 of JSON ['deployRecipe', projectId, environmentKey, strategy, each phase's
@@ -144,11 +157,14 @@ const nothingToApprove = (shown: ReturnType<typeof shownRecipe>): boolean =>
  * alone, as before several Servers (deploy Phase 2 plan §3.7), so its approvals still hold. The preview, shared links
  * and PHP version aren't in the box, but they change how the fetched code runs, so a change to one asks again. The
  * worker, scheduler and cron lines (Q9) are in the box and the key: a changed one asks again. So is the folder an upload
- * comes from (PR 18), added only when the recipe uploads, so every approval of a recipe that fetches still holds.
+ * comes from (PR 18), added only when the recipe uploads, so every approval of a recipe that fetches still holds. So are
+ * the smoke checks (deploy Phase 4 plan §3.1.1: each one's id, name, kind, text and expectation), added only when the
+ * recipe lists some, for the same reason.
  */
 export function recipeApprovalHash(use: RecipeUse): string {
   const { recipe } = use;
-  const { repository, uploadFrom, healthCheckUrl } = shownRecipe(recipe, use.processes);
+  const { repository, uploadFrom, healthCheckUrl } = shownRecipe(use);
+  const smoke = recipe.smoke?.checks ?? [];
   const key = [
     'deployRecipe',
     use.projectId,
@@ -168,6 +184,9 @@ export function recipeApprovalHash(use: RecipeUse): string {
     use.path,
     use.processes.map((p) => [p.kind, p.name, p.command, p.schedule]),
     ...(uploadFrom === null ? [] : [['uploadFrom', uploadFrom]]),
+    ...(smoke.length === 0
+      ? []
+      : [['smoke', smoke.map((c) => [c.id, c.name, c.kind, smokeText(c), c.expect])]]),
   ];
   return createHash('sha256').update(JSON.stringify(key)).digest('hex');
 }
@@ -191,10 +210,7 @@ export function renderedApproval(
 
 /** Whether main approved this recipe for this Project environment (or it fetches nothing and runs no command line). */
 export function recipeApproved(store: Pick<AppStore, 'programApprovals'>, use: RecipeUse): boolean {
-  return (
-    nothingToApprove(shownRecipe(use.recipe, use.processes)) ||
-    store.programApprovals.has(recipeApprovalHash(use))
-  );
+  return nothingToApprove(shownRecipe(use)) || store.programApprovals.has(recipeApprovalHash(use));
 }
 
 /** The errors, each with `data.use`; they name the Project environment, never a command line. */
@@ -235,10 +251,10 @@ export function approveRecipe(
   deps: { store: Pick<AppStore, 'programApprovals'>; main: MainClient },
 ): Promise<void> {
   const use = recipeUse(target);
-  const shown = shownRecipe(target.recipe, use.processes);
+  const shown = shownRecipe(use);
   if (nothingToApprove(shown)) return Promise.resolve();
   const { settings, servers, project, environment } = target;
-  const { repository, uploadFrom, healthCheckUrl, commands, processes } = shown;
+  const { repository, uploadFrom, healthCheckUrl, commands, processes, smoke } = shown;
   const params = {
     windowId: context.windowId,
     use: 'deployRecipe' as const,
@@ -254,6 +270,7 @@ export function approveRecipe(
       healthCheckUrl,
       commands,
       processes,
+      ...(smoke.length === 0 ? {} : { smoke }),
     },
   };
   return askOnce(
@@ -264,6 +281,8 @@ export function approveRecipe(
         ...[repository, uploadFrom, healthCheckUrl].filter((piece) => piece !== null),
         ...commands,
         ...processes.flatMap((p) => [p.command, ...(p.schedule === null ? [] : [p.schedule])]),
+        // Each line of a check apart, as main shows them (review of #404): the line limit counts what the box shows.
+        ...smoke.flatMap((check) => [check.name, ...check.text.split('\n')]),
       ],
       signal: context.signal,
       ask: (signal) => deps.main.main.confirmProgram(params, signal === undefined ? {} : { signal }),

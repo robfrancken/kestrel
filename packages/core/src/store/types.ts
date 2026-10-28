@@ -71,6 +71,8 @@ import type {
   TimelineFilter,
   TimelineRetention,
   WorkspaceState,
+  SmokeRun,
+  SmokeRunSummary,
 } from '@suite/contracts';
 import type { LedgerRow, LedgerUse } from '@suite/egress';
 
@@ -689,6 +691,19 @@ export interface AppStore {
     prune(projectId: string, keep: number): number;
     /** Deploy Phase 2 plan §3.9: the newest `limit` runs across Projects, for Home. */
     recent(limit: number): StoredDeployRun[];
+  };
+  /**
+   * Deploy Phase 4 plan §3.1.2 (DEPLOY-38): a deploy's smoke runs, newest first by start time (then by when they were
+   * put). A run goes with its deploy run.
+   */
+  deploySmokeRuns: {
+    /** Inserts the run, or replaces the one with its smokeRunId. Its deploy run must exist. */
+    put(run: SmokeRun): void;
+    get(smokeRunId: string): SmokeRun | null;
+    /** The environment's newest `limit` runs, without their checks. */
+    list(projectId: string, environmentKey: string, limit: number): SmokeRunSummary[];
+    /** Keeps the environment's newest `keep` runs; returns how many went. */
+    prune(projectId: string, environmentKey: string, keep: number): number;
   };
   /**
    * Deploy Phase 2 plan §2 choice 8: this machine's Server change jobs, newest first by start time (then by when they
