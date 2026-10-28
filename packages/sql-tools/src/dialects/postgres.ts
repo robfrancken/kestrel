@@ -4,11 +4,16 @@ import { POSTGRES_RESERVED } from '../reserved';
 import { rules as generic } from './generic';
 import type { DialectRules } from './index';
 
+// CockroachDB's SQL is part of these rules (WP 5.6 PR 2, approval change 6): its `b'…'` bytes, `[ … ]` statement
+// sources, UPSERT, cluster settings, crdb_internal functions, EXPLAIN forms and SHOW BACKUP. Each touches only SQL that
+// Postgres refuses, so a Postgres batch classifies as before or stricter, and a PostgreSQL connection that reaches
+// CockroachDB is guarded whatever detection decides.
 export const rules: DialectRules = {
   ...generic,
   dialect: 'postgres',
   backtickIdentifiers: false,
   escapeStrings: true,
+  bytesLiterals: true,
   dollarQuotes: true,
   nestedComments: true,
   namedParameterPrefixes: '',
@@ -22,6 +27,14 @@ export const rules: DialectRules = {
   atomicBodies: true,
   copy: true,
   metaCommands: true,
+  extraWrites: new Set(['UPSERT']),
+  statementSources: true,
+  // `EXPLAIN ANALYZE UPSERT …` and `EXPLAIN ANALYZE EXPORT …` explain what follows the options, never a read.
+  strictExplain: true,
+  sideEffectSchemas: new Set(['CRDB_INTERNAL']),
+  unicodeEscapes: true,
+  clusterSettings: true,
+  externalShows: new Set(['BACKUP', 'BACKUPS']),
   sideEffectFunctions: new Set([
     'NEXTVAL',
     'SETVAL',

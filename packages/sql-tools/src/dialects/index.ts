@@ -49,6 +49,19 @@ export interface DialectRules {
   readonly backslashEscapes: boolean;
   /** `E'…'` strings, which take backslash escapes. */
   readonly escapeStrings: boolean;
+  /** CockroachDB's `b'…'` bytes (lower case only), which take backslash escapes; `B'…'` stays a bit string. */
+  readonly bytesLiterals: boolean;
+  /**
+   * `B'…'` and `X'…'` (either case) are bit and hex strings, which never take backslash escapes, even where plain
+   * strings do (Redshift, whose lexer is PostgreSQL 8.0's).
+   */
+  readonly bitStrings: boolean;
+  /**
+   * The dialect whose lexer reads this dialect's batches a second way, where the server's reading of strings isn't
+   * certain (Redshift's backslashes, Q8): where the two readings disagree on where a statement ends or what it is,
+   * `classify` gives `unknown` with `ambiguousSql`. Null for one reading.
+   */
+  readonly alsoLexedAs: SqlDialect | null;
   /** `$$…$$` and `$tag$…$tag$` strings, and `$1` positional parameters. */
   readonly dollarQuotes: boolean;
   /** `#` starts a line comment. */
@@ -129,6 +142,13 @@ export interface DialectRules {
   readonly extraQueryStarts: ReadonlySet<string>;
   /** `CREATE OR REPLACE TABLE` replaces the table's rows, so it counts as a drop. */
   readonly replaceTableDrops: boolean;
+  /** First words, beyond INSERT, MERGE and REPLACE, of statements that write rows (CockroachDB's UPSERT). */
+  readonly extraWrites: ReadonlySet<string>;
+  /**
+   * CockroachDB's statement sources: a `[` that doesn't follow a value (`FROM [DELETE … RETURNING id]`) holds a
+   * statement, which is classified with the one around it; `[FUNCTION n]` calls a function by its id.
+   */
+  readonly statementSources: boolean;
   /**
    * Statements need no `;`: a statement also starts at one of the grammar's start words, unless a continuation rule
    * keeps the word in the statement before (T-SQL). Null where `;` alone ends a statement.
@@ -136,6 +156,25 @@ export interface DialectRules {
   readonly implicitStatements: ImplicitStatements | null;
   /** Built-in functions with side effects, upper-cased: a statement that calls one, anywhere, is `unknown`. */
   readonly sideEffectFunctions: ReadonlySet<string>;
+  /**
+   * Schemas whose functions have side effects, upper-cased (`crdb_internal`): a call `schema.f(…)` is `unknown`, and
+   * so is a SET or set_config that names one, which could put it on the search path.
+   */
+  readonly sideEffectSchemas: ReadonlySet<string>;
+  /**
+   * `U&"…"` names, whose `\0070` escapes (or `UESCAPE`'s character) can spell any function the classifier looks for: a
+   * statement with one, or with `UESCAPE`, is `unknown`. A `U&'…'` string is a value, and stays one.
+   */
+  readonly unicodeEscapes: boolean;
+  /** `SET CLUSTER SETTING` and `RESET CLUSTER SETTING` change the whole cluster: `ddl`, never `session`. */
+  readonly clusterSettings: boolean;
+  /** Words after SHOW that read outside the database (CockroachDB's `SHOW BACKUP[S]`, from external storage): `unknown`. */
+  readonly externalShows: ReadonlySet<string>;
+  /**
+   * By a statement's first word, the options that make it delete data outside the database (Redshift's UNLOAD …
+   * CLEANPATH or ALLOWOVERWRITE, which delete S3 objects): with one at its top level it gets `dataLoss`.
+   */
+  readonly dataLossOptions: ReadonlyMap<string, ReadonlySet<string>>;
   /** `set_config(name, value, …)` sets a session setting. */
   readonly setConfig: boolean;
   /** MySQL's EXPLAIN family: `EXPLAIN t` describes a table, `DESCRIBE <statement>` explains it and `ANALYZE <statement>`

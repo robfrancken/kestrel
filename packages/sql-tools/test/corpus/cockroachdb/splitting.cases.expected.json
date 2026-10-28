@@ -1,0 +1,22 @@
+{
+  "bytes literal ends after an escaped quote": {
+    "statements": ["SELECT b'\\''", "DELETE FROM t"]
+  },
+  "bit strings and hex bytes take no escapes": {
+    "statements": ["SELECT B'1', x'1f\\'", "SELECT 2"]
+  },
+  "a semicolon ends a statement inside a statement source": {
+    "statements": ["SELECT * FROM [SHOW TABLES", "SELECT 1]"],
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      },
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  }
+}

@@ -16,6 +16,10 @@ export const rules: DialectRules = {
   metaCommands: false,
   // DuckDB has no jsonb `?` operators: a `?` is always a parameter.
   questionMarkOperator: false,
+  // CockroachDB's forms in the Postgres rules read DuckDB's SQL wrongly: its b'…' is a bit string without escapes, and
+  // `[1, 2]` is a list.
+  bytesLiterals: false,
+  statementSources: false,
   // The spaces DuckDB 1.5's parser replaces before reading (checked one by one); other non-ASCII characters stay in
   // names, as in Postgres.
   extraSpaces:

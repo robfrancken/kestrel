@@ -1,6 +1,6 @@
 # sql-tools test corpus
 
-`corpus.test.ts` runs every case here through `splitStatements`, `statementAt` and `classify`; `stream.property.test.ts` feeds every `.sql` file through `createStatementStream` in random chunks and compares the result with the one-shot split. There's one folder per dialect (`postgres`, `mysql`, `mariadb`, `sqlite`, `generic`, `duckdb`, `sqlserver`), and the folder decides the dialect.
+`corpus.test.ts` runs every case here through `splitStatements`, `statementAt` and `classify`; `stream.property.test.ts` feeds every `.sql` file through `createStatementStream` in random chunks and compares the result with the one-shot split. There's one folder per dialect (`postgres`, `mysql`, `mariadb`, `sqlite`, `generic`, `duckdb`, `sqlserver`, `cockroachdb`, `redshift`), and the folder decides the dialect.
 
 ## Two kinds of file
 
