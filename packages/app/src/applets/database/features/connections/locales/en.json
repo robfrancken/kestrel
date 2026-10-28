@@ -116,6 +116,10 @@
       "editTitle": "Edit connection",
       "description": "Saved connections appear on Home and on the {applet.database} start page. Passwords are stored in your system's secret storage.",
       "engine": "Database engine",
+      "preview": {
+        "label": "Preview:",
+        "redshift": "Not checked against a live Amazon Redshift cluster yet."
+      },
       "name": "Name",
       "group": "Group",
       "noGroup": "No group",

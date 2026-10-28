@@ -50,6 +50,12 @@ export interface PostgresProfile {
   readonly serverInfo: (facts: Readonly<Record<string, string | null>>) => PostgresServerInfo;
   /** 'json': one json_agg cell per catalog query (Postgres, CockroachDB). 'plain': rows as text (Redshift). */
   readonly catalogRows: 'json' | 'plain';
+  /**
+   * Where a connection without TLS may go: anywhere, or only to this computer (a server here, or an SSH tunnel's local
+   * end), for an engine reached across networks (Redshift). `loopback` refuses TLS mode disable elsewhere, and
+   * `prefer`'s fallback to plain text.
+   */
+  readonly plaintext: 'any' | 'loopback';
   readonly introspector: (catalog: Catalog) => Introspector;
   readonly columnTypes: (lookup: CatalogLookup) => ColumnTypes;
   /** A statement's error; `cancelRequested` tells a user cancel from a statement timeout. */

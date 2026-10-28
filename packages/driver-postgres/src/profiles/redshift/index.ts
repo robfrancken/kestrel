@@ -50,6 +50,8 @@ export const redshiftProfile: PostgresProfile = {
   factsSql: 'SELECT pg_backend_pid()::text AS pid, version() AS version, current_database() AS database',
   serverInfo,
   catalogRows: 'plain',
+  // Its clusters are reached across networks, and verify TLS by default (review of #450, item 5).
+  plaintext: 'loopback',
   introspector: (catalog) => new RedshiftIntrospector(catalog),
   columnTypes: () => new RedshiftTypes(),
   mapError: postgresProfile.mapError,

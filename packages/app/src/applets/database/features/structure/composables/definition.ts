@@ -35,9 +35,12 @@ function orReplace(sql: string): string {
   return `${head} OR REPLACE${sql.slice(head.length)}`;
 }
 
+/** Engines that write definitions as Postgres does, in schemas (WP 5.6: CockroachDB's and Amazon Redshift's too). */
+const POSTGRES_SYNTAX: ReadonlySet<EngineId> = new Set(['postgres', 'cockroachdb', 'redshift']);
+
 function qualified(ref: ObjectRef, engine: EngineId): string {
   const dialect = dialectOf(engine);
-  const container = engine === 'postgres' ? ref.schema : ref.database;
+  const container = POSTGRES_SYNTAX.has(engine) ? ref.schema : ref.database;
   return [container, ref.name]
     .filter((part): part is string => part !== null && part !== '')
     .map((part) => quoteIdentifier(part, dialect))
@@ -47,7 +50,7 @@ function qualified(ref: ObjectRef, engine: EngineId): string {
 export function rewriteDefinition(sql: string, ref: ObjectRef, engine: EngineId): string {
   const word = WORDS[ref.kind];
   if (!word) return sql;
-  if (engine === 'postgres') {
+  if (POSTGRES_SYNTAX.has(engine)) {
     // Materialized views and triggers have no CREATE OR REPLACE everywhere; they open as reported.
     return ref.kind === 'view' || ref.kind === 'function' || ref.kind === 'procedure' ? orReplace(sql) : sql;
   }

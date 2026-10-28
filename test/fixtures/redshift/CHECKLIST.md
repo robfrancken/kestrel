@@ -30,6 +30,9 @@ For each one, write the result (pass, fail and what happened) beside it.
 
 - [ ] Connect with the Amazon Redshift engine and the default TLS mode, `verify-full`. The connection header says
       `Redshift 1.0.<build>`.
+- [ ] A new connection made in the form, with the Amazon Redshift engine picked, defaults to TLS mode `verify-full`.
+- [ ] TLS mode `disable` to the cluster's endpoint is refused before connecting: "Amazon Redshift connections without
+      TLS go only to a server on this computer."
 - [ ] Connect the same cluster with the **PostgreSQL** engine. Either it fails at the startup packet with the hint
       "For Amazon Redshift, choose the Amazon Redshift engine", or detection refuses it with the same hint. Note which,
       and the error's code: this answers whether Redshift takes `options` in the startup packet.

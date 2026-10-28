@@ -14,6 +14,25 @@ const EXPECTED = {
     transactionalDdl: true,
     returning: 'full',
   },
+  // WP 5.6 (plan §2.2, §2.3): profiles of the Postgres driver, with schema changes outside a transaction.
+  cockroachdb: {
+    defaultPort: 26257,
+    urlSchemes: ['cockroachdb'],
+    fileExtensions: [],
+    schemas: true,
+    multipleDatabases: true,
+    transactionalDdl: false,
+    returning: 'full',
+  },
+  redshift: {
+    defaultPort: 5439,
+    urlSchemes: ['redshift'],
+    fileExtensions: [],
+    schemas: true,
+    multipleDatabases: true,
+    transactionalDdl: false,
+    returning: 'none',
+  },
   mysql: {
     defaultPort: 3306,
     urlSchemes: ['mysql'],
@@ -62,14 +81,16 @@ const EXPECTED = {
 } as const;
 
 contract('drivers', ({ test }) => {
-  test('lists the six built-in engines', async ({ core }) => {
+  test('lists the eight built-in engines', async ({ core }) => {
     const drivers = await core.drivers.list();
     expect(drivers.map((d) => d.engine).sort()).toEqual([
+      'cockroachdb',
       'duckdb',
       'libsql',
       'mariadb',
       'mysql',
       'postgres',
+      'redshift',
       'sqlite',
     ]);
   });
@@ -95,9 +116,10 @@ contract('drivers', ({ test }) => {
     const keys = Object.fromEntries(
       (await core.drivers.list()).map((d) => [d.engine, d.fields.map((f) => f.key)]),
     );
-    expect(keys['postgres']).toEqual(
-      expect.arrayContaining(['host', 'port', 'database', 'user', 'password']),
-    );
+    for (const engine of ['postgres', 'cockroachdb', 'redshift'])
+      expect(keys[engine], engine).toEqual(
+        expect.arrayContaining(['host', 'port', 'database', 'user', 'password']),
+      );
     expect(keys['mysql']).toEqual(expect.arrayContaining(['host', 'port', 'user', 'password', 'socketPath']));
     expect(keys['sqlite']).toEqual(expect.arrayContaining(['file']));
     expect(keys['sqlite']).not.toContain('host');
@@ -116,6 +138,32 @@ contract('drivers', ({ test }) => {
       file: '/x/shop.duckdb',
     });
     expect((await core.connections.parseUrl({ url: '/x/app.db' })).draft).toMatchObject({ engine: 'sqlite' });
+  });
+
+  test('parses cockroachdb:// and redshift:// URLs into their engines, Redshift verifying TLS by default', async ({
+    core,
+  }) => {
+    expect(
+      (
+        await core.connections.parseUrl({
+          url: 'cockroachdb://suite@127.0.0.1:36257/defaultdb?sslmode=require',
+        })
+      ).draft,
+    ).toMatchObject({
+      engine: 'cockroachdb',
+      host: '127.0.0.1',
+      port: 36257,
+      user: 'suite',
+      database: 'defaultdb',
+      ssl: { mode: 'require' },
+    });
+    expect((await core.connections.parseUrl({ url: 'redshift://h.example.test/dev' })).draft).toMatchObject({
+      engine: 'redshift',
+      host: 'h.example.test',
+      port: 5439,
+      database: 'dev',
+      ssl: { mode: 'verify-full' },
+    });
   });
 
   test('parses a libsql:// URL into a libSQL draft, its token into the secrets only', async ({ core }) => {

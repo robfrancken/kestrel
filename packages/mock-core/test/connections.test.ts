@@ -55,6 +55,27 @@ const duckdbDraft: ConnectionDraft = {
   ssl: { mode: 'disable', caFile: null, certFile: null, keyFile: null },
 };
 
+// WP 5.6 (plan §2.8): both on the Postgres data, each with its own server version.
+const cockroachdbDraft: ConnectionDraft = {
+  ...libsqlDraft,
+  name: 'crdb',
+  engine: 'cockroachdb',
+  host: '127.0.0.1',
+  port: 26257,
+  database: 'defaultdb',
+  user: 'suite',
+  ssl: { mode: 'require', caFile: null, certFile: null, keyFile: null },
+};
+const redshiftDraft: ConnectionDraft = {
+  ...cockroachdbDraft,
+  name: 'warehouse',
+  engine: 'redshift',
+  host: 'warehouse.example.test',
+  port: 5439,
+  database: 'dev',
+  ssl: { mode: 'verify-full', caFile: null, certFile: null, keyFile: null },
+};
+
 describe('connections.open', () => {
   it('asks about prod-eu’s host key the first time, then remembers an accepted-and-saved key', async () => {
     const { core } = start();
@@ -169,6 +190,29 @@ describe('connections.open', () => {
       ok: true,
       serverVersion: 'DuckDB 1.5.6',
     });
+  });
+
+  it('opens CockroachDB and Amazon Redshift connections on the Postgres data, each reporting its own version', async () => {
+    const { core } = start();
+    for (const [draft, serverVersion, serverVersionNumber, capabilities] of [
+      [cockroachdbDraft, 'CockroachDB CCL v25.4.18', 250418, { transactionalDdl: false, returning: 'full' }],
+      [redshiftDraft, 'Redshift 1.0.85742', 85742, { returning: 'none', savepoints: false }],
+    ] as const) {
+      const saved = await core.connections.save({ draft });
+      const info = await core.connections.open({ id: saved.id });
+      expect(info, draft.engine).toMatchObject({
+        engine: draft.engine,
+        serverVersion,
+        serverVersionNumber,
+        capabilities,
+      });
+      expect(await core.connections.test({ draft })).toMatchObject({ ok: true, serverVersion });
+      const nodes = await core.schema.objects({ connectionId: saved.id, database: 'shop', schema: 'public' });
+      expect(
+        nodes.map((n) => n.ref.name),
+        draft.engine,
+      ).toContain('orders');
+    }
   });
 
   it('rejects calls that need an open connection', async () => {

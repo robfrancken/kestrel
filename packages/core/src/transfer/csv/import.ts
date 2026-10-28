@@ -147,6 +147,25 @@ function insertPrefix(plan: Plan): string {
   return `INSERT INTO ${plan.dialect.qualify(plan.ref)} (${plan.columns.map((c) => plan.dialect.quoteIdentifier(c)).join(', ')}) VALUES`;
 }
 
+/**
+ * Refuses skipping bad rows inside one transaction on an engine without savepoints (Amazon Redshift, WP 5.6 plan
+ * §2.6): each bad row's savepoint keeps the transaction going, and without one the first bad row would end it.
+ */
+function refuseWithoutSavepoints(
+  services: CoreServices,
+  connectionId: string,
+  options: CsvImportOptions,
+): void {
+  if (options.onError !== 'skip' || !options.useTransaction) return;
+  const info = services.connections.info(connectionId);
+  if (info?.capabilities.savepoints !== false) return;
+  const engine = services.drivers.get(info.engine).info.displayName;
+  throw suiteError(
+    'INVALID_INPUT',
+    `${engine} has no savepoints, so bad rows can't be skipped inside one transaction. Import without a transaction, or stop at the first bad row.`,
+  );
+}
+
 /** The gate's session key: bound to the file, so a token confirms an import of this file only. */
 const gateKey = (filePath: string): InternalSessionKey =>
   `job:import:${createHash('sha256').update(path.resolve(filePath)).digest('hex').slice(0, 16)}`;
@@ -169,6 +188,7 @@ export async function startImportCsv(
     if (m.source >= layout.columns.length)
       throw suiteError('INVALID_INPUT', `The file has no column ${m.source + 1}`);
   const plan = await planImport(services, params, origin);
+  refuseWithoutSavepoints(services, plan.connectionId, options);
   const prefix = insertPrefix(plan);
   const statements = summaries(plan, [...plan.create, `${prefix} (…)`]);
   const gate = await services.safety.check({

@@ -235,6 +235,25 @@ describe('deploy.smoke.run', () => {
     expect(run).toMatchObject({ state: 'error', errors: 4 });
   });
 
+  // WP 5.6 (§2.11): Amazon Redshift has no read-only session (readOnlyStatements is null), so its checks fail closed.
+  it('gives readOnlyUnavailable for a check on an Amazon Redshift database, before anything connects', async () => {
+    const t = start();
+    const { deployId } = await deployed(t, withChecks([USERS]));
+    const linked = t.store.connections.list().find((c) => c.name === 'shop-dev')!;
+    t.store.connections.save({
+      ...linked,
+      engine: 'redshift',
+      file: null,
+      host: 'warehouse.example.test',
+      port: 5439,
+    });
+    const run = await settled(t, (await t.client.deploy.smoke.run({ deployId })).smokeRunId);
+    expect(run.checks.map((c) => [c.id, c.status, c.reason])).toEqual([
+      ['users', 'error', 'readOnlyUnavailable'],
+    ]);
+    expect(run.checks[0]).toMatchObject({ errorCode: null, rows: null });
+  });
+
   it('reports a code check the loader stopped from writing as refusedWrite (review focus 1)', async () => {
     const t = start();
     fake.runners = {

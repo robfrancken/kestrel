@@ -136,6 +136,7 @@ export const postgresProfile: PostgresProfile = {
   // factsSql's row is what StartupFacts describes.
   serverInfo: (facts) => serverInfoOf(facts as unknown as StartupFacts),
   catalogRows: 'json',
+  plaintext: 'any',
   introspector: (catalog) => new PostgresIntrospector(catalog),
   columnTypes: (lookup) => new ColumnResolver(lookup),
   mapError: mapPostgresError,
