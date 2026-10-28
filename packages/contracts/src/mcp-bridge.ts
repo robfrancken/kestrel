@@ -6,8 +6,16 @@ import { CAPTURED_REQUEST_ID_PATTERN, CapturedRequestPageSchema, CapturedRequest
 import { event, method, NoParams, type ParamsOf, type ResultOf } from './catalog';
 import { EnvironmentTagSchema } from './connections';
 import { EngineIdSchema } from './drivers';
-import { McpAgentNameSchema, McpToolSchema } from './mcp';
+import {
+  MCP_TOOLS,
+  McpAgentNameSchema,
+  McpConnectionIdSchema,
+  McpInstantSchema,
+  McpProjectRefSchema,
+  McpToolSchema,
+} from './mcp';
 import { LocalAbsolutePathSchema } from './paths';
+import { EnvironmentKeySchema } from './projects';
 import { RowsDiffSchema } from './snapshots';
 
 // WP 5.18 (2.39.0, 02 §5.ap; plan §3.1–§3.5 and §5.2): the bridge between the core and `suite-mcp`, over a local
@@ -26,18 +34,31 @@ export const MCP_FINDING_REQUESTS_MAX = 20;
 export const MCP_SCREENSHOT_MAX_BYTES = 1024 * 1024;
 export const MCP_REQUESTS_PAGE_MAX = 50;
 export const MCP_DEPLOYS_MAX = 20;
+/** A cell's text is cut at this many characters (plan §3.2.1). */
+export const MCP_CELL_MAX = 2048;
+/** `bridge.runQuery`'s rows, as JSON, are cut at this many bytes (plan §3.2.1). */
+export const MCP_ROWS_MAX_BYTES = 1024 * 1024;
+/** Lines `suite-mcp` sends: requests, at most 100 KiB of SQL each (plan §3.1.2). A longer one closes the socket. */
+export const MCP_BRIDGE_CLIENT_LINE_MAX = 1024 * 1024;
+/** Lines the core sends: replies and events, a finding's 1 MiB screenshot as base64 among them (plan §3.1.2). */
+export const MCP_BRIDGE_SERVER_LINE_MAX = 2 * 1024 * 1024;
+/** Calls one client may have in flight; the next is refused `busy` (plan §3.1.2). */
+export const MCP_CALLS_PER_CLIENT_MAX = 4;
+/** Calls in flight on one protected connection, across every client (plan §3.1.2, Q16). */
+export const MCP_PROTECTED_CALLS_MAX = 2;
 
 const count = z.number().int().nonnegative();
 const name = z.string().min(1).max(256);
-const connectionId = z.string().min(1).max(256);
+const connectionId = McpConnectionIdSchema;
 const target = { connectionId, database: name.optional() };
 const sql = z.string().min(1).max(MCP_SQL_MAX);
-const instant = z.iso.datetime({ offset: true });
-const projectRef = z.object({ id: z.string(), name: z.string() }).nullable();
+const instant = McpInstantSchema;
+const projectRef = McpProjectRefSchema;
+const tools = z.array(McpToolSchema).max(MCP_TOOLS.length);
 
-/** A result cell as JSON: binary values travel as their size only. */
+/** A result cell as JSON: text cut at MCP_CELL_MAX characters; binary values travel as their size only. */
 export const McpCellSchema = z.union([
-  z.string(),
+  z.string().max(MCP_CELL_MAX),
   z.number(),
   z.boolean(),
   z.null(),
@@ -45,14 +66,16 @@ export const McpCellSchema = z.union([
 ]);
 export type McpCell = z.infer<typeof McpCellSchema>;
 
+// Results are strict objects (review of #421): a field nobody allow-listed fails validation rather than reach an agent.
+
 /** A connection an agent can see: no host, port, user or database URL. */
-export const McpConnectionSchema = z.object({
+export const McpConnectionSchema = z.strictObject({
   id: connectionId,
   name: z.string(),
   engine: EngineIdSchema,
-  environment: z.object({
+  environment: z.strictObject({
     tag: EnvironmentTagSchema,
-    key: z.string().nullable(),
+    key: EnvironmentKeySchema.nullable(),
     name: z.string().nullable(),
   }),
   project: projectRef,
@@ -60,12 +83,12 @@ export const McpConnectionSchema = z.object({
 });
 export type McpConnection = z.infer<typeof McpConnectionSchema>;
 
-export const McpSchemasSchema = z.object({
+export const McpSchemasSchema = z.strictObject({
   databases: z.array(
-    z.object({
+    z.strictObject({
       name: z.string(),
       schemas: z.array(
-        z.object({
+        z.strictObject({
           name: z.string().nullable(),
           tables: z.array(z.string()).max(MCP_TABLES_PER_SCHEMA_MAX),
         }),
@@ -77,13 +100,13 @@ export const McpSchemasSchema = z.object({
 
 const columnsRef = z.array(z.string());
 /** A table's structure, field by field: no DDL text and no statistics. */
-export const McpTableSchema = z.object({
+export const McpTableSchema = z.strictObject({
   database: z.string().nullable(),
   schema: z.string().nullable(),
   name: z.string(),
   comment: z.string().nullable(),
   columns: z.array(
-    z.object({
+    z.strictObject({
       name: z.string(),
       type: z.string(),
       nullable: z.boolean(),
@@ -92,40 +115,51 @@ export const McpTableSchema = z.object({
     }),
   ),
   primaryKey: columnsRef,
-  indexes: z.array(z.object({ name: z.string(), columns: columnsRef, unique: z.boolean() })),
+  indexes: z.array(z.strictObject({ name: z.string(), columns: columnsRef, unique: z.boolean() })),
   foreignKeys: z.array(
-    z.object({
+    z.strictObject({
       name: z.string().nullable(),
       columns: columnsRef,
-      references: z.object({ schema: z.string().nullable(), table: z.string(), columns: columnsRef }),
+      references: z.strictObject({ schema: z.string().nullable(), table: z.string(), columns: columnsRef }),
     }),
   ),
-  referencedBy: z.array(z.object({ schema: z.string().nullable(), table: z.string(), columns: columnsRef })),
-  checks: z.array(z.object({ name: z.string().nullable(), expression: z.string() })),
+  referencedBy: z.array(
+    z.strictObject({ schema: z.string().nullable(), table: z.string(), columns: columnsRef }),
+  ),
+  checks: z.array(z.strictObject({ name: z.string().nullable(), expression: z.string() })),
 });
 export type McpTable = z.infer<typeof McpTableSchema>;
 
-/** Rows as JSON, with what the caps cut: rows past the limit, bytes past 1 MiB, and how many cells were shortened. */
-export const McpRowsSchema = z.object({
-  columns: z.array(z.object({ name: z.string(), type: z.string().nullable() })),
-  rows: z.array(z.array(McpCellSchema)).max(MCP_ROWS_MAX),
-  truncated: z.object({ rows: z.boolean(), bytes: z.boolean(), cells: count }),
+/**
+ * Rows as JSON, with what the caps cut: rows past the limit, bytes past MCP_ROWS_MAX_BYTES (the rows' JSON), and how
+ * many cells were shortened.
+ */
+export const McpRowsSchema = z.strictObject({
+  columns: z.array(z.strictObject({ name: z.string(), type: z.string().nullable() })),
+  rows: z
+    .array(z.array(McpCellSchema))
+    .max(MCP_ROWS_MAX)
+    .refine(
+      (rows) => new TextEncoder().encode(JSON.stringify(rows)).length <= MCP_ROWS_MAX_BYTES,
+      `At most ${MCP_ROWS_MAX_BYTES} bytes of JSON`,
+    ),
+  truncated: z.strictObject({ rows: z.boolean(), bytes: z.boolean(), cells: count }),
   ms: count,
 });
 export type McpRows = z.infer<typeof McpRowsSchema>;
 
-const McpTextSchema = z.object({ text: z.string().max(MCP_TEXT_MAX), truncated: z.boolean() });
+const McpTextSchema = z.strictObject({ text: z.string().max(MCP_TEXT_MAX), truncated: z.boolean() });
 
-const pull = z.object({ number: z.number().int().positive(), title: z.string() });
-export const McpFindingSummarySchema = z.object({
+const pull = z.strictObject({ number: z.number().int().positive(), title: z.string() });
+export const McpFindingSummarySchema = z.strictObject({
   id: FindingIdSchema,
   title: z.string(),
   pull,
-  step: z.object({ title: z.string() }).nullable(),
+  step: z.strictObject({ title: z.string() }).nullable(),
   sha: z.string(),
   url: z.string().nullable(),
   createdAt: instant,
-  counts: z.object({ requests: count, diffTables: count }),
+  counts: z.strictObject({ requests: count, diffTables: count }),
   posted: z.boolean(),
 });
 export type McpFindingSummary = z.infer<typeof McpFindingSummarySchema>;
@@ -133,13 +167,13 @@ export type McpFindingSummary = z.infer<typeof McpFindingSummarySchema>;
 export const MCP_FINDING_PARTS = ['requests', 'diff', 'screenshot'] as const;
 
 /** A finding with what `include` asked for; a part not asked for, or not there, is null. */
-export const McpFindingSchema = z.object({
+export const McpFindingSchema = z.strictObject({
   finding: McpFindingSummarySchema.omit({ counts: true, posted: true }).extend({ description: z.string() }),
   requests: z.array(CapturedRequestSchema).max(MCP_FINDING_REQUESTS_MAX).nullable(),
   requestsOmitted: count,
   diff: RowsDiffSchema.nullable(),
   screenshot: z
-    .object({
+    .strictObject({
       mime: z.enum(['image/png', 'image/jpeg']),
       base64: z.string().max(Math.ceil(MCP_SCREENSHOT_MAX_BYTES / 3) * 4),
     })
@@ -148,21 +182,23 @@ export const McpFindingSchema = z.object({
 export type McpFinding = z.infer<typeof McpFindingSchema>;
 
 /** A deploy as the local store keeps it: no Server path, no logs (plan §3.5.3). */
-export const McpDeploySchema = DeployRunSummarySchema.pick({
-  deployId: true,
-  environmentKey: true,
-  kind: true,
-  state: true,
-  branch: true,
-  sha: true,
-  commitSubject: true,
-  startedAt: true,
-  finishedAt: true,
-  failedStep: true,
-  revertedTo: true,
-  serverCount: true,
-  partial: true,
-});
+export const McpDeploySchema = z.strictObject(
+  DeployRunSummarySchema.pick({
+    deployId: true,
+    environmentKey: true,
+    kind: true,
+    state: true,
+    branch: true,
+    sha: true,
+    commitSubject: true,
+    startedAt: true,
+    finishedAt: true,
+    failedStep: true,
+    revertedTo: true,
+    serverCount: true,
+    partial: true,
+  }).shape,
+);
 export type McpDeploy = z.infer<typeof McpDeploySchema>;
 
 export const MCP_BRIDGE_METHODS = {
@@ -171,7 +207,7 @@ export const MCP_BRIDGE_METHODS = {
   // else, then proves itself with HMAC(token, "client" ‖ Nc ‖ Ns), its name and its folder.
   'bridge.hello': method(
     z.strictObject({ nonce: Base64Url32Schema }),
-    z.object({ nonce: Base64Url32Schema, proof: Base64Url32Schema }),
+    z.strictObject({ nonce: Base64Url32Schema, proof: Base64Url32Schema }),
     '5.18',
   ),
   'bridge.prove': method(
@@ -180,7 +216,7 @@ export const MCP_BRIDGE_METHODS = {
       client: z.strictObject({ name: McpAgentNameSchema, version: z.string().max(64).nullable() }),
       root: LocalAbsolutePathSchema.max(4096).nullable(),
     }),
-    z.object({ project: projectRef, tools: z.array(McpToolSchema) }),
+    z.strictObject({ project: projectRef, tools }),
     '5.18',
   ),
   'bridge.connections': method(NoParams, z.array(McpConnectionSchema), '5.18'),
@@ -197,7 +233,7 @@ export const MCP_BRIDGE_METHODS = {
   ),
   'bridge.runWrite': method(
     z.strictObject({ ...target, sql }),
-    z.object({ rowsAffected: count.nullable(), ms: count }),
+    z.strictObject({ rowsAffected: count.nullable(), ms: count }),
     '5.18',
   ),
   'bridge.explain': method(z.strictObject({ ...target, sql }), McpTextSchema, '5.18'),
@@ -235,7 +271,7 @@ export const MCP_BRIDGE_METHODS = {
   ),
   'bridge.deploys.list': method(
     z.strictObject({
-      environmentKey: z.string().min(1).max(64).optional(),
+      environmentKey: EnvironmentKeySchema.optional(),
       limit: z.number().int().min(1).max(MCP_DEPLOYS_MAX).optional(),
     }),
     z.array(McpDeploySchema).max(MCP_DEPLOYS_MAX),
@@ -243,9 +279,12 @@ export const MCP_BRIDGE_METHODS = {
   ),
 } as const;
 
-/** The tools available now changed (access, sources or the Project's links): `suite-mcp` tells its client. */
+/**
+ * The tools available now changed (access, sources or the Project's links): `suite-mcp` tells its client. Sent to each
+ * proven client on its own, since each sees its own Project's tools (review of #421).
+ */
 export const MCP_BRIDGE_EVENTS = {
-  'bridge.changed': event(z.object({ tools: z.array(McpToolSchema) }), 'broadcast'),
+  'bridge.changed': event(z.strictObject({ tools }), 'origin'),
 } as const;
 
 export type McpBridgeMethodName = keyof typeof MCP_BRIDGE_METHODS;

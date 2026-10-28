@@ -121,6 +121,44 @@ contract('mcp', ({ test }) => {
   );
 
   test(
+    'snippets carry the launcher, never the token or a pipe name',
+    async ({ core }) => {
+      await core.mcp.setEnabled({ enabled: true });
+      const snippets = await core.mcp.snippets();
+      for (const snippet of snippets) {
+        // A pipe name, raw or escaped in JSON, and anything shaped like the 32-byte base64url token.
+        expect(snippet.text.toLowerCase(), snippet.client).not.toContain('pipe\\');
+        expect(snippet.text, snippet.client).not.toMatch(/[A-Za-z0-9_-]{43}/);
+        expect(snippet.text, snippet.client).not.toContain('bridge.json');
+      }
+      await core.mcp.setEnabled({ enabled: false });
+    },
+    MOCK,
+  );
+
+  test(
+    'rotating the token answers nothing and leaves the switch as it was',
+    async ({ core }) => {
+      await core.mcp.setEnabled({ enabled: true });
+      await expect(core.mcp.rotateToken()).resolves.toBeNull();
+      await expect(core.mcp.status()).resolves.toMatchObject({ enabled: true, listening: true, clients: [] });
+      await core.mcp.setEnabled({ enabled: false });
+      await expect(core.mcp.rotateToken()).resolves.toBeNull();
+      await expect(core.mcp.status()).resolves.toMatchObject({ enabled: false, listening: false });
+    },
+    MOCK,
+  );
+
+  test(
+    'lists no activity before any agent connects, and honours the limit',
+    async ({ core }) => {
+      await expect(core.mcp.activity.list({})).resolves.toEqual([]);
+      await expect(core.mcp.activity.list({ limit: 1 })).resolves.toEqual([]);
+    },
+    MOCK,
+  );
+
+  test(
     'turns a source on, and says so to every window',
     async ({ core, openWindow }) => {
       const other = openWindow('w2');

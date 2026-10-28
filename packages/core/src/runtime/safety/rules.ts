@@ -18,6 +18,7 @@ import {
   startupProblems,
   tokenize,
   type SqlDialect,
+  type Token,
 } from '@suite/sql-tools';
 
 // The safety gate's rules (spec 01 §4.5): what a level does with a set of classified statements from an origin, and how
@@ -70,24 +71,85 @@ export const opensFilesError = (dialect: SqlDialect, at = ''): SuiteErrorExcepti
         { hint: 'Open the other database file as its own connection, or back this one up instead.' },
       );
 
+const MCP_REFUSALS = {
+  writesOff: {
+    message: 'Agents may only read this connection',
+    hint: 'Let agents write to this connection in the agent settings. Only local environments allow it.',
+  },
+  kindNotAllowed: {
+    message: 'Agents may only insert, update, delete, merge or replace rows',
+    hint: 'Run other statements in the app.',
+  },
+  needsConfirmation: {
+    message: 'This statement needs a person to confirm it',
+    hint: 'Run it in the app, where you can review it and confirm.',
+  },
+} as const;
+
 /**
  * Origin `mcp` (WP 5.18): an agent's statement over the MCP bridge. `writesOff` when the connection doesn't let agents
- * write; `needsConfirmation` where any other origin would ask, because the bridge can ask nobody.
+ * write; `kindNotAllowed` for anything but DML; `needsConfirmation` where any other origin would ask, because the
+ * bridge can ask nobody.
  */
-function mcpRefusal(reason: 'writesOff' | 'needsConfirmation'): { reject: SuiteError } {
+function mcpRefusal(reason: keyof typeof MCP_REFUSALS): { reject: SuiteError } {
+  const { message, hint } = MCP_REFUSALS[reason];
   return {
-    reject: toPlainSuiteError(
-      reason === 'writesOff'
-        ? suiteError('READ_ONLY_VIOLATION', 'Agents may only read this connection', {
-            hint: 'Let agents write to this connection in the agent settings. Only local environments allow it.',
-            data: { reason },
-          })
-        : suiteError('READ_ONLY_VIOLATION', 'This statement needs a person to confirm it', {
-            hint: 'Run it in the app, where you can review it and confirm.',
-            data: { reason },
-          }),
-    ),
+    reject: toPlainSuiteError(suiteError('READ_ONLY_VIOLATION', message, { hint, data: { reason } })),
   };
+}
+
+/** The statements an agent may write (WP 5.18 plan §3.2.5): DML, alone or as a WITH's main statement. */
+const MCP_DML = new Set(['INSERT', 'UPDATE', 'DELETE', 'MERGE', 'REPLACE']);
+/** Words that reach files or programs from a DML-looking statement (COPY, LOAD DATA, INTO OUTFILE or DUMPFILE). */
+const MCP_NEVER = new Set(['COPY', 'LOAD', 'OUTFILE', 'DUMPFILE']);
+
+/** The index after the parenthesised group that opens at `at`, or -1 when it never closes. */
+function afterGroup(tokens: Token[], at: number): number {
+  let depth = 0;
+  for (let i = at; i < tokens.length; i++) {
+    const text = tokens[i]?.text;
+    if (text === '(') depth++;
+    else if (text === ')' && --depth === 0) return i + 1;
+  }
+  return -1;
+}
+
+/**
+ * The statement's main keyword, upper-cased: its first word, or after `WITH [RECURSIVE] name [(columns)] AS [NOT]
+ * [MATERIALIZED] (…), …` the word that follows the last common table expression. Null when the shape is anything else.
+ */
+function mainVerb(tokens: Token[]): string | null {
+  const word = (i: number): string | undefined => tokens[i]?.text.toUpperCase();
+  if (word(0) !== 'WITH') return word(0) ?? null;
+  let at = word(1) === 'RECURSIVE' ? 2 : 1;
+  for (;;) {
+    at++; // the expression's name
+    if (tokens[at]?.text === '(' && (at = afterGroup(tokens, at)) < 0) return null;
+    if (word(at++) !== 'AS') return null;
+    if (word(at) === 'NOT') at++;
+    if (word(at) === 'MATERIALIZED') at++;
+    if (tokens[at]?.text !== '(' || (at = afterGroup(tokens, at)) < 0) return null;
+    if (tokens[at]?.text !== ',') return word(at) ?? null;
+    at++;
+  }
+}
+
+/**
+ * What origin `mcp` may write with `mcpWrites` (review of #421): a write whose main statement is INSERT, UPDATE, DELETE,
+ * MERGE or REPLACE, with no COPY, LOAD, OUTFILE or DUMPFILE anywhere outside strings and comments. Never DDL, a
+ * transaction, a session statement or one the classifier doesn't know. A column named `load` is refused too: the gate
+ * fails closed.
+ */
+function isMcpDml(s: StatementSummary, dialect: SqlDialect): boolean {
+  if (s.classification.kind !== 'write') return false;
+  const tokens = tokenize(s.sql, dialect).filter((t) => t.type !== 'whitespace' && t.type !== 'comment');
+  if (
+    tokens.some(
+      (t) => (t.type === 'keyword' || t.type === 'identifier') && MCP_NEVER.has(t.text.toUpperCase()),
+    )
+  )
+    return false;
+  return MCP_DML.has(mainVerb(tokens) ?? '');
 }
 
 /** Origin `mcp` never confirms: a confirmation becomes a refusal. Every other decision stands. */
@@ -110,7 +172,7 @@ function startupViolation(): { reject: SuiteError } {
  * unknown statements count as writes; `app` never prompts and only reads; `startup` never prompts either and takes
  * what the shared startup rule admits (spec 10.5 §7.3), at every level; `confirmAll` confirms every statement only
  * from the editor and SQL files, and writes from anywhere else. `mcp` (WP 5.18) reads at every level, and writes only
- * with `mcpWrites`, decided as the editor at no less than `confirmDestructive`, and never confirmed.
+ * DML with `mcpWrites`, decided as the editor at no less than `confirmDestructive`, and never confirmed.
  */
 export function decide(input: {
   level: SafeModeLevel;
@@ -132,6 +194,7 @@ export function decide(input: {
   const writes = statements.some((s) => !isRead(s));
   if (origin === 'mcp' && writes && level !== 'readOnly') {
     if (input.mcpWrites !== true) return mcpRefusal('writesOff');
+    if (!statements.every((s) => isMcpDml(s, dialect))) return mcpRefusal('kindNotAllowed');
     const asEditor = decide({
       level: level === 'off' ? 'confirmDestructive' : level,
       origin: 'editor',

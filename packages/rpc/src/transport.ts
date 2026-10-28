@@ -153,11 +153,16 @@ function joined(parts: Uint8Array[], length: number): Uint8Array {
 
 /**
  * One JSON message per line (NDJSON) over a byte stream: the MCP bridge's local socket or named pipe (WP 5.18). A line
- * longer than `maxLineBytes` in either direction, a line that isn't UTF-8 JSON, or an empty line closes the stream: the
- * other side isn't a peer this protocol knows. A long line is refused before its newline arrives, so a peer can't make
- * the reader hold more than `maxLineBytes`. Messages wait until the first listener, as a port's do.
+ * received longer than `maxInboundBytes`, one to send longer than `maxOutboundBytes`, a line that isn't UTF-8 JSON, or
+ * an empty line closes the stream: the other side isn't a peer this protocol knows. Each direction has its own cap, so
+ * a server can take short requests and still send long replies (review of #421). A long line is refused before its
+ * newline arrives, so a peer can't make the reader hold more than `maxInboundBytes`. Messages wait until the first
+ * listener, as a port's do.
  */
-export function streamTransport(stream: ByteStreamLike, options: { maxLineBytes: number }): RpcTransport {
+export function streamTransport(
+  stream: ByteStreamLike,
+  options: { maxInboundBytes: number; maxOutboundBytes: number },
+): RpcTransport {
   const encoder = new TextEncoder();
   const decoder = new TextDecoder('utf-8', { fatal: true });
   const listeners = new Set<(message: unknown) => void>();
@@ -207,7 +212,7 @@ export function streamTransport(stream: ByteStreamLike, options: { maxLineBytes:
     while (!closed) {
       const at = bytes.indexOf(NEWLINE);
       const part = at === -1 ? bytes : bytes.subarray(0, at);
-      if (pendingBytes + part.length > options.maxLineBytes) return close();
+      if (pendingBytes + part.length > options.maxInboundBytes) return close();
       if (part.length > 0) {
         pending.push(part.slice());
         pendingBytes += part.length;
@@ -226,7 +231,7 @@ export function streamTransport(stream: ByteStreamLike, options: { maxLineBytes:
     send(message) {
       if (closed) return;
       const line = JSON.stringify(message);
-      if (encoder.encode(line).length > options.maxLineBytes) return close();
+      if (encoder.encode(line).length > options.maxOutboundBytes) return close();
       stream.write(`${line}\n`);
     },
     onMessage(listener) {

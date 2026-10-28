@@ -160,12 +160,13 @@ class FakeSocket implements ByteStreamLike {
 
 describe('streamTransport (WP 5.18: the MCP bridge, NDJSON over a local socket)', () => {
   const MAX = 64;
+  const caps = { maxInboundBytes: MAX, maxOutboundBytes: MAX };
   const ready = () => new Promise((resolve) => setTimeout(resolve, 0));
 
   it('carries each message as one JSON line, in order, both ways', async () => {
     const [left, right] = FakeSocket.pair();
-    const a = streamTransport(left, { maxLineBytes: MAX });
-    const b = streamTransport(right, { maxLineBytes: MAX });
+    const a = streamTransport(left, caps);
+    const b = streamTransport(right, caps);
     const atB: unknown[] = [];
     const atA: unknown[] = [];
     b.onMessage((m) => atB.push(m));
@@ -184,7 +185,7 @@ describe('streamTransport (WP 5.18: the MCP bridge, NDJSON over a local socket)'
 
   it('joins a line split across chunks and splits lines that share one', async () => {
     const socket = new FakeSocket();
-    const transport = streamTransport(socket, { maxLineBytes: MAX });
+    const transport = streamTransport(socket, caps);
     const received: unknown[] = [];
     transport.onMessage((m) => received.push(m));
     socket.emit('data', bytes('{"t":"cancel","id":1}\n{"t":"can'));
@@ -199,7 +200,7 @@ describe('streamTransport (WP 5.18: the MCP bridge, NDJSON over a local socket)'
 
   it('keeps messages until the first listener, as a port does', async () => {
     const socket = new FakeSocket();
-    const transport = streamTransport(socket, { maxLineBytes: MAX });
+    const transport = streamTransport(socket, caps);
     socket.emit('data', bytes('{"t":"cancel","id":1}\n'));
     const received: unknown[] = [];
     transport.onMessage((m) => received.push(m));
@@ -209,7 +210,7 @@ describe('streamTransport (WP 5.18: the MCP bridge, NDJSON over a local socket)'
 
   const closes = async (feed: (socket: FakeSocket) => void) => {
     const socket = new FakeSocket();
-    const transport = streamTransport(socket, { maxLineBytes: MAX });
+    const transport = streamTransport(socket, caps);
     const received: unknown[] = [];
     const closed = vi.fn();
     transport.onMessage((m) => received.push(m));
@@ -221,7 +222,7 @@ describe('streamTransport (WP 5.18: the MCP bridge, NDJSON over a local socket)'
     return received;
   };
 
-  it('a line over maxLineBytes closes the stream, even before its newline arrives', async () => {
+  it('a line over maxInboundBytes closes the stream, even before its newline arrives', async () => {
     expect(await closes((socket) => socket.emit('data', bytes('x'.repeat(MAX + 1))))).toEqual([]);
     expect(
       await closes((socket) => {
@@ -244,17 +245,45 @@ describe('streamTransport (WP 5.18: the MCP bridge, NDJSON over a local socket)'
     );
   });
 
-  it('closes rather than send a line over maxLineBytes', () => {
+  it('closes rather than send a line over maxOutboundBytes', () => {
     const socket = new FakeSocket();
-    const transport = streamTransport(socket, { maxLineBytes: MAX });
+    const transport = streamTransport(socket, caps);
     transport.send({ t: 'evt', event: 'x', payload: 'y'.repeat(MAX) });
     expect(socket.written).toEqual([]);
     expect(socket.destroyed).toBe(true);
   });
 
+  it('caps each direction on its own: a reply may be longer than a request (review of #421)', async () => {
+    const [left, right] = FakeSocket.pair();
+    // The server takes short requests and sends long replies; the client the reverse.
+    const server = streamTransport(left, { maxInboundBytes: MAX, maxOutboundBytes: MAX * 4 });
+    const client = streamTransport(right, { maxInboundBytes: MAX * 4, maxOutboundBytes: MAX });
+    const atClient: unknown[] = [];
+    client.onMessage((m) => atClient.push(m));
+    server.onMessage(() => undefined);
+    const long = { t: 'evt' as const, event: 'x', payload: 'y'.repeat(MAX * 2) };
+    server.send(long);
+    await ready();
+    expect(atClient).toEqual([long]);
+    // A request as long as that reply is refused on the client's side before it is written.
+    client.send(long);
+    expect(right.written).toEqual([]);
+    expect(right.destroyed).toBe(true);
+  });
+
+  it('the server closes on a request over its inbound cap even when its outbound cap is larger', async () => {
+    const socket = new FakeSocket();
+    const transport = streamTransport(socket, { maxInboundBytes: MAX, maxOutboundBytes: MAX * 4 });
+    const closed = vi.fn();
+    transport.onClose?.(closed);
+    socket.emit('data', bytes('x'.repeat(MAX + 1)));
+    await ready();
+    expect(closed).toHaveBeenCalledTimes(1);
+  });
+
   it('reports the other side going away once, and sends nothing after', () => {
     const [left, right] = FakeSocket.pair();
-    const a = streamTransport(left, { maxLineBytes: MAX });
+    const a = streamTransport(left, caps);
     const closed = vi.fn();
     a.onClose?.(closed);
     right.destroy();

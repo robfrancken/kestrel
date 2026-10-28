@@ -62,7 +62,7 @@ export function createMainClient(
 
 type ServerOptions<C extends MethodCatalog, E extends EventCatalog> = Pick<
   RpcServerOptions<C, E>,
-  'handlers' | 'toError' | 'validateResults'
+  'handlers' | 'toError' | 'validateResults' | 'admit'
 >;
 export type CoreServerOptions = ServerOptions<typeof CORE_METHODS, typeof CORE_EVENTS>;
 export type MainServerOptions = ServerOptions<typeof MAIN_METHODS, typeof MAIN_EVENTS>;

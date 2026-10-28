@@ -54,6 +54,8 @@ export const MCP_REASONS = [
 export type McpReason = (typeof MCP_REASONS)[number];
 
 export const MCP_CLIENTS_MAX = 8;
+/** The launcher's environment variables: `ELECTRON_RUN_AS_NODE` and a few an install needs. */
+export const MCP_LAUNCHER_ENV_MAX = 8;
 export const MCP_AGENT_NAME_MAX = 64;
 export const MCP_ACTIVITY_MAX = 500;
 
@@ -62,11 +64,16 @@ export const McpSourceSchema = z.enum(MCP_SOURCES);
 export const McpToolSchema = z.enum(MCP_TOOLS);
 export const McpReasonSchema = z.enum(MCP_REASONS);
 
-const instant = z.iso.datetime({ offset: true });
-const connectionId = z.string().min(1).max(256);
+/** The shapes mcp.ts and mcp-bridge.ts share: one copy each (review of #421). */
+export const McpInstantSchema = z.iso.datetime({ offset: true });
+export const McpConnectionIdSchema = z.string().min(1).max(256);
+/** The agent's Project, from its folder (plan §3.1.5); null when the folder is in none. */
+export const McpProjectRefSchema = z.strictObject({ id: z.string(), name: z.string() }).nullable();
 /** An agent's name as its client gave it: a label, never an identity. */
 export const McpAgentNameSchema = z.string().min(1).max(MCP_AGENT_NAME_MAX);
-const projectRef = z.object({ id: z.string(), name: z.string() }).nullable();
+const instant = McpInstantSchema;
+const connectionId = McpConnectionIdSchema;
+const projectRef = McpProjectRefSchema;
 
 const writesNeedRead = (access: { read: boolean; writes: boolean }): boolean => access.read || !access.writes;
 
@@ -97,7 +104,12 @@ export type McpClientInfo = z.infer<typeof McpClientInfoSchema>;
 export const McpLauncherSchema = z.object({
   command: z.string().min(1).max(4096),
   args: z.array(z.string().max(4096)).max(16),
-  env: z.record(z.string().max(64), z.string().max(4096)),
+  env: z
+    .record(z.string().max(64), z.string().max(4096))
+    .refine(
+      (env) => Object.keys(env).length <= MCP_LAUNCHER_ENV_MAX,
+      `At most ${MCP_LAUNCHER_ENV_MAX} variables`,
+    ),
   temporary: z.boolean(),
 });
 export type McpLauncher = z.infer<typeof McpLauncherSchema>;

@@ -151,24 +151,43 @@ describe('decide for origin mcp (WP 5.18: an agent over the MCP bridge, which ca
       }
   });
 
+  // DML the bridge would pass (review of #421: with mcpWrites the gate allows DML only, so the mixes need real SQL).
+  const dml = [statement('write', [], 'UPDATE t SET a = 1 WHERE id = 1')];
+  const deleteAll = [statement('write', ['missingWhere', 'deleteAll'], 'DELETE FROM t')];
+
   it('mcp: with mcpWrites a confirm decision is rejected, never asked', () => {
     for (const level of LEVELS)
-      for (const [mix, statements] of Object.entries(MIXES))
+      for (const [mix, statements] of Object.entries({ ...MIXES, dml, deleteAll }))
         expect(mcp(level, statements, true), `${level} ${mix}`).not.toBe('confirm');
-    expect(reasonOf(mcp('confirmWrites', MIXES['write'] ?? [], true))).toBe('needsConfirmation');
-    expect(reasonOf(mcp('confirmAll', MIXES['write'] ?? [], true))).toBe('needsConfirmation');
+    expect(reasonOf(mcp('confirmWrites', dml, true))).toBe('needsConfirmation');
+    expect(reasonOf(mcp('confirmAll', dml, true))).toBe('needsConfirmation');
   });
 
   it('mcp: with mcpWrites at level off a destructive write is still rejected', () => {
-    expect(mcp('off', MIXES['write'] ?? [], true)).toBe('allow');
-    expect(mcp('confirmDestructive', MIXES['write'] ?? [], true)).toBe('allow');
-    for (const mix of ['destructiveWrite', 'destructiveDdl', 'modifyingCte', 'disablesReadOnly'])
-      for (const level of ['off', 'confirmDestructive'] as const)
-        expect(reasonOf(mcp(level, MIXES[mix] ?? [], true)), `${level} ${mix}`).toBe('needsConfirmation');
+    expect(mcp('off', dml, true)).toBe('allow');
+    expect(mcp('confirmDestructive', dml, true)).toBe('allow');
+    for (const level of ['off', 'confirmDestructive'] as const)
+      expect(reasonOf(mcp(level, deleteAll, true)), level).toBe('needsConfirmation');
+  });
+
+  it('mcp: with mcpWrites anything but DML is kindNotAllowed, at every level that writes', () => {
+    for (const mix of [
+      'write',
+      'ddl',
+      'transaction',
+      'session',
+      'unknown',
+      'destructiveDdl',
+      'disablesReadOnly',
+      'readThenDrop',
+      'modifyingCte',
+    ])
+      for (const level of ['off', 'confirmDestructive', 'confirmWrites', 'confirmAll'] as const)
+        expect(reasonOf(mcp(level, MIXES[mix] ?? [], true)), `${level} ${mix}`).toBe('kindNotAllowed');
   });
 
   it('mcp: level readOnly rejects writes even with mcpWrites', () => {
-    const decision = mcp('readOnly', MIXES['write'] ?? [], true);
+    const decision = mcp('readOnly', dml, true);
     if (typeof decision === 'string') throw new Error(`expected a rejection, got ${decision}`);
     expect(decision.reject).toMatchObject({
       code: 'READ_ONLY_VIOLATION',
@@ -179,12 +198,88 @@ describe('decide for origin mcp (WP 5.18: an agent over the MCP bridge, which ca
   it('mcp: refusals say what to do in the app', () => {
     for (const decision of [
       mcp('off', MIXES['write'] ?? []),
-      mcp('confirmWrites', MIXES['write'] ?? [], true),
+      mcp('confirmWrites', dml, true),
+      mcp('off', MIXES['ddl'] ?? [], true),
     ]) {
       if (typeof decision === 'string') throw new Error(`expected a rejection, got ${decision}`);
       expect(decision.reject).toMatchObject({ code: 'READ_ONLY_VIOLATION', retryable: false });
       expect(decision.reject.hint).toBeTruthy();
     }
+  });
+});
+
+describe('decide for origin mcp with mcpWrites: DML only (review of #421)', () => {
+  const decideMcp = (sql: string, dialect: SqlDialect, level: SafeModeLevel = 'off') =>
+    decide({ level, origin: 'mcp', statements: summarize(sql, dialect), dialect, mcpWrites: true });
+  const reasonOf = (decision: ReturnType<typeof decide>) =>
+    typeof decision === 'object'
+      ? (decision.reject.data as { reason?: string } | undefined)?.reason
+      : decision;
+
+  // The brief's payloads: each reaches files, programs, other servers or the catalog, and none is DML.
+  const REFUSED: [SqlDialect, string][] = [
+    ['postgres', "COPY t TO PROGRAM 'id'"],
+    ['postgres', "COPY t FROM '/etc/passwd'"],
+    ['mysql', "SELECT * FROM t INTO OUTFILE '/tmp/x'"],
+    ['mysql', "SELECT * FROM t INTO DUMPFILE '/tmp/x'"],
+    ['mysql', "LOAD DATA LOCAL INFILE '/etc/passwd' INTO TABLE t"],
+    ['postgres', 'CREATE EXTENSION dblink'],
+    ['postgres', "CREATE FUNCTION f() RETURNS int AS 'x' LANGUAGE c"],
+    ['postgres', 'CREATE SERVER s FOREIGN DATA WRAPPER postgres_fdw'],
+    ['postgres', "CREATE SUBSCRIPTION s CONNECTION 'host=x' PUBLICATION p"],
+    ['mysql', "CREATE TABLE t (a int) ENGINE=FEDERATED CONNECTION='mysql://u@h/d/t'"],
+    ['postgres', 'GRANT SELECT ON t TO public'],
+    ['postgres', 'BEGIN'],
+    ['postgres', "SELECT dblink_exec('dbname=x', 'DROP TABLE t')"],
+    ['postgres', 'WITH g AS (DELETE FROM t RETURNING *) SELECT * FROM g'],
+    ['mysql', "INSERT INTO t SELECT * FROM u INTO OUTFILE '/tmp/x'"],
+    ['mysql', '/*!50000 COPY */ INSERT INTO t VALUES (1)'],
+    ['postgres', 'CALL p()'],
+    ['postgres', 'DO $$ BEGIN END $$'],
+  ];
+
+  it.each(REFUSED)('%s: %s is kindNotAllowed, even at off', (dialect, sql) => {
+    for (const level of ['off', 'confirmDestructive', 'confirmWrites'] as const)
+      expect(reasonOf(decideMcp(sql, dialect, level)), level).toBe('kindNotAllowed');
+  });
+
+  it.each([
+    ['postgres', 'INSERT INTO t VALUES (1)'],
+    ['postgres', 'UPDATE t SET a = 1 WHERE id = 1'],
+    ['postgres', 'DELETE FROM t WHERE id = 1'],
+    ['postgres', 'MERGE INTO t USING s ON t.id = s.id WHEN MATCHED THEN UPDATE SET a = 1'],
+    ['mysql', 'REPLACE INTO t VALUES (1)'],
+    ['mysql', "UPDATE t SET note = 'copy load outfile' WHERE id = 1"],
+  ] as [SqlDialect, string][])('%s: %s runs at off', (dialect, sql) => {
+    expect(decideMcp(sql, dialect)).toBe('allow');
+  });
+
+  it('a WITH around DML is DML, and still counts as destructive, so it is never confirmed', () => {
+    expect(reasonOf(decideMcp('WITH x AS (SELECT 1) INSERT INTO t SELECT * FROM x', 'postgres'))).toBe(
+      'needsConfirmation',
+    );
+    expect(
+      reasonOf(
+        decideMcp(
+          'WITH RECURSIVE x (n) AS (SELECT 1), y AS NOT MATERIALIZED (SELECT 2) DELETE FROM t WHERE false',
+          'postgres',
+        ),
+      ),
+    ).toBe('needsConfirmation');
+  });
+
+  it('a DELETE without WHERE is refused, and without mcpWrites a write is writesOff', () => {
+    expect(reasonOf(decideMcp('DELETE FROM t', 'postgres'))).toBe('needsConfirmation');
+    expect(
+      reasonOf(
+        decide({
+          level: 'off',
+          origin: 'mcp',
+          statements: summarize("COPY t TO PROGRAM 'id'", 'postgres'),
+          dialect: 'postgres',
+        }),
+      ),
+    ).toBe('writesOff');
   });
 });
 

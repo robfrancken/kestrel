@@ -3,14 +3,28 @@ import { describe, expect, it } from 'vitest';
 import {
   CORE_EVENTS,
   CORE_METHODS,
+  MCP_BRIDGE_CLIENT_LINE_MAX,
   MCP_BRIDGE_EVENTS,
   MCP_BRIDGE_METHODS,
+  MCP_BRIDGE_SERVER_LINE_MAX,
+  MCP_CALLS_PER_CLIENT_MAX,
+  MCP_CELL_MAX,
+  MCP_LAUNCHER_ENV_MAX,
+  MCP_PROTECTED_CALLS_MAX,
   MCP_REASONS,
+  MCP_ROWS_MAX_BYTES,
+  MCP_SCREENSHOT_MAX_BYTES,
+  MCP_SQL_MAX,
   MCP_TOOLS,
   McpAccessSchema,
   McpActivitySchema,
   McpCellSchema,
+  McpConnectionSchema,
+  McpFindingSummarySchema,
+  McpLauncherSchema,
+  McpRowsSchema,
   McpStatusSchema,
+  McpTableSchema,
   NAMESPACE_OWNERS,
   SafetyOriginSchema,
 } from '../index';
@@ -181,5 +195,132 @@ describe('the bridge catalog', () => {
     expect(MCP_BRIDGE_METHODS['bridge.findings.list'].params.safeParse({ limit: 51 }).success).toBe(false);
     expect(MCP_BRIDGE_METHODS['bridge.requests.list'].params.safeParse({ limit: 51 }).success).toBe(false);
     expect(MCP_BRIDGE_METHODS['bridge.deploys.list'].params.safeParse({ limit: 21 }).success).toBe(false);
+  });
+});
+
+describe('the review of #421', () => {
+  const connection = {
+    id: 'c1',
+    name: 'shop-dev',
+    engine: 'postgres',
+    environment: { tag: 'development', key: 'dev', name: 'Dev' },
+    project: { id: 'p1', name: 'shop' },
+    writes: false,
+  };
+  const table = {
+    database: null,
+    schema: 'public',
+    name: 'users',
+    comment: null,
+    columns: [{ name: 'id', type: 'int', nullable: false, default: null, comment: null }],
+    primaryKey: ['id'],
+    indexes: [],
+    foreignKeys: [],
+    referencedBy: [],
+    checks: [],
+  };
+  const rows = {
+    columns: [{ name: 'id', type: 'int' }],
+    rows: [[1]],
+    truncated: { rows: false, bytes: false, cells: 0 },
+    ms: 1,
+  };
+  const finding = {
+    id: '0192f3a4-7b2c-7d4e-8f90-1a2b3c4d5e6f',
+    title: 'Checkout fails',
+    pull: { number: 12, title: 'Fix checkout' },
+    step: null,
+    sha: 'abc1234',
+    url: null,
+    createdAt: '2026-10-29T10:00:00Z',
+    counts: { requests: 1, diffTables: 0 },
+    posted: false,
+  };
+
+  it('1: bridge.changed goes to one client, each with its own tools', () => {
+    expect(MCP_BRIDGE_EVENTS['bridge.changed'].routing).toBe('origin');
+  });
+
+  it('2: exports a line cap per direction; a reply holds a 1 MiB screenshot as base64, a request holds 100 KiB of SQL', () => {
+    expect(MCP_BRIDGE_CLIENT_LINE_MAX).toBe(1024 * 1024);
+    expect(MCP_BRIDGE_SERVER_LINE_MAX).toBe(2 * 1024 * 1024);
+    expect(MCP_BRIDGE_SERVER_LINE_MAX).toBeGreaterThan(
+      Math.ceil(MCP_SCREENSHOT_MAX_BYTES / 3) * 4 + 64 * 1024,
+    );
+    expect(MCP_BRIDGE_CLIENT_LINE_MAX).toBeGreaterThan(MCP_SQL_MAX * 6);
+  });
+
+  it('5: results are strict, so a field nobody allow-listed fails validation', () => {
+    expect(McpConnectionSchema.safeParse(connection).success).toBe(true);
+    expect(McpConnectionSchema.safeParse({ ...connection, host: 'db.internal' }).success).toBe(false);
+    expect(
+      McpConnectionSchema.safeParse({ ...connection, environment: { ...connection.environment, url: 'x' } })
+        .success,
+    ).toBe(false);
+    expect(McpTableSchema.safeParse(table).success).toBe(true);
+    expect(McpTableSchema.safeParse({ ...table, ddl: 'CREATE TABLE users ()' }).success).toBe(false);
+    expect(McpRowsSchema.safeParse(rows).success).toBe(true);
+    expect(McpRowsSchema.safeParse({ ...rows, sql: 'SELECT 1' }).success).toBe(false);
+    expect(McpFindingSummarySchema.safeParse(finding).success).toBe(true);
+    expect(McpFindingSummarySchema.safeParse({ ...finding, description: 'x' }).success).toBe(false);
+    const prove = MCP_BRIDGE_METHODS['bridge.prove'].result;
+    expect(prove.safeParse({ project: null, tools: [] }).success).toBe(true);
+    expect(prove.safeParse({ project: null, tools: [], token: 'A'.repeat(43) }).success).toBe(false);
+  });
+
+  it('5: caps a cell at MCP_CELL_MAX characters and the rows at MCP_ROWS_MAX_BYTES of JSON', () => {
+    expect(McpCellSchema.safeParse('x'.repeat(MCP_CELL_MAX)).success).toBe(true);
+    expect(McpCellSchema.safeParse('x'.repeat(MCP_CELL_MAX + 1)).success).toBe(false);
+    const cell = 'x'.repeat(MCP_CELL_MAX);
+    const many = Array.from({ length: Math.ceil(MCP_ROWS_MAX_BYTES / MCP_CELL_MAX) + 1 }, () => [cell]);
+    expect(McpRowsSchema.safeParse({ ...rows, rows: many }).success).toBe(false);
+    expect(McpRowsSchema.safeParse({ ...rows, rows: many.slice(0, 100) }).success).toBe(true);
+  });
+
+  it('5: exports the in-flight caps', () => {
+    expect(MCP_CALLS_PER_CLIENT_MAX).toBe(4);
+    expect(MCP_PROTECTED_CALLS_MAX).toBe(2);
+  });
+
+  it('7: environment keys are Project environment keys', () => {
+    expect(
+      McpConnectionSchema.safeParse({ ...connection, environment: { ...connection.environment, key: 'a b' } })
+        .success,
+    ).toBe(false);
+    const deploys = MCP_BRIDGE_METHODS['bridge.deploys.list'].params;
+    expect(deploys.safeParse({ environmentKey: 'staging' }).success).toBe(true);
+    expect(deploys.safeParse({ environmentKey: '../x' }).success).toBe(false);
+  });
+
+  it('7: tool lists hold at most every tool', () => {
+    const tools = [...MCP_TOOLS, 'run_query'];
+    expect(MCP_BRIDGE_METHODS['bridge.prove'].result.safeParse({ project: null, tools }).success).toBe(false);
+    expect(MCP_BRIDGE_EVENTS['bridge.changed'].payload.safeParse({ tools }).success).toBe(false);
+    expect(MCP_BRIDGE_EVENTS['bridge.changed'].payload.safeParse({ tools: [...MCP_TOOLS] }).success).toBe(
+      true,
+    );
+  });
+
+  it('7: the launcher carries at most MCP_LAUNCHER_ENV_MAX environment variables', () => {
+    const launcher = {
+      command: '/usr/bin/x',
+      args: [],
+      env: { ELECTRON_RUN_AS_NODE: '1' },
+      temporary: false,
+    };
+    expect(McpLauncherSchema.safeParse(launcher).success).toBe(true);
+    const env = Object.fromEntries(
+      Array.from({ length: MCP_LAUNCHER_ENV_MAX + 1 }, (_, i) => [`V${i}`, '1']),
+    );
+    expect(McpLauncherSchema.safeParse({ ...launcher, env }).success).toBe(false);
+  });
+
+  it('7: an agent’s folder is a local absolute path, never a network share', () => {
+    const prove = MCP_BRIDGE_METHODS['bridge.prove'].params;
+    const params = { proof: nonce, client: { name: 'claude-code', version: null } };
+    expect(prove.safeParse({ ...params, root: '/Users/dev/shop' }).success).toBe(true);
+    expect(prove.safeParse({ ...params, root: 'C:\\dev\\shop' }).success).toBe(true);
+    for (const root of ['//host/share', '\\\\host\\share', '//?/C:/dev'])
+      expect(prove.safeParse({ ...params, root }).success, root).toBe(false);
   });
 });
