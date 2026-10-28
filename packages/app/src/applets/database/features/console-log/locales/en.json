@@ -24,7 +24,8 @@
       "app": "App",
       "startup": "Startup",
       "mcp": "MCP",
-      "mcpAgent": "MCP · {agent}"
+      "mcpAgent": "MCP · {agent}",
+      "ai": "AI"
     },
     "status": {
       "ok": "Succeeded",

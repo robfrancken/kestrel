@@ -6,7 +6,6 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { BridgeMethodHandlers } from '#core/mcp-bridge';
 import { writeStatement } from '#core/mcp-bridge/database/statement';
-import { MCP_WRITE_ROWS_MAX } from '#core/mcp-bridge/database/write';
 import type { RuntimeConnectionManager } from '#core/runtime/connection-manager';
 import type { RuntimeSession } from '#core/runtime/managed-session';
 import { allowAll, onJobSession } from '#core/runtime/query/bounded-read';
@@ -251,15 +250,18 @@ describe('bridge.runWrite on SQLite, every layer', () => {
     expect(canary(file)).toEqual([{ note: 'alive' }]);
   });
 
-  // Follow-up to the security review of #441: the row cap is checked inside the write's own transaction.
-  it(`a write that changes more than ${MCP_WRITE_ROWS_MAX} rows is rolled back and refused; one at the cap commits`, async () => {
+  // Follow-up to the security review of #441: the row cap is checked inside the write's own transaction. #448's cap is
+  // the setting mcp.writeRowsMax (2.42.0), and a write past it is refused with the reason tooManyRows.
+  it('a write that changes more than mcp.writeRowsMax rows is rolled back and refused with tooManyRows; one at the cap commits', async () => {
     await f.app.mcp.setEnabled({ enabled: true });
-    // The canary's row and MCP_WRITE_ROWS_MAX more.
+    const cap = 5;
+    await f.app.settings.set({ key: 'mcp.writeRowsMax', value: cap });
+    // The canary's row and `cap` more.
     const { id, file } = await sqlite(f, {
       setup: (db) => {
         const insert = db.prepare("insert into mcp_canary (note) values ('alive')");
         db.transaction(() => {
-          for (let i = 0; i < MCP_WRITE_ROWS_MAX; i++) insert.run();
+          for (let i = 0; i < cap; i++) insert.run();
         })();
       },
     });
@@ -269,14 +271,20 @@ describe('bridge.runWrite on SQLite, every layer', () => {
     const over = "update mcp_canary set note = 'over' where id > 0";
     await expect(a.bridge.bridge.runWrite({ connectionId: id, sql: over })).rejects.toMatchObject({
       code: 'INVALID_INPUT',
-      message: expect.stringMatching(new RegExp(`more than ${MCP_WRITE_ROWS_MAX} rows`)) as string,
+      message: expect.stringMatching(new RegExp(`more than ${cap} rows`)) as string,
+      data: { reason: 'tooManyRows' },
     });
     expect(notes()).toEqual(new Set(['alive']));
     expect(entries.filter((e) => e.origin === 'mcp').map((e) => e.sql)).toEqual(['BEGIN', over]);
     await expect(
       a.bridge.bridge.runWrite({ connectionId: id, sql: "update mcp_canary set note = 'cap' where id > 1" }),
-    ).resolves.toMatchObject({ rowsAffected: MCP_WRITE_ROWS_MAX });
+    ).resolves.toMatchObject({ rowsAffected: cap });
     expect(notes()).toEqual(new Set(['alive', 'cap']));
+    // A refusal, not an error, in the activity log.
+    expect((await f.app.mcp.activity.list({})).map((x) => [x.status, x.reason])).toEqual([
+      ['refused', 'tooManyRows'],
+      ['ok', null],
+    ]);
   });
 
   // #448's known limit: a driver that reports no count would slip past the cap, so its write is rolled back instead.

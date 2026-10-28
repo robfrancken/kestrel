@@ -17,7 +17,10 @@ const oneStatement = (): Error =>
   suiteError('INVALID_INPUT', 'EXPLAIN takes one statement.', { data: { reason: 'oneStatement' } });
 
 export default defineMockHandlers({
-  'explain.plan': ({ connectionId, sessionKey, database, sql, analyze, confirmationToken }, { mock }) => {
+  'explain.plan': (
+    { connectionId, sessionKey, database, sql, analyze, origin = 'editor', confirmationToken },
+    { mock },
+  ) => {
     const engine = asMockEngine(mock.ready(connectionId).server.engine);
     const statements = summarize(sql, engine);
     if (statements.length !== 1) throw oneStatement();
@@ -27,7 +30,7 @@ export default defineMockHandlers({
       connectionId,
       sessionKey,
       statements: analyzed ? statements : summarize(explainText(engine, sql), engine),
-      origin: 'editor',
+      origin,
       atLeast: analyzed && connectionPolicy(mock, connectionId).protected ? 'confirm' : undefined,
       confirmationToken,
     });
@@ -36,7 +39,7 @@ export default defineMockHandlers({
       mock.console({
         connectionId,
         sessionKey,
-        origin: 'editor',
+        origin,
         sql: `EXPLAIN ANALYZE ${sql}`,
         startedAt: mock.iso(),
         durationMs: 3,

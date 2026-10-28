@@ -50,6 +50,8 @@ export const MCP_REASONS = [
   'readOnlyUnavailable',
   'busy',
   'nameMismatch',
+  // #448 (2.42.0): the write changed more than `mcp.writeRowsMax` rows, so it was rolled back.
+  'tooManyRows',
 ] as const;
 export type McpReason = (typeof MCP_REASONS)[number];
 

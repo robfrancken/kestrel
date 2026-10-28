@@ -24,6 +24,7 @@ export const SCENARIO_NAMES = [
   'deploy',
   'bigPlan',
   'erDiagram',
+  'ai',
 ] as const;
 export type ScenarioName = (typeof SCENARIO_NAMES)[number];
 
@@ -60,6 +61,11 @@ export interface Scenario {
   bigPlan: boolean;
   /** Add schemas `app` (300 tables with every kind of key), `audit` and `scratch` to prod-eu's shop (WP 5.8). */
   erDiagram: boolean;
+  /**
+   * WPs 5.16 and 5.17 (plan §5.2): AI on, an Anthropic provider with a key and a local Ollama, local-sqlite opted in,
+   * and prod-eu opted in before it was protected, so it needs confirming again.
+   */
+  ai?: boolean;
   /** Delay before every method answers. */
   latency(rng: Rng): number;
   /** Delay between connection-state steps while opening. */
@@ -425,6 +431,25 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     accounts: false,
     bigPlan: false,
     erDiagram: true,
+    latency: none,
+    stepMs: 20,
+    connectFailures: {},
+    queryFailure: null,
+  },
+  ai: {
+    name: 'ai',
+    fixtures: true,
+    huge: false,
+    projects: false,
+    code: false,
+    deploy: false,
+    customThemes: false,
+    files: false,
+    sites: false,
+    accounts: false,
+    bigPlan: false,
+    erDiagram: false,
+    ai: true,
     latency: none,
     stepMs: 20,
     connectFailures: {},

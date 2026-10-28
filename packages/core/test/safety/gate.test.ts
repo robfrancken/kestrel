@@ -332,6 +332,95 @@ describe('CockroachDB and Redshift SQL', () => {
   });
 });
 
+// WP 5.17 plan §3.5: origin ai. The gate adds reachesOutside to a statement that calls a function that reaches files,
+// the network or SQL in a string, or that the tokenizer can't read plainly; it makes the statement destructive.
+describe('origin ai', () => {
+  type Level = 'off' | 'readOnly' | 'confirmDestructive' | 'confirmWrites';
+  const check = (safeMode: Level, engine: string, sql: string, origin: 'ai' | 'editor' = 'ai') =>
+    setup({ safeMode, engine }).gate.check(
+      input({ origin, statements: summarize(sql, engine as Parameters<typeof summarize>[1]) }),
+    );
+  const outside = { kind: 'read', destructive: true, reasons: ['reachesOutside'] };
+  const PG_READ_FILE = "SELECT pg_read_file('/etc/passwd')";
+  const HTTP_POST = "SELECT http_post('https://example.com', 'x', 'text/plain')";
+
+  it('SELECT pg_read_file(…) and SELECT http_post(…) classify as reads, which is why readOnly alone would run them', () => {
+    for (const sql of [PG_READ_FILE, HTTP_POST])
+      expect(summarize(sql, 'postgres')[0]?.classification, sql).toMatchObject({
+        kind: 'read',
+        destructive: false,
+      });
+  });
+
+  it('ai: a read that calls pg_read_file gets reachesOutside and asks at level off', async () => {
+    await expect(check('off', 'postgres', PG_READ_FILE)).resolves.toMatchObject({
+      status: 'needsConfirmation',
+      statements: [{ sql: PG_READ_FILE, classification: outside }],
+    });
+  });
+
+  it('ai: a U&"…" name, UESCAPE, or a backslash in a MySQL string gets reachesOutside', async () => {
+    for (const [engine, sql] of [
+      ['postgres', 'SELECT U&"\\0070g_read_file"(\'/etc/passwd\')'],
+      ['postgres', "SELECT U&\"!0070g_read_file\" UESCAPE '!' ('/etc/passwd')"],
+      ['mysql', "SELECT 'C:\\\\temp' AS path"],
+      ['mariadb', "SELECT 'C:\\\\temp' AS path"],
+    ] as const)
+      await expect(check('confirmDestructive', engine, sql), `${engine}: ${sql}`).resolves.toMatchObject({
+        status: 'needsConfirmation',
+        statements: [
+          {
+            classification: {
+              destructive: true,
+              reasons: expect.arrayContaining(['reachesOutside']) as string[],
+            },
+          },
+        ],
+      });
+  });
+
+  it('ai: at readOnly, a read that calls http_post or pg_read_file asks', async () => {
+    for (const sql of [PG_READ_FILE, HTTP_POST])
+      await expect(check('readOnly', 'postgres', sql), sql).resolves.toMatchObject({
+        status: 'needsConfirmation',
+        level: 'readOnly',
+        statements: [{ classification: outside }],
+      });
+  });
+
+  it('editor: the same reads get no reachesOutside', async () => {
+    for (const level of ['off', 'confirmDestructive', 'readOnly'] as const)
+      for (const sql of [PG_READ_FILE, HTTP_POST, "SELECT 'C:\\\\temp' AS path"])
+        await expect(check(level, 'postgres', sql, 'editor'), `${level}: ${sql}`).resolves.toEqual({
+          allowed: true,
+        });
+  });
+
+  it('ai: a plain read follows the level, and the confirmation redeems once', async () => {
+    await expect(check('off', 'postgres', 'SELECT * FROM orders')).resolves.toEqual({ allowed: true });
+    const { gate } = setup({ safeMode: 'off', engine: 'postgres' });
+    const statements = summarize(PG_READ_FILE, 'postgres');
+    const asked = await gate.check(input({ origin: 'ai', statements }));
+    if (!('token' in asked)) throw new Error('expected a confirmation');
+    const confirmed = input({ origin: 'ai', statements, confirmationToken: asked.token });
+    await expect(gate.check(confirmed)).resolves.toEqual({ allowed: true });
+    await expect(gate.check(confirmed)).rejects.toMatchObject({ code: 'CONFIRMATION_INVALID' });
+  });
+
+  it('ai: on production, a read that reaches outside needs the typed name', async () => {
+    const { gate } = setup({ safeMode: 'confirmWrites', engine: 'postgres', environment: 'production' });
+    await expect(
+      gate.check(input({ origin: 'ai', statements: summarize(PG_READ_FILE, 'postgres') })),
+    ).resolves.toMatchObject({ status: 'needsConfirmation', requireTypedName: true });
+  });
+
+  it('ai: a write asks at level off', async () => {
+    await expect(check('off', 'postgres', 'UPDATE t SET a = 1 WHERE id = 1')).resolves.toMatchObject({
+      status: 'needsConfirmation',
+    });
+  });
+});
+
 // WP 5.9: a caller's floor (EXPLAIN ANALYZE on a protected connection always asks).
 describe('atLeast', () => {
   it('atLeast confirm asks for a read at confirmWrites, and at off', async () => {

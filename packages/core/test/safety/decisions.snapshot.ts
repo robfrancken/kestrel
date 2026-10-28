@@ -26,8 +26,9 @@ export const MIX_ORDER = Object.keys(MIXES) as Mix[];
  * tests it (`startup`: WP 10.5, which the spec says is allowed or rejected at every level and never confirmed).
  * `admin` (WP 4.1) came later too, but it decides exactly as `structure` does, so the snapshot lists it with
  * structure's letters. `mcp` (WP 5.18) never confirms and has its own tests in rules.test.ts and floors.test.ts.
+ * `ai` (WP 5.17) asks for every write at every level and has its own tests in rules.test.ts and gate.test.ts.
  */
-export const ORIGINS_AFTER_SNAPSHOT = ['startup', 'mcp'] as const satisfies readonly SafetyOrigin[];
+export const ORIGINS_AFTER_SNAPSHOT = ['startup', 'mcp', 'ai'] as const satisfies readonly SafetyOrigin[];
 
 /** The origins the snapshot covers. */
 export type SnapshotOrigin = Exclude<SafetyOrigin, (typeof ORIGINS_AFTER_SNAPSHOT)[number]>;

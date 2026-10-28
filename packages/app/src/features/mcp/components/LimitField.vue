@@ -9,7 +9,7 @@ import { useSettingsStore } from '#app/shell/stores/settings';
 // One agent limit (plan §5.1, Q16), as a settings row: applies on change (Enter or leaving the field); a value the
 // core rejects stays in the field with the range beside it.
 const props = defineProps<{
-  settingKey: Extract<SettingKey, 'mcp.maxRows' | 'mcp.timeoutSeconds'>;
+  settingKey: Extract<SettingKey, 'mcp.maxRows' | 'mcp.timeoutSeconds' | 'mcp.writeRowsMax'>;
   field: string;
   min: number;
   max: number;

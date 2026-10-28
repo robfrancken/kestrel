@@ -564,5 +564,12 @@ describe('Settings → Agents', () => {
     rows.dispatchEvent(new Event('change', { bubbles: true }));
     await until(() => byTestId('mcp.limits.maxRows.error') !== null, 'an inline error');
     expect(opened.shell.settings.settings['mcp.maxRows']).toBe(250);
+    // #448 (2.42.0): the most rows one agent write may change.
+    const writes = byTestId('mcp.limits.writeRowsMax') as HTMLInputElement;
+    expect(writes.closest('[data-setting-key="mcp.writeRowsMax"]')).not.toBeNull();
+    expect(writes.value).toBe('1000');
+    writes.value = '50';
+    writes.dispatchEvent(new Event('change', { bubbles: true }));
+    await until(() => opened.shell.settings.settings['mcp.writeRowsMax'] === 50, 'the write cap changes');
   });
 });

@@ -11,6 +11,7 @@ import {
   type SessionKey,
   type SessionState,
   type QueryParams,
+  type RunOrigin,
   type StatementSummary,
 } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
@@ -53,6 +54,8 @@ export interface RunParams {
   sql: string;
   sqlOffset: number;
   params?: QueryParams | undefined;
+  /** WP 5.17: `ai` for text the user accepted from AI; the gate, the console and history get it. */
+  origin?: RunOrigin | undefined;
   options?:
     | { stopOnError?: boolean | undefined; maxRows?: number | undefined; explain?: boolean | undefined }
     | undefined;
@@ -457,7 +460,7 @@ async function runAll(
     mock.console({
       connectionId: params.connectionId,
       sessionKey: params.sessionKey,
-      origin: 'editor',
+      origin: params.origin ?? 'editor',
       sql: statement.sql,
       startedAt,
       durationMs,
@@ -478,7 +481,7 @@ async function runAll(
       rowCount,
       rowsAffected: outcome?.rowsAffected ?? null,
       errorMessage: error?.message ?? null,
-      origin: 'editor',
+      origin: params.origin ?? 'editor',
       ...(statementParams ? { params: historyParameters(statementParams) } : {}),
     });
   }
@@ -530,7 +533,7 @@ export function startRun(
     connectionId: params.connectionId,
     sessionKey: params.sessionKey,
     statements,
-    origin: 'editor',
+    origin: params.origin ?? 'editor',
     ...(inlined && inlined.key !== '' ? { params: inlined.key } : {}),
     confirmationToken: params.confirmationToken,
   });

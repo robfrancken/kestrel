@@ -137,6 +137,10 @@
         "timeoutSeconds": {
           "label": "Agent query timeout (seconds)",
           "description": "An agent's statement is cancelled after this long (1–300)."
+        },
+        "writeRowsMax": {
+          "label": "Rows per agent write",
+          "description": "A write that changes more rows than this is rolled back (1–100,000)."
         }
       }
     }

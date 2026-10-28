@@ -19,6 +19,7 @@ export const ORIGINS = [
   'sqlFile',
   'restore',
   'admin',
+  'ai',
 ] as const satisfies readonly SafetyOrigin[];
 
 export function statement(

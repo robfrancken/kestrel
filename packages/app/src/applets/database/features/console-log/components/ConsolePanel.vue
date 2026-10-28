@@ -31,6 +31,7 @@ const ORIGINS: SafetyOrigin[] = [
   'app',
   'startup',
   'mcp',
+  'ai',
 ];
 const STATUSES: ConsoleEntry['status'][] = ['ok', 'error', 'cancelled'];
 const STATUS_CLASSES = {

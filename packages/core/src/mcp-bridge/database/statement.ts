@@ -1,22 +1,23 @@
 import type { StatementSummary } from '@suite/contracts';
-import { tokenize, unquoteIdentifier, type SqlDialect, type Token } from '@suite/sql-tools';
+import { tokenize, type SqlDialect, type Token } from '@suite/sql-tools';
 
 import { summarize } from '#core/runtime/safety';
+import {
+  ambiguity,
+  calledFrom,
+  listFor,
+  meaningfulTokens,
+  outsideFunction,
+} from '#core/runtime/safety/functions';
 import { isMcpDml, modifyingCte } from '#core/runtime/safety/rules';
 import { refusal } from '../handlers';
 
 // WP 5.18 plan §3.2.1 and §3.2.3, layer 1 of the injected-COMMIT regression: before the gate, the bridge takes one
 // statement per call, a read for run_query, and no call to a function that reaches files, the network or SQL held in a
-// string. Read-only stops writes, not those: a superuser, MySQL's FILE privilege, or dblink, postgres_fdw or http
-// installed would let them through, so this list is then the only guard, and a list can miss one. It is the bridge's
-// own: the editor and the gate are unchanged. A user function that happens to match is refused too, by name, and so
-// is one in a listed schema (`aws_s3.table_import_from_s3`).
-//
-// Text the tokenizer can't read the way the server will is refused before the list is checked (security review of
-// #433): on Postgres and its compatible engines, a `U&"…"` name or a UESCAPE, which can spell any function; on MySQL and MariaDB, a backslash in
-// a string, which escapes or not as the server's sql_mode says. With ANSI_QUOTES a `"…"` string is a name, so one
-// followed by `(` is checked as a call. Reads that lock rows or take a named lock are refused too, as smoke's SQL
-// checks refuse them (deploy/smoke/evaluate.ts).
+// string, nor text the tokenizer can't read the way the server will. Both checks live with the gate
+// (runtime/safety/functions.ts), which gives origin `ai` the reason reachesOutside for the same statements (WP 5.17);
+// for agents they are refusals. Reads that lock rows or take a named lock are refused too, as smoke's SQL checks
+// refuse them (deploy/smoke/evaluate.ts).
 //
 // run_write (§3.2.5) takes the same one statement, under the same rules, and only DML the gate's own rule admits with
 // mcpWrites (`isMcpDml`): INSERT, UPDATE, DELETE, MERGE or REPLACE, with no COPY, LOAD, OUTFILE or DUMPFILE, and never
@@ -24,49 +25,7 @@ import { refusal } from '../handlers';
 // MERGE with a THEN DELETE action, which can empty a table with no WHERE to see, a named lock, or a write that starts
 // with WITH, which the gate counts as destructive (`modifyingCte`) and would only refuse as needing confirmation.
 
-/** Postgres's refused functions, which its compatible engines share (WP 5.6). */
-const POSTGRES_REFUSED: readonly string[] = [
-  'pg_read_file',
-  'pg_read_binary_file',
-  'pg_ls_*',
-  'pg_stat_file',
-  'dblink*',
-  'http*',
-  'pg_notify',
-  'lo_*',
-  'query_to_xml*',
-  'cursor_to_xml*',
-  'ts_stat',
-  'ts_rewrite',
-  'crosstab*',
-  'connectby',
-  // adminpack
-  'pg_file_unlink',
-  'pg_file_rename',
-  'pg_file_sync',
-  'pg_logdir_ls',
-  // Aurora and RDS: S3 and Lambda
-  'aws_s3*',
-  'query_export_to_s3',
-  'aws_lambda*',
-  'invoke',
-];
-
-/**
- * The functions an agent's statement may not call, by engine; `*` matches by prefix. An engine without a list takes
- * its dialect's (a Postgres-compatible engine, Postgres's). CockroachDB and Redshift have dialects of their own, so
- * they name Postgres's list (WP 5.6); WP 5.3 adds `sqlserver` when that engine lands.
- */
-export const MCP_REFUSED_FUNCTIONS: Readonly<Record<string, readonly string[]>> = {
-  postgres: POSTGRES_REFUSED,
-  cockroachdb: POSTGRES_REFUSED,
-  redshift: POSTGRES_REFUSED,
-  // Aurora MySQL's lambda_sync and lambda_async
-  mysql: ['load_file', 'sys_exec', 'sys_eval', 'lambda_sync', 'lambda_async'],
-  mariadb: ['load_file', 'sys_exec', 'sys_eval', 'lambda_sync', 'lambda_async'],
-};
-
-/** Functions that take a lock for longer than the statement, by engine, as MCP_REFUSED_FUNCTIONS. */
+/** Functions that take a lock for longer than the statement, by engine, as OUTSIDE_FUNCTIONS. */
 const POSTGRES_LOCKS: readonly string[] = [
   'pg_advisory_lock*',
   'pg_advisory_xact_lock*',
@@ -82,90 +41,6 @@ const LOCK_FUNCTIONS: Readonly<Record<string, readonly string[]>> = {
 
 /** The words after FOR that lock rows (FOR UPDATE, FOR NO KEY UPDATE, FOR SHARE, FOR KEY SHARE). */
 const ROW_LOCKS: ReadonlySet<string> = new Set(['update', 'share', 'no', 'key']);
-
-/** `table`'s list for `engine`, with its dialect's when they differ. */
-function listFor(table: Readonly<Record<string, readonly string[]>>, engine: string, dialect: SqlDialect) {
-  const own = table[engine] ?? [];
-  return dialect === engine ? own : [...own, ...(table[dialect] ?? [])];
-}
-
-const matches = (name: string, entry: string): boolean =>
-  entry.endsWith('*') ? name.startsWith(entry.slice(0, -1)) : name === entry;
-
-const NAME_TYPES: ReadonlySet<Token['type']> = new Set(['identifier', 'keyword', 'quotedIdentifier']);
-const MYSQL_FAMILY: ReadonlySet<SqlDialect> = new Set(['mysql', 'mariadb']);
-/** The dialects that read `U&"…"` names and UESCAPE (WP 5.6: CockroachDB's and Redshift's too). */
-const POSTGRES_FAMILY: ReadonlySet<SqlDialect> = new Set(['postgres', 'cockroachdb', 'redshift']);
-
-const meaningfulTokens = (sql: string, dialect: SqlDialect): Token[] =>
-  tokenize(sql, dialect).filter((t) => t.type !== 'whitespace' && t.type !== 'comment');
-
-/** A name as the server reads it: unquoted, case-folded. A `"…"` string is one on MySQL with ANSI_QUOTES. */
-function nameOf(token: Token, dialect: SqlDialect): string | null {
-  if (token.type === 'quotedIdentifier') return unquoteIdentifier(token.text).toLowerCase();
-  if (token.type === 'string' && MYSQL_FAMILY.has(dialect) && token.text.startsWith('"'))
-    return unquoteIdentifier(token.text).toLowerCase();
-  return NAME_TYPES.has(token.type) ? token.text.toLowerCase() : null;
-}
-
-/**
- * The names of every call in `sql`, each with the parts of its qualifier (`aws_s3.table_import_from_s3` gives both). A
- * call is a name followed by `(`, comments and spaces between them skipped, so text in strings and comments never
- * matches.
- */
-function calls(tokens: readonly Token[], dialect: SqlDialect): string[][] {
-  const found: string[][] = [];
-  for (let i = 0; i + 1 < tokens.length; i++) {
-    if (tokens[i + 1]!.text !== '(') continue;
-    const name = nameOf(tokens[i]!, dialect);
-    if (name === null) continue;
-    const parts = [name];
-    for (let j = i - 1; j > 0 && tokens[j]!.text === '.'; j -= 2) {
-      const part = nameOf(tokens[j - 1]!, dialect);
-      if (part === null) break;
-      parts.push(part);
-    }
-    found.push(parts);
-  }
-  return found;
-}
-
-/** The first name of `listed` that `tokens` call, as written but unquoted and case-folded, or null. */
-function calledFrom(tokens: readonly Token[], dialect: SqlDialect, listed: readonly string[]): string | null {
-  if (listed.length === 0) return null;
-  for (const parts of calls(tokens, dialect)) {
-    const name = parts.find((part) => listed.some((entry) => matches(part, entry)));
-    if (name !== undefined) return name;
-  }
-  return null;
-}
-
-/** The first listed function `sql` calls, or null. */
-export function refusedFunction(sql: string, dialect: SqlDialect, engine: string): string | null {
-  return calledFrom(meaningfulTokens(sql, dialect), dialect, listFor(MCP_REFUSED_FUNCTIONS, engine, dialect));
-}
-
-/** Why the server could read `sql` otherwise than the tokenizer does, or null. */
-function ambiguity(sql: string, dialect: SqlDialect): string | null {
-  const tokens = tokenize(sql, dialect);
-  if (POSTGRES_FAMILY.has(dialect)) {
-    for (let i = 0; i < tokens.length; i++) {
-      const token = tokens[i]!;
-      if (NAME_TYPES.has(token.type) && token.text.toLowerCase() === 'uescape')
-        return 'Agents can’t send UESCAPE: a Unicode-escaped name can spell any function';
-      if (
-        token.type === 'identifier' &&
-        token.text.toLowerCase() === 'u' &&
-        tokens[i + 1]?.text === '&' &&
-        tokens[i + 2]?.type === 'quotedIdentifier'
-      )
-        return 'Agents can’t send a U&"…" name: it can spell any function';
-    }
-  }
-  if (MYSQL_FAMILY.has(dialect) && tokens.some((t) => t.type === 'string' && t.text.includes('\\')))
-    return 'Agents can’t send a backslash in a string on MySQL or MariaDB: the server’s sql_mode decides where the string ends';
-  return null;
-}
 
 /** The words of `tokens`, lower-cased: keywords and identifiers only, so text in strings and comments never counts. */
 const wordsOf = (tokens: readonly Token[]): string[] =>
@@ -206,8 +81,12 @@ export function oneStatement(sql: string, dialect: SqlDialect, engine: string): 
     );
   const ambiguous = ambiguity(statement.sql, dialect);
   if (ambiguous !== null)
-    throw refusal('functionNotAllowed', ambiguous, 'Write it plainly, or run it in the app.');
-  const name = refusedFunction(statement.sql, dialect, engine);
+    throw refusal(
+      'functionNotAllowed',
+      `Agents can’t send ${ambiguous}`,
+      'Write it plainly, or run it in the app.',
+    );
+  const name = outsideFunction(statement.sql, dialect, engine);
   if (name !== null)
     throw refusal(
       'functionNotAllowed',

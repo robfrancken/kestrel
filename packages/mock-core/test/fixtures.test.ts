@@ -56,6 +56,8 @@ describe('fixture connections and drivers', () => {
       'deploy',
       'bigPlan',
       'erDiagram',
+      // WPs 5.16 and 5.17 (2.42.0).
+      'ai',
     ]);
     expect(Object.keys(SCENARIOS).sort()).toEqual([...SCENARIO_NAMES].sort());
   });

@@ -96,8 +96,11 @@ describe('settings (spec 02 §11)', () => {
       'snippets.library': [],
       'mcp.maxRows': 500,
       'mcp.timeoutSeconds': 30,
+      'mcp.writeRowsMax': 1000,
+      'ai.maxContextTokens': 8000,
+      'ai.maxOutputTokens': 2048,
     });
-    expect(SETTING_KEYS).toHaveLength(77);
+    expect(SETTING_KEYS).toHaveLength(80);
   });
 
   it('names the settings an import or sync never carries, all of them real keys (WP 4.1)', () => {
@@ -375,7 +378,13 @@ describe('settings (spec 02 §11)', () => {
     expect(() => parseSettingValue('notifications.os', 'yes')).toThrow(SuiteErrorException);
   });
 
-  it('bounds capture and snapshots as the capture and snapshot design says (§5, §11), and the MCP caps (WP 5.18)', () => {
+  it('mcp.writeRowsMax defaults to 1,000 and refuses 0 and 100,001 (#448, 2.42.0)', () => {
+    expect(defaultSettings()['mcp.writeRowsMax']).toBe(1000);
+    expect(() => parseSettingValue('mcp.writeRowsMax', 0)).toThrow(SuiteErrorException);
+    expect(() => parseSettingValue('mcp.writeRowsMax', 100_001)).toThrow(SuiteErrorException);
+  });
+
+  it('bounds capture and snapshots as the capture and snapshot design says (§5, §11), and the MCP and AI caps (WPs 5.18, 5.16)', () => {
     const bounds = {
       'capture.retentionHours': [1, 168],
       'capture.siteMiB': [16, 4096],
@@ -385,6 +394,11 @@ describe('settings (spec 02 §11)', () => {
       // WP 5.18 plan Q16: rows an agent's query returns at most, and seconds it may run.
       'mcp.maxRows': [1, 5000],
       'mcp.timeoutSeconds': [1, 300],
+      // #448 (2.42.0): the most rows one agent write may change; past it the write is rolled back.
+      'mcp.writeRowsMax': [1, 100_000],
+      // WP 5.16 plan Q16 (2.42.0): the context's estimated tokens, and the answer's.
+      'ai.maxContextTokens': [1000, 200_000],
+      'ai.maxOutputTokens': [256, 32_000],
     } as const;
     for (const [key, [min, max]] of Object.entries(bounds) as [
       keyof typeof bounds,

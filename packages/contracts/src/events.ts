@@ -7,6 +7,7 @@ import { REVIEW_EVENTS } from './applets/review/events';
 import { DEPLOY_EVENTS } from './applets/deploy/events';
 import { CAPTURE_EVENTS } from './capture';
 import { MCP_EVENTS } from './mcp';
+import { AI_EVENTS } from './ai';
 import { event, type PayloadOf } from './catalog';
 import { ConnectionStateSchema } from './connections';
 import { ConsoleEntrySchema } from './console';
@@ -137,6 +138,8 @@ export const CORE_EVENTS = {
   ...SNAPSHOTS_EVENTS,
   // WP 5.18 (2.39.0).
   ...MCP_EVENTS,
+  // WPs 5.16 and 5.17 (2.42.0).
+  ...AI_EVENTS,
 } as const;
 
 export type CoreEventName = keyof typeof CORE_EVENTS;

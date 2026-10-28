@@ -227,4 +227,47 @@ contract('query', ({ test }) => {
     await expect(ask(1, again.token)).resolves.toMatchObject({ status: 'started' });
     await runFinished;
   });
+  // WP 5.17 (2.42.0): text the user accepted from the AI runs with origin ai.
+  test('a run with origin ai is recorded with origin ai', async ({ core, target }) => {
+    const connectionId = await openSqlite(core, target);
+    await setSafeMode(core, connectionId, 'off');
+    const runFinished = nextEvent(core, 'query.runFinished');
+    const entry = nextEvent(core, 'console.entry');
+    const started = await core.query.run({
+      connectionId,
+      sessionKey: 'tab:contract',
+      sql: 'SELECT 42 AS ai_answer',
+      sqlOffset: 0,
+      origin: 'ai',
+    });
+    expect(started.status).toBe('started');
+    await runFinished;
+    expect(await entry).toMatchObject({ origin: 'ai', sql: 'SELECT 42 AS ai_answer' });
+    const history = await core.history.search({ connectionId, limit: 10 });
+    expect(history.find((h) => h.sql === 'SELECT 42 AS ai_answer')).toMatchObject({ origin: 'ai' });
+  });
+
+  test('origin ai asks for a write at level off; the same write typed runs', async ({ core, target }) => {
+    const { connectionId } = await withItems(core, target, 1);
+    await setSafeMode(core, connectionId, 'off');
+    const write = {
+      connectionId,
+      sessionKey: 'tab:contract' as const,
+      sql: "UPDATE contract_items SET label = 'ai' WHERE id = 1",
+      sqlOffset: 0,
+    };
+    const asked = await core.query.run({ ...write, origin: 'ai' });
+    expect(asked).toMatchObject({ status: 'needsConfirmation', level: 'off' });
+    if (asked.status !== 'needsConfirmation') return;
+    const runFinished = nextEvent(core, 'query.runFinished');
+    await expect(
+      core.query.run({ ...write, origin: 'ai', confirmationToken: asked.token }),
+    ).resolves.toMatchObject({
+      status: 'started',
+    });
+    await runFinished;
+    const typedFinished = nextEvent(core, 'query.runFinished');
+    await expect(core.query.run(write)).resolves.toMatchObject({ status: 'started' });
+    await typedFinished;
+  });
 });
