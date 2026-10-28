@@ -6,7 +6,7 @@ import {
   CommonNativeSelect,
   CommonNativeSelectOption,
 } from '@suite/ui-kit';
-import { computed } from 'vue';
+import { computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import type {
@@ -15,7 +15,11 @@ import type {
 } from '#app/applets/database/features/transfer/composables/import-wizard';
 
 // Step 5: batch size, transaction, what to do with a bad row, and how empty and NULL values read.
-const props = defineProps<{ wizard: ImportWizard }>();
+const props = defineProps<{
+  wizard: ImportWizard;
+  /** The engine's name when it has no savepoints (Amazon Redshift): bad rows can't be skipped in one transaction. */
+  noSavepoints?: string | null;
+}>();
 const { choices } = props.wizard;
 const { t } = useI18n();
 
@@ -32,6 +36,17 @@ const onError = computed({
   get: () => choices.value.onError,
   set: (v: string) => set('onError', v === 'skip' ? 'skip' : 'abort'),
 });
+
+// Skipping a bad row inside a transaction takes a savepoint (WP 5.6 plan §2.6): without one, the core refuses the
+// combination, so the transaction goes off while bad rows are skipped.
+const transactionBlocked = computed(() => props.noSavepoints != null && choices.value.onError === 'skip');
+watch(
+  transactionBlocked,
+  (blocked) => {
+    if (blocked && choices.value.useTransaction) set('useTransaction', false);
+  },
+  { immediate: true },
+);
 </script>
 
 <template>
@@ -73,6 +88,8 @@ const onError = computed({
       <CommonCheckbox
         id="transfer-import-transaction"
         :model-value="choices.useTransaction"
+        :disabled="transactionBlocked"
+        :aria-describedby="transactionBlocked ? 'transfer-import-no-savepoints' : undefined"
         data-testid="transfer.import.transaction"
         @update:model-value="(v) => set('useTransaction', v === true)"
       />
@@ -98,6 +115,14 @@ const onError = computed({
     </div>
     <p v-if="choices.onError === 'skip'" class="col-span-2 text-xs text-muted-foreground">
       {{ t('transfer.import.skipNote') }}
+    </p>
+    <p
+      v-if="transactionBlocked"
+      id="transfer-import-no-savepoints"
+      class="col-span-2 text-xs text-muted-foreground"
+      data-testid="transfer.import.noSavepoints"
+    >
+      {{ t('transfer.import.noSavepoints', { engine: noSavepoints }) }}
     </p>
   </div>
 </template>

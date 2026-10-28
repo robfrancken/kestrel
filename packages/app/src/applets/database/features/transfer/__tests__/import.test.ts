@@ -1,6 +1,7 @@
 import { DEFAULT_SAFE_MODE_LEVELS, type ConfirmationRequired, type ObjectRef } from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { useConnectionsStore } from '#app/shell/stores/connections';
 import { useJobsStore } from '../stores/jobs';
 import {
   all,
@@ -45,8 +46,13 @@ function answerConfirm(a: TestApp, answer: boolean): ReturnType<typeof vi.fn<Con
   return confirm;
 }
 
-async function openWizard(connectionId: string, ref?: ObjectRef): Promise<TestApp> {
+async function openWizard(
+  connectionId: string,
+  ref?: ObjectRef,
+  prepare: (a: TestApp) => void = () => undefined,
+): Promise<TestApp> {
   app = await mountTransfer(connectionId);
+  prepare(app);
   void run(app, 'transfer.importCsv', ref ? { ref } : {});
   await waitFor('transfer.import.dialog');
   return app;
@@ -175,8 +181,8 @@ describe('import wizard: target and mapping', () => {
 });
 
 describe('import wizard: options, confirmation and job', () => {
-  async function toOptions(connectionId: string): Promise<TestApp> {
-    const a = await openWizard(connectionId);
+  async function toOptions(connectionId: string, prepare?: (a: TestApp) => void): Promise<TestApp> {
+    const a = await openWizard(connectionId, undefined, prepare);
     await toPreview();
     await click('transfer.import.next');
     await waitFor('transfer.import.target');
@@ -220,6 +226,42 @@ describe('import wizard: options, confirmation and job', () => {
     expect(value('transfer.import.batchRows')).toBe('1000');
     expect(checked('transfer.import.transaction')).toBe('true');
     expect(value('transfer.import.onError')).toBe('abort');
+  });
+
+  // WP 5.6 (plan §2.6, review focus 5): Amazon Redshift has no savepoints. Here the SQLite connection reports none.
+  it('turns the transaction off while skipping bad rows on an engine without savepoints, and says why', async () => {
+    const a = await toOptions(CONNECTION_IDS.localSqlite, () => {
+      const connections = useConnectionsStore();
+      const info = connections.infos[CONNECTION_IDS.localSqlite]!;
+      connections.opened({ ...info, capabilities: { ...info.capabilities, savepoints: false } });
+    });
+    const calls = watchRequests(a);
+    expect(checked('transfer.import.transaction')).toBe('true');
+    expect(byTestId('transfer.import.transaction')?.hasAttribute('disabled')).toBe(false);
+    expect(byTestId('transfer.import.noSavepoints')).toBeNull();
+    await type('transfer.import.onError', 'skip');
+    await settle(10);
+    expect(checked('transfer.import.transaction')).toBe('false');
+    expect(byTestId('transfer.import.transaction')?.hasAttribute('disabled')).toBe(true);
+    expect(text('transfer.import.noSavepoints')).toBe(
+      "SQLite has no savepoints, so bad rows can't be skipped inside one transaction. Import without a transaction, or stop at the first bad row.",
+    );
+    await click('transfer.import.start');
+    await click('edits.review.commit');
+    await settle(30);
+    expect((paramsOf(calls, 'transfer.importCsv')[0] as { options: unknown }).options).toMatchObject({
+      onError: 'skip',
+      useTransaction: false,
+    });
+  });
+
+  it('keeps the transaction switch on an engine with savepoints while skipping bad rows', async () => {
+    await toOptions(CONNECTION_IDS.localSqlite);
+    await type('transfer.import.onError', 'skip');
+    await settle(10);
+    expect(checked('transfer.import.transaction')).toBe('true');
+    expect(byTestId('transfer.import.transaction')?.hasAttribute('disabled')).toBe(false);
+    expect(byTestId('transfer.import.noSavepoints')).toBeNull();
   });
 
   it('asks through executionConfirm on prod-eu, then starts the job with the token', async () => {
