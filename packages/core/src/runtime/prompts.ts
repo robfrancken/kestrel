@@ -1,6 +1,13 @@
 import { randomUUID } from 'node:crypto';
 
-import { suiteError, PROMPT_TIMEOUT_MS, type PromptRequest, type PromptResponse } from '@suite/contracts';
+import { brand } from '@suite/brand';
+import {
+  suiteError,
+  PROMPT_TIMEOUT_MS,
+  type PromptRequest,
+  type PromptResponse,
+  type SuiteErrorException,
+} from '@suite/contracts';
 
 import type { EventBus, OriginPort } from '../services';
 
@@ -19,6 +26,31 @@ export interface PromptManager {
   respond(origin: OriginPort, promptId: string, response: PromptResponse): void;
   /** Cancels every open prompt of a window that went away. */
   cancelForOrigin(origin: OriginPort): void;
+  /**
+   * WP 5.18 (plan §3.2.4): `origin` has no window to answer in (an MCP bridge client), so `ask` refuses at once with the
+   * error the prompt stood for, rather than wait PROMPT_TIMEOUT_MS. Returns the function that ends it.
+   */
+  withoutPrompts(origin: OriginPort): () => void;
+}
+
+/** The error a prompt stands for when nobody can answer it, with what to do in the app instead. */
+function unanswerable(kind: Kind): SuiteErrorException {
+  switch (kind) {
+    case 'secret':
+    case 'keyboardInteractive':
+      return suiteError('SECRET_UNAVAILABLE', 'This connection needs a password that isn’t saved', {
+        hint: `Connect once in ${brand.name} and save the password.`,
+      });
+    case 'hostKey':
+      return suiteError('SSH_HOST_KEY_UNKNOWN', 'The SSH host key hasn’t been accepted yet', {
+        hint: `Connect once in ${brand.name} and accept the host key.`,
+      });
+    case 'confirm':
+      return suiteError('READ_ONLY_VIOLATION', 'This needs a person to confirm it', {
+        hint: `Do it in ${brand.name}, where you can confirm.`,
+        data: { reason: 'needsPrompt' },
+      });
+  }
 }
 
 interface Pending {
@@ -37,10 +69,12 @@ export function createPromptManager(deps: { events: EventBus; timeoutMs?: number
   const { events } = deps;
   const timeoutMs = deps.timeoutMs ?? PROMPT_TIMEOUT_MS;
   const pending = new Map<string, Pending>();
+  const headless = new Set<string>();
 
   return {
     ask<K extends Kind>(origin: OriginPort, request: PromptRequestOf<K>, signal?: AbortSignal) {
       if (signal?.aborted) return Promise.reject(suiteError('CANCELLED', 'Cancelled'));
+      if (headless.has(origin.id)) return Promise.reject(unanswerable(request.kind));
       const promptId = randomUUID();
       return new Promise<PromptResponseOf<K>>((resolve, reject) => {
         const finish = (): boolean => {
@@ -80,6 +114,11 @@ export function createPromptManager(deps: { events: EventBus; timeoutMs?: number
     cancelForOrigin(origin) {
       for (const open of [...pending.values()])
         if (open.origin.id === origin.id) open.cancel('PROMPT_CANCELLED', 'The window closed');
+    },
+
+    withoutPrompts(origin) {
+      headless.add(origin.id);
+      return () => headless.delete(origin.id);
     },
   };
 }
