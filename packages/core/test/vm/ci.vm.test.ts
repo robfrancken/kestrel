@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 
@@ -15,8 +16,10 @@ import { asRoot, PUBLIC_KEY, STATE, vmSession, vms, type Vm } from './vm';
 // recipe's branch. `;`, `$(…)`, a newline, a short SHA and any other command exit 2 before anything runs, and another
 // branch's commit is fetched, refused (exit 1) and changes nothing; a SHA on the branch deploys, under the same lock and
 // layout as a deploy from the app, with "by":"ci" in the history. The deploy runs detached from the CI's session
-// (review of #411): a CI that goes away mid-deploy stops following it, and the deploy still ends and frees the lock. It runs only through `pnpm test:vm` (test/vm/README.md), never in `pnpm test`; the CI key is a test
-// key under test/vm/.state, as the plan's PR 12 row says.
+// (review of #411): a CI that goes away mid-deploy stops following it, and the deploy still ends and frees the lock. A
+// shell, with or without a terminal (`ssh -t`), gets no further than any other command, and a revoked key no further
+// than sshd (deploy Phase 4 brief, PR 12). It runs only through `pnpm test:vm` (test/vm/README.md), never in `pnpm
+// test`; the CI key is a test key under test/vm/.state, as the plan's PR 12 row says.
 
 const USER = 'cideploy';
 const HOME = `/home/${USER}`;
@@ -101,6 +104,32 @@ for (const vm of vms())
       }
     }
 
+    /**
+     * The system's ssh client with the CI key, as a runner (or whoever holds the key) can send what the session API
+     * doesn't: a shell, and a terminal. No config, agent or known_hosts of this machine's is read.
+     */
+    function ssh(options: string[], command: string[] = []): Promise<number | null> {
+      return new Promise((resolve) => {
+        execFile(
+          'ssh',
+          [
+            ...['-F', '/dev/null', '-i', keyFile, '-o', 'IdentitiesOnly=yes', '-o', 'IdentityAgent=none'],
+            ...[
+              '-o',
+              'BatchMode=yes',
+              '-o',
+              'StrictHostKeyChecking=no',
+              '-o',
+              'UserKnownHostsFile=/dev/null',
+            ],
+            ...['-o', 'LogLevel=ERROR', ...options, `${USER}@${vm.address}`, ...command],
+          ],
+          { timeout: 60_000 },
+          (error) => resolve(error === null ? 0 : typeof error.code === 'number' ? error.code : null),
+        );
+      });
+    }
+
     const current = () => asRoot(vm, `readlink ${PATH}/current || true`);
 
     it('refuses anything but one full SHA on the branch, and changes nothing', async () => {
@@ -148,6 +177,14 @@ for (const vm of vms())
       expect(await asRoot(vm, `test -d ${meta}/lock && echo held || echo free`)).toBe('free\n');
     }, 300_000);
 
+    it('refuses a shell, with a terminal or without, as it refuses any other command', async () => {
+      const before = await current();
+      expect(await ssh(['-T'])).toBe(2);
+      expect(await ssh(['-tt'])).toBe(2);
+      expect(await ssh(['-tt'], ['id'])).toBe(2);
+      expect(await current()).toBe(before);
+    }, 120_000);
+
     it('gives the key no pty and no forwarding', async () => {
       const line = await asRoot(vm, `grep ' ${ciComment(ENVIRONMENT)}$' ${HOME}/.ssh/authorized_keys`);
       for (const option of [
@@ -159,4 +196,24 @@ for (const vm of vms())
       ])
         expect(line).toContain(option);
     });
+
+    // The core's revoke: the environment's key line and script go, the user's other keys stay.
+    it('lets a revoked key no further than sshd', async () => {
+      const session = await vmSession(vm, USER);
+      try {
+        await writeCi(session, ENVIRONMENT, null);
+      } finally {
+        await session.close();
+      }
+      await expect(send(shas.main)).rejects.toThrow();
+      expect(await ssh(['-T'])).toBe(255);
+      expect(
+        await asRoot(vm, `grep -c ' ${ciComment(ENVIRONMENT)}$' ${HOME}/.ssh/authorized_keys || true`),
+      ).toBe('0\n');
+      expect(await asRoot(vm, `grep -cF '${PUBLIC_KEY()}' ${HOME}/.ssh/authorized_keys`)).toBe('1\n');
+    }, 120_000);
+
+    // #411's review, for PR 12: the CI status should say when the Server's AuthorizedKeysFile leaves out
+    // ~/.ssh/authorized_keys, where the key line goes. Neither the core nor the contract reads it yet.
+    it.todo('says in the status when the Server’s AuthorizedKeysFile ignores the key line');
   });

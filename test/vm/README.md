@@ -1,6 +1,6 @@
 # Provisioning VMs
 
-Two throwaway Multipass VMs, Ubuntu 24.04 and 26.04, for the deploy tests that need systemd, sshd and ufw: provisioning (deploy Phase 3 plan §6, PR 9), then backup timers, the audit and logs (deploy Phase 4 plan §6, PR 12). They run only on a machine with Multipass, never in `pnpm test` or the daily dev run.
+Two throwaway Multipass VMs, Ubuntu 24.04 and 26.04, for the deploy tests that need systemd, sshd and ufw: provisioning (deploy Phase 3 plan §6, PR 9), then backup timers, the audit, logs and push-to-deploy's forced command (deploy Phase 4 plan §6, PRs 10 and 12). They run only on a machine with Multipass, never in `pnpm test` or the daily dev run.
 
 ```bash
 pnpm test:vm:up      # launch both VMs with a fresh test key and password (refuses if either exists)
@@ -107,6 +107,17 @@ Each file runs both VMs through its scenarios in order. They build on the provis
 3. As root: the app's log is `unsafeLogPath`.
 4. As the deploy user: root's sources are `sudoRequired`, and the app's log reads.
 5. Through mawk, a line with a NUL before the `.env`'s secret (`a\0<secret>`) shows no part of it, on a read and on a follow. Unfollow leaves no `tail` on the VM.
+
+`ci.vm.test.ts` (DEPLOY-43), push-to-deploy's forced command. It needs no provisioning: it adds its own user, `cideploy`, a bare repository with a `main` and an `other` branch, and a CI key under the state folder.
+
+1. Anything but one full SHA exits 2 and changes nothing: `;`, `$(…)`, backticks, a newline, a short or upper-case SHA, a command, a branch name. Another branch's commit is fetched, refused (exit 1), and nothing switches.
+2. A SHA on `main` deploys, with `"by":"ci"` in the history.
+3. The CI's ssh goes in the middle of a deploy: the deploy still ends and frees the lock.
+4. A shell, with `ssh -T` or `ssh -tt`, exits 2 like any other command.
+5. The key line has no pty, no forwarding and no user rc.
+6. After the core's revoke, the key gets no further than sshd, and the user's other keys stay.
+
+Still open (`it.todo`): the CI status should say when the Server's `AuthorizedKeysFile` leaves out `~/.ssh/authorized_keys`. The core doesn't read it yet.
 
 **Not run in this harness**, so the manual checks in `e2e/manual-checks.yaml` cover them:
 
