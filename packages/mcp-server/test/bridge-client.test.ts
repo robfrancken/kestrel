@@ -1,0 +1,272 @@
+import { randomBytes } from 'node:crypto';
+import { posix } from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+import { BridgeUnavailable, bridgeProof, createBridge, type BridgeScope } from '../src/bridge-client';
+
+import {
+  ALL_TOOLS,
+  fakeBridge,
+  proofOf,
+  READ_TOOLS,
+  type FakeBridge,
+  type FakePlatform,
+} from './fake-bridge';
+import { byteStreamPair } from './streams';
+
+const SCOPE: BridgeScope = { client: { name: 'claude-code', version: '2.1.0' }, roots: ['/work/shop'] };
+
+function bridgeFor(fake: FakeBridge, scope: BridgeScope = SCOPE, handshakeMs?: number) {
+  const bridge = createBridge({
+    dataDir: fake.dataDir,
+    platform: fake.platform,
+    uid: fake.uid,
+    files: fake.files,
+    connect: fake.connect,
+    ...(handshakeMs === undefined ? {} : { handshakeMs }),
+  });
+  bridge.setScope(scope);
+  return bridge;
+}
+
+async function reasonOf(promise: Promise<unknown>): Promise<string> {
+  const error = await promise.then(
+    () => null,
+    (caught: unknown) => caught,
+  );
+  expect(error).toBeInstanceOf(BridgeUnavailable);
+  return (error as BridgeUnavailable).reason;
+}
+
+const connections = (bridge: ReturnType<typeof bridgeFor>) =>
+  bridge.use((client) => client.bridge.connections());
+
+describe('bridgeProof', () => {
+  it('is HMAC-SHA256 keyed with the token over the label, the client nonce and the server nonce', () => {
+    const [token, nc, ns] = Array.from({ length: 3 }, () => randomBytes(32).toString('base64url')) as [
+      string,
+      string,
+      string,
+    ];
+    expect(bridgeProof(token, 'server', nc, ns)).toBe(proofOf(token, 'server', nc, ns));
+    expect(bridgeProof(token, 'client', nc, ns)).toBe(proofOf(token, 'client', nc, ns));
+    expect(bridgeProof(token, 'client', nc, ns)).not.toBe(bridgeProof(token, 'server', nc, ns));
+  });
+});
+
+// Plan §3.1.2 and review focus 2: a proof both ways, and the token never crosses the socket.
+describe('the handshake', () => {
+  it('checks the server proof, then proves itself with its name and root', async () => {
+    const fake = fakeBridge({ handlers: { 'bridge.connections': () => [] } });
+    const bridge = bridgeFor(fake);
+    await expect(connections(bridge)).resolves.toEqual([]);
+    expect(fake.state.proves).toEqual([
+      { root: '/work/shop', client: { name: 'claude-code', version: '2.1.0' } },
+    ]);
+    expect(fake.state.calls).toEqual(['bridge.connections']);
+    bridge.close();
+  });
+
+  it('the raw token never appears in any frame', async () => {
+    const fake = fakeBridge({ handlers: { 'bridge.connections': () => [] } });
+    const bridge = bridgeFor(fake);
+    await connections(bridge);
+    expect(fake.state.frames.length).toBeGreaterThan(4);
+    expect(fake.state.frames.join('\n')).not.toContain(fake.token);
+    bridge.close();
+  });
+
+  it('a server with a wrong proof gets nothing after hello', async () => {
+    const fake = fakeBridge({ impostor: true });
+    const bridge = bridgeFor(fake);
+    expect(await reasonOf(connections(bridge))).toBe('impostor');
+    expect(fake.state.afterImpostorHello).toEqual([]);
+    const sent = fake.state.frames.join('\n');
+    expect(sent).not.toContain('bridge.prove');
+    expect(sent).not.toContain('/work/shop');
+    expect(sent).not.toContain('claude-code');
+  });
+
+  it('a stale token file looks like an impostor: nothing is sent after hello', async () => {
+    const fake = fakeBridge();
+    const stale = JSON.stringify({
+      v: 1,
+      endpoint: fake.endpoint,
+      token: randomBytes(32).toString('base64url'),
+      pid: 1,
+    });
+    fake.files.entries.set(posix.join(fake.folder, 'bridge.json'), fake.fileEntry(stale));
+    expect(await reasonOf(connections(bridgeFor(fake)))).toBe('impostor');
+    expect(fake.state.frames.join('\n')).not.toContain('bridge.prove');
+  });
+
+  it('a server that closes after the proof rejected it', async () => {
+    const fake = fakeBridge({ closeOnProve: true });
+    expect(await reasonOf(connections(bridgeFor(fake)))).toBe('rejected');
+  });
+
+  it('a server that never answers times out', async () => {
+    const fake = fakeBridge();
+    const bridge = createBridge({
+      dataDir: fake.dataDir,
+      platform: fake.platform,
+      uid: fake.uid,
+      files: fake.files,
+      // Nobody at the other end: not even rpc's hello comes back.
+      connect: () => Promise.resolve(byteStreamPair().client),
+      handshakeMs: 50,
+    });
+    bridge.setScope(SCOPE);
+    expect(await reasonOf(connections(bridge))).toBe('timeout');
+  });
+
+  it('a connect that never completes times out too', async () => {
+    const fake = fakeBridge();
+    const bridge = createBridge({
+      dataDir: fake.dataDir,
+      platform: fake.platform,
+      uid: fake.uid,
+      files: fake.files,
+      connect: () => new Promise<never>(() => undefined),
+      handshakeMs: 50,
+    });
+    bridge.setScope(SCOPE);
+    expect(await reasonOf(connections(bridge))).toBe('timeout');
+  });
+
+  it('the first root inside a Project wins', async () => {
+    const fake = fakeBridge({
+      projectFor: (root) => (root === '/work/shop' ? { id: 'p1', name: 'Shop' } : null),
+    });
+    const bridge = bridgeFor(fake, { ...SCOPE, roots: ['/elsewhere', '/work/shop', '/third'] });
+    await bridge.tools();
+    expect(fake.state.proves.map((prove) => prove.root)).toEqual(['/elsewhere', '/work/shop']);
+    bridge.close();
+  });
+
+  it('with no root inside a Project, the last one stands', async () => {
+    const fake = fakeBridge();
+    const bridge = bridgeFor(fake, { ...SCOPE, roots: ['/a', '/b'] });
+    expect(await bridge.tools()).toEqual(READ_TOOLS);
+    expect(fake.state.proves.map((prove) => prove.root)).toEqual(['/a', '/b']);
+    bridge.close();
+  });
+});
+
+// Plan §3.1.1 and §4.1 row 7: mode and owner checks run only on macOS and Linux; Windows reports 0o666 and uid 0.
+describe('the token file and the endpoint folder', () => {
+  const posixPlatforms: FakePlatform[] = ['linux', 'darwin'];
+  const file = (fake: FakeBridge) => posix.join(fake.folder, 'bridge.json');
+
+  it.each(posixPlatforms)('bridge.json with group bits is refused on %s', async (platform) => {
+    const fake = fakeBridge({ platform });
+    const entry = fake.files.entries.get(file(fake));
+    fake.files.entries.set(file(fake), { ...entry!, mode: 0o640 });
+    expect(await reasonOf(connections(bridgeFor(fake)))).toBe('badFiles');
+    expect(fake.state.connections).toBe(0);
+  });
+
+  it('bridge.json is accepted on win32, where every file reports 0o666 and uid 0', async () => {
+    const fake = fakeBridge({ platform: 'win32', handlers: { 'bridge.connections': () => [] } });
+    await expect(connections(bridgeFor(fake))).resolves.toEqual([]);
+  });
+
+  it.each(posixPlatforms)('bridge.json owned by another user is refused on %s', async (platform) => {
+    const fake = fakeBridge({ platform });
+    const entry = fake.files.entries.get(file(fake));
+    fake.files.entries.set(file(fake), { ...entry!, uid: 0 });
+    expect(await reasonOf(connections(bridgeFor(fake)))).toBe('badFiles');
+  });
+
+  it.each(posixPlatforms)('the endpoint folder must be ours and 0700 on %s', async (platform) => {
+    for (const change of [{ mode: 0o755 }, { uid: 0 }, { kind: 'symlink' as const }]) {
+      const fake = fakeBridge({ platform });
+      const entry = fake.files.entries.get(fake.folder);
+      fake.files.entries.set(fake.folder, { ...entry!, ...change });
+      expect(await reasonOf(connections(bridgeFor(fake))), JSON.stringify(change)).toBe('badFiles');
+      expect(fake.state.connections).toBe(0);
+    }
+  });
+
+  it('a symlinked, oversized or malformed bridge.json is refused', async () => {
+    const cases = [
+      (fake: FakeBridge) => ({ ...fake.files.entries.get(file(fake))!, kind: 'symlink' as const }),
+      (fake: FakeBridge) => fake.fileEntry(`{"v":1,"pad":"${'x'.repeat(5000)}"}`),
+      (fake: FakeBridge) => fake.fileEntry('not json'),
+      (fake: FakeBridge) =>
+        fake.fileEntry(JSON.stringify({ v: 2, endpoint: fake.endpoint, token: fake.token, pid: 1 })),
+    ];
+    for (const entry of cases) {
+      const fake = fakeBridge();
+      fake.files.entries.set(file(fake), entry(fake));
+      expect(await reasonOf(connections(bridgeFor(fake)))).toBe('badFiles');
+    }
+  });
+
+  it('a Windows bridge.json must name a pipe, and a POSIX one a socket path', async () => {
+    const windows = fakeBridge({ platform: 'win32' });
+    const winFile = String.raw`C:\Users\dev\AppData\Roaming\suite\mcp\bridge.json`;
+    windows.files.entries.set(
+      winFile,
+      windows.fileEntry(JSON.stringify({ v: 1, endpoint: 'C:\\x.sock', token: windows.token, pid: 1 })),
+    );
+    expect(await reasonOf(connections(bridgeFor(windows)))).toBe('badFiles');
+
+    const mac = fakeBridge();
+    mac.files.entries.set(
+      file(mac),
+      mac.fileEntry(JSON.stringify({ v: 1, endpoint: '\\\\.\\pipe\\x', token: mac.token, pid: 1 })),
+    );
+    expect(await reasonOf(connections(bridgeFor(mac)))).toBe('badFiles');
+  });
+});
+
+describe('availability', () => {
+  it('a missing bridge.json means the bridge is off', async () => {
+    const fake = fakeBridge();
+    fake.files.entries.delete(posix.join(fake.folder, 'bridge.json'));
+    const bridge = bridgeFor(fake);
+    expect(await reasonOf(connections(bridge))).toBe('off');
+    expect(await bridge.tools()).toBeNull();
+  });
+
+  it('a refused endpoint means the app is not running', async () => {
+    const bridge = bridgeFor(fakeBridge({ refuse: true }));
+    expect(await reasonOf(connections(bridge))).toBe('notRunning');
+    expect(await bridge.tools()).toBeNull();
+  });
+
+  it('bridge.changed updates the tools and tells the listener', async () => {
+    const fake = fakeBridge();
+    const bridge = bridgeFor(fake);
+    expect(await bridge.tools()).toEqual(READ_TOOLS);
+    const changed = new Promise<void>((resolve) => bridge.onToolsChanged(resolve));
+    fake.change(ALL_TOOLS);
+    await changed;
+    expect(await bridge.tools()).toEqual(ALL_TOOLS);
+    bridge.close();
+  });
+
+  it('reconnects on the next call after the bridge closes, and says so', async () => {
+    const fake = fakeBridge({ handlers: { 'bridge.connections': () => [] } });
+    const bridge = bridgeFor(fake);
+    await connections(bridge);
+    const changed = new Promise<void>((resolve) => bridge.onToolsChanged(resolve));
+    fake.server.close();
+    await changed;
+    await connections(bridge);
+    expect(fake.state.connections).toBe(2);
+    bridge.close();
+  });
+
+  it('a new scope closes the live connection, and the next call proves with it', async () => {
+    const fake = fakeBridge();
+    const bridge = bridgeFor(fake);
+    await bridge.tools();
+    bridge.setScope({ ...SCOPE, roots: ['/work/other'] });
+    await bridge.tools();
+    expect(fake.state.proves.map((prove) => prove.root)).toEqual(['/work/shop', '/work/other']);
+    bridge.close();
+  });
+});

@@ -28,6 +28,9 @@ export const ALLOWED_DEPENDENCIES = /** @type {Readonly<Record<string, readonly 
     'sql-tools',
     'ui-kit',
   ],
+  // WP 5.18: suite-mcp, the stdio MCP server agents' clients start. It reaches the core only over the bridge's local
+  // socket (rpc), which it opens through egress.
+  'mcp-server': ['contracts', 'rpc', 'egress'],
   'mock-core': ['contracts', 'rpc', 'sql-tools', 'ui-kit'],
   'ui-kit': ['contracts'],
   grid: ['ui-kit', 'contracts'],

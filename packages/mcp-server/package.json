@@ -1,0 +1,21 @@
+{
+  "name": "@suite/mcp-server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint .",
+    "test": "vitest run --root ../.. --project mcp-server"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@suite/brand": "workspace:*",
+    "@suite/contracts": "workspace:*",
+    "@suite/rpc": "workspace:*",
+    "zod": "^4.6.5"
+  }
+}
