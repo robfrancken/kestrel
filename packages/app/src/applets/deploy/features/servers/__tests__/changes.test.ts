@@ -1,6 +1,8 @@
 import { brand } from '@suite/brand';
+import { SERVER_CHANGE_WARNINGS } from '@suite/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import catalog from '../locales/en.json';
 import { useChangesStore } from '../stores/changes';
 import {
   byTestId,
@@ -43,6 +45,25 @@ async function review(request: Parameters<ReturnType<typeof useChangesStore>['re
 }
 
 describe('the change set', () => {
+  it('has words for every warning a change set can carry', () => {
+    expect(Object.keys(catalog.deploy.changes.warning).sort()).toEqual([...SERVER_CHANGE_WARNINGS].sort());
+  });
+
+  it('warns when the backup folder’s disk is short of twice the last dump (§3.4, 2.38.0)', async () => {
+    app = await mountServers();
+    await openServer(app, STAGING);
+    await review({
+      area: 'backup',
+      action: 'install',
+      slug: 'huge',
+      engine: 'mysql',
+      database: 'huge',
+      schedule: 'daily',
+      keep: 7,
+    });
+    expect(textOf('deploy.changes.warning.backupDiskLow')).toContain('twice the last dump');
+  });
+
   it('shows each file with its drift and diff, each command as it runs, and the warnings', async () => {
     app = await mountServers();
     await openServer(app, STAGING);

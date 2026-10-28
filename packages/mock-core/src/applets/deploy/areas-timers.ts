@@ -35,7 +35,7 @@ export function timersOf(mock: MockState, serverId: string): ServerTimers {
   const { timers } = deployStore(mock);
   let found = timers.get(serverId);
   if (!found) {
-    found = { backups: new Map(), heartbeats: new Map() };
+    found = { backups: new Map(), heartbeats: new Map(), kept: new Map() };
     timers.set(serverId, found);
   }
   return found;
@@ -197,7 +197,7 @@ export async function planBackup(
       schedule: request.schedule,
       keep: request.keep,
       lastRun: timers.backups.get(slug)?.lastRun ?? null,
-      dumps: timers.backups.get(slug)?.dumps ?? [],
+      dumps: timers.backups.get(slug)?.dumps ?? timers.kept.get(slug) ?? [],
     };
     const files = backupFiles(slug, backup, heartbeatAfter);
     const operations = await Promise.all(files.map((file) => fileOp(machine, file, null)));
@@ -216,16 +216,26 @@ export async function planBackup(
       effect: () => {
         writeFiles(machine, files, null);
         timers.backups.set(slug, backup);
+        timers.kept.delete(slug);
       },
     };
   }
   const backup = timers.backups.get(slug);
+  // A plain remove kept the dumps (as the core since #403): the purge is their folder alone.
+  if (!backup && request.action === 'remove' && request.purge && timers.kept.has(slug))
+    return {
+      operations: [command(machine, 'remove', 'rm', '-rf', '--', backupsFolder(slug))],
+      riskClass: 'destructive',
+      warnings: [],
+      serverReaches: [],
+      effect: () => void timers.kept.delete(slug),
+    };
   if (!backup) throw notFound('backup', slug);
   if (request.action === 'start')
     return {
       operations: [command(machine, 'start', 'systemctl', 'start', `${backupName(slug)}.service`)],
       riskClass: 'execute',
-      warnings: [],
+      warnings: diskLow(backup) ? ['backupDiskLow'] : [],
       serverReaches: [],
       effect: () => {
         const at = mock.iso();
@@ -252,6 +262,8 @@ export async function planBackup(
     effect: () => {
       writeFiles(machine, files, null);
       timers.backups.delete(slug);
+      if (request.purge) timers.kept.delete(slug);
+      else timers.kept.set(slug, backup.dumps);
     },
   };
 }
