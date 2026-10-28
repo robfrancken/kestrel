@@ -233,6 +233,75 @@ describe('backup and heartbeat timers', () => {
       request: { ...request, slug: 'reports', database: 'reports' },
     });
     expect(small.warnings).not.toContain('backupDiskLow');
+    // Run now warns too, as the core does.
+    const { off } = confirmAll(core);
+    await finished(
+      core,
+      (await core.deploy.changes.apply({ changeSetId: huge.changeSetId, hash: huge.hash })).jobId,
+    );
+    const now = await core.deploy.changes.plan({
+      serverId: STAGING,
+      request: { area: 'backup', action: 'start', slug: 'huge' },
+    });
+    expect(now.warnings).toEqual(['backupDiskLow']);
+    off();
+  });
+
+  it('purges the dumps a plain remove kept: their folder alone, at the destructive rung, as the core does', async () => {
+    const { core } = open();
+    const { off } = confirmAll(core);
+    const remove = { area: 'backup', action: 'remove', slug: 'shop', purge: false } as const;
+    const applied = async (plan: { changeSetId: string; hash: string }) =>
+      finished(core, (await core.deploy.changes.apply(plan)).jobId);
+    await applied(await core.deploy.changes.plan({ serverId: STAGING, request: remove }));
+    expect((await core.deploy.backups.list({ serverId: STAGING })).backups).toEqual([]);
+    const purge = await core.deploy.changes.plan({ serverId: STAGING, request: { ...remove, purge: true } });
+    expect(purge).toMatchObject({ riskClass: 'destructive', warnings: [] });
+    expect(purge.operations).toEqual([
+      expect.objectContaining({
+        kind: 'command',
+        argv: ['rm', '-rf', '--', expect.stringMatching(/^\/var\/backups\/[^/]+\/shop$/)],
+      }),
+    ]);
+    // A plain remove has nothing left to remove; once purged, nor has a purge.
+    await expect(core.deploy.changes.plan({ serverId: STAGING, request: remove })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+    await applied(purge);
+    await expect(
+      core.deploy.changes.plan({ serverId: STAGING, request: { ...remove, purge: true } }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    off();
+  });
+
+  it('finds the dumps a plain remove kept when the backup is installed again', async () => {
+    const { core } = open();
+    const { off } = confirmAll(core);
+    const applied = async (plan: { changeSetId: string; hash: string }) =>
+      finished(core, (await core.deploy.changes.apply(plan)).jobId);
+    await applied(
+      await core.deploy.changes.plan({
+        serverId: STAGING,
+        request: { area: 'backup', action: 'remove', slug: 'shop', purge: false },
+      }),
+    );
+    await applied(
+      await core.deploy.changes.plan({
+        serverId: STAGING,
+        request: {
+          area: 'backup',
+          action: 'install',
+          slug: 'shop',
+          engine: 'mysql',
+          database: 'shop',
+          schedule: 'daily at 03:15',
+          keep: 7,
+        },
+      }),
+    );
+    const { backups } = await core.deploy.backups.list({ serverId: STAGING });
+    expect(backups.find((b) => b.slug === 'shop')?.dumps).toHaveLength(3);
+    off();
   });
 
   it('asks again once an environment runs its checks after each deploy (2.38.0)', async () => {

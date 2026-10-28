@@ -22,7 +22,9 @@ import { smokeRunners } from '#core/smoke';
 import type { StoredDeployRun } from '#core/store/types';
 import type { TimelineService } from '#core/timeline/service';
 import { summaryLine } from '#core/timeline/text';
+import type { DeployBackend } from '../backend';
 import { refusal } from '../refusals';
+import { withSession } from '../remote';
 import { usableTarget, type TargetDeps, type UsableTarget } from '../targets';
 import { runChecks, SMOKE_TIMING, type SmokeTiming } from './checks';
 import { blankResult, codeCheckResult, runState } from './evaluate';
@@ -35,7 +37,10 @@ import { runSqlCheck } from './sql';
 // on the deploy's Server, in its current release, at code's readOnly level. A run lives in memory while it runs and is
 // stored when it ends, with the environment's newest SMOKE_RUNS_KEPT kept; a timeline entry and, when a check failed or
 // errored, a notification with counts and names follow. Nothing rolls back: the run view offers that. With the
-// environment's `smokeAfterDeploy`, a deploy that succeeded starts a run by itself. One deploy has one run at a time.
+// environment's `smokeAfterDeploy`, a deploy that succeeded starts a run by itself, which closes the database
+// connection it opened, since no one asked for it (review of #404). One deploy has one run at a time. Before a run
+// with code checks, the Server's own `current` must point at the deploy's release: another machine may have deployed
+// since this one's records (review of #404).
 
 export interface DeploySmoke {
   /** Starts a run of the recipe's checks; the run in progress for this deploy when there is one. */
@@ -54,6 +59,8 @@ type DeployRecord = StoredDeployRun['run'];
 export interface SmokeDeps {
   services: CoreServices;
   targets: TargetDeps;
+  /** Reads the release the Server's `current` points to. */
+  backend: Pick<DeployBackend, 'open' | 'runner'>;
   timeline: Pick<TimelineService, 'append'>;
   notifications: Pick<NotificationsService, 'post'>;
   timing?: SmokeTiming;
@@ -142,13 +149,15 @@ export function createDeploySmoke(deps: SmokeDeps): DeploySmoke {
   const changed = (run: SmokeRun): void =>
     services.events.broadcast('deploy.smoke.changed', { run: summaryOf(run) });
 
-  /** One check, by its kind. */
+  /** One check, by its kind; `opened` hears that a SQL check opened the linked connection. */
   async function runOne(
     check: DeploySmokeCheck,
     signal: AbortSignal,
     where: Where,
+    opened: () => void,
   ): Promise<SmokeCheckResult> {
-    if (check.kind === 'sql') return runSqlCheck(services, check, where.connectionId, where.origin, signal);
+    if (check.kind === 'sql')
+      return runSqlCheck(services, check, where.connectionId, where.origin, signal, opened);
     if (where.codeBlocked) return blankResult(check, 'error', 'refusedWrite', 0);
     const runner = smokeRunners().code;
     if (runner === undefined) return blankResult(check, 'skipped', 'codeUnavailable', null);
@@ -233,15 +242,28 @@ export function createDeploySmoke(deps: SmokeDeps): DeploySmoke {
     controller: AbortController,
   ): Promise<void> {
     let run = start;
-    const results = await runChecks(checks, (check, signal) => runOne(check, signal, where), {
-      timing,
-      signal: controller.signal,
-      onResult: (so) => {
-        run = counted(run, [...so]);
-        active.set(run.smokeRunId, { run, controller });
-        changed(run);
+    let opened = false;
+    const results = await runChecks(
+      checks,
+      (check, signal) => runOne(check, signal, where, () => (opened = true)),
+      {
+        timing,
+        signal: controller.signal,
+        onResult: (so) => {
+          run = counted(run, [...so]);
+          active.set(run.smokeRunId, { run, controller });
+          changed(run);
+        },
       },
-    });
+    );
+    // A run after a deploy lets go of the production connection it opened; a window that has it open keeps it.
+    if (opened && run.trigger === 'afterDeploy' && where.connectionId !== null && where.origin !== null)
+      await services.connections.close(where.connectionId, where.origin).catch((error: unknown) =>
+        logger.warn('Closing the smoke run’s connection failed', {
+          smokeRunId: run.smokeRunId,
+          code: isSuiteError(error) ? error.code : undefined,
+        }),
+      );
     run = { ...counted(run, results), state: runState(results), finishedAt: new Date().toISOString() };
     active.delete(run.smokeRunId);
     try {
@@ -296,6 +318,21 @@ export function createDeploySmoke(deps: SmokeDeps): DeploySmoke {
     const checks = target.recipe.smoke?.checks ?? [];
     if (checks.length === 0)
       throw refusal('INVALID_INPUT', 'noSmokeChecks', 'The deploy recipe lists no smoke checks');
+    // Code runs in `<path>/current` (review of #404); a run with no window runs no code, so it reads nothing.
+    if (checks.some((check) => check.kind === 'code') && deploy.releaseId !== null && origin !== null) {
+      const { serverId, path, strategy } = deploy;
+      const { current } = await withSession(
+        () => deps.backend.open(serverId, origin),
+        (session) => deps.backend.runner.read({ session, path, strategy }),
+      );
+      if (current !== deploy.releaseId)
+        throw refusal(
+          'INVALID_INPUT',
+          'notCurrent',
+          'The release live on the Server isn’t this deploy’s: another deploy replaced it',
+          'Run them from the deploy that put the live release in place.',
+        );
+    }
     const { rungs } = await deps.targets.protection.effective({
       projectId: deploy.projectId,
       environmentKey: deploy.environmentKey,

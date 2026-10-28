@@ -63,7 +63,7 @@ import {
   serverReaches,
 } from './plan';
 import { readRecipe, type ResolvedDeployRecipe } from './recipe';
-import { recipeApproved, recipeProcesses, type RecipeProcess } from './recipe-approval';
+import { recipeApproved, settingsUse, type RecipeUse } from './recipe-approval';
 import { createRunRecords } from './records';
 import { lockedError, refusal } from './refusals';
 import { newMarker } from './remote';
@@ -189,9 +189,8 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
     target: Pick<UsableTarget, 'environment' | 'project' | 'label'> & {
       serverId: string;
       recipe: ResolvedDeployRecipe;
-      processes: RecipeProcess[];
       environmentBranch: string;
-    },
+    } & Pick<RecipeUse, 'processes' | 'smokeAfterDeploy'>,
     run: DeployRun,
     origin: OriginPort | null,
   ): ActiveRun {
@@ -205,6 +204,7 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
       legs: activeLegs(run),
       recipe: target.recipe,
       processes: target.processes,
+      smokeAfterDeploy: target.smokeAfterDeploy,
       environmentBranch: target.environmentBranch,
       labels: {
         project: target.project.name,
@@ -382,6 +382,7 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
       path: a.run.path,
       recipe: a.recipe,
       processes: a.processes,
+      smokeAfterDeploy: a.smokeAfterDeploy,
     });
 
   /**
@@ -965,7 +966,8 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
         tag: 'production' as const,
       };
       const recipe = JSON.parse(row.recipe) as ResolvedDeployRecipe;
-      // The run keeps no worker or cron lines: the approval it needs covers the environment's as they are now (Q9).
+      // The run keeps no worker or cron lines, nor whether its checks run after it: the approval it needs covers the
+      // environment's as they are now (Q9).
       const read = await readRecipe(store, project);
       const settings = read.state === 'ok' ? read.section.environments[run.environmentKey] : undefined;
       const names = run.servers.length > 0 ? run.servers.map((leg) => leg.serverName) : [run.serverName];
@@ -976,7 +978,7 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
           label: `${names.join(', ')}:${run.path}`,
           serverId: run.serverId ?? '',
           recipe,
-          processes: settings ? recipeProcesses(settings) : [],
+          ...settingsUse(settings),
           environmentBranch: run.branch ?? run.ref ?? 'main',
         },
         { ...structuredClone(run), state: 'preparing', error: null, plan: null },
@@ -1075,7 +1077,7 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
       {
         ...target,
         serverId: target.server.id,
-        processes: recipeProcesses(target.settings),
+        ...settingsUse(target.settings),
         environmentBranch: target.branch,
       },
       run,
@@ -1111,7 +1113,7 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
       {
         ...target,
         serverId: target.server.id,
-        processes: recipeProcesses(target.settings),
+        ...settingsUse(target.settings),
         environmentBranch: target.branch,
       },
       run,

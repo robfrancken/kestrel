@@ -8,6 +8,7 @@ import {
   type SuiteErrorCode,
   type SmokeSqlCheckResult,
 } from '@suite/contracts';
+import { reportStatement } from '@suite/driver-api';
 
 import { runtimeInternals } from '#core/runtime/internals';
 import { engineDialect } from '#core/runtime/safety';
@@ -19,7 +20,8 @@ import { blankResult, cellValue, sqlMatched, sqlRefusal } from './evaluate';
 // Deploy Phase 4 plan §3.1.2 and review focus 1 (DEPLOY-38): a SQL smoke check, through the database connection linked
 // to the deploy's Project environment. Anything but one read with no lock and no INTO is refused before it is sent
 // (evaluate.ts); the statement then passes the safety gate as the app's own read (checkAppReads, as snapshots read),
-// which never prompts, and runs on a job session made read-only first, closed with a rollback after. An engine with no
+// which never prompts, and runs on a job session made read-only first, in the same slot, so a reconnect between them
+// can't lose the switch (review of #404's follow-ups), closed with a rollback after. An engine with no
 // way to make a session read-only errors with `readOnlyUnavailable` rather than run without it. At most ROWS_READ rows
 // are read; the result keeps how many came back, the first cell when it is a number or a boolean, whether the
 // expectation matched, and an error's code: never text, and never an error's message.
@@ -85,7 +87,8 @@ function errorResult(
 
 /**
  * Runs `check` on the environment's linked connection (`connectionId`; null when none is linked). Opens the connection
- * from `origin`'s window when it isn't open: with no window, a closed connection errors with `connectionFailed`.
+ * from `origin`'s window when it isn't open, and tells `opened`: with no window, a closed connection errors with
+ * `connectionFailed`.
  */
 export async function runSqlCheck(
   services: CoreServices,
@@ -93,6 +96,7 @@ export async function runSqlCheck(
   connectionId: string | null,
   origin: OriginPort | null,
   signal: AbortSignal,
+  opened: () => void = () => undefined,
 ): Promise<SmokeSqlCheckResult> {
   const started = Date.now();
   const ms = (): number => Date.now() - started;
@@ -108,6 +112,7 @@ export async function runSqlCheck(
     if (!connections.info(config.id)) {
       if (origin === null) return errorResult(check, 'connectionFailed', null, ms());
       await connections.open(config.id, origin, signal);
+      opened();
     }
   } catch (error) {
     return errorResult(check, 'connectionFailed', errorCodeOf(error), ms());
@@ -121,30 +126,35 @@ export async function runSqlCheck(
   signal.addEventListener('abort', stop, { once: true });
   try {
     const session = await connections.session(config.id, key, {});
-    await session.exclusive('app', async (_driver, tools) => {
-      for (const sql of readOnly) await tools.exec(sql, signal);
-    });
     await checkAppReads(
       services.safety,
       config.id,
       key,
       summaries([check.sql], session.dialect().sqlToolsDialect),
     );
-    try {
-      await session.execute(check.sql, {
-        origin: 'app',
-        signal: enough.signal,
-        batchSize: ROWS_READ,
-        onColumns: () => undefined,
-        onRows: (batch) => {
-          rows.push(...batch.slice(0, ROWS_READ - rows.length));
-          if (rows.length >= ROWS_READ) enough.abort();
-          return Promise.resolve();
-        },
-      });
-    } catch (error) {
-      if (!(enough.signal.aborted && !signal.aborted && rows.length >= ROWS_READ)) throw error;
-    }
+    await session.exclusive('app', async (driver, tools) => {
+      for (const sql of readOnly) await tools.exec(sql, signal);
+      try {
+        await reportStatement(
+          tools.opts,
+          check.sql,
+          () =>
+            driver.execute(check.sql, {
+              signal: enough.signal,
+              batchSize: ROWS_READ,
+              onColumns: () => undefined,
+              onRows: (batch) => {
+                rows.push(...batch.slice(0, ROWS_READ - rows.length));
+                if (rows.length >= ROWS_READ) enough.abort();
+                return Promise.resolve();
+              },
+            }),
+          () => rows.length,
+        );
+      } catch (error) {
+        if (!(enough.signal.aborted && !signal.aborted && rows.length >= ROWS_READ)) throw error;
+      }
+    });
     return readResult(check, rows, ms());
   } catch (error) {
     const code = isSuiteError(error) ? error.code : null;
