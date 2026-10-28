@@ -1,0 +1,97 @@
+{
+  "engine": "redshift",
+  "analyzed": false,
+  "root": {
+    "id": "n1",
+    "type": "XN Hash Join DS_DIST_ALL_NONE",
+    "relation": null,
+    "detail": "(\"outer\".k_dim = \"inner\".\"k\")",
+    "estimatedRows": 1,
+    "actualRows": null,
+    "loops": null,
+    "startupCost": 0.08,
+    "totalCost": 0.25,
+    "actualTimeMs": null,
+    "buffers": null,
+    "spilled": null,
+    "fullScan": false,
+    "extra": {
+      "distribution": "DS_DIST_ALL_NONE",
+      "width": 4,
+      "Hash Cond": "(\"outer\".k_dim = \"inner\".\"k\")"
+    },
+    "children": [
+      {
+        "id": "n2",
+        "type": "XN RLS SecureScan f",
+        "relation": null,
+        "detail": "((k_dim / 10) > 0)",
+        "estimatedRows": 2,
+        "actualRows": null,
+        "loops": null,
+        "startupCost": 0,
+        "totalCost": 0.14,
+        "actualTimeMs": null,
+        "buffers": null,
+        "spilled": null,
+        "fullScan": false,
+        "extra": {
+          "width": 4,
+          "Filter": "((k_dim / 10) > 0)"
+        },
+        "children": []
+      },
+      {
+        "id": "n3",
+        "type": "XN Hash",
+        "relation": null,
+        "detail": null,
+        "estimatedRows": 2,
+        "actualRows": null,
+        "loops": null,
+        "startupCost": 0.07,
+        "totalCost": 0.07,
+        "actualTimeMs": null,
+        "buffers": null,
+        "spilled": null,
+        "fullScan": false,
+        "extra": {
+          "width": 8
+        },
+        "children": [
+          {
+            "id": "n4",
+            "type": "XN Seq Scan on dim_tbl d",
+            "relation": {
+              "connectionId": "",
+              "database": null,
+              "schema": null,
+              "name": "dim_tbl",
+              "kind": "table"
+            },
+            "detail": "((\"k\" / 10) > 0)",
+            "estimatedRows": 2,
+            "actualRows": null,
+            "loops": null,
+            "startupCost": 0,
+            "totalCost": 0.07,
+            "actualTimeMs": null,
+            "buffers": null,
+            "spilled": null,
+            "fullScan": true,
+            "extra": {
+              "width": 8,
+              "alias": "d",
+              "Filter": "((\"k\" / 10) > 0)"
+            },
+            "children": []
+          }
+        ]
+      }
+    ]
+  },
+  "planningMs": null,
+  "executionMs": null,
+  "highlights": [],
+  "truncated": false
+}

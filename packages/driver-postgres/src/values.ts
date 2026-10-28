@@ -28,7 +28,10 @@ export function toCellValue(raw: string | null, type: PgType): CellValue {
     case 'json':
       return { $t: 'json', v: raw };
     case 'binary':
-      return binaryValue(raw);
+      // Redshift's VARBYTE prints plain hex (WP 5.6).
+      return type.base === 'varbyte'
+        ? { $t: 'bytes', base64: Buffer.from(raw, 'hex').toString('base64') }
+        : binaryValue(raw);
     case 'date':
       return { $t: 'date', v: raw };
     case 'time':

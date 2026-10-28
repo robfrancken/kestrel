@@ -4,7 +4,7 @@ import pg from 'pg';
 
 import { mapConnectionError } from './errors';
 import { profileNamed } from './profiles';
-import { detectProfile } from './profiles/detect';
+import { detectProfile, redshiftStartupHint } from './profiles/detect';
 import { postgresProfile } from './profiles/postgres';
 import type { PostgresProfile, ProfileId, StartupPlan } from './profiles/types';
 import { RAW_TYPES } from './raw-types';
@@ -112,13 +112,20 @@ export async function connectPostgres(
   const cancelSockets = params.socketPath === null ? params.socketFactory : undefined;
   if (signal.aborted) throw suiteError('CANCELLED', 'Connecting was cancelled.');
   const own = profileNamed(engine, engine);
+  // A PostgreSQL connection that Redshift refuses at the startup packet says which engine to choose.
+  const hinted = (error: unknown) =>
+    engine === 'postgres' ? redshiftStartupHint(mapConnectionError(error), own.startup(params)) : error;
   let opened: Opened;
   try {
     opened = await open(pgClientConfig(params, { profile: own }), signal);
   } catch (error) {
     // prefer: try TLS, and fall back to a plain connection only when the server says it has no TLS.
-    if (params.ssl.mode !== 'prefer' || (error as Error).message !== NO_SSL_MESSAGE) throw error;
-    opened = await open(pgClientConfig(params, { plain: true, profile: own }), signal);
+    if (params.ssl.mode !== 'prefer' || (error as Error).message !== NO_SSL_MESSAGE) throw hinted(error);
+    try {
+      opened = await open(pgClientConfig(params, { plain: true, profile: own }), signal);
+    } catch (plain) {
+      throw hinted(plain);
+    }
   }
   const { client, parameters } = opened;
   try {

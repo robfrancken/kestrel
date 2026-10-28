@@ -241,7 +241,7 @@ describe('profiles and descriptors', () => {
   it('gives each engine only the profiles detection can pick for it', () => {
     expect(profilesFor('postgres')).toEqual([postgresProfile, cockroachdbProfile]);
     expect(profilesFor('cockroachdb')).toEqual([cockroachdbProfile]);
-    expect(profilesFor('redshift')).toEqual([]);
+    expect(profilesFor('redshift').map((profile) => profile.id)).toEqual(['redshift']);
   });
 
   it('serves a CockroachDB connection with CockroachDB’s own methods, never dispatching to Postgres’s', () => {

@@ -1,0 +1,26 @@
+{
+  "source": "docs",
+  "answers": [
+    {
+      "params": ["public"],
+      "rows": [
+        {
+          "schema": "public",
+          "name": "f_add",
+          "type": "REGULAR FUNCTION",
+          "signature": "integer, integer"
+        },
+        {
+          "schema": "public",
+          "name": "refresh_totals",
+          "type": "STORED PROCEDURE",
+          "signature": ""
+        }
+      ]
+    },
+    {
+      "params": ["suite_scratch"],
+      "rows": []
+    }
+  ]
+}

@@ -18,6 +18,7 @@ const server = vi.hoisted(() => ({
   queries: [] as { text: string; values: unknown[] | undefined }[],
   configs: [] as Record<string, unknown>[],
   clients: [] as { connection: import('node:events').EventEmitter }[],
+  connectError: null as Error | null,
   ended: 0,
 }));
 
@@ -40,6 +41,7 @@ vi.mock('pg', async (importOriginal) => {
       server.clients.push(this);
     }
     connect(): Promise<void> {
+      if (server.connectError) return Promise.reject(server.connectError);
       for (const [parameterName, parameterValue] of Object.entries(server.parameters))
         this.connection.emit('parameterStatus', { parameterName, parameterValue });
       return Promise.resolve();
@@ -61,6 +63,7 @@ afterEach(() => {
   server.queries = [];
   server.configs = [];
   server.clients = [];
+  server.connectError = null;
   server.ended = 0;
 });
 
@@ -135,7 +138,6 @@ describe('detectProfile', () => {
           continue;
         }
         expect([engine, ...(engine === 'postgres' ? ['cockroachdb'] : [])]).toContain(detected);
-        // Only for engines with a profile: Redshift's comes with PR 5.
         if (!PROFILES.some((profile) => profile.id === engine)) continue;
         // The cockroachdb SQL rules are the postgres rules under their own id (sql-tools' dialects/cockroachdb.ts).
         const dialect = (id: ProfileId) => profileNamed(id, engine).dialect(null).sqlToolsDialect;
@@ -209,6 +211,16 @@ describe('connectPostgres', () => {
     server.parameters = CRDB;
     await connect();
     expect(server.clients[0]?.connection.listenerCount('parameterStatus')).toBe(0);
+  });
+
+  it('hints at the Redshift engine when the startup packet’s settings are refused (review of #428, item 5)', async () => {
+    server.connectError = Object.assign(new Error('unrecognized configuration parameter "intervalstyle"'), {
+      code: '42704',
+    });
+    await expect(connect()).rejects.toMatchObject({ hint: FOR_REDSHIFT });
+    const other = (await connect('cockroachdb').catch((error: unknown) => error)) as { hint?: string };
+    expect(other).toMatchObject({ code: 'QUERY_ERROR' });
+    expect(other.hint).toBeUndefined();
   });
 
   it('refuses a PostgreSQL connection to Redshift before running any query', async () => {

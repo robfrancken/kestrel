@@ -34,6 +34,10 @@ function list(value: CellValue | CellValue[] | null): CellValue[] {
   return value;
 }
 
+/** A column as text for a filter: Redshift's TEXT is VARCHAR(256), which would cut longer values (WP 5.6). */
+const asText = (col: string, standardStrings: StandardStrings): string =>
+  standardStrings === 'redshift' ? `CAST(${col} AS VARCHAR(65535))` : `${col}::text`;
+
 function conditionSql(c: FilterCondition, standardStrings: StandardStrings): string | null {
   if (c.operator === 'raw') {
     const raw = c.rawSql?.trim() ?? '';
@@ -43,7 +47,7 @@ function conditionSql(c: FilterCondition, standardStrings: StandardStrings): str
   const col = quoteIdentifier(c.column);
   const lit = (value: CellValue) => literal(value, standardStrings);
   const like = (pattern: string) =>
-    `${col}::text ILIKE ${stringLiteral(pattern, standardStrings)} ESCAPE ${stringLiteral('\\', standardStrings)}`;
+    `${asText(col, standardStrings)} ILIKE ${stringLiteral(pattern, standardStrings)} ESCAPE ${stringLiteral('\\', standardStrings)}`;
   const single = (): CellValue => {
     if (Array.isArray(c.value)) throw suiteError('INVALID_INPUT', 'This filter needs a single value.');
     return c.value;
@@ -71,9 +75,9 @@ function conditionSql(c: FilterCondition, standardStrings: StandardStrings): str
     case 'isNotNull':
       return `${col} IS NOT NULL`;
     case 'isEmpty':
-      return `${col}::text = ''`;
+      return `${asText(col, standardStrings)} = ''`;
     case 'isNotEmpty':
-      return `${col}::text <> ''`;
+      return `${asText(col, standardStrings)} <> ''`;
     case 'in':
     case 'notIn': {
       const values = list(c.value);
