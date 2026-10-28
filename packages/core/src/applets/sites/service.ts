@@ -258,7 +258,7 @@ export function sitesService(core: CoreServices): SitesService {
   /** The `sites` section of the main site's Project file: the last good copy when the file doesn't read now. */
   const recipeOf: ContextDeps['recipe'] = async (record) => {
     const main = mainOf(record);
-    const key = { name: main.name, program: main.rootPath };
+    const key = { name: main.name, program: main.rootPath, branch: record.branch !== null };
     const project = main.projectId === null ? null : store.projects.get(main.projectId);
     if (project === null) return { read: { state: 'noProject', section: null, error: null }, key };
     const read = await readProjectFile(project.rootPath);

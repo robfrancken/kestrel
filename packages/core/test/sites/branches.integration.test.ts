@@ -669,7 +669,7 @@ describe.skipIf(!hasGit)('run branch on a real repository', () => {
 
       // The box listed the processes as the branch site's start lists them: main's site name and folder are the key.
       const mainSite = (await client.sites.list({ projectId })).find((site) => site.branch === null)!;
-      const key = { name: mainSite.name, program: mainSite.rootPath };
+      const key = { name: mainSite.name, program: mainSite.rootPath, branch: true };
       expect(core.services.store.programApprovals.has(recipeHash([line], key))).toBe(true);
       const branchSite = await client.sites.get({ siteId: run.siteId });
       expect(branchSite.rootPath).not.toBe(mainSite.rootPath);

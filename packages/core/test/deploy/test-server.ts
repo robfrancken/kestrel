@@ -26,6 +26,7 @@ import type {
   StageInput,
   StageOutcome,
 } from '#core/applets/deploy/runner/types';
+import { BACKUP_CHECKS_HEADER, BACKUP_LIST_HEADER } from '#core/applets/deploy/changes/areas/backup-read';
 import { READ_HEADER } from '#core/applets/deploy/changes/read';
 import { LOGS_HEADER } from '#core/applets/deploy/logs/scripts';
 import { LOG_HEADER } from '#core/applets/deploy/server';
@@ -42,9 +43,10 @@ export { useTestDeployBackend } from '#core/applets/deploy/backend';
 // `prepared` after a prepare (its process gone, as the runner's prepare PID exits at once) and as `activating` after a
 // preswitch (several Servers, deploy Phase 2 plan §3.7), the unfinished release removed and the history line written
 // when a run ends, and a cancel that ends the running step. Its "scripts" are the stage inputs as JSON, which only it
-// reads. It answers the service's own commands (checks and log reads), the Server probe and the change-set engine's
-// read by their header line: every Server is Ubuntu 24.04 with PHP 8.3, nginx and passwordless sudo, and none of
-// {applet.deploy}'s managed files yet. It answers the audit's script too (deploy Phase 4 plan §3.3). The `.env` key editor and the deploy key (deploy Phase 2 plan §3.6) work on
+// reads. It answers the service's own commands (checks and log reads), the Server probe, the change-set engine's read
+// and the backup area's checks and listing by their header line: every Server is Ubuntu 24.04 with PHP 8.3, nginx and
+// passwordless sudo, and none of {applet.deploy}'s managed files yet. It answers the audit's script too (deploy Phase 4
+// plan §3.3). The `.env` key editor and the deploy key (deploy Phase 2 plan §3.6) work on
 // each path's `.env` values, their snapshots as releases go live, and its key, kept in memory; the git host offers one
 // ed25519 key (GitHub's published one for github.com). Its logs (deploy Phase 4 plan §3.2) are each path's app log, kept
 // in memory, and a line of root's for every other source, all in folders only root can write.
@@ -862,6 +864,9 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
           if (script.startsWith(PROBE_HEADER)) return Promise.resolve(probe(script));
           if (script.startsWith(AUDIT_HEADER)) return Promise.resolve(audit(script));
           if (script.startsWith(READ_HEADER)) return Promise.resolve(read(script));
+          // No database engine and no backup timer yet (deploy Phase 4 plan §3.4): nothing to report.
+          if (script.startsWith(BACKUP_CHECKS_HEADER) || script.startsWith(BACKUP_LIST_HEADER))
+            return Promise.resolve(answer(''));
           if (script.startsWith(ENV_KEYS_HEADER)) return Promise.resolve(envKeys(serverId, script));
           if (script.startsWith(ENV_CHANGED_HEADER)) return Promise.resolve(envChanged(serverId, script));
           if (script.startsWith(REPO_KEY_HEADER)) return Promise.resolve(repoKey(serverId, script));

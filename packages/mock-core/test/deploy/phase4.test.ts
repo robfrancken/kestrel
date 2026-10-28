@@ -1,4 +1,4 @@
-import type { CoreEvents } from '@suite/contracts';
+import type { CoreEvents, ServerChangeRequest } from '@suite/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { PROJECT_IDS, SAVED_SERVER_IDS } from '#mock-core/testing';
@@ -133,11 +133,62 @@ describe('the audit', () => {
     expect(await core.deploy.audit.last({ serverId })).toEqual(audit);
   });
 
-  it('reads only what it can without root on shop-prod', async () => {
+  // As the core (security review of #402): sshd -T needs root, so does ufw, and ss names processes only as root.
+  it('reads only what it can without root on shop-prod: no sshd or firewall, ports without their processes', async () => {
     const { core } = open();
     const audit = await core.deploy.audit.run({ serverId: SAVED_SERVER_IDS.shopProd });
-    expect(audit).toMatchObject({ partial: true, ports: [] });
-    expect(audit.needsSudo).toEqual(['sudoUsers', 'ports', 'firewall']);
+    expect(audit.partial).toBe(true);
+    expect(audit.needsSudo).toEqual(['sshd', 'firewall', 'sudoUsers', 'ports']);
+    expect(audit.ports.length).toBeGreaterThan(0);
+    expect(audit.ports.every((port) => port.process === null)).toBe(true);
+    const ids = audit.findings.map((finding) => finding.id);
+    for (const id of ['passwordLogin', 'rootLogin', 'firewallOff', 'openPort'] as const)
+      expect(ids).not.toContain(id);
+  });
+
+  it('rates security updates medium, fixed by unattended upgrades while they are off', async () => {
+    const { core } = open();
+    const audit = await core.deploy.audit.run({ serverId: SAVED_SERVER_IDS.fresh1 });
+    expect(audit.findings).toContainEqual({
+      id: 'securityUpdates',
+      severity: 'medium',
+      subject: '3',
+      fix: 'unattendedUpgrades',
+    });
+  });
+
+  it('rates a port a ufw rule lets in medium, and the same port with ufw off high', async () => {
+    const { core } = open();
+    const openPorts = async () =>
+      (await core.deploy.audit.run({ serverId: STAGING })).findings.filter((f) => f.id === 'openPort');
+    // shop-staging's MySQL listens on every address; its ufw lets in SSH only.
+    expect(await openPorts()).toEqual([]);
+    const { off } = confirmAll(core);
+    const change = async (request: ServerChangeRequest) => {
+      const changes = await core.deploy.changes.plan({ serverId: STAGING, request });
+      const { jobId } = await core.deploy.changes.apply({
+        changeSetId: changes.changeSetId,
+        hash: changes.hash,
+      });
+      await finished(core, jobId);
+    };
+    const rule = { action: 'allow', toPort: null, proto: 'tcp', from: 'any' } as const;
+    await change({
+      area: 'firewall',
+      action: 'apply',
+      rules: [
+        { ...rule, port: 22, comment: 'ssh' },
+        { ...rule, port: 3306, comment: 'mysql' },
+      ],
+    });
+    expect(await openPorts()).toEqual([
+      { id: 'openPort', severity: 'medium', subject: '0.0.0.0:3306/tcp', fix: 'firewall' },
+    ]);
+    await change({ area: 'firewall', action: 'disable' });
+    off();
+    expect(await openPorts()).toEqual([
+      { id: 'openPort', severity: 'high', subject: '0.0.0.0:3306/tcp', fix: 'firewall' },
+    ]);
   });
 });
 
