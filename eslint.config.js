@@ -29,6 +29,10 @@ export const noRawNetwork = {
   rules: { 'suite/no-raw-network': 'error' },
 };
 
+/** DOM properties that parse HTML. */
+const HTML_SINKS = ['innerHTML', 'outerHTML', 'srcdoc'];
+const TEXT_NOT_HTML = 'Render text with {{ }} or textContent, never as HTML (reviewing-for-security, HTML).';
+
 export default defineConfig([
   globalIgnores([
     '**/node_modules/**',
@@ -85,6 +89,34 @@ export default defineConfig([
       'suite/no-shell-string': 'error',
       'suite/no-raw-open-external': 'error',
       'vue/no-v-html': 'error',
+    },
+  },
+  {
+    // Messages, translations (untrusted text from contributors, WP 5.22 §4) and data render as text. Beside
+    // vue/no-v-html, these close the other ways into HTML. Tests may reset the DOM with innerHTML.
+    ignores: ['**/__tests__/**', '**/test/**', '**/*.test.ts', '**/*.spec.ts', '**/*.e2e.ts', 'e2e/**'],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        ...[...HTML_SINKS, 'insertAdjacentHTML', 'createContextualFragment'].map((property) => ({
+          property,
+          message: TEXT_NOT_HTML,
+        })),
+        ...['write', 'writeln'].map((property) => ({ object: 'document', property, message: TEXT_NOT_HTML })),
+      ],
+      // h('div', { innerHTML }) and other props objects.
+      'no-restricted-syntax': [
+        'error',
+        { selector: `Property[key.name=/^(?:${HTML_SINKS.join('|')})$/]`, message: TEXT_NOT_HTML },
+      ],
+      // :innerHTML, v-bind:srcdoc, and :inner-h-t-m-l.prop, which Vue camelizes.
+      'vue/no-restricted-v-bind': [
+        'error',
+        {
+          argument: `/^(?:${HTML_SINKS.map((sink) => sink.replace(/(?=[A-Z])/g, '-?')).join('|')})$/i`,
+          message: TEXT_NOT_HTML,
+        },
+      ],
     },
   },
   {
