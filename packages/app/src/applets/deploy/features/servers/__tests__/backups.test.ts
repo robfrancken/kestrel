@@ -129,12 +129,13 @@ describe('the form', () => {
     await waitFor('deploy.changes');
     await click('deploy.changes.discard');
     await until(() => byTestId('deploy.changes') === null);
-    // shop-staging runs MySQL only, so the core refuses PostgreSQL, worded from the locale.
+    // shop-staging runs MySQL only, so the core refuses PostgreSQL in its own words: an engine installed but stopped
+    // says to start it, which no general wording could (review of #410).
     await choose('deploy.server.backups.form.schedule', 'daily');
     await choose('deploy.server.backups.form.engine', 'postgresql');
     await click('deploy.server.backups.form.review');
     await until(() => toasts.length > 0);
-    expect(toasts[0]?.description).toBe('A tool these changes need isn’t installed on the server.');
+    expect(toasts[0]?.description).toBe('postgresql isn’t installed on this server');
     const install = { area: 'backup', action: 'install', slug: 'hourly', database: 'shop', keep: 7 };
     expect(requests(planned)).toEqual([
       { ...install, engine: 'mysql', schedule: 'hourly' },
@@ -221,11 +222,16 @@ describe('through the change set', () => {
     );
   });
 
-  it('Remove undoes the install and keeps the dumps; Remove with dumps plans the purge', async () => {
+  it('Remove undoes the install and keeps the dumps; Remove with dumps plans the purge at the destructive rung', async () => {
     app = await backups();
     const planned = watchParams(app, 'deploy.changes.plan');
+    // The purge looks as dangerous as it is (review of #410); Remove alone doesn't.
+    expect(byTestId('deploy.server.backups.shop.purge')?.className).toContain('text-danger');
+    expect(byTestId('deploy.server.backups.shop.remove')?.className).not.toContain('text-danger');
     await click('deploy.server.backups.shop.purge');
     await waitFor('deploy.changes');
+    const purgeRung = textOf('deploy.changes.rung');
+    expect(purgeRung).toBe('Changes here: type to confirm (default)');
     await click('deploy.changes.discard');
     await until(() => byTestId('deploy.changes') === null);
     await click('deploy.server.backups.shop.remove');
@@ -235,6 +241,7 @@ describe('through the change set', () => {
       { area: 'backup', action: 'remove', slug: 'shop', purge: false },
     ]);
     expect(textOf('deploy.changes.warning.dataStays')).toContain('dumps');
+    expect(textOf('deploy.changes.rung')).not.toBe(purgeRung);
     await applyAndWait();
     await showTab('backups');
     await waitFor('deploy.server.backups.empty');

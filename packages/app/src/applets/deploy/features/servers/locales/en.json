@@ -265,7 +265,7 @@
         "sshReverted": "No fresh session reached the server after the SSH change, so it was restored.",
         "revertFailed": "The revert couldn’t restore every file. Look at the server before you change it again.",
         "notWaiting": "This run isn’t waiting to continue.",
-        "backupNeedsSocketAuth": "The database engine’s admin login needs a password, and {brand} never puts one in a timer. Let root (or postgres) log in through the socket.",
+        "backupNeedsSocketAuth": "The database engine’s admin login needs a password, and {brand} never puts one in a timer.",
         "backupDatabaseMissing": "That database doesn’t exist on the server."
       },
       "files": "Managed files",

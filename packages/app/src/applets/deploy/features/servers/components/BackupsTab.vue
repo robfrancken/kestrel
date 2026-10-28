@@ -67,7 +67,7 @@ const lastOf = (backup: ServerBackup): string =>
       })
     : t('deploy.server.backups.neverRun');
 
-/** Each row's change sets: Run now, Remove (the dumps stay) and Remove with dumps. */
+/** Each row's change sets: Run now, Remove (the dumps stay) and Remove with dumps, styled as the danger it is. */
 const actionsOf = (slug: string): { id: string; request: ServerChangeRequest }[] => [
   { id: 'start', request: { area: 'backup', action: 'start', slug } },
   { id: 'remove', request: { area: 'backup', action: 'remove', slug, purge: false } },
@@ -159,7 +159,7 @@ const actionsOf = (slug: string): { id: string; request: ServerChangeRequest }[]
               v-for="action in actionsOf(backup.slug)"
               :key="action.id"
               size="sm"
-              variant="outline"
+              :variant="action.id === 'purge' ? 'destructive' : 'outline'"
               :disabled="changes.busy"
               :data-testid="`deploy.server.backups.${backup.slug}.${action.id}`"
               @click="changes.reviewHere(action.request)"

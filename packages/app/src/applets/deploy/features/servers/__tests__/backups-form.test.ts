@@ -1,4 +1,4 @@
-import type { ServerBackup, ServerService } from '@suite/contracts';
+import type { ServerBackup, ServerService, SuiteError } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -9,6 +9,7 @@ import {
   draftOfBackup,
   type BackupDraft,
 } from '../composables/backups';
+import { refusalText } from '../composables/context';
 import { requestLabel } from '../composables/view';
 
 // WP 15.25 (deploy Phase 4 plan §3.4, PR 8; DEPLOY-41): the Backups tab's form rules. The form reads its values with the
@@ -144,6 +145,63 @@ describe('a backup’s change set in words', () => {
     );
     expect(requestLabel(t, { area: 'backup', action: 'remove', slug: 'shop', purge: false })).toBe(
       'deploy.changes.area.backup · deploy.changes.action.remove · shop',
+    );
+  });
+});
+
+describe('a backup’s refusal in words (review of #410)', () => {
+  const i18n = { t: (key: string) => key };
+  const refused = (reason: string, message: string, hint?: string): SuiteError => ({
+    code: 'INVALID_INPUT',
+    message,
+    retryable: false,
+    ...(hint === undefined ? {} : { hint }),
+    data: { reason },
+  });
+
+  it('says which folder or unit {brand} won’t touch and why, as the core names it, never “no header”', () => {
+    for (const message of [
+      '/var/backups/x/shop on web-1 is a link: it puts no script root runs, or a dump, there',
+      '/usr/local/lib/x on web-1 is not root’s: it puts no script root runs, or a dump, there',
+      '/var/backups/x on web-1 is writable by other users: it puts no script root runs, or a dump, there',
+      '/etc/systemd/system/x-backup-shop.service on web-1 isn’t its own: it doesn’t run it',
+    ]) {
+      const error = refused('notManaged', message, 'Make it a folder of root’s that only root writes.');
+      expect(refusalText(error, i18n, 'backup')).toBe(
+        `${message} Make it a folder of root’s that only root writes.`,
+      );
+    }
+    // Elsewhere a managed file without its header still reads from the locale.
+    expect(refusalText(refused('notManaged', 'not managed'), i18n, 'site')).toBe(
+      'deploy.server.reason.notManaged',
+    );
+    expect(refusalText(refused('notManaged', 'not managed'), i18n)).toBe('deploy.server.reason.notManaged');
+  });
+
+  it('an engine installed but stopped says to start it, as the core’s hint does', () => {
+    const error = refused(
+      'toolMissing',
+      'MySQL isn’t running on web-1',
+      'Start it from the Services tab, then try again.',
+    );
+    expect(refusalText(error, i18n, 'backup')).toBe(
+      'MySQL isn’t running on web-1 Start it from the Services tab, then try again.',
+    );
+    expect(refusalText(error, i18n, 'php')).toBe('deploy.server.reason.toolMissing');
+  });
+
+  it('socket authentication keeps its words, then the core’s hint: a password in /root/.my.cnf doesn’t count', () => {
+    const hint =
+      'Let root log in through the socket (auth_socket), then try again. A password in /root/.my.cnf doesn’t count: the timer can’t read root’s home.';
+    expect(
+      refusalText(
+        refused('backupNeedsSocketAuth', 'MySQL’s admin login needs a password', hint),
+        i18n,
+        'backup',
+      ),
+    ).toBe(`deploy.server.reason.backupNeedsSocketAuth ${hint}`);
+    expect(refusalText(refused('backupNeedsSocketAuth', 'needs a password'), i18n, 'backup')).toBe(
+      'deploy.server.reason.backupNeedsSocketAuth',
     );
   });
 });

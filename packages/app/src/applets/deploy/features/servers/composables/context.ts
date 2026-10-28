@@ -1,4 +1,10 @@
-import { suiteError, toSuiteError, type DeployReason, type SuiteError } from '@suite/contracts';
+import {
+  suiteError,
+  toSuiteError,
+  type DeployReason,
+  type ServerArea,
+  type SuiteError,
+} from '@suite/contracts';
 
 import type { FeatureContext } from '#app/shell/types';
 
@@ -61,28 +67,49 @@ const WORDED: ReadonlySet<DeployReason> = new Set<DeployReason>([
   'backupDatabaseMissing',
 ]);
 
-export function refusalText(error: SuiteError, i18n: FeatureContext['i18n']): string {
+/**
+ * A backup's refusals whose cause only the core can name (review of #410), in its message and hint: which folder is a
+ * link, not root's or writable by others, or which unit {brand} didn't write, and whether an engine is missing or only
+ * stopped. A general wording would hide a sign of tampering, or give the wrong fix.
+ */
+const CORE_WORDED: ReadonlyMap<ServerArea, ReadonlySet<DeployReason>> = new Map([
+  ['backup', new Set<DeployReason>(['notManaged', 'toolMissing'])],
+]);
+
+/** Worded here, then the core's hint: the engine's own fix (and that a password in /root/.my.cnf doesn't count). */
+const WITH_HINT: ReadonlySet<DeployReason> = new Set<DeployReason>(['backupNeedsSocketAuth']);
+
+/** How a refusal reads; `area` is the change set's, when a plan was refused. */
+export function refusalText(error: SuiteError, i18n: FeatureContext['i18n'], area?: ServerArea): string {
   const data = error.data ?? {};
-  const reason = data['reason'];
-  if (typeof reason !== 'string' || !WORDED.has(reason as DeployReason))
-    return error.hint ? `${error.message} ${error.hint}` : error.message;
+  const reason = data['reason'] as DeployReason;
+  const core = error.hint ? `${error.message} ${error.hint}` : error.message;
+  if (
+    typeof reason !== 'string' ||
+    !WORDED.has(reason) ||
+    (area !== undefined && CORE_WORDED.get(area)?.has(reason) === true)
+  )
+    return core;
   const text = (value: unknown): string =>
     typeof value === 'string' || typeof value === 'number' ? String(value) : '';
-  return i18n.t(`deploy.server.reason.${reason}`, {
+  const worded = i18n.t(`deploy.server.reason.${reason}`, {
     address: text(data['address']),
     port: text(data['port']),
     field: text(data['field']),
   });
+  return WITH_HINT.has(reason) && error.hint ? `${worded} ${error.hint}` : worded;
 }
 
 /**
  * A core call whose failure becomes an error toast titled `title` (an i18n key); a declined prompt says nothing.
- * `handle` sees the failure first and returns true when it dealt with it. Resolves undefined after any failure.
+ * `handle` sees the failure first and returns true when it dealt with it; `area` is a planned change set's, for its
+ * wording (refusalText). Resolves undefined after any failure.
  */
 export async function attempt<T>(
   title: string,
   call: () => Promise<T>,
   handle: (error: SuiteError) => boolean = () => false,
+  area?: ServerArea,
 ): Promise<T | undefined> {
   try {
     return await call();
@@ -90,7 +117,7 @@ export async function attempt<T>(
     const error = toSuiteError(caught);
     if (error.code === 'PROMPT_CANCELLED' || error.code === 'CANCELLED' || handle(error)) return undefined;
     const { toasts, i18n } = servers();
-    toasts.show({ kind: 'error', title: i18n.t(title), description: refusalText(error, i18n) });
+    toasts.show({ kind: 'error', title: i18n.t(title), description: refusalText(error, i18n, area) });
     return undefined;
   }
 }
