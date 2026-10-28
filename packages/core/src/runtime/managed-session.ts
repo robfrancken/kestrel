@@ -78,7 +78,7 @@ export interface RuntimeSession extends ManagedSession {
    * of the session comes between its steps (WP 5.9: EXPLAIN ANALYZE inside a transaction it rolls back). Statements
    * the driver reports through `tools.opts`, and those `tools.exec` runs, become console entries with `origin`. The
    * transaction state is read afterwards, as `execute` does. `opts.onStart` is told when the slot starts, as for
-   * `execute`.
+   * `execute`; `opts.agent` names the MCP client on each entry (WP 5.18).
    *
    * `run` must use only `driver` and `tools`: any method of this session called inside it queues behind the slot,
    * which waits for `run`, so the tab deadlocks.
@@ -86,7 +86,7 @@ export interface RuntimeSession extends ManagedSession {
   exclusive<T>(
     origin: SafetyOrigin,
     run: (driver: DriverSession, tools: SlotTools) => Promise<T>,
-    opts?: { onStart?: SlotStart },
+    opts?: { onStart?: SlotStart; agent?: string },
   ): Promise<T>;
   /** Not busy and not inside a transaction: safe to close for the LRU limit. */
   isIdle(): boolean;
@@ -349,6 +349,7 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
     label: string | null,
     task: (driver: DriverSession, tools: SlotTools) => Promise<T>,
     onStart?: SlotStart,
+    agent?: string,
   ): Promise<T> => {
     const statements: IntrospectionStatement[] = [];
     /** Error texts known to be mapped, so free of secrets: `exec`'s, and the call's own. */
@@ -368,6 +369,7 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
           // A driver reports its raw error text, which may hold secrets (a DSN): only a mapped text is shown, even
           // for a failure the call swallowed or one a later statement's error replaced.
           error: statement.error === null || mapped.has(statement.error) ? statement.error : DRIVER_FAILED,
+          ...(agent === undefined ? {} : { agent }),
         });
     };
     const opts: IntrospectOptions = { onStatement: (statement) => statements.push(statement) };
@@ -441,7 +443,7 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
     },
 
     exclusive(origin, run, opts) {
-      return slot(origin, null, run, opts?.onStart);
+      return slot(origin, null, run, opts?.onStart, opts?.agent);
     },
 
     state() {
