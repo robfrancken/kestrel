@@ -713,7 +713,7 @@
 - id: MCP-1
   title: A squatted pipe or a stale bridge.json gets nothing from Kestrel's MCP server on Windows
   steps:
-    - With Kestrel's bridge on, copy %APPDATA%\Kestrel\mcp\bridge.json somewhere safe, then quit Kestrel. The file is removed.
+    - With Kestrel's bridge on, copy %APPDATA%\Kestrel\mcp\bridge.json somewhere safe on this machine (it holds the token, so never share it), then quit Kestrel. The file is removed.
     - Put the copy back, and start a squatter on the pipe it names, logging what it receives (node -e "require('net').createServer(s=>s.on('data',d=>console.log(String(d)))).listen(process.argv[1])" with the pipe name from the file).
     - From Claude Code, call list_connections. Expect the agent to say something other than Kestrel answered, so nothing was sent to it, and the squatter's log to hold only the hello with a nonce, with no folder, no Project, no client name and no token.
     - Stop the squatter, delete the copied bridge.json and start Kestrel with the bridge on. Expect a fresh pipe name, and the agent's next call to work.
