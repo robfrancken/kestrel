@@ -3,6 +3,7 @@ import { mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import ColumnsSection from '../components/sections/ColumnsSection.vue';
+import InfoSection from '../components/sections/InfoSection.vue';
 import { STRUCTURE_CONTEXT } from '../composables/context';
 import catalog from '../locales/en.json';
 import {
@@ -204,6 +205,48 @@ describe('Columns section', () => {
   it('marks the primary key in the warning colour', () => {
     const wrapper = mountColumns({ isPrimaryKey: true });
     expect(wrapper.find('[data-testid="structure.column.total"] .text-warning').exists()).toBe(true);
+    wrapper.unmount();
+  });
+});
+
+const emptyTable: TableStructure = {
+  ref: { connectionId: 'c', database: 'dev', schema: 'public', name: 'orders', kind: 'table' },
+  columns: [],
+  primaryKey: null,
+  indexes: [],
+  foreignKeys: [],
+  referencedBy: [],
+  checks: [],
+  uniques: [],
+  triggers: [],
+  comment: null,
+  info: {},
+  definition: null,
+};
+
+// WP 5.6 (plan §2.3, PGC-4): Amazon Redshift's distribution and sort keys, and its keys not being enforced.
+describe('Info section', () => {
+  it('labels Redshift’s distribution style and key, sort key and constraints', () => {
+    const info = {
+      distStyle: 'KEY',
+      distKey: 'customer_id',
+      sortKey: 'COMPOUND (created_at, id)',
+      constraints: 'Not enforced',
+    };
+    const wrapper = mount(InfoSection, {
+      props: { structure: { ...emptyTable, info }, editor: null },
+      global: {
+        provide: { [STRUCTURE_CONTEXT as symbol]: { i18n: { t: (key: string) => translate(key) ?? key } } },
+      },
+    });
+    expect(wrapper.findAll('dt').map((dt) => dt.text())).toEqual([
+      'Distribution style',
+      'Distribution key',
+      'Sort key',
+      'Constraints',
+      'Comment',
+    ]);
+    expect(wrapper.find('[data-testid="structure.info.sortKey"]').text()).toBe('COMPOUND (created_at, id)');
     wrapper.unmount();
   });
 });

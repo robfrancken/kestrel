@@ -6,6 +6,7 @@ import {
   CONNECTION_IDS,
   findRef,
   mountStructure,
+  openEngine,
   openStructure,
   select,
   settle,
@@ -180,6 +181,16 @@ describe('editing', () => {
     first.dispatchEvent(new Event('drop', { bubbles: true, cancelable: true }));
     await settle();
     expect(byTestId('structure.pending')?.textContent).toContain('first');
+  });
+
+  // WP 5.6 (plan §2.9): Amazon Redshift has no indexes, so its objectKinds lack `index` and nothing offers to add one.
+  it('offers no new index on an engine without indexes', async () => {
+    app = await mountStructure(CONNECTION_IDS.localSqlite);
+    const id = await openEngine(app, 'redshift');
+    await openStructure(app, await findRef(app, id, 'orders'));
+    await showSection('indexes');
+    expect(byTestId('structure.indexes')).not.toBeNull();
+    expect(byTestId('structure.indexes.add')).toBeNull();
   });
 
   it('edits indexes, foreign keys (with pickers), checks, uniques and the comment', async () => {

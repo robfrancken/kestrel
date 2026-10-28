@@ -11,6 +11,8 @@ const MARKS: Record<string, { label: string; color: string; text?: string }> = {
   mariadb: { label: 'Ma', color: '#c0765a' },
   sqlite: { label: 'Lt', color: '#0f80cc' },
   libsql: { label: 'Ls', color: '#0f766e' },
+  cockroachdb: { label: 'Cr', color: '#6933ff' },
+  redshift: { label: 'Rs', color: '#8c4fff' },
   // DuckDB's yellow takes dark text: white on it can't be read.
   duckdb: { label: 'Dk', color: '#fff000', text: '#1f1f1f' },
 };

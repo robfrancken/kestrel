@@ -17,6 +17,36 @@ import catalog from '../locales/en.json';
 
 export { byTestId, CONNECTION_IDS, settle, waitFor, type TestApp };
 
+/**
+ * Saves and opens a connection of `engine` on the mock's Postgres data (WP 5.6: CockroachDB and Amazon Redshift, which
+ * the mock serves as Postgres with their own capabilities), and makes it the active one.
+ */
+export async function openEngine(app: TestApp, engine: 'cockroachdb' | 'redshift'): Promise<string> {
+  const saved = await app.shell.core.client.connections.save({
+    draft: {
+      name: engine,
+      engine,
+      groupId: null,
+      color: null,
+      environment: 'development',
+      safeMode: 'off',
+      host: 'db.example.test',
+      port: engine === 'redshift' ? 5439 : 26257,
+      socketPath: null,
+      database: 'shop',
+      user: 'suite',
+      file: null,
+      ssl: { mode: 'verify-full', caFile: null, certFile: null, keyFile: null },
+      ssh: null,
+      options: {},
+      secretPolicy: {},
+    },
+  });
+  app.shell.connections.upsert(saved);
+  await openConnection(app, saved.id);
+  return saved.id;
+}
+
 export async function mountStructure(
   connectionId: string = CONNECTION_IDS.localSqlite,
   extra: FeatureDefinition[] = [],

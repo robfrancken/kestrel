@@ -9,6 +9,7 @@ import {
   eventually,
   findRef,
   mountStructure,
+  openEngine,
   openStructure,
   settle,
   type,
@@ -71,6 +72,19 @@ describe('object operations', () => {
       expect(await waitForEditorText('structure.review.statements')).toContain('CASCADE'),
     );
   });
+
+  // WP 5.6 (plan §2.9): CockroachDB and Amazon Redshift both take DROP … CASCADE.
+  for (const engine of ['cockroachdb', 'redshift'] as const)
+    it(`offers cascade on ${engine}`, async () => {
+      app = await mountStructure(CONNECTION_IDS.localSqlite);
+      const id = await openEngine(app, engine);
+      const ref = await findRef(app, id, 'customers');
+      expect(await run('structure.drop', { ref })).not.toContain('CASCADE');
+      await click('structure.drop.cascade');
+      await eventually(async () =>
+        expect(await waitForEditorText('structure.review.statements')).toContain('CASCADE'),
+      );
+    });
 
   it('requires the typed connection name to drop on production (prod-eu)', async () => {
     app = await mountStructure(CONNECTION_IDS.prodEu);
