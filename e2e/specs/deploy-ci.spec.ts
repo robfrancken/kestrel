@@ -53,9 +53,7 @@ test(
     await page.getByTestId('deploy.ci.plan.apply').click();
     await deploy.confirm();
     await expect(page.getByTestId('deploy.ci.result')).toContainText(fingerprint, { timeout: 60_000 });
-    await expect
-      .poll(() => mainHook('clipboardText'))
-      .toContain('-----BEGIN OPENSSH PRIVATE KEY-----');
+    await expect.poll(() => mainHook('clipboardText')).toContain('-----BEGIN OPENSSH PRIVATE KEY-----');
     await expect(page.locator('body')).not.toContainText('PRIVATE KEY');
     await expect(page.getByTestId('deploy.ci.state')).toHaveText('Set up');
     await expect(page.getByTestId('deploy.ci.fingerprint')).toHaveText(fingerprint);

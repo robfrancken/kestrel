@@ -19,7 +19,9 @@ const { t } = useI18n();
     role="status"
     data-testid="deploy.ci.result"
   >
-    <p class="text-text">{{ t(`deploy.ci.result.${outcome}`, { variable, fingerprint: fingerprint ?? '' }) }}</p>
+    <p class="text-text">
+      {{ t(`deploy.ci.result.${outcome}`, { variable, fingerprint: fingerprint ?? '' }) }}
+    </p>
     <CommonButton
       v-if="outcome === 'notCopied'"
       size="sm"

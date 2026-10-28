@@ -79,7 +79,9 @@ test('Set up shows a plan; Copy deploy key shows the fingerprint and the secretâ
 test('Write workflow file names its path and writes on the press only', async ({ page }) => {
   await openCi(page);
   await install(page);
-  await expect(page.getByTestId('deploy.ci.workflow.path')).toHaveText(/^\.github\/workflows\/.+-deploy-staging\.yml$/);
+  await expect(page.getByTestId('deploy.ci.workflow.path')).toHaveText(
+    /^\.github\/workflows\/.+-deploy-staging\.yml$/,
+  );
   await expect(page.getByTestId('deploy.ci.workflow.state')).toHaveText('Not written yet');
   // The button is reachable from the keyboard.
   await page.getByTestId('deploy.ci.workflow.write').focus();

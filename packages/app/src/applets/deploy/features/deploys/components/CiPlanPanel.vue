@@ -82,8 +82,7 @@ const sections = computed(() =>
         <pre
           class="bg-surface-2 text-text max-h-64 overflow-auto rounded-md px-3 py-2 font-mono text-xs break-all whitespace-pre-wrap"
           :data-testid="`deploy.ci.plan.${section.id}`"
-          >{{ section.text }}</pre
-        >
+          >{{ section.text }}</pre>
       </CommonCollapsibleContent>
     </CommonCollapsible>
 

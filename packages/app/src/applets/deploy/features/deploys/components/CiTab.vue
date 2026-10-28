@@ -24,10 +24,15 @@ const ci = useCi(
 );
 void ci.load();
 
-const environment = computed(() => store.environment(props.target.environmentKey)?.name ?? props.target.environmentKey);
+const environment = computed(
+  () => store.environment(props.target.environmentKey)?.name ?? props.target.environmentKey,
+);
 const status = computed(() => ci.status.value);
 const server = computed(
-  () => props.target.servers.find((s) => s.id === status.value?.serverId)?.name ?? props.target.server?.name ?? '',
+  () =>
+    props.target.servers.find((s) => s.id === status.value?.serverId)?.name ??
+    props.target.server?.name ??
+    '',
 );
 const unreachable = computed(() => (status.value?.problems.length ?? 0) > 0);
 const several = computed(() => props.target.servers.length > 1);
@@ -48,7 +53,9 @@ const canWrite = computed(
         {{ t('deploy.ci.intro', { server, branch: target.settings?.branch ?? '' }) }}
       </p>
       <!-- The plan says it again, beside what it changes. -->
-      <p v-if="!ci.plan.value" class="text-text-2 text-xs" data-testid="deploy.ci.gate">{{ t('deploy.ci.gate') }}</p>
+      <p v-if="!ci.plan.value" class="text-text-2 text-xs" data-testid="deploy.ci.gate">
+        {{ t('deploy.ci.gate') }}
+      </p>
     </section>
 
     <template v-if="status">
@@ -146,7 +153,11 @@ const canWrite = computed(
             t(`deploy.ci.workflow.state.${workflow.state}`)
           }}</span>
         </div>
-        <p v-if="workflow.state === 'foreign'" class="text-text-2 text-xs" data-testid="deploy.ci.workflow.foreign">
+        <p
+          v-if="workflow.state === 'foreign'"
+          class="text-text-2 text-xs"
+          data-testid="deploy.ci.workflow.foreign"
+        >
           {{ t('deploy.ci.workflow.foreign') }}
         </p>
         <template v-if="canWrite">

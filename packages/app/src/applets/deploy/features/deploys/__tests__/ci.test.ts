@@ -145,10 +145,9 @@ describe('Copy deploy key', () => {
 
 describe('copied: false', () => {
   it('is its own outcome, apart from a copy and a revoke', () => {
-    const result = { fingerprint: 'SHA256:abc', jobId: null };
-    expect(ciOutcome('install', { ...result, copied: true })).toBe('copied');
-    expect(ciOutcome('rotate', { ...result, copied: false })).toBe('notCopied');
-    expect(ciOutcome('revoke', { fingerprint: null, copied: false, jobId: null })).toBe('revoked');
+    expect(ciOutcome('install', { copied: true })).toBe('copied');
+    expect(ciOutcome('rotate', { copied: false })).toBe('notCopied');
+    expect(ciOutcome('revoke', { copied: false })).toBe('revoked');
   });
 
   it('tells the user to rotate, and Rotate asks for a new key', async () => {

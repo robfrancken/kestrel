@@ -1,4 +1,10 @@
-import type { DeployCiAction, DeployCiPlan, DeployCiStatus, DeployTarget, SuiteError } from '@suite/contracts';
+import type {
+  DeployCiAction,
+  DeployCiPlan,
+  DeployCiStatus,
+  DeployTarget,
+  SuiteError,
+} from '@suite/contracts';
 import { shallowRef } from 'vue';
 
 import { useShell } from '#app/shell/use-shell';
@@ -26,7 +32,11 @@ function ciRefusal(title: string): (error: SuiteError) => boolean {
   return (error) => {
     if (reasonOf(error) !== 'noReleases') return false;
     const ctx = deploys();
-    ctx.toasts.show({ kind: 'error', title: ctx.i18n.t(title), description: ctx.i18n.t('deploy.ci.noReleases') });
+    ctx.toasts.show({
+      kind: 'error',
+      title: ctx.i18n.t(title),
+      description: ctx.i18n.t('deploy.ci.noReleases'),
+    });
     return true;
   };
 }
@@ -81,7 +91,8 @@ export function useCi(projectId: () => string | null, target: () => DeployTarget
   function cancel(): void {
     const shown = plan.value;
     plan.value = null;
-    if (shown) void tryCore('deploy.error.ciPlan', () => ctx.core.deploy.ci.discard({ planId: shown.planId }));
+    if (shown)
+      void tryCore('deploy.error.ciPlan', () => ctx.core.deploy.ci.discard({ planId: shown.planId }));
   }
 
   /** Writes the workflow file the status described, by its hash; nothing is written before this. */
