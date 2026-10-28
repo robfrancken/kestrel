@@ -55,6 +55,7 @@ export const cockroachdbProfile: PostgresProfile = {
               current_setting('crdb_version') AS crdb_version`,
   serverInfo,
   catalogRows: 'json',
+  plaintext: 'any',
   introspector: (catalog) => new CockroachIntrospector(catalog),
   columnTypes: (lookup) => new ColumnResolver(lookup),
   mapError: mapCockroachError,

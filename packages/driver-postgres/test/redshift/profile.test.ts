@@ -1,7 +1,10 @@
+import net from 'node:net';
+
 import { DriverInfoSchema, suiteError } from '@suite/contracts';
 import type { ConnectParams, DriverSession } from '@suite/driver-api';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { connectPostgres } from '#driver-postgres/connect';
 import { descriptorFor, redshiftDescriptor } from '#driver-postgres/descriptor';
 import { PROFILES, profilesFor } from '#driver-postgres/profiles';
 import { detectProfile, redshiftStartupHint } from '#driver-postgres/profiles/detect';
@@ -215,5 +218,85 @@ describe('a Redshift session', () => {
       }),
     ).rejects.toMatchObject({ code: 'UNSUPPORTED' });
     expect(execute).not.toHaveBeenCalled();
+  });
+});
+
+// Review of #450, item 5: Redshift's traffic crosses networks, so plain text goes only to this computer (a server
+// here, or an SSH tunnel's local end): `disable` elsewhere is refused before a socket opens, and `prefer` never falls
+// back to plain text when the server has no TLS.
+describe('connecting to Redshift without TLS', () => {
+  let noTls: net.Server | null = null;
+  afterEach(async () => {
+    await new Promise((resolve) => (noTls ? noTls.close(resolve) : resolve(undefined)));
+    noTls = null;
+  });
+
+  /** A socket factory whose sockets reach a local server that answers every SSLRequest with "no TLS". */
+  async function noTlsFactory() {
+    noTls = net.createServer((socket) => socket.once('data', () => socket.end('N')));
+    await new Promise<void>((resolve) => noTls!.listen(0, '127.0.0.1', resolve));
+    const { port } = noTls.address() as net.AddressInfo;
+    return vi.fn(() => {
+      const socket = new net.Socket();
+      const connect = socket.connect.bind(socket);
+      socket.connect = (() => connect(port, '127.0.0.1'));
+      return socket;
+    });
+  }
+  const tls = (mode: ConnectParams['ssl']['mode']) => ({ ...params().ssl, mode });
+  const signal = () => new AbortController().signal;
+
+  it('refuses TLS mode disable for a host that isn’t this computer, before any socket opens', async () => {
+    const socketFactory = vi.fn(() => new net.Socket());
+    await expect(
+      connectPostgres(
+        params({ host: 'w.example.test', ssl: tls('disable'), socketFactory }),
+        signal(),
+        'redshift',
+      ),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT', hint: expect.stringContaining('SSH tunnel') as string });
+    expect(socketFactory).not.toHaveBeenCalled();
+  });
+
+  it('takes TLS mode disable for this computer and a Unix socket', async () => {
+    const socketFactory = await noTlsFactory();
+    for (const host of ['127.0.0.1', 'localhost', '::1', '[::1]'])
+      await expect(
+        connectPostgres(params({ host, ssl: tls('disable'), socketFactory }), signal(), 'redshift'),
+        host,
+      ).rejects.not.toMatchObject({ code: 'INVALID_INPUT' });
+    expect(socketFactory).toHaveBeenCalledTimes(4);
+    const unix = params({ socketPath: '/nonexistent-suite-socket-dir', ssl: tls('disable') });
+    await expect(connectPostgres(unix, signal(), 'redshift')).rejects.not.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+  });
+
+  it('never falls back to plain text from prefer for a host that isn’t this computer', async () => {
+    const socketFactory = await noTlsFactory();
+    await expect(
+      connectPostgres(
+        params({ host: 'w.example.test', ssl: tls('prefer'), socketFactory }),
+        signal(),
+        'redshift',
+      ),
+    ).rejects.toThrow('The server does not support SSL connections');
+    expect(socketFactory).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back from prefer for this computer, as PostgreSQL does anywhere', async () => {
+    const socketFactory = await noTlsFactory();
+    await connectPostgres(
+      params({ host: '127.0.0.1', ssl: tls('prefer'), socketFactory }),
+      signal(),
+      'redshift',
+    ).catch(() => undefined);
+    expect(socketFactory).toHaveBeenCalledTimes(2);
+    socketFactory.mockClear();
+    await connectPostgres(
+      params({ host: 'db.example.test', ssl: tls('prefer'), socketFactory }),
+      signal(),
+    ).catch(() => undefined);
+    expect(socketFactory).toHaveBeenCalledTimes(2);
   });
 });
