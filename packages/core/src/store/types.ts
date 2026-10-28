@@ -128,9 +128,10 @@ export interface ProjectRecord {
 
 /**
  * A Server's secret as the core keeps it: a login's (ServerSecretKey, which a prompt can name), or a heartbeat's URL
- * (deploy Phase 4 plan §3.5), which only the core reads and no prompt or window ever names.
+ * (deploy Phase 4 plan §3.5) and the digest of the one its last succeeded job wrote (review of #416), which only the
+ * core reads and no prompt or window ever names.
  */
-export type ServerStoreSecretKey = ServerSecretKey | `heartbeat:${string}`;
+export type ServerStoreSecretKey = ServerSecretKey | `heartbeat:${string}` | `heartbeat-applied:${string}`;
 
 /** A stored secret: ciphertext only, encrypted through main (spec 01 §4.7). */
 export interface StoredSecret {

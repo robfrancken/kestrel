@@ -21,7 +21,7 @@ import {
   type ServerProbe,
 } from '@suite/contracts';
 import type { SshSession } from '@suite/ssh';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 
 import { AREAS } from '#core/applets/deploy/changes/areas';
 import { heartbeat } from '#core/applets/deploy/changes/areas/heartbeat';
@@ -344,6 +344,11 @@ function setup(options: { areas?: AreaModules; tag?: EnvironmentTag } = {}) {
     },
     open: () => Promise.resolve(fakeSession(fake)),
     secret: (_serverId, key) => Promise.resolve(urls.get(key) ?? null),
+    keep: (_serverId, key, value) => {
+      if (value === null) urls.delete(key);
+      else urls.set(key, value);
+      return Promise.resolve();
+    },
     by: 'Ada',
     now: () => new Date(now),
     ...(options.areas ? { areas: options.areas } : {}),
@@ -1048,6 +1053,39 @@ describe('a heartbeat’s URL through the engine (deploy Phase 4 plan §3.5, rev
       code: 'TOOL_FAILED',
     });
     expect(t.fake.scripts.filter((script) => script.startsWith(SECRET_REMOVE_HEADER))).toHaveLength(1);
+  });
+
+  it('keeps the digest of the URL a succeeded job wrote: a test ping names the host only while it’s the one applied', async () => {
+    // Review of #416: an abandoned Replace leaves the core holding a URL the Server doesn't ping.
+    const t = setup();
+    t.urls.set('heartbeat:app', PING);
+    const installed = await t.plan(INSTALL);
+    expect(t.previews.at(-1)?.summary).toBe(
+      'heartbeat install · web-1 · pings ping.example.com:443 · 2 files, 2 commands',
+    );
+    await t.apply(installed.changeSetId, installed.hash);
+    expect(t.urls.has('heartbeat-applied:app')).toBe(false);
+    t.starts[0]?.succeeded?.();
+    await vi.waitFor(() => expect(t.urls.has('heartbeat-applied:app')).toBe(true));
+    expect(t.urls.get('heartbeat-applied:app')).not.toContain(SECRET_PART);
+
+    const SERVICE = `/etc/systemd/system/${exe}-heartbeat-app.service`;
+    t.fake.files.set(SERVICE, stampHeader(SERVICE, '[Service]\n', null));
+    const START = { area: 'heartbeat', action: 'start', slug: 'app' } as const;
+    expect((await t.plan(START)).serverReaches).toEqual(['ping.example.com:443']);
+    expect(t.previews.at(-1)?.summary).toBe(
+      'heartbeat start · web-1 · pings ping.example.com:443 · 0 files, 1 command',
+    );
+    // Replace sent a new URL, and its install was never applied: the Server still pings the old one.
+    t.urls.set('heartbeat:app', 'https://other.example.com/x');
+    expect((await t.plan(START)).serverReaches).toEqual([]);
+    expect(t.previews.at(-1)?.summary).toBe('heartbeat start · web-1 · 0 files, 1 command');
+
+    const removed = await t.plan({ area: 'heartbeat', action: 'remove', slug: 'app' });
+    await t.apply(removed.changeSetId, removed.hash);
+    expect(t.urls.has('heartbeat-applied:app')).toBe(true);
+    t.starts[1]?.succeeded?.();
+    await vi.waitFor(() => expect(t.urls.has('heartbeat-applied:app')).toBe(false));
   });
 
   it('starts no job when its file can’t be written: a link, or a file that isn’t root’s alone', async () => {

@@ -17,7 +17,8 @@ import { serverParams } from './env';
 // reaches the window: main puts it on the clipboard while the plan applies, and the result says only whether the
 // clipboard took it. The workflow is written only on the press, for the hash the status showed. From #418's review: a
 // Project or environment switch discards the open plan and reads the status again, and an answer for the one before is
-// dropped, so Copy deploy key can only reach the Server on screen.
+// dropped, so Copy deploy key can only reach the Server on screen. The applied plan's workflow text stays, to show
+// while its hash is the one the status names (review of #418): the status carries only the hash.
 
 export type CiOutcome = 'copied' | 'notCopied' | 'revoked';
 
@@ -61,6 +62,8 @@ export function useCi(projectId: () => string | null, target: () => DeployTarget
   /** The action of a plan the core refused as changed or expired (PREVIEW_REQUIRED): Plan again plans it anew. */
   const replan = shallowRef<DeployCiAction | null>(null);
   const outcome = shallowRef<{ kind: CiOutcome; fingerprint: string | null } | null>(null);
+  /** The workflow the last applied plan held: its text and hash. */
+  const applied = shallowRef<{ text: string; hash: string } | null>(null);
   const busy = shallowRef(false);
   /** Counts Project and environment switches: an answer for an earlier one is dropped. */
   let shown = 0;
@@ -139,6 +142,7 @@ export function useCi(projectId: () => string | null, target: () => DeployTarget
     );
     if (!result || at !== shown) return;
     plan.value = null;
+    applied.value = applying.workflow && { text: applying.workflow.text, hash: applying.workflow.hash };
     outcome.value = { kind: ciOutcome(applying.action, result), fingerprint: result.fingerprint };
     await load();
   }
@@ -190,6 +194,7 @@ export function useCi(projectId: () => string | null, target: () => DeployTarget
     failed.value = false;
     replan.value = null;
     outcome.value = null;
+    applied.value = null;
     void load();
   });
 
@@ -199,6 +204,7 @@ export function useCi(projectId: () => string | null, target: () => DeployTarget
     plan,
     replan,
     outcome,
+    applied,
     busy,
     load,
     propose,

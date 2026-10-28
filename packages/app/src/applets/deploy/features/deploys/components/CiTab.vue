@@ -40,6 +40,10 @@ const several = computed(() => props.target.servers.length > 1);
 const canChange = computed(() => !unreachable.value && !several.value && ci.plan.value === null);
 const variable = computed(() => status.value?.ciVariable ?? '');
 const workflow = computed(() => status.value?.workflow ?? null);
+/** The text the workflow's hash covers, when the tab holds it: the applied plan's, while the hashes match. */
+const workflowText = computed(() =>
+  ci.applied.value !== null && ci.applied.value.hash === workflow.value?.hash ? ci.applied.value.text : null,
+);
 const canWrite = computed(
   () => canChange.value && (workflow.value?.state === 'absent' || workflow.value?.state === 'stale'),
 );
@@ -183,6 +187,11 @@ const canWrite = computed(
         >
           {{ t('deploy.ci.workflow.foreign') }}
         </p>
+        <pre
+          v-if="workflowText !== null"
+          class="bg-surface-2 text-text max-h-64 overflow-auto rounded-md px-3 py-2 font-mono text-xs break-all whitespace-pre-wrap"
+          data-testid="deploy.ci.workflow.text"
+          >{{ workflowText }}</pre>
         <template v-if="canWrite">
           <p class="text-text-2 text-xs">{{ t('deploy.ci.workflow.body', { path: workflow.path }) }}</p>
           <CommonButton

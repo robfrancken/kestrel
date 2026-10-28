@@ -232,6 +232,7 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
     jobs,
     open: (serverId, origin, signal) => backend.open(serverId, origin, signal),
     secret: (serverId, key) => heartbeats.secret(serverId, key),
+    keep: (serverId, key, value) => heartbeats.keep(serverId, key, value),
     by: deployer(),
     recipeApproval: async (projectId, environmentKey, rendered) =>
       renderedApproval(

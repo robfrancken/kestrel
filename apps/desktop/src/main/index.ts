@@ -8,6 +8,7 @@ import {
   app,
   BrowserWindow,
   clipboard,
+  ClipboardItem,
   dialog,
   ipcMain,
   MessageChannelMain,
@@ -184,11 +185,15 @@ function main(): void {
     onQuit: (listener) => app.on('will-quit', listener),
     clipboard: testBuild
       ? {
-          writeText: (text) => void (testClipboard = text),
+          write: (text) => void (testClipboard = text),
           readText: () => testClipboard,
           clear: () => void (testClipboard = ''),
         }
-      : clipboard,
+      : {
+          write: (text, marks) => clipboard.write([new ClipboardItem({ 'text/plain': text, ...marks })]),
+          readText: () => clipboard.readText(),
+          clear: () => clipboard.clear(),
+        },
   });
   // Review Phase 3 plan §3.1: the review window, which the core drives over main.reviewWindow.*. Its site never sees
   // the dev server: main's filter refuses its origin, and so does the core's proxy, which inherits the same variable.

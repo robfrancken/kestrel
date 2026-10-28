@@ -505,6 +505,43 @@ describe('server jobs', () => {
     await vi.waitFor(async () => expect((await t.jobs.get(jobId, windowB)).state).toBe('succeeded'));
   });
 
+  it('calls the start’s `succeeded` once the job succeeded, after a detach and re-attach too, and never otherwise', async () => {
+    let reachable = true;
+    const later: ReturnType<typeof playedHandle>[] = [];
+    const t = setup({
+      attach: (fromOffset) => {
+        if (!reachable) return Promise.reject(suiteError('CONNECTION_LOST', 'down', { retryable: true }));
+        const p = playedHandle(fromOffset);
+        later.push(p);
+        return Promise.resolve(p.handle);
+      },
+    });
+    const succeeded = vi.fn();
+    const { jobId } = await t.start({ succeeded });
+    reachable = false;
+    t.played[0]!.drop();
+    await vi.waitFor(() => expect(t.store.serverJobs.get(jobId)?.job.state).toBe('detached'));
+    reachable = true;
+    await t.jobs.get(jobId, windowA);
+    expect(succeeded).not.toHaveBeenCalled();
+    later.at(-1)!.end();
+    await vi.waitFor(async () => expect((await t.jobs.get(jobId, windowA)).state).toBe('succeeded'));
+    expect(succeeded).toHaveBeenCalledTimes(1);
+
+    const reverted = vi.fn();
+    const second = await t.start({ succeeded: reverted });
+    t.played.at(-1)!.end({
+      result: 'failed',
+      failedStep: 'reload',
+      exitCode: 1,
+      reverted: true,
+      reason: null,
+      revert: 'restored',
+    });
+    await vi.waitFor(async () => expect((await t.jobs.get(second.jobId, windowA)).state).toBe('reverted'));
+    expect(reverted).not.toHaveBeenCalled();
+  });
+
   it('finds a restarted core’s jobs detached', async () => {
     const t = setup();
     const { jobId } = await t.start();

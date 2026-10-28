@@ -1,3 +1,5 @@
+import { randomBytes } from 'node:crypto';
+
 import { withBrand } from '@suite/brand';
 import {
   BACKUP_SLUG_PATTERN,
@@ -10,6 +12,7 @@ import {
 
 import { refusal } from '#core/applets/deploy/refusals';
 import type { AreaInput, AreaModule, AreaPlan, PlannedOperation, SecretFile } from '../area';
+import { secretsDigest } from '../hash';
 import { parseManaged } from '../header';
 import type { LiveFile } from '../read';
 import { checked, command, fillTemplate, rootFile, template, unsafeValue } from '../templates';
@@ -31,12 +34,29 @@ import { heartbeatPaths, heartbeatUnitOf } from './heartbeat-read';
 // meets curl's config line, and refused (`unsafeValue`), never escaped. Undo is the job's own revert, and `remove`: the
 // timer off first, the units, the backup it followed rendered without it, systemd reloaded, then the files once the
 // job ended well. Send a test ping starts the service and waits for curl, so a URL that fails is the job's failure.
+//
+// A Replace sends the new URL before its install is approved, and may never be (review of #416). So once a job that
+// wrote the file succeeds, the core keeps a salted digest of its URL (`heartbeat-applied:<slug>`, keepOnSuccess), and
+// a remove forgets it; a test ping names where the Server pings only while the URL the core holds is that one.
 
 type HeartbeatRequest = Extract<ServerChangeRequest, { area: 'heartbeat' }>;
 type Install = Extract<HeartbeatRequest, { action: 'install' }>;
 
 /** The store key of a heartbeat's URL. */
 export const heartbeatKey = (slug: string) => `heartbeat:${slug}` as const;
+
+/** The store key of the digest of the URL a heartbeat's last succeeded job wrote. */
+export const heartbeatAppliedKey = (slug: string) => `heartbeat-applied:${slug}` as const;
+
+/** A URL as the core keeps it once a job wrote it: `<salt>:<digest>`, salted so equal URLs don't look alike. */
+const appliedDigest = (url: string, salt = randomBytes(16).toString('hex')): string =>
+  `${salt}:${secretsDigest(new Map([['url', url]]), salt)}`;
+
+/** Whether `kept` is the digest of `url`: the Server pings the URL the core holds. */
+function isApplied(url: string, kept: string | undefined): boolean {
+  const salt = kept?.split(':')[0];
+  return salt !== undefined && salt !== '' && kept === appliedDigest(url, salt);
+}
 
 /** Healthchecks.io's failure ping: `/fail` at the end of the URL's path, its query kept. */
 export function failUrl(url: string): string {
@@ -141,6 +161,7 @@ function install(request: Install, slug: string, input: AreaInput<HeartbeatReque
     secretFiles,
     // A heartbeat that no longer follows a backup has no failure ping.
     dropSecrets: after === null ? [paths.failConf] : [],
+    keepOnSuccess: [{ key: heartbeatAppliedKey(slug), value: appliedDigest(url) }],
   };
 }
 
@@ -149,7 +170,8 @@ export const heartbeat: AreaModule<HeartbeatRequest> = {
     const slug = checked('slug', request.slug, BACKUP_SLUG_PATTERN);
     const paths = heartbeatPaths(slug);
     const secrets = [heartbeatKey(slug)];
-    if (request.action === 'start') return { paths: [paths.service], appUser: false, secrets };
+    if (request.action === 'start')
+      return { paths: [paths.service], appUser: false, secrets: [...secrets, heartbeatAppliedKey(slug)] };
     const after =
       request.action === 'install' && request.after !== undefined
         ? [backupPathsOf(checked('after', request.after, BACKUP_SLUG_PATTERN)).service]
@@ -181,7 +203,11 @@ export const heartbeat: AreaModule<HeartbeatRequest> = {
         riskClass: 'execute',
         // Waited for: curl's answer is the job's.
         operations: [command('start', 'systemctl', 'start', `${heartbeatUnitOf(slug)}.service`)],
-        serverReaches: url === undefined ? [] : [reachOf(checkedUrl(url))],
+        // Where it pings only while that's the URL the core holds: after a Replace not applied, it's the one before.
+        serverReaches:
+          url !== undefined && isApplied(url, secrets?.get(heartbeatAppliedKey(slug)))
+            ? [reachOf(checkedUrl(url))]
+            : [],
       };
     }
     const followed = backupsPinging(slug, live);
@@ -200,6 +226,7 @@ export const heartbeat: AreaModule<HeartbeatRequest> = {
       ],
       // The files that hold its URL go once the job ended well: a failed remove leaves a heartbeat that still pings.
       dropSecrets: [paths.conf, paths.failConf],
+      keepOnSuccess: [{ key: heartbeatAppliedKey(slug), value: null }],
     };
   },
 };

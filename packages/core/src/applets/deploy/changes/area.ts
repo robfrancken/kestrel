@@ -134,6 +134,18 @@ export interface AreaPlan {
   secretFiles?: SecretFile[];
   /** Secret files the job removes once it has ended well (a heartbeat removed, or one that no longer follows a backup). */
   dropSecrets?: string[];
+  /**
+   * Values the core keeps under its own keys once the job succeeded, never before; null forgets one. A heartbeat keeps
+   * a salted digest of the URL its file now holds, so a later plan can tell a URL the Server doesn't ping yet (review
+   * of #416). Only an area that read secrets keeps any.
+   */
+  keepOnSuccess?: KeptValue[];
+}
+
+/** A value the core keeps once a job succeeded (AreaPlan.keepOnSuccess): never a secret itself. */
+export interface KeptValue {
+  key: string;
+  value: string | null;
 }
 
 /** The sections of deploy.servers.state an area reads for itself. */
