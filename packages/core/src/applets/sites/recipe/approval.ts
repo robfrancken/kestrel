@@ -11,14 +11,16 @@ import { commandLine } from '../branches/recipe';
 import type { LayeredTemplate } from './layers';
 
 // Local sites design §10.1 and D8 (WP 13.8): commands from the project file's recipe and the user's own settings run
-// only after main's "Run a program?" box approved that exact list (`use: 'siteCommand'`), stored as a hash, so any
-// change asks again. The list is the main site's: a branch site shares its main site's name and folder in the key,
-// since its recipe is the main checkout's file. Detected commands, built by {brand}, never ask.
+// only after main's "Run a program?" box approved that exact list, stored as a hash, so any change asks again. The
+// list is the main site's: a branch site shares its main site's name and folder in the key, since its recipe is the
+// main checkout's file. The box says where the lines run (2.37.0): the main site's own folder (`siteRecipe`), or its
+// branch checkouts (`siteCommand`); each is approved apart. Detected commands, built by {brand}, never ask.
 
-/** Whose list it is: the main site's name and folder. */
+/** Whose list it is: the main site's name and folder; `branch` when its lines run in a branch checkout of it. */
 export interface RecipeKey {
   name: string;
   program: string;
+  branch: boolean;
 }
 
 const line = (key: string, argv: readonly string[]): string => `${key}: ${commandLine(argv)}`;
@@ -40,7 +42,7 @@ export function recipeProcessLines(section: SitesProjectSection | null): string[
 }
 
 const recipeUse = (lines: readonly string[], key: RecipeKey) => ({
-  use: 'siteCommand' as const,
+  use: key.branch ? ('siteCommand' as const) : ('siteRecipe' as const),
   name: key.name.slice(0, 100),
   program: key.program,
   args: lines,
