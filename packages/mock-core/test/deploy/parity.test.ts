@@ -12,8 +12,8 @@ import { CONNECTION_IDS, PROJECT_IDS, SAVED_SERVER_IDS } from '#mock-core/testin
 import { setup } from '../helpers';
 
 // Deploy Phase 4's leftovers (#417's handoff): the mock answers as the core does for backups, the audit, logs and
-// smoke checks, including smoke's `notCurrent` at the start of a run and an after-deploy run closing the connection
-// it opened (#415's handoff).
+// smoke checks, including smoke's `notCurrent` at the start of a run and for each code check, and an after-deploy run
+// closing the connection it opened (#415's handoff).
 
 const exe = brand.executableName;
 const SHOP = PROJECT_IDS.shop;
@@ -200,16 +200,23 @@ describe('smoke checks, as the core runs them', () => {
     });
   });
 
-  it('refuses notCurrent when the Server’s live release isn’t the deploy’s, as it starts', async () => {
+  it('errors each code check notCurrent when the Server’s live release isn’t the deploy’s, as it runs (#415)', async () => {
     const { core, mock } = open();
     const folder = deployFolder(mock.state, STAGING, STAGING_PATH);
     const ours = runRecord(mock.state, LIVE).run.releaseId;
     // Another machine deployed: this one's records still say LIVE is live.
     const theirs = folder.releases.find((release) => release.releaseId !== ours)!;
     for (const release of folder.releases) release.current = release === theirs;
-    await expect(core.deploy.smoke.run({ deployId: LIVE })).rejects.toMatchObject({
-      data: { reason: 'notCurrent' },
+    const { smokeRunId } = await core.deploy.smoke.run({ deployId: LIVE });
+    const run = await core.deploy.smoke.get({ smokeRunId });
+    expect(run.checks.find((check) => check.id === 'queue')).toMatchObject({
+      status: 'error',
+      reason: 'notCurrent',
     });
+    // SQL checks read the database, which no release switch changes.
+    expect(run.checks.filter((check) => check.kind === 'sql').map((check) => check.reason)).not.toContain(
+      'notCurrent',
+    );
   });
 
   it('refuses code checks where the environment’s execute rung is block', async () => {

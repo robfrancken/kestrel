@@ -42,6 +42,8 @@ export const duckdbInfo: DriverInfo = {
     databaseSwitchInSession: false,
     transactionalDdl: true,
     returning: 'full',
+    // DuckDB has no SAVEPOINT (its parser refuses it, 1.5): the core never relies on one here.
+    savepoints: false,
     cancel: true,
     explain: true,
     columnReorder: false,

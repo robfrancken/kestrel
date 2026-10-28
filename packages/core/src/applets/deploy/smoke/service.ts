@@ -38,9 +38,9 @@ import { runSqlCheck } from './sql';
 // stored when it ends, with the environment's newest SMOKE_RUNS_KEPT kept; a timeline entry and, when a check failed or
 // errored, a notification with counts and names follow. Nothing rolls back: the run view offers that. With the
 // environment's `smokeAfterDeploy`, a deploy that succeeded starts a run by itself, which closes the database
-// connection it opened, since no one asked for it (review of #404). One deploy has one run at a time. Before a run
-// with code checks, the Server's own `current` must point at the deploy's release: another machine may have deployed
-// since this one's records (review of #404).
+// connection it opened, since no one asked for it (review of #404). One deploy has one run at a time. Before each code
+// check, the Server's own `current` must still point at the deploy's release, or the check errors `notCurrent`:
+// another machine may have deployed since this one's records, or during the run (review of #404, #415).
 
 export interface DeploySmoke {
   /** Starts a run of the recipe's checks; the run in progress for this deploy when there is one. */
@@ -92,6 +92,30 @@ function notCurrent(deps: SmokeDeps, run: DeployRecord): string | null {
   return live?.run.deployId === run.deployId && run.state === 'succeeded'
     ? null
     : 'Smoke checks run only against the release that is live now';
+}
+
+/**
+ * Whether the Server's own `current` still points at the deploy's release, read just before each code check: another
+ * machine may have deployed since this one's records, or while the run's earlier checks ran (review of #404, #415).
+ * `notCurrent` when it doesn't, null when the Server couldn't be read.
+ */
+async function liveOnServer(
+  deps: SmokeDeps,
+  deploy: DeployRecord,
+  serverId: string,
+  origin: OriginPort,
+): Promise<true | 'notCurrent' | null> {
+  const { path, strategy, releaseId } = deploy;
+  if (releaseId === null) return true;
+  try {
+    const { current } = await withSession(
+      () => deps.backend.open(serverId, origin),
+      (session) => deps.backend.runner.read({ session, path, strategy }),
+    );
+    return current === releaseId ? true : 'notCurrent';
+  } catch {
+    return null;
+  }
 }
 
 /** Where a run's checks run: the deploy, the linked connection, the window asking, and whether code may run there. */
@@ -164,6 +188,10 @@ export function createDeploySmoke(deps: SmokeDeps): DeploySmoke {
     const { serverId } = where.deploy;
     if (serverId === null || where.origin === null) return blankResult(check, 'error', 'connectionFailed', 0);
     const started = Date.now();
+    const live = await liveOnServer(deps, where.deploy, serverId, where.origin);
+    if (live !== true) return blankResult(check, 'error', live ?? 'connectionFailed', Date.now() - started);
+    // Its time ran out while `current` was read: nothing starts.
+    if (signal.aborted) return blankResult(check, 'error', 'timeout', Date.now() - started);
     const outcome = await runner.run({
       services,
       serverId,
@@ -318,21 +346,6 @@ export function createDeploySmoke(deps: SmokeDeps): DeploySmoke {
     const checks = target.recipe.smoke?.checks ?? [];
     if (checks.length === 0)
       throw refusal('INVALID_INPUT', 'noSmokeChecks', 'The deploy recipe lists no smoke checks');
-    // Code runs in `<path>/current` (review of #404); a run with no window runs no code, so it reads nothing.
-    if (checks.some((check) => check.kind === 'code') && deploy.releaseId !== null && origin !== null) {
-      const { serverId, path, strategy } = deploy;
-      const { current } = await withSession(
-        () => deps.backend.open(serverId, origin),
-        (session) => deps.backend.runner.read({ session, path, strategy }),
-      );
-      if (current !== deploy.releaseId)
-        throw refusal(
-          'INVALID_INPUT',
-          'notCurrent',
-          'The release live on the Server isn’t this deploy’s: another deploy replaced it',
-          'Run them from the deploy that put the live release in place.',
-        );
-    }
     const { rungs } = await deps.targets.protection.effective({
       projectId: deploy.projectId,
       environmentKey: deploy.environmentKey,

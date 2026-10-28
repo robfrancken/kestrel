@@ -176,6 +176,8 @@ async execute(sql, opts) {
 }
 ```
 
+**`rowsAffected`** is how many rows an INSERT, UPDATE, DELETE, MERGE or REPLACE changed, with RETURNING too: when the engine sends rows and no count, count the rows. It's null only for statements that change no rows. An agent's write is rolled back when its driver says null, because its row limit can't be checked.
+
 **Columns** are `ColumnMeta`: `name`, the database's `typeName`, a `kind` (`number`, `bigint`, `decimal`, `boolean`, `text`, `json`, `binary`, `date`, `time`, `timestamp`, `interval`, `uuid`, `array`, `enum` or `other`), `nullable` (or null if unknown) and `source` (the table and column it came from, or null).
 
 **Values** are `CellValue`s, and nothing may be lost or shifted on the way:

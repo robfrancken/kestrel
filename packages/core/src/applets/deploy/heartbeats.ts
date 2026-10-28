@@ -125,8 +125,9 @@ export function createDeployHeartbeats(deps: DeployHeartbeatsDeps): DeployHeartb
     },
 
     async keep(serverId, key, value) {
-      const url = slugOf(key);
-      if (url !== null && value === null) return store.serverSecrets.set(serverId, heartbeatKey(url), null);
+      const urlSlug = slugOf(key);
+      if (urlSlug !== null && value === null)
+        return store.serverSecrets.set(serverId, heartbeatKey(urlSlug), null);
       const slug = slugOf(key, APPLIED);
       if (slug === null) throw new Error('Only the digest of an applied heartbeat URL is kept');
       store.serverSecrets.set(

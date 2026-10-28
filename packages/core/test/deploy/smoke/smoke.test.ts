@@ -405,21 +405,46 @@ describe('deploy.smoke.run', () => {
     expect(used).toEqual(['exclusive']);
   });
 
-  it('refuses code checks when the Server’s live release isn’t the deploy’s (notCurrent, review of #404)', async () => {
+  it('errors a code check notCurrent when the Server’s live release isn’t the deploy’s (review of #404, #415)', async () => {
     const t = start();
     const { deployId, serverId } = await deployed(t, withChecks([USERS, QUEUE]));
     const folder = t.server.folder(serverId, '/var/www/app-dev');
     const live = folder.current;
     // Another machine switched `current` to another release.
     folder.current = '20261028-120000-abcdef0';
-    await expect(t.client.deploy.smoke.run({ deployId })).rejects.toMatchObject({
-      code: 'INVALID_INPUT',
-      data: { reason: 'notCurrent' },
-    });
+    const refused = await settled(t, (await t.client.deploy.smoke.run({ deployId })).smokeRunId);
+    expect(refused.checks.map((c) => [c.id, c.status, c.reason])).toEqual([
+      ['users', 'passed', null],
+      ['queue', 'error', 'notCurrent'],
+    ]);
+    expect(refused.state).toBe('error');
     expect(fake.requests).toEqual([]);
     folder.current = live;
     const { smokeRunId } = await t.client.deploy.smoke.run({ deployId });
     expect((await settled(t, smokeRunId)).state).toBe('passed');
+    expect(fake.requests).toHaveLength(1);
+  });
+
+  it('reads `current` again before each code check, so a switch during the run stops the next one (#415)', async () => {
+    const t = start();
+    const CACHE: DeploySmokeCheck = { ...QUEUE, id: 'cache', name: 'Cache config' };
+    const { deployId, serverId } = await deployed(t, withChecks([QUEUE, CACHE]));
+    const folder = t.server.folder(serverId, '/var/www/app-dev');
+    fake.runners = {
+      code: {
+        run: (request) => {
+          fake.requests.push(request);
+          // Another machine deploys while the first check runs.
+          folder.current = '20261028-120000-abcdef0';
+          return Promise.resolve({ kind: 'value', valueType: 'string', value: null, truthy: true });
+        },
+      },
+    };
+    const run = await settled(t, (await t.client.deploy.smoke.run({ deployId })).smokeRunId);
+    expect(run.checks.map((c) => [c.id, c.status, c.reason])).toEqual([
+      ['queue', 'passed', null],
+      ['cache', 'error', 'notCurrent'],
+    ]);
     expect(fake.requests).toHaveLength(1);
   });
 
@@ -470,7 +495,10 @@ describe('after a deploy', () => {
     await t.client.connections.open({ id: connectionId });
     const { deployId } = await t.client.deploy.start(dev);
     await t.reach(deployId, 'succeeded');
-    expect(await storedRuns(t, projectId, 2)).toMatchObject([{ deployId, trigger: 'afterDeploy', state: 'passed' }, {}]);
+    expect(await storedRuns(t, projectId, 2)).toMatchObject([
+      { deployId, trigger: 'afterDeploy', state: 'passed' },
+      {},
+    ]);
     expect(t.core.services.connections.info(connectionId)).not.toBeNull();
   });
 
