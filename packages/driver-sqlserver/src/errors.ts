@@ -38,6 +38,11 @@ const DATABASE_MISSING = new Set([4060, 911]);
 const RETRYABLE = new Set([1205, 1222]);
 const REFUSED = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH']);
 const TLS = /^(CERT_|UNABLE_TO_|SELF_SIGNED_|DEPTH_ZERO_|ERR_TLS_|ERR_SSL_|HOSTNAME_MISMATCH)/;
+/** Node's codes for a certificate that failed its check, rather than a failed handshake. */
+const CERTIFICATE = /^(CERT_|UNABLE_TO_|SELF_SIGNED_|DEPTH_ZERO_|ERR_TLS_CERT_|HOSTNAME_MISMATCH)/;
+const CERTIFICATE_HINT =
+  'The server’s certificate couldn’t be checked. For a self-signed local server, choose TLS mode Require: it ' +
+  'encrypts without checking the certificate.';
 const REDIRECT_HINT =
   "Azure redirected this connection to another server, which this connection doesn't allow. Set the server's " +
   'connection policy to Proxy, or connect from outside Azure (Proxy is the default there).';
@@ -101,6 +106,8 @@ function map(error: unknown, context: ErrorContext): SuiteError {
       ? { ...plain, hint: REDIRECT_HINT }
       : plain;
   }
+  // A new connection starts at verify-full (review of #452), so a local server's self-signed certificate lands here.
+  if (root.code && CERTIFICATE.test(root.code)) return make('TLS_ERROR', { hint: CERTIFICATE_HINT });
   switch (fields.code) {
     case 'ELOGIN': {
       const missing = fields.serverErrors?.find((each) => DATABASE_MISSING.has(each.number));

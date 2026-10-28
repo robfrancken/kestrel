@@ -234,6 +234,17 @@ function fourPartName(tokens: readonly Token[], dialect: SqlDialect): boolean {
   return false;
 }
 
+/**
+ * T-SQL names an agent's statement may not hold anywhere, called or not (review of #452): the logins' password
+ * hashes, and other sessions' SQL text.
+ */
+const TSQL_REFUSED_NAMES: ReadonlySet<string> = new Set([
+  'password_hash',
+  'sql_logins',
+  'dm_exec_sql_text',
+  'dm_exec_input_buffer',
+]);
+
 /** The words an agent's T-SQL statement may start with, a read's or DML's: a name on its own calls a procedure. */
 const TSQL_FIRST_WORDS: ReadonlySet<string> = new Set([
   'select',
@@ -254,6 +265,11 @@ function tsqlRefusal(sql: string): string | null {
     return 'Agents can’t run EXEC: a procedure can do anything';
   if (!TSQL_FIRST_WORDS.has(first))
     return 'Agents’ T-SQL starts with SELECT, WITH, INSERT, UPDATE, DELETE or MERGE: a name on its own calls a procedure';
+  const refused = tokens
+    .map((t) => nameOf(t, 'sqlserver'))
+    .find((name) => name !== null && TSQL_REFUSED_NAMES.has(name));
+  if (refused !== undefined)
+    return `Agents can’t read ${refused}: it holds password hashes or other sessions’ SQL`;
   if (fourPartName(tokens, 'sqlserver'))
     return 'Agents can’t name server.database.schema.object: that runs on a linked server';
   return null;

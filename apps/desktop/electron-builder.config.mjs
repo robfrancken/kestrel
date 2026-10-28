@@ -110,6 +110,13 @@ export function builderConfig(brand, env = {}, repository = undefined) {
       '!**/node_modules/@typespec/ts-http-runtime/dist/commonjs/!(util|env.js|package.json){,/**}',
       '!**/node_modules/{agent-base,http-proxy-agent,https-proxy-agent}/**',
       '!**/node_modules/{@types/node,undici-types}/**',
+      // …and what only those sign-in libraries use (a browser opener, JWTs), and readable-stream's own copies of
+      // what Node has built in, which bl's never loads. builder-config.test.mjs checks the list against a run.
+      '!**/node_modules/{@azure-rest,open,wsl-utils,powershell-utils,is-wsl,is-inside-container,is-docker,is-in-ssh}/**',
+      '!**/node_modules/{define-lazy-prop,default-browser,default-browser-id,bundle-name,run-applescript,tslib}/**',
+      '!**/node_modules/{jsonwebtoken,jws,jwa,ecdsa-sig-formatter,buffer-equal-constant-time}/**',
+      '!**/node_modules/lodash.{includes,isboolean,isinteger,isnumber,isplainobject,isstring,once}/**',
+      '!**/node_modules/{events,buffer,ieee754,base64-js,abort-controller,event-target-shim,@types/readable-stream}/**',
     ],
     extraResources: [{ from: 'build/whats-new.md', to: 'whats-new.md' }, MCP, ...FONT_LICENSES],
     // duckdb.node loads libduckdb from its own folder (@rpath), so the whole binding package leaves the asar.

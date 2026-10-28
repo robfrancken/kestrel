@@ -20,7 +20,7 @@ The SQL Server driver (WP 5.3), on `tedious` 20.3.8, pinned exactly and patched 
   | `prefer`, `require`        | Encrypted, without checking the certificate. `prefer` never falls back to plain text: a server that can't encrypt fails with TLS_ERROR.                                                                            |
   | `verify-ca`, `verify-full` | The certificate chain and the host name are checked (tedious always checks the name), with TLS 1.2 at least. The connection's CA file is used when it has one; otherwise Node's own store.                         |
 
-  **Strict encryption** is TDS 8.0, TLS before anything else, and it needs a verify mode. Client certificates are refused: SQL Server doesn't sign in with them.
+  New and imported SQL Server connections start at `verify-full` (the app's form and the core's importers), and a certificate that fails its check gives TLS_ERROR with a hint to choose `require` for a self-signed local server. **Strict encryption** is TDS 8.0, TLS before anything else, and it needs a verify mode. Client certificates are refused: SQL Server doesn't sign in with them.
 
 - **The login.** Only SQL logins: a user written `DOMAIN\user` is refused. The password goes only into tedious's `authentication.options.password`. The workstation name sent is the app's, never this computer's host name.
 

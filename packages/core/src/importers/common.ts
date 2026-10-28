@@ -35,7 +35,16 @@ export function parseKey(key: string): { source: string; folders: string[]; id: 
   };
 }
 
-/** A draft with every field at its default: no group, `development`, TLS preferred (disabled for files). */
+/**
+ * Engines whose imported connections start at verify-full, as new ones do in the form: SQL Server's Prefer doesn't check
+ * the certificate, and Redshift's chain to public authorities (review of #452, a coordinator decision).
+ */
+const VERIFIED_BY_DEFAULT: readonly EngineId[] = ['sqlserver', 'redshift'];
+
+/**
+ * A draft with every field at its default: no group, `development`, TLS preferred (verified for SQL Server and Redshift,
+ * disabled for files).
+ */
 export function emptyDraft(name: string, engine: EngineId): ConnectionDraft {
   return {
     name,
@@ -50,7 +59,12 @@ export function emptyDraft(name: string, engine: EngineId): ConnectionDraft {
     database: null,
     user: null,
     file: null,
-    ssl: { mode: engine === 'sqlite' ? 'disable' : 'prefer', caFile: null, certFile: null, keyFile: null },
+    ssl: {
+      mode: engine === 'sqlite' ? 'disable' : VERIFIED_BY_DEFAULT.includes(engine) ? 'verify-full' : 'prefer',
+      caFile: null,
+      certFile: null,
+      keyFile: null,
+    },
     ssh: null,
     options: {},
     secretPolicy: {},

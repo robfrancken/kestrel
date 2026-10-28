@@ -144,6 +144,13 @@ describe('TablePlus importer', () => {
       database: 'orders',
       ssl: { mode: 'verify-full' },
     });
+    // Review of #452, item 1: without a TLS mode, verify-full.
+    const bare = path.join(tempDir(), 'Connections.json');
+    writeFileSync(
+      bare,
+      JSON.stringify([{ ID: 'm2', ConnectionName: 'Bare', Driver: 'SQLServer', DatabaseHost: 'h' }]),
+    );
+    expect((await read(bare)).candidates[0]?.draft.ssl.mode).toBe('verify-full');
   });
 
   it('rejects a malformed file or one that is not a connection list with INVALID_INPUT', async () => {

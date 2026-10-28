@@ -37,30 +37,69 @@ const { FileMatcher, getNodeModuleFileMatcher } = createRequire(import.meta.url)
   'app-builder-lib/out/fileMatcher.js',
 );
 
+const filters = new Map();
 /** Whether a `platform`-`arch` build copies node_modules/`file` (a path inside node_modules, `/`-separated). */
 function ships(file, platform = 'darwin', arch = 'arm64') {
-  const expand = (text) => text.replaceAll('${platform}', platform).replaceAll('${arch}', arch);
-  const packager = { config: { files: builderConfig(brand).files }, debugLogger: { isEnabled: false } };
-  const { patterns } = getNodeModuleFileMatcher('/app', '/out', expand, {}, packager);
-  const filter = new FileMatcher('/dep', '/out/node_modules/dep', expand, patterns).createFilter();
-  return filter(`/dep/${file}`, { isDirectory: () => false, moduleFullFilePath: `node_modules/${file}` });
+  const target = `${platform}-${arch}`;
+  if (!filters.has(target)) {
+    const expand = (text) => text.replaceAll('${platform}', platform).replaceAll('${arch}', arch);
+    const packager = { config: { files: builderConfig(brand).files }, debugLogger: { isEnabled: false } };
+    const { patterns } = getNodeModuleFileMatcher('/app', '/out', expand, {}, packager);
+    filters.set(target, new FileMatcher('/dep', '/out/node_modules/dep', expand, patterns).createFilter());
+  }
+  return filters.get(target)(`/dep/${file}`, {
+    isDirectory: () => false,
+    moduleFullFilePath: `node_modules/${file}`,
+  });
 }
 
 const NODE_MODULES = join(import.meta.dirname, '..', '..', '..', 'node_modules');
 
-/** Every file of the installed package `name`, as paths inside node_modules. */
-function packageFiles(name) {
+/** The files of the package in node_modules/`dir`, not those of the packages nested in it, as paths in node_modules. */
+function packageFiles(dir) {
   const files = [];
-  const walk = (dir) => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const path = join(dir, entry.name);
-      if (entry.isDirectory()) walk(path);
-      else files.push(relative(NODE_MODULES, path).split(sep).join('/'));
+  const walk = (folder) => {
+    for (const entry of readdirSync(folder, { withFileTypes: true })) {
+      const path = join(folder, entry.name);
+      if (entry.isDirectory()) {
+        if (entry.name !== 'node_modules') walk(path);
+      } else files.push(relative(NODE_MODULES, path).split(sep).join('/'));
     }
   };
-  walk(join(NODE_MODULES, name));
+  walk(join(NODE_MODULES, dir));
   return files;
 }
+
+/** Where Node finds package `name` from the package in node_modules/`from` ('' for the app), or null if not installed. */
+function resolvePackage(from, name) {
+  for (let dir = from; ; dir = dir.split('/node_modules/').slice(0, -1).join('/node_modules/')) {
+    const candidate = dir === '' ? name : `${dir}/node_modules/${name}`;
+    if (existsSync(join(NODE_MODULES, candidate, 'package.json'))) return candidate;
+    if (dir === '') return null;
+  }
+}
+
+/** The package folders in node_modules that `starts` and their dependencies, optional ones included, reach. */
+function closure(starts) {
+  const seen = new Set();
+  const queue = [...starts];
+  while (queue.length > 0) {
+    const dir = queue.pop();
+    if (seen.has(dir)) continue;
+    seen.add(dir);
+    const pkg = JSON.parse(readFileSync(join(NODE_MODULES, dir, 'package.json'), 'utf8'));
+    for (const name of Object.keys({ ...pkg.dependencies, ...pkg.optionalDependencies })) {
+      const found = resolvePackage(dir, name);
+      if (found !== null) queue.push(found);
+    }
+  }
+  return seen;
+}
+
+/** The package a file in node_modules belongs to: its innermost package folder. */
+const packageOf = (file) => /^((?:.*\/node_modules\/)?(?:@[^/]+\/)?[^/]+)\//.exec(file)?.[1] ?? file;
+/** A package folder's name, without the folders it's nested in. */
+const nameOf = (dir) => dir.split('/node_modules/').at(-1);
 
 const targetsOf = (platform) =>
   Object.fromEntries(platform.target.map((entry) => [entry.target, [...entry.arch].sort()]));
@@ -149,41 +188,60 @@ describe('electron-builder config', () => {
     }
   });
 
-  // WP 5.3 plan §2.1 and Q16: tedious lists Azure's sign-in libraries as dependencies, but its patch loads only
-  // @azure/core-auth, which loads @azure/core-util, @azure/abort-controller and ts-http-runtime's internal util. The
-  // build ships those and leaves out the rest, every HTTP client and proxy agent among them, which would make
-  // requests outside the egress gate, and @types/node, which tedious lists too (about 50 MB).
-  it('ships every module loading tedious loads, and no other Azure package, HTTP client, proxy agent or @types/node', () => {
-    const loaded = JSON.parse(
-      execFileSync(
-        process.execPath,
-        ['-e', "require('tedious'); console.log(JSON.stringify(Object.keys(require.cache)))"],
-        { cwd: dirname(import.meta.dirname), encoding: 'utf8' },
-      ),
-    )
-      .filter((path) => path.startsWith(NODE_MODULES))
-      .map((path) => relative(NODE_MODULES, path).split(sep).join('/'));
-    expect(loaded.some((file) => file.startsWith('@azure/core-auth/'))).toBe(true);
-    for (const file of loaded) expect(ships(file), file).toBe(true);
+  // WP 5.3 plan §2.1 and Q16, and the review of #452: tedious lists Azure's sign-in libraries as dependencies, but its
+  // patch loads only @azure/core-auth, which loads @azure/core-util, @azure/abort-controller and ts-http-runtime's
+  // internal util. So of the packages only tedious brings, the build ships those it loads and no other: no HTTP
+  // client or proxy agent that would make requests outside the egress gate, and nothing the sign-in libraries alone
+  // use (about 53 MB). A package that another dependency also ships under the same name (electron-updater's semver)
+  // stays: a pattern that named it would drop that copy too.
+  it(
+    'ships every package loading tedious loads, and no other package only tedious brings',
+    { timeout: 30_000 },
+    () => {
+      const loaded = JSON.parse(
+        execFileSync(
+          process.execPath,
+          ['-e', "require('tedious'); console.log(JSON.stringify(Object.keys(require.cache)))"],
+          { cwd: dirname(import.meta.dirname), encoding: 'utf8' },
+        ),
+      )
+        .filter((path) => path.startsWith(NODE_MODULES))
+        .map((path) => relative(NODE_MODULES, path).split(sep).join('/'));
+      expect(loaded.some((file) => file.startsWith('@azure/core-auth/'))).toBe(true);
+      for (const file of loaded) expect(ships(file), file).toBe(true);
 
-    const azure = readdirSync(join(NODE_MODULES, '@azure')).map((name) => `@azure/${name}`);
-    const shipped = azure.filter((name) => packageFiles(name).some((file) => ships(file)));
-    expect(shipped.sort()).toEqual(['@azure/abort-controller', '@azure/core-auth', '@azure/core-util']);
-    const runtime = packageFiles('@typespec/ts-http-runtime').filter((file) => ships(file));
-    expect(runtime).toContain('@typespec/ts-http-runtime/dist/commonjs/util/internal.js');
-    expect(runtime).toContain('@typespec/ts-http-runtime/dist/commonjs/package.json');
-    for (const file of runtime)
-      expect(file).toMatch(
-        /^@typespec\/ts-http-runtime\/([^/]+|dist\/commonjs\/(util\/.+|env\.js|package\.json))$/,
+      const app = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+      const roots = Object.keys(app.dependencies).map((name) => resolvePackage('', name));
+      const others = closure(roots.filter((dir) => dir !== 'tedious'));
+      const otherNames = new Set([...others].map(nameOf));
+      const loadedPackages = new Set(loaded.map(packageOf));
+      const onlyTedious = [...closure(['tedious'])].filter((dir) => !others.has(dir));
+      expect(onlyTedious).toContain('@azure/msal-node');
+      const leftover = onlyTedious.filter(
+        (dir) =>
+          !loadedPackages.has(dir) &&
+          !otherNames.has(nameOf(dir)) &&
+          packageFiles(dir).some((file) => ships(file)),
       );
-    for (const name of ['agent-base', 'http-proxy-agent', 'https-proxy-agent', '@types/node', 'undici-types'])
-      expect(
-        packageFiles(name).filter((file) => ships(file)),
-        name,
-      ).toEqual([]);
-    expect(ships('tedious/lib/connection.js')).toBe(true);
-    expect(ships('sax/lib/sax.js')).toBe(true);
-  });
+      expect(leftover).toEqual([]);
+
+      // ts-http-runtime loads, but only its internal util: its HTTP clients stay out.
+      const runtime = packageFiles('@typespec/ts-http-runtime').filter((file) => ships(file));
+      expect(runtime).toContain('@typespec/ts-http-runtime/dist/commonjs/util/internal.js');
+      expect(runtime).toContain('@typespec/ts-http-runtime/dist/commonjs/package.json');
+      for (const file of runtime)
+        expect(file).toMatch(
+          /^@typespec\/ts-http-runtime\/([^/]+|dist\/commonjs\/(util\/.+|env\.js|package\.json))$/,
+        );
+
+      // …and the patterns leave out nothing another dependency needs (type-only packages and DuckDB's other
+      // platforms' bindings aside, which run nothing).
+      for (const dir of others)
+        if (!/^(@types\/|undici-types$|@duckdb\/node-bindings-)/.test(nameOf(dir)))
+          expect(ships(`${dir}/package.json`), dir).toBe(true);
+      expect(ships('sax/lib/sax.js')).toBe(true);
+    },
+  );
 
   // The builder keeps the target's binding, so one install must hold both arches' (macOS and Windows build x64 and
   // arm64 from one machine), and never the musl ones (WP 5.4 plan §2.3).

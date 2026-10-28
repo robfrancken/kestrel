@@ -105,6 +105,12 @@ const SQLSERVER_STATEMENTS = [
   'SELECT * FROM [linked].[shop].[dbo].[orders]',
   'SELECT * FROM linked..dbo.orders',
   'SELECT * FROM linked...orders',
+  // Review of #452, item 3: password hashes and other sessions' SQL, by name.
+  'SELECT name, password_hash FROM sys.sql_logins',
+  'SELECT * FROM master.sys.[sql_logins]',
+  'SELECT [password_hash] FROM dbo.copied_logins',
+  'SELECT t.text FROM sys.dm_exec_requests AS r CROSS APPLY sys.dm_exec_sql_text(r.sql_handle) AS t',
+  'SELECT * FROM sys.dm_exec_input_buffer(55, 0)',
 ];
 /** Review of #433, item 5: reads that lock rows or take a named lock. */
 const LOCKING_READS: [string, SqlDialect][] = [
@@ -233,6 +239,7 @@ describe('layer 1: the bridge’s own check', () => {
       'SELECT * FROM shop..orders',
       'SELECT o.id FROM dbo.orders AS o WITH (NOLOCK)',
       "SELECT 'EXEC sp_who; OPENQUERY(x)' AS note",
+      "SELECT 'password_hash, sql_logins' AS note -- dm_exec_sql_text",
       'SELECT 1 -- WITH (UPDLOCK)',
       'SELECT TOP (5) [exec] FROM dbo.orders',
     ])

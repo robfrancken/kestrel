@@ -148,6 +148,12 @@ function mapConnection(id: string, connection: Record<string, unknown>, warnings
   draft.user = text(config['user']);
   const handlers = isRecord(config['handlers']) ? config['handlers'] : {};
   draft.ssl = ssl(handlers, warnings) ?? draft.ssl;
+  // SQL Server's trusted server certificate, in the JDBC URL or as a driver property: encrypted, unchecked.
+  const properties = isRecord(config['properties']) ? config['properties'] : {};
+  const trusted =
+    flag(properties['trustServerCertificate']) ||
+    /;\s*trustServerCertificate\s*=\s*true\b/i.test(text(config['url']) ?? '');
+  if (engine === 'sqlserver' && trusted) draft.ssl = { ...draft.ssl, mode: 'require' };
   draft.ssh = ssh(handlers, warnings);
   return draft;
 }

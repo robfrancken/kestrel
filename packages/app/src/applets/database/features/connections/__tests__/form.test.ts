@@ -62,6 +62,29 @@ describe('engine and fields', () => {
     expect(byTestId('connections.form.tls.mode')).toBeNull();
   });
 
+  // Review of #452, item 1: SQL Server's Prefer and Require encrypt without checking the certificate, and none of its
+  // modes falls back to plain text, so its TLS section says so.
+  it('says what each TLS mode does on SQL Server', async () => {
+    app = await mountConnections();
+    await openNew();
+    const option = (mode: string): string | undefined =>
+      document
+        .querySelector(`[data-testid="connections.form.tls.mode"] option[value="${mode}"]`)
+        ?.textContent?.trim();
+    expect(option('prefer')).toBe('Prefer (use TLS when the server offers it)');
+    expect(byTestId('connections.form.tls.help')).toBeNull();
+
+    await click('connections.form.engine.sqlserver');
+    expect(input('connections.form.tls.mode').value).toBe('verify-full');
+    expect(option('prefer')).toBe('Prefer (encrypted; the certificate isn’t checked)');
+    expect(option('require')).toBe('Require (encrypted; the certificate isn’t checked)');
+    expect(option('verify-ca')).toBe('Require and verify the CA and host name');
+    expect(option('verify-full')).toBe('Require and verify the CA and host name');
+    expect(byTestId('connections.form.tls.help')?.textContent).toContain(
+      'SQL Server never falls back to an unencrypted connection',
+    );
+  });
+
   it("shows a driver's own field labels, and the translated ones where a driver keeps the standard label", async () => {
     app = await mountConnections();
     await openNew();

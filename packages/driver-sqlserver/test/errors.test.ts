@@ -84,6 +84,27 @@ describe('sqlserverError', () => {
     });
   });
 
+  // Review of #452, item 1: a certificate that can't be checked is most often a local server's own.
+  it('hints at Require when the certificate fails its check, wrapped by tedious or not', () => {
+    const hint =
+      'The server’s certificate couldn’t be checked. For a self-signed local server, choose TLS mode Require: it encrypts without checking the certificate.';
+    for (const code of [
+      'DEPTH_ZERO_SELF_SIGNED_CERT',
+      'SELF_SIGNED_CERT_IN_CHAIN',
+      'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
+      'CERT_HAS_EXPIRED',
+      'ERR_TLS_CERT_ALTNAME_INVALID',
+    ]) {
+      const cause = Object.assign(new Error('certificate check failed'), { code });
+      expect(map(wrapped('ESOCKET', cause)), code).toMatchObject({ code: 'TLS_ERROR', hint });
+      expect(map(cause), code).toMatchObject({ code: 'TLS_ERROR', hint });
+    }
+    const protocol = Object.assign(new Error('wrong version number'), {
+      code: 'ERR_SSL_WRONG_VERSION_NUMBER',
+    });
+    expect(map(wrapped('ESOCKET', protocol)).hint).toBeUndefined();
+  });
+
   it("passes the egress gate's refusal on, with the redirect hint only for a redirect", () => {
     const denied = suiteError(
       'EGRESS_DENIED',
