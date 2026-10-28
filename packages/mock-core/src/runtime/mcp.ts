@@ -90,8 +90,14 @@ export function setMcpSource(mock: MockState, source: McpSource, enabled: boolea
 
 const PROTECTED_TAGS: ReadonlySet<EnvironmentTag> = new Set(['staging', 'production']);
 
-/** Plan §3.1.4: protected by its own policy, or linked to a staging or production Project environment. */
+/**
+ * Plan §3.1.4 and the coordinator's rule (review of #430): protected when its own tag is staging or production, when
+ * its effective policy is, or when it is linked to a staging or production Project environment. The tag counts on its
+ * own, so lowering production's execute rung doesn't unprotect it.
+ */
 function isProtected(mock: MockState, connectionId: string): boolean {
+  const config = mock.connections.get(connectionId);
+  if (config && PROTECTED_TAGS.has(config.environment)) return true;
   if (connectionPolicy(mock, connectionId).protected) return true;
   return connectionLinks(mock, connectionId).some((link) => {
     const record = mock.projectRecords.get(link.projectId);

@@ -253,6 +253,29 @@ describe('console panel', () => {
     expect(rows()[0]?.textContent).toContain('Startup');
   });
 
+  // WP 5.18 (MCP-6): an agent's statement over the MCP bridge names the agent, as text, and has its own filter.
+  it('labels an agent’s statements "MCP · <agent>" and filters by them', async () => {
+    await openPanel();
+    await emit({ sql: 'SELECT agent', origin: 'mcp', agent: 'claude-code' });
+    await emit({ sql: 'SELECT unnamed', origin: 'mcp', agent: null });
+    await emit({ sql: 'SELECT editor', origin: 'editor' });
+    await emit({ sql: 'SELECT tag', origin: 'mcp', agent: '<b>x</b>' });
+    const options = [...((await waitFor('console-log.filter.origin')) as HTMLSelectElement).options].map(
+      (o) => [o.value, o.textContent?.trim()],
+    );
+    expect(options).toContainEqual(['mcp', 'MCP']);
+    await choose('console-log.filter.origin', 'mcp');
+    const pills = [...document.querySelectorAll('[data-testid="console-log.entry.origin"]')].map((el) => [
+      el.textContent?.trim(),
+      el.children.length,
+    ]);
+    expect(pills).toEqual([
+      ['MCP · claude-code', 0],
+      ['MCP', 0],
+      ['MCP · <b>x</b>', 0],
+    ]);
+  });
+
   // WP 3.6, CONS-2: "No statements yet" contradicted "No statements match these filters".
   it('says no matches, not "yet", when the filters hide every statement', async () => {
     await openPanel();

@@ -7,13 +7,15 @@ import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import EmptyState from '#app/shared/components/EmptyState.vue';
+import { visibleControls } from '#app/shared/controls';
 import { ICONS, STATUS_ICONS } from '#app/shared/icons';
 import { useSidebarRowHeight } from '#app/shared/row-height';
 import { useShell } from '#app/shell/use-shell';
 import { useConsoleLogStore } from '../stores/console';
 
 // The console log panel (WP 2.3 item 9): the active connection's statements, newest last, filtered by origin and
-// status, virtualized. It follows new entries while scrolled to the bottom.
+// status, virtualized. It follows new entries while scrolled to the bottom. An agent's statement (origin `mcp`, WP 5.18)
+// shows its agent's name in the origin pill.
 const shell = useShell();
 const store = useConsoleLogStore();
 const { t, locale } = useI18n();
@@ -28,6 +30,7 @@ const ORIGINS: SafetyOrigin[] = [
   'restore',
   'app',
   'startup',
+  'mcp',
 ];
 const STATUSES: ConsoleEntry['status'][] = ['ok', 'error', 'cancelled'];
 const STATUS_CLASSES = {
@@ -108,6 +111,12 @@ function rows(entry: ConsoleEntry): string {
       : t('console-log.affectedMany', { count: number.value.format(entry.rowsAffected) });
   return '';
 }
+
+/** "MCP · claude-code" for an agent's statement (WP 5.18, MCP-6): the agent's own name for itself, shown as text. */
+const originLabel = (entry: ConsoleEntry): string =>
+  entry.origin === 'mcp' && entry.agent
+    ? t('console-log.origin.mcpAgent', { agent: visibleControls(entry.agent) })
+    : t(`console-log.origin.${entry.origin}`);
 
 /** Statements are shown on one line. */
 const oneLine = (sql: string): string => sql.replace(/\s+/g, ' ').trim();
@@ -193,9 +202,11 @@ function clear(): void {
           <span class="text-muted-foreground shrink-0 tabular-nums">{{
             time.format(new Date(entry.startedAt))
           }}</span>
-          <span class="bg-surface-3 text-text-2 shrink-0 rounded-sm px-1 font-sans">{{
-            t(`console-log.origin.${entry.origin}`)
-          }}</span>
+          <span
+            class="bg-surface-3 text-text-2 max-w-48 shrink-0 truncate rounded-sm px-1 font-sans"
+            data-testid="console-log.entry.origin"
+            >{{ originLabel(entry) }}</span
+          >
           <component
             :is="STATUS_ICONS[entry.status]"
             class="size-3.5 shrink-0"
