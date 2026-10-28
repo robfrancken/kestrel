@@ -640,7 +640,8 @@
         "readOnlyUnavailable": "Couldn’t make this run read-only, so it didn’t run.",
         "timeout": "Took longer than 30 seconds.",
         "outOfTime": "The run’s 3 minutes were up.",
-        "failed": "Didn’t meet its expectation."
+        "failed": "Didn’t meet its expectation.",
+        "notCurrent": "Didn’t run: this deploy’s release isn’t live on the server any more."
       }
     },
     "ci": {

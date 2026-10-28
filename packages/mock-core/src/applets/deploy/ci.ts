@@ -4,12 +4,14 @@ import {
   type DeployCiAction,
   type DeployCiPlan,
   type DeployCiStatus,
+  type DeployCiTimelineData,
 } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
 
 import { sha256Hex } from '#mock-core/runtime/hash';
 import { registerPreview, requireApproval } from '#mock-core/runtime/protection';
 import type { MockState } from '#mock-core/runtime/state';
+import { appendTimeline } from '#mock-core/runtime/timeline';
 import { hostOf } from './areas-provision';
 import { stale } from './changes';
 import { serverLink } from './jobs';
@@ -20,8 +22,9 @@ import { rungInfo, serverOf, usableTarget, type UsableTarget } from './target';
 
 // Push-to-deploy in the mock (deploy Phase 4 plan §3.6): a plan renders the deploy script, the forced-command key line
 // and the workflow for one approval at the `deploy` rung; apply "hands" the private key to main's clipboard (the mock
-// has no main, so it goes nowhere) and keeps only the fingerprint. The workflow file is written only by
-// deploy.ci.writeWorkflow, and only once the key is on the Server.
+// has no main, so it goes nowhere), keeps only the fingerprint, and leaves a `ciKey` timeline entry with it (for a
+// revoke, the fingerprint of the key it took away). The workflow file is written only by deploy.ci.writeWorkflow, and
+// only once the key is on the Server.
 
 const exe = brand.executableName;
 
@@ -66,6 +69,7 @@ export async function ciStatus(mock: MockState, params: Params): Promise<DeployC
     workflow: {
       path: workflowPath(target.environment.key),
       state: !key?.workflowWritten ? 'absent' : fresh ? 'ours' : 'stale',
+      text,
       hash: await sha256Hex(text),
     },
     ciVariable,
@@ -203,6 +207,7 @@ export async function applyCi(
   );
   ciPlans.delete(params.planId);
   const key = `${plan.projectId}\u0000${plan.environmentKey}\u0000${plan.serverId}`;
+  recordKeyChange(mock, plan, plan.fingerprint ?? ciKeys.get(key)?.fingerprint ?? null);
   if (plan.action === 'revoke') {
     ciKeys.delete(key);
     return { fingerprint: null, copied: false, jobId: null };
@@ -216,6 +221,28 @@ export async function applyCi(
   // main.copySecret would take it here; the mock drops it, as the core does once it has.
   record.privateKey = null;
   return { fingerprint: plan.fingerprint, copied: true, jobId: null };
+}
+
+/** The applied plan's timeline entry, as the core's: the action and a public fingerprint, never the key line. */
+function recordKeyChange(mock: MockState, plan: DeployCiPlan, fingerprint: string | null): void {
+  const data: DeployCiTimelineData = { serverId: plan.serverId, action: plan.action, fingerprint };
+  try {
+    appendTimeline(mock, {
+      projectId: plan.projectId,
+      environmentKey: plan.environmentKey,
+      applet: 'deploy',
+      kind: 'ciKey',
+      outcome: 'ok',
+      summary: `push-to-deploy ${plan.action} · ${serverRecord(mock, plan.serverId).name}`,
+      targetRef: plan.serverId,
+      rung: plan.rung.rung,
+      rungSource: plan.rung.source,
+      link: serverLink(plan.serverId),
+      data: { ...data },
+    });
+  } catch {
+    // Recording never fails an apply (the Project may have gone meanwhile).
+  }
 }
 
 export function discardCi(mock: MockState, planId: string): void {

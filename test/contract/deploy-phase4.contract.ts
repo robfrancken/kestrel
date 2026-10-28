@@ -1,8 +1,9 @@
+import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { DeployLogSourceIdSchema, SshCiKeyLineSchema } from '@suite/contracts';
+import { DeployCiTimelineDataSchema, DeployLogSourceIdSchema, SshCiKeyLineSchema } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 import { afterAll, beforeAll, expect } from 'vitest';
 
@@ -246,6 +247,10 @@ contract('deploy-phase4', ({ test }) => {
     try {
       const status = await core.deploy.ci.status(dev);
       expect(status).toMatchObject({ state: 'none', fingerprint: null });
+      // The text the hash covers (2.41.0).
+      expect(createHash('sha256').update(status.workflow.text, 'utf8').digest('hex')).toBe(
+        status.workflow.hash,
+      );
       await expect(
         core.deploy.ci.writeWorkflow({ ...dev, hash: status.workflow.hash }),
       ).rejects.toMatchObject({ data: { reason: 'ciNotInstalled' } });
@@ -279,6 +284,13 @@ contract('deploy-phase4', ({ test }) => {
         copied: false,
       });
       expect(await core.deploy.ci.status(dev)).toMatchObject({ state: 'none', fingerprint: null });
+      // Each applied plan is on the timeline with a public fingerprint, the revoked key's for revoke (2.41.0).
+      const { events } = await core.timeline.list({ projectId: dev.projectId, filter: { kind: 'ciKey' } });
+      expect(events.map((event) => DeployCiTimelineDataSchema.parse(event.data))).toEqual([
+        { serverId: plan.serverId, action: 'revoke', fingerprint: plan.fingerprint },
+        { serverId: plan.serverId, action: 'install', fingerprint: plan.fingerprint },
+      ]);
+      expect(JSON.stringify(events)).not.toMatch(/PRIVATE KEY|ssh-ed25519/);
     } finally {
       off();
     }

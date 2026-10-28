@@ -394,6 +394,8 @@ export async function planHeartbeat(
     effect: () => {
       writeFiles(machine, files, null);
       timers.heartbeats.delete(slug);
+      // Its URL goes once the remove succeeded, as the core forgets it (2.41.0, the review of #416).
+      deployStore(mock).heartbeatUrls.delete(urlKey(serverId, slug));
     },
   };
 }

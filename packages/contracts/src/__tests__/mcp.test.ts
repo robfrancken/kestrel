@@ -20,6 +20,8 @@ import {
   McpActivitySchema,
   McpCellSchema,
   McpConnectionSchema,
+  MCP_TEXT_MAX,
+  McpFindingSchema,
   McpFindingSummarySchema,
   McpLauncherSchema,
   McpRowsSchema,
@@ -322,5 +324,52 @@ describe('the review of #421', () => {
     expect(prove.safeParse({ ...params, root: 'C:\\dev\\shop' }).success).toBe(true);
     for (const root of ['//host/share', '\\\\host\\share', '//?/C:/dev'])
       expect(prove.safeParse({ ...params, root }).success, root).toBe(false);
+  });
+});
+
+describe('the review of #435 (2.41.0)', () => {
+  const summary = {
+    id: '0192f3a4-7b2c-7d4e-8f90-1a2b3c4d5e6f',
+    title: 'Checkout fails',
+    pull: { number: 12, title: 'Fix checkout' },
+    step: { title: 'Pay' },
+    sha: 'abc1234',
+    url: 'http://shop.test/checkout',
+    createdAt: '2026-10-29T10:00:00Z',
+    counts: { requests: 1, diffTables: 0 },
+    posted: false,
+  };
+  const { id, title, pull, step, sha, url, createdAt } = summary;
+  const finding = {
+    finding: { id, title, pull, step, sha, url, createdAt, description: 'The total is wrong.' },
+    requests: null,
+    requestsOmitted: 0,
+    diff: null,
+    screenshot: null,
+  };
+  const long = 'x'.repeat(MCP_TEXT_MAX + 1);
+
+  it('caps each of a finding’s text fields at MCP_TEXT_MAX characters', () => {
+    expect(McpFindingSummarySchema.safeParse(summary).success).toBe(true);
+    expect(McpFindingSchema.safeParse(finding).success).toBe(true);
+    const edge = 'x'.repeat(MCP_TEXT_MAX);
+    expect(McpFindingSummarySchema.safeParse({ ...summary, title: edge }).success).toBe(true);
+    for (const patch of [
+      { title: long },
+      { pull: { number: 12, title: long } },
+      { step: { title: long } },
+      { sha: long },
+      { url: long },
+    ]) {
+      const name = Object.keys(patch)[0]!;
+      expect(McpFindingSummarySchema.safeParse({ ...summary, ...patch }).success, name).toBe(false);
+      expect(
+        McpFindingSchema.safeParse({ ...finding, finding: { ...finding.finding, ...patch } }).success,
+        name,
+      ).toBe(false);
+    }
+    expect(
+      McpFindingSchema.safeParse({ ...finding, finding: { ...finding.finding, description: long } }).success,
+    ).toBe(false);
   });
 });
