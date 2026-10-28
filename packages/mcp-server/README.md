@@ -28,6 +28,7 @@ await runStdio({
 ## Tools and the envelope
 
 - The five reads are listed even while the bridge can't be reached, and each call then says why. `run_write` is listed only when the bridge offers it.
+- `run_write` runs one INSERT, UPDATE, DELETE, MERGE or REPLACE, in a transaction of its own that the core commits only if the user didn't turn writes off while it ran. The core's checks read the statement, not what the database does because of it: triggers, user functions, and postgres_fdw or FEDERATED tables the statement touches run whatever the database defines, on the database's own terms. Turn writes on only for a database whose triggers and functions you know.
 - `list_findings` and `get_finding` (`tools/review.ts`, plan §3.5.1) are listed only when the user turned findings on and the agent's folder is in a Project. They read; nothing here posts or resolves a finding. `get_finding` adds a finding's captured requests, diff and screenshot only when `include` asks, and says what was left out. A screenshot is an image block after a line that says it can show text written by others.
 - Results are text only: no `structuredContent`, no `outputSchema`.
 - **Every byte from a database, or a core message that can quote one, is inside a per-result nonce envelope** (`untrusted.ts`): one JSON line with every `<` written as `<`, so nothing inside can close it. Our own lines sit outside.

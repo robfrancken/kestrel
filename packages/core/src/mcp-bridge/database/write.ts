@@ -19,7 +19,9 @@ import { writeStatement } from './statement';
 // while it runs cancels it (the bridge's revoke). The statement is one INSERT, UPDATE, DELETE, MERGE or REPLACE that
 // isn't destructive and calls no listed function, checked again on the session's dialect, then by the gate with
 // origin mcp and mcpWrites, where a confirmation is a refusal. It runs on a job session of its own that isn't
-// read-only, autocommit, closed after the call. A refusal on a protected connection linked to the agent's Project
+// read-only, in a transaction of its own that commits only if nothing stopped the call and the agent may still write
+// there; otherwise the session's closing rollback undoes it (security review of #441). A revoke also cancels the
+// statement on the server (MySQL's KILL QUERY). A refusal on a protected connection linked to the agent's Project
 // goes on that Project's timeline with the agent as actor, as any block does; the statement isn't kept, since it can
 // hold data. At most one a minute for each connection in each Project: retention keeps a Project's newest events, so
 // an agent looping on the refusal would otherwise push the Project's history out.
@@ -114,6 +116,8 @@ export const runWrite: BridgeMethodHandler<'bridge.runWrite'> = async (params, c
         job: 'mcp',
         check: writeCheck(context, config),
         readOnly: [],
+        // Commits only while the agent may still write here (security review of #441).
+        commitIf: () => writableNow(context, config),
         timeoutMs: services.store.settings.get()['mcp.timeoutSeconds'] * 1000,
         signal,
       },

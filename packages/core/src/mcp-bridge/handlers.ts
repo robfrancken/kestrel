@@ -148,8 +148,9 @@ export function bridgeCallHandlers(deps: {
             signal: AbortSignal.any([signal, controller.signal]),
             connection,
           });
-          // Access turned off as the handler finished: what it read never reaches the agent (review of #433).
-          if (controller.signal.aborted) throw cancelled();
+          // Access turned off as the handler finished: what it read never reaches the agent (review of #433). A write
+          // that returned committed before it saw the revoke, so it says so (security review of #441).
+          if (controller.signal.aborted && !call.writes) throw cancelled();
           activity.record({ ...entry, status: 'ok', reason: null, ms: Date.now() - started });
           return result;
         } catch (error) {

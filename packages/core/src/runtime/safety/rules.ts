@@ -34,7 +34,7 @@ const isRead = (s: StatementSummary): boolean =>
  * The placeholder classifier (WP 0.2, until WP 1.4) doesn't look inside a modifying CTE, so `WITH … AS (DELETE …)`
  * can come back `destructive: false`. Until then the gate treats any write that starts with WITH as destructive.
  */
-function modifyingCte(s: StatementSummary): boolean {
+export function modifyingCte(s: StatementSummary): boolean {
   if (s.classification.kind !== 'write') return false;
   const first = tokenize(s.sql, 'generic').find((t) => t.type !== 'whitespace' && t.type !== 'comment');
   return first?.text.toUpperCase() === 'WITH';

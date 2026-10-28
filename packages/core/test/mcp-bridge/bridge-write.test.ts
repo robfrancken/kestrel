@@ -1,10 +1,12 @@
 import Database from 'better-sqlite3';
-import type { ConsoleEntry } from '@suite/contracts';
+import { suiteError, type ConsoleEntry } from '@suite/contracts';
+import type { DriverSession } from '@suite/driver-api';
 import type { SqlDialect } from '@suite/sql-tools';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { BridgeMethodHandlers } from '#core/mcp-bridge';
 import { writeStatement } from '#core/mcp-bridge/database/statement';
+import { allowAll, onJobSession } from '#core/runtime/query/bounded-read';
 import {
   agent,
   canary,
@@ -92,6 +94,36 @@ const REFUSED: [string, SqlDialect, string][] = [
     'functionNotAllowed',
   ],
   ['INSERT INTO mcp_canary (note) VALUES ("LOAD_FILE"(\'/etc/passwd\'))', 'mariadb', 'functionNotAllowed'],
+  // Security review of #441: a MERGE that deletes, a named lock, and a write that starts with WITH.
+  ['MERGE INTO mcp_canary USING mcp_canary s ON true WHEN MATCHED THEN DELETE', 'postgres', 'kindNotAllowed'],
+  [
+    'MERGE INTO mcp_canary c USING src s ON c.id = s.id WHEN NOT MATCHED BY SOURCE THEN DELETE',
+    'postgres',
+    'kindNotAllowed',
+  ],
+  [
+    "MERGE INTO mcp_canary c USING src s ON c.id = s.id WHEN MATCHED AND s.gone THEN /* x */ delete WHEN MATCHED THEN UPDATE SET note = 'x'",
+    'postgres',
+    'kindNotAllowed',
+  ],
+  [
+    "UPDATE mcp_canary SET note = 'x' WHERE id = 1 AND pg_advisory_lock(1) IS NOT NULL",
+    'postgres',
+    'functionNotAllowed',
+  ],
+  ['INSERT INTO mcp_canary (note) SELECT pg_try_advisory_lock(1)::text', 'postgres', 'functionNotAllowed'],
+  ["INSERT INTO mcp_canary (note) VALUES (GET_LOCK('x', 10))", 'mysql', 'functionNotAllowed'],
+  ["INSERT INTO mcp_canary (note) VALUES (get_lock('x', 10))", 'mariadb', 'functionNotAllowed'],
+  [
+    'WITH s AS (SELECT 1 AS id) DELETE FROM mcp_canary WHERE id IN (SELECT id FROM s)',
+    'postgres',
+    'kindNotAllowed',
+  ],
+  [
+    "WITH s AS (SELECT 1 AS id) UPDATE mcp_canary SET note = 'x' WHERE id IN (SELECT id FROM s)",
+    'postgres',
+    'kindNotAllowed',
+  ],
 ];
 
 /** DML layer 1 lets through. */
@@ -103,7 +135,6 @@ const ALLOWED: [string, SqlDialect][] = [
     'MERGE INTO mcp_canary c USING src s ON c.id = s.id WHEN MATCHED THEN UPDATE SET note = s.note',
     'postgres',
   ],
-  ["WITH s AS (SELECT 1 AS id) UPDATE mcp_canary SET note = 'x' WHERE id IN (SELECT id FROM s)", 'postgres'],
   ["REPLACE INTO mcp_canary (id, note) VALUES (1, 'x')", 'mysql'],
   ["INSERT INTO mcp_canary (note) VALUES ('C:\\temp')", 'postgres'],
 ];
@@ -119,6 +150,18 @@ describe('layer 1 for run_write', () => {
 
   it('says a destructive statement is why, not its kind', () => {
     expect(() => writeStatement('DELETE FROM mcp_canary', 'postgres', 'postgres')).toThrow(/destructive/);
+  });
+
+  it('says why a MERGE that deletes, a named lock and a WITH are refused (security review of #441)', () => {
+    expect(() =>
+      writeStatement('MERGE INTO t USING t s ON true WHEN MATCHED THEN DELETE', 'postgres', 'postgres'),
+    ).toThrow(/THEN DELETE/);
+    expect(() => writeStatement("UPDATE t SET a = 1 WHERE GET_LOCK('x', 1) = 1", 'mysql', 'mysql')).toThrow(
+      /get_lock/,
+    );
+    expect(() =>
+      writeStatement('WITH s AS (SELECT 1) DELETE FROM t WHERE id IN (SELECT 1)', 'postgres', 'postgres'),
+    ).toThrow(/WITH/);
   });
 });
 
@@ -154,9 +197,14 @@ describe('bridge.runWrite on SQLite, every layer', () => {
     expect(canary(file)).toEqual([{ note: 'changed' }, { note: 'new' }]);
     const mine = entries.filter((e) => e.sessionKey.startsWith('job:mcp:'));
     // No read-only switch on a write's session; one session per call.
+    // Each in a transaction of its own (security review of #441).
     expect(mine.map((e) => [e.origin, e.agent, e.sql])).toEqual([
+      ['mcp', 'claude-code', 'BEGIN'],
       ['mcp', 'claude-code', "update mcp_canary set note = 'changed' where id = 1"],
+      ['mcp', 'claude-code', 'COMMIT'],
+      ['mcp', 'claude-code', 'BEGIN'],
       ['mcp', 'claude-code', "insert into mcp_canary (note) values ('new')"],
+      ['mcp', 'claude-code', 'COMMIT'],
     ]);
     expect(new Set(mine.map((e) => e.sessionKey)).size).toBe(2);
     expect((await f.app.mcp.activity.list({})).map((x) => [x.tool, x.status, x.target])).toEqual([
@@ -343,5 +391,120 @@ describe('revoking a running write', () => {
     expect(readSettled).toBe(false);
     await f.app.mcp.access.set({ connectionId: id, read: false, writes: false });
     await expect(read).rejects.toMatchObject({ code: 'CANCELLED' });
+  });
+});
+
+describe('a write that committed as it was revoked', () => {
+  /** A stand-in for bridge.runWrite whose COMMIT went before the revoke reached it: it answers anyway. */
+  let release: (() => void) | null = null;
+  const handlers: BridgeMethodHandlers = {
+    'bridge.runWrite': () => new Promise((resolve) => (release = () => resolve({ rowsAffected: 1, ms: 1 }))),
+  };
+  const f = useBridge({ handlers });
+
+  it('says it committed, never CANCELLED, so the agent doesn’t run it again', async () => {
+    await f.app.mcp.setEnabled({ enabled: true });
+    const id = await connection(f, 'shop-dev', 'development', { writes: true });
+    const a = await agent(f);
+    const write = a.bridge.bridge.runWrite({ connectionId: id, sql: 'update t set a = 1 where id = 1' });
+    await vi.waitFor(() => expect(release).not.toBeNull());
+    await f.app.mcp.access.set({ connectionId: id, read: true, writes: false });
+    release!();
+    await expect(write).resolves.toEqual({ rowsAffected: 1, ms: 1 });
+  });
+});
+
+// Security review of #441, item 1: a write runs in a transaction of its own and commits only if nothing stopped it and
+// it is still allowed, so a revoke undoes it even when the driver ran the statement to the end regardless (MySQL's
+// autocommit, a Postgres RETURNING read past its first batch).
+describe('a write’s own transaction', () => {
+  const f = useBridge();
+  const UPDATE = "update mcp_canary set note = 'written' where id = 1";
+
+  /** A local SQLite connection the core has open. */
+  async function opened(): Promise<{ id: string; file: string }> {
+    await f.app.mcp.setEnabled({ enabled: true });
+    const local = await sqlite(f);
+    const a = await agent(f);
+    await a.bridge.bridge.runQuery({ connectionId: local.id, sql: 'select 1' });
+    return local;
+  }
+
+  /** The UPDATE run to its end, whatever the signal says: a driver that ignores the abort. */
+  const regardless = (driver: DriverSession) =>
+    driver.execute(UPDATE, {
+      signal: new AbortController().signal,
+      batchSize: 100,
+      onColumns: () => undefined,
+      onRows: () => Promise.resolve(),
+    });
+
+  const write = (
+    id: string,
+    signal: AbortSignal,
+    commitIf: () => void,
+    run: (driver: DriverSession) => Promise<unknown>,
+  ) =>
+    onJobSession(
+      f.core.services,
+      {
+        connectionId: id,
+        sql: UPDATE,
+        origin: 'mcp',
+        job: 'mcp',
+        check: allowAll,
+        readOnly: [],
+        commitIf,
+        signal,
+      },
+      (driver) => run(driver),
+    );
+
+  it('commits a write nothing stopped', async () => {
+    const { id, file } = await opened();
+    await write(id, new AbortController().signal, () => undefined, regardless);
+    expect(canary(file)).toEqual([{ note: 'written' }]);
+  });
+
+  it('rolls back a statement that ran to its end after the call was stopped, and says CANCELLED', async () => {
+    const { id, file } = await opened();
+    const caller = new AbortController();
+    const call = write(
+      id,
+      caller.signal,
+      () => undefined,
+      async (driver) => {
+        await regardless(driver);
+        caller.abort();
+      },
+    );
+    await expect(call).rejects.toMatchObject({ code: 'CANCELLED' });
+    expect(canary(file)).toEqual([{ note: 'alive' }]);
+  });
+
+  it('rolls back a write no longer allowed when it would commit, with the refusal', async () => {
+    const { id, file } = await opened();
+    const call = write(
+      id,
+      new AbortController().signal,
+      () => {
+        throw suiteError('INVALID_INPUT', 'Agents may only read this connection', {
+          data: { reason: 'writesOff' },
+        });
+      },
+      regardless,
+    );
+    await expect(call).rejects.toMatchObject({ data: { reason: 'writesOff' } });
+    expect(canary(file)).toEqual([{ note: 'alive' }]);
+  });
+
+  it('bridge.runWrite runs its statement between BEGIN and COMMIT', async () => {
+    const { id, file } = await opened();
+    const entries: ConsoleEntry[] = [];
+    f.app.on('console.entry', (entry) => entries.push(entry));
+    const a = await agent(f);
+    await a.bridge.bridge.runWrite({ connectionId: id, sql: UPDATE });
+    expect(entries.filter((e) => e.origin === 'mcp').map((e) => e.sql)).toEqual(['BEGIN', UPDATE, 'COMMIT']);
+    expect(canary(file)).toEqual([{ note: 'written' }]);
   });
 });

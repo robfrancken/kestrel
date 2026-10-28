@@ -5,7 +5,7 @@ import { reportStatement, type DriverSession } from '@suite/driver-api';
 import type { SqlDialect } from '@suite/sql-tools';
 
 import { runtimeInternals } from '#core/runtime/internals';
-import { asSuiteError, type SlotTools } from '#core/runtime/managed-session';
+import { asSuiteError, type RuntimeSession, type SlotTools } from '#core/runtime/managed-session';
 import type { CoreServices, InternalSessionKey } from '#core/services';
 import { stopCall } from './cancel';
 
@@ -14,9 +14,12 @@ import { stopCall } from './cancel';
 // them can't lose the switch; the session is closed with a rollback after, so nothing it did survives the call. The
 // gate's check runs on the session's own dialect first. Rows are mapped as they arrive and kept up to `maxRows`, and
 // up to `maxBytes` of their JSON; past either the statement is stopped, and `truncated` says which cut. Past
-// `timeoutMs` it is cancelled on the server and the read fails with TIMEOUT. The MCP bridge's writes (plan §3.2.5)
-// take the same job session through `onJobSession`, with no read-only switch and no caps: a write commits on its own
-// (autocommit), so the closing rollback only ends what a failed or cancelled statement left open.
+// `timeoutMs`, or when the caller stops it, it is cancelled on the server too (MySQL's KILL QUERY), and the read fails
+// with TIMEOUT or CANCELLED. The MCP bridge's writes (plan §3.2.5) take the same job session through `onJobSession`,
+// with no read-only switch and no caps, in a transaction of their own (security review of #441): BEGIN, the statement,
+// and COMMIT only if nothing stopped the call and `commitIf` still allows it. A driver can run a statement to its end
+// after the abort (MySQL's autocommit, a Postgres RETURNING read past its first batch), so the closing rollback is
+// what undoes a write that was stopped.
 
 /** The gate's check of the statement, as the session's dialect reads it; it throws to refuse. */
 export type ReadCheck = (sql: string, dialect: SqlDialect, sessionKey: InternalSessionKey) => Promise<void>;
@@ -38,6 +41,11 @@ export interface JobStatementOptions {
   check: ReadCheck;
   /** The statements that make the session read-only, run first in the statement's slot; none for a write. */
   readOnly: readonly string[];
+  /**
+   * A write's: the statement runs after BEGIN, and COMMIT is sent only when the call wasn't stopped and this doesn't
+   * throw; otherwise the closing rollback undoes it, and the call fails with what it threw.
+   */
+  commitIf?: () => void;
   timeoutMs?: number;
   signal: AbortSignal;
 }
@@ -62,9 +70,9 @@ const jsonBytes = (value: unknown): number => encoder.encode(JSON.stringify(valu
 
 /**
  * Opens a job session of its own, runs the gate's `check` on its dialect, then `run` in one exclusive slot after the
- * `readOnly` statements, and closes the session with a rollback. `stop` aborts with the caller's signal, and at
- * `timeoutMs`, when the statement is also cancelled on the server and the call fails with TIMEOUT; `run` passes its
- * signal to the driver, and may abort it itself.
+ * `readOnly` statements (inside BEGIN and COMMIT with `commitIf`), and closes the session with a rollback. `stop`
+ * aborts with the caller's signal and at `timeoutMs`, each of which also cancels the statement on the server; past
+ * `timeoutMs` the call fails with TIMEOUT. `run` passes its signal to the driver, and may abort it itself.
  */
 export async function onJobSession<R>(
   services: CoreServices,
@@ -75,11 +83,20 @@ export async function onJobSession<R>(
   const key: InternalSessionKey = `job:${options.job}:${randomUUID()}`;
   const stop = new AbortController();
   const abort = (): void => stop.abort();
-  options.signal.addEventListener('abort', abort, { once: true });
+  let session: RuntimeSession | null = null;
   let onDriver: (() => boolean) | null = null;
   let timedOut = false;
+  /** Set once COMMIT is on its way: a cancel then would only make the answer wrong, not undo the write. */
+  let committing = false;
+  const cancel = (): void => {
+    if (committing) return;
+    if (session === null) return abort();
+    void stopCall({ connections, logger: services.logger }, session, onDriver, abort);
+  };
+  options.signal.addEventListener('abort', cancel, { once: true });
+  const stopped = (): boolean => timedOut || options.signal.aborted || stop.signal.aborted;
   try {
-    const session = await connections.session(options.connectionId, key, {
+    session = await connections.session(options.connectionId, key, {
       ...(options.database === undefined ? {} : { database: options.database }),
     });
     await options.check(options.sql, session.dialect().sqlToolsDialect, key);
@@ -87,8 +104,9 @@ export async function onJobSession<R>(
       options.timeoutMs === undefined
         ? null
         : setTimeout(() => {
+            if (committing) return;
             timedOut = true;
-            void stopCall({ connections, logger: services.logger }, session, onDriver, abort);
+            cancel();
           }, options.timeoutMs);
     try {
       return await session.exclusive(
@@ -97,7 +115,16 @@ export async function onJobSession<R>(
           // Cancelled while the session opened, the check ran or the slot was busy: nothing is sent (review of #433).
           if (options.signal.aborted) throw suiteError('CANCELLED', 'Cancelled');
           for (const sql of options.readOnly) await tools.exec(sql, options.signal);
-          return run(driver, tools, stop);
+          const { commitIf } = options;
+          if (commitIf === undefined) return run(driver, tools, stop);
+          await tools.exec('BEGIN', stop.signal);
+          const result = await run(driver, tools, stop);
+          // Stopped while it ran, though the driver may have run it to the end: the closing rollback undoes it.
+          if (stopped()) throw suiteError('CANCELLED', 'Cancelled');
+          commitIf();
+          committing = true;
+          await tools.exec('COMMIT', new AbortController().signal);
+          return result;
         },
         {
           onStart: (slotDriver) => (onDriver = slotDriver),
@@ -116,7 +143,7 @@ export async function onJobSession<R>(
     if (options.signal.aborted) throw suiteError('CANCELLED', 'Cancelled');
     throw asSuiteError(error);
   } finally {
-    options.signal.removeEventListener('abort', abort);
+    options.signal.removeEventListener('abort', cancel);
     await connections.closeSession(options.connectionId, key, 'rollback').catch(() => undefined);
   }
 }
