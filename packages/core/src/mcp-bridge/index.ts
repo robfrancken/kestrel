@@ -11,6 +11,7 @@ import { onLifecycle } from '#core/runtime/lifecycle';
 import type { CoreServices } from '#core/services';
 import { createActivityLog } from './activity';
 import { DATABASE_HANDLERS } from './database';
+import { DEPLOY_HANDLERS } from './deploy';
 import {
   bridgeEndpoint,
   bridgeFolder,
@@ -119,6 +120,7 @@ function createMcpBridge(services: CoreServices, options: McpBridgeOptions): Mcp
       ...DATABASE_HANDLERS,
       ...REVIEW_HANDLERS,
       ...SITES_HANDLERS,
+      ...DEPLOY_HANDLERS,
       ...options.handlers,
     },
   });
