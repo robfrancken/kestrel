@@ -401,20 +401,35 @@ deploy_link_php() {
   export DEPLOY_BIN
 }
 
-# The migration preview (§3.5): the bundled helper, piped to php in the release, prints one `migrations` event. A
-# preview that fails still lets the deploy go on: the plan says so.
+# The bundled helper, piped to php in the release: it prints one `migrations` event.
+deploy_pretend_php() {
+  bash -lc '[ -z "${DEPLOY_BIN:-}" ] || PATH="$DEPLOY_BIN:$PATH"; cd -- "$DEPLOY_WORKDIR" && exec php -d display_errors=stderr -- "$DEPLOY_MARKER" "$DEPLOY_EVENT_MAX_BYTES"' \
+    < "$DEPLOY_RUN/pretend.php"
+}
+
+# The migration preview (§3.5). A preview that fails still lets the deploy go on: the plan says so.
 deploy_pretend() {
   local code
   deploy_begin pretend
   set +e
-  bash -lc '[ -z "${DEPLOY_BIN:-}" ] || PATH="$DEPLOY_BIN:$PATH"; cd -- "$DEPLOY_WORKDIR" && exec php -d display_errors=stderr -- "$DEPLOY_MARKER" "$DEPLOY_EVENT_MAX_BYTES"' \
-    < "$DEPLOY_RUN/pretend.php" 2>&1 | deploy_mask
+  deploy_pretend_php 2>&1 | deploy_mask
   code=${PIPESTATUS[0]}
   set -e
   if [ "$code" -ne 0 ]; then
     deploy_event "{\"type\":\"migrations\",\"driver\":null,\"pending\":[],\"tableMissing\":false,\"error\":\"The migration preview exited with $code.\"}"
   fi
   deploy_end pretend
+}
+
+# Push-to-deploy (review of #411): how many migrations are pending, for the release's metadata, by the helper's event
+# (its pending entries, each an object starting with "name"; a JSON string can't hold that unescaped). The event stays
+# in the run folder, never in the CI's log, and a helper that fails leaves the count at 0.
+deploy_count_pending() {
+  local out="$DEPLOY_RUN/pending"
+  if deploy_pretend_php > "$out" 2>/dev/null; then
+    DEPLOY_MIGRATION_COUNT=$(awk '{ n += gsub(/\{"name":"/, "") } END { print n + 0 }' "$out")
+  fi
+  rm -f -- "$out"
 }
 
 # One atomic rename (§3.4): `current` never points nowhere.
@@ -429,7 +444,7 @@ deploy_switch() {
   [ -d "$DEPLOY_PATH/releases/$DEPLOY_RELEASE_ID" ] || deploy_fail "Release $DEPLOY_RELEASE_ID is not on this server."
   deploy_switch_to "$DEPLOY_RELEASE_ID"
   DEPLOY_LIVE=true
-  if { [ "$DEPLOY_STAGE" = activate ] || [ "$DEPLOY_STAGE" = switch ]; } && [ -f "$meta" ]; then
+  if { [ "$DEPLOY_STAGE" = activate ] || [ "$DEPLOY_STAGE" = switch ] || [ "$DEPLOY_STAGE" = ci ]; } && [ -f "$meta" ]; then
     prepared=$(deploy_meta_field "$meta" preparedAt)
     deploy_release_meta "$prepared" "$(deploy_now)" "$DEPLOY_MIGRATION_COUNT" > "$meta.tmp" && mv -f -- "$meta.tmp" "$meta"
   fi

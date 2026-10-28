@@ -181,6 +181,12 @@ export async function usableTarget(
 }
 
 /** One of the target's Servers by id (the migrate one when absent), or NOT_FOUND `notLinked` (§3.7). */
+/** `target` on one of its Servers: the one asked for, else the migrate one (NOT_FOUND `notLinked`). */
+export function onOneServer(target: UsableTarget, serverId: string | undefined): UsableTarget {
+  const server = serverOf(target, serverId);
+  return { ...target, server, servers: [server], label: `${server.name}:${target.settings.path}` };
+}
+
 export function serverOf(
   target: Pick<UsableTarget, 'server' | 'servers' | 'project' | 'environment'>,
   serverId: string | undefined,

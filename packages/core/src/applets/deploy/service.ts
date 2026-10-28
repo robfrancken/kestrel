@@ -23,6 +23,7 @@ import { probeServer } from '#core/servers/probe';
 import type { CoreServices, EventBus, OriginPort } from '#core/services';
 import { createServerAudits, type ServerAudits } from './audit/audit';
 import { deployBackend, deployer, type DeployBackend } from './backend';
+import { createDeployCi, type DeployCi } from './ci/ci';
 import { listBackups } from './changes/areas/backup-read';
 import { createServerChanges, type ServerChanges } from './changes/plan';
 import { createDeployEnv, environmentTarget, type DeployEnv } from './env';
@@ -44,7 +45,14 @@ import { createDeployRuns, type DeployRuns } from './runs';
 import { releasesView } from './server';
 import { createDeploySmoke, type DeploySmoke } from './smoke/service';
 import { createDeployRecorder } from './timeline';
-import { rungInfo, serverOf, targetInfos, usableTarget, type TargetDeps, type UsableTarget } from './targets';
+import {
+  onOneServer,
+  rungInfo,
+  targetInfos,
+  usableTarget,
+  type TargetDeps,
+  type UsableTarget,
+} from './targets';
 import { approveWrite } from './write-approval';
 
 // The deploy applet's core service (deploy applet design §3), created on first use per core like the code applet's:
@@ -114,6 +122,8 @@ export interface DeployService {
   };
   /** The read-only security audit (deploy Phase 4 plan §3.3) and each Server's last one. */
   audit: ServerAudits;
+  /** Push-to-deploy (deploy Phase 4 plan §3.6). */
+  ci: DeployCi;
 }
 
 const services = new WeakMap<CoreServices, DeployService>();
@@ -272,9 +282,10 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
    * its checks, its folder and its lock are its own.
    */
   async function oneServer(params: Environment): Promise<UsableTarget> {
-    const target = await usableTarget(targetDeps, params.projectId, params.environmentKey, 'reachable');
-    const server = serverOf(target, params.serverId);
-    return { ...target, server, servers: [server], label: `${server.name}:${target.settings.path}` };
+    return onOneServer(
+      await usableTarget(targetDeps, params.projectId, params.environmentKey, 'reachable'),
+      params.serverId,
+    );
   }
 
   /** The server's metadata folder, over one session closed after. */
@@ -449,5 +460,12 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
     repoKey: createDeployRepoKeys({ target: oneServer, protection, open: openServer }),
     provision,
     audit: createServerAudits({ store: core.store, open }),
+    ci: createDeployCi({
+      target: (params) => usableTarget(targetDeps, params.projectId, params.environmentKey, 'reachable'),
+      store: core.store,
+      protection,
+      open: openServer,
+      copySecret: async (secret, signal) => (await core.main.main.copySecret({ secret }, { signal })).copied,
+    }),
   };
 }

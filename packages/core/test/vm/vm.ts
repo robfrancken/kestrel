@@ -43,14 +43,20 @@ const password = (): string => readFileSync(path.join(STATE, 'root-password'), '
 const gate = createEgressGate({ sink: memoryLedgerSink() });
 
 /**
- * The test's own session to `vm`, as `user`: by the test key, or by the run's password. The VMs are throwaway ones on
- * Multipass's own network, so their host key is accepted as it is; the core under test asks for it as it always does.
+ * The test's own session to `vm`, as `user`: by the test key (or `keyFile`), or by the run's password. The VMs are
+ * throwaway ones on Multipass's own network, so their host key is accepted as it is; the core under test asks for it as
+ * it always does.
  */
-export function vmSession(vm: Vm, user: string, by: 'key' | 'password' = 'key'): Promise<SshSession> {
+export function vmSession(
+  vm: Vm,
+  user: string,
+  by: 'key' | 'password' = 'key',
+  keyFile: string = KEY(),
+): Promise<SshSession> {
   return openSshSession({
     hops: [
       by === 'key'
-        ? { host: vm.address, port: 22, user, auth: 'key', keyFiles: [KEY()], agent: null }
+        ? { host: vm.address, port: 22, user, auth: 'key', keyFiles: [keyFile], agent: null }
         : { host: vm.address, port: 22, user, auth: 'password', keyFiles: [], agent: null },
     ],
     keepaliveIntervalMs: 10_000,
