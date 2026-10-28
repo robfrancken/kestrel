@@ -203,4 +203,54 @@ describe('eslint.config.js enforces the security rules', () => {
       expect(await ruleIds(file, code)).toContain('vue/no-v-html');
     },
   );
+
+  // Messages, translations and data render as text (WP 5.22 §4), so no other way into HTML is open either.
+  it.each([
+    [
+      'packages/app/src/__lint_probe__.vue',
+      '<script setup lang="ts">\nconst text = \'x\';\n</script>\n<template><div :innerHTML="text" /></template>\n',
+      'vue/no-restricted-v-bind',
+    ],
+    [
+      'packages/ui-kit/src/common/__lint_probe__.vue',
+      '<script setup lang="ts">\nconst text = \'x\';\n</script>\n<template><iframe v-bind:srcdoc="text" /></template>\n',
+      'vue/no-restricted-v-bind',
+    ],
+    [
+      'packages/app/src/features/a/__lint_probe__.vue',
+      '<script setup lang="ts">\nconst text = \'x\';\n</script>\n<template><div :inner-h-t-m-l.prop="text" /></template>\n',
+      'vue/no-restricted-v-bind',
+    ],
+    [
+      'packages/app/src/__lint_probe__.ts',
+      'export const show = (el: HTMLElement, text: string) => {\n  el.innerHTML = text;\n};\n',
+      'no-restricted-properties',
+    ],
+    [
+      'packages/grid/src/__lint_probe__.ts',
+      "export const show = (el: HTMLElement, text: string) => el.insertAdjacentHTML('beforeend', text);\n",
+      'no-restricted-properties',
+    ],
+    [
+      'apps/desktop/src/renderer/__lint_probe__.ts',
+      'export const show = (text: string) => document.write(text);\n',
+      'no-restricted-properties',
+    ],
+    [
+      'packages/sql-editor/src/__lint_probe__.ts',
+      "import { h } from 'vue';\nexport const node = (text: string) => h('div', { innerHTML: text });\n",
+      'no-restricted-syntax',
+    ],
+  ])('reports a way into HTML in %s', async (file, code, rule) => {
+    expect(await ruleIds(file, code)).toContain(rule);
+  });
+
+  it.each([
+    'packages/app/src/features/a/__tests__/__lint_probe__.ts',
+    'packages/sql-editor/src/__lint_probe__.test.ts',
+    'packages/app/test/browser/__lint_probe__.ts',
+  ])('lets tests reset the DOM with innerHTML in %s', async (file) => {
+    const ids = await ruleIds(file, "document.body.innerHTML = '';\nexport {};\n");
+    expect(ids).not.toContain('no-restricted-properties');
+  });
 });

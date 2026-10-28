@@ -89,6 +89,7 @@
     },
     "//#lint:root": {},
     "//#brand:check": {},
+    "//#locales:check": {},
     "//#duplication:check": {},
 
     "test": {
