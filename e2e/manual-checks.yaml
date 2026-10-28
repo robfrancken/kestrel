@@ -720,3 +720,12 @@
   verified: not yet walked
   version: none
   os: [Windows]
+- id: PGC-4
+  title: Amazon Redshift against a real cluster, the live check of WP 5.6 PR 7
+  steps:
+    - On the maintainer's own AWS account only, make a Redshift Serverless workgroup at the smallest base capacity, and a database user with CREATE on a scratch schema.
+    - Record the fixtures, then walk every row of test/fixtures/redshift/CHECKLIST.md through the app, as its first section says.
+    - Expect each row to pass. Paste the results into PR 7, then delete the workgroup.
+  verified: not yet walked
+  version: none
+  os: [macOS]

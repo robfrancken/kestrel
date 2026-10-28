@@ -41,7 +41,7 @@ With no connections yet, the start page helps you make the first one.
 
 <DocsScreenshot name="connection-form" alt="The New connection form for a PostgreSQL connection named shop-eu, in production, with its host, port, database, user and a password to store" caption="The connection form" />
 
-- **Database engine:** DuckDB, libSQL / Turso, MySQL, MariaDB, PostgreSQL or SQLite. The fields below change with the engine: a host, port, database and user for a server, a **Database file** for SQLite, a **Database or data file** for DuckDB (see [DuckDB and data files](#duckdb-and-data-files)), a host and an **Auth token** for libSQL (see [libSQL and Turso](#libsql-and-turso)). Less common options sit under **Advanced**.
+- **Database engine:** CockroachDB, DuckDB, libSQL / Turso, MySQL, MariaDB, PostgreSQL, Amazon Redshift (a preview) or SQLite. The fields below change with the engine: a host, port, database and user for a server, a **Database file** for SQLite, a **Database or data file** for DuckDB (see [DuckDB and data files](#duckdb-and-data-files)), a host and an **Auth token** for libSQL (see [libSQL and Turso](#libsql-and-turso)). Less common options sit under **Advanced**. CockroachDB and Amazon Redshift take PostgreSQL's fields (see [CockroachDB and Amazon Redshift](#cockroachdb-and-amazon-redshift)).
 - **Name** and **Group:** how the connection appears on the start page.
 - **Environment:** local, development, testing, staging or production. It sets the default safe mode and the colour of the environment badge.
 - **Safe mode:** **Use environment default**, or a level of your own. See [Safe mode](./safety.md).
@@ -51,7 +51,7 @@ Fields marked with an asterisk are required, and {brand} checks them as you type
 
 ### Paste a connection URL
 
-Paste a URL into the **Host** field, or click **Import from URL**, paste it and click **Fill in**. {brand} understands `postgres://`, `postgresql://`, `mysql://`, `mariadb://`, `sqlite://`, `libsql://` and `duckdb://` URLs, and plain file paths for SQLite and DuckDB: a file's extension says which. Query options such as `sslmode` fill in the matching fields.
+Paste a URL into the **Host** field, or click **Import from URL**, paste it and click **Fill in**. {brand} understands `postgres://`, `postgresql://`, `cockroachdb://`, `redshift://`, `mysql://`, `mariadb://`, `sqlite://`, `libsql://` and `duckdb://` URLs, and plain file paths for SQLite and DuckDB: a file's extension says which. Query options such as `sslmode` fill in the matching fields.
 
 ## Passwords and other secrets
 
@@ -125,6 +125,45 @@ Quick connect and the command line take these files' paths too, and so does doub
 - A `PIVOT` needs its values listed (`PIVOT t ON city IN ('Amsterdam', 'Brussels')`).
 - Plans and analysed plans show in **Explain**. **Cancel** stops a query within a second.
 - There's no backup: copy the file while no connection has it open.
+
+## CockroachDB and Amazon Redshift
+
+Both speak PostgreSQL's protocol, so their connections take PostgreSQL's fields, TLS modes, certificate files and SSH tunnels. {brand} still treats each as its own engine: it reads their catalogs, plans and SQL as they do, and offers only what each can do.
+
+### CockroachDB
+
+A **CockroachDB** connection defaults to port 26257 and the database `defaultdb`. Paste a `cockroachdb://` URL to fill the form. A **PostgreSQL** connection, or a `postgresql://` URL, that reaches CockroachDB works too: {brand} sees CockroachDB once it connects, and the connection header says so ("CockroachDB CCL v25.4.18"). {brand} is tested against CockroachDB 25.4.
+
+What differs from PostgreSQL:
+
+- **Keys.** A table created without a primary key gets a hidden `rowid` key from CockroachDB. {brand} keeps it hidden, so such a table isn't editable, as a PostgreSQL table without a key isn't. A key filled by `unique_rowid()` counts as generated: leave it empty when you add a row.
+- **Schema changes run one statement at a time.** CockroachDB commits an open transaction before a schema change, so the structure editor's changes and generated scripts run statement by statement, as on MySQL, and the review says so. The same goes for SQL you type: a `CREATE`, `ALTER` or `DROP` inside your own `BEGIN` commits the transaction first, and a `ROLLBACK` after it can't undo it.
+- **Retries.** CockroachDB may ask for a transaction to be retried (error `40001`). Its hint says "CockroachDB asked for this transaction to be retried. Run it again."
+- **Plans** show as a tree, with estimated and actual rows and full scans marked. **Analyze** runs the statement and rolls it back, so it isn't offered for a schema change: CockroachDB commits schema changes at once.
+- **Cancel** and the statement timeout stop a query within a second.
+- **Server activity** lists running queries and sessions and cancels them, and its **Server** view lists the session's settings. **Locks**, the server's status and users are hidden, and there are no partitions or foreign tables.
+- **Backup** isn't offered: `pg_dump` can't read CockroachDB. Use CockroachDB's own `BACKUP`.
+- **The safety gate** reads CockroachDB's own SQL on every PostgreSQL-family connection: a `DELETE` inside `SELECT * FROM [DELETE … RETURNING id]`, `UPSERT`, `SET CLUSTER SETTING`, `crdb_internal` function calls and `EXPLAIN ANALYZE` of a write all count as writes. `EXPORT`, `IMPORT`, `BACKUP`, `RESTORE`, `CANCEL` and job control count as possible writes, and a read-only connection refuses them: CockroachDB's own read-only mode doesn't stop them.
+
+### Amazon Redshift (preview)
+
+Amazon Redshift is a **preview**: it hasn't been checked against a live Amazon Redshift cluster yet, and the form says so. It works from what AWS documents.
+
+An **Amazon Redshift** connection defaults to port 5439, the database `dev`, and the TLS mode **Require and verify the CA and host name**: Redshift's certificates come from public authorities, so nothing else is needed. Plain text goes only to a server on this computer, or through an SSH tunnel: **Off** to any other host is refused, and **Prefer** never falls back to plain text. Paste a `redshift://` URL to fill the form. Sign in with a database user and password; IAM sign-in isn't offered yet. A **PostgreSQL** connection that reaches Redshift is refused with "For Amazon Redshift, choose the Amazon Redshift engine", and the other way round.
+
+What differs from PostgreSQL:
+
+- **What you can browse.** Databases, schemas, tables, views, materialized views, functions and procedures. Redshift has no indexes, triggers, sequences or user-defined types, so none show, and nothing offers to add an index.
+- **The Info tab** shows a table's distribution style and key and its sort key. Primary, unique and foreign keys show as Redshift reports them, marked **Not enforced**: Redshift doesn't check them, so duplicate rows can exist.
+- **DDL** comes from Redshift's `SHOW TABLE`, `SHOW VIEW` and `SHOW PROCEDURE`.
+- **Values.** `SUPER` shows as JSON and `VARBYTE` as binary. `GEOMETRY`, `GEOGRAPHY` and `HLLSKETCH` show as text. Query results aren't editable; open the table to edit its rows.
+- **Edits** commit and reload the page, since Redshift has no `RETURNING`.
+- **Structure changes** that Redshift can't make are refused in the review, before anything runs, with the reason: an index, a `CHECK` constraint, a `NOT NULL` or default change, `IDENTITY` on an existing column, and any type change but a longer `VARCHAR`. Each runs statement by statement.
+- **Importing a CSV file** can't skip bad rows inside one transaction, since Redshift has no savepoints: import without a transaction, or stop at the first bad row. The import wizard turns the transaction off when you choose to skip bad rows.
+- **Plans** show the estimated tree. **Analyze** is hidden: Redshift has none. Server activity and users are hidden too.
+- **Read-only.** Redshift has no read-only session setting {brand} can rely on, so a read-only connection's only guard is {brand}'s safety gate, which refuses every statement that isn't a read. For that reason agents (see [MCP](../guide/mcp.md)) read a Redshift connection only when its safe mode is **Read-only**, and {applet.deploy}'s smoke checks don't run against it.
+- **Reads that reach the network.** A Lambda UDF or a query on a federated schema reaches another service from what looks like a read. Read-only stops writes, not those calls: give the connection a database user that can't run them.
+- **The safety gate** reads Redshift's strings as Redshift does, where a backslash escapes the next character. A batch that reads differently with and without that rule counts as destructive. `UNLOAD` and `COPY` count as writes, and `UNLOAD … CLEANPATH` or `ALLOWOVERWRITE`, which delete files in S3, as destructive.
 
 ## SSH tunnels
 
