@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { brand } from '@suite/brand';
 import { BACKUP_ENGINES, type BackupEngine, type ServerBackup } from '@suite/contracts';
 import {
   CommonButton,
@@ -12,6 +11,7 @@ import { computed, ref, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import {
+  backupFolder,
   backupRequest,
   blankBackup,
   draftOfBackup,
@@ -44,7 +44,7 @@ const id = (field: BackupField): string => `deploy-backup-${field}`;
 const errorId = (field: BackupField): string | undefined =>
   problem(field) ? `${id(field)}-error` : undefined;
 
-const folder = computed(() => `/var/backups/${brand.executableName}/${draft.value.slug.trim() || '…'}`);
+const folder = computed(() => backupFolder(draft.value.slug.trim() || '…'));
 
 async function review(): Promise<void> {
   reviewed.value = true;

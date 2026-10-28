@@ -1,3 +1,4 @@
+import { brand } from '@suite/brand';
 import {
   BACKUP_ENGINES,
   BackupChangeRequestSchema,
@@ -42,6 +43,9 @@ export const blankBackup = (engine: BackupEngine): BackupDraft => ({
   time: DEFAULT_TIME,
   keep: '7',
 });
+
+/** Where a backup's dumps go on the Server, as the core names its folder. */
+export const backupFolder = (slug: string): string => `/var/backups/${brand.executableName}/${slug}`;
 
 /** The first engine the probe found installed, or MySQL. */
 export const defaultEngine = (services: readonly ServerService[] | undefined): BackupEngine =>

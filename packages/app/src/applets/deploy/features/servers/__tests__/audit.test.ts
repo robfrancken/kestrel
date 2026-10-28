@@ -72,15 +72,24 @@ describe('the Audit tab', () => {
     expect(password?.dataset['severity']).toBe('high');
     expect(password?.textContent).toContain('Password login is on');
     expect(byTestId(`${findingRow('passwordLogin')}.fix`)?.textContent).toContain('SSH hardening');
-    expect(textOf(findingRow('sudoNoPassword'))).toContain('deploy');
-    // Nothing {applet.deploy} provisions fixes a sudoers line: no Fix.
-    expect(byTestId(`${findingRow('sudoNoPassword')}.fix`)).toBeNull();
+    // The login's own passwordless sudo is how every change runs: the core leaves it out.
+    expect(findingRow('sudoNoPassword')).toBe('');
     expect(textOf('deploy.audit.ports')).toContain('0.0.0.0:3306');
     expect(textOf('deploy.audit.ports')).toContain('mysql');
     expect(textOf('deploy.audit.sudoUser.0')).toContain('deploy');
     expect(textOf('deploy.audit.sudoUser.0')).toContain('Never asked for a password');
     expect(textOf('deploy.audit.updates')).toContain('3');
     expect(byTestId('deploy.audit.partial')).toBeNull();
+  });
+
+  it('names another user’s passwordless sudo, with no Fix', async () => {
+    app = await mountServers();
+    // half-1's login is root; its deploy user's sudo never asks for a password.
+    await showAudit(app, SAVED_SERVER_IDS.half1);
+    await runAudit();
+    expect(textOf(findingRow('sudoNoPassword'))).toContain('deploy');
+    // Nothing {applet.deploy} provisions fixes a sudoers line: no Fix.
+    expect(byTestId(`${findingRow('sudoNoPassword')}.fix`)).toBeNull();
   });
 
   it('keeps the last audit: coming back shows it, without running again', async () => {

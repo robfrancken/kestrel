@@ -100,12 +100,15 @@ export function renderSite(
 export const workerPath = (path: string, worker: string): string =>
   `/etc/supervisor/conf.d/${managedName(path)}-${worker}.conf`;
 
+/** A site's worker logs, as the core's workers area writes them: a folder per site that only root and its group read. */
+export const workerLogFolder = (path: string): string =>
+  `/var/log/${exe}/${managedName(path).slice(exe.length + 1)}`;
+
 export function renderWorkers(
   path: string,
   settings: DeployEnvironmentSettings,
   appUser: string,
 ): Rendered[] {
-  const slug = managedName(path).slice(exe.length + 1);
   return (settings.workers ?? []).map((worker) => ({
     path: workerPath(path, worker.name),
     area: 'workers',
@@ -123,7 +126,7 @@ export function renderWorkers(
       'killasgroup=true',
       'stopwaitsecs=3600',
       'redirect_stderr=true',
-      `stdout_logfile=/var/log/${exe}/${slug}-${worker.name}.log`,
+      `stdout_logfile=${workerLogFolder(path)}/${worker.name}.log`,
       '',
     ].join('\n'),
   }));

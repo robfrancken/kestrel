@@ -54,6 +54,7 @@ Open it from the applet rail on the left of the window, or with <kbd>⌥⌘5</kb
 ## Servers
 
 - [The Server page](./servers.md): what's on a server, and every change shown before it runs.
+- [Provisioning](./provisioning.md): a fresh Ubuntu server made ready to deploy to, or one set up by hand repaired, a part at a time.
 - [Managed files and drift](./servers.md#managed-files-and-drift): what {brand} wrote, and what someone changed by hand since.
 - [Sites, PHP and TLS](./sites.md): nginx and PHP-FPM for your app, PHP versions, and a Let's Encrypt certificate.
 - [Services](./services.md): MySQL, MariaDB, PostgreSQL and Redis on the server.
@@ -65,7 +66,7 @@ Open it from the applet rail on the left of the window, or with <kbd>⌥⌘5</kb
 
 ## Not yet
 
-{applet.deploy} deploys from a repository the server can reach. It doesn't set up a new server from scratch yet: install nginx, Supervisor, certbot and ufw, create its users and harden SSH yourself, or with your provider's tools. It doesn't deploy from {applet.review} yet either.
+{applet.deploy} deploys to any Linux server with bash, GNU coreutils and git, from a repository the server can reach. Setting a server up is narrower: [Provisioning](./provisioning.md) runs on Ubuntu 24.04 and 26.04 LTS, and [the Server page](./servers.md)'s changes need Ubuntu 24.04 or Debian 12. It doesn't deploy containers, Kubernetes or serverless apps, and it keeps no metrics or alerts of its own: [heartbeats](./heartbeats.md) report to a monitor you choose. [Push-to-deploy](./push-to-deploy.md) runs from GitHub Actions, for an environment with one Server.
 
 ## Settings
 
