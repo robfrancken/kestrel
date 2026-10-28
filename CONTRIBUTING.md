@@ -9,9 +9,14 @@ The contributor docs on the documentation site go further (their source is in [`
 - [Work packages](https://robfrancken.github.io/kestrel/contributing/work-packages): how work is split, and the Definition of Done.
 - [Writing a feature](https://robfrancken.github.io/kestrel/contributing/writing-a-feature): `defineFeature`, `Common*` components, locales and test ids.
 - [Writing a driver](https://robfrancken.github.io/kestrel/contributing/driver-guide): the driver API and the conformance suite.
+- [Translating](https://robfrancken.github.io/kestrel/contributing/translating): Weblate, placeholders, plural forms, safety text and `pnpm locales:check`.
 - [Releases](https://robfrancken.github.io/kestrel/contributing/release).
 
 Found a bug? Use the bug report form, and paste the output of **Settings → Privacy and diagnostics → Copy diagnostics**. Security problems go through [SECURITY.md](SECURITY.md), never a public issue.
+
+## Translations
+
+Kestrel's interface is written in English, and the community translates it on Weblate, with no code to write. The Kestrel project on Weblate is being set up, and translations open once it exists; to ask for a language, open a feature request. In the repository, edit only `en.json` files: every other `locales/<lang>.json` comes from a Weblate pull request, so a fix to one goes into Weblate, or its next push undoes it. The [translating page](https://robfrancken.github.io/kestrel/contributing/translating) covers placeholders, plural forms, safety text, trying a translation in a development build, and `pnpm locales:check`, the lint every translation passes.
 
 ## Prerequisites
 
