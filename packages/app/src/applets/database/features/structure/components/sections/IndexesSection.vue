@@ -41,6 +41,10 @@ const columnNames = computed(
     props.editor?.draft.columns.filter((c) => !c.dropped && c.name.trim()).map((c) => c.name.trim()) ?? [],
 );
 const postgres = computed(() => feature.context.get('connection.engine') === 'postgres');
+// An engine without indexes (Amazon Redshift, WP 5.6) lists none in its objectKinds: nothing offers to add one.
+const canAdd = computed(
+  () => feature.context.get('connection.capabilities')?.objectKinds.includes('index') ?? true,
+);
 const rowId = (index: IndexDraft): string => index.original ?? index.key;
 const nameOptions = (column: IndexColumnDraft): PickOption[] => [
   ...(column.name !== null && !columnNames.value.includes(column.name)
@@ -260,6 +264,7 @@ function remove(index: IndexDraft): void {
         </CommonTableBody>
       </CommonTable>
       <CommonButton
+        v-if="canAdd"
         size="sm"
         variant="outline"
         class="self-start"

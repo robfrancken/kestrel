@@ -227,7 +227,8 @@ export const heartbeat: AreaModule<HeartbeatRequest> = {
       ],
       // The files that hold its URL go once the job ended well: a failed remove leaves a heartbeat that still pings.
       dropSecrets: [paths.conf, paths.failConf],
-      // Once it's gone from the Server, the core forgets its URL too, and it leaves the list (review of #416).
+      // Once it's gone from the Server, the core forgets its URL too, and it leaves the list (review of #416). A setUrl
+      // between the apply's check and the job's end is forgotten as well, so the user enters it again.
       keepOnSuccess: [
         { key: heartbeatAppliedKey(slug), value: null },
         { key: heartbeatKey(slug), value: null },

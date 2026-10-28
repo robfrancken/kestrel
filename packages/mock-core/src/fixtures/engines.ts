@@ -14,12 +14,14 @@ interface ServerVersion {
 
 /**
  * Engines the mock serves on another's data and SQL, with their own server version: libSQL is SQLite over HTTP, and
- * DuckDB's SQL comes from Postgres's (the mock simulates no engine-specific SQL, WP 5.4 plan §2.13). SQL Server takes
- * Postgres's, for its schemas (WP 5.3 plan §2.15).
+ * DuckDB's, CockroachDB's and Amazon Redshift's SQL come from Postgres's (the mock simulates no engine-specific SQL,
+ * WP 5.4 plan §2.13, WP 5.6 plan §2.8). SQL Server takes Postgres's, for its schemas (WP 5.3 plan §2.15).
  */
 const STAND_INS: Partial<Record<EngineId, ServerVersion & { as: MockEngine }>> = {
   libsql: { as: 'sqlite', version: 'libSQL 3.45.1', number: 3045001 },
   duckdb: { as: 'postgres', version: 'DuckDB 1.5.6', number: 1005006 },
+  cockroachdb: { as: 'postgres', version: 'CockroachDB CCL v25.4.18', number: 250418 },
+  redshift: { as: 'postgres', version: 'Redshift 1.0.85742', number: 85742 },
   sqlserver: {
     as: 'postgres',
     version: 'Microsoft SQL Server 2022 (RTM-CU27-GDR1) 16.0.4215.2',

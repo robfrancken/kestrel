@@ -51,11 +51,13 @@ export async function expectCoreReachable(page: Page): Promise<void> {
   await page.waitForFunction(() => (window as TestWindow).suiteTest !== undefined);
   const engines = await page.evaluate(() => (window as TestWindow).suiteTest?.drivers());
   expect(engines?.sort()).toEqual([
+    'cockroachdb',
     'duckdb',
     'libsql',
     'mariadb',
     'mysql',
     'postgres',
+    'redshift',
     'sqlite',
     'sqlserver',
   ]);

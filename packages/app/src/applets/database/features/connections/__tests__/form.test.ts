@@ -85,6 +85,20 @@ describe('engine and fields', () => {
     );
   });
 
+  // WP 5.6 (plan §2.9): Amazon Redshift is a preview until PR 7 checks it against a live cluster.
+  it('notes that Amazon Redshift is a preview, and no other engine', async () => {
+    app = await mountConnections();
+    await openNew();
+    for (const engine of ['postgres', 'cockroachdb', 'mysql', 'mariadb', 'sqlite', 'libsql', 'duckdb']) {
+      await click(`connections.form.engine.${engine}`);
+      expect(byTestId('connections.form.engine.preview'), engine).toBeNull();
+    }
+    await click('connections.form.engine.redshift');
+    expect(byTestId('connections.form.engine.preview')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'Preview: Not checked against a live Amazon Redshift cluster yet.',
+    );
+  });
+
   it("shows a driver's own field labels, and the translated ones where a driver keeps the standard label", async () => {
     app = await mountConnections();
     await openNew();

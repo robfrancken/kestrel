@@ -2,7 +2,7 @@ import type { ConnectParams, DriverSession, ServerInfo } from '@suite/driver-api
 import { describe, expect, it, vi } from 'vitest';
 
 import { descriptorFor, postgresDescriptor } from '../src/descriptor';
-import { profileOf } from '../src/profiles';
+import { profileOf, profilesFor } from '../src/profiles';
 import { postgresProfile } from '../src/profiles/postgres';
 import type { PostgresProfile } from '../src/profiles/types';
 
@@ -38,7 +38,8 @@ describe('profileOf', () => {
 
   it('refuses a flavor outside the profiles it has, rather than lending it the fallback’s (review of #445)', () => {
     const redshift = { version: 'Redshift 1.0.85742', versionNumber: 85742, flavor: 'redshift' };
-    expect(() => profileOf(redshift, 'postgres')).toThrow(/No redshift profile/);
+    // Redshift's profile is registered (PR 5), but detection never gives a PostgreSQL session it.
+    expect(() => profileOf(redshift, 'postgres', profilesFor('postgres'))).toThrow(/No redshift profile/);
     expect(() => profileOf({ ...redshift, flavor: 'cockroachdb' }, 'postgres', [postgresProfile])).toThrow(
       /No cockroachdb profile/,
     );
@@ -113,7 +114,7 @@ describe('descriptorFor', () => {
   });
 
   it('refuses an engine without a registered profile, rather than lending it Postgres’s', () => {
-    expect(() => descriptorFor('redshift')).toThrow(/No redshift profile/);
+    expect(() => descriptorFor('redshift', [postgresProfile])).toThrow(/No redshift profile/);
   });
 
   // A second profile, as PR 4 adds CockroachDB's, makes the methods that differ dispatch.

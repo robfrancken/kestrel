@@ -138,7 +138,11 @@
         "tablespace": "Tablespace",
         "estimatedRows": "Estimated rows",
         "rows": "Rows",
-        "size": "Size"
+        "size": "Size",
+        "distStyle": "Distribution style",
+        "distKey": "Distribution key",
+        "sortKey": "Sort key",
+        "constraints": "Constraints"
       }
     },
     "toolbar": {

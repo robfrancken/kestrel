@@ -1,22 +1,20 @@
-import {
-  EXPLAIN_MAX_DEPTH,
-  EXPLAIN_MAX_NODES,
-  EXPLAIN_RAW_MAX_BYTES,
-  suiteError,
-  type CellValue,
-  type ExplainNode,
-  type ExplainPlan,
-} from '@suite/contracts';
-import { reportStatement, type DriverDescriptor } from '@suite/driver-api';
+import { suiteError, type ExplainNode, type ExplainPlan } from '@suite/contracts';
+import type { DriverDescriptor } from '@suite/driver-api';
 import { classify, tokenize } from '@suite/sql-tools';
+
+import {
+  planText,
+  property,
+  readTextTree,
+  type PlanLine,
+  type TextNode,
+} from '#driver-postgres/explain/text-tree';
 
 // DriverDescriptor.explainPlan on CockroachDB (WP 5.6 plan §2.2, Task 4.3). EXPLAIN (VERBOSE) answers a text tree,
 // one `info` row per line: header lines (`distribution: full`; with ANALYZE also `planning time` and `execution
 // time`), an empty row, then `• node` lines whose properties follow as `│ key: value`, children under `├──` and
 // `└──`. The text comes from the server, so none of it is trusted: numbers are checked, `extra` is built with
-// Object.fromEntries (a `__proto__` key stays data), and the tree is read line by line, never by recursion. At most
-// EXPLAIN_RAW_MAX_BYTES of it is kept, and no node is made past EXPLAIN_MAX_NODES or EXPLAIN_MAX_DEPTH: the plan is
-// then marked `truncated`.
+// Object.fromEntries (a `__proto__` key stays data), and readTextTree bounds the text and the tree.
 
 type ExplainPlanFn = NonNullable<DriverDescriptor['explainPlan']>;
 
@@ -47,33 +45,7 @@ function milliseconds(value: string | undefined): number | null {
   return match ? Number(match[1]) * UNITS[match[2]!]! : null;
 }
 
-/** A node of type `type` that knows nothing else yet. */
-const blankNode = (id: string, type: string): ExplainNode => ({
-  id,
-  type,
-  relation: null,
-  detail: null,
-  estimatedRows: null,
-  actualRows: null,
-  loops: null,
-  startupCost: null,
-  totalCost: null,
-  actualTimeMs: null,
-  buffers: null,
-  spilled: null,
-  fullScan: false,
-  extra: {},
-  children: [],
-});
-
-interface Parsed {
-  node: ExplainNode;
-  /** The column of its `•`. */
-  bullet: number;
-  properties: [key: string, value: string | true][];
-}
-
-function toNode(parsed: Parsed, analyzed: boolean): ExplainNode {
+function toNode(parsed: TextNode, analyzed: boolean): ExplainNode {
   const properties = new Map(parsed.properties);
   const text = (key: string) => {
     const value = properties.get(key);
@@ -95,17 +67,13 @@ function toNode(parsed: Parsed, analyzed: boolean): ExplainNode {
   };
 }
 
-/** `text` cut to at most EXPLAIN_RAW_MAX_BYTES of UTF-8, at the end of a line where one fits; whether it was cut. */
-function bounded(text: string): { text: string; cut: boolean } {
-  const bytes = new TextEncoder().encode(text);
-  if (bytes.length <= EXPLAIN_RAW_MAX_BYTES) return { text, cut: false };
-  let end = bytes.lastIndexOf(0x0a, EXPLAIN_RAW_MAX_BYTES);
-  if (end <= 0) {
-    // One line longer than the limit: cut before a character's first byte.
-    end = EXPLAIN_RAW_MAX_BYTES;
-    while (end > 0 && (bytes[end]! & 0xc0) === 0x80) end--;
-  }
-  return { text: new TextDecoder().decode(bytes.subarray(0, end)), cut: true };
+/** One row of CockroachDB's tree: a `• node`, or a property indented under one. */
+function cockroachLine(line: string): PlanLine {
+  const column = DRAWING.exec(line)![0].length;
+  const content = line.slice(column).trimEnd();
+  if (content === '') return null;
+  if (content.startsWith('• ')) return { kind: 'node', column, text: content.slice(2).trim() };
+  return property(column, content);
 }
 
 /**
@@ -113,69 +81,19 @@ function bounded(text: string): { text: string; cut: boolean } {
  * prints each node before its children. Throws INTERNAL for text without a node.
  */
 export function normalizeCockroach(text: string, analyzed: boolean): ExplainPlan {
-  const kept = bounded(text);
-  let truncated = kept.cut;
-  const header = new Map<string, string>();
-  const nodes: Parsed[] = [];
-  let root: ExplainNode | null = null;
-  // The nodes on the path to the line being read: at most EXPLAIN_MAX_DEPTH.
-  const path: Parsed[] = [];
-  // The bullet's column of a node that wasn't made: the lines indented past it are its own, and are skipped.
-  let skipped: number | null = null;
-  for (const line of kept.text.split('\n')) {
-    const indent = DRAWING.exec(line)![0].length;
-    const content = line.slice(indent).trimEnd();
-    if (content === '' || (skipped !== null && indent > skipped)) continue;
-    if (content.startsWith('• ')) {
-      skipped = null;
-      while (path.length > 0 && path.at(-1)!.bullet >= indent) path.pop();
-      const parent = path.at(-1);
-      // Past the contract's limits, or a second tree (CockroachDB prints one), the node isn't made.
-      if (nodes.length === EXPLAIN_MAX_NODES || path.length === EXPLAIN_MAX_DEPTH || (!parent && root)) {
-        truncated = true;
-        skipped = indent;
-        continue;
-      }
-      const parsed: Parsed = {
-        node: blankNode(`n${nodes.length + 1}`, content.slice(2).trim()),
-        bullet: indent,
-        properties: [],
-      };
-      if (parent) parent.node.children.push(parsed.node);
-      else root = parsed.node;
-      path.push(parsed);
-      nodes.push(parsed);
-      continue;
-    }
-    const colon = content.indexOf(': ');
-    const [key, value] =
-      colon === -1 ? [content, true as const] : [content.slice(0, colon), content.slice(colon + 2)];
-    // Before the first node, a header line; after, a property of the node it is indented under.
-    if (nodes.length === 0) {
-      if (typeof value === 'string') header.set(key, value);
-      continue;
-    }
-    let owner = path[0];
-    for (let i = path.length - 1; i >= 0; i--)
-      if (path[i]!.bullet < indent) {
-        owner = path[i];
-        break;
-      }
-    owner?.properties.push([key, value]);
-  }
-  if (!root) throw notAPlan();
-
+  const tree = readTextTree(text, cockroachLine);
+  if (!tree.root) throw notAPlan();
   // Each node's fields replace its placeholder in place, so the parents' children arrays stay right.
-  for (const parsed of nodes) Object.assign(parsed.node, toNode(parsed, analyzed));
+  for (const parsed of tree.nodes) Object.assign(parsed.node, toNode(parsed, analyzed));
   return {
     engine: 'cockroachdb',
     analyzed,
-    root,
-    planningMs: analyzed ? milliseconds(header.get('planning time')) : null,
-    executionMs: analyzed ? milliseconds(header.get('execution time')) : null,
-    raw: { format: 'text', text: kept.text },
+    root: tree.root,
+    planningMs: analyzed ? milliseconds(tree.header.get('planning time')) : null,
+    executionMs: analyzed ? milliseconds(tree.header.get('execution time')) : null,
+    raw: { format: 'text', text: tree.text },
     highlights: [],
-    truncated,
+    truncated: tree.truncated,
   };
 }
 
@@ -209,33 +127,5 @@ export const explainCockroach: ExplainPlanFn = async (session, sql, opts) => {
       'CockroachDB analyses only reads and writes: a schema change, a refresh or a setting takes effect at once, ' +
         'so it can’t be rolled back.',
     );
-  const statement = explainSql(sql, opts.analyze);
-  const encoder = new TextEncoder();
-  const lines: string[] = [];
-  // Rows past EXPLAIN_RAW_MAX_BYTES aren't kept; normalizeCockroach cuts the text to the limit and marks it.
-  let bytes = 0;
-  await reportStatement(
-    opts,
-    statement,
-    () =>
-      session.execute(statement, {
-        signal: opts.signal,
-        batchSize: 1000,
-        onColumns: () => undefined,
-        onRows(batch) {
-          for (const row of batch) {
-            if (bytes > EXPLAIN_RAW_MAX_BYTES) break;
-            const line = cellText(row[0]);
-            bytes += encoder.encode(line).length + 1;
-            lines.push(line);
-          }
-          return Promise.resolve();
-        },
-      }),
-    () => lines.length,
-  );
-  return normalizeCockroach(lines.join('\n'), opts.analyze);
+  return normalizeCockroach(await planText(session, explainSql(sql, opts.analyze), opts), opts.analyze);
 };
-
-/** One `info` cell's text: a string, or an empty line for anything else. */
-const cellText = (cell: CellValue | undefined): string => (typeof cell === 'string' ? cell : '');

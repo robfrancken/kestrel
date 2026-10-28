@@ -67,7 +67,7 @@ Each `run_query` call runs one statement in a session of its own that the databa
 
 - **One statement per call.** `SELECT 1; COMMIT; DROP TABLE t` is refused, whatever it's wrapped in.
 - **No functions that reach files, the network or SQL in a string,** such as `pg_read_file`, `dblink`, `lo_import`, `query_to_xml` or MySQL's `LOAD_FILE`. A read-only session stops writes, but not those, when the database user is a superuser or has `FILE`, or an extension like dblink is installed.
-- **Engines that can't make a session read-only** (DuckDB, libSQL) are readable by agents only when the connection's [safe mode](../database/safety.md) is **Read-only**.
+- **Engines that can't make a session read-only** (DuckDB, libSQL, Amazon Redshift) are readable by agents only when the connection's [safe mode](../database/safety.md) is **Read-only**.
 - **Limits:** 500 rows by default (up to 5,000), 1 MiB of rows, 2 KiB per cell and 30 seconds per statement by default (up to 300). You set the rows and the time under **Limits**.
 - **Columns whose names look secret,** such as `password` or `api_token`, come back as `[redacted]`. It's a seatbelt, not a guarantee: `SELECT password AS p` defeats it.
 

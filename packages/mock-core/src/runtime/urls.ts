@@ -8,6 +8,8 @@ import { DRIVERS } from '../fixtures/drivers';
 // parameters such as sslmode are kept; a password or token goes to the write-only secrets.
 
 const SSL_MODES: SslConfig['mode'][] = ['disable', 'prefer', 'require', 'verify-ca', 'verify-full'];
+/** The TLS mode when a URL names none, as each driver reads it: Amazon Redshift's certificates chain to public CAs. */
+const DEFAULT_TLS: Partial<Record<string, SslConfig['mode']>> = { redshift: 'verify-full' };
 const FILE_PATH = /^(\/|~[\\/]|[A-Za-z]:[\\/]|\.{1,2}[\\/])/;
 /** A URL parameter name short and plain enough to repeat in a warning: never a token. */
 const SAFE_KEY = /^[A-Za-z][A-Za-z0-9_-]{0,23}$/;
@@ -48,14 +50,15 @@ export function parseConnectionUrl(url: string): { draft: Partial<ConnectionDraf
     user: decode(parsed.username),
   };
   if (parsed.password !== '') draft.secrets = { dbPassword: decodeURIComponent(parsed.password) };
-  const ssl: SslConfig = { mode: 'prefer', caFile: null, certFile: null, keyFile: null };
+  const defaultMode = DEFAULT_TLS[driver.engine] ?? 'prefer';
+  const ssl: SslConfig = { mode: defaultMode, caFile: null, certFile: null, keyFile: null };
   const options: Record<string, string> = {};
   const declared = new Set(driver.fields.map((f) => f.key));
   for (const [key, value] of parsed.searchParams) {
     if (key === 'sslmode') {
       const mode = SSL_MODES.find((m) => m === value);
       if (mode) ssl.mode = mode;
-      else warnings.push(`Unknown sslmode "${value}"; using "prefer".`);
+      else warnings.push(`Unknown sslmode "${value}"; using "${defaultMode}".`);
     } else if (key === 'sslrootcert') ssl.caFile = value;
     else if (key === 'sslcert') ssl.certFile = value;
     else if (key === 'sslkey') ssl.keyFile = value;

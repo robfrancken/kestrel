@@ -1,0 +1,25 @@
+{
+  "source": "docs",
+  "answers": [
+    {
+      "params": [],
+      "rows": [
+        {
+          "name": "information_schema"
+        },
+        {
+          "name": "pg_catalog"
+        },
+        {
+          "name": "pg_internal"
+        },
+        {
+          "name": "public"
+        },
+        {
+          "name": "suite_scratch"
+        }
+      ]
+    }
+  ]
+}

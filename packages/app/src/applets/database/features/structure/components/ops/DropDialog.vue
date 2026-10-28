@@ -16,8 +16,10 @@ const emit = defineEmits<{ close: [] }>();
 const feature = useFeature();
 const t = useT();
 
+/** Engines with DROP … CASCADE (WP 5.6: CockroachDB and Amazon Redshift have it too). */
+const CASCADE_ENGINES: ReadonlySet<EngineId> = new Set(['postgres', 'cockroachdb', 'redshift']);
 const cascade = shallowRef(false);
-const supportsCascade = computed(() => props.engine === 'postgres');
+const supportsCascade = computed(() => props.engine !== null && CASCADE_ENGINES.has(props.engine));
 const op = computed<StructureOperation>(() => ({
   kind: 'dropObject',
   ref: plain(props.target),

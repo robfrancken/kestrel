@@ -179,7 +179,7 @@ test('two windows each get their own port and call the core at the same time', a
     const results = await Promise.all(
       [first, second, first, second].map((page) => page.evaluate(() => window.suiteTest?.drivers())),
     );
-    for (const drivers of results) expect(drivers).toHaveLength(7);
+    for (const drivers of results) expect(drivers).toHaveLength(9);
   } finally {
     await app.close();
     removeDataDir(dataDir);
@@ -202,7 +202,7 @@ test('after a core crash every window gets onCoreRestart, re-handshakes and keep
     await expect.poll(() => page.evaluate(() => window.restarts)).toBe(1);
     // The window was not reloaded: page state (and with it the shell's tabs) survives.
     expect(await page.evaluate(() => window.marker)).toBe('kept');
-    expect(await page.evaluate(() => window.suiteTest?.drivers())).toHaveLength(7);
+    expect(await page.evaluate(() => window.suiteTest?.drivers())).toHaveLength(9);
     if (!blocked) await expect.poll(() => page.evaluate(() => window.suiteTest?.coreStatus())).toBe('ready');
   } finally {
     await app.close();

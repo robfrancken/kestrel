@@ -76,3 +76,6 @@ export function descriptorFor(
 export const postgresDescriptor: DriverDescriptor = descriptorFor('postgres');
 
 export const cockroachdbDescriptor: DriverDescriptor = descriptorFor('cockroachdb');
+
+/** Amazon Redshift's: a preview, not checked against a live cluster until WP 5.6 PR 7. */
+export const redshiftDescriptor: DriverDescriptor = descriptorFor('redshift');

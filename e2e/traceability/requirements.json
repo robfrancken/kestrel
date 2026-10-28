@@ -1346,6 +1346,36 @@
     "text": "No network, no extension loading, and no file access beyond the connection's own file. (v2, [WP 5.4](wp/5.4-driver-duckdb.md))"
   },
   {
+    "id": "PGC-1",
+    "area": "Postgres-compatible engines",
+    "title": "Connect to CockroachDB or Amazon Redshift by form or URL (`cockroachdb://`, `redshift://`)",
+    "text": "Connect to CockroachDB or Amazon Redshift by form or URL (`cockroachdb://`, `redshift://`). A PostgreSQL connection that reaches either uses that engine's behaviour. (v2, [WP 5.6](wp/5.6-pg-compatible.md))"
+  },
+  {
+    "id": "PGC-2",
+    "area": "Postgres-compatible engines",
+    "title": "Browse, query and edit CockroachDB with its own catalogs",
+    "text": "Browse, query and edit CockroachDB with its own catalogs. Hidden `rowid` keys stay hidden, `unique_rowid()` keys count as generated, and schema changes run outside a transaction. (v2, [WP 5.6](wp/5.6-pg-compatible.md))"
+  },
+  {
+    "id": "PGC-3",
+    "area": "Postgres-compatible engines",
+    "title": "CockroachDB: cancel and the statement timeout stop a query within 1 s; plans and analysed plans show as a tree; server activity lists and cancels queries and sessions",
+    "text": "CockroachDB: cancel and the statement timeout stop a query within 1 s; plans and analysed plans show as a tree; server activity lists and cancels queries and sessions. (v2, [WP 5.6](wp/5.6-pg-compatible.md))"
+  },
+  {
+    "id": "PGC-4",
+    "area": "Postgres-compatible engines",
+    "title": "Browse and query Amazon Redshift",
+    "text": "Browse and query Amazon Redshift: the Info tab shows the distribution style and keys and the sort key; edits work without `RETURNING`; DDL comes from `SHOW TABLE` and `SHOW VIEW`; a structure change Redshift can't make is refused with the reason before anything runs. (v2, [WP 5.6](wp/5.6-pg-compatible.md))"
+  },
+  {
+    "id": "PGC-5",
+    "area": "Postgres-compatible engines",
+    "title": "The safety gate reads each engine's SQL as its server does",
+    "text": "The safety gate reads each engine's SQL as its server does: CockroachDB's statement sources, cluster settings and `crdb_internal` calls, and Redshift's backslash escapes, `UNLOAD` and `COPY`. A read-only connection refuses every write, through the session where the engine has a setting, and through the gate alone where it doesn't. (v2, [WP 5.6](wp/5.6-pg-compatible.md))"
+  },
+  {
     "id": "MCP-1",
     "area": "MCP server",
     "title": "The MCP bridge exists only while it is on",

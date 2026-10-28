@@ -34,6 +34,19 @@ describe('rewriteDefinition', () => {
     expect(rewriteDefinition(already, ref('procedure', 'p'), 'postgres')).toBe(already);
   });
 
+  // WP 5.6: CockroachDB and Amazon Redshift write views and routines as Postgres does, in schemas.
+  it('rewrites CockroachDB’s and Redshift’s views and routines to CREATE OR REPLACE, as Postgres’s', () => {
+    for (const engine of ['cockroachdb', 'redshift']) {
+      expect(rewriteDefinition('CREATE VIEW public.v AS SELECT 1;', ref('view', 'v'), engine), engine).toBe(
+        'CREATE OR REPLACE VIEW public.v AS SELECT 1;',
+      );
+      const proc = 'CREATE PROCEDURE public.p() AS $$ BEGIN END; $$ LANGUAGE plpgsql;';
+      expect(rewriteDefinition(proc, ref('procedure', 'p'), engine), engine).toBe(
+        proc.replace('CREATE PROCEDURE', 'CREATE OR REPLACE PROCEDURE'),
+      );
+    }
+  });
+
   it('keeps leading comments and whitespace', () => {
     expect(rewriteDefinition('-- a view\n  create view v as select 1;', ref('view', 'v'), 'postgres')).toBe(
       '-- a view\n  create OR REPLACE view v as select 1;',

@@ -106,5 +106,5 @@ Text is compared with what the check expects, then dropped: it's never kept or s
 
 ## Known limits
 
-- **Only the live release, deployed from here.** {brand} finds the deploy that's live in this computer's records, so the checks run against a release this computer deployed. Not while a deploy to the environment is in progress, nor for a deploy that went to another Server or path than the environment's now: **Smoke checks run only against the release that's live now…**
+- **Only the live release, deployed from here.** {brand} finds the deploy that's live in this computer's records, so the checks run against a release this computer deployed. Not while a deploy to the environment is in progress, nor for a deploy that went to another Server or path than the environment's now: **Smoke checks run only against the release that's live now…** Before each code check, {brand} also reads which release the Server's `current` points to. If another computer deployed since, that check doesn't run: **Didn't run: this deploy's release isn't live on the server any more.**
 - **The lint is advisory.** It can miss dynamic calls, such as `$model->{$method}()`, and code in your app's files. Write code checks that only read.

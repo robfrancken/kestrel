@@ -44,6 +44,12 @@ function numericText(text: string, integer: boolean): string {
   throw suiteError('INVALID_INPUT', `"${text}" is not ${integer ? 'an integer' : 'a number'}.`);
 }
 
+/** Bytes from lower-case hex: a bytea literal, or Redshift's `from_hex('…')` for its VARBYTE. */
+const bytesLiteral = (hex: string, standardStrings: StandardStrings): string =>
+  standardStrings === 'redshift'
+    ? `from_hex('${hex}')`
+    : `${stringLiteral(`\\x${hex}`, standardStrings)}::bytea`;
+
 export function literal(value: EditValue, standardStrings: StandardStrings, column?: ColumnDef): string {
   if (value === null) return 'NULL';
   if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE';
@@ -56,9 +62,9 @@ export function literal(value: EditValue, standardStrings: StandardStrings, colu
     case 'decimal':
       return SPECIAL_NUMERIC.test(value.v) ? `'${value.v}'::numeric` : numericText(value.v, false);
     case 'binary':
-      return `${stringLiteral(`\\x${checkedHex(value.hex, value.size)}`, standardStrings)}::bytea`;
+      return bytesLiteral(checkedHex(value.hex, value.size), standardStrings);
     case 'bytes':
-      return `${stringLiteral(`\\x${Buffer.from(value.base64, 'base64').toString('hex')}`, standardStrings)}::bytea`;
+      return bytesLiteral(Buffer.from(value.base64, 'base64').toString('hex'), standardStrings);
     case 'array': {
       const text = stringLiteral(arrayElement(value), standardStrings);
       return column?.dataType ? `${text}::${checkFragment(column.dataType, 'type')}` : text;

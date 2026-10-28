@@ -12,7 +12,8 @@ import { MysqlSession } from '../src/session';
 
 // The bound path of `execute` (WP 5.13, PARAM-2) against a stubbed mysql2 connection: a statement with values runs
 // as a prepared statement and is released after it ends or fails; one without values keeps the text protocol. The
-// Docker servers cover the same in params.integration.test.ts.
+// Docker servers cover the same in params.integration.test.ts. Also what a write counts when MariaDB's RETURNING
+// answers rows rather than a count (#448).
 
 /** A column definition packet as mysql2 hands it over: an INT and a utf8mb4 VARCHAR. */
 const FIELDS = [
@@ -146,5 +147,26 @@ describe('executeStatement with bound values', () => {
       data: { reason: 'unbindableValue' },
     });
     expect(calls).toEqual({ query: [], execute: [], unprepare: [] });
+  });
+});
+
+describe('rowsAffected', () => {
+  it('counts the rows a write with RETURNING answers, as MariaDB sends no count with them (#448)', async () => {
+    const { session } = fakeConnection((command) => {
+      command.emit('fields', FIELDS, 0);
+      command.emit('result', [Buffer.from('7'), Buffer.from('Ada')], 0);
+      command.emit('result', [Buffer.from('8'), Buffer.from('Bo')], 0);
+      command.emit('end');
+    });
+    const { rows, options } = collect();
+    const result = await executeStatement(session, 'DELETE FROM t WHERE id > 6 RETURNING id, name', options);
+    expect(rows).toHaveLength(2);
+    expect(result).toMatchObject({ returnedRows: true, rowsAffected: 2, command: 'DELETE' });
+  });
+
+  it('keeps no count for a read', async () => {
+    const { session } = fakeConnection(returnsRow);
+    const { options } = collect([7, 'x']);
+    expect((await executeStatement(session, SQL, options)).rowsAffected).toBeNull();
   });
 });

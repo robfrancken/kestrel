@@ -1,0 +1,29 @@
+{
+  "source": "docs",
+  "statements": [
+    {
+      "sql": "SHOW TABLE \"public\".\"orders\"",
+      "rows": [
+        {
+          "create": "CREATE TABLE public.orders (\n    id bigint NOT NULL identity(100100, 0, '1,1') ENCODE az64,\n    customer_id integer NOT NULL ENCODE az64 distkey,\n    created_at timestamp without time zone ENCODE raw,\n    total numeric(12,2) DEFAULT 0 ENCODE az64,\n    status character varying(20) DEFAULT 'new'::character varying ENCODE lzo,\n    PRIMARY KEY (id),\n    FOREIGN KEY (customer_id) REFERENCES public.customers(id)\n)\nDISTSTYLE KEY\nCOMPOUND SORTKEY ( created_at, id );"
+        }
+      ]
+    },
+    {
+      "sql": "SHOW VIEW \"public\".\"recent_orders\"",
+      "rows": [
+        {
+          "create": "SELECT orders.id, orders.total FROM public.orders WHERE (orders.created_at > (getdate() - '7 days'::interval));"
+        }
+      ]
+    },
+    {
+      "sql": "SHOW PROCEDURE \"public\".\"refresh_totals\"()",
+      "rows": [
+        {
+          "create": "CREATE OR REPLACE PROCEDURE public.refresh_totals()\n LANGUAGE plpgsql\nAS $$\nBEGIN\n  REFRESH MATERIALIZED VIEW public.order_totals;\nEND;\n$$"
+        }
+      ]
+    }
+  ]
+}

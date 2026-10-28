@@ -1,10 +1,12 @@
+import { isIP } from 'node:net';
+
 import { suiteError } from '@suite/contracts';
 import type { ConnectParams } from '@suite/driver-api';
 import pg from 'pg';
 
 import { mapConnectionError } from './errors';
 import { profileNamed } from './profiles';
-import { detectProfile } from './profiles/detect';
+import { detectProfile, redshiftStartupHint } from './profiles/detect';
 import { postgresProfile } from './profiles/postgres';
 import type { PostgresProfile, ProfileId, StartupPlan } from './profiles/types';
 import { RAW_TYPES } from './raw-types';
@@ -31,6 +33,14 @@ function sslOptions(params: ConnectParams): SslOptions | false {
   if (cert) options.cert = cert;
   if (key) options.key = key;
   return options;
+}
+
+/** A Unix socket, or a host that is this computer as written (never resolved): localhost or a loopback address. */
+function reachesThisComputer(params: ConnectParams): boolean {
+  if (params.socketPath !== null) return true;
+  const host = (params.host ?? '').toLowerCase().replace(/^\[(.*)\]$/, '$1');
+  if (host === 'localhost') return true;
+  return isIP(host) === 4 ? host.startsWith('127.') : host === '::1';
 }
 
 export function pgClientConfig(
@@ -112,13 +122,29 @@ export async function connectPostgres(
   const cancelSockets = params.socketPath === null ? params.socketFactory : undefined;
   if (signal.aborted) throw suiteError('CANCELLED', 'Connecting was cancelled.');
   const own = profileNamed(engine, engine);
+  const plaintext = own.plaintext === 'any' || reachesThisComputer(params);
+  if (params.ssl.mode === 'disable' && !plaintext)
+    throw suiteError(
+      'INVALID_INPUT',
+      `${own.info.displayName} connections without TLS go only to a server on this computer.`,
+      { hint: 'Choose a TLS mode such as verify-full, or connect through an SSH tunnel.' },
+    );
+  // A PostgreSQL connection that Redshift refuses at the startup packet says which engine to choose.
+  const hinted = (error: unknown) =>
+    engine === 'postgres' ? redshiftStartupHint(mapConnectionError(error), own.startup(params)) : error;
   let opened: Opened;
   try {
     opened = await open(pgClientConfig(params, { profile: own }), signal);
   } catch (error) {
-    // prefer: try TLS, and fall back to a plain connection only when the server says it has no TLS.
-    if (params.ssl.mode !== 'prefer' || (error as Error).message !== NO_SSL_MESSAGE) throw error;
-    opened = await open(pgClientConfig(params, { plain: true, profile: own }), signal);
+    // prefer: try TLS, and fall back to a plain connection only when the server says it has no TLS, and the
+    // profile lets plain text go there.
+    if (params.ssl.mode !== 'prefer' || !plaintext || (error as Error).message !== NO_SSL_MESSAGE)
+      throw hinted(error);
+    try {
+      opened = await open(pgClientConfig(params, { plain: true, profile: own }), signal);
+    } catch (plain) {
+      throw hinted(plain);
+    }
   }
   const { client, parameters } = opened;
   try {

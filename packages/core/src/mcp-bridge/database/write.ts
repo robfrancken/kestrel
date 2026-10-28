@@ -21,7 +21,8 @@ import { writeStatement } from './statement';
 // origin mcp and mcpWrites, where a confirmation is a refusal. It runs on a job session of its own that isn't
 // read-only, in a transaction of its own that commits only if nothing stopped the call and the agent may still write
 // there; otherwise the session's closing rollback undoes it (security review of #441). A write that changed more than
-// MCP_WRITE_ROWS_MAX rows is refused inside that transaction, so the rollback undoes it too. A revoke also cancels the
+// MCP_WRITE_ROWS_MAX rows is refused inside that transaction, so the rollback undoes it too, and so is one whose
+// driver didn't say how many rows it changed, so the cap always holds (#448). A revoke also cancels the
 // statement on the server (MySQL's KILL QUERY). A refusal on a protected connection linked to the agent's Project
 // goes on that Project's timeline with the agent as actor, as any block does; the statement isn't kept, since it can
 // hold data. At most one a minute for each connection in each Project: retention keeps a Project's newest events, so
@@ -143,7 +144,13 @@ export const runWrite: BridgeMethodHandler<'bridge.runWrite'> = async (params, c
           () => null,
         );
         // Still inside the write's transaction: the session's closing rollback undoes it.
-        if (result.rowsAffected !== null && result.rowsAffected > MCP_WRITE_ROWS_MAX)
+        if (result.rowsAffected === null)
+          throw suiteError(
+            'INVALID_INPUT',
+            'The database didn’t say how many rows the write changed, so it was rolled back',
+            { hint: `Make the change in ${brand.name}.` },
+          );
+        if (result.rowsAffected > MCP_WRITE_ROWS_MAX)
           throw suiteError(
             'INVALID_INPUT',
             `The write changed more than ${MCP_WRITE_ROWS_MAX} rows, so it was rolled back`,

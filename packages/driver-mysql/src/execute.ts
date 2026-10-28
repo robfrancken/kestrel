@@ -19,6 +19,9 @@ import { toCellValue } from './values';
 
 type ResultField = ColumnField & BinaryField;
 
+/** The statements that change rows: with MariaDB's RETURNING they answer the rows, each one a row changed (#448). */
+const ROW_CHANGES = new Set(['INSERT', 'REPLACE', 'UPDATE', 'DELETE']);
+
 /** mysql2 caches each prepared statement under its sql and row options; unprepare names the same ones. */
 const preparedOptions = (sql: string) => ({ sql, rowsAsArray: true });
 
@@ -89,6 +92,7 @@ function streamStatement(
     let fields: ResultField[] | null = null;
     let returnedRows = false;
     let header: ResultSetHeader | null = null;
+    let streamed = 0;
     let batch: CellValue[][] = [];
     let consumer: Promise<void> = Promise.resolve();
     let consumerError: unknown = null;
@@ -130,6 +134,7 @@ function streamStatement(
         return;
       }
       if ((index ?? 0) !== 0 || !fields || consumerError) return;
+      streamed++;
       const columns = fields;
       batch.push((row as unknown[]).map((cell, i) => cellOf(cell, columns[i] as ResultField)));
       if (batch.length >= batchSize) {
@@ -169,10 +174,15 @@ function streamStatement(
           }
         }
         const insertId = header ? Number(header.insertId) : 0;
+        const command = commandOf(sql);
         return {
           returnedRows,
-          rowsAffected: returnedRows ? null : (header?.affectedRows ?? null),
-          command: commandOf(sql),
+          rowsAffected: returnedRows
+            ? command !== null && ROW_CHANGES.has(command)
+              ? streamed
+              : null
+            : (header?.affectedRows ?? null),
+          command,
           lastInsertId: !returnedRows && header && insertId > 0 ? String(header.insertId) : null,
         };
       })().then(resolve, reject);

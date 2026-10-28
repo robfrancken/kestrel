@@ -16,7 +16,7 @@ Click **{applet.database}** in the applet rail (or press <kbd>⌥⌘1</kbd> / <k
 
 <DocsScreenshot name="database-first-run" alt="The start page before any connection: a tile for each database engine, a box to paste a connection URL, and the apps to import connections from" caption="The start page: Connect your first database" />
 
-- click an engine's tile (**DuckDB**, **libSQL / Turso**, **MySQL**, **MariaDB**, **PostgreSQL**, **SQLite** or **SQL Server**) to open the connection form for it;
+- click an engine's tile (**CockroachDB**, **DuckDB**, **libSQL / Turso**, **MySQL**, **MariaDB**, **PostgreSQL**, **Amazon Redshift**, **SQLite** or **SQL Server**) to open the connection form for it;
 - paste a connection URL into **Or paste a connection URL** and click **Continue** to open the form filled in;
 - or import connections from TablePlus, DBeaver, Beekeeper Studio or Sequel Ace (see [Switching to {brand}](./database/migrate/tableplus.md)).
 
@@ -24,7 +24,7 @@ Click **{applet.database}** in the applet rail (or press <kbd>⌥⌘1</kbd> / <k
 
 ## Your first connection
 
-1. Choose the **Database engine**: PostgreSQL, MySQL, MariaDB, SQLite, libSQL / Turso, DuckDB or SQL Server (a preview).
+1. Choose the **Database engine**: PostgreSQL, CockroachDB, Amazon Redshift (a preview), MySQL, MariaDB, SQLite, libSQL / Turso, DuckDB or SQL Server (a preview).
 2. Fill in the fields. For a server that's usually **Host**, **Port**, **User**, **Password** and **Database**. For SQLite it's the **Database file**, for DuckDB the **Database or data file**, and for libSQL / Turso the **Host** and an **Auth token**.
 3. Give the connection a **Name**, and choose its **Environment**: local, development, testing, staging or production.
 4. Click **Test**. {brand} tries each step of the connection and shows which one worked and which one failed.

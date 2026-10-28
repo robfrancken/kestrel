@@ -42,6 +42,14 @@ describe('shared components', () => {
       '[data-testid="shared.engineIcon.sqlserver"]',
     );
     expect(sqlserver.text()).toBe('Ms');
+    // WP 5.6: CockroachDB and Amazon Redshift, profiles of the Postgres driver, get marks of their own.
+    for (const [engine, label] of [
+      ['cockroachdb', 'Cr'],
+      ['redshift', 'Rs'],
+    ] as const)
+      expect(
+        mount(EngineIcon, { props: { engine } }).find(`[data-testid="shared.engineIcon.${engine}"]`).text(),
+      ).toBe(label);
     expect(
       mount(EngineIcon, { props: { engine: 'clickhouse' } })
         .find('[data-testid="shared.engineIcon.generic"]')

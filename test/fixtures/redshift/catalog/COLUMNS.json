@@ -1,0 +1,227 @@
+{
+  "source": "docs",
+  "answers": [
+    {
+      "params": ["100100"],
+      "rows": [
+        {
+          "num": "1",
+          "name": "id",
+          "dataType": "bigint",
+          "typname": "int8",
+          "typmod": "-1",
+          "notNull": "t",
+          "default": "\"identity\"(100100, 0, '1,1'::text)",
+          "comment": null,
+          "distKey": "f",
+          "sortKeyOrd": "2"
+        },
+        {
+          "num": "2",
+          "name": "customer_id",
+          "dataType": "integer",
+          "typname": "int4",
+          "typmod": "-1",
+          "notNull": "t",
+          "default": null,
+          "comment": null,
+          "distKey": "t",
+          "sortKeyOrd": "0"
+        },
+        {
+          "num": "3",
+          "name": "created_at",
+          "dataType": "timestamp without time zone",
+          "typname": "timestamp",
+          "typmod": "-1",
+          "notNull": "f",
+          "default": null,
+          "comment": null,
+          "distKey": "f",
+          "sortKeyOrd": "1"
+        },
+        {
+          "num": "4",
+          "name": "total",
+          "dataType": "numeric(12,2)",
+          "typname": "numeric",
+          "typmod": "786438",
+          "notNull": "f",
+          "default": "0",
+          "comment": "Order total",
+          "distKey": "f",
+          "sortKeyOrd": "0"
+        },
+        {
+          "num": "5",
+          "name": "status",
+          "dataType": "character varying(20)",
+          "typname": "varchar",
+          "typmod": "24",
+          "notNull": "f",
+          "default": "'new'::character varying",
+          "comment": null,
+          "distKey": "f",
+          "sortKeyOrd": "0"
+        }
+      ]
+    },
+    {
+      "params": ["100200"],
+      "rows": [
+        {
+          "num": "1",
+          "name": "id",
+          "dataType": "integer",
+          "typname": "int4",
+          "typmod": "-1",
+          "notNull": "t",
+          "default": null,
+          "comment": null,
+          "distKey": "f",
+          "sortKeyOrd": "0"
+        },
+        {
+          "num": "2",
+          "name": "name",
+          "dataType": "character varying(256)",
+          "typname": "varchar",
+          "typmod": "260",
+          "notNull": "f",
+          "default": null,
+          "comment": null,
+          "distKey": "f",
+          "sortKeyOrd": "0"
+        }
+      ]
+    },
+    {
+      "params": ["100300"],
+      "rows": [
+        {
+          "num": "1",
+          "name": "a",
+          "dataType": "integer",
+          "typname": "int4",
+          "typmod": "-1",
+          "notNull": "f",
+          "default": null,
+          "comment": null,
+          "distKey": "f",
+          "sortKeyOrd": "0"
+        },
+        {
+          "num": "2",
+          "name": "b",
+          "dataType": "character varying(256)",
+          "typname": "varchar",
+          "typmod": "260",
+          "notNull": "f",
+          "default": null,
+          "comment": null,
+          "distKey": "f",
+          "sortKeyOrd": "0"
+        }
+      ]
+    },
+    {
+      "params": ["100400"],
+      "rows": [
+        {
+          "num": "1",
+          "name": "a",
+          "dataType": "integer",
+          "typname": "int4",
+          "typmod": "-1",
+          "notNull": "f",
+          "default": null,
+          "comment": null,
+          "distKey": "f",
+          "sortKeyOrd": "-1"
+        },
+        {
+          "num": "2",
+          "name": "b",
+          "dataType": "integer",
+          "typname": "int4",
+          "typmod": "-1",
+          "notNull": "f",
+          "default": null,
+          "comment": null,
+          "distKey": "f",
+          "sortKeyOrd": "-2"
+        },
+        {
+          "num": "3",
+          "name": "c",
+          "dataType": "super",
+          "typname": "super",
+          "typmod": "-1",
+          "notNull": "f",
+          "default": null,
+          "comment": null,
+          "distKey": "f",
+          "sortKeyOrd": "0"
+        }
+      ]
+    },
+    {
+      "params": ["100500"],
+      "rows": [
+        {
+          "num": "1",
+          "name": "id",
+          "dataType": "bigint",
+          "typname": "int8",
+          "typmod": "-1",
+          "notNull": "f",
+          "default": null,
+          "comment": null,
+          "distKey": "f",
+          "sortKeyOrd": "0"
+        },
+        {
+          "num": "2",
+          "name": "total",
+          "dataType": "numeric(12,2)",
+          "typname": "numeric",
+          "typmod": "786438",
+          "notNull": "f",
+          "default": null,
+          "comment": null,
+          "distKey": "f",
+          "sortKeyOrd": "0"
+        }
+      ]
+    },
+    {
+      "params": ["100600"],
+      "rows": [
+        {
+          "num": "1",
+          "name": "customer_id",
+          "dataType": "integer",
+          "typname": "int4",
+          "typmod": "-1",
+          "notNull": "f",
+          "default": null,
+          "comment": null,
+          "distKey": "f",
+          "sortKeyOrd": "0"
+        },
+        {
+          "num": "2",
+          "name": "total",
+          "dataType": "numeric(38,2)",
+          "typname": "numeric",
+          "typmod": "2490374",
+          "notNull": "f",
+          "default": null,
+          "comment": null,
+          "distKey": "f",
+          "sortKeyOrd": "0"
+        }
+      ]
+    }
+  ]
+}

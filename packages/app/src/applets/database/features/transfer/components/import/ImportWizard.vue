@@ -61,6 +61,21 @@ watch(
   { immediate: true },
 );
 
+// The engine's name when the connection has no savepoints (Amazon Redshift, WP 5.6 plan §2.6), for the options step.
+const noSavepoints = shallowRef<string | null>(null);
+watch(
+  request,
+  async (next) => {
+    noSavepoints.value = null;
+    const info = next ? connections.infos[next.connectionId] : undefined;
+    if (info?.capabilities.savepoints !== false) return;
+    const drivers = await ctx.core.drivers.list().catch(() => []);
+    if (request.value === next)
+      noSavepoints.value = drivers.find((d) => d.engine === info.engine)?.displayName ?? info.engine;
+  },
+  { immediate: true },
+);
+
 const step = computed(() => wizard.value?.step.value ?? 'file');
 const stepNumber = computed(() => IMPORT_STEPS.indexOf(step.value) + 1);
 const error = computed(() => wizard.value?.error.value ?? null);
@@ -123,7 +138,7 @@ async function commit(): Promise<void> {
         <PreviewStep v-else-if="step === 'preview'" :wizard="wizard" />
         <TargetStep v-else-if="step === 'target'" :wizard="wizard" />
         <MappingStep v-else-if="step === 'mapping'" :wizard="wizard" />
-        <OptionsStep v-else :wizard="wizard" />
+        <OptionsStep v-else :wizard="wizard" :no-savepoints="noSavepoints" />
         <SafetyError
           v-if="error"
           :error="error"

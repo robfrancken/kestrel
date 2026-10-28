@@ -123,6 +123,7 @@
       "nullText": "NULL as",
       "nullPlaceholder": "Nothing reads as NULL",
       "transaction": "In one transaction",
+      "noSavepoints": "{engine} has no savepoints, so bad rows can't be skipped inside one transaction. Import without a transaction, or stop at the first bad row.",
       "emptyAsNull": "Empty as NULL",
       "trim": "Trim spaces",
       "start": "Import",

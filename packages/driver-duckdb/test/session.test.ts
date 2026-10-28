@@ -48,6 +48,13 @@ describe('execute', () => {
     expect(returning.rows).toEqual([[2, 'c']]);
     // With RETURNING, DuckDB answers rows rather than a count: each row returned is a row changed.
     expect(returning.result).toMatchObject({ returnedRows: true, rowsAffected: 1, command: 'UPDATE' });
+    // A MERGE with RETURNING too: an agent's write is capped by this count (#448).
+    const merged = await run(
+      session,
+      "MERGE INTO t USING (SELECT 1 AS id) s ON t.id = s.id WHEN MATCHED THEN UPDATE SET name = 'm' RETURNING id",
+    );
+    expect(merged.rows).toEqual([[1]]);
+    expect(merged.result).toMatchObject({ returnedRows: true, rowsAffected: 1, command: 'MERGE' });
     expect((await run(session, 'SELECT 1 AS one UNION ALL SELECT 2')).result.rowsAffected).toBeNull();
   });
 
@@ -207,6 +214,15 @@ describe('transactions', () => {
       code: 'QUERY_ERROR',
     });
     expect(['active', 'failed']).toContain(session.transactionState());
+    await run(session, 'ROLLBACK');
+    expect(session.transactionState()).toBe('idle');
+  });
+
+  it('has no SAVEPOINT, as its capabilities say (savepoints: false)', async () => {
+    // A DuckDB that adds them fails this: the capability can go then.
+    await run(session, 'BEGIN');
+    for (const sql of ['SAVEPOINT a', 'RELEASE SAVEPOINT a', 'ROLLBACK TO SAVEPOINT a'])
+      await expect(run(session, sql)).rejects.toMatchObject({ code: 'QUERY_ERROR' });
     await run(session, 'ROLLBACK');
     expect(session.transactionState()).toBe('idle');
   });
