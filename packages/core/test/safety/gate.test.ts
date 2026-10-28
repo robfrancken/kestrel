@@ -255,6 +255,83 @@ describe('origin startup', () => {
   });
 });
 
+// WP 5.6 PR 2 (PGC-5): CockroachDB's SQL is in the postgres rules, so a PostgreSQL connection that reaches CockroachDB
+// is guarded as a CockroachDB one is; Redshift's batches are read both ways.
+describe('CockroachDB and Redshift SQL', () => {
+  const HIDDEN_WRITES = [
+    'SELECT * FROM [DELETE FROM t RETURNING id]',
+    'SELECT * FROM [(DELETE FROM t RETURNING id)]',
+    "SELECT b'x\\'', id FROM [DELETE FROM t RETURNING id] --'",
+    'WITH x AS (UPSERT INTO t VALUES (1) RETURNING id) SELECT 1',
+    "WITH x AS (BACKUP INTO 's3://b' AS OF SYSTEM TIME '-10s') SELECT 1",
+    'SELECT crdb_internal.reset_sql_stats()',
+    'SELECT "crdb_internal" /* x */ . reset_sql_stats()',
+    'SET search_path = crdb_internal',
+    'SET search_path = crdb_internal; SELECT reset_sql_stats()',
+    'SET CLUSTER SETTING sql.defaults.default_int_size = 4',
+    'EXPLAIN ANALYZE UPSERT INTO t VALUES (1)',
+    "EXPLAIN ANALYZE EXPORT INTO CSV 'nodelocal://1/x' FROM SELECT 1",
+    "SHOW BACKUPS IN 's3://b'",
+  ];
+  const check = (
+    safeMode: 'readOnly' | 'confirmDestructive' | 'confirmWrites',
+    engine: string,
+    sql: string,
+  ) =>
+    setup({ safeMode, engine }).gate.check(
+      input({ statements: summarize(sql, engine as Parameters<typeof summarize>[1]) }),
+    );
+
+  for (const engine of ['cockroachdb', 'postgres']) {
+    it(`refuses every write hidden in a read on a read-only ${engine} connection`, async () => {
+      for (const sql of HIDDEN_WRITES)
+        await expect(check('readOnly', engine, sql), sql).rejects.toMatchObject({
+          code: 'READ_ONLY_VIOLATION',
+        });
+    });
+
+    it(`asks before a DELETE without WHERE inside a statement source at confirmDestructive (${engine})`, async () => {
+      const result = await check('confirmDestructive', engine, 'SELECT * FROM [DELETE FROM t RETURNING id]');
+      expect(result).toMatchObject({
+        status: 'needsConfirmation',
+        statements: [
+          { classification: { kind: 'write', destructive: true, reasons: ['missingWhere', 'deleteAll'] } },
+        ],
+      });
+    });
+  }
+
+  it('asks before an UNLOAD at confirmWrites, and refuses it on a read-only Redshift connection', async () => {
+    const unload = "UNLOAD ('select 1') TO 's3://b/p' IAM_ROLE 'arn:x'";
+    await expect(check('confirmWrites', 'redshift', unload)).resolves.toMatchObject({
+      status: 'needsConfirmation',
+    });
+    await expect(check('readOnly', 'redshift', unload)).rejects.toMatchObject({
+      code: 'READ_ONLY_VIOLATION',
+    });
+    // CLEANPATH deletes S3 objects: destructive.
+    await expect(check('confirmDestructive', 'redshift', `${unload} CLEANPATH`)).resolves.toMatchObject({
+      statements: [{ classification: { destructive: true, reasons: ['unknownStatement', 'dataLoss'] } }],
+    });
+  });
+
+  it('asks before a Redshift batch its readings split differently, naming ambiguousSql', async () => {
+    const result = await check('confirmDestructive', 'redshift', "SELECT 'a\\' || '; DELETE FROM t; --'");
+    expect(result).toMatchObject({
+      status: 'needsConfirmation',
+      statements: [
+        { sql: "SELECT 'a\\' || '", classification: { kind: 'unknown', destructive: true } },
+        { sql: 'DELETE FROM t', classification: { kind: 'write', destructive: true } },
+      ],
+    });
+    if (!('statements' in result)) throw new Error('expected a confirmation');
+    expect(result.statements[0]?.classification.reasons).toContain('ambiguousSql');
+    await expect(check('readOnly', 'redshift', "SELECT '\\'; DELETE FROM t; --'")).rejects.toMatchObject({
+      code: 'READ_ONLY_VIOLATION',
+    });
+  });
+});
+
 // WP 5.9: a caller's floor (EXPLAIN ANALYZE on a protected connection always asks).
 describe('atLeast', () => {
   it('atLeast confirm asks for a read at confirmWrites, and at off', async () => {

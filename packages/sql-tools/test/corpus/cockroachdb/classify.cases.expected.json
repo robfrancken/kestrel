@@ -1,0 +1,242 @@
+{
+  "DELETE inside a statement source": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "DELETE inside a parenthesised statement source": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "bytes literal with an escaped quote before a statement source": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "INSERT inside a statement source of an INSERT": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"]
+      }
+    ]
+  },
+  "UPSERT": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "UPSERT in a CTE": {
+    "classify": [
+      {
+        "kind": "write",
+        "returnsRows": true
+      }
+    ]
+  },
+  "BACKUP in a CTE": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "crdb_internal function": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "quoted crdb_internal with a comment before the dot": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "search path naming crdb_internal, then an unqualified call": {
+    "statements": ["SET search_path = crdb_internal", "SELECT reset_sql_stats()"],
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      },
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "cluster setting": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "EXPLAIN ANALYZE UPSERT": {
+    "classify": [
+      {
+        "kind": "write",
+        "returnsRows": true
+      }
+    ]
+  },
+  "EXPLAIN ANALYZE EXPORT": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "EXPLAIN ANALYZE (DEBUG) DELETE": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "SHOW BACKUPS": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "SHOW BACKUP": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "SHOW JOBS with a side effect": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "SHOW TABLES as a statement source": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "array subscripts": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "function by its id": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "reading a crdb_internal table": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "COPY of a DELETE to STDOUT": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "AS OF SYSTEM TIME": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "Unicode-escaped pg_terminate_backend": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "Unicode-escaped pg_read_file": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "Unicode-escaped dblink_exec": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "UESCAPE": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "Unicode-escaped string": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  }
+}
