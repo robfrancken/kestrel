@@ -26,6 +26,7 @@ import { deployBackend, deployer, type DeployBackend } from './backend';
 import { listBackups } from './changes/areas/backup-read';
 import { createServerChanges, type ServerChanges } from './changes/plan';
 import { createDeployEnv, environmentTarget, type DeployEnv } from './env';
+import { createDeployHeartbeats, type DeployHeartbeats } from './heartbeats';
 import { inspectTarget, lockView } from './inspect';
 import { createServerJobs, type ServerJobs } from './jobs/jobs';
 import { createJobRunner } from './jobs/protocol';
@@ -93,6 +94,8 @@ export interface DeployService {
   backups: {
     list(serverId: string, origin: OriginPort, signal: AbortSignal): Promise<{ backups: ServerBackup[] }>;
   };
+  /** Heartbeats (deploy Phase 4 plan §3.5): their URLs, write-only, and the list; their change sets are `changes`'. */
+  heartbeats: Pick<DeployHeartbeats, 'list' | 'setUrl'>;
   jobs: ServerJobs;
   changes: ServerChanges;
   /** The `.env` keys and the deploy key (deploy Phase 2 plan §3.6). */
@@ -205,12 +208,19 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
     open: (serverId, origin, signal, login) => backend.open(serverId, origin, signal, login),
     runner: createJobRunner(),
   });
+  const heartbeats = createDeployHeartbeats({
+    store: core.store,
+    encrypt: (plaintext) => core.secrets.encrypt(plaintext),
+    decrypt: async ({ ciphertext }) => (await core.main.main.secrets.decrypt({ ciphertext })).plaintext,
+    open: (serverId, origin, signal) => backend.open(serverId, origin, signal),
+  });
   const changes = createServerChanges({
     store: core.store,
     projects,
     protection,
     jobs,
     open: (serverId, origin, signal) => backend.open(serverId, origin, signal),
+    secret: (serverId, key) => heartbeats.secret(serverId, key),
     by: deployer(),
     recipeApproval: async (projectId, environmentKey, rendered) =>
       renderedApproval(
@@ -425,6 +435,12 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
           await session.close();
         }
       },
+    },
+
+    // Never `secret`: a URL goes only to the change-set engine.
+    heartbeats: {
+      list: (serverId, origin, signal) => heartbeats.list(serverId, origin, signal),
+      setUrl: (params) => heartbeats.setUrl(params),
     },
 
     jobs,

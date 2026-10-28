@@ -1,0 +1,12 @@
+[Unit]
+Description=Heartbeat {{slug}}: {{what}}
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+LoadCredential=ping:{{conf}}
+ExecStart=/usr/bin/curl --proto =https --proto-redir =https -fsS -m 10 --retry 3 --config ${CREDENTIALS_DIRECTORY}/ping
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes

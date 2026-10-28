@@ -11,10 +11,10 @@ import { chosenFolder, contract } from './_harness';
 
 // deploy.smoke.*, deploy.logs.*, deploy.audit.*, deploy.backups.*, deploy.heartbeats.* and deploy.ci.* (deploy Phase 4
 // plan §3, §5.2). Frozen by deploy Phase 4's contract PR (2.36.0). The core rejects every method UNSUPPORTED until the
-// Phase 4 PR that builds it, so each case runs on the mock only until then: 15.25 (heartbeats, PR 9) and 15.26
-// (push-to-deploy, PR 10). Smoke checks (15.22, PR 2), the logs (15.23, PR 4), the audit (15.24, PR 6) and backups
-// (15.25, PR 7) run on both. Each case links one Server to a Project's dev environment, whose recipe has a site, a
-// worker and the scheduler, as in deploy-server.contract.ts.
+// Phase 4 PR that builds it, so each case runs on the mock only until then: 15.26 (push-to-deploy, PR 10). Smoke checks
+// (15.22, PR 2), the logs (15.23, PR 4), the audit (15.24, PR 6), backups (15.25, PR 7) and heartbeats (15.25, PR 9)
+// run on both. Each case links one Server to a Project's dev environment, whose recipe has a site, a worker and the
+// scheduler, as in deploy-server.contract.ts.
 
 const dirs: string[] = [];
 beforeAll(() => {
@@ -185,40 +185,38 @@ contract('deploy-phase4', ({ test }) => {
     });
   });
 
-  test(
-    'takes a heartbeat’s URL write-only, and plans its timer with the host it reaches but never the URL',
-    async ({ core }) => {
-      const { serverId } = await linked(core);
-      await expect(
-        core.deploy.changes.plan({
-          serverId,
-          request: { area: 'heartbeat', action: 'install', slug: 'app', every: 5 },
-        }),
-      ).rejects.toMatchObject({ data: { reason: 'heartbeatUrlMissing' } });
-      const url = 'https://ping.example.com/5b2f8c1e-0d3a-4e6f-9a7b-1c2d3e4f5a6b';
-      expect(await core.deploy.heartbeats.setUrl({ serverId, slug: 'app', secret: url })).toBeNull();
-      const { heartbeats } = await core.deploy.heartbeats.list({ serverId });
-      expect(heartbeats).toEqual([
-        { slug: 'app', host: 'ping.example.com', urlSet: true, every: null, after: null, installed: false },
-      ]);
-      const plan = await core.deploy.changes.plan({
+  test('takes a heartbeat’s URL write-only, and plans its timer with the host it reaches but never the URL', async ({
+    core,
+  }) => {
+    const { serverId } = await linked(core);
+    await expect(
+      core.deploy.changes.plan({
         serverId,
         request: { area: 'heartbeat', action: 'install', slug: 'app', every: 5 },
-      });
-      expect(plan.serverReaches).toEqual(['ping.example.com:443']);
-      expect(JSON.stringify(plan)).not.toContain('5b2f8c1e');
-      // The hash binds the URL the plan was made with: a new one makes the plan stale.
-      await core.deploy.heartbeats.setUrl({ serverId, slug: 'app', secret: `${url}-new` });
-      await expect(
-        core.deploy.changes.apply({ changeSetId: plan.changeSetId, hash: plan.hash }),
-      ).rejects.toMatchObject({ code: 'PREVIEW_REQUIRED', data: { reason: 'mismatch' } });
-      await core.deploy.changes.discard({ changeSetId: plan.changeSetId });
-      await expect(
-        core.deploy.heartbeats.setUrl({ serverId, slug: 'app', secret: 'http://ping.example.com/x' }),
-      ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
-    },
-    { mockOnly: '15.25' },
-  );
+      }),
+    ).rejects.toMatchObject({ data: { reason: 'heartbeatUrlMissing' } });
+    const url = 'https://ping.example.com/5b2f8c1e-0d3a-4e6f-9a7b-1c2d3e4f5a6b';
+    expect(await core.deploy.heartbeats.setUrl({ serverId, slug: 'app', secret: url })).toBeNull();
+    const { heartbeats } = await core.deploy.heartbeats.list({ serverId });
+    expect(heartbeats).toEqual([
+      { slug: 'app', host: 'ping.example.com', urlSet: true, every: null, after: null, installed: false },
+    ]);
+    const plan = await core.deploy.changes.plan({
+      serverId,
+      request: { area: 'heartbeat', action: 'install', slug: 'app', every: 5 },
+    });
+    expect(plan.serverReaches).toEqual(['ping.example.com:443']);
+    expect(JSON.stringify(plan)).not.toContain('5b2f8c1e');
+    // The hash binds the URL the plan was made with: a new one makes the plan stale.
+    await core.deploy.heartbeats.setUrl({ serverId, slug: 'app', secret: `${url}-new` });
+    await expect(
+      core.deploy.changes.apply({ changeSetId: plan.changeSetId, hash: plan.hash }),
+    ).rejects.toMatchObject({ code: 'PREVIEW_REQUIRED', data: { reason: 'mismatch' } });
+    await core.deploy.changes.discard({ changeSetId: plan.changeSetId });
+    await expect(
+      core.deploy.heartbeats.setUrl({ serverId, slug: 'app', secret: 'http://ping.example.com/x' }),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+  });
 
   test(
     'plans push-to-deploy for one approval, hands no private key back, writes the workflow it showed, and revokes',

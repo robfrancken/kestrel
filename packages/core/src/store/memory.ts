@@ -60,6 +60,7 @@ import {
   type SqlFileGrant,
   type StoredAccount,
   type StoredDeployRun,
+  type ServerStoreSecretKey,
   type StoredSecret,
   type StoredProvisionRun,
   type StoredServerJob,
@@ -822,10 +823,12 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
       },
       list(projectId, environmentKey, limit) {
         open();
-        return newestSmokeRuns(projectId, environmentKey)
-          .slice(0, limit)
-          // eslint-disable-next-line @typescript-eslint/no-unused-vars -- a summary leaves the results out
-          .map(({ checks, ...summary }) => copy(summary));
+        return (
+          newestSmokeRuns(projectId, environmentKey)
+            .slice(0, limit)
+            // eslint-disable-next-line @typescript-eslint/no-unused-vars -- a summary leaves the results out
+            .map(({ checks, ...summary }) => copy(summary))
+        );
       },
       prune(projectId, environmentKey, keep) {
         open();
@@ -950,6 +953,14 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
           throw suiteError('INTERNAL', `No Server with id ${serverId}`);
         if (value === null) serverSecrets.delete(`${serverId}\u0000${key}`);
         else serverSecrets.set(`${serverId}\u0000${key}`, copy(value));
+      },
+      keys(serverId, prefix) {
+        open();
+        const from = `${serverId}\u0000`;
+        return [...serverSecrets.keys()]
+          .filter((key) => key.startsWith(`${from}${prefix}`))
+          .map((key) => key.slice(from.length) as ServerStoreSecretKey)
+          .sort();
       },
       removeAll(serverId) {
         open();

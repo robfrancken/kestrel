@@ -73,6 +73,8 @@ export interface AreaInput<R extends ServerChangeRequest, F = undefined> {
   certificates?: readonly ServerCertificate[] | null;
   /** The domains the area asked to resolve, on the Server. */
   dns?: ServerDns;
+  /** The secrets the area asked for that the core holds, by key, decrypted (a heartbeat's URL). */
+  secrets?: ReadonlyMap<string, string>;
 }
 
 /** What an area reads before it plans. */
@@ -86,6 +88,23 @@ export interface AreaReads {
   certificates?: boolean;
   /** Domains to resolve on the Server (PR 11: TLS's pre-check). */
   resolve?: string[];
+  /** Every backup's service unit too: a heartbeat pings after one (deploy Phase 4 plan §3.5). */
+  backupUnits?: boolean;
+  /**
+   * The Server's secrets the core holds that the area renders from, by their store key (`heartbeat:<slug>`): the
+   * engine binds a salted digest of their values into the hash, and apply refuses `mismatch` once one has changed.
+   */
+  secrets?: string[];
+}
+
+/**
+ * A file that holds a secret (a heartbeat's URL, deploy Phase 4 plan §3.5): never a managed path or an operation, so
+ * no change set, diff, job log or record shows it. The core writes it over stdin, root's and 0600, before the job,
+ * which checks it in `verify` and removes it if the job fails and it was new (changes/script.ts, jobs/secrets.ts).
+ */
+export interface SecretFile {
+  path: string;
+  text: string;
 }
 
 /**
@@ -111,6 +130,10 @@ export interface AreaPlan {
    * recipe that names them (§3.4, Q9).
    */
   needsApprovedRecipe?: boolean;
+  /** The secret files the core writes before the job. */
+  secretFiles?: SecretFile[];
+  /** Secret files the job removes once it has ended well (a heartbeat removed, or one that no longer follows a backup). */
+  dropSecrets?: string[];
 }
 
 /** The sections of deploy.servers.state an area reads for itself. */

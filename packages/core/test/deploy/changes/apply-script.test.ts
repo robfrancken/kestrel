@@ -26,8 +26,10 @@ import { backup } from '#core/applets/deploy/changes/areas/backup';
 import type { BackupChecks } from '#core/applets/deploy/changes/areas/backup-read';
 import { stampHeader } from '#core/applets/deploy/changes/header';
 import type { LiveFile } from '#core/applets/deploy/changes/read';
-import { buildJobScript, COMPOSER_VERIFY } from '#core/applets/deploy/changes/script';
+import { buildJobScript, COMPOSER_VERIFY, type JobScriptInput } from '#core/applets/deploy/changes/script';
 import { jobFiles, jobRunDir, parseJobOutcome, type JobOutcome } from '#core/applets/deploy/jobs/protocol';
+import { writeSecretFiles } from '#core/applets/deploy/jobs/secrets';
+import { localSession } from '../local-shell';
 
 // The job script (deploy Phase 2 plan §3.1, review focus 3) run here with this machine's bash. A fake `sudo` runs its
 // argv as this user, with every argument under /etc/, /usr/local/lib/ and /var/backups/ moved into a folder of the
@@ -151,7 +153,11 @@ interface Ran {
 
 let count = 0;
 
-function run(operations: ServerOperation[], onStep?: (step: string, pid: number) => void): Promise<Ran> {
+function run(
+  operations: ServerOperation[],
+  onStep?: (step: string, pid: number) => void,
+  job: Pick<JobScriptInput, 'secrets' | 'dropSecrets'> = {},
+): Promise<Ran> {
   count += 1;
   const jobId = `job_${count}`;
   const runDir = jobRunDir(path.join(root, 'home'), jobId);
@@ -165,6 +171,7 @@ function run(operations: ServerOperation[], onStep?: (step: string, pid: number)
     by: 'Ada "the first" Lovelace',
     privilege: 'sudo',
     operations,
+    ...job,
   });
   writeFileSync(files.script, text);
   return new Promise((resolve) => {
@@ -583,6 +590,111 @@ describe.runIf(unix)('a backup timer through the job (deploy Phase 4 plan §3.4)
     const purged = await run(planned({ ...remove, purge: true }, kept));
     expect(purged.outcome?.result).toBe('ok');
     expect(existsSync(at(FOLDER))).toBe(false);
+  });
+});
+
+describe.runIf(unix)('a heartbeat’s file through the job (deploy Phase 4 plan §3.5, review focus 5)', () => {
+  const CONF = `/etc/${exe}/heartbeat-app.conf`;
+  const FAIL_CONF = `/etc/${exe}/heartbeat-app-fail.conf`;
+  const PING = 'https://ping.example.com/5b2f8c1e-0d3a-4e6f-9a7b-1c2d3e4f5a6b';
+  const RELOAD = [command('reload', 'systemctl', 'daemon-reload')];
+  const env = { PATH: `${bin}:/usr/bin:/bin`, HOME: root, FAKE_ROOT: fake };
+  const write = (file: string, text: string, mode = 0o600) => {
+    mkdirSync(path.dirname(at(file)), { recursive: true });
+    writeFileSync(at(file), text, { mode });
+    chmodSync(at(file), mode);
+  };
+
+  it('writes the URL over stdin into a root-only file, and never on a command line', async () => {
+    const files = [
+      { path: CONF, text: `url = "${PING}"\n` },
+      { path: FAIL_CONF, text: `url = "${PING}/fail"\n` },
+    ];
+    expect(await writeSecretFiles(localSession(env), 'sudo', files)).toEqual([
+      { path: CONF, isNew: true },
+      { path: FAIL_CONF, isNew: true },
+    ]);
+    expect(read(CONF)).toBe(`url = "${PING}"\n`);
+    expect(read(FAIL_CONF)).toBe(`url = "${PING}/fail"\n`);
+    expect(statSync(at(CONF)).mode & 0o777).toBe(0o600);
+    expect(statSync(at(path.dirname(CONF))).mode & 0o777).toBe(0o755);
+    // Root runs only the two argv for each, and nothing it runs names the URL.
+    const sudo = log('sudo.log');
+    expect(sudo).toEqual(
+      expect.arrayContaining([
+        `install -m 0600 -o root -g root /dev/null ${CONF}`,
+        `tee -- ${CONF}`,
+        `install -d -m 0755 -- /etc/${exe}`,
+      ]),
+    );
+    expect(sudo.join('\n')).not.toContain('5b2f8c1e');
+    // A Replace: the file was there.
+    expect(await writeSecretFiles(localSession(env), 'sudo', [{ path: CONF, text: 'url = "x"\n' }])).toEqual([
+      { path: CONF, isNew: false },
+    ]);
+    expect(read(CONF)).toBe('url = "x"\n');
+  });
+
+  it('writes nothing through a link, or over something that isn’t a file', async () => {
+    mkdirSync(at(`etc/${exe}`), { recursive: true });
+    writeFileSync(at('etc/target'), 'root’s own\n');
+    symlinkSync(at('etc/target'), at(CONF));
+    const error = await writeSecretFiles(localSession(env), 'sudo', [
+      { path: CONF, text: `url = "${PING}"\n` },
+    ]).catch((caught: unknown) => caught);
+    expect(error).toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'notManaged' } });
+    expect(JSON.stringify(error)).not.toContain('5b2f8c1e');
+    expect(readFileSync(at('etc/target'), 'utf8')).toBe('root’s own\n');
+    rmSync(at(CONF));
+    mkdirSync(at(CONF));
+    await expect(
+      writeSecretFiles(localSession(env), 'sudo', [{ path: CONF, text: 'url = "x"\n' }]),
+    ).rejects.toMatchObject({ data: { reason: 'notManaged' } });
+  });
+
+  it('checks each file before anything changes: root’s, 0600, and never a link', async () => {
+    write(CONF, 'url = "x"\n', 0o644);
+    const loose = await run(RELOAD, undefined, { secrets: [{ path: CONF, isNew: false }] });
+    expect(loose.outcome).toMatchObject({
+      result: 'failed',
+      failedStep: 'verify',
+      reason: 'changedSincePlan',
+    });
+    expect(calls('systemctl')).toEqual([]);
+    rmSync(at(CONF));
+    symlinkSync(at('etc/nginx'), at(CONF));
+    const linked = await run(RELOAD, undefined, { secrets: [{ path: CONF, isNew: false }] });
+    expect(linked.outcome).toMatchObject({ failedStep: 'verify', reason: 'changedSincePlan' });
+    rmSync(at(CONF));
+    write(CONF, 'url = "x"\n');
+    const ok = await run(RELOAD, undefined, { secrets: [{ path: CONF, isNew: false }] });
+    expect(ok.planned).toEqual(['lock', 'verify', 'reload', 'unlock']);
+    expect(ok.outcome?.result).toBe('ok');
+  });
+
+  it('removes a file it made when the job fails, and keeps one that was there', async () => {
+    write(CONF, 'url = "new"\n');
+    write(FAIL_CONF, 'url = "kept"\n');
+    writeFileSync(at('exit.systemctl'), '1\n');
+    const ran = await run(RELOAD, undefined, {
+      secrets: [
+        { path: CONF, isNew: true },
+        { path: FAIL_CONF, isNew: false },
+      ],
+    });
+    expect(ran.outcome).toMatchObject({ result: 'failed', failedStep: 'reload' });
+    expect(read(CONF)).toBeNull();
+    expect(read(FAIL_CONF)).toBe('url = "kept"\n');
+  });
+
+  it('removes the files a heartbeat no longer needs once its job is done, and only then', async () => {
+    write(FAIL_CONF, 'url = "old"\n');
+    writeFileSync(at('exit.systemctl'), '1\n');
+    expect((await run(RELOAD, undefined, { dropSecrets: [FAIL_CONF] })).outcome?.result).toBe('failed');
+    expect(read(FAIL_CONF)).toBe('url = "old"\n');
+    rmSync(at('exit.systemctl'));
+    expect((await run(RELOAD, undefined, { dropSecrets: [FAIL_CONF, CONF] })).outcome?.result).toBe('ok');
+    expect(read(FAIL_CONF)).toBeNull();
   });
 });
 

@@ -127,6 +127,12 @@ export interface ProjectRecord {
 }
 
 /** A stored secret: ciphertext only, encrypted through main (spec 01 §4.7). */
+/**
+ * A Server's secret as the core keeps it: a login's (ServerSecretKey, which a prompt can name), or a heartbeat's URL
+ * (deploy Phase 4 plan §3.5), which only the core reads and no prompt or window ever names.
+ */
+export type ServerStoreSecretKey = ServerSecretKey | `heartbeat:${string}`;
+
 export interface StoredSecret {
   ciphertext: string;
   backend: string;
@@ -642,8 +648,10 @@ export interface AppStore {
     remove(id: string): void;
   };
   serverSecrets: {
-    get(serverId: string, key: ServerSecretKey): StoredSecret | null;
-    set(serverId: string, key: ServerSecretKey, value: StoredSecret | null): void;
+    get(serverId: string, key: ServerStoreSecretKey): StoredSecret | null;
+    set(serverId: string, key: ServerStoreSecretKey, value: StoredSecret | null): void;
+    /** The Server's keys that start with `prefix`, in order. */
+    keys(serverId: string, prefix: string): ServerStoreSecretKey[];
     removeAll(serverId: string): void;
   };
   /** Review design §3.3: code-host sign-ins, one per kind and host. */

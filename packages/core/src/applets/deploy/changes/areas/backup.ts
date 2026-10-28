@@ -14,8 +14,9 @@ import {
 
 import { refusal } from '#core/applets/deploy/refusals';
 import { newMarker, runRemote, withSignal } from '#core/applets/deploy/remote';
-import type { AreaInput, AreaModule, AreaPlan, PlannedOperation } from '../area';
+import type { AreaInput, AreaModule, AreaPlan, PlannedFile, PlannedOperation } from '../area';
 import { parseManaged } from '../header';
+import type { LiveFile } from '../read';
 import { checked, command, fillTemplate, rootFile, template, unsafeValue } from '../templates';
 import {
   backupChecksScript,
@@ -28,6 +29,7 @@ import {
   type BackupChecks,
   type FolderState,
 } from './backup-read';
+import { heartbeatUnitOf, pingedBy } from './heartbeat-read';
 
 // Backup timers (deploy Phase 4 plan §3.4, DEPLOY-41): a systemd timer, changed only through the change-set engine
 // (previewed, approved, with Undo), that dumps one database into /var/backups/<exe>/<slug>/ (root's, 0700; each dump
@@ -44,6 +46,10 @@ import {
 // which checks the folders it removes first, and also removes the dumps a plain remove kept. Run now starts the
 // service without waiting (`--no-block`), so the dump never holds the Server's lock.
 // The checks' script and deploy.backups.list's are backup-read.ts.
+//
+// A heartbeat that pings after the backup (deploy Phase 4 plan §3.5, areas/heartbeat.ts) is two lines of the backup's
+// service, OnSuccess= and OnFailure= (systemd 249+): an install keeps the ones the live unit has, and the heartbeat
+// area renders the service with or without them, from the database its live unit names.
 
 type BackupRequest = Extract<ServerChangeRequest, { area: 'backup' }>;
 
@@ -139,6 +145,59 @@ function checkEngine(
     );
 }
 
+const notFound = (slug: string, server: Server) =>
+  suiteError('NOT_FOUND', `No backup ${slug} on ${server.name}`);
+
+// ── The service, and the heartbeat it pings ──────────────────────────────────────────────────────────────────────
+
+/** A backup's service, pinging the heartbeat `heartbeat` (its slug) after each run when there is one. */
+export function backupService(slug: string, database: string, heartbeat: string | null): string {
+  const { script, folder } = pathsOf(slug);
+  return fillTemplate(
+    template('backup.service'),
+    {
+      slug,
+      database,
+      script,
+      folder,
+      ...(heartbeat === null ? {} : { heartbeat: heartbeatUnitOf(heartbeat) }),
+    },
+    { heartbeat: heartbeat !== null },
+  );
+}
+
+/** The heartbeat a backup's live service pings after it ends: its OnSuccess= line's, or null. */
+export function heartbeatOf(live: LiveFile | undefined): string | null {
+  if (live?.kind !== 'file') return null;
+  const line = live.text.split('\n').find((text) => text.startsWith('OnSuccess='));
+  return line === undefined ? null : pingedBy(line.slice('OnSuccess='.length));
+}
+
+/**
+ * The backup `slug`'s service rendered again to ping `heartbeat` after it ends, or no heartbeat (null). NOT_FOUND for
+ * a backup the Server doesn't have; `notManaged` for a unit {brand} didn't write, or one whose database it can't tell.
+ */
+export function pingAfter(
+  slug: string,
+  live: LiveFile | undefined,
+  heartbeat: string | null,
+  server: Server,
+): PlannedFile {
+  const { service } = pathsOf(slug);
+  if (live === undefined || live.kind === 'absent') throw notFound(slug, server);
+  const body = live.kind === 'file' ? parseManaged(live.text)?.body : undefined;
+  const database =
+    new RegExp(`^Description=Backup ${slug}: a dump of (\\S+)$`, 'm').exec(body ?? '')?.[1] ?? '';
+  if (!BACKUP_DATABASE_PATTERN.test(database))
+    throw refusal(
+      'INVALID_INPUT',
+      'notManaged',
+      withBrand(`${service} on ${server.name} isn’t the unit {brand} wrote: it doesn’t change it`),
+      'Install the backup again from the Backups tab, then try again.',
+    );
+  return rootFile(service, backupService(slug, database, heartbeat));
+}
+
 // ── Planning ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** systemd's OnCalendar for a schedule the contract allows (the Server's own time zone). */
@@ -176,7 +235,8 @@ function install(
       command('other', 'install', '-d', '-m', '0755', '--', SCRIPTS),
       command('other', 'install', '-d', '-m', '0700', '--', paths.folder),
       { ...rootFile(paths.script, script), mode: '0755' },
-      rootFile(paths.service, fillTemplate(template('backup.service'), values)),
+      // A heartbeat that pings after it keeps doing so.
+      rootFile(paths.service, backupService(slug, database, heartbeatOf(live.get(paths.service)))),
       rootFile(
         paths.timer,
         fillTemplate(template('backup.timer'), { ...values, calendar: calendarOf(schedule) }),
@@ -188,9 +248,6 @@ function install(
     ],
   };
 }
-
-const notFound = (slug: string, server: Server) =>
-  suiteError('NOT_FOUND', `No backup ${slug} on ${server.name}`);
 
 export const backup: AreaModule<BackupRequest, BackupChecks> = {
   reads(request) {
