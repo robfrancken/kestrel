@@ -10,6 +10,7 @@ import {
   mountDeploy,
   otherWindow,
   PROJECT_IDS,
+  SAVED_SERVER_IDS,
   settle,
   showDeploy,
   showTab,
@@ -203,6 +204,30 @@ describe('the Logs tab', () => {
     await click('deploy.logs.source.app');
     await until(() => unfollows.length === 2);
     expect(unfollows[1]).toEqual({ followId: followed[0]!.followId });
+  });
+
+  it('reads one Server of several at a time: the migrate one first, then the one the picker chooses', async () => {
+    // The picker the Environment tab shares (ServerPicker.vue, review of #412).
+    const sources = watchParams((app = await mountDeploy({ environment: 'fleet' })), 'deploy.logs.sources');
+    await showDeploy(app, 'deploy.target.fleet');
+    await showTab('logs');
+    const select = (await waitFor('deploy.logs.server')) as HTMLSelectElement;
+    const fleet = { projectId: PROJECT_IDS.shop, environmentKey: 'fleet' };
+    await until(() => sources.length > 0);
+    expect(sources).toEqual([{ ...fleet, serverId: SAVED_SERVER_IDS.web1 }]);
+    expect([...select.options].map((option) => option.textContent?.trim())).toEqual([
+      'web-1 (migrates)',
+      'web-2',
+    ]);
+    select.value = SAVED_SERVER_IDS.web2;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    await until(() => sources.length > 1);
+    expect(sources.at(-1)).toEqual({ ...fleet, serverId: SAVED_SERVER_IDS.web2 });
+  });
+
+  it('shows no picker for an environment with one Server', async () => {
+    app = await showLogs();
+    expect(byTestId('deploy.logs.server')).toBeNull();
   });
 
   it('words a Server that isn’t linked, and gives the core’s words for a reason it has none for', async () => {

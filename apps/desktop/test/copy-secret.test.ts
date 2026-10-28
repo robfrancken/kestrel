@@ -14,12 +14,21 @@ const KEY = '-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEA\n-----END
 function fakeClipboard() {
   const clipboard = {
     text: 'before',
-    writeText: vi.fn((text: string) => void (clipboard.text = text)),
+    /** The formats beside the text the last write carried. */
+    marks: {} as Record<string, Blob>,
+    write: vi.fn((text: string, marks: Record<string, Blob>) => {
+      clipboard.text = text;
+      clipboard.marks = marks;
+      return Promise.resolve();
+    }),
     readText: () => clipboard.text,
     clear: vi.fn(() => void (clipboard.text = '')),
   };
   return clipboard;
 }
+
+/** A raw platform format, as Electron's ClipboardItem names one. */
+const raw = (format: string) => `electron application/osclipboard;format="${format}"`;
 
 afterEach(() => {
   vi.useRealTimers();
@@ -30,7 +39,7 @@ describe('createSecretCopier', () => {
     vi.useFakeTimers();
     const clipboard = fakeClipboard();
     const copy = createSecretCopier({ clipboard });
-    expect(copy({ secret: KEY })).toEqual({ copied: true });
+    expect(await copy({ secret: KEY })).toEqual({ copied: true });
     expect(clipboard.text).toBe(KEY);
     await vi.advanceTimersByTimeAsync(59_999);
     expect(clipboard.text).toBe(KEY);
@@ -42,25 +51,25 @@ describe('createSecretCopier', () => {
   it('leaves a clipboard the user changed since', async () => {
     vi.useFakeTimers();
     const clipboard = fakeClipboard();
-    createSecretCopier({ clipboard })({ secret: KEY });
+    await createSecretCopier({ clipboard })({ secret: KEY });
     clipboard.text = 'the user copied this';
     await vi.advanceTimersByTimeAsync(60_000);
     expect(clipboard.text).toBe('the user copied this');
     expect(clipboard.clear).not.toHaveBeenCalled();
   });
 
-  it('clears the clipboard when the app quits while it still holds the key, and leaves it otherwise', () => {
+  it('clears the clipboard when the app quits while it still holds the key, and leaves it otherwise', async () => {
     const quits: (() => void)[] = [];
     const onQuit = (listener: () => void) => void quits.push(listener);
     const clipboard = fakeClipboard();
-    createSecretCopier({ clipboard, onQuit })({ secret: KEY });
+    await createSecretCopier({ clipboard, onQuit })({ secret: KEY });
     expect(quits).toHaveLength(1);
     quits.forEach((quit) => quit());
     expect(clipboard.text).toBe('');
 
     const changed = fakeClipboard();
     const quitsToo: (() => void)[] = [];
-    createSecretCopier({ clipboard: changed, onQuit: (listener) => void quitsToo.push(listener) })({
+    await createSecretCopier({ clipboard: changed, onQuit: (listener) => void quitsToo.push(listener) })({
       secret: KEY,
     });
     changed.text = 'the user copied this';
@@ -73,19 +82,47 @@ describe('createSecretCopier', () => {
     vi.useFakeTimers();
     const quits: (() => void)[] = [];
     const clipboard = fakeClipboard();
-    createSecretCopier({ clipboard, onQuit: (listener) => void quits.push(listener) })({ secret: KEY });
+    await createSecretCopier({ clipboard, onQuit: (listener) => void quits.push(listener) })({ secret: KEY });
     await vi.advanceTimersByTimeAsync(60_000);
     clipboard.text = KEY; // the user copied the same text again, themselves
     quits.forEach((quit) => quit());
     expect(clipboard.clear).toHaveBeenCalledTimes(1);
   });
 
-  it('says not copied when the clipboard refuses it', () => {
+  it('says not copied when the clipboard refuses it, at once or later', async () => {
     const clipboard = fakeClipboard();
-    clipboard.writeText.mockImplementation(() => {
+    clipboard.write.mockImplementationOnce(() => {
       throw new Error('no clipboard');
     });
-    expect(createSecretCopier({ clipboard })({ secret: KEY })).toEqual({ copied: false });
+    expect(await createSecretCopier({ clipboard })({ secret: KEY })).toEqual({ copied: false });
+    clipboard.write.mockImplementationOnce(() => Promise.reject(new Error('no clipboard')));
+    expect(await createSecretCopier({ clipboard })({ secret: KEY })).toEqual({ copied: false });
+  });
+
+  // Review of #418: the key's write says it is a secret, in the one write that puts it there.
+  it('marks the key concealed and transient on macOS, for clipboard managers and history', async () => {
+    const clipboard = fakeClipboard();
+    await createSecretCopier({ clipboard, platform: 'darwin' })({ secret: KEY });
+    expect(clipboard.write).toHaveBeenCalledTimes(1);
+    expect(clipboard.text).toBe(KEY);
+    expect(Object.keys(clipboard.marks)).toEqual([
+      raw('org.nspasteboard.ConcealedType'),
+      raw('org.nspasteboard.TransientType'),
+    ]);
+  });
+
+  it('keeps the key out of clipboard history, Cloud Clipboard and clipboard monitors on Windows', async () => {
+    const clipboard = fakeClipboard();
+    await createSecretCopier({ clipboard, platform: 'win32' })({ secret: KEY });
+    expect(Object.keys(clipboard.marks)).toEqual([raw('ExcludeClipboardContentFromMonitorProcessing')]);
+    expect(clipboard.text).toBe(KEY);
+  });
+
+  it('writes the key alone on Linux, which has no such convention', async () => {
+    const clipboard = fakeClipboard();
+    await createSecretCopier({ clipboard, platform: 'linux' })({ secret: KEY });
+    expect(clipboard.marks).toEqual({});
+    expect(clipboard.text).toBe(KEY);
   });
 });
 

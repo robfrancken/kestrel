@@ -55,6 +55,8 @@ export interface JobStart {
     text: string;
     steps: readonly ServerJobStepId[];
   };
+  /** Called once the job succeeded, by this core, through a re-attach too; a core that restarted since never calls it. */
+  succeeded?: () => void;
 }
 
 export interface ServerJobs {
@@ -143,6 +145,8 @@ export function createServerJobs(deps: ServerJobsDeps): ServerJobs {
   const timeoutMs = deps.timeoutMs ?? TIMEOUT_MS;
   const active = new Map<string, ActiveJob>();
   const attaching = new Map<string, Promise<ActiveJob>>();
+  /** What each job this core started calls once it succeeded (JobStart.succeeded), by job id, past a detach too. */
+  const onSuccess = new Map<string, () => void>();
 
   // A core that restarted lost every job it was following: deploy.jobs.get re-attaches them.
   for (const stored of store.serverJobs.unfinished())
@@ -426,6 +430,17 @@ export function createServerJobs(deps: ServerJobsDeps): ServerJobs {
     active.delete(job.jobId);
     persist(a);
     prune(job.serverId);
+    const succeeded = onSuccess.get(job.jobId);
+    onSuccess.delete(job.jobId);
+    if (state === 'succeeded')
+      try {
+        succeeded?.();
+      } catch (error) {
+        logger.warn('A server job’s success hook failed', {
+          jobId: job.jobId,
+          error: error instanceof Error ? error.name : typeof error,
+        });
+      }
     deps.record(job);
     a.channel.changed();
     a.channel.flush();
@@ -512,6 +527,7 @@ export function createServerJobs(deps: ServerJobsDeps): ServerJobs {
       }
       persist(a);
       prune(a.job.serverId);
+      if (input.succeeded) onSuccess.set(jobId, input.succeeded);
       a.channel.changed();
       follow(a, handle);
       return { jobId };

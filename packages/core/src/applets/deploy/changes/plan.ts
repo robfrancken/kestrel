@@ -32,7 +32,15 @@ import { storedChangeSet } from '../jobs/records';
 import { removeSecretFiles, writeSecretFiles } from '../jobs/secrets';
 import { recipeProcesses, type RecipeProcess } from '../recipe-approval';
 import { refusal } from '../refusals';
-import type { AreaGuard, AreaModule, AreaModules, LinkedEnvironment, PlannedFile, SecretFile } from './area';
+import type {
+  AreaGuard,
+  AreaModule,
+  AreaModules,
+  KeptValue,
+  LinkedEnvironment,
+  PlannedFile,
+  SecretFile,
+} from './area';
 import { AREAS } from './areas';
 import { driftOf } from './drift';
 import { appUserOf, linkedEnvironment, linkedEnvironments, type EnvironmentDeps } from './environments';
@@ -57,7 +65,8 @@ import { isManagedPath } from './templates';
 // A heartbeat's URL (deploy Phase 4 plan §3.5, review focus 5) is a secret the core holds: the area renders from it
 // and hands back the file that holds it, never an operation. The hash binds a salted digest of the values the change
 // set was planned with, the salt kept here; apply reads them again and refuses `mismatch` once one has changed (a
-// deploy.heartbeats.setUrl after the plan), and once approved, the files are written over stdin before the job.
+// deploy.heartbeats.setUrl after the plan), and once approved, the files are written over stdin before the job. What
+// the area keeps once the job succeeded (keepOnSuccess: the digest of the URL it wrote) goes to `keep` then, never before.
 
 export interface ServerChangesDeps extends EnvironmentDeps {
   store: EnvironmentDeps['store'] & Pick<AppStore, 'servers'>;
@@ -72,6 +81,8 @@ export interface ServerChangesDeps extends EnvironmentDeps {
   areas?: AreaModules;
   /** A secret of the Server's the core holds (a heartbeat's URL), decrypted; null when there is none. */
   secret?(serverId: string, key: string): Promise<string | null>;
+  /** Keeps, or forgets (null), a value an area keeps once its job succeeded (AreaPlan.keepOnSuccess). */
+  keep?(serverId: string, key: string, value: string | null): Promise<void>;
   /**
    * Main's approval of the environment's recipe with exactly the worker, scheduler and cron lines a change set rendered
    * (Q9, review of #292): `changed` when the project file names others now. Without it, a change set that runs those
@@ -168,9 +179,17 @@ export interface PlannedChangeSet {
   } | null;
   /**
    * The secrets the change set was planned with (a heartbeat's URL): their keys, the salt and digest its hash binds,
-   * the files the core writes before the job, and those the job removes once it has ended well. Core memory only.
+   * the files the core writes before the job, those the job removes once it has ended well, and what the core keeps
+   * once it succeeded. Core memory only.
    */
-  secrets: { keys: string[]; salt: string; digest: string; files: SecretFile[]; drop: string[] } | null;
+  secrets: {
+    keys: string[];
+    salt: string;
+    digest: string;
+    files: SecretFile[];
+    drop: string[];
+    keep: KeptValue[];
+  } | null;
 }
 
 /** The most change sets the core keeps; the oldest go first. */
@@ -195,14 +214,23 @@ export const stale = (riskClass: RiskClass, target: string, reason: PreviewRequi
 export const serverLink = (serverId: string): string =>
   formatDeepLink({ commandId: 'deploy.openServer', payload: { serverId } }, brand.executableName);
 
-/** Facts only: `site apply · web-1 · 2 files, 3 commands`. */
-function summaryOf(changeSet: Pick<ServerChangeSet, 'request' | 'serverName' | 'operations'>): string {
+/**
+ * Facts only: `site apply · web-1 · 2 files, 3 commands`. A heartbeat's names where it pings, which the units don't
+ * (review of #416): `heartbeat install · web-1 · pings hc-ping.com:443 · 2 files, 2 commands`.
+ */
+function summaryOf(
+  changeSet: Pick<ServerChangeSet, 'request' | 'serverName' | 'operations' | 'serverReaches'>,
+): string {
   const { request, operations } = changeSet;
   const count = (kind: ServerOperation['kind']) => operations.filter((op) => op.kind === kind).length;
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
   const action = 'action' in request ? request.action : 'apply';
   const counts = `${plural(count('file'), 'file')}, ${plural(count('command'), 'command')}`;
-  return `${request.area} ${action} · ${changeSet.serverName} · ${counts}`;
+  const pings =
+    request.area === 'heartbeat' && changeSet.serverReaches.length > 0
+      ? ` · pings ${changeSet.serverReaches.join(', ')}`
+      : '';
+  return `${request.area} ${action} · ${changeSet.serverName}${pings} · ${counts}`;
 }
 
 /** INVALID_INPUT `unsupportedOs` unless the probe found a system server changes support. */
@@ -422,8 +450,9 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
     });
     const secretFiles = planned.secretFiles ?? [];
     const drop = planned.dropSecrets ?? [];
-    if ((secretFiles.length > 0 || drop.length > 0) && (wants.secrets ?? []).length === 0)
-      throw new Error('An area writes a secret file only from the secrets it read');
+    const kept = planned.keepOnSuccess ?? [];
+    if ((secretFiles.length > 0 || drop.length > 0 || kept.length > 0) && (wants.secrets ?? []).length === 0)
+      throw new Error('An area writes a secret file, or keeps a value, only from the secrets it read');
     for (const path of [...secretFiles.map((file) => file.path), ...drop])
       if (!isSecretFile(path)) throw new Error(`${path} is not a secret file`);
     const secretSalt = randomBytes(32).toString('hex');
@@ -436,6 +465,7 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
             digest: secretsDigest(secretValues, secretSalt),
             files: secretFiles,
             drop,
+            keep: kept,
           };
     const label = environment && {
       project: environment.project.name,
@@ -525,11 +555,18 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
         : await withSession(changeSet.serverId, origin, signal, (session) =>
             writeSecretFiles(session, stored.privilege, secrets.files, signal),
           );
+    const kept = secrets?.keep ?? [];
+    // A value that can't be kept leaves a later plan unsure where the Server pings, which it then says nothing of.
+    const keep = () => {
+      for (const { key, value } of kept)
+        void deps.keep?.(changeSet.serverId, key, value).catch(() => undefined);
+    };
     try {
       return await deps.jobs.start(
         {
           changeSet,
           home: stored.home,
+          ...(kept.length === 0 ? {} : { succeeded: keep }),
           build: (job) =>
             buildJobScript({
               ...job,

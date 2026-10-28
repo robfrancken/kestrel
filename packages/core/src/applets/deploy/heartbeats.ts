@@ -3,15 +3,18 @@ import type { SshSession } from '@suite/ssh';
 
 import type { OriginPort } from '#core/services';
 import type { AppStore, ServerStoreSecretKey, StoredSecret } from '#core/store/types';
-import { heartbeatKey } from './changes/areas/heartbeat';
+import { heartbeatAppliedKey, heartbeatKey } from './changes/areas/heartbeat';
 import { listHeartbeatUnits } from './changes/areas/heartbeat-read';
 
 // deploy.heartbeats.* (deploy Phase 4 plan §3.5, DEPLOY-42): a heartbeat's URL, taken write-only and kept encrypted in
 // the Server's secrets (`heartbeat:<slug>`), and the list: each heartbeat the core holds a URL for or the Server has
 // units of, by its host alone. No answer, event, log or error holds a URL; the change-set engine reads one through
-// `secret` only to render the file the job's Server pings from (changes/areas/heartbeat.ts).
+// `secret` only to render the file the job's Server pings from (changes/areas/heartbeat.ts). Beside it, encrypted too,
+// the digest of the URL its last succeeded job wrote (`heartbeat-applied:<slug>`, review of #416), which the engine
+// `keep`s once that job succeeded and reads through `secret`; it counts as no heartbeat.
 
 const PREFIX = heartbeatKey('');
+const APPLIED = heartbeatAppliedKey('');
 
 export interface DeployHeartbeats {
   /** NOT_FOUND for a Server that isn't saved. */
@@ -22,8 +25,13 @@ export interface DeployHeartbeats {
   ): Promise<{ heartbeats: ServerHeartbeat[] }>;
   /** Encrypts and keeps the URL (checked by the contract's schema); a Server keeps at most HEARTBEATS_MAX. */
   setUrl(params: { serverId: string; slug: string; secret: string }): Promise<void>;
-  /** A heartbeat's URL for the change-set engine, by its store key; null when the core holds none. */
+  /**
+   * A heartbeat's URL, or the digest of the one its last succeeded job wrote, for the change-set engine, by its store
+   * key; null when the core holds none.
+   */
   secret(serverId: string, key: string): Promise<string | null>;
+  /** Keeps, encrypted, or forgets (null) the digest of the URL a heartbeat's job wrote; any other key throws. */
+  keep(serverId: string, key: string, value: string | null): Promise<void>;
 }
 
 export interface DeployHeartbeatsDeps {
@@ -34,10 +42,18 @@ export interface DeployHeartbeatsDeps {
   open(serverId: string, origin: OriginPort, signal?: AbortSignal): Promise<SshSession>;
 }
 
-/** The slug a store key names, when it is a heartbeat's. */
-function slugOf(key: string): string | null {
-  const slug = key.startsWith(PREFIX) ? key.slice(PREFIX.length) : '';
+/** The slug a store key names, when it is a heartbeat's (`prefix`: its URL's, or the applied digest's). */
+function slugOf(key: string, prefix: string = PREFIX): string | null {
+  const slug = key.startsWith(prefix) ? key.slice(prefix.length) : '';
   return BACKUP_SLUG_PATTERN.test(slug) ? slug : null;
+}
+
+/** The store key `key` names, rebuilt from its slug: a heartbeat's URL's or applied digest's; null for any other. */
+function storeKeyOf(key: string): ServerStoreSecretKey | null {
+  const url = slugOf(key);
+  if (url !== null) return heartbeatKey(url);
+  const applied = slugOf(key, APPLIED);
+  return applied === null ? null : heartbeatAppliedKey(applied);
 }
 
 /** The host a URL pings, never its path; null when the URL can't be read. */
@@ -99,9 +115,19 @@ export function createDeployHeartbeats(deps: DeployHeartbeatsDeps): DeployHeartb
     },
 
     async secret(serverId, key) {
-      const slug = slugOf(key);
-      const stored = slug === null ? null : store.serverSecrets.get(serverId, heartbeatKey(slug));
+      const storeKey = storeKeyOf(key);
+      const stored = storeKey === null ? null : store.serverSecrets.get(serverId, storeKey);
       return stored === null ? null : deps.decrypt(stored);
+    },
+
+    async keep(serverId, key, value) {
+      const slug = slugOf(key, APPLIED);
+      if (slug === null) throw new Error('Only the digest of an applied heartbeat URL is kept');
+      store.serverSecrets.set(
+        serverId,
+        heartbeatAppliedKey(slug),
+        value === null ? null : await deps.encrypt(value),
+      );
     },
   };
 }

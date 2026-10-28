@@ -13,7 +13,12 @@ import type { PlannedOperation } from '#core/applets/deploy/changes/area';
 import { AREAS } from '#core/applets/deploy/changes/areas';
 import { backup, backupService } from '#core/applets/deploy/changes/areas/backup';
 import { parseBackupList, type BackupChecks } from '#core/applets/deploy/changes/areas/backup-read';
-import { failUrl, heartbeat, heartbeatKey } from '#core/applets/deploy/changes/areas/heartbeat';
+import {
+  failUrl,
+  heartbeat,
+  heartbeatAppliedKey,
+  heartbeatKey,
+} from '#core/applets/deploy/changes/areas/heartbeat';
 import {
   HEARTBEAT_LIST_HEADER,
   heartbeatListScript,
@@ -71,9 +76,11 @@ const backupUnit = (slug: string, pings: string | null = null): LiveFile =>
 
 function plan(
   request: HeartbeatChangeRequest,
-  options: { url?: string | null; live?: Map<string, LiveFile> } = {},
+  options: { url?: string | null; live?: Map<string, LiveFile>; applied?: string } = {},
 ) {
   const url = options.url === undefined ? PING : options.url;
+  const applied =
+    options.applied === undefined ? [] : [[heartbeatAppliedKey('app'), options.applied] as const];
   return heartbeat.plan({
     request,
     server,
@@ -82,7 +89,7 @@ function plan(
     environment: null,
     appUser: null,
     live: options.live ?? new Map(),
-    secrets: new Map(url === null ? [] : [[heartbeatKey('app'), url]]),
+    secrets: new Map([...(url === null ? [] : [[heartbeatKey('app'), url] as const]), ...applied]),
   });
 }
 
@@ -134,7 +141,7 @@ describe('the heartbeat area', () => {
     expect(heartbeat.reads(START, null)).toEqual({
       paths: [SERVICE],
       appUser: false,
-      secrets: ['heartbeat:app'],
+      secrets: ['heartbeat:app', 'heartbeat-applied:app'],
     });
     for (const path of [SERVICE, FAIL, TIMER]) expect(isManagedPath(path), path).toBe(true);
     // The files that hold the URL are never managed paths: no change set can show one.
@@ -347,15 +354,41 @@ describe('the heartbeat area', () => {
 
   it('sends a test ping: its service started and waited for, at the execute rung', () => {
     const live = new Map([[SERVICE, managed(SERVICE, 'old')]]);
-    const planned = plan(START, { live });
+    const applied = plan(EVERY).keepOnSuccess?.[0]?.value ?? '';
+    const planned = plan(START, { live, applied });
     expect(planned.riskClass).toBe('execute');
     expect(shown(planned.operations)).toEqual([`systemctl start ${exe}-heartbeat-app.service`]);
     expect(planned.serverReaches).toEqual(['ping.example.com:443']);
+    expect(planned.keepOnSuccess).toBeUndefined();
     expect(() => checkOperations(asOperations(planned.operations))).not.toThrow();
     expect(errorOf(() => plan(START))).toMatchObject({ code: 'NOT_FOUND' });
     expect(errorOf(() => plan(START, { live: new Map([[SERVICE, file('[Service]\n')]]) }))).toMatchObject({
       data: { reason: 'notManaged' },
     });
+  });
+
+  it('keeps a salted digest of the URL an install wrote, once its job succeeds, and a remove forgets it', () => {
+    const kept = plan(EVERY).keepOnSuccess;
+    expect(kept).toEqual([{ key: 'heartbeat-applied:app', value: expect.any(String) as unknown }]);
+    const digest = kept?.[0]?.value ?? '';
+    expect(digest).not.toContain(SECRET_PART);
+    expect(digest).not.toContain('example.com');
+    // Salted: the same URL keeps another digest each time, so equal URLs don't look alike.
+    expect(plan(EVERY).keepOnSuccess?.[0]?.value).not.toBe(digest);
+    const live = new Map([[SERVICE, managed(SERVICE, 'old')]]);
+    expect(plan(REMOVE, { live, url: null }).keepOnSuccess).toEqual([
+      { key: 'heartbeat-applied:app', value: null },
+    ]);
+  });
+
+  it('leaves a test ping’s hosts empty while the URL the core holds isn’t the one applied: a Replace not installed', () => {
+    const live = new Map([[SERVICE, managed(SERVICE, 'old')]]);
+    const applied = plan(EVERY).keepOnSuccess?.[0]?.value ?? '';
+    // Replace typed a new URL, and its install was never applied.
+    expect(plan(START, { live, applied, url: 'https://other.example.com/x' }).serverReaches).toEqual([]);
+    // No job the core saw wrote one: it can't say where the Server pings.
+    expect(plan(START, { live }).serverReaches).toEqual([]);
+    expect(plan(START, { live, applied: 'not a digest' }).serverReaches).toEqual([]);
   });
 
   it.each([

@@ -182,6 +182,8 @@ describe.skipIf(STATE === '')('heartbeats on the VMs', () => {
         slug: SLUG,
       });
       expect(changeSet.riskClass).toBe('execute');
+      // The install's job kept the digest of the URL it wrote: the test ping names where it pings (review of #416).
+      expect(changeSet.serverReaches).toEqual(['localhost:8443']);
       expect(job.state).toBe('succeeded');
       // The job waited for the service: the ping is there as it ends.
       expect((await pings(first)).length).toBeGreaterThan(before);
