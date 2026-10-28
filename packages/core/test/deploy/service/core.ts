@@ -89,6 +89,10 @@ export interface DeployTestCore {
   programs: ProgramCall[];
   /** Whether main's box answers Run; change it between calls. */
   main: { confirm: boolean };
+  /** What main.copySecret was handed, in order (deploy Phase 4 plan §3.6). */
+  secrets: string[];
+  /** The store's database file and the core's data folder: where nothing secret may land. */
+  files: { database: string; dataDir: string };
   /** Every event the window got, in order. */
   events: Array<{ event: string; payload: unknown }>;
   of<E extends CoreEventName>(event: E): Array<EventPayload<E>>;
@@ -125,6 +129,7 @@ export function useDeployCore(): (options?: TestDeployServerOptions) => DeployTe
     const store = createSqliteStore(file);
     useTestDeployBackend(server);
     const programs: ProgramCall[] = [];
+    const secrets: string[] = [];
     const main = { confirm: true };
     const [mainClient, mainServer] = createMemoryPair();
     createMainServer({
@@ -132,6 +137,10 @@ export function useDeployCore(): (options?: TestDeployServerOptions) => DeployTe
         'main.confirmProgram': (params) => {
           programs.push(params);
           return { confirmed: main.confirm };
+        },
+        'main.copySecret': ({ secret }) => {
+          secrets.push(secret);
+          return { copied: true };
         },
       },
     }).connect(mainServer);
@@ -172,6 +181,8 @@ export function useDeployCore(): (options?: TestDeployServerOptions) => DeployTe
       server,
       programs,
       main,
+      secrets,
+      files: { database: file, dataDir: tempDir },
       events,
       prompts,
       of: (event) => events.filter((e) => e.event === event).map((e) => e.payload) as never,
