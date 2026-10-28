@@ -192,10 +192,17 @@ describe('structure', () => {
   });
 
   it('writes the generic types as the core sends them', () => {
+    const added = (dataType: string) =>
+      alter({ kind: 'addColumn', column: definition('c', { dataType }) }).statements[0];
+    expect(added('boolean')).toBe('ALTER TABLE [dbo].[t] ADD [c] bit NULL');
+    expect(added('text')).toBe('ALTER TABLE [dbo].[t] ADD [c] nvarchar(max) NULL');
+    expect(added('timestamp')).toBe('ALTER TABLE [dbo].[t] ADD [c] datetime2 NULL');
+    expect(added('uuid')).toBe('ALTER TABLE [dbo].[t] ADD [c] uniqueidentifier NULL');
+    expect(added('varchar(100)')).toBe('ALTER TABLE [dbo].[t] ADD [c] varchar(100) NULL');
     expect(
       alter({
         kind: 'addColumn',
-        column: definition('flag', { dataType: 'bit', default: { kind: 'literal', value: true } }),
+        column: definition('flag', { dataType: 'boolean', default: { kind: 'literal', value: true } }),
       }).statements,
     ).toEqual(['ALTER TABLE [dbo].[t] ADD [flag] bit NULL CONSTRAINT [DF_t_flag] DEFAULT (1)']);
   });

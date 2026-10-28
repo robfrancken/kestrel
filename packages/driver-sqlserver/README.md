@@ -1,25 +1,27 @@
 # @suite/driver-sqlserver
 
-The SQL Server driver (WP 5.3), on `tedious` 20.3.8, pinned exactly and patched (below). It connects to SQL Server 2017 and later, Azure SQL Database and Azure SQL Managed Instance with a SQL login. WP 5.3 PR 4 adds the dialect, introspection, plans and the descriptor; PR 6 registers the driver in the core.
+The SQL Server driver (WP 5.3), on `tedious` 20.3.8, pinned exactly and patched (below). It connects to SQL Server 2017 and later, Azure SQL Database and Azure SQL Managed Instance with a SQL login. WP 5.3 PR 6 registers the driver in the core.
 
 ## Public API
 
 - `sqlserverInfo`: the connection form (host, port, user, password, database, and **Strict encryption** among the advanced fields) and the capabilities.
 - `parseSqlserverUrl()`: `mssql://user:password@host:port/database?encrypt=…` and the JDBC and Prisma form `sqlserver://host:port;database=…;user=…;password={…}`. The password goes into `secrets` only. `encrypt=false` gives TLS mode `disable`, `trustServerCertificate=true` gives `require`, `encrypt=strict` gives strict encryption, and anything else gives `verify-full`.
-- `connectSqlserver()`, `SqlserverSession` and `cancelSqlserver()`.
+- `sqlserverDescriptor`: the `DriverDescriptor` (info, URL parser, dialect, sessions, cancel and plans). `capabilitiesFor` turns `databaseSwitchInSession` off on Azure SQL Database, which refuses `USE`, so the core opens a session per database there.
+- `connectSqlserver()`, `SqlserverSession`, `cancelSqlserver()`, `createSqlserverDialect()`, `explainSqlserver()` and `normalizeShowplan()`.
 
 ## Connections
 
 - **Sockets.** Every socket comes from the core's egress gate (`ConnectParams.socketFactory`), through tedious's `connector`, including the one for an Azure SQL redirect. The gate refuses a redirect's host, with a hint to set the server's connection policy to Proxy. Without a socket factory (external tools), tedious opens its own socket. The port is always set, so tedious never asks SQL Server Browser over UDP. A named instance (`host\instance`) is refused: use its port.
 - **TLS modes.**
 
-  | Mode | What it does |
-  | --- | --- |
-  | `disable` | Unencrypted TDS. The password is sent readable (LOGIN7 only obfuscates it), so it's allowed only to `localhost`, `127.0.0.0/8` or `::1`. That covers a server on this computer and the local end of an SSH tunnel. |
-  | `prefer`, `require` | Encrypted, without checking the certificate. `prefer` never falls back to plain text: a server that can't encrypt fails with TLS_ERROR. |
-  | `verify-ca`, `verify-full` | The certificate chain and the host name are checked (tedious always checks the name), with TLS 1.2 at least. The connection's CA file is used when it has one; otherwise Node's own store. |
+  | Mode                       | What it does                                                                                                                                                                                                       |
+  | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+  | `disable`                  | Unencrypted TDS. The password is sent readable (LOGIN7 only obfuscates it), so it's allowed only to `localhost`, `127.0.0.0/8` or `::1`. That covers a server on this computer and the local end of an SSH tunnel. |
+  | `prefer`, `require`        | Encrypted, without checking the certificate. `prefer` never falls back to plain text: a server that can't encrypt fails with TLS_ERROR.                                                                            |
+  | `verify-ca`, `verify-full` | The certificate chain and the host name are checked (tedious always checks the name), with TLS 1.2 at least. The connection's CA file is used when it has one; otherwise Node's own store.                         |
 
   **Strict encryption** is TDS 8.0, TLS before anything else, and it needs a verify mode. Client certificates are refused: SQL Server doesn't sign in with them.
+
 - **The login.** Only SQL logins: a user written `DOMAIN\user` is refused. The password goes only into tedious's `authentication.options.password`. The workstation name sent is the app's, never this computer's host name.
 
 ## Batches
@@ -38,6 +40,10 @@ One `execute` is one batch, sent with `execSqlBatch`, so temporary tables and `S
 - **Cancel** is an attention on the session's own socket: no new connection. Neither a cancel nor a timeout rolls back an open transaction.
 - **Transaction state** follows the server. After an error inside a transaction, the session asks `XACT_STATE()`, and `-1` (doomed) gives `failed` until a ROLLBACK.
 
+## Transaction control from the core
+
+The core writes `BEGIN`, `SAVEPOINT x`, `ROLLBACK TO SAVEPOINT x` and `RELEASE SAVEPOINT x` for every engine (the CSV import uses savepoints). The session translates them (`src/batch.ts`), so the driver declares no savepoint option: `SAVE TRANSACTION x` and `ROLLBACK TRANSACTION x` give the import the same behaviour, and `RELEASE` sends nothing.
+
 ## Read-only sessions
 
 SQL Server has no read-only session, so a read-only session has two layers of its own, on top of the core's safety gate.
@@ -46,6 +52,7 @@ SQL Server has no read-only session, so a read-only session has two layers of it
 2. **On the server.** Unless the user opened a transaction, each batch runs between `BEGIN TRANSACTION` and `IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION`, after an error or a cancel too. `transactionState()` doesn't show this transaction. A session whose rollback fails is closed.
 
 The rollback undoes DML and DDL that got past the classifier, such as a write inside a user-defined function or a trigger. It can't undo:
+
 - sequence and identity values;
 - `xp_cmdshell`, OLE automation and CLR code;
 - anything run on a linked server;
@@ -55,21 +62,53 @@ For a hard guarantee, connect with a login that has only `db_datareader`.
 
 ## Values
 
-| SQL Server | Cell value |
-| --- | --- |
-| `bigint` | a number inside ±(2^53 − 1), a `bigint` value outside it |
-| `decimal`, `numeric`, `money`, `smallmoney` | exact `decimal` strings |
-| `date`, `time(n)`, `datetime2(n)`, `datetime`, `smalldatetime` | text at their own precision, never shifted |
-| `datetimeoffset(n)` | the wall time at its own offset, with the offset |
-| `uniqueidentifier` | upper-case text |
-| binary types and CLR types (`geography`, `geometry`, `hierarchyid`) | bytes |
-| `xml`, `sql_variant` | `other` |
+| SQL Server                                                          | Cell value                                               |
+| ------------------------------------------------------------------- | -------------------------------------------------------- |
+| `bigint`                                                            | a number inside ±(2^53 − 1), a `bigint` value outside it |
+| `decimal`, `numeric`, `money`, `smallmoney`                         | exact `decimal` strings                                  |
+| `date`, `time(n)`, `datetime2(n)`, `datetime`, `smalldatetime`      | text at their own precision, never shifted               |
+| `datetimeoffset(n)`                                                 | the wall time at its own offset, with the offset         |
+| `uniqueidentifier`                                                  | upper-case text                                          |
+| binary types and CLR types (`geography`, `geometry`, `hierarchyid`) | bytes                                                    |
+| `xml`, `sql_variant`                                                | `other`                                                  |
 
 A type tedious doesn't know fails with a hint to CAST it to `nvarchar(max)`.
 
 **Parameters** bind as `@__p1 … @__pN`.
+
 - Decimals, dates and timestamps go as text in language-independent forms (`YYYYMMDD`, ISO 8601 with a `T`), and the server converts them exactly.
 - Comparing an `nvarchar` parameter with a `varchar` column converts the column, which can turn an index seek into a scan. That is the cost of not knowing the column's type.
+
+## The dialect
+
+- `[name]` quoting, three-part names for another database, and literals in the forms every `DATEFORMAT` and `LANGUAGE` reads alike.
+- Browsing pages with `OFFSET … FETCH`, ordered by `(SELECT NULL)` without a sort. Text filters compare `LOWER` on both sides, with `%`, `_`, `[` and `\` escaped.
+- Row changes return rows with `OUTPUT`, `INTO` a table variable on a table with an enabled trigger. A value for an identity column is stored with `IDENTITY_INSERT`. rowversion and computed columns are never written.
+- Structure changes:
+  - defaults are named constraints (`DF_<table>_<column>`), whose names the introspector keeps in the table's info;
+  - `NOT NULL` is always restated;
+  - renames are `sp_rename`, and comments are `MS_Description` extended properties;
+  - the generic types the core writes (`boolean`, `text`, `timestamp`, `uuid` …) become T-SQL's.
+
+## Introspection
+
+The sys catalog views, every value bound, every query reported. A database other than the session's is read through three-part names (`[db].sys.objects`) and catalog views only, never functions that answer for the session's database. Azure SQL Database refuses another database. One table or a whole schema takes the same six queries. A table's DDL is written from its structure, with a `GO` line after each statement. An encrypted module's definition is refused.
+
+## Plans
+
+- **Plan-only** runs the batch under `SET SHOWPLAN_XML ON`, which runs nothing. **Analysed** runs it under `SET STATISTICS XML ON` and drops the data result sets. Each setting is turned off in a `finally`.
+- `normalizeShowplan` reads the XML with `sax` in strict mode, with no external entities and no fetches. It builds the tree with a stack, capped at `EXPLAIN_MAX_NODES` and `EXPLAIN_MAX_DEPTH`. A plan over 16 MB is refused before parsing.
+- `test/explain/raw` holds hand-written showplans until the dev run captures the server's own.
+
+## Not supported
+
+- Windows (NTLM) and Kerberos logins.
+- Azure Entra ID, until WP 5.19.
+- Named instances by name (use the port).
+- Client certificates.
+- Backups (`capabilities.backup: null`).
+- SQLCMD mode (`:r`, `:setvar`, `$(var)`).
+- `GO <count>`.
 
 ## The tedious patch
 

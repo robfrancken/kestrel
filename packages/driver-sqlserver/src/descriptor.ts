@@ -1,10 +1,16 @@
 import type { DriverInfo } from '@suite/contracts';
+import type { DriverDescriptor } from '@suite/driver-api';
 
-import { DEFAULT_PORT } from './url';
+import { cancelSqlserver } from './cancel';
+import { connectSqlserver } from './connect';
+import { createSqlserverDialect } from './dialect';
+import { explainSqlserver } from './explain';
+import { DEFAULT_PORT, parseSqlserverUrl } from './url';
 
-// The SQL Server driver's description (WP 5.3 plan §2.2). The core's TLS and SSH sections show because the driver has
-// a default port. `capabilitiesFor` (PR 4) adjusts the capabilities per server: Azure SQL Database can't switch
-// databases in a session.
+// The SQL Server driver's description (WP 5.3 plan §2.2, §2.13). The core's TLS and SSH sections show because the
+// driver has a default port. Azure SQL Database can't switch databases in a session (USE), so there the core opens a
+// session per database, as it does for Postgres. No savepoint option is declared: the session translates the core's
+// SAVEPOINT, ROLLBACK TO SAVEPOINT and RELEASE SAVEPOINT (batch.ts), which the CSV import uses.
 
 export const sqlserverInfo: DriverInfo = {
   engine: 'sqlserver',
@@ -78,4 +84,17 @@ export const sqlserverInfo: DriverInfo = {
   },
   urlSchemes: ['sqlserver', 'mssql'],
   fileExtensions: [],
+};
+
+export const sqlserverDescriptor: DriverDescriptor = {
+  info: sqlserverInfo,
+  parseUrl: parseSqlserverUrl,
+  createDialect: () => createSqlserverDialect(),
+  connect: connectSqlserver,
+  cancel: cancelSqlserver,
+  capabilitiesFor: (server) =>
+    server.flavor === 'azure-sql'
+      ? { ...sqlserverInfo.capabilities, databaseSwitchInSession: false }
+      : sqlserverInfo.capabilities,
+  explainPlan: explainSqlserver,
 };

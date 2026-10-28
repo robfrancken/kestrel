@@ -38,6 +38,24 @@ const FK_ACTIONS: Record<FkAction, string> = {
   setDefault: 'SET DEFAULT',
 };
 
+/**
+ * The generic types the core and the conformance suite write, as T-SQL's (§2.9); any other type as written. T-SQL has no
+ * boolean, and its `timestamp` is a rowversion, not a date and time.
+ */
+const GENERIC_TYPES: Record<string, string> = {
+  boolean: 'bit',
+  bool: 'bit',
+  text: 'nvarchar(max)',
+  integer: 'int',
+  timestamp: 'datetime2',
+  bytea: 'varbinary(max)',
+  blob: 'varbinary(max)',
+  uuid: 'uniqueidentifier',
+  json: 'nvarchar(max)',
+};
+const sqlType = (dataType: string): string =>
+  GENERIC_TYPES[dataType.trim().toLowerCase()] ?? checkFragment(dataType, 'type');
+
 /** An object name of at most 128 characters, T-SQL's limit. */
 const objectName = (text: string): string => text.slice(0, 128);
 const columnList = (names: string[]) => `(${names.map(quoteIdentifier).join(', ')})`;
@@ -118,7 +136,7 @@ class Builder {
 
   /** `[c] type [COLLATE x] [IDENTITY(1,1)] NULL|NOT NULL [CONSTRAINT [DF_t_c] DEFAULT (…)]`. */
   columnSql(table: string, c: ColumnDefinition): string {
-    let sql = `${quoteIdentifier(c.name)} ${checkFragment(c.dataType, 'type')}`;
+    let sql = `${quoteIdentifier(c.name)} ${sqlType(c.dataType)}`;
     if (c.collation !== null) sql += ` COLLATE ${checkFragment(c.collation, 'collation')}`;
     if (c.autoIncrement) sql += ' IDENTITY(1,1)';
     sql += c.nullable ? ' NULL' : ' NOT NULL';
@@ -200,7 +218,7 @@ function alterColumn(
     );
   const typeChanged =
     !was ||
-    was.dataType.toLowerCase() !== next.dataType.toLowerCase() ||
+    was.dataType.toLowerCase() !== sqlType(next.dataType).toLowerCase() ||
     (was.collation ?? null) !== next.collation ||
     was.nullable !== next.nullable;
   const defaultSql = next.autoIncrement ? null : b.defaultSql(next.default);
@@ -213,7 +231,7 @@ function alterColumn(
     // Leaving out NULL or NOT NULL would make the column nullable, so it is always restated.
     const collate = next.collation === null ? '' : ` COLLATE ${checkFragment(next.collation, 'collation')}`;
     b.add(
-      `ALTER TABLE ${table} ALTER COLUMN ${col} ${checkFragment(next.dataType, 'type')}${collate} ${next.nullable ? 'NULL' : 'NOT NULL'}`,
+      `ALTER TABLE ${table} ALTER COLUMN ${col} ${sqlType(next.dataType)}${collate} ${next.nullable ? 'NULL' : 'NOT NULL'}`,
     );
   }
   if (defaultChanged && old === null && was?.default)
