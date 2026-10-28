@@ -255,6 +255,25 @@ describe('import wizard: options, confirmation and job', () => {
     });
   });
 
+  // Review of #456: a reconnect may report other capabilities while the wizard is open.
+  it('rechecks savepoints when the connection’s info changes after the wizard opens', async () => {
+    await toOptions(CONNECTION_IDS.localSqlite);
+    await type('transfer.import.onError', 'skip');
+    await settle(10);
+    expect(byTestId('transfer.import.noSavepoints')).toBeNull();
+    const connections = useConnectionsStore();
+    const info = connections.infos[CONNECTION_IDS.localSqlite]!;
+    connections.opened({ ...info, capabilities: { ...info.capabilities, savepoints: false } });
+    await settle(30);
+    expect(checked('transfer.import.transaction')).toBe('false');
+    expect(byTestId('transfer.import.transaction')?.hasAttribute('disabled')).toBe(true);
+    expect(byTestId('transfer.import.noSavepoints')).not.toBeNull();
+    connections.opened(info);
+    await settle(30);
+    expect(byTestId('transfer.import.noSavepoints')).toBeNull();
+    expect(byTestId('transfer.import.transaction')?.hasAttribute('disabled')).toBe(false);
+  });
+
   it('keeps the transaction switch on an engine with savepoints while skipping bad rows', async () => {
     await toOptions(CONNECTION_IDS.localSqlite);
     await type('transfer.import.onError', 'skip');

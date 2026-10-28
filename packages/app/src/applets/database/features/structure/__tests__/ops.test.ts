@@ -2,10 +2,12 @@ import type { ObjectRef } from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { confirmingVariants } from '#app/shared/components/__tests__/buttons';
+import { dropTakesCascade } from '../composables/engine-options';
 import {
   byTestId,
   click,
   CONNECTION_IDS,
+  detectAsCockroachdb,
   eventually,
   findRef,
   mountStructure,
@@ -85,6 +87,48 @@ describe('object operations', () => {
         expect(await waitForEditorText('structure.review.statements')).toContain('CASCADE'),
       );
     });
+
+  // WP 5.6 (review of #456): CASCADE by engine and object kind. CockroachDB implements none for routines or types.
+  it('takes CASCADE only where the engine’s DROP of that kind has it', () => {
+    for (const [engine, kind, takes] of [
+      ['postgres', 'table', true],
+      ['postgres', 'function', true],
+      ['postgres', 'database', false],
+      ['cockroachdb', 'table', true],
+      ['cockroachdb', 'database', true],
+      ['cockroachdb', 'function', false],
+      ['cockroachdb', 'procedure', false],
+      ['cockroachdb', 'type', false],
+      ['redshift', 'table', true],
+      ['redshift', 'function', true],
+      ['redshift', 'procedure', false],
+      ['redshift', 'database', false],
+      ['mysql', 'table', false],
+      [null, 'table', false],
+    ] as const)
+      expect(dropTakesCascade(engine, kind), `${engine} ${kind}`).toBe(takes);
+  });
+
+  it('offers no cascade to drop a Redshift procedure', async () => {
+    app = await mountStructure(CONNECTION_IDS.localSqlite);
+    const id = await openEngine(app, 'redshift');
+    await run('structure.drop', { ref: await findRef(app, id, 'refresh_monthly_sales') });
+    expect(byTestId('structure.drop.cascade')).toBeNull();
+  });
+
+  it('offers CockroachDB’s options, not PostgreSQL’s, on a PostgreSQL connection detected as CockroachDB', async () => {
+    app = await mountStructure(CONNECTION_IDS.prodEu);
+    const fn = await findRef(app, CONNECTION_IDS.prodEu, 'order_total');
+    const table = await findRef(app, CONNECTION_IDS.prodEu, 'carts');
+    detectAsCockroachdb(CONNECTION_IDS.prodEu);
+    await run('structure.drop', { ref: fn });
+    expect(byTestId('structure.drop.cascade')).toBeNull();
+    await click('structure.review.cancel');
+    await eventually(() => expect(byTestId('structure.review')).toBeNull());
+    await run('structure.truncate', { ref: table });
+    expect(byTestId('structure.truncate.restartIdentity')).toBeNull();
+    expect(byTestId('structure.truncate.cascade')).toBeNull();
+  });
 
   it('requires the typed connection name to drop on production (prod-eu)', async () => {
     app = await mountStructure(CONNECTION_IDS.prodEu);

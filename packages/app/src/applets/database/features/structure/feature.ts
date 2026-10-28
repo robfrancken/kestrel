@@ -11,6 +11,7 @@ import {
 } from '#app/shell/types';
 import { editableDefinition, rewriteDefinition } from './composables/definition';
 import { closeDialog, openDialog } from './composables/dialog-host';
+import { serverEngine } from './composables/engine-options';
 import { connectionLabel, type ConnectionLabel } from './composables/labels';
 import { useStagedStore } from './stores/staged';
 import { hasStructure, plain, sameObject, type StructurePayload } from './types';
@@ -208,7 +209,7 @@ export default defineFeature({
         await showDialog(ctx, () => import('./components/ops/DropDialog.vue'), {
           target: ref,
           connection: activeConnection(ctx, ref.connectionId),
-          engine: ctx.context.get('connection.engine'),
+          engine: serverEngine(ref.connectionId),
         });
       },
     },
@@ -225,7 +226,7 @@ export default defineFeature({
         await showDialog(ctx, () => import('./components/ops/TruncateDialog.vue'), {
           target: ref,
           connection: activeConnection(ctx, ref.connectionId),
-          engine: ctx.context.get('connection.engine'),
+          engine: serverEngine(ref.connectionId),
         });
       },
     },

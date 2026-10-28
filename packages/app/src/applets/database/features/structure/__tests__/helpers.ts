@@ -9,6 +9,7 @@ import {
   waitFor,
   type TestApp,
 } from '#app/shell/__tests__/harness';
+import { useConnectionsStore } from '#app/shell/stores/connections';
 import type { FeatureDefinition } from '#app/shell/types';
 import feature from '../feature';
 import catalog from '../locales/en.json';
@@ -45,6 +46,17 @@ export async function openEngine(app: TestApp, engine: 'cockroachdb' | 'redshift
   app.shell.connections.upsert(saved);
   await openConnection(app, saved.id);
   return saved.id;
+}
+
+/**
+ * Makes an open PostgreSQL connection read as one detected as CockroachDB (WP 5.6): the core keeps the saved engine,
+ * `postgres`, and reports the server's version, `CockroachDB CCL v…`.
+ */
+export function detectAsCockroachdb(connectionId: string): void {
+  const connections = useConnectionsStore();
+  const info = connections.infos[connectionId];
+  if (!info) throw new Error(`Connection ${connectionId} is not open`);
+  connections.opened({ ...info, serverVersion: 'CockroachDB CCL v25.4.18', serverVersionNumber: 250418 });
 }
 
 export async function mountStructure(

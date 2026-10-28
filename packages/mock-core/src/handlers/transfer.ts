@@ -1,5 +1,6 @@
-import { suiteError, type ObjectRef, type ToolStatus } from '@suite/contracts';
+import { suiteError, type CsvImportOptions, type ObjectRef, type ToolStatus } from '@suite/contracts';
 
+import { driverInfo } from '../fixtures/drivers';
 import { asMockEngine, quoteIdentifier, type MockEngine } from '../fixtures/engines';
 import { defineMockHandlers } from '../runtime/define';
 import { summarize, summarizeStatements } from '../runtime/safety';
@@ -51,6 +52,21 @@ function toolsFor(engine: MockEngine): ToolStatus[] {
     case 'sqlite':
       return [];
   }
+}
+
+/**
+ * Like the core (WP 5.6 plan §2.6): skipping bad rows inside one transaction takes a savepoint per bad row, so an
+ * engine without savepoints (Amazon Redshift) refuses the combination.
+ */
+function refuseWithoutSavepoints(mock: MockState, connectionId: string, options: CsvImportOptions): void {
+  if (options.onError !== 'skip' || !options.useTransaction) return;
+  const info = mock.open.get(connectionId)?.info;
+  if (info?.capabilities.savepoints !== false) return;
+  const engine = driverInfo(info.engine)?.displayName ?? info.engine;
+  throw suiteError(
+    'INVALID_INPUT',
+    `${engine} has no savepoints, so bad rows can't be skipped inside one transaction. Import without a transaction, or stop at the first bad row.`,
+  );
 }
 
 const synthetic = (filePath: string): string =>
@@ -108,9 +124,10 @@ export default defineMockHandlers({
     ],
     rowEstimate: 1200,
   }),
-  'transfer.importCsv': ({ filePath, target, confirmationToken }, { mock, origin }) => {
+  'transfer.importCsv': ({ filePath, target, options, confirmationToken }, { mock, origin }) => {
     const connectionId = target.kind === 'existing' ? target.ref.connectionId : [...mock.open.keys()][0];
     if (connectionId === undefined) throw suiteError('INVALID_INPUT', 'Open a connection to import into');
+    refuseWithoutSavepoints(mock, connectionId, options);
     const engine = asMockEngine(mock.connection(connectionId).engine);
     const name = target.kind === 'existing' ? target.ref.name : target.table.name;
     const statements = [

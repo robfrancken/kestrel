@@ -62,15 +62,18 @@ watch(
 );
 
 // The engine's name when the connection has no savepoints (Amazon Redshift, WP 5.6 plan §2.6), for the options step.
+// Rechecked whenever the connection's info changes while the wizard is open: a reconnect may report other capabilities.
 const noSavepoints = shallowRef<string | null>(null);
+const requestInfo = computed(() =>
+  request.value ? connections.infos[request.value.connectionId] : undefined,
+);
 watch(
-  request,
-  async (next) => {
+  requestInfo,
+  async (info) => {
     noSavepoints.value = null;
-    const info = next ? connections.infos[next.connectionId] : undefined;
     if (info?.capabilities.savepoints !== false) return;
     const drivers = await ctx.core.drivers.list().catch(() => []);
-    if (request.value === next)
+    if (requestInfo.value === info)
       noSavepoints.value = drivers.find((d) => d.engine === info.engine)?.displayName ?? info.engine;
   },
   { immediate: true },

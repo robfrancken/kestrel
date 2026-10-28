@@ -179,6 +179,36 @@ function logStartup(mock: MockState, connectionId: string, sessionKey: SessionKe
     });
 }
 
+const IPV4_OCTET = '(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]\\d|\\d)';
+const IPV4 = new RegExp(`^${IPV4_OCTET}(?:\\.${IPV4_OCTET}){3}$`);
+
+/** Like the Postgres driver's check: a Unix socket, or a host that is this computer as written (never resolved). */
+function reachesThisComputer(config: Pick<ConnectionDraft, 'host' | 'socketPath'>): boolean {
+  if (config.socketPath !== null) return true;
+  const host = (config.host ?? '').toLowerCase().replace(/^\[(.*)\]$/, '$1');
+  if (host === 'localhost') return true;
+  return IPV4.test(host) ? host.startsWith('127.') : host === '::1';
+}
+
+/**
+ * Like the core's Postgres driver (WP 5.6): an Amazon Redshift connection without TLS goes only to this computer, so
+ * to a remote host it is INVALID_INPUT before anything connects. Through an SSH or cloud tunnel the driver connects to
+ * the tunnel's local end, which is this computer.
+ */
+function plaintextRefusal(
+  config: Pick<ConnectionDraft, 'engine' | 'host' | 'socketPath' | 'ssl' | 'ssh' | 'tunnel'>,
+): SuiteError | null {
+  if (config.engine !== 'redshift' || config.ssl.mode !== 'disable') return null;
+  if ((config.ssh?.hops.length ?? 0) > 0 || config.tunnel || reachesThisComputer(config)) return null;
+  return toSuiteError(
+    suiteError(
+      'INVALID_INPUT',
+      `${driverInfo(config.engine)?.displayName ?? config.engine} connections without TLS go only to a server on this computer.`,
+      { hint: 'Choose a TLS mode such as verify-full, or connect through an SSH tunnel.' },
+    ),
+  );
+}
+
 function setState(mock: MockState, open: OpenConnection, state: ConnectionState, detail?: string): void {
   open.state = state;
   if (state !== 'error') open.error = null;
@@ -290,6 +320,8 @@ async function doOpen(
       if (answer.remember) connection.storedSecrets = [...connection.storedSecrets, 'dbPassword'];
     }
     setState(mock, open, 'connecting');
+    const refused = plaintextRefusal(connection);
+    if (refused) throw new SuiteErrorException(refused);
     await step();
     logStartup(mock, connectionId, 'meta');
     open.info = connectionInfo(mock, connection, server);
@@ -432,6 +464,24 @@ export async function testConnection(
   for (const [hop] of (draft.ssh?.hops ?? []).entries()) ok &&= await run('sshHop', null, hop);
   // WP 4.1 for 5.19: the mock pretends a cloud tunnel opened and a sign-in token arrived; the core refuses both.
   if (ok && draft.tunnel) ok &&= await run('tunnel', null, undefined, tunnelLabel(draft.tunnel));
+  // The core's test reports a driver's refusal at `ready`, and the steps before it as passed (startup never ran).
+  const plaintext = plaintextRefusal(draft);
+  if (plaintext) {
+    steps.push(
+      { step: 'tcp', status: 'ok', durationMs: 0 },
+      { step: 'tls', status: 'skipped', durationMs: 0 },
+      { step: 'auth', status: 'ok', durationMs: 0 },
+    );
+    if (draft.startupSql?.trim()) steps.push({ step: 'startup', status: 'skipped', durationMs: 0 });
+    steps.push({
+      step: 'ready',
+      status: 'error',
+      durationMs: 0,
+      message: plaintext.message,
+      error: plaintext,
+    });
+    return { ok: false, steps, serverVersion: null };
+  }
   ok &&= await run('tcp', refused);
   if (ok && draft.ssl.mode !== 'disable' && engine !== 'sqlite') ok &&= await run('tls', null);
   else steps.push({ step: 'tls', status: 'skipped', durationMs: 0 });
