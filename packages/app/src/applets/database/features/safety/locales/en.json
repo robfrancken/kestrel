@@ -24,7 +24,8 @@
       "disablesReadOnly": "Turns off read-only mode for this session",
       "unknownStatement": "Not a statement {brand} recognises, so it is treated as a write",
       "dataLoss": "Can lose data that can't be recovered",
-      "revokesAccess": "Can stop accounts or apps that use it from connecting or working"
+      "revokesAccess": "Can stop accounts or apps that use it from connecting or working",
+      "ambiguousSql": "Its strings can be read two ways, so where its statements end isn't certain"
     },
     "confirm": {
       "heading": {

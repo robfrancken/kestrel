@@ -1,11 +1,13 @@
 import type { DialectOptions, ParamTypes } from 'sql-formatter';
 
 import type { SqlDialect } from '../types';
+import { rules as cockroachdb } from './cockroachdb';
 import { rules as duckdb } from './duckdb';
 import { rules as generic } from './generic';
 import { rules as mariadb } from './mariadb';
 import { rules as mysql } from './mysql';
 import { rules as postgres } from './postgres';
+import { rules as redshift } from './redshift';
 import { rules as sqlite } from './sqlite';
 import { rules as sqlserver } from './sqlserver';
 
@@ -138,6 +140,8 @@ export const RULES: Readonly<Record<SqlDialect, DialectRules>> = {
   sqlite,
   duckdb,
   sqlserver,
+  cockroachdb,
+  redshift,
 };
 
 export const rulesFor = (dialect: SqlDialect): DialectRules => RULES[dialect];
@@ -153,6 +157,8 @@ const OWN_ENGINES: Record<Exclude<SqlDialect, 'generic'>, SqlDialect> = {
   sqlite: 'sqlite',
   duckdb: 'duckdb',
   sqlserver: 'sqlserver',
+  cockroachdb: 'cockroachdb',
+  redshift: 'redshift',
 };
 
 /** Engines that write another engine's SQL. */

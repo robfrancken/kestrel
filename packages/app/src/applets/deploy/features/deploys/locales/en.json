@@ -433,7 +433,8 @@
       "deleteAll": "deletes every row",
       "disablesReadOnly": "leaves read-only",
       "unknownStatement": "unknown statement",
-      "dataLoss": "loses data"
+      "dataLoss": "loses data",
+      "ambiguousSql": "read two ways"
     },
     "warning": {
       "notEnvironmentBranch": "This isn’t the environment’s branch.",

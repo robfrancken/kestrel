@@ -19,4 +19,9 @@ describe('dialectFor', () => {
   it("highlights SQL Server as CodeMirror's MSSQL (WP 5.3)", () => {
     expect(dialectFor('sqlserver')).toBe(MSSQL);
   });
+
+  it('highlights CockroachDB and Amazon Redshift as PostgreSQL (WP 5.6)', () => {
+    expect(dialectFor('cockroachdb')).toBe(PostgreSQL);
+    expect(dialectFor('redshift')).toBe(PostgreSQL);
+  });
 });

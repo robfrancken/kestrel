@@ -43,7 +43,10 @@ export function failingSqlPosition(input: {
   const { sql } = input;
   const dialect = dialectForDriver(input.driver);
   switch (dialect) {
+    // dialectForDriver never gives CockroachDB's or Redshift's dialect; they would read as Postgres (WP 5.6).
     case 'postgres':
+    case 'cockroachdb':
+    case 'redshift':
       return caretPosition(message, sql);
     case 'mysql':
     case 'mariadb': {
