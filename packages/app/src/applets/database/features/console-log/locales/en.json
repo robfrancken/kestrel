@@ -22,7 +22,9 @@
       "sqlFile": "SQL file",
       "restore": "Restore",
       "app": "App",
-      "startup": "Startup"
+      "startup": "Startup",
+      "mcp": "MCP",
+      "mcpAgent": "MCP · {agent}"
     },
     "status": {
       "ok": "Succeeded",
