@@ -41,6 +41,8 @@ export interface FakeReply {
   endAfterMs?: number;
   /** The transaction state the server reports once the request ends. */
   inTransaction?: boolean;
+  /** The batch ended its transaction and began another (`EXEC('COMMIT; BEGIN TRAN')`): the server's id changes. */
+  restartsTransaction?: boolean;
 }
 
 export interface Sent {
@@ -54,6 +56,8 @@ export class FakeTds implements TdsPort {
   pauses = 0;
   transaction = false;
   dead = false;
+  /** Numbers each transaction the server opens, as its transaction descriptor would. */
+  private transactions = 0;
   private paused = false;
   private cancelled = false;
   private wake: (() => void) | null = null;
@@ -93,7 +97,9 @@ export class FakeTds implements TdsPort {
       if (reply.error) throw reply.error;
     } finally {
       this.stop = null;
+      if (reply.inTransaction === true && !this.transaction) this.transactions++;
       if (reply.inTransaction !== undefined) this.transaction = reply.inTransaction;
+      if (reply.restartsTransaction) this.transactions++;
     }
   }
 
@@ -123,6 +129,10 @@ export class FakeTds implements TdsPort {
 
   inTransaction(): boolean {
     return this.transaction;
+  }
+
+  transactionId(): string | null {
+    return this.transaction ? `t${this.transactions}` : null;
   }
 
   alive(): boolean {

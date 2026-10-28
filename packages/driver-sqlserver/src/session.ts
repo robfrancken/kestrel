@@ -9,11 +9,11 @@ import type {
 import { quoteIdentifier } from '@suite/sql-tools';
 
 import { commandOf, prepareBatch } from './batch';
-import { showplanStatements } from './explain/normalize';
+import { planTooLarge, SHOWPLAN_MAX_BYTES, showplanStatements } from './explain/normalize';
 import { bindParams } from './bind';
 import { sqlserverError } from './errors';
 import { SqlserverIntrospector } from './introspector';
-import { assertReadOnlyAllowed } from './read-only';
+import { assertReadOnlyAllowed, transactionControl } from './read-only';
 import { Results } from './results';
 import { IGNORE, rowsOf, type TdsPort } from './tds-port';
 
@@ -61,8 +61,11 @@ export class SqlserverSession implements DriverSession {
     this.introspector = new SqlserverIntrospector((sql, params) => this.run(sql, params), server);
   }
 
-  /** A catalog query's rows, keyed by column name, with tedious's values; `?` placeholders bound (introspector.ts). */
-  async run(sql: string, params: readonly CellValue[] = []): Promise<Record<string, unknown>[]> {
+  /**
+   * A catalog query's rows, keyed by column name, with tedious's values; `?` placeholders bound. Only the introspector
+   * holds it: it sends SQL the gate never saw.
+   */
+  private async run(sql: string, params: readonly CellValue[] = []): Promise<Record<string, unknown>[]> {
     if (!this.isAlive()) throw closed();
     const bound = params.length > 0 ? bindParams(sql, params) : null;
     let names: string[] = [];
@@ -181,15 +184,29 @@ export class SqlserverSession implements DriverSession {
    * The showplan XML of each statement in `batch` (§2.10). Plan-only (`SHOWPLAN_XML`) the server plans the batch and
    * runs nothing; analysed (`STATISTICS XML`) it runs it, and the data result sets are dropped. Each setting is alone
    * in its batch, and is turned off in a `finally`: a session left planning instead of running is closed, so the core
-   * reconnects.
+   * reconnects. Past SHOWPLAN_MAX_BYTES the batch is cancelled: those plans would be refused anyway.
    */
   async showplans(batch: string, analyze: boolean, signal: AbortSignal): Promise<string[]> {
     if (!this.isAlive()) throw closed();
-    if (analyze && this.options.readOnly) assertReadOnlyAllowed(batch);
+    if (analyze) {
+      if (this.options.readOnly) assertReadOnlyAllowed(batch);
+      // The core runs ANALYZE inside a transaction it rolls back; one the batch ends keeps the changes made before.
+      if (transactionControl(batch).transactions > 0)
+        throw suiteError(
+          'INVALID_INPUT',
+          "EXPLAIN ANALYZE can't run a statement that ends or starts a transaction.",
+          {
+            hint: 'Leave out COMMIT, ROLLBACK, SAVE TRANSACTION and BEGIN TRANSACTION, or use a plan-only EXPLAIN.',
+          },
+        );
+    }
+    const transaction = this.port.transactionId();
     const setting = analyze ? 'STATISTICS XML' : 'SHOWPLAN_XML';
     await this.quiet(`SET ${setting} ON`);
     const plans: string[] = [];
     let showplan = false;
+    let bytes = 0;
+    let failure: { error: unknown } | null = null;
     try {
       await this.request(batch, signal, () =>
         this.port.batch(batch, {
@@ -198,13 +215,30 @@ export class SqlserverSession implements DriverSession {
             showplan = columns.length === 1 && columns[0]?.colName === SHOWPLAN_COLUMN;
           },
           row: (values) => {
-            if (showplan && typeof values[0] === 'string') plans.push(values[0]);
+            const xml = values[0];
+            if (!showplan || typeof xml !== 'string' || bytes > SHOWPLAN_MAX_BYTES) return;
+            bytes += xml.length * 2;
+            if (bytes > SHOWPLAN_MAX_BYTES) this.port.cancel();
+            else plans.push(xml);
           },
         }),
       );
+    } catch (error) {
+      failure = { error };
     } finally {
       await this.port.batch(`SET ${setting} OFF`, IGNORE).catch(() => this.closeBroken());
     }
+    // EXEC('COMMIT') passes the check above, and so does any statement the classifier misses.
+    if (analyze && transaction !== null && this.port.transactionId() !== transaction)
+      throw suiteError(
+        'QUERY_ERROR',
+        'The batch ended the transaction EXPLAIN ANALYZE ran in, so its changes may have been kept.',
+        {
+          hint: "A COMMIT or ROLLBACK inside the batch, an EXEC's included, ends it. Check the data the batch changed.",
+        },
+      );
+    if (bytes > SHOWPLAN_MAX_BYTES) throw planTooLarge();
+    if (failure) throw failure.error;
     return plans;
   }
 

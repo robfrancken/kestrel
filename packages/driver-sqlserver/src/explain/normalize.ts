@@ -14,6 +14,7 @@ import sax from 'sax';
 // out and the plan is `truncated`. A plan over SHOWPLAN_MAX_BYTES never reaches the parser.
 
 export const SHOWPLAN_MAX_BYTES = 16 * 1024 * 1024;
+export const planTooLarge = () => suiteError('QUERY_ERROR', 'This plan is too large to show.');
 
 /** One statement of the batch: its text and type, its costs, and its operator tree. */
 export interface ShowplanStatement {
@@ -194,8 +195,7 @@ export function showplanStatements(documents: readonly string[]): ShowplanStatem
 /** A batch's showplans (one document per statement, or several statements in one) as one ExplainPlan. */
 export function normalizeShowplan(documents: string | readonly string[], analyzed: boolean): ExplainPlan {
   const list = typeof documents === 'string' ? [documents] : documents;
-  if (list.reduce((size, xml) => size + xml.length * 2, 0) > SHOWPLAN_MAX_BYTES)
-    throw suiteError('QUERY_ERROR', 'This plan is too large to show.');
+  if (list.reduce((size, xml) => size + xml.length * 2, 0) > SHOWPLAN_MAX_BYTES) throw planTooLarge();
   const parsed = parse(list);
   if (parsed.statements.length === 0) throw unreadable();
   const statements = parsed.statements.map((s, i): ExplainNode => ({

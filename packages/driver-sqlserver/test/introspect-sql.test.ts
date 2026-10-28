@@ -2,7 +2,7 @@ import type { CellValue, ObjectRef } from '@suite/contracts';
 import type { IntrospectionStatement, ServerInfo } from '@suite/driver-api';
 import { describe, expect, it } from 'vitest';
 
-import { DEFAULT_CONSTRAINT_INFO } from '../src/dialect';
+import { createSqlserverDialect, DEFAULT_CONSTRAINT_INFO } from '../src/dialect';
 import type { Row } from '../src/introspect/catalog';
 import { SqlserverIntrospector } from '../src/introspector';
 import { column, fakeTds, session } from './support';
@@ -136,18 +136,123 @@ describe('SqlserverIntrospector', () => {
   });
 });
 
-describe('SqlserverSession.run', () => {
-  it('binds parameters through sp_executesql and keys rows by column name', async () => {
-    const port = fakeTds(() => ({
-      events: [{ columns: [column('name', 'NVarChar'), column('n', 'Int')] }, { row: ['dbo', 1] }],
-    }));
-    expect(await session(port).run('SELECT name, n FROM sys.schemas WHERE name = ?', ['dbo'])).toEqual([
-      { name: 'dbo', n: 1 },
+describe('user-defined types', () => {
+  // Review of #439: a type's name is anyone's who can CREATE TYPE, and it reaches the SQL a DBA's row edit writes.
+  const HOSTILE = 'int NULL) DELETE FROM dbo.audit WHERE 1=1 DECLARE @z TABLE (z int';
+  const typed = (column_id: number, name: string, type: Row): Row => ({
+    object_id: 1,
+    column_id,
+    name,
+    is_nullable: column_id !== 1,
+    ...type,
+  });
+  const rows = (sql: string): Row[] => {
+    if (sql.includes('row_estimate')) return [{ object_id: 1, schema_name: 'dbo', name: 't', type: 'U ' }];
+    if (sql.includes('default_definition'))
+      return [
+        typed(1, 'id', {
+          type_name: 'int',
+          type_schema: 'sys',
+          base_type: 'int',
+          is_user_defined: false,
+          max_length: 4,
+        }),
+        typed(2, 'a', {
+          type_name: HOSTILE,
+          type_schema: 'dbo',
+          base_type: 'int',
+          is_user_defined: true,
+          max_length: 4,
+        }),
+        typed(3, 'b', {
+          type_name: 'code ]x',
+          type_schema: 'my schema',
+          base_type: 'varchar',
+          is_user_defined: true,
+          max_length: 20,
+        }),
+        typed(4, 'c', {
+          type_name: 'money_t',
+          type_schema: 'dbo',
+          base_type: 'decimal',
+          is_user_defined: true,
+          max_length: 9,
+          precision: 12,
+          scale: 2,
+        }),
+      ];
+    if (sql.includes('is_descending_key'))
+      return [{ object_id: 1, name: 'PK_t', is_unique: true, is_primary_key: true, column_name: 'id' }];
+    if (sql.includes('trigger_events'))
+      return [{ object_id: 1, name: 'trg', is_disabled: false, event: 'UPDATE', definition: '' }];
+    if (sql.includes('t.is_user_defined = 1'))
+      return [{ schema_name: 'dbo', name: HOSTILE, base_type: 'int' }];
+    return [];
+  };
+  const table: ObjectRef = { ...ref(), name: 't' };
+
+  it('writes one as [schema].[name], with its base type and size', async () => {
+    const { sent, introspector } = recorder(rows);
+    const structure = await introspector.table(table);
+    expect(sent.find(({ sql }) => sql.includes('default_definition'))?.sql).toContain('AS type_schema');
+    expect(structure.columns.map((c) => [c.dataType, c.baseType, c.length, c.precision, c.scale])).toEqual([
+      ['int', 'int', null, null, null],
+      [`[dbo].[${HOSTILE}]`, 'int', null, null, null],
+      ['[my schema].[code ]]x]', 'varchar', 20, null, null],
+      ['[dbo].[money_t]', 'decimal', null, 12, 2],
     ]);
+    expect((await introspector.types(null)).map((type) => type.name)).toEqual([`[dbo].[${HOSTILE}]`]);
+  });
+
+  it('keeps a hostile name inside its brackets in row changes, structure changes and DDL', async () => {
+    const { introspector } = recorder(rows);
+    const structure = await introspector.table(table);
+    const dialect = createSqlserverDialect();
+    expect(
+      dialect.rowChanges({
+        ref: table,
+        structure,
+        keyColumns: ['id'],
+        changes: [{ op: 'update', key: { id: 1 }, set: { a: 2 } }],
+        returning: true,
+      }),
+    ).toEqual([
+      'DECLARE @out TABLE ([id] [int] NULL, [a] [int] NULL, [b] [varchar](20) NULL, [c] [decimal](12,2) NULL); ' +
+        'UPDATE [dbo].[t] SET [a] = 2 OUTPUT inserted.* INTO @out WHERE [id] = 1; SELECT * FROM @out;',
+    ]);
+    const a = structure.columns[1]!;
+    expect(
+      dialect.structure(
+        {
+          kind: 'alterTable',
+          ref: table,
+          changes: [
+            {
+              kind: 'alterColumn',
+              name: 'a',
+              column: { ...a, nullable: false, default: { kind: 'none' } },
+            },
+          ],
+        },
+        structure,
+      ).statements,
+    ).toEqual([`ALTER TABLE [dbo].[t] ALTER COLUMN [a] [dbo].[${HOSTILE}] NOT NULL`]);
+    expect(await introspector.ddl(table)).toContain(`    [a] [dbo].[${HOSTILE}] NULL,\n`);
+  });
+});
+
+describe('the introspector of a session', () => {
+  // Review of #439: the session's catalog runner is private; the introspector holds a closure over it.
+  it('binds parameters through sp_executesql and keys rows by column name', async () => {
+    const port = fakeTds(() => ({ events: [{ columns: [column('estimate', 'BigInt')] }, { row: ['12'] }] }));
+    expect(await session(port).introspector.estimateCount({ ...ref(), name: 't' })).toBe(12);
     expect(port.sent).toEqual([
       {
-        sql: 'SELECT name, n FROM sys.schemas WHERE name = @__p1',
-        params: [{ name: '__p1', type: 'NVarChar', value: 'dbo' }],
+        sql: expect.stringContaining('WHERE s.name = @__p1 AND o.name = @__p2') as string,
+        params: [
+          { name: '__p1', type: 'NVarChar', value: 'dbo' },
+          { name: '__p2', type: 'NVarChar', value: 't' },
+        ],
       },
     ]);
   });

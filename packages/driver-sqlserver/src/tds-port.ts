@@ -52,6 +52,8 @@ export interface TdsPort {
   cancel(): void;
   /** Whether the server reports an open transaction (ENVCHANGE begin, commit, rollback). */
   inTransaction(): boolean;
+  /** The server's descriptor of the open transaction, or null: a COMMIT then a BEGIN inside one batch changes it. */
+  transactionId(): string | null;
   alive(): boolean;
   close(): Promise<void>;
 }
@@ -121,6 +123,12 @@ class TediousPort implements TdsPort {
 
   inTransaction(): boolean {
     return this.connection.inTransaction;
+  }
+
+  transactionId(): string | null {
+    return this.connection.inTransaction
+      ? this.connection.currentTransactionDescriptor().toString('hex')
+      : null;
   }
 
   alive(): boolean {

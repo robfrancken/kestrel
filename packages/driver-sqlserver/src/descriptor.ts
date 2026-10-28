@@ -9,8 +9,9 @@ import { DEFAULT_PORT, parseSqlserverUrl } from './url';
 
 // The SQL Server driver's description (WP 5.3 plan §2.2, §2.13). The core's TLS and SSH sections show because the
 // driver has a default port. Azure SQL Database can't switch databases in a session (USE), so there the core opens a
-// session per database, as it does for Postgres. No savepoint option is declared: the session translates the core's
-// SAVEPOINT, ROLLBACK TO SAVEPOINT and RELEASE SAVEPOINT (batch.ts), which the CSV import uses.
+// session per database, as it does for Postgres. `capabilities.savepoints` is left out, so it is true: the session
+// translates the core's SAVEPOINT, ROLLBACK TO SAVEPOINT and RELEASE SAVEPOINT (batch.ts), which the CSV import
+// (`suite_import`) and EXPLAIN ANALYZE inside a tab's transaction (`suite_explain`) send.
 
 export const sqlserverInfo: DriverInfo = {
   engine: 'sqlserver',

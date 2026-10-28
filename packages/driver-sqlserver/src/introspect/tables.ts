@@ -10,6 +10,7 @@ import type {
 } from '@suite/contracts';
 
 import { DEFAULT_CONSTRAINT_INFO } from '../dialect';
+import { qualify } from '../dialect/quote';
 import { flag, number, objectFilter, text, textOrNull, type Row } from './catalog';
 
 // Tables and views as TableStructure (WP 5.3 plan §2.13): six queries, the same for one table or a whole schema, so
@@ -29,11 +30,12 @@ function queries(c: string, where: string) {
       ` FROM ${objects} ${description('ep', 'o.object_id', '0')} LEFT JOIN ${c}sql_modules sm ON sm.object_id = o.object_id` +
       ` WHERE ${where} ORDER BY s.name, o.name`,
     columns:
-      `SELECT c.object_id, c.column_id, c.name, t.name AS type_name, bt.name AS base_type, t.is_user_defined, c.max_length,` +
-      ` c.precision, c.scale, c.is_nullable, c.is_identity, c.collation_name, dc.name AS default_name,` +
-      ` dc.definition AS default_definition, cc.definition AS computed, cc.is_persisted, ep.value AS comment` +
-      ` FROM ${objects} JOIN ${c}columns c ON c.object_id = o.object_id` +
-      ` JOIN ${c}types t ON t.user_type_id = c.user_type_id LEFT JOIN ${c}types bt ON bt.user_type_id = t.system_type_id` +
+      `SELECT c.object_id, c.column_id, c.name, t.name AS type_name, ts.name AS type_schema, bt.name AS base_type,` +
+      ` t.is_user_defined, c.max_length, c.precision, c.scale, c.is_nullable, c.is_identity, c.collation_name,` +
+      ` dc.name AS default_name, dc.definition AS default_definition, cc.definition AS computed, cc.is_persisted,` +
+      ` ep.value AS comment FROM ${objects} JOIN ${c}columns c ON c.object_id = o.object_id` +
+      ` JOIN ${c}types t ON t.user_type_id = c.user_type_id JOIN ${c}schemas ts ON ts.schema_id = t.schema_id` +
+      ` LEFT JOIN ${c}types bt ON bt.user_type_id = t.system_type_id` +
       ` LEFT JOIN ${c}default_constraints dc ON dc.object_id = c.default_object_id` +
       ` LEFT JOIN ${c}computed_columns cc ON cc.object_id = c.object_id AND cc.column_id = c.column_id` +
       ` ${description('ep', 'c.object_id', 'c.column_id')} WHERE ${where} ORDER BY c.object_id, c.column_id`,
@@ -76,10 +78,14 @@ const ACTIONS: Record<string, FkAction> = {
   SET_DEFAULT: 'setDefault',
 };
 
-/** The declared type as T-SQL writes it: lengths in characters (`max` for -1), precision and scale where they belong. */
+/**
+ * The declared type as T-SQL writes it: lengths in characters (`max` for -1), precision and scale where they belong. A
+ * user-defined type is `[schema].[name]`: anyone who can CREATE TYPE names it, and the dialect writes it into SQL.
+ */
 function declaredType(row: Row): string {
   const name = text(row['type_name']);
-  if (flag(row['is_user_defined'])) return name;
+  if (flag(row['is_user_defined']))
+    return qualify({ database: null, schema: text(row['type_schema']), name });
   const length = number(row['max_length']) ?? 0;
   switch (name) {
     case 'nvarchar':
@@ -103,7 +109,8 @@ function declaredType(row: Row): string {
 }
 
 function columnOf(row: Row): ColumnDef {
-  const type = text(row['type_name']);
+  // A user-defined alias type's size is its base type's: `varchar` for one FROM varchar(20).
+  const type = text(row['base_type']) || text(row['type_name']);
   const length = number(row['max_length']);
   const characters = /^(n?(var)?char|(var)?binary)$/.test(type) && length !== null && length !== -1;
   const computed = textOrNull(row['computed']);
@@ -112,7 +119,7 @@ function columnOf(row: Row): ColumnDef {
     name: text(row['name']),
     ordinal: number(row['column_id']) ?? 0,
     dataType: declaredType(row),
-    baseType: text(row['base_type']) || type,
+    baseType: type,
     length: characters ? (type.startsWith('n') ? length / 2 : length) : null,
     precision: /^(decimal|numeric)$/.test(type) ? number(row['precision']) : null,
     scale: /^(decimal|numeric|datetime2|time|datetimeoffset)$/.test(type) ? number(row['scale']) : null,
