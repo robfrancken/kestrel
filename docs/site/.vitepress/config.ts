@@ -64,6 +64,7 @@ export default defineConfig({
             { text: 'Work packages', link: '/contributing/work-packages' },
             { text: 'Writing a feature', link: '/contributing/writing-a-feature' },
             { text: 'Writing a driver', link: '/contributing/driver-guide' },
+            { text: 'Translating', link: '/contributing/translating' },
             { text: 'Releases', link: '/contributing/release' },
           ],
         },
