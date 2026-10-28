@@ -1,7 +1,13 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { posix, win32 } from 'node:path';
 
-import { isSuiteError, MCP_BRIDGE_METHODS, type McpTool } from '@suite/contracts';
+import {
+  isSuiteError,
+  MCP_BRIDGE_CLIENT_LINE_MAX,
+  MCP_BRIDGE_METHODS,
+  MCP_BRIDGE_SERVER_LINE_MAX,
+  type McpTool,
+} from '@suite/contracts';
 import {
   createBridgeClient,
   streamTransport,
@@ -16,8 +22,6 @@ import type { FileFacts, LocalFiles } from './files';
 // suite-mcp's side of the bridge (plan §3.1): it reads <data-dir>/mcp/bridge.json, checks the endpoint's folder,
 // connects, and proves the token both ways without sending it. It holds no data: every call goes to the core.
 
-/** The bridge's lines are at most 2 MiB (plan §3.1.2). */
-const MAX_LINE_BYTES = 2 * 1024 * 1024;
 const MAX_FILE_BYTES = 4096;
 const HANDSHAKE_MS = 5000;
 
@@ -110,6 +114,8 @@ type BridgeFile = z.infer<typeof BridgeFileSchema>;
 const PIPE = /^\\\\\.\\pipe\\[A-Za-z0-9._-]{1,200}$/;
 
 const HelloResultSchema = MCP_BRIDGE_METHODS['bridge.hello'].result;
+/** A root `prove` accepts: absolute and local, never a network share. */
+const RootSchema = MCP_BRIDGE_METHODS['bridge.prove'].params.shape.root.unwrap();
 
 const codeOf = (error: unknown): unknown => (error as { code?: unknown } | null)?.code;
 
@@ -203,7 +209,10 @@ export function createBridge(options: BridgeOptions): Bridge {
     // One time limit for the whole handshake, the connect included.
     const deadline = Date.now() + handshakeMs;
     const stream = await connectWithin(file.endpoint, handshakeMs);
-    const transport = streamTransport(stream, { maxLineBytes: MAX_LINE_BYTES });
+    const transport = streamTransport(stream, {
+      maxInboundBytes: MCP_BRIDGE_SERVER_LINE_MAX,
+      maxOutboundBytes: MCP_BRIDGE_CLIENT_LINE_MAX,
+    });
     const client = createBridgeClient(transport);
     let timedOut = false;
     const timer = setTimeout(
@@ -263,7 +272,8 @@ export function createBridge(options: BridgeOptions): Bridge {
       // Read every time: the token and, on Windows, the pipe name change at every start and rotation.
       const file = await readBridgeFile();
       await checkEndpoint(file.endpoint);
-      const roots = current.roots.length > 0 ? current.roots : [null];
+      const valid = current.roots.filter((root) => RootSchema.safeParse(root).success);
+      const roots = valid.length > 0 ? valid : [null];
       let attempt: Live | null = null;
       for (const [i, root] of roots.entries()) {
         attempt = await handshake(file, current, root);

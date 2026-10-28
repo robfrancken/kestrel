@@ -145,6 +145,17 @@ describe('the handshake', () => {
     bridge.close();
   });
 
+  it('a root prove would refuse (a network share) is skipped', async () => {
+    const fake = fakeBridge();
+    const bridge = bridgeFor(fake, { ...SCOPE, roots: ['//server/share', '/work/shop'] });
+    await bridge.tools();
+    const shares = bridgeFor(fake, { ...SCOPE, roots: ['//server/share'] });
+    await shares.tools();
+    expect(fake.state.proves.map((prove) => prove.root)).toEqual(['/work/shop', null]);
+    bridge.close();
+    shares.close();
+  });
+
   it('with no root inside a Project, the last one stands', async () => {
     const fake = fakeBridge();
     const bridge = bridgeFor(fake, { ...SCOPE, roots: ['/a', '/b'] });

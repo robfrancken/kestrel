@@ -2,13 +2,14 @@ import { createHmac, randomBytes } from 'node:crypto';
 import { posix, win32 } from 'node:path';
 
 import { brand } from '@suite/brand';
-import type { McpTool } from '@suite/contracts';
+import { MCP_BRIDGE_CLIENT_LINE_MAX, MCP_BRIDGE_SERVER_LINE_MAX, type McpTool } from '@suite/contracts';
 import {
   createBridgeServer,
   streamTransport,
   type BridgeHandlers,
   type BridgeServer,
   type ByteStreamLike,
+  type OriginPort,
 } from '@suite/rpc';
 
 import { memoryFiles, type MemoryEntry } from './memory-files';
@@ -93,6 +94,8 @@ export function fakeBridge(options: FakeBridgeOptions = {}) {
     afterImpostorHello: [] as string[],
   };
   const nonces = new Map<string, { nc: string; ns: string; proven: boolean }>();
+  /** Proven clients: `bridge.changed` goes to each on its own. */
+  const proven = new Set<OriginPort>();
 
   // eslint-disable-next-line prefer-const -- the handlers below close over the server they belong to
   let server: BridgeServer;
@@ -126,6 +129,7 @@ export function fakeBridge(options: FakeBridgeOptions = {}) {
         return new Promise(() => undefined);
       }
       session.proven = true;
+      proven.add(origin);
       state.proves.push({ root, client });
       return { project: options.projectFor?.(root) ?? null, tools: state.tools };
     },
@@ -143,7 +147,12 @@ export function fakeBridge(options: FakeBridgeOptions = {}) {
     }
     const pair = byteStreamPair(state.frames);
     state.connections += 1;
-    server.connect(streamTransport(pair.server, { maxLineBytes: 2 * 1024 * 1024 }));
+    server.connect(
+      streamTransport(pair.server, {
+        maxInboundBytes: MCP_BRIDGE_CLIENT_LINE_MAX,
+        maxOutboundBytes: MCP_BRIDGE_SERVER_LINE_MAX,
+      }),
+    );
     return Promise.resolve(pair.client);
   };
 
@@ -162,7 +171,7 @@ export function fakeBridge(options: FakeBridgeOptions = {}) {
     /** Offers a new tool list, as the core does when access, sources or the Project's links change. */
     change(tools: McpTool[]): void {
       state.tools = tools;
-      server.broadcast('bridge.changed', { tools });
+      for (const origin of proven) server.toOrigin(origin, 'bridge.changed', { tools });
     },
   };
 }
