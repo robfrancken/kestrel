@@ -78,6 +78,13 @@ test.describe('against the test environment’s CockroachDB node', () => {
       void [_order, _secrets, _created, _updated, _used];
       await body(await saveConnection(core, { ...draft, database, safeMode: 'confirmDestructive' }));
     } finally {
+      // The gate asks before a DROP at confirmDestructive, and seeding SQL never confirms: drop at safe mode off.
+      const { order, storedSecrets, createdAt, updatedAt, lastUsedAt, ...current } =
+        await core.connections.get({
+          id: saved.id,
+        });
+      void [order, storedSecrets, createdAt, updatedAt, lastUsedAt];
+      await saveConnection(core, { ...current, safeMode: 'off' });
       await runSql(core, saved.id, `DROP DATABASE IF EXISTS ${database} CASCADE`, { database: 'defaultdb' });
     }
   }

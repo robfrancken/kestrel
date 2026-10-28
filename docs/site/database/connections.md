@@ -132,7 +132,7 @@ Both speak PostgreSQL's protocol, so their connections take PostgreSQL's fields,
 
 ### CockroachDB
 
-A **CockroachDB** connection defaults to port 26257 and the database `defaultdb`. Paste a `cockroachdb://` URL to fill the form. A **PostgreSQL** connection, or a `postgresql://` URL, that reaches CockroachDB works too: {brand} sees CockroachDB once it connects, and the connection header says so ("CockroachDB CCL v25.4.18"). {brand} is tested against CockroachDB 25.4.
+A **CockroachDB** connection defaults to port 26257; its database is usually `defaultdb`, which the form suggests. Paste a `cockroachdb://` URL to fill the form. A **PostgreSQL** connection, or a `postgresql://` URL, that reaches CockroachDB works too: {brand} sees CockroachDB once it connects, and the connection header says so ("CockroachDB CCL v25.4.18"). {brand} is tested against CockroachDB 25.4.
 
 What differs from PostgreSQL:
 
@@ -149,7 +149,7 @@ What differs from PostgreSQL:
 
 Amazon Redshift is a **preview**: it hasn't been checked against a live Amazon Redshift cluster yet, and the form says so. It works from what AWS documents.
 
-An **Amazon Redshift** connection defaults to port 5439, the database `dev`, and the TLS mode **Require and verify the CA and host name**: Redshift's certificates come from public authorities, so nothing else is needed. Plain text goes only to a server on this computer, or through an SSH tunnel: **Off** to any other host is refused, and **Prefer** never falls back to plain text. Paste a `redshift://` URL to fill the form. Sign in with a database user and password; IAM sign-in isn't offered yet. A **PostgreSQL** connection that reaches Redshift is refused with "For Amazon Redshift, choose the Amazon Redshift engine", and the other way round.
+An **Amazon Redshift** connection defaults to port 5439 and the TLS mode **Require and verify the CA and host name**: Redshift's certificates come from public authorities, so nothing else is needed. Plain text goes only to a server on this computer, or through an SSH tunnel: **Off** to any other host is refused, and **Prefer** never falls back to plain text. Its database is usually `dev`, which the form suggests. Paste a `redshift://` URL to fill the form. Sign in with a database user and password; IAM sign-in isn't offered yet. A **PostgreSQL** connection that reaches Redshift is refused with "For Amazon Redshift, choose the Amazon Redshift engine", and the other way round.
 
 What differs from PostgreSQL:
 
