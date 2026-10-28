@@ -1,0 +1,163 @@
+import { DEPLOY_LOG_FOLLOWS_MAX } from '@suite/contracts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import en from '../locales/en.json';
+import {
+  byTestId,
+  click,
+  mountDeploy,
+  otherWindow,
+  PROJECT_IDS,
+  showDeploy,
+  showTab,
+  textOf,
+  until,
+  waitFor,
+  watchParams,
+  watchResults,
+  type TestApp,
+} from './helpers';
+
+// Deploy Phase 4 plan PR 5 (DEPLOY-39): the target's Logs tab against the mock's `deploy` scenario. The environment's
+// sources and why one can't be read; the app log read from the end as text, with the deploy that was live when its
+// first line was written; other sources merged by time; Follow, the dropped-lines counter, a follow that ran out of
+// time, and the follow stopped when the tab closes.
+
+let app: TestApp | null = null;
+// happy-dom has no layout: a box the virtualised view can draw its rows in.
+beforeEach(() => {
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(2000);
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(800);
+});
+afterEach(() => {
+  app?.unmount();
+  app = null;
+  vi.restoreAllMocks();
+});
+
+const staging = { projectId: PROJECT_IDS.shop, environmentKey: 'staging' };
+const lines = (): string[] =>
+  [...document.querySelectorAll('[data-testid="deploy.logs.view"] [data-log-line]')].map(
+    (row) => row.textContent ?? '',
+  );
+
+async function showLogs(environment = 'staging'): Promise<TestApp> {
+  const mounted = await mountDeploy({ environment });
+  await showDeploy(mounted, `deploy.target.${environment}`);
+  await showTab('logs');
+  await waitFor('deploy.logs');
+  return mounted;
+}
+
+/** Presses Follow and waits for the mock's first followed line; returns the follow's id. */
+async function follow(mounted: TestApp): Promise<string> {
+  const followed = watchResults(mounted, 'deploy.logs.follow') as { followId: string }[];
+  await click('deploy.logs.follow');
+  await until(() => lines().some((text) => text.includes('Order 1044 paid')));
+  return followed[0]!.followId;
+}
+
+const send = (mounted: TestApp, payload: Record<string, unknown>): void =>
+  mounted.mock.state.events.toOrigin(mounted.origin(), 'deploy.logs.lines', {
+    lines: [],
+    dropped: 0,
+    ended: null,
+    ...payload,
+  } as never);
+
+describe('the Logs tab', () => {
+  it('reads the app log from the end as text, after the deploy that was live when its first line was written', async () => {
+    const reads = watchParams((app = await mountDeploy()), 'deploy.logs.read');
+    await showDeploy(app, 'deploy.target.staging');
+    await showTab('logs');
+    await until(() => lines().some((text) => text.includes('Order 1043 paid')));
+    expect(reads).toEqual([{ ...staging, source: 'app' }]);
+    expect(lines().join('\n')).toContain('DB_PASSWORD=[masked]');
+    expect(byTestId('deploy.logs.source.app')?.getAttribute('aria-checked')).toBe('true');
+    const { history } = await otherWindow(app).deploy.releases.list(staging);
+    const live = history.items[0]!;
+    expect(textOf(`deploy.logs.marker.${live.deployId}.finished`)).toContain(live.releaseId ?? '');
+    expect(byTestId(`deploy.logs.marker.${live.deployId}.started`)).toBeNull();
+    // A line past 4 KiB arrives cut, and says so.
+    expect(byTestId('deploy.logs.view')?.querySelector('[data-cut]')).not.toBeNull();
+  });
+
+  it('says why each source it can’t read can’t be read', async () => {
+    app = await showLogs('production');
+    const { sources } = await otherWindow(app).deploy.logs.sources({
+      projectId: PROJECT_IDS.shop,
+      environmentKey: 'production',
+    });
+    const unavailable = sources.filter((source) => !source.available);
+    expect(unavailable.length).toBeGreaterThan(0);
+    await waitFor(`deploy.logs.source.${unavailable[0]!.id}`);
+    for (const source of unavailable) {
+      expect(byTestId(`deploy.logs.source.${source.id}`)?.hasAttribute('disabled')).toBe(true);
+      expect(textOf(`deploy.logs.reason.${source.id}`)).toBe(en.deploy.logs.unavailable[source.reason!]);
+    }
+  });
+
+  it('shows another source beside the app log, each line named by its source', async () => {
+    app = await showLogs();
+    await until(() => lines().length > 0);
+    const reads = watchParams(app, 'deploy.logs.read');
+    await click('deploy.logs.source.nginxAccess');
+    await until(() => lines().some((text) => text.includes('POST /checkout')));
+    expect(reads).toEqual([{ ...staging, source: 'nginxAccess' }]);
+    const named = lines().find((text) => text.includes('POST /checkout'));
+    expect(named).toContain(en.deploy.logs.source.nginxAccess);
+    await click('deploy.logs.source.nginxAccess');
+    await until(() => !lines().some((text) => text.includes('POST /checkout')));
+  });
+
+  it('follows, appends new lines as text, counts dropped lines, and offers to keep following after 30 minutes', async () => {
+    app = await showLogs();
+    await until(() => lines().length > 0);
+    const followId = await follow(app);
+    expect(byTestId('deploy.logs.follow')?.getAttribute('aria-pressed')).toBe('true');
+
+    send(app, {
+      followId,
+      lines: [{ text: '<img src=x onerror="window.hacked=1"> \u001b[31mred\u001b[0m', cut: false, at: null }],
+      dropped: 3,
+    });
+    await until(() => lines().some((text) => text.includes('<img src=x')));
+    expect(byTestId('deploy.logs.view')?.querySelector('img')).toBeNull();
+    expect(lines().some((text) => text.includes('<img src=x onerror="window.hacked=1"> red'))).toBe(true);
+    expect(textOf('deploy.logs.dropped')).toContain('3');
+
+    const follows = watchParams(app, 'deploy.logs.follow');
+    send(app, { followId, ended: 'timeout' });
+    await waitFor('deploy.logs.ended.app');
+    expect(textOf('deploy.logs.ended.app')).toContain('30 minutes');
+    await click('deploy.logs.keepFollowing.app');
+    await until(() => follows.length === 1);
+    expect(follows[0]).toEqual({ ...staging, source: 'app' });
+  });
+
+  it('stops following when the tab closes', async () => {
+    app = await showLogs();
+    await until(() => lines().length > 0);
+    const followId = await follow(app);
+    const unfollows = watchParams(app, 'deploy.logs.unfollow');
+    await showTab('releases');
+    await until(() => unfollows.length === 1);
+    expect(unfollows).toEqual([{ followId }]);
+  });
+
+  it('stops following a source the user hides, and words a refused follow', async () => {
+    app = await showLogs();
+    await until(() => lines().length > 0);
+    const followId = await follow(app);
+    const unfollows = watchParams(app, 'deploy.logs.unfollow');
+    await click('deploy.logs.source.app');
+    await until(() => unfollows.length === 1);
+    expect(unfollows).toEqual([{ followId }]);
+
+    // The window's other follows use up the limit: the next is refused, in words.
+    for (let n = 0; n < DEPLOY_LOG_FOLLOWS_MAX; n++)
+      await app.shell.core.client.deploy.logs.follow({ ...staging, source: 'app' });
+    await click('deploy.logs.source.nginxError');
+    await until(() => textOf('deploy.logs.failure') === en.deploy.reason.followLimit);
+  });
+});

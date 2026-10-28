@@ -39,9 +39,14 @@ window keeps its choice (environment, sub-tab, open run) in `applets.deploy.data
   Server keeps, for the toolbar's live release and the Releases tab. `composables/handoffs.ts`: the run's hand-offs to
   other applets (deploy Phase 2 plan §3.8) as `{ command, args }`, each shown only while its command exists.
   `composables/frames.ts`: the failed tail's PHP stack frames (`…/releases/<id>/app/X.php:42`, `… line 42`), matched
-  by a strict pattern and linked only under the run's own release folder.
+  by a strict pattern and linked only under the run's own release folder. `composables/logs.ts`: the Logs tab's lines
+  (deploy Phase 4 plan §3.2), at most 5,000 a source, ANSI codes, control and bidi characters stripped once more, and
+  the shown sources merged by time with the deploy markers from the Server's history (each deploy's start and finish
+  after the first line, and the one live when it was written). `composables/logs-view.ts`: the tab's sources, the
+  ones on screen (at most four) and their follows, which start only on Follow and stop when the tab goes away, a
+  source is hidden or Follow is pressed again; a follow that ran out of time offers Keep following.
 - `components/`: the workbench, sidebar (environments, then saved Servers), target view (toolbar, empty states, recipe
-  approval, Activity, Releases, Recipe, Checks, Environment), run view (step list, each Server's leg with Roll back
+  approval, Activity, Releases, Recipe, Checks, Environment, Logs), run view (step list, each Server's leg with Roll back
   all, plan panel, log), the Deploy sheet and Home's section. Server text (log lines, SQL, check details, the failed
   tail) renders as text, never HTML, and is never logged.
 - Hand-offs (workflows 8 and 9): the plan's migrations open in `database.openSqlReview` (not a link: it carries SQL),

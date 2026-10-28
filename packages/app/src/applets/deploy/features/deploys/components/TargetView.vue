@@ -13,15 +13,16 @@ import ActivityTab from './ActivityTab.vue';
 import ChecksTab from './ChecksTab.vue';
 import DeployEmpty from './DeployEmpty.vue';
 import EnvironmentTab from './EnvironmentTab.vue';
+import LogsTab from './LogsTab.vue';
 import RecipeApproval from './RecipeApproval.vue';
 import RecipeTab from './RecipeTab.vue';
 import ReleasesTab from './ReleasesTab.vue';
 import TargetToolbar from './TargetToolbar.vue';
 
 // One environment as a deploy target (deploy applet design §4.1 "Target tab", §4.2): its toolbar, then what stops it
-// (one sentence and one action) or its Activity, Releases, Recipe, Checks and Environment (its .env keys and deploy
-// key, deploy Phase 2 plan §3.6). Without a recipe, or without this environment's entry in it, the Recipe tab is where
-// the fix happens, so it shows once the user asks for it.
+// (one sentence and one action) or its Activity, Releases, Recipe, Checks, Environment (its .env keys and deploy key,
+// deploy Phase 2 plan §3.6) and Logs (deploy Phase 4 plan §3.2). Without a recipe, or without this environment's entry
+// in it, the Recipe tab is where the fix happens, so it shows once the user asks for it.
 const props = defineProps<{ target: DeployTarget }>();
 const { t } = useI18n();
 const ctx = useShell();
@@ -155,6 +156,9 @@ const invalidText = computed(() => {
         </CommonTabsContent>
         <CommonTabsContent value="environment" class="min-h-0 flex-1 overflow-auto">
           <EnvironmentTab :target="target" />
+        </CommonTabsContent>
+        <CommonTabsContent value="logs" class="flex min-h-0 flex-1 flex-col">
+          <LogsTab :target="target" :releases="releases" />
         </CommonTabsContent>
       </CommonTabs>
     </template>

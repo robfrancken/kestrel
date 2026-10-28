@@ -125,7 +125,8 @@
       "releases": "Releases",
       "recipe": "Recipe",
       "checks": "Checks",
-      "environment": "Environment"
+      "environment": "Environment",
+      "logs": "Logs"
     },
     "approval": {
       "title": "Allow this recipe to run",
@@ -279,6 +280,43 @@
       },
       "lockHeld": "Held by {by} ({state}) since {since}"
     },
+    "logs": {
+      "sources": "Logs to show",
+      "server": "Server",
+      "source": {
+        "app": "App log",
+        "nginxAccess": "nginx access",
+        "nginxError": "nginx errors",
+        "phpFpm": "PHP-FPM",
+        "worker": "Worker {name}"
+      },
+      "unavailable": {
+        "missing": "The file isn’t there yet.",
+        "sudoRequired": "Needs root, and this login’s sudo asks for a password.",
+        "unsafeLogPath": "Not read: it’s a link, or its folder isn’t root’s alone.",
+        "noSite": "This environment has no site.",
+        "noPhp": "This environment has no PHP version."
+      },
+      "limit": "Up to {n} logs at once.",
+      "follow": "Follow",
+      "earlier": "Load earlier lines",
+      "refresh": "Refresh",
+      "dropped": "{n} line skipped to keep up | {n} lines skipped to keep up",
+      "cut": "cut",
+      "pick": "Pick a log to show.",
+      "empty": "No lines yet.",
+      "view": "Log lines from the server",
+      "ended": {
+        "timeout": "Following {source} stopped after 30 minutes.",
+        "gone": "{source} went away, or its folder is no longer safe to read."
+      },
+      "keepFollowing": "Keep following",
+      "marker": {
+        "started": "{at} · {kind} started · {ref} {sha} · {by}",
+        "finished": "{at} · {kind} · {outcome} · release {release}",
+        "finishedWithout": "{at} · {kind} · {outcome}"
+      }
+    },
     "lockState": {
       "preparing": "preparing",
       "prepared": "prepared, waiting for approval",
@@ -428,7 +466,9 @@
       "unsupportedEnvValue": "A value has a new line, or both a single quote and a variable, so the app couldn’t read it back exactly. Nothing was written.",
       "repoKeyExists": "This server already has a deploy key.",
       "hostKeyChanged": "The git host’s key changed since you looked. Compare it again.",
-      "noRepositoryHost": "The repository needs no SSH host key."
+      "noRepositoryHost": "The repository needs no SSH host key.",
+      "followLimit": "This window already follows as many logs as it can. Stop following one first.",
+      "sourceUnavailable": "That log can’t be read now. Refresh to see why."
     },
     "error": {
       "load": "Couldn’t load the deploy targets",

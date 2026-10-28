@@ -15,7 +15,7 @@ import { useTargetsStore } from './targets';
 // opens. The shell shows a later applet only through its welcome view, so the design's target, run and Server tabs are
 // the view's pages (the servers feature's tab type draws the Server's).
 
-export const TARGET_TABS = ['activity', 'releases', 'recipe', 'checks', 'environment'] as const;
+export const TARGET_TABS = ['activity', 'releases', 'recipe', 'checks', 'environment', 'logs'] as const;
 export type TargetTab = (typeof TARGET_TABS)[number];
 
 interface Saved {

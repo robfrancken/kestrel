@@ -80,7 +80,7 @@ export const textOf = (testId: string): string => byTestId(testId)?.textContent?
 
 /** Shows a sub-tab: Reka's tab triggers activate on mousedown, not click. */
 export async function showTab(
-  tab: 'activity' | 'releases' | 'recipe' | 'checks' | 'environment',
+  tab: 'activity' | 'releases' | 'recipe' | 'checks' | 'environment' | 'logs',
 ): Promise<void> {
   const trigger = await waitFor(`deploy.tabs.${tab}`);
   trigger.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
@@ -106,6 +106,23 @@ export function watchParams(app: TestApp, method: string): unknown[] {
     send(message);
   };
   return sent;
+}
+
+/** The results the core sent back to the app for a core method, in order (failures are left out). */
+export function watchResults(app: TestApp, method: string): unknown[] {
+  const asked = new Set<number>();
+  const results: unknown[] = [];
+  const transport = app.transport();
+  const send = transport.send.bind(transport);
+  transport.send = (message) => {
+    if (message.t === 'req' && message.method === method) asked.add(message.id);
+    send(message);
+  };
+  transport.onMessage((message) => {
+    const reply = message as { t?: unknown; id?: unknown; ok?: unknown; result?: unknown };
+    if (reply.t === 'res' && reply.ok === true && asked.has(reply.id as number)) results.push(reply.result);
+  });
+  return results;
 }
 
 /** The toasts the app showed, by kind, title and description. */

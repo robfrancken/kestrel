@@ -1142,6 +1142,13 @@
     "phase": 3
   },
   {
+    "id": "DEPLOY-39",
+    "area": "Deploy",
+    "title": "Logs across sources with deploy markers, bounded and redacted",
+    "text": "Logs across sources with deploy markers, bounded and redacted.",
+    "phase": 4
+  },
+  {
     "id": "ACT-1",
     "area": "Server activity",
     "title": "The list, blocking chain and locks are correct on Postgres 14 and 18, MySQL 8.0, 8.4 and 9, and MariaDB 10.11 and 11.8, with one session blocked by another's open transaction",
