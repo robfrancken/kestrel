@@ -47,9 +47,13 @@ export const blankBackup = (engine: BackupEngine): BackupDraft => ({
 export const defaultEngine = (services: readonly ServerService[] | undefined): BackupEngine =>
   BACKUP_ENGINES.find((engine) => services?.some((s) => s.id === engine && s.installed)) ?? 'mysql';
 
+/** The `HH:MM` of a `daily at HH:MM` schedule; null for `hourly` and `daily`. */
+export const scheduleTime = (schedule: string): string | null =>
+  /^daily at (\d\d:\d\d)$/.exec(schedule)?.[1] ?? null;
+
 /** The form for a backup the Server has. */
 export function draftOfBackup(backup: ServerBackup): BackupDraft {
-  const at = /^daily at (\d\d:\d\d)$/.exec(backup.schedule)?.[1];
+  const at = scheduleTime(backup.schedule);
   return {
     slug: backup.slug,
     engine: backup.engine,
@@ -87,13 +91,18 @@ export function backupRequest(
     for (const issue of parsed.error.issues) {
       const path = issue.path[0];
       const field = path === 'schedule' ? 'time' : path;
-      if (field === 'slug' || field === 'engine' || field === 'database' || field === 'time' || field === 'keep')
+      if (
+        field === 'slug' ||
+        field === 'engine' ||
+        field === 'database' ||
+        field === 'time' ||
+        field === 'keep'
+      )
         problems[field] = 'invalid';
     }
   const slug = draft.slug.trim();
   if (problems.slug === undefined && slug !== editing && taken.includes(slug)) problems.slug = 'taken';
-  if (parsed.success && Object.keys(problems).length === 0)
-    return { request: parsed.data as BackupInstall };
+  if (parsed.success && Object.keys(problems).length === 0) return { request: parsed.data as BackupInstall };
   return { problems };
 }
 

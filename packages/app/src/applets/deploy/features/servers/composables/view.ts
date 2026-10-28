@@ -85,6 +85,9 @@ export function requestLabel(
   if (request.area === 'php') parts.push(request.version);
   if (request.area === 'service') parts.push(request.service);
   if (request.area === 'keepLive') parts.push(request.path);
+  if (request.area === 'backup' || request.area === 'heartbeat') parts.push(request.slug);
+  if (request.area === 'backup' && request.action === 'remove' && request.purge)
+    parts.push(t('deploy.server.backups.withDumps'));
   return facts(...parts);
 }
 
@@ -207,6 +210,15 @@ export function sizeOf(kb: number): { unit: 'gigabyte' | 'megabyte'; value: numb
   const round = (n: number) => Math.round(n * 10) / 10;
   return mb >= 1024 ? { unit: 'gigabyte', value: round(mb / 1024) } : { unit: 'megabyte', value: round(mb) };
 }
+
+/** A number in a unit (`megabyte`, `day`…), to one decimal place, as Intl words it here. */
+export const unitText = (value: number, unit: string, display: 'short' | 'long' = 'short'): string =>
+  new Intl.NumberFormat(undefined, {
+    style: 'unit',
+    unit,
+    unitDisplay: display,
+    maximumFractionDigits: 1,
+  }).format(value);
 
 /** Uptime in its largest whole unit. */
 export function uptimeOf(seconds: number): { unit: 'day' | 'hour' | 'minute'; value: number } {

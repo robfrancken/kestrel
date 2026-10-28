@@ -53,7 +53,8 @@ async function applyAndWait(): Promise<void> {
 
 /** Fills the form's text fields. */
 async function fill(values: Record<string, string>): Promise<void> {
-  for (const [field, value] of Object.entries(values)) await type(`deploy.server.backups.form.${field}`, value);
+  for (const [field, value] of Object.entries(values))
+    await type(`deploy.server.backups.form.${field}`, value);
 }
 
 describe('the listing', () => {
@@ -116,26 +117,28 @@ describe('the form', () => {
     expect(planned).toEqual([]);
   });
 
-  it('hides the time for hourly and daily, and plans those schedules', async () => {
+  it('hides the time for hourly and daily, and plans the engine and schedule chosen', async () => {
     app = await backups();
     const planned = watchParams(app, 'deploy.changes.plan');
+    const toasts = watchToasts(app);
     await click('deploy.server.backups.add');
     await choose('deploy.server.backups.form.schedule', 'hourly');
     expect(byTestId('deploy.server.backups.form.time')).toBeNull();
-    await choose('deploy.server.backups.form.engine', 'postgresql');
     await fill({ slug: 'hourly', database: 'shop' });
     await click('deploy.server.backups.form.review');
     await waitFor('deploy.changes');
+    await click('deploy.changes.discard');
+    await until(() => byTestId('deploy.changes') === null);
+    // shop-staging runs MySQL only, so the core refuses PostgreSQL, worded from the locale.
+    await choose('deploy.server.backups.form.schedule', 'daily');
+    await choose('deploy.server.backups.form.engine', 'postgresql');
+    await click('deploy.server.backups.form.review');
+    await until(() => toasts.length > 0);
+    expect(toasts[0]?.description).toBe('A tool these changes need isn’t installed on the server.');
+    const install = { area: 'backup', action: 'install', slug: 'hourly', database: 'shop', keep: 7 };
     expect(requests(planned)).toEqual([
-      {
-        area: 'backup',
-        action: 'install',
-        slug: 'hourly',
-        engine: 'postgresql',
-        database: 'shop',
-        schedule: 'hourly',
-        keep: 7,
-      },
+      { ...install, engine: 'mysql', schedule: 'hourly' },
+      { ...install, engine: 'postgresql', schedule: 'daily' },
     ]);
   });
 

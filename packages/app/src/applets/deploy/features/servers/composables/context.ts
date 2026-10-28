@@ -56,6 +56,9 @@ const WORDED: ReadonlySet<DeployReason> = new Set<DeployReason>([
   'sshReverted',
   'revertFailed',
   'notWaiting',
+  // Backup timers (deploy Phase 4 plan §3.4).
+  'backupNeedsSocketAuth',
+  'backupDatabaseMissing',
 ]);
 
 export function refusalText(error: SuiteError, i18n: FeatureContext['i18n']): string {

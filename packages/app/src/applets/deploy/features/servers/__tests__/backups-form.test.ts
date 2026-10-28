@@ -9,6 +9,7 @@ import {
   draftOfBackup,
   type BackupDraft,
 } from '../composables/backups';
+import { requestLabel } from '../composables/view';
 
 // WP 15.25 (deploy Phase 4 plan §3.4, PR 8; DEPLOY-41): the Backups tab's form rules. The form reads its values with the
 // contract's own schemas, so each bad value is refused on its field before anything reaches the core, and an install
@@ -63,7 +64,10 @@ describe('the backup form', () => {
       time: '03:15',
       keep: '7',
     });
-    expect(draftOfBackup({ ...BACKUP, schedule: 'hourly' })).toMatchObject({ schedule: 'hourly', time: '03:00' });
+    expect(draftOfBackup({ ...BACKUP, schedule: 'hourly' })).toMatchObject({
+      schedule: 'hourly',
+      time: '03:00',
+    });
     expect(draftOfBackup({ ...BACKUP, schedule: 'daily' })).toMatchObject({ schedule: 'daily' });
   });
 
@@ -125,5 +129,21 @@ describe('a dump’s size', () => {
     expect(bytesOf(512)).toEqual({ unit: 'kilobyte', value: 0.5 });
     expect(bytesOf(48_213_504)).toEqual({ unit: 'megabyte', value: 46 });
     expect(bytesOf(3 * 1024 ** 3)).toEqual({ unit: 'gigabyte', value: 3 });
+  });
+});
+
+describe('a backup’s change set in words', () => {
+  const t = (key: string) => key;
+
+  it('names the backup, and a purge says the dumps go too', () => {
+    expect(requestLabel(t, { area: 'backup', action: 'start', slug: 'shop' })).toBe(
+      'deploy.changes.area.backup · deploy.changes.action.start · shop',
+    );
+    expect(requestLabel(t, { area: 'backup', action: 'remove', slug: 'shop', purge: true })).toBe(
+      'deploy.changes.area.backup · deploy.changes.action.remove · shop · deploy.server.backups.withDumps',
+    );
+    expect(requestLabel(t, { area: 'backup', action: 'remove', slug: 'shop', purge: false })).toBe(
+      'deploy.changes.area.backup · deploy.changes.action.remove · shop',
+    );
   });
 });

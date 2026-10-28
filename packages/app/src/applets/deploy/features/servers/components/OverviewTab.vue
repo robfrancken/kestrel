@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n';
 
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
 import { hasProfile } from '../composables/provision';
-import { accessHint, canChange, facts, sizeOf, uptimeOf } from '../composables/view';
+import { accessHint, canChange, facts, sizeOf, unitText, uptimeOf } from '../composables/view';
 import { useServerPageStore } from '../stores/page';
 
 // The Server's Overview (DEPLOY-21, plan §3.3, design §3.13 "The probe"): what the read-only probe found, in words. The
@@ -26,16 +26,9 @@ const offerProvision = computed(
     !hasProfile(page.state),
 );
 
-const unit = (value: number, name: string, display: 'short' | 'long'): string =>
-  new Intl.NumberFormat(undefined, {
-    style: 'unit',
-    unit: name,
-    unitDisplay: display,
-    maximumFractionDigits: 1,
-  }).format(value);
 const size = (kb: number): string => {
-  const { unit: name, value } = sizeOf(kb);
-  return unit(value, name, 'short');
+  const { unit, value } = sizeOf(kb);
+  return unitText(value, unit);
 };
 
 const rows = computed(() => {
@@ -44,7 +37,7 @@ const rows = computed(() => {
   const uptime = uptimeOf(found.uptimeSeconds);
   return [
     { id: 'os', value: found.os?.pretty ?? t('deploy.server.overview.unknownOs') },
-    { id: 'uptime', value: unit(uptime.value, uptime.unit, 'long') },
+    { id: 'uptime', value: unitText(uptime.value, uptime.unit, 'long') },
     { id: 'load', value: found.load.map((n) => n.toFixed(2)).join(' · ') },
     {
       id: 'memory',
