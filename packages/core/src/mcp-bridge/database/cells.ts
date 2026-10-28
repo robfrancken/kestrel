@@ -11,8 +11,14 @@ import { REDACTED } from '#core/util/redact';
 // WP 5.18 plan §3.2.1 items 7 and 8: a result cell as JSON for an agent. Text is cut at MCP_CELL_MAX characters, and
 // each cut is counted; numbers JSON can't hold exactly come as text; binary comes as its size only; dates and the
 // other tagged values as the text the session returned. Every value in a column whose name looks like it holds a
-// secret (`password`, `api_token`) is [redacted], always. It is a seatbelt, not a guard: `SELECT password AS p`
-// defeats it, and the docs say so.
+// secret (`password`, `api_token`, and a password's digest or hash) is [redacted], always. It is a seatbelt, not a
+// guard: `SELECT password AS p` defeats it, and the docs say so.
+
+/** Column names isSecretKeyName misses, normalised as it does (security review of #433). */
+const SECRET_COLUMNS: ReadonlySet<string> = new Set(['passworddigest', 'passwordhash']);
+
+const isSecretColumn = (name: string): boolean =>
+  isSecretKeyName(name) || SECRET_COLUMNS.has(name.toLowerCase().replace(/[\s_.-]/g, ''));
 
 /** `text` cut to `max` characters, never inside a surrogate pair. */
 export function cutText(text: string, max: number): string {
@@ -47,25 +53,26 @@ function toCell(value: CellValue, cuts: { count: number }): McpCell {
 
 /**
  * The cells of one result, with the cuts counted. boundedRead maps a row before it knows the row fits, and stops at
- * the first that doesn't, so `cuts(true)` leaves out that last row's.
+ * the first that doesn't, and the columns can take the last rows' room, so `cuts(kept)` counts the first `kept` rows'.
  */
 export function resultCells(): {
   cell: (value: CellValue, column: number, columns: readonly ColumnMeta[]) => McpCell;
-  cuts: (lastRowDropped: boolean) => number;
+  cuts: (kept: number) => number;
 } {
   const cuts = { count: 0 };
-  let rowStart = 0;
+  /** The cuts before each row mapped. */
+  const before: number[] = [];
   const secret = new Map<number, boolean>();
   return {
     cell(value, column, columns) {
-      if (column === 0) rowStart = cuts.count;
+      if (column === 0) before.push(cuts.count);
       let masked = secret.get(column);
       if (masked === undefined) {
-        masked = isSecretKeyName(columns[column]?.name ?? '');
+        masked = isSecretColumn(columns[column]?.name ?? '');
         secret.set(column, masked);
       }
       return masked && value !== null ? REDACTED : toCell(value, cuts);
     },
-    cuts: (lastRowDropped) => (lastRowDropped ? rowStart : cuts.count),
+    cuts: (kept) => before[kept] ?? cuts.count,
   };
 }

@@ -9,13 +9,17 @@ import {
 } from '@suite/contracts';
 
 import { redactSecretShapes, redactTexts } from '#core/util/redact';
+import { cutUtf8 } from '#core/util/utf8';
 
 // WP 5.18 plan §3.4.1 and the approval's change 5: what an agent hears when its call fails. Errors while connecting
 // become fixed codes with {brand}'s own text, never the driver's host, user or port. A statement's error keeps its
 // code and SQLSTATE, and its text passes through redactSecretShapes and redactTexts with the connection's own user
-// and password before it leaves. A bridge refusal keeps its reason and its text, which are the core's own.
+// and password, then is cut to 2 KiB, before it leaves. A bridge refusal keeps its reason and its text, which are the
+// core's own.
 
 const openInApp = `Open the connection in ${brand.name} to see why.`;
+/** A statement error's text, and its hint, at most (plan §3.4.1). */
+const ERROR_TEXT_MAX_BYTES = 2048;
 
 /** The text for each code a connection's open can fail with: what happened, and what the user can do in the app. */
 const CONNECT_TEXT: Partial<Record<SuiteErrorCode, [message: string, hint: string]>> = {
@@ -73,7 +77,8 @@ export function agentError(error: unknown, secrets: readonly string[]): SuiteErr
       data: { reason },
     });
   if (error.code !== 'READ_ONLY_VIOLATION' && CONNECT_TEXT[error.code]) return connectFailure(error);
-  const scrub = (text: string): string => redactTexts(redactSecretShapes(text), secrets);
+  const scrub = (text: string): string =>
+    cutUtf8(redactTexts(redactSecretShapes(text), secrets), ERROR_TEXT_MAX_BYTES);
   return suiteError(error.code, scrub(error.message), {
     ...(error.hint === undefined ? {} : { hint: scrub(error.hint) }),
     ...(error.engineCode === undefined ? {} : { engineCode: error.engineCode }),

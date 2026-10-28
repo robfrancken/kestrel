@@ -21,6 +21,9 @@ function holding() {
           reject(Object.assign(new Error('aborted'), { code: 'CANCELLED' })),
         );
       }),
+    // One that finishes whatever its signal says, as a driver past the point of cancelling would.
+    'bridge.explain': () =>
+      new Promise((resolve) => waiting.push(() => resolve({ text: 'Seq Scan', truncated: false }))),
   };
   return { handlers, waiting, releaseAll: () => waiting.splice(0).forEach((done) => done()) };
 }
@@ -112,6 +115,37 @@ describe('who sees what', () => {
     const running = a.bridge.bridge.schemas({ connectionId: id });
     await vi.waitFor(() => expect(held.waiting).toHaveLength(1));
     await f.app.mcp.access.set({ connectionId: id, read: false, writes: false });
+    await expect(running).rejects.toMatchObject({ code: 'CANCELLED' });
+    await expect(a.bridge.bridge.schemas({ connectionId: id })).rejects.toMatchObject({
+      data: { reason: 'notVisible' },
+    });
+    held.releaseAll();
+  });
+
+  // Review of #433, item 4: what a revoked call read never reaches the agent, even when it finishes anyway.
+  it('a call that finishes after access is turned off answers CANCELLED', async () => {
+    await f.app.mcp.setEnabled({ enabled: true });
+    const id = await connection(f, 'shop-dev');
+    const a = await agent(f);
+    const running = a.bridge.bridge.explain({ connectionId: id, sql: 'SELECT 1' });
+    await vi.waitFor(() => expect(held.waiting).toHaveLength(1));
+    await f.app.mcp.access.set({ connectionId: id, read: false, writes: false });
+    held.releaseAll();
+    await expect(running).rejects.toMatchObject({ code: 'CANCELLED' });
+  });
+
+  // Review of #433, item 4: a stricter rung protects the connection, which then needs confirming again.
+  it('raising a safety.ladder rung cancels the running call on a connection it protects', async () => {
+    await f.app.mcp.setEnabled({ enabled: true });
+    const id = await connection(f, 'shop-dev', 'development');
+    const a = await agent(f);
+    const running = a.bridge.bridge.schemas({ connectionId: id });
+    await vi.waitFor(() => expect(held.waiting).toHaveLength(1));
+    const { 'safety.ladder': ladder } = await f.app.settings.get();
+    await f.app.settings.set({
+      key: 'safety.ladder',
+      value: { ...ladder, development: { ...ladder.development, execute: 'confirm' } },
+    });
     await expect(running).rejects.toMatchObject({ code: 'CANCELLED' });
     await expect(a.bridge.bridge.schemas({ connectionId: id })).rejects.toMatchObject({
       data: { reason: 'notVisible' },

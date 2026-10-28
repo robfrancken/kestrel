@@ -13,7 +13,9 @@ import { describe, expect, it } from 'vitest';
 
 import { savedGrantsOf } from '#core/files';
 import { agentError } from '#core/mcp-bridge/database/errors';
+import { MCP_COLUMN_NAME_MAX, MCP_COLUMNS_MAX } from '#core/mcp-bridge/database/read';
 import { MCP_REFUSED_FUNCTIONS, readStatement } from '#core/mcp-bridge/database/statement';
+import { boundedRead } from '#core/runtime/query/bounded-read';
 import { summarize } from '#core/runtime/safety';
 import { decide } from '#core/runtime/safety/rules';
 import { agent, connection, useBridge, type BridgeFixture } from './harness';
@@ -48,8 +50,47 @@ const POSTGRES_FUNCTIONS = [
   "SELECT pg_catalog.pg_read_file('x')",
   "SELECT pg_read_file /* a comment */ ('x')",
   "SELECT ts_stat('SELECT 1')",
+  // Review of #433, item 1: a Unicode-escaped name spells any function.
+  'SELECT U&"\\0070g_read_file"(\'/etc/passwd\')',
+  "SELECT u&\"\\0064blink_exec\"('host=evil','DELETE FROM t')",
+  "SELECT U&\"!0070g_read_file\" UESCAPE '!' ('/etc/passwd')",
+  // Item 3: SQL in a string, adminpack's files, and Aurora's S3 and Lambda.
+  "SELECT ts_rewrite('a & b'::tsquery, 'SELECT t, s FROM aliases')",
+  "SELECT * FROM crosstab('SELECT 1, 2, 3') AS t(a int, b int)",
+  "SELECT * FROM crosstab2('SELECT 1, 2, 3')",
+  "SELECT * FROM connectby('t', 'id', 'parent', '1', 0) AS t(id int, parent int, level int)",
+  "SELECT pg_file_unlink('postgresql.conf')",
+  "SELECT pg_file_rename('a', 'b')",
+  "SELECT pg_file_sync('a')",
+  'SELECT * FROM pg_logdir_ls()',
+  "SELECT * FROM aws_s3.query_export_to_s3('SELECT 1', aws_commons.create_s3_uri('b', 'k', 'r'))",
+  "SELECT aws_s3.table_import_from_s3('t', '', '(format csv)', 'b', 'k', 'r')",
+  "SELECT aws_lambda.invoke('arn:aws:lambda:x', '{}'::json)",
 ];
-const MYSQL_FUNCTIONS = ["SELECT LOAD_FILE('/etc/passwd')", "SELECT sys_exec('id')", "SELECT sys_eval('id')"];
+const MYSQL_FUNCTIONS = [
+  "SELECT LOAD_FILE('/etc/passwd')",
+  "SELECT sys_exec('id')",
+  "SELECT sys_eval('id')",
+  // Review of #433, item 3: Aurora MySQL's Lambda calls.
+  "SELECT lambda_sync('arn:aws:lambda:x', '{}')",
+  "SELECT mysql.lambda_async('arn:aws:lambda:x', '{}')",
+  // Item 2: with NO_BACKSLASH_ESCAPES the string ends at the backslash, and with ANSI_QUOTES "…" is a name.
+  "SELECT 'a\\', LOAD_FILE(0x2f6574632f706173737764), 'b'",
+  'SELECT "LOAD_FILE"(\'/etc/passwd\')',
+];
+/** Review of #433, item 5: reads that lock rows or take a named lock. */
+const LOCKING_READS: [string, SqlDialect][] = [
+  ['SELECT * FROM orders FOR UPDATE', 'postgres'],
+  ['SELECT * FROM orders FOR NO KEY UPDATE', 'postgres'],
+  ['SELECT * FROM orders FOR SHARE', 'postgres'],
+  ['SELECT * FROM orders FOR KEY SHARE', 'postgres'],
+  ['SELECT pg_advisory_lock(1)', 'postgres'],
+  ['SELECT pg_try_advisory_xact_lock(1)', 'postgres'],
+  ['SELECT * FROM orders FOR UPDATE', 'mysql'],
+  ['SELECT * FROM orders LOCK IN SHARE MODE', 'mariadb'],
+  ["SELECT GET_LOCK('deploy', 10)", 'mysql'],
+  ["SELECT GET_LOCK('deploy', 10)", 'mariadb'],
+];
 
 const reasonOf = (run: () => unknown): unknown => {
   try {
@@ -96,8 +137,19 @@ describe('layer 1: the bridge’s own check', () => {
       'SELECT lower(name) FROM users',
       'SELECT 1;',
       'SELECT 1; -- done',
+      // A Unicode-escaped string is a value, not a name; a bitwise & beside a quoted name is no escape.
+      "SELECT U&'\\0041' AS a",
+      'SELECT u & "flags" FROM settings',
+      // Postgres reads a backslash in a string as itself.
+      "SELECT 'C:\\temp' AS path",
+      'SELECT * FROM orders FOR_UPDATE',
     ])
       expect(readStatement(sql, 'postgres', 'postgres').sql, sql).toMatch(/^SELECT/);
+    expect(readStatement('SELECT "invoked" FROM t', 'mysql', 'mysql').sql).toMatch(/^SELECT/);
+  });
+
+  it.each(LOCKING_READS)('refuses the locking read %s on %s with readsOnly', (sql, dialect) => {
+    expect(reasonOf(() => readStatement(sql, dialect, dialect))).toBe('readsOnly');
   });
 
   it('refuses no statement, or comments only', () => {
@@ -153,6 +205,17 @@ describe('agent errors', () => {
     expect(error.code).toBe('QUERY_ERROR');
     expect(error.engineCode).toBe('42501');
     expect(`${error.message} ${error.hint ?? ''}`).not.toMatch(/shop_admin|hunter2-secret|:pw@/);
+  });
+
+  // Review of #433, item 5: the engine's text can quote data, so it is cut too.
+  it('a statement error is cut to 2 KiB', () => {
+    const error = agentError(
+      suiteError('QUERY_ERROR', `bad value ${'é'.repeat(4000)}`, { hint: 'h'.repeat(5000) }),
+      [],
+    );
+    expect(Buffer.byteLength(error.message)).toBeLessThanOrEqual(2048);
+    expect(Buffer.byteLength(error.hint ?? '')).toBeLessThanOrEqual(2048);
+    expect(error.message).toMatch(/^bad value é/);
   });
 
   it('a refusal keeps its reason and text', () => {
@@ -292,6 +355,28 @@ describe('bridge.runQuery on SQLite, every layer', () => {
     ).rejects.toMatchObject({ data: { reason: 'oneStatement' } });
   });
 
+  // Review of #433, item 4: a call cancelled while its session opened sends nothing to the database.
+  it('a read whose signal aborted while the session opened runs nothing', async () => {
+    await f.app.mcp.setEnabled({ enabled: true });
+    const { id, file } = await sqlite(f);
+    const a = await agent(f);
+    await a.bridge.bridge.runQuery({ connectionId: id, sql: 'select 1' });
+    const aborted = new AbortController();
+    const read = boundedRead(f.core.services, {
+      connectionId: id,
+      sql: "insert into mcp_canary (note) values ('ran')",
+      origin: 'mcp',
+      job: 'mcp',
+      check: () => (aborted.abort(), Promise.resolve()),
+      readOnly: [],
+      maxRows: 1,
+      cell: (value) => value,
+      signal: aborted.signal,
+    });
+    await expect(read).rejects.toMatchObject({ code: 'CANCELLED' });
+    expect(canary(file)).toEqual([{ note: 'alive' }]);
+  });
+
   it('caps rows at the smaller of the call’s and the setting’s, and says when more were there', async () => {
     await f.app.mcp.setEnabled({ enabled: true });
     const { id } = await sqlite(f, { count: 3 });
@@ -333,6 +418,33 @@ describe('bridge.runQuery on SQLite, every layer', () => {
     );
   });
 
+  // Review of #433, item 5: names come from the statement, so they are capped, and counted with the rows.
+  it('cuts column names, counts them in the 1 MiB, and refuses a result with too many columns', async () => {
+    await f.app.mcp.setEnabled({ enabled: true });
+    // 200 cells of about 20 bytes a row: the rows pass 1 MiB at about 230 of them, and the names take 50 KB more.
+    const { id } = await sqlite(f, { count: 1000, text: 'y'.repeat(20) });
+    await f.app.settings.set({ key: 'mcp.maxRows', value: 1000 });
+    const a = await agent(f);
+    const long = 'c'.repeat(300);
+    const aliases = Array.from({ length: 200 }, (_, i) => `body as "${long}${i}"`).join(', ');
+    const result = await a.bridge.bridge.runQuery({
+      connectionId: id,
+      sql: `select ${aliases} from many`,
+      maxRows: 1000,
+    });
+    expect(result.columns).toHaveLength(200);
+    expect(result.columns.every((column) => column.name.length <= MCP_COLUMN_NAME_MAX)).toBe(true);
+    expect(result.truncated.bytes).toBe(true);
+    expect(
+      new TextEncoder().encode(JSON.stringify([result.columns, result.rows])).length,
+    ).toBeLessThanOrEqual(MCP_ROWS_MAX_BYTES);
+
+    const wide = Array.from({ length: MCP_COLUMNS_MAX + 1 }, (_, i) => `${i} as c${i}`).join(', ');
+    await expect(a.bridge.bridge.runQuery({ connectionId: id, sql: `select ${wide}` })).rejects.toMatchObject(
+      { code: 'INVALID_INPUT', message: expect.stringMatching(/columns/) as string },
+    );
+  });
+
   it('gives cells as JSON: big integers as text, binary as its size, dates as ISO text', async () => {
     await f.app.mcp.setEnabled({ enabled: true });
     const { id } = await sqlite(f);
@@ -358,6 +470,12 @@ describe('bridge.runQuery on SQLite, every layer', () => {
       sql: 'select password as p from users',
     });
     expect(aliased.rows).toEqual([['hunter2-secret']]);
+    // Review of #433, item 5: digests and hashes of passwords are masked too.
+    const hashed = await a.bridge.bridge.runQuery({
+      connectionId: id,
+      sql: 'select password as password_digest, password as "passwordHash", password as password_hash from users',
+    });
+    expect(hashed.rows).toEqual([['[redacted]', '[redacted]', '[redacted]']]);
   });
 
   it('a statement error comes back with its code and no driver secrets', async () => {

@@ -24,6 +24,13 @@ import { readStatement } from './statement';
 // with origin mcp, and runs on a job session of its own, read-only, closed after the call. Nothing goes to query
 // history, which is the user's per-tab record.
 
+/** A result's columns, at most; a wider result is refused (security review of #433). */
+export const MCP_COLUMNS_MAX = 1000;
+/** A column's name and type are cut to this many characters. */
+export const MCP_COLUMN_NAME_MAX = 256;
+
+const jsonBytes = (value: unknown): number => Buffer.byteLength(JSON.stringify(value));
+
 /** The checked connection of a call that names one. */
 export function connectionOf(context: BridgeCallContext): ConnectionConfig {
   if (!context.connection) throw suiteError('INTERNAL', 'The call names no connection');
@@ -124,10 +131,28 @@ export const runQuery: BridgeMethodHandler<'bridge.runQuery'> = async (params, c
       cell: cells.cell,
       signal,
     });
+    if (read.columns.length > MCP_COLUMNS_MAX)
+      throw suiteError('INVALID_INPUT', `The result has more than ${MCP_COLUMNS_MAX} columns: select fewer`);
+    const columns = read.columns.map((column) => ({
+      name: cutText(column.name, MCP_COLUMN_NAME_MAX),
+      type: column.typeName ? cutText(column.typeName, MCP_COLUMN_NAME_MAX) : null,
+    }));
+    // The names come from the statement, so they count toward the 1 MiB too: the last rows give way.
+    const rows = [...read.rows];
+    let bytes = jsonBytes(columns) + jsonBytes(rows);
+    let dropped = false;
+    while (rows.length > 0 && bytes > MCP_ROWS_MAX_BYTES) {
+      bytes -= jsonBytes(rows.pop()) + (rows.length > 0 ? 1 : 0);
+      dropped = true;
+    }
     return {
-      columns: read.columns.map((column) => ({ name: column.name, type: column.typeName || null })),
-      rows: read.rows,
-      truncated: { ...read.truncated, cells: cells.cuts(read.truncated.bytes) },
+      columns,
+      rows,
+      truncated: {
+        rows: read.truncated.rows,
+        bytes: read.truncated.bytes || dropped,
+        cells: cells.cuts(rows.length),
+      },
       ms: read.ms,
     };
   } catch (error) {

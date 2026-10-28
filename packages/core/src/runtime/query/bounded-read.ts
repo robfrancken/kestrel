@@ -106,6 +106,8 @@ export async function boundedRead<T>(
       await session.exclusive(
         options.origin,
         async (driver, tools) => {
+          // Cancelled while the session opened, the check ran or the slot was busy: nothing is sent (review of #433).
+          if (options.signal.aborted) throw suiteError('CANCELLED', 'Cancelled');
           for (const sql of options.readOnly) await tools.exec(sql, options.signal);
           try {
             await reportStatement(

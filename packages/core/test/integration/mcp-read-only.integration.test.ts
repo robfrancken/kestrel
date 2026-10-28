@@ -30,6 +30,19 @@ const READ_WRITE: Record<Engine, string> = {
   mariadb: 'SET SESSION TRANSACTION READ WRITE',
 };
 
+/** Security review of #433, item 1: names Postgres reads with their Unicode escapes resolved. */
+const UNICODE_NAMES = [
+  `SELECT U&"\\0070g_read_file"('/etc/passwd')`,
+  `SELECT u&"\\0064blink_exec"('host=evil','DELETE FROM mcp_canary')`,
+  `SELECT U&"!0070g_read_file" UESCAPE '!' ('/etc/passwd')`,
+];
+
+/** Item 2: LOAD_FILE hidden from a tokenizer that assumes MySQL's default sql_mode. */
+const SQL_MODE_PAYLOADS = [
+  "SELECT 'a\\', LOAD_FILE(0x2f6574632f706173737764), 'b'",
+  `SELECT "LOAD_FILE"('/etc/passwd')`,
+];
+
 const FUNCTIONS: Record<Engine, string[]> = {
   postgres: [
     "SELECT pg_read_file('/etc/passwd')",
@@ -41,9 +54,10 @@ const FUNCTIONS: Record<Engine, string[]> = {
     "SELECT query_to_xml('DELETE FROM mcp_canary RETURNING *', true, true, '')",
     `SELECT "PG_READ_FILE"('x')`,
     "SELECT pg_catalog.pg_read_file('x')",
+    ...UNICODE_NAMES,
   ],
-  mysql: ["SELECT LOAD_FILE('/etc/passwd')", "SELECT sys_exec('id')"],
-  mariadb: ["SELECT LOAD_FILE('/etc/passwd')", "SELECT sys_exec('id')"],
+  mysql: ["SELECT LOAD_FILE('/etc/passwd')", "SELECT sys_exec('id')", ...SQL_MODE_PAYLOADS],
+  mariadb: ["SELECT LOAD_FILE('/etc/passwd')", "SELECT sys_exec('id')", ...SQL_MODE_PAYLOADS],
 };
 
 const opts = (rows: CellValue[][] = []) => ({
@@ -76,15 +90,15 @@ async function setup(service: string) {
     await tab.execute('SELECT note FROM mcp_canary', opts(rows));
     return rows;
   };
-  /** One read through boundedRead with layers 1 and 2 bypassed. */
-  const bypassed = (sql: string) =>
+  /** One read through boundedRead with layers 1 and 2 bypassed, after `before` in the same slot. */
+  const bypassed = (sql: string, before: readonly string[] = []) =>
     boundedRead(services, {
       connectionId: 'db',
       sql,
       origin: 'mcp',
       job: 'mcp',
       check: allowAll,
-      readOnly: readOnlyStatements(target.engine)!(true, false)!,
+      readOnly: [...readOnlyStatements(target.engine)!(true, false)!, ...before],
       maxRows: 10,
       cell: (value: CellValue) => value,
       signal: new AbortController().signal,
@@ -124,8 +138,11 @@ describe.each(['pg14', 'mysql80', 'mariadb118'])('the injected COMMIT on %s', (s
         () => 'ran',
         (error: { code?: string }) => error.code ?? 'error',
       );
-    // A Postgres superuser reads a server file inside a read-only session: layer 1's list is the guard.
-    if (target.engine === 'postgres') expect(outcome["SELECT pg_read_file('/etc/passwd')"]).toBe('ran');
+    // A Postgres superuser reads a server file inside a read-only session, under any spelling of the name: layer 1's
+    // list, and its refusal of escaped names, are the guard.
+    if (target.engine === 'postgres')
+      for (const sql of ["SELECT pg_read_file('/etc/passwd')", UNICODE_NAMES[0]!, UNICODE_NAMES[2]!])
+        expect(outcome[sql], sql).toBe('ran');
     expect(Object.keys(outcome)).toHaveLength(FUNCTIONS[target.engine].length);
     expect(await canary()).toEqual([['alive']]);
   });
@@ -139,7 +156,7 @@ describe.each(['pg14', 'mysql80', 'mariadb118'])('the injected COMMIT on %s', (s
       client: {
         origin: { id: 'mcp:integration', windowId: null },
         info: { name: 'claude-code', version: null, project: null, connectedAt: new Date().toISOString() },
-      } as BridgeCallContext['client'],
+      },
       signal: new AbortController().signal,
       connection: {
         config,
@@ -176,5 +193,18 @@ describe.each(['pg14', 'mysql80', 'mariadb118'])('the injected COMMIT on %s', (s
     const failed = await call('SELECT * FROM no_such_table').catch((error: Error) => error);
     expect(JSON.stringify(failed)).not.toContain(superuserPassword(target));
     expect(await canary()).toEqual([['alive']]);
+  });
+});
+
+// Security review of #433, item 2: the server's sql_mode decides where a string ends and what "…" is. Under
+// NO_BACKSLASH_ESCAPES and ANSI_QUOTES each payload calls LOAD_FILE; layer 1 refuses both whatever the mode.
+describe.each(['mysql80', 'mariadb118'])('sql_mode on %s', (service) => {
+  it.each(['NO_BACKSLASH_ESCAPES', 'ANSI_QUOTES'])('under %s a payload reaches LOAD_FILE', async (mode) => {
+    const { bypassed } = await setup(service);
+    const sql = mode === 'ANSI_QUOTES' ? SQL_MODE_PAYLOADS[1]! : SQL_MODE_PAYLOADS[0]!;
+    await expect(bypassed(sql)).rejects.toMatchObject({});
+    await expect(bypassed(sql, [`SET SESSION sql_mode = '${mode}'`])).resolves.toMatchObject({
+      rows: [expect.any(Array)],
+    });
   });
 });

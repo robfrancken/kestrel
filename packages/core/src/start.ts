@@ -1,4 +1,4 @@
-import { isSuiteError, toSuiteError } from '@suite/contracts';
+import { isSuiteError, toSuiteError, type EventPayload } from '@suite/contracts';
 import type { DriverDescriptor } from '@suite/driver-api';
 import {
   createCoreServer,
@@ -117,10 +117,16 @@ export function startCore(options: StartCoreOptions): CoreHandle {
     drivers: createDriverRegistry(options.drivers ?? loadBuiltinDrivers()),
     events: {
       ...bus,
-      // WP 5.18: a Project's links decide what an MCP client sees, so the bridge hears when they change.
+      // WP 5.18: a Project's links decide what an MCP client sees, and the safety ladder which connections are
+      // protected (review of #433), so the bridge hears when either changes.
       broadcast(event, payload) {
         bus.broadcast(event, payload);
-        if (event === 'projects.changed') mcp?.changed();
+        if (
+          event === 'projects.changed' ||
+          (event === 'settings.changed' &&
+            (payload as EventPayload<'settings.changed'>).keys.includes('safety.ladder'))
+        )
+          mcp?.changed();
       },
     } satisfies EventBus,
     logger,
