@@ -34,7 +34,10 @@ export function reasonOf(error: SuiteError): DeployReason | null {
   return (DEPLOY_REASONS as readonly unknown[]).includes(reason) ? (reason as DeployReason) : null;
 }
 
-/** A failure in words: a deploy refusal from the locale (the lock's owner and age for DEPLOY_LOCKED), else the core's. */
+/**
+ * A failure in words: a deploy refusal from the locale (the lock's owner and age for DEPLOY_LOCKED), else the core's,
+ * as for a reason this feature has no string for (a Server page's, which the servers feature words).
+ */
 export function failureText(error: SuiteError, i18n: FeatureContext['i18n']): string {
   const reason = reasonOf(error);
   if (reason === 'locked') {
@@ -45,7 +48,12 @@ export function failureText(error: SuiteError, i18n: FeatureContext['i18n']): st
       since: typeof since === 'string' ? formatDateTime(since) : '',
     });
   }
-  if (reason !== null) return i18n.t(`deploy.reason.${reason}`);
+  if (reason !== null) {
+    // vue-i18n answers a missing key with the key itself: a reason without a string here keeps the core's words.
+    const key = `deploy.reason.${reason}`;
+    const text = i18n.t(key);
+    if (text !== key) return text;
+  }
   return error.hint ? `${error.message} ${error.hint}` : error.message;
 }
 

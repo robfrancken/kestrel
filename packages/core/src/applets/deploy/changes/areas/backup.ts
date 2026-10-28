@@ -39,8 +39,10 @@ import {
 //
 // Before an install, a read-only script checks, as root: the dump tool, the socket login (by listing the databases, so
 // a missing one is `backupDatabaseMissing`), and that the folders the script and the dumps go in are root's, written
-// by no one else and not links (review of #343). Undo is the job's own revert when a step fails, and `remove`: the
-// timer disabled first, then its files, then systemd reloaded; the dumps stay unless `purge` (the destructive rung),
+// by no one else and not links (review of #343). An install, and Run now, warn `backupDiskLow` when the backups
+// folder's disk has less free space than twice the backup's last dump (§3.4, 2.38.0). Undo is the job's own revert
+// when a step fails, and `remove`: the timer disabled first, then its files, then systemd reloaded; the dumps stay
+// unless `purge` (the destructive rung),
 // which checks the folders it removes first, and also removes the dumps a plain remove kept. Run now starts the
 // service without waiting (`--no-block`), so the dump never holds the Server's lock.
 // The checks' script and deploy.backups.list's are backup-read.ts.
@@ -139,6 +141,16 @@ function checkEngine(
     );
 }
 
+/**
+ * `backupDiskLow` when the folder's disk has less free space than twice its last dump, as the checks read them: the
+ * next dump needs room beside the last one until the old one goes. Nothing when either is unknown.
+ */
+function diskWarnings(checks: BackupChecks | undefined, folder: string): Pick<AreaPlan, 'warnings'> {
+  const last = checks?.lastDumps.get(folder);
+  const freeKb = checks?.freeKb ?? null;
+  return last !== undefined && freeKb !== null && last * 2 > freeKb * 1024 ? { warnings: ['backupDiskLow'] } : {};
+}
+
 // ── Planning ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** systemd's OnCalendar for a schedule the contract allows (the Server's own time zone). */
@@ -186,6 +198,7 @@ function install(
       // A timer that was running keeps its old schedule until it starts again.
       ...(live.get(paths.timer)?.kind === 'file' ? [command('restart', 'systemctl', 'restart', timer)] : []),
     ],
+    ...diskWarnings(inspected, paths.folder),
   };
 }
 
@@ -237,6 +250,7 @@ export const backup: AreaModule<BackupRequest, BackupChecks> = {
         riskClass: 'execute',
         // Without waiting for the dump, which would hold the Server's lock: the listing says how it ended.
         operations: [command('start', 'systemctl', 'start', '--no-block', `${unitOf(slug)}.service`)],
+        ...diskWarnings(inspected, paths.folder),
       };
     }
     const files = [paths.script, paths.service, paths.timer];

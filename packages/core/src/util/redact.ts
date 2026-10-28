@@ -17,6 +17,13 @@ export function redactTexts(text: string, values: readonly string[]): string {
   return redacted;
 }
 
+/**
+ * A URL's password, its scheme and user kept (`mysql://root:pw@db`, security review of #405). The user runs to the
+ * first `:`, the password to the last `@` before the host's end, so an `@` in either stays out of the host. A scheme
+ * starts only where none could, and runs to 32 characters at most; each `://` ends the scan before it, so the whole
+ * is linear.
+ */
+const URL_PASSWORD = /(?<![A-Za-z0-9+.-])([A-Za-z][A-Za-z0-9+.-]{0,31}:\/\/[^\s/?#:]*:)[^\s/?#]+@/g;
 /** A scheme and a credential after it, as sent (`Bearer <token>`, `Basic <base64>`): never a plain lowercase word. */
 const AUTH_SCHEME = /\b(Bearer|Basic|Token)\s+(?![a-z]+(?![A-Za-z0-9._~+/=-]))[A-Za-z0-9._~+/=-]{8,}/g;
 /**
@@ -68,14 +75,18 @@ function redactKeyed(text: string): string {
   return out + text.slice(last);
 }
 
+/** An AWS secret access key: 40 characters of base64, slashes among them, mixing upper and lower case and digits. */
+const AWS_SECRET = /^(?=[A-Za-z0-9+/]{40}$)(?=.*[a-z])(?=.*[A-Z])/;
+
 /**
- * A run OPAQUE found, unless it is a path: one with a slash is opaque only when a part of it is (16 or more
- * characters mixing upper and lower case and digits, or holding a digit after a secret-looking part, as a token
- * after `/reset-password/` does), so `/api/v2/orders/128`, `node_modules/react-dom/cjs` and a hex file name stay.
+ * A run OPAQUE found, unless it is a path: one with a slash is opaque only when it is shaped like an AWS secret key
+ * (security review of #405) or a part of it is opaque (16 or more characters mixing upper and lower case and digits,
+ * or holding a digit after a secret-looking part, as a token after `/reset-password/` does), so `/api/v2/orders/128`,
+ * `node_modules/react-dom/cjs` and a hex file name stay.
  */
 function opaque(run: string): boolean {
   if (run === REDACTED || !/\d/.test(run)) return false;
-  if (!run.includes('/')) return true;
+  if (!run.includes('/') || AWS_SECRET.test(run)) return true;
   const parts = run.split('/');
   return parts.some(
     (part, at) =>
@@ -87,13 +98,16 @@ function opaque(run: string): boolean {
 
 /**
  * Review Phase 3 plan §3.1.6: text a page or a server wrote (a console line, an error), with anything shaped like a
- * secret replaced by [redacted]: a bearer or basic credential, a JWT, the value of a secret-looking key (`password=`,
- * `password: `, `"api_key":`, a session cookie), and a run of 32 or more base64 or hex characters holding a digit
- * that isn't a path. Linear in the text's length, whatever it holds (security review of #365). For text whose secrets
- * aren't known by value (redactTexts is for those); `sites`' request inspector uses it too.
+ * secret replaced by [redacted]: a URL's password, a bearer or basic credential, a JWT, the value of a secret-looking
+ * key (`password=`, `password: `, `"api_key":`, a session cookie), and a run of 32 or more base64 or hex characters
+ * holding a digit that isn't a path. Linear in the text's length, whatever it holds (security review of #365). For
+ * text whose secrets aren't known by value (redactTexts is for those); `sites`' request inspector uses it too.
  */
 export function redactSecretShapes(text: string): string {
   return redactKeyed(
-    text.replace(AUTH_SCHEME, (_match, scheme: string) => `${scheme} ${REDACTED}`).replace(JWT, REDACTED),
+    text
+      .replace(URL_PASSWORD, (_match, start: string) => `${start}${REDACTED}@`)
+      .replace(AUTH_SCHEME, (_match, scheme: string) => `${scheme} ${REDACTED}`)
+      .replace(JWT, REDACTED),
   ).replace(OPAQUE, (run) => (opaque(run) ? REDACTED : run));
 }

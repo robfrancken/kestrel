@@ -256,6 +256,8 @@ export interface FakeHeartbeat {
 export interface ServerTimers {
   backups: Map<string, FakeBackup>;
   heartbeats: Map<string, FakeHeartbeat>;
+  /** The dumps a plain remove left in each backup's folder, until a purge removes the folder. */
+  kept: Map<string, ServerBackupDump[]>;
 }
 
 /** A CI plan and the key pair it made: the private half lives only here, until apply hands it over or the plan goes. */

@@ -29,7 +29,8 @@ export interface Releases {
 export const liveRelease = (releases: ServerReleases | null): DeployRelease | null =>
   releases?.releases.items.find((release) => release.current) ?? null;
 
-const usable = (target: DeployTarget): boolean =>
+/** Whether the environment's Server can be read: it has settings, and nothing but an unapproved recipe stops it. */
+export const serverReadable = (target: DeployTarget): boolean =>
   (target.problem === null || target.problem === 'recipeNotApproved') && target.settings !== null;
 
 export function useReleases(projectId: () => string | null, target: () => DeployTarget): Releases {
@@ -43,7 +44,7 @@ export function useReleases(projectId: () => string | null, target: () => Deploy
     const id = projectId();
     const shown = target();
     const mine = (asked += 1);
-    if (id === null || !usable(shown)) {
+    if (id === null || !serverReadable(shown)) {
       data.value = null;
       return;
     }

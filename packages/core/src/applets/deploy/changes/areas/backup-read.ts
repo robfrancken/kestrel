@@ -18,8 +18,9 @@ import { framedLines, newMarker, runRemote, withSignal } from '#core/applets/dep
 import { shellQuote } from '#core/util/shell-quote';
 
 // What the backup area (backup.ts) reads from the Server, read-only (deploy Phase 4 plan §3.4): the checks before an
-// install, as root (the dump tool, the socket login by listing the databases, and the folders the script and the dumps
-// go in), and deploy.backups.list (the timers, their scripts' settings line, systemd's next and last run, and root's
+// install, as root (the dump tool, the socket login by listing the databases, the folders the script and the dumps
+// go in, and each backup folder's newest dump), with the free space on the backups folder's disk as the login's `df`
+// sees it, and deploy.backups.list (the timers, their scripts' settings line, systemd's next and last run, and root's
 // `find` of each backup's folder). Each script inserts nothing but fixed text and shellQuote'd values; its output is
 // framed with a random marker, cut on the Server and parsed strictly here: it is the Server's own.
 
@@ -86,6 +87,10 @@ export interface BackupChecks {
    * null when it wasn't listed (not a folder, or a link). A folder missing from a listing that isn't `yes` may be there.
    */
   listed: 'yes' | 'no' | 'cut' | null;
+  /** The KiB free on the backups folder's disk (or the nearest folder above it that exists); null when df didn't say. */
+  freeKb: number | null;
+  /** Each backup folder's newest dump, in bytes. */
+  lastDumps: Map<string, number>;
 }
 
 /** The checks script's first line, so tests can tell it apart. */
@@ -102,6 +107,8 @@ const PLAIN = `tr -d '\\000-\\011\\013-\\036\\177'`;
  * postgres, by peer authentication) logs in over the socket, by listing its databases. Changes nothing. Root lists the
  * backups folder (never the login, which may not read it), unless it is a link: each entry NUL-terminated, then an
  * empty one that only a whole listing ends with, so a listing cut short or failed is told apart from an empty one.
+ * Root's find then names each backup folder's newest dump and its size (find follows no link), and the login's df the
+ * space free where the dumps go (§3.4: a dump needs room for itself beside the last one).
  */
 export function backupChecksScript(
   marker: string,
@@ -129,7 +136,13 @@ export function backupChecksScript(
     '    folder "$B/$e"',
     `  done < <(r find "$B" -mindepth 1 -maxdepth 1 -printf '%f\\0' 2>/dev/null && printf '\\0')`,
     '  say listed "$listed"',
+    `  r find "$B" -mindepth 2 -maxdepth 2 -type f -name '*.sql.gz' -printf '%h\\037%T@\\037%s\\n' 2>/dev/null | ` +
+      `awk -F $'\\037' '{ if (!($1 in t) || $2 + 0 > t[$1] + 0) { t[$1] = $2; s[$1] = $3 } } ` +
+      `END { for (h in t) printf "%s\\037%s\\n", h, s[h] }' | head -n ${FOLDERS_MAX} | ${PLAIN} | ` +
+      'while IFS= read -r d; do say dump "$d"; done',
     'fi',
+    `nearest() { local d=$1; while [ ! -d "$d" ]; do d=$(dirname -- "$d"); done; printf '%s' "$d"; }`,
+    `say disk "$(df -Pk -- "$(nearest "$B")" 2>/dev/null | awk 'NR==2 {print $4}')"`,
     ...engines.flatMap((engine) => {
       const { tool, login } = ENGINES[engine];
       return [
@@ -143,10 +156,10 @@ export function backupChecksScript(
   ].join('\n');
 }
 
-const isCheckedFolder = (path: string): boolean =>
-  path === SCRIPTS ||
-  path === BACKUPS ||
-  (path.startsWith(`${BACKUPS}/`) && BACKUP_SLUG_PATTERN.test(path.slice(BACKUPS.length + 1)));
+const isBackupFolder = (path: string): boolean =>
+  path.startsWith(`${BACKUPS}/`) && BACKUP_SLUG_PATTERN.test(path.slice(BACKUPS.length + 1));
+const isCheckedFolder = (path: string): boolean => path === SCRIPTS || path === BACKUPS || isBackupFolder(path);
+const KIB_OR_BYTES = /^\d{1,15}$/;
 
 /** The checks script's output; a line that doesn't parse, or names another folder or engine, is left out. */
 export function parseBackupChecks(output: string, marker: string): BackupChecks {
@@ -155,9 +168,21 @@ export function parseBackupChecks(output: string, marker: string): BackupChecks 
   ) as BackupChecks['engines'];
   const folders = new Map<string, FolderState>();
   let listed: BackupChecks['listed'] = null;
-  for (const [key = '', first = '', second = '', third = ''] of framedLines(output, marker)) {
+  let freeKb: number | null = null;
+  const lastDumps = new Map<string, number>();
+  for (const fields of framedLines(output, marker)) {
+    const [key = '', first = '', second = '', third = ''] = fields;
     if (key === 'listed') {
       if (first === 'yes' || first === 'no' || first === 'cut') listed = first;
+      continue;
+    }
+    if (key === 'disk') {
+      if (fields.length === 2 && KIB_OR_BYTES.test(first)) freeKb = Number(first);
+      continue;
+    }
+    if (key === 'dump') {
+      if (fields.length === 3 && isBackupFolder(first) && KIB_OR_BYTES.test(second) && !lastDumps.has(first))
+        lastDumps.set(first, Number(second));
       continue;
     }
     if (key === 'folder') {
@@ -176,7 +201,7 @@ export function parseBackupChecks(output: string, marker: string): BackupChecks 
     else if (key === 'db' && BACKUP_DATABASE_PATTERN.test(second) && found.databases.size < DATABASES_MAX)
       found.databases.add(second);
   }
-  return { engines, folders, listed };
+  return { engines, folders, listed, freeKb, lastDumps };
 }
 
 // ── deploy.backups.list ──────────────────────────────────────────────────────────────────────────────────────────

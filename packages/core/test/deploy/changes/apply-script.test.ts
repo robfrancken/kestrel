@@ -483,6 +483,8 @@ describe.runIf(unix)('a backup timer through the job (deploy Phase 4 plan §3.4)
       [`/var/backups/${exe}`, { kind: 'absent' }],
     ]),
     listed: null,
+    freeKb: null,
+    lastDumps: new Map(),
   };
   const probe = {
     services: [{ id: 'mysql', installed: true, active: true, version: '8.0.39' }],

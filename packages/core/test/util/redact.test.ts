@@ -69,6 +69,46 @@ describe('redactSecretShapes', () => {
     );
   });
 
+  // Security review of #405: a password in a URL, and an AWS secret access key with a slash in it.
+  it('replaces the password in a URL, keeping the scheme, the user and the host', () => {
+    expect(redactSecretShapes('connect mysql://root:hunter2@db.internal:3306/shop failed')).toBe(
+      'connect mysql://root:[redacted]@db.internal:3306/shop failed',
+    );
+    expect(redactSecretShapes('REDIS_URL redis://:s3cret@cache:6379/0')).toBe(
+      'REDIS_URL redis://:[redacted]@cache:6379/0',
+    );
+    // An @ in the password, or in the user, is still not the host.
+    expect(redactSecretShapes('postgresql://app:p@ss:word@10.0.0.5/app?sslmode=require')).toBe(
+      'postgresql://app:[redacted]@10.0.0.5/app?sslmode=require',
+    );
+    expect(redactSecretShapes('smtp://mail@shop.test:hunter22@smtp.example.com:587')).toBe(
+      'smtp://mail@shop.test:[redacted]@smtp.example.com:587',
+    );
+    for (const text of [
+      'https://shop.test:8443/login?next=ana@shop.test',
+      'cloned https://ana@github.com/shop/app.git',
+      'ssh://git@github.com:22/shop/app.git',
+      'http://[::1]:8080/health',
+      'https://shop.test/a:b@c',
+    ])
+      expect(redactSecretShapes(text), text).toBe(text);
+  });
+
+  it('replaces an AWS secret access key, slashes and all', () => {
+    // 40 characters of base64, no part long enough to look opaque by itself.
+    const key = 'Zk8qT3vRm2/pXw9Ls+Hd4B/n7Yc1Ue6Ja0G/t5Fo';
+    expect(redactSecretShapes(`aws configure set aws_secret_access_key ${key}`)).toBe(
+      'aws configure set aws_secret_access_key [redacted]',
+    );
+    expect(redactSecretShapes(`signing with ${key}.`)).toBe('signing with [redacted].');
+    // A path of 40 characters without both cases, or of another length, stays.
+    for (const text of [
+      'cd var/www/shop/releases/20261028/storage12',
+      'at app/Http/Controllers/Api/V2/OrdersCtrl.php:42',
+    ])
+      expect(redactSecretShapes(text), text).toBe(text);
+  });
+
   it('takes linear time on a megabyte of hostile text, for every pattern', () => {
     const MB = 1024 * 1024;
     const hostile = [
@@ -84,6 +124,11 @@ describe('redactSecretShapes', () => {
       'password: ',
       'a1/',
       'A1+',
+      'a://',
+      'a://b:',
+      'a://b@',
+      'a://b:c@',
+      'a.',
       'x',
       '=',
     ];

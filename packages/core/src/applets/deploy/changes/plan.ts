@@ -179,7 +179,7 @@ export const stale = (riskClass: RiskClass, target: string, reason: PreviewRequi
   );
 
 /** deploy.openServer at the Server: where an approval's link goes. */
-const serverLink = (serverId: string): string =>
+export const serverLink = (serverId: string): string =>
   formatDeepLink({ commandId: 'deploy.openServer', payload: { serverId } }, brand.executableName);
 
 /** Facts only: `site apply · web-1 · 2 files, 3 commands`. */

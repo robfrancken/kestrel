@@ -103,6 +103,7 @@ describe('recipeApprovalHash', () => {
     path: '/var/www/app',
     recipe: resolveRecipe({ ...SECTION.recipe }, { path: '/var/www/app' }, facts(), ROOT),
     processes: [],
+    smokeAfterDeploy: false,
   };
 
   it('changes with the source, and with the folder an upload comes from (deploy Phase 2 plan PR 18)', () => {
@@ -495,8 +496,21 @@ describe('deploy.recipe.approve', () => {
     await expect(t.client.deploy.recipe.approve({ projectId, environmentKey: 'dev' })).rejects.toMatchObject({
       code: 'INVALID_INPUT',
       data: { reason: 'tooLongToConfirm' },
+      // The hint names long smoke checks as well as long commands (review of #409).
+      hint: 'Move long commands into a script in the repository, and shorten long smoke checks.',
     });
     expect(t.programs).toEqual([]);
+  });
+
+  it('names only long commands in the hint when the recipe lists no smoke checks', async () => {
+    const t = start();
+    const build = Array.from({ length: 41 }, (_, n) => `echo ${n}`);
+    const { projectId } = await t.project({ deploy: { ...SECTION, recipe: { ...SECTION.recipe, build } } });
+    await expect(t.client.deploy.recipe.approve({ projectId, environmentKey: 'dev' })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'tooLongToConfirm' },
+      hint: 'Move long commands into a script in the repository.',
+    });
   });
 
   it('asks for a recipe that runs nothing on the Server but a smoke check', async () => {
