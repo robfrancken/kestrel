@@ -113,6 +113,15 @@ describe('recipeApprovalHash', () => {
     );
   });
 
+  it('changes when the checks run after each deploy, and only once there are checks (2.38.0)', () => {
+    const checking = { ...use, recipe: { ...use.recipe, smoke: { checks: [USERS_CHECK] } } };
+    expect(recipeApprovalHash({ ...checking, smokeAfterDeploy: true })).not.toBe(
+      recipeApprovalHash(checking),
+    );
+    expect(recipeApprovalHash({ ...checking, smokeAfterDeploy: false })).toBe(recipeApprovalHash(checking));
+    expect(recipeApprovalHash({ ...use, smokeAfterDeploy: true })).toBe(recipeApprovalHash(use));
+  });
+
   it('changes with each smoke check’s id, name, text and expectation, and only once there are checks (deploy Phase 4 plan §3.1.1)', () => {
     const smoke = [USERS_CHECK, QUEUE_CHECK];
     const checking = { ...use, recipe: { ...use.recipe, smoke: { checks: smoke } } };
@@ -456,6 +465,26 @@ describe('deploy.recipe.approve', () => {
     await t.client.deploy.recipe.approve(dev);
     expect(t.programs).toHaveLength(2);
     expect(t.programs[1]?.recipe?.smoke?.[1]?.text).toBe("return config('queue.connections');");
+  });
+
+  it('says in the box and the key whether the checks run after each deploy (2.38.0)', async () => {
+    const t = start();
+    const recipe = { ...SECTION.recipe, smoke: { checks: [USERS_CHECK] } };
+    const section = { ...SECTION, recipe };
+    const { projectId } = await t.project({ deploy: section });
+    const dev = { projectId, environmentKey: 'dev' };
+    await t.client.deploy.recipe.approve(dev);
+    expect(t.programs[0]?.recipe).not.toHaveProperty('smokeAfterDeploy');
+    // Turning it on asks again, and the box says so.
+    const after = { ...SECTION.environments['dev']!, smokeAfterDeploy: true };
+    await t.client.deploy.recipe.save({
+      projectId,
+      section: { ...section, environments: { ...section.environments, dev: after } },
+    });
+    expect((await t.client.deploy.targets.list({ projectId }))[1]?.problem).toBe('recipeNotApproved');
+    await t.client.deploy.recipe.approve(dev);
+    expect(t.programs).toHaveLength(2);
+    expect(t.programs[1]?.recipe?.smokeAfterDeploy).toBe(true);
   });
 
   it('counts each line of a check against the review limit (review of #404)', async () => {

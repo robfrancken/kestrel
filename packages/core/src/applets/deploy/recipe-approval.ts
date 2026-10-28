@@ -83,6 +83,8 @@ export interface RecipeUse {
   path: string;
   recipe: ResolvedDeployRecipe;
   processes: RecipeProcess[];
+  /** The environment runs the smoke checks after each deploy that succeeds (2.38.0). */
+  smokeAfterDeploy?: boolean;
 }
 
 /** A target as a RecipeUse. */
@@ -93,6 +95,7 @@ export const recipeUse = (target: UsableTarget): RecipeUse => ({
   path: target.settings.path,
   recipe: target.recipe,
   processes: recipeProcesses(target.settings),
+  smokeAfterDeploy: target.settings.smokeAfterDeploy === true,
 });
 
 /** The Servers main's box names, in its 200 characters: as many names as fit, then how many more. */
@@ -112,13 +115,18 @@ export function shownServers(names: readonly string[], max = 200): string {
  * the folder an upload comes from, the URL it checks after the switch (the script strategy checks none), every command
  * line in run order, the worker, scheduler and cron lines, and the smoke checks.
  */
-function shownRecipe({ recipe, processes }: Pick<RecipeUse, 'recipe' | 'processes'>): {
+function shownRecipe({
+  recipe,
+  processes,
+  smokeAfterDeploy,
+}: Pick<RecipeUse, 'recipe' | 'processes' | 'smokeAfterDeploy'>): {
   repository: string | null;
   uploadFrom: string | null;
   healthCheckUrl: string | null;
   commands: string[];
   processes: RecipeProcess[];
   smoke: ShownSmokeCheck[];
+  smokeAfterDeploy: boolean;
 } {
   const releases = recipe.strategy === 'releases';
   const uploadFrom = releases ? (recipe.uploadFrom ?? null) : null;
@@ -133,6 +141,7 @@ function shownRecipe({ recipe, processes }: Pick<RecipeUse, 'recipe' | 'processe
       name: check.name,
       text: smokeText(check),
     })),
+    smokeAfterDeploy: smokeAfterDeploy === true && (recipe.smoke?.checks.length ?? 0) > 0,
   };
 }
 
@@ -159,11 +168,12 @@ const nothingToApprove = (shown: ReturnType<typeof shownRecipe>): boolean =>
  * worker, scheduler and cron lines (Q9) are in the box and the key: a changed one asks again. So is the folder an upload
  * comes from (PR 18), added only when the recipe uploads, so every approval of a recipe that fetches still holds. So are
  * the smoke checks (deploy Phase 4 plan §3.1.1: each one's id, name, kind, text and expectation), added only when the
- * recipe lists some, for the same reason.
+ * recipe lists some, for the same reason, and (2.38.0) that the environment runs them after each deploy, added only
+ * when it does: the box says so, and turning it on asks again.
  */
 export function recipeApprovalHash(use: RecipeUse): string {
   const { recipe } = use;
-  const { repository, uploadFrom, healthCheckUrl } = shownRecipe(use);
+  const { repository, uploadFrom, healthCheckUrl, smokeAfterDeploy } = shownRecipe(use);
   const smoke = recipe.smoke?.checks ?? [];
   const key = [
     'deployRecipe',
@@ -187,6 +197,7 @@ export function recipeApprovalHash(use: RecipeUse): string {
     ...(smoke.length === 0
       ? []
       : [['smoke', smoke.map((c) => [c.id, c.name, c.kind, smokeText(c), c.expect])]]),
+    ...(smokeAfterDeploy ? [['smokeAfterDeploy', true]] : []),
   ];
   return createHash('sha256').update(JSON.stringify(key)).digest('hex');
 }
@@ -254,7 +265,7 @@ export function approveRecipe(
   const shown = shownRecipe(use);
   if (nothingToApprove(shown)) return Promise.resolve();
   const { settings, servers, project, environment } = target;
-  const { repository, uploadFrom, healthCheckUrl, commands, processes, smoke } = shown;
+  const { repository, uploadFrom, healthCheckUrl, commands, processes, smoke, smokeAfterDeploy } = shown;
   const params = {
     windowId: context.windowId,
     use: 'deployRecipe' as const,
@@ -271,6 +282,7 @@ export function approveRecipe(
       commands,
       processes,
       ...(smoke.length === 0 ? {} : { smoke }),
+      ...(smokeAfterDeploy ? { smokeAfterDeploy } : {}),
     },
   };
   return askOnce(
