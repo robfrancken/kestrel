@@ -28,6 +28,9 @@ export const ALLOWED_DEPENDENCIES = /** @type {Readonly<Record<string, readonly 
     'sql-tools',
     'ui-kit',
   ],
+  // WP 5.18: suite-mcp, the stdio MCP server agents' clients start. It reaches the core only over the bridge's local
+  // socket (rpc), which it opens through egress.
+  'mcp-server': ['contracts', 'rpc', 'egress'],
   'mock-core': ['contracts', 'rpc', 'sql-tools', 'ui-kit'],
   'ui-kit': ['contracts'],
   grid: ['ui-kit', 'contracts'],
@@ -72,6 +75,46 @@ export const IMPORTABLE_ANYWHERE = new Set(['brand']);
 
 /** Workspace tooling that only test files may import. */
 export const TEST_ONLY = new Set(['test-env', 'mock-core', 'fake-github', 'fake-gitlab']);
+
+/** The fs/promises functions that write, move, delete or change files and folders. */
+const FS_PROMISES_WRITES = [
+  'appendFile',
+  'chmod',
+  'chown',
+  'copyFile',
+  'cp',
+  'lchmod',
+  'lchown',
+  'link',
+  'lutimes',
+  'mkdir',
+  'mkdtemp',
+  'rename',
+  'rm',
+  'rmdir',
+  'symlink',
+  'truncate',
+  'unlink',
+  'utimes',
+  'writeFile',
+];
+
+/** The same in node:fs, with their callback and Sync forms, its write streams and its own `promises`. */
+const FS_WRITES = [
+  ...FS_PROMISES_WRITES.flatMap((name) => [name, `${name}Sync`]),
+  ...['fchmod', 'fchown', 'ftruncate', 'futimes', 'write', 'writev'].flatMap((name) => [name, `${name}Sync`]),
+  'createWriteStream',
+  'promises',
+];
+
+/**
+ * Node built-ins a package may not import (`true`), or may import only by name and without these names. WP 5.18,
+ * review of #425: suite-mcp starts no process and writes no file; it reads bridge.json through `open`, which it needs.
+ */
+export const RESTRICTED_BUILTINS =
+  /** @type {Readonly<Record<string, Readonly<Record<string, true | readonly string[]>>>>} */ ({
+    'mcp-server': { child_process: true, fs: FS_WRITES, 'fs/promises': FS_PROMISES_WRITES },
+  });
 
 /** Third-party packages @suite/contracts may import (spec 01 §3.1). */
 export const CONTRACTS_EXTERNALS = new Set(['zod']);
