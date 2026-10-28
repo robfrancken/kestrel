@@ -54,8 +54,19 @@ export interface CaseOptions {
   mockOnly?: string;
   /** A tool the case needs on this machine to run against the core: without it, the core target is skipped. */
   coreNeeds?: 'php';
-  /** Per-case timeout in ms; default Vitest's. */
+  /** The least time the case gets, in ms, on each target; the target's default (DEFAULT_TIMEOUT_MS) when that is longer. */
   timeout?: number;
+}
+
+/**
+ * Each target's case timeout, in ms. The core starts processes and opens real databases, and on a loaded machine's dev
+ * run its cases outlasted Vitest's 5 s though each passed alone; the mock answers in memory.
+ */
+export const DEFAULT_TIMEOUT_MS: Readonly<Record<TargetName, number>> = { mock: 5_000, core: 20_000 };
+
+/** A case's timeout on `target`: its own `timeout` when that is longer than the target's default. */
+export function caseTimeout(target: TargetName, timeout?: number): number {
+  return Math.max(DEFAULT_TIMEOUT_MS[target], timeout ?? 0);
 }
 
 export interface ContractApi {
@@ -153,7 +164,7 @@ export function contract(namespace: string, define: (api: ContractApi) => void):
                 instance.close();
               }
             },
-            options.timeout,
+            caseTimeout(target, options.timeout),
           );
         },
       });
