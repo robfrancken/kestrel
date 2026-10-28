@@ -16,7 +16,14 @@ import {
 } from '../branches';
 import { SiteLogLineSchema, SITE_LOG_LINE_BYTES } from '../logs';
 import { SitePatchSchema, SiteProcessPatchesSchema } from '../methods';
-import { ProcessKeySchema, SiteArgvSchema, SiteRuntimeSchema, SiteSlugSchema } from '../sites';
+import {
+  ProcessKeySchema,
+  SITES_REASONS,
+  SiteArgvSchema,
+  SiteRuntimeSchema,
+  SiteSlugSchema,
+  SitesReasonDataSchema,
+} from '../sites';
 
 // Local sites design §4.2–§4.3 and §9: the bounds the core relies on before it spawns anything.
 
@@ -281,5 +288,13 @@ describe('sites schemas', () => {
     expect(parseSettingValue('sites.basePort', 8200)).toBe(8200);
     for (const port of [80, 1023, 64_001, 8200.5])
       expect(() => parseSettingValue('sites.basePort', port), String(port)).toThrow();
+  });
+});
+
+describe('sites reasons (2.37.0, 02 §5.an)', () => {
+  it('names a branch database a copy would replace (targetExists)', () => {
+    expect(SITES_REASONS).toContain('targetExists');
+    expect(SitesReasonDataSchema.parse({ reason: 'targetExists' })).toEqual({ reason: 'targetExists' });
+    expect(SitesReasonDataSchema.safeParse({ reason: 'exists' }).success).toBe(false);
   });
 });

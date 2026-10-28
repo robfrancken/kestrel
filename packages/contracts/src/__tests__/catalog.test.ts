@@ -639,6 +639,9 @@ describe('RPC catalog (spec 02 §5)', () => {
     };
     expect(confirm.params.safeParse(site).success).toBe(true);
     expect(confirm.params.safeParse({ ...site, recipe }).success).toBe(false);
+    // 2.37.0 (02 §5.an): a main site's own recipe, run in its folder, worded apart from branch checkouts.
+    expect(confirm.params.safeParse({ ...site, use: 'siteRecipe' }).success).toBe(true);
+    expect(confirm.params.safeParse({ ...site, use: 'siteRecipe', recipe }).success).toBe(false);
   });
 
   it('reads, writes and stats SQL files, owned by WP 10.4 (database 1.x §6.2)', () => {
