@@ -4,7 +4,7 @@ import { delimiter, join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { binaryOnPath } from './index';
+import { binaryOnPath, caseTimeout } from './index';
 import { createTarget, selectedTargets, TARGETS, testMainClient, type ConfirmCommandCall } from './targets';
 
 describe('contract targets', () => {
@@ -61,6 +61,20 @@ describe('contract targets', () => {
       first.close();
       second.close();
     }
+  });
+});
+
+describe('case timeouts', () => {
+  // A loaded dev run timed core cases out at Vitest's 5 s (query, diff, code, results, sites' tunnel tools).
+  it('gives core cases 20 s and mock cases 5 s by default', () => {
+    expect(caseTimeout('core')).toBe(20_000);
+    expect(caseTimeout('mock')).toBe(5_000);
+  });
+
+  it("lets a case ask for longer, never for less than its target's default", () => {
+    expect(caseTimeout('mock', 15_000)).toBe(15_000);
+    expect(caseTimeout('core', 60_000)).toBe(60_000);
+    expect(caseTimeout('core', 10_000)).toBe(20_000);
   });
 });
 
