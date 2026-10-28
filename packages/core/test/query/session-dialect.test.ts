@@ -2,6 +2,7 @@ import { createFakeDialect, type DriverDescriptor, type FakeDriver } from '@suit
 import { describe, expect, it } from 'vitest';
 
 import { summarize } from '#core/runtime/safety';
+import { windowA } from '../runtime/fakes';
 import { setupQuery } from './setup';
 
 // WP 5.6 (plan §2.1, review focus 3): the runner classifies with the dialect of the session's server, so a PostgreSQL
@@ -34,7 +35,7 @@ describe("the runner and the session's dialect", () => {
     });
     const answer = await runner.run(
       { connectionId: 'conn-1', sessionKey: 'tab:t1', sql: HIDDEN_DELETE, sqlOffset: 0 },
-      { windowId: 'w1' },
+      windowA,
     );
     expect(answer).toMatchObject({
       status: 'needsConfirmation',
