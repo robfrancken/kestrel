@@ -76,6 +76,33 @@ describe('rewriteDefinition', () => {
     ).toBe('DROP TRIGGER IF EXISTS "main"."t";\nCREATE TRIGGER t AFTER INSERT ON x BEGIN SELECT 1; END;');
   });
 
+  // WP 5.3 plan §2.16: SQL Server's CREATE OR ALTER keeps the object's permissions, as a DROP wouldn't.
+  it('rewrites SQL Server views, routines and triggers to CREATE OR ALTER', () => {
+    const tsql = (kind: ObjectRef['kind']) => ({ ...ref(kind, 'x'), schema: 'dbo' });
+    expect(rewriteDefinition('CREATE VIEW [dbo].[v] AS SELECT 1\nGO\n', tsql('view'), 'sqlserver')).toBe(
+      'CREATE OR ALTER VIEW [dbo].[v] AS SELECT 1\nGO\n',
+    );
+    expect(rewriteDefinition('create proc dbo.p AS SELECT 1', tsql('procedure'), 'sqlserver')).toBe(
+      'create OR ALTER proc dbo.p AS SELECT 1',
+    );
+    expect(
+      rewriteDefinition(
+        '-- totals\nCREATE FUNCTION dbo.f() RETURNS int AS BEGIN RETURN 1 END',
+        tsql('function'),
+        'sqlserver',
+      ),
+    ).toBe('-- totals\nCREATE OR ALTER FUNCTION dbo.f() RETURNS int AS BEGIN RETURN 1 END');
+    expect(
+      rewriteDefinition(
+        'CREATE TRIGGER dbo.t ON dbo.o AFTER INSERT AS SELECT 1',
+        tsql('trigger'),
+        'sqlserver',
+      ),
+    ).toBe('CREATE OR ALTER TRIGGER dbo.t ON dbo.o AFTER INSERT AS SELECT 1');
+    const written = 'CREATE OR ALTER VIEW dbo.v AS SELECT 1';
+    expect(rewriteDefinition(written, tsql('view'), 'sqlserver')).toBe(written);
+  });
+
   it('knows which objects have an editable definition', () => {
     for (const kind of ['view', 'materializedView', 'function', 'procedure', 'trigger'] as const)
       expect(editableDefinition(kind)).toBe(true);

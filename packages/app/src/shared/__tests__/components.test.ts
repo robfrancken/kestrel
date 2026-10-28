@@ -38,6 +38,10 @@ describe('shared components', () => {
       '[data-testid="shared.engineIcon.duckdb"]',
     );
     expect(duckdb.text()).toBe('Dk');
+    const sqlserver = mount(EngineIcon, { props: { engine: 'sqlserver' } }).find(
+      '[data-testid="shared.engineIcon.sqlserver"]',
+    );
+    expect(sqlserver.text()).toBe('Ms');
     expect(
       mount(EngineIcon, { props: { engine: 'clickhouse' } })
         .find('[data-testid="shared.engineIcon.generic"]')

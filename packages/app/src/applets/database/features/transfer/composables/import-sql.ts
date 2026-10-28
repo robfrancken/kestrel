@@ -8,7 +8,7 @@ import type { FeatureContext } from '#app/shell/types';
 // structure.preview (the same dialect call the core makes), then the batched INSERT the core sends, as the safety
 // gate sees it: `INSERT INTO <table> (<columns>) VALUES (…)`.
 
-/** The table name as each engine's dialect qualifies it (database for MySQL, schema for Postgres). */
+/** The table name as each engine's dialect qualifies it (database for MySQL, schema for Postgres and SQL Server). */
 export function qualifiedName(
   engine: EngineId,
   ref: Pick<ObjectRef, 'database' | 'schema' | 'name'>,
@@ -17,7 +17,8 @@ export function qualifiedName(
   const quote = (name: string): string => quoteIdentifier(name, dialect);
   if (engine === 'mysql' || engine === 'mariadb')
     return ref.database ? `${quote(ref.database)}.${quote(ref.name)}` : quote(ref.name);
-  if (engine === 'postgres' && ref.schema !== null) return `${quote(ref.schema)}.${quote(ref.name)}`;
+  if ((engine === 'postgres' || engine === 'sqlserver') && ref.schema !== null)
+    return `${quote(ref.schema)}.${quote(ref.name)}`;
   return quote(ref.name);
 }
 

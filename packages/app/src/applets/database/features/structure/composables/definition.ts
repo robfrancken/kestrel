@@ -4,8 +4,9 @@ import { quoteIdentifier } from '@suite/sql-tools';
 import { dialectOf } from '#app/shared/dialect';
 
 // "Edit definition" (WP 2.4 item 6): the definition from schema.ddl, rearranged so that running it replaces the
-// object. Only the statement's head changes, or a DROP … IF EXISTS goes before it; the definition itself is kept as
-// the database reported it. This is the only SQL text the feature puts together itself.
+// object. Only the statement's head changes (OR REPLACE, or SQL Server's OR ALTER), or a DROP … IF EXISTS goes before
+// it; the definition itself is kept as the database reported it. This is the only SQL text the feature puts together
+// itself.
 
 const EDITABLE: ReadonlySet<ObjectKind> = new Set([
   'view',
@@ -25,14 +26,15 @@ const WORDS: Partial<Record<ObjectKind, string>> = {
   trigger: 'TRIGGER',
 };
 
-/** Leading whitespace and comments, then CREATE, with or without OR REPLACE. */
-const HEAD = /^((?:\s|--[^\n]*\n|\/\*[\s\S]*?\*\/)*)(create)(\s+or\s+replace)?(?=\s)/i;
+/** Leading whitespace and comments, then CREATE, with or without OR REPLACE or OR ALTER. */
+const HEAD = /^((?:\s|--[^\n]*\n|\/\*[\s\S]*?\*\/)*)(create)(\s+or\s+(?:replace|alter))?(?=\s)/i;
 
-function orReplace(sql: string): string {
+/** `sql` with OR REPLACE (or `words`) after its CREATE, unless it has one. */
+function orReplace(sql: string, words = 'OR REPLACE'): string {
   const match = HEAD.exec(sql);
   if (!match || match[3]) return sql;
   const head = `${match[1] ?? ''}${match[2] ?? ''}`;
-  return `${head} OR REPLACE${sql.slice(head.length)}`;
+  return `${head} ${words}${sql.slice(head.length)}`;
 }
 
 function qualified(ref: ObjectRef, engine: EngineId): string {
@@ -58,5 +60,7 @@ export function rewriteDefinition(sql: string, ref: ObjectRef, engine: EngineId)
     return `DROP ${word} IF EXISTS ${qualified(ref, engine)};\n\nDELIMITER $$\n${body}$$\nDELIMITER ;\n`;
   }
   if (engine === 'sqlite') return `DROP ${word} IF EXISTS ${qualified(ref, engine)};\n${sql}`;
+  // WP 5.3 plan §2.16: views, routines and triggers alike, keeping their permissions.
+  if (engine === 'sqlserver') return orReplace(sql, 'OR ALTER');
   return sql;
 }

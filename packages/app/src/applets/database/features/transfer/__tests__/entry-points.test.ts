@@ -94,6 +94,44 @@ describe('a connection that is not open in the window', () => {
     expect(useTransferUiStore().dialog).toBeNull();
   });
 
+  // WP 5.3 plan Q9: an engine without backups says so, from the palette or a connection list row, instead of
+  // opening a dialog that only ends in UNSUPPORTED.
+  it('says a connection whose engine has no backups has none, and opens no dialog', async () => {
+    app = await mountTestApp({ features: [{ applet: 'database', feature }], catalogs: [catalog] });
+    const { id } = await app.shell.core.client.connections.save({
+      draft: {
+        name: 'orders',
+        engine: 'sqlserver',
+        groupId: null,
+        color: null,
+        environment: 'development',
+        safeMode: 'default',
+        host: 'mssql.example.test',
+        port: 1433,
+        socketPath: null,
+        database: null,
+        user: 'sa',
+        file: null,
+        ssl: { mode: 'verify-full', caFile: null, certFile: null, keyFile: null },
+        ssh: null,
+        options: {},
+        secretPolicy: {},
+      },
+    });
+    await openConnection(app, id);
+    const show = vi.spyOn(app.shell.featureContext.toasts, 'show');
+    for (const [command, title] of [
+      ['transfer.backup', 'Back up…'],
+      ['transfer.restore', 'Restore…'],
+    ]) {
+      show.mockClear();
+      await app.shell.commands.run(command!, { connectionId: id }, 'palette');
+      expect(show.mock.calls[0]?.[0]).toMatchObject({ kind: 'info', title });
+      expect(show.mock.calls[0]?.[0].description).toBe(catalog.transfer.noBackups);
+      expect(useTransferUiStore().dialog).toBeNull();
+    }
+  });
+
   it("doesn't open the window's own connection again", async () => {
     const stub = connectionsStub(() => true);
     app = await mountTestApp({

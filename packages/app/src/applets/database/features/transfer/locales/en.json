@@ -13,6 +13,7 @@
       "restore": "restore, load dump, import dump, restore dump, pg_restore, import database, load backup"
     },
     "openFirst": "Open a connection first, or right-click one in the connection list and choose {action}",
+    "noBackups": "This connection's database has no backup or restore here yet. Export its tables instead.",
     "menu": {
       "exportSeveral": "Export selected tables…"
     },
