@@ -254,7 +254,7 @@ The `connect` and `typeSamples` groups need only `quoteIdentifier`, `qualify` an
 - `rowChanges(…)` turns grid edits into `INSERT`, `UPDATE` and `DELETE` statements keyed by `keyColumns`.
 - `structure(op, current)` turns a structure change into statements, with warnings and whether it can run in a transaction.
 - `explain(sql)` and `typeCatalog()` for the type picker.
-- `engine`, `sqlToolsDialect` (`'postgres'`, `'mysql'`, `'mariadb'`, `'sqlite'` or `'generic'`) and `formatterLanguage`.
+- `engine`, `sqlToolsDialect` (`'postgres'`, `'mysql'`, `'mariadb'`, `'sqlite'`, `'duckdb'`, `'sqlserver'` or `'generic'`) and `formatterLanguage`.
 
 ## 7. The conformance fixture
 

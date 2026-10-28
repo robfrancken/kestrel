@@ -4,15 +4,16 @@ import { rulesFor } from './dialects';
 import type { SqlDialect } from './types';
 
 /**
- * Quotes an identifier for the dialect, doubling any quote characters inside it: backticks for MySQL and MariaDB,
- * double quotes otherwise. It always quotes, as spec 02 §7.5 requires of generated SQL. No dialect allows NUL in an
- * identifier, so a name with one is refused.
+ * Quotes an identifier for the dialect, doubling any closing quote characters inside it: backticks for MySQL and
+ * MariaDB, brackets for SQL Server (`[a]]b]`), double quotes otherwise. It always quotes, as spec 02 §7.5 requires of
+ * generated SQL. No dialect allows NUL in an identifier, so a name with one is refused.
  */
 export function quoteIdentifier(name: string, dialect: SqlDialect): string {
   if (name.includes('\u0000'))
     throw suiteError('INVALID_INPUT', 'An identifier cannot contain a NUL character.');
-  const quote = rulesFor(dialect).identifierQuote;
-  return quote + name.replaceAll(quote, quote + quote) + quote;
+  const open = rulesFor(dialect).identifierQuote;
+  const close = open === '[' ? ']' : open;
+  return open + name.replaceAll(close, close + close) + close;
 }
 
 // Names in generated SQL that a person reads (WP 1.10 item 5, moved here from @suite/sql-editor for WP 5.9): bare where

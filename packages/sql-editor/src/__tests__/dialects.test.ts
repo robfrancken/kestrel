@@ -1,4 +1,4 @@
-import { MariaSQL, MySQL, PostgreSQL, SQLite, StandardSQL } from '@codemirror/lang-sql';
+import { MariaSQL, MSSQL, MySQL, PostgreSQL, SQLite, StandardSQL } from '@codemirror/lang-sql';
 import { describe, expect, it } from 'vitest';
 
 import { dialectFor } from '../cm/dialects';
@@ -14,5 +14,9 @@ describe('dialectFor', () => {
 
   it('highlights DuckDB as PostgreSQL, which it is closest to (WP 5.4)', () => {
     expect(dialectFor('duckdb')).toBe(PostgreSQL);
+  });
+
+  it("highlights SQL Server as CodeMirror's MSSQL (WP 5.3)", () => {
+    expect(dialectFor('sqlserver')).toBe(MSSQL);
   });
 });

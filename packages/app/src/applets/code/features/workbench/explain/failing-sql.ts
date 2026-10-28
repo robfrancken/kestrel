@@ -55,7 +55,9 @@ export function failingSqlPosition(input: {
       return token ? wordPosition(sql, dialect, token) : namePosition(message, sql, dialect, SQLITE_UNKNOWN);
     }
     // The code applet's PHP drivers never name DuckDB (WP 5.4).
+    // Nor SQL Server's dialect: dialectForDriver reads Laravel's sqlsrv as generic (WP 5.3).
     case 'duckdb':
+    case 'sqlserver':
     case 'generic':
       return null;
   }
