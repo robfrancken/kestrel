@@ -11,7 +11,8 @@ import { listHeartbeatUnits } from './changes/areas/heartbeat-read';
 // units of, by its host alone. No answer, event, log or error holds a URL; the change-set engine reads one through
 // `secret` only to render the file the job's Server pings from (changes/areas/heartbeat.ts). Beside it, encrypted too,
 // the digest of the URL its last succeeded job wrote (`heartbeat-applied:<slug>`, review of #416), which the engine
-// `keep`s once that job succeeded and reads through `secret`; it counts as no heartbeat.
+// `keep`s once that job succeeded and reads through `secret`; it counts as no heartbeat. A remove that succeeded
+// forgets the URL too (2.41.0): `keep` only ever drops a URL, never stores one.
 
 const PREFIX = heartbeatKey('');
 const APPLIED = heartbeatAppliedKey('');
@@ -30,7 +31,10 @@ export interface DeployHeartbeats {
    * key; null when the core holds none.
    */
   secret(serverId: string, key: string): Promise<string | null>;
-  /** Keeps, encrypted, or forgets (null) the digest of the URL a heartbeat's job wrote; any other key throws. */
+  /**
+   * Keeps, encrypted, or forgets (null) the digest of the URL a heartbeat's job wrote, or forgets a heartbeat's URL
+   * once its remove succeeded; anything else throws.
+   */
   keep(serverId: string, key: string, value: string | null): Promise<void>;
 }
 
@@ -121,6 +125,9 @@ export function createDeployHeartbeats(deps: DeployHeartbeatsDeps): DeployHeartb
     },
 
     async keep(serverId, key, value) {
+      const urlSlug = slugOf(key);
+      if (urlSlug !== null && value === null)
+        return store.serverSecrets.set(serverId, heartbeatKey(urlSlug), null);
       const slug = slugOf(key, APPLIED);
       if (slug === null) throw new Error('Only the digest of an applied heartbeat URL is kept');
       store.serverSecrets.set(

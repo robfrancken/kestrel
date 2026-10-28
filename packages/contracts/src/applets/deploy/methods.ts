@@ -418,7 +418,8 @@ export const DEPLOY_METHODS = {
   ),
   // Write-only: the core encrypts the URL and answers nothing; a heartbeat change set then writes it on the Server.
   // The change set's hash binds a salted digest of the URL at plan time, so the URL the user approved is the one
-  // written: a setUrl after the plan makes its apply PREVIEW_REQUIRED `mismatch`.
+  // written: a setUrl after the plan makes its apply PREVIEW_REQUIRED `mismatch`. The core forgets the URL once the
+  // heartbeat's `remove` job succeeds (2.41.0, the review of #416); a failed remove keeps it, as the Server still pings.
   'deploy.heartbeats.setUrl': method(
     withHeartbeatUrl({ serverId, slug: BackupSlugSchema }),
     VoidResult,
@@ -435,7 +436,8 @@ export const DEPLOY_METHODS = {
     '15.26',
   ),
   // Walks the `deploy` rung for the plan the user saw (`hash`; PREVIEW_REQUIRED `mismatch` or `expired`), writes the
-  // script and the key line, hands the private key to main.copySecret and drops it.
+  // script and the key line, hands the private key to main.copySecret and drops it. Each apply leaves a `ciKey`
+  // timeline entry (DeployCiTimelineData, 2.41.0).
   'deploy.ci.apply': method(
     z.object({ planId: DeployRecordIdSchema, hash: Sha256HexSchema }),
     DeployCiApplyResultSchema,

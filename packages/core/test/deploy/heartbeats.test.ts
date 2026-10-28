@@ -57,6 +57,17 @@ describe('the digest of the URL a job applied', () => {
     expect(t.store.serverSecrets.keys(t.serverId, '')).toEqual(['heartbeat:app']);
   });
 
+  // 2.41.0 (the review of #416): a remove that succeeded forgets the URL too. Only forgets: keep never stores one.
+  it('forgets a heartbeat’s URL, and never keeps one', async () => {
+    const t = setup();
+    await t.heartbeats.setUrl({ serverId: t.serverId, slug: 'app', secret: PING });
+    await expect(t.heartbeats.keep(t.serverId, 'heartbeat:app', PING)).rejects.toThrow();
+    expect(await t.heartbeats.secret(t.serverId, 'heartbeat:app')).toBe(PING);
+    await t.heartbeats.keep(t.serverId, 'heartbeat:app', null);
+    expect(await t.heartbeats.secret(t.serverId, 'heartbeat:app')).toBeNull();
+    expect(t.store.serverSecrets.keys(t.serverId, '')).toEqual([]);
+  });
+
   it('counts as no heartbeat: a Server with the most heartbeats still takes a new URL for one of them', async () => {
     const t = setup();
     for (let n = 0; n < HEARTBEATS_MAX; n++) {

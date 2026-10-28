@@ -46,7 +46,13 @@ const readOnlyTypes = lazily(
 const READ_ONLY_KINDS = new Set(['read', 'transaction', 'session']);
 /** The statements that change rows: with RETURNING they answer the rows, each one a row changed. */
 const rowChanges = lazily(
-  () => new Set<StatementType>([StatementType.INSERT, StatementType.UPDATE, StatementType.DELETE]),
+  () =>
+    new Set<StatementType>([
+      StatementType.INSERT,
+      StatementType.UPDATE,
+      StatementType.DELETE,
+      StatementType.MERGE_INTO,
+    ]),
 );
 
 const cancelled = () => suiteError('CANCELLED', 'The statement was cancelled');

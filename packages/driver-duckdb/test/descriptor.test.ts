@@ -36,6 +36,7 @@ describe('duckdbInfo', () => {
       databaseSwitchInSession: false,
       transactionalDdl: true,
       returning: 'full',
+      savepoints: false,
       cancel: true,
       explain: true,
       columnReorder: false,

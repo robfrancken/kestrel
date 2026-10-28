@@ -37,7 +37,8 @@ import { heartbeatPaths, heartbeatUnitOf } from './heartbeat-read';
 //
 // A Replace sends the new URL before its install is approved, and may never be (review of #416). So once a job that
 // wrote the file succeeds, the core keeps a salted digest of its URL (`heartbeat-applied:<slug>`, keepOnSuccess), and
-// a remove forgets it; a test ping names where the Server pings only while the URL the core holds is that one.
+// a remove forgets it, and the URL with it (2.41.0); a test ping names where the Server pings only while the URL the
+// core holds is that one.
 
 type HeartbeatRequest = Extract<ServerChangeRequest, { area: 'heartbeat' }>;
 type Install = Extract<HeartbeatRequest, { action: 'install' }>;
@@ -226,7 +227,12 @@ export const heartbeat: AreaModule<HeartbeatRequest> = {
       ],
       // The files that hold its URL go once the job ended well: a failed remove leaves a heartbeat that still pings.
       dropSecrets: [paths.conf, paths.failConf],
-      keepOnSuccess: [{ key: heartbeatAppliedKey(slug), value: null }],
+      // Once it's gone from the Server, the core forgets its URL too, and it leaves the list (review of #416). A setUrl
+      // between the apply's check and the job's end is forgotten as well, so the user enters it again.
+      keepOnSuccess: [
+        { key: heartbeatAppliedKey(slug), value: null },
+        { key: heartbeatKey(slug), value: null },
+      ],
     };
   },
 };

@@ -168,13 +168,20 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
     if (driver.isAlive()) return followReadOnly();
     if (inTransaction(lastTransaction)) {
       lastTransaction = 'idle';
+      // Closed now, so the server ends its transaction and locks instead of holding them until it times out (#442).
+      await driver.close().catch(() => undefined);
       throw lostTransaction();
     }
     await reconnect();
   };
 
-  /** A fresh driver session from the connect params of now, back on the database and schema this one had. */
+  /**
+   * A fresh driver session from the connect params of now, back on the database and schema this one had. The old one
+   * is closed first, dead or not, so the server drops what it held (#442). A failed reconnect leaves a closed driver;
+   * the next statement reconnects it through ensureAlive.
+   */
   const reconnect = async (): Promise<void> => {
+    await driver.close().catch(() => undefined);
     // Read in the same tick as connect() builds its params, so the two agree.
     readOnly = deps.readOnly?.() ?? readOnly;
     openedReadOnly = readOnly;
@@ -195,9 +202,6 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
     if (wanted === readOnly || inTransaction(lastTransaction)) return;
     const statements = deps.readOnlyStatements?.(wanted, openedReadOnly) ?? null;
     if (statements === null) {
-      // A failed reconnect leaves a closed driver; the next statement reconnects it through ensureAlive.
-      const old = driver;
-      await old.close().catch(() => undefined);
       await reconnect();
       return;
     }

@@ -11,14 +11,8 @@ import { REDACTED } from '#core/util/redact';
 // WP 5.18 plan §3.2.1 items 7 and 8: a result cell as JSON for an agent. Text is cut at MCP_CELL_MAX characters, and
 // each cut is counted; numbers JSON can't hold exactly come as text; binary comes as its size only; dates and the
 // other tagged values as the text the session returned. Every value in a column whose name looks like it holds a
-// secret (`password`, `api_token`, and a password's digest or hash) is [redacted], always. It is a seatbelt, not a
-// guard: `SELECT password AS p` defeats it, and the docs say so.
-
-/** Column names isSecretKeyName misses, normalised as it does (security review of #433). */
-const SECRET_COLUMNS: ReadonlySet<string> = new Set(['passworddigest', 'passwordhash']);
-
-const isSecretColumn = (name: string): boolean =>
-  isSecretKeyName(name) || SECRET_COLUMNS.has(name.toLowerCase().replace(/[\s_.-]/g, ''));
+// secret (isSecretKeyName: `password`, `api_token`, and a password's digest or hash) is [redacted], always. It is a
+// seatbelt, not a guard: `SELECT password AS p` defeats it, and the docs say so.
 
 /** `text` cut to `max` characters, never inside a surrogate pair. */
 export function cutText(text: string, max: number): string {
@@ -68,7 +62,7 @@ export function resultCells(): {
       if (column === 0) before.push(cuts.count);
       let masked = secret.get(column);
       if (masked === undefined) {
-        masked = isSecretColumn(columns[column]?.name ?? '');
+        masked = isSecretKeyName(columns[column]?.name ?? '');
         secret.set(column, masked);
       }
       return masked && value !== null ? REDACTED : toCell(value, cuts);

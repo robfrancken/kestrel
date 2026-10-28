@@ -91,7 +91,8 @@ export const FORBIDDEN_FILE_KEYS: readonly string[] = [
 
 /**
  * Secret-looking key names that free-form data (timeline `data`) may not hold. `isSecretKeyName` matches them as a
- * suffix, ignoring case, separators and a plural s: accessToken, client_secret, DB_PASSWORD, X-Api-Key, cookies.
+ * suffix, ignoring case, separators and a plural s: accessToken, client_secret, DB_PASSWORD, X-Api-Key, cookies,
+ * password_digest.
  * Notification text is never free-form.
  */
 export const SECRET_KEY_NAMES: readonly string[] = [
@@ -108,6 +109,8 @@ export const SECRET_KEY_NAMES: readonly string[] = [
   'appKey',
   'secretKey',
   'secretAccessKey',
+  'passwordDigest', // a password's stored hash (Rails' has_secure_password), as the review of #433 asked
+  'passwordHash',
 ];
 
 /**

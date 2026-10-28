@@ -11,8 +11,10 @@ import {
   DEPLOY_METHODS,
   DEPLOY_REASONS,
   DEPLOY_SERVER_REASONS,
+  DEPLOY_CI_WORKFLOW_MAX_BYTES,
   DeployCiPlanSchema,
   DeployCiStatusSchema,
+  DeployCiTimelineDataSchema,
   DeployEnvironmentSettingsSchema,
   DeployLogLineSchema,
   DeployLogSourceIdSchema,
@@ -31,6 +33,7 @@ import {
   ServerBackupSchema,
   ServerChangeRequestSchema,
   ServerChangeWarningSchema,
+  SMOKE_CHECK_REASONS,
   SMOKE_CHECKS_MAX,
   SMOKE_TEXT_MAX_LENGTH,
   SmokeCheckResultSchema,
@@ -40,7 +43,7 @@ import {
   SshCiKeyLineSchema,
 } from '#contracts/index';
 import { MAIN_METHODS } from '#contracts/main';
-import { TIMELINE_KINDS } from '#contracts/timeline';
+import { TIMELINE_KINDS, TimelineEventSchema } from '#contracts/timeline';
 
 // Deploy Phase 4 plan §5 (2.36.0; DEPLOY-38 to DEPLOY-43): smoke checks, logs, the audit, backup and heartbeat
 // timers, and push-to-deploy. With the approval notes: a SQL check's result keeps no row value, and the CI key reaches
@@ -553,6 +556,7 @@ describe('push-to-deploy (§3.6)', () => {
       workflow: {
         path: '.github/workflows/suite-deploy-production.yml',
         state: 'absent',
+        text: 'on: push\n',
         hash: 'b'.repeat(64),
       },
       ciVariable: 'SUITE_DEPLOY_KEY',
@@ -661,5 +665,100 @@ describe('the Phase 4 catalogue', () => {
         'workflowForeign',
       ]),
     );
+  });
+});
+
+describe('the deferred review items (2.41.0)', () => {
+  const ed25519 = `AAAAC3NzaC1lZDI1NTE5AAAAI${'A'.repeat(43)}`;
+  const lineFor = (script: string, comment: string) =>
+    `command="/home/deploy/.suite/ci/deploy-${script}.sh",no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty,no-user-rc ssh-ed25519 ${ed25519} ${comment}`;
+
+  it('ties the key line’s forced command to the environment its comment names (#411)', () => {
+    expect(SshCiKeyLineSchema.safeParse(lineFor('production', 'suite-ci-production')).success).toBe(true);
+    expect(SshCiKeyLineSchema.safeParse(lineFor('prod', 'suite-ci-x-ci-prod')).success).toBe(true);
+    for (const [script, comment] of [
+      ['staging', 'suite-ci-production'],
+      ['production', 'suite-ci-staging'],
+      ['prod', 'suite-ci-production'],
+      ['production', 'suite-ci-prod'],
+    ])
+      expect(SshCiKeyLineSchema.safeParse(lineFor(script!, comment!)).success, `${script} ${comment}`).toBe(
+        false,
+      );
+  });
+
+  it('records a CI key’s install, rotate and revoke on the timeline, each with its public fingerprint (#411)', () => {
+    expect(TIMELINE_KINDS).toContain('ciKey');
+    const data = { serverId: 's1', action: 'rotate', fingerprint: `SHA256:${'a'.repeat(43)}` };
+    for (const action of ['install', 'rotate', 'revoke'])
+      expect(DeployCiTimelineDataSchema.safeParse({ ...data, action }).success, action).toBe(true);
+    expect(DeployCiTimelineDataSchema.safeParse({ ...data, fingerprint: null }).success).toBe(true);
+    expect(DeployCiTimelineDataSchema.safeParse({ ...data, fingerprint: 'ssh-ed25519 AAAA' }).success).toBe(
+      false,
+    );
+    expect(DeployCiTimelineDataSchema.safeParse({ ...data, keyLine: 'x' }).success).toBe(false);
+    const event = {
+      id: 't1',
+      projectId: 'p1',
+      environmentKey: 'production',
+      applet: 'deploy',
+      kind: 'ciKey',
+      outcome: 'ok',
+      summary: 'push-to-deploy rotate · web-1 · Production',
+      targetRef: 's1',
+      actor: { kind: 'user' },
+      rung: null,
+      rungSource: null,
+      at: '2026-10-29T10:00:00.000Z',
+      link: null,
+      data,
+    };
+    expect(TimelineEventSchema.safeParse(event).success).toBe(true);
+  });
+
+  it('gives the CI status the workflow text its hash covers (#418)', () => {
+    const status = {
+      projectId: 'p1',
+      environmentKey: 'production',
+      serverId: 's1',
+      state: 'installed',
+      fingerprint: `SHA256:${'a'.repeat(43)}`,
+      keyPlace: 'home',
+      workflow: {
+        path: '.github/workflows/suite-deploy-production.yml',
+        state: 'stale',
+        text: 'on: push\n',
+        hash: 'b'.repeat(64),
+      },
+      ciVariable: 'SUITE_DEPLOY_KEY',
+      problems: [],
+    };
+    expect(DeployCiStatusSchema.safeParse(status).success).toBe(true);
+    const { path, state, hash } = status.workflow;
+    expect(DeployCiStatusSchema.safeParse({ ...status, workflow: { path, state, hash } }).success).toBe(
+      false,
+    );
+    expect(
+      DeployCiStatusSchema.safeParse({
+        ...status,
+        workflow: { ...status.workflow, text: 'x'.repeat(DEPLOY_CI_WORKFLOW_MAX_BYTES + 1) },
+      }).success,
+    ).toBe(false);
+  });
+
+  it('lets a code check report that its release isn’t live any more (#415)', () => {
+    expect(SMOKE_CHECK_REASONS).toContain('notCurrent');
+    const skipped = {
+      id: 'queue',
+      name: 'Queue config',
+      status: 'skipped',
+      ms: null,
+      reason: 'notCurrent',
+      kind: 'code',
+      valueType: null,
+      value: null,
+      exception: null,
+    };
+    expect(SmokeCheckResultSchema.safeParse(skipped).success).toBe(true);
   });
 });

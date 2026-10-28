@@ -1,11 +1,14 @@
 import Database from 'better-sqlite3';
 import { suiteError, type ConsoleEntry } from '@suite/contracts';
-import type { DriverSession } from '@suite/driver-api';
+import type { DriverSession, ExecuteOptions } from '@suite/driver-api';
 import type { SqlDialect } from '@suite/sql-tools';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { BridgeMethodHandlers } from '#core/mcp-bridge';
 import { writeStatement } from '#core/mcp-bridge/database/statement';
+import { MCP_WRITE_ROWS_MAX } from '#core/mcp-bridge/database/write';
+import type { RuntimeConnectionManager } from '#core/runtime/connection-manager';
+import type { RuntimeSession } from '#core/runtime/managed-session';
 import { allowAll, onJobSession } from '#core/runtime/query/bounded-read';
 import {
   agent,
@@ -246,6 +249,72 @@ describe('bridge.runWrite on SQLite, every layer', () => {
       a.bridge.bridge.runWrite({ connectionId: id, sql: "update mcp_canary set note = 'x' where id = 1" }),
     ).rejects.toMatchObject({ code: 'READ_ONLY_VIOLATION', data: { reason: 'needsConfirmation' } });
     expect(canary(file)).toEqual([{ note: 'alive' }]);
+  });
+
+  // Follow-up to the security review of #441: the row cap is checked inside the write's own transaction.
+  it(`a write that changes more than ${MCP_WRITE_ROWS_MAX} rows is rolled back and refused; one at the cap commits`, async () => {
+    await f.app.mcp.setEnabled({ enabled: true });
+    // The canary's row and MCP_WRITE_ROWS_MAX more.
+    const { id, file } = await sqlite(f, {
+      setup: (db) => {
+        const insert = db.prepare("insert into mcp_canary (note) values ('alive')");
+        db.transaction(() => {
+          for (let i = 0; i < MCP_WRITE_ROWS_MAX; i++) insert.run();
+        })();
+      },
+    });
+    listen();
+    const a = await agent(f);
+    const notes = () => new Set(canary(file).map((row) => (row as { note: string }).note));
+    const over = "update mcp_canary set note = 'over' where id > 0";
+    await expect(a.bridge.bridge.runWrite({ connectionId: id, sql: over })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      message: expect.stringMatching(new RegExp(`more than ${MCP_WRITE_ROWS_MAX} rows`)) as string,
+    });
+    expect(notes()).toEqual(new Set(['alive']));
+    expect(entries.filter((e) => e.origin === 'mcp').map((e) => e.sql)).toEqual(['BEGIN', over]);
+    await expect(
+      a.bridge.bridge.runWrite({ connectionId: id, sql: "update mcp_canary set note = 'cap' where id > 1" }),
+    ).resolves.toMatchObject({ rowsAffected: MCP_WRITE_ROWS_MAX });
+    expect(notes()).toEqual(new Set(['alive', 'cap']));
+  });
+
+  // #448's known limit: a driver that reports no count would slip past the cap, so its write is rolled back instead.
+  it('a write whose driver reports no rowsAffected is rolled back and refused', async () => {
+    await f.app.mcp.setEnabled({ enabled: true });
+    const { id, file } = await sqlite(f);
+    const connections = f.core.services.connections as RuntimeConnectionManager;
+    const session = connections.session.bind(connections);
+    vi.spyOn(connections, 'session').mockImplementation(async (connectionId, key, opts) => {
+      const opened = await session(connectionId, key, opts);
+      if (!key.startsWith('job:mcp')) return opened;
+      return Object.assign(Object.create(opened) as RuntimeSession, {
+        exclusive: ((origin, run, options) =>
+          opened.exclusive(
+            origin,
+            (driver, tools) =>
+              run(
+                Object.assign(Object.create(driver) as DriverSession, {
+                  execute: async (sql: string, execute: ExecuteOptions) => ({
+                    ...(await driver.execute(sql, execute)),
+                    rowsAffected: null,
+                  }),
+                }),
+                tools,
+              ),
+            options,
+          )) satisfies RuntimeSession['exclusive'],
+      });
+    });
+    listen();
+    const a = await agent(f);
+    const update = "update mcp_canary set note = 'uncounted' where id = 1";
+    await expect(a.bridge.bridge.runWrite({ connectionId: id, sql: update })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      message: expect.stringMatching(/didn’t say how many rows/) as string,
+    });
+    expect(canary(file)).toEqual([{ note: 'alive' }]);
+    expect(entries.filter((e) => e.origin === 'mcp').map((e) => e.sql)).toEqual(['BEGIN', update]);
   });
 
   it('a connection without its Writes switch is writesOff, and the call doesn’t trust the tool list', async () => {

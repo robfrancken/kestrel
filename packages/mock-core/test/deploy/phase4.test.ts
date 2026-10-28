@@ -1,6 +1,7 @@
-import type { CoreEvents, ServerChangeRequest } from '@suite/contracts';
+import { DeployCiTimelineDataSchema, type CoreEvents, type ServerChangeRequest } from '@suite/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { sha256Hex } from '#mock-core/runtime/hash';
 import { PROJECT_IDS, SAVED_SERVER_IDS } from '#mock-core/testing';
 import { setup } from '../helpers';
 import { confirmAll, finished } from './helpers';
@@ -413,6 +414,27 @@ describe('backup and heartbeat timers', () => {
     );
     off();
   });
+
+  it('forgets a heartbeat’s URL once its remove succeeds (2.41.0, the review of #416)', async () => {
+    const { core } = open();
+    const { off } = confirmAll(core);
+    const remove = await core.deploy.changes.plan({
+      serverId: STAGING,
+      request: { area: 'heartbeat', action: 'remove', slug: 'shop' },
+    });
+    await finished(
+      core,
+      (await core.deploy.changes.apply({ changeSetId: remove.changeSetId, hash: remove.hash })).jobId,
+    );
+    expect((await core.deploy.heartbeats.list({ serverId: STAGING })).heartbeats).toEqual([]);
+    await expect(
+      core.deploy.changes.plan({
+        serverId: STAGING,
+        request: { area: 'heartbeat', action: 'install', slug: 'shop', every: 5 },
+      }),
+    ).rejects.toMatchObject({ data: { reason: 'heartbeatUrlMissing' } });
+    off();
+  });
 });
 
 describe('push-to-deploy', () => {
@@ -458,6 +480,34 @@ describe('push-to-deploy', () => {
       },
     );
     await core.deploy.ci.discard({ planId: revoke.planId });
+    off();
+  });
+
+  it('shows the workflow text the hash covers, and records each key change on the timeline (2.41.0)', async () => {
+    const { core } = open();
+    const { off } = confirmAll(core);
+    const { workflow } = await core.deploy.ci.status(staging);
+    expect(await sha256Hex(workflow.text)).toBe(workflow.hash);
+    const fingerprints: (string | null)[] = [];
+    for (const action of ['install', 'rotate', 'revoke'] as const) {
+      const plan = await core.deploy.ci.plan({ ...staging, action });
+      if (action === 'revoke') expect(plan.fingerprint).toBeNull();
+      await core.deploy.ci.apply({ planId: plan.planId, hash: plan.hash });
+      fingerprints.push(plan.fingerprint ?? fingerprints.at(-1)!);
+    }
+    const { events } = await core.timeline.list({ projectId: SHOP, filter: { kind: 'ciKey' } });
+    expect(events.map((event) => [event.environmentKey, event.outcome])).toEqual([
+      ['staging', 'ok'],
+      ['staging', 'ok'],
+      ['staging', 'ok'],
+    ]);
+    expect(events.map((event) => DeployCiTimelineDataSchema.parse(event.data))).toEqual(
+      ['revoke', 'rotate', 'install'].map((action, n) => ({
+        serverId: STAGING,
+        action,
+        fingerprint: fingerprints[2 - n],
+      })),
+    );
     off();
   });
 });
