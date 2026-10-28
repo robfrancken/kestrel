@@ -104,3 +104,23 @@ describe('parseSqlserverUrl', () => {
     expect(() => parseSqlserverUrl('sqlserver://h;password={unterminated')).toThrow(/brace/);
   });
 });
+
+describe('parseSqlserverUrl warnings near a password (review of #436)', () => {
+  it('never echoes a bare word, or a key after the password', () => {
+    for (const url of [
+      'sqlserver://h;password=ab;cd;user=x',
+      'sqlserver://h;password=ab;cd=ef',
+      'sqlserver://h;stray;database=x',
+    ]) {
+      const { warnings } = parseSqlserverUrl(url);
+      expect(warnings.length, url).toBeGreaterThan(0);
+      expect(warnings.join(' '), url).not.toMatch(/\bcd\b|\bef\b|stray/);
+    }
+    expect(parseSqlserverUrl('sqlserver://h;password=ab;cd').warnings).toEqual([
+      "Text after a ';' in the URL has no key=value and is ignored. A value that holds ';' goes in braces: password={…}.",
+    ]);
+    expect(parseSqlserverUrl('sqlserver://h;password=ab;cd=ef').warnings).toEqual([
+      "A parameter after the password is not supported and is ignored. A password that holds ';' goes in braces: password={…}.",
+    ]);
+  });
+});

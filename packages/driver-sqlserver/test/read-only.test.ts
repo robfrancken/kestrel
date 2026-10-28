@@ -100,7 +100,7 @@ describe('a read-only session', () => {
     expect(target.isAlive()).toBe(false);
   });
 
-  it("wraps nothing inside the user's own transaction, and runs transaction control as it is", async () => {
+  it("runs transaction control as it is, and rolls batches inside the user's transaction back to a savepoint", async () => {
     const port = fakeTds((sql) => {
       if (sql === BEGIN) return { inTransaction: true };
       if (sql === 'COMMIT' || sql === 'ROLLBACK') return { inTransaction: false };
@@ -112,7 +112,14 @@ describe('a read-only session', () => {
     await run(target, 'SELECT 1');
     await run(target, 'COMMIT');
     await run(target, 'ROLLBACK');
-    expect(port.sent.map((s) => s.sql)).toEqual([BEGIN, 'SELECT 1', 'COMMIT', 'ROLLBACK']);
+    expect(port.sent.map((s) => s.sql)).toEqual([
+      BEGIN,
+      'SAVE TRANSACTION __suite_ro',
+      'SELECT 1',
+      'IF XACT_STATE() = 1 ROLLBACK TRANSACTION __suite_ro ELSE IF XACT_STATE() = -1 ROLLBACK TRANSACTION',
+      'COMMIT',
+      'ROLLBACK',
+    ]);
   });
 
   it('runs a plan-only EXPLAIN without the wrap: nothing in it runs', async () => {

@@ -39,6 +39,8 @@ const PLAN_COLUMNS: ColumnMeta[] = [
 ];
 
 const closed = () => suiteError('CONNECTION_LOST', 'The SQL Server session is closed');
+/** The savepoint a read-only batch inside the caller's transaction is rolled back to. */
+const READ_ONLY_SAVEPOINT = '__suite_ro';
 
 export class SqlserverSession implements DriverSession {
   readonly introspector: Introspector;
@@ -47,6 +49,8 @@ export class SqlserverSession implements DriverSession {
   /** A read-only batch's rollback wrap is open: no transaction the caller sees. */
   private wrapped = false;
   private dead = false;
+  /** A caller's batch is running: the only request a cancel may stop (never the session's own rollback). */
+  private running = false;
 
   constructor(
     private readonly port: TdsPort,
@@ -79,9 +83,18 @@ export class SqlserverSession implements DriverSession {
     return rows;
   }
 
-  /** Sends an attention for the batch that is running (cancel.ts). */
+  /** Sends an attention for the caller's batch that is running, if one is (cancel.ts). */
   cancel(): void {
-    this.port.cancel();
+    if (this.running) this.port.cancel();
+  }
+
+  /**
+   * A session that can't reset itself (a rollback that failed, a planning setting left on) closes its connection: the
+   * server then rolls back its transaction and frees its locks, and the core reconnects.
+   */
+  private async closeBroken(): Promise<void> {
+    this.dead = true;
+    await this.port.close().catch(() => undefined);
   }
 
   async execute(sql: string, options: ExecuteOptions): Promise<ExecuteResult> {
@@ -92,27 +105,50 @@ export class SqlserverSession implements DriverSession {
       return { returnedRows: false, rowsAffected: null, command: prepared.noop, lastInsertId: null };
     // Plan-only: nothing in the batch runs, so a read-only session lets it through unwrapped.
     if ('explain' in prepared) return this.explain(prepared.explain, options);
-    // Read-only: a batch of transaction control runs as it is, and so does any batch inside the caller's transaction,
-    // which ends as the caller ends it. Any other runs inside a transaction the session rolls back.
-    const wrap =
-      this.options.readOnly && assertReadOnlyAllowed(prepared.run) === 'wrap' && !this.port.inTransaction();
-    if (!wrap) return this.runBatch(prepared.run, options);
+    // Read-only: a batch of transaction control runs as it is. Any other is undone after it runs: inside a transaction
+    // the session opens and rolls back, or, inside the caller's own, back to a savepoint, so a COMMIT commits nothing.
+    if (!this.options.readOnly || assertReadOnlyAllowed(prepared.run) === 'transaction')
+      return this.runBatch(prepared.run, options);
+    return this.port.inTransaction()
+      ? this.inSavepoint(prepared.run, options)
+      : this.inRolledBackTransaction(prepared.run, options);
+  }
+
+  private async inRolledBackTransaction(sql: string, options: ExecuteOptions): Promise<ExecuteResult> {
     this.wrapped = true;
     try {
       await this.quiet('BEGIN TRANSACTION');
-      return await this.runBatch(prepared.run, options);
+      return await this.runBatch(sql, options);
     } finally {
-      // After an error or a cancel too. A session whose rollback failed may hold the batch's changes: it is done.
-      await this.port.batch('IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION', IGNORE).catch(() => {
-        this.dead = true;
-      });
+      // After an error or a cancel too. A session that still holds a transaction may hold the batch's changes.
+      const undone = await this.port.batch('IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION', IGNORE).then(
+        () => !this.port.inTransaction(),
+        () => false,
+      );
       this.wrapped = false;
+      if (!undone) await this.closeBroken();
+    }
+  }
+
+  /** Inside the caller's transaction: a savepoint before the batch and a rollback to it after, or of all when doomed. */
+  private async inSavepoint(sql: string, options: ExecuteOptions): Promise<ExecuteResult> {
+    // A distributed transaction takes no savepoint: the batch doesn't run.
+    await this.quiet(`SAVE TRANSACTION ${READ_ONLY_SAVEPOINT}`);
+    try {
+      return await this.runBatch(sql, options);
+    } finally {
+      await this.port
+        .batch(
+          `IF XACT_STATE() = 1 ROLLBACK TRANSACTION ${READ_ONLY_SAVEPOINT} ELSE IF XACT_STATE() = -1 ROLLBACK TRANSACTION`,
+          IGNORE,
+        )
+        .catch(() => this.closeBroken());
     }
   }
 
   private async runBatch(sql: string, options: ExecuteOptions): Promise<ExecuteResult> {
     const bound = options.params && options.params.length > 0 ? bindParams(sql, options.params) : null;
-    const results = new Results(this.port, options);
+    const results = new Results(this.port, options, () => this.cancel());
     try {
       await this.request(sql, options.signal, () =>
         bound
@@ -167,9 +203,7 @@ export class SqlserverSession implements DriverSession {
         }),
       );
     } finally {
-      await this.port.batch(`SET ${setting} OFF`, IGNORE).catch(() => {
-        this.dead = true;
-      });
+      await this.port.batch(`SET ${setting} OFF`, IGNORE).catch(() => this.closeBroken());
     }
     return plans;
   }
@@ -193,6 +227,9 @@ export class SqlserverSession implements DriverSession {
    * over every result set and every wait for `onRows`. Maps its error.
    */
   private async request(sql: string, signal: AbortSignal, send: () => Promise<void>): Promise<void> {
+    // A cancel that came while the session was getting ready (its BEGIN or SAVE TRANSACTION): nothing is sent.
+    if (signal.aborted) throw suiteError('CANCELLED', 'The batch was cancelled');
+    this.running = true;
     let timedOut = false;
     const stop = () => this.port.cancel();
     signal.addEventListener('abort', stop, { once: true });
@@ -209,6 +246,7 @@ export class SqlserverSession implements DriverSession {
     } catch (error) {
       throw await this.failure(error, sql, timedOut);
     } finally {
+      this.running = false;
       if (timer) clearTimeout(timer);
       signal.removeEventListener('abort', stop);
       if (!this.port.inTransaction()) this.failed = false;
