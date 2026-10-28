@@ -4,11 +4,8 @@ import { expect } from 'vitest';
 
 import { contract } from './_harness';
 
-// mcp.* (WP 5.18, 2.39.0, 02 §5.ap): the suite MCP server's switch, each connection's access, the readable sources and
-// the activity log. Owner: WP 5.18. The core implements them since PR 2; the snippets case runs on the mock until PR 5
-// builds the launcher.
-
-const SNIPPETS = { mockOnly: '5.18' } as const;
+// mcp.* (WP 5.18, 2.39.0, 02 §5.ap): the suite MCP server's switch, each connection's access, the readable sources,
+// the setup snippets and the activity log. Owner: WP 5.18. A core started without a launcher from main has no snippets.
 
 const draft = (name: string, environment: EnvironmentTag): ConnectionDraft => ({
   name,
@@ -100,21 +97,17 @@ contract('mcp', ({ test }) => {
     ]);
   });
 
-  test(
-    'snippets carry the launcher, never the token or a pipe name',
-    async ({ core }) => {
-      await core.mcp.setEnabled({ enabled: true });
-      const snippets = await core.mcp.snippets();
-      for (const snippet of snippets) {
-        // A pipe name, raw or escaped in JSON, and anything shaped like the 32-byte base64url token.
-        expect(snippet.text.toLowerCase(), snippet.client).not.toContain('pipe\\');
-        expect(snippet.text, snippet.client).not.toMatch(/[A-Za-z0-9_-]{43}/);
-        expect(snippet.text, snippet.client).not.toContain('bridge.json');
-      }
-      await core.mcp.setEnabled({ enabled: false });
-    },
-    SNIPPETS,
-  );
+  test('snippets carry the launcher, never the token or a pipe name', async ({ core }) => {
+    await core.mcp.setEnabled({ enabled: true });
+    const snippets = await core.mcp.snippets();
+    for (const snippet of snippets) {
+      // A pipe name, raw or escaped in JSON, and anything shaped like the 32-byte base64url token.
+      expect(snippet.text.toLowerCase(), snippet.client).not.toContain('pipe\\');
+      expect(snippet.text, snippet.client).not.toMatch(/[A-Za-z0-9_-]{43}/);
+      expect(snippet.text, snippet.client).not.toContain('bridge.json');
+    }
+    await core.mcp.setEnabled({ enabled: false });
+  });
 
   test('rotating the token answers nothing and leaves the switch as it was', async ({ core }) => {
     await core.mcp.setEnabled({ enabled: true });

@@ -278,6 +278,9 @@ importers:
       '@suite/egress':
         specifier: workspace:*
         version: link:../../packages/egress
+      '@suite/mcp-server':
+        specifier: workspace:*
+        version: link:../../packages/mcp-server
       '@suite/rpc':
         specifier: workspace:*
         version: link:../../packages/rpc

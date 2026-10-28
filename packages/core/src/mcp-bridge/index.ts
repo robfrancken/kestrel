@@ -1,4 +1,10 @@
-import { isSuiteError, type McpActivity, type McpSource, type McpStatus } from '@suite/contracts';
+import {
+  isSuiteError,
+  type McpActivity,
+  type McpLauncher,
+  type McpSource,
+  type McpStatus,
+} from '@suite/contracts';
 
 import { runtimeInternals } from '#core/runtime/internals';
 import { onLifecycle } from '#core/runtime/lifecycle';
@@ -27,8 +33,10 @@ export type { BridgeMethodHandlers } from './handlers';
 // the Project's links and protection are read again on every call; when they change, a running call that can no
 // longer see its connection is cancelled, and each proven client is told when its tools change.
 
-/** Test seams. */
+/** What main worked out, and test seams. */
 export interface McpBridgeOptions {
+  /** How a client starts `suite-mcp` on this computer (plan §3.6), from main; none in tests and the browser. */
+  launcher?: McpLauncher | null;
   host?: HostFacts;
   /** How long a connection has to prove itself; 5 s. */
   handshakeMs?: number;
@@ -87,7 +95,7 @@ function createMcpBridge(services: CoreServices, options: McpBridgeOptions): Mcp
       listening: running !== null,
       clients: proven().flatMap((client) => (client.info ? [{ ...client.info }] : [])),
       sources: { ...state.sources },
-      launcher: null,
+      launcher: options.launcher ?? null,
     };
   };
   const announce = (): McpStatus => {

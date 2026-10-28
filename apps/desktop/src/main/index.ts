@@ -1,3 +1,4 @@
+import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 
 import { brand } from '@suite/brand';
@@ -48,6 +49,7 @@ import { showFatalScreen, type FatalScreen } from './fatal';
 import { onMessage, registerWindowIpc } from './ipc';
 import { createMainLogger } from './logging';
 import { serveMainRpc, utilityProcessTransport } from './main-rpc';
+import { mcpLauncher, mcpScript, type McpLauncherFacts } from './mcp-launcher';
 import { createMenuController } from './menu';
 import { createNotifier, type Notifier } from './notifications';
 import { createOpenRequestRouter, parseOpenRequests, protocolRegistration } from './open-requests';
@@ -92,6 +94,31 @@ const icon = appIcon({
 });
 /** Every window's icon, where the platform takes it from the window. */
 const windowIcon = icon.window ? { icon: icon.path } : {};
+
+/** Where `/usr/bin/<exe>` leads (the deb and rpm link it to the binary), or null. */
+function usrBinTarget(): string | null {
+  try {
+    return realpathSync(`/usr/bin/${brand.executableName}`);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * WP 5.18 plan §3.6: how an agent's client starts suite-mcp on this computer, worked out once and handed to every core
+ * the supervisor starts. None when this build has no bundle (a development checkout before `pnpm build`).
+ */
+const mcpFacts: McpLauncherFacts = {
+  platform: process.platform,
+  execPath: process.execPath,
+  resourcesPath: process.resourcesPath,
+  isPackaged: app.isPackaged,
+  appPath: app.getAppPath(),
+  appImage: process.env['APPIMAGE'] ?? null,
+  dataDir,
+  usrBinTarget: process.platform === 'linux' ? usrBinTarget() : null,
+};
+const coreMcpLauncher = existsSync(mcpScript(mcpFacts)) ? mcpLauncher(mcpFacts) : null;
 
 /** The SQL files the user chose, granted to each core as it starts (ROB-89). */
 const fileGrants = createFileGrants();
@@ -211,7 +238,12 @@ function main(): void {
   });
   const supervisor = createCoreSupervisor<MessagePortMain>({
     fork: () =>
-      forkCoreProcess(path.join(__dirname, 'core.js'), { dataDir, logLevel: 'info', mainLogFile: log.file }),
+      forkCoreProcess(path.join(__dirname, 'core.js'), {
+        dataDir,
+        logLevel: 'info',
+        mainLogFile: log.file,
+        mcpLauncher: coreMcpLauncher,
+      }),
     createChannel: () => new MessageChannelMain(),
     onStart(child) {
       currentCore = child as UtilityProcess;
