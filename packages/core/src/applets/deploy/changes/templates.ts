@@ -214,7 +214,9 @@ export type TemplateName =
   | 'nodesource.asc'
   | 'backup.service'
   | 'backup.timer'
-  | 'backup.sh';
+  | 'backup.sh'
+  | 'heartbeat.service'
+  | 'heartbeat.timer';
 
 /** A template's text, as fillTemplate takes it. */
 export function template(name: TemplateName): string {

@@ -16,6 +16,7 @@ export type ServerTab =
   | 'cron'
   | 'firewall'
   | 'backups'
+  | 'heartbeats'
   | 'audit'
   | 'activity'
   | 'provision';

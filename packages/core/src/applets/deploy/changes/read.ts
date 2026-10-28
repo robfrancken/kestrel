@@ -40,6 +40,8 @@ const MANAGED_GLOBS = [
   '/etc/letsencrypt/renewal-hooks/deploy/"$X"-*',
 ];
 const MAX_FILES = 500;
+/** Every backup's service, which a heartbeat pings after (deploy Phase 4 plan §3.5). */
+const BACKUP_UNITS = '/etc/systemd/system/"$X"-backup-*.service';
 
 /**
  * A file at a managed path as the Server has it: `file` with its text and the SHA-256 of its bytes; `absent`; or
@@ -76,6 +78,8 @@ export interface ReadRequest {
   paths: readonly string[];
   /** Also list every `<exe>-` file in the managed folders. */
   managed: boolean;
+  /** Also every backup's service unit. */
+  backupUnits?: boolean;
   /** Deploy paths whose owner to report. */
   owners: readonly string[];
   /** List certbot's certificates (as root only). */
@@ -120,6 +124,9 @@ export function readScript(marker: string, request: ReadRequest): string {
       ? [
           `n=0; for f in ${MANAGED_GLOBS.join(' ')}; do n=$((n + 1)); [ "$n" -le ${MAX_FILES} ] || break; one "$f"; done`,
         ]
+      : []),
+    ...(request.backupUnits === true
+      ? [`n=0; for f in ${BACKUP_UNITS}; do n=$((n + 1)); [ "$n" -le ${MAX_FILES} ] || break; one "$f"; done`]
       : []),
     ...request.owners.map((path) => `owner ${shellQuote(path)}`),
     // certbot's own list, cut to each certificate's name, domains and expiry: never a path under /etc/letsencrypt.

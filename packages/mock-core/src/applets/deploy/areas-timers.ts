@@ -117,7 +117,7 @@ function heartbeatFiles(slug: string, every: number | null, after: string | null
       'Type=oneshot',
       'DynamicUser=yes',
       `LoadCredential=ping:/etc/${exe}/heartbeat-${slug}${suffix}.conf`,
-      'ExecStart=/usr/bin/curl --proto =https --proto-redir =https -fsS -m 10 --retry 3 --config ${CREDENTIALS_DIRECTORY}/ping',
+      'ExecStart=/usr/bin/curl --proto =https --proto-redir =https -fsS -m 10 --retry 3 -o /dev/null --config ${CREDENTIALS_DIRECTORY}/ping',
       'PrivateTmp=yes',
       'ProtectSystem=strict',
       'ProtectHome=yes',

@@ -1,4 +1,5 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { Readable, Writable } from 'node:stream';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -17,11 +18,13 @@ import {
   type ServerDraft,
   type RiskClass,
   type ServerChangeRequest,
+  type ServerProbe,
 } from '@suite/contracts';
 import type { SshSession } from '@suite/ssh';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { AREAS } from '#core/applets/deploy/changes/areas';
+import { heartbeat } from '#core/applets/deploy/changes/areas/heartbeat';
 import { stampHeader } from '#core/applets/deploy/changes/header';
 import { changeSetHash } from '#core/applets/deploy/changes/hash';
 import type { AreaInput, AreaModule, AreaModules } from '#core/applets/deploy/changes/area';
@@ -29,6 +32,7 @@ import { createServerChanges, type ServerChangesDeps } from '#core/applets/deplo
 import { READ_HEADER } from '#core/applets/deploy/changes/read';
 import { managedName } from '#core/applets/deploy/changes/templates';
 import type { JobStart } from '#core/applets/deploy/jobs/jobs';
+import { SECRET_REMOVE_HEADER, SECRET_WRITE_HEADER } from '#core/applets/deploy/jobs/secrets';
 import { jobFiles, jobRunDir } from '#core/applets/deploy/jobs/protocol';
 import { projectFilePath } from '#core/projects/file';
 import { emptyFirewallRead } from '#core/applets/deploy/changes/areas/firewall';
@@ -70,6 +74,9 @@ interface FakeServer {
   /** `hostname -I`, and what each domain resolves to. */
   addresses: string[];
   dns: Map<string, string[]>;
+  /** What the core wrote over stdin (a heartbeat's file), and the exit code the next write gets. */
+  writes: { script: string; input: string }[];
+  writeExit: number;
 }
 
 function fakeSession(server: FakeServer): SshSession {
@@ -128,7 +135,33 @@ function fakeSession(server: FakeServer): SshSession {
       }
       return Promise.resolve({ stdout: '', stderr: 'unknown', code: 127 });
     },
-    spawn: () => Promise.reject(new Error('not used')),
+    spawn: (command) => {
+      const script = unwrap(command);
+      if (!script.startsWith(SECRET_WRITE_HEADER)) return Promise.reject(new Error('not used'));
+      let input = '';
+      let done: (code: number) => void = () => undefined;
+      const exited = new Promise<{ code: number | null; signal: string | null }>((resolve) => {
+        done = (code) => resolve({ code, signal: null });
+      });
+      const stdin = new Writable({
+        write(chunk: Buffer, _encoding, next) {
+          input += chunk.toString('utf8');
+          next();
+        },
+        final(next) {
+          server.writes.push({ script, input });
+          done(server.writeExit);
+          next();
+        },
+      });
+      return Promise.resolve({
+        stdin,
+        stdout: Readable.from([]),
+        stderr: Readable.from([]),
+        exited,
+        kill: () => undefined,
+      });
+    },
     close: () => Promise.resolve(),
   };
 }
@@ -264,11 +297,16 @@ function setup(options: { areas?: AreaModules; tag?: EnvironmentTag } = {}) {
     certificates: [],
     addresses: [],
     dns: new Map(),
+    writes: [],
+    writeExit: 10,
   };
+  const urls = new Map<string, string>();
   const previews: PreviewRegistration[] = [];
   const approvals: ApprovalRequest[] = [];
   const starts: JobStart[] = [];
   const approve = { decline: false };
+  /** The jobs service fails to start the job (an upload or a start that didn't take). */
+  const jobStart = { fail: false };
   let now = Date.parse('2026-10-24T09:00:00.000Z');
   const deps: ServerChangesDeps = {
     store,
@@ -299,11 +337,13 @@ function setup(options: { areas?: AreaModules; tag?: EnvironmentTag } = {}) {
     },
     jobs: {
       start: (input) => {
+        if (jobStart.fail) return Promise.reject(suiteError('TOOL_FAILED', 'Could not start the job'));
         starts.push(input);
         return Promise.resolve({ jobId: 'job_1' });
       },
     },
     open: () => Promise.resolve(fakeSession(fake)),
+    secret: (_serverId, key) => Promise.resolve(urls.get(key) ?? null),
     by: 'Ada',
     now: () => new Date(now),
     ...(options.areas ? { areas: options.areas } : {}),
@@ -313,6 +353,7 @@ function setup(options: { areas?: AreaModules; tag?: EnvironmentTag } = {}) {
   return {
     changes,
     fake,
+    urls,
     store,
     projectId,
     draft,
@@ -321,6 +362,7 @@ function setup(options: { areas?: AreaModules; tag?: EnvironmentTag } = {}) {
     approvals,
     starts,
     approve,
+    jobStart,
     advance: (ms: number) => (now += ms),
     plan: (request: ServerChangeRequest) => changes.plan(server.id, request, windowA, signal),
     apply: (changeSetId: string, hash: string) => changes.apply(changeSetId, hash, windowA, signal),
@@ -882,6 +924,143 @@ describe('applying a change set', () => {
     expect(await rejection(t.apply(second.changeSetId, second.hash))).toMatchObject({
       data: { reason: 'missing' },
     });
+    expect(t.starts).toEqual([]);
+  });
+});
+
+describe('a heartbeat’s URL through the engine (deploy Phase 4 plan §3.5, review focus 5)', () => {
+  const PING = 'https://ping.example.com/5b2f8c1e-0d3a-4e6f-9a7b-1c2d3e4f5a6b';
+  const SECRET_PART = '5b2f8c1e';
+  const INSTALL: Extract<ServerChangeRequest, { area: 'heartbeat' }> = {
+    area: 'heartbeat',
+    action: 'install',
+    slug: 'app',
+    every: 5,
+  };
+  const CONF = `/etc/${exe}/heartbeat-app.conf`;
+  const built = (start: JobStart | undefined) =>
+    start?.build({
+      jobId: 'job_1',
+      marker: 'a'.repeat(32),
+      files: jobFiles(jobRunDir('/home/deploy', 'job_1')),
+    });
+
+  it('binds the URL by a salted digest: no change set, preview or approval holds it, and a new one is a mismatch', async () => {
+    const t = setup();
+    t.urls.set('heartbeat:app', PING);
+    const changeSet = await t.plan(INSTALL);
+    expect(changeSet.serverReaches).toEqual(['ping.example.com:443']);
+    expect(JSON.stringify(changeSet)).not.toContain(SECRET_PART);
+    expect(JSON.stringify(t.previews)).not.toContain(SECRET_PART);
+    expect(t.fake.scripts.join('\n')).not.toContain(SECRET_PART);
+    // deploy.heartbeats.setUrl after the plan: the change set no longer writes the URL the user saw it with.
+    t.urls.set('heartbeat:app', `${PING}-new`);
+    expect(await rejection(t.apply(changeSet.changeSetId, changeSet.hash))).toMatchObject({
+      code: 'PREVIEW_REQUIRED',
+      data: { reason: 'mismatch' },
+    });
+    t.urls.delete('heartbeat:app');
+    expect(await rejection(t.apply(changeSet.changeSetId, changeSet.hash))).toMatchObject({
+      data: { reason: 'mismatch' },
+    });
+    expect(t.approvals).toEqual([]);
+    expect(t.fake.writes).toEqual([]);
+    expect(t.starts).toEqual([]);
+  });
+
+  it('hashes the digest with the rest: the same change set with another URL has another hash', () => {
+    const facts = {
+      serverId: 's1',
+      request: INSTALL,
+      operations: [],
+      riskClass: 'write' as const,
+      createdAt: '2026-10-28T09:00:00.000Z',
+    };
+    const salt = 'f'.repeat(64);
+    expect(changeSetHash({ ...facts, secrets: 'a'.repeat(64) }, salt)).not.toBe(
+      changeSetHash({ ...facts, secrets: 'b'.repeat(64) }, salt),
+    );
+    // A change set without secrets hashes as it always has.
+    expect(changeSetHash({ ...facts, secrets: undefined }, salt)).toBe(changeSetHash(facts, salt));
+  });
+
+  it('writes its file over stdin once approved, before the job starts, and hands the job what it wrote', async () => {
+    const t = setup();
+    t.urls.set('heartbeat:app', PING);
+    const changeSet = await t.plan(INSTALL);
+    expect(await t.apply(changeSet.changeSetId, changeSet.hash)).toEqual({ jobId: 'job_1' });
+    expect(t.approvals).toHaveLength(1);
+    expect(JSON.stringify(t.approvals)).not.toContain(SECRET_PART);
+    expect(t.fake.writes).toHaveLength(1);
+    const [written] = t.fake.writes;
+    expect(written?.input).toBe(`url = "${PING}"\n`);
+    expect(written?.script).not.toContain(SECRET_PART);
+    expect(written?.script).toContain(CONF);
+    const job = built(t.starts[0]);
+    expect(job?.text).not.toContain(SECRET_PART);
+    expect(job?.text).toContain(`JOB_SECRETS=('${CONF}')`);
+    expect(job?.text).toContain("JOB_SECRETS_NEW=('1')");
+    expect(job?.steps).toEqual(['lock', 'verify', 'files', 'reload', 'commands', 'unlock']);
+  });
+
+  it('Replace: a new URL for the same units changes only its file', async () => {
+    const t = setup();
+    t.urls.set('heartbeat:app', PING);
+    // The units as the first install wrote them (a window sees LoadCredential= masked, as a job record does).
+    const installed = heartbeat.plan({
+      request: INSTALL,
+      server: t.store.servers.get(t.serverId)!,
+      probe: {} as ServerProbe,
+      privilege: 'sudo',
+      environment: null,
+      appUser: null,
+      live: new Map(),
+      secrets: new Map([['heartbeat:app', PING]]),
+    });
+    for (const op of installed.operations)
+      if (op.kind === 'file' && op.body !== null)
+        t.fake.files.set(op.path, stampHeader(op.path, op.body, null));
+    t.urls.set('heartbeat:app', 'https://ping.example.com/replaced');
+    t.fake.writeExit = 0;
+    const replaced = await t.plan(INSTALL);
+    expect(replaced.operations.map((op) => op.kind)).toEqual(['command', 'command', 'command']);
+    await t.apply(replaced.changeSetId, replaced.hash);
+    expect(t.fake.writes.map((write) => write.input)).toEqual([
+      'url = "https://ping.example.com/replaced"\n',
+    ]);
+    expect(built(t.starts[0])?.text).toContain("JOB_SECRETS_NEW=('0')");
+  });
+
+  it('removes the files it made when the job doesn’t start, and keeps one it replaced (security review of #416)', async () => {
+    const t = setup();
+    t.urls.set('heartbeat:app', PING);
+    t.jobStart.fail = true;
+    const made = await t.plan(INSTALL);
+    expect(await rejection(t.apply(made.changeSetId, made.hash))).toMatchObject({ code: 'TOOL_FAILED' });
+    const removals = t.fake.scripts.filter((script) => script.startsWith(SECRET_REMOVE_HEADER));
+    expect(removals).toHaveLength(1);
+    expect(removals[0]).toContain(`'rm' '-f' '--' '${CONF}'`);
+    expect(removals[0]).not.toContain(SECRET_PART);
+    // A Replace: the file was there, and keeps the URL the user approved.
+    t.fake.writeExit = 0;
+    const replaced = await t.plan(INSTALL);
+    expect(await rejection(t.apply(replaced.changeSetId, replaced.hash))).toMatchObject({
+      code: 'TOOL_FAILED',
+    });
+    expect(t.fake.scripts.filter((script) => script.startsWith(SECRET_REMOVE_HEADER))).toHaveLength(1);
+  });
+
+  it('starts no job when its file can’t be written: a link, or a file that isn’t root’s alone', async () => {
+    const t = setup();
+    t.urls.set('heartbeat:app', PING);
+    t.fake.writeExit = 3;
+    const changeSet = await t.plan(INSTALL);
+    const error = await rejection(t.apply(changeSet.changeSetId, changeSet.hash));
+    expect(error).toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'notManaged' } });
+    expect(JSON.stringify(error)).not.toContain(SECRET_PART);
+    t.fake.writeExit = 1;
+    const again = await t.plan(INSTALL);
+    expect(await rejection(t.apply(again.changeSetId, again.hash))).toMatchObject({ code: 'TOOL_FAILED' });
     expect(t.starts).toEqual([]);
   });
 });

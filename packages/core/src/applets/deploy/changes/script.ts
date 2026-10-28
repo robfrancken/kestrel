@@ -157,9 +157,13 @@ const UNITS: ReadonlySet<string> = new Set([
 ]);
 const PHP_UNIT = /^php\d{1,2}\.\d{1,2}-fpm$/;
 const isUnit = (name: string): boolean => UNITS.has(name) || PHP_UNIT.test(name);
-/** A backup's unit of this kind, `<exe>-backup-<slug>.<kind>` (deploy Phase 4 plan §3.4). */
-const isBackupUnit = (name: string, kind: 'service' | 'timer'): boolean => {
-  const prefix = `${exe}-backup-`;
+/**
+ * A timer area's unit of this kind (deploy Phase 4 plan §3.4, §3.5): `<exe>-backup-<slug>.<kind>`, or
+ * `<exe>-heartbeat-<slug>.<kind>`. No slug ends in `-fail`, so a heartbeat's failure unit is never one: only systemd
+ * starts it, when its backup fails.
+ */
+const isTimerUnit = (name: string, area: 'backup' | 'heartbeat', kind: 'service' | 'timer'): boolean => {
+  const prefix = `${exe}-${area}-`;
   const suffix = `.${kind}`;
   return (
     name.startsWith(prefix) &&
@@ -167,10 +171,13 @@ const isBackupUnit = (name: string, kind: 'service' | 'timer'): boolean => {
     BACKUP_SLUG_PATTERN.test(name.slice(prefix.length, -suffix.length))
   );
 };
+const isAreaTimer = (name: string): boolean =>
+  isTimerUnit(name, 'backup', 'timer') || isTimerUnit(name, 'heartbeat', 'timer');
 
 /**
- * systemctl's argv: daemon-reload, a reload of nginx, a PHP-FPM or sshd, or a unit enabled, started, stopped…; and a
- * backup's timer enabled, disabled or restarted, or its service started without waiting (Run now).
+ * systemctl's argv: daemon-reload, a reload of nginx, a PHP-FPM or sshd, or a unit enabled, started, stopped…; a
+ * backup's or a heartbeat's timer enabled, disabled or restarted; a backup's service started without waiting (Run
+ * now), and a heartbeat's waited for (Send a test ping).
  */
 function isSystemctl(args: readonly string[]): boolean {
   const [verb = '', first = '', second = ''] = args;
@@ -178,15 +185,48 @@ function isSystemctl(args: readonly string[]): boolean {
   if (args.length === 3)
     return (
       (first === '--now' &&
-        ((verb === 'enable' && (isUnit(second) || isBackupUnit(second, 'timer'))) ||
-          (verb === 'disable' && isBackupUnit(second, 'timer')))) ||
+        ((verb === 'enable' && (isUnit(second) || isAreaTimer(second))) ||
+          (verb === 'disable' && isAreaTimer(second)))) ||
       // Run now, without waiting for the dump (review of #403).
-      (verb === 'start' && first === '--no-block' && isBackupUnit(second, 'service'))
+      (verb === 'start' && first === '--no-block' && isTimerUnit(second, 'backup', 'service'))
     );
   if (args.length !== 2) return false;
   if (verb === 'reload') return first === 'nginx' || first === 'ssh' || PHP_UNIT.test(first);
-  if (verb === 'restart' && isBackupUnit(first, 'timer')) return true;
+  if (verb === 'restart' && isAreaTimer(first)) return true;
+  if (verb === 'start' && isTimerUnit(first, 'heartbeat', 'service')) return true;
   return ['start', 'stop', 'restart'].includes(verb) && isUnit(first);
+}
+
+/**
+ * A heartbeat's file, which holds its URL (deploy Phase 4 plan §3.5): `/etc/<exe>/heartbeat-<slug>[-fail].conf`, or
+ * the `.new` file beside it that a write fills before moving it in place. Never a managed path, so no change set holds
+ * one as an operation.
+ */
+export function isSecretFile(path: string): boolean {
+  const prefix = `/etc/${exe}/heartbeat-`;
+  const file = path.endsWith('.conf.new') ? path.slice(0, -'.new'.length) : path;
+  if (!file.startsWith(prefix) || !file.endsWith('.conf')) return false;
+  const name = file.slice(prefix.length, -'.conf'.length);
+  return BACKUP_SLUG_PATTERN.test(name.endsWith('-fail') ? name.slice(0, -'-fail'.length) : name);
+}
+
+/**
+ * The only argv root runs on a secret file, outside the job (jobs/secrets.ts): the `.new` file beside it made empty,
+ * root's and 0600, then `tee` filling it from stdin, so its text is never in a command line, then moved in place in one
+ * rename (security review of #416), or discarded; and the file removed when the job it was written for didn't start.
+ */
+export function secretFileArgv(
+  path: string,
+): Record<'empty' | 'fill' | 'move' | 'discard' | 'remove', string[]> {
+  if (!isSecretFile(path) || !path.endsWith('.conf')) throw new Error(`${path} is not a heartbeat’s file`);
+  const fresh = `${path}.new`;
+  return {
+    empty: ['install', '-m', '0600', '-o', 'root', '-g', 'root', '/dev/null', fresh],
+    fill: ['tee', '--', fresh],
+    move: ['mv', '-f', '--', fresh, path],
+    discard: ['rm', '-f', '--', fresh],
+    remove: ['rm', '-f', '--', path],
+  };
 }
 
 /**
@@ -344,6 +384,13 @@ export interface JobScriptInput {
   operations: readonly ServerOperation[];
   /** A firewall change set's guard: required with ufw argv, refused without. */
   guard?: JobGuard;
+  /**
+   * The secret files the core wrote before the job (deploy Phase 4 plan §3.5), each with whether it was new: `verify`
+   * checks each is root's, 0600 and no link, and a failed job removes the new ones.
+   */
+  secrets?: readonly { path: string; isNew: boolean }[];
+  /** Secret files the job removes once it has ended well. */
+  dropSecrets?: readonly string[];
 }
 
 export type Phase = 'packages' | 'before' | 'files' | 'validate' | 'reload' | 'after';
@@ -513,6 +560,10 @@ function check(input: JobScriptInput): Phase[] {
   if (!input.files.runDir.endsWith(`/${input.jobId}`)) throw new Error('The run folder is another job’s');
   if (!PLAIN_PATH.test(input.lockDir)) throw new Error('The lock folder is a plain absolute path');
   const phaseList = checkOperations(input.operations);
+  for (const path of [...(input.secrets ?? []).map((secret) => secret.path), ...(input.dropSecrets ?? [])])
+    if (!isSecretFile(path)) throw new Error(`${path} is not a heartbeat’s file`);
+  if ((input.secrets?.length ?? 0) + (input.dropSecrets?.length ?? 0) > 0 && input.guard !== undefined)
+    throw new Error('A guarded change set writes no heartbeat’s file');
   const ufw = input.operations.filter((op) => op.kind === 'command' && op.why === 'firewall').length;
   const { guard } = input;
   checkSshd(input.operations, phaseList, guard?.kind === 'sshd' ? guard : undefined);
@@ -691,6 +742,15 @@ export function buildJobScript(input: JobScriptInput): { text: string; steps: Se
     list('JOB_INSTALL', packages?.install ?? []),
     list('JOB_REMOVE', packages?.remove ?? []),
     list('JOB_SOURCES', packages?.sources ?? []),
+    list(
+      'JOB_SECRETS',
+      (input.secrets ?? []).map((secret) => secret.path),
+    ),
+    list(
+      'JOB_SECRETS_NEW',
+      (input.secrets ?? []).map((secret) => (secret.isNew ? '1' : '0')),
+    ),
+    list('JOB_SECRETS_DROP', input.dropSecrets ?? []),
     ...(input.guard === undefined
       ? []
       : input.guard.kind === 'sshd'
@@ -722,7 +782,7 @@ export function buildJobScript(input: JobScriptInput): { text: string; steps: Se
     );
     return { text: jobText(input.jobId, assignments, body), steps };
   }
-  if (files.length > 0) {
+  if (files.length > 0 || (input.secrets?.length ?? 0) > 0) {
     steps.push('verify');
     body.push('job_verify');
   }
@@ -760,6 +820,7 @@ export function buildJobScript(input: JobScriptInput): { text: string; steps: Se
     steps.push('guard');
     body.push('job_sshd_guard');
   }
+  if ((input.dropSecrets?.length ?? 0) > 0) body.push('job_secrets_drop');
   steps.push('unlock');
   return { text: jobText(input.jobId, assignments, body), steps };
 }
