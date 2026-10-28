@@ -15,8 +15,8 @@ import { DOMParser } from '@xmldom/xmldom';
 // Helpers every importer shares: candidate keys, an empty draft and tolerant field readers. Files are read through
 // source-file.ts.
 
-/** Engines v1 can import; any other engine becomes a candidate with `supported: false`. */
-const SUPPORTED: readonly EngineId[] = ['postgres', 'mysql', 'mariadb', 'sqlite'];
+/** Engines the importers can bring over; any other engine becomes a candidate with `supported: false`. */
+const SUPPORTED: readonly EngineId[] = ['postgres', 'mysql', 'mariadb', 'sqlite', 'sqlserver'];
 
 /**
  * A candidate's key: `source:folder/folder:id`, each part URI-encoded. The import params carry only keys and drafts,

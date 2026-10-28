@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { collectDrivers, createDriverRegistry, loadBuiltinDrivers } from '../src/server/drivers';
 
 describe('driver registry', () => {
-  it('discovers the six built-in engines from src/drivers', () => {
+  it('discovers the seven built-in engines from src/drivers', () => {
     const registry = createDriverRegistry(loadBuiltinDrivers());
     expect(registry.list().map((d) => d.engine)).toEqual([
       'duckdb',
@@ -13,6 +13,7 @@ describe('driver registry', () => {
       'mariadb',
       'postgres',
       'sqlite',
+      'sqlserver',
     ]);
     expect(registry.get('mariadb').info.displayName).toBe('MariaDB');
   });

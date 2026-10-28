@@ -85,7 +85,7 @@ describe('startCore', () => {
     expect(settings['safety.ladder'].development).toMatchObject({ execute: 'confirm', deploy: 'confirm' });
   });
 
-  it('answers drivers.list with the six built-in engines', async () => {
+  it('answers drivers.list with the seven built-in engines', async () => {
     const core = connectedClient(start());
     const drivers = await core.drivers.list();
     expect(drivers.map((d) => d.engine)).toEqual([
@@ -95,6 +95,7 @@ describe('startCore', () => {
       'mariadb',
       'postgres',
       'sqlite',
+      'sqlserver',
     ]);
   });
 
@@ -126,7 +127,7 @@ describe('startCore', () => {
       listener({ data: { type: 'window-port', windowId: 'w7' }, ports: [electronPort(server)] });
     }
     const core = createCoreClient(client, { windowId: 'w7' });
-    expect((await core.drivers.list()).length).toBe(6);
+    expect((await core.drivers.list()).length).toBe(7);
   });
 
   it('records the files main grants over the parent port, of each kind, and answers once it has (ROB-89, ROB-99)', async () => {

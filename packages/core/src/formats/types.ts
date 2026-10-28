@@ -26,6 +26,8 @@ export interface FormatOptions {
   pretty?: boolean;
   /** sqlInsert: rows per INSERT statement; default 1. */
   rowsPerInsert?: number;
+  /** sqlInsert: a `GO` line after every this many statements and after the last, for T-SQL batches; default none. */
+  statementsPerBatch?: number;
 }
 
 /** Formats rows in batches: begin() + rows(batch)… + end() is the whole text. */

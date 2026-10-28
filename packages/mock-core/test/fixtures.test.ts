@@ -21,6 +21,7 @@ describe('fixture connections and drivers', () => {
       'mariadb',
       'postgres',
       'sqlite',
+      'sqlserver',
     ]);
   });
 

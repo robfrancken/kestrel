@@ -39,6 +39,7 @@ const ENGINES: Record<string, EngineId> = {
   mysql: 'mysql',
   mariadb: 'mariadb',
   sqlite: 'sqlite',
+  sqlserver: 'sqlserver',
 };
 
 const COLORS: Record<string, string> = {

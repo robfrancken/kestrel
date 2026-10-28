@@ -20,8 +20,8 @@ import type { ImportEnvironment, Importer, ImportResult } from './types';
 // DBeaverData/workspace6/General/.dbeaver/data-sources.json:
 //   folders: { "<path>": { parent?: "<path>" } }          a folder's key is its full path, e.g. "Prod/EU"
 //   connections: { "<id>": {
-//     provider ('postgresql' | 'mysql' | 'generic' | 'oracle' | …), driver ('postgres-jdbc' | 'mysql8' | 'mariaDB' |
-//     'sqlite_jdbc' | …), name, folder, save-password,
+//     provider ('postgresql' | 'mysql' | 'sqlserver' | 'generic' | 'oracle' | …), driver ('postgres-jdbc' | 'mysql8' |
+//     'mariaDB' | 'sqlite_jdbc' | 'mssql_jdbc_ms_new' | …), name, folder, save-password,
 //     configuration: { host, port (string), database, url, user (only when credentials aren't saved securely),
 //       type ('dev' | 'test' | 'prod' | custom), bootstrap: {…},
 //       handlers: { ssh_tunnel: { enabled, properties: { host, port, authType ('PASSWORD' | 'PUBLIC_KEY' | 'AGENT'),
@@ -57,10 +57,18 @@ function engineOf(provider: string, driver: string): EngineId {
   return p === 'generic' ? d : p;
 }
 
-/** host, port and database from a JDBC URL, for connections configured by URL. */
+/**
+ * host, port and database from a JDBC URL, for connections configured by URL. SQL Server's names the database in a
+ * `;databaseName=` or `;database=` property instead of a path.
+ */
 function fromUrl(url: string | null): { host: string | null; port: number | null; database: string | null } {
   const match = /^jdbc:[a-z0-9]+:\/\/([^/:?;]+)(?::(\d+))?(?:\/([^?;]*))?/i.exec(url ?? '');
-  return { host: match?.[1] ?? null, port: port(match?.[2]), database: text(match?.[3]) };
+  const property = /;\s*database(?:name)?\s*=([^;]*)/i.exec(url ?? '');
+  return {
+    host: match?.[1] ?? null,
+    port: port(match?.[2]),
+    database: text(match?.[3]) ?? text(property?.[1]),
+  };
 }
 
 function ssl(handlers: Record<string, unknown>, warnings: string[]): SslConfig | null {

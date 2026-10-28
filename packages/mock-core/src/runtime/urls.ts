@@ -4,7 +4,8 @@ import { suiteError, type ConnectionDraft, type SslConfig } from '@suite/contrac
 import { DRIVERS } from '../fixtures/drivers';
 
 // connections.parseUrl (spec 02 §5.4, CONN-3): postgres://, postgresql://, mysql://, mariadb://, sqlite://, libsql://,
-// duckdb:// or a file path, whose extension names the engine (a data file is DuckDB's). Query parameters such as sslmode are kept; a password or token goes to the write-only secrets.
+// duckdb://, mssql://, sqlserver:// or a file path, whose extension names the engine (a data file is DuckDB's). Query
+// parameters such as sslmode are kept; a password or token goes to the write-only secrets.
 
 const SSL_MODES: SslConfig['mode'][] = ['disable', 'prefer', 'require', 'verify-ca', 'verify-full'];
 const FILE_PATH = /^(\/|~[\\/]|[A-Za-z]:[\\/]|\.{1,2}[\\/])/;
@@ -20,6 +21,8 @@ export function parseConnectionUrl(url: string): { draft: Partial<ConnectionDraf
     return { draft: { engine: fileExtension?.engine ?? 'sqlite', file: text }, warnings: [] };
   // `duckdb://:memory:` isn't a URL to the WHATWG parser.
   if (/^duckdb:/i.test(text)) return duckdbDraft(text);
+  // `sqlserver://host;database=x` and `host\instance` aren't URLs to the WHATWG parser either.
+  if (/^(mssql|sqlserver):\/\//i.test(text)) return sqlserverDraft(text);
   let parsed: URL;
   try {
     parsed = new URL(text);
@@ -96,4 +99,100 @@ function duckdbDraft(url: string): { draft: Partial<ConnectionDraft>; warnings: 
   if (create !== null)
     draft.options = { create: String(create === '' || create === 'true' || create === '1') };
   return { draft, warnings: [] };
+}
+
+const SQLSERVER_ENCRYPT: Record<string, 'on' | 'off' | 'strict'> = {
+  true: 'on',
+  yes: 'on',
+  mandatory: 'on',
+  '1': 'on',
+  false: 'off',
+  no: 'off',
+  optional: 'off',
+  '0': 'off',
+  strict: 'strict',
+};
+
+/**
+ * mssql://user:password@host[:port][/database][?…] and sqlserver://host[:port][;key=value…], as
+ * @suite/driver-sqlserver reads them (WP 5.3 plan §2.2): the password to the secrets, a named instance dropped for its
+ * port, and no key after the password named, since it may be the rest of the password. The mock reads no braced value.
+ */
+function sqlserverDraft(url: string): { draft: Partial<ConnectionDraft>; warnings: string[] } {
+  const [, rest = '', properties = ''] = /^[a-z]+:\/\/([^;]*)(?:;(.*))?$/is.exec(url) ?? [];
+  const [, authority = '', path = '', query = ''] = /^([^/?#]*)([^?#]*)(?:\?([^#]*))?/.exec(rest) ?? [];
+  const at = authority.lastIndexOf('@');
+  const [userText = '', ...passwordParts] = at === -1 ? [] : authority.slice(0, at).split(':');
+  const [, hostText = '', portText] = /^(\[[^\]]*\]|[^:]*)(?::(\d+))?$/.exec(authority.slice(at + 1)) ?? [];
+  /** A pair without `=` is a bare word, which may be part of a password: kept nameless, so no warning echoes it. */
+  const pair = (text: string): [string, string] =>
+    text.includes('=') ? [text.slice(0, text.indexOf('=')), text.slice(text.indexOf('=') + 1)] : ['', ''];
+  const pairs = [
+    ...query
+      .split('&')
+      .filter(Boolean)
+      .map((text) => pair(text).map((part) => decodeURIComponent(part.replace(/\+/g, ' ')))),
+    ...properties
+      .split(';')
+      .filter((text) => text.trim() !== '')
+      .map(pair),
+  ];
+  const draft: Partial<ConnectionDraft> = { engine: 'sqlserver' };
+  const warnings: string[] = [];
+  let password = passwordParts.length > 0 ? decodeURIComponent(passwordParts.join(':')) : null;
+  let database = path.length > 1 ? decodeURIComponent(path.slice(1)) : null;
+  let user = userText === '' ? null : decodeURIComponent(userText);
+  let encrypt: 'on' | 'off' | 'strict' = 'on';
+  let trust = false;
+  let afterPassword = false;
+  for (const [key = '', value = ''] of pairs) {
+    const name = key.trim();
+    switch (name.toLowerCase()) {
+      case 'database':
+      case 'databasename':
+      case 'initial catalog':
+        database = value || null;
+        break;
+      case 'user':
+      case 'username':
+      case 'user id':
+        user = value || null;
+        break;
+      case 'password':
+        password = value;
+        afterPassword = true;
+        break;
+      case 'encrypt':
+        encrypt = SQLSERVER_ENCRYPT[value.toLowerCase()] ?? encrypt;
+        break;
+      case 'trustservercertificate':
+        trust = /^(true|yes|1)$/i.test(value);
+        break;
+      case '':
+        warnings.push(
+          "Text after a ';' in the URL has no key=value and is ignored. A value that holds ';' goes in braces: password={…}.",
+        );
+        break;
+      default:
+        warnings.push(
+          afterPassword
+            ? "A parameter after the password is not supported and is ignored. A password that holds ';' goes in braces: password={…}."
+            : `The URL parameter ${name} is not supported and is ignored.`,
+        );
+    }
+  }
+  const host = decodeURIComponent(hostText.replace(/^\[(.*)\]$/, '$1'));
+  const slash = host.indexOf('\\');
+  if (slash !== -1) warnings.push("Named instances are reached by their port: enter the instance's port.");
+  if (host !== '') {
+    draft.host = slash === -1 ? host : host.slice(0, slash);
+    draft.port = portText === undefined ? 1433 : Number(portText);
+  }
+  if (user) draft.user = user;
+  if (database) draft.database = database;
+  const mode = encrypt === 'off' ? 'disable' : trust && encrypt !== 'strict' ? 'require' : 'verify-full';
+  draft.ssl = { mode, caFile: null, certFile: null, keyFile: null };
+  if (encrypt === 'strict') draft.options = { strictEncryption: 'true' };
+  if (password !== null) draft.secrets = { dbPassword: password };
+  return { draft, warnings: [...new Set(warnings)] };
 }

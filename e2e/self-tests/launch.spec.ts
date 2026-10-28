@@ -60,6 +60,7 @@ test('exposes a typed core client that answers app.info', async ({ core, dataDir
     'mysql',
     'postgres',
     'sqlite',
+    'sqlserver',
   ]);
 });
 

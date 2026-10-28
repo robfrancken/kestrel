@@ -78,6 +78,26 @@ describe('Beekeeper Studio importer', () => {
     expect(bq?.warnings[0]).toMatch(/not supported/);
   });
 
+  // WP 5.3 plan Q17: SQL Server connections are importable.
+  it('maps a SQL Server connection, importable', async () => {
+    const file = beekeeperDb();
+    const db = new Database(file);
+    db.exec(
+      "INSERT INTO saved_connection (id, name, connectionType, host, port, username, defaultDatabase, ssl, sslRejectUnauthorized) VALUES (7, 'Orders', 'sqlserver', 'mssql.example.com', 1433, 'sa', 'orders', 1, 0)",
+    );
+    db.close();
+    const orders = (await read(file)).candidates.find((c) => parseKey(c.key).id === '7');
+    expect(orders).toMatchObject({ engine: 'sqlserver', supported: true, warnings: [] });
+    expect(orders?.draft).toMatchObject({
+      host: 'mssql.example.com',
+      port: 1433,
+      user: 'sa',
+      database: 'orders',
+      ssl: { mode: 'require' },
+      secretPolicy: { dbPassword: 'ask' },
+    });
+  });
+
   it('names an unnamed connection after its host and asks for an SSH password', async () => {
     const unnamed = await byId('6');
     expect(unnamed?.name).toBe('localhost');

@@ -22,7 +22,7 @@ import type { ImportEnvironment, Importer, ImportResult } from './types';
 // assumed to keep the same keys in JSON. To be confirmed against real exported data at checkpoint C2.
 //
 // Data/Connections.plist: an array of dicts, one per connection.
-//   ID, ConnectionName, Driver ('PostgreSQL' | 'MySQL' | 'MariaDB' | 'SQLite' | 'Redis' | …),
+//   ID, ConnectionName, Driver ('PostgreSQL' | 'MySQL' | 'MariaDB' | 'SQLite' | 'SQLServer' | 'Redis' | …),
 //   DatabaseHost, DatabasePort (string), DatabaseUser, DatabaseName, DatabasePath (SQLite file),
 //   DatabaseSocket, Enviroment (sic; 'local' | 'development' | 'testing' | 'staging' | 'production'),
 //   statusColor ('#RRGGBB'), GroupID,
@@ -37,6 +37,7 @@ const ENGINES: Record<string, EngineId> = {
   mysql: 'mysql',
   mariadb: 'mariadb',
   sqlite: 'sqlite',
+  sqlserver: 'sqlserver',
 };
 
 const TLS_MODES: Record<number, SslConfig['mode']> = {

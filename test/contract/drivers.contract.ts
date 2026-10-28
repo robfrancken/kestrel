@@ -50,6 +50,15 @@ const EXPECTED = {
     transactionalDdl: true,
     returning: 'full',
   },
+  sqlserver: {
+    defaultPort: 1433,
+    urlSchemes: ['sqlserver', 'mssql'],
+    fileExtensions: [],
+    schemas: true,
+    multipleDatabases: true,
+    transactionalDdl: true,
+    returning: 'full',
+  },
   sqlite: {
     defaultPort: null,
     urlSchemes: ['sqlite'],
@@ -62,7 +71,7 @@ const EXPECTED = {
 } as const;
 
 contract('drivers', ({ test }) => {
-  test('lists the six built-in engines', async ({ core }) => {
+  test('lists the seven built-in engines', async ({ core }) => {
     const drivers = await core.drivers.list();
     expect(drivers.map((d) => d.engine).sort()).toEqual([
       'duckdb',
@@ -71,6 +80,7 @@ contract('drivers', ({ test }) => {
       'mysql',
       'postgres',
       'sqlite',
+      'sqlserver',
     ]);
   });
 
@@ -104,6 +114,10 @@ contract('drivers', ({ test }) => {
     expect(keys['libsql']).toEqual(expect.arrayContaining(['host', 'port', 'password', 'database']));
     expect(keys['libsql']).not.toContain('file');
     expect(keys['duckdb']).toEqual(['file', 'options.create']);
+    expect(keys['sqlserver']).toEqual(
+      expect.arrayContaining(['host', 'port', 'user', 'password', 'database', 'options.strictEncryption']),
+    );
+    expect(keys['sqlserver']).not.toContain('socketPath');
   });
 
   test('takes a data file or a duckdb:// URL for DuckDB, never for SQLite', async ({ core }) => {
@@ -130,5 +144,31 @@ contract('drivers', ({ test }) => {
       secrets: { dbPassword: 't0k' },
     });
     expect(JSON.stringify({ ...draft, secrets: undefined })).not.toContain('t0k');
+  });
+
+  test('parses mssql:// and sqlserver:// URLs into SQL Server drafts, the password into the secrets only', async ({
+    core,
+  }) => {
+    expect((await core.connections.parseUrl({ url: 'mssql://u@h/db' })).draft).toMatchObject({
+      engine: 'sqlserver',
+      host: 'h',
+      port: 1433,
+      user: 'u',
+      database: 'db',
+      ssl: { mode: 'verify-full' },
+    });
+    const { draft } = await core.connections.parseUrl({
+      url: 'sqlserver://h.example.test:14330;databaseName=shop;user=sa;password=pw-7c2e91;trustServerCertificate=true',
+    });
+    expect(draft).toMatchObject({
+      engine: 'sqlserver',
+      host: 'h.example.test',
+      port: 14330,
+      user: 'sa',
+      database: 'shop',
+      ssl: { mode: 'require' },
+      secrets: { dbPassword: 'pw-7c2e91' },
+    });
+    expect(JSON.stringify({ ...draft, secrets: undefined })).not.toContain('pw-7c2e91');
   });
 });

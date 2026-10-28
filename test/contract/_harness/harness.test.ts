@@ -22,7 +22,7 @@ describe('contract targets', () => {
       await Promise.all([a.ready, b.ready]);
       // Every engine both targets serve, by name: a new driver (DuckDB, #262) shows here as itself, not as a count.
       const engines = (await a.drivers.list()).map((driver) => driver.engine).sort();
-      expect(engines).toEqual(['duckdb', 'libsql', 'mariadb', 'mysql', 'postgres', 'sqlite']);
+      expect(engines).toEqual(['duckdb', 'libsql', 'mariadb', 'mysql', 'postgres', 'sqlite', 'sqlserver']);
     } finally {
       target.close();
     }

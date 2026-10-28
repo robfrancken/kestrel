@@ -55,6 +55,15 @@ const duckdbDraft: ConnectionDraft = {
   ssl: { mode: 'disable', caFile: null, certFile: null, keyFile: null },
 };
 
+const sqlserverDraft: ConnectionDraft = {
+  ...libsqlDraft,
+  name: 'orders',
+  engine: 'sqlserver',
+  host: 'mssql.example.test',
+  port: 1433,
+  user: 'sa',
+};
+
 describe('connections.open', () => {
   it('asks about prod-eu’s host key the first time, then remembers an accepted-and-saved key', async () => {
     const { core } = start();
@@ -171,6 +180,22 @@ describe('connections.open', () => {
     });
   });
 
+  it('opens a SQL Server connection on the Postgres data, reporting SQL Server’s version and capabilities', async () => {
+    const { core } = start();
+    const saved = await core.connections.save({ draft: sqlserverDraft });
+    const info = await core.connections.open({ id: saved.id });
+    expect(info).toMatchObject({
+      engine: 'sqlserver',
+      serverVersion: 'Microsoft SQL Server 2022 (RTM-CU27-GDR1) 16.0.4215.2',
+      serverVersionNumber: 160042,
+      capabilities: { schemas: true, multipleDatabases: true, backup: null },
+    });
+    expect(await core.connections.test({ draft: sqlserverDraft })).toMatchObject({
+      ok: true,
+      serverVersion: 'Microsoft SQL Server 2022 (RTM-CU27-GDR1) 16.0.4215.2',
+    });
+  });
+
   it('rejects calls that need an open connection', async () => {
     const { core } = start();
     await expect(
@@ -248,6 +273,45 @@ describe('connections.test, parseUrl, save and files', () => {
       engine: 'duckdb',
       file: ':memory:',
     });
+    // WP 5.3 plan §2.2, as @suite/driver-sqlserver reads them: the password to the secrets, `;key=value` pairs.
+    expect(await core.connections.parseUrl({ url: 'mssql://sa:pw-7c2e91@db.example.test/shop' })).toEqual({
+      draft: {
+        engine: 'sqlserver',
+        host: 'db.example.test',
+        port: 1433,
+        user: 'sa',
+        database: 'shop',
+        ssl: { mode: 'verify-full', caFile: null, certFile: null, keyFile: null },
+        secrets: { dbPassword: 'pw-7c2e91' },
+      },
+      warnings: [],
+    });
+    expect(
+      await core.connections.parseUrl({
+        url: 'sqlserver://db\\SQLEXPRESS:14330;Initial Catalog=shop;encrypt=strict;appName=x;password=p;tail=q',
+      }),
+    ).toEqual({
+      draft: {
+        engine: 'sqlserver',
+        host: 'db',
+        port: 14330,
+        database: 'shop',
+        ssl: { mode: 'verify-full', caFile: null, certFile: null, keyFile: null },
+        options: { strictEncryption: 'true' },
+        secrets: { dbPassword: 'p' },
+      },
+      warnings: [
+        'The URL parameter appName is not supported and is ignored.',
+        "A parameter after the password is not supported and is ignored. A password that holds ';' goes in braces: password={…}.",
+        "Named instances are reached by their port: enter the instance's port.",
+      ],
+    });
+    expect(
+      (await core.connections.parseUrl({ url: 'sqlserver://127.0.0.1;encrypt=false' })).draft,
+    ).toMatchObject({ ssl: { mode: 'disable' } });
+    expect(
+      (await core.connections.parseUrl({ url: 'mssql://h?trustServerCertificate=true' })).draft,
+    ).toMatchObject({ ssl: { mode: 'require' } });
     await expect(core.connections.parseUrl({ url: 'redis://x' })).rejects.toMatchObject({
       code: 'INVALID_INPUT',
     });

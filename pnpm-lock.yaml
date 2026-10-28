@@ -467,6 +467,9 @@ importers:
       '@suite/driver-sqlite':
         specifier: workspace:*
         version: link:../driver-sqlite
+      '@suite/driver-sqlserver':
+        specifier: workspace:*
+        version: link:../driver-sqlserver
       '@suite/egress':
         specifier: workspace:*
         version: link:../egress
