@@ -13,9 +13,12 @@ import { FIXTURES } from './fake-catalog';
 // The Redshift fixture recorder (WP 5.6 plan §2.7, approval change 10). It runs only by hand, against the
 // maintainer's own cluster (PR 7), never in an automated check:
 //
-//   SUITE_REDSHIFT_URL=redshift://<user>@<endpoint>:5439/dev SUITE_REDSHIFT_PASSWORD=… \
+//   read -rs SUITE_REDSHIFT_PASSWORD && export SUITE_REDSHIFT_PASSWORD
+//   SUITE_REDSHIFT_RECORD=1 SUITE_REDSHIFT_URL=redshift://<user>@<endpoint>:5439/dev \
 //     pnpm test:unit packages/driver-postgres/test/redshift/record.live.test.ts
 //
+// It runs only with SUITE_REDSHIFT_RECORD=1 and a URL, and never under CI (shouldRecord), so a URL left in a shell
+// starts nothing.
 // It makes the scratch schema suite_fixtures (and refuses if it exists), creates the fixture objects in it, records
 // every catalog query, SHOW statement and plan, and drops the schema. Its hygiene:
 // - the password comes only from SUITE_REDSHIFT_PASSWORD: a URL holding one is refused;
@@ -27,6 +30,10 @@ const SCRATCH = 'suite_fixtures';
 const BUILT_IN = ['pg_catalog', 'information_schema'];
 const EXAMPLE_HOST = 'example.redshift.amazonaws.com';
 const RAW_PLANS = path.join(import.meta.dirname, 'explain', 'raw');
+
+/** Whether record.live.test.ts runs: asked for by SUITE_REDSHIFT_RECORD=1, with a URL, and never under CI. */
+export const shouldRecord = (env: Readonly<Record<string, string | undefined>>): boolean =>
+  env['SUITE_REDSHIFT_RECORD'] === '1' && Boolean(env['SUITE_REDSHIFT_URL']) && env['CI'] === undefined;
 
 /** Where to record from: a redshift:// URL without a password. Its errors never echo the URL. */
 export function recorderTarget(url: string): { host: string; port: number; user: string; database: string } {
@@ -63,10 +70,13 @@ export function keptRows(
     .map((row) => ('owner' in row ? { ...row, owner: 'suite' } : row));
 }
 
-/** A failed step's line: its name and the SQLSTATE, or `error`; never the message. */
+/** A failed step's line: its name and the SQLSTATE (a driver error's engineCode, else pg's code), or `error`. */
 export function errorLine(step: string, error: unknown): string {
-  const code = (error as { code?: unknown } | null)?.code;
-  return `${step}: ${typeof code === 'string' && /^[0-9A-Z]{5}$/.test(code) ? code : 'error'}`;
+  const { engineCode, code } = (error ?? {}) as { engineCode?: unknown; code?: unknown };
+  const sqlState = [engineCode, code].find(
+    (value): value is string => typeof value === 'string' && /^[0-9A-Z]{5}$/.test(value),
+  );
+  return `${step}: ${sqlState ?? 'error'}`;
 }
 
 /** `text` with the cluster's endpoint written as example.redshift.amazonaws.com. */
@@ -77,10 +87,11 @@ export const scrubbed = (text: string, host: string): string =>
 export function fixtureProblems(text: string): string[] {
   const problems: string[] = [];
   if (/arn:aws/i.test(text)) problems.push('an ARN');
-  if (/(?<![\d.])\d{12}(?![\d])/.test(text)) problems.push('a 12-digit number (an account id?)');
+  // After a dot too (`w.123456789012.us-east-1`), but not a decimal's fraction.
+  if (/(?<!\d)(?<!\d\.)\d{12}(?!\d)/.test(text)) problems.push('a 12-digit number (an account id?)');
   if ((text.match(/[a-z0-9.-]*amazonaws\.com/gi) ?? []).some((host) => host.toLowerCase() !== EXAMPLE_HOST))
     problems.push('an AWS host name');
-  if (/\bIAMR?:/.test(text)) problems.push('an IAM user name');
+  if (/\bIAM[AR]?:/.test(text)) problems.push('an IAM user name');
   return problems;
 }
 
@@ -163,6 +174,11 @@ function write(file: string, content: string, host: string): void {
   writeFileSync(resolved, text);
 }
 
+/** What recordFrom needs of a session: a fake one in the tests. */
+export type RecorderSession = {
+  catalog: Pick<PostgresSession['catalog'], 'rows'>;
+} & Pick<PostgresSession, 'execute' | 'close'>;
+
 /** Records every fixture from the cluster SUITE_REDSHIFT_URL names. */
 export async function record(): Promise<void> {
   const url = process.env['SUITE_REDSHIFT_URL'];
@@ -187,7 +203,16 @@ export async function record(): Promise<void> {
   const session: PostgresSession = await step('connect', () =>
     connectPostgres(params, new AbortController().signal, 'redshift'),
   );
+  await recordFrom(session, target.host);
+}
+
+/**
+ * Records every fixture over `session`, then closes it. It drops the scratch schema only once it has made it: never
+ * one that existed already, nor one its CREATE SCHEMA failed on.
+ */
+export async function recordFrom(session: RecorderSession, host: string): Promise<void> {
   const catalog = session.catalog;
+  let created = false;
   try {
     const [{ version } = { version: '' }] = await step('version', () =>
       catalog.rows<{ version: string }>('SELECT version() AS version'),
@@ -195,7 +220,10 @@ export async function record(): Promise<void> {
     const existing = await step('scratch', () => catalog.rows(REDSHIFT_CATALOG_SQL.SCHEMAS));
     if (existing.some((row) => (row as { name?: string }).name === SCRATCH))
       throw new Error(`The schema ${SCRATCH} exists already: drop it, or record elsewhere.`);
-    for (const [i, sql] of SETUP.entries()) await step(`setup ${i + 1}`, () => session.execute(sql, discard));
+    for (const [i, sql] of SETUP.entries()) {
+      await step(`setup ${i + 1}`, () => session.execute(sql, discard));
+      created = true;
+    }
     const source = `recorded ${new Date().toISOString().slice(0, 10)} ${version}`;
 
     const answers = new Map<RedshiftQuery, { params: unknown[]; rows: Record<string, unknown>[] }[]>();
@@ -224,7 +252,7 @@ export async function record(): Promise<void> {
       write(
         path.join(FIXTURES, 'catalog', `${query}.json`),
         `${JSON.stringify({ source, answers: list }, null, 2)}\n`,
-        target.host,
+        host,
       );
 
     const statements: { sql: string; rows: Record<string, unknown>[] }[] = [];
@@ -237,7 +265,7 @@ export async function record(): Promise<void> {
     write(
       path.join(FIXTURES, 'catalog', 'SHOW.json'),
       `${JSON.stringify({ source, statements }, null, 2)}\n`,
-      target.host,
+      host,
     );
 
     for (const [name, sql] of Object.entries(PLANS)) {
@@ -250,13 +278,14 @@ export async function record(): Promise<void> {
             return typeof cell === 'string' ? cell : '';
           })
           .join('\n'),
-        target.host,
+        host,
       );
     }
   } finally {
-    await step('cleanup', () => session.execute(`DROP SCHEMA IF EXISTS ${SCRATCH} CASCADE`, discard)).catch(
-      () => undefined,
-    );
+    if (created)
+      await step('cleanup', () => session.execute(`DROP SCHEMA IF EXISTS ${SCRATCH} CASCADE`, discard)).catch(
+        () => undefined,
+      );
     await session.close();
   }
 }

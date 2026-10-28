@@ -11,12 +11,14 @@ the results: write `<endpoint>` and `<user>` instead.
 ## Record the fixtures first
 
 ```sh
-SUITE_REDSHIFT_URL='redshift://<user>@<endpoint>:5439/dev' SUITE_REDSHIFT_PASSWORD='…' \
+read -rs SUITE_REDSHIFT_PASSWORD && export SUITE_REDSHIFT_PASSWORD   # typed, never echoed or kept in the history
+SUITE_REDSHIFT_RECORD=1 SUITE_REDSHIFT_URL='redshift://<user>@<endpoint>:5439/dev' \
   pnpm test:unit packages/driver-postgres/test/redshift/record.live.test.ts
+unset SUITE_REDSHIFT_PASSWORD
 pnpm test:unit packages/driver-postgres/test/redshift   # then fix what the recorded rows change
 ```
 
-The recorder refuses a URL with a password in it, keeps only the scratch schema's rows and built-in ones, writes the
+The recorder runs only with `SUITE_REDSHIFT_RECORD=1`, never under CI. It refuses a URL with a password in it, keeps only the scratch schema's rows and built-in ones, writes the
 endpoint as `example.redshift.amazonaws.com`, and prints error codes only. `test/redshift/record.test.ts` fails on any
 fixture holding an ARN, an account id, another AWS host name or an IAM user name.
 
