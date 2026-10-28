@@ -1,4 +1,4 @@
-import { FolderGit2, ListChecks, Play, RotateCcw, Rocket, Server, Square } from '@lucide/vue';
+import { FolderGit2, ListChecks, Play, RotateCcw, Rocket, Server, ShieldCheck, Square } from '@lucide/vue';
 
 import type { CommandDefinition, HandoffArgs } from '#app/shell/types';
 import { useRunStore } from '../stores/run';
@@ -149,6 +149,23 @@ export function deploysCommands(): CommandDefinition<unknown>[] {
       palette: false,
       handoff: { kinds: [], describe: (_payload, t) => t('deploy.handoff.previewMigrations') },
       run: (args) => openRun(args as Envelope<{ deployId: string }>),
+    },
+    {
+      // Workflow 10 (deploy Phase 4 plan §3.1.2): the run with its smoke checks and their Run button. It runs nothing on
+      // arrival, so a link may open it.
+      id: 'deploy.runSmokeChecks',
+      title: 'deploy.command.runSmokeChecks',
+      category: 'deploy.category',
+      icon: ShieldCheck,
+      palette: false,
+      handoff: { kinds: [], describe: (_payload, t) => t('deploy.handoff.runSmokeChecks') },
+      run: (args) => {
+        const deployId = (args as Envelope<{ deployId: string }>)?.payload?.deployId;
+        if (deployId === undefined) return;
+        const ui = useDeployUiStore();
+        ui.smokeAsked = deployId;
+        ui.openRun(deployId);
+      },
     },
     {
       // Phase 2 plan §3.8: the Server page, at a job when the payload names one.

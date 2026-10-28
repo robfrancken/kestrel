@@ -91,8 +91,8 @@ export const useTargetsStore = defineStore('deploy.targets', () => {
   }
 
   /**
-   * Runs a call that needs the recipe approved (deploy.start, deploy.rollback): refused `recipeNotApproved`, it shows
-   * main's box once and, approved, tries again.
+   * Runs a call that needs the recipe approved (deploy.start, deploy.rollback, deploy.smoke.run): refused
+   * `recipeNotApproved`, it shows main's box once and, approved, tries again.
    */
   async function withApprovedRecipe<T>(
     environmentKey: string,
@@ -130,6 +130,17 @@ export const useTargetsStore = defineStore('deploy.targets', () => {
       deploys().core.deploy.rollback({ projectId: id, environmentKey, ...to }),
     );
     return started?.deployId;
+  }
+
+  /**
+   * Runs the recipe's smoke checks against a deploy's live release (deploy Phase 4 plan §3.1.2); resolves the run's id.
+   * The checks are in the recipe's approval, so a recipe this machine hasn't allowed asks main's box first.
+   */
+  async function smoke(environmentKey: string, deployId: string): Promise<string | undefined> {
+    const started = await withApprovedRecipe(environmentKey, 'deploy.error.smokeRun', () =>
+      deploys().core.deploy.smoke.run({ deployId }),
+    );
+    return started?.smokeRunId;
   }
 
   async function suggest(): Promise<DeployProjectSection | undefined> {
@@ -198,6 +209,7 @@ export const useTargetsStore = defineStore('deploy.targets', () => {
     approveRecipe,
     start,
     rollback,
+    smoke,
     suggest,
     saveRecipe,
     listen,
