@@ -17,13 +17,14 @@ import type { BridgeHandlers } from '@suite/rpc';
 
 import type { CoreServices, OriginPort } from '#core/services';
 import type { ActivityLog } from './activity';
-import { toMcpConnection, visibleConnections, type VisibleConnection } from './scope';
+import { sourceOf, toMcpConnection, visibleConnections, type VisibleConnection } from './scope';
 import type { BridgeClient } from './server';
 
-// WP 5.18 plan §3.1.2–§3.1.4: every bridge call after prove goes through `wrap`. It refuses `busy` past four calls in
-// flight for the client, checks that a connection the call names is visible to it (`notVisible`, one answer for every
-// reason), refuses `busy` past two calls on a protected connection across all clients, links the call's signal to its
-// connection's access so turning that off cancels it, and records the call in the activity log.
+// WP 5.18 plan §3.1.2–§3.1.5: every bridge call after prove goes through `wrap`. It refuses `busy` past four calls in
+// flight for the client, refuses a source's call while the user has that source off (`sourceOff`, read again at every
+// call), checks that a connection the call names is visible to it (`notVisible`, one answer for every reason), refuses
+// `busy` past two calls on a protected connection across all clients, links the call's signal to its connection's
+// access so turning that off cancels it, and records the call in the activity log.
 
 type Methods = typeof MCP_BRIDGE_METHODS;
 /** The methods a proven client calls; hello and prove are the handshake's. */
@@ -68,6 +69,7 @@ const refusal = (reason: McpReason, message: string) =>
 /** One answer for an unknown id, one not opted in, one out of scope and one that needs confirming again. */
 export const notVisible = () => refusal('notVisible', 'No connection with that id is available to agents');
 const busy = () => refusal('busy', 'Too many calls are running; try again when one finishes');
+const sourceOff = () => refusal('sourceOff', 'The user hasn’t turned this on for agents');
 
 const reasonOf = (error: unknown): McpReason | null => {
   const reason = isSuiteError(error) ? (error.data as { reason?: unknown } | undefined)?.reason : undefined;
@@ -108,16 +110,18 @@ export function bridgeCallHandlers(deps: {
       const proven: BridgeCallContext['client'] = { origin: client.origin, info: client.info };
       const started = Date.now();
       // NoParams parses to undefined.
-      const named = params as { connectionId?: string } | undefined;
+      const named = params as { connectionId?: string; findingId?: string } | undefined;
       const connectionId = named?.connectionId ?? null;
       const entry: Omit<McpActivity, 'id' | 'at' | 'status' | 'reason' | 'ms'> = {
         agent: proven.info.name,
         projectId: proven.info.project?.id ?? null,
         tool: TOOL_OF[method],
-        target: null,
+        target: named?.findingId ?? null,
       };
       try {
         if ((inFlight.get(client) ?? 0) >= MCP_CALLS_PER_CLIENT_MAX) throw busy();
+        const source = sourceOf(TOOL_OF[method]);
+        if (source !== null && !services.store.mcp.state().sources[source]) throw sourceOff();
         let connection: VisibleConnection | null = null;
         if (connectionId !== null) {
           connection =

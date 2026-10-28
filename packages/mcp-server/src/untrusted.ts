@@ -10,8 +10,6 @@ import { randomBytes } from 'node:crypto';
  */
 export const RESULT_DATA_MAX_BYTES = 2 * 1024 * 1024;
 
-const CUT_NOTE = 'The data was cut at 2 MiB: ask for fewer rows or columns.';
-
 /** `json` cut to RESULT_DATA_MAX_BYTES in UTF-8, at a character boundary; null when it fits. */
 function capped(json: string): string | null {
   const bytes = Buffer.from(json, 'utf8');
@@ -28,6 +26,8 @@ export interface UntrustedParts {
   payload: unknown;
   /** One fixed line after the envelope: counts, what was cut. */
   note?: string | null;
+  /** What to ask for instead when the data passes RESULT_DATA_MAX_BYTES; fewer rows or columns by default. */
+  whenCut?: string;
 }
 
 /** Wraps `payload` in an envelope with a fresh nonce (`nonce` is for tests). */
@@ -36,7 +36,8 @@ export function untrusted(parts: UntrustedParts, nonce = randomBytes(16).toStrin
   const cut = capped(json);
   const lines = [parts.source, `<untrusted-data-${nonce}>`, cut ?? json, `</untrusted-data-${nonce}>`];
   if (parts.note) lines.push(parts.note);
-  if (cut !== null) lines.push(CUT_NOTE);
+  if (cut !== null)
+    lines.push(`The data was cut at 2 MiB: ${parts.whenCut ?? 'ask for fewer rows or columns'}.`);
   return lines.join('\n');
 }
 
