@@ -16,7 +16,7 @@ import {
   type ServerInfo,
 } from '@suite/driver-api';
 
-import { quoteIdentifier } from './dialect/quote';
+import { qualify, quoteIdentifier } from './dialect/quote';
 import { number, text, textOrNull, type Row, type Run } from './introspect/catalog';
 import { moduleDdl, tableDdl } from './introspect/ddl';
 import { readTables } from './introspect/tables';
@@ -270,7 +270,8 @@ export class SqlserverIntrospector implements Introspector {
       opts,
     );
     return rows.map((row) => ({
-      name: text(row['name']),
+      // As a column's dataType: the picker writes it into SQL (tables.ts declaredType).
+      name: qualify({ database: null, schema: text(row['schema_name']), name: text(row['name']) }),
       category: categoryOf(text(row['base_type'])),
       params: 'none',
       userDefined: true,

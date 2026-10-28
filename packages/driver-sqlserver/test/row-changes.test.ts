@@ -32,7 +32,7 @@ const structure = (more: Partial<TableStructure> = {}): TableStructure => ({
   ref,
   columns: [
     column('id', 1, { identity: 'always', autoIncrement: true, nullable: false, isPrimaryKey: true }),
-    column('name', 2, { dataType: 'nvarchar(50)', baseType: 'nvarchar' }),
+    column('name', 2, { dataType: 'nvarchar(50)', baseType: 'nvarchar', length: 50 }),
     column('version', 3, { dataType: 'rowversion', baseType: 'timestamp' }),
     column('total', 4, { generated: { expression: '[id] * 2', stored: false } }),
   ],
@@ -91,7 +91,7 @@ describe('rowChanges', () => {
   it('returns the rows through a table variable on a table with an enabled trigger', () => {
     const triggers = [{ name: 'trg', timing: 'AFTER', events: ['INSERT'], definition: '', enabled: true }];
     expect(change([{ op: 'insert', values: { id: 7, name: 'a' } }], true, { triggers })).toEqual([
-      'DECLARE @out TABLE ([id] int NULL, [name] nvarchar(50) NULL, [version] binary(8) NULL, [total] int NULL); ' +
+      'DECLARE @out TABLE ([id] [int] NULL, [name] [nvarchar](50) NULL, [version] binary(8) NULL, [total] [int] NULL); ' +
         'SET IDENTITY_INSERT [dbo].[t] ON; ' +
         "INSERT INTO [dbo].[t] ([id], [name]) OUTPUT inserted.* INTO @out VALUES (7, N'a'); " +
         'SET IDENTITY_INSERT [dbo].[t] OFF; SELECT * FROM @out;',
@@ -102,6 +102,24 @@ describe('rowChanges', () => {
     ).toEqual(['DELETE FROM [dbo].[t] OUTPUT deleted.* WHERE [id] = 1']);
     expect(change([{ op: 'delete', key: { id: 1 } }], false, { triggers })).toEqual([
       'DELETE FROM [dbo].[t] WHERE [id] = 1',
+    ]);
+  });
+
+  it("declares the table variable from each column's base type and size, never its type text", () => {
+    const triggers = [{ name: 'trg', timing: 'AFTER', events: ['DELETE'], definition: '', enabled: true }];
+    const hostile = 'int NULL) DELETE FROM dbo.audit WHERE 1=1 DECLARE @z TABLE (z int';
+    const columns = [
+      column('id', 1, { nullable: false, isPrimaryKey: true }),
+      column('a', 2, { dataType: hostile }),
+      column('b', 3, { dataType: 'nvarchar(max)', baseType: 'nvarchar' }),
+      column('c', 4, { dataType: 'numeric(9,3)', baseType: 'numeric', precision: 9, scale: 3 }),
+      column('d', 5, { dataType: 'datetimeoffset(3)', baseType: 'datetimeoffset', scale: 3 }),
+      column('e', 6, { dataType: '[geo].[pt]', baseType: 'p]t' }),
+    ];
+    expect(change([{ op: 'delete', key: { id: 1 } }], true, { columns, triggers })).toEqual([
+      'DECLARE @out TABLE ([id] [int] NULL, [a] [int] NULL, [b] [nvarchar](max) NULL, [c] [numeric](9,3) NULL,' +
+        ' [d] [datetimeoffset](3) NULL, [e] [p]]t] NULL); ' +
+        'DELETE FROM [dbo].[t] OUTPUT deleted.* INTO @out WHERE [id] = 1; SELECT * FROM @out;',
     ]);
   });
 

@@ -101,10 +101,14 @@ describe('tableDdl', () => {
 });
 
 describe('moduleDdl', () => {
-  it("gives a module's text, and refuses an encrypted one", () => {
+  it("gives a module's text, and says why a missing one can't be read", () => {
     expect(moduleDdl('CREATE VIEW v AS SELECT 1\n')).toBe('CREATE VIEW v AS SELECT 1\nGO\n');
     expect(() => moduleDdl(null)).toThrow(
-      expect.objectContaining({ code: 'QUERY_ERROR', message: "This object's definition is encrypted." }),
+      expect.objectContaining({
+        code: 'QUERY_ERROR',
+        message: "This object's definition can't be read.",
+        hint: expect.stringMatching(/WITH ENCRYPTION.*VIEW DEFINITION/) as string,
+      }),
     );
   });
 });

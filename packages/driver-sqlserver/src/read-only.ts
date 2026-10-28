@@ -10,13 +10,8 @@ const ALLOWED = new Set(['read', 'session', 'transaction']);
 const violation = (hint: string) =>
   suiteError('READ_ONLY_VIOLATION', 'This connection is read-only', { hint });
 
-/**
- * READ_ONLY_VIOLATION unless the batch only reads, changes session settings or controls a transaction. Answers
- * `transaction` for a batch of transaction control alone, which runs as it is, and `wrap` for any other.
- */
-export function assertReadOnlyAllowed(sql: string): 'wrap' | 'transaction' {
-  if (!ALLOWED.has(classify(sql, 'sqlserver').kind))
-    throw violation("Change the connection's safe mode to run statements that write.");
+/** How many statements the batch holds, and how many of them control a transaction. */
+export function transactionControl(sql: string): { statements: number; transactions: number } {
   const statements = statementsIn(sql, 'sqlserver');
   // Among other statements a bare BEGIN opens a block, as the classifier reads the batch.
   const transactions = statements.filter(
@@ -24,8 +19,19 @@ export function assertReadOnlyAllowed(sql: string): 'wrap' | 'transaction' {
       (statements.length === 1 || !/^BEGIN$/i.test(statement)) &&
       classify(statement, 'sqlserver').kind === 'transaction',
   ).length;
+  return { statements: statements.length, transactions };
+}
+
+/**
+ * READ_ONLY_VIOLATION unless the batch only reads, changes session settings or controls a transaction. Answers
+ * `transaction` for a batch of transaction control alone, which runs as it is, and `wrap` for any other.
+ */
+export function assertReadOnlyAllowed(sql: string): 'wrap' | 'transaction' {
+  if (!ALLOWED.has(classify(sql, 'sqlserver').kind))
+    throw violation("Change the connection's safe mode to run statements that write.");
+  const { statements, transactions } = transactionControl(sql);
   if (transactions === 0) return 'wrap';
-  if (transactions === statements.length) return 'transaction';
+  if (transactions === statements) return 'transaction';
   throw violation(
     'Run COMMIT, ROLLBACK and BEGIN TRANSACTION in a batch of their own: put GO before and after them.',
   );

@@ -80,11 +80,13 @@ export function tableDdl(t: TableStructure): string {
   return statements.map((statement) => `${statement}\nGO\n`).join('\n');
 }
 
-/** A module's own text, from sys.sql_modules; null when it is encrypted. */
+/** A module's own text, from sys.sql_modules; null when it is encrypted, or the login lacks VIEW DEFINITION on it. */
 export function moduleDdl(definition: string | null): string {
   if (definition === null)
-    throw suiteError('QUERY_ERROR', "This object's definition is encrypted.", {
-      hint: 'It was created WITH ENCRYPTION, so SQL Server keeps no readable text.',
+    throw suiteError('QUERY_ERROR', "This object's definition can't be read.", {
+      hint:
+        'Either it was created WITH ENCRYPTION, so SQL Server keeps no readable text, ' +
+        'or this login lacks the VIEW DEFINITION permission on it.',
     });
   return `${definition.trim()}\nGO\n`;
 }

@@ -42,7 +42,7 @@ One `execute` is one batch, sent with `execSqlBatch`, so temporary tables and `S
 
 ## Transaction control from the core
 
-The core writes `BEGIN`, `SAVEPOINT x`, `ROLLBACK TO SAVEPOINT x` and `RELEASE SAVEPOINT x` for every engine (the CSV import uses savepoints). The session translates them (`src/batch.ts`), so the driver declares no savepoint option: `SAVE TRANSACTION x` and `ROLLBACK TRANSACTION x` give the import the same behaviour, and `RELEASE` sends nothing.
+The core writes `BEGIN`, `SAVEPOINT x`, `ROLLBACK TO SAVEPOINT x` and `RELEASE SAVEPOINT x` for every engine: the CSV import uses the savepoint `suite_import`, and EXPLAIN ANALYZE inside a tab's transaction uses `suite_explain`. The session translates them (`src/batch.ts`), so the driver leaves `capabilities.savepoints` out, which means true: `SAVE TRANSACTION x` and `ROLLBACK TRANSACTION x` behave the same, and `RELEASE` sends nothing.
 
 ## Read-only sessions
 
@@ -92,12 +92,13 @@ A type tedious doesn't know fails with a hint to CAST it to `nvarchar(max)`.
 
 ## Introspection
 
-The sys catalog views, every value bound, every query reported. A database other than the session's is read through three-part names (`[db].sys.objects`) and catalog views only, never functions that answer for the session's database. Azure SQL Database refuses another database. One table or a whole schema takes the same six queries. A table's DDL is written from its structure, with a `GO` line after each statement. An encrypted module's definition is refused.
+The sys catalog views, every value bound, every query reported. A database other than the session's is read through three-part names (`[db].sys.objects`) and catalog views only, never functions that answer for the session's database. Azure SQL Database refuses another database. One table or a whole schema takes the same six queries. A table's DDL is written from its structure, with a `GO` line after each statement. A module whose definition SQL Server doesn't return is refused: it is encrypted, or the login lacks VIEW DEFINITION on it. A user-defined type is written `[schema].[name]`, since anyone who can CREATE TYPE names it.
 
 ## Plans
 
 - **Plan-only** runs the batch under `SET SHOWPLAN_XML ON`, which runs nothing. **Analysed** runs it under `SET STATISTICS XML ON` and drops the data result sets. Each setting is turned off in a `finally`.
-- `normalizeShowplan` reads the XML with `sax` in strict mode, with no external entities and no fetches. It builds the tree with a stack, capped at `EXPLAIN_MAX_NODES` and `EXPLAIN_MAX_DEPTH`. A plan over 16 MB is refused before parsing.
+- **Analysed plans and transactions.** The core runs ANALYZE inside a transaction it rolls back. A batch holding a transaction statement is refused before anything is sent. A batch that still changes the server's transaction descriptor, as `EXEC('COMMIT')` does, fails with QUERY_ERROR: its changes may have been kept.
+- `normalizeShowplan` reads the XML with `sax` in strict mode, with no external entities and no fetches. It builds the tree with a stack, capped at `EXPLAIN_MAX_NODES` and `EXPLAIN_MAX_DEPTH`. Plans over 16 MB in all are refused: the session cancels the batch once the plans it has received pass that size, and the parser never sees them.
 - `test/explain/raw` holds hand-written showplans until the dev run captures the server's own.
 
 ## Not supported

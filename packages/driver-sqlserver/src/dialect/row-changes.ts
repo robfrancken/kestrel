@@ -9,7 +9,7 @@ import {
 } from '@suite/contracts';
 
 import { literal } from './literals';
-import { checkFragment, qualify, quoteIdentifier } from './quote';
+import { qualify, quoteIdentifier } from './quote';
 
 // Dialect.rowChanges for T-SQL (spec 02 §2.7, WP 5.3 plan §2.9, Review Focus 6): INSERT, UPDATE and DELETE keyed on
 // the key columns, with OUTPUT for the changed rows when asked. SQL Server refuses a bare OUTPUT on a table with an
@@ -21,9 +21,21 @@ const serverWritten = (column: ColumnDef): boolean =>
   column.generated !== null || /^(rowversion|timestamp)$/i.test(column.dataType);
 const isIdentity = (column: ColumnDef): boolean => column.identity !== null || column.autoIncrement;
 
-/** The table variable's type for a column: a rowversion's value is binary(8). */
-const holderType = (column: ColumnDef): string =>
-  /^(rowversion|timestamp)$/i.test(column.dataType) ? 'binary(8)' : checkFragment(column.dataType, 'type');
+/**
+ * The table variable's type for a column: its base type, quoted, with its size, so a user-defined type's text never
+ * reaches the batch; a rowversion's value is binary(8).
+ */
+function holderType(column: ColumnDef): string {
+  const base = column.baseType;
+  if (/^(rowversion|timestamp)$/i.test(base)) return 'binary(8)';
+  let size = '';
+  if (/^(n?(var)?char|(var)?binary)$/i.test(base)) size = `(${column.length ?? 'max'})`;
+  else if (/^(decimal|numeric)$/i.test(base) && column.precision !== null)
+    size = `(${column.precision},${column.scale ?? 0})`;
+  else if (/^(datetime2|time|datetimeoffset)$/i.test(base) && column.scale !== null)
+    size = `(${column.scale})`;
+  return `${quoteIdentifier(base)}${size}`;
+}
 
 export function rowChangesSql(input: {
   ref: ObjectRef;
