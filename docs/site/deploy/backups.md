@@ -54,6 +54,7 @@ An engine whose admin login needs a password is refused: **The database engine's
 - **Run now** starts a dump straight away, without waiting for it to end, so the server stays free for other changes. **Last run** shows how it went once it has finished.
 - **Remove** turns the timer off, then removes its three files. The dumps stay in their folder: **Removing it keeps its data on the server: a service's data, or a backup's dumps.** A heartbeat that pinged after it stays on the server, with nothing to start it: edit or remove it on the [Heartbeats](./heartbeats.md) tab.
 - **Remove with dumps** also deletes the backup's folder, with every dump in it. Nothing brings them back.
+- **Delete the dumps** shows below the list for each backup a plain **Remove** took off the server, since its dumps are still there. It deletes that backup's folder alone. {brand} finds these backups in the server's latest 50 jobs: dumps from an older remove aren't offered.
 
 If a step of a change fails, the job puts the files back, as every change set does (see [Apply](./servers.md#apply)).
 
@@ -61,11 +62,11 @@ If a step of a change fails, the job puts the files back, as every change set do
 
 **Apply** asks first, as [the safety ladder](../guide/safety.md) says:
 
-| Change                             | Kind of action  |
-| ---------------------------------- | --------------- |
-| Adding or editing a backup, Remove | **Write**       |
-| Run now                            | **Run code**    |
-| Remove with dumps                  | **Destructive** |
+| Change                              | Kind of action  |
+| ----------------------------------- | --------------- |
+| Adding or editing a backup, Remove  | **Write**       |
+| Run now                             | **Run code**    |
+| Remove with dumps, Delete the dumps | **Destructive** |
 
 A backup is a change to the server itself, so it follows the rungs of the Server's own environment. When you've saved the same machine as more than one Server, such as one for your login and one for the deploy user, it follows the strictest of their environments.
 

@@ -429,5 +429,5 @@ export function finish(mock: MockState, record: RunRecord, state: FinalState): v
   if (state === 'succeeded') notify(mock, record, 'finished');
   if (state === 'failed') notify(mock, record, 'failed');
   changed(mock, record);
-  if (state === 'succeeded' && run.kind === 'deploy') smokeAfterDeploy(mock, run.deployId);
+  if (state === 'succeeded' && run.kind === 'deploy') void smokeAfterDeploy(mock, run.deployId);
 }

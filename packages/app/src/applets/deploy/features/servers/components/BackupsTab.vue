@@ -7,7 +7,7 @@ import { useI18n } from 'vue-i18n';
 
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
 import { formatDateTime } from '#app/shared/dates';
-import { bytesOf, defaultEngine, scheduleTime } from '../composables/backups';
+import { backupFolder, bytesOf, defaultEngine, scheduleTime } from '../composables/backups';
 import { canChange, facts, unitText } from '../composables/view';
 import { useBackupsStore } from '../stores/backups';
 import { useChangesStore } from '../stores/changes';
@@ -19,7 +19,8 @@ import ServerSection from './ServerSection.vue';
 // and retention, systemd's next and last run, and its dumps by name, size and time (deploy.backups.list, read when the
 // tab shows and after each job), all as text. Add and Edit open the form; Run now, Remove (the install's undo, which
 // keeps the dumps) and Remove with dumps (the destructive rung) each plan a change set, which the sheet shows before
-// Apply asks at its rung. Without root or passwordless sudo, the section says what to add and reads nothing.
+// Apply asks at its rung. The dumps a plain Remove left are listed below the backups, each with Delete the dumps (the
+// destructive rung). Without root or passwordless sudo, the section says what to add and reads nothing.
 const { t } = useI18n();
 const page = useServerPageStore();
 const store = useBackupsStore();
@@ -189,5 +190,34 @@ const actionsOf = (slug: string): { id: string; request: ServerChangeRequest }[]
         </p>
       </li>
     </ul>
+    <section
+      v-if="!store.error && list !== null && store.kept.length > 0"
+      class="grid gap-2"
+      :aria-label="t('deploy.server.backups.keptDumps.title')"
+      data-testid="deploy.server.backups.keptDumps"
+    >
+      <p class="text-text-2 text-sm">{{ t('deploy.server.backups.keptDumps.intro') }}</p>
+      <ul class="grid gap-2">
+        <li
+          v-for="slug in store.kept"
+          :key="slug"
+          class="border-line flex flex-wrap items-start gap-x-3 gap-y-1.5 rounded-[var(--suite-radius-card)] border px-3 py-2 text-sm"
+          :data-testid="`deploy.server.backups.keptDumps.${slug}`"
+        >
+          <span class="grid min-w-0 flex-1 gap-0.5">
+            <span class="text-text font-medium break-words">{{ slug }}</span>
+            <code class="text-text-2 font-mono text-xs break-all">{{ backupFolder(slug) }}</code>
+          </span>
+          <CommonButton
+            size="sm"
+            variant="destructive"
+            :disabled="changes.busy"
+            :data-testid="`deploy.server.backups.keptDumps.${slug}.purge`"
+            @click="changes.reviewHere({ area: 'backup', action: 'remove', slug, purge: true })"
+            >{{ t('deploy.server.backups.action.deleteDumps') }}</CommonButton
+          >
+        </li>
+      </ul>
+    </section>
   </ServerSection>
 </template>

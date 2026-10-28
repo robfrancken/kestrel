@@ -1,5 +1,6 @@
 import {
   suiteError,
+  type BackupEngine,
   type DeployEnvironmentSettings,
   type ManagedDrift,
   type ManagedFile,
@@ -62,6 +63,11 @@ export interface FakeMachine {
   certificates: ServerCertificate[];
   /** The client address and port `$SSH_CONNECTION` reports: what the firewall guard keeps reachable. */
   client: { address: string; port: number };
+  /**
+   * What the backup checks read as root (deploy Phase 4 plan §3.4): the engines without their dump tool, those whose
+   * admin login needs a password, and the folders a backup uses that aren't root's alone.
+   */
+  backupHost: { noDumpTool: Set<BackupEngine>; passwordLogin: Set<BackupEngine>; unsafeFolders: Set<string> };
 }
 
 /** Every fake Server's disk, as its probe reports it (and the backup area's free-disk warning reads it). */
@@ -91,6 +97,7 @@ function freshMachine(server: Server): FakeMachine {
     },
     certificates: [],
     client: { address: '203.0.113.7', port: 22 },
+    backupHost: { noDumpTool: new Set(), passwordLogin: new Set(), unsafeFolders: new Set() },
   };
 }
 

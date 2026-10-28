@@ -46,8 +46,13 @@ export function runAudit(mock: MockState, serverId: string): ServerAudit {
 
   if (root && host.sshd.passwordLogin)
     find({ id: 'passwordLogin', severity: 'high', subject: null, fix: 'ssh' });
-  if (root && host.sshd.rootLogin === 'yes')
-    find({ id: 'rootLogin', severity: 'high', subject: null, fix: 'ssh' });
+  if (root && host.sshd.rootLogin !== 'no')
+    find({
+      id: 'rootLogin',
+      severity: host.sshd.rootLogin === 'yes' ? 'high' : 'low',
+      subject: null,
+      fix: 'ssh',
+    });
 
   const nginx = machine.services.length > 0 || host.packages.has('nginx');
   const ports: ServerAuditPort[] = [
@@ -85,8 +90,9 @@ export function runAudit(mock: MockState, serverId: string): ServerAudit {
           fix: 'firewall',
         });
     }
+    // The login's own passwordless sudo is how the audit and every change set run: not a finding.
     for (const [name, user] of host.users)
-      if (user.sudo && name !== 'root')
+      if (user.sudo && name !== 'root' && name !== server.user)
         find({ id: 'sudoNoPassword', severity: 'medium', subject: name, fix: null });
   }
   const upgrades = host.packages.has('unattended-upgrades') || host.profile?.unattendedUpgrades === true;

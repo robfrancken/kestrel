@@ -1,4 +1,3 @@
-import { brand } from '@suite/brand';
 import {
   DEPLOY_LOG_FOLLOWS_MAX,
   DEPLOY_LOG_LINE_MAX_BYTES,
@@ -16,13 +15,11 @@ import { machineOf } from './machine';
 import { clampBytes, refusal } from './refusals';
 import { deployStore } from './store';
 import { serverOf, usableTarget } from './target';
-import { managedName } from './templates';
+import { managedName, workerLogFolder } from './templates';
 
 // An environment's logs in the mock (deploy Phase 4 plan §3.2): the sources the core would resolve, canned lines
 // already masked on the "Server" (a `.env` value reads `[masked]`), and follows that send a few lines to their window.
 // Root's logs need root or passwordless sudo (shop-prod's sudo asks for a password: `sudoRequired`).
-
-const exe = brand.executableName;
 
 interface Params {
   projectId: string;
@@ -37,6 +34,9 @@ function sources(mock: MockState, params: Params): DeployLogSource[] {
   const root = privilege === 'root' || privilege === 'sudo';
   const { path, site, workers } = target.settings;
   const php = site?.php ?? target.recipe.php;
+  // As the core: the script strategy runs in its checkout, and a root login reads no app log, since the app's user
+  // could point it at any file.
+  const app = `${path}${target.recipe.strategy === 'script' ? '' : '/current'}/storage/logs/laravel.log`;
   const asRoot = (available: boolean, missing: DeployLogSource['reason']) =>
     !available
       ? { available: false, reason: missing }
@@ -48,9 +48,10 @@ function sources(mock: MockState, params: Params): DeployLogSource[] {
     {
       id: 'app',
       kind: 'app',
-      path: `${path}/current/storage/logs/laravel.log`,
-      available: true,
-      reason: null,
+      path: app,
+      ...(server.user === 'root'
+        ? { available: false, reason: 'unsafeLogPath' as const }
+        : { available: true, reason: null }),
     },
     {
       id: 'nginxAccess',
@@ -73,7 +74,7 @@ function sources(mock: MockState, params: Params): DeployLogSource[] {
     ...(workers ?? []).map((worker) => ({
       id: `worker:${worker.name}`,
       kind: 'worker' as const,
-      path: `/var/log/${exe}/${name}/${worker.name}.log`,
+      path: `${workerLogFolder(path)}/${worker.name}.log`,
       ...asRoot(true, null),
     })),
   ];

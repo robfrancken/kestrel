@@ -1,4 +1,3 @@
-import { brand } from '@suite/brand';
 import type { Server, ServerChangeRequest } from '@suite/contracts';
 
 import type { MockState } from '#mock-core/runtime/state';
@@ -12,12 +11,10 @@ import {
   type Planned,
 } from './change-ops';
 import { environmentFiles, type FakeMachine } from './machine';
-import { cronPath, managedName, workerPath } from './templates';
+import { cronPath, managedName, workerLogFolder, workerPath } from './templates';
 
 // Workers and cron in the mock (deploy Phase 2 plan §3.4): Supervisor programs and the cron file rendered from the
 // project file. Applying either runs the recipe's own lines, so it needs main's approval of them (§5.2).
-
-const exe = brand.executableName;
 
 export async function planWorkers(
   mock: MockState,
@@ -47,14 +44,29 @@ export async function planWorkers(
     .filter((p) => p.startsWith(workerPath(path, '')) && !wanted.some((f) => f.path === p))
     .map((p) => ({ path: p, remove: true as const }));
   const files = [...wanted, ...stale];
-  const operations = await Promise.all(files.map((file) => fileOp(machine, file, owner)));
-  operations.push(
-    ...(request.action === 'apply'
-      ? [command(machine, 'other', 'install', '-d', '-m', '0755', `/var/log/${exe}`)]
+  const operations = [
+    // The site's log folder, root's and readable by the app's group only, as the core writes it.
+    ...(wanted.length > 0
+      ? [
+          command(
+            machine,
+            'other',
+            'install',
+            '-d',
+            '-m',
+            '0750',
+            '-o',
+            'root',
+            '-g',
+            machine.appUser,
+            workerLogFolder(path),
+          ),
+        ]
       : []),
+    ...(await Promise.all(files.map((file) => fileOp(machine, file, owner)))),
     command(machine, 'validate', 'supervisorctl', 'avail'),
     command(machine, 'reload', 'supervisorctl', 'update'),
-  );
+  ];
   return {
     operations,
     riskClass: request.action === 'apply' ? 'write' : 'destructive',
