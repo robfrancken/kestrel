@@ -112,6 +112,36 @@ services:
     ports: ['127.0.0.1:33118:3306']
     networks: [public]
 
+  # SQL Server 2022 (WP 5.3), Developer edition. Its image is amd64 only, so on Apple Silicon it runs under Docker
+  # Desktop's Rosetta emulation. It is in a profile of its own: `pnpm test:env:up` starts it and waits for it after the
+  # others, so one that doesn't start fails only its own checks. TLS uses the test CA's server certificate, named in
+  # the mssql.conf init.sh writes; encryption stays optional, so a client may connect without it.
+  mssql2022:
+    profiles: [mssql]
+    image: mcr.microsoft.com/mssql/server:2022-CU27-GDR1-ubuntu-22.04
+    platform: linux/amd64
+    environment:
+      ACCEPT_EULA: 'Y'
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: ${SUITE_MSSQL_PASSWORD}
+      MSSQL_MEMORY_LIMIT_MB: 2048
+    ports: ['127.0.0.1:31433:1433']
+    volumes:
+      - ${SUITE_GENERATED_DIR:?use the pnpm test:env commands}/mssql/mssql.conf:/var/opt/mssql/mssql.conf:ro
+      - ${SUITE_GENERATED_DIR:?use the pnpm test:env commands}/tls/server.crt:/var/opt/mssql/tls/server.crt:ro
+      - ${SUITE_GENERATED_DIR:?use the pnpm test:env commands}/tls/server.key:/var/opt/mssql/tls/server.key:ro
+    healthcheck:
+      # The container's own password ($$ keeps compose from writing it into the check), through SQLCMDPASSWORD, so it
+      # is on no command line. -C trusts the server's certificate: the image doesn't know the test CA.
+      test:
+        - CMD-SHELL
+        - SQLCMDPASSWORD="$$MSSQL_SA_PASSWORD" /opt/mssql-tools18/bin/sqlcmd -C -S 127.0.0.1 -U sa -b -Q "SELECT 1" >/dev/null
+      interval: 5s
+      timeout: 10s
+      retries: 60
+      start_period: 30s
+    networks: [public]
+
   bastion-a:
     <<: *bastion
     hostname: bastion-a

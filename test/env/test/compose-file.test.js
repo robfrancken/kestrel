@@ -12,6 +12,7 @@ import {
   ensureLibsqlKeys,
   LIBSQL_SERVER,
   libsqlToken,
+  MSSQL,
   PHP_APP,
   PRIVATE_DATABASES,
   PUBLIC_DATABASES,
@@ -27,7 +28,7 @@ describe('docker-compose.yml matches environment.js (spec 04 §2.2)', () => {
   });
 
   it.each(PUBLIC_DATABASES)('publishes $service on 127.0.0.1:$port only', ({ service, engine, port }) => {
-    const internalPort = engine === 'postgres' ? 5432 : 3306;
+    const internalPort = { postgres: 5432, mysql: 3306, mariadb: 3306, sqlserver: 1433 }[engine];
     expect(compose.services[service].ports).toEqual([`127.0.0.1:${port}:${internalPort}`]);
   });
 
@@ -137,6 +138,64 @@ describe('the libSQL server (WP 5.7)', () => {
       }
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('SQL Server (WP 5.3)', () => {
+  const mssql = compose.services[MSSQL.service];
+  const init = readFileSync(new URL('../init/init.sh', import.meta.url), 'utf8');
+
+  it('runs SQL Server 2022 CU27 GDR1, amd64 (under Rosetta on Apple Silicon), in a profile of its own', () => {
+    expect(mssql.image).toBe('mcr.microsoft.com/mssql/server:2022-CU27-GDR1-ubuntu-22.04');
+    expect(mssql.platform).toBe('linux/amd64');
+    expect(mssql.profiles).toEqual([MSSQL.profile]);
+    expect(PUBLIC_DATABASES.find((db) => db.service === MSSQL.service)).toMatchObject({
+      engine: 'sqlserver',
+      port: 31433,
+      tls: true,
+    });
+    expect(mssql.networks).toEqual(['public']);
+  });
+
+  it('takes the Developer edition, 2 GB and the sa password from SUITE_MSSQL_PASSWORD', () => {
+    expect(mssql.environment).toEqual({
+      ACCEPT_EULA: 'Y',
+      MSSQL_PID: 'Developer',
+      MSSQL_SA_PASSWORD: '${SUITE_MSSQL_PASSWORD}',
+      MSSQL_MEMORY_LIMIT_MB: 2048,
+    });
+  });
+
+  it("mounts the generated mssql.conf, the test CA's certificate and its key, read-only", () => {
+    expect(mssql.volumes).toEqual([
+      expect.stringMatching(/\/mssql\/mssql\.conf:\/var\/opt\/mssql\/mssql\.conf:ro$/),
+      expect.stringMatching(/\/tls\/server\.crt:\/var\/opt\/mssql\/tls\/server\.crt:ro$/),
+      expect.stringMatching(/\/tls\/server\.key:\/var\/opt\/mssql\/tls\/server\.key:ro$/),
+    ]);
+  });
+
+  it('writes an mssql.conf that names the mounted certificate and key, with TLS 1.2 and encryption optional', () => {
+    const targets = mssql.volumes.map((/** @type {string} */ volume) => volume.split(':').at(-2));
+    expect(init).toContain(`tlscert = ${targets[1]}`);
+    expect(init).toContain(`tlskey = ${targets[2]}`);
+    expect(init).toContain('tlsprotocols = 1.2');
+    expect(init).toContain('forceencryption = 0');
+  });
+
+  it("checks its health with sqlcmd, reading the container's own password, never one compose interpolates", () => {
+    const check = mssql.healthcheck.test.join(' ');
+    expect(check).toContain('/opt/mssql-tools18/bin/sqlcmd -C');
+    expect(check).toContain('$$MSSQL_SA_PASSWORD');
+    expect(check).not.toContain('SUITE_MSSQL_PASSWORD');
+    // SQLCMDPASSWORD keeps it off sqlcmd's command line inside the container too.
+    expect(check).not.toMatch(/ -P\b/);
+  });
+
+  it('is a dependency of no other service', () => {
+    for (const [name, service] of Object.entries(compose.services)) {
+      if (name === MSSQL.service) continue;
+      expect(JSON.stringify(service.depends_on ?? {})).not.toContain(MSSQL.service);
     }
   });
 });

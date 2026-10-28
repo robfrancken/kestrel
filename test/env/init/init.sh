@@ -63,6 +63,18 @@ make_host_keys bastion-b
 make_host_keys php-app
 make_host_keys server-lab
 
+# SQL Server (mssql2022) reads its TLS settings from mssql.conf. The paths are where docker-compose.yml mounts
+# tls/server.crt and tls/server.key; the server runs as the image's mssql user (uid 10001), which reads them as others.
+mkdir -p "$OUT/mssql"
+cat > "$OUT/mssql/mssql.conf" <<'EOF'
+[network]
+tlscert = /var/opt/mssql/tls/server.crt
+tlskey = /var/opt/mssql/tls/server.key
+tlsprotocols = 1.2
+forceencryption = 0
+EOF
+chmod 644 "$OUT/mssql/mssql.conf"
+
 # The database servers read these as non-root users. They are throwaway test keys.
 chmod 644 "$OUT/tls/server.key" "$OUT/tls/client.key"
 chmod 600 "$OUT/tls/ca.key" "$OUT/tls/other-ca.key" "$OUT/ssh/id_ed25519" "$OUT/ssh/id_rsa" "$OUT/ssh/id_ed25519_encrypted"
