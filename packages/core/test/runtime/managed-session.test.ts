@@ -64,7 +64,7 @@ async function setup(key: 'tab:t1' | 'meta' = 'tab:t1') {
     events,
   });
   const entries = () => events.of('console.entry').map((e) => e.payload as ConsoleEntry);
-  return { fake, events, session, entries, facts };
+  return { fake, events, session, entries, facts, first };
 }
 
 describe('managed session', () => {
@@ -254,6 +254,24 @@ describe('managed session', () => {
     });
     // The loss was reported once; the next statement gets a fresh connection.
     await expect(session.execute('SELECT 1 AS a', opts())).resolves.toMatchObject({ returnedRows: true });
+  });
+
+  // #442's note: a driver session the client sees as dead may still hold a transaction and locks on the server.
+  it('closes a dead driver session before it reconnects, so the server ends it', async () => {
+    const { session, fake, first } = await setup();
+    first.isAlive = () => false;
+    await expect(session.execute('SELECT 1 AS a', opts())).resolves.toMatchObject({ returnedRows: true });
+    expect(fake.server.openSessions()).toBe(1);
+  });
+
+  it('closes a driver session lost inside a transaction when it reports the loss', async () => {
+    const { session, fake, first } = await setup();
+    await session.execute('BEGIN', opts());
+    first.isAlive = () => false;
+    await expect(session.execute('SELECT 1', opts())).rejects.toMatchObject({ code: 'CONNECTION_LOST' });
+    expect(fake.server.openSessions()).toBe(0);
+    await expect(session.execute('SELECT 1 AS a', opts())).resolves.toMatchObject({ returnedRows: true });
+    expect(fake.server.openSessions()).toBe(1);
   });
 
   it('never re-sends a statement that fails mid-flight with a lost connection', async () => {
