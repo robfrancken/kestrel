@@ -87,6 +87,8 @@ export interface ActiveRun extends StageFollower {
   recipe: ResolvedDeployRecipe;
   /** The worker, scheduler and cron lines its recipe's approval covers with it (deploy Phase 2 plan Q9). */
   processes: RecipeProcess[];
+  /** Whether its environment runs the smoke checks after each deploy, which the approval covers too (2.38.0). */
+  smokeAfterDeploy: boolean;
   /** The environment's branch, which the plan compares the ref with. */
   environmentBranch: string;
   labels: RunLabels;

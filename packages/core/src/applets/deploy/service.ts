@@ -176,6 +176,7 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
   const smoke = createDeploySmoke({
     services: core,
     targets: targetDeps,
+    backend,
     timeline: internals.timeline,
     notifications: internals.notifications,
   });

@@ -353,7 +353,8 @@
         "acmeNeedsPort80": "Let’s Encrypt has to reach this server on port 80.",
         "appUserSudo": "The app’s user has passwordless sudo: a bug in the app can run commands as root.",
         "sshRestricted": "SSH is allowed only from some addresses: teammates elsewhere may lose access.",
-        "firewallInactive": "ufw is off: these rules apply once it is on."
+        "firewallInactive": "ufw is off: these rules apply once it is on.",
+        "backupDiskLow": "The backup folder’s disk has less free space than twice the last dump: the next dump may fill it."
       },
       "operations": "Changes",
       "nothing": "Nothing to change.",

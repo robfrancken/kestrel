@@ -15,6 +15,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { savedGrantsOf } from '#core/files';
+import type { RuntimeConnectionManager } from '#core/runtime/connection-manager';
 import type { SmokeCodeRequest, SmokeRunners } from '#core/smoke';
 import { SECTION, useDeployCore, type DeployTestCore } from '../service/core';
 
@@ -126,6 +127,16 @@ async function deployed(t: DeployTestCore, section: DeployProjectSection, databa
   const { deployId } = await t.client.deploy.start(dev);
   await t.reach(deployId, 'succeeded');
   return { projectId, serverId, dev, deployId, file };
+}
+
+/** The environment's stored runs, once there are `count` and none is running. */
+async function storedRuns(t: DeployTestCore, projectId: string, count: number) {
+  for (let n = 0; ; n++) {
+    const runs = t.store.deploySmokeRuns.list(projectId, 'dev', 10);
+    if (runs.length >= count && runs[0]?.state !== 'running') return runs;
+    if (n > 500) throw new Error(`No ${count} smoke runs after the deploys`);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
 }
 
 /** The run once it has finished. */
@@ -369,6 +380,57 @@ describe('deploy.smoke.run', () => {
     expect(fake.requests).toEqual([]);
   });
 
+  it('makes the session read-only in the same slot as the check, so a reconnect between them can’t lose it', async () => {
+    const t = start();
+    const { deployId } = await deployed(t, withChecks([USERS]));
+    const connections = t.core.services.connections as RuntimeConnectionManager;
+    const session = connections.session.bind(connections);
+    const used: string[] = [];
+    vi.spyOn(connections, 'session').mockImplementation(async (connectionId, key, opts) => {
+      const opened = await session(connectionId, key, opts);
+      if (!key.startsWith('job:smoke:')) return opened;
+      return new Proxy(opened, {
+        get(target, name, receiver) {
+          if (name === 'execute' || name === 'exclusive') used.push(name);
+          return Reflect.get(target, name, receiver) as unknown;
+        },
+      });
+    });
+    const { smokeRunId } = await t.client.deploy.smoke.run({ deployId });
+    expect(await settled(t, smokeRunId)).toMatchObject({
+      state: 'passed',
+      checks: [{ id: 'users', rows: 1, value: 1, matched: true }],
+    });
+    // The read-only switch and the statement share one exclusive call (review of #404's follow-ups).
+    expect(used).toEqual(['exclusive']);
+  });
+
+  it('refuses code checks when the Server’s live release isn’t the deploy’s (notCurrent, review of #404)', async () => {
+    const t = start();
+    const { deployId, serverId } = await deployed(t, withChecks([USERS, QUEUE]));
+    const folder = t.server.folder(serverId, '/var/www/app-dev');
+    const live = folder.current;
+    // Another machine switched `current` to another release.
+    folder.current = '20261028-120000-abcdef0';
+    await expect(t.client.deploy.smoke.run({ deployId })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'notCurrent' },
+    });
+    expect(fake.requests).toEqual([]);
+    folder.current = live;
+    const { smokeRunId } = await t.client.deploy.smoke.run({ deployId });
+    expect((await settled(t, smokeRunId)).state).toBe('passed');
+    expect(fake.requests).toHaveLength(1);
+  });
+
+  it('reads nothing on the Server for a recipe of SQL checks alone', async () => {
+    const t = start();
+    const { deployId, serverId } = await deployed(t, withChecks([USERS]));
+    t.server.folder(serverId, '/var/www/app-dev').current = '20261028-120000-abcdef0';
+    const { smokeRunId } = await t.client.deploy.smoke.run({ deployId });
+    expect((await settled(t, smokeRunId)).state).toBe('passed');
+  });
+
   it('knows no deploy or run it didn’t make', async () => {
     const t = start();
     await expect(t.client.deploy.smoke.run({ deployId: 'dep_nope' })).rejects.toMatchObject({
@@ -395,6 +457,21 @@ describe('after a deploy', () => {
     }
     expect(runs).toMatchObject([{ deployId, trigger: 'afterDeploy', state: 'failed' }]);
     expect(await t.client.deploy.runs.get({ deployId })).toMatchObject({ state: 'succeeded' });
+  });
+
+  it('closes the database connection a run after a deploy opened, and leaves one the window had open', async () => {
+    const t = start();
+    const { projectId, dev } = await deployed(t, withChecks([USERS], { smokeAfterDeploy: true }));
+    expect(await storedRuns(t, projectId, 1)).toMatchObject([{ trigger: 'afterDeploy', state: 'passed' }]);
+    const [connection] = t.store.connections.list();
+    const connectionId = connection!.id;
+    expect(t.core.services.connections.info(connectionId)).toBeNull();
+    // Open in the window before the next deploy: the run leaves it open.
+    await t.client.connections.open({ id: connectionId });
+    const { deployId } = await t.client.deploy.start(dev);
+    await t.reach(deployId, 'succeeded');
+    expect(await storedRuns(t, projectId, 2)).toMatchObject([{ deployId, trigger: 'afterDeploy', state: 'passed' }, {}]);
+    expect(t.core.services.connections.info(connectionId)).not.toBeNull();
   });
 
   it('runs nothing after a deploy when the environment doesn’t ask', async () => {

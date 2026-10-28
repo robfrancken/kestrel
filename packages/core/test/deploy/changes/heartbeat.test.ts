@@ -387,6 +387,8 @@ describe('a backup with a heartbeat', () => {
       [`/var/backups/${exe}`, { kind: 'absent' }],
     ]),
     listed: null,
+    freeKb: null,
+    lastDumps: new Map(),
   };
   const install = (live: Map<string, LiveFile>) =>
     backup.plan({
