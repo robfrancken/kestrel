@@ -1,6 +1,7 @@
 import {
   isSuiteError,
   MCP_BRIDGE_METHODS,
+  MCP_BRIDGE_SERVER_LINE_MAX,
   MCP_CALLS_PER_CLIENT_MAX,
   MCP_PROTECTED_CALLS_MAX,
   MCP_REASONS,
@@ -24,7 +25,8 @@ import type { BridgeClient } from './server';
 // flight for the client, refuses a source's call while the user has that source off (`sourceOff`, read again at every
 // call), checks that a connection the call names is visible to it (`notVisible`, one answer for every reason), refuses
 // `busy` past two calls on a protected connection across all clients, links the call's signal to its connection's
-// access so turning that off cancels it, and records the call in the activity log.
+// access so turning that off cancels it (for a write, turning its Writes switch off or protecting the connection
+// too), and records the call in the activity log.
 
 type Methods = typeof MCP_BRIDGE_METHODS;
 /** The methods a proven client calls; hello and prove are the handshake's. */
@@ -38,6 +40,8 @@ export interface BridgeCallContext {
   signal: AbortSignal;
   /** The connection the call names, already checked visible; null for a call that names none. */
   connection: VisibleConnection | null;
+  /** Names what the call read in the activity log, once the handler knows the agent may see it: a site's name. */
+  target: (name: string) => void;
 }
 
 export type BridgeMethodHandler<M extends BridgeCallMethod> = (
@@ -67,6 +71,9 @@ const TOOL_OF: Record<BridgeCallMethod, McpTool> = {
 export const refusal = (reason: McpReason, message: string, hint?: string) =>
   suiteError('INVALID_INPUT', message, { ...(hint === undefined ? {} : { hint }), data: { reason } });
 
+/** The most a handler's result may hold as JSON: the bridge's line, less room for the reply's own frame around it. */
+export const BRIDGE_RESULT_MAX_BYTES = MCP_BRIDGE_SERVER_LINE_MAX - 4096;
+
 /** One answer for an unknown id, one not opted in, one out of scope and one that needs confirming again. */
 export const notVisible = () => refusal('notVisible', 'No connection with that id is available to agents');
 const busy = () => refusal('busy', 'Too many calls are running; try again when one finishes');
@@ -82,8 +89,8 @@ const reasonOf = (error: unknown): McpReason | null => {
 export interface CallRegistry {
   /** Calls on `connectionId`, across every client. */
   on(connectionId: string): number;
-  /** Aborts every call on a connection its client may no longer see. */
-  revoke(stillVisible: (client: BridgeClient, connectionId: string) => boolean): void;
+  /** Aborts every call on a connection its client may no longer see, or, for a write, no longer write to. */
+  revoke(stillAllowed: (client: BridgeClient, connectionId: string, writes: boolean) => boolean): void;
 }
 
 /** The bridge's handlers for calls after prove: each method in the catalog, implemented or not, is checked first. */
@@ -97,6 +104,7 @@ export function bridgeCallHandlers(deps: {
   const running = new Set<{
     client: BridgeClient;
     connectionId: string | null;
+    writes: boolean;
     controller: AbortController;
   }>();
   const inFlight = new Map<BridgeClient, number>();
@@ -136,7 +144,7 @@ export function bridgeCallHandlers(deps: {
         const handler = deps.implemented[method];
         if (!handler) throw suiteError('UNSUPPORTED', `${method} isn’t available yet`);
         const controller = new AbortController();
-        const call = { client, connectionId, controller };
+        const call = { client, connectionId, writes: method === 'bridge.runWrite', controller };
         running.add(call);
         inFlight.set(client, (inFlight.get(client) ?? 0) + 1);
         try {
@@ -145,9 +153,13 @@ export function bridgeCallHandlers(deps: {
             client: proven,
             signal: AbortSignal.any([signal, controller.signal]),
             connection,
+            target: (name) => {
+              entry.target = name;
+            },
           });
-          // Access turned off as the handler finished: what it read never reaches the agent (review of #433).
-          if (controller.signal.aborted) throw cancelled();
+          // Access turned off as the handler finished: what it read never reaches the agent (review of #433). A write
+          // that returned committed before it saw the revoke, so it says so (security review of #441).
+          if (controller.signal.aborted && !call.writes) throw cancelled();
           activity.record({ ...entry, status: 'ok', reason: null, ms: Date.now() - started });
           return result;
         } catch (error) {
@@ -174,9 +186,9 @@ export function bridgeCallHandlers(deps: {
 
   const calls: CallRegistry = {
     on: (connectionId) => [...running].filter((call) => call.connectionId === connectionId).length,
-    revoke(stillVisible) {
-      for (const { client, connectionId, controller } of running)
-        if (connectionId !== null && !stillVisible(client, connectionId)) controller.abort();
+    revoke(stillAllowed) {
+      for (const { client, connectionId, writes, controller } of running)
+        if (connectionId !== null && !stillAllowed(client, connectionId, writes)) controller.abort();
     },
   };
 

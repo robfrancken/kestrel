@@ -1,6 +1,3 @@
-import path from 'node:path';
-
-import Database from 'better-sqlite3';
 import {
   MCP_CELL_MAX,
   MCP_ROWS_MAX_BYTES,
@@ -11,14 +8,13 @@ import {
 import type { SqlDialect } from '@suite/sql-tools';
 import { describe, expect, it } from 'vitest';
 
-import { savedGrantsOf } from '#core/files';
 import { agentError } from '#core/mcp-bridge/database/errors';
 import { MCP_COLUMN_NAME_MAX, MCP_COLUMNS_MAX } from '#core/mcp-bridge/database/read';
 import { MCP_REFUSED_FUNCTIONS, readStatement } from '#core/mcp-bridge/database/statement';
 import { boundedRead } from '#core/runtime/query/bounded-read';
 import { summarize } from '#core/runtime/safety';
 import { decide } from '#core/runtime/safety/rules';
-import { agent, connection, useBridge, type BridgeFixture } from './harness';
+import { agent, canary, connection, sqliteConnection, useBridge, type BridgeFixture } from './harness';
 
 // WP 5.18 PR 3 (MCP-3, MCP-6, review focus 1): an agent's reads. Layer 1, the bridge, takes one statement per call, a
 // read, calling no function that reaches files, the network or SQL in a string; layer 2, the gate with origin mcp,
@@ -157,6 +153,25 @@ describe('layer 1: the bridge’s own check', () => {
     expect(reasonOf(() => readStatement(' ; ', 'postgres', 'postgres'))).toBe('oneStatement');
   });
 
+  // WP 5.6 (§2.11): CockroachDB and Redshift have dialects of their own, and Postgres's lists and Unicode-escape check.
+  it.each(
+    POSTGRES_FUNCTIONS.flatMap((sql) => [
+      [sql, 'cockroachdb'],
+      [sql, 'redshift'],
+    ]),
+  )('refuses %s on %s with functionNotAllowed', (sql, engine) => {
+    expect(reasonOf(() => readStatement(sql, engine as SqlDialect, engine))).toBe('functionNotAllowed');
+  });
+
+  it.each(
+    LOCKING_READS.filter(([, dialect]) => dialect === 'postgres').flatMap(([sql]) => [
+      [sql, 'cockroachdb'],
+      [sql, 'redshift'],
+    ]),
+  )('refuses the locking read %s on %s with readsOnly', (sql, engine) => {
+    expect(reasonOf(() => readStatement(sql, engine as SqlDialect, engine))).toBe('readsOnly');
+  });
+
   it('gives a Postgres-compatible engine Postgres’s list through its dialect', () => {
     expect(MCP_REFUSED_FUNCTIONS['postgres']).toContain('pg_read_file');
     expect(reasonOf(() => readStatement("SELECT pg_read_file('x')", 'postgres', 'pg-fork'))).toBe(
@@ -230,59 +245,26 @@ describe('agent errors', () => {
 });
 
 /** A SQLite connection opted in for agents: a canary row, users with secrets, and `many` with `count` rows. */
-async function sqlite(
+const sqlite = (
   f: BridgeFixture,
   {
     safeMode = 'off' as const,
     count = 10,
     text = 'x',
   }: { safeMode?: 'off' | 'readOnly'; count?: number; text?: string } = {},
-): Promise<{ id: string; file: string }> {
-  const file = path.join(f.root, `shop-${Math.random().toString(36).slice(2)}.sqlite`);
-  const db = new Database(file);
-  db.exec(`
-    create table mcp_canary (id integer primary key, note text);
-    insert into mcp_canary (note) values ('alive');
-    create table users (id integer primary key, email text not null, password text, api_token text);
-    insert into users (email, password, api_token) values ('ada@example.com', 'hunter2-secret', 'tok-123456');
-    create table many (id integer primary key, body text);
-  `);
-  const insert = db.prepare('insert into many (body) values (?)');
-  for (let i = 0; i < count; i++) insert.run(text);
-  db.close();
-  await savedGrantsOf(f.core.services).grant('database', [file]);
-  const { id } = await f.app.connections.save({
-    draft: {
-      name: 'shop-local',
-      engine: 'sqlite',
-      groupId: null,
-      color: null,
-      environment: 'development',
-      safeMode,
-      host: null,
-      port: null,
-      socketPath: null,
-      database: null,
-      user: null,
-      file,
-      ssl: { mode: 'disable', caFile: null, certFile: null, keyFile: null },
-      ssh: null,
-      options: {},
-      secretPolicy: {},
+): Promise<{ id: string; file: string }> =>
+  sqliteConnection(f, {
+    safeMode,
+    setup(db) {
+      db.exec(`
+        create table users (id integer primary key, email text not null, password text, api_token text);
+        insert into users (email, password, api_token) values ('ada@example.com', 'hunter2-secret', 'tok-123456');
+        create table many (id integer primary key, body text);
+      `);
+      const insert = db.prepare('insert into many (body) values (?)');
+      for (let i = 0; i < count; i++) insert.run(text);
     },
   });
-  await f.app.mcp.access.set({ connectionId: id, read: true, writes: false });
-  return { id, file };
-}
-
-const canary = (file: string): unknown[] => {
-  const db = new Database(file, { readonly: true });
-  try {
-    return db.prepare('select note from mcp_canary').all();
-  } finally {
-    db.close();
-  }
-};
 
 describe('bridge.runQuery on SQLite, every layer', () => {
   const f = useBridge();

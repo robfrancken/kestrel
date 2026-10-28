@@ -12,6 +12,18 @@ export function tokenize(sql: string, dialect: SqlDialect): Token[] {
 
 /** `tokenize`, optionally reading MySQL executable comments as plain comments (what an older server does). */
 export function tokenizeWith(sql: string, dialect: SqlDialect, executableComments: boolean): Token[] {
+  return lexWith(sql, dialect, executableComments).tokens;
+}
+
+/**
+ * `tokenizeWith`, and where the last token starts when the text ends inside it (a string, quoted name or block
+ * comment left open), else -1.
+ */
+export function lexWith(
+  sql: string,
+  dialect: SqlDialect,
+  executableComments: boolean,
+): { tokens: Token[]; unclosedAt: number } {
   const lexer = new Lexer(dialect, false, executableComments);
   lexer.feed(sql, 0, true);
   const tokens: Token[] = [];
@@ -26,7 +38,7 @@ export function tokenizeWith(sql: string, dialect: SqlDialect, executableComment
     });
     at = lexer.end;
   }
-  return tokens;
+  return { tokens, unclosedAt: lexer.unclosed ? lexer.start : -1 };
 }
 
 /** Tokens that carry meaning: no whitespace or comments. */

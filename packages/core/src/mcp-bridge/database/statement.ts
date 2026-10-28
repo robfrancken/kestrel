@@ -2,6 +2,7 @@ import type { StatementSummary } from '@suite/contracts';
 import { tokenize, unquoteIdentifier, type SqlDialect, type Token } from '@suite/sql-tools';
 
 import { summarize } from '#core/runtime/safety';
+import { isMcpDml, modifyingCte } from '#core/runtime/safety/rules';
 import { refusal } from '../handlers';
 
 // WP 5.18 plan §3.2.1 and §3.2.3, layer 1 of the injected-COMMIT regression: before the gate, the bridge takes one
@@ -12,51 +13,69 @@ import { refusal } from '../handlers';
 // is one in a listed schema (`aws_s3.table_import_from_s3`).
 //
 // Text the tokenizer can't read the way the server will is refused before the list is checked (security review of
-// #433): on Postgres, a `U&"…"` name or a UESCAPE, which can spell any function; on MySQL and MariaDB, a backslash in
+// #433): on Postgres and its compatible engines, a `U&"…"` name or a UESCAPE, which can spell any function; on MySQL and MariaDB, a backslash in
 // a string, which escapes or not as the server's sql_mode says. With ANSI_QUOTES a `"…"` string is a name, so one
 // followed by `(` is checked as a call. Reads that lock rows or take a named lock are refused too, as smoke's SQL
 // checks refuse them (deploy/smoke/evaluate.ts).
+//
+// run_write (§3.2.5) takes the same one statement, under the same rules, and only DML the gate's own rule admits with
+// mcpWrites (`isMcpDml`): INSERT, UPDATE, DELETE, MERGE or REPLACE, with no COPY, LOAD, OUTFILE or DUMPFILE, and never
+// a destructive one, since that would need a person to confirm it. From the security review of #441, also never a
+// MERGE with a THEN DELETE action, which can empty a table with no WHERE to see, a named lock, or a write that starts
+// with WITH, which the gate counts as destructive (`modifyingCte`) and would only refuse as needing confirmation.
+
+/** Postgres's refused functions, which its compatible engines share (WP 5.6). */
+const POSTGRES_REFUSED: readonly string[] = [
+  'pg_read_file',
+  'pg_read_binary_file',
+  'pg_ls_*',
+  'pg_stat_file',
+  'dblink*',
+  'http*',
+  'pg_notify',
+  'lo_*',
+  'query_to_xml*',
+  'cursor_to_xml*',
+  'ts_stat',
+  'ts_rewrite',
+  'crosstab*',
+  'connectby',
+  // adminpack
+  'pg_file_unlink',
+  'pg_file_rename',
+  'pg_file_sync',
+  'pg_logdir_ls',
+  // Aurora and RDS: S3 and Lambda
+  'aws_s3*',
+  'query_export_to_s3',
+  'aws_lambda*',
+  'invoke',
+];
 
 /**
  * The functions an agent's statement may not call, by engine; `*` matches by prefix. An engine without a list takes
- * its dialect's (a Postgres-compatible engine, Postgres's). WP 5.6 adds `cockroachdb` and `redshift` with Postgres's
- * list, and WP 5.3 `sqlserver`, when those engines land.
+ * its dialect's (a Postgres-compatible engine, Postgres's). CockroachDB and Redshift have dialects of their own, so
+ * they name Postgres's list (WP 5.6); WP 5.3 adds `sqlserver` when that engine lands.
  */
 export const MCP_REFUSED_FUNCTIONS: Readonly<Record<string, readonly string[]>> = {
-  postgres: [
-    'pg_read_file',
-    'pg_read_binary_file',
-    'pg_ls_*',
-    'pg_stat_file',
-    'dblink*',
-    'http*',
-    'pg_notify',
-    'lo_*',
-    'query_to_xml*',
-    'cursor_to_xml*',
-    'ts_stat',
-    'ts_rewrite',
-    'crosstab*',
-    'connectby',
-    // adminpack
-    'pg_file_unlink',
-    'pg_file_rename',
-    'pg_file_sync',
-    'pg_logdir_ls',
-    // Aurora and RDS: S3 and Lambda
-    'aws_s3*',
-    'query_export_to_s3',
-    'aws_lambda*',
-    'invoke',
-  ],
+  postgres: POSTGRES_REFUSED,
+  cockroachdb: POSTGRES_REFUSED,
+  redshift: POSTGRES_REFUSED,
   // Aurora MySQL's lambda_sync and lambda_async
   mysql: ['load_file', 'sys_exec', 'sys_eval', 'lambda_sync', 'lambda_async'],
   mariadb: ['load_file', 'sys_exec', 'sys_eval', 'lambda_sync', 'lambda_async'],
 };
 
 /** Functions that take a lock for longer than the statement, by engine, as MCP_REFUSED_FUNCTIONS. */
+const POSTGRES_LOCKS: readonly string[] = [
+  'pg_advisory_lock*',
+  'pg_advisory_xact_lock*',
+  'pg_try_advisory_*',
+];
 const LOCK_FUNCTIONS: Readonly<Record<string, readonly string[]>> = {
-  postgres: ['pg_advisory_lock*', 'pg_advisory_xact_lock*', 'pg_try_advisory_*'],
+  postgres: POSTGRES_LOCKS,
+  cockroachdb: POSTGRES_LOCKS,
+  redshift: POSTGRES_LOCKS,
   mysql: ['get_lock'],
   mariadb: ['get_lock'],
 };
@@ -75,6 +94,8 @@ const matches = (name: string, entry: string): boolean =>
 
 const NAME_TYPES: ReadonlySet<Token['type']> = new Set(['identifier', 'keyword', 'quotedIdentifier']);
 const MYSQL_FAMILY: ReadonlySet<SqlDialect> = new Set(['mysql', 'mariadb']);
+/** The dialects that read `U&"…"` names and UESCAPE (WP 5.6: CockroachDB's and Redshift's too). */
+const POSTGRES_FAMILY: ReadonlySet<SqlDialect> = new Set(['postgres', 'cockroachdb', 'redshift']);
 
 const meaningfulTokens = (sql: string, dialect: SqlDialect): Token[] =>
   tokenize(sql, dialect).filter((t) => t.type !== 'whitespace' && t.type !== 'comment');
@@ -127,8 +148,7 @@ export function refusedFunction(sql: string, dialect: SqlDialect, engine: string
 /** Why the server could read `sql` otherwise than the tokenizer does, or null. */
 function ambiguity(sql: string, dialect: SqlDialect): string | null {
   const tokens = tokenize(sql, dialect);
-  if (dialect === 'postgres') {
-    // WP 5.6 adds its Postgres-compatible dialects here.
+  if (POSTGRES_FAMILY.has(dialect)) {
     for (let i = 0; i < tokens.length; i++) {
       const token = tokens[i]!;
       if (NAME_TYPES.has(token.type) && token.text.toLowerCase() === 'uescape')
@@ -147,18 +167,24 @@ function ambiguity(sql: string, dialect: SqlDialect): string | null {
   return null;
 }
 
+/** The words of `tokens`, lower-cased: keywords and identifiers only, so text in strings and comments never counts. */
+const wordsOf = (tokens: readonly Token[]): string[] =>
+  tokens.filter((t) => t.type === 'keyword' || t.type === 'identifier').map((t) => t.text.toLowerCase());
+
+/** The named-lock function `tokens` call, or null. */
+const namedLock = (tokens: readonly Token[], dialect: SqlDialect, engine: string): string | null =>
+  calledFrom(tokens, dialect, listFor(LOCK_FUNCTIONS, engine, dialect));
+
 /** Whether `sql` locks rows (FOR UPDATE, FOR SHARE, LOCK IN SHARE MODE) or takes a named lock. */
 function locks(sql: string, dialect: SqlDialect, engine: string): boolean {
   const tokens = meaningfulTokens(sql, dialect);
-  const words = tokens
-    .filter((t) => t.type === 'keyword' || t.type === 'identifier')
-    .map((t) => t.text.toLowerCase());
+  const words = wordsOf(tokens);
   return (
     words.some(
       (word, index) =>
         (word === 'for' && ROW_LOCKS.has(words[index + 1] ?? '')) ||
         (word === 'lock' && words[index + 1] === 'in'),
-    ) || calledFrom(tokens, dialect, listFor(LOCK_FUNCTIONS, engine, dialect)) !== null
+    ) || namedLock(tokens, dialect, engine) !== null
   );
 }
 
@@ -199,5 +225,44 @@ export function readStatement(sql: string, dialect: SqlDialect, engine: string):
     throw refusal('readsOnly', 'run_query and explain_query only read', 'Run other statements in the app.');
   if (locks(statement.sql, dialect, engine))
     throw refusal('readsOnly', 'Agents’ reads don’t lock rows or take named locks', 'Run it in the app.');
+  return statement;
+}
+
+/** The checks of §3.2.5 for run_write: one DML statement the gate admits with mcpWrites, which isn't destructive. */
+export function writeStatement(sql: string, dialect: SqlDialect, engine: string): StatementSummary {
+  const statement = oneStatement(sql, dialect, engine);
+  if (!isMcpDml(statement, dialect))
+    throw refusal(
+      'kindNotAllowed',
+      'run_write runs one INSERT, UPDATE, DELETE, MERGE or REPLACE, never DDL, COPY, LOAD, a transaction or a session statement',
+      'Run other statements in the app.',
+    );
+  if (statement.classification.destructive)
+    throw refusal(
+      'kindNotAllowed',
+      'Agents never run a destructive statement, such as a DELETE or UPDATE without WHERE',
+      'Add a WHERE, or run it in the app, where you can confirm it.',
+    );
+  if (modifyingCte(statement))
+    throw refusal(
+      'kindNotAllowed',
+      'Agents can’t send a write that starts with WITH: the app can’t yet tell what it changes',
+      'Write it without WITH, or run it in the app.',
+    );
+  const tokens = meaningfulTokens(statement.sql, dialect);
+  const words = wordsOf(tokens);
+  if (words.some((word, index) => word === 'then' && words[index + 1] === 'delete'))
+    throw refusal(
+      'kindNotAllowed',
+      'Agents can’t run a MERGE with a THEN DELETE action: it can empty a table with no WHERE to see',
+      'Delete the rows with a DELETE … WHERE, or run it in the app.',
+    );
+  const lock = namedLock(tokens, dialect, engine);
+  if (lock !== null)
+    throw refusal(
+      'functionNotAllowed',
+      `Agents can’t call ${lock}: a named lock can outlast the write`,
+      'Run it in the app.',
+    );
   return statement;
 }

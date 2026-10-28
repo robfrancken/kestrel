@@ -81,7 +81,8 @@ const isWordPart = (code: number): boolean => isWordStart(code) || isDigit(code)
 
 /**
  * Upper case for matching keywords and names: ASCII letters only, as the servers match them. Full Unicode folding
- * would read `ſelect` as SELECT and `sp_helpındex` as SP_HELPINDEX (review of WP 5.3 PR 2).
+ * would read `ſelect` as SELECT and `sp_helpındex` as SP_HELPINDEX (review of WP 5.3 PR 2). CockroachDB does fold
+ * `İ`, `ı` and the Kelvin sign to ASCII; the classifier reads a word with one both ways (`DialectRules.foldsToAscii`).
  */
 export const asciiUpper = (text: string): string =>
   /[\u0080-\uffff]/.test(text) ? text.replace(/[a-z]+/g, (run) => run.toUpperCase()) : text.toUpperCase();
@@ -93,6 +94,8 @@ export class Lexer {
   private readonly doubleQuotedStrings: boolean;
   private readonly backslashEscapes: boolean;
   private readonly escapeStrings: boolean;
+  private readonly bytesLiterals: boolean;
+  private readonly bitStrings: boolean;
   private readonly dollarQuotes: boolean;
   private readonly hashComments: boolean;
   private readonly dashCommentNeedsSpace: boolean;
@@ -164,6 +167,8 @@ export class Lexer {
   isDelimiter = false;
   /** The token is a line of COPY data, which belongs to no statement. */
   isCopyData = false;
+  /** The token is a string, quoted name or block comment that the end of the final input cut off unclosed. */
+  unclosed = false;
 
   constructor(
     dialect: SqlDialect,
@@ -177,6 +182,8 @@ export class Lexer {
     this.doubleQuotedStrings = rules.doubleQuotedStrings;
     this.backslashEscapes = rules.backslashEscapes;
     this.escapeStrings = rules.escapeStrings;
+    this.bytesLiterals = rules.bytesLiterals;
+    this.bitStrings = rules.bitStrings;
     this.dollarQuotes = rules.dollarQuotes;
     this.hashComments = rules.hashComments;
     this.dashCommentNeedsSpace = rules.dashCommentNeedsSpace;
@@ -213,7 +220,7 @@ export class Lexer {
    * The splitter's fast path inside a statement whose words no longer matter: skips characters that can't start a
    * token the splitter cares about (a quote, comment, delimiter, parenthesis or dollar quote) and returns where it
    * stopped, at most the window's end. It keeps the lexer's rules: `$` inside a word doesn't start a dollar quote, and
-   * a word `E` right before `'` starts an `E''` string. Sets `plainLast`.
+   * a one-letter word right before `'` starts a prefixed string (`E''`, `b''`). Sets `plainLast`.
    */
   skipPlain(at: number): number {
     const text = this.text;
@@ -245,13 +252,13 @@ export class Lexer {
             last = ++i;
             continue;
           }
-          // A word `E` right before `'` starts an `E''` string: the lexer reads it from the `E`.
+          // A one-letter word right before `'` may start a prefixed string (`E''`, `b''`): the lexer reads it from the
+          // letter.
           if (
             code === 39 &&
-            this.escapeStrings &&
             run === i - 1 &&
             !digitRun &&
-            (text.charCodeAt(i - 1 - base) | 32) === 101
+            this.prefixEscapes(text.charCodeAt(i - 1 - base)) !== null
           ) {
             i--;
           }
@@ -376,6 +383,7 @@ export class Lexer {
   private lex(at: number): void {
     this.isDelimiter = false;
     this.isCopyData = false;
+    this.unclosed = false;
     const partial = this.partial;
     if (partial) {
       this.start = partial.start;
@@ -473,11 +481,17 @@ export class Lexer {
           return this.token('other', at + 2);
         }
         break;
+      case 66: // B
       case 69: // E
+      case 88: // X
+      case 98: // b
       case 101: // e
-        if (this.escapeStrings && this.code(at + 1) === 39)
-          return this.long(Long.Quoted, at, at + 2, 'string', 0, "'", true);
+      case 120: /* x */ {
+        const escapes = this.prefixEscapes(char);
+        if (escapes !== null && this.code(at + 1) === 39)
+          return this.long(Long.Quoted, at, at + 2, 'string', 0, "'", escapes);
         break;
+      }
       case 78: // N
       case 110: // n
         if (this.nationalStrings && this.code(at + 1) === 39)
@@ -524,6 +538,20 @@ export class Lexer {
     if (operator) return this.token('operator', at + operator);
     if (isSpace(char)) return this.whitespace(at);
     this.token('other', at + (char >= 0xd800 && char <= 0xdbff && at + 1 < this.limit ? 2 : 1));
+  }
+
+  /**
+   * Whether the string a one-letter prefix starts right before `'` takes backslash escapes (`E''`, CockroachDB's
+   * `b''`) or not (Redshift's bit and hex strings); null when the letter starts no string, and is a word.
+   */
+  private prefixEscapes(letter: number): boolean | null {
+    const lower = letter | 32;
+    if (lower === 101 && this.escapeStrings) return true;
+    // CockroachDB's `b'…'` bytes take backslash escapes. Postgres reads `b'x\'` as a bit string that ends at the second
+    // quote, but `bit_in` refuses its `x` and `\`, which aborts the whole batch before any statement after it runs.
+    if (letter === 98 && this.bytesLiterals) return true;
+    if ((lower === 98 || lower === 120) && this.bitStrings) return false;
+    return null;
   }
 
   /** A word's length up to the first of `extraSpaces` in it (PG_WORD takes every non-ASCII character). */
@@ -666,6 +694,11 @@ export class Lexer {
       this.partial = null;
       this.token(partial.type, end + base);
     };
+    // The final input ends inside the token.
+    const unclosed = (): void => {
+      this.unclosed = true;
+      finish(limit);
+    };
     switch (partial.kind) {
       case Long.Line: {
         const newline = text.indexOf('\n', i);
@@ -675,13 +708,13 @@ export class Lexer {
       case Long.Bracket: {
         const close = text.indexOf(']', i);
         if (close !== -1 && close < limit) return finish(close + 1);
-        return this.final ? finish(limit) : pause(limit);
+        return this.final ? unclosed() : pause(limit);
       }
       case Long.Dollar: {
         const close = text.indexOf(partial.close, i);
         if (close !== -1 && close + partial.close.length <= limit)
           return finish(close + partial.close.length);
-        return this.final ? finish(limit) : pause(Math.max(i, limit - partial.close.length + 1));
+        return this.final ? unclosed() : pause(Math.max(i, limit - partial.close.length + 1));
       }
       case Long.Block: {
         let depth = partial.depth;
@@ -708,7 +741,7 @@ export class Lexer {
           i++;
         }
         partial.depth = depth;
-        return this.final ? finish(limit) : pause(limit);
+        return this.final ? unclosed() : pause(limit);
       }
       case Long.Quoted: {
         const quote = partial.close;
@@ -737,7 +770,7 @@ export class Lexer {
           }
           i++;
         }
-        return this.final ? finish(limit) : pause(limit);
+        return this.final ? unclosed() : pause(limit);
       }
       case Long.CopyLine: {
         this.isCopyData = true;

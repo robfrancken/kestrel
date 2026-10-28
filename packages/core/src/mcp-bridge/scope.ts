@@ -16,11 +16,11 @@ export type ProjectRef = { id: string; name: string } | null;
 
 /** `\\host\share` or `//host/share`: never resolved, since realpath would reach the network (review of #421). */
 const NETWORK_SHARE = /^[\\/]{2}/;
-/** macOS's `/net/<host>` automount, which mounts on first access (review of #427). */
+/** The `/net/<host>` automount, which macOS and Linux's autofs mount on first access (reviews of #427 and #434). */
 const AUTOMOUNT = /^\/net(\/|$)/;
 
 const reachesNetwork = (root: string, platform: NodeJS.Platform): boolean =>
-  (platform === 'win32' && NETWORK_SHARE.test(root)) || (platform === 'darwin' && AUTOMOUNT.test(root));
+  platform === 'win32' ? NETWORK_SHARE.test(root) : AUTOMOUNT.test(root);
 
 const contains = (folder: string, inner: string): boolean => {
   const relative = path.relative(folder, inner);
@@ -103,6 +103,9 @@ export function visibleConnections(
   return visible;
 }
 
+/** Whether agents may write to it: its Writes switch is on, and it isn't protected (plan §3.2.5). */
+export const writable = (visible: VisibleConnection): boolean => visible.access.writes && !visible.protected;
+
 /** `bridge.connections`' item: allow-listed fields only, never a host, port, user, database or URL. */
 export const toMcpConnection = (visible: VisibleConnection, project: ProjectRef): McpConnection => ({
   id: visible.config.id,
@@ -110,7 +113,7 @@ export const toMcpConnection = (visible: VisibleConnection, project: ProjectRef)
   engine: visible.config.engine,
   environment: { ...visible.environment },
   project: project && { id: project.id, name: project.name },
-  writes: visible.access.writes && !visible.protected,
+  writes: writable(visible),
 });
 
 const ALWAYS: McpTool[] = [
@@ -136,8 +139,7 @@ export function toolsFor(
   project: ProjectRef,
 ): McpTool[] {
   const tools = [...ALWAYS];
-  if (visibleConnections(services, project).some((v) => v.access.writes && !v.protected))
-    tools.push('run_write');
+  if (visibleConnections(services, project).some(writable)) tools.push('run_write');
   if (project !== null) {
     const { sources } = services.store.mcp.state();
     for (const [source, named] of Object.entries(SOURCE_TOOLS) as [McpSource, McpTool[]][])

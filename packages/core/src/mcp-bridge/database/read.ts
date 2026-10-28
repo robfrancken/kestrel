@@ -11,10 +11,11 @@ import { engineDialect, summarize } from '#core/runtime/safety';
 import { unseal } from '#core/runtime/sealed';
 import { readOnlyStatements } from '#core/runtime/session-read-only';
 import type { CoreServices, InternalSessionKey, OriginPort } from '#core/services';
+import { jsonBytes } from '#core/util/utf8';
 import { refusal, type BridgeCallContext, type BridgeMethodHandler } from '../handlers';
 import { cutText, resultCells } from './cells';
 import { agentError, connectFailure } from './errors';
-import { readStatement } from './statement';
+import { readStatement, writeStatement } from './statement';
 
 // WP 5.18 plan §3.2.1, §3.2.2 and §3.2.4: an agent's reads and plans. Checks 1 to 5 run before anything connects: the
 // connection is visible (the bridge's wrap), one statement, a read, no listed function, and a read-only session must
@@ -28,8 +29,6 @@ import { readStatement } from './statement';
 export const MCP_COLUMNS_MAX = 1000;
 /** A column's name and type are cut to this many characters. */
 export const MCP_COLUMN_NAME_MAX = 256;
-
-const jsonBytes = (value: unknown): number => Buffer.byteLength(JSON.stringify(value));
 
 /** The checked connection of a call that names one. */
 export function connectionOf(context: BridgeCallContext): ConnectionConfig {
@@ -89,15 +88,19 @@ function prepare(services: CoreServices, config: ConnectionConfig, sql: string) 
   return { statement, readOnly };
 }
 
-/** Layer 1 again on the session's dialect (WP 5.6), then the gate with origin mcp, which never asks anyone. */
-export function mcpCheck(services: CoreServices, config: ConnectionConfig): ReadCheck {
+/**
+ * Layer 1 again on the session's dialect (WP 5.6), then the gate with origin mcp, which never asks anyone. A write
+ * (run_write) takes layer 1's write check, and the gate's mcpWrites.
+ */
+export function mcpCheck(services: CoreServices, config: ConnectionConfig, writes = false): ReadCheck {
   return async (sql, dialect, sessionKey) => {
-    readStatement(sql, dialect, config.engine);
+    (writes ? writeStatement : readStatement)(sql, dialect, config.engine);
     const answer = await services.safety.check({
       connectionId: config.id,
       sessionKey,
       statements: summarize(sql, dialect),
       origin: 'mcp',
+      ...(writes ? { mcpWrites: true } : {}),
     });
     if (!('allowed' in answer))
       throw refusal(

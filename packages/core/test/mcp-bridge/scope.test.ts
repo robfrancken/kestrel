@@ -63,10 +63,13 @@ describe('scope', () => {
     await expect(projectForRoot(store, '\\\\host\\share\\shop', 'win32')).resolves.toBeNull();
   });
 
-  // Review of #427, item 8: macOS mounts /net/<host> on first access, so realpath there would reach the network.
-  it('a /net automount is never resolved on macOS', async () => {
+  // Review of #427, item 8, and of #434: macOS mounts /net/<host> on first access, and Linux's autofs does too where
+  // it's set up, so realpath there would reach the network.
+  it('a /net automount is never resolved on macOS or Linux', async () => {
     const store = f.core.services.store;
-    await expect(projectForRoot(store, '/net/host/shop', 'darwin')).resolves.toBeNull();
-    await expect(projectForRoot(store, '/net', 'darwin')).resolves.toBeNull();
+    for (const platform of ['darwin', 'linux'] as const) {
+      await expect(projectForRoot(store, '/net/host/shop', platform)).resolves.toBeNull();
+      await expect(projectForRoot(store, '/net', platform)).resolves.toBeNull();
+    }
   });
 });

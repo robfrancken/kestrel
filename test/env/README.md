@@ -3,7 +3,7 @@
 Docker databases, SSH bastions, a PHP app server and a lab server for deploys, shared by every worktree on this machine (spec 04-quality.md §2).
 
 ```bash
-pnpm test:env:up             # start (idempotent; takes a lock so worktrees take turns)
+pnpm test:env:up             # start (idempotent; takes a lock so worktrees take turns), SQL Server last
 pnpm test:env:check          # verify every database, TLS and SSH path
 pnpm test:env:status         # docker compose ps
 pnpm test:env:swap-host-key  # new host keys for bastion-a (or pass bastion-b)
@@ -21,6 +21,7 @@ pnpm test:env:down           # stop — this affects every worktree
 | mysql9        | 127.0.0.1:33090                                 | MySQL 9.x                                                                                                                                                                                                 |
 | mariadb1011   | 127.0.0.1:33111                                 | MariaDB 10.11                                                                                                                                                                                             |
 | mariadb118    | 127.0.0.1:33118                                 | MariaDB 11.8                                                                                                                                                                                              |
+| mssql2022     | 127.0.0.1:31433                                 | SQL Server 2022 (CU27 GDR1, Developer edition), TLS, `sa`; its own profile, `mssql`. Its image is amd64 only: on Apple Silicon, Docker Desktop's Rosetta emulation must be on                             |
 | bastion-a     | 127.0.0.1:22022                                 | SSH, first hop                                                                                                                                                                                            |
 | bastion-b     | `bastion-b:22`, from bastion-a                  | SSH, second hop                                                                                                                                                                                           |
 | pg-private    | `pg-private:5432`, from bastion-b               | Postgres 18, only through both bastions                                                                                                                                                                   |
@@ -30,13 +31,14 @@ pnpm test:env:down           # stop — this affects every worktree
 | php-app       | 127.0.0.1:22023, or `php-app:22` from bastion-a | SSH; PHP 8.3 (with `pdo_mysql` and `pdo_pgsql`) and the fixture Laravel app at `/var/www/app`, also reachable as `/var/www/current`; the deploy fixture's repository `/srv/git/app.git` and `/srv/deploy` |
 | server-lab    | 127.0.0.1:22024                                 | SSH; Ubuntu 24.04 with nginx, PHP 8.3-FPM, Supervisor and cron under supervisord, and passwordless sudo for `suite`; also a deploy target (git, curl, Composer)                                           |
 
-Credentials are test-only values in [.env](.env). The superusers are `postgres` and `root`.
+Credentials are test-only values in [.env](.env). The superusers are `postgres`, `root` and SQL Server's `sa`, whose password is `SUITE_MSSQL_PASSWORD`. SQL Server refuses to start with a password outside its policy: at least 8 characters, from three of upper case, lower case, digits and symbols (`test/compose.test.js` checks it).
 
 ## Keys and certificates
 
 `pnpm test:env:up` generates them once into `~/.suite-test-env` (override with `SUITE_TEST_ENV_HOME`). Every worktree uses the same folder, because they share the containers.
 
 - `tls/ca.crt` signs `tls/server.crt` (valid for `localhost`, `127.0.0.1`, `pg18`, `mysql84`) and `tls/client.crt`. `tls/other-ca.crt` is an unrelated CA for negative tests.
+- `mssql/mssql.conf` gives `mssql2022` that certificate and its key, with TLS 1.2 and encryption optional (`forceencryption = 0`), so a client may connect with or without TLS.
 - `ssh/id_ed25519`, `ssh/id_rsa` and `ssh/id_ed25519_encrypted` (passphrase `SUITE_KEY_PASSPHRASE`) log in as `suite` on both bastions. `suite` also accepts its password.
 - `suite2fa` logs in with keyboard-interactive only: its password, then a one-time code from the TOTP secret `SUITE_TOTP_SECRET`.
 - `php-app` and `server-lab` accept `suite` with the same keys and password (no two-factor user).
@@ -78,11 +80,12 @@ It also serves the deploy applet's tests (deploy applet design §5):
 
 ## Test databases
 
-Tests name their databases with `testDatabaseName()` from `@suite/test-env` (`suite_<yyMMddHHmm><4 random>_<suite>`) and drop them when done. `pnpm test:env:up` drops any left behind for more than 24 hours. It never touches any other database.
+Tests name their databases with `testDatabaseName()` from `@suite/test-env` (`suite_<yyMMddHHmm><4 random>_<suite>`) and drop them when done. `pnpm test:env:up` drops any left behind for more than 24 hours. It never touches any other database. It reaches SQL Server through `tedious` from the host, over TLS checked with the test CA, so the password is never on a command line.
 
 ## Notes
 
-- **Resources:** all containers together need about 4.5 GB of RAM (the CockroachDB node takes about 0.5 GB).
+- **Resources:** all containers together need about 4.5 GB of RAM (the CockroachDB node takes about 0.5 GB), and SQL Server 2 GB more (`MSSQL_MEMORY_LIMIT_MB`).
+- **SQL Server in its own profile:** `pnpm test:env:up` starts the other services and waits for them first, then starts `mssql2022` and waits for it apart, so a SQL Server that doesn't start (under Rosetta it takes a minute or two) leaves the others up. `up` then prints its own `FAIL` line and exits non-zero. `pnpm test:env:check` gives SQL Server its own lines; `status` and `down` include it. Its logs: `docker compose -p suite-test logs mssql2022`.
 - **Which worktree's config wins:** the environment follows the compose file of the worktree that last ran `pnpm test:env:up`. Change `test/env` only in the work packages that own it.
 - **Hard-coded user names:** `suite` and `suite2fa` also appear in `ssh/sshd_config`.
 - **`suite2fa` check fails with "All configured authentication methods failed":** if `pnpm test:env:check` is otherwise green and `bastion-a`'s log shows `PAM: Authentication failure for suite2fa`, it's rarely a wrong secret and usually not live clock drift — compare `date -u +%s` on the host with the same command via `docker exec` in the bastion to rule that out. More often, Docker Desktop's VM clock fell behind and resynced while the host was asleep, which leaves a `RESETTING_TIME_SKEW` line in `suite2fa`'s `.google_authenticator` file inside `bastion-a`; once that line is there, `pam_google_authenticator` keeps rejecting codes even after the clocks agree again. Check for it by reading that file inside the container. `pnpm test:env:up` won't clear it, since it leaves an already-running container alone — `docker compose -p suite-test restart bastion-a` does, because the bastion's entrypoint rewrites the secret file on every start.

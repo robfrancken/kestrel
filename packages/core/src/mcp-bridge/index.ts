@@ -1,4 +1,10 @@
-import { isSuiteError, type McpActivity, type McpSource, type McpStatus } from '@suite/contracts';
+import {
+  isSuiteError,
+  type McpActivity,
+  type McpLauncher,
+  type McpSource,
+  type McpStatus,
+} from '@suite/contracts';
 
 import { runtimeInternals } from '#core/runtime/internals';
 import { onLifecycle } from '#core/runtime/lifecycle';
@@ -17,7 +23,8 @@ import {
 } from './endpoint';
 import { BRIDGE_HANDLERS, bridgeCallHandlers, type BridgeMethodHandlers } from './handlers';
 import { REVIEW_HANDLERS } from './review';
-import { projectForRoot, toolsFor, visibleConnections } from './scope';
+import { projectForRoot, toolsFor, visibleConnections, writable } from './scope';
+import { SITES_HANDLERS } from './sites';
 import { startBridgeServer, type BridgeClient, type BridgeServer } from './server';
 import { randomSecret, removeTokenFile, writeTokenFile } from './token';
 
@@ -27,10 +34,13 @@ export type { BridgeMethodHandlers } from './handlers';
 // on. Off means nothing exists: no socket, no pipe, no bridge.json, not even one a crash or a failed start left. Each
 // start, and each rotation, makes a new token; a rotation and turning it off disconnect every client. Access, sources,
 // the Project's links and protection are read again on every call; when they change, a running call that can no
-// longer see its connection is cancelled, and each proven client is told when its tools change.
+// longer see its connection, or a write that can no longer write to it, is cancelled, and each proven client is told
+// when its tools change.
 
-/** Test seams. */
+/** What main worked out, and test seams. */
 export interface McpBridgeOptions {
+  /** How a client starts `suite-mcp` on this computer (plan §3.6), from main; none in tests and the browser. */
+  launcher?: McpLauncher | null;
   host?: HostFacts;
   /** How long a connection has to prove itself; 5 s. */
   handshakeMs?: number;
@@ -89,7 +99,7 @@ function createMcpBridge(services: CoreServices, options: McpBridgeOptions): Mcp
       listening: running !== null,
       clients: proven().flatMap((client) => (client.info ? [{ ...client.info }] : [])),
       sources: { ...state.sources },
-      launcher: null,
+      launcher: options.launcher ?? null,
     };
   };
   const announce = (): McpStatus => {
@@ -98,14 +108,22 @@ function createMcpBridge(services: CoreServices, options: McpBridgeOptions): Mcp
     return now;
   };
 
-  const stillVisible = (client: BridgeClient, connectionId: string): boolean =>
-    visibleConnections(services, client.info?.project ?? null).some((v) => v.config.id === connectionId);
+  const stillAllowed = (client: BridgeClient, connectionId: string, writes: boolean): boolean =>
+    visibleConnections(services, client.info?.project ?? null).some(
+      (v) => v.config.id === connectionId && (!writes || writable(v)),
+    );
 
   const { handlers, calls } = bridgeCallHandlers({
     services,
     activity,
     clientOf: (rpc) => running?.server.client(rpc) ?? null,
-    implemented: { ...BRIDGE_HANDLERS, ...DATABASE_HANDLERS, ...REVIEW_HANDLERS, ...options.handlers },
+    implemented: {
+      ...BRIDGE_HANDLERS,
+      ...DATABASE_HANDLERS,
+      ...REVIEW_HANDLERS,
+      ...SITES_HANDLERS,
+      ...options.handlers,
+    },
   });
 
   async function start(): Promise<void> {
@@ -197,7 +215,7 @@ function createMcpBridge(services: CoreServices, options: McpBridgeOptions): Mcp
     accessChanged: () => bridge.changed(),
 
     changed() {
-      calls.revoke(stillVisible);
+      calls.revoke(stillAllowed);
       if (!running) return;
       for (const client of proven()) {
         const tools = toolsFor(services, client.info?.project ?? null);

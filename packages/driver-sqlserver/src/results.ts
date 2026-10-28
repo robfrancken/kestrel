@@ -22,6 +22,8 @@ class Results {
   constructor(
     private readonly port: TdsPort,
     private readonly options: ExecuteOptions,
+    /** Cancels the batch, while it still runs. */
+    private readonly stop: () => void,
   ) {}
 
   /** Catches what a handler throws inside tedious's event: the batch stops, and the error is passed on. */
@@ -38,7 +40,7 @@ class Results {
 
   private fail(error: unknown): void {
     this.failure ??= { error };
-    this.port.cancel();
+    this.stop();
   }
 
   readonly handlers: TdsHandlers = {
