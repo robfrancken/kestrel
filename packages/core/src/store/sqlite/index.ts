@@ -11,6 +11,7 @@ import { createCodeScratchpadsRepo } from './code-scratchpads';
 import { createConnectionsRepo } from './connections';
 import { openDatabase } from './database';
 import { createDeployRunsRepo } from './deploy-runs';
+import { createDeploySmokeRunsRepo } from './deploy-smoke-runs';
 import { createEgressLedgerRepo } from './egress-ledger';
 import { createGroupsRepo } from './groups';
 import { createHistoryRepo } from './history';
@@ -86,6 +87,7 @@ export function createSqliteStore(file: string, options: SqliteStoreOptions = {}
     accounts: createAccountsRepo(ctx),
     accountSecrets: createAccountSecretsRepo(ctx),
     deployRuns: createDeployRunsRepo(ctx),
+    deploySmokeRuns: createDeploySmokeRunsRepo(ctx),
     serverJobs: createServerJobsRepo(ctx),
     provisionRuns: createProvisionRunsRepo(ctx),
     serverAudits: createServerAuditsRepo(ctx),

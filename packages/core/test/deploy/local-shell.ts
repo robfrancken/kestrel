@@ -1,4 +1,4 @@
-import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,15 +13,9 @@ export const LOCAL_ENV = { PATH: '/usr/bin:/bin', HOME: tmpdir() };
 /** A session that runs each command with the local shell, as the server's would, with `env` as its environment. */
 export const localSession = (env: NodeJS.ProcessEnv = LOCAL_ENV): SshSession => ({
   exec: (command) => {
-    try {
-      return Promise.resolve({
-        stdout: execFileSync('sh', ['-c', command], { encoding: 'utf8', env }),
-        stderr: '',
-        code: 0,
-      });
-    } catch (error) {
-      return Promise.resolve({ stdout: '', stderr: '', code: (error as { status?: number }).status ?? 1 });
-    }
+    const result = spawnSync('sh', ['-c', command], { encoding: 'utf8', env, maxBuffer: 64 * 1024 * 1024 });
+    if (result.status !== 0) return Promise.resolve({ stdout: '', stderr: '', code: result.status ?? 1 });
+    return Promise.resolve({ stdout: result.stdout, stderr: result.stderr, code: 0 });
   },
   spawn: (command) => {
     const child = spawn('sh', ['-c', command], { env, stdio: 'pipe' });

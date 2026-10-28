@@ -16,6 +16,7 @@ import InvestigatePanel from './InvestigatePanel.vue';
 import PlanPanel from './PlanPanel.vue';
 import RunServers from './RunServers.vue';
 import RunLog from './RunLog.vue';
+import SmokeChecks from './SmokeChecks.vue';
 import StepList from './StepList.vue';
 
 // A run (deploy applet design §4.1 "Run tab"): its kind, environment, branch@sha, state in words and colour, elapsed
@@ -23,7 +24,9 @@ import StepList from './StepList.vue';
 // step, exit code and last lines; a detached one offers Retry. Only step changes are announced. A run on several
 // Servers shows each Server's leg, and one that failed after some Servers switched offers Roll back all (deploy Phase 2
 // plan §3.7), which undoes the whole deploy on every Server as one run with one approval. A failed run's tail links its
-// stack frames into the editor, and its Investigate row offers the hand-offs of workflow 9 (Phase 2 plan §3.8).
+// stack frames into the editor, and its Investigate row offers the hand-offs of workflow 9 (Phase 2 plan §3.8). A run
+// that succeeded shows the recipe's smoke checks, with Run (deploy Phase 4 plan §3.1.2), when the recipe lists some or
+// deploy.runSmokeChecks opened it.
 const { t } = useI18n();
 const store = useRunStore();
 const targets = useTargetsStore();
@@ -74,6 +77,12 @@ async function rollbackAll(): Promise<void> {
   const deployId = await targets.rollback(shown.environmentKey, { undoDeployId: shown.deployId });
   if (deployId !== undefined) ui.openRun(deployId, shown.environmentKey);
 }
+
+const showsSmoke = computed(() => {
+  const shown = run.value;
+  if (!shown || !ownProject.value || shown.state !== 'succeeded') return false;
+  return (targets.recipe?.section?.recipe.smoke?.checks.length ?? 0) > 0 || ui.smokeAsked === shown.deployId;
+});
 
 const revision = computed(() => {
   const shown = run.value;
@@ -193,6 +202,7 @@ const revision = computed(() => {
           </CommonButton>
         </div>
         <RunServers v-if="run.servers.length > 0" :run="run" />
+        <SmokeChecks v-if="showsSmoke" :environment-key="run.environmentKey" :deploy-id="run.deployId" />
         <PlanPanel
           v-if="waitingPlan"
           :run="waitingPlan"

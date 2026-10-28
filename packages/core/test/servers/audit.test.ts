@@ -410,7 +410,20 @@ describe.skipIf(process.platform === 'win32')('the audit script on a shell', { t
     ].join('\n'),
   );
   stub('ip6tables-save', 'echo "-A ufw6-user-input -p tcp --dport 22 -j ACCEPT"');
-  stub('nft', 'printf "table ip filter\\ntable ip6 filter\\ntable inet f2b-table\\ntable inet firewalld\\n"');
+  // `nft list ruleset`, tab-indented: iptables-nft's own table (ufw's rules), fail2ban's, firewalld's with two rules,
+  // and an empty `inet filter`, as Debian's default nftables.conf leaves it (security review of #402).
+  stub(
+    'nft',
+    [
+      '[ "$1 $2" = "list ruleset" ] || exit 1',
+      "printf 'table ip filter {\\n\\tchain ufw-user-input {\\n\\t\\ttcp dport 22 accept\\n\\t}\\n}\\n'",
+      "printf 'table inet f2b-table {\\n\\tchain f2b-chain {\\n\\t\\ttype filter hook input priority filter - 1; policy accept;\\n\\t\\tip saddr @addr-set-sshd reject\\n\\t}\\n}\\n'",
+      "printf 'table inet firewalld {\\n\\tset blocked {\\n\\t\\ttype ipv4_addr\\n\\t\\telements = { 192.0.2.1 }\\n\\t}\\n'",
+      "printf '\\tchain filter_INPUT {\\n\\t\\ttype filter hook input priority filter + 10; policy accept;\\n'",
+      "printf '\\t\\tct state established,related accept\\n\\t\\ttcp dport { 80, 443 } accept\\n\\t}\\n}\\n'",
+      "printf 'table inet filter {\\n\\tchain input {\\n\\t\\ttype filter hook input priority filter; policy accept;\\n\\t}\\n}\\n'",
+    ].join('\n'),
+  );
 
   const run = (root: 'sudo' | 'root' | null) => {
     rmSync(path.join(dir, 'sudo.log'), { force: true });
@@ -424,8 +437,9 @@ describe.skipIf(process.platform === 'win32')('the audit script on a shell', { t
 
   it('counts other firewalls’ rules and the security updates waiting, and reads as root through sudo', () => {
     const read = run('sudo');
-    // DOCKER-USER's jump and DOCKER's rule, and firewalld's table: not ufw's, not fail2ban's.
-    expect(read.foreignRules).toBe(3);
+    // DOCKER-USER's jump and DOCKER's rule, and firewalld's two rules: not ufw's, not fail2ban's. An empty table, and
+    // a set's elements, count for nothing.
+    expect(read.foreignRules).toBe(4);
     expect(read.securityUpdates).toBe(2);
     expect(read.sshd).toEqual({
       passwordAuthentication: true,

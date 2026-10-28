@@ -57,7 +57,7 @@ export interface AuditRead {
   rebootRequired: boolean;
   fail2ban: boolean;
   securityUpdates: number | null;
-  /** iptables rules and nftables tables neither ufw nor fail2ban made. */
+  /** iptables and nftables rules neither ufw nor fail2ban made. */
   foreignRules: number | null;
 }
 
@@ -86,9 +86,17 @@ const PERIODIC = ['APT::Periodic::Update-Package-Lists', 'APT::Periodic::Unatten
 const IPTABLES_FOREIGN =
   '$1=="-A" { j=""; for (i=3; i<NF; i++) if ($i=="-j" || $i=="-g") j=$(i+1); ' +
   'if ($2 !~ /^(ufw6?|f2b)-/ && j !~ /^(ufw6?|f2b)-/) n++ } END { print n+0 }';
-/** nft's tables that neither iptables-nft (ufw's backend) nor fail2ban made. */
+/**
+ * The rules in nft's tables that neither iptables-nft (ufw's backend) nor fail2ban made: the lines inside a chain,
+ * but its hook and policy line and its comment. A table with no rule (Debian's default `inet filter`) counts for
+ * nothing, and a set's elements are no rules (security review of #402).
+ */
 const NFT_FOREIGN =
-  '$1=="table" && !(($2=="ip" || $2=="ip6") && $3 ~ /^(filter|nat|mangle|raw|security)$/) && $3 !~ /^f2b-/ { n++ } ' +
+  '$1=="table" { f = !((($2=="ip" || $2=="ip6") && $3 ~ /^(filter|nat|mangle|raw|security)$/) || $3 ~ /^f2b-/); ' +
+  'c = 0; next } ' +
+  '$1=="chain" { c = 1; next } ' +
+  'c && $1=="}" { c = 0; next } ' +
+  'c && f && NF > 0 && $1 != "type" && $1 != "policy" && $1 != "comment" && $1 != "devices" { n++ } ' +
   'END { print n+0 }';
 
 const ROOT = {
@@ -138,7 +146,7 @@ export function auditScript(marker: string, root: AuditRoot): string {
     "f=0; c=''",
     `for x in iptables-save ip6tables-save; do if s=$(rt ${COMMAND_SECONDS} "$x" 2>/dev/null); then c=yes; ` +
       `f=$((f + $(printf '%s\\n' "$s" | awk ${shellQuote(IPTABLES_FOREIGN)}))); fi; done`,
-    `if s=$(rt ${COMMAND_SECONDS} nft list tables 2>/dev/null); then c=yes; ` +
+    `if s=$(rt ${COMMAND_SECONDS} nft list ruleset 2>/dev/null); then c=yes; ` +
       `f=$((f + $(printf '%s\\n' "$s" | awk ${shellQuote(NFT_FOREIGN)}))); fi`,
     'if [ -n "$c" ]; then say foreign "$f"; fi',
     // The listening sockets last, so a cut output loses only some of them; process names need root.

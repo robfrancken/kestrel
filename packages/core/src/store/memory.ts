@@ -25,6 +25,7 @@ import {
   type TimelineEvent,
   type TimelineFilter,
   type WorkspaceState,
+  type SmokeRun,
 } from '@suite/contracts';
 import { memoryLedgerSink, sourceKey } from '@suite/egress';
 import { v7 as uuidv7 } from 'uuid';
@@ -158,6 +159,12 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
   };
   // In the order first put, as SQLite's rowid gives it.
   let deployRuns: StoredDeployRun[] = [];
+  let smokeRuns: SmokeRun[] = [];
+  /** A smoke run goes with its deploy run, as the SQLite store's ON DELETE CASCADE does. */
+  const dropOrphanSmokeRuns = (): void => {
+    const deploys = new Set(deployRuns.map((row) => row.run.deployId));
+    smokeRuns = smokeRuns.filter((run) => deploys.has(run.deployId));
+  };
   /** Newest first by start time, then the later put first: the SQLite store's order. */
   const newestRuns = (keep: (row: StoredDeployRun) => boolean): StoredDeployRun[] =>
     deployRuns
@@ -166,6 +173,12 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
       .sort((a, b) => b.row.run.startedAt.localeCompare(a.row.run.startedAt) || b.seq - a.seq)
       .map(({ row }) => row);
   const finalRun = (row: StoredDeployRun): boolean => DEPLOY_FINAL_STATES.includes(row.run.state);
+  const newestSmokeRuns = (projectId: string, environmentKey: string): SmokeRun[] =>
+    smokeRuns
+      .map((run, seq) => ({ run, seq }))
+      .filter(({ run }) => run.projectId === projectId && run.environmentKey === environmentKey)
+      .sort((a, b) => b.run.startedAt.localeCompare(a.run.startedAt) || b.seq - a.seq)
+      .map(({ run }) => run);
   // Server change jobs, in the order first put, newest first as the SQLite store lists them.
   let serverJobs: StoredServerJob[] = [];
   const newestJobs = (serverId: string): StoredServerJob[] =>
@@ -586,6 +599,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
         links = links.filter((link) => link.projectId !== id);
         timeline = timeline.filter((row) => row.event.projectId !== id);
         deployRuns = deployRuns.filter((row) => row.run.projectId !== id);
+        dropOrphanSmokeRuns();
         dropRuns(({ scratchpad }) => scratchpad.source === 'shared' && scratchpad.projectId === id);
         // As the SQLite store's ON DELETE SET NULL does; environmentKey goes with it.
         for (const pad of scratchpads.values())
@@ -782,6 +796,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
         deployRuns = deployRuns.filter(
           (row) => row.run.projectId !== projectId || kept.has(row) || !finalRun(row),
         );
+        dropOrphanSmokeRuns();
         return before - deployRuns.length;
       },
       recent(limit) {
@@ -789,6 +804,34 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
         return newestRuns(() => true)
           .slice(0, limit)
           .map(copy);
+      },
+    },
+    deploySmokeRuns: {
+      put(run) {
+        open();
+        if (!deployRuns.some((row) => row.run.deployId === run.deployId))
+          throw suiteError('INTERNAL', `No deploy run with id ${run.deployId}`);
+        const at = smokeRuns.findIndex((kept) => kept.smokeRunId === run.smokeRunId);
+        if (at === -1) smokeRuns.push(copy(run));
+        else smokeRuns[at] = copy(run);
+      },
+      get(smokeRunId) {
+        open();
+        const run = smokeRuns.find((kept) => kept.smokeRunId === smokeRunId);
+        return run ? copy(run) : null;
+      },
+      list(projectId, environmentKey, limit) {
+        open();
+        return newestSmokeRuns(projectId, environmentKey)
+          .slice(0, limit)
+          // eslint-disable-next-line @typescript-eslint/no-unused-vars -- a summary leaves the results out
+          .map(({ checks, ...summary }) => copy(summary));
+      },
+      prune(projectId, environmentKey, keep) {
+        open();
+        const gone = new Set(newestSmokeRuns(projectId, environmentKey).slice(keep));
+        smokeRuns = smokeRuns.filter((run) => !gone.has(run));
+        return gone.size;
       },
     },
     serverJobs: {
