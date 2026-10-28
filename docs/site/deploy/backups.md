@@ -41,6 +41,8 @@ Before it plans an install, {brand} checks, as root, that:
 - it logs in over the socket, without a password (see [No passwords](#no-passwords)), and has the database: else **That database doesn't exist on the server.**;
 - `/usr/local/lib/<command>`, `/var/backups/<command>` and the backup's folder are folders of root's that only root can write, not links. Otherwise it refuses, and says which folder and why: {brand} puts no script root runs, nor a dump, in a folder someone else could change.
 
+The change set for an install, and for **Run now**, warns when the backup folder's disk has less free space than twice the backup's last dump: **The backup folder’s disk has less free space than twice the last dump: the next dump may fill it.** It's a warning only: you can still apply.
+
 ## No passwords
 
 A dump logs in through the engine's own socket: as root for MySQL (`auth_socket`) and MariaDB (`unix_socket`), and as `postgres` by peer authentication for PostgreSQL. The form has no password field, so no file on the server holds one: **Dumps log in through the engine's socket as root (or postgres), so nothing here asks for a password, and no file on the server holds one.**
@@ -78,5 +80,5 @@ A backup is a change to the server itself, so it follows the rungs of the Server
 - **Socket or peer authentication only.** An engine whose admin login needs a password can't be backed up, nor can a database on another machine, such as a managed one.
 - **Dumps stay on the server.** They don't survive losing it: copy them somewhere else yourself.
 - **No restore.** {applet.deploy} lists the dumps but doesn't restore them: copy one off the server, and restore it with the engine's own tools.
-- **No disk check yet.** {brand} doesn't check the server's free space before a backup: keep an eye on **Disk** in the [Overview](./servers.md#overview), and set **Dumps to keep** to fit.
+- **Free space is checked only when you review a change.** The timer's own runs don't check it: keep an eye on **Disk** in the [Overview](./servers.md#overview), and set **Dumps to keep** to fit.
 - **The same machine, by host.** Two saved Servers count as one machine when their host, port and jump hosts match, with the host compared as written. A Server saved by IP address and another by name for the same machine aren't recognised as one: a backup then follows only the environment of the Server you opened. Give both the same host.
