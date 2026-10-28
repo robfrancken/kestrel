@@ -196,6 +196,113 @@
   verified: not yet walked
   version: none
   os: [macOS]
+- id: DEPLOY-38
+  title: Smoke checks on a real server, with a SQL check through the linked database connection and a run after each deploy
+  steps:
+    - On an Ubuntu 24.04 server with nginx, PHP-FPM and MySQL, deploy a Laravel app to staging, and link staging to a database connection that reaches the app's MySQL database over SSH through that server.
+    - 'Give the recipe two smoke checks, a sql check select count(*) from users expecting rows, and a code check return config(''app.name''); expecting truthy, and allow the recipe. Expect main''s "Run a program?" box to list both, line by line, under "Checks after a deploy:".'
+    - "Open the deploy's run and press Run smoke checks. Expect both to pass, the SQL check's result to show a row count and a number only, and the code check's result its type only, with no value from the server."
+    - 'Change the SQL check to update users set name = name where id = 0, allow the recipe again and run the checks. Expect it refused as a write before it reaches MySQL: with the general log on (SET GLOBAL general_log = ON), expect no UPDATE in it.'
+    - "Set smokeAfterDeploy to true in staging's settings in the project file and allow the recipe again (expect the box to say Run after each deploy). Deploy: expect the checks to run once by themselves after the health check, with After the deploy as their trigger, and the deploy to stay Succeeded whatever they say."
+    - 'Make the code check fail (return 0;) and deploy again. Expect a notification naming the failed check, and Roll back… to open Releases with nothing rolled back until you approve a rollback there.'
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: DEPLOY-39
+  title: On Ubuntu 24.04, the Logs tab reads nginx's, PHP-FPM's and a worker's logs as root, under their deploy markers, and masks secrets
+  steps:
+    - On an Ubuntu 24.04 server provisioned from the Provision tab (or set up by hand with nginx, php8.3-fpm and Supervisor), whose login has passwordless sudo, deploy a Laravel app to an environment with a site and a worker running php artisan queue:work, and apply the site and the worker from the Server page.
+    - Request the site a few times (a page that exists and one that doesn't), and dispatch a job the worker logs.
+    - "Open the environment's Logs tab and show nginx access, nginx errors, PHP-FPM and Worker <name> in turn. Expect each to show the server's newest lines, named by its source, under the marker of the deploy that was live when they were written, and none to say Not read: Ubuntu's /var/log (root:syslog, 0775) and /var/log/nginx (root:adm, 0755) are accepted."
+    - 'Press Follow and request the site again. Expect the access line within a few seconds, and Follow to stop when you leave the tab.'
+    - "Write a line holding a .env value to laravel.log, for example with php artisan tinker and Log::error('db '.env('DB_PASSWORD')). Expect the App log to show the line with the value masked, and the value nowhere in the app's own logs (search them with grep -rlF, without printing it)."
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: DEPLOY-40
+  title: The audit of a real VPS reads it without changing it, and Fix leads to a provision that clears its finding
+  steps:
+    - Create an Ubuntu 24.04 VPS (DigitalOcean or Hetzner) with your SSH key for root, wait for cloud-init to finish, save it as a Server (root, by key) and open its Audit tab.
+    - On the server, run sudo touch /tmp/before-audit. Then press Run audit.
+    - "Compare each finding with the server itself: sudo sshd -T | grep -E 'passwordauthentication|permitrootlogin', sudo ufw status, dpkg -s unattended-upgrades fail2ban, sudo ss -ltnup and apt-get -s dist-upgrade | grep -c '^Inst .*-security'. Expect every finding to agree with them, the ports listed with their processes, and no finding for anything they don't show."
+    - 'Expect the audit to have changed nothing: sudo find /etc /usr/local /root -newer /tmp/before-audit prints nothing.'
+    - "Press Fix on the finding that fail2ban isn't running. Expect the Provision tab with fail2ban ticked and the note that the audit's finding led there, and nothing planned. Plan and provision, then Run audit again: expect that finding gone."
+    - 'On the server, add a user in the sudo group with your key and a NOPASSWD line of its own in /etc/sudoers.d, and save it as a second Server. Run audit there: expect it listed among the sudo users with no finding for its own passwordless sudo, which every change set needs.'
+    - "Remove that NOPASSWD line, so its sudo asks for a password, and Run audit again. Expect it to say it couldn't read sshd's settings, the firewall, the sudo users and the ports' processes, and never Nothing found."
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: DEPLOY-41
+  title: A MySQL backup timer on a real server dumps, keeps the newest, and is removed at its rung, with and without its dumps
+  steps:
+    - On an Ubuntu 24.04 server with mysql-server (root logs in by auth_socket, as Ubuntu installs it) and a database shop with a few rows, save it as a Server tagged staging whose login has passwordless sudo, and open its Backups tab.
+    - "Add a backup named nightly: MySQL, database shop, Daily at a time a few minutes from now in the server's time zone, keeping 2 dumps. Review changes: expect the unit, the timer and the script with no password or other credential in any of them, the folders /usr/local/lib/<exe> and /var/backups/<exe>/nightly, and the confirm rung. Apply it."
+    - "Expect systemctl list-timers to list <exe>-backup-nightly.timer and, once its time has passed, the tab to list one dump with its size and time, and its last run Succeeded. Expect sudo ls -la /var/backups/<exe>/nightly to show the folder root's with mode 0700 and the dump root's with 0600, and sudo zcat of the dump to be a mysqldump of shop."
+    - 'Press Run now three times, letting each dump finish. Expect each job to end at once, since the dump runs in the background, and the listing to keep only the newest 2 dumps.'
+    - 'Press Remove. Expect the confirm rung and the warning that the dumps stay. Apply it: expect the timer, the unit and the script gone, and the dumps still in /var/backups/<exe>/nightly.'
+    - 'Add nightly again with the same settings, then press Remove with dumps. Expect the destructive rung, which asks you to type, and after it /var/backups/<exe>/nightly gone.'
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: DEPLOY-41
+  title: A backup is refused without socket or peer authentication, even with a password in /root/.my.cnf, and warns when the disk is low
+  steps:
+    - On the server of the check above, give MySQL's root@localhost a throwaway password (ALTER USER with IDENTIFIED WITH caching_sha2_password BY it), and put it in a /root/.my.cnf of mode 0600 under [client].
+    - "Add a backup of shop. Expect Review changes refused: MySQL's admin login needs a password, a timer never holds one, and a password in /root/.my.cnf doesn't count. Expect the throwaway password nowhere in the app's logs or data folder (grep -rlF, without printing it). Then put root back on auth_socket and remove /root/.my.cnf."
+    - "With PostgreSQL 16 instead (postgres logs in by peer authentication, as Ubuntu installs it), add a backup of a database. Expect it to plan, and its dump to run pg_dump as postgres. Change pg_hba.conf's local line for postgres to scram-sha-256 and reload PostgreSQL: expect the next plan refused, with the hint to let postgres log in by peer authentication."
+    - "On a throwaway server, fill the backup folder's disk until its free space is less than twice the last dump (sudo fallocate -l <size> /var/tmp/fill). Edit the backup and review it, then press Run now: expect the low-disk warning in both change sets. Remove /var/tmp/fill."
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: DEPLOY-42
+  title: A heartbeat pings a real Healthchecks.io check on its timer and after a backup, with the /fail ping when the backup fails
+  steps:
+    - "On the server of DEPLOY-41's checks (Ubuntu 24.04, mysql-server with root on auth_socket, the database shop and the backup nightly installed), create two checks in a Healthchecks.io project: uptime with a 5-minute period, and nightly. Copy each check's ping URL (https://hc-ping.com/<uuid>) when you need it, and never paste it into a pull request or an issue."
+    - "Open the Server's Heartbeats tab and click Add a heartbeat. Name it uptime, paste uptime's URL, leave Ping every at 5 minutes and After backup at No backup, and press Review changes. Expect the change set to write <exe>-heartbeat-uptime.service and <exe>-heartbeat-uptime.timer, to say The server will reach hc-ping.com:443, and to show no part of the URL's path. Apply it at the confirm rung."
+    - "Within about 6 minutes, expect the uptime check on Healthchecks.io to go up, its pings coming from the server's address (never this computer's), and one every 5 minutes after that."
+    - 'Press Send a test ping on uptime. Expect the Run code rung, the job to succeed once curl has had its answer, and one more ping on the check at once.'
+    - "Add a heartbeat named nightly-hb with nightly's URL, Ping every set to Not on a schedule and After backup to nightly. Expect the change set to give nightly's service OnSuccess=<exe>-heartbeat-nightly-hb.service and OnFailure=<exe>-heartbeat-nightly-hb-fail.service, and to write the -fail unit, with no timer. Apply it: the Heartbeats tab says After backup nightly, and when it fails, and the Backups tab Pings heartbeat nightly-hb after each run."
+    - 'Press Run now on nightly. Once its Last run says Succeeded, expect a success ping on the nightly check.'
+    - "Break the backup: run sudo mysql -e 'DROP DATABASE shop' on the server, then press Run now on nightly again. Once its Last run says Failed, expect the nightly check to show a failure ping (the URL with /fail added) and go down. Create shop again, Run now once more, and expect the check up again."
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: DEPLOY-42
+  title: A heartbeat's URL is never shown back, a URL changed after review is reviewed again, and Remove takes its files off the server
+  steps:
+    - "With the heartbeats of the check above, expect the Heartbeats tab to show •••• set · hc-ping.com for each, and Edit to show the URL field as •••• set with Replace URL, never the URL. Search the window (Cmd+F or Ctrl+F) for the first 8 characters of each check's uuid: expect no match, here, in the change sets or in the jobs on the Activity tab."
+    - "On the server, expect sudo ls -l /etc/<exe> to show heartbeat-uptime.conf, heartbeat-nightly-hb.conf and heartbeat-nightly-hb-fail.conf, each root's with mode 0600, and systemctl cat <exe>-heartbeat-uptime.service to name only the file (LoadCredential=), never the URL. Expect sudo journalctl -u '<exe>-heartbeat-*' to hold no part of either uuid (pipe it to grep -c, without printing the uuid)."
+    - "Search this computer's data folder and the app's logs for both uuids with grep -rlF, without printing them. Expect no match: the app keeps the URLs only encrypted."
+    - "Press Replace URL on uptime, paste nightly's URL, and press Review changes. Before applying, set the URL again from a second window (New window, in the command palette) on the same Server's Heartbeats tab (Replace URL, uptime's URL again, Review changes there, then Discard). Press Apply in the first window: expect These changes are out of date. Review them again before applying., Review again in place of Apply, and no approval box. Review again, then Apply: the pings carry on, now to uptime's own check."
+    - "Press Replace URL on uptime, paste nightly's URL, press Review changes, then Discard. Expect uptime's pings to keep arriving at its own check, since the server still has its URL, while this computer now holds nightly's URL though nothing was applied: a known limit until it is fixed (the docs' Known limits say so). Replace URL with uptime's URL again, and apply it."
+    - "Press Remove on uptime, and Apply at the confirm rung. Expect the timer, the service and /etc/<exe>/heartbeat-uptime.conf gone from the server, the check going down after its grace time, and uptime still listed as Not on the server yet with its host: this computer keeps its URL for an install later. Press Remove on nightly-hb: expect nightly's service rewritten without its OnSuccess= and OnFailure= lines, nightly-hb's two units and two .conf files gone, and the Backups tab no longer naming a heartbeat."
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: DEPLOY-43
+  title: A push to GitHub deploys through the CI key, a cancelled workflow leaves no lock, and a public repository's Actions log stays masked
+  steps:
+    - "On an Ubuntu 24.04 server GitHub's runners reach over SSH directly (no jump host), link a Project's production environment to it, with a releases recipe on main whose repository the server already fetches (DEPLOY-19's deploy key), a shared .env holding DB_PASSWORD, and the recipe allowed. Use a throwaway private GitHub repository you can make public later."
+    - "Open the production target's CI tab: expect Not set up, and the note that CI deploys skip the release gate and its migration preview. Press Set up push-to-deploy…: expect the key's fingerprint, the CI secret <EXE>_DEPLOY_KEY, the note that the workflow names the Server's host, port and login, and Show the deploy script, Show the key line and Show the workflow, none of them holding a private key. Press Copy deploy key and type to confirm."
+    - 'On GitHub, add an environment named production (Settings → Environments) whose deployment branches allow main only, and paste the clipboard into its secret <EXE>_DEPLOY_KEY. Press Write workflow file: expect .github/workflows/<exe>-deploy-production.yml in the Project folder, and Up to date. Commit it and push to main.'
+    - "Expect the Actions run to succeed, the server's current release to be named after the pushed commit, and the target's Releases tab to list it deployed by ci. Push a commit to another branch: expect no workflow run and no deploy."
+    - 'Add a build step sleep 90 to the recipe, allow it, press Update… and copy the new key into the secret, then write the workflow file again and push it. While the run is in its build, cancel it on GitHub. Expect the deploy to finish on the server anyway, its lock folder (<path>/.<exe>/lock) gone within two minutes, and a deploy from the Deploy button then to start, not refused as locked.'
+    - "Make the repository public, push a commit, and open the run's log in a private browser window that isn't signed in to GitHub. Expect the deploy's output with DB_PASSWORD's value shown as ****, no private key anywhere, and the server's host, port and login in the workflow file, as the CI tab said. Make the repository private again."
+    - "Press Revoke… and confirm. Expect Not set up, the key's line gone from the deploy user's ~/.ssh/authorized_keys and the deploy script gone from ~/.<exe>/ci, and the next push's workflow to fail at ssh with Permission denied, deploying nothing. Delete the secret on GitHub."
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: DEPLOY-43
+  title: The CI key leaves the clipboard after 60 seconds and when the app quits, and clipboard history may keep it
+  steps:
+    - "On the target of the check above, press Rotate key…, then Copy deploy key, and type to confirm. Paste into a text editor at once: expect an OpenSSH private key, and never the key anywhere in the app's window. Expect the result to name the CI secret and the key's fingerprint, and say the key stays on the clipboard for 60 seconds."
+    - 'Wait 60 seconds and paste again: expect nothing. Rotate again, copy some other text within the 60 seconds, wait, and paste: expect your text, which the app leaves as it is.'
+    - 'Rotate again and quit the app within the 60 seconds (Cmd+Q, or Exit on Windows). Paste: expect nothing.'
+    - "macOS: with a clipboard manager running (such as Maccy), or Universal Clipboard to another device signed in to the same Apple Account, rotate once more. Record whether the manager's history or the other device kept the key after the 60 seconds, as the CI tab warns it may. Clear the manager's history."
+    - "Windows: turn on clipboard history (Win+V), rotate once more, and record whether Win+V still lists the key after the 60 seconds, as the docs' Known limits say it may. Clear it. Then revoke the key, and delete the CI secret on GitHub."
+  verified: not yet walked
+  version: none
+  os: [macOS, Windows]
 - id: REVIEW-7
   title: A sign-off from Airlock satisfies a protected branch on real GitHub, goes stale on a push, and a token posts a status
   steps:

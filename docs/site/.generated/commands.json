@@ -3025,6 +3025,18 @@
       "menus": []
     },
     {
+      "id": "deploy.runSmokeChecks",
+      "title": "Open a deploy’s smoke checks",
+      "category": "{applet.deploy}",
+      "applet": "deploy",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
       "id": "deploy.openServer",
       "title": "Open server",
       "category": "{applet.deploy}",

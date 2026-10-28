@@ -29,6 +29,7 @@ Open it from the applet rail on the left of the window, or with <kbd>⌥⌘5</kb
 - [Approve and go live](./deploying.md#approve-and-go-live), with the environment's name typed for production.
 - [Cancel](./deploying.md#cancel) a deploy, and what it undoes.
 - [The log](./deploying.md#the-log) of each step, with secrets masked.
+- [Push-to-deploy](./push-to-deploy.md): GitHub Actions deploys each push to the branch, through a key that runs only the deploy script, for one commit already on the branch.
 
 ## Releases and rollback
 
@@ -36,6 +37,13 @@ Open it from the applet rail on the left of the window, or with <kbd>⌥⌘5</kb
 - [Roll back](./releases.md#roll-back) to an earlier release.
 - [History](./releases.md#history) from every machine that deploys there.
 - [Recent deploys](./releases.md#recent-deploys) on Home, across your Projects.
+
+## After a deploy
+
+- [Smoke checks](./smoke-checks.md): read-only SQL and PHP checks of the live release, listed in the recipe and allowed with it.
+- [Run them](./smoke-checks.md#run-them) on a press, or [after each deploy](./smoke-checks.md#after-each-deploy); a failed check offers [a rollback](./smoke-checks.md#when-a-check-fails), never by itself.
+- [Logs](./logs.md): the app's, nginx's, PHP-FPM's and the workers' logs on the server, with the deploys between the lines.
+- [Follow](./logs.md#read-and-follow) them as they're written, [masked twice](./logs.md#masked-twice), never stored.
 
 ## The environment
 
@@ -51,6 +59,9 @@ Open it from the applet rail on the left of the window, or with <kbd>⌥⌘5</kb
 - [Services](./services.md): MySQL, MariaDB, PostgreSQL and Redis on the server.
 - [Workers and cron](./workers-and-cron.md): queue workers under Supervisor, Laravel's scheduler and your own jobs.
 - [The firewall](./firewall.md), which never locks you out.
+- [Backups](./backups.md): timers on the server that dump a database on a schedule, with no password anywhere.
+- [Heartbeats](./heartbeats.md): pings the server sends to a monitor such as Healthchecks.io, every few minutes or after a backup, its URL kept secret.
+- [The security audit](./audit.md): a read-only look at sshd, the firewall, updates, sudo and the open ports, each fix through Provisioning.
 
 ## Not yet
 

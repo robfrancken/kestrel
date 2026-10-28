@@ -16,5 +16,11 @@ done
 # The tests read the addresses, the key and the password from here.
 export SUITE_VM_STATE="$STATE_DIR"
 cd "$REPO_DIR"
-# packages/core/test/vm/ holds the VM tests from PR 9b on. Run on their own, outside pnpm test.
-exec pnpm exec vitest run --root packages/core test/vm --passWithNoTests
+# packages/core/test/vm/ holds the VM tests from PR 9b on. Run on their own, outside pnpm test, one file at a time:
+# every file works on the same two VMs.
+vitest=(pnpm exec vitest run --root packages/core --no-file-parallelism)
+# `pnpm test:vm test/vm/logs.vm.test.ts`: only the files named. A deploy Phase 4 file provisions fresh VMs first.
+if (($# > 0)); then exec "${vitest[@]}" "$@"; fi
+# Provisioning first, on the VMs as cloud-init left them; the deploy Phase 4 scenarios build on what it leaves.
+"${vitest[@]}" test/vm/provision.vm.test.ts
+exec "${vitest[@]}" test/vm --exclude '**/provision.vm.test.ts' --passWithNoTests
