@@ -130,6 +130,46 @@ contract('connections.runtime', ({ test }) => {
     expect(result.steps.find((s) => s.step === 'startup')?.status).toBe('ok');
   });
 
+  // WP 5.6 (review of #456): the Postgres driver refuses plain text to a remote Redshift before any socket opens.
+  test('refuses an Amazon Redshift connection without TLS to another computer, on open and on test', async ({
+    core,
+  }) => {
+    const draft = {
+      name: 'warehouse',
+      engine: 'redshift' as const,
+      groupId: null,
+      color: null,
+      environment: 'development' as const,
+      safeMode: 'off' as const,
+      host: 'warehouse.example.test',
+      port: 5439,
+      socketPath: null,
+      database: 'dev',
+      user: 'suite',
+      file: null,
+      ssl: { mode: 'disable' as const, caFile: null, certFile: null, keyFile: null },
+      ssh: null,
+      options: {},
+      secretPolicy: {},
+      secrets: { dbPassword: 'pw' },
+    };
+    const refusal = {
+      code: 'INVALID_INPUT',
+      message: 'Amazon Redshift connections without TLS go only to a server on this computer.',
+    };
+    const saved = await core.connections.save({ draft });
+    await expect(core.connections.open({ id: saved.id })).rejects.toMatchObject(refusal);
+    const result = await core.connections.test({ draft });
+    expect(result).toMatchObject({ ok: false, serverVersion: null });
+    expect(result.steps.map((s) => `${s.step}:${s.status}`)).toEqual([
+      'tcp:ok',
+      'tls:skipped',
+      'auth:ok',
+      'ready:error',
+    ]);
+    expect(result.steps.at(-1)?.error).toMatchObject(refusal);
+  });
+
   test('stops at a failing pre-connect command and skips the rest', async ({ core, target }) => {
     const result = await withSteps(core, target, { preConnect: command(target, 1) });
     expect(result.ok).toBe(false);

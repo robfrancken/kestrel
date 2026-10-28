@@ -4,22 +4,22 @@ import { CommonCheckbox, CommonLabel } from '@suite/ui-kit';
 import { computed, shallowRef } from 'vue';
 
 import { useFeature, useT } from '#app/applets/database/features/structure/composables/context';
+import { dropTakesCascade } from '#app/applets/database/features/structure/composables/engine-options';
 import { plain, sameObject } from '#app/applets/database/features/structure/types';
 import ReviewDialog from '../ReviewDialog.vue';
 import type { ConnectionLabel } from '#app/applets/database/features/structure/composables/labels';
 import { objectTitle } from '#app/applets/database/features/structure/composables/labels';
 
-// Drop (WP 2.4 item 5): any object, schema or database, through dropObject; "cascade" where the engine has it.
+// Drop (WP 2.4 item 5): any object, schema or database, through dropObject; "cascade" where the engine's DROP of
+// that kind has it.
 // The title names the object and the connection (spec 03 §8); production asks for the typed name on apply.
 const props = defineProps<{ target: ObjectRef; connection: ConnectionLabel; engine: EngineId | null }>();
 const emit = defineEmits<{ close: [] }>();
 const feature = useFeature();
 const t = useT();
 
-/** Engines with DROP … CASCADE (WP 5.6: CockroachDB and Amazon Redshift have it too). */
-const CASCADE_ENGINES: ReadonlySet<EngineId> = new Set(['postgres', 'cockroachdb', 'redshift']);
 const cascade = shallowRef(false);
-const supportsCascade = computed(() => props.engine !== null && CASCADE_ENGINES.has(props.engine));
+const supportsCascade = computed(() => dropTakesCascade(props.engine, props.target.kind));
 const op = computed<StructureOperation>(() => ({
   kind: 'dropObject',
   ref: plain(props.target),

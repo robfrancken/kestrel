@@ -38,10 +38,10 @@ function orReplace(sql: string): string {
 /** Engines that write definitions as Postgres does, in schemas (WP 5.6: CockroachDB's and Amazon Redshift's too). */
 const POSTGRES_SYNTAX: ReadonlySet<EngineId> = new Set(['postgres', 'cockroachdb', 'redshift']);
 
+/** The object's name in its database, for the engines that drop before recreating (MySQL, MariaDB and SQLite). */
 function qualified(ref: ObjectRef, engine: EngineId): string {
   const dialect = dialectOf(engine);
-  const container = POSTGRES_SYNTAX.has(engine) ? ref.schema : ref.database;
-  return [container, ref.name]
+  return [ref.database, ref.name]
     .filter((part): part is string => part !== null && part !== '')
     .map((part) => quoteIdentifier(part, dialect))
     .join('.');

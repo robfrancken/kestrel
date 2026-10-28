@@ -16,6 +16,7 @@ import { computed } from 'vue';
 
 import { useFeature, useT } from '#app/applets/database/features/structure/composables/context';
 import type { IndexColumnDraft, IndexDraft } from '#app/applets/database/features/structure/composables/diff';
+import { serverEngine } from '#app/applets/database/features/structure/composables/engine-options';
 import type { StagedEditor } from '#app/applets/database/features/structure/stores/staged';
 import PickSelect, { type PickOption } from '../PickSelect.vue';
 import ChangeMarker from './ChangeMarker.vue';
@@ -40,7 +41,8 @@ const columnNames = computed(
   () =>
     props.editor?.draft.columns.filter((c) => !c.dropped && c.name.trim()).map((c) => c.name.trim()) ?? [],
 );
-const postgres = computed(() => feature.context.get('connection.engine') === 'postgres');
+// CONCURRENTLY is PostgreSQL's own: a PostgreSQL connection detected as CockroachDB (WP 5.6) isn't offered it.
+const postgres = computed(() => serverEngine(props.structure.ref.connectionId) === 'postgres');
 // An engine without indexes (Amazon Redshift, WP 5.6) lists none in its objectKinds: nothing offers to add one.
 const canAdd = computed(
   () => feature.context.get('connection.capabilities')?.objectKinds.includes('index') ?? true,

@@ -4,6 +4,7 @@ import {
   byTestId,
   click,
   CONNECTION_IDS,
+  detectAsCockroachdb,
   findRef,
   mountStructure,
   openEngine,
@@ -191,6 +192,17 @@ describe('editing', () => {
     await showSection('indexes');
     expect(byTestId('structure.indexes')).not.toBeNull();
     expect(byTestId('structure.indexes.add')).toBeNull();
+  });
+
+  // WP 5.6 (review of #456): CREATE INDEX CONCURRENTLY is PostgreSQL's own; CockroachDB builds every index online.
+  it('offers CONCURRENTLY on PostgreSQL, not on a PostgreSQL connection detected as CockroachDB', async () => {
+    await openTable(CONNECTION_IDS.prodEu, 'orders');
+    await showSection('indexes');
+    await click('structure.indexes.add');
+    expect(byTestId('structure.index.new1.concurrently')).not.toBeNull();
+    detectAsCockroachdb(CONNECTION_IDS.prodEu);
+    await settle();
+    expect(byTestId('structure.index.new1.concurrently')).toBeNull();
   });
 
   it('edits indexes, foreign keys (with pickers), checks, uniques and the comment', async () => {
