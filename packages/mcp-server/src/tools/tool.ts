@@ -21,8 +21,11 @@ interface ToolSpec<S extends z.ZodObject> {
   input: S;
   /** False only for `run_write`. */
   readOnly: boolean;
-  /** The result's text: our own line, or an envelope around what the bridge returned. */
-  run(bridge: Bridge, input: z.output<S>): Promise<string>;
+  /**
+   * The result's text: our own line, or an envelope around what the bridge returned; or its content blocks, for a
+   * result with an image.
+   */
+  run(bridge: Bridge, input: z.output<S>): Promise<string | CallToolResult['content']>;
 }
 
 /** Unknown keys quoted back, at most this many. */
@@ -54,7 +57,8 @@ export function defineTool<S extends z.ZodObject>(spec: ToolSpec<S>): SuiteTool 
       if (!input.success)
         return failure(`Invalid arguments for ${spec.name}:\n${argumentErrors(input.error)}`);
       try {
-        return { content: [{ type: 'text', text: await spec.run(bridge, input.data) }] };
+        const result = await spec.run(bridge, input.data);
+        return { content: typeof result === 'string' ? [{ type: 'text', text: result }] : result };
       } catch (error) {
         return failure(errorText(error));
       }

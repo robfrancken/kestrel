@@ -18,7 +18,8 @@ import { byteStreamPair } from './streams';
 export type FakePlatform = 'darwin' | 'linux' | 'win32';
 
 export const UID = 501;
-export const ALL_TOOLS: McpTool[] = [
+/** The database tools; READ_TOOLS are those listed while the bridge can't be reached. */
+export const DATABASE_TOOLS: McpTool[] = [
   'list_connections',
   'list_schemas',
   'describe_table',
@@ -26,7 +27,10 @@ export const ALL_TOOLS: McpTool[] = [
   'explain_query',
   'run_write',
 ];
-export const READ_TOOLS: McpTool[] = ALL_TOOLS.filter((tool) => tool !== 'run_write');
+export const READ_TOOLS: McpTool[] = DATABASE_TOOLS.filter((tool) => tool !== 'run_write');
+export const FINDINGS_TOOLS: McpTool[] = ['list_findings', 'get_finding'];
+/** Every tool this server has. */
+export const ALL_TOOLS: McpTool[] = [...DATABASE_TOOLS, ...FINDINGS_TOOLS];
 
 /**
  * The proof as plan §3.1.2 defines it, written out here rather than imported, so the tests pin the byte layout:
