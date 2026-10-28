@@ -14,7 +14,7 @@ import { t, type StringKey } from './strings';
 // installs, which run on the Server too. Deploy Phase 4 plan §3.1.1 (review of #404): the smoke checks, each by its
 // name and kind, then its SQL or code line by line, so a check that runs code on the Server is never approved unseen.
 // A branch recipe (siteCommand, local sites design D8) lists its lines and the Project folder whose branch checkouts
-// run them.
+// run them; a site's own recipe (siteRecipe, 2.37.0) its lines and the site's folder.
 
 type ProgramParams = MainMethods['main.confirmProgram']['params'];
 
@@ -33,6 +33,7 @@ const MESSAGES: Record<ProgramParams['use'], StringKey> = {
   ssmPlugin: 'program.message.ssmPlugin',
   deployRecipe: 'program.message.deployRecipe',
   siteCommand: 'program.message.siteCommand',
+  siteRecipe: 'program.message.siteRecipe',
 };
 
 type Process = NonNullable<NonNullable<ProgramParams['recipe']>['processes']>[number];
@@ -85,8 +86,8 @@ function detail(params: ProgramParams): string {
       .map((lines) => lines.join('\n'))
       .join('\n\n');
   }
-  // A branch recipe's program is the folder its lines run in, and its args are those lines.
-  const site = params.use === 'siteCommand';
+  // A branch recipe's or a site's own recipe's program is the folder its lines run in, and its args are those lines.
+  const site = params.use === 'siteCommand' || params.use === 'siteRecipe';
   const sections = [
     [t(site ? 'program.deployPath' : 'program.program'), quoted(params.program)],
     ...(params.args.length > 0

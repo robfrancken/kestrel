@@ -18,15 +18,20 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { brand } from '@suite/brand';
-import type { ServerOperation } from '@suite/contracts';
+import type { BackupChangeRequest, Server, ServerOperation, ServerProbe } from '@suite/contracts';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
+import type { PlannedOperation } from '#core/applets/deploy/changes/area';
+import { backup } from '#core/applets/deploy/changes/areas/backup';
+import type { BackupChecks } from '#core/applets/deploy/changes/areas/backup-read';
+import { stampHeader } from '#core/applets/deploy/changes/header';
+import type { LiveFile } from '#core/applets/deploy/changes/read';
 import { buildJobScript, COMPOSER_VERIFY } from '#core/applets/deploy/changes/script';
 import { jobFiles, jobRunDir, parseJobOutcome, type JobOutcome } from '#core/applets/deploy/jobs/protocol';
 
 // The job script (deploy Phase 2 plan §3.1, review focus 3) run here with this machine's bash. A fake `sudo` runs its
-// argv as this user, with every argument under /etc/ moved into a folder of the test's own, so the script's root
-// commands land there; fake nginx and systemctl log their calls and fail when the test says. nginx's check fails while
+// argv as this user, with every argument under /etc/, /usr/local/lib/ and /var/backups/ moved into a folder of the
+// test's own, so the script's root commands land there; fake nginx and systemctl log their calls and fail when the test says. nginx's check fails while
 // any site file holds the word BROKEN, as `nginx -t` would for a broken config.
 
 const exe = brand.executableName;
@@ -80,7 +85,7 @@ beforeEach(() => {
     'sudo',
     `[ "$1" = -n ] && shift; [ "$1" = -- ] && shift
 printf '%s\\n' "$*" >> "$FAKE_ROOT/sudo.log"
-args=(); for a in "$@"; do case "$a" in /etc/*) a="$FAKE_ROOT$a" ;; esac; args+=("$a"); done
+args=(); for a in "$@"; do case "$a" in /etc/*|/usr/local/lib/*|/var/backups/*) a="$FAKE_ROOT$a" ;; esac; args+=("$a"); done
 if [ "\${args[0]}" = install ]; then
   kept=(); skip=0
   for a in "\${args[@]}"; do if [ $skip = 1 ]; then skip=0; elif [ "$a" = -o ] || [ "$a" = -g ]; then skip=1; else kept+=("$a"); fi; done
@@ -458,6 +463,126 @@ describe.runIf(unix)('the job script', () => {
     expect(ran.outcome).toMatchObject({ failedStep: 'commands', reverted: true });
     expect(read(SITE)).toBe(OLD_SITE);
     expect(calls('systemctl')).toHaveLength(2);
+  });
+});
+
+describe.runIf(unix)('a backup timer through the job (deploy Phase 4 plan §3.4): its Undo', () => {
+  const unit = `/etc/systemd/system/${exe}-backup-nightly`;
+  const SCRIPT = `/usr/local/lib/${exe}/backup-nightly.sh`;
+  const FOLDER = `/var/backups/${exe}/nightly`;
+  const DUMP = `${FOLDER}/shop-20261028-033012.sql.gz`;
+  const checks: BackupChecks = {
+    engines: Object.fromEntries(
+      (['mysql', 'mariadb', 'postgresql'] as const).map((engine) => [
+        engine,
+        { tool: true, auth: true, databases: new Set(['shop']) },
+      ]),
+    ) as BackupChecks['engines'],
+    folders: new Map([
+      [`/usr/local/lib/${exe}`, { kind: 'absent' }],
+      [`/var/backups/${exe}`, { kind: 'absent' }],
+    ]),
+    listed: null,
+  };
+  const probe = {
+    services: [{ id: 'mysql', installed: true, active: true, version: '8.0.39' }],
+  } as unknown as ServerProbe;
+  beforeEach(() => mkdirSync(at('etc/systemd/system'), { recursive: true }));
+
+  /** The backup area's change set over the fake Server's files, as the engine would make it from what it read. */
+  function planned(request: BackupChangeRequest, inspected: BackupChecks = checks): ServerOperation[] {
+    const live = new Map<string, LiveFile>();
+    for (const path of backup.reads(request, null).paths) {
+      const text = read(path);
+      live.set(path, text === null ? { kind: 'absent' } : { kind: 'file', text, hash: sha(text) });
+    }
+    const operations: readonly PlannedOperation[] = backup.plan({
+      request,
+      server: { name: 'web-1' } as Server,
+      probe,
+      privilege: 'sudo',
+      environment: null,
+      appUser: null,
+      live,
+      inspected,
+    }).operations;
+    return operations.flatMap((op): ServerOperation[] => {
+      if (op.kind === 'command') return [{ ...op, sudo: true }];
+      if (op.kind !== 'file') return [];
+      const before = read(op.path);
+      const after = op.body === null ? null : stampHeader(op.path, op.body, null);
+      return before === after ? [] : [{ ...fileOp(op.path, before, after), mode: op.mode }];
+    });
+  }
+
+  const INSTALL: BackupChangeRequest = {
+    area: 'backup',
+    action: 'install',
+    slug: 'nightly',
+    engine: 'mysql',
+    database: 'shop',
+    schedule: 'daily at 03:30',
+    keep: 7,
+  };
+
+  it('puts the files back and reloads systemd when the timer can’t be enabled', async () => {
+    writeFileSync(at('exit.systemctl'), '0\n1\n0\n');
+    const ran = await run(planned(INSTALL));
+    expect(ran.outcome).toMatchObject({ result: 'failed', failedStep: 'commands', reverted: true });
+    for (const path of [SCRIPT, `${unit}.service`, `${unit}.timer`]) expect(read(path), path).toBeNull();
+    expect(calls('systemctl')).toEqual([
+      'systemctl daemon-reload',
+      `systemctl enable --now ${exe}-backup-nightly.timer`,
+      'systemctl daemon-reload',
+    ]);
+  });
+
+  it('installs, then removes as its Undo: the timer off, its files gone, systemd reloaded, the dumps kept', async () => {
+    const installed = await run(planned(INSTALL));
+    expect(installed.outcome?.result).toBe('ok');
+    expect(installed.planned).toEqual(['lock', 'verify', 'files', 'reload', 'commands', 'unlock']);
+    expect(statSync(at(SCRIPT)).mode & 0o777).toBe(0o755);
+    expect(statSync(at(FOLDER)).mode & 0o777).toBe(0o700);
+    writeFileSync(at(DUMP), 'dump');
+    const removed = await run(planned({ area: 'backup', action: 'remove', slug: 'nightly', purge: false }));
+    expect(removed.outcome?.result).toBe('ok');
+    for (const path of [SCRIPT, `${unit}.service`, `${unit}.timer`]) expect(read(path), path).toBeNull();
+    expect(read(DUMP)).toBe('dump');
+    expect(calls('systemctl')).toEqual([
+      'systemctl daemon-reload',
+      `systemctl enable --now ${exe}-backup-nightly.timer`,
+      `systemctl disable --now ${exe}-backup-nightly.timer`,
+      'systemctl daemon-reload',
+    ]);
+  });
+
+  it('removes the dumps too only on purge', async () => {
+    expect((await run(planned(INSTALL))).outcome?.result).toBe('ok');
+    writeFileSync(at(DUMP), 'dump');
+    const purged = await run(planned({ area: 'backup', action: 'remove', slug: 'nightly', purge: true }));
+    expect(purged.outcome?.result).toBe('ok');
+    expect(existsSync(at(FOLDER))).toBe(false);
+  });
+
+  it('purges the dumps a plain remove kept, with the rm -rf alone (review of #403, item 1)', async () => {
+    expect((await run(planned(INSTALL))).outcome?.result).toBe('ok');
+    writeFileSync(at(DUMP), 'dump');
+    const remove = { area: 'backup', action: 'remove', slug: 'nightly', purge: false } as const;
+    expect((await run(planned(remove))).outcome?.result).toBe('ok');
+    expect(read(DUMP)).toBe('dump');
+    // What root's checks now read: the backups folder listed in full, with the backup's folder in it.
+    const kept: BackupChecks = {
+      ...checks,
+      folders: new Map([
+        ...checks.folders,
+        [`/var/backups/${exe}`, { kind: 'dir', uid: 0, mode: 0o755 }],
+        [FOLDER, { kind: 'dir', uid: 0, mode: 0o700 }],
+      ]),
+      listed: 'yes',
+    };
+    const purged = await run(planned({ ...remove, purge: true }, kept));
+    expect(purged.outcome?.result).toBe('ok');
+    expect(existsSync(at(FOLDER))).toBe(false);
   });
 });
 

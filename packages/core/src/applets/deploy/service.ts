@@ -10,6 +10,7 @@ import {
   type ProvisionContext,
   type ProvisionPlan,
   type ProvisionProfile,
+  type ServerBackup,
   type ServerManagedState,
   type ServerProbe,
 } from '@suite/contracts';
@@ -22,11 +23,13 @@ import { probeServer } from '#core/servers/probe';
 import type { CoreServices, EventBus, OriginPort } from '#core/services';
 import { createServerAudits, type ServerAudits } from './audit/audit';
 import { deployBackend, deployer, type DeployBackend } from './backend';
+import { listBackups } from './changes/areas/backup-read';
 import { createServerChanges, type ServerChanges } from './changes/plan';
 import { createDeployEnv, environmentTarget, type DeployEnv } from './env';
 import { inspectTarget, lockView } from './inspect';
 import { createServerJobs, type ServerJobs } from './jobs/jobs';
 import { createJobRunner } from './jobs/protocol';
+import { requireRoot } from './jobs/privilege';
 import { createJobRecorder } from './jobs/records';
 import { createProvisionCheck } from './provision/check';
 import { createProvisionPlanner } from './provision/plan';
@@ -85,6 +88,10 @@ export interface DeployService {
     /** NOT_FOUND for a Server that isn't saved. */
     probe(serverId: string, origin: OriginPort, signal: AbortSignal): Promise<ServerProbe>;
     state(serverId: string, origin: OriginPort, signal: AbortSignal): Promise<ServerManagedState>;
+  };
+  /** Backup timers (deploy Phase 4 plan §3.4): their change sets are `changes`'; NOT_FOUND for a Server not saved. */
+  backups: {
+    list(serverId: string, origin: OriginPort, signal: AbortSignal): Promise<{ backups: ServerBackup[] }>;
   };
   jobs: ServerJobs;
   changes: ServerChanges;
@@ -403,6 +410,21 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
         }
       },
       state: (serverId, origin, signal) => changes.state(serverId, origin, signal),
+    },
+
+    backups: {
+      async list(serverId, origin, signal) {
+        const server = core.store.servers.get(serverId);
+        if (!server) throw suiteError('NOT_FOUND', `Server ${serverId} not found`);
+        const session = await backend.open(serverId, origin, signal);
+        try {
+          // Root reads the dumps' folders (0700): `sudoRequired` before anything is read, as a change set's plan.
+          const { privilege } = await probeServer(session, signal);
+          return { backups: await listBackups(session, requireRoot(privilege, server.user), signal) };
+        } finally {
+          await session.close();
+        }
+      },
     },
 
     jobs,

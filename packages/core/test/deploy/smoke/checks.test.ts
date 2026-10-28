@@ -76,7 +76,8 @@ describe('running the checks', () => {
 
   it('cuts a check short at the run’s time with outOfTime, and skips the rest', async () => {
     const results = await runChecks([sql('a'), sql('b'), sql('c')], never, {
-      timing: { checkMs: 40, runMs: 60 },
+      // Wide margins: the second check starts with about 150 ms of the run left, well under its own 300 ms.
+      timing: { checkMs: 300, runMs: 450 },
       signal: signal(),
     });
     expect(results.map((r) => [r.id, r.status, r.reason])).toEqual([

@@ -1,0 +1,14 @@
+[Unit]
+Description=Backup {{slug}}: a dump of {{database}}
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/bin/bash {{script}}
+Nice=10
+IOSchedulingClass=idle
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+ReadWritePaths={{folder}}

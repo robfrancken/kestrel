@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 
 import { brand } from '@suite/brand';
 import {
+  BACKUP_SLUG_PATTERN,
   DeployPathSchema,
   MANAGED_PATH_PATTERNS,
   ManagedPathSchema,
@@ -61,7 +62,10 @@ export function environmentOf(environment: LinkedEnvironment | null): LinkedEnvi
 /** `<exe>-<slug>`: the name of a Project environment's managed files, before each area's suffix. */
 export const managedName = (path: string): string => `${PREFIX}${slug(path)}`;
 
-/** The area whose change set writes each of MANAGED_PATH_PATTERNS, in its order: provisioning's six last. */
+/**
+ * The area whose change set writes each of MANAGED_PATH_PATTERNS, in its order: provisioning's six, then a backup's
+ * timer and script and a heartbeat's timer (deploy Phase 4 plan §3.4, §3.5).
+ */
 const AREAS: readonly ManagedFileArea[] = [
   'site',
   'site',
@@ -69,6 +73,19 @@ const AREAS: readonly ManagedFileArea[] = [
   'cron',
   'tls',
   ...Array<ManagedFileArea>(6).fill('provision'),
+  'backup',
+  'backup',
+  'heartbeat',
+];
+
+const UNITS = '/etc/systemd/system/';
+/**
+ * The service units that systemd's one pattern holds besides provisioning's swap unit, each area's by its name: a
+ * backup's `<exe>-backup-<slug>.service`, and a heartbeat's `<exe>-heartbeat-<slug>[-fail].service`.
+ */
+const UNIT_AREAS: ReadonlyArray<[string, ManagedFileArea]> = [
+  [`${UNITS}${PREFIX}backup-`, 'backup'],
+  [`${UNITS}${PREFIX}heartbeat-`, 'heartbeat'],
 ];
 
 /** The two sshd drop-ins provisioning writes, by their whole names (review of #318). */
@@ -81,6 +98,11 @@ export const SSHD_DROP_INS = [`00-${PREFIX}keys.conf`, `00-${PREFIX}hardening.co
  */
 const FOLDER_NAMES: ReadonlyMap<string, (name: string) => boolean> = new Map([
   ['/etc/ssh/sshd_config.d/', (name: string) => (SSHD_DROP_INS as readonly string[]).includes(name)],
+  // A backup's script, named for its backup in {brand}'s own folder (deploy Phase 4 plan §3.4).
+  [
+    `/usr/local/lib/${brand.executableName}/`,
+    (name: string) => BACKUP_SLUG_PATTERN.test(/^backup-(.*)\.sh$/.exec(name)?.[1] ?? ''),
+  ],
   // Named for a deploy user, never root or a system account: sshd reads the file as that user's keys (review of #320).
   [`/etc/ssh/${PREFIX}keys/`, (name: string) => ProvisionDeployUserSchema.safeParse(name).success],
   [`/etc/${brand.executableName}/`, (name: string) => name === 'provision.conf'],
@@ -97,11 +119,16 @@ export function isManagedPath(path: string): boolean {
 export function managedArea(path: string): ManagedFileArea | null {
   if (!isManagedPath(path)) return null;
   const index = MANAGED_PATH_PATTERNS.findIndex((pattern) => pattern.test(path));
-  return AREAS[index] ?? null;
+  const area = AREAS[index] ?? null;
+  if (area !== 'provision') return area;
+  return UNIT_AREAS.find(([prefix]) => path.startsWith(prefix))?.[1] ?? area;
 }
 
-/** Root-owned, 0644; the renewal hook is a script certbot runs, 0755. */
-export const managedMode = (path: string): '0644' | '0755' => (managedArea(path) === 'tls' ? '0755' : '0644');
+/** Root-owned, 0644; the renewal hook and a backup's script are scripts root runs, 0755. */
+export const managedMode = (path: string): '0644' | '0755' => {
+  const area = managedArea(path);
+  return area === 'tls' || (area === 'backup' && path.endsWith('.sh')) ? '0755' : '0644';
+};
 
 /** INVALID_INPUT `unsafeValue`: `field` (a project file path such as `site.domains.0`) can't go into its file. */
 export function unsafeValue(field: string): SuiteErrorException {
@@ -184,7 +211,10 @@ export type TemplateName =
   | 'sshd-keys.conf'
   | 'sshd-hardening.conf'
   | 'nodesource.sources'
-  | 'nodesource.asc';
+  | 'nodesource.asc'
+  | 'backup.service'
+  | 'backup.timer'
+  | 'backup.sh';
 
 /** A template's text, as fillTemplate takes it. */
 export function template(name: TemplateName): string {
