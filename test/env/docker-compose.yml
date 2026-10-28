@@ -197,6 +197,42 @@ services:
       retries: 30
     networks: [public]
 
+  # CockroachDB (WP 5.6): a secure single node, with the password user `suite` (the image's entrypoint makes it, and
+  # an admin, on the first start). The entrypoint generates a CA and a node certificate for 127.0.0.1 into certs/,
+  # which is in the generated folder, so the host verifies the node with its ca.crt. The node's data lives in the
+  # container, so a new container empties certs/ first: the entrypoint never meets a client certificate it made before.
+  cockroachdb:
+    image: cockroachdb/cockroach:v25.4.18
+    environment:
+      COCKROACH_USER: suite
+      # The entrypoint pastes it into SQL unescaped: pnpm test:env:check refuses one with a quote.
+      COCKROACH_PASSWORD: ${SUITE_PG_PASSWORD}
+      # File sharing may not keep the keys' 0600 mode on the host (Docker Desktop); the node is test-only.
+      COCKROACH_SKIP_KEY_PERMISSION_CHECK: 'true'
+    entrypoint:
+      - bash
+      - -c
+      - >-
+        if [ -z "$$(ls -A /cockroach/cockroach-data 2>/dev/null)" ]; then rm -rf /cockroach/certs/*; fi;
+        exec /cockroach/cockroach.sh "$$@"
+      - cockroach.sh
+    command:
+      ['start-single-node', '--certs-dir=/cockroach/certs', '--cache=128MiB', '--max-sql-memory=256MiB']
+    ports: ['127.0.0.1:36257:26257']
+    volumes:
+      - ${SUITE_GENERATED_DIR:?use the pnpm test:env commands}/cockroach/certs:/cockroach/certs
+    healthcheck:
+      # The entrypoint writes init_success once the user exists; the root client certificate signs in over TLS.
+      test:
+        - CMD-SHELL
+        - >-
+          test -f /cockroach/init_success &&
+          /cockroach/cockroach sql --certs-dir=/cockroach/certs --host=127.0.0.1 -e 'SELECT 1'
+      interval: 2s
+      timeout: 5s
+      retries: 90
+    networks: [public]
+
   pg-private:
     <<: *postgres
     image: postgres:18

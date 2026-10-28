@@ -3,8 +3,11 @@
 import { pathToFileURL } from 'node:url';
 
 import { compose } from '../src/compose.js';
-import { ALL_DATABASES, testCredentials } from '../src/environment.js';
+import { ALL_DATABASES, COCKROACH_SERVER, testCredentials } from '../src/environment.js';
 import { isExpiredTestDatabase } from '../src/names.js';
+
+/** The CockroachDB node (WP 5.6), signed in as root with its client certificate. */
+const COCKROACH = { service: COCKROACH_SERVER.service, engine: 'cockroachdb' };
 
 /**
  * Runs one SQL statement inside a database container and captures its output.
@@ -12,6 +15,10 @@ import { isExpiredTestDatabase } from '../src/names.js';
  * @param {string} sql
  */
 function runSql(db, sql) {
+  if (db.engine === 'cockroachdb') {
+    const client = ['/cockroach/cockroach', 'sql', '--certs-dir=/cockroach/certs', '--host=127.0.0.1'];
+    return compose(['exec', '-T', db.service, ...client, '--format=tsv', '-e', sql], { quiet: true });
+  }
   if (db.engine === 'postgres') {
     return compose(['exec', '-T', db.service, 'psql', '-U', 'postgres', '-d', 'postgres', '-At', '-c', sql], {
       quiet: true,
@@ -27,9 +34,9 @@ function runSql(db, sql) {
 /** @param {Date} [now] */
 export function runJanitor(now = new Date()) {
   let dropped = 0;
-  for (const db of ALL_DATABASES) {
+  for (const db of [...ALL_DATABASES, COCKROACH]) {
     const listSql =
-      db.engine === 'postgres'
+      db.engine === 'postgres' || db.engine === 'cockroachdb'
         ? "select datname from pg_database where datname like 'suite\\_%'"
         : "show databases like 'suite\\\\_%'";
     const listing = runSql(db, listSql);
@@ -46,7 +53,9 @@ export function runJanitor(now = new Date()) {
       const dropSql =
         db.engine === 'postgres'
           ? `drop database if exists "${name}" with (force)`
-          : `drop database if exists \`${name}\``;
+          : db.engine === 'cockroachdb'
+            ? `drop database if exists "${name}" cascade`
+            : `drop database if exists \`${name}\``;
       if (runSql(db, dropSql).status === 0) {
         dropped += 1;
         console.log(`Dropped ${db.service}/${name}.`);

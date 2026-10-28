@@ -2,6 +2,8 @@ export {
   ALL_DATABASES,
   BASTION_A,
   BASTION_B,
+  COCKROACH_SERVER,
+  cockroachCaFile,
   COMPOSE_PROJECT,
   ENV_DIR,
   ensureLibsqlKeys,

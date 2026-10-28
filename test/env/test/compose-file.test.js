@@ -7,6 +7,8 @@ import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 
 import {
+  COCKROACH_SERVER,
+  cockroachCaFile,
   COMPOSE_PROJECT,
   ENV_DIR,
   ensureLibsqlKeys,
@@ -40,6 +42,11 @@ describe('docker-compose.yml matches environment.js (spec 04 §2.2)', () => {
 
   it('only runs the key generator on demand', () => {
     expect(compose.services.init.profiles).toEqual(['setup']);
+  });
+
+  it('publishes no service beyond 127.0.0.1', () => {
+    for (const [service, definition] of Object.entries(compose.services))
+      for (const port of definition.ports ?? []) expect(port, service).toMatch(/^127\.0\.0\.1:/);
   });
 });
 
@@ -138,5 +145,36 @@ describe('the libSQL server (WP 5.7)', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('the CockroachDB node (WP 5.6)', () => {
+  const cockroach = compose.services[COCKROACH_SERVER.service];
+
+  it('runs cockroach v25.4.18 as a secure single node, on 127.0.0.1:36257 only', () => {
+    expect(cockroach.image).toBe('cockroachdb/cockroach:v25.4.18');
+    expect(cockroach.ports).toEqual([`${COCKROACH_SERVER.host}:${COCKROACH_SERVER.port}:26257`]);
+    expect(cockroach.networks).toEqual(['public']);
+    expect(JSON.stringify(cockroach.command)).toContain('start-single-node');
+    expect(JSON.stringify(cockroach.command)).not.toContain('--insecure');
+  });
+
+  it('makes a password user with the Postgres test password', () => {
+    expect(cockroach.environment).toMatchObject({
+      COCKROACH_USER: COCKROACH_SERVER.user,
+      COCKROACH_PASSWORD: '${SUITE_PG_PASSWORD}',
+    });
+  });
+
+  it('keeps its generated certificates in the generated folder, so the host can verify the node with its CA', () => {
+    expect(cockroach.volumes).toEqual([expect.stringMatching(/\/cockroach\/certs:\/cockroach\/certs$/)]);
+    expect(cockroachCaFile('/x')).toBe(path.join('/x', 'cockroach', 'certs', 'ca.crt'));
+  });
+
+  it('checks its health only once the image has made the user, over TLS at 127.0.0.1', () => {
+    const test = cockroach.healthcheck.test.join(' ');
+    expect(test).toContain('init_success');
+    expect(test).toContain('/cockroach/cockroach sql --certs-dir=/cockroach/certs --host=127.0.0.1');
+    expect(cockroach.healthcheck).toMatchObject({ interval: '2s', retries: 90 });
   });
 });

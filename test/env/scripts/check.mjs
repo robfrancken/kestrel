@@ -3,7 +3,17 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { GENERATED_DIR, LIBSQL_SERVER, libsqlToken, PUBLIC_DATABASES } from '../src/environment.js';
+import pg from 'pg';
+
+import {
+  COCKROACH_SERVER,
+  cockroachCaFile,
+  GENERATED_DIR,
+  LIBSQL_SERVER,
+  libsqlToken,
+  PUBLIC_DATABASES,
+  testCredentials,
+} from '../src/environment.js';
 import { expectFailure, selectOne } from './db-checks.mjs';
 import { phpAppChecks, sshChecks } from './ssh-checks.mjs';
 
@@ -57,6 +67,50 @@ const libsqlChecks = () => [
   },
 ];
 
+/**
+ * Signs in to the CockroachDB node as its password user, with TLS verify-full at 127.0.0.1 against `ca`, and runs
+ * `select 1`.
+ * @param {string} ca
+ */
+async function cockroachSelectOne(ca) {
+  const client = new pg.Client({
+    host: COCKROACH_SERVER.host,
+    port: COCKROACH_SERVER.port,
+    user: COCKROACH_SERVER.user,
+    password: testCredentials().pgPassword,
+    database: 'defaultdb',
+    ssl: { ca },
+    connectionTimeoutMillis: 15_000,
+  });
+  await client.connect();
+  try {
+    const result = await client.query('select 1 as one');
+    if (Number(result.rows[0]?.one) !== 1) throw new Error('select 1 returned an unexpected result');
+  } finally {
+    await client.end();
+  }
+}
+
+/** The CockroachDB node (WP 5.6): its password user over verified TLS, and a password its image can use. */
+const cockroachChecks = () => [
+  {
+    name: 'cockroachdb: SUITE_PG_PASSWORD has no quote',
+    run: async () => {
+      // The image's entrypoint pastes the password into CREATE USER unescaped.
+      if (testCredentials().pgPassword.includes("'"))
+        throw new Error('the CockroachDB image pastes it into SQL unescaped: choose one without a quote');
+    },
+  },
+  {
+    name: 'cockroachdb: TLS verify-full at 127.0.0.1 with the node’s CA',
+    run: () => cockroachSelectOne(readFileSync(cockroachCaFile(), 'utf8')),
+  },
+  {
+    name: 'cockroachdb: TLS refused with an unrelated CA',
+    run: () => expectFailure(() => cockroachSelectOne(tls('other-ca.crt'))),
+  },
+];
+
 /** @type {{ name: string, run: () => Promise<void> }[]} */
 const checks = [
   ...PUBLIC_DATABASES.map((db) => ({ name: `${db.service}: direct connection`, run: () => selectOne(db) })),
@@ -72,6 +126,7 @@ const checks = [
     },
   ]),
   ...libsqlChecks(),
+  ...cockroachChecks(),
   ...sshChecks(),
   ...phpAppChecks(),
 ];

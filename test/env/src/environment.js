@@ -160,5 +160,19 @@ export async function libsqlNamespace(action, name) {
     );
 }
 
+/**
+ * A secure CockroachDB node (WP 5.6), published on the host. `user` signs in with the Postgres test password over TLS;
+ * the node's certificate, from the CA in `cockroachCaFile()`, names 127.0.0.1.
+ */
+export const COCKROACH_SERVER = { service: 'cockroachdb', host: '127.0.0.1', port: 36257, user: 'suite' };
+
+/**
+ * The CA the CockroachDB node generates on its first start, in the generated folder.
+ * @param {string} [dir] the generated folder
+ */
+export function cockroachCaFile(dir = GENERATED_DIR) {
+  return path.join(dir, 'cockroach', 'certs', 'ca.crt');
+}
+
 /** Every database service, for the janitor. @type {DatabaseEndpoint[]} */
 export const ALL_DATABASES = [...PUBLIC_DATABASES, ...PRIVATE_DATABASES];
