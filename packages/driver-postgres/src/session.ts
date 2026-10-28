@@ -17,10 +17,11 @@ import { mapPostgresError } from './errors';
 import { executeStatement } from './execute';
 import { asJson, type Catalog } from './introspect/catalog';
 import { PostgresIntrospector } from './introspector';
+import type { PostgresProfile } from './profiles/types';
 
 // One live Postgres connection (spec 02 §7.3): one pg.Client per session.
 
-interface StartupFacts {
+export interface StartupFacts {
   pid: string;
   version: string;
   version_num: string;
@@ -136,21 +137,19 @@ export class PostgresSession implements DriverSession {
   }
 
   /** Reads what the session needs to know about the server right after connecting. */
-  static async start(client: pg.Client, cancelSockets?: () => Socket): Promise<PostgresSession> {
+  static async start(
+    client: pg.Client,
+    profile: PostgresProfile,
+    cancelSockets?: () => Socket,
+  ): Promise<PostgresSession> {
     const protocol = new ProtocolState(client);
-    const { rows } = await client.query<StartupFacts>(
-      `SELECT pg_backend_pid()::text AS pid, current_setting('server_version') AS version,
-              current_setting('server_version_num') AS version_num,
-              current_setting('standard_conforming_strings') AS standard_strings,
-              current_database() AS database,
-              current_setting('scram_iterations', true) AS scram_iterations`,
-    );
+    const { rows } = await client.query<StartupFacts>(profile.factsSql);
     const facts = rows[0];
     if (!facts) throw suiteError('INTERNAL', 'The server did not describe itself after connecting.');
     return new PostgresSession(
       client,
       protocol,
-      serverInfoOf(facts),
+      profile.serverInfo(facts as unknown as Record<string, string | null>),
       facts.pid,
       facts.database,
       facts.standard_strings === 'on',

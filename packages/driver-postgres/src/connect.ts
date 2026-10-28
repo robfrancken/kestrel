@@ -3,6 +3,7 @@ import type { ConnectParams } from '@suite/driver-api';
 import pg from 'pg';
 
 import { mapConnectionError } from './errors';
+import { postgresProfile } from './profiles/postgres';
 import { RAW_TYPES } from './raw-types';
 import { PostgresSession } from './session';
 
@@ -12,10 +13,6 @@ import { PostgresSession } from './session';
 type SslOptions = Exclude<pg.ClientConfig['ssl'], boolean | undefined>;
 
 const NO_SSL_MESSAGE = 'The server does not support SSL connections';
-
-/** libpq's `options` syntax: backslash-escape spaces and backslashes in each `-c name=value`. */
-const startupSetting = (name: string, value: string): string =>
-  `-c ${name}=${value.replace(/\\/g, '\\\\').replace(/ /g, '\\ ')}`;
 
 function sslOptions(params: ConnectParams): SslOptions | false {
   const { mode, ca, cert, key, servername } = params.ssl;
@@ -33,16 +30,7 @@ function sslOptions(params: ConnectParams): SslOptions | false {
 }
 
 export function pgClientConfig(params: ConnectParams, how: { plain?: boolean } = {}): pg.ClientConfig {
-  const settings = [
-    startupSetting('DateStyle', 'ISO,MDY'),
-    startupSetting('IntervalStyle', 'postgres'),
-    startupSetting('bytea_output', 'hex'),
-  ];
-  const searchPath = params.options['search_path'];
-  if (searchPath) settings.push(startupSetting('search_path', searchPath));
-  const timezone = params.options['timezone'];
-  if (timezone) settings.push(startupSetting('TimeZone', timezone));
-  if (params.readOnly) settings.push(startupSetting('default_transaction_read_only', 'on'));
+  const settings = postgresProfile.startup(params).options;
   const config: pg.ClientConfig = {
     host: params.socketPath ?? params.host ?? 'localhost',
     port: params.port ?? 5432,
@@ -96,7 +84,7 @@ export async function connectPostgres(params: ConnectParams, signal: AbortSignal
     client = await open(pgClientConfig(params, { plain: true }), signal);
   }
   try {
-    return await PostgresSession.start(client, cancelSockets);
+    return await PostgresSession.start(client, postgresProfile, cancelSockets);
   } catch (error) {
     await client.end().catch(() => undefined);
     throw mapConnectionError(error);
