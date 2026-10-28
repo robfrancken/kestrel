@@ -23,6 +23,7 @@ import { probeServer } from '#core/servers/probe';
 import type { CoreServices, EventBus, OriginPort } from '#core/services';
 import { createServerAudits, type ServerAudits } from './audit/audit';
 import { deployBackend, deployer, type DeployBackend } from './backend';
+import { createDeployCi, type DeployCi } from './ci/ci';
 import { listBackups } from './changes/areas/backup-read';
 import { createServerChanges, type ServerChanges } from './changes/plan';
 import { createDeployEnv, environmentTarget, type DeployEnv } from './env';
@@ -108,6 +109,8 @@ export interface DeployService {
   };
   /** The read-only security audit (deploy Phase 4 plan §3.3) and each Server's last one. */
   audit: ServerAudits;
+  /** Push-to-deploy (deploy Phase 4 plan §3.6). */
+  ci: DeployCi;
 }
 
 const services = new WeakMap<CoreServices, DeployService>();
@@ -421,5 +424,12 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
     repoKey: createDeployRepoKeys({ target: oneServer, protection, open: openServer }),
     provision,
     audit: createServerAudits({ store: core.store, open }),
+    ci: createDeployCi({
+      target: oneServer,
+      store: core.store,
+      protection,
+      open: openServer,
+      copySecret: async (secret, signal) => (await core.main.main.copySecret({ secret }, { signal })).copied,
+    }),
   };
 }

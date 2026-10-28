@@ -11,6 +11,7 @@ import type { SshExecResult, SshProcess, SshSession } from '@suite/ssh';
 
 import type { DeployBackend } from '#core/applets/deploy/backend';
 import { ENV_CHANGED_HEADER, ENV_KEYS_HEADER, ENV_WRITE_HEADER } from '#core/applets/deploy/env';
+import { CI_READ_HEADER, CI_WRITE_HEADER } from '#core/applets/deploy/ci/remote';
 import { CHECKS_HEADER } from '#core/applets/deploy/inspect';
 import {
   REPO_HOST_TRUST_HEADER,
@@ -77,7 +78,21 @@ export interface TestDeployServer extends DeployBackend {
   drop(deployId: string): void;
   /** The archive an upload sent into the run folder on that Server (deploy Phase 2 plan PR 18). */
   uploaded(serverId: string, deployId: string): Buffer | undefined;
+  /**
+   * Push-to-deploy on that Server (deploy Phase 4 plan §3.6): the SSH user's authorized_keys lines, and the deploy
+   * script installed for each environment.
+   */
+  ci(serverId: string): FakeCi;
 }
+
+export interface FakeCi {
+  keys: string[];
+  scripts: Map<string, string>;
+}
+
+/** The Server's host key, which a push-to-deploy workflow pins. */
+export const FAKE_HOST_KEY =
+  'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl';
 
 export interface TestDeployServerOptions {
   /** How long each step takes. */
@@ -150,6 +165,12 @@ class Stopped extends Error {
 export function createTestDeployServer(options: TestDeployServerOptions = {}): TestDeployServer {
   const stepMs = options.stepMs ?? 8;
   const folders = new Map<string, FakeDeployFolder>();
+  const cis = new Map<string, FakeCi>();
+  const ci = (serverId: string): FakeCi => {
+    let found = cis.get(serverId);
+    if (!found) cis.set(serverId, (found = { keys: [], scripts: new Map() }));
+    return found;
+  };
   const sessions = new WeakMap<SshSession, string>();
   /** Each stage played, by `<serverId>:<runDir>/<stage>`: its events so far, for attach. */
   const playedStages = new Map<string, Played>();
@@ -693,6 +714,46 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
     return { stdin, stdout: Readable.from([]), stderr: Readable.from([]), exited, kill: () => undefined };
   }
 
+  /** Push-to-deploy's read (ci/remote.ts): the SSH user `deploy`, home /home/deploy, with passwordless sudo. */
+  function ciRead(serverId: string, script: string): SshExecResult {
+    const environment = /\/deploy-([a-z0-9-]+)\.sh$/.exec(value(script, 'S'))?.[1] ?? '';
+    const comment = value(script, 'C');
+    const { keys, scripts } = ci(serverId);
+    const installed = scripts.get(environment);
+    return answer(
+      framed(value(script, 'M'), [
+        ['home', '/home/deploy'],
+        ['sudo', 'yes'],
+        ...(installed === undefined ? [] : [['script', Buffer.from(installed).toString('base64')]]),
+        ...keys.filter((line) => line.endsWith(comment)).map((line) => ['key', line]),
+        ['hostkey', `${FAKE_HOST_KEY} root@web-1`],
+      ]),
+    );
+  }
+
+  /** Push-to-deploy's write: the key line then the script on stdin, or with `I` empty both taken away. */
+  function ciWrite(serverId: string, script: string): SshProcess {
+    const stdin = new PassThrough();
+    const chunks: Buffer[] = [];
+    stdin.on('data', (chunk: Buffer) => chunks.push(chunk));
+    const exited = new Promise<{ code: number | null; signal: string | null }>((resolve) =>
+      stdin.on('end', () => {
+        const fake = ci(serverId);
+        const comment = value(script, 'C');
+        const environment = value(script, 'E');
+        fake.keys = fake.keys.filter((line) => !line.endsWith(comment));
+        if (value(script, 'I') === 'yes') {
+          const input = Buffer.concat(chunks).toString('utf8');
+          const newline = input.indexOf('\n');
+          fake.keys.push(input.slice(0, newline));
+          fake.scripts.set(environment, input.slice(newline + 1));
+        } else fake.scripts.delete(environment);
+        resolve({ code: 0, signal: null });
+      }),
+    );
+    return { stdin, stdout: Readable.from([]), stderr: Readable.from([]), exited, kill: () => undefined };
+  }
+
   function repoKey(serverId: string, script: string): SshExecResult {
     const marker = value(script, 'M');
     const key = folder(serverId, keyPath(value(script, 'K'))).repoKey;
@@ -743,6 +804,7 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
   return {
     folder,
     knownHosts,
+    ci,
 
     drop(deployId) {
       for (const [key, played] of playedStages)
@@ -769,11 +831,13 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
           if (script.startsWith(REPO_KEY_HEADER)) return Promise.resolve(repoKey(serverId, script));
           if (script.startsWith(REPO_KEY_CREATE_HEADER)) return Promise.resolve(createKey(serverId, script));
           if (script.startsWith(REPO_HOST_TRUST_HEADER)) return Promise.resolve(trustHost(serverId, script));
+          if (script.startsWith(CI_READ_HEADER)) return Promise.resolve(ciRead(serverId, script));
           return Promise.resolve({ stdout: '', stderr: 'unknown command', code: 127 });
         },
         spawn: (command) => {
           const script = unwrap(command);
           if (script.startsWith(ENV_WRITE_HEADER)) return Promise.resolve(envWrite(serverId, script));
+          if (script.startsWith(CI_WRITE_HEADER)) return Promise.resolve(ciWrite(serverId, script));
           return Promise.reject(new Error('The fake deploy server runs no other processes'));
         },
         close: () => Promise.resolve(),

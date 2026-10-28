@@ -1,0 +1,145 @@
+import { writeFileSync } from 'node:fs';
+import path from 'node:path';
+
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { ciKeyPair } from '#core/applets/deploy/ci/keys';
+import { writeCi } from '#core/applets/deploy/ci/remote';
+import { ciComment, ciKeyLine } from '#core/applets/deploy/ci/render';
+import { deployMetaDir } from '#core/applets/deploy/runner/layout';
+import { buildCiScript } from '#core/applets/deploy/runner/script';
+import { asRoot, PUBLIC_KEY, STATE, vmSession, vms, type Vm } from './vm';
+
+// Push-to-deploy's forced command on real Ubuntu VMs (deploy Phase 4 plan §3.6, §4.1; DEPLOY-43, review focus 6; the
+// approval's PR 10 note): the CI's key runs only the deploy script, which deploys only one full SHA already on the
+// recipe's branch. `;`, `$(…)`, a newline, a short SHA, any other command and another branch's commit all exit 2 and
+// change nothing; a SHA on the branch deploys, under the same lock and layout as a deploy from the app, with "by":"ci"
+// in the history. It runs only through `pnpm test:vm` (test/vm/README.md), never in `pnpm test`; the CI key is a test
+// key under test/vm/.state, as the plan's PR 12 row says.
+
+const USER = 'cideploy';
+const HOME = `/home/${USER}`;
+const PATH = '/var/www/ci-app';
+const ORIGIN = '/srv/ci-origin.git';
+const ENVIRONMENT = 'production';
+
+/** The VM's user, its repository with `main` and an `other` branch main doesn't hold, and their SHAs. */
+async function setUp(vm: Vm): Promise<{ main: string; other: string }> {
+  await asRoot(
+    vm,
+    [
+      'set -e',
+      `id -u ${USER} >/dev/null 2>&1 || useradd --create-home --shell /bin/bash ${USER}`,
+      `install -d -m 700 -o ${USER} -g ${USER} ${HOME}/.ssh`,
+      `printf '%s\\n' '${PUBLIC_KEY()}' > ${HOME}/.ssh/authorized_keys`,
+      `chown ${USER}:${USER} ${HOME}/.ssh/authorized_keys && chmod 600 ${HOME}/.ssh/authorized_keys`,
+      `install -d -o ${USER} -g ${USER} ${PATH}`,
+      `rm -rf ${ORIGIN} /tmp/ci-work && git init -q --bare -b main ${ORIGIN}`,
+      'git init -q -b main /tmp/ci-work && cd /tmp/ci-work',
+      "git -c user.email=t@example.com -c user.name=T commit -q --allow-empty -m 'main'",
+      `git push -q ${ORIGIN} main`,
+      'git checkout -q -b other',
+      "git -c user.email=t@example.com -c user.name=T commit -q --allow-empty -m 'not on main'",
+      `git push -q ${ORIGIN} other`,
+      `chown -R ${USER}:${USER} ${ORIGIN}`,
+    ].join('\n'),
+  );
+  const sha = async (ref: string) => (await asRoot(vm, `git --git-dir=${ORIGIN} rev-parse ${ref}`)).trim();
+  return { main: await sha('main'), other: await sha('other') };
+}
+
+for (const vm of vms())
+  describe(`push-to-deploy's forced command on ${vm.name} (Ubuntu ${vm.release})`, () => {
+    const keyFile = path.join(STATE, `ci_${vm.name}`);
+    let shas = { main: '', other: '' };
+
+    beforeAll(async () => {
+      shas = await setUp(vm);
+      const pair = ciKeyPair(ciComment(ENVIRONMENT));
+      writeFileSync(keyFile, pair.privateKey, { mode: 0o600 });
+      const script = buildCiScript({
+        path: PATH,
+        environmentKey: ENVIRONMENT,
+        branch: 'main',
+        recipe: {
+          repository: ORIGIN,
+          php: null,
+          keepReleases: 3,
+          shared: [],
+          build: [],
+          migrate: null,
+          beforeSwitch: [],
+          afterSwitch: [],
+          healthCheck: null,
+          timeoutMinutes: 5,
+          steps: [],
+        },
+      });
+      const session = await vmSession(vm, USER);
+      try {
+        await writeCi(session, ENVIRONMENT, {
+          keyLine: ciKeyLine(HOME, ENVIRONMENT, pair.publicKey),
+          script,
+        });
+      } finally {
+        await session.close();
+      }
+    }, 120_000);
+
+    afterAll(async () => {
+      await asRoot(vm, `rm -rf ${ORIGIN} /tmp/ci-work /tmp/ci-pwned; userdel -r ${USER} 2>/dev/null || true`);
+    });
+
+    /** Runs `command` with the CI key: sshd runs the forced command instead, with it in $SSH_ORIGINAL_COMMAND. */
+    async function send(command: string): Promise<number | null> {
+      const session = await vmSession(vm, USER, 'key', keyFile);
+      try {
+        return (await session.exec(command)).code;
+      } finally {
+        await session.close();
+      }
+    }
+
+    const current = () => asRoot(vm, `readlink ${PATH}/current || true`);
+
+    it('refuses anything but one full SHA on the branch, and changes nothing', async () => {
+      for (const command of [
+        ';',
+        `${shas.main}; touch /tmp/ci-pwned`,
+        '$(touch /tmp/ci-pwned)',
+        '`touch /tmp/ci-pwned`',
+        `${shas.main}\n${shas.main}`,
+        shas.main.slice(0, 12),
+        shas.main.toUpperCase(),
+        'id',
+        'main',
+      ])
+        expect([command, await send(command)]).toEqual([command, 2]);
+      expect(await asRoot(vm, 'test -e /tmp/ci-pwned && echo yes || echo no')).toBe('no\n');
+      expect(await current()).toBe('');
+      // Another branch's commit: fetched, refused, nothing switched.
+      expect(await send(shas.other)).toBe(2);
+      expect(await current()).toBe('');
+    }, 300_000);
+
+    it('deploys a SHA on the branch, as a deploy from the app does, by ci', async () => {
+      expect(await send(shas.main)).toBe(0);
+      expect(await current()).toMatch(new RegExp(`releases/\\d{8}-\\d{6}-${shas.main.slice(0, 7)}`));
+      const history = await asRoot(vm, `tail -n 1 ${deployMetaDir(PATH, 'releases')}/history.jsonl`);
+      expect(history).toContain('"by":"ci"');
+      expect(history).toContain(`"sha":"${shas.main}"`);
+      expect(history).toContain('"outcome":"succeeded"');
+    }, 300_000);
+
+    it('gives the key no pty and no forwarding', async () => {
+      const line = await asRoot(vm, `grep ' ${ciComment(ENVIRONMENT)}$' ${HOME}/.ssh/authorized_keys`);
+      for (const option of [
+        'no-port-forwarding',
+        'no-agent-forwarding',
+        'no-X11-forwarding',
+        'no-pty',
+        'no-user-rc',
+      ])
+        expect(line).toContain(option);
+    });
+  });
