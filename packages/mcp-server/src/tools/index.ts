@@ -1,11 +1,12 @@
 import type { McpTool } from '@suite/contracts';
 
 import { describeTable, explainQuery, listConnections, listSchemas, runQuery, runWrite } from './database';
+import { listDeploys } from './deploy';
 import { getFinding, listFindings } from './review';
 import { getRequest, listRequests } from './sites';
 import type { SuiteTool } from './tool';
 
-/** The tools this server has. The bridge decides which are listed now (plan §3.3); PR 10 adds deploy history. */
+/** The tools this server has. The bridge decides which are listed now (plan §3.3). */
 export const SUITE_TOOLS: readonly SuiteTool[] = [
   listConnections,
   listSchemas,
@@ -17,6 +18,7 @@ export const SUITE_TOOLS: readonly SuiteTool[] = [
   getFinding,
   listRequests,
   getRequest,
+  listDeploys,
 ];
 
 /** Listed while the bridge can't be reached, so the agent learns why from a call (plan §3.3). */
