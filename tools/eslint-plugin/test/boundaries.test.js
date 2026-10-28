@@ -18,6 +18,20 @@ const ruleTester = new RuleTester({
 
 ruleTester.run('boundaries', rule, {
   valid: [
+    // Review of #425: suite-mcp reads its one file by name, and its tests may write fixtures.
+    {
+      code: "import { constants, type Stats } from 'node:fs';\nimport { lstat, open } from 'node:fs/promises';",
+      filename: at('packages/mcp-server/src/files.ts'),
+      languageOptions: { parser: tseslint.parser },
+    },
+    {
+      code: "import { mkdtemp, writeFile } from 'node:fs/promises';",
+      filename: at('packages/mcp-server/test/files.test.ts'),
+    },
+    {
+      code: "import { writeFile } from 'node:fs/promises';",
+      filename: at('packages/core/src/a.ts'),
+    },
     // WP 5.7: the libSQL driver builds on the SQLite family entry, and the core may import the driver.
     {
       code: "import { createSqliteDialect } from '@suite/driver-sqlite/family';",
@@ -138,6 +152,51 @@ ruleTester.run('boundaries', rule, {
     },
   ],
   invalid: [
+    // Review of #425: suite-mcp never starts a process and never writes a file.
+    ...['child_process', 'node:child_process'].map((source) => ({
+      code: `import { spawn } from '${source}';`,
+      filename: at('packages/mcp-server/src/a.ts'),
+      errors: [{ messageId: 'bannedBuiltin' }],
+    })),
+    {
+      code: "const m = import('node:child_process');",
+      filename: at('packages/mcp-server/src/a.ts'),
+      errors: [{ messageId: 'bannedBuiltin' }],
+    },
+    {
+      code: "import { readFile, writeFile, rm } from 'node:fs/promises';",
+      filename: at('packages/mcp-server/src/a.ts'),
+      errors: [
+        {
+          messageId: 'bannedBuiltinApi',
+          data: { from: 'mcp-server', name: 'writeFile', source: 'node:fs/promises' },
+        },
+        {
+          messageId: 'bannedBuiltinApi',
+          data: { from: 'mcp-server', name: 'rm', source: 'node:fs/promises' },
+        },
+      ],
+    },
+    {
+      code: "import { promises, renameSync } from 'fs';",
+      filename: at('packages/mcp-server/src/a.ts'),
+      errors: [{ messageId: 'bannedBuiltinApi' }, { messageId: 'bannedBuiltinApi' }],
+    },
+    {
+      code: "export { createWriteStream } from 'node:fs';",
+      filename: at('packages/mcp-server/src/a.ts'),
+      errors: [{ messageId: 'bannedBuiltinApi' }],
+    },
+    ...[
+      "import * as fs from 'node:fs';",
+      "import fs from 'node:fs/promises';",
+      "export * from 'node:fs';",
+      "const fs = import('node:fs');",
+    ].map((code) => ({
+      code,
+      filename: at('packages/mcp-server/src/a.ts'),
+      errors: [{ messageId: 'wholeBuiltin' }],
+    })),
     // WP 5.7: the SQLite driver itself, or any other entry of it, stays out of the libSQL driver's reach.
     {
       code: "import { sqliteDescriptor } from '@suite/driver-sqlite';",

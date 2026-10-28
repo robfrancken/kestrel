@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { plainLabel, untrusted } from '../src/untrusted';
+import { plainLabel, RESULT_DATA_MAX_BYTES, untrusted } from '../src/untrusted';
 
 /** The envelope's parts, found by its own nonce: what a model sees as inside and outside the data. */
 function parse(text: string) {
@@ -75,5 +75,44 @@ describe('untrusted', () => {
     expect(plainLabel('x'.repeat(100))).toHaveLength(64);
     // A cut never leaves half a surrogate pair.
     expect(plainLabel(`${'x'.repeat(63)}😀`)).toBe('x'.repeat(63));
+  });
+
+  // Review of #425, item 3: one result carries at most 2 MiB of data, measured after "<" is escaped.
+  describe('the 2 MiB cap', () => {
+    const bytes = (text: string | undefined) => Buffer.byteLength(text ?? '', 'utf8');
+
+    it('is 2 MiB', () => {
+      expect(RESULT_DATA_MAX_BYTES).toBe(2 * 1024 * 1024);
+    });
+
+    it('cuts the data after escaping, keeps the envelope whole and says so after the note', () => {
+      // 1 MiB of "<" is 6 MiB once escaped.
+      const { lines, nonce } = parse(
+        untrusted({ source: 'S', payload: '<'.repeat(1024 * 1024), note: '1 row.' }),
+      );
+      expect(bytes(lines[2])).toBeLessThanOrEqual(RESULT_DATA_MAX_BYTES);
+      expect(bytes(lines[2])).toBeGreaterThan(RESULT_DATA_MAX_BYTES - 8);
+      expect(lines[2]).not.toContain('<');
+      expect(lines.slice(3)).toEqual([
+        `</untrusted-data-${nonce}>`,
+        '1 row.',
+        'The data was cut at 2 MiB: ask for fewer rows or columns.',
+      ]);
+    });
+
+    it('never splits a character', () => {
+      const { lines } = parse(untrusted({ source: 'S', payload: 'é😀'.repeat(400 * 1024) }));
+      expect(bytes(lines[2])).toBeLessThanOrEqual(RESULT_DATA_MAX_BYTES);
+      expect(lines[2]).not.toContain('\uFFFD');
+      // A high surrogate with nothing after it would be half a character.
+      expect(lines[2]).not.toMatch(/[\uD800-\uDBFF]$/);
+    });
+
+    it('leaves data under the cap whole, with no note', () => {
+      const payload = 'x'.repeat(RESULT_DATA_MAX_BYTES - 2);
+      const { lines } = parse(untrusted({ source: 'S', payload }));
+      expect(JSON.parse(lines[2] ?? '')).toBe(payload);
+      expect(lines).toHaveLength(4);
+    });
   });
 });

@@ -100,7 +100,7 @@ export const runQuery = defineTool({
   name: 'run_query',
   title: 'Run a read-only query',
   description: withBrand(
-    `Runs one read-only SQL statement in a fresh read-only session and returns its rows, at most the row limit set in {brand} (${MCP_ROWS_MAX} at most). Writes, transaction and session statements are refused.`,
+    `Runs one read-only SQL statement in a fresh read-only session and returns its rows, at most the row limit set in {brand} (${MCP_ROWS_MAX} at most). DuckDB and libSQL have no read-only session, so their reads run only on connections whose safe mode in {brand} is read-only. Writes, transaction and session statements are refused.`,
   ),
   input: z.strictObject({
     connection,

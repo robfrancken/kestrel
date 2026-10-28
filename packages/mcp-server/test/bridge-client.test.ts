@@ -53,6 +53,22 @@ describe('bridgeProof', () => {
     expect(bridgeProof(token, 'client', nc, ns)).toBe(proofOf(token, 'client', nc, ns));
     expect(bridgeProof(token, 'client', nc, ns)).not.toBe(bridgeProof(token, 'server', nc, ns));
   });
+
+  // Review of #425, item 2: the known answer posted on #425 (da9adf4f), worked out with openssl rather than with this
+  // code. @suite/egress's bridgeProof (#427) pins the same vector, as 02 §5.ap does.
+  it('matches the known answer', () => {
+    const b64url = (hex: string) => Buffer.from(hex, 'hex').toString('base64url');
+    const hex = (proof: string) => Buffer.from(proof, 'base64url').toString('hex');
+    const token = b64url('000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f');
+    const nc = b64url('202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f');
+    const ns = b64url('404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f');
+    const server = bridgeProof(token, 'server', nc, ns);
+    const client = bridgeProof(token, 'client', nc, ns);
+    expect(server).toBe('e9VhJPDHVWCK0i03cPJB0Bvjw58uDRHI3ySzFlMG5hY');
+    expect(hex(server)).toBe('7bd56124f0c755608ad22d3770f241d01be3c39f2e0d11c8df24b3165306e616');
+    expect(client).toBe('gMelOy37JU1GKi2PLQrrafj92RgOoIdrzBSpPCQuCps');
+    expect(hex(client)).toBe('80c7a53b2dfb254d462a2d8f2d0aeb69f8fdd9180ea0876bcc14a93c242e0a9b');
+  });
 });
 
 // Plan §3.1.2 and review focus 2: a proof both ways, and the token never crosses the socket.
@@ -278,6 +294,59 @@ describe('availability', () => {
     bridge.setScope({ ...SCOPE, roots: ['/work/other'] });
     await bridge.tools();
     expect(fake.state.proves.map((prove) => prove.root)).toEqual(['/work/shop', '/work/other']);
+    bridge.close();
+  });
+});
+
+// Review of #425, item 1: a probe saw a password field and a 100 KB cell reach the agent. Results are checked against
+// the contract's strict schemas, and a failure names zod paths only, never a value.
+describe('results from the core', () => {
+  const SECRET = 'hunter2-not-for-agents';
+  const ROWS = {
+    columns: [{ name: 'id', type: 'int4' }],
+    rows: [[1]],
+    truncated: { rows: false, bytes: false, cells: 0 },
+    ms: 1,
+  };
+
+  it.each([
+    ['a field nobody allow-listed', { ...ROWS, password: SECRET }, /password/],
+    ['a cell over MCP_CELL_MAX', { ...ROWS, rows: [[SECRET + 'x'.repeat(100 * 1024)]] }, /^rows\.0\.0: /],
+  ])('%s is an error with zod paths only', async (_name, result, path) => {
+    const fake = fakeBridge({ handlers: { 'bridge.runQuery': () => result } });
+    const bridge = bridgeFor(fake);
+    const error = await bridge
+      .use((client) => client.bridge.runQuery({ connectionId: 'c1', sql: 'SELECT 1' }))
+      .then(
+        () => null,
+        (caught: unknown) => caught as { code: string; message: string; detail?: string },
+      );
+    expect(error).toMatchObject({ code: 'INTERNAL', message: 'Invalid result from bridge.runQuery' });
+    expect(error?.detail).toMatch(path);
+    expect(`${error?.message} ${error?.detail}`).not.toContain(SECRET);
+    bridge.close();
+  });
+});
+
+describe('unexpected errors', () => {
+  it('reach the agent as fixed text only', async () => {
+    const fake = fakeBridge();
+    const bridge = createBridge({
+      dataDir: fake.dataDir,
+      platform: fake.platform,
+      uid: fake.uid,
+      files: fake.files,
+      connect: () => {
+        throw new Error('EACCES /Users/dev/private/bridge.sock');
+      },
+    });
+    bridge.setScope(SCOPE);
+    const error = await bridge.tools().then(
+      () => null,
+      (caught: unknown) => caught,
+    );
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toBe('The agent bridge failed unexpectedly.');
     bridge.close();
   });
 });

@@ -24,6 +24,23 @@ describe('parseArgs', () => {
     expect(() => parseArgs([], '/w')).toThrow(/--data-dir/);
   });
 
+  // Review of #425, item 4: bridge.json is read from the data folder, which must be on this machine.
+  it('refuses a data folder on a network share or behind a device path', () => {
+    for (const dataDir of [
+      '\\\\server\\share\\suite',
+      '//server/share/suite',
+      '\\\\?\\C:\\suite',
+      '\\\\.\\C:\\suite',
+    ])
+      expect(() => parseArgs(['--data-dir', dataDir], 'C:\\w', 'win32'), dataDir).toThrow(
+        /--data-dir must be a local folder/,
+      );
+    // A relative one under a working directory on a share is refused too.
+    expect(() => parseArgs(['--data-dir', 'suite'], '\\\\server\\share', 'win32')).toThrow(/local folder/);
+    expect(parseArgs(['--data-dir', 'D:\\data'], 'C:\\w', 'win32').dataDir).toBe('D:\\data');
+    expect(parseArgs(['--data-dir', 'data'], 'C:\\w', 'win32').dataDir).toBe('C:\\w\\data');
+  });
+
   it('refuses an argument it does not know', () => {
     expect(() => parseArgs(['--data-dir', '/d', '--token', 'x'], '/w')).toThrow();
     expect(() => parseArgs(['--data-dir', '/d', 'extra'], '/w')).toThrow();

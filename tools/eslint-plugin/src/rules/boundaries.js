@@ -7,6 +7,7 @@ import {
   BROWSER_SAFE,
   CONTRACTS_EXTERNALS,
   IMPORTABLE_ANYWHERE,
+  RESTRICTED_BUILTINS,
   TEST_ONLY,
   UI_KIT_NODE_ENTRY,
   UI_KIT_THEMES_ONLY,
@@ -40,6 +41,26 @@ function describeSource(source) {
   return { kind: 'external', name };
 }
 
+/**
+ * The names an import or re-export takes from its module, or null when it takes the whole module (a namespace or
+ * default import, `export *`, a dynamic import).
+ * @param {import('estree').Node} node
+ * @returns {string[] | null}
+ */
+function takenNames(node) {
+  const name = (/** @type {import('estree').Identifier | import('estree').Literal} */ id) =>
+    id.type === 'Identifier' ? id.name : String(id.value);
+  switch (node.type) {
+    case 'ImportDeclaration':
+      if (node.specifiers.some((s) => s.type !== 'ImportSpecifier')) return null;
+      return node.specifiers.map((s) => (s.type === 'ImportSpecifier' ? name(s.imported) : ''));
+    case 'ExportNamedDeclaration':
+      return node.specifiers.map((s) => name(s.local));
+    default:
+      return null;
+  }
+}
+
 /** @type {import('eslint').Rule.RuleModule} */
 const rule = {
   meta: {
@@ -70,6 +91,11 @@ const rule = {
         'The app shell must not import features; features register themselves with defineFeature() (spec 03 §5).',
       nodeBuiltin:
         '@suite/{{from}} runs in a browser or the renderer and may not import Node built-ins ("{{source}}").',
+      bannedBuiltin: '@suite/{{from}} may not import "{{source}}" (tools/eslint-plugin/src/policy.js).',
+      bannedBuiltinApi:
+        '@suite/{{from}} may not use {{name}} from "{{source}}": it writes or changes files (tools/eslint-plugin/src/policy.js).',
+      wholeBuiltin:
+        '@suite/{{from}} imports "{{source}}" by name only, so the lint can see it uses no write API (tools/eslint-plugin/src/policy.js).',
       electronImport: 'Only apps/desktop may import electron.',
       contractsExternal: '@suite/contracts may only depend on zod (spec 01 §3.1), not "{{source}}".',
       testOnly: '@suite/{{to}} is test tooling; import it only from test files.',
@@ -157,11 +183,26 @@ const rule = {
         case 'electron':
           if (ownName !== 'desktop') context.report({ node, messageId: 'electronImport' });
           return;
-        case 'builtin':
-          if (BROWSER_SAFE.has(ownName) && !test) {
+        case 'builtin': {
+          if (test) return;
+          if (BROWSER_SAFE.has(ownName)) {
             context.report({ node, messageId: 'nodeBuiltin', data: { from: ownName, source } });
+            return;
           }
+          const banned = RESTRICTED_BUILTINS[ownName]?.[source.replace(/^node:/, '')];
+          if (banned === undefined) return;
+          const data = { from: ownName, source };
+          if (banned === true) {
+            context.report({ node, messageId: 'bannedBuiltin', data });
+            return;
+          }
+          const names = takenNames(node);
+          if (names === null) context.report({ node, messageId: 'wholeBuiltin', data });
+          else
+            for (const name of names.filter((taken) => banned.includes(taken)))
+              context.report({ node, messageId: 'bannedBuiltinApi', data: { ...data, name } });
           return;
+        }
         case 'workspace': {
           const to = target.name;
           if (

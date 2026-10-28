@@ -4,6 +4,24 @@ import { randomBytes } from 'node:crypto';
 // per-response nonce envelope. The payload is JSON on one line with every "<" written as <, so the JSON stays valid
 // and no closing tag (or any tag) can appear inside it. Our own lines sit outside.
 
+/**
+ * The most data one result carries, in UTF-8 bytes after escaping. The rest is cut, and a line after the envelope says
+ * so (review of #425).
+ */
+export const RESULT_DATA_MAX_BYTES = 2 * 1024 * 1024;
+
+const CUT_NOTE = 'The data was cut at 2 MiB: ask for fewer rows or columns.';
+
+/** `json` cut to RESULT_DATA_MAX_BYTES in UTF-8, at a character boundary; null when it fits. */
+function capped(json: string): string | null {
+  const bytes = Buffer.from(json, 'utf8');
+  if (bytes.length <= RESULT_DATA_MAX_BYTES) return null;
+  let end = RESULT_DATA_MAX_BYTES;
+  // Back off continuation bytes (10xxxxxx), so no character is split.
+  while (end > 0 && ((bytes[end] ?? 0) & 0xc0) === 0x80) end--;
+  return bytes.subarray(0, end).toString('utf8');
+}
+
 export interface UntrustedParts {
   /** One fixed line naming the source; names from the store in it go through `plainLabel`. */
   source: string;
@@ -15,8 +33,10 @@ export interface UntrustedParts {
 /** Wraps `payload` in an envelope with a fresh nonce (`nonce` is for tests). */
 export function untrusted(parts: UntrustedParts, nonce = randomBytes(16).toString('hex')): string {
   const json = (JSON.stringify(parts.payload) ?? 'null').replaceAll('<', '\\u003c');
-  const lines = [parts.source, `<untrusted-data-${nonce}>`, json, `</untrusted-data-${nonce}>`];
+  const cut = capped(json);
+  const lines = [parts.source, `<untrusted-data-${nonce}>`, cut ?? json, `</untrusted-data-${nonce}>`];
   if (parts.note) lines.push(parts.note);
+  if (cut !== null) lines.push(CUT_NOTE);
   return lines.join('\n');
 }
 

@@ -27,10 +27,11 @@ export interface StdioOptions {
  * client closes, and rejects at once on bad arguments.
  */
 export async function runStdio(options: StdioOptions): Promise<void> {
-  const args = parseArgs(options.argv, options.cwd);
+  const platform = options.platform ?? process.platform;
+  const args = parseArgs(options.argv, options.cwd, platform);
   const bridge = createBridge({
     dataDir: args.dataDir,
-    platform: options.platform ?? process.platform,
+    platform,
     uid: options.uid !== undefined ? options.uid : (process.getuid?.() ?? null),
     files: options.files ?? nodeFiles,
     connect: options.connect,

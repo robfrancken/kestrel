@@ -24,6 +24,7 @@ import { ALWAYS_LISTED, SUITE_TOOLS } from './tools/index';
 import { plainLabel } from './untrusted';
 
 const ROOTS_TIMEOUT_MS = 5000;
+const NOT_OFFERED = "isn't available: the user hasn't turned it on in {brand}'s Settings → Agents.";
 /** The client's roots tried for a Project, in order; each try is a handshake. */
 const MAX_ROOTS = 4;
 
@@ -108,6 +109,9 @@ export function createSuiteMcpServer({ bridge, fallbackRoot }: SuiteMcpServerOpt
     await ready;
     const tool = SUITE_TOOLS.find((candidate) => candidate.name === request.params.name);
     if (!tool) return failure(`There is no tool named ${plainLabel(request.params.name)}.`);
+    // A tool listed only when the bridge offers it (run_write) is called only while it does (review of #425).
+    if (!ALWAYS_LISTED.includes(tool.name) && !(await bridge.tools())?.includes(tool.name))
+      return failure(withBrand(`${tool.name} ${NOT_OFFERED}`));
     return tool.call(bridge, request.params.arguments);
   });
 
