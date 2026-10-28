@@ -24,7 +24,7 @@ import {
 } from './endpoint';
 import { BRIDGE_HANDLERS, bridgeCallHandlers, type BridgeMethodHandlers } from './handlers';
 import { REVIEW_HANDLERS } from './review';
-import { projectForRoot, toolsFor, visibleConnections } from './scope';
+import { projectForRoot, toolsFor, visibleConnections, writable } from './scope';
 import { SITES_HANDLERS } from './sites';
 import { startBridgeServer, type BridgeClient, type BridgeServer } from './server';
 import { randomSecret, removeTokenFile, writeTokenFile } from './token';
@@ -35,7 +35,8 @@ export type { BridgeMethodHandlers } from './handlers';
 // on. Off means nothing exists: no socket, no pipe, no bridge.json, not even one a crash or a failed start left. Each
 // start, and each rotation, makes a new token; a rotation and turning it off disconnect every client. Access, sources,
 // the Project's links and protection are read again on every call; when they change, a running call that can no
-// longer see its connection is cancelled, and each proven client is told when its tools change.
+// longer see its connection, or a write that can no longer write to it, is cancelled, and each proven client is told
+// when its tools change.
 
 /** What main worked out, and test seams. */
 export interface McpBridgeOptions {
@@ -108,8 +109,10 @@ function createMcpBridge(services: CoreServices, options: McpBridgeOptions): Mcp
     return now;
   };
 
-  const stillVisible = (client: BridgeClient, connectionId: string): boolean =>
-    visibleConnections(services, client.info?.project ?? null).some((v) => v.config.id === connectionId);
+  const stillAllowed = (client: BridgeClient, connectionId: string, writes: boolean): boolean =>
+    visibleConnections(services, client.info?.project ?? null).some(
+      (v) => v.config.id === connectionId && (!writes || writable(v)),
+    );
 
   const { handlers, calls } = bridgeCallHandlers({
     services,
@@ -214,7 +217,7 @@ function createMcpBridge(services: CoreServices, options: McpBridgeOptions): Mcp
     accessChanged: () => bridge.changed(),
 
     changed() {
-      calls.revoke(stillVisible);
+      calls.revoke(stillAllowed);
       if (!running) return;
       for (const client of proven()) {
         const tools = toolsFor(services, client.info?.project ?? null);

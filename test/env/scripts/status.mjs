@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { assertComposeAvailable, compose } from '../src/compose.js';
+import { MSSQL } from '../src/environment.js';
 
 assertComposeAvailable();
-process.exit(compose(['ps']).status ?? 1);
+process.exit(compose(['--profile', MSSQL.profile, 'ps']).status ?? 1);
