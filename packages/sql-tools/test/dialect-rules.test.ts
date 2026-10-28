@@ -4,11 +4,22 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { RULES, rulesFor } from '../src/dialects';
-import { findParameters, formatSql, quoteIdentifier, tokenize } from '../src';
+import { classify, findParameters, formatSql, quoteIdentifier, splitStatements, tokenize } from '../src';
 import type { SqlDialect } from '../src/types';
+import { loadCorpus } from './corpus';
 
 const SRC = join(import.meta.dirname, '../src');
-const DIALECTS: SqlDialect[] = ['duckdb', 'generic', 'mariadb', 'mysql', 'postgres', 'sqlite', 'sqlserver'];
+const DIALECTS: SqlDialect[] = [
+  'cockroachdb',
+  'duckdb',
+  'generic',
+  'mariadb',
+  'mysql',
+  'postgres',
+  'redshift',
+  'sqlite',
+  'sqlserver',
+];
 
 /** The package's own source files outside `src/dialects/` and the tests; `types.ts` declares the dialect union. */
 const sources = readdirSync(SRC)
@@ -30,7 +41,9 @@ describe('dialect rules (WP 4.1)', () => {
       expect(text, name).not.toMatch(/dialect\s*[!=]==/);
       expect(text, name).not.toMatch(/Record<SqlDialect/);
       // Naming a dialect is a branch on it: `isMySql(dialect)`, `new Set(['mysql', …]).has(dialect)`.
-      expect(text, name).not.toMatch(/'(postgres|mysql|mariadb|sqlite|generic|duckdb|sqlserver)'/);
+      expect(text, name).not.toMatch(
+        /'(postgres|mysql|mariadb|sqlite|generic|duckdb|sqlserver|cockroachdb|redshift)'/,
+      );
     }
   });
 
@@ -69,5 +82,32 @@ describe('dialect rules (WP 4.1)', () => {
     const options = { keywordCase: 'upper', indent: '  ' } as const;
     expect(formatSql('select [a] from [t]', 'sqlserver', options)).toBe('SELECT\n  [a]\nFROM\n  [t]');
     expect(formatSql('select @x, :y, ?', 'sqlserver', options)).toBe('SELECT\n  @x,\n  :y,\n  ?');
+  });
+
+  // WP 5.6: CockroachDB and Amazon Redshift start from the Postgres rules; WP 5.6 PR 2 adds what each reads
+  // differently.
+  it('splits, classifies and quotes cockroachdb and redshift like postgres', () => {
+    const cases = loadCorpus().filter((c) => c.dialect === 'postgres');
+    expect(cases.length).toBeGreaterThan(20);
+    for (const dialect of ['cockroachdb', 'redshift'] as const) {
+      for (const { id, sql } of cases) {
+        const postgres = splitStatements(sql, 'postgres');
+        expect(splitStatements(sql, dialect), `${dialect} ${id}`).toEqual(postgres);
+        for (const { text } of postgres)
+          expect(classify(text, dialect), `${dialect} ${id}`).toEqual(classify(text, 'postgres'));
+      }
+      for (const name of ['plain', 'Mixed', 'with space', 'a"b', 'select'])
+        expect(quoteIdentifier(name, dialect), `${dialect} ${name}`).toBe(quoteIdentifier(name, 'postgres'));
+    }
+  });
+
+  it("formats cockroachdb with sql-formatter's postgresql language and redshift with its redshift one", () => {
+    // QUALIFY is a clause in Redshift; the postgresql language reads it as an alias.
+    const options = { keywordCase: 'upper', indent: '  ' } as const;
+    const sql = 'select a from t qualify row_number() over () = 1';
+    expect(formatSql(sql, 'cockroachdb', options)).toBe(formatSql(sql, 'postgres', options));
+    expect(formatSql(sql, 'redshift', options)).toBe(
+      'SELECT\n  a\nFROM\n  t\nQUALIFY\n  row_number() over () = 1',
+    );
   });
 });

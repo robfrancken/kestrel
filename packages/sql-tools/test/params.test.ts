@@ -35,8 +35,9 @@ describe('findParameters', () => {
   });
 
   it('reads ? as an operator only where the dialect has one', () => {
+    // CockroachDB has jsonb's `?` operators too (WP 5.6).
     for (const [dialect, rules] of Object.entries(RULES))
-      expect(rules.questionMarkOperator, dialect).toBe(dialect === 'postgres');
+      expect(rules.questionMarkOperator, dialect).toBe(dialect === 'postgres' || dialect === 'cockroachdb');
   });
 
   it('finds nothing in an empty text', () => {

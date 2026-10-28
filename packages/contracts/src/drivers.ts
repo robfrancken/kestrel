@@ -54,6 +54,7 @@ export interface DriverCapabilities {
   identifierMaxLength: number;
   features?: DriverFeature[]; // absent = none
   security?: SecurityCapabilities; // WP 5.11 (K3): declared with `securityDdl`; absent without it
+  savepoints?: boolean; // WP 5.6 (2.40.0): absent = true; false (Redshift): the core never relies on a SAVEPOINT
 }
 
 export interface ConnectionFieldSpec {
@@ -120,6 +121,7 @@ export const DriverCapabilitiesSchema = z.object({
   identifierMaxLength: z.number().int().positive(),
   features: z.array(DriverFeatureSchema).optional(),
   security: SecurityCapabilitiesSchema.optional(),
+  savepoints: z.boolean().optional(),
 });
 
 export const ConnectionFieldSpecSchema = z.object({

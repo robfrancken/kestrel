@@ -56,9 +56,15 @@ export type ConformanceGroup = (typeof CONFORMANCE_GROUPS)[number];
 /**
  * The single tests inside a group that an engine may declare it can't run (WP 5.4), as `<group>.<case>`. A declared
  * `introspection.foreignKeyCascade` (an engine without cascading foreign keys, whose fixture creates suite_orders' key
- * with no delete action) checks that the key reports `noAction` or `restrict` instead of `cascade`.
+ * with no delete action) checks that the key reports `noAction` or `restrict` instead of `cascade`. A declared
+ * `errors.unknownDatabase` (WP 5.6) is an engine that accepts any database name at connect and errors only when a name
+ * resolves (CockroachDB).
  */
-export const CONFORMANCE_CASES = ['structure.addForeignKey', 'introspection.foreignKeyCascade'] as const;
+export const CONFORMANCE_CASES = [
+  'structure.addForeignKey',
+  'introspection.foreignKeyCascade',
+  'errors.unknownDatabase',
+] as const;
 
 export type ConformanceCase = (typeof CONFORMANCE_CASES)[number];
 

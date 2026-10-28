@@ -15,12 +15,18 @@ describe('dialectOfEngine', () => {
     ]);
   });
 
+  // WP 5.6: CockroachDB and Amazon Redshift write their own dialects, which start from Postgres's rules.
+  it('names CockroachDB and Amazon Redshift as their own dialects', () => {
+    expect(dialectOfEngine('cockroachdb')).toBe('cockroachdb');
+    expect(dialectOfEngine('redshift')).toBe('redshift');
+  });
+
   it('gives libSQL the SQLite dialect', () => {
     expect(dialectOfEngine('libsql')).toBe('sqlite');
   });
 
   it('is generic for any other engine, and for none', () => {
-    for (const engine of ['oracle', 'cockroachdb', 'generic', '', 'toString', '__proto__', null, undefined])
+    for (const engine of ['oracle', 'generic', '', 'toString', '__proto__', null, undefined])
       expect(dialectOfEngine(engine)).toBe('generic');
   });
 

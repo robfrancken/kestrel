@@ -11,7 +11,7 @@ describe('dialectOf', () => {
       'mariadb',
       'sqlite',
     ]);
-    expect(dialectOf('cockroachdb')).toBe('generic');
+    expect(dialectOf('oracle')).toBe('generic');
     expect(dialectOf(null)).toBe('generic');
     expect(dialectOf(undefined)).toBe('generic');
   });
@@ -22,6 +22,11 @@ describe('dialectOf', () => {
 
   it('is sqlserver for SQL Server (WP 5.3)', () => {
     expect(dialectOf('sqlserver')).toBe('sqlserver');
+  });
+
+  it('is cockroachdb and redshift for CockroachDB and Amazon Redshift (WP 5.6)', () => {
+    expect(dialectOf('cockroachdb')).toBe('cockroachdb');
+    expect(dialectOf('redshift')).toBe('redshift');
   });
 
   it('is sqlite for libSQL (WP 5.7)', () => {
