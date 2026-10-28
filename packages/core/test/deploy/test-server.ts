@@ -26,8 +26,11 @@ import type {
   StageInput,
   StageOutcome,
 } from '#core/applets/deploy/runner/types';
+import { BACKUP_CHECKS_HEADER, BACKUP_LIST_HEADER } from '#core/applets/deploy/changes/areas/backup-read';
 import { READ_HEADER } from '#core/applets/deploy/changes/read';
+import { LOGS_HEADER } from '#core/applets/deploy/logs/scripts';
 import { LOG_HEADER } from '#core/applets/deploy/server';
+import { AUDIT_HEADER } from '#core/servers/audit';
 import { PROBE_HEADER } from '#core/servers/probe';
 
 // What the contract suite needs to put the fake in place, from test code the app can't import (review of #154).
@@ -40,11 +43,13 @@ export { useTestDeployBackend } from '#core/applets/deploy/backend';
 // `prepared` after a prepare (its process gone, as the runner's prepare PID exits at once) and as `activating` after a
 // preswitch (several Servers, deploy Phase 2 plan §3.7), the unfinished release removed and the history line written
 // when a run ends, and a cancel that ends the running step. Its "scripts" are the stage inputs as JSON, which only it
-// reads. It answers the service's own commands (checks and log reads), the Server probe and the change-set engine's
-// read by their header line: every Server is Ubuntu 24.04 with PHP 8.3, nginx and passwordless sudo, and none of
-// {applet.deploy}'s managed files yet. The `.env` key editor and the deploy key (deploy Phase 2 plan §3.6) work on
+// reads. It answers the service's own commands (checks and log reads), the Server probe, the change-set engine's read
+// and the backup area's checks and listing by their header line: every Server is Ubuntu 24.04 with PHP 8.3, nginx and
+// passwordless sudo, and none of {applet.deploy}'s managed files yet. It answers the audit's script too (deploy Phase 4
+// plan §3.3). The `.env` key editor and the deploy key (deploy Phase 2 plan §3.6) work on
 // each path's `.env` values, their snapshots as releases go live, and its key, kept in memory; the git host offers one
-// ed25519 key (GitHub's published one for github.com).
+// ed25519 key (GitHub's published one for github.com). Its logs (deploy Phase 4 plan §3.2) are each path's app log, kept
+// in memory, and a line of root's for every other source, all in folders only root can write.
 
 /** A Server path as the fake keeps it. */
 export interface FakeDeployFolder {
@@ -64,6 +69,8 @@ export interface FakeDeployFolder {
   envSnapshots: Map<string, Map<string, string>>;
   /** The deploy key's public half, once made. */
   repoKey: DeployRepoKey | null;
+  /** The app's laravel.log (deploy Phase 4 plan §3.2). */
+  appLog: string;
 }
 
 export interface TestDeployServer extends DeployBackend {
@@ -74,6 +81,8 @@ export interface TestDeployServer extends DeployBackend {
   drop(deployId: string): void;
   /** The archive an upload sent into the run folder on that Server (deploy Phase 2 plan PR 18). */
   uploaded(serverId: string, deployId: string): Buffer | undefined;
+  /** The log follows running on that Server (deploy Phase 4 plan §3.2). */
+  following(serverId: string): number;
 }
 
 export interface TestDeployServerOptions {
@@ -95,6 +104,8 @@ export interface TestDeployServerOptions {
   previewError?: string;
   /** Holds an upload until the promise settles, or until its signal aborts it (a cancel). */
   holdUpload?: (deployId: string) => Promise<void> | null;
+  /** Holds a log follow's process until the promise settles (deploy Phase 4 plan §3.2). */
+  holdFollow?: () => Promise<void> | null;
 }
 
 /** The pending migrations the fake's Laravel app has: the second one is destructive. */
@@ -170,6 +181,7 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
         env: null,
         envSnapshots: new Map(),
         repoKey: null,
+        appLog: '[2026-10-28 09:00:00] production.INFO: Order 1042 paid\n',
       };
       folders.set(key, found);
     }
@@ -562,6 +574,33 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
   }
 
   /**
+   * The audit's script (servers/audit.ts): sshd with keys only, unattended upgrades on, the login's own sudo, sshd and
+   * nginx listening, fail2ban off. ufw isn't installed (the probe names no ufw), so the firewall is off.
+   */
+  function audit(script: string): SshExecResult {
+    const marker = quoted(script, 'K');
+    const say = (...fields: string[]): string => `\x1e${marker}\x1f${fields.join('\x1f')}\n`;
+    return answer(
+      [
+        say('sshd.read', 'yes'),
+        say('sshd', 'port', '22'),
+        say('sshd', 'permitrootlogin', 'no'),
+        say('sshd', 'passwordauthentication', 'no'),
+        say('uu', 'install ok installed'),
+        say('periodic', 'APT::Periodic::Update-Package-Lists', '"1";'),
+        say('periodic', 'APT::Periodic::Unattended-Upgrade', '"1";'),
+        say('sudo', 'deploy', 'yes'),
+        say('fail2ban', 'inactive'),
+        say('updates', '0'),
+        say('foreign', '0'),
+        say('ports.root', 'yes'),
+        say('port', 'tcp LISTEN 0 4096 0.0.0.0:22 0.0.0.0:* users:(("sshd",pid=1,fd=3))'),
+        say('port', 'tcp LISTEN 0 511 0.0.0.0:80 0.0.0.0:* users:(("nginx",pid=2,fd=6))'),
+      ].join(''),
+    );
+  }
+
+  /**
    * The change-set engine's read (changes/read.ts): a Server with none of {applet.deploy}'s files yet, whose deploy
    * paths belong to `deploy` (home /home/deploy, group deploy).
    */
@@ -710,6 +749,100 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
     return answer('');
   }
 
+  /** The words of a `NAME=('…' '…')` list the log scripts set. */
+  const words = (script: string, name: string): string[] =>
+    [
+      ...(new RegExp(`(?:^|\\n)${name}=\\(([^\\n]*)\\)`).exec(script)?.[1] ?? '').matchAll(
+        /'((?:[^']|'\\'')*)'/g,
+      ),
+    ].map((match) => (match[1] ?? '').replace(/'\\''/g, "'"));
+  const number = (script: string, name: string): number =>
+    Number(new RegExp(`(?:^|\\n)${name}=(\\d+)`).exec(script)?.[1] ?? '0');
+  /** A log's text: the app's from its path's folder, else one line of root's. */
+  const logText = (serverId: string, file: string): string => {
+    const app = /^(.+?)(?:\/current)?\/storage\/logs\/laravel(?:-[\d-]+)?\.log$/.exec(file);
+    if (app) return folder(serverId, app[1] ?? '').appLog;
+    return file.includes('access')
+      ? '203.0.113.7 - - [28/Oct/2026:09:00:00 +0000] "GET /up HTTP/1.1" 200 2\n'
+      : `[28-Oct-2026 09:00:00] NOTICE: ${file.slice(file.lastIndexOf('/') + 1)}\n`;
+  };
+  const follows = new Map<string, number>();
+
+  /** The log check and reads (logs.sh): the app's log, root's sources stat'ed, and a window as logs_read cuts it. */
+  function logs(serverId: string, script: string): SshExecResult {
+    const marker = value(script, 'LOGS_MARKER');
+    if (script.trimEnd().endsWith('logs_check')) {
+      const dir = value(script, 'LOGS_APP_DIR');
+      const app = Buffer.byteLength(logText(serverId, `${dir}/laravel.log`));
+      const stat = words(script, 'LOGS_STAT').slice(4);
+      const lines = [['app', 'laravel.log', String(app)]];
+      if (stat.length > 0) lines.push(['root', '1'], ['hardlinks', '1']);
+      for (const entry of stat)
+        lines.push([
+          'stat',
+          entry.endsWith('.log')
+            ? `${entry} root root 640 1 ${Buffer.byteLength(logText(serverId, entry))} regular file`
+            : `${entry} root root 755 2 4096 directory`,
+        ]);
+      return answer(framed(marker, lines));
+    }
+    const [, , from = '+1', , file = ''] = words(script, 'LOGS_READ');
+    const start = Number(from.slice(1)) - 1;
+    const window = Buffer.from(logText(serverId, file), 'utf8').subarray(
+      start,
+      start + number(script, 'LOGS_BYTES'),
+    );
+    // As awk reads the window with the newline the shell adds: an empty last record means the window ended on a line's
+    // end; otherwise a window that stops before the file's end leaves its unfinished last line out.
+    const records = `${window.toString('utf8')}\n`.split('\n');
+    records.pop();
+    if (records.at(-1) === '' || number(script, 'LOGS_EARLY') === 1) records.pop();
+    let first = number(script, 'LOGS_SKIP') === 1 ? 1 : 0;
+    first = Math.max(first, records.length - number(script, 'LOGS_LINES'));
+    const dropped = records.slice(0, first).reduce((sum, record) => sum + Buffer.byteLength(record) + 1, 0);
+    const cut = number(script, 'LOGS_CUT');
+    return {
+      stdout: records
+        .slice(first)
+        .map((record) => `${Buffer.from(record).subarray(0, cut).toString('utf8')}\n`)
+        .join(''),
+      stderr: framed(marker, [
+        ['from', String(dropped)],
+        ['status', '0'],
+      ]),
+      code: 0,
+    };
+  }
+
+  /** A follow (logs_follow): one new line, then nothing until the core ends stdin or kills it. */
+  function followLog(serverId: string): SshProcess {
+    const stdin = new PassThrough();
+    const stdout = new PassThrough();
+    follows.set(serverId, (follows.get(serverId) ?? 0) + 1);
+    let done!: (exit: { code: number | null; signal: string | null }) => void;
+    const exited = new Promise<{ code: number | null; signal: string | null }>((resolve) => (done = resolve));
+    let ended = false;
+    const end = (exit: { code: number | null; signal: string | null }) => {
+      if (ended) return;
+      ended = true;
+      follows.set(serverId, (follows.get(serverId) ?? 1) - 1);
+      stdout.end();
+      done(exit);
+    };
+    setTimeout(() => {
+      if (!ended) stdout.write('production.INFO: followed\n');
+    }, 5);
+    stdin.on('finish', () => end({ code: 0, signal: null }));
+    stdin.resume();
+    return {
+      stdin,
+      stdout,
+      stderr: Readable.from([]),
+      exited,
+      kill: () => end({ code: null, signal: 'KILL' }),
+    };
+  }
+
   return {
     folder,
     knownHosts,
@@ -729,17 +862,24 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
           if (script.startsWith(CHECKS_HEADER)) return Promise.resolve(checks(serverId, script));
           if (script.startsWith(LOG_HEADER)) return Promise.resolve(log(serverId, script));
           if (script.startsWith(PROBE_HEADER)) return Promise.resolve(probe(script));
+          if (script.startsWith(AUDIT_HEADER)) return Promise.resolve(audit(script));
           if (script.startsWith(READ_HEADER)) return Promise.resolve(read(script));
+          // No database engine and no backup timer yet (deploy Phase 4 plan §3.4): nothing to report.
+          if (script.startsWith(BACKUP_CHECKS_HEADER) || script.startsWith(BACKUP_LIST_HEADER))
+            return Promise.resolve(answer(''));
           if (script.startsWith(ENV_KEYS_HEADER)) return Promise.resolve(envKeys(serverId, script));
           if (script.startsWith(ENV_CHANGED_HEADER)) return Promise.resolve(envChanged(serverId, script));
           if (script.startsWith(REPO_KEY_HEADER)) return Promise.resolve(repoKey(serverId, script));
           if (script.startsWith(REPO_KEY_CREATE_HEADER)) return Promise.resolve(createKey(serverId, script));
           if (script.startsWith(REPO_HOST_TRUST_HEADER)) return Promise.resolve(trustHost(serverId, script));
+          if (script.startsWith(LOGS_HEADER)) return Promise.resolve(logs(serverId, script));
           return Promise.resolve({ stdout: '', stderr: 'unknown command', code: 127 });
         },
         spawn: (command) => {
           const script = unwrap(command);
           if (script.startsWith(ENV_WRITE_HEADER)) return Promise.resolve(envWrite(serverId, script));
+          if (script.startsWith(LOGS_HEADER))
+            return (options.holdFollow?.() ?? Promise.resolve()).then(() => followLog(serverId));
           return Promise.reject(new Error('The fake deploy server runs no other processes'));
         },
         close: () => Promise.resolve(),
@@ -761,6 +901,7 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
     },
 
     uploaded: (serverId, deployId) => archives.get(`${serverId}:${deployId}`),
+    following: (serverId) => follows.get(serverId) ?? 0,
 
     runner: {
       async uploadArchive({ session, runDir, archive, signal }) {

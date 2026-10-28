@@ -10,6 +10,7 @@
         "workers": "Workers",
         "cron": "Cron",
         "firewall": "Firewall",
+        "audit": "Audit",
         "activity": "Activity"
       },
       "refresh": "Refresh",
@@ -581,7 +582,95 @@
         "resume": "Couldn’t continue provisioning",
         "cancel": "Couldn’t cancel provisioning",
         "save": "Couldn’t save the server"
-      }
+      },
+      "fromAudit": "From the audit: {finding}. {module} fixes it: review the profile, then Plan. Nothing changes on the server until you Provision."
+    },
+    "audit": {
+      "intro": "A read-only look at sshd, the firewall, updates, sudo and the listening ports. It changes nothing: a fix opens Provision for you to review.",
+      "run": "Run audit",
+      "again": "Run again",
+      "loading": "Reading the last audit…",
+      "running": "Auditing the server…",
+      "empty": "This server has not been audited yet. Run audit reads it without changing anything.",
+      "error": "Could not audit the server",
+      "at": "Audited {time}",
+      "partial": "This audit couldn’t read {checks}: they need root or passwordless sudo.",
+      "check": {
+        "sshd": "sshd’s settings",
+        "firewall": "the firewall",
+        "sudoUsers": "whether sudo asks for a password",
+        "ports": "the processes behind the ports",
+        "unattendedUpgrades": "unattended upgrades",
+        "reboot": "a pending reboot",
+        "fail2ban": "fail2ban",
+        "updates": "the security updates"
+      },
+      "findings": "Findings",
+      "clean": "Nothing found.",
+      "cleanPartial": "Nothing found in what could be read.",
+      "severity": {
+        "high": "High",
+        "medium": "Medium",
+        "low": "Low",
+        "info": "Info"
+      },
+      "finding": {
+        "passwordLogin": {
+          "title": "Password login is on",
+          "text": "sshd takes passwords, which can be guessed. SSH hardening turns them off; keys keep working."
+        },
+        "rootLogin": {
+          "title": "Root can log in",
+          "text": "A break-in as root owns the whole server. SSH hardening turns root login off, or limits it to keys when root is the login you use."
+        },
+        "firewallOff": {
+          "title": "The firewall is off",
+          "text": "Every listening port is reachable from anywhere. The firewall module turns ufw on with SSH, HTTP and HTTPS allowed."
+        },
+        "openPort": {
+          "title": "{subject} is open to everyone",
+          "text": "A service listens on every address and the firewall lets it through. Close it in the firewall, or bind the service to 127.0.0.1."
+        },
+        "noUnattendedUpgrades": {
+          "title": "Unattended upgrades are off",
+          "text": "Security updates wait until someone installs them. Unattended upgrades install them every day."
+        },
+        "sudoNoPassword": {
+          "title": "sudo asks {subject} for no password",
+          "text": "Anyone with that login is root. Remove its NOPASSWD line with visudo, unless {applet.deploy} logs in as this user from another saved server."
+        },
+        "rebootRequired": {
+          "title": "A reboot is waiting",
+          "text": "Updates installed need a restart to take effect. Reboot the server when it suits you."
+        },
+        "securityUpdates": {
+          "title": "Security updates waiting: {subject}",
+          "text": "Packages with known security fixes aren’t updated yet. Unattended upgrades install them; until then, run apt upgrade on the server."
+        },
+        "noFail2ban": {
+          "title": "fail2ban isn’t running",
+          "text": "Nothing bans addresses that keep failing to log in. The fail2ban module installs it and watches sshd."
+        },
+        "foreignFirewall": {
+          "title": "Rules outside ufw: {subject}",
+          "text": "iptables or nftables hold rules ufw doesn’t manage, such as Docker’s, which can open ports past ufw. Check them on the server."
+        }
+      },
+      "fix": "Fix in {module}",
+      "ports": "Listening ports",
+      "portsNone": "None read.",
+      "noProcess": "Process unknown",
+      "everyAddress": "Every address",
+      "oneAddress": "One address only",
+      "sudoUsers": "sudo, admin and wheel members",
+      "sudoUsersNone": "No one is in sudo, admin or wheel.",
+      "unprompted": {
+        "yes": "Never asked for a password",
+        "no": "Asked for a password",
+        "unknown": "Unknown without sudo"
+      },
+      "updates": "Security updates waiting: {count}",
+      "updatesUnknown": "Security updates waiting: unknown"
     }
   }
 }

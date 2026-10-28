@@ -303,6 +303,8 @@ export const SITES_REASONS = [
   'notSharable', // INVALID_INPUT: the site has no running web process to share
   'notCreatedHere', // INVALID_INPUT: an adopted worktree's database {brand} didn't create
   'serviceNotInstalled', // INVALID_INPUT: a native service whose runtime isn't installed yet
+  // 2.37.0
+  'targetExists', // INVALID_INPUT: a branch's copy of the main database would replace a database that exists
 ] as const;
 export type SitesReason = (typeof SITES_REASONS)[number];
 

@@ -51,6 +51,7 @@ import type {
   ProvisionRunState,
   ProvisionRunSummary,
   ServerChangeRequest,
+  ServerAudit,
   ServerSecretKey,
   NativeServiceKind,
   SessionChecklist,
@@ -70,6 +71,8 @@ import type {
   TimelineFilter,
   TimelineRetention,
   WorkspaceState,
+  SmokeRun,
+  SmokeRunSummary,
 } from '@suite/contracts';
 import type { LedgerRow, LedgerUse } from '@suite/egress';
 
@@ -690,6 +693,19 @@ export interface AppStore {
     recent(limit: number): StoredDeployRun[];
   };
   /**
+   * Deploy Phase 4 plan §3.1.2 (DEPLOY-38): a deploy's smoke runs, newest first by start time (then by when they were
+   * put). A run goes with its deploy run.
+   */
+  deploySmokeRuns: {
+    /** Inserts the run, or replaces the one with its smokeRunId. Its deploy run must exist. */
+    put(run: SmokeRun): void;
+    get(smokeRunId: string): SmokeRun | null;
+    /** The environment's newest `limit` runs, without their checks. */
+    list(projectId: string, environmentKey: string, limit: number): SmokeRunSummary[];
+    /** Keeps the environment's newest `keep` runs; returns how many went. */
+    prune(projectId: string, environmentKey: string, keep: number): number;
+  };
+  /**
    * Deploy Phase 2 plan §2 choice 8: this machine's Server change jobs, newest first by start time (then by when they
    * were put). Removing a Server removes its jobs; a job keeps its Project's id once the Project is gone.
    */
@@ -730,6 +746,12 @@ export interface AppStore {
     unfinished(): StoredProvisionRun[];
     /** Keeps the Server's newest `keep` runs, and every unfinished one; returns how many went. */
     prune(serverId: string, keep: number): number;
+  };
+  /** Deploy Phase 4 plan §3.3: each Server's last audit, replaced by the next. Removing a Server removes it. */
+  serverAudits: {
+    get(serverId: string): ServerAudit | null;
+    /** Replaces the Server's audit. The Server must exist. */
+    put(audit: ServerAudit): void;
   };
   /** Run-code design §4. Removing a Project makes its scratchpads global (projectId and environmentKey null). */
   codeScratchpads: {

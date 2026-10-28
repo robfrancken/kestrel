@@ -1,8 +1,15 @@
-import { defineHandlers, pendingHandlers } from '#core/server/handlers';
+import { defineHandlers } from '#core/server/handlers';
+import { deployService } from '../service';
 
-// Smoke checks (deploy Phase 4 plan §3.1): the recipe's read-only checks after a deploy, through `code`'s readOnly runner
-// and the database's gate. They land in WP 15.22 (Phase 4 PR 2); until then every method rejects UNSUPPORTED.
+// Smoke checks (deploy Phase 4 plan §3.1.2, DEPLOY-38): the recipe's read-only checks against a deploy's current
+// release, through `code`'s readOnly runner and the database's gate. A run's progress arrives as deploy.smoke.changed;
+// nothing rolls back.
+
+const smoke = (services: Parameters<typeof deployService>[0]) => deployService(services).smoke;
 
 export default defineHandlers({
-  ...pendingHandlers('15.22', ['deploy.smoke.run', 'deploy.smoke.get', 'deploy.smoke.list']),
+  'deploy.smoke.run': ({ deployId }, { services, origin }) => smoke(services).run(deployId, origin),
+  'deploy.smoke.get': ({ smokeRunId }, { services }) => smoke(services).get(smokeRunId),
+  'deploy.smoke.list': ({ projectId, environmentKey }, { services }) =>
+    smoke(services).list(projectId, environmentKey),
 });

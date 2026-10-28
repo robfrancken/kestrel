@@ -10,6 +10,7 @@ import {
   type ProvisionContext,
   type ProvisionPlan,
   type ProvisionProfile,
+  type ServerBackup,
   type ServerManagedState,
   type ServerProbe,
 } from '@suite/contracts';
@@ -20,12 +21,15 @@ import { onLifecycle } from '#core/runtime/lifecycle';
 import { registerEnvironmentTargets } from '#core/servers/environment-targets';
 import { probeServer } from '#core/servers/probe';
 import type { CoreServices, EventBus, OriginPort } from '#core/services';
+import { createServerAudits, type ServerAudits } from './audit/audit';
 import { deployBackend, deployer, type DeployBackend } from './backend';
+import { listBackups } from './changes/areas/backup-read';
 import { createServerChanges, type ServerChanges } from './changes/plan';
 import { createDeployEnv, environmentTarget, type DeployEnv } from './env';
 import { inspectTarget, lockView } from './inspect';
 import { createServerJobs, type ServerJobs } from './jobs/jobs';
 import { createJobRunner } from './jobs/protocol';
+import { requireRoot } from './jobs/privilege';
 import { createJobRecorder } from './jobs/records';
 import { createProvisionCheck } from './provision/check';
 import { createProvisionPlanner } from './provision/plan';
@@ -37,6 +41,7 @@ import { createDeployRepoKeys, type DeployRepoKeys } from './repo-key';
 import type { ServerDeployState } from './runner/types';
 import { createDeployRuns, type DeployRuns } from './runs';
 import { releasesView } from './server';
+import { createDeploySmoke, type DeploySmoke } from './smoke/service';
 import { createDeployRecorder } from './timeline';
 import { rungInfo, serverOf, targetInfos, usableTarget, type TargetDeps, type UsableTarget } from './targets';
 import { approveWrite } from './write-approval';
@@ -77,10 +82,16 @@ export interface DeployService {
     signal: AbortSignal,
   ): Promise<void>;
   runs: DeployRuns;
+  /** Smoke checks (deploy Phase 4 plan §3.1.2). */
+  smoke: DeploySmoke;
   servers: {
     /** NOT_FOUND for a Server that isn't saved. */
     probe(serverId: string, origin: OriginPort, signal: AbortSignal): Promise<ServerProbe>;
     state(serverId: string, origin: OriginPort, signal: AbortSignal): Promise<ServerManagedState>;
+  };
+  /** Backup timers (deploy Phase 4 plan §3.4): their change sets are `changes`'; NOT_FOUND for a Server not saved. */
+  backups: {
+    list(serverId: string, origin: OriginPort, signal: AbortSignal): Promise<{ backups: ServerBackup[] }>;
   };
   jobs: ServerJobs;
   changes: ServerChanges;
@@ -98,6 +109,8 @@ export interface DeployService {
     discard(planId: string): void;
     runs: ProvisionRuns;
   };
+  /** The read-only security audit (deploy Phase 4 plan §3.3) and each Server's last one. */
+  audit: ServerAudits;
 }
 
 const services = new WeakMap<CoreServices, DeployService>();
@@ -147,6 +160,12 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
   const internals = runtimeInternals(core);
   const { projects, protection } = internals;
   const targetDeps: TargetDeps = { store: core.store, projects, protection };
+  const smoke = createDeploySmoke({
+    services: core,
+    targets: targetDeps,
+    timeline: internals.timeline,
+    notifications: internals.notifications,
+  });
   const runs = createDeployRuns({
     services: core,
     targets: targetDeps,
@@ -159,6 +178,7 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
     }),
     backend,
     by: deployer(),
+    succeeded: (run, origin) => smoke.afterDeploy(run, origin),
   });
   // A provisioning run follows its module jobs through deploy.job.changed, and its own notification stands for theirs.
   let provisionRuns: ProvisionRuns | null = null;
@@ -228,6 +248,7 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
     },
     close: () => {
       runs.closeAll();
+      smoke.closeAll();
       jobs.closeAll();
       provision.runs.closeAll();
     },
@@ -376,6 +397,7 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
     },
 
     runs,
+    smoke,
 
     servers: {
       async probe(serverId, origin, signal) {
@@ -390,10 +412,26 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
       state: (serverId, origin, signal) => changes.state(serverId, origin, signal),
     },
 
+    backups: {
+      async list(serverId, origin, signal) {
+        const server = core.store.servers.get(serverId);
+        if (!server) throw suiteError('NOT_FOUND', `Server ${serverId} not found`);
+        const session = await backend.open(serverId, origin, signal);
+        try {
+          // Root reads the dumps' folders (0700): `sudoRequired` before anything is read, as a change set's plan.
+          const { privilege } = await probeServer(session, signal);
+          return { backups: await listBackups(session, requireRoot(privilege, server.user), signal) };
+        } finally {
+          await session.close();
+        }
+      },
+    },
+
     jobs,
     changes,
     env: createDeployEnv({ target: oneServer, protection, open: openServer, store: core.store }),
     repoKey: createDeployRepoKeys({ target: oneServer, protection, open: openServer }),
     provision,
+    audit: createServerAudits({ store: core.store, open }),
   };
 }

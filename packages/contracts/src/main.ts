@@ -81,15 +81,26 @@ export const MAIN_METHODS = {
   // ("Checks after a deploy"), since a code check runs on the Server too.
   // siteCommand (local sites design D8, WP 13.6): a Project's branch recipe (the project file's sites.branch setup and
   // build commands); `name` is the Project's, `program` its folder, and `args` the command lines, one per command.
+  // siteRecipe (2.37.0, 02 §5.an): a main site's own recipe, as siteCommand but run in the site's own folder, which
+  // main words apart from branch checkouts; `name` is the site's.
   'main.confirmProgram': method(
     z
       .object({
         windowId: z.string().nullable(), // parents the dialog; a wrong id only misplaces it
         // Main words the dialog from it. ssmPlugin (WP 4.1 for 5.19): the AWS Session Manager plugin a tunnel runs.
-        use: z.enum(['dumpTool', 'restoreTool', 'php', 'editor', 'ssmPlugin', 'deployRecipe', 'siteCommand']),
+        use: z.enum([
+          'dumpTool',
+          'restoreTool',
+          'php',
+          'editor',
+          'ssmPlugin',
+          'deployRecipe',
+          'siteCommand',
+          'siteRecipe',
+        ]),
         name: z.string().max(100), // the tool's name ('pg_dump'); '' for php, editor and deployRecipe
         program: z.string(), // the resolved absolute path
-        args: z.array(z.string()).max(40), // the editor: [its command template]; siteCommand: its lines; [] otherwise
+        args: z.array(z.string()).max(40), // the editor: [its command template]; site uses: its lines; [] otherwise
         recipe: z
           .object({
             project: z.string().max(200),

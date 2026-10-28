@@ -150,6 +150,11 @@ async function createPlan(
     );
   const connectionId = linkedConnection(mock, request.projectId, environmentKey);
   const name = databaseName(project.name.replace(/[^a-z0-9_]/gi, '_').toLowerCase(), slug);
+  // A copy never replaces a database that exists already, as the core's (review of #392, B2; 2.37.0).
+  if (mode === 'copy' && connectionId !== null && mock.server(connectionId).databases.has(name))
+    throw suiteError('INVALID_INPUT', `${name} exists already: remove it first, or choose another database`, {
+      data: { reason: 'targetExists' },
+    });
   const warnings: BranchWarning[] = [];
   if (connectionId === null) warnings.push('noConnection');
   if (untrusted) warnings.push('fork');

@@ -11,8 +11,10 @@ import { t, type StringKey } from './strings';
 // will run on a Server: the box names the Project environment and the Server, and lists every line, quoted. Since the
 // review of #154 it also shows what the server fetches (the code it fetches runs too) and the URL it checks. Deploy
 // Phase 2 plan §5.2: the local folder an upload recipe archives, and the worker and cron lines the Server page
-// installs, which run on the Server too. A branch recipe (siteCommand, local sites design D8) lists its lines and the
-// Project folder whose branch checkouts run them.
+// installs, which run on the Server too. Deploy Phase 4 plan §3.1.1 (review of #404): the smoke checks, each by its
+// name and kind, then its SQL or code line by line, so a check that runs code on the Server is never approved unseen.
+// A branch recipe (siteCommand, local sites design D8) lists its lines and the Project folder whose branch checkouts
+// run them; a site's own recipe (siteRecipe, 2.37.0) its lines and the site's folder.
 
 type ProgramParams = MainMethods['main.confirmProgram']['params'];
 
@@ -31,9 +33,16 @@ const MESSAGES: Record<ProgramParams['use'], StringKey> = {
   ssmPlugin: 'program.message.ssmPlugin',
   deployRecipe: 'program.message.deployRecipe',
   siteCommand: 'program.message.siteCommand',
+  siteRecipe: 'program.message.siteRecipe',
 };
 
 type Process = NonNullable<NonNullable<ProgramParams['recipe']>['processes']>[number];
+type SmokeCheck = NonNullable<NonNullable<ProgramParams['recipe']>['smoke']>[number];
+
+const SMOKE_KINDS: Record<SmokeCheck['kind'], StringKey> = {
+  sql: 'program.smokeCheck.sql',
+  code: 'program.smokeCheck.code',
+};
 
 /** A titled section of lines, or nothing when there are none. */
 const section = (title: StringKey, lines: string[]): string[][] =>
@@ -45,9 +54,16 @@ const processLine = (process: Process): string =>
     ? `${visible(process.name)}: ${quoted(process.command)}`
     : `${visible(process.name)} ${quoted(process.schedule)}: ${quoted(process.command)}`;
 
+/** A smoke check as `name (kind):`, then each line of what it runs, indented. */
+const smokeLines = (check: SmokeCheck): string[] => [
+  t(SMOKE_KINDS[check.kind], { name: visible(check.name) }),
+  ...check.text.split('\n').map((line) => `  ${visible(line)}`),
+];
+
 /**
  * The program, and the editor's command template when there is one, values quoted; a recipe's path, what it uploads
- * or fetches from, its health check, its lines, and the processes it keeps running or runs on a schedule.
+ * or fetches from, its health check, its lines, the processes it keeps running or runs on a schedule, and its smoke
+ * checks.
  */
 function detail(params: ProgramParams): string {
   const { recipe } = params;
@@ -65,12 +81,13 @@ function detail(params: ProgramParams): string {
       ...section('program.commands', recipe.commands.map(quoted)),
       ...section('program.keepsRunning', processes.filter((p) => p.kind === 'worker').map(processLine)),
       ...section('program.onSchedule', processes.filter((p) => p.kind === 'cron').map(processLine)),
+      ...section('program.smokeChecks', (recipe.smoke ?? []).flatMap(smokeLines)),
     ]
       .map((lines) => lines.join('\n'))
       .join('\n\n');
   }
-  // A branch recipe's program is the folder its lines run in, and its args are those lines.
-  const site = params.use === 'siteCommand';
+  // A branch recipe's or a site's own recipe's program is the folder its lines run in, and its args are those lines.
+  const site = params.use === 'siteCommand' || params.use === 'siteRecipe';
   const sections = [
     [t(site ? 'program.deployPath' : 'program.program'), quoted(params.program)],
     ...(params.args.length > 0

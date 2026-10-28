@@ -128,7 +128,7 @@ describe('the recipe on a real core', () => {
     await client.sites.start({ siteId: site.id });
     await running;
     expect(main.programs).toEqual([
-      { windowId: 'w1', use: 'siteCommand', name: site.name, program: root, args: lines },
+      { windowId: 'w1', use: 'siteRecipe', name: site.name, program: root, args: lines },
     ]);
     await client.sites.stop({ siteId: site.id });
     await client.sites.start({ siteId: site.id });

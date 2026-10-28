@@ -1,4 +1,5 @@
 import type { AreaModules } from '../area';
+import { backup } from './backup';
 import { cron } from './cron';
 import { firewall } from './firewall';
 import { keepLive } from './keep-live';
@@ -22,4 +23,5 @@ export const AREAS: AreaModules = {
   cron,
   firewall,
   provision,
+  backup,
 };

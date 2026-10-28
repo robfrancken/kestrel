@@ -291,7 +291,7 @@ export function branchesService(core: CoreServices): BranchesService {
         const main = mainId ? store.sites.get(mainId) : null;
         if (main && job.processLines.length > 0)
           store.programApprovals.add(
-            recipeHash(job.processLines, { name: main.name, program: main.rootPath }),
+            recipeHash(job.processLines, { name: main.name, program: main.rootPath, branch: true }),
           );
       }
       plans.delete(planId);

@@ -106,6 +106,28 @@ describe('createProgramConfirmer', () => {
     ]);
   });
 
+  it('lists a site’s own recipe commands, quoted, in its folder, and never says branch checkouts (2.37.0)', async () => {
+    const s = setup();
+    await s.ask({
+      use: 'siteRecipe',
+      name: 'shop',
+      program: '/Users/me/Code/shop',
+      args: ["'{php}' artisan storage:link"],
+    });
+    expect(s.options()?.message).toBe(
+      withBrand(
+        '{brand} will run these commands for the site shop, in its folder. They come from the project file, which anyone who can change the repository can edit.',
+      ),
+    );
+    expect(lines(s.options()?.detail)).toEqual([
+      'In:',
+      '"/Users/me/Code/shop"',
+      '',
+      'Commands:',
+      `"'{php}' artisan storage:link"`,
+    ]);
+  });
+
   it('lists a deploy recipe’s repository, health check and commands, quoted, with where it deploys', async () => {
     const s = setup();
     const recipe = {
@@ -231,6 +253,39 @@ describe('createProgramConfirmer', () => {
       '',
       'Keeps running:',
       'queue: "php artisan queue:work"',
+    ]);
+  });
+
+  it('lists a deploy recipe’s smoke checks line by line, hidden characters escaped (review of #404)', async () => {
+    const s = setup();
+    await s.ask({
+      use: 'deployRecipe',
+      name: '',
+      program: '/var/www/shop',
+      recipe: {
+        project: 'shop',
+        environment: 'Production',
+        server: 'web-1',
+        repository: null,
+        healthCheckUrl: null,
+        commands: [],
+        smoke: [
+          { kind: 'sql', name: 'Users table answers', text: 'select count(*)\nfrom users' },
+          { kind: 'code', name: 'Q\u202Eueue', text: "exec('rm -rf /');\u200B\nreturn 1;" },
+        ],
+      },
+    });
+    expect(lines(s.options()?.detail)).toEqual([
+      'In:',
+      '"/var/www/shop"',
+      '',
+      'Checks after a deploy:',
+      'Users table answers (SQL):',
+      '  select count(*)',
+      '  from users',
+      'Q\\u{202E}ueue (PHP code):',
+      "  exec('rm -rf /');\\u{200B}",
+      '  return 1;',
     ]);
   });
 
