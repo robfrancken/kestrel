@@ -1142,6 +1142,13 @@
     "phase": 3
   },
   {
+    "id": "DEPLOY-38",
+    "area": "Deploy",
+    "title": "Smoke checks, read-only, approved, never roll back by themselves",
+    "text": "Smoke checks, read-only, approved, never roll back by themselves.",
+    "phase": 4
+  },
+  {
     "id": "ACT-1",
     "area": "Server activity",
     "title": "The list, blocking chain and locks are correct on Postgres 14 and 18, MySQL 8.0, 8.4 and 9, and MariaDB 10.11 and 11.8, with one session blocked by another's open transaction",

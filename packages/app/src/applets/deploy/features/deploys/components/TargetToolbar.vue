@@ -8,7 +8,7 @@ import { useI18n } from 'vue-i18n';
 import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
 import ShortcutHint from '#app/shared/components/ShortcutHint.vue';
 import { useShell } from '#app/shell/use-shell';
-import type { ServerReleases } from '../composables/releases';
+import { liveRelease, type ServerReleases } from '../composables/releases';
 import { age, shortSha } from '../composables/view';
 import { useTargetsStore } from '../stores/targets';
 import { useDeployUiStore } from '../stores/ui';
@@ -26,7 +26,7 @@ const environment = computed(() => store.environment(props.target.environmentKey
 const deployable = computed(
   () => props.target.problem === null || props.target.problem === 'recipeNotApproved',
 );
-const live = computed(() => props.releases?.releases.items.find((release) => release.current) ?? null);
+const live = computed(() => liveRelease(props.releases));
 const liveAge = computed(() => age(live.value?.activatedAt ?? null, Date.now()));
 
 /** Runs a command on this environment, as a hand-off envelope (deploy.deploy is a catalogue hand-off). */
