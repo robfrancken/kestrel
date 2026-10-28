@@ -11,6 +11,7 @@ import { quoteIdentifier } from '@suite/sql-tools';
 import { commandOf, prepareBatch } from './batch';
 import { bindParams } from './bind';
 import { sqlserverError } from './errors';
+import { SqlserverIntrospector } from './introspector';
 import { assertReadOnlyAllowed } from './read-only';
 import { Results } from './results';
 import { IGNORE, rowsOf, type TdsPort } from './tds-port';
@@ -39,22 +40,8 @@ const QUERY_PLAN: ColumnMeta = {
 
 const closed = () => suiteError('CONNECTION_LOST', 'The SQL Server session is closed');
 
-/** PR 4 (plan Task 4.2) replaces this with the catalog introspector. */
-const notYet = (): Promise<never> =>
-  Promise.reject(suiteError('UNSUPPORTED', "This driver doesn't read SQL Server's catalog yet"));
-const NO_INTROSPECTION: Introspector = {
-  databases: notYet,
-  schemas: notYet,
-  objects: notYet,
-  table: notYet,
-  ddl: notYet,
-  completion: notYet,
-  types: notYet,
-  estimateCount: notYet,
-};
-
 export class SqlserverSession implements DriverSession {
-  readonly introspector: Introspector = NO_INTROSPECTION;
+  readonly introspector: Introspector;
   /** XACT_STATE() was -1 after an error: only a ROLLBACK helps. */
   private failed = false;
   /** A read-only batch's rollback wrap is open: no transaction the caller sees. */
@@ -66,7 +53,31 @@ export class SqlserverSession implements DriverSession {
     readonly server: ServerInfo,
     readonly backendId: string,
     private readonly options: SessionOptions,
-  ) {}
+  ) {
+    this.introspector = new SqlserverIntrospector((sql, params) => this.run(sql, params), server);
+  }
+
+  /** A catalog query's rows, keyed by column name, with tedious's values; `?` placeholders bound (introspector.ts). */
+  async run(sql: string, params: readonly CellValue[] = []): Promise<Record<string, unknown>[]> {
+    if (!this.isAlive()) throw closed();
+    const bound = params.length > 0 ? bindParams(sql, params) : null;
+    let names: string[] = [];
+    const rows: Record<string, unknown>[] = [];
+    const handlers = {
+      ...IGNORE,
+      columns: (columns: { colName: string }[]) => {
+        names = columns.map((column) => column.colName);
+      },
+      row: (values: unknown[]) => rows.push(Object.fromEntries(names.map((name, i) => [name, values[i]]))),
+    };
+    try {
+      if (bound) await this.port.rpc(bound.sql, bound.params, handlers);
+      else await this.port.batch(sql, handlers);
+    } catch (error) {
+      throw sqlserverError(error, { sql, password: this.options.password });
+    }
+    return rows;
+  }
 
   /** Sends an attention for the batch that is running (cancel.ts). */
   cancel(): void {
@@ -85,11 +96,11 @@ export class SqlserverSession implements DriverSession {
     // which ends as the caller ends it. Any other runs inside a transaction the session rolls back.
     const wrap =
       this.options.readOnly && assertReadOnlyAllowed(prepared.run) === 'wrap' && !this.port.inTransaction();
-    if (!wrap) return this.run(prepared.run, options);
+    if (!wrap) return this.runBatch(prepared.run, options);
     this.wrapped = true;
     try {
       await this.quiet('BEGIN TRANSACTION');
-      return await this.run(prepared.run, options);
+      return await this.runBatch(prepared.run, options);
     } finally {
       // After an error or a cancel too. A session whose rollback failed may hold the batch's changes: it is done.
       await this.port.batch('IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION', IGNORE).catch(() => {
@@ -99,7 +110,7 @@ export class SqlserverSession implements DriverSession {
     }
   }
 
-  private async run(sql: string, options: ExecuteOptions): Promise<ExecuteResult> {
+  private async runBatch(sql: string, options: ExecuteOptions): Promise<ExecuteResult> {
     const bound = options.params && options.params.length > 0 ? bindParams(sql, options.params) : null;
     const results = new Results(this.port, options);
     try {
