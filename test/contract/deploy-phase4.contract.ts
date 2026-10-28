@@ -11,10 +11,10 @@ import { chosenFolder, contract } from './_harness';
 
 // deploy.smoke.*, deploy.logs.*, deploy.audit.*, deploy.backups.*, deploy.heartbeats.* and deploy.ci.* (deploy Phase 4
 // plan §3, §5.2). Frozen by deploy Phase 4's contract PR (2.36.0). The core rejects every method UNSUPPORTED until the
-// Phase 4 PR that builds it, so each case runs on the mock only until then: 15.22 (smoke checks, PR 2), 15.23 (logs,
-// PR 4), 15.24 (the audit, PR 6), 15.25 (timers: backups in PR 7, run on both; heartbeats in PR 9) and 15.26
-// (push-to-deploy, PR 10). Each case links one Server to a Project's dev environment, whose recipe has a site, a worker
-// and the scheduler, as in deploy-server.contract.ts.
+// Phase 4 PR that builds it, so each case runs on the mock only until then: 15.22 (smoke checks, PR 2), 15.24 (the
+// audit, PR 6), 15.25 (timers: backups in PR 7, run on both; heartbeats in PR 9) and 15.26 (push-to-deploy, PR 10).
+// The logs (15.23, PR 4) run on both. Each case links one Server to a Project's dev environment, whose recipe has a
+// site, a worker and the scheduler, as in deploy-server.contract.ts.
 
 const dirs: string[] = [];
 beforeAll(() => {
@@ -123,25 +123,23 @@ contract('deploy-phase4', ({ test }) => {
     { mockOnly: '15.22' },
   );
 
-  test(
-    'lists an environment’s log sources by id, reads the app’s log bounded, and refuses a source it doesn’t have',
-    async ({ core }) => {
-      const { dev } = await linked(core);
-      const { sources } = await core.deploy.logs.sources(dev);
-      expect(sources.map((source) => source.id)).toEqual(
-        expect.arrayContaining(['app', 'nginxAccess', 'nginxError', 'phpFpm', 'worker:queue']),
-      );
-      for (const source of sources) expect(DeployLogSourceIdSchema.safeParse(source.id).success).toBe(true);
-      const read = await core.deploy.logs.read({ ...dev, source: 'app' });
-      expect(read.lines.every((line) => new TextEncoder().encode(line.text).length <= 4096)).toBe(true);
-      await expect(core.deploy.logs.read({ ...dev, source: 'worker:emails' })).rejects.toMatchObject({
-        code: 'NOT_FOUND',
-      });
-      const { followId } = await core.deploy.logs.follow({ ...dev, source: 'app' });
-      await core.deploy.logs.unfollow({ followId });
-    },
-    { mockOnly: '15.23' },
-  );
+  test('lists an environment’s log sources by id, reads the app’s log bounded, and refuses a source it doesn’t have', async ({
+    core,
+  }) => {
+    const { dev } = await linked(core);
+    const { sources } = await core.deploy.logs.sources(dev);
+    expect(sources.map((source) => source.id)).toEqual(
+      expect.arrayContaining(['app', 'nginxAccess', 'nginxError', 'phpFpm', 'worker:queue']),
+    );
+    for (const source of sources) expect(DeployLogSourceIdSchema.safeParse(source.id).success).toBe(true);
+    const read = await core.deploy.logs.read({ ...dev, source: 'app' });
+    expect(read.lines.every((line) => new TextEncoder().encode(line.text).length <= 4096)).toBe(true);
+    await expect(core.deploy.logs.read({ ...dev, source: 'worker:emails' })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+    const { followId } = await core.deploy.logs.follow({ ...dev, source: 'app' });
+    await core.deploy.logs.unfollow({ followId });
+  });
 
   test('audits a Server read-only and keeps the last audit', async ({ core }) => {
     const { serverId } = await linked(core);
