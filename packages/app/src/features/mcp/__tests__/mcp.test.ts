@@ -1,18 +1,31 @@
 import { withBrand } from '@suite/brand';
-import type { McpAccess, McpActivity, McpStatus } from '@suite/contracts';
+import {
+  DEFAULT_SAFETY_LADDER,
+  suiteError,
+  type McpAccess,
+  type McpActivity,
+  type McpStatus,
+} from '@suite/contracts';
+import { createMockCoreClient } from '@suite/mock-core/testing';
+import type { CoreClient } from '@suite/rpc';
+import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { effectScope } from 'vue';
 
 import {
   byTestId,
   CONNECTION_IDS,
   mountTestApp,
+  renderBefore,
   settle,
   waitFor,
   type TestApp,
 } from '#app/shell/__tests__/harness';
 import { discoverFeatureLocales, discoverFeatures } from '#app/shell/registry';
+import ConnectionAccess from '../components/ConnectionAccess.vue';
 import { addActivity, ACTIVITY_SHOWN } from '../composables/activity';
-import { groupConnections } from '../composables/connections';
+import { useAgents } from '../composables/agents';
+import { groupConnections, type ConnectionRow } from '../composables/connections';
 import catalog from '../locales/en.json';
 
 // Settings → Agents (WP 5.18 plan §3.8, MCP-2, MCP-6, MCP-8): the bridge's switch and clients, the setup snippets,
@@ -57,10 +70,11 @@ describe('groupConnections', () => {
       ],
       projects: [shop, blog],
       links: [
-        { projectId: 'p-shop', environmentTag: 'local', connectionId: 'c-b' },
-        { projectId: 'p-shop', environmentTag: 'local', connectionId: 'c-a' },
-        { projectId: 'p-blog', environmentTag: 'local', connectionId: 'c-blog' },
+        { projectId: 'p-shop', environmentTag: 'local', protected: false, connectionId: 'c-b' },
+        { projectId: 'p-shop', environmentTag: 'local', protected: false, connectionId: 'c-a' },
+        { projectId: 'p-blog', environmentTag: 'local', protected: false, connectionId: 'c-blog' },
       ],
+      protectedTags: new Set(),
       access: [access('c-a')],
     });
     expect(groups.map((g) => [g.project?.name ?? null, g.rows.map((r) => r.name)])).toEqual([
@@ -80,9 +94,10 @@ describe('groupConnections', () => {
       ],
       projects: [shop, blog],
       links: [
-        { projectId: 'p-shop', environmentTag: 'local', connectionId: 'c-linked' },
-        { projectId: 'p-blog', environmentTag: 'staging', connectionId: 'c-linked' },
+        { projectId: 'p-shop', environmentTag: 'local', protected: false, connectionId: 'c-linked' },
+        { projectId: 'p-blog', environmentTag: 'staging', protected: false, connectionId: 'c-linked' },
       ],
+      protectedTags: new Set(),
       access: [],
     });
     expect(groups.flatMap((g) => g.rows.map((r) => [r.name, r.protected]))).toEqual([
@@ -92,6 +107,35 @@ describe('groupConnections', () => {
     ]);
     // A connection linked to two Projects is listed once, under the first.
     expect(groups.map((g) => g.project?.id ?? null)).toEqual(['p-shop', null]);
+  });
+
+  it('protects as the core does: by tag even with production lowered, by its policy, and by a linked policy', () => {
+    const groups = groupConnections({
+      connections: [
+        // Production's execute rung lowered to allow: still protected by its tag (review of #430).
+        connection('c-lowered', 'lowered', 'production'),
+        // Its own tag's effective policy is protected.
+        connection('c-policy', 'policy', 'local'),
+        // A linked environment whose effective policy is protected (a team floor, say).
+        connection('c-floor', 'floor', 'local'),
+        connection('c-staged', 'staged', 'staging'),
+      ],
+      projects: [shop],
+      links: [{ projectId: 'p-shop', environmentTag: 'testing', protected: true, connectionId: 'c-floor' }],
+      protectedTags: new Set(['local'] as const),
+      access: [],
+    }).flatMap((g) => g.rows);
+    const byName = Object.fromEntries(groups.map((r) => [r.name, r.protected]));
+    expect(byName).toEqual({ lowered: true, policy: true, floor: true, staged: true });
+
+    const plain = groupConnections({
+      connections: [connection('c-free', 'free', 'local')],
+      projects: [shop],
+      links: [{ projectId: 'p-shop', environmentTag: 'testing', protected: false, connectionId: 'c-free' }],
+      protectedTags: new Set(['development'] as const),
+      access: [],
+    });
+    expect(plain[0]?.rows[0]?.protected).toBe(false);
   });
 
   it('notes a pre-connect command', () => {
@@ -104,6 +148,7 @@ describe('groupConnections', () => {
       ],
       projects: [],
       links: [],
+      protectedTags: new Set(),
       access: [],
     });
     expect(groups[0]?.rows[0]?.preConnect).toBe(true);
@@ -131,6 +176,33 @@ describe('addActivity', () => {
     expect(list).toHaveLength(100);
     expect(list[0]?.id).toBe(`a${ACTIVITY_SHOWN + 4}`);
     expect(list.at(-1)?.id).toBe('a5');
+  });
+});
+
+/** `core` with `mcp.snippets` answering as the real core does until WP 5.18 PR 5: UNSUPPORTED. */
+function withoutSnippets(core: CoreClient): CoreClient {
+  const unsupported = () => Promise.reject(suiteError('UNSUPPORTED', 'Not implemented yet (WP 5.18)'));
+  const mcp = new Proxy(core.mcp, {
+    get: (target, key): unknown => (key === 'snippets' ? unsupported : Reflect.get(target, key)),
+  });
+  return new Proxy(core, {
+    get: (target, key): unknown => (key === 'mcp' ? mcp : Reflect.get(target, key)),
+  });
+}
+
+describe('useAgents', () => {
+  it('loads against a core that has no snippets yet, with none to show', async () => {
+    setActivePinia(createPinia());
+    const scope = effectScope();
+    const agents = scope.run(() =>
+      useAgents(withoutSnippets(createMockCoreClient({ scenario: 'projects' }))),
+    )!;
+    await agents.load();
+    expect(agents.error.value).toBeNull();
+    expect(agents.status.value?.enabled).toBe(false);
+    expect(agents.snippets.value).toEqual([]);
+    expect(agents.groups.value.length).toBeGreaterThan(0);
+    scope.stop();
   });
 });
 
@@ -188,6 +260,56 @@ describe('Settings → Agents', () => {
     expect((await opened.mock.createClient().mcp.status()).enabled).toBe(true);
     await click('mcp.bridge.switch');
     await until(() => text('mcp.bridge.status').includes(t.bridge.off), 'off again');
+  });
+
+  it('says Not running while the switch is on and the bridge isn’t listening', async () => {
+    const opened = await openAgents();
+    const status = await opened.mock.createClient().mcp.status();
+    opened.mock.state.events.broadcast('mcp.changed', {
+      ...status,
+      enabled: true,
+      listening: false,
+    } satisfies McpStatus);
+    await until(() => text('mcp.bridge.status').includes(t.bridge.notRunning), 'Not running');
+  });
+
+  it('offers Rotate token only while the bridge listens', async () => {
+    await openAgents();
+    expect(disabled('mcp.rotate')).toBe(true);
+    await click('mcp.bridge.switch');
+    await until(() => text('mcp.bridge.status').includes(t.bridge.listening), 'listening');
+    expect(disabled('mcp.rotate')).toBe(false);
+  });
+
+  it('protects a connection whose own policy is protected, as the core does', async () => {
+    app = await mountTestApp({
+      scenario: 'projects',
+      features: discoverFeatures(),
+      catalogs: discoverFeatureLocales(),
+      settings: {
+        'safety.ladder': {
+          ...DEFAULT_SAFETY_LADDER,
+          development: { ...DEFAULT_SAFETY_LADDER.development, execute: 'confirm' },
+        },
+      },
+    });
+    await app.shell.commands.execute('settings.open', { section: 'mcp' });
+    await until(() => byTestId(`mcp.connection.${DEV}`) !== null, 'the connections load');
+    expect(disabled(`mcp.connection.${DEV}.writes`)).toBe(true);
+    expect(text(`mcp.connection.${DEV}.writesReason`)).toBe(t.connections.writesProtected);
+  });
+
+  it('reads the connections again when one is saved or the bridge changes', async () => {
+    const opened = await openAgents();
+    const dev = opened.mock.state.connections.get(DEV)!;
+    dev.name = 'dev-maria-renamed';
+    opened.shell.connections.upsert({ ...dev });
+    await until(() => text(`mcp.connection.${DEV}`).includes('dev-maria-renamed'), 'the new name');
+
+    dev.name = 'dev-maria-again';
+    const status = await opened.mock.createClient().mcp.status();
+    opened.mock.state.events.broadcast('mcp.changed', status);
+    await until(() => text(`mcp.connection.${DEV}`).includes('dev-maria-again'), 'read again on mcp.changed');
   });
 
   it('groups connections by Project, and disables Writes on staging and production with the reason', async () => {
@@ -292,6 +414,36 @@ describe('Settings → Agents', () => {
     expect(await accessOf(DEV)).toMatchObject({ read: true, needsConfirm: false });
   });
 
+  it('always asks for the name to confirm again, even where the list sees no protection', async () => {
+    app = await mountTestApp({ features: discoverFeatures(), catalogs: discoverFeatureLocales() });
+    const setAccess = vi.fn().mockResolvedValue(undefined);
+    const row: ConnectionRow = {
+      id: 'c-again',
+      name: 'dev-db',
+      environment: 'local',
+      protected: false,
+      preConnect: false,
+      access: access('c-again', { needsConfirm: true }),
+    };
+    const off = renderBefore(app, ConnectionAccess, { groups: [{ project: null, rows: [row] }], setAccess });
+    try {
+      await click('mcp.connection.c-again.confirmAgain');
+      await waitFor('mcp.optIn.dialog', WAIT_MS);
+      expect(byTestId('mcp.optIn.typedName')).not.toBeNull();
+      expect(disabled('mcp.optIn.confirm')).toBe(true);
+      await type('mcp.optIn.typedName', 'dev-db');
+      await click('mcp.optIn.confirm');
+      expect(setAccess).toHaveBeenCalledWith({
+        connectionId: 'c-again',
+        read: true,
+        writes: false,
+        confirmName: 'dev-db',
+      });
+    } finally {
+      off();
+    }
+  });
+
   it('says on each source what it exposes and where the data goes, and turns it on', async () => {
     const opened = await openAgents();
     for (const source of ['findings', 'requests', 'deploys'] as const) {
@@ -381,6 +533,8 @@ describe('Settings → Agents', () => {
 
   it('rotates the token and edits the limits', async () => {
     const opened = await openAgents();
+    await click('mcp.bridge.switch');
+    await until(() => !disabled('mcp.rotate'), 'Rotate token while listening');
     await click('mcp.rotate');
     await until(() => document.body.textContent?.includes(t.rotated) === true, 'the toast');
     const rows = byTestId('mcp.limits.maxRows') as HTMLInputElement;

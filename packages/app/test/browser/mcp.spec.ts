@@ -45,7 +45,7 @@ test('turns the bridge on and off, and never offers Writes on staging or product
   for (const id of [PROD_EU, STAGING_SHOP]) {
     await expect(page.getByTestId(`mcp.connection.${id}.writes`)).toBeDisabled();
     await expect(page.getByTestId(`mcp.connection.${id}.writesReason`)).toHaveText(
-      'Not on staging or production',
+      'Not on protected connections',
     );
   }
   await expect(page.getByTestId(`mcp.connection.${LOCAL_SQLITE}.writes`)).toBeDisabled();

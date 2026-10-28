@@ -68,7 +68,7 @@ test.describe('on SQLite', () => {
     });
 
     await expect(row(page, live.id, 'writes')).toBeDisabled();
-    await expect(row(page, live.id, 'writesReason')).toHaveText('Not on staging or production');
+    await expect(row(page, live.id, 'writesReason')).toHaveText('Not on protected connections');
     await row(page, live.id, 'read').click();
     await expect(page.getByTestId('mcp.optIn.provider')).toHaveText(PROVIDER);
     await expect(page.getByTestId('mcp.optIn.trifecta')).toBeVisible();

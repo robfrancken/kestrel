@@ -16,7 +16,8 @@ const { t } = useI18n();
 
 const pill = computed(() => {
   if (props.status.listening) return { tone: 'success' as const, label: t('mcp.bridge.listening') };
-  if (props.status.enabled) return { tone: 'warning' as const, label: t('mcp.bridge.starting') };
+  // On, but no socket: it failed to start, or the core is still bringing it up.
+  if (props.status.enabled) return { tone: 'warning' as const, label: t('mcp.bridge.notRunning') };
   return { tone: 'neutral' as const, label: t('mcp.bridge.off') };
 });
 </script>

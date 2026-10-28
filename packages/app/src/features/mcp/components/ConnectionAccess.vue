@@ -34,7 +34,8 @@ const request = computed<OptInRequest | null>(() =>
 
 function ask(row: ConnectionRow, again: boolean): void {
   dialogError.value = null;
-  pending.value = { row, again, typed: row.protected };
+  // Confirm again is always typed: only a protected connection needs it, whatever this list knows (review of #430).
+  pending.value = { row, again, typed: again || row.protected };
 }
 
 function setRead(row: ConnectionRow, read: boolean): void {

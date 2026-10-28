@@ -12,7 +12,7 @@
       "label": "Let coding agents connect",
       "description": "Turning it off disconnects every agent and removes the server's token file.",
       "listening": "Listening",
-      "starting": "Starting",
+      "notRunning": "Not running",
       "off": "Off",
       "clients": "Connected agents",
       "none": "No agent is connected.",
@@ -46,7 +46,7 @@
       "writes": "Writes",
       "readLabel": "Let agents read {name}",
       "writesLabel": "Let agents write to {name}",
-      "writesProtected": "Not on staging or production",
+      "writesProtected": "Not on protected connections",
       "confirmAgain": "Confirm again",
       "confirmAgainLabel": "Confirm again that agents may read {name}",
       "becameProtected": "Now protected: agents can't read it until you confirm again."
@@ -54,7 +54,7 @@
     "optIn": {
       "title": "Let agents read {name}?",
       "againTitle": "Confirm agents may read {name}",
-      "again": "{name} is now a staging or production connection. Agents can't read it until you confirm again.",
+      "again": "{name} is now protected. Agents can't read it until you confirm again.",
       "readOnly": "Agents get read-only access: one statement at a time, in a read-only session, cut at the row limit.",
       "trifecta": "An agent that can read this data and also browse the web or push code could be tricked by text in the data into sending it somewhere. Turn on only what the agent needs.",
       "readOnlyUser": "For staging and production, connect through a database user that can only read.",

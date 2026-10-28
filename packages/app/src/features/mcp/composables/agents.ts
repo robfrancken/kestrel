@@ -1,6 +1,8 @@
 import {
+  EnvironmentTagSchema,
   toSuiteError,
   type ConnectionConfig,
+  type EnvironmentTag,
   type McpAccess,
   type McpActivity,
   type McpSnippet,
@@ -10,22 +12,28 @@ import {
   type SuiteError,
 } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
-import { computed, onScopeDispose, shallowRef } from 'vue';
+import { computed, onScopeDispose, shallowRef, watch } from 'vue';
 
+import { useConnectionsStore } from '#app/shell/stores/connections';
 import { ACTIVITY_SHOWN, addActivity } from './activity';
 import { groupConnections, type ConnectionLink } from './connections';
 
 // Settings → Agents' data (WP 5.18 plan §3.8): mcp.status and its changes, each connection's access with the
-// connections and Projects it is shown with, the snippets, and the activity as `mcp.activity` reports it. The core
-// holds all of it and checks it again on every bridge call.
+// connections, Projects and policies it is shown with, the snippets, and the activity as `mcp.activity` reports it.
+// The core holds all of it and checks it again on every bridge call.
 
-/** Every Database connection linked to a Project environment, from `projects.resolve`. */
+/** Every Database connection linked to a Project environment, from `projects.resolve`, with that environment's policy. */
 async function connectionLinks(core: CoreClient, projects: readonly Project[]): Promise<ConnectionLink[]> {
   const resolved = await Promise.all(
     projects.flatMap((p) =>
-      p.environments.map((e) =>
-        core.projects.resolve({ projectId: p.id, environmentKey: e.key }).catch(() => null),
-      ),
+      p.environments.map(async (e) => {
+        const at = { projectId: p.id, environmentKey: e.key };
+        const [found, policy] = await Promise.all([
+          core.projects.resolve(at).catch(() => null),
+          core.safety.effectivePolicy(at).catch(() => null),
+        ]);
+        return found === null ? null : { ...found, protected: policy?.protected === true };
+      }),
     ),
   );
   return resolved.flatMap((r) =>
@@ -36,9 +44,17 @@ async function connectionLinks(core: CoreClient, projects: readonly Project[]): 
           .map((l) => ({
             projectId: r.project.id,
             environmentTag: r.environment.tag,
+            protected: r.protected,
             connectionId: l.targetId,
           })),
   );
+}
+
+/** The tags whose effective policy is protected: the user's own ladder, as the core reads it for a connection. */
+async function protectedTagsOf(core: CoreClient): Promise<Set<EnvironmentTag>> {
+  const tags = EnvironmentTagSchema.options;
+  const policies = await Promise.all(tags.map((tag) => core.safety.effectivePolicy({ tag })));
+  return new Set(tags.filter((_tag, index) => policies[index]?.protected === true));
 }
 
 export function useAgents(core: CoreClient) {
@@ -49,31 +65,41 @@ export function useAgents(core: CoreClient) {
   const connections = shallowRef<ConnectionConfig[]>([]);
   const projects = shallowRef<Project[]>([]);
   const links = shallowRef<ConnectionLink[]>([]);
+  const protectedTags = shallowRef<ReadonlySet<EnvironmentTag>>(new Set());
   const error = shallowRef<SuiteError | null>(null);
   const loaded = shallowRef(false);
   let generation = 0;
 
-  /** Connections, Projects and access: again whenever a Project or its links change, which can protect a connection. */
+  /**
+   * Connections, Projects, policies and access: again whenever a connection is saved, a Project or its links change, or
+   * the bridge's status does, since each can protect a connection or change its access.
+   */
   async function loadConnections(): Promise<void> {
     const mine = ++generation;
-    const [list, found, granted] = await Promise.all([
+    const [list, found, granted, tags] = await Promise.all([
       core.connections.list(),
       core.projects.list(),
       core.mcp.access.list(),
+      protectedTagsOf(core),
     ]);
     const linked = await connectionLinks(core, found);
     if (mine !== generation) return;
     connections.value = list.connections;
     projects.value = found;
     links.value = linked;
+    protectedTags.value = tags;
     access.value = granted;
   }
+  const reloadConnections = (): void => {
+    loadConnections().catch((cause: unknown) => (error.value = toSuiteError(cause)));
+  };
 
   async function load(): Promise<void> {
     try {
       const [current, shown, calls] = await Promise.all([
         core.mcp.status(),
-        core.mcp.snippets(),
+        // The core answers UNSUPPORTED until it builds snippets (WP 5.18 PR 5): the section says there are none.
+        core.mcp.snippets().catch(() => []),
         core.mcp.activity.list({ limit: ACTIVITY_SHOWN }),
         loadConnections(),
       ]);
@@ -93,13 +119,14 @@ export function useAgents(core: CoreClient) {
   const offs = [
     core.on('mcp.changed', (next) => {
       status.value = next;
+      reloadConnections();
     }),
     core.on('mcp.activity', (call) => {
       activity.value = addActivity(activity.value, call);
     }),
-    core.on('projects.changed', () => {
-      loadConnections().catch((cause: unknown) => (error.value = toSuiteError(cause)));
-    }),
+    core.on('projects.changed', reloadConnections),
+    // A saved connection can be renamed, retagged or removed: the shell's read model hears of it in this window.
+    watch(() => useConnectionsStore().connections, reloadConnections),
   ];
   onScopeDispose(() => offs.forEach((off) => off()));
 
@@ -134,6 +161,7 @@ export function useAgents(core: CoreClient) {
         connections: connections.value,
         projects: projects.value,
         links: links.value,
+        protectedTags: protectedTags.value,
         access: access.value,
       }),
     ),

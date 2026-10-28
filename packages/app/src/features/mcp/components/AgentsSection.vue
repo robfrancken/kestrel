@@ -56,7 +56,12 @@ const rotate = (): Promise<void> =>
     <section class="flex flex-col items-start gap-2" data-testid="mcp.token">
       <h4 class="text-text text-sm font-medium">{{ t('mcp.token.heading') }}</h4>
       <p class="text-text-2 text-sm">{{ t('mcp.token.description') }}</p>
-      <CommonButton variant="outline" data-testid="mcp.rotate" @click="rotate()">
+      <CommonButton
+        variant="outline"
+        :disabled="!agents.status.value?.listening"
+        data-testid="mcp.rotate"
+        @click="rotate()"
+      >
         <RotateCw />{{ t('mcp.token.rotate') }}
       </CommonButton>
     </section>

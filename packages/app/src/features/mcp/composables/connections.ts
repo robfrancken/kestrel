@@ -7,6 +7,8 @@ import type { ConnectionConfig, EnvironmentTag, McpAccess, Project } from '@suit
 export interface ConnectionLink {
   projectId: string;
   environmentTag: EnvironmentTag;
+  /** The environment's effective policy is protected (`safety.effectivePolicy`, its team floor included). */
+  protected: boolean;
   connectionId: string;
 }
 
@@ -14,7 +16,7 @@ export interface ConnectionRow {
   id: string;
   name: string;
   environment: EnvironmentTag;
-  /** Staging or production, by its own tag or a linked environment's (plan §3.1.4): read is typed, writes refused. */
+  /** Protected as the core decides it (plan §3.1.4, review of #430): read is typed, writes refused. */
   protected: boolean;
   preConnect: boolean;
   /** Null while agents can't read it. */
@@ -36,10 +38,26 @@ export interface OptInRequest {
 
 const PROTECTED: ReadonlySet<EnvironmentTag> = new Set(['staging', 'production']);
 
+/**
+ * The core's rule (coordinator decision on #430): a connection is protected when its tag is staging or production,
+ * when its tag's effective policy is protected, or when any environment it is linked to is, by tag or by policy. The
+ * tag counts even when the user lowered that environment's rungs.
+ */
+const isProtected = (
+  tag: EnvironmentTag,
+  protectedTags: ReadonlySet<EnvironmentTag>,
+  links: readonly ConnectionLink[],
+): boolean =>
+  PROTECTED.has(tag) ||
+  protectedTags.has(tag) ||
+  links.some((l) => l.protected || PROTECTED.has(l.environmentTag));
+
 export function groupConnections(input: {
   connections: readonly Pick<ConnectionConfig, 'id' | 'name' | 'environment' | 'preConnect'>[];
   projects: readonly Pick<Project, 'id' | 'name'>[];
   links: readonly ConnectionLink[];
+  /** The tags whose effective policy is protected (`safety.effectivePolicy({ tag })`). */
+  protectedTags: ReadonlySet<EnvironmentTag>;
   access: readonly McpAccess[];
 }): ConnectionGroup[] {
   const accessById = new Map(input.access.map((a) => [a.connectionId, a]));
@@ -55,7 +73,7 @@ export function groupConnections(input: {
       id: c.id,
       name: c.name,
       environment: c.environment,
-      protected: PROTECTED.has(c.environment) || links.some((l) => PROTECTED.has(l.environmentTag)),
+      protected: isProtected(c.environment, input.protectedTags, links),
       preConnect: c.preConnect != null,
       access: accessById.get(c.id) ?? null,
     };
