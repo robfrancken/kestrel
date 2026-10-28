@@ -233,6 +233,8 @@ services:
   # container, so a new container empties certs/ first: the entrypoint never meets a client certificate it made before.
   cockroachdb:
     image: cockroachdb/cockroach:v25.4.18
+    # Started apart by pnpm test:env:up, as SQL Server is: a node that doesn't start leaves the other services up.
+    profiles: [cockroachdb]
     environment:
       COCKROACH_USER: suite
       # The entrypoint pastes it into SQL unescaped: pnpm test:env:check refuses one with a quote.

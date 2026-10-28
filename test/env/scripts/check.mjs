@@ -8,6 +8,7 @@ import pg from 'pg';
 import {
   COCKROACH_SERVER,
   cockroachCaFile,
+  cockroachPasswordProblem,
   GENERATED_DIR,
   LIBSQL_SERVER,
   libsqlToken,
@@ -96,9 +97,8 @@ const cockroachChecks = () => [
   {
     name: 'cockroachdb: SUITE_PG_PASSWORD has no quote',
     run: async () => {
-      // The image's entrypoint pastes the password into CREATE USER unescaped.
-      if (testCredentials().pgPassword.includes("'"))
-        throw new Error('the CockroachDB image pastes it into SQL unescaped: choose one without a quote');
+      const problem = cockroachPasswordProblem(testCredentials().pgPassword);
+      if (problem !== null) throw new Error(problem);
     },
   },
   {

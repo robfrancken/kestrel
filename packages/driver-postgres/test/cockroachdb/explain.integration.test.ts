@@ -78,13 +78,18 @@ describe('explainPlan on CockroachDB', () => {
         expect(result).toMatchObject({ engine: 'cockroachdb', analyzed: analyze, highlights: [] });
       });
 
-  it('refuses ANALYZE of a schema change before it reaches the node', async () => {
-    await expect(
-      explainCockroach(session, 'CREATE INDEX suite_x ON suite_big (label)', {
-        analyze: true,
-        signal: signal(),
-      }),
-    ).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+  // Only reads and writes are analysed: the rest takes effect at once (review of #445).
+  it.each([
+    'CREATE INDEX suite_x ON suite_big (label)',
+    'USE defaultdb',
+    `SET application_name = 'x'`,
+    'REFRESH MATERIALIZED VIEW suite_matview',
+  ])('refuses ANALYZE of %s before it reaches the node', async (sql) => {
+    await expect(explainCockroach(session, sql, { analyze: true, signal: signal() })).rejects.toMatchObject({
+      code: 'UNSUPPORTED',
+    });
+    const [row] = (await session.client.query<{ name: string }>('SELECT current_database() AS name')).rows;
+    expect(row?.name).toBe(database);
   });
 
   it('reads a full scan of the big table', async () => {

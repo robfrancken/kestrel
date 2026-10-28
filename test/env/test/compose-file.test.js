@@ -18,6 +18,7 @@ import {
   PHP_APP,
   PRIVATE_DATABASES,
   PUBLIC_DATABASES,
+  SEPARATE_PROFILES,
 } from '../src/environment.js';
 
 const compose = parse(readFileSync(new URL('../docker-compose.yml', import.meta.url), 'utf8'), {
@@ -43,6 +44,13 @@ describe('docker-compose.yml matches environment.js (spec 04 §2.2)', () => {
 
   it('only runs the key generator on demand', () => {
     expect(compose.services.init.profiles).toEqual(['setup']);
+  });
+
+  it('puts in profiles of their own exactly the services up starts apart', () => {
+    const profiles = Object.entries(compose.services)
+      .filter(([name, service]) => name !== 'init' && service.profiles !== undefined)
+      .flatMap(([, service]) => service.profiles);
+    expect(profiles.sort()).toEqual([...SEPARATE_PROFILES].sort());
   });
 
   it('publishes no service beyond 127.0.0.1', () => {
@@ -152,8 +160,9 @@ describe('the libSQL server (WP 5.7)', () => {
 describe('the CockroachDB node (WP 5.6)', () => {
   const cockroach = compose.services[COCKROACH_SERVER.service];
 
-  it('runs cockroach v25.4.18 as a secure single node, on 127.0.0.1:36257 only', () => {
+  it('runs cockroach v25.4.18 as a secure single node, on 127.0.0.1:36257 only, in a profile of its own', () => {
     expect(cockroach.image).toBe('cockroachdb/cockroach:v25.4.18');
+    expect(cockroach.profiles).toEqual([COCKROACH_SERVER.profile]);
     expect(cockroach.ports).toEqual([`${COCKROACH_SERVER.host}:${COCKROACH_SERVER.port}:26257`]);
     expect(cockroach.networks).toEqual(['public']);
     expect(JSON.stringify(cockroach.command)).toContain('start-single-node');

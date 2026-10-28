@@ -30,13 +30,17 @@ describe('profileOf', () => {
     expect(profileOf(null, 'postgres').id).toBe('postgres');
   });
 
-  it('gives the profile the server’s flavor names, and the fallback’s for a flavor without one', () => {
-    // Redshift's profile comes with PR 5, which expects its own here; CockroachDB's is test/cockroachdb's.
-    expect(
-      profileOf({ version: 'Redshift 1.0.85742', versionNumber: 85742, flavor: 'redshift' }, 'postgres').id,
-    ).toBe('postgres');
+  it('gives the profile the server’s flavor names, and the fallback’s without a flavor', () => {
     expect(profileOf({ version: '18.0', versionNumber: 180000, flavor: null }, 'postgres')).toBe(
       postgresProfile,
+    );
+  });
+
+  it('refuses a flavor outside the profiles it has, rather than lending it the fallback’s (review of #445)', () => {
+    const redshift = { version: 'Redshift 1.0.85742', versionNumber: 85742, flavor: 'redshift' };
+    expect(() => profileOf(redshift, 'postgres')).toThrow(/No redshift profile/);
+    expect(() => profileOf({ ...redshift, flavor: 'cockroachdb' }, 'postgres', [postgresProfile])).toThrow(
+      /No cockroachdb profile/,
     );
   });
 });

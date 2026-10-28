@@ -174,10 +174,32 @@ export async function libsqlNamespace(action, name) {
 }
 
 /**
- * A secure CockroachDB node (WP 5.6), published on the host. `user` signs in with the Postgres test password over TLS;
- * the node's certificate, from the CA in `cockroachCaFile()`, names 127.0.0.1.
+ * A secure CockroachDB node (WP 5.6), published on the host, in a compose profile of its own. `user` signs in with the
+ * Postgres test password over TLS; the node's certificate, from the CA in `cockroachCaFile()`, names 127.0.0.1.
  */
-export const COCKROACH_SERVER = { service: 'cockroachdb', host: '127.0.0.1', port: 36257, user: 'suite' };
+export const COCKROACH_SERVER = {
+  service: 'cockroachdb',
+  profile: 'cockroachdb',
+  host: '127.0.0.1',
+  port: 36257,
+  user: 'suite',
+};
+
+/**
+ * The compose profiles of services `pnpm test:env:up` starts apart, after the others, so one that doesn't start
+ * leaves the rest up: SQL Server's and CockroachDB's. `status` and `down` name them all.
+ */
+export const SEPARATE_PROFILES = [MSSQL.profile, COCKROACH_SERVER.profile];
+
+/**
+ * Why the CockroachDB image can't take `password`, or null: its entrypoint pastes the password into SQL unescaped.
+ * @param {string} password
+ */
+export function cockroachPasswordProblem(password) {
+  return password.includes("'")
+    ? 'SUITE_PG_PASSWORD holds a quote, which the CockroachDB image pastes into SQL unescaped: choose one without.'
+    : null;
+}
 
 /**
  * The CA the CockroachDB node generates on its first start, in the generated folder.

@@ -1,9 +1,11 @@
 import { runConformanceSuite } from '@suite/driver-api/conformance';
 import { splitStatements } from '@suite/sql-tools';
 import { COCKROACH_SERVER, testCredentials, testDatabaseName } from '@suite/test-env';
-import { describe, expect, it } from 'vitest';
+import type { ExecuteOptions } from '@suite/driver-api';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { connectPostgres } from '#driver-postgres/connect';
+import type { PostgresSession } from '#driver-postgres/session';
 import { cockroachCa, cockroachdbFixture, cockroachParams } from './conformance.fixture';
 
 // The shared driver conformance suite (spec 02 §7.6, WP 5.6 plan §2.7) on the CockroachDB node (pnpm test:env:up).
@@ -68,5 +70,41 @@ describe('connecting to CockroachDB', () => {
     } finally {
       await session.close();
     }
+  });
+});
+
+// The core switches an open CockroachDB session's read-only mode with Postgres's statements (readOnlyStatements, WP 5.6
+// plan §2.11); this proves CockroachDB enforces them (review of #445).
+describe('switching an open CockroachDB session to read-only', () => {
+  const signal = () => new AbortController().signal;
+  const database = testDatabaseName('crdb_read_only');
+  const discard: ExecuteOptions = {
+    signal: signal(),
+    batchSize: 100,
+    onColumns: () => undefined,
+    onRows: () => Promise.resolve(),
+  };
+  let admin: PostgresSession;
+  let session: PostgresSession;
+
+  beforeAll(async () => {
+    admin = await connectPostgres(cockroachParams(env, 'defaultdb'), signal(), 'cockroachdb');
+    await admin.execute(`CREATE DATABASE "${database}"`, discard);
+    session = await connectPostgres(cockroachParams(env, database), signal(), 'cockroachdb');
+    await session.execute('CREATE TABLE suite_ro (id INT8 PRIMARY KEY)', discard);
+  });
+  afterAll(async () => {
+    await session?.close();
+    await admin?.execute(`DROP DATABASE IF EXISTS "${database}" CASCADE`, discard);
+    await admin?.close();
+  });
+
+  it('refuses a write after READ ONLY, and takes one again after READ WRITE', async () => {
+    await session.execute('SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY', discard);
+    await expect(session.execute('INSERT INTO suite_ro VALUES (1)', discard)).rejects.toMatchObject({
+      code: 'READ_ONLY_VIOLATION',
+    });
+    await session.execute('SET SESSION CHARACTERISTICS AS TRANSACTION READ WRITE', discard);
+    await expect(session.execute('INSERT INTO suite_ro VALUES (2)', discard)).resolves.toBeDefined();
   });
 });

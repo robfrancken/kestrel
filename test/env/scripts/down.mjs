@@ -3,15 +3,20 @@
 import path from 'node:path';
 
 import { assertComposeAvailable, compose, ensureSuccess } from '../src/compose.js';
-import { GENERATED_DIR, MSSQL } from '../src/environment.js';
+import { GENERATED_DIR, SEPARATE_PROFILES } from '../src/environment.js';
 import { withLock } from '../src/lock.js';
 
 assertComposeAvailable();
 try {
   await withLock(path.join(GENERATED_DIR, '.lock'), () => {
-    // With SQL Server's profile, so its container goes too.
+    // With the separate services' profiles (SQL Server's, CockroachDB's), so their containers go too.
     ensureSuccess(
-      compose(['--profile', MSSQL.profile, 'down', '--volumes', '--remove-orphans']),
+      compose([
+        ...SEPARATE_PROFILES.flatMap((profile) => ['--profile', profile]),
+        'down',
+        '--volumes',
+        '--remove-orphans',
+      ]),
       'docker compose down',
     );
   });
