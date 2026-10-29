@@ -1,18 +1,20 @@
 <script setup lang="ts">
 import type { SettingKey } from '@suite/contracts';
 import { CommonInput, CommonLabel } from '@suite/ui-kit';
-import { shallowRef, watch } from 'vue';
+import { shallowRef, useId, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { useSettingsStore } from '#app/shell/stores/settings';
 
-// One agent limit (plan §5.1, Q16), as a settings row: applies on change (Enter or leaving the field); a value the
-// core rejects stays in the field with the range beside it.
+// A whole-number setting inside a custom settings section (Settings → Agents' and Settings → AI's limits), as a
+// settings row: applies on change (Enter or leaving the field); a value the core rejects stays in the field with
+// `invalidText` beside it. `testid` names the input; its error is `<testid>.error`.
 const props = defineProps<{
-  settingKey: Extract<SettingKey, 'mcp.maxRows' | 'mcp.timeoutSeconds' | 'mcp.writeRowsMax'>;
-  field: string;
+  settingKey: SettingKey;
+  testid: string;
   min: number;
   max: number;
+  invalidText: string;
 }>();
 const settings = useSettingsStore();
 const { t } = useI18n();
@@ -22,7 +24,7 @@ const invalid = shallowRef(false);
 watch(
   () => settings.settings[props.settingKey],
   (value) => {
-    text.value = String(value);
+    text.value = typeof value === 'number' ? String(value) : '';
     invalid.value = false;
   },
   { immediate: true },
@@ -38,7 +40,7 @@ async function apply(event: Event): Promise<void> {
   }
 }
 
-const id = `mcp-limit-${props.field}`;
+const id = `setting-number-${useId()}`;
 </script>
 
 <template>
@@ -57,17 +59,12 @@ const id = `mcp-limit-${props.field}`;
       class="w-36"
       :aria-describedby="`${id}-description`"
       :aria-invalid="invalid ? 'true' : undefined"
-      :data-testid="`mcp.limits.${field}`"
+      :data-testid="testid"
       @update:model-value="(value: string | number) => (text = String(value))"
       @change="apply"
     />
-    <p
-      v-if="invalid"
-      class="text-destructive text-sm"
-      role="alert"
-      :data-testid="`mcp.limits.${field}.error`"
-    >
-      {{ t('mcp.limits.invalid', { min, max }) }}
+    <p v-if="invalid" class="text-destructive text-sm" role="alert" :data-testid="`${testid}.error`">
+      {{ invalidText }}
     </p>
   </div>
 </template>

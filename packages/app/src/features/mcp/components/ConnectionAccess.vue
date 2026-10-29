@@ -7,7 +7,11 @@ import { useI18n } from 'vue-i18n';
 import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
 import { visibleControls } from '#app/shared/controls';
 import type { Agents } from '../composables/agents';
-import type { ConnectionGroup, ConnectionRow, OptInRequest } from '../composables/connections';
+import type {
+  McpConnectionGroup as ConnectionGroup,
+  McpConnectionRow as ConnectionRow,
+  OptInRequest,
+} from '../composables/connections';
 import { useFailedToast } from '../composables/failed';
 import OptInDialog from './OptInDialog.vue';
 
