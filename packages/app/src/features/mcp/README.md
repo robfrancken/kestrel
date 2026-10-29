@@ -44,7 +44,7 @@ console-log feature.
 | File                           | What it holds                                         |
 | ------------------------------ | ----------------------------------------------------- |
 | `composables/agents.ts`        | `useAgents`: loading, events and the core calls       |
-| `composables/connections.ts`   | `groupConnections` (pure): groups, protection, access |
+| `composables/connections.ts`   | the opt-in request and the rows' types; grouping and protection are `#app/shared/composables/connection-groups` |
 | `composables/activity.ts`      | `addActivity` (pure): newest first, the last 100      |
 | `components/AgentsSection.vue` | the section                                           |
 | `components/OptInDialog.vue`   | the opt-in and Confirm again dialog                   |

@@ -26,7 +26,7 @@ import { discoverFeatureLocales, discoverFeatures } from '#app/shell/registry';
 import ConnectionAccess from '../components/ConnectionAccess.vue';
 import { addActivity, ACTIVITY_SHOWN } from '../composables/activity';
 import { useAgents } from '../composables/agents';
-import { groupConnections, type ConnectionRow } from '../composables/connections';
+import type { McpConnectionRow } from '../composables/connections';
 import catalog from '../locales/en.json';
 
 // Settings → Agents (WP 5.18 plan §3.8, MCP-2, MCP-6, MCP-8): the bridge's switch and clients, the setup snippets,
@@ -48,112 +48,6 @@ const access = (connectionId: string, extra: Partial<McpAccess> = {}): McpAccess
   needsConfirm: false,
   updatedAt: AT,
   ...extra,
-});
-
-const connection = (id: string, name: string, environment: 'local' | 'staging' | 'production') => ({
-  id,
-  name,
-  environment,
-  preConnect: null,
-});
-
-describe('groupConnections', () => {
-  const shop = { id: 'p-shop', name: 'shop', environments: [] };
-  const blog = { id: 'p-blog', name: 'blog', environments: [] };
-
-  it('groups by Project in the given order, then No Project, names sorted, each with its access', () => {
-    const groups = groupConnections({
-      connections: [
-        connection('c-b', 'b-local', 'local'),
-        connection('c-a', 'a-local', 'local'),
-        connection('c-x', 'x-alone', 'local'),
-        connection('c-blog', 'blog-db', 'local'),
-      ],
-      projects: [shop, blog],
-      links: [
-        { projectId: 'p-shop', environmentTag: 'local', protected: false, connectionId: 'c-b' },
-        { projectId: 'p-shop', environmentTag: 'local', protected: false, connectionId: 'c-a' },
-        { projectId: 'p-blog', environmentTag: 'local', protected: false, connectionId: 'c-blog' },
-      ],
-      protectedTags: new Set(),
-      access: [access('c-a')],
-    });
-    expect(groups.map((g) => [g.project?.name ?? null, g.rows.map((r) => r.name)])).toEqual([
-      ['shop', ['a-local', 'b-local']],
-      ['blog', ['blog-db']],
-      [null, ['x-alone']],
-    ]);
-    expect(groups[0]?.rows.map((r) => r.access?.read ?? false)).toEqual([true, false]);
-  });
-
-  it('protects a connection by its own tag or by any environment it is linked to', () => {
-    const groups = groupConnections({
-      connections: [
-        connection('c-prod', 'prod', 'production'),
-        connection('c-linked', 'linked', 'local'),
-        connection('c-free', 'free', 'local'),
-      ],
-      projects: [shop, blog],
-      links: [
-        { projectId: 'p-shop', environmentTag: 'local', protected: false, connectionId: 'c-linked' },
-        { projectId: 'p-blog', environmentTag: 'staging', protected: false, connectionId: 'c-linked' },
-      ],
-      protectedTags: new Set(),
-      access: [],
-    });
-    expect(groups.flatMap((g) => g.rows.map((r) => [r.name, r.protected]))).toEqual([
-      ['linked', true],
-      ['free', false],
-      ['prod', true],
-    ]);
-    // A connection linked to two Projects is listed once, under the first.
-    expect(groups.map((g) => g.project?.id ?? null)).toEqual(['p-shop', null]);
-  });
-
-  it('protects as the core does: by tag even with production lowered, by its policy, and by a linked policy', () => {
-    const groups = groupConnections({
-      connections: [
-        // Production's execute rung lowered to allow: still protected by its tag (review of #430).
-        connection('c-lowered', 'lowered', 'production'),
-        // Its own tag's effective policy is protected.
-        connection('c-policy', 'policy', 'local'),
-        // A linked environment whose effective policy is protected (a team floor, say).
-        connection('c-floor', 'floor', 'local'),
-        connection('c-staged', 'staged', 'staging'),
-      ],
-      projects: [shop],
-      links: [{ projectId: 'p-shop', environmentTag: 'testing', protected: true, connectionId: 'c-floor' }],
-      protectedTags: new Set(['local'] as const),
-      access: [],
-    }).flatMap((g) => g.rows);
-    const byName = Object.fromEntries(groups.map((r) => [r.name, r.protected]));
-    expect(byName).toEqual({ lowered: true, policy: true, floor: true, staged: true });
-
-    const plain = groupConnections({
-      connections: [connection('c-free', 'free', 'local')],
-      projects: [shop],
-      links: [{ projectId: 'p-shop', environmentTag: 'testing', protected: false, connectionId: 'c-free' }],
-      protectedTags: new Set(['development'] as const),
-      access: [],
-    });
-    expect(plain[0]?.rows[0]?.protected).toBe(false);
-  });
-
-  it('notes a pre-connect command', () => {
-    const groups = groupConnections({
-      connections: [
-        {
-          ...connection('c-cmd', 'cmd', 'local'),
-          preConnect: { command: 'op', args: [], env: {}, cwd: null, output: 'password', timeoutSeconds: 30 },
-        },
-      ],
-      projects: [],
-      links: [],
-      protectedTags: new Set(),
-      access: [],
-    });
-    expect(groups[0]?.rows[0]?.preConnect).toBe(true);
-  });
 });
 
 describe('the activity log’s reasons', () => {
@@ -424,7 +318,7 @@ describe('Settings → Agents', () => {
   it('always asks for the name to confirm again, even where the list sees no protection', async () => {
     app = await mountTestApp({ features: discoverFeatures(), catalogs: discoverFeatureLocales() });
     const setAccess = vi.fn().mockResolvedValue(undefined);
-    const row: ConnectionRow = {
+    const row: McpConnectionRow = {
       id: 'c-again',
       name: 'dev-db',
       environment: 'local',
