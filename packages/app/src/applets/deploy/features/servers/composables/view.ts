@@ -14,8 +14,7 @@ import {
   type ServerPrivilege,
   type ServerService,
 } from '@suite/contracts';
-
-import { diffLines as lineOps } from '#app/shared/line-diff';
+import { diffLines as lineOps } from '@suite/ui-kit/line-diff';
 
 // What the Server page shows (deploy Phase 2 plan §3.1–§3.5), as plain functions of the contract's values, so the
 // views stay thin and the rules are unit-tested.

@@ -4,6 +4,9 @@ import { Compartment, EditorSelection, EditorState, type Extension } from '@code
 import { EditorView } from '@codemirror/view';
 import { onBeforeUnmount, onMounted, shallowRef, toRaw, useTemplateRef, watch } from 'vue';
 
+import { aiClipboard } from './ai/clipboard';
+import { aiMarksExtension, aiTextIn } from './ai/marks';
+import { showSuggestion, suggestionExtension } from './ai/suggestion';
 import type {
   CursorChangeEvent,
   ErrorMarker,
@@ -123,6 +126,10 @@ onMounted(() => {
         keymapCompartment.of(editorKeymap(props.keymap)),
         phrasesCompartment.of(EditorState.phrases.of(props.phrases)),
         labelCompartment.of(EditorView.contentAttributes.of({ 'aria-label': props.label })),
+        // WP 5.17: AI suggestions and marks. Before the key bindings, so a suggestion's keys go ahead of Vim's.
+        aiMarksExtension(),
+        aiClipboard(),
+        suggestionExtension(),
         keyBindingsCompartment.of([]),
         snippetsCompartment.of(snippetsFacet.of(props.snippets)),
         listener,
@@ -254,6 +261,19 @@ const api: SqlEditorApi = {
   insertSnippet: (body) => {
     const current = view.value;
     if (current) insertSnippet(current, body);
+  },
+  showSuggestion: (suggestion) => {
+    const current = view.value;
+    return current ? showSuggestion(current, suggestion) : Promise.resolve('reject');
+  },
+  aiTextIn: (from, to) => {
+    const current = view.value;
+    return !!current && aiTextIn(current.state, from, to);
+  },
+  cursorCoords: () => {
+    const current = view.value;
+    const rect = current?.coordsAtPos(current.state.selection.main.head);
+    return rect ? { left: rect.left, top: rect.top, bottom: rect.bottom } : null;
   },
 };
 

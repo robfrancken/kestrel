@@ -1,6 +1,7 @@
 // Query-lens design §6.2 "Output and code": a line diff of two runs' output or code, with Myers's greedy O(ND)
 // algorithm (E. W. Myers, "An O(ND) Difference Algorithm and Its Variations", 1986), so no new dependency. Shared:
-// the code applet compares runs with it, and the deploy applet's Server page shows a hand edit with it.
+// the code applet compares runs with it, the deploy applet's Server page shows a hand edit with it, and the SQL
+// editor previews an AI suggestion with it (WP 5.17), without @codemirror/merge in the editor's chunk.
 
 export type LineOp = { op: 'same' | 'add' | 'del'; text: string };
 
