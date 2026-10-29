@@ -41,8 +41,13 @@ export function commandLineTool(deps: {
   const command = deps.name;
   const isTemporary = deps.isTemporary ?? isTemporaryLocation;
   return {
-    installLabel: t('cli.install'),
-    uninstallLabel: t('cli.uninstall'),
+    // Read when the menu is built, so they follow the interface language (WP 5.22).
+    get installLabel() {
+      return t('cli.install');
+    },
+    get uninstallLabel() {
+      return t('cli.uninstall');
+    },
     async install() {
       if (isTemporary(deps.launcher)) {
         await deps.show({
