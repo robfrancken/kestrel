@@ -5,13 +5,13 @@ import { onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
+import SettingNumberField from '#app/shared/components/SettingNumberField.vue';
 import { useCore, useShell } from '#app/shell/use-shell';
 import { useAgents } from '../composables/agents';
 import { useFailedToast } from '../composables/failed';
 import ActivityLog from './ActivityLog.vue';
 import BridgeStatus from './BridgeStatus.vue';
 import ConnectionAccess from './ConnectionAccess.vue';
-import LimitField from './LimitField.vue';
 import ReadableSources from './ReadableSources.vue';
 import SetupSnippets from './SetupSnippets.vue';
 
@@ -23,6 +23,12 @@ const shell = useShell();
 const { t } = useI18n();
 const agents = useAgents(useCore());
 onMounted(() => void agents.load());
+
+const LIMITS = [
+  { key: 'mcp.maxRows', field: 'maxRows', min: 1, max: 5000 },
+  { key: 'mcp.timeoutSeconds', field: 'timeoutSeconds', min: 1, max: 300 },
+  { key: 'mcp.writeRowsMax', field: 'writeRowsMax', min: 1, max: 100_000 },
+] as const;
 
 const failed = useFailedToast();
 /** Runs a change, saying so in a toast when the core refuses it. */
@@ -68,9 +74,15 @@ const rotate = (): Promise<void> =>
 
     <section class="flex flex-col gap-4" data-testid="mcp.limits">
       <h4 class="text-text text-sm font-medium">{{ t('mcp.limits.heading') }}</h4>
-      <LimitField setting-key="mcp.maxRows" field="maxRows" :min="1" :max="5000" />
-      <LimitField setting-key="mcp.timeoutSeconds" field="timeoutSeconds" :min="1" :max="300" />
-      <LimitField setting-key="mcp.writeRowsMax" field="writeRowsMax" :min="1" :max="100000" />
+      <SettingNumberField
+        v-for="limit in LIMITS"
+        :key="limit.key"
+        :setting-key="limit.key"
+        :testid="`mcp.limits.${limit.field}`"
+        :min="limit.min"
+        :max="limit.max"
+        :invalid-text="t('mcp.limits.invalid', { min: limit.min, max: limit.max })"
+      />
     </section>
 
     <ActivityLog :activity="agents.activity.value" />
