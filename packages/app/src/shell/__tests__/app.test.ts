@@ -449,40 +449,50 @@ describe('empty states', () => {
   });
 });
 
+/** A preload API that records every menu model the app sends, and hands back the menu's command callback. */
+function menuPreload(): {
+  preload: PreloadApi;
+  models: MenuModel[];
+  onCommand: () => ((id: string, args?: unknown) => void) | null;
+} {
+  const models: MenuModel[] = [];
+  let onCommand: ((id: string, args?: unknown) => void) | null = null;
+  const nothing = () => () => undefined;
+  const preload = {
+    platform: 'linux',
+    versions: { app: '0', electron: '0', chrome: '0', node: '0' },
+    windowId: 'w-test',
+    isTestBuild: true,
+    connectCore: () => Promise.reject(new Error('unused')),
+    onCoreRestart: nothing,
+    dialogs: {
+      openFile: () => Promise.resolve(null),
+      saveFile: () => Promise.resolve(null),
+      openDirectory: () => Promise.resolve(null),
+    },
+    shell: { openExternal: () => Promise.resolve(), showItemInFolder: () => undefined },
+    menu: {
+      setModel: (model: MenuModel) => models.push(model),
+      onCommand: (cb: (id: string, args?: unknown) => void) => {
+        onCommand = cb;
+        return () => undefined;
+      },
+    },
+    window: {
+      setAccent: () => undefined,
+      setBackground: () => undefined,
+      setTitle: () => undefined,
+      newWindow: () => undefined,
+      close: () => undefined,
+      onOpenRequest: nothing,
+    },
+  } satisfies PreloadApi;
+  return { preload, models, onCommand: () => onCommand };
+}
+
 describe('native menu (criterion 7)', () => {
   it('sends the menu model when registrations change and runs commands from the menu', async () => {
-    const models: MenuModel[] = [];
-    let onCommand: ((id: string, args?: unknown) => void) | null = null;
-    const nothing = () => () => undefined;
-    const preload = {
-      platform: 'linux',
-      versions: { app: '0', electron: '0', chrome: '0', node: '0' },
-      windowId: 'w-test',
-      isTestBuild: true,
-      connectCore: () => Promise.reject(new Error('unused')),
-      onCoreRestart: nothing,
-      dialogs: {
-        openFile: () => Promise.resolve(null),
-        saveFile: () => Promise.resolve(null),
-        openDirectory: () => Promise.resolve(null),
-      },
-      shell: { openExternal: () => Promise.resolve(), showItemInFolder: () => undefined },
-      menu: {
-        setModel: (model: MenuModel) => models.push(model),
-        onCommand: (cb: (id: string, args?: unknown) => void) => {
-          onCommand = cb;
-          return () => undefined;
-        },
-      },
-      window: {
-        setAccent: () => undefined,
-        setBackground: () => undefined,
-        setTitle: () => undefined,
-        newWindow: () => undefined,
-        close: () => undefined,
-        onOpenRequest: nothing,
-      },
-    } satisfies PreloadApi;
+    const { preload, models, onCommand } = menuPreload();
     app = await mountTestApp({ preload });
     await settle(150);
     const view = models.at(-1)?.menus.find((m) => m.id === 'app.view');
@@ -498,8 +508,31 @@ describe('native menu (criterion 7)', () => {
     await app.shell.settings.set('keymap.overrides', { 'fixture.hello': { key: 'Mod+Alt+Y' } });
     await settle(150);
     expect(models.length).toBe(sent + 1);
-    (onCommand as unknown as (id: string) => void)('fixture.hello');
+    onCommand()?.('fixture.hello');
     await settle();
     expect(calls).toEqual([{ command: 'fixture.hello', source: 'menu' }]);
+  });
+
+  it('a language switch re-sends the menu model with translated labels (WP 5.22)', async () => {
+    const { preload, models } = menuPreload();
+    app = await mountTestApp({ preload });
+    // The first model goes out in English; nothing else changes after it.
+    await settle(150);
+    const sent = models.length;
+    expect(models.at(-1)?.menus.find((m) => m.id === 'app.view')?.label).toBe('View');
+    app.shell.i18n.global.setLocaleMessage('de', {
+      fixture: { hello: 'Sag hallo' },
+      shell: { menu: { view: 'Ansicht' } },
+    } as unknown as Record<string, string>);
+    app.shell.i18n.global.locale.value = 'de';
+    await settle(150);
+    expect(models.length).toBeGreaterThan(sent);
+    const view = models.at(-1)?.menus.find((m) => m.id === 'app.view');
+    expect(view?.label).toBe('Ansicht');
+    expect(view?.items).toContainEqual(
+      expect.objectContaining({ commandId: 'fixture.hello', label: 'Sag hallo' }),
+    );
+    // English for what German lacks.
+    expect(models.at(-1)?.menus.find((m) => m.id === 'app.help')?.label).toBe('Help');
   });
 });
