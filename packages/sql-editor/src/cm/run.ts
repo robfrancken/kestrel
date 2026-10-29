@@ -1,6 +1,7 @@
 import { Facet, StateEffect, StateField, type Extension } from '@codemirror/state';
 import { Decoration, EditorView, WidgetType, type Command, type DecorationSet } from '@codemirror/view';
 
+import { suggestionShowing } from '../ai/suggestion';
 import type { RunEvent } from '../api';
 import { flushCurrentStatement, statementAtOffset } from './current-statement';
 
@@ -64,6 +65,8 @@ function emitRun(view: EditorView, event: RunEvent): void {
 
 /** Mod+Enter: the selection when there is one, otherwise the statement at the cursor (or a hint). */
 export const runStatement: Command = (view) => {
+  // WP 5.17: nothing runs while an AI suggestion shows, so a half-reviewed state can't.
+  if (suggestionShowing(view.state)) return true;
   const { from, to, head } = view.state.selection.main;
   if (from !== to) {
     emitRun(view, { mode: 'selection', sql: view.state.sliceDoc(from, to), sqlOffset: from });
@@ -86,6 +89,7 @@ export const runStatement: Command = (view) => {
 
 /** Mod+Shift+Enter: the whole document. */
 export const runAll: Command = (view) => {
+  if (suggestionShowing(view.state)) return true;
   emitRun(view, { mode: 'all', sql: view.state.doc.toString(), sqlOffset: 0 });
   return true;
 };

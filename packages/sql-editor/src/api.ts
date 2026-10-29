@@ -70,6 +70,19 @@ export interface SqlEditorProps {
   snippets?: EditorSnippet[];
 }
 
+/** An AI suggestion for the editor to show (WP 5.17). Offsets are UTF-16 document positions. */
+export interface EditorSuggestion {
+  /** The range Accept replaces; `from` equals `to` for an insert. */
+  from: number;
+  to: number;
+  text: string;
+  /** 'insert' shows the text below the line; 'diff' strikes the lines it deletes in place, the added lines below. */
+  mode: 'insert' | 'diff';
+}
+
+/** The user's answer to a suggestion: Accept (inserted, never run), Reject, or Retry (ask the AI again). */
+export type SuggestionChoice = 'accept' | 'reject' | 'retry';
+
 /** <SqlDiffView>'s props (WP 5.12): two read-only texts side by side, their differences marked. */
 export interface SqlDiffViewProps {
   /** The left text (in a schema diff, the source's DDL). */
@@ -106,4 +119,19 @@ export interface SqlEditorApi {
    * …), focusing the editor first. False when the id isn't an editor command or the command did nothing.
    */
   exec(commandId: string): boolean;
+  /**
+   * Shows an AI suggestion (WP 5.17) with Accept (Tab), Reject (Escape) and Retry (Mod+L), labelled through `phrases`
+   * ('AI suggestion', 'Accept', 'Reject', 'Retry'). Accept replaces the range in one undoable step and marks what it
+   * inserted as AI text; it never runs anything. An edit of the document, a new suggestion or unmounting rejects it,
+   * and the editor runs nothing while it shows. A read-only editor rejects it at once.
+   */
+  showSuggestion(suggestion: EditorSuggestion): Promise<SuggestionChoice>;
+  /**
+   * True when any character in [from, to) is AI text: accepted from a suggestion, written by a change that replaced
+   * such text (Format, a host sync, find-and-replace, a paste), or pasted from a copy of it in one of the app's
+   * editors. A run of such a range goes with origin `ai`.
+   */
+  aiTextIn(from: number, to: number): boolean;
+  /** The cursor's position in the window, to open a box above it; null when it isn't drawn. */
+  cursorCoords(): { left: number; top: number; bottom: number } | null;
 }
