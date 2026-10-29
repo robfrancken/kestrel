@@ -1,0 +1,139 @@
+{
+  "ai-settings": {
+    "settings": {
+      "title": "AI"
+    },
+    "intro": "Ask an AI model for help where you write SQL: write a query from a description, explain one, fix an error or find out why a plan is slow. You bring your own key. AI is off until you turn it on, and it reads only the connections you turn on here.",
+    "loadFailed": "Couldn't load the AI settings",
+    "saveFailed": "Couldn't change the AI settings",
+    "switch": {
+      "label": "Use AI",
+      "description": "Turning it off stops every request and closes the providers' network access. Providers, keys and connections stay."
+    },
+    "policy": {
+      "heading": "What is sent",
+      "title": "Turn on AI?",
+      "actions": "Each action sends only what it needs: your prompt, the statement, its error or its plan, and the schema of the connections you turn on: table and column names, types, comments and allowed values.",
+      "provider": "What you send goes to the provider you pick, at the address shown.",
+      "rows": "Rows go only when you attach them from a result, after you've seen them, and never from a protected connection.",
+      "values": "SQL, errors and plans can still carry values: a literal in a query, a value an error quotes, a filter in a plan. Never rows is not never values.",
+      "keys": "Keys stay in your system's secret store. {brand} never shows them again.",
+      "neverRuns": "The AI never runs anything. You review every suggestion, and SQL you accept from it asks before every write when you run it.",
+      "cancel": "Cancel",
+      "confirm": "Turn on"
+    },
+    "providers": {
+      "heading": "Providers",
+      "empty": "No provider yet. Add one below.",
+      "noDefault": "No default provider. Pick one with Default.",
+      "where": "Sent to {host}",
+      "model": "Model: {model}",
+      "keySaved": "Key saved",
+      "noKey": "No key",
+      "default": "Default",
+      "defaultLabel": "Use {name} by default",
+      "edit": "Edit",
+      "editLabel": "Edit {name}",
+      "remove": "Remove",
+      "removeLabel": "Remove {name}",
+      "blocker": {
+        "noKey": "No key: this provider needs one before anything is sent.",
+        "noModel": "No model: nothing is sent until you pick one."
+      },
+      "add": "Add a provider"
+    },
+    "preset": {
+      "anthropic": {
+        "name": "Anthropic"
+      },
+      "openai": {
+        "name": "OpenAI"
+      },
+      "ollama": {
+        "name": "Ollama"
+      },
+      "lmStudio": {
+        "name": "LM Studio"
+      },
+      "other": {
+        "name": "Other OpenAI-compatible"
+      }
+    },
+    "dialog": {
+      "addTitle": "Add a provider",
+      "editTitle": "Edit {name}",
+      "kind": {
+        "anthropic": "Anthropic Messages API",
+        "openaiCompatible": "OpenAI-compatible Chat Completions API"
+      },
+      "name": "Name",
+      "baseUrl": "Base URL",
+      "baseUrlHint": "An https address, or http to this computer (localhost) only.",
+      "model": "Model",
+      "modelHint": "Pick a model the provider lists, or type its name.",
+      "modelList": "Models the provider lists",
+      "key": "API key",
+      "keyHint": "Sent once to {brand}'s core and sealed in your system's secret store. It is never shown again.",
+      "keyOptional": "Leave it empty if the provider needs none.",
+      "keySaved": "A key is saved.",
+      "replaceKey": "Replace",
+      "removeKey": "Remove key",
+      "keyCleared": "Changing the base URL clears the saved key.",
+      "test": "Test connection",
+      "testOff": "Turn AI on to test a provider.",
+      "modelsOne": "Found 1 model.",
+      "models": "Found {count} models.",
+      "noModels": "This provider doesn't list its models: type the model's name.",
+      "cancel": "Cancel",
+      "save": "Save"
+    },
+    "remove": {
+      "title": "Remove {name}?",
+      "description": "Its key is deleted from your system's secret store.",
+      "cancel": "Cancel",
+      "confirm": "Remove"
+    },
+    "connections": {
+      "heading": "Connections",
+      "description": "AI reads a connection's schema only after you turn it on here. A protected connection asks for its name, and its rows are never sent.",
+      "noProject": "No Project",
+      "empty": "There are no connections yet.",
+      "use": "Use with AI",
+      "useLabel": "Use {name} with AI",
+      "confirmAgain": "Confirm again",
+      "confirmAgainLabel": "Confirm again that AI may use {name}",
+      "becameProtected": "Now protected: AI can't use it until you confirm again."
+    },
+    "access": {
+      "title": "Use {name} with AI?",
+      "againTitle": "Confirm AI may use {name}",
+      "again": "{name} is now protected. AI can't use it until you confirm again.",
+      "sends": "Requests on {name} send its schema: table and column names, types, comments and allowed values, with the SQL, errors and plans you send.",
+      "rows": "Rows from a protected connection are never sent.",
+      "values": "SQL, errors and plans can still carry its values: a literal in a query, a value an error quotes, a filter in a plan.",
+      "typedExplanation": "Type {name} to use it with AI.",
+      "typedLabel": "Connection name",
+      "mismatch": "The name doesn't match.",
+      "cancel": "Cancel",
+      "confirm": "Use with AI"
+    },
+    "limits": {
+      "heading": "Limits",
+      "invalid": "Enter a whole number from {min} to {max}."
+    }
+  },
+  "settings": {
+    "setting": {
+      "ai": {
+        "maxContextTokens": {
+          "label": "Context limit (tokens)",
+          "description": "The most one request sends, estimated in tokens. Rows, then schema, then the plan are cut to fit (1,000–200,000)."
+        },
+        "maxOutputTokens": {
+          "label": "Answer limit (tokens)",
+          "description": "The longest answer a provider may give (256–32,000)."
+        }
+      }
+    }
+  }
+}

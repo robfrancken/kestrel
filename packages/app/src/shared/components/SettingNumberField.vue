@@ -24,7 +24,7 @@ const invalid = shallowRef(false);
 watch(
   () => settings.settings[props.settingKey],
   (value) => {
-    text.value = String(value);
+    text.value = typeof value === 'number' ? String(value) : '';
     invalid.value = false;
   },
   { immediate: true },
@@ -63,12 +63,7 @@ const id = `setting-number-${useId()}`;
       @update:model-value="(value: string | number) => (text = String(value))"
       @change="apply"
     />
-    <p
-      v-if="invalid"
-      class="text-destructive text-sm"
-      role="alert"
-      :data-testid="`${testid}.error`"
-    >
+    <p v-if="invalid" class="text-destructive text-sm" role="alert" :data-testid="`${testid}.error`">
       {{ invalidText }}
     </p>
   </div>
