@@ -1,5 +1,6 @@
 import type {
   AccountAuth,
+  AiProviderKind,
   AccountKind,
   CodeRunSummary,
   CodeScratchpad,
@@ -923,6 +924,34 @@ export interface AppStore {
     removeAccess(connectionId: string): void;
   };
   /**
+   * WP 5.16 (plan §3.1.1): the AI switch, the providers, each provider's sealed key and the connections opted in. Only
+   * ai.* handlers write them; never settings, a connection or an import.
+   */
+  ai: {
+    state(): AiStateRecord;
+    setEnabled(enabled: boolean): void;
+    /** null: no default. Throws NOT_FOUND for an unknown provider. */
+    setDefault(providerId: string | null): void;
+    /** In the order they were added. */
+    providers(): AiProviderRecord[];
+    provider(id: string): AiProviderRecord | null;
+    /** Adds the provider, or replaces the one with its id (keeping when it was added), stamped now. */
+    saveProvider(provider: Omit<AiProviderRecord, 'createdAt' | 'updatedAt'>): AiProviderRecord;
+    /** Removes it and its key; if it was the default, none is. Removing one that isn't there is a no-op. */
+    removeProvider(id: string): void;
+    /** The provider's key, ciphertext only. */
+    secret(providerId: string): StoredSecret | null;
+    /** null removes it. Throws NOT_FOUND for an unknown provider. */
+    setSecret(providerId: string, value: StoredSecret | null): void;
+    /** Ordered by connection id. */
+    access(): AiAccessRecord[];
+    accessFor(connectionId: string): AiAccessRecord | null;
+    /** Sets or replaces a connection's row, stamped now; throws NOT_FOUND for an unknown connection. */
+    setAccess(access: Omit<AiAccessRecord, 'updatedAt'>): AiAccessRecord;
+    /** Removing a row that isn't there is a no-op. */
+    removeAccess(connectionId: string): void;
+  };
+  /**
    * ROB-121: the saved paths the user chose, by kind and real path. Only the core writes them: main's grants over the
    * parent port, the one-time seed and the sweep. No RPC method does.
    */
@@ -1120,6 +1149,34 @@ export interface McpStateRecord {
 export interface McpAccessRecord {
   connectionId: string;
   writes: boolean;
+  confirmedProtected: boolean;
+  updatedAt: string;
+}
+
+/** The AI switch and the default provider (WP 5.16). */
+export interface AiStateRecord {
+  enabled: boolean;
+  defaultProviderId: string | null;
+}
+
+/** An AI provider as the core keeps it (WP 5.16 plan §3.1.1): never its key, which is `ai.secret`. */
+export interface AiProviderRecord {
+  id: string;
+  kind: AiProviderKind;
+  name: string;
+  /** Normalised as saved: no trailing `/`. */
+  baseUrl: string;
+  model: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/**
+ * A connection opted in to AI (WP 5.16 plan §3.3.1). `confirmedProtected`: the opt-in was typed while the connection
+ * was protected; one that became protected since needs confirming again.
+ */
+export interface AiAccessRecord {
+  connectionId: string;
   confirmedProtected: boolean;
   updatedAt: string;
 }

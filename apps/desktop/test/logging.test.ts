@@ -29,6 +29,25 @@ describe('redact', () => {
       url: 'postgres://me:[redacted]@host/db',
     });
   });
+
+  // WP 5.16 PR 2 (plan §1.2 item 8): as the core's logger, a field whose name isSecretKeyName knows is hidden too.
+  it('a field named apiKey, api_key or authorization is redacted', () => {
+    expect(redact({ apiKey: 'sk-ant-1', nested: { api_key: 'sk-2', authorization: 'Bearer sk-3' } })).toEqual(
+      {
+        apiKey: '[redacted]',
+        nested: { api_key: '[redacted]', authorization: '[redacted]' },
+      },
+    );
+  });
+
+  it('the fields it hid before are still redacted, and other fields are not', () => {
+    expect(redact({ sshPassphrase: 'p', ciphertext: 'c', provider: 'anthropic', host: 'h' })).toEqual({
+      sshPassphrase: '[redacted]',
+      ciphertext: '[redacted]',
+      provider: 'anthropic',
+      host: 'h',
+    });
+  });
 });
 
 describe('createMainLogger', () => {

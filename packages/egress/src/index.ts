@@ -14,6 +14,7 @@ export {
 } from './browse/proxy';
 export { listenLoopbackDns, type DnsListener } from './dns/responder';
 export { createEgressGate, type EgressGate, type EgressGateOptions } from './gate';
+export type { FetchOptions } from './fetch';
 export { memoryLedgerSink, type LedgerRow, type LedgerSink, type LedgerUse } from './ledger';
 export { isLoopback, listenLoopback, type LoopbackListener } from './loopback';
 export {

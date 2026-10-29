@@ -2,6 +2,7 @@ import { defaultAccountHost, type EgressSource, type LedgerEntry } from '@suite/
 import { ruleCovers, sourceKey } from '@suite/egress';
 
 import { hostEndpoints } from '../accounts/hosts';
+import { providerIdOf, providerRules } from '../ai/egress';
 import { egressOf, runtimeInternals } from '../runtime/internals';
 import { hopsOf } from '../servers/service';
 import type { CoreServices } from '../services';
@@ -67,6 +68,14 @@ async function ownerOf(
     case 'site':
       // Local sites design §4.8: a branch run's git fetch, whose one-off rule ended with it.
       return { name: store.sites.get(source.id)?.name ?? null, needs: [] };
+    case 'provider': {
+      // WP 5.16 plan §3.2: an AI provider's rows are named after it, and need its host only while AI is on. Other
+      // providers (sites' loopback probe) have no record.
+      const id = providerIdOf(source);
+      const provider = id === null ? null : store.ai.provider(id);
+      if (!provider) return { name: null, needs: [] };
+      return { name: provider.name, needs: store.ai.state().enabled ? providerRules(provider.baseUrl) : [] };
+    }
     default:
       return { name: null, needs: [] };
   }
