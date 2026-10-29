@@ -14,7 +14,6 @@ const ALLOWED_GAPS: Partial<Record<SettingKey, string>> = {
   'protection.confirmTags':
     'retired by 11.3 (suite principles F3), migrated into safety.ladder; kept so old settings files load',
   'connections.ssmPluginPath': 'UI arrives with WP 5.19 (frozen by WP 4.1)',
-  'general.language': 'UI arrives with WP 5.22 (frozen by WP 4.1)',
   'ai.maxContextTokens': 'UI arrives with WP 5.16 PR 5, Settings → AI (2.42.0)',
   'ai.maxOutputTokens': 'UI arrives with WP 5.16 PR 5, Settings → AI (2.42.0)',
 };

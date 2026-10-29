@@ -62,6 +62,13 @@
       "time": "Time",
       "cost": "Cost"
     },
+    "language": {
+      "system": "System ({language})",
+      "both": "{own} — {current}",
+      "pseudoAccented": "Pseudo: accented and longer",
+      "pseudoRtl": "Pseudo: right to left",
+      "notOffered": "{tag} isn't available in this version, so the system language is used"
+    },
     "field": {
       "local": "Local",
       "development": "Development",
@@ -86,6 +93,12 @@
       "cleared": "Query history cleared"
     },
     "setting": {
+      "general": {
+        "language": {
+          "label": "Language",
+          "description": "Anything not yet translated shows in English. Data from your databases and servers is never translated."
+        }
+      },
       "appearance": {
         "theme": {
           "label": "Theme",
