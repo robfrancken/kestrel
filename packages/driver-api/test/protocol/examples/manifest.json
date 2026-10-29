@@ -1,0 +1,123 @@
+{
+  "manifest": 1,
+  "id": "csv-files",
+  "name": "CSV files",
+  "version": "0.1.0",
+  "protocol": "1.0",
+  "license": "MIT",
+  "repository": "https://example.com/csv-files-driver",
+  "description": "A folder of CSV files as a database, with a small SQL subset.",
+  "binaries": {
+    "darwin-arm64": {
+      "path": "bin/csv-driver-darwin-arm64",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "linux-x64": {
+      "path": "bin/csv-driver-linux-x64",
+      "sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    "win32-x64": {
+      "path": "bin/csv-driver-win32-x64.exe",
+      "sha256": "2222222222222222222222222222222222222222222222222222222222222222"
+    }
+  },
+  "args": ["--stdio"],
+  "engines": [
+    {
+      "info": {
+        "engine": "csv",
+        "displayName": "CSV files",
+        "defaultPort": null,
+        "fields": [
+          {
+            "key": "file",
+            "label": "Folder",
+            "kind": "file",
+            "required": true,
+            "group": "main",
+            "help": "A folder of .csv files, one table each."
+          },
+          {
+            "key": "options.delimiter",
+            "label": "Delimiter",
+            "kind": "select",
+            "required": false,
+            "group": "advanced",
+            "defaultValue": ",",
+            "choices": [
+              {
+                "value": ",",
+                "label": "Comma"
+              },
+              {
+                "value": ";",
+                "label": "Semicolon"
+              }
+            ]
+          }
+        ],
+        "capabilities": {
+          "schemas": false,
+          "multipleDatabases": false,
+          "databaseSwitchInSession": false,
+          "transactionalDdl": false,
+          "returning": "none",
+          "cancel": true,
+          "explain": false,
+          "columnReorder": false,
+          "objectKinds": ["table"],
+          "backup": null,
+          "identifierMaxLength": 128,
+          "features": [],
+          "savepoints": false
+        },
+        "urlSchemes": ["csv"],
+        "fileExtensions": ["csv"]
+      },
+      "profile": {
+        "sqlToolsDialect": "generic",
+        "formatterLanguage": "sql",
+        "identifier": {
+          "open": "\"",
+          "close": "\""
+        },
+        "string": {
+          "backslashEscapes": false,
+          "nationalPrefix": null
+        },
+        "booleans": {
+          "true": "TRUE",
+          "false": "FALSE"
+        },
+        "qualify": {
+          "database": false,
+          "schema": false
+        },
+        "literals": {
+          "bigint": {
+            "form": "number"
+          },
+          "decimal": {
+            "form": "number"
+          },
+          "date": {
+            "form": "string"
+          }
+        },
+        "explainPrefix": null,
+        "typeCatalog": [
+          {
+            "name": "integer",
+            "category": "numeric",
+            "params": "none"
+          },
+          {
+            "name": "text",
+            "category": "text",
+            "params": "none"
+          }
+        ]
+      }
+    }
+  ]
+}

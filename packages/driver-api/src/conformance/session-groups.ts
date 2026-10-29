@@ -60,7 +60,7 @@ export function errorsGroup(ctx: SuiteContext): void {
   });
 
   it('maps an unknown table to QUERY_ERROR', async () => {
-    const sql = ctx.dialect.select({
+    const sql = await ctx.dialect.select({
       ref: ctx.ref('suite_no_such_table'),
       columns: null,
       filters: null,
@@ -88,7 +88,7 @@ export function streamingGroup(ctx: SuiteContext): void {
     let busy = false;
     let largest = 0;
     let batches = 0;
-    const sql = ctx.dialect.select({
+    const sql = await ctx.dialect.select({
       ref: ctx.ref('suite_big'),
       columns: null,
       filters: null,
@@ -172,7 +172,7 @@ export function cancelGroup(ctx: SuiteContext): void {
 
 /** The newest `suite_types` row's value in `column`, and its kind, as the driver reads it back. */
 async function newestTypeValue(ctx: SuiteContext, column: string) {
-  const sql = ctx.dialect.select({
+  const sql = await ctx.dialect.select({
     ref: ctx.ref('suite_types'),
     columns: [column],
     filters: null,
@@ -275,7 +275,7 @@ export function readOnlyGroup(ctx: SuiteContext): void {
     const ref = await rowsProbe(ctx);
     const session = await ctx.connect({ readOnly: true });
     const structure = await session.introspector.table(ref);
-    const [insert = ''] = ctx.dialect.rowChanges({
+    const [insert = ''] = await ctx.dialect.rowChanges({
       ref,
       structure,
       keyColumns: ['id'],
@@ -309,7 +309,7 @@ export function timestampsGroup(ctx: SuiteContext): void {
       await run(other, setZone('Pacific/Kiritimati'));
       for (const sample of samples) {
         await run(ctx.session, sample.insertSql);
-        const sql = ctx.dialect.select({
+        const sql = await ctx.dialect.select({
           ref: ctx.ref('suite_types'),
           columns: [sample.column],
           filters: null,

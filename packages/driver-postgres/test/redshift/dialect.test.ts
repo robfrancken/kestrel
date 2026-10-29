@@ -70,8 +70,10 @@ const structureOf = (columns: ColumnDef[]): TableStructure => ({
   definition: null,
 });
 
-const alter = (changes: TableChange[], current = structureOf([columnDef('name', 'character varying(20)')])) =>
-  dialect.structure({ kind: 'alterTable', ref, changes }, current);
+const alter = async (
+  changes: TableChange[],
+  current = structureOf([columnDef('name', 'character varying(20)')]),
+) => dialect.structure({ kind: 'alterTable', ref, changes }, current);
 
 describe('redshiftDialectFor', () => {
   it('is Redshift’s, with the redshift SQL rules and formatter', () => {
@@ -144,8 +146,8 @@ describe('select', () => {
 });
 
 describe('rowChanges', () => {
-  it('writes no RETURNING', () => {
-    const [insert] = dialect.rowChanges({
+  it('writes no RETURNING', async () => {
+    const [insert] = await dialect.rowChanges({
       ref,
       structure: structureOf([columnDef('name', 'character varying(20)')]),
       keyColumns: ['name'],
@@ -174,13 +176,13 @@ describe('structure', () => {
     options: {},
   };
 
-  it('creates a table with IDENTITY(1, 1) for auto-increment, outside a transaction', () => {
-    const result = dialect.structure({ kind: 'createTable', table }, null);
+  it('creates a table with IDENTITY(1, 1) for auto-increment, outside a transaction', async () => {
+    const result = await dialect.structure({ kind: 'createTable', table }, null);
     expect(result.statements[0]).toContain('"id" BIGINT IDENTITY(1, 1) NOT NULL');
     expect(result.transactional).toBe(false);
   });
 
-  it('refuses what Redshift can’t do, naming it, before anything runs', () => {
+  it('refuses what Redshift can’t do, naming it, before anything runs', async () => {
     const refusals: [string, () => unknown][] = [
       [
         'an index',
@@ -255,7 +257,7 @@ describe('structure', () => {
     for (const [what, attempt] of refusals) {
       let caught: unknown;
       try {
-        attempt();
+        await attempt();
       } catch (error) {
         caught = error;
       }
@@ -264,15 +266,17 @@ describe('structure', () => {
     }
   });
 
-  it('lengthens a VARCHAR, renames a column and changes its comment, without USING', () => {
+  it('lengthens a VARCHAR, renames a column and changes its comment, without USING', async () => {
     expect(
-      alter([
-        {
-          kind: 'alterColumn',
-          name: 'name',
-          column: definition('full_name', 'VARCHAR(100)', { comment: 'Shown' }),
-        },
-      ]).statements,
+      (
+        await alter([
+          {
+            kind: 'alterColumn',
+            name: 'name',
+            column: definition('full_name', 'VARCHAR(100)', { comment: 'Shown' }),
+          },
+        ])
+      ).statements,
     ).toEqual([
       'ALTER TABLE "public"."t" ALTER COLUMN "name" TYPE VARCHAR(100)',
       `COMMENT ON COLUMN "public"."t"."name" IS 'Shown'`,
@@ -280,12 +284,14 @@ describe('structure', () => {
     ]);
   });
 
-  it('adds one column per statement, as Redshift requires', () => {
+  it('adds one column per statement, as Redshift requires', async () => {
     expect(
-      alter([
-        { kind: 'addColumn', column: definition('a', 'INTEGER') },
-        { kind: 'addColumn', column: definition('b', 'INTEGER') },
-      ]).statements,
+      (
+        await alter([
+          { kind: 'addColumn', column: definition('a', 'INTEGER') },
+          { kind: 'addColumn', column: definition('b', 'INTEGER') },
+        ])
+      ).statements,
     ).toEqual([
       'ALTER TABLE "public"."t" ADD COLUMN "a" INTEGER',
       'ALTER TABLE "public"."t" ADD COLUMN "b" INTEGER',

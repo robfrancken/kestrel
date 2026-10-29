@@ -28,7 +28,7 @@ import {
 } from '@suite/sql-tools';
 
 import { FIXTURE_SSH_HOSTS, PROD_EU_HOST_KEY } from '../fixtures/connections';
-import { driverInfo } from '../fixtures/drivers';
+import { driverInfo, driversFor } from '../fixtures/drivers';
 import { asMockEngine, serverVersion, sqlDialect } from '../fixtures/engines';
 import { schemaKey, type MockServer } from '../fixtures/servers';
 import { sleep } from './latency';
@@ -217,7 +217,7 @@ function setState(mock: MockState, open: OpenConnection, state: ConnectionState,
 
 function connectionInfo(mock: MockState, connection: ConnectionConfig, server: MockServer): ConnectionInfo {
   const { engine } = connection;
-  const capabilities = driverInfo(engine)?.capabilities;
+  const capabilities = driverInfo(engine, driversFor(mock.scenario))?.capabilities;
   if (!capabilities) throw suiteError('UNSUPPORTED', `No driver for engine "${engine}"`);
   const { version, number } = serverVersion(engine);
   return {
@@ -240,6 +240,10 @@ async function doOpen(
   signal: AbortSignal,
 ): Promise<ConnectionInfo> {
   const connection = mock.connection(connectionId);
+  // Like the core (WP 5.1): a driver listed unavailable can't be connected.
+  const unavailable = driverInfo(connection.engine, driversFor(mock.scenario))?.unavailable;
+  if (unavailable)
+    throw suiteError('UNSUPPORTED', unavailable.message, { data: { reason: unavailable.reason } });
   const server = mock.server(connectionId);
   const open: OpenConnection = mock.open.get(connectionId) ?? {
     connectionId,

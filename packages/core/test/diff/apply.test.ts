@@ -31,7 +31,7 @@ describe('diff.apply', () => {
     const setup = await setupScopes();
     const diff = await setup.compare();
     const selection = tables(diff);
-    const { statements } = scriptDiff(setup.services, { diffId: diff.diffId, selection });
+    const { statements } = await scriptDiff(setup.services, { diffId: diff.diffId, selection });
     await expect(applySchemaDiff(setup.services, { diffId: diff.diffId, selection })).resolves.toEqual({
       status: 'done',
       executed: statements.length,

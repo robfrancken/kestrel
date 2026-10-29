@@ -1,0 +1,19 @@
+{
+  "params": {
+    "protocol": "1.0",
+    "maxMessageBytes": 16777216
+  },
+  "result": {
+    "protocol": "1.0",
+    "driver": {
+      "name": "CSV files",
+      "version": "0.1.0"
+    },
+    "engines": [
+      {
+        "id": "csv",
+        "bulkTables": true
+      }
+    ]
+  }
+}

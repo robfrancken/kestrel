@@ -67,7 +67,7 @@ export async function generate(
           { fresh: true },
         )
       : null;
-  const built = dialect.structure(op, current);
+  const built = await dialect.structure(op, current);
   const transactionalDdl = connections.ready(connectionId).capabilities?.transactionalDdl === true;
   return {
     statements: built.statements,

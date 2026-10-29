@@ -7,7 +7,7 @@ import {
   type ObjectRef,
   type SortSpec,
 } from '@suite/contracts';
-import type { Dialect } from '@suite/driver-api';
+import type { Dialect, MaybePromise } from '@suite/driver-api';
 
 import { jobSessionKey } from '#core/jobs';
 import { runtimeInternals } from '#core/runtime/internals';
@@ -109,7 +109,7 @@ async function stream(
   services: CoreServices,
   connectionId: string,
   database: string | null,
-  sqlFor: (dialect: Dialect) => string,
+  sqlFor: (dialect: Dialect) => MaybePromise<string>,
   job: JobHandle,
   sink: RowSink,
 ): Promise<void> {
@@ -117,7 +117,7 @@ async function stream(
   // A table's SELECT writes its filters' literals as this session reads them (ROB-96), and the gate sees exactly that
   // text: the app origin lets reads through and nothing else (ROB-100).
   const dialect = session.dialect();
-  const sql = sqlFor(dialect);
+  const sql = await sqlFor(dialect);
   await checkAppReads(
     services.safety,
     connectionId,
@@ -174,12 +174,12 @@ async function stream(
   }
 }
 
-function tableUnit(
+async function tableUnit(
   services: CoreServices,
   ref: ObjectRef,
   source: { filters: FilterGroup | null; sort: SortSpec[] },
-): ExportUnit {
-  const select = (dialect: Dialect): string =>
+): Promise<ExportUnit> {
+  const select = (dialect: Dialect): MaybePromise<string> =>
     dialect.select({
       ref,
       columns: null,
@@ -189,7 +189,7 @@ function tableUnit(
       offset: 0,
     });
   // Built now so a bad filter fails before the job starts; the job writes it again for its own session.
-  select(services.connections.dialect(ref.connectionId));
+  await select(services.connections.dialect(ref.connectionId));
   return {
     connectionId: ref.connectionId,
     engine: engineOf(services, ref.connectionId),
@@ -208,10 +208,10 @@ function tableUnit(
 export async function resolveSource(services: CoreServices, source: ExportSource): Promise<ExportUnit[]> {
   switch (source.kind) {
     case 'table':
-      return [tableUnit(services, source.ref, source)];
+      return [await tableUnit(services, source.ref, source)];
     case 'tables':
       if (source.refs.length === 0) throw suiteError('INVALID_INPUT', 'Choose at least one table to export');
-      return source.refs.map((ref) => tableUnit(services, ref, { filters: null, sort: [] }));
+      return Promise.all(source.refs.map((ref) => tableUnit(services, ref, { filters: null, sort: [] })));
     case 'query': {
       const { connectionId, database, sql } = source;
       const statements = classifyFor(services, connectionId, sql);

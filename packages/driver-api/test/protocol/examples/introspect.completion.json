@@ -1,0 +1,36 @@
+{
+  "params": {
+    "sessionId": "s1",
+    "scope": {
+      "database": null,
+      "schema": "public"
+    }
+  },
+  "result": {
+    "defaultSchema": "public",
+    "schemas": ["public"],
+    "tables": [
+      {
+        "schema": "public",
+        "name": "suite_customers",
+        "kind": "table",
+        "columns": [
+          {
+            "name": "id",
+            "dataType": "integer"
+          },
+          {
+            "name": "email",
+            "dataType": "varchar(255)"
+          },
+          {
+            "name": "name",
+            "dataType": "text"
+          }
+        ]
+      }
+    ],
+    "functions": [],
+    "truncated": false
+  }
+}

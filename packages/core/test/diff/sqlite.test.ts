@@ -42,7 +42,7 @@ describe('schema diff on SQLite', () => {
       'trigger:added:orders_audit',
       'view:added:order_totals',
     ]);
-    const scripted = script(diff);
+    const scripted = await script(diff);
     // The rebuild brings its own transaction control.
     expect(scripted.transactional).toBe(false);
     expect(splitStatements(scripted.text, 'sqlite').map((s) => s.text.trim())).toEqual(

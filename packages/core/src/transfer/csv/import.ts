@@ -90,8 +90,8 @@ interface Plan {
 }
 
 /** A new table's DDL as `dialect` writes it; none for an existing table. */
-const createSql = (dialect: Dialect, table: TableDefinition | null): string[] =>
-  table ? dialect.structure({ kind: 'createTable', table }, null).statements : [];
+const createSql = async (dialect: Dialect, table: TableDefinition | null): Promise<string[]> =>
+  table ? (await dialect.structure({ kind: 'createTable', table }, null)).statements : [];
 
 async function planImport(services: CoreServices, params: ImportParams, origin: OriginPort): Promise<Plan> {
   const { target, mapping } = params;
@@ -123,7 +123,7 @@ async function planImport(services: CoreServices, params: ImportParams, origin: 
     connectionId,
     database: ref.database,
     ref,
-    create: createSql(dialect, table),
+    create: await createSql(dialect, table),
     table,
     columns: mapping.map((m) => m.target),
     numericBoolean: mapping.map(
@@ -208,7 +208,7 @@ export async function startImportCsv(
       const session = await jobSession(services, plan.connectionId, job, plan.database);
       // The DDL the gate saw, written again as the job's session reads literals (ROB-96). When that session reads
       // them differently from meta, the gate never saw the text that would run, so nothing runs (ROB-100).
-      const create = createSql(session.dialect(), plan.table);
+      const create = await createSql(session.dialect(), plan.table);
       if (!isDeepStrictEqual(create, plan.create))
         throw suiteError('QUERY_ERROR', "The connection's settings changed after the import was checked", {
           hint: 'Start the import again.',

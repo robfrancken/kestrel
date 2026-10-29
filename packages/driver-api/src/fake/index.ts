@@ -1,7 +1,10 @@
 export { createFakeDialect } from './dialect';
+export type { FakeDialect } from './dialect';
 export { createFakeDriver } from './driver';
 export type { FakeDriver, FakeDriverOptions } from './driver';
+export { fakeConformanceFixture } from './fixture';
 export { fakeSql } from './ops';
+export { FAKE_DIALECT_PROFILE } from './profile';
 export type { FakeRef } from './ops';
 export { FakeServer } from './server';
 export type { FakeServerOptions } from './server';

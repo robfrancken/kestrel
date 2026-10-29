@@ -1,0 +1,13 @@
+{
+  "params": {
+    "sessionId": "s1",
+    "ref": {
+      "connectionId": "",
+      "database": null,
+      "schema": "public",
+      "name": "suite_customers",
+      "kind": "table"
+    }
+  },
+  "result": "CREATE TABLE \"public\".\"suite_customers\" (\n  \"id\" integer NOT NULL,\n  \"email\" varchar(255) NOT NULL,\n  \"name\" text,\n  PRIMARY KEY (\"id\")\n)\n-- fake:{\"op\":\"createTable\",\"table\":{\"database\":\"shop\",\"schema\":\"public\",\"name\":\"suite_customers\",\"columns\":[{\"name\":\"id\",\"dataType\":\"integer\",\"nullable\":false,\"default\":{\"kind\":\"none\"},\"autoIncrement\":true,\"comment\":null,\"collation\":null},{\"name\":\"email\",\"dataType\":\"varchar(255)\",\"nullable\":false,\"default\":{\"kind\":\"none\"},\"autoIncrement\":false,\"comment\":null,\"collation\":null},{\"name\":\"name\",\"dataType\":\"text\",\"nullable\":true,\"default\":{\"kind\":\"none\"},\"autoIncrement\":false,\"comment\":null,\"collation\":null}],\"primaryKey\":[\"id\"],\"indexes\":[],\"foreignKeys\":[],\"checks\":[],\"uniques\":[{\"name\":\"suite_customers_email_key\",\"columns\":[\"email\"]}],\"comment\":\"Customers of the shop\",\"options\":{}}}"
+}

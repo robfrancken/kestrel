@@ -57,7 +57,7 @@ async function plan(
   const current = await session.introspector.table(players);
   return {
     session,
-    statements: dialect.structure({ kind: 'alterTable', ref: players, changes: [change] }, current)
+    statements: (await dialect.structure({ kind: 'alterTable', ref: players, changes: [change] }, current))
       .statements,
   };
 }
@@ -78,7 +78,7 @@ async function rebuild(change: TableChange, extra = ''): Promise<SqliteSession> 
   const session = await connectSqlite(params({ file: seedFile(SCHEMA + extra) }), signal());
   sessions.push(session);
   const current = await session.introspector.table(players);
-  const { statements, transactional, warnings } = dialect.structure(
+  const { statements, transactional, warnings } = await dialect.structure(
     { kind: 'alterTable', ref: players, changes: [change] },
     current,
   );
@@ -187,7 +187,7 @@ describe('table rebuild', () => {
     const session = await connectSqlite(params({ file: seedFile(SCHEMA) }), signal());
     sessions.push(session);
     const current = await session.introspector.table(players);
-    const { statements } = dialect.structure(
+    const { statements } = await dialect.structure(
       {
         kind: 'alterTable',
         ref: players,
@@ -267,7 +267,7 @@ describe('table rebuild', () => {
     );
     sessions.push(session);
     const ref = { ...players, name: 'counters' };
-    const { statements } = dialect.structure(
+    const { statements } = await dialect.structure(
       { kind: 'alterTable', ref, changes: [{ kind: 'addCheck', name: null, expression: 'v > 0' }] },
       await session.introspector.table(ref),
     );
@@ -300,7 +300,10 @@ describe('table rebuild without legacy_alter_table (libSQL servers)', () => {
     const session = await connectSqlite(params({ file: seedFile(schema) }), signal());
     sessions.push(session);
     const current = await session.introspector.table(players);
-    return { session, ...libsql.structure({ kind: 'alterTable', ref: players, changes: [toReal] }, current) };
+    return {
+      session,
+      ...(await libsql.structure({ kind: 'alterTable', ref: players, changes: [toReal] }, current)),
+    };
   }
 
   it('sends no legacy_alter_table, and warns about views and other tables’ triggers', async () => {
@@ -313,10 +316,8 @@ describe('table rebuild without legacy_alter_table (libSQL servers)', () => {
     expect(text).toContain('new_players');
     // The SQLite driver's own dialect is unchanged.
     const current = await (await planned(withoutView)).session.introspector.table(players);
-    const own = dialect.structure(
-      { kind: 'alterTable', ref: players, changes: [toReal] },
-      current,
-    ).statements;
+    const own = (await dialect.structure({ kind: 'alterTable', ref: players, changes: [toReal] }, current))
+      .statements;
     expect(own.filter((sql) => /legacy_alter_table/i.test(sql))).toHaveLength(2);
   });
 

@@ -35,7 +35,7 @@ describe.each(MYSQL_SERVERS)('insert without RETURNING: $label', (server: TestSe
     expect(mysqlDescriptor.capabilitiesFor(session.server).returning).toBe('none');
     const ref = { connectionId: '', database, schema: null, name: 'people', kind: 'table' as const };
     const structure = await session.introspector.table(ref);
-    const [insert] = dialect.rowChanges({
+    const [insert] = await dialect.rowChanges({
       ref,
       structure,
       keyColumns: structure.primaryKey ?? [],
@@ -61,7 +61,7 @@ describe.each(MYSQL_SERVERS)('insert without RETURNING: $label', (server: TestSe
 
     const key = structure.columns.find((c) => c.autoIncrement);
     expect(key?.name).toBe('id');
-    const reselect = dialect.select({
+    const reselect = await dialect.select({
       ref,
       columns: null,
       filters: {
