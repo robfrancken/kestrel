@@ -29,11 +29,11 @@ export function createLanguageSwitcher(i18n: ShellI18n, deps: LanguageSwitcherDe
       const merged = parts.reduce<Catalog>((all, part) => mergeCatalogs(all, part), {});
       i18n.global.setLocaleMessage(
         tag,
-        usableMessages(fillCatalog(merged, deps.fill), deps.english) as Record<string, string>,
+        usableMessages(fillCatalog(merged, deps.fill), deps.english, tag) as Record<string, string>,
       );
     });
     loads.set(tag, loading);
-    // A failed load may succeed later (a chunk that didn't arrive), so it isn't kept.
+    // A failed load may succeed on a later switch to the language (a chunk that didn't arrive), so it isn't kept.
     loading.catch(() => loads.delete(tag));
     return loading;
   };

@@ -20,6 +20,11 @@ describe('languageLoaders', () => {
     expect(loaders.get('pt-BR')).toHaveLength(1);
   });
 
+  it('skips a file whose name is not a language tag, so it never reaches Intl', () => {
+    const loaders = languageLoaders({ '../shell/locales/de_DE.json': load, '../shell/locales/x.json': load });
+    expect([...loaders.keys()]).toEqual([]);
+  });
+
   it('finds no English file among the discovered ones', () => {
     expect(languageLoaders().has('en')).toBe(false);
   });

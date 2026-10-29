@@ -7,12 +7,20 @@ import { isPseudoLanguage } from './catalogs';
 /** CLDR's order of the plural categories: a message's forms follow it. */
 const CLDR_ORDER: readonly Intl.LDMLPluralRule[] = ['zero', 'one', 'two', 'few', 'many', 'other'];
 
+// Pseudo-languages are English's text, so English's forms.
+const rulesFor = (language: string): Intl.PluralRules =>
+  new Intl.PluralRules(isPseudoLanguage(language) ? 'en' : language);
+
+/** The plural forms a message in `language` has, in CLDR order. */
+export function pluralForms(language: string): Intl.LDMLPluralRule[] {
+  const categories = rulesFor(language).resolvedOptions().pluralCategories;
+  return CLDR_ORDER.filter((category) => categories.includes(category));
+}
+
 /** vue-i18n's plural rule for a language: the index of the branch to show for `choice`. */
 export function pluralRule(language: string): (choice: number, choicesLength: number) => number {
-  // Pseudo-languages are English's text, so English's forms.
-  const rules = new Intl.PluralRules(isPseudoLanguage(language) ? 'en' : language);
-  const categories = rules.resolvedOptions().pluralCategories;
-  const forms = CLDR_ORDER.filter((category) => categories.includes(category));
+  const rules = rulesFor(language);
+  const forms = pluralForms(language);
   const formOf = (choice: number): number => Math.max(0, forms.indexOf(rules.select(choice)));
   return (choice, choicesLength) => {
     const n = Math.abs(choice);

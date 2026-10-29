@@ -25,6 +25,16 @@ const PSEUDO = new Set<string>(PSEUDO_LANGUAGES);
 /** en-XA and ar-XB: generated from English in dev and test builds (WP 5.22 §3.7), never files. */
 export const isPseudoLanguage = (tag: string): boolean => PSEUDO.has(tag);
 
+/** A name Intl accepts as a language tag: `de_DE.json` would make Intl.PluralRules throw at startup. */
+function isLanguageTag(name: string): boolean {
+  try {
+    Intl.getCanonicalLocales(name);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Each language's loaders, by file name without `.json`: the shell's file first, then the rest in path order. */
 export function languageLoaders(modules: Record<string, Loader> = discovered): Map<string, Loader[]> {
   const paths = Object.keys(modules).sort(
@@ -34,7 +44,7 @@ export function languageLoaders(modules: Record<string, Loader> = discovered): M
   for (const path of paths) {
     const tag = /([^/]+)\.json$/.exec(path)?.[1];
     const load = modules[path];
-    if (tag === undefined || tag === 'en' || load === undefined) continue;
+    if (tag === undefined || tag === 'en' || load === undefined || !isLanguageTag(tag)) continue;
     loaders.set(tag, [...(loaders.get(tag) ?? []), load]);
   }
   return loaders;
