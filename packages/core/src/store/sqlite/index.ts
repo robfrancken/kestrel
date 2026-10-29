@@ -6,6 +6,7 @@ import type { AppStore } from '../types';
 import type { RepoContext } from './context';
 import { createAccountSecretsRepo } from './account-secrets';
 import { createAccountsRepo } from './accounts';
+import { createAiRepo } from './ai';
 import { createCodeRunsRepo } from './code-runs';
 import { createCodeScratchpadsRepo } from './code-scratchpads';
 import { createConnectionsRepo } from './connections';
@@ -107,6 +108,7 @@ export function createSqliteStore(file: string, options: SqliteStoreOptions = {}
     egressLedger: createEgressLedgerRepo(ctx),
     programApprovals: createProgramApprovalsRepo(ctx),
     mcp: createMcpRepo(ctx),
+    ai: createAiRepo(ctx),
     savedPathGrants: createSavedPathGrantsRepo(ctx),
     sqlFileGrants: createSqlFileGrantsRepo(ctx),
     reviewSessions: createReviewSessionsRepo(ctx),

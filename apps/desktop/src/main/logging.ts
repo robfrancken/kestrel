@@ -1,6 +1,8 @@
 import { appendFileSync, existsSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
 
+import { isSecretKeyName } from '@suite/contracts';
+
 // Main-process logs (WP 1.8 item 11, spec 01 §4.10): JSON lines in `<dataDir>/logs/main.log`, rotated at 5 MB with
 // 5 files kept, redacted with the same rules as the core's logger. The core gets the path for diagnostics.
 
@@ -9,7 +11,7 @@ const RANK: Record<LogLevel, number> = { error: 0, warn: 1, info: 2, debug: 3 };
 const SECRET_KEY = /pass(word|phrase)?|secret|token|private.?key|ciphertext|plaintext|credential/i;
 const URL_CREDENTIALS = /(\/\/[^/\s:@]+):[^@\s/]*@/g;
 
-/** Scrubs secret-named fields and passwords inside connection URLs. */
+/** Scrubs secret-named fields (SECRET_KEY, or isSecretKeyName's `apiKey`, `authorization`…) and URL passwords. */
 export function redact(value: unknown, depth = 0): unknown {
   if (typeof value === 'string') return value.replace(URL_CREDENTIALS, '$1:[redacted]@');
   if (depth > 5 || value === null || typeof value !== 'object') return value;
@@ -17,7 +19,7 @@ export function redact(value: unknown, depth = 0): unknown {
   return Object.fromEntries(
     Object.entries(value).map(([key, item]) => [
       key,
-      SECRET_KEY.test(key) ? '[redacted]' : redact(item, depth + 1),
+      SECRET_KEY.test(key) || isSecretKeyName(key) ? '[redacted]' : redact(item, depth + 1),
     ]),
   );
 }

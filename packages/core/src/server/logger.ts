@@ -1,7 +1,7 @@
 import { appendFileSync, existsSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
 
-import { SECRET_NAME_PATTERN } from '@suite/contracts';
+import { isSecretKeyName, SECRET_NAME_PATTERN } from '@suite/contracts';
 
 import type { Logger } from '../services';
 
@@ -14,7 +14,8 @@ const URL_TOKEN = /([?&](?:authToken|token|access_token)=)[^&#\s]*/gi;
 
 /**
  * Scrubs secrets from log fields (spec 01 §4.10): secret-named keys, and passwords and tokens inside connection
- * URLs.
+ * URLs. A key is secret-named by SECRET_NAME_PATTERN or by isSecretKeyName, which also knows `apiKey` and
+ * `authorization` (WP 5.16): the pattern itself stays as it is, since pre-connect variables are checked against it.
  */
 export function redact(value: unknown, depth = 0): unknown {
   if (typeof value === 'string')
@@ -24,7 +25,7 @@ export function redact(value: unknown, depth = 0): unknown {
   return Object.fromEntries(
     Object.entries(value).map(([key, item]) => [
       key,
-      SECRET_NAME_PATTERN.test(key) ? '[redacted]' : redact(item, depth + 1),
+      SECRET_NAME_PATTERN.test(key) || isSecretKeyName(key) ? '[redacted]' : redact(item, depth + 1),
     ]),
   );
 }
