@@ -18,6 +18,8 @@ export interface MenuController {
   windowClosed(windowId: string): void;
   /** The menu a window's clicks come from: the application menu on macOS, the window's own elsewhere. */
   menuFor(windowId: string): Menu | null;
+  /** Rebuilds every menu from the models it holds, so its own labels follow a language switch (WP 5.22). */
+  refresh(): void;
 }
 
 const EMPTY: MenuModel = { menus: [] };
@@ -29,30 +31,40 @@ export function createMenuController(options: {
   commandLineTool?: CommandLineTool | undefined;
 }): MenuController {
   const models = new Map<string, MenuModel>();
+  const windows = new Map<string, BrowserWindow>();
   const windowMenus = new Map<string, Menu>();
   const tool = options.commandLineTool;
-  const commandLineTool: TemplateOptions['commandLineTool'] = tool && {
-    installLabel: tool.installLabel,
-    uninstallLabel: tool.uninstallLabel,
-    install: () => void tool.install(),
-    uninstall: () => void tool.uninstall(),
-  };
   let appMenuOwner: string | null = null;
 
-  const build = (window: BrowserWindow, model: MenuModel): Menu =>
-    Menu.buildFromTemplate(
+  /** The template for a model; its own labels are read now, in the current language. */
+  const template = (model: MenuModel, dispatch: TemplateOptions['dispatch']): Menu => {
+    const commandLineTool: TemplateOptions['commandLineTool'] = tool && {
+      installLabel: tool.installLabel,
+      uninstallLabel: tool.uninstallLabel,
+      install: () => void tool.install(),
+      uninstall: () => void tool.uninstall(),
+    };
+    return Menu.buildFromTemplate(
       buildMenuTemplate(model, {
         platform: options.platform,
         appName: options.appName,
         settingsLabel: t('menu.settings'),
         ...(commandLineTool ? { commandLineTool } : {}),
-        dispatch: (commandId, args) => {
-          if (!window.isDestroyed()) window.webContents.send(IPC.menuCommand, commandId, args);
-        },
+        dispatch,
       }),
     );
+  };
+
+  const build = (window: BrowserWindow, model: MenuModel): Menu =>
+    template(model, (commandId, args) => {
+      if (!window.isDestroyed()) window.webContents.send(IPC.menuCommand, commandId, args);
+    });
+
+  /** macOS before any window sent a model: the app menu alone (About, Settings, Quit) and the Edit roles. */
+  const applyBare = (): void => Menu.setApplicationMenu(template(EMPTY, () => undefined));
 
   function apply(windowId: string, window: BrowserWindow): void {
+    windows.set(windowId, window);
     const menu = build(window, models.get(windowId) ?? EMPTY);
     if (options.platform === 'darwin') {
       appMenuOwner = windowId;
@@ -63,20 +75,7 @@ export function createMenuController(options: {
     }
   }
 
-  if (options.platform === 'darwin') {
-    // Before any window sends a model: the app menu alone (About, Settings, Quit) and the Edit roles.
-    Menu.setApplicationMenu(
-      Menu.buildFromTemplate(
-        buildMenuTemplate(EMPTY, {
-          platform: 'darwin',
-          appName: options.appName,
-          settingsLabel: t('menu.settings'),
-          ...(commandLineTool ? { commandLineTool } : {}),
-          dispatch: () => undefined,
-        }),
-      ),
-    );
-  }
+  if (options.platform === 'darwin') applyBare();
 
   return {
     setModel(windowId, window, model) {
@@ -96,11 +95,21 @@ export function createMenuController(options: {
     },
     windowClosed(windowId) {
       models.delete(windowId);
+      windows.delete(windowId);
       windowMenus.delete(windowId);
       if (appMenuOwner === windowId) appMenuOwner = null;
     },
     menuFor(windowId) {
       return options.platform === 'darwin' ? Menu.getApplicationMenu() : (windowMenus.get(windowId) ?? null);
+    },
+    refresh() {
+      if (options.platform === 'darwin') {
+        const owner = appMenuOwner === null ? undefined : windows.get(appMenuOwner);
+        if (appMenuOwner !== null && owner && !owner.isDestroyed()) apply(appMenuOwner, owner);
+        else applyBare();
+        return;
+      }
+      for (const [windowId, window] of windows) if (!window.isDestroyed()) apply(windowId, window);
     },
   };
 }
