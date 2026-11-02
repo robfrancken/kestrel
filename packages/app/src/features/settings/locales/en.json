@@ -138,7 +138,7 @@
       "updates": {
         "autoCheck": {
           "label": "Check for updates",
-          "description": "Ask GitHub for a newer version shortly after {brand} starts and every 6 hours, download it in the background and offer a restart. Off means {brand} never checks. Installs a package manager updates (Flatpak, AUR) never check."
+          "description": "Ask GitHub for a newer version shortly after {brand} starts and every 6 hours. Where {brand} can update itself, it downloads the new version in the background and offers a restart; other installs get a notification with a link to the release. Off means {brand} never checks. Flatpak and AUR installs never check: their package manager updates them."
         },
         "channel": {
           "label": "Update channel",
@@ -148,27 +148,27 @@
       "editor": {
         "fontFamily": {
           "label": "Editor font family",
-          "description": "Font of the SQL editor and the DDL views in {applet.database}: the name of a font installed on this computer. Leave empty to use Geist Mono, the default."
+          "description": "Font of the SQL editor, the DDL views in {applet.database} and the {applet.code} PHP editor: the name of a font installed on this computer. Leave empty to use Geist Mono, the default."
         },
         "fontSize": {
           "label": "Editor font size",
-          "description": "Text size in the SQL editor and the DDL views in {applet.database}, in pixels."
+          "description": "Text size in the SQL editor, the DDL views in {applet.database} and the {applet.code} PHP editor, in pixels."
         },
         "tabSize": {
           "label": "Tab size",
-          "description": "Spaces per indentation level in the SQL editor, and how far Format SQL indents."
+          "description": "Spaces per indentation level in the SQL editor and the {applet.code} PHP editor, and how far Format SQL indents."
         },
         "lineNumbers": {
           "label": "Line numbers",
-          "description": "Show line numbers in the SQL editor and the DDL views in {applet.database}."
+          "description": "Show line numbers in the SQL editor, the DDL views in {applet.database} and the {applet.code} PHP editor."
         },
         "wordWrap": {
           "label": "Word wrap",
-          "description": "Wrap long lines in the SQL editor instead of scrolling sideways."
+          "description": "Wrap long lines in the SQL editor and the {applet.code} PHP editor instead of scrolling sideways."
         },
         "autocomplete": {
           "label": "Autocomplete",
-          "description": "Suggest keywords, and the tables and columns of the connected database, as you type in the SQL editor."
+          "description": "Suggest completions as you type: keywords and the connected database's tables and columns in the SQL editor; keywords, functions and the Project's classes in the {applet.code} PHP editor."
         },
         "keyBindings": {
           "label": "Key bindings",
@@ -216,7 +216,7 @@
         },
         "statementTimeoutSeconds": {
           "label": "Statement timeout",
-          "description": "Cancel a statement still running after this many seconds, on every connection, from the next statement you run. 0 means no limit: statements run until they finish or the server stops them."
+          "description": "Cancel a statement still running after this many seconds, on every connection. 0 means no limit: statements run until they finish or the server stops them. A lower limit applies from the next statement; a higher one, or 0, applies to sessions opened after the change."
         },
         "confirmCloseWithTransaction": {
           "label": "Confirm closing a tab with an open transaction",
@@ -244,7 +244,7 @@
         },
         "maxSessions": {
           "label": "Maximum sessions per connection",
-          "description": "Database sessions one open connection keeps at once; each query tab uses its own. At the limit, the session of the query tab idle the longest closes, with its temporary tables and session settings. One that is running or in a transaction never closes."
+          "description": "Database sessions one open connection keeps at once; each query tab uses its own. At the limit, the session of the query tab idle the longest closes, with its temporary tables and session settings. One that is running or in a transaction never closes. If every session is busy, a new one opens anyway."
         }
       },
       "safety": {
