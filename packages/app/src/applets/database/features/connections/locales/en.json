@@ -121,8 +121,11 @@
         "protocol": "Speaks an unsupported protocol",
         "platform": "Not built for this computer",
         "integrity": "Failed its integrity check",
-        "handshake": "Didn't start"
+        "handshake": "Didn't start",
+        "untrusted": "Not installed through {brand}",
+        "revoked": "Revoked"
       },
+      "getMore": "Get more drivers…",
       "preview": {
         "label": "Preview:",
         "redshift": "Not checked against a live Amazon Redshift cluster yet."

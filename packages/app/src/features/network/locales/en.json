@@ -56,7 +56,7 @@
       "siteGone": "A site that no longer exists",
       "reviewWindow": "A review window",
       "sync": "Sync with git",
-      "registry": "The driver registry"
+      "registry": "Driver registry"
     }
   }
 }
