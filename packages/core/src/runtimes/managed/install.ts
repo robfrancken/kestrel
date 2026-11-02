@@ -1,14 +1,13 @@
 import { randomBytes } from 'node:crypto';
-import { mkdir, rename, rm, stat, statfs } from 'node:fs/promises';
+import { mkdir, rm, stat, statfs } from 'node:fs/promises';
 import path from 'node:path';
 
 import type { EgressGate } from '@suite/egress';
 
 import { resolveInside } from '#core/util/inside-root';
+import { downloadVerified, extractArchive, renameRetrying, type ExtractDeps } from '#core/util/install';
 
-import { downloadVerified } from './download';
 import { InstallError } from './errors';
-import { extractArchive, type ExtractDeps } from './extract';
 import { installedRuntimes, partialRoot, runtimeDir, writeMarker, type InstalledRuntime } from './layout';
 import type { ManifestEntry } from './manifest';
 import { checkSigner, probeRuntime, runProbe, type ProbeRunner } from './probe';
@@ -50,7 +49,8 @@ const roomFor = (entry: ManifestEntry): number =>
 
 /** Any failure that isn't already an InstallError or a cancel, in fixed words. */
 function installFailure(entry: ManifestEntry, error: unknown): InstallError {
-  if (error instanceof InstallError) return error;
+  // Every InstallError a runtime install throws carries a runtime install problem.
+  if (error instanceof InstallError) return error as InstallError;
   const code = (error as NodeJS.ErrnoException | null)?.code;
   return code === 'ENOSPC' || code === 'EDQUOT'
     ? new InstallError('diskFull', `There isn’t room to install ${entry.kind} ${entry.version}`)
@@ -94,7 +94,9 @@ export async function installManaged(entry: ManifestEntry, deps: InstallDeps): P
     deps.onProgress({ step, received, total: entry.size });
   try {
     progress('download', 0);
-    await downloadVerified(entry, download, {
+    const label = `${entry.kind} ${entry.version}`;
+    await downloadVerified({ ...entry, label }, download, {
+      purpose: { applet: 'sites', reason: 'download', source: { kind: 'download', jobId: deps.installId } },
       gate: deps.gate,
       installId: deps.installId,
       signal: deps.signal,
@@ -132,7 +134,7 @@ export async function installManaged(entry: ManifestEntry, deps: InstallDeps): P
     });
     await mkdir(path.dirname(final), { recursive: true, mode: 0o700 });
     try {
-      await rename(unpacked, final);
+      await renameRetrying(unpacked, final, { platform: deps.platform });
     } catch (error) {
       // Another install of this runtime landed first: give it (this one's files go below).
       const landed = await installedAlready(deps.dataDir, entry);
