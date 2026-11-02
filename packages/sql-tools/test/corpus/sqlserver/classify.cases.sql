@@ -376,3 +376,7 @@ SELECT $IDENTITY, $ROWGUID, $PARTITION.pf(1) FROM t
 EXEC ſp_who
 -- @case: a dotless i in a procedure name
 sp_helpındex 't'
+-- @case: a doubled ] inside a bracket name hides no string
+SELECT [a]]'] FROM t; DROP TABLE t; SELECT 'x'
+-- @case: a doubled ] inside a bracket name hides no comment
+SELECT [a]]--] FROM t; DROP TABLE t

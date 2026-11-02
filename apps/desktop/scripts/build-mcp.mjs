@@ -20,14 +20,14 @@ export const MCP_SCRIPT = `${brand.executableName}-mcp.js`;
 /**
  * What must not end up in the bundle (security reviews of #425 and #434): what the SDK brings for its HTTP transports,
  * OAuth and its client (express, hono, jose, cross-spawn, eventsource, and its own files for them), which a stdio
- * server never loads; and of egress anything but the local socket, which `@suite/egress/local-socket` keeps out (the
- * router, shares, the browse proxy and DNS).
+ * server never loads; and of egress anything but the local socket and the untrusted-data envelope, which
+ * `@suite/egress/local-socket` and `@suite/egress/untrusted` keep out (the router, shares, the browse proxy and DNS).
  */
 const FORBIDDEN = new RegExp(
   [
     String.raw`[\\/]node_modules[\\/](?:express|hono|@hono|jose|cross-spawn|eventsource)[\\/]`,
     String.raw`[\\/]@modelcontextprotocol[\\/]sdk[\\/]dist[\\/](?:esm|cjs)[\\/](?:client[\\/]|shared[\\/]auth|server[\\/](?:auth[\\/]|middleware[\\/]|(?:express|sse|sseKeepAlive|streamableHttp|webStandardStreamableHttp|requestBody)\.js))`,
-    String.raw`[\\/]packages[\\/]egress[\\/]src[\\/](?!local-socket\.ts$)`,
+    String.raw`[\\/]packages[\\/]egress[\\/]src[\\/](?!(?:local-socket|untrusted)\.ts$)`,
   ].join('|'),
 );
 

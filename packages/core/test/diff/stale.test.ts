@@ -61,7 +61,7 @@ describe('a SQLite rebuild that fails part-way', () => {
       ],
     );
     const diff = await files.compare();
-    const script = files.script(diff);
+    const script = await files.script(diff);
     // a_items gains a column in one statement; b_items is rebuilt for its check, whose copy of the row fails.
     expect(script.statements[0]).toMatch(/^ALTER TABLE "?a_items"? ADD COLUMN/);
     await expect(files.apply(diff)).rejects.toMatchObject({ data: { executedStatements: 1 } });

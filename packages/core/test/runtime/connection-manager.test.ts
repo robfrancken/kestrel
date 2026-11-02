@@ -578,9 +578,11 @@ describe('connection manager: lifecycle races (final review)', () => {
   it('re-applies a configured schema when an evicted tab: session reopens (finding 4)', async () => {
     const env = setup({ maxSessions: 2 });
     await env.manager.open('conn-1', windowA);
-    const [create] = env.manager
-      .dialect('conn-1')
-      .structure({ kind: 'createSchema', database: null, name: 'staging' }, null).statements;
+    const [create] = (
+      await env.manager
+        .dialect('conn-1')
+        .structure({ kind: 'createSchema', database: null, name: 'staging' }, null)
+    ).statements;
     const runtime = runtimeInternals({ connections: env.manager }).connections.ready('conn-1');
     const t1 = await env.manager.session('conn-1', 'tab:t1');
     await t1.execute(create ?? '', run());

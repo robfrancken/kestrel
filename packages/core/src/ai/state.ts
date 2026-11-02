@@ -3,16 +3,23 @@ import { randomUUID } from 'node:crypto';
 import {
   suiteError,
   toSuiteError,
+  type AiAccess,
+  type AiContextPreview,
   type AiProvider,
   type AiProviderDraft,
+  type AiRequest,
   type AiStatus,
   type SuiteError,
 } from '@suite/contracts';
 
 import { onLifecycle } from '../runtime/lifecycle';
 import { runtimeInternals } from '../runtime/internals';
-import type { CoreServices } from '../services';
+import type { CoreServices, OriginPort } from '../services';
 import type { AiProviderRecord } from '../store/types';
+import { listAiAccess, setAiAccess } from './access';
+import { connectionSecrets } from './connection-secrets';
+import { createAiContexts } from './context';
+import type { StoredContext } from './context/store';
 import { allowProvider, providerFetch, revokeProvider } from './egress';
 import type { ProviderCall } from './http';
 import { aiKeys } from './keys';
@@ -21,8 +28,9 @@ import { checkBaseUrl, pickModel, PROVIDER_CLIENTS, providerView } from './provi
 // The AI switch and providers (WP 5.16, plan §3.1–§3.2), held by the core. Off by default; while off, no provider has
 // an egress rule and nothing that calls a provider runs. On registers every provider's rule, loopback ones included;
 // off revokes them all and aborts every call in flight. Changing a provider's kind or base URL clears its key, since a
-// key is bound to where it was meant to go; editing, removing or re-keying a provider aborts its calls. A key is read
-// only inside the call that sends it, and the renderer only ever learns `hasKey`.
+// key is bound to where it was meant to go; editing, removing or re-keying a provider aborts its calls and forgets the
+// contexts shown for it (plan §3.3.4). A key is read only inside the call that sends it, and the renderer only ever
+// learns `hasKey`. Each connection's opt-in and the context are WP 5.16's PR 3 (access.ts, context/).
 
 export interface AiService {
   status(): AiStatus;
@@ -31,9 +39,25 @@ export interface AiService {
   remove(id: string): void;
   setKey(id: string, key: string | null): Promise<AiProvider>;
   setDefault(id: string): AiStatus;
-  /** Lists the models; a provider that lists none is `{ ok: true, models: [] }`; its error comes back, not thrown. */
-  test(id: string): Promise<{ ok: true; models: string[] } | { ok: false; error: SuiteError }>;
-  models(id: string): Promise<{ models: string[] }>;
+  /**
+   * Lists the models; a provider that lists none is `{ ok: true, models: [] }`; its error comes back, not thrown.
+   * `signal` is the call's: cancelling it, or closing the window, stops the listing.
+   */
+  test(
+    id: string,
+    signal?: AbortSignal,
+  ): Promise<{ ok: true; models: string[] } | { ok: false; error: SuiteError }>;
+  models(id: string, signal?: AbortSignal): Promise<{ models: string[] }>;
+  accessList(): AiAccess[];
+  setAccess(params: {
+    connectionId: string;
+    enabled: boolean;
+    confirmName?: string | undefined;
+  }): AiAccess | null;
+  /** The exact text a completion would send, kept for `origin`. */
+  context(request: AiRequest, origin: OriginPort, signal: AbortSignal): Promise<AiContextPreview>;
+  /** The stored context for ai.complete, once (INVALID_INPUT `staleContext` otherwise). */
+  takeContext(hash: string, origin: OriginPort): StoredContext;
 }
 
 const instances = new WeakMap<CoreServices, AiService>();
@@ -51,6 +75,14 @@ function createAiService(core: CoreServices): AiService {
     store,
     encrypt: (plaintext) => core.secrets.encrypt(plaintext),
     decrypt: async ({ ciphertext }) => (await core.main.main.secrets.decrypt({ ciphertext })).plaintext,
+  });
+  const internals = runtimeInternals(core);
+  const contexts = createAiContexts({
+    services: core,
+    hasKey: (providerId) => keys.has(providerId),
+    tables: async (connectionId, database, schema, signal) =>
+      (await internals.schema.tables(connectionId, database, schema, signal)).items,
+    secrets: (config) => connectionSecrets(core, config),
   });
   /** Calls in flight, by provider. */
   const calls = new Map<string, Set<AbortController>>();
@@ -78,9 +110,10 @@ function createAiService(core: CoreServices): AiService {
     return now;
   };
 
-  /** A call to the provider, aborted if AI goes off or the provider changes while it runs. */
+  /** A call to the provider, aborted if AI goes off, the provider changes or `signal` aborts while it runs. */
   async function withProvider<T>(
     id: string,
+    signal: AbortSignal | undefined,
     work: (call: ProviderCall, provider: AiProviderRecord) => Promise<T>,
   ): Promise<T> {
     if (!store.ai.state().enabled) throw aiDisabled();
@@ -88,6 +121,9 @@ function createAiService(core: CoreServices): AiService {
     const controller = new AbortController();
     const running = calls.get(id) ?? new Set();
     calls.set(id, running.add(controller));
+    const stop = (): void => controller.abort();
+    signal?.addEventListener('abort', stop, { once: true });
+    if (signal?.aborted) stop();
     try {
       const key = await keys.read(id);
       if (controller.signal.aborted) throw suiteError('CANCELLED', 'The request was cancelled');
@@ -107,6 +143,7 @@ function createAiService(core: CoreServices): AiService {
         provider,
       );
     } finally {
+      signal?.removeEventListener('abort', stop);
       running.delete(controller);
       if (running.size === 0) calls.delete(id);
     }
@@ -116,8 +153,8 @@ function createAiService(core: CoreServices): AiService {
    * The provider's models; a provider that lists none (404) has none, and a name that echoes the key is dropped, so
    * it can't reach the renderer. A new provider without a model takes one.
    */
-  const listModels = (id: string): Promise<string[]> =>
-    withProvider(id, async (call, provider) => {
+  const listModels = (id: string, signal: AbortSignal | undefined): Promise<string[]> =>
+    withProvider(id, signal, async (call, provider) => {
       const listed = await PROVIDER_CLIENTS[provider.kind].listModels(call).catch((error: unknown) => {
         if (toSuiteError(error).code === 'NOT_FOUND') return [];
         throw error;
@@ -140,7 +177,13 @@ function createAiService(core: CoreServices): AiService {
 
   // Rules exist only while AI is on; this core's first AI call finds them registered.
   if (store.ai.state().enabled) for (const provider of store.ai.providers()) allowProvider(gate, provider);
-  onLifecycle(core, { close: abortAll });
+  onLifecycle(core, {
+    releaseOrigin: (origin) => contexts.forgetOrigin(origin),
+    close() {
+      abortAll();
+      contexts.forgetAll();
+    },
+  });
 
   return {
     status,
@@ -149,7 +192,10 @@ function createAiService(core: CoreServices): AiService {
       for (const provider of store.ai.providers())
         if (enabled) allowProvider(gate, provider);
         else revokeProvider(gate, provider.id);
-      if (!enabled) abortAll();
+      if (!enabled) {
+        abortAll();
+        contexts.forgetAll();
+      }
       return changed();
     },
     save(draft) {
@@ -157,7 +203,10 @@ function createAiService(core: CoreServices): AiService {
       const existing = draft.id === undefined ? null : record(draft.id);
       const id = existing?.id ?? randomUUID();
       const moved = existing !== null && (existing.kind !== draft.kind || existing.baseUrl !== baseUrl);
-      if (existing !== null) abortCalls(id);
+      if (existing !== null) {
+        abortCalls(id);
+        contexts.forgetProvider(id);
+      }
       if (moved) {
         revokeProvider(gate, id);
         store.ai.setSecret(id, null);
@@ -178,6 +227,7 @@ function createAiService(core: CoreServices): AiService {
       record(id);
       revokeProvider(gate, id);
       abortCalls(id);
+      contexts.forgetProvider(id);
       store.ai.removeProvider(id);
       changed();
     },
@@ -194,6 +244,7 @@ function createAiService(core: CoreServices): AiService {
         );
       }
       abortCalls(id);
+      contexts.forgetProvider(id);
       changed();
       return view(after);
     },
@@ -202,16 +253,24 @@ function createAiService(core: CoreServices): AiService {
       store.ai.setDefault(id);
       return changed();
     },
-    async test(id) {
+    async test(id, signal) {
       if (!store.ai.state().enabled) throw aiDisabled();
       record(id);
       try {
-        return { ok: true, models: await listModels(id) };
+        return { ok: true, models: await listModels(id, signal) };
       } catch (error) {
         return { ok: false, error: toSuiteError(error) };
       }
     },
-    models: async (id) => ({ models: await listModels(id) }),
+    models: async (id, signal) => ({ models: await listModels(id, signal) }),
+    accessList: () => listAiAccess(core),
+    setAccess(params) {
+      const access = setAiAccess(core, params);
+      changed();
+      return access;
+    },
+    context: (request, origin, signal) => contexts.preview(request, origin, signal),
+    takeContext: (hash, origin) => contexts.take(hash, origin),
   };
 }
 

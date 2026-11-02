@@ -32,11 +32,11 @@ const draft = (
 
 const tableName = (t: TableStructure) => t.ref.name;
 
-function addedTable(ctx: CompareContext, S: TableStructure): DraftItem {
+async function addedTable(ctx: CompareContext, S: TableStructure): Promise<DraftItem> {
   const inline = ctx.rules.inlineForeignKeys;
   const table = definitionOf(ctx, S, 'source', inline);
   const generated = S.columns.filter((c) => c.generated !== null).map((c) => c.name);
-  const text = createTableText(ctx.dialect, table);
+  const text = await createTableText(ctx.dialect, table);
   const children = [
     // Where the engine can add a key later, keys are items of their own, added once every table exists.
     ...(!inline && ctx.kinds.has('foreignKey') ? foreignKeyItems(ctx, S, null) : []),
@@ -60,7 +60,7 @@ function addedTable(ctx: CompareContext, S: TableStructure): DraftItem {
   });
 }
 
-function tables(ctx: CompareContext): DraftItem[] {
+async function tables(ctx: CompareContext): Promise<DraftItem[]> {
   const { added, removed, both } = pair(
     ctx.source.tables,
     ctx.target.tables,
@@ -70,7 +70,7 @@ function tables(ctx: CompareContext): DraftItem[] {
   );
   const items: DraftItem[] = [];
   if (ctx.kinds.has('table')) {
-    items.push(...added.map((S) => addedTable(ctx, S)));
+    for (const S of added) items.push(await addedTable(ctx, S));
     for (const T of removed)
       items.push(
         draft({
@@ -78,7 +78,7 @@ function tables(ctx: CompareContext): DraftItem[] {
           change: 'removed',
           name: T.ref.name,
           sourceDdl: null,
-          targetDdl: createTableText(ctx.dialect, definitionOf(ctx, T, 'target', true)),
+          targetDdl: await createTableText(ctx.dialect, definitionOf(ctx, T, 'target', true)),
           destructive: true,
           plan: { type: 'dropTable', table: T },
         }),
@@ -93,8 +93,8 @@ function tables(ctx: CompareContext): DraftItem[] {
         kind: 'table',
         change: 'changed',
         name: S.ref.name,
-        sourceDdl: createTableText(ctx.dialect, definitionOf(ctx, S, 'source', true)),
-        targetDdl: createTableText(ctx.dialect, definitionOf(ctx, T, 'target', true)),
+        sourceDdl: await createTableText(ctx.dialect, definitionOf(ctx, S, 'source', true)),
+        targetDdl: await createTableText(ctx.dialect, definitionOf(ctx, T, 'target', true)),
         destructive: false,
         plan: { type: 'alterTable', table: T, renameTo, parts },
         warnings,
@@ -183,15 +183,15 @@ function enums(ctx: CompareContext): DraftItem[] {
   return itemsFor(paired, (s, t) => JSON.stringify(s.values) !== JSON.stringify(t.values), item);
 }
 
-export function compareModels(
+export async function compareModels(
   source: ScopeModel,
   target: ScopeModel,
   options: DiffOptions,
   dialect: Dialect,
-): Comparison {
+): Promise<Comparison> {
   const ctx = compareContext(source, target, options, dialect);
   const drafts = [
-    ...tables(ctx),
+    ...(await tables(ctx)),
     ...texts(ctx, 'view', source.views, target.views),
     ...texts(ctx, 'routine', source.routines, target.routines),
     ...texts(ctx, 'sequence', source.sequences, target.sequences),

@@ -379,8 +379,8 @@ describe('startImportCsv', () => {
       const dialect = real(id);
       return {
         ...dialect,
-        structure: (op, current) => {
-          const written = dialect.structure(op, current);
+        structure: async (op, current) => {
+          const written = await dialect.structure(op, current);
           return { ...written, statements: written.statements.map((sql) => `${sql} /* meta */`) };
         },
       };

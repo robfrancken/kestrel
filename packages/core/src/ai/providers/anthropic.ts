@@ -1,3 +1,5 @@
+import { AI_MODELS_MAX } from '@suite/contracts';
+
 import { parseJson } from '#core/egress/http';
 import { getJson, modelNames, streamCompletion, tokens, type ProviderClient, type StreamStep } from '../http';
 import type { SseEvent } from '../sse';
@@ -68,9 +70,9 @@ export const ANTHROPIC: ProviderClient = {
 
   // Newest first, as Anthropic lists them, following has_more and last_id.
   async listModels(call) {
-    const ids: unknown[] = [];
+    const names: string[] = [];
     let after: string | null = null;
-    for (let page = 0; page < MODEL_PAGES; page++) {
+    for (let page = 0; page < MODEL_PAGES && names.length < AI_MODELS_MAX; page++) {
       const query: string = after === null ? '' : `&after_id=${encodeURIComponent(after)}`;
       const body = (await getJson(
         call,
@@ -78,10 +80,14 @@ export const ANTHROPIC: ProviderClient = {
         headers(call.key),
       )) as Fields | null;
       const data = Array.isArray(body?.data) ? (body.data as Fields[]) : [];
-      ids.push(...data.map((model) => model?.id));
+      // One at a time: a page may list far more than a call's arguments can hold (review of #468).
+      for (const name of modelNames(data.map((model) => model?.id))) {
+        if (names.length === AI_MODELS_MAX) break;
+        names.push(name);
+      }
       if (body?.has_more !== true || typeof body.last_id !== 'string') break;
       after = body.last_id;
     }
-    return modelNames(ids);
+    return names;
   },
 };

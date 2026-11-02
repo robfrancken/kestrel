@@ -6,6 +6,6 @@ import { defineHandlers } from '../server/handlers';
 export default defineHandlers({
   'diff.compare': (params, { services, origin, signal }) => compareSchemas(services, params, origin, signal),
   // A refusal becomes a rejection, as for every handler.
-  'diff.script': (params, { services }) => Promise.resolve().then(() => scriptDiff(services, params)),
+  'diff.script': (params, { services }) => scriptDiff(services, params),
   'diff.apply': (params, { services, signal }) => applySchemaDiff(services, params, signal),
 });

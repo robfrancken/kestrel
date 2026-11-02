@@ -19,9 +19,13 @@ const dialect = readableDialect();
 const id = col('id', 'integer', { nullable: false });
 
 /** Whether production would ask for the typed connection name before the whole script. */
-function typedName(source: ScopeModel, target: ScopeModel, options: Partial<DiffOptions> = {}): boolean {
-  const comparison = compareModels(source, target, { ...OPTIONS, ...options }, dialect);
-  const script = scriptSelection(
+async function typedName(
+  source: ScopeModel,
+  target: ScopeModel,
+  options: Partial<DiffOptions> = {},
+): Promise<boolean> {
+  const comparison = await compareModels(source, target, { ...OPTIONS, ...options }, dialect);
+  const script = await scriptSelection(
     { planned: comparison.planned, target },
     comparison.items.map((i) => i.id),
     dialect,
@@ -34,38 +38,41 @@ const notes = (...columns: ReturnType<typeof col>[]) =>
   scope('public', { tables: [table('notes', [id, ...columns], { primaryKey: ['id'] })] });
 
 describe('dataLoss', () => {
-  it('makes production ask for the typed name before a dropped column', () => {
-    expect(typedName(notes(), notes(col('body', 'text')))).toBe(true);
+  it('makes production ask for the typed name before a dropped column', async () => {
+    expect(await typedName(notes(), notes(col('body', 'text')))).toBe(true);
   });
 
-  it('makes production ask for the typed name before varchar(255) becomes varchar(10)', () => {
+  it('makes production ask for the typed name before varchar(255) becomes varchar(10)', async () => {
     expect(
-      typedName(notes(col('body', 'character varying(10)')), notes(col('body', 'character varying(255)'))),
+      await typedName(
+        notes(col('body', 'character varying(10)')),
+        notes(col('body', 'character varying(255)')),
+      ),
     ).toBe(true);
   });
 
-  it('makes production ask for the typed name before an enum loses a value', () => {
+  it('makes production ask for the typed name before an enum loses a value', async () => {
     const type = (values: string[]) => ({ ref: tableRef('mood', 'public', 'type'), values, ddl: '' });
     expect(
-      typedName(
+      await typedName(
         scope('public', { enums: [type(['ok'])] }),
         scope('public', { enums: [type(['ok', 'bad'])] }),
       ),
     ).toBe(true);
   });
 
-  it('asks nothing more for an added nullable column', () => {
-    expect(typedName(notes(col('body', 'text')), notes())).toBe(false);
+  it('asks nothing more for an added nullable column', async () => {
+    expect(await typedName(notes(col('body', 'text')), notes())).toBe(false);
   });
 
-  it('marks exactly the statements of destructive items', () => {
-    const comparison = compareModels(
+  it('marks exactly the statements of destructive items', async () => {
+    const comparison = await compareModels(
       notes(col('added', 'text')),
       notes(col('dropped', 'text')),
       OPTIONS,
       dialect,
     );
-    const script = scriptSelection(
+    const script = await scriptSelection(
       { planned: comparison.planned, target: notes(col('dropped', 'text')) },
       comparison.items.map((i) => i.id),
       dialect,

@@ -70,6 +70,33 @@ export interface ConnectionFieldSpec {
   fileMode?: 'open' | 'openOrCreate';
 }
 
+/**
+ * Engine ids an external driver may never claim (WP 5.1, 2.44.0): the built-in engines and the ones planned for v2.
+ * Discovery also refuses an id, URL scheme or file extension a built-in driver serves.
+ */
+export const RESERVED_ENGINE_IDS = [
+  'postgres',
+  'mysql',
+  'mariadb',
+  'sqlite',
+  'sqlserver',
+  'duckdb',
+  'clickhouse',
+  'cockroachdb',
+  'redshift',
+  'libsql',
+] as const;
+
+/** An external driver's id and each engine id it serves: lower case, 2–32 characters (WP 5.1). */
+export const EXTERNAL_ID_PATTERN = /^[a-z][a-z0-9-]{1,31}$/;
+
+/**
+ * Why a listed driver can't be used (WP 5.1): it speaks another protocol major, ships no binary for this platform,
+ * its files fail the integrity checks (checksum, location, owner or permissions), or its process failed the handshake.
+ */
+export const DRIVER_UNAVAILABLE_REASONS = ['protocol', 'platform', 'integrity', 'handshake'] as const;
+export type DriverUnavailableReason = (typeof DRIVER_UNAVAILABLE_REASONS)[number];
+
 export interface DriverInfo {
   engine: EngineId;
   displayName: string;
@@ -79,10 +106,20 @@ export interface DriverInfo {
   capabilities: DriverCapabilities; // version-independent defaults
   urlSchemes: string[]; // e.g. ['postgres', 'postgresql']
   fileExtensions: string[]; // e.g. ['sqlite', 'sqlite3', 'db', 'db3']
+  /** WP 5.1 (2.44.0): the driver from outside {brand} that serves this engine; absent for a built-in driver. */
+  external?: { driverId: string; version: string };
+  /** WP 5.1 (2.44.0): why the engine can't be connected now, in words for the user; absent when it can. */
+  unavailable?: { reason: DriverUnavailableReason; message: string };
 }
 
 // An open string union: the schema checks "a non-empty string" and the type keeps the known ids for autocomplete.
 export const EngineIdSchema: z.ZodType<EngineId> = z.string().min(1);
+
+/** EXTERNAL_ID_PATTERN, and not a reserved engine id. */
+export const ExternalIdSchema: z.ZodType<string> = z
+  .string()
+  .regex(EXTERNAL_ID_PATTERN)
+  .refine((id) => !(RESERVED_ENGINE_IDS as readonly string[]).includes(id), 'This engine id is reserved');
 
 export const ObjectKindSchema = z.enum([
   'database',
@@ -149,4 +186,6 @@ export const DriverInfoSchema = z.object({
   capabilities: DriverCapabilitiesSchema,
   urlSchemes: z.array(z.string()),
   fileExtensions: z.array(z.string()),
+  external: z.object({ driverId: z.string(), version: z.string() }).optional(),
+  unavailable: z.object({ reason: z.enum(DRIVER_UNAVAILABLE_REASONS), message: z.string() }).optional(),
 });

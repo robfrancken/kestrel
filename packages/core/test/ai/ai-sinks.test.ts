@@ -1,31 +1,41 @@
 import { describe, expect, it } from 'vitest';
 
+import { aiOf } from '#core/ai/state';
 import { runtimeInternals } from '#core/runtime/internals';
-import { useAiCore, type AiCore } from './harness';
+import { column, request, table, useContextCore } from './context-fixtures';
+import type { AiCore } from './harness';
 import { anthropicEvent, useMockProvider, type Script } from './mock-provider';
 
 // AI-3, review focus 1 (WP 5.16 PR 2): a canary key goes into main's secret storage and to the provider, and nowhere
 // else, even when the provider echoes it back in an error body, a rate-limit answer or a model's name. No log line, no
 // message to the renderer (answers, errors and events), no runtime debug state, no ledger row, no diagnostics export
-// and no byte of the app store holds it. PRs 3 and 4 add a canary row value and column comment to the same sinks once
-// the context builder sends them.
+// and no byte of the app store holds it. A canary row value and a canary column comment (PR 3) go into the context the
+// user is shown, and so to the renderer, and into no other sink: no log line, debug state, ledger row, diagnostics
+// export, history entry or byte of the app store. PR 4 sends them to the provider.
 
 const CANARY = 'sk-ant-api03-canary-5b9e0f21d7';
+const ROW_CANARY = 'row-canary-7c41e9a0b2';
+const COMMENT_CANARY = 'comment-canary-3d82f6c5e1';
 
-const f = useAiCore();
+const f = useContextCore();
 const mock = useMockProvider();
 
-/** No sink outside main's secret storage holds the canary. */
-async function expectNowhere(core: AiCore): Promise<void> {
+/** No sink outside main's secret storage holds a canary; `wire` too unless the renderer was meant to see them. */
+async function expectNowhere(core: AiCore, canaries = [CANARY], wire = true): Promise<void> {
   const ledger = await core.app.egress.ledger();
   const { text: diagnostics } = await core.app.app.diagnostics();
+  const history = await core.app.history.search({ limit: 500 });
   const debug = runtimeInternals(core.core.services).debugState();
-  expect(core.logger.lines.join('\n')).not.toContain(CANARY);
-  expect(core.wire.join('\n')).not.toContain(CANARY);
-  expect(JSON.stringify(debug)).not.toContain(CANARY);
-  expect(JSON.stringify(ledger)).not.toContain(CANARY);
-  expect(diagnostics).not.toContain(CANARY);
-  expect(core.storeBytes()).not.toContain(CANARY);
+  const bytes = core.storeBytes();
+  for (const canary of canaries) {
+    expect(core.logger.lines.join('\n')).not.toContain(canary);
+    if (wire) expect(core.wire.join('\n')).not.toContain(canary);
+    expect(JSON.stringify(debug)).not.toContain(canary);
+    expect(JSON.stringify(ledger)).not.toContain(canary);
+    expect(JSON.stringify(history)).not.toContain(canary);
+    expect(diagnostics).not.toContain(canary);
+    expect(bytes).not.toContain(canary);
+  }
 }
 
 describe('the key in every sink', () => {
@@ -87,5 +97,33 @@ describe('the key in every sink', () => {
       provider: { id, kind: 'anthropic', name: 'Anthropic', baseUrl: 'https://api.anthropic.com', model: '' },
     });
     await expectNowhere(f);
+  });
+});
+
+describe('a row value and a column comment in every sink', () => {
+  it('go into the context the user is shown, and nowhere else', async () => {
+    f.tables = [table('orders', [column('note', { comment: COMMENT_CANARY })])];
+    const id = await f.connection();
+    f.result('r1', id, ['note'], [[ROW_CANARY]]);
+    const preview = await f.app.ai.context({
+      request: request({
+        connectionId: id,
+        sql: 'SELECT note FROM orders',
+        rows: { resultId: 'r1', count: 1 },
+      }),
+    });
+    expect(preview.user).toContain(ROW_CANARY);
+    expect(preview.user).toContain(COMMENT_CANARY);
+    // Accepted as complete will accept it, and refused once used.
+    const origin = { id: 'sinks', windowId: null };
+    const kept = await aiOf(f.core.services).context(
+      request({ connectionId: id, rows: { resultId: 'r1', count: 1 } }),
+      origin,
+      new AbortController().signal,
+    );
+    aiOf(f.core.services).takeContext(kept.hash, origin);
+    expect(() => aiOf(f.core.services).takeContext(kept.hash, origin)).toThrow();
+    for (const canary of [ROW_CANARY, COMMENT_CANARY]) expect(f.wire.join('\n')).toContain(canary);
+    await expectNowhere(f, [ROW_CANARY, COMMENT_CANARY], false);
   });
 });

@@ -1,0 +1,33 @@
+{
+  "params": {
+    "sessionId": "s1",
+    "scope": {
+      "database": null,
+      "schema": "public"
+    },
+    "kinds": ["table"]
+  },
+  "result": [
+    {
+      "ref": {
+        "connectionId": "",
+        "database": null,
+        "schema": "public",
+        "name": "suite_customers",
+        "kind": "table"
+      },
+      "rowEstimate": 2,
+      "comment": "Customers of the shop"
+    },
+    {
+      "ref": {
+        "connectionId": "",
+        "database": null,
+        "schema": "public",
+        "name": "suite_nokey",
+        "kind": "table"
+      },
+      "rowEstimate": 0
+    }
+  ]
+}

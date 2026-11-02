@@ -1,0 +1,11 @@
+{
+  "params": {
+    "sessionId": "s1"
+  },
+  "result": {
+    "principal": {
+      "name": "tester"
+    },
+    "limitedBy": null
+  }
+}

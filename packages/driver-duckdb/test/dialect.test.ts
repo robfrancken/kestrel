@@ -172,7 +172,7 @@ describe('select and count', () => {
     operator,
     value,
   });
-  const where = (c: FilterCondition) =>
+  const where = async (c: FilterCondition) =>
     dialect.count({ ref, filters: { type: 'group', id: 'g', enabled: true, op: 'and', items: [c] } });
 
   it('pages with LIMIT and OFFSET, and sorts by quoted names', () => {
@@ -189,20 +189,20 @@ describe('select and count', () => {
     expect(dialect.count({ ref, filters: null })).toBe('SELECT count(*) AS "count" FROM "main"."people"');
   });
 
-  it('filters, escaping LIKE patterns', () => {
-    expect(where(condition('contains', '5%_\\'))).toBe(
+  it('filters, escaping LIKE patterns', async () => {
+    expect(await where(condition('contains', '5%_\\'))).toBe(
       `SELECT count(*) AS "count" FROM "main"."people" WHERE "name"::VARCHAR ILIKE '%5\\%\\_\\\\%' ESCAPE '\\'`,
     );
-    expect(where(condition('eq', null))).toContain('"name" IS NULL');
-    expect(where(condition('in', ['a', null]))).toContain(`("name" IN ('a') OR "name" IS NULL)`);
-    expect(where(condition('between', [1, 2]))).toContain('"name" BETWEEN 1 AND 2');
-    expect(where(condition('isEmpty', null))).toContain(`"name"::VARCHAR = ''`);
+    expect(await where(condition('eq', null))).toContain('"name" IS NULL');
+    expect(await where(condition('in', ['a', null]))).toContain(`("name" IN ('a') OR "name" IS NULL)`);
+    expect(await where(condition('between', [1, 2]))).toContain('"name" BETWEEN 1 AND 2');
+    expect(await where(condition('isEmpty', null))).toContain(`"name"::VARCHAR = ''`);
   });
 
   it('runs a contains filter that matches the escaped characters literally', async () => {
     await run(session, 'CREATE TABLE people (id INTEGER, name VARCHAR)');
     await run(session, "INSERT INTO people VALUES (1, '5%_\\'), (2, '5ab'), (3, NULL)");
-    const { rows } = await run(session, where(condition('contains', '5%_\\')));
+    const { rows } = await run(session, await where(condition('contains', '5%_\\')));
     expect(rows).toEqual([[1]]);
   });
 });

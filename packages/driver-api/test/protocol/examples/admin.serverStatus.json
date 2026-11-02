@@ -1,0 +1,17 @@
+{
+  "params": {
+    "sessionId": "s1"
+  },
+  "result": {
+    "version": "Fake 1.0",
+    "uptimeSeconds": 0,
+    "connections": {
+      "current": 2,
+      "max": 100
+    },
+    "replica": null,
+    "ssl": false,
+    "features": [],
+    "limitedBy": null
+  }
+}

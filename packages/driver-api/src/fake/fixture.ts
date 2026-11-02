@@ -10,18 +10,14 @@ import type {
   TableStructure,
 } from '@suite/contracts';
 
-import {
-  createFakeDriver,
-  fakeSql,
-  type ConformanceFixture,
-  type ConnectParams,
-  type FakeDriver,
-} from '../src';
+import type { ConformanceFixture, ConnectParams } from '../types';
+import { createFakeDialect } from './dialect';
+import type { FakeDriver } from './driver';
+import { fakeSql } from './ops';
 
 // The conformance fixture for FakeDriver (spec 02 §7.6). Real drivers write theirs in their engine's SQL; the fake
-// builds its fixture SQL with its own dialect.
-
-export const FAKE_PASSWORD = 'fake-secret';
+// builds its fixture SQL with its own dialect. In src since WP 5.1, so the core can run the suite through the external
+// driver adapter with the same fixture.
 
 const col = (name: string, dataType: string, extra: Partial<ColumnDefinition> = {}): ColumnDefinition => ({
   name,
@@ -121,13 +117,17 @@ const structureOf = (def: TableDefinition): TableStructure =>
     columns: def.columns.map((c, i) => ({ name: c.name, ordinal: i + 1 })),
   }) as TableStructure;
 
-export function createFakeFixture(options: { ordersOnDelete?: FkAction } = {}): {
-  fixture: ConformanceFixture;
-  fake: FakeDriver;
-} {
-  const fake = createFakeDriver({ password: FAKE_PASSWORD, speaksHttp: true });
+/**
+ * The conformance fixture for `fake`, which connects with its server's password. `ordersOnDelete` gives suite_orders'
+ * key another delete action, for an engine without cascading keys. Create the fake with `speaksHttp: true` for the
+ * fetch group.
+ */
+export function fakeConformanceFixture(
+  fake: FakeDriver,
+  options: { ordersOnDelete?: FkAction } = {},
+): ConformanceFixture {
   const ORDERS = orders(options.ordersOnDelete ?? 'cascade');
-  const dialect = fake.descriptor.createDialect(null);
+  const dialect = createFakeDialect(fake.descriptor.info.engine);
   const create = (def: TableDefinition): string[] =>
     dialect.structure({ kind: 'createTable', table: def }, null).statements;
   const insert = (def: TableDefinition, rows: Record<string, EditValue>[]): string[] =>
@@ -149,7 +149,7 @@ export function createFakeFixture(options: { ordersOnDelete?: FkAction } = {}): 
     port: null,
     socketPath: null,
     user: 'tester',
-    password: FAKE_PASSWORD,
+    password: fake.server.options.password,
     database,
     file: null,
     ssl: { mode: 'disable', ca: null, cert: null, key: null, servername: null },
@@ -162,7 +162,7 @@ export function createFakeFixture(options: { ordersOnDelete?: FkAction } = {}): 
     fetch: () => Promise.resolve(new Response(null, { status: 204 })),
   });
   const fixture: ConformanceFixture = {
-    engine: 'fake',
+    engine: fake.descriptor.info.engine,
     descriptor: fake.descriptor,
     adminParams: () => params(null),
     paramsFor: (_env, database) => params(database),
@@ -212,7 +212,7 @@ export function createFakeFixture(options: { ordersOnDelete?: FkAction } = {}): 
     ],
     bigTableRows: 100_000,
   };
-  return { fixture, fake };
+  return fixture;
 }
 
 const noRows = {

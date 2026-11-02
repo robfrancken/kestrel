@@ -1,0 +1,12 @@
+{
+  "params": {
+    "sessionId": "s1",
+    "database": null
+  },
+  "result": [
+    {
+      "name": "public",
+      "isSystem": false
+    }
+  ]
+}

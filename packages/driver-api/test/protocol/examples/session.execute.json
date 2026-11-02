@@ -1,0 +1,23 @@
+{
+  "params": {
+    "sessionId": "s1",
+    "executionId": "x1",
+    "sql": "SELECT id, total FROM \"public\".\"orders\" WHERE id = ?",
+    "batchSize": 1000,
+    "params": [
+      {
+        "$t": "bigint",
+        "v": "9007199254740993"
+      }
+    ]
+  },
+  "result": {
+    "result": {
+      "returnedRows": true,
+      "rowsAffected": null,
+      "command": "SELECT",
+      "lastInsertId": null
+    },
+    "transaction": "idle"
+  }
+}

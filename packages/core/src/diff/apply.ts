@@ -123,7 +123,7 @@ async function checkTarget(
     renames: [],
   };
   const changed =
-    compareModels(then, now, options, dialect).items.length > 0 ||
+    (await compareModels(then, now, options, dialect)).items.length > 0 ||
     then.tables.some((t) => triggersOf(t) !== triggersOf(now.tables.find((n) => n.ref.name === t.ref.name)));
   if (changed)
     throw suiteError('INVALID_INPUT', 'The target has changed since the schemas were compared.', {
@@ -200,7 +200,12 @@ export async function applyDiff(
   const runtime = connections.ready(held.targetId);
   // The dialect diff.script writes with, so the statements are the bytes it showed.
   const dialect = runtime.dialect();
-  const script = scriptSelection(held, selection, dialect, runtime.capabilities?.transactionalDdl === true);
+  const script = await scriptSelection(
+    held,
+    selection,
+    dialect,
+    runtime.capabilities?.transactionalDdl === true,
+  );
   if (script.statements.length === 0) return { status: 'done', executed: 0 };
   if (applying.has(held.diffId))
     throw suiteError('INVALID_INPUT', 'This comparison is being applied already.', {
