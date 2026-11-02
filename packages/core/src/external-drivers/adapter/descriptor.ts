@@ -10,7 +10,7 @@ import type { ConnectParams, DriverDescriptor, DriverSession, ServerInfo } from 
 import type { DialectProfile, ManifestEngine, WireConnectParams } from '@suite/driver-api/protocol';
 
 import type { ProtocolClient } from '../client';
-import { BUILDER_TIMEOUT_MS, OPEN_GRACE_MS } from '../limits';
+import { BUILDER_TIMEOUT_MS, CANCEL_TIMEOUT_MS, OPEN_GRACE_MS } from '../limits';
 import type { SecretSet } from '../secrets';
 import { createProfileDialect } from './dialect';
 import { createRemoteSession, type RemoteSession } from './session';
@@ -108,19 +108,26 @@ export function createExternalDescriptor(
       run(await host.client());
     const timeout = { timeoutMs: BUILDER_TIMEOUT_MS };
     const base = { engine: id, server: wireServer };
-    return createProfileDialect(id, profile, {
-      select: (query) =>
-        builder(async (client) => (await client.request('dialect.select', { ...base, query }, timeout)).sql),
-      count: (query) =>
-        builder(async (client) => (await client.request('dialect.count', { ...base, query }, timeout)).sql),
-      rowChanges: (input) =>
-        builder(
-          async (client) =>
-            (await client.request('dialect.rowChanges', { ...base, input }, timeout)).statements,
-        ),
-      structure: (op, current) =>
-        builder((client) => client.request('dialect.structure', { ...base, op, current }, timeout)),
-    });
+    return createProfileDialect(
+      id,
+      profile,
+      {
+        select: (query) =>
+          builder(
+            async (client) => (await client.request('dialect.select', { ...base, query }, timeout)).sql,
+          ),
+        count: (query) =>
+          builder(async (client) => (await client.request('dialect.count', { ...base, query }, timeout)).sql),
+        rowChanges: (input) =>
+          builder(
+            async (client) =>
+              (await client.request('dialect.rowChanges', { ...base, input }, timeout)).statements,
+          ),
+        structure: (op, current) =>
+          builder((client) => client.request('dialect.structure', { ...base, op, current }, timeout)),
+      },
+      host.secrets.redact,
+    );
   }
 
   async function connect(params: ConnectParams, signal: AbortSignal): Promise<DriverSession> {
@@ -204,7 +211,9 @@ export function createExternalDescriptor(
     connect,
     async cancel(target) {
       const remote = remoteOf(target);
-      await (await host.client()).request('session.cancel', { sessionId: remote.sessionId });
+      await (
+        await host.client()
+      ).request('session.cancel', { sessionId: remote.sessionId }, { timeoutMs: CANCEL_TIMEOUT_MS });
     },
     capabilitiesFor: (server) =>
       structuredClone(answered.get(server)?.capabilities ?? engine.info.capabilities),
@@ -214,15 +223,8 @@ export function createExternalDescriptor(
   const admin = descriptor as Required<Pick<DriverDescriptor, AdminMethod>>;
   const session = (target: DriverSession) => ({ sessionId: remoteOf(target).sessionId });
   if (manifestFeatures.has('explainPlan'))
-    admin.explainPlan = async (target, sql, opts) =>
-      (await host.client()).request(
-        'admin.explainPlan',
-        { ...session(target), sql, analyze: opts.analyze },
-        {
-          signal: opts.signal,
-          ...(opts.onStatement ? { onStatement: (statement) => opts.onStatement?.(statement) } : {}),
-        },
-      );
+    admin.explainPlan = (target, sql, opts) =>
+      remoteOf(target).call('admin.explainPlan', { ...session(target), sql, analyze: opts.analyze }, opts);
   if (manifestFeatures.has('processList'))
     admin.processList = (target, opts) => remoteOf(target).call('admin.processList', session(target), opts);
   if (manifestFeatures.has('locks'))

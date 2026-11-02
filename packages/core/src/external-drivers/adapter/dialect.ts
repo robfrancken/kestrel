@@ -9,7 +9,13 @@ import type { Dialect, StructureStatements } from '@suite/driver-api';
 import type { DialectProfile, LiteralKind } from '@suite/driver-api/protocol';
 import { classify, countStatements } from '@suite/sql-tools';
 
-import { BUILT_STATEMENT_MAX_BYTES, STRUCTURE_STATEMENTS_MAX } from '../limits';
+import { cutUtf8 } from '#core/util/utf8';
+import {
+  BUILT_STATEMENT_MAX_BYTES,
+  NOTICE_MAX_BYTES,
+  STRUCTURE_STATEMENTS_MAX,
+  STRUCTURE_WARNINGS_MAX,
+} from '../limits';
 
 // An external engine's dialect (WP 5.1 §3.4.3, §3.5): the synchronous methods come from its declarative profile, so
 // quoting, literals and explain run in the core and never in the driver; the four builders are answered by the
@@ -32,6 +38,8 @@ export function createProfileDialect(
   engine: EngineId,
   profile: DialectProfile,
   remote: RemoteBuilders,
+  /** The driver's redaction: its structure warnings are text it wrote. */
+  redact: (text: string) => string,
 ): Dialect {
   const { open, close } = profile.identifier;
   const quote = (name: string): string => `${open}${name.replaceAll(close, close + close)}${close}`;
@@ -122,7 +130,14 @@ export function createProfileDialect(
     async structure(op, current): Promise<StructureStatements> {
       const built = await remote.structure(op, current);
       if (built.statements.length > STRUCTURE_STATEMENTS_MAX) throw refused('holds too many statements');
-      return { ...built, statements: built.statements.map((sql) => checked(sql, null)) };
+      return {
+        statements: built.statements.map((sql) => checked(sql, null)),
+        // Text the driver wrote, shown in the structure preview: redacted and cut as notices are (review of #480).
+        warnings: built.warnings
+          .slice(0, STRUCTURE_WARNINGS_MAX)
+          .map((warning) => cutUtf8(redact(warning), NOTICE_MAX_BYTES)),
+        transactional: built.transactional,
+      };
     },
     explain: (sql) => {
       if (profile.explainPrefix === null)

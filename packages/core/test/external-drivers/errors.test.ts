@@ -170,6 +170,98 @@ describe('redaction', () => {
     expect(statements[0]).toMatchObject({ sql: 'SELECT 0: [redacted] and [redacted]' });
   });
 
+  // Review of #480, item 1.
+  it('an engineCode: only a short code is kept, and it is redacted', async () => {
+    const driver = echoing();
+    const session = await driver.descriptor().connect(params(), new AbortController().signal);
+    const codes = [PASSWORD, '42 P01; drop', '42P01'];
+    driver.on('session.execute', () => {
+      throw suiteError('QUERY_ERROR', 'failed', { engineCode: codes.shift()! });
+    });
+    const run = () =>
+      session
+        .execute('SELECT 1', {
+          signal: new AbortController().signal,
+          batchSize: 10,
+          onColumns: () => undefined,
+          onRows: () => Promise.resolve(),
+        })
+        .then(
+          (): { engineCode?: string } => ({}),
+          (e: unknown) => e as { engineCode?: string },
+        );
+    const echoed = await run();
+    expect(leaks(echoed)).toBe(false);
+    expect(echoed.engineCode).toBe('[redacted]');
+    expect((await run()).engineCode).toBeUndefined();
+    expect((await run()).engineCode).toBe('42P01');
+  });
+
+  // Review of #480, item 2.
+  it('structure warnings are redacted, cut at 4 KiB, and at most 100', async () => {
+    const driver = echoing();
+    driver.on('dialect.structure', () => ({
+      statements: ['DROP TABLE t'],
+      warnings: [echo('warning'), 'w'.repeat(10_000), ...Array.from({ length: 150 }, (_, n) => `w${n}`)],
+      transactional: true,
+    }));
+    const session = await driver.descriptor().connect(params(), new AbortController().signal);
+    const built = await driver
+      .descriptor()
+      .createDialect(session.server)
+      .structure(
+        {
+          kind: 'dropObject',
+          ref: { connectionId: '', database: null, schema: 'public', name: 't', kind: 'table' },
+          cascade: false,
+        },
+        null,
+      );
+    expect(built.warnings).toHaveLength(100);
+    expect(leaks(built.warnings)).toBe(false);
+    expect(built.warnings[0]).toBe('warning: [redacted] and [redacted]');
+    expect(built.warnings[1]).toHaveLength(4096);
+  });
+
+  // Review of #480, item 7.
+  it('lastInsertId and backendId are redacted', async () => {
+    const driver = echoing();
+    driver.on('session.open', () => ({
+      sessionId: 's1',
+      server: { version: '1', versionNumber: 1, flavor: null },
+      backendId: PASSWORD,
+      capabilities: SCRIPTED_CAPABILITIES,
+    }));
+    const session = await driver.descriptor().connect(params(), new AbortController().signal);
+    expect(session.backendId).toBe('[redacted]');
+    driver.on('session.execute', () => ({
+      result: { returnedRows: false, rowsAffected: 1, command: 'INSERT', lastInsertId: PASSWORD },
+      transaction: 'idle',
+    }));
+    const result = await session.execute('INSERT INTO t VALUES (1)', {
+      signal: new AbortController().signal,
+      batchSize: 10,
+      onColumns: () => undefined,
+      onRows: () => Promise.resolve(),
+    });
+    expect(result.lastInsertId).toBe('[redacted]');
+  });
+
+  it('an introspection statement whose startedAt isn’t a timestamp is a violation, and leaks nothing', async () => {
+    const driver = echoing();
+    const session = await driver.descriptor().connect(params(), new AbortController().signal);
+    driver.on('introspect.databases', (_p, id) => {
+      driver.notify('introspect.statement', {
+        requestId: id,
+        statement: { sql: 'x', startedAt: PASSWORD, durationMs: 1, status: 'ok', rowCount: 1, error: null },
+      });
+      return ['app'];
+    });
+    await expect(session.introspector.databases()).rejects.toMatchObject({ code: 'CONNECTION_LOST' });
+    expect(driver.host.violations[0]).toMatch(/startedAt/);
+    expect(leaks(driver.host.violations)).toBe(false);
+  });
+
   it('a statement for no pending introspection call is a violation', async () => {
     const driver = echoing();
     await driver.descriptor().connect(params(), new AbortController().signal);

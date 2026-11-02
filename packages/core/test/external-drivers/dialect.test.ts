@@ -25,7 +25,9 @@ const remote = (
     structure: () =>
       Promise.resolve({ statements: answers.structure ?? [], warnings: [], transactional: true }),
   }) satisfies RemoteBuilders;
-const profile = createProfileDialect('fake', FAKE_DIALECT_PROFILE, remote({}));
+/** No secrets in these cases: the redaction is checked through a driver, in errors.test.ts. */
+const plain = (text: string): string => text;
+const profile = createProfileDialect('fake', FAKE_DIALECT_PROFILE, remote({}), plain);
 
 const ref = (name: string, schema: string | null = 'public'): ObjectRef => ({
   connectionId: '',
@@ -88,7 +90,7 @@ describe('the profile’s synchronous methods', () => {
       expect(() => profile.literal(value), JSON.stringify(value)).toThrow(
         expect.objectContaining({ code: 'INVALID_INPUT' }),
       );
-    const bare = createProfileDialect('x', { ...FAKE_DIALECT_PROFILE, literals: {} }, remote({}));
+    const bare = createProfileDialect('x', { ...FAKE_DIALECT_PROFILE, literals: {} }, remote({}), plain);
     expect(() => bare.literal({ $t: 'date', v: '2026-01-01' })).toThrow(
       expect.objectContaining({ code: 'INVALID_INPUT' }),
     );
@@ -106,6 +108,7 @@ describe('the profile’s synchronous methods', () => {
         qualify: { database: true, schema: false },
       },
       remote({}),
+      plain,
     );
     expect(mysqlish.literal("a\\'b")).toBe("N'a\\\\''b'");
     expect(mysqlish.literal(true)).toBe('1');
@@ -139,15 +142,25 @@ describe('what the driver builds', () => {
 
   it('a select that is a DELETE, or two statements, is refused', async () => {
     await expect(
-      createProfileDialect('fake', FAKE_DIALECT_PROFILE, remote({ select: 'DELETE FROM t' })).select(select),
-    ).rejects.toEqual(internal);
-    await expect(
-      createProfileDialect('fake', FAKE_DIALECT_PROFILE, remote({ select: 'SELECT 1; DROP TABLE t' })).select(
+      createProfileDialect('fake', FAKE_DIALECT_PROFILE, remote({ select: 'DELETE FROM t' }), plain).select(
         select,
       ),
     ).rejects.toEqual(internal);
     await expect(
-      createProfileDialect('fake', FAKE_DIALECT_PROFILE, remote({ count: 'UPDATE t SET a = 1' })).count({
+      createProfileDialect(
+        'fake',
+        FAKE_DIALECT_PROFILE,
+        remote({ select: 'SELECT 1; DROP TABLE t' }),
+        plain,
+      ).select(select),
+    ).rejects.toEqual(internal);
+    await expect(
+      createProfileDialect(
+        'fake',
+        FAKE_DIALECT_PROFILE,
+        remote({ count: 'UPDATE t SET a = 1' }),
+        plain,
+      ).count({
         ref: ref('t'),
         filters: null,
       }),
@@ -157,13 +170,13 @@ describe('what the driver builds', () => {
   it('a read keeps its comments', async () => {
     const sql = 'SELECT * FROM t -- fake:{"op":"select;"}';
     await expect(
-      createProfileDialect('fake', FAKE_DIALECT_PROFILE, remote({ select: sql })).select(select),
+      createProfileDialect('fake', FAKE_DIALECT_PROFILE, remote({ select: sql }), plain).select(select),
     ).resolves.toBe(sql);
   });
 
   it('a rowChanges string with two statements, a read, or too many strings is refused', async () => {
     const dialect = (statements: string[]) =>
-      createProfileDialect('fake', FAKE_DIALECT_PROFILE, remote({ rowChanges: statements }));
+      createProfileDialect('fake', FAKE_DIALECT_PROFILE, remote({ rowChanges: statements }), plain);
     await expect(dialect(['UPDATE t SET a = 1; DROP TABLE t']).rowChanges(rowInput(1))).rejects.toEqual(
       internal,
     );
@@ -176,7 +189,7 @@ describe('what the driver builds', () => {
 
   it('a structure string ending in ; DROP TABLE x, 1,001 statements, or a 1 MiB + 1 statement is refused', async () => {
     const dialect = (statements: string[]) =>
-      createProfileDialect('fake', FAKE_DIALECT_PROFILE, remote({ structure: statements }));
+      createProfileDialect('fake', FAKE_DIALECT_PROFILE, remote({ structure: statements }), plain);
     const op = { kind: 'dropObject', ref: ref('t'), cascade: false } as StructureOperation;
     await expect(dialect(['ALTER TABLE t ADD c int; DROP TABLE x']).structure(op, null)).rejects.toEqual(
       internal,

@@ -48,14 +48,22 @@ export function createSecretSet(lingerMs = SECRET_LINGER_MS): SecretSet {
   };
 }
 
-/** A driver's error with its texts redacted and cut (§3.2.5): message 4 KiB, detail and hint 16 KiB each. */
+/** An engine's own error code (SQLSTATE, an errno): anything else isn't kept. */
+const ENGINE_CODE = /^[A-Za-z0-9_.-]{1,32}$/;
+
+/**
+ * A driver's error with its texts redacted and cut (§3.2.5): message 4 KiB, detail and hint 16 KiB each, and an
+ * engine code only when it looks like one, redacted too (review of #480).
+ */
 export function cleanError(error: SuiteError, redact: (text: string) => string): SuiteErrorException {
   const cut = (text: string, max: number) => cutUtf8(redact(text), max);
   return suiteError(error.code, cut(error.message, ERROR_MESSAGE_MAX_BYTES), {
     retryable: error.retryable,
     ...(error.detail === undefined ? {} : { detail: cut(error.detail, ERROR_DETAIL_MAX_BYTES) }),
     ...(error.hint === undefined ? {} : { hint: cut(error.hint, ERROR_DETAIL_MAX_BYTES) }),
-    ...(error.engineCode === undefined ? {} : { engineCode: error.engineCode }),
+    ...(error.engineCode !== undefined && ENGINE_CODE.test(error.engineCode)
+      ? { engineCode: redact(error.engineCode) }
+      : {}),
     ...(error.position === undefined ? {} : { position: error.position }),
   });
 }
@@ -82,12 +90,21 @@ export function cleanResult(
     }
     case 'session.open': {
       const answer = result as ResultOf<'session.open'>;
-      return { ...answer, server: server(answer.server) };
+      const { backendId } = answer;
+      return {
+        ...answer,
+        server: server(answer.server),
+        backendId: backendId === null ? null : redact(backendId),
+      };
     }
     case 'session.execute': {
       const answer = result as ResultOf<'session.execute'>;
-      const { command } = answer.result;
-      return { ...answer, result: { ...answer.result, command: command === null ? null : redact(command) } };
+      const { command, lastInsertId } = answer.result;
+      const clean = (text: string | null) => (text === null ? null : redact(text));
+      return {
+        ...answer,
+        result: { ...answer.result, command: clean(command), lastInsertId: clean(lastInsertId) },
+      };
     }
     default:
       return result;

@@ -4,7 +4,7 @@ import { INITIAL_CREDIT, parseRows } from '@suite/driver-api/protocol';
 
 import { cutUtf8 } from '#core/util/utf8';
 import type { ProtocolClient, ResultOf } from '../client';
-import { CANCEL_TIMEOUT_MS, NOTICE_MAX_BYTES, NOTICES_MAX } from '../limits';
+import { CANCEL_TIMEOUT_MS, CLOSED_SESSIONS_KEPT, NOTICE_MAX_BYTES, NOTICES_MAX } from '../limits';
 
 // Streaming over protocol 1.0 (WP 5.1 §3.3.5): an execution's columns, row batches and notices, by the host's
 // execution id, and each session's `session.lost`, routed for every session of one driver process. A batch needs a
@@ -12,7 +12,7 @@ import { CANCEL_TIMEOUT_MS, NOTICE_MAX_BYTES, NOTICES_MAX } from '../limits';
 // batch before its columns, with no credit, with rows that don't match them, or for an execution that has ended is a
 // violation. The one tolerance: a batch for an execution the host cancelled is dropped.
 
-/** Executions cancelled lately whose batches are still dropped rather than violations. */
+/** Executions cancelled lately whose batches are still dropped, within their credits, rather than violations. */
 const CANCELLED_KEPT = 256;
 
 interface Execution {
@@ -33,8 +33,16 @@ interface Execution {
 interface Router {
   next: number;
   executions: Map<string, Execution>;
-  cancelled: Set<string>;
+  /** Cancelled executions, oldest first: their batches still spend their credits (review of #480). */
+  cancelled: Map<string, Execution>;
   sessions: Map<string, (message: string | undefined) => void>;
+  /** Sessions this driver closed lately: a `session.lost` for one is dropped quietly. */
+  closed: Set<string>;
+}
+
+/** Adds to a bounded, insertion-ordered collection, letting the oldest go past `max`. */
+function keep<K>(items: Set<K> | Map<K, unknown>, max: number): void {
+  while (items.size > max) items.delete(items.keys().next().value as K);
 }
 
 const routers = new WeakMap<ProtocolClient, Router>();
@@ -42,13 +50,25 @@ const routers = new WeakMap<ProtocolClient, Router>();
 function routerOf(client: ProtocolClient): Router {
   const found = routers.get(client);
   if (found) return found;
-  const router: Router = { next: 1, executions: new Map(), cancelled: new Set(), sessions: new Map() };
+  const router: Router = {
+    next: 1,
+    executions: new Map(),
+    cancelled: new Map(),
+    sessions: new Map(),
+    closed: new Set(),
+  };
   routers.set(client, router);
-  /** The execution a notification names; undefined when it was cancelled (drop it); a violation otherwise. */
-  const execution = (id: string, what: string): Execution | undefined => {
+  /**
+   * The running execution a notification names. Undefined for one the host cancelled: what it sends is dropped, and a
+   * batch still spends a credit, one beyond them being a violation. A violation for any other.
+   */
+  const execution = (id: string, what: string, batch = false): Execution | undefined => {
     const found = router.executions.get(id);
-    if (found && !found.finished) return found.cancelled ? undefined : found;
-    if (!router.cancelled.has(id)) client.violation(`${what} for an execution that isn’t running`);
+    if (found && !found.finished && !found.cancelled) return found;
+    const cancelled = router.cancelled.get(id);
+    if (!cancelled) client.violation(`${what} for an execution that isn’t running`);
+    else if (batch && cancelled.credits <= 0) client.violation('A batch without a credit');
+    else if (batch) cancelled.credits--;
     return undefined;
   };
   client.onNotification('rows.columns', ({ executionId, columns }) => {
@@ -59,7 +79,7 @@ function routerOf(client: ProtocolClient): Router {
     run.opts.onColumns(columns);
   });
   client.onNotification('rows.batch', ({ executionId, rows }) => {
-    const run = execution(executionId, 'A batch');
+    const run = execution(executionId, 'A batch', true);
     if (!run) return;
     if (run.columns === null) return client.violation('A batch before its columns');
     if (run.credits <= 0) return client.violation('A batch without a credit');
@@ -94,7 +114,10 @@ function routerOf(client: ProtocolClient): Router {
   });
   client.onNotification('session.lost', ({ sessionId, message }) => {
     const lost = router.sessions.get(sessionId);
-    if (!lost) return client.violation('A lost session the driver never opened');
+    if (!lost) {
+      if (!router.closed.has(sessionId)) client.violation('A lost session the driver never opened');
+      return;
+    }
     lost(message === undefined ? undefined : cutUtf8(client.redact(message), NOTICE_MAX_BYTES));
   });
   return router;
@@ -108,7 +131,11 @@ export function trackSession(
 ): () => void {
   const router = routerOf(client);
   router.sessions.set(sessionId, lost);
-  return () => router.sessions.delete(sessionId);
+  return () => {
+    router.sessions.delete(sessionId);
+    router.closed.add(sessionId);
+    keep(router.closed, CLOSED_SESSIONS_KEPT);
+  };
 }
 
 /**
@@ -140,9 +167,8 @@ export function executeRemote(
       cancel() {
         if (run.cancelled || run.finished) return;
         run.cancelled = true;
-        router.cancelled.add(executionId);
-        if (router.cancelled.size > CANCELLED_KEPT)
-          router.cancelled.delete(router.cancelled.values().next().value as string);
+        router.cancelled.set(executionId, run);
+        keep(router.cancelled, CANCELLED_KEPT);
         client
           .request('session.cancel', { sessionId }, { timeoutMs: CANCEL_TIMEOUT_MS })
           .catch(() => undefined);

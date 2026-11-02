@@ -30,7 +30,7 @@ export interface RemoteSession extends DriverSession {
   call<M extends ProtocolMethod>(
     method: M,
     params: ParamsOf<M>,
-    opts?: IntrospectOptions,
+    opts?: IntrospectOptions & { signal?: AbortSignal },
   ): Promise<ResultOf<M>>;
 }
 
@@ -67,12 +67,13 @@ export function createRemoteSession(init: RemoteSessionInit): RemoteSession {
   async function call<M extends ProtocolMethod>(
     method: M,
     params: ParamsOf<M>,
-    opts?: IntrospectOptions,
+    opts?: IntrospectOptions & { signal?: AbortSignal },
   ): Promise<ResultOf<M>> {
     ensureAlive();
     try {
       return await client.request(method, params, {
-        timeoutMs: UNSIGNALLED_TIMEOUT_MS,
+        // A call with a signal ends when its caller says; one without gives up after 120 s.
+        ...(opts?.signal ? { signal: opts.signal } : { timeoutMs: UNSIGNALLED_TIMEOUT_MS }),
         ...(opts?.onStatement ? { onStatement: (statement) => opts.onStatement?.(statement) } : {}),
       });
     } catch (error) {

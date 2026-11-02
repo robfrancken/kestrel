@@ -3,7 +3,7 @@ import { FAKE_DIALECT_PROFILE } from '@suite/driver-api';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { RelayHandle } from '#core/external-drivers/adapter/descriptor';
-import { OPEN_GRACE_MS } from '#core/external-drivers/limits';
+import { CANCEL_TIMEOUT_MS, OPEN_GRACE_MS } from '#core/external-drivers/limits';
 import { manifestFor } from './memory-host';
 import { params, SCRIPTED_CAPABILITIES, scriptedDriver } from './scripted';
 
@@ -177,6 +177,42 @@ describe('connect', () => {
     driver.notify('session.lost', { sessionId: 's1', message: 'server closed the connection' });
     await vi.waitFor(() => expect(session.isAlive()).toBe(false));
     expect(driver.host.violations).toEqual([]);
+  });
+
+  // Review of #480, item 3.
+  it('a session.lost for a session this driver closed is dropped quietly', async () => {
+    const driver = scriptedDriver();
+    const session = await driver.descriptor().connect(params(), new AbortController().signal);
+    await session.close();
+    driver.notify('session.lost', { sessionId: 's1' });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(driver.host.violations).toEqual([]);
+    driver.notify('session.lost', { sessionId: 'never-opened' });
+    await vi.waitFor(() => expect(driver.host.violations[0]).toMatch(/never opened/));
+  });
+
+  // Review of #480, item 5.
+  it('cancel gives up after 5 s', async () => {
+    const driver = scriptedDriver();
+    const descriptor = driver.descriptor();
+    const session = await descriptor.connect(params(), new AbortController().signal);
+    driver.on('session.cancel', () => new Promise(() => undefined));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const cancelled = descriptor.cancel(session, () => Promise.reject(new Error('no aux sessions')));
+    cancelled.catch(() => undefined);
+    await vi.advanceTimersByTimeAsync(CANCEL_TIMEOUT_MS + 1);
+    await expect(cancelled).rejects.toMatchObject({ code: 'TIMEOUT' });
+  });
+
+  it('explainPlan on a closed session fails before anything is sent', async () => {
+    const driver = scriptedDriver();
+    const descriptor = driver.descriptor();
+    const session = await descriptor.connect(params(), new AbortController().signal);
+    await session.close();
+    await expect(
+      descriptor.explainPlan!(session, 'SELECT 1', { analyze: false, signal: new AbortController().signal }),
+    ).rejects.toMatchObject({ code: 'CONNECTION_LOST' });
+    expect(driver.received.some((m) => m.method === 'admin.explainPlan')).toBe(false);
   });
 
   it('lists with the manifest’s info, its source, and no process', () => {

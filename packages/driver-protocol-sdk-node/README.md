@@ -64,6 +64,7 @@ const { closed } = serveDriver(engines, driver, { driver: { name: 'CSV files', v
 ## stdin and stdout
 
 - **stdout carries protocol messages and nothing else.** `serveStdio` sends `console.log`, `console.info` and `console.debug` to stderr, but a library that writes to `process.stdout` itself still breaks the protocol, and {brand} stops the driver. Log to stderr: {brand} keeps it as the driver's log, cut and rate-limited.
+- **Never log `ConnectParams`, the password or the TLS key,** nor a message that carries them (a connection string, an error from your database library that quotes them). {brand} redacts the session's secrets from everything a driver sends, stderr included, but only the values it gave you: a password your library transformed, or one of another session, gets through. Log what happened, never the credentials it happened with.
 - **Exit within 2 s of stdin's end,** whatever the driver is doing. That is how a driver never outlives {brand}, even one that was killed. `serveStdio` closes every session and exits (code 0) when stdin ends or the host sends `exit`, waiting at most 1 s for your sessions' `close()`. Don't keep the process alive with work of your own past that point, and don't block the event loop.
 
 ## The manifest

@@ -186,6 +186,24 @@ describe('streaming', () => {
     expect(driver.host.violations[0]).toMatch(/isn’t running/);
   });
 
+  // Review of #480, item 4.
+  it('batches for a cancelled execution still spend its credits: one beyond them is a violation', async () => {
+    const { driver, session, runs } = await streaming();
+    const controller = new AbortController();
+    const { done } = execute(session, { signal: controller.signal });
+    await until(() => runs.length === 1);
+    const { executionId } = runs[0]!;
+    controller.abort();
+    await until(() => driver.received.some((m) => m.method === 'session.cancel'));
+    for (const n of [1, 2]) driver.notify('rows.batch', { executionId, rows: [[n]] });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(driver.host.violations).toEqual([]);
+    driver.notify('rows.batch', { executionId, rows: [[3]] });
+    await until(() => driver.host.violations.length === 1);
+    expect(driver.host.violations[0]).toMatch(/without a credit/);
+    await expect(done).rejects.toMatchObject({ code: 'CONNECTION_LOST' });
+  });
+
   it('a batch for a cancelled execution is dropped, and the cancel is sent', async () => {
     const { driver, session, runs } = await streaming();
     const controller = new AbortController();

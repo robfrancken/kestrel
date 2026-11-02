@@ -17,6 +17,7 @@ import {
 import { cutUtf8 } from '../util/utf8';
 import {
   ERROR_MESSAGE_MAX_BYTES,
+  LATE_CALLS_MAX,
   STATEMENT_SQL_MAX_BYTES,
   STATEMENTS_PER_CALL_MAX,
   VIOLATION_MAX_CHARS,
@@ -109,11 +110,16 @@ interface Pending {
   timer?: ReturnType<typeof setTimeout>;
 }
 
+/** When an introspection statement started: an ISO 8601 timestamp, nothing else (review of #480). */
+const TIMESTAMP = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:?\d{2})?$/;
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 export function createProtocolClient(transport: ProtocolTransport, opts: ClientOptions): ProtocolClient {
   const pending = new Map<number, Pending>();
+  /** The ids of calls that gave up, oldest first. */
+  const late = new Set<number>();
   const listeners = new Map<string, Set<(params: never) => void>>();
   const closers = new Set<(error: SuiteError) => void>();
   let nextId = 1;
@@ -135,6 +141,7 @@ export function createProtocolClient(transport: ProtocolTransport, opts: ClientO
         );
     }
     pending.clear();
+    late.clear();
     for (const cb of [...closers]) cb(error);
     transport.close();
   }
@@ -154,6 +161,7 @@ export function createProtocolClient(transport: ProtocolTransport, opts: ClientO
     const parsed = 'error' in message ? null : PROTOCOL_METHODS[call.method].result.safeParse(message.result);
     if (parsed && !parsed.success) return violation(`The result of ${call.method} doesn't match its schema`);
     pending.delete(id as number);
+    late.delete(id as number);
     if (call.timer) clearTimeout(call.timer);
     if (!parsed) {
       if (!call.late && 'error' in message)
@@ -169,9 +177,11 @@ export function createProtocolClient(transport: ProtocolTransport, opts: ClientO
     const call = typeof params.requestId === 'number' ? pending.get(params.requestId) : undefined;
     if (!call || !/^(introspect|admin)\./.test(call.method))
       return violation('An introspection statement for no pending introspection call');
+    const { statement } = params;
+    if (!TIMESTAMP.test(statement.startedAt))
+      return violation('An introspection statement whose startedAt isn’t a timestamp');
     if (call.late || call.statements >= STATEMENTS_PER_CALL_MAX) return;
     call.statements++;
-    const { statement } = params;
     call.onStatement?.({
       ...statement,
       sql: cutUtf8(opts.redact(statement.sql), STATEMENT_SQL_MAX_BYTES),
@@ -230,6 +240,13 @@ export function createProtocolClient(transport: ProtocolTransport, opts: ClientO
         if (call.late || !pending.has(id)) return;
         call.late = true;
         if (call.timer) clearTimeout(call.timer);
+        // Kept for its late answer, up to a bound: past it the oldest is let go, and an answer to it is a violation.
+        late.add(id);
+        if (late.size > LATE_CALLS_MAX) {
+          const oldest = late.values().next().value as number;
+          late.delete(oldest);
+          pending.delete(oldest);
+        }
         reject(error);
       };
       if (options.timeoutMs !== undefined)

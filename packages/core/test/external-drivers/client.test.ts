@@ -1,5 +1,7 @@
 import { MAX_MESSAGE_BYTES } from '@suite/driver-api/protocol';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+import { LATE_CALLS_MAX } from '#core/external-drivers/limits';
 
 import { scriptedDriver } from './scripted';
 
@@ -84,6 +86,31 @@ describe('violations', () => {
     run.driver.write(`{"jsonrpc":"2.0","id":${id},"result":["a"],"__proto__":{"polluted":1}}\n`);
     await expect(run.pending[0]).resolves.toEqual(['a']);
     expect(({} as Record<string, unknown>)['polluted']).toBeUndefined();
+  });
+});
+
+// Review of #480, item 6.
+describe('calls that gave up', () => {
+  it('are kept for a late answer only up to a bound: an answer to one evicted is a violation', async () => {
+    const driver = scriptedDriver();
+    driver.on('introspect.databases', () => undefined);
+    const client = await driver.host.client();
+    const calls = Array.from({ length: LATE_CALLS_MAX + 1 }, () => {
+      const controller = new AbortController();
+      const call = client.request('introspect.databases', { sessionId: 's1' }, { signal: controller.signal });
+      call.catch(() => undefined);
+      controller.abort();
+      return call;
+    });
+    for (const call of calls) await expect(call).rejects.toMatchObject({ code: 'CANCELLED' });
+    const ids = driver.received.filter((m) => m.method === 'introspect.databases').map((m) => m.id!);
+    // The newest is still known: its late answer is dropped quietly.
+    driver.send({ jsonrpc: '2.0', id: ids.at(-1), result: ['late'] });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(driver.host.violations).toEqual([]);
+    // The oldest was let go: an answer to it is to an id the client no longer knows.
+    driver.send({ jsonrpc: '2.0', id: ids[0], result: ['late'] });
+    await vi.waitFor(() => expect(driver.host.violations[0]).toMatch(/id never sent/));
   });
 });
 

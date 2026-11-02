@@ -25,6 +25,12 @@ export const NOTICES_MAX = 1000;
 export const STATEMENT_SQL_MAX_BYTES = 64 * 1024;
 /** Introspection statements per call; the rest are dropped. */
 export const STATEMENTS_PER_CALL_MAX = 1000;
+/** `structure` warnings kept, each cut as a notice is. */
+export const STRUCTURE_WARNINGS_MAX = 100;
+/** Calls that gave up (a timeout, an abort) still awaiting their late answer; the oldest are let go past it. */
+export const LATE_CALLS_MAX = 256;
+/** Sessions this driver closed lately, whose `session.lost` is dropped rather than a violation. */
+export const CLOSED_SESSIONS_KEPT = 256;
 /** A protocol violation's excerpt in the log. */
 export const VIOLATION_MAX_CHARS = 512;
 /** The driver's name and version from `initialize`, each. */
