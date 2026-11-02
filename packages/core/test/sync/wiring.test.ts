@@ -33,7 +33,13 @@ describe('the core’s sync service', () => {
     const environments = [{ key: 'local', name: 'Local', tag: 'development' }];
     const project = services.store.projects.insert({
       rootPath: '/projects/shop',
-      data: { name: 'shop', color: null, environments, detected: {}, lastGoodFile: { version: 1, environments } },
+      data: {
+        name: 'shop',
+        color: null,
+        environments,
+        detected: {},
+        lastGoodFile: { version: 1, environments },
+      },
     } as never);
     const link = {
       projectId: project.id,
@@ -56,7 +62,10 @@ describe('the core’s sync service', () => {
     expect(services.store.projectLinks.forTarget('database', 'connection', 'c1')).toHaveLength(1);
     await cleanup.onDeleted('connection', 'c1');
     expect(services.store.projectLinks.forTarget('database', 'connection', 'c1')).toEqual([]);
-    expect(events).toContainEqual({ event: 'projects.changed', payload: { projectId: project.id, reason: 'links' } });
+    expect(events).toContainEqual({
+      event: 'projects.changed',
+      payload: { projectId: project.id, reason: 'links' },
+    });
     // An endpoint change only ends egress rules: nothing open, nothing to end.
     expect(() => cleanup.onEndpointChanged('c1')).not.toThrow();
   });

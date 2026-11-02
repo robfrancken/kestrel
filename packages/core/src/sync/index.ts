@@ -9,7 +9,7 @@ import type { CoreServices } from '../services';
 import type { AppStore } from '../store/types';
 import { createSyncGuard } from './guards';
 import { loadSyncSecrets } from './secrets';
-import { createSyncService, fileOptionsOf, type SyncService } from './service';
+import { createSyncService, type SyncService } from './service';
 
 // The core's one sync service (WP 5.20 PR 6), per store, wired to the core: main's secret store for the passphrase,
 // the saved-path grants for the folder, connections.save's checks, and the cleanup the connection handlers do. A synced
@@ -33,6 +33,28 @@ export function needsPasswordOf(drivers: CoreServices['drivers']): (engine: stri
       return drivers.get(engine).info.fields.some((field) => field.key === 'password');
     } catch {
       return true;
+    }
+  };
+}
+
+/**
+ * The `options` keys each engine's driver declares as files: its fields `options.<key>` of kind `file`, without the
+ * prefix, as connections store them (briefs/sync-plan.md, "For PR 6").
+ */
+export function fileOptionsOf(drivers: CoreServices['drivers']): (engine: string) => ReadonlySet<string> {
+  return (engine) => {
+    try {
+      return new Set(
+        drivers
+          .get(engine)
+          .info.fields.flatMap((field) =>
+            field.kind === 'file' && field.key.startsWith('options.')
+              ? [field.key.slice('options.'.length)]
+              : [],
+          ),
+      );
+    } catch {
+      return new Set();
     }
   };
 }

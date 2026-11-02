@@ -247,9 +247,11 @@ export function startCore(options: StartCoreOptions): CoreHandle {
   // WP 5.20 plan §3.6: sync, when the user turned it on (off by default: no watcher, no file, no run).
   const sync = syncOf(services);
   void ready.then(() =>
-    sync.start().catch((error: unknown) =>
-      logger.warn('Starting sync failed', { code: isSuiteError(error) ? error.code : undefined }),
-    ),
+    sync
+      .start()
+      .catch((error: unknown) =>
+        logger.warn('Starting sync failed', { code: isSuiteError(error) ? error.code : undefined }),
+      ),
   );
 
   // Custom themes (theming design §5): the themes folder, watched for edits made outside the app.

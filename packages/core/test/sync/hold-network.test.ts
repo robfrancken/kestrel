@@ -30,7 +30,10 @@ afterEach(() => {
 function recordSockets(): string[] {
   const hosts: string[] = [];
   const original = Reflect.get(net.Socket.prototype, 'connect') as (...args: unknown[]) => net.Socket;
-  vi.spyOn(net.Socket.prototype, 'connect').mockImplementation(function (this: net.Socket, ...args: unknown[]) {
+  vi.spyOn(net.Socket.prototype, 'connect').mockImplementation(function (
+    this: net.Socket,
+    ...args: unknown[]
+  ) {
     const [first, second] = args;
     if (typeof first === 'object' && first !== null) hosts.push(String((first as { host?: unknown }).host));
     else if (typeof second === 'string') hosts.push(second);

@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { lstat, readdir, realpath } from 'node:fs/promises';
 import { hostname as osHostname } from 'node:os';
 
@@ -20,12 +20,11 @@ import {
 import type { SavedPathGrants } from '../files/saved-grants';
 import type { EventBus, Logger } from '../services';
 import type { AppStore, SyncConfigRecord } from '../store/types';
-import { deriveKey, newEncryption, newSalt, open, opensVerifier, seal, secretAad, type SyncKey } from './crypto';
+import { deriveKey, newEncryption, newSalt, opensVerifier, type SyncKey } from './crypto';
 import { resolveItems, runSync, type EngineDeps, type ItemData, type RunReport } from './engine';
-import { PortableConnectionSchema } from './entities/connections';
-import { cleanTemp, readManifest, readTarget, writeEntity, writeManifest, type SyncRoot } from './folder';
-import { EncryptionSchema, MANIFEST_FILE, SYNC_FORMAT_VERSION, type SyncEncryption } from './format';
-import { endpointOf } from './guards';
+import { cleanTemp, readManifest, writeManifest, type SyncRoot } from './folder';
+import { MANIFEST_FILE, SYNC_FORMAT_VERSION, type SyncEncryption } from './format';
+import { encryptionHash, pendingOf, pinOf, reseal, type Pending } from './passphrase';
 import { folderTransport, type Transport } from './transport';
 import { watchSyncFolder, type SyncWatcher } from './watch';
 
@@ -60,28 +59,6 @@ const SCOPE_KINDS: Readonly<Record<SyncScope, readonly SyncEntityKind[]>> = {
 export const kindsOf = (scopes: readonly SyncScope[]): ReadonlySet<SyncEntityKind> =>
   new Set(scopes.flatMap((scope) => SCOPE_KINDS[scope]));
 
-/**
- * The `options` keys each engine's driver declares as files: its fields `options.<key>` of kind `file`, without the
- * prefix, as connections store them (briefs/sync-plan.md, "For PR 6").
- */
-export function fileOptionsOf(drivers: {
-  get(engine: string): { info: { fields: readonly { key: string; kind: string }[] } };
-}): (engine: string) => ReadonlySet<string> {
-  return (engine) => {
-    try {
-      return new Set(
-        drivers
-          .get(engine)
-          .info.fields.flatMap((field) =>
-            field.kind === 'file' && field.key.startsWith('options.') ? [field.key.slice('options.'.length)] : [],
-          ),
-      );
-    } catch {
-      return new Set();
-    }
-  };
-}
-
 export interface SyncServiceDeps {
   store: AppStore;
   events: Pick<EventBus, 'broadcast'>;
@@ -108,7 +85,11 @@ export interface SyncServiceDeps {
 
 export interface SyncService {
   status(): SyncStatus;
-  configure(params: { target: SyncTarget; scopes: SyncScope[]; secrets: SyncSecretsMode }): Promise<SyncStatus>;
+  configure(params: {
+    target: SyncTarget;
+    scopes: SyncScope[];
+    secrets: SyncSecretsMode;
+  }): Promise<SyncStatus>;
   disable(): Promise<SyncStatus>;
   /** Runs now (after a run under way, if any); UNSUPPORTED while off. */
   now(): Promise<SyncStatus>;
@@ -121,28 +102,8 @@ export interface SyncService {
   close(): void;
 }
 
-/** What the manifest pin holds (plan §3.3 "Pinning"): the version last read, and the verifier's hash once it opened. */
-interface Pin {
-  version: number;
-  encryption: string | null;
-}
-
-const pinOf = (config: SyncConfigRecord | null): Pin => {
-  try {
-    const value = JSON.parse(config?.manifestPin ?? 'null') as Partial<Pin> | null;
-    return {
-      version: typeof value?.version === 'number' ? value.version : 0,
-      encryption: typeof value?.encryption === 'string' ? value.encryption : null,
-    };
-  } catch {
-    return { version: 0, encryption: null };
-  }
-};
-
-const encryptionHash = (encryption: SyncEncryption): string =>
-  createHash('sha256').update(`${encryption.salt}\n${encryption.verifier}`).digest('base64url');
-
-const invalid = (reason: string, message: string) => suiteError('INVALID_INPUT', message, { data: { reason } });
+const invalid = (reason: string, message: string) =>
+  suiteError('INVALID_INPUT', message, { data: { reason } });
 
 /** Thrown inside a run whose manifest's encryption changed: the key is dropped and the run stops, without an error. */
 class PassphraseNeeded extends Error {}
@@ -269,13 +230,17 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
         store.sync.config.set({
           ...latest,
           lastSyncAt: now().toISOString(),
-          manifestPin: JSON.stringify({ ...pinOf(latest), version: Math.max(pin.version, report.manifestVersion) }),
+          manifestPin: JSON.stringify({
+            ...pinOf(latest),
+            version: Math.max(pin.version, report.manifestVersion),
+          }),
         });
     } catch (cause) {
       if (cause instanceof PassphraseNeeded || abort.signal.aborted || closed) return;
       error = toSuiteError(cause);
       failures++;
-      const minutes = SYNC_TIMING.backoffMinutes[Math.min(failures, SYNC_TIMING.backoffMinutes.length) - 1] ?? 15;
+      const minutes =
+        SYNC_TIMING.backoffMinutes[Math.min(failures, SYNC_TIMING.backoffMinutes.length) - 1] ?? 15;
       retryAt = now().getTime() + minutes * 60_000;
       schedule(minutes * 60_000, true);
       deps.logger.warn('A sync run failed', {
@@ -341,7 +306,11 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
 
   /** The folder's realpath after main's grant: INVALID_INPUT `notChosen` without one. */
   async function checkedFolder(target: SyncTarget): Promise<SyncRoot> {
-    const realPath = await deps.grants.require('sync', target.path, 'Choose the folder again in Settings → Sync');
+    const realPath = await deps.grants.require(
+      'sync',
+      target.path,
+      'Choose the folder again in Settings → Sync',
+    );
     const info = await lstat(realPath).catch(() => null);
     if (!info?.isDirectory()) throw invalid('notChosen', 'Choose a folder to sync with');
     return { path: target.path, realPath: await realpath(realPath) };
@@ -352,7 +321,10 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
     const names = await readdir(root.realPath);
     if (names.includes(MANIFEST_FILE)) {
       await readManifest(root, null).catch((cause: unknown) => {
-        if (isSuiteError(cause) && (cause.data as { reason?: unknown } | undefined)?.reason === 'formatTooNew')
+        if (
+          isSuiteError(cause) &&
+          (cause.data as { reason?: unknown } | undefined)?.reason === 'formatTooNew'
+        )
           throw invalid('formatTooNew', 'The sync folder was written by a newer version');
         throw cause;
       });
@@ -375,52 +347,6 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
     return keyring.available && !keyring.weak ? deps.secrets.encrypt(passphrase) : null;
   }
 
-  /** A replace waiting to finish (plan §3.3): the new encryption block, and the new passphrase sealed by main. */
-  interface Pending {
-    encryption: SyncEncryption;
-    passphraseCiphertext: string | null;
-    passphraseBackend: string | null;
-  }
-  const pendingOf = (record: SyncConfigRecord): Pending | null => {
-    try {
-      const value = JSON.parse(record.replacePending ?? 'null') as Partial<Pending> | null;
-      const encryption = EncryptionSchema.safeParse(value?.encryption);
-      return value && encryption.success
-        ? {
-            encryption: encryption.data,
-            passphraseCiphertext: value.passphraseCiphertext ?? null,
-            passphraseBackend: value.passphraseBackend ?? null,
-          }
-        : null;
-    } catch {
-      return null;
-    }
-  };
-
-  /**
-   * Re-seals every connection value in the folder that opens with `from` under `to`, whichever computer stored it;
-   * values that already open with `to` (a replace resumed) or with neither stay as they are. Entity files first.
-   */
-  async function reseal(root: SyncRoot, record: SyncConfigRecord, from: SyncKey, to: SyncKey): Promise<void> {
-    const snapshot = await readTarget(root, { versionPin: pinOf(record).version || null });
-    for (const envelope of snapshot.entries.values()) {
-      if (envelope.kind !== 'connection' || envelope.secrets === undefined) continue;
-      const portable = PortableConnectionSchema.safeParse(envelope.data);
-      if (!portable.success) continue;
-      const endpoint = endpointOf(portable.data);
-      let touched = false;
-      const secrets = { ...envelope.secrets };
-      for (const [name, sealed] of Object.entries(secrets)) {
-        const aad = secretAad(envelope.id, name, endpoint);
-        const plain = open(from, sealed, aad);
-        if (plain === null) continue;
-        secrets[name] = seal(to, plain, aad);
-        touched = true;
-      }
-      if (touched) await writeEntity(root, { ...envelope, secrets });
-    }
-  }
-
   /** Finishes a replace: the files, then the manifest last, then the new passphrase here. */
   async function finishReplace(
     root: SyncRoot,
@@ -430,7 +356,7 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
     pending: Pending,
   ): Promise<void> {
     const manifest = await readManifest(root, pinOf(record).version || null);
-    if (from !== to) await reseal(root, record, from, to);
+    if (from !== to) await reseal(root, pinOf(record).version || null, from, to);
     await writeManifest(root, { ...manifest, encryption: pending.encryption });
     key = to;
     const latest = config() ?? record;
@@ -448,7 +374,11 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
    * the old key kept until then. The new block and the sealed new passphrase wait in the config, so a restart finishes
    * the step (start).
    */
-  async function replacePassphrase(record: SyncConfigRecord, current: SyncKey, passphrase: string): Promise<void> {
+  async function replacePassphrase(
+    record: SyncConfigRecord,
+    current: SyncKey,
+    passphrase: string,
+  ): Promise<void> {
     const root = await rootOf(record);
     const salt = newSalt();
     const next = await deriveKey(passphrase, salt);
@@ -483,7 +413,8 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
       if (next !== null) await finishReplace(root, record, next, next, pending);
       return;
     }
-    if (record.passphraseCiphertext === null || encryptionHash(encryption) !== pinOf(record).encryption) return;
+    if (record.passphraseCiphertext === null || encryptionHash(encryption) !== pinOf(record).encryption)
+      return;
     key = await keyFor(record.passphraseCiphertext, encryption);
     if (key !== null && pending?.passphraseCiphertext) {
       const next = await keyFor(pending.passphraseCiphertext, pending.encryption);

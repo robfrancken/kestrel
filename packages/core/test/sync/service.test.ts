@@ -14,7 +14,8 @@ import { portableConnection } from '#core/sync/entities/connections';
 import { writeEntity } from '#core/sync/folder';
 import { encodeFile, type SyncEnvelope, type SyncManifest } from '#core/sync/format';
 import { endpointOf } from '#core/sync/guards';
-import { fileOptionsOf, kindsOf, SYNC_TIMING, createSyncService, type SyncService } from '#core/sync/service';
+import { fileOptionsOf } from '#core/sync';
+import { createSyncService, kindsOf, SYNC_TIMING, type SyncService } from '#core/sync/service';
 import type { SyncWatcher } from '#core/sync/watch';
 import { connection, id, MANIFEST, tempDir } from './harness';
 
@@ -24,6 +25,7 @@ import { connection, id, MANIFEST, tempDir } from './harness';
 // The passphrase: a wrong one writes nothing, and a replaced manifest drops the key.
 
 const PASSPHRASE = 'a long enough passphrase';
+// Each passphrase derives a key with scrypt at 128 MiB: slow on a loaded machine, so those cases get more time.
 const REPORT: RunReport = { imported: 0, exported: 0, held: 0, conflicts: 0, skipped: 0, manifestVersion: 1 };
 
 interface Harness {
@@ -226,7 +228,9 @@ describe('configure', () => {
 });
 
 describe('scheduling', () => {
-  beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] }));
+  beforeEach(() =>
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] }),
+  );
 
   it('off starts no watcher and touches no file', async () => {
     const h = harness();
@@ -379,21 +383,23 @@ describe('scopes and file options', () => {
 
   it("strips the options. prefix from a driver's file fields", () => {
     const fileOptions = fileOptionsOf({
-      get: () => ({
-        info: {
-          fields: [
-            { key: 'options.sslrootcert', kind: 'file' },
-            { key: 'options.application_name', kind: 'text' },
-            { key: 'file', kind: 'file' },
-          ],
-        },
-      }),
+      list: () => [],
+      get: () =>
+        ({
+          info: {
+            fields: [
+              { key: 'options.sslrootcert', kind: 'file' },
+              { key: 'options.application_name', kind: 'text' },
+              { key: 'file', kind: 'file' },
+            ],
+          },
+        }) as never,
     });
     expect([...fileOptions('postgres')]).toEqual(['sslrootcert']);
   });
 });
 
-describe('the passphrase', () => {
+describe('the passphrase', { timeout: 30_000 }, () => {
   it('creates the verifier in a folder without one, and seals the passphrase with main', async () => {
     const h = harness();
     const dir = await chosen(h);
@@ -491,13 +497,16 @@ describe('the passphrase', () => {
   });
 });
 
-describe('replacing the passphrase', () => {
+describe('replacing the passphrase', { timeout: 30_000 }, () => {
   const NEW = 'a brand new passphrase';
   const manifestOf = (dir: string) =>
     JSON.parse(readFileSync(path.join(dir, 'manifest.json'), 'utf8')) as SyncManifest;
   const keyOf = (dir: string, passphrase: string): Promise<SyncKey> =>
     deriveKey(passphrase, manifestOf(dir).encryption!.salt);
-  const portable = portableConnection({ ...connection(id(1)), storedSecrets: [] }, { fileOptions: () => new Set() });
+  const portable = portableConnection(
+    { ...connection(id(1)), storedSecrets: [] },
+    { fileOptions: () => new Set() },
+  );
   const aad = secretAad(id(1), 'dbPassword', endpointOf(portable));
   const envelopeFile = (dir: string): SyncEnvelope =>
     JSON.parse(readFileSync(path.join(dir, 'connections', `${id(1)}.json`), 'utf8')) as SyncEnvelope;
@@ -508,15 +517,18 @@ describe('replacing the passphrase', () => {
     await configure(h, dir, ['connections'], 'encrypt');
     await h.service.setPassphrase(PASSPHRASE);
     const old = await keyOf(dir, PASSPHRASE);
-    await writeEntity({ path: dir, realPath: dir }, {
-      version: 1,
-      kind: 'connection',
-      id: id(1),
-      modifiedAt: '2026-11-03T10:00:00.000Z',
-      by: { machine: 'machine-c', label: 'c' },
-      data: portable,
-      secrets: { dbPassword: seal(old, 'only on c', aad) },
-    });
+    await writeEntity(
+      { path: dir, realPath: dir },
+      {
+        version: 1,
+        kind: 'connection',
+        id: id(1),
+        modifiedAt: '2026-11-03T10:00:00.000Z',
+        by: { machine: 'machine-c', label: 'c' },
+        data: portable,
+        secrets: { dbPassword: seal(old, 'only on c', aad) },
+      },
+    );
     return dir;
   }
 
@@ -533,13 +545,19 @@ describe('replacing the passphrase', () => {
     const h = harness();
     const dir = await folderWithOthersSecret(h);
     const old = await keyOf(dir, PASSPHRASE);
-    expect(await h.service.setPassphrase(NEW, true)).toMatchObject({ hasPassphrase: true, passphraseSaved: true });
+    expect(await h.service.setPassphrase(NEW, true)).toMatchObject({
+      hasPassphrase: true,
+      passphraseSaved: true,
+    });
     const next = await keyOf(dir, NEW);
     expect(opensVerifier(next, manifestOf(dir).encryption!)).toBe(true);
     const sealed = envelopeFile(dir).secrets!['dbPassword']!;
     expect(open(next, sealed, aad)).toBe('only on c');
     expect(open(old, sealed, aad)).toBeNull();
-    expect(h.store.sync.config.get()).toMatchObject({ passphraseCiphertext: h.sealed.at(-1), replacePending: null });
+    expect(h.store.sync.config.get()).toMatchObject({
+      passphraseCiphertext: h.sealed.at(-1),
+      replacePending: null,
+    });
   });
 
   it('interrupted after the entity files, resumes at the next start; the manifest is written last', async () => {

@@ -263,7 +263,9 @@ describe('startCore', () => {
       await expect(saved.require('key', at('id_work'))).resolves.toBe(at('id_work'));
       await expect(saved.require('project', at('shop'))).resolves.toBe(at('shop'));
       await expect(saved.require('sync', at('Sync'))).resolves.toBe(at('Sync'));
-      await expect(saved.require('project', at('Sync'))).rejects.toMatchObject({ data: { reason: 'notChosen' } });
+      await expect(saved.require('project', at('Sync'))).rejects.toMatchObject({
+        data: { reason: 'notChosen' },
+      });
       // Each kind for its own use only, and none of them a transfer grant.
       const notChosen = { code: 'INVALID_INPUT', data: { reason: 'notChosen' } };
       await expect(saved.require('key', at('app.sqlite'))).rejects.toMatchObject(notChosen);
