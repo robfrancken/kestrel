@@ -9,7 +9,7 @@ import { splitStatements, type SqlDialect } from '@suite/sql-tools';
 import { shallowRef, type ShallowRef } from 'vue';
 
 import type { FeatureContext } from '#app/shell/types';
-import type { RunFlow } from '../composables/run';
+import { runOrigin, type RunFlow } from '../composables/run';
 
 // The visual plan's flow (WP 5.9 plan §2.2 and §2.5, Task F1a). explain.plan on the tab's session for one statement:
 // planned only, unless the caller asks for ANALYZE, which the core runs (and rolls back) only once the user confirms
@@ -44,6 +44,8 @@ export interface PlanFlowDeps {
   capabilities(): DriverCapabilities | null;
   /** Marks an error in the editor at a document offset. */
   mark(offset: number, message: string): void;
+  /** Whether [from, to) of the text holds AI text (WP 5.17): its plan, and its ANALYZE above all, go with origin `ai`. */
+  aiTextIn?(from: number, to: number): boolean;
 }
 
 export interface PlanFlow {
@@ -105,10 +107,12 @@ export function createPlanFlow(deps: PlanFlowDeps): PlanFlow {
       state.value = previous.state;
       if (deps.flow.active.value === PLAN_TAB) deps.flow.select(previous.tab);
     };
+    const origin = runOrigin(deps.aiTextIn, target.offset, target.offset + target.sql.length);
     const params = {
       connectionId: deps.connectionId,
       sessionKey: deps.sessionKey,
       sql: target.sql,
+      origin,
       ...(analyze ? { analyze: true } : {}),
     };
     const options = { signal: controller.signal };
@@ -117,7 +121,7 @@ export function createPlanFlow(deps: PlanFlowDeps): PlanFlow {
       if (response.status === 'needsConfirmation') {
         const confirmed = await ctx.services.get('executionConfirm').confirm({
           ...response,
-          origin: 'editor',
+          origin,
           ...(analyze ? { note: ctx.i18n.t('query.plan.analyzeNote') } : {}),
         });
         if (controller.signal.aborted) {

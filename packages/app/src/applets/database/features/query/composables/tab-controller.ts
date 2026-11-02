@@ -1,5 +1,6 @@
 import { suiteError, type CodeInlineReason, type Draft, type TabState } from '@suite/contracts';
 import type {
+  AiMarksSnapshot,
   CursorChangeEvent,
   ErrorMarker,
   RunEvent,
@@ -136,13 +137,31 @@ export interface QueryTab {
   /** Markers that come from outside the tab's runs (a hand-off's failing statement); they clear on edit, as its own do. */
   setOutsideMarkers(markers: ErrorMarker[]): void;
   setCursor(event: CursorChangeEvent): void;
-  /** Called by the tab component when its editor mounts (or with null when it unmounts). */
+  /**
+   * Called by the tab component when its editor mounts (or with null when it unmounts). On unmount the tab keeps the
+   * editor's AI marks (WP 5.17), so its runs still go with origin `ai`, and the next editor restores them.
+   */
   attachEditor(api: SqlEditorApi | null): void;
+  /** The AI marks kept while the editor is unmounted, for the next one to restore on mount; null when none. */
+  aiMarks(): AiMarksSnapshot | null;
+  /** Whether [from, to) holds AI text: the editor's marks, or the kept ones while it is unmounted. */
+  aiTextIn(from: number, to: number): boolean;
   setSplit(split: number): void;
   setOrientation(orientation: QueryTabPayload['orientation']): void;
   flushDraft(): Promise<void>;
   /** Stops listening and saves what is pending; `closing` also deletes the draft and closes the session. */
   dispose(closing: boolean): Promise<void>;
+}
+
+/**
+ * Whether kept marks touch [from, to) of `text`. Over text that changed since they were kept, any mark counts for the
+ * whole text, as the editor's restore does: it asks more, never less.
+ */
+export function keptAiTextIn(kept: AiMarksSnapshot | null, text: string, from: number, to: number): boolean {
+  if (!kept || kept.ranges.length === 0) return false;
+  if (kept.text !== text) return true;
+  const [start, end] = from <= to ? [from, to] : [to, from];
+  return kept.ranges.some(([markFrom, markTo]) => markFrom < end && markTo > start);
 }
 
 export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: string): QueryTab {
@@ -155,6 +174,10 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
   const cursor = shallowRef(0);
   const selection = shallowRef<{ from: number; to: number } | null>(null);
   const editor = shallowRef<SqlEditorApi | null>(null);
+  /** The editor's AI marks while it is unmounted (WP 5.17). */
+  let keptMarks: AiMarksSnapshot | null = null;
+  const aiTextIn = (from: number, to: number): boolean =>
+    editor.value ? editor.value.aiTextIn(from, to) : keptAiTextIn(keptMarks, text.value, from, to);
   const loaded = shallowRef(false);
   const running = shallowRef(false);
   const session = createTabSession(core, connectionId, id);
@@ -191,6 +214,7 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
     dialect,
     beforeReplace: (resultIds) => settlePendingEdits(ctx, id, showResult, resultIds),
     askParams: (sql) => params.ask(sql),
+    aiTextIn,
   });
   const showResult = (resultId: string): void => flow.select(resultId);
   const planFlow = createPlanFlow({
@@ -206,6 +230,7 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
       const marker = markerAt(text.value, offset, message);
       errorMarkers.value = marker ? [marker] : [];
     },
+    aiTextIn,
   });
   /** A restored cursor and selection waiting for the editor. */
   let restore: { cursor: number; selection: { from: number; to: number } | null } | null = null;
@@ -385,10 +410,14 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
       saver.schedule();
     },
     attachEditor(api) {
+      if (api === null && editor.value) keptMarks = editor.value.aiMarks();
+      else if (api !== null) keptMarks = null;
       editor.value = api;
       // The editor creates its view when it mounts; restore once it has.
       if (api) void nextTick(applyRestore);
     },
+    aiMarks: () => keptMarks,
+    aiTextIn,
     setSplit: (split) => patchPayload({ split }),
     setOrientation: (orientation) => patchPayload({ orientation }),
     flushDraft: () => saver.flush(),

@@ -186,6 +186,7 @@ export function createShell(options: ShellOptions): Shell {
     executionConfirm: { confirm: (request) => dialogs.confirmExecution(request) },
     activeRow: createActiveRow(),
     linkPresenter: refuseLinks,
+    queryEditor: { byTab: () => null, active: () => null },
   });
   const links = createLinkService({
     scheme: brand.executableName,

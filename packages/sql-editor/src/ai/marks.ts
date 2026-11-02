@@ -9,9 +9,12 @@ import {
   type Transaction,
 } from '@codemirror/state';
 
+import type { AiMarksSnapshot } from '../api';
+
 // WP 5.17 (AI-8, plan §3.6): which text in the editor the AI wrote. A run that takes in any of it goes with origin
 // `ai`, which asks before every write (plan §3.5). The marks are a seatbelt that follows the text through every edit,
-// undo and redo; they live as long as the editor, so a restored tab has none (Q11).
+// undo and redo. A host whose editor unmounts keeps `aiMarks()`'s snapshot and passes it back on mount; a tab
+// restored after a restart has none (Q11).
 
 /** A run of AI text. Neither end is inclusive: text typed just before or after it is the user's. */
 class AiMark extends RangeValue {
@@ -123,7 +126,36 @@ const restoreMarks = invertedEffects.of((tr) => {
   return restored;
 });
 
-export const aiMarksExtension = (): Extension => [aiMarks, restoreMarks];
+/**
+ * The marks, possibly restored from a snapshot taken before the editor unmounted: its ranges onto the same text; over
+ * other text, the whole text when the snapshot held any mark (it asks more, never less).
+ */
+export function aiMarksExtension(snapshot?: AiMarksSnapshot | null, text = ''): Extension {
+  const spans = restoredSpans(snapshot, text);
+  const field =
+    spans.length === 0 ? aiMarks : aiMarks.init(() => RangeSet.of(spans.map(([from, to]) => MARK.range(from, to))));
+  return [field, restoreMarks];
+}
+
+function restoredSpans(snapshot: AiMarksSnapshot | null | undefined, text: string): Span[] {
+  if (!snapshot || snapshot.ranges.length === 0 || text === '') return [];
+  if (snapshot.text !== text) return [[0, text.length]];
+  const spans: Span[] = [];
+  for (const [from, to] of [...snapshot.ranges].sort((a, b) => a[0] - b[0])) {
+    const start = Math.max(0, from);
+    const end = Math.min(text.length, to);
+    const last = spans.at(-1);
+    if (start >= end) continue;
+    if (last && start <= last[1]) last[1] = Math.max(last[1], end);
+    else spans.push([start, end]);
+  }
+  return spans;
+}
+
+/** Every mark, with the text it applies to. */
+export function exportMarks(state: EditorState): AiMarksSnapshot {
+  return { text: state.doc.toString(), ranges: marksIn(state, 0, state.doc.length) };
+}
 
 /** True when any character in the range (either way round) is AI text. */
 export function aiTextIn(state: EditorState, from: number, to: number): boolean {
