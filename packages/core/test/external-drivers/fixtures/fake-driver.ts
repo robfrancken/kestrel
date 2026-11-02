@@ -1,4 +1,3 @@
- 
 import { writeSync } from 'node:fs';
 
 import { createFakeDriver } from '@suite/driver-api';
@@ -8,6 +7,7 @@ import { serveDriver } from '@suite/driver-protocol-sdk-node';
 // The fake driver as a real process (WP 5.1 PR 6): the Node SDK serving createFakeDriver() over stdin and stdout, as
 // installFakeDriver bundles it with esbuild. Knobs in argv make it misbehave the ways the host must survive:
 //   --engine=<id>            the engine it serves (fake)
+//   --password=<text>        the password it accepts (any, without it); for `pnpm driver:conformance`'s own run
 //   --crash-on=<text>        SIGKILL itself when an executed statement contains the text
 //   --garbage-after=<n>      write a line that isn't JSON after its n-th message
 //   --slow-handshake         answer initialize after 60 s
@@ -51,7 +51,11 @@ if (flag('report-heap')) {
   process.on('exit', () => writeSync(2, `heap: ${JSON.stringify(heap)}\n`));
 }
 
-const fake = createFakeDriver({ engine: value('engine') ?? 'fake' });
+const accepts = value('password');
+const fake = createFakeDriver({
+  engine: value('engine') ?? 'fake',
+  ...(accepts === null ? {} : { password: accepts }),
+});
 let password: string | null = null;
 const methods = new Map<unknown, string>();
 let sent = 0;

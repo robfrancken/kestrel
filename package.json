@@ -19,6 +19,7 @@
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:egress": "tsc --noEmit -p test/egress && vitest run --config test/egress/vitest.config.ts",
     "test:mcp": "tsc --noEmit -p test/mcp && vitest run --config test/mcp/vitest.config.ts",
+    "driver:conformance": "node scripts/driver-conformance.mjs",
     "test:ai": "tsc --noEmit -p test/ai && vitest run --config test/ai/vitest.config.ts",
     "code:fixtures": "pnpm --filter @suite/core code:fixtures",
     "test:web": "node scripts/turbo.mjs run test:web --concurrency=1",
