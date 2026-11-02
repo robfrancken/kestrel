@@ -109,18 +109,33 @@ async function changePassphrase(): Promise<void> {
   await savePassphrase(first, true);
 }
 
-const forgetPassphrase = (): void => {
+async function forgetPassphrase(): Promise<void> {
+  const confirmed = await shell.dialogs.confirm({
+    title: t('sync.passphrase.forgetTitle'),
+    message: t('sync.passphrase.forgetMessage'),
+    confirmLabel: t('sync.passphrase.forgetConfirm'),
+    destructive: true,
+  });
+  if (!confirmed) return;
   passphraseError.value = null;
-  void sync.setPassphrase(null).catch(failed);
-};
+  await sync.setPassphrase(null).catch(failed);
+}
 
 const syncNow = (): void => void sync.now().catch(failed);
 
+/** Turning off also drops what waits in To review and the passphrase saved here; the confirm says so. */
 async function turnOff(): Promise<void> {
+  const waiting = sync.items.value.length;
+  const message = [
+    t('sync.turnOff.message'),
+    waiting > 0 ? t('sync.turnOff.items', { count: waiting }, waiting) : '',
+    status.value?.hasPassphrase ? t('sync.turnOff.passphrase') : '',
+  ];
   const confirmed = await shell.dialogs.confirm({
     title: t('sync.turnOff.title'),
-    message: t('sync.turnOff.message'),
+    message: message.filter(Boolean).join(' '),
     confirmLabel: t('sync.turnOff.confirm'),
+    destructive: true,
   });
   if (confirmed) await sync.disable().catch(failed);
 }
@@ -263,9 +278,12 @@ const sentence = computed(() => {
             <CommonButton variant="outline" data-testid="sync.passphrase.change" @click="changePassphrase">{{
               t('sync.passphrase.change')
             }}</CommonButton>
-            <CommonButton variant="ghost" data-testid="sync.passphrase.forget" @click="forgetPassphrase">{{
-              t('sync.passphrase.forget')
-            }}</CommonButton>
+            <CommonButton
+              variant="ghost"
+              data-testid="sync.passphrase.forget"
+              @click="forgetPassphrase().catch(failed)"
+              >{{ t('sync.passphrase.forget') }}</CommonButton
+            >
           </div>
         </div>
       </section>

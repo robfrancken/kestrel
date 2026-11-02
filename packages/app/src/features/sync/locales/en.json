@@ -45,7 +45,10 @@
       "hint": "At least {min} characters. Anyone who can read the sync folder can try to guess it, so make it long.",
       "save": "Save passphrase",
       "change": "Change passphrase…",
-      "forget": "Forget it here",
+      "forget": "Forget passphrase on this computer…",
+      "forgetTitle": "Forget the passphrase on this computer?",
+      "forgetMessage": "Sync pauses on this computer until you enter the passphrase again.",
+      "forgetConfirm": "Forget passphrase",
       "saved": "Saved on this computer",
       "eachStart": "Enter it each time {brand} starts",
       "newTitle": "Change passphrase",
@@ -65,10 +68,12 @@
     },
     "now": "Sync now",
     "turnOff": {
-      "button": "Turn off sync",
-      "title": "Turn off sync?",
+      "button": "Turn off sync on this computer…",
+      "title": "Turn off sync on this computer?",
       "message": "This computer stops syncing. The files already in the folder stay where they are.",
-      "confirm": "Turn off"
+      "items": "The {count} item waiting in To review is dropped. | The {count} items waiting in To review are dropped.",
+      "passphrase": "The passphrase saved here is forgotten.",
+      "confirm": "Turn off sync"
     },
     "review": {
       "heading": "To review",
@@ -82,7 +87,8 @@
       "remote": "Other computer",
       "none": "—",
       "useOther": "Use the other version",
-      "dismiss": "Dismiss",
+      "dismiss": "Keep this computer's version",
+      "dismissHint": "The other computer's change is overwritten at the next sync.",
       "apply": "Apply",
       "keep": "Keep this computer's",
       "bulk": "Deletes from the other computer ({count})",

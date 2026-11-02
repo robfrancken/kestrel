@@ -6,7 +6,7 @@ import { useI18n } from 'vue-i18n';
 
 import { formatDateTime } from '#app/shared/dates';
 
-// Sync's review list (WP 5.20 plan §3.9): each conflict (Use the other version, Dismiss) and each hold (Apply, Keep
+// Sync's review list (WP 5.20 plan §3.9): each conflict (Use the other version, Keep this computer's version) and each hold (Apply, Keep
 // this computer's) with its reasons and field changes; holds that delete most of a kind together (Apply all, Keep
 // all). Names and values come from the sync folder and show as text only.
 
@@ -117,6 +117,7 @@ const side = (value: SyncSide | null): string =>
             @click="emit('resolve', [item.id], 'local')"
             >{{ t('sync.review.dismiss') }}</CommonButton
           >
+          <p class="text-text-2 w-full text-xs">{{ t('sync.review.dismissHint') }}</p>
         </template>
         <template v-else>
           <CommonButton
