@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import type { ConnectionDraft } from '@suite/contracts';
-import { silentLogger, startCore } from '@suite/core';
+import { createMemoryStore, silentLogger, startCore } from '@suite/core';
 import { createMockCore } from '@suite/mock-core';
 import { createCoreClient, createMemoryPair, type CoreClient } from '@suite/rpc';
 import { expect, onTestFinished } from 'vitest';
@@ -106,10 +106,13 @@ async function withExternalDrivers({ target }: ContractContext): Promise<CoreCli
     return mock.createClient({ windowId: 'contract', validateResults: true });
   }
   const dataDir = mkdtempSync(path.join(tmpdir(), 'suite-contract-drivers-'));
-  await installFakeDriver(dataDir, { id: 'csv-files', engine: 'csv' });
-  await installFakeDriver(dataDir, { id: 'legacy-x', version: '2.0.0', engine: 'legacy-x', protocol: '2.0' });
+  // Installed with their records, as Drivers installs them (WP 5.2), so discovery trusts them.
+  const store = createMemoryStore();
+  await installFakeDriver(dataDir, { id: 'csv-files', engine: 'csv', store });
+  await installFakeDriver(dataDir, { id: 'legacy-x', version: '2.0.0', engine: 'legacy-x', protocol: '2.0', store });
   const core = startCore({
     parentPort: null,
+    store,
     paths: { dataDir, tempDir: path.join(dataDir, 'tmp'), logsDir: path.join(dataDir, 'logs') },
     logger: silentLogger,
     validateResults: true,

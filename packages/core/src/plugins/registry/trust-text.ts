@@ -79,20 +79,29 @@ function conformance(summary: TrustPromptPlugin['conformance']): string {
 function changes(plugin: TrustPromptPlugin): string[] {
   const { previous } = plugin;
   if (previous === null) return [];
-  const added = (now: readonly string[], before: readonly string[]): string[] => now.filter((x) => !before.includes(x));
+  const added = (now: readonly string[], before: readonly string[]): string[] =>
+    now.filter((x) => !before.includes(x));
   const before = previous.claims;
   const newEngines = plugin.claims.engines.filter((e) => !before.engines.some((b) => b.engine === e.engine));
   const lines = [
     ...(previous.publisher?.github !== plugin.publisher?.github
-      ? [`The publisher changed from ${publisherName(previous.publisher)} to ${publisherName(plugin.publisher)}.`]
+      ? [
+          `The publisher changed from ${publisherName(previous.publisher)} to ${publisherName(plugin.publisher)}.`,
+        ]
       : []),
     ...line((items) => `New engines: ${items}`, engines({ engines: newEngines })),
-    ...line((items) => `New links it opens: ${items}`, schemes(added(plugin.claims.urlSchemes, before.urlSchemes))),
+    ...line(
+      (items) => `New links it opens: ${items}`,
+      schemes(added(plugin.claims.urlSchemes, before.urlSchemes)),
+    ),
     ...line(
       (items) => `New files it opens: ${items}`,
       extensions(added(plugin.claims.fileExtensions, before.fileExtensions)),
     ),
-    ...line((items) => `New server reads: ${items}`, words(added(plugin.claims.features, before.features), { ...READS, ...ACTS })),
+    ...line(
+      (items) => `New server reads: ${items}`,
+      words(added(plugin.claims.features, before.features), { ...READS, ...ACTS }),
+    ),
     ...(previous.source !== plugin.source
       ? [
           plugin.source === 'file'
@@ -105,7 +114,10 @@ function changes(plugin: TrustPromptPlugin): string[] {
 }
 
 /** The box's title, message and detail lines, as main's `pluginBox` words them in English. */
-export function trustPromptBox(plugin: TrustPromptPlugin, platform: NodeJS.Platform): {
+export function trustPromptBox(
+  plugin: TrustPromptPlugin,
+  platform: NodeJS.Platform,
+): {
   title: string;
   message: string;
   detail: string[];
@@ -123,7 +135,9 @@ export function trustPromptBox(plugin: TrustPromptPlugin, platform: NodeJS.Platf
     ),
     '',
     file || plugin.publisher === null
-      ? withBrand("Publisher: unknown. This file didn't come from the driver registry, so {brand} can't tell who made it.")
+      ? withBrand(
+          "Publisher: unknown. This file didn't come from the driver registry, so {brand} can't tell who made it.",
+        )
       : `Publisher: ${quoted(plugin.publisher.name)} (github.com/${visible(plugin.publisher.github)})`,
     ...(file || plugin.repository === null ? [] : [`Repository: ${visible(plugin.repository)}`]),
     ...(file || plugin.license === null ? [] : [`Licence: ${quoted(plugin.license)}`]),
@@ -143,7 +157,7 @@ export function trustPromptBox(plugin: TrustPromptPlugin, platform: NodeJS.Platf
       : plugin.update
         ? "Trust this driver's update?"
         : 'Install this driver?',
-    message: `${quoted(plugin.name)} (${visible(plugin.id)}) ${visible(plugin.version)} runs on this computer as you.`,
+    message: `${quoted(plugin.name)} (${visible(String(plugin.id))}) ${visible(plugin.version)} runs on this computer as you.`,
     detail,
   };
 }
@@ -165,7 +179,11 @@ export function listingPrompt(plugin: RegistryPlugin, version: RegistryVersion):
     version: version.version,
     update: false,
     source: 'registry',
-    publisher: { name: plugin.publisher.name, github: plugin.publisher.github, url: `https://github.com/${plugin.publisher.github}` },
+    publisher: {
+      name: plugin.publisher.name,
+      github: plugin.publisher.github,
+      url: `https://github.com/${plugin.publisher.github}`,
+    },
     repository: plugin.repository,
     license: plugin.license,
     claims: version.claims,

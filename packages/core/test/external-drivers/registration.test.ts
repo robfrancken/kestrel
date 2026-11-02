@@ -26,15 +26,21 @@ afterEach(() => {
 
 async function start(
   install: boolean,
-  extra: { args?: string[]; before?: (dir: string) => Promise<void>; logger?: Logger } = {},
+  extra: {
+    args?: string[];
+    before?: (dir: string, store: ReturnType<typeof createMemoryStore>) => Promise<void>;
+    logger?: Logger;
+  } = {},
 ) {
   const dir = mkdtempSync(path.join(tmpdir(), 'suite-registration-'));
-  await extra.before?.(dir);
-  if (install) await installFakeDriver(dir, { id: 'fake-driver', engine: 'fakex', args: extra.args ?? [] });
+  // WP 5.2: installed with its record, as Drivers would, so discovery trusts it.
+  const store = createMemoryStore();
+  await extra.before?.(dir, store);
+  if (install) await installFakeDriver(dir, { id: 'fake-driver', engine: 'fakex', args: extra.args ?? [], store });
   const core = startCore({
     parentPort: null,
     paths: { dataDir: dir, tempDir: path.join(dir, 'tmp'), logsDir: path.join(dir, 'logs') },
-    store: createMemoryStore(),
+    store,
     logger: extra.logger ?? silentLogger,
     validateResults: true,
   });
@@ -96,8 +102,8 @@ describe.runIf(process.platform !== 'win32')('external drivers in the core', () 
   // Review of #493, H1: a manifest whose two engines claim one URL scheme can't stop the core starting.
   it('starts, without it, when a driver’s own engines claim one URL scheme twice', async () => {
     const core = await start(true, {
-      before: async (dir) => {
-        const { manifest } = await installFakeDriver(dir, { id: 'twice-driver', engine: 'twice-a' });
+      before: async (dir, store) => {
+        const { manifest } = await installFakeDriver(dir, { id: 'twice-driver', engine: 'twice-a', store });
         const [engine] = manifest.engines;
         const second = { ...engine!, info: { ...engine!.info, engine: 'twice-b', urlSchemes: ['twice-a'] } };
         await installFakeDriver(dir, {

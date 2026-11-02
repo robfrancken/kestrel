@@ -28,6 +28,14 @@ export function configureRegistry(services: CoreServices, testOptions: RegistryT
   options.set(services, testOptions);
 }
 
+/** The keys this core trusts: the built-in ones, or a test core's. */
+export const registryKeysOf = (services: CoreServices): readonly RegistryKey[] =>
+  options.get(services)?.registryKeys ?? REGISTRY_KEYS;
+
+/** A test core's artifact origin (its loopback registry), else null: archives come from GitHub. */
+export const artifactOriginOf = (services: CoreServices): string | null =>
+  options.get(services)?.artifactOrigin ?? null;
+
 export function registryOf(services: CoreServices): RegistryService {
   let service = instances.get(services);
   if (!service) {
