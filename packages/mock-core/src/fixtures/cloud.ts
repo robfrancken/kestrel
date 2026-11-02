@@ -41,7 +41,19 @@ export const KUBE_CONTEXTS: readonly KubeContext[] = [
     current: false,
     signIn: {
       command: 'aws',
-      args: ['--region', 'eu-west-1', 'eks', 'get-token', '--cluster-name', 'staging', '--output', 'json'],
+      // A secret-named flag's value arrives masked, as the core masks it (plan change 8).
+      args: [
+        '--region',
+        'eu-west-1',
+        'eks',
+        'get-token',
+        '--cluster-name',
+        'staging',
+        '--output',
+        'json',
+        '--token',
+        '••••',
+      ],
     },
   },
 ];

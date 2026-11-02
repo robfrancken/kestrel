@@ -195,4 +195,26 @@ describe('cloud tunnels and sign-in (WP 5.19, 2.45.0)', () => {
     expect(KubeTargetSchema.safeParse({ kind: 'service', name: 'pg', ports: ports(64) }).success).toBe(true);
     expect(KubeTargetSchema.safeParse({ kind: 'service', name: 'pg', ports: ports(65) }).success).toBe(false);
   });
+
+  it('checks the picker parameters as the cloud fields are checked (review of #479, M1)', () => {
+    const namespaces = CORE_METHODS['connections.cloud.kubeNamespaces'].params;
+    const targets = CORE_METHODS['connections.cloud.kubeTargets'].params;
+    const contexts = CORE_METHODS['connections.cloud.kubeContexts'].params;
+    const ok = { kubeconfig: null, context: 'prod', namespace: 'data' };
+    expect(targets.safeParse(ok).success).toBe(true);
+    expect(targets.safeParse({ ...ok, context: null }).success).toBe(true);
+    for (const context of ['-x', '--kubeconfig=/tmp/k', 'a\nb', 'a\u0000b'])
+      expect(namespaces.safeParse({ kubeconfig: null, context }).success, context).toBe(false);
+    for (const namespace of ['Data', '-data', 'data-', 'a b', 'a.b', 'x'.repeat(64)])
+      expect(targets.safeParse({ ...ok, namespace }).success, namespace).toBe(false);
+    expect(targets.safeParse({ ...ok, namespace: 'a'.repeat(63) }).success).toBe(true);
+    for (const kubeconfig of [
+      '/home/me/.kube/config',
+      'C:\\Users\\me\\.kube\\config',
+      '\\\\server\\share\\config',
+    ])
+      expect(contexts.safeParse({ kubeconfig }).success, kubeconfig).toBe(true);
+    for (const kubeconfig of ['config', './config', '-x', '/a\nb', '~/.kube/config'])
+      expect(contexts.safeParse({ kubeconfig }).success, kubeconfig).toBe(false);
+  });
 });

@@ -156,8 +156,28 @@ export const AppInfoSchema = z.object({
   secretStorage: z.object({ available: z.boolean(), backend: z.string(), weak: z.boolean() }),
 });
 
-const kubeconfig = z.string().min(1).max(4096).nullable();
-const kubeContext = z.string().min(1).max(253).nullable();
+// The pickers' parameters follow the cloud fields' rules (WP 5.19 plan §3.1.4): the core passes them to kubectl.
+const noControl = (text: string): boolean => !/\p{Cc}/u.test(text);
+/** An absolute path (POSIX, a Windows drive or a UNC share), or null for the default kubeconfig. */
+const kubeconfig = z
+  .string()
+  .min(1)
+  .max(4096)
+  .refine(noControl, 'A kubeconfig path has no control character')
+  .refine((path) => /^(\/|[A-Za-z]:[\\/]|\\\\)/.test(path), 'A kubeconfig path is absolute')
+  .nullable();
+/** A context name: no control character and no leading `-`, so it can't read as an option. */
+const kubeContext = z
+  .string()
+  .min(1)
+  .max(253)
+  .refine(
+    (name) => noControl(name) && !name.startsWith('-'),
+    'A context name has no control character or leading -',
+  )
+  .nullable();
+/** A DNS-1123 label. */
+const kubeNamespace = z.string().regex(/^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/);
 
 export const CORE_METHODS = {
   // §5.1 app
@@ -229,7 +249,7 @@ export const CORE_METHODS = {
     '5.19',
   ),
   'connections.cloud.kubeTargets': method(
-    z.object({ kubeconfig, context: kubeContext, namespace: z.string().min(1).max(63) }),
+    z.object({ kubeconfig, context: kubeContext, namespace: kubeNamespace }),
     z.object({ targets: z.array(KubeTargetSchema).max(1000) }),
     '5.19',
   ),

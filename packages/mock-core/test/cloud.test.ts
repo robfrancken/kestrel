@@ -57,6 +57,9 @@ describe('the cloud pickers', () => {
     const { contexts } = await core.connections.cloud.kubeContexts({ kubeconfig: null });
     expect(contexts).toHaveLength(2);
     expect(contexts.filter((c) => c.signIn !== null)).toHaveLength(1);
+    // A secret-named flag's value is masked before it reaches the renderer (review of #479, L3).
+    const signIn = contexts.find((c) => c.signIn !== null)?.signIn;
+    expect(signIn?.args.slice(signIn.args.indexOf('--token'))).toEqual(['--token', '••••']);
     const { namespaces, listable } = await core.connections.cloud.kubeNamespaces({
       kubeconfig: null,
       context: contexts[0]?.name ?? null,
@@ -70,6 +73,22 @@ describe('the cloud pickers', () => {
     });
     expect(targets.map((t) => t.kind).sort()).toEqual(['pod', 'service']);
     expect(targets.every((t) => t.ports.length > 0)).toBe(true);
+  });
+});
+
+describe('the pickers refuse parameters that read as options (review of #479, L1)', () => {
+  it('refuses an option-like context or namespace, and a relative kubeconfig', async () => {
+    const { core } = start();
+    const refused = { code: 'INVALID_INPUT' };
+    await expect(
+      core.connections.cloud.kubeNamespaces({ kubeconfig: null, context: '-x' }),
+    ).rejects.toMatchObject(refused);
+    await expect(
+      core.connections.cloud.kubeTargets({ kubeconfig: null, context: null, namespace: '--all' }),
+    ).rejects.toMatchObject(refused);
+    await expect(core.connections.cloud.kubeContexts({ kubeconfig: 'config' })).rejects.toMatchObject(
+      refused,
+    );
   });
 });
 
@@ -113,6 +132,20 @@ describe('opening through the cloud', () => {
     await expect(core.connections.test({ draft: optionLike })).rejects.toMatchObject(refused);
     mock.state.connections.set(ids.stagingShop, { ...config, tunnel: optionLike.tunnel ?? null });
     await expect(core.connections.open({ id: ids.stagingShop })).rejects.toMatchObject(refused);
+    // The AWS CLI reads a file:// or URL value as a file or a URL, so the IAM user can't start with one (L1).
+    for (const user of ['-u', 'file:///etc/passwd', 'fileb://key', 'https://x', 'http://x'])
+      await expect(
+        core.connections.save({ draft: draftOf(config, { ssl: TLS, auth: AUTH, user }) }),
+        user,
+      ).rejects.toMatchObject({
+        data: { reason: 'cloudField', problems: [{ field: 'user', reason: 'optionLike' }] },
+      });
+    await expect(
+      core.connections.save({ draft: draftOf(config, { ssl: TLS, auth: AUTH, user: 'a\u0007b' }) }),
+    ).rejects.toMatchObject({ data: { problems: [{ field: 'user', reason: 'format' }] } });
+    await expect(
+      core.connections.save({ draft: draftOf(config, { ssl: TLS, user: '-u' }) }),
+    ).resolves.toMatchObject({ user: '-u' });
     const controlled = draftOf(config, { ssl: TLS, auth: { ...AUTH, profile: 'dev\nx' } });
     await expect(core.connections.save({ draft: controlled })).rejects.toMatchObject({
       data: { reason: 'cloudField', problems: [{ field: 'auth.profile', reason: 'format' }] },

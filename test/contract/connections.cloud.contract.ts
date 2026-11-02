@@ -80,6 +80,20 @@ contract('connections.cloud', ({ test }) => {
     { mockOnly: '5.19' },
   );
 
+  // Review of #479 (M1): the schema refuses these before any handler runs, so both targets answer alike.
+  test('refuses picker parameters that read as options or are not absolute', async ({ core }) => {
+    const refused = { code: 'INVALID_INPUT' };
+    await expect(
+      core.connections.cloud.kubeNamespaces({ kubeconfig: null, context: '-x' }),
+    ).rejects.toMatchObject(refused);
+    await expect(
+      core.connections.cloud.kubeTargets({ kubeconfig: null, context: null, namespace: 'Not A Label' }),
+    ).rejects.toMatchObject(refused);
+    await expect(
+      core.connections.cloud.kubeContexts({ kubeconfig: 'relative/config' }),
+    ).rejects.toMatchObject(refused);
+  });
+
   test('refuses sign-in without TLS, and Azure Entra ID below verify-full', async ({ core }) => {
     const refusals: ConnectionDraft[] = [
       draft({ auth: IAM, ssl: tls('disable') }),

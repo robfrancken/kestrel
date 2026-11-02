@@ -404,10 +404,12 @@ export function releaseOrigin(mock: MockState, origin: OriginPort): void {
     if (open.origins.has(origin.id)) closeConnection(mock, connectionId, origin);
 }
 
-/** Tries a draft without saving it (spec 02 §5.4, connections.test). */
-/** A cloud field's problem, or null: the mock's stand-in for the core's checks (WP 5.19 PR 2's `cloudProblems`). */
-function cloudFieldProblem(value: string): CloudFieldProblem['reason'] | null {
-  if (value.startsWith('-')) return 'optionLike';
+/**
+ * A cloud field's problem, or null: the mock's stand-in for the core's checks (WP 5.19 PR 2's `cloudProblems`). An
+ * AWS CLI value also can't start with a file or URL prefix: the CLI would read the file or fetch the URL.
+ */
+function cloudFieldProblem(value: string, aws = false): CloudFieldProblem['reason'] | null {
+  if (value.startsWith('-') || (aws && /^(file|fileb|https?):\/\//i.test(value))) return 'optionLike';
   // eslint-disable-next-line no-control-regex -- control characters are what this refuses
   return /[\u0000-\u001f\u007f]/.test(value) ? 'format' : null;
 }
@@ -425,7 +427,7 @@ function cloudFields(value: unknown, path: string): [string, string][] {
  * (`cloudField`), are INVALID_INPUT.
  */
 export function refuseCloudProblems(
-  draft: Pick<ConnectionDraft, 'ssh' | 'tunnel' | 'auth' | 'preConnect' | 'ssl'>,
+  draft: Pick<ConnectionDraft, 'ssh' | 'tunnel' | 'auth' | 'preConnect' | 'ssl' | 'user'>,
 ): void {
   const conflict = cloudConflict(draft);
   if (conflict)
@@ -439,6 +441,10 @@ export function refuseCloudProblems(
     const reason = cloudFieldProblem(value);
     return reason === null ? [] : [{ field, reason }];
   });
+  // RDS IAM signs the connection's user in through the AWS CLI (plan §3.1.4).
+  const iamUser =
+    draft.auth?.kind === 'awsRdsIam' && draft.user !== null ? cloudFieldProblem(draft.user, true) : null;
+  if (iamUser !== null) problems.push({ field: 'user', reason: iamUser });
   if (problems.length > 0)
     throw suiteError('INVALID_INPUT', `${problems[0]?.field ?? 'A cloud field'} isn't valid`, {
       data: { reason: 'cloudField', problems },
@@ -514,6 +520,7 @@ async function testPassword(
   return 'ok';
 }
 
+/** Tries a draft without saving it (spec 02 §5.4, connections.test). */
 export async function testConnection(
   mock: MockState,
   draft: ConnectionDraft,
