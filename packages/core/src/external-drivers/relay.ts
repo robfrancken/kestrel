@@ -17,7 +17,7 @@ export interface Relay {
   port: number;
   /** The sockets the driver has opened through the relay. */
   accepted(): number;
-  /** The last upstream failure (an EGRESS_DENIED included), or null. */
+  /** The last upstream failure, or null; once the gate has refused (EGRESS_DENIED), that refusal. */
   lastError(): SuiteError | null;
   /** Stops listening and ends every socket. */
   close(): Promise<void>;
@@ -66,8 +66,10 @@ export async function openRelay(
     });
     downstream.on('error', () => upstream.destroy());
     upstream.on('error', (error) => {
-      lastError = toSuiteError(error, 'The connection to the database failed');
-      opts.logger.warn('An external driver relay socket failed', { code: lastError.code });
+      const failure = toSuiteError(error, 'The connection to the database failed');
+      // A refusal by the gate is what the user must see, so a later failure never hides it.
+      if (lastError?.code !== 'EGRESS_DENIED') lastError = failure;
+      opts.logger.warn('An external driver relay socket failed', { code: failure.code });
       downstream.destroy();
     });
     downstream.pipe(upstream);

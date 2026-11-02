@@ -35,6 +35,7 @@ describe('resolveLaunch', () => {
         args: ['--stdio'],
         cwd: dir,
         sha256: sha256(BINARY_BYTES),
+        label: BINARY,
       },
     });
   });
@@ -107,5 +108,26 @@ describe('verifyBinary', () => {
     if (!('launch' in result)) throw new Error('expected a launch');
     rmSync(path.join(dir, BINARY));
     await expect(verifyBinary(result.launch)).rejects.toMatchObject({ data: { reason: 'integrity' } });
+  });
+
+  it('names the binary by its label in messages, never its full path', async () => {
+    const dir = driverDir();
+    const result = resolveLaunch(dir, binary(BINARY), {
+      platform: 'darwin-arm64',
+      args: [],
+      label: 'csv-files/0.1.0/bin/driver',
+    });
+    if (!('launch' in result)) throw new Error('expected a launch');
+    appendFileSync(path.join(dir, BINARY), 'x');
+    const error = await verifyBinary(result.launch).catch((e: unknown) => e);
+    expect(String((error as Error).message)).toContain('csv-files/0.1.0/bin/driver');
+    expect(String((error as Error).message)).not.toContain(dir);
+    expect(
+      resolveLaunch(dir, binary('bin/missing'), {
+        platform: 'darwin-arm64',
+        args: [],
+        label: 'x/1/bin/missing',
+      }),
+    ).toEqual({ unavailable: { reason: 'integrity', message: expect.not.stringContaining(dir) as string } });
   });
 });

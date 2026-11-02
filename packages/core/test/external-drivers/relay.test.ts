@@ -111,6 +111,34 @@ describe('openRelay', () => {
     expect(gate.ledger().find((row) => row.host === UPSTREAM.host)).toMatchObject({ blocked: 1 });
   });
 
+  it('keeps EGRESS_DENIED as the last error when a later socket fails otherwise', async () => {
+    const gate = newGate(false);
+    let calls = 0;
+    const relay = await openRelay(
+      {
+        ...UPSTREAM,
+        socketPath: null,
+        socketFactory: () => {
+          calls += 1;
+          if (calls === 1) return gate.socket(purpose);
+          const failing = new net.Socket();
+          failing.connect = (() => {
+            process.nextTick(() => failing.destroy(new Error('connect ECONNREFUSED')));
+            return failing;
+          });
+          return failing;
+        },
+      },
+      { maxSockets: 8, logger: recordingLogger() },
+    );
+    if (!relay) throw new Error('expected a relay');
+    relays.push(relay);
+    await closed(await dial(relay));
+    await closed(await dial(relay));
+    expect(calls).toBe(2);
+    expect(relay.lastError()).toMatchObject({ code: 'EGRESS_DENIED' });
+  });
+
   it('closes a socket past the limit, and keeps the others', async () => {
     const relay = await relayFor(newGate(), 2);
     const [first, second] = [await dial(relay), await dial(relay)];
