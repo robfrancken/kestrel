@@ -4,10 +4,10 @@ import path from 'node:path';
 import { childEnv } from '#core/runtimes';
 import { windowsSystemProgram } from '#core/util/which';
 
-// Local sites design §5.3: a recorded pid is the same process only while it is alive, the same program, and started
-// within 2 s of the recorded time. POSIX asks `ps -o lstart=,comm= -p <pid>`; Windows asks `tasklist` for the image
-// name and PowerShell for the start time. A pid that fails any of these belongs to someone else now: it is never
-// adopted, stopped or killed.
+// Local sites design §5.3, shared since WP 5.1 (and 5.19): a recorded pid is the same process only while it is alive,
+// the same program, and started within 2 s of the recorded time. POSIX asks `ps -o lstart=,comm= -p <pid>`; Windows
+// asks `tasklist` for the image name and PowerShell for the start time. A pid that fails any of these belongs to
+// someone else now: it is never adopted, stopped or killed.
 
 export interface ProcessIdentity {
   /** As the OS names it: macOS a full path, Linux a short name, Windows the image name. */

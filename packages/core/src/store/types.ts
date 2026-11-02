@@ -557,6 +557,16 @@ export const provisionRunSummary = (run: ProvisionRun): ProvisionRunSummary => (
  * finish in under 5 ms at p95 (full-text history search: 50 ms). WP 1.7 implements it on SQLite; `memory.ts` is a
  * complete in-memory version for tests.
  */
+/** A child process the core started, as the OS identified it after the start (`jobs/identity.ts`). */
+export interface TrackedProcess {
+  /** Who started it: `driver:<id>`, `cloudTunnel:<connection id>`. */
+  owner: string;
+  pid: number;
+  program: string;
+  /** ISO 8601. */
+  startedAt: string;
+}
+
 export interface AppStore {
   connections: {
     list(): ConnectionConfig[];
@@ -906,6 +916,18 @@ export interface AppStore {
     has(hash: string): boolean;
     /** Adding a hash already approved is a no-op. */
     add(hash: string): void;
+  };
+  /**
+   * WP 5.1 PR 6 Step 6 and WP 5.19 §3.4.1: child processes that could outlive a killed core, with the identity each
+   * had, so the next start kills a recorded pid only while it is still that process. Only the core writes them.
+   */
+  trackedProcesses: {
+    /** Adding an owner and pid already there replaces its identity. */
+    add(row: TrackedProcess): void;
+    remove(owner: string, pid: number): void;
+    /** By owner, then pid. */
+    list(): TrackedProcess[];
+    clear(): void;
   };
   /**
    * WP 5.18 (plan §3.1.3–§3.1.4): the MCP bridge's switch and sources, and the connections agents may read. Only

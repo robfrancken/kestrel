@@ -58,7 +58,7 @@ import { processTemplates, withCaptureHook } from './detect';
 import { localhostNamesCheck } from './health/localhost';
 import { MIGRATE_STATUS, migrationStatus, type MigrationsOutcome } from './health/migrations';
 import { runsUnderWsl, wslPath } from './health/wsl';
-import { processIdentity } from './identity';
+import { processIdentity } from '#core/jobs/identity';
 import { ensureRecipeApproved, recipeApproval } from './recipe/approval';
 import { readSitesSection, saveSitesSection } from './recipe/section';
 import { suggestRecipe } from './recipe/suggest';

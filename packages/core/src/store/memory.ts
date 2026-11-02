@@ -39,6 +39,7 @@ import {
   type AiProviderRecord,
   type AiStateRecord,
   type McpAccessRecord,
+  type TrackedProcess,
   type McpStateRecord,
   captureSummary,
   findingSummary,
@@ -279,6 +280,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
     sources: { findings: false, requests: false, deploys: false },
   };
   const mcpAccess = new Map<string, McpAccessRecord>();
+  const tracked = new Map<string, TrackedProcess>();
   const aiState: AiStateRecord = { enabled: false, defaultProviderId: null };
   // In the order they were added; a replaced one keeps its place, as the SQLite store's rowid does.
   const aiProviders = new Map<string, AiProviderRecord>();
@@ -1328,6 +1330,26 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
               a.protocol.localeCompare(b.protocol) ||
               sourceKey(a.source).localeCompare(sourceKey(b.source)),
           );
+      },
+    },
+    trackedProcesses: {
+      add(row) {
+        open();
+        tracked.set(`${row.owner}\u0000${row.pid}`, { ...row });
+      },
+      remove(owner, pid) {
+        open();
+        tracked.delete(`${owner}\u0000${pid}`);
+      },
+      list() {
+        open();
+        return [...tracked.values()]
+          .map((row) => ({ ...row }))
+          .sort((a, b) => a.owner.localeCompare(b.owner) || a.pid - b.pid);
+      },
+      clear() {
+        open();
+        tracked.clear();
       },
     },
     programApprovals: {
