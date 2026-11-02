@@ -64,6 +64,8 @@ describe('fixture connections and drivers', () => {
       'externalDrivers',
       // WP 5.19 (2.45.0).
       'cloudToolsMissing',
+      // WP 5.20 (2.47.0).
+      'sync',
     ]);
     expect(Object.keys(SCENARIOS).sort()).toEqual([...SCENARIO_NAMES].sort());
   });

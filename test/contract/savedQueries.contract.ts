@@ -48,10 +48,23 @@ contract('savedQueries', ({ test }) => {
     const { queries } = await core.savedQueries.list();
     expect(queries.find((q) => q.id === query.id)?.meta).toEqual(meta);
   });
-  test('a save without meta keeps the stored meta, and meta: {} clears it (WP 5.15, K3)', async ({ core }) => {
-    const chart = { type: 'line' as const, x: 'day', series: [{ column: 'total', aggregate: 'none' as const }] };
+  test('a save without meta keeps the stored meta, and meta: {} clears it (WP 5.15, K3)', async ({
+    core,
+  }) => {
+    const chart = {
+      type: 'line' as const,
+      x: 'day',
+      series: [{ column: 'total', aggregate: 'none' as const }],
+    };
     const query = await core.savedQueries.save({
-      query: { name: 'Daily', sql: 'SELECT 1', folderId: null, connectionId: null, order: 0, meta: { chart } },
+      query: {
+        name: 'Daily',
+        sql: 'SELECT 1',
+        folderId: null,
+        connectionId: null,
+        order: 0,
+        meta: { chart },
+      },
     });
     const { id, name, folderId, connectionId, order } = query;
     const resaved = await core.savedQueries.save({
@@ -64,4 +77,21 @@ contract('savedQueries', ({ test }) => {
     });
     expect(cleared.meta?.chart).toBeUndefined();
   });
+
+  // WP 5.20 (2.47.0): every writer says so to every window, so sync's imports reach open lists too.
+  test(
+    'savedQueries.save broadcasts savedQueries.changed',
+    async ({ core, openWindow }) => {
+      const other = openWindow('w2');
+      let heard = 0;
+      other.on('savedQueries.changed', () => heard++);
+      const query = await core.savedQueries.save({
+        query: { name: 'Q', sql: 'SELECT 1', folderId: null, connectionId: null, order: 0 },
+      });
+      await expect.poll(() => heard).toBe(1);
+      await core.savedQueries.delete({ id: query.id });
+      await expect.poll(() => heard).toBe(2);
+    },
+    { mockOnly: '5.20' },
+  );
 });

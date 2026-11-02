@@ -23,6 +23,9 @@ export const FILE_GRANT_ACCESS = [
   'database',
   'key',
   'project',
+  // WP 5.20 (2.47.0): a sync target from the directory dialog. Acknowledged and not recorded until sync's PR 6, which
+  // gives it a saved path kind.
+  'sync',
 ] as const;
 export type FileGrantAccess = (typeof FILE_GRANT_ACCESS)[number];
 

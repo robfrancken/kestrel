@@ -410,6 +410,14 @@ const SPEC_METHODS = [
   'ai.context',
   'ai.complete',
   'ai.cancel',
+  // WP 5.20 (2.47.0).
+  'sync.status',
+  'sync.configure',
+  'sync.disable',
+  'sync.now',
+  'sync.setPassphrase',
+  'sync.items',
+  'sync.resolve',
 ];
 
 const BROADCAST = [
@@ -440,6 +448,10 @@ const BROADCAST = [
   'mcp.changed',
   'mcp.activity',
   'ai.changed',
+  // WP 5.20 (2.47.0).
+  'sync.changed',
+  'connections.changed',
+  'savedQueries.changed',
 ];
 const ORIGIN_ROUTED = [
   'prompt.request',
@@ -471,7 +483,7 @@ const ORIGIN_ROUTED = [
 describe('RPC catalog (spec 02 §5)', () => {
   it('has exactly the methods in the spec', () => {
     expect(Object.keys(CORE_METHODS).sort()).toEqual([...SPEC_METHODS].sort());
-    expect(Object.keys(CORE_METHODS)).toHaveLength(370);
+    expect(Object.keys(CORE_METHODS)).toHaveLength(377);
   });
 
   it('has exactly the events in the spec, with their routing', () => {
@@ -816,6 +828,9 @@ describe('derived catalog types', () => {
       | 'mcp.changed'
       | 'mcp.activity'
       | 'ai.changed'
+      | 'sync.changed'
+      | 'connections.changed'
+      | 'savedQueries.changed'
     >();
     expectTypeOf<SettingKey>().toEqualTypeOf<keyof Settings>();
   });

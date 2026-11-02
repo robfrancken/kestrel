@@ -55,7 +55,7 @@ const isGranting = (request: { grant?: DialogGrant }): boolean =>
   request.grant === true || typeof request.grant === 'string';
 
 /**
- * ROB-121: main words the dialogs whose pick lasts (`key`, `database`, `project`) itself, so the page can't dress up
+ * ROB-121: main words the dialogs whose pick lasts (`key`, `database`, `project`, `sync`) itself, so the page can't dress up
  * what the user is agreeing to. Electron shows `message` on macOS and `title` elsewhere, so both are set. The page's
  * title stands for every other dialog.
  */
@@ -67,6 +67,7 @@ export function purposeText(
   if (request.grant === 'key') text = t('dialog.key');
   else if (request.grant === 'database') text = t(kind === 'save' ? 'dialog.databaseNew' : 'dialog.database');
   else if (request.grant === 'project') text = t('dialog.project');
+  else if (request.grant === 'sync') text = t('dialog.sync');
   if (text !== undefined) return { title: text, message: text };
   return request.title === undefined ? {} : { title: request.title };
 }
