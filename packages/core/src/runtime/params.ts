@@ -6,8 +6,10 @@ import type { ConnectParams } from '@suite/driver-api';
 export interface ConnectParamsInput {
   /** Plaintext, from the secret broker; lives only in the returned params. */
   password: string | null;
-  /** The tunnel's local endpoint when SSH is used. */
+  /** The tunnel's local endpoint, SSH's or a cloud tunnel's. */
   endpoint: { host: string; port: number } | null;
+  /** WP 5.19: `password` is this cloud sign-in's token (a MySQL driver then answers cleartext only over TLS). */
+  cloudToken?: ConnectParams['cloudToken'];
   readOnly: boolean;
   settings: Pick<Settings, 'connections.connectTimeoutSeconds' | 'query.statementTimeoutSeconds'>;
   applicationName: string;
@@ -64,5 +66,6 @@ export async function buildConnectParams(
     statementTimeoutMs: statementTimeout > 0 ? statementTimeout * 1000 : null,
     ...(input.socketFactory && socketPath === null ? { socketFactory: input.socketFactory } : {}),
     ...(input.fetch ? { fetch: input.fetch } : {}),
+    ...(input.cloudToken ? { cloudToken: input.cloudToken } : {}),
   };
 }

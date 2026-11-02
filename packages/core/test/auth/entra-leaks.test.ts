@@ -107,8 +107,8 @@ describe('Entra sign-in leaks nothing', () => {
       const failed = await outcome(mintEntraToken(auth, deps));
       reply = { status: 200, json: { access_token: `${CANARY_SECRET} ${CANARY_JWT}`, expires_in: 'soon' } };
       const odd = await outcome(mintEntraToken(auth, deps));
-      expect(failed).toMatchObject({ code: 'TOOL_FAILED' });
-      expect(odd).toMatchObject({ code: 'TOOL_FAILED', data: { reason: 'badOutput' } });
+      expect(failed).toMatchObject({ code: 'AUTH_FAILED' });
+      expect(odd).toMatchObject({ code: 'IO_ERROR', data: { reason: 'badOutput' } });
       const everything = leaked(token, failed, odd, sink.rows());
       expect(everything).not.toContain(CANARY_SECRET);
       expect(everything).not.toContain(CANARY_JWT);

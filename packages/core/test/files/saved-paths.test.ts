@@ -85,6 +85,18 @@ describe.each(STORES)('%s store: savedPaths', (_name, make) => {
         ssh: { hops: [hop('~/.ssh/id_work'), hop(null), hop('/keys/inner')] },
       }),
     );
+    f.store.connections.save(
+      connection('c3', {
+        tunnel: {
+          kind: 'kubernetes',
+          kubeconfig: '~/.kube/work',
+          context: null,
+          namespace: 'data',
+          resource: { kind: 'pod', name: 'pg-0' },
+          remotePort: 5432,
+        },
+      }),
+    );
     f.store.servers.insert(server({ keyPath: '~/.ssh/id_deploy', jumpHosts: [hop('/keys/jump')] }));
     f.store.projects.insert({ rootPath: '/code/shop', data: project });
     f.store.sites.insert({
@@ -113,12 +125,13 @@ describe.each(STORES)('%s store: savedPaths', (_name, make) => {
         { kind: 'key', path: '/keys/inner' },
         { kind: 'key', path: '~/.ssh/id_deploy' },
         { kind: 'key', path: '/keys/jump' },
+        { kind: 'key', path: '~/.kube/work' },
         { kind: 'project', path: '/code/shop' },
         { kind: 'project', path: '/code/blog' },
         { kind: 'project', path: '/code/scratch' },
       ]),
     );
-    expect(savedPaths(f.store)).toHaveLength(11);
+    expect(savedPaths(f.store)).toHaveLength(12);
   });
 
   it('skips empty paths and code tab data that is not a folder target', () => {

@@ -1,11 +1,26 @@
+import path from 'node:path';
+
 import type { AuthConfig, ConnectionDraft, TunnelConfig } from '@suite/contracts';
+import type { CoreClient } from '@suite/rpc';
 import { expect } from 'vitest';
 
 import { contract } from './_harness';
 
 // connections.cloud.* and the cloud fields' checks (WP 5.19, 2.45.0, 02 §5.av). The pickers run the user's own cloud
-// tools, which the core finds and runs from WP 5.19 PRs 2 to 4; until each lands, its case runs on the mock only. The
-// tools' status and the cloud field checks are the core's from PR 2.
+// tools; against the core, the settings point at the cloud tool fakes (plan §3.11), which the test main approves. The
+// mock answers from its own fixtures and ignores those settings.
+
+const FAKES = path.resolve(import.meta.dirname, '../../packages/core/test/tunnels/fixtures/bin');
+
+/** Points the cloud tool settings at the fakes. */
+async function useFakes(core: CoreClient): Promise<void> {
+  const tools = [
+    ['connections.awsCliPath', 'aws'],
+    ['connections.ssmPluginPath', 'session-manager-plugin'],
+    ['connections.kubectlPath', 'kubectl'],
+  ] as const;
+  for (const [key, file] of tools) await core.settings.set({ key, value: path.join(FAKES, file) });
+}
 
 const draft = (extra: Partial<ConnectionDraft> = {}): ConnectionDraft => ({
   name: 'Cloud',
@@ -53,31 +68,25 @@ contract('connections.cloud', ({ test }) => {
       if (!tool.configured) expect(tool.path === null).toBe(tool.problem === 'missing');
   });
 
-  test(
-    'lists AWS profiles',
-    async ({ core }) => {
-      const { profiles } = await core.connections.cloud.awsProfiles();
-      expect(profiles.length).toBeGreaterThan(0);
-    },
-    { mockOnly: '5.19' },
-  );
+  test('lists AWS profiles', async ({ core }) => {
+    await useFakes(core);
+    const { profiles } = await core.connections.cloud.awsProfiles();
+    expect(profiles.length).toBeGreaterThan(0);
+  });
 
-  test(
-    'lists kube contexts, namespaces and targets',
-    async ({ core }) => {
-      const { contexts } = await core.connections.cloud.kubeContexts({ kubeconfig: null });
-      const context = contexts.find((c) => c.current)?.name ?? null;
-      const { namespaces } = await core.connections.cloud.kubeNamespaces({ kubeconfig: null, context });
-      expect(namespaces.length).toBeGreaterThan(0);
-      const { targets } = await core.connections.cloud.kubeTargets({
-        kubeconfig: null,
-        context,
-        namespace: namespaces[0] ?? 'default',
-      });
-      expect(targets.length).toBeGreaterThan(0);
-    },
-    { mockOnly: '5.19' },
-  );
+  test('lists kube contexts, namespaces and targets', async ({ core }) => {
+    await useFakes(core);
+    const { contexts } = await core.connections.cloud.kubeContexts({ kubeconfig: null });
+    const context = contexts.find((c) => c.current)?.name ?? null;
+    const { namespaces } = await core.connections.cloud.kubeNamespaces({ kubeconfig: null, context });
+    expect(namespaces.length).toBeGreaterThan(0);
+    const { targets } = await core.connections.cloud.kubeTargets({
+      kubeconfig: null,
+      context,
+      namespace: namespaces[0] ?? 'default',
+    });
+    expect(targets.length).toBeGreaterThan(0);
+  });
 
   // Review of #479 (M1): the schema refuses these before any handler runs, so both targets answer alike.
   test('refuses picker parameters that read as options or are not absolute', async ({ core }) => {

@@ -84,11 +84,18 @@ export async function mintEntraToken(auth: EntraAuth, deps: EntraDeps): Promise<
   return auth.method === 'default' ? fromAz(tenant, deps) : fromClientSecret(auth, tenant, deps);
 }
 
-/** `az`'s failures name the tool; Entra's own (a client secret's) don't, as no tool ran (review of #512, 4). */
+/**
+ * An answer that isn't a token: `az`'s is TOOL_FAILED naming the tool; Entra's own (a client secret's) is IO_ERROR, as
+ * no tool ran (reviews of #512, 4 and #514, 1).
+ */
 const badOutput = (from: 'az' | 'Entra') =>
-  suiteError('TOOL_FAILED', `${from}'s answer wasn't a token`, {
-    data: { phase: 'token', ...(from === 'az' ? { tool: 'az' } : {}), reason: 'badOutput' },
-  });
+  from === 'az'
+    ? suiteError('TOOL_FAILED', "az's answer wasn't a token", {
+        data: { phase: 'token', tool: 'az', reason: 'badOutput' },
+      })
+    : suiteError('IO_ERROR', "Entra ID's answer wasn't a token", {
+        data: { phase: 'token', reason: 'badOutput' },
+      });
 
 const sealed = (token: string, expiresAt: number): EntraToken => ({
   kind: 'azureEntra',
@@ -182,8 +189,9 @@ async function answerText(response: Response): Promise<string | null> {
 const SECRET_REFUSED_HINT = 'The client secret is wrong or expired.';
 
 /**
- * Entra's refusal: §3.9's reason and hint by its AADSTS code, with the codes alone as the detail. No `az` ran, so the
- * data names no tool, and a code `az` would read as "run az login" is the client secret's to fix (review of #512, 4).
+ * Entra's refusal: AUTH_FAILED, the identity's (review of #514, 1), with §3.9's reason and hint by its AADSTS code and
+ * the codes alone as the detail. No `az` ran, so the data names no tool, and a code `az` would read as "run az login" is
+ * the client secret's to fix (review of #512, 4).
  */
 function entraRefused(status: number, description: string): Error {
   const codes = [...new Set(description.match(/AADSTS\d{1,10}/g) ?? [])].slice(0, 5);
@@ -192,7 +200,7 @@ function entraRefused(status: number, description: string): Error {
     classified?.reason === 'signInExpired'
       ? { reason: 'denied' as const, hint: SECRET_REFUSED_HINT }
       : classified;
-  return suiteError('TOOL_FAILED', `Entra ID sign-in failed (HTTP ${status})`, {
+  return suiteError('AUTH_FAILED', `Entra ID sign-in failed (HTTP ${status})`, {
     ...(known ? { hint: known.hint } : {}),
     ...(codes.length > 0 ? { detail: codes.join(', ') } : {}),
     data: { phase: 'token', reason: known?.reason ?? 'exited', status },
