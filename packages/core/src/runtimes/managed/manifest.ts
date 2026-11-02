@@ -7,6 +7,8 @@ import {
 import { z } from 'zod';
 
 import { isLoopback } from '@suite/egress';
+import { ARCHIVE_KINDS, isInsidePath, type ArchiveKind } from '#core/util/install';
+
 import MANIFEST_JSON from './manifest.json';
 
 // The pinned manifest (sites Phase 3 plan §3.1.1): every runtime {brand} can download, per kind, version, OS and CPU,
@@ -14,8 +16,8 @@ import MANIFEST_JSON from './manifest.json';
 // asks an upstream for "latest", and a download is used only when its bytes match. scripts/runtimes-pin.mjs writes the
 // entries (PR 3); the renderer only ever names a kind and a version.
 
-export const ARCHIVE_KINDS = ['tar.gz', 'tar.xz', 'zip'] as const;
-export type ArchiveKind = (typeof ARCHIVE_KINDS)[number];
+// What an archive may be, and a path inside a folder: shared with WP 5.2's driver installs (core/src/util/install).
+export { ARCHIVE_KINDS, isInsidePath, type ArchiveKind } from '#core/util/install';
 
 export interface ManifestEntry {
   kind: ManagedRuntimeKind;
@@ -34,18 +36,6 @@ export interface ManifestEntry {
   licence: string; // SPDX id
   upstream: { checksums: string | null; signature: 'gpg' | 'cosign' | 'authenticode' | null };
   signer?: string; // Windows: the O= of the Authenticode subject that must sign `bin`
-}
-
-/** A relative path inside the runtime folder: forward slashes, no `..`, nothing absolute. */
-export function isInsidePath(relative: string): boolean {
-  return (
-    relative !== '' &&
-    !relative.includes('\\') &&
-    !relative.includes('\0') &&
-    !relative.startsWith('/') &&
-    !/^[A-Za-z]:/.test(relative) &&
-    relative.split('/').every((segment) => segment !== '..')
-  );
 }
 
 const MAX_DOWNLOAD = 2 * 1024 ** 3;
