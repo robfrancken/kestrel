@@ -1,8 +1,14 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
 import type { ConnectionDraft } from '@suite/contracts';
+import { silentLogger, startCore } from '@suite/core';
 import { createMockCore } from '@suite/mock-core';
-import type { CoreClient } from '@suite/rpc';
+import { createCoreClient, createMemoryPair, type CoreClient } from '@suite/rpc';
 import { expect, onTestFinished } from 'vitest';
 
+import { installFakeDriver } from '../../packages/core/test/external-drivers/fixtures/install-fake';
 import { contract, type ContractContext } from './_harness';
 
 // drivers.* (spec 02 §5.2). Owner: WP 1.6 (spec 02 §6.4). The core answers from its driver registry.
@@ -88,11 +94,33 @@ const EXPECTED = {
  * scenario (csv-files 0.1.0, served by its SQLite engine, and legacy-x, which speaks protocol 2.0). The core installs
  * none until 5.1's host lands (PR 6), so its cases are mock-only until then.
  */
-function withExternalDrivers({ target }: ContractContext): CoreClient {
-  if (target !== 'mock') throw new Error('The core installs no external driver until WP 5.1 PR 6');
-  const mock = createMockCore({ scenario: 'externalDrivers', validateResults: true });
-  onTestFinished(() => mock.close());
-  return mock.createClient({ windowId: 'contract', validateResults: true });
+/**
+ * A target with the mock's `externalDrivers` scenario: CSV files from the `csv-files` driver, and `legacy-x`, which
+ * speaks protocol 2.0 and is listed unavailable. The core's is a fresh core whose data folder holds both, installed
+ * from the fake driver (WP 5.1 PR 6); discovery runs at its start, and neither process starts until a connect.
+ */
+async function withExternalDrivers({ target }: ContractContext): Promise<CoreClient> {
+  if (target === 'mock') {
+    const mock = createMockCore({ scenario: 'externalDrivers', validateResults: true });
+    onTestFinished(() => mock.close());
+    return mock.createClient({ windowId: 'contract', validateResults: true });
+  }
+  const dataDir = mkdtempSync(path.join(tmpdir(), 'suite-contract-drivers-'));
+  await installFakeDriver(dataDir, { id: 'csv-files', engine: 'csv' });
+  await installFakeDriver(dataDir, { id: 'legacy-x', version: '2.0.0', engine: 'legacy-x', protocol: '2.0' });
+  const core = startCore({
+    parentPort: null,
+    paths: { dataDir, tempDir: path.join(dataDir, 'tmp'), logsDir: path.join(dataDir, 'logs') },
+    logger: silentLogger,
+    validateResults: true,
+  });
+  onTestFinished(() => {
+    core.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  });
+  const [transport, server] = createMemoryPair();
+  core.connect(server);
+  return createCoreClient(transport, { windowId: 'contract', validateResults: true });
 }
 
 const fileDraft = (engine: string): ConnectionDraft => ({
@@ -230,30 +258,22 @@ contract('drivers', ({ test }) => {
     expect(JSON.stringify({ ...draft, secrets: undefined })).not.toContain('t0k');
   });
 
-  test(
-    'lists an external driver with its source',
-    async (ctx) => {
-      const core = withExternalDrivers(ctx);
-      const csv = (await core.drivers.list()).find((d) => d.engine === 'csv');
-      expect(csv).toMatchObject({ external: { driverId: 'csv-files', version: '0.1.0' } });
-      expect(csv?.unavailable).toBeUndefined();
-      expect(csv?.capabilities.backup).toBeNull();
-    },
-    { mockOnly: '5.1' },
-  );
+  test('lists an external driver with its source', async (ctx) => {
+    const core = await withExternalDrivers(ctx);
+    const csv = (await core.drivers.list()).find((d) => d.engine === 'csv');
+    expect(csv).toMatchObject({ external: { driverId: 'csv-files', version: '0.1.0' } });
+    expect(csv?.unavailable).toBeUndefined();
+    expect(csv?.capabilities.backup).toBeNull();
+  });
 
-  test(
-    'lists an unavailable driver with its reason, and refuses to connect it with UNSUPPORTED',
-    async (ctx) => {
-      const core = withExternalDrivers(ctx);
-      const legacy = (await core.drivers.list()).find((d) => d.engine === 'legacy-x');
-      expect(legacy?.unavailable).toMatchObject({
-        reason: 'protocol',
-        message: expect.any(String) as string,
-      });
-      const saved = await core.connections.save({ draft: fileDraft('legacy-x') });
-      await expect(core.connections.open({ id: saved.id })).rejects.toMatchObject({ code: 'UNSUPPORTED' });
-    },
-    { mockOnly: '5.1' },
-  );
+  test('lists an unavailable driver with its reason, and refuses to connect it with UNSUPPORTED', async (ctx) => {
+    const core = await withExternalDrivers(ctx);
+    const legacy = (await core.drivers.list()).find((d) => d.engine === 'legacy-x');
+    expect(legacy?.unavailable).toMatchObject({
+      reason: 'protocol',
+      message: expect.any(String) as string,
+    });
+    const saved = await core.connections.save({ draft: fileDraft('legacy-x') });
+    await expect(core.connections.open({ id: saved.id })).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+  });
 });

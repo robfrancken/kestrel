@@ -22,6 +22,7 @@ import { useManagedRuntimes } from './runtimes';
 import { startCaptureInstall } from './capture/php/install';
 import { cleanPartial } from './runtimes/managed';
 import { startSnapshots } from './snapshots/service';
+import { loadExternalDrivers } from './external-drivers';
 import { createDriverRegistry, loadBuiltinDrivers } from './server/drivers';
 import { createEventBus } from './server/events';
 import { collectHandlers, loadHandlerModules, toRpcHandlers } from './server/handlers';
@@ -114,10 +115,18 @@ export function startCore(options: StartCoreOptions): CoreHandle {
   let mcp: McpBridge | null = null;
   const bus = createEventBus(() => server);
   const store = options.store ?? openStore(paths);
+  // WP 5.1: drivers from outside {brand} in <dataDir>/drivers, listed beside the built-in ones (or the test's).
+  const builtins = options.drivers ?? loadBuiltinDrivers();
+  const external = loadExternalDrivers({
+    dataDir: paths.dataDir,
+    builtins,
+    logger,
+    tracked: store.trackedProcesses,
+  });
   const base = {
     store,
     main,
-    drivers: createDriverRegistry(options.drivers ?? loadBuiltinDrivers()),
+    drivers: createDriverRegistry([...builtins, ...external.descriptors]),
     events: {
       ...bus,
       // WP 5.18: a Project's links decide what an MCP client sees, and the safety ladder which connections are
@@ -327,6 +336,9 @@ export function startCore(options: StartCoreOptions): CoreHandle {
       parentPort?.off('message', onParentMessage);
       offChanges();
       closeHooks(services);
+      // The process exits right after this (core-entry.ts), so no driver gets a graceful stop: each one's stdin ends
+      // and its process group is killed now (review of #493, H2). Idle stops stay graceful.
+      external.killAll();
       projects.close();
       themesWatcher.close();
       themes.close();
