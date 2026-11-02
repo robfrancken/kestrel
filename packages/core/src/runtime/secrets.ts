@@ -35,13 +35,18 @@ export interface RuntimeSecretBroker extends SecretBroker {
 type StorageStatus = { available: boolean; backend: string; weak: boolean };
 const UNAVAILABLE: StorageStatus = { available: false, backend: 'none', weak: true };
 
-/** The text a secret prompt shows (spec 02 §2.12). Hop numbers count from 1 for people. */
+/**
+ * The text a secret prompt shows (spec 02 §2.12). Hop numbers count from 1 for people. The cloud secret is an Entra
+ * client secret when the connection signs in with Entra, else an AWS secret access key (WP 5.19 plan §3.6).
+ */
 export function secretLabel(
-  config: Pick<ConnectionConfig, 'user' | 'host' | 'file'>,
+  config: Pick<ConnectionConfig, 'user' | 'host' | 'file' | 'auth'>,
   key: SecretKey,
 ): string {
   if (key === 'dbPassword')
     return `Password for ${config.user ?? 'user'}@${config.host ?? config.file ?? 'localhost'}`;
+  if (key === 'cloudSecret')
+    return config.auth?.kind === 'azureEntra' ? 'Entra client secret' : 'AWS secret access key';
   const [kind, hop] = key.split(':');
   const n = Number(hop) + 1;
   return kind === 'sshPassphrase' ? `SSH passphrase for hop ${n}` : `SSH password for hop ${n}`;

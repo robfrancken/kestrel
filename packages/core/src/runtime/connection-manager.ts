@@ -28,6 +28,7 @@ import type {
   SafetyGate,
 } from '../services';
 import type { SavedPathGrants } from '../files/saved-grants';
+import { refuseCloudProblems } from '../tunnels/validate';
 import type { AppStore } from '../store/types';
 import { requireConnectionFiles } from './connection-files';
 import { ConnectionRuntime, notOpenError, type RuntimeConnector } from './connection-runtime';
@@ -109,8 +110,9 @@ const hopSecret = (hop: number, kind: 'password' | 'passphrase') =>
  * opened it and closed when the last one lets go.
  */
 /**
- * Rejects a cloud tunnel with SSH, or cloud sign-in with a password-printing pre-connect command (WP 4.1, `cloudConflict`),
- * as INVALID_INPUT with `data: { reason, field }`. `connections.save` and `connections.test` check it first.
+ * Rejects a cloud tunnel with SSH, or cloud sign-in with a password-printing pre-connect command or without TLS (WP 4.1,
+ * `cloudConflict`), as INVALID_INPUT with `data: { reason, field }`. `connections.save`, `.test` and `.open` (on the
+ * stored row) check it first, then `refuseCloudProblems`.
  */
 export function refuseCloudConflict(draft: Parameters<typeof cloudConflict>[0]): void {
   const conflict = cloudConflict(draft);
@@ -398,6 +400,9 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
       try {
         config = configOf(connectionId);
         descriptor = drivers.get(config.engine);
+        // Rows saved since 2.14.0 never passed these (WP 5.19, approval change 3).
+        refuseCloudConflict(config);
+        refuseCloudProblems(config);
         refuseCloudConnection(config);
       } catch (error) {
         return Promise.reject(error instanceof Error ? error : new SuiteErrorException(toSuiteError(error)));
@@ -432,6 +437,7 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
 
     async test(draft, origin, signal) {
       refuseCloudConflict(draft);
+      refuseCloudProblems(draft);
       refuseCloudConnection(draft);
       return tester.test(draft, origin, signal);
     },

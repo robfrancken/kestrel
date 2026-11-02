@@ -13,6 +13,7 @@ import {
 } from '@suite/rpc';
 
 import { createJobManager } from './jobs';
+import { killLeftovers } from './jobs/tracked';
 import { createRuntime } from './runtime';
 import { runtimeInternals } from './runtime/internals';
 import { closeHooks, releaseOriginHooks } from './runtime/lifecycle';
@@ -182,6 +183,15 @@ export function startCore(options: StartCoreOptions): CoreHandle {
     logger.warn('Removing half-finished runtime installs failed', {
       code: (error as NodeJS.ErrnoException | null)?.code,
     }),
+  );
+  // WP 5.19 plan §3.4.1: the children a killed core left running (cloud tunnels' tools, external driver hosts), each
+  // only while it is still that process. In the background: on Windows each identity is a PowerShell call. The rows
+  // are read now, before any call can start a new child.
+  void killLeftovers({ tracked: store.trackedProcesses, platform: process.platform, logger }).catch(
+    (error: unknown) =>
+      logger.warn('Killing the processes a previous run left behind failed', {
+        code: isSuiteError(error) ? error.code : (error as NodeJS.ErrnoException | null)?.code,
+      }),
   );
   // Capture and snapshot design §4.3 (WP 13.20c): the capture hook's PHP files, written afresh from the bundle at every
   // start, since a site's code runs as the user and could have changed them; sites checks them again before each use.

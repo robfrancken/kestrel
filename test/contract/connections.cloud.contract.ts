@@ -4,7 +4,8 @@ import { expect } from 'vitest';
 import { contract } from './_harness';
 
 // connections.cloud.* and the cloud fields' checks (WP 5.19, 2.45.0, 02 §5.av). The pickers run the user's own cloud
-// tools, which the core finds and runs from WP 5.19 PRs 2 to 4; until each lands, its case runs on the mock only.
+// tools, which the core finds and runs from WP 5.19 PRs 2 to 4; until each lands, its case runs on the mock only. The
+// tools' status and the cloud field checks are the core's from PR 2.
 
 const draft = (extra: Partial<ConnectionDraft> = {}): ConnectionDraft => ({
   name: 'Cloud',
@@ -44,15 +45,11 @@ const tls = (mode: ConnectionDraft['ssl']['mode']): ConnectionDraft['ssl'] => ({
 });
 
 contract('connections.cloud', ({ test }) => {
-  test(
-    'lists the cloud tools with their status',
-    async ({ core }) => {
-      const { tools } = await core.connections.cloud.tools();
-      expect(tools.map((t) => t.tool)).toEqual(['aws', 'sessionManagerPlugin', 'kubectl', 'az']);
-      for (const tool of tools) expect(tool.path === null).toBe(tool.problem === 'missing');
-    },
-    { mockOnly: '5.19' },
-  );
+  test('lists the cloud tools with their status', async ({ core }) => {
+    const { tools } = await core.connections.cloud.tools();
+    expect(tools.map((t) => t.tool)).toEqual(['aws', 'sessionManagerPlugin', 'kubectl', 'az']);
+    for (const tool of tools) expect(tool.path === null).toBe(tool.problem === 'missing');
+  });
 
   test(
     'lists AWS profiles',
@@ -111,16 +108,12 @@ contract('connections.cloud', ({ test }) => {
     expect(saved.auth).toEqual(ENTRA);
   });
 
-  test(
-    'refuses a cloud field that reads as an option',
-    async ({ core }) => {
-      const optionLike = draft({ tunnel: { ...TUNNEL, namespace: '--kubeconfig=/tmp/x' } });
-      for (const call of [core.connections.save, core.connections.test])
-        await expect(call({ draft: optionLike })).rejects.toMatchObject({
-          code: 'INVALID_INPUT',
-          data: { reason: 'cloudField', problems: [{ field: 'tunnel.namespace', reason: 'optionLike' }] },
-        });
-    },
-    { mockOnly: '5.19' },
-  );
+  test('refuses a cloud field that reads as an option', async ({ core }) => {
+    const optionLike = draft({ tunnel: { ...TUNNEL, namespace: '--kubeconfig=/tmp/x' } });
+    for (const call of [core.connections.save, core.connections.test])
+      await expect(call({ draft: optionLike })).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+        data: { reason: 'cloudField', problems: [{ field: 'tunnel.namespace', reason: 'optionLike' }] },
+      });
+  });
 });

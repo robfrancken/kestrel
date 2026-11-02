@@ -4,6 +4,7 @@ import path from 'node:path';
 import { isSecretKeyName, SECRET_NAME_PATTERN } from '@suite/contracts';
 
 import type { Logger } from '../services';
+import { JWT, REDACTED } from '../util/redact';
 
 export type LogLevel = 'error' | 'warn' | 'info' | 'debug';
 
@@ -11,15 +12,22 @@ const RANK: Record<LogLevel, number> = { error: 0, warn: 1, info: 2, debug: 3 };
 const URL_CREDENTIALS = /(\/\/[^/\s:@]+):[^@\s/]*@/g;
 /** A token in a URL's query string: libSQL's `?authToken=` (WP 5.7), and the usual OAuth names. */
 const URL_TOKEN = /([?&](?:authToken|token|access_token)=)[^&#\s]*/gi;
+/** A presigned AWS URL's secret parts, in a query string or not: an RDS IAM token (WP 5.19). */
+const AMZ_SECRET = /((?<![A-Za-z0-9_-])X-Amz-(?:Signature|Security-Token|Credential)=)[^&#\s"']*/gi;
 
 /**
- * Scrubs secrets from log fields (spec 01 §4.10): secret-named keys, and passwords and tokens inside connection
- * URLs. A key is secret-named by SECRET_NAME_PATTERN or by isSecretKeyName, which also knows `apiKey` and
- * `authorization` (WP 5.16): the pattern itself stays as it is, since pre-connect variables are checked against it.
+ * Scrubs secrets from log fields (spec 01 §4.10): secret-named keys, passwords and tokens inside connection URLs, a
+ * presigned AWS URL's secret parts and a JWT anywhere in a string (WP 5.19). A key is secret-named by
+ * SECRET_NAME_PATTERN or by isSecretKeyName, which also knows `apiKey` and `authorization` (WP 5.16): the pattern
+ * itself stays as it is, since pre-connect variables are checked against it.
  */
 export function redact(value: unknown, depth = 0): unknown {
   if (typeof value === 'string')
-    return value.replace(URL_CREDENTIALS, '$1:[redacted]@').replace(URL_TOKEN, '$1[redacted]');
+    return value
+      .replace(URL_CREDENTIALS, '$1:[redacted]@')
+      .replace(URL_TOKEN, '$1[redacted]')
+      .replace(AMZ_SECRET, '$1[redacted]')
+      .replace(JWT, REDACTED);
   if (depth > 5 || value === null || typeof value !== 'object') return value;
   if (Array.isArray(value)) return value.map((item) => redact(item, depth + 1));
   return Object.fromEntries(

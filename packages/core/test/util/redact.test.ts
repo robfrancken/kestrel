@@ -16,6 +16,19 @@ describe('redactSecretShapes', () => {
     );
   });
 
+  // WP 5.19 plan §6 PR 2: an RDS IAM token (a presigned URL) quoted by a cloud tool's error line.
+  it('replaces the X-Amz signature, security token and credential of a presigned URL', () => {
+    expect(
+      redactSecretShapes(
+        'h:5432/?Action=connect&X-Amz-Credential=AKIAIOSFODNN7EXAMPLE%2F20261102&X-Amz-Date=20261102T101010Z' +
+          '&X-Amz-Security-Token=IQoJb3JpZ2lu&X-Amz-Signature=0123abcd',
+      ),
+    ).toBe(
+      'h:5432/?Action=connect&X-Amz-Credential=[redacted]&X-Amz-Date=20261102T101010Z' +
+        '&X-Amz-Security-Token=[redacted]&X-Amz-Signature=[redacted]',
+    );
+  });
+
   it('replaces the value of a secret-looking key, as a query pair or a JSON field', () => {
     expect(redactSecretShapes('POST /login?user=ana&password=hunter2&next=/')).toBe(
       'POST /login?user=ana&password=[redacted]&next=/',

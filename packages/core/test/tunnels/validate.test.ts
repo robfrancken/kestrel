@@ -1,0 +1,273 @@
+import type { AuthConfig, ConnectionDraft, TunnelConfig } from '@suite/contracts';
+import { describe, expect, it } from 'vitest';
+
+import { cloudProblems, filterAwsProfiles, refuseCloudProblems } from '#core/tunnels/validate';
+
+// WP 5.19 plan §3.1.4, row by row: a cloud field that could become an option, a file or a command is refused at save,
+// test and open, whatever saved it.
+
+type Draft = Parameters<typeof cloudProblems>[0];
+
+const SSM: Extract<TunnelConfig, { kind: 'awsSsm' }> = {
+  kind: 'awsSsm',
+  target: 'i-0123456789abcdef0',
+  remoteHost: 'db.cluster-x.eu-west-1.rds.amazonaws.com',
+  remotePort: 5432,
+  accessKeyId: null,
+  profile: 'dev',
+  region: 'eu-west-1',
+};
+const KUBE: Extract<TunnelConfig, { kind: 'kubernetes' }> = {
+  kind: 'kubernetes',
+  kubeconfig: '/Users/ada/.kube/config',
+  context: 'arn:aws:eks:eu-west-1:123456789012:cluster/prod',
+  namespace: 'data',
+  resource: { kind: 'service', name: 'postgres.primary' },
+  remotePort: 5432,
+};
+const IAM: Extract<AuthConfig, { kind: 'awsRdsIam' }> = {
+  kind: 'awsRdsIam',
+  accessKeyId: null,
+  profile: null,
+  region: 'eu-west-1',
+};
+const ENTRA: AuthConfig = { kind: 'azureEntra', tenantId: null, clientId: null, method: 'default' };
+
+const draft = (patch: Partial<Draft> = {}): Draft => ({
+  engine: 'postgres',
+  host: 'db.example.com',
+  user: 'app',
+  ssl: { mode: 'verify-full', caFile: null, certFile: null, keyFile: null },
+  tunnel: null,
+  auth: null,
+  ...patch,
+});
+const ssm = (patch: Partial<typeof SSM>) => draft({ tunnel: { ...SSM, ...patch } });
+const kube = (patch: Partial<typeof KUBE>) => draft({ tunnel: { ...KUBE, ...patch } });
+const iam = (patch: Partial<typeof IAM> = {}, rest: Partial<Draft> = {}) =>
+  draft({ auth: { ...IAM, ...patch }, ...rest });
+
+describe('cloudProblems', () => {
+  it('passes a connection with neither', () => {
+    expect(cloudProblems(draft())).toEqual([]);
+  });
+
+  it('passes valid SSM, Kubernetes and sign-in fields', () => {
+    expect(cloudProblems(ssm({}))).toEqual([]);
+    expect(cloudProblems(ssm({ target: 'mi-0123456789abcdef0', remoteHost: '10.0.1.20' }))).toEqual([]);
+    expect(cloudProblems(ssm({ target: 'ecs:cluster_task_abc-123.x', remoteHost: 'fd00::1' }))).toEqual([]);
+    expect(cloudProblems(ssm({ profile: null, region: 'cn-north-1' }))).toEqual([]);
+    expect(cloudProblems(kube({}))).toEqual([]);
+    expect(
+      cloudProblems(kube({ kubeconfig: null, context: null, resource: { kind: 'pod', name: 'pg-0' } })),
+    ).toEqual([]);
+    expect(cloudProblems(iam())).toEqual([]);
+    expect(cloudProblems(draft({ auth: ENTRA }))).toEqual([]);
+  });
+
+  describe('tunnel.target (SSM)', () => {
+    it.each([
+      ['--endpoint-url=x', 'optionLike'],
+      ['-i', 'optionLike'],
+      ['i-xyz', 'format'],
+      ['i-0123', 'format'],
+      ['mi-0123456789abcdef', 'format'],
+      ['ecs:a b', 'format'],
+      ['i-0123456789abcdef0 ', 'format'],
+    ])('%j is %s', (target, reason) => {
+      expect(cloudProblems(ssm({ target }))).toEqual([{ field: 'tunnel.target', reason }]);
+    });
+  });
+
+  describe('tunnel.remoteHost', () => {
+    it.each([
+      ['a b', 'format'],
+      [';rm -rf ~', 'format'],
+      ['-db', 'optionLike'],
+      ['db.', 'format'],
+      ['https://db', 'optionLike'],
+    ])('%j is %s', (remoteHost, reason) => {
+      expect(cloudProblems(ssm({ remoteHost }))).toEqual([{ field: 'tunnel.remoteHost', reason }]);
+    });
+  });
+
+  describe('profile and region', () => {
+    it.each([
+      ['-x', 'optionLike'],
+      ['a b', 'format'],
+      ['file://x', 'optionLike'],
+      ['a'.repeat(129), 'format'],
+    ])('profile %j is %s', (profile, reason) => {
+      expect(cloudProblems(ssm({ profile }))).toEqual([{ field: 'tunnel.profile', reason }]);
+      expect(cloudProblems(iam({ profile }))).toEqual([{ field: 'auth.profile', reason }]);
+    });
+
+    it('accepts the profile characters AWS allows', () => {
+      expect(cloudProblems(ssm({ profile: 'Ada_+=,.@-dev' }))).toEqual([]);
+    });
+
+    it.each([
+      ['EU-west-1', 'format'],
+      ['eu-west', 'format'],
+      ['--region=x', 'optionLike'],
+    ])('region %j is %s', (region, reason) => {
+      expect(cloudProblems(ssm({ region }))).toEqual([{ field: 'tunnel.region', reason }]);
+    });
+  });
+
+  describe('accessKeyId', () => {
+    it('refuses a malformed key, and a key together with a profile', () => {
+      expect(cloudProblems(ssm({ accessKeyId: 'akia', profile: null }))).toEqual([
+        { field: 'tunnel.accessKeyId', reason: 'format' },
+      ]);
+      expect(cloudProblems(ssm({ accessKeyId: 'AKIAIOSFODNN7EXAMPLE', profile: 'dev' }))).toEqual([
+        { field: 'tunnel.profile', reason: 'format' },
+      ]);
+      expect(cloudProblems(iam({ accessKeyId: 'AKIAIOSFODNN7EXAMPLE', profile: 'dev' }))).toEqual([
+        { field: 'auth.profile', reason: 'format' },
+      ]);
+      expect(cloudProblems(ssm({ accessKeyId: 'AKIAIOSFODNN7EXAMPLE', profile: null }))).toEqual([]);
+    });
+  });
+
+  describe('Kubernetes', () => {
+    it('refuses a context with a control character, a leading - or over 253', () => {
+      expect(cloudProblems(kube({ context: 'prod\n--token=x' }))).toEqual([
+        { field: 'tunnel.context', reason: 'format' },
+      ]);
+      expect(cloudProblems(kube({ context: '-x' }))).toEqual([
+        { field: 'tunnel.context', reason: 'optionLike' },
+      ]);
+      expect(cloudProblems(kube({ context: 'c'.repeat(254) }))).toEqual([
+        { field: 'tunnel.context', reason: 'format' },
+      ]);
+    });
+
+    it.each([
+      ['a b', 'format'],
+      ['Data', 'format'],
+      ['data-', 'format'],
+      ['a'.repeat(64), 'format'],
+      ['--kubeconfig=/tmp/x', 'optionLike'],
+    ])('namespace %j is %s', (namespace, reason) => {
+      expect(cloudProblems(kube({ namespace }))).toEqual([{ field: 'tunnel.namespace', reason }]);
+    });
+
+    it.each([
+      ['pg 0', 'format'],
+      ['-pg', 'optionLike'],
+      ['pg..0', 'format'],
+      [`${'a'.repeat(63)}.`.repeat(4).slice(0, 254), 'format'],
+    ])('resource name %j is %s', (name, reason) => {
+      expect(cloudProblems(kube({ resource: { kind: 'pod', name } }))).toEqual([
+        { field: 'tunnel.resource.name', reason },
+      ]);
+    });
+
+    it('refuses a kubeconfig that is not absolute or holds a control character', () => {
+      expect(cloudProblems(kube({ kubeconfig: 'relative/config' }))).toEqual([
+        { field: 'tunnel.kubeconfig', reason: 'format' },
+      ]);
+      expect(cloudProblems(kube({ kubeconfig: '/tmp/a\nb' }))).toEqual([
+        { field: 'tunnel.kubeconfig', reason: 'format' },
+      ]);
+      expect(cloudProblems(kube({ kubeconfig: '-x' }))).toEqual([
+        { field: 'tunnel.kubeconfig', reason: 'optionLike' },
+      ]);
+      expect(cloudProblems(kube({ kubeconfig: 'C:\\Users\\ada\\config' }), 'win32')).toEqual([]);
+      expect(cloudProblems(kube({ kubeconfig: '\\\\server\\share\\config' }), 'win32')).toEqual([
+        { field: 'tunnel.kubeconfig', reason: 'format' },
+      ]);
+    });
+  });
+
+  it('refuses a tunnel on an engine with no host', () => {
+    for (const engine of ['sqlite', 'duckdb'])
+      expect(cloudProblems({ ...kube({}), engine })).toEqual([{ field: 'tunnel', reason: 'engine' }]);
+  });
+
+  describe('awsRdsIam', () => {
+    it('needs postgres, mysql or mariadb', () => {
+      for (const engine of ['postgres', 'mysql', 'mariadb'])
+        expect(cloudProblems(iam({}, { engine }))).toEqual([]);
+      for (const engine of ['sqlite', 'redshift', 'sqlserver'])
+        expect(cloudProblems(iam({}, { engine }))).toContainEqual({ field: 'auth', reason: 'engine' });
+    });
+
+    it('needs a host by the remote host rule', () => {
+      expect(cloudProblems(iam({}, { host: 'a b' }))).toEqual([{ field: 'host', reason: 'format' }]);
+      expect(cloudProblems(iam({}, { host: null }))).toEqual([{ field: 'host', reason: 'missing' }]);
+    });
+
+    it.each([
+      ['-u', 'optionLike'],
+      ['file:///x', 'optionLike'],
+      ['fileb://x', 'optionLike'],
+      ['https://x', 'optionLike'],
+      ['HTTP://x', 'optionLike'],
+      ['app\nx', 'format'],
+    ])('refuses the user %j as %s', (user, reason) => {
+      expect(cloudProblems(iam({}, { user }))).toEqual([{ field: 'user', reason }]);
+    });
+
+    it('needs a user', () => {
+      expect(cloudProblems(iam({}, { user: null }))).toEqual([{ field: 'user', reason: 'missing' }]);
+      expect(cloudProblems(iam({}, { user: '' }))).toEqual([{ field: 'user', reason: 'missing' }]);
+    });
+  });
+
+  describe('azureEntra', () => {
+    it('needs postgres or mysql, and a user', () => {
+      expect(cloudProblems(draft({ auth: ENTRA, engine: 'mysql' }))).toEqual([]);
+      expect(cloudProblems(draft({ auth: ENTRA, engine: 'mariadb' }))).toEqual([
+        { field: 'auth', reason: 'engine' },
+      ]);
+      expect(cloudProblems(draft({ auth: ENTRA, user: null }))).toEqual([
+        { field: 'user', reason: 'missing' },
+      ]);
+    });
+  });
+
+  it('saves gcpCloudSqlIam as it is', () => {
+    expect(
+      cloudProblems(
+        draft({ auth: { kind: 'gcpCloudSqlIam', instance: '-x', ipType: 'public' }, engine: 'sqlite' }),
+      ),
+    ).toEqual([]);
+  });
+
+  it('lists every problem, tunnel first', () => {
+    const problems = cloudProblems({
+      ...draft({ host: 'a b', user: '-u' }),
+      tunnel: { ...SSM, target: '-t', profile: '-p' },
+      auth: IAM,
+    });
+    expect(problems.map((p) => p.field)).toEqual(['tunnel.target', 'tunnel.profile', 'host', 'user']);
+  });
+});
+
+describe('refuseCloudProblems', () => {
+  it('throws INVALID_INPUT with reason cloudField and the problems', () => {
+    expect(() => refuseCloudProblems(ssm({ target: '--endpoint-url=https://evil' }))).toThrow(
+      expect.objectContaining({
+        code: 'INVALID_INPUT',
+        message: "tunnel.target isn't valid",
+        data: { reason: 'cloudField', problems: [{ field: 'tunnel.target', reason: 'optionLike' }] },
+      }),
+    );
+  });
+
+  it('passes a valid draft', () => {
+    expect(() => refuseCloudProblems(ssm({}) as Draft & Pick<ConnectionDraft, 'ssl'>)).not.toThrow();
+  });
+});
+
+describe('filterAwsProfiles', () => {
+  it('keeps only names that pass the profile rule', () => {
+    expect(filterAwsProfiles(['default', '-x', 'dev', 'bad name', 'file://x', 'prod@corp', ''])).toEqual([
+      'default',
+      'dev',
+      'prod@corp',
+    ]);
+  });
+});

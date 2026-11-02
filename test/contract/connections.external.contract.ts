@@ -203,7 +203,7 @@ contract('connections.external', ({ test }) => {
       ssh: null,
       tunnel: {
         kind: 'awsSsm' as const,
-        target: 'i-0abc',
+        target: 'i-0123456789abcdef0',
         accessKeyId: null,
         remoteHost: 'db.internal',
         remotePort: 5432,
