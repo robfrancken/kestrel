@@ -41,7 +41,7 @@ With no connections yet, the start page helps you make the first one.
 
 <DocsScreenshot name="connection-form" alt="The New connection form for a PostgreSQL connection named shop-eu, in production, with its host, port, database, user and a password to store" caption="The connection form" />
 
-- **Database engine:** CockroachDB, DuckDB, libSQL / Turso, MySQL, MariaDB, PostgreSQL, Amazon Redshift (a preview) or SQLite. The fields below change with the engine: a host, port, database and user for a server, a **Database file** for SQLite, a **Database or data file** for DuckDB (see [DuckDB and data files](#duckdb-and-data-files)), a host and an **Auth token** for libSQL (see [libSQL and Turso](#libsql-and-turso)). Less common options sit under **Advanced**. CockroachDB and Amazon Redshift take PostgreSQL's fields (see [CockroachDB and Amazon Redshift](#cockroachdb-and-amazon-redshift)).
+- **Database engine:** ClickHouse, CockroachDB, DuckDB, libSQL / Turso, MySQL, MariaDB, PostgreSQL, Amazon Redshift (a preview) or SQLite. The fields below change with the engine: a host, port, database and user for a server, a **Database file** for SQLite, a **Database or data file** for DuckDB (see [DuckDB and data files](#duckdb-and-data-files)), a host and an **Auth token** for libSQL (see [libSQL and Turso](#libsql-and-turso)), and ClickHouse **Settings** (see [ClickHouse](#clickhouse)). Less common options sit under **Advanced**. CockroachDB and Amazon Redshift take PostgreSQL's fields (see [CockroachDB and Amazon Redshift](#cockroachdb-and-amazon-redshift)).
 - **Name** and **Group:** how the connection appears on the start page.
 - **Environment:** local, development, testing, staging or production. It sets the default safe mode and the colour of the environment badge.
 - **Safe mode:** **Use environment default**, or a level of your own. See [Safe mode](./safety.md).
@@ -51,7 +51,7 @@ Fields marked with an asterisk are required, and {brand} checks them as you type
 
 ### Paste a connection URL
 
-Paste a URL into the **Host** field, or click **Import from URL**, paste it and click **Fill in**. {brand} understands `postgres://`, `postgresql://`, `cockroachdb://`, `redshift://`, `mysql://`, `mariadb://`, `sqlite://`, `libsql://` and `duckdb://` URLs, and plain file paths for SQLite and DuckDB: a file's extension says which. Query options such as `sslmode` fill in the matching fields.
+Paste a URL into the **Host** field, or click **Import from URL**, paste it and click **Fill in**. {brand} understands `postgres://`, `postgresql://`, `cockroachdb://`, `redshift://`, `mysql://`, `mariadb://`, `sqlite://`, `libsql://`, `clickhouse://`, `ch://` and `duckdb://` URLs, and plain file paths for SQLite and DuckDB: a file's extension says which. Query options such as `sslmode` fill in the matching fields.
 
 ## Passwords and other secrets
 
@@ -164,6 +164,34 @@ What differs from PostgreSQL:
 - **Read-only.** Redshift has no read-only session setting {brand} can rely on, so a read-only connection's only guard is {brand}'s safety gate, which refuses every statement that isn't a read. For that reason agents (see [MCP](../guide/mcp.md)) read a Redshift connection only when its safe mode is **Read-only**, and {applet.deploy}'s smoke checks don't run against it.
 - **Reads that reach the network.** A Lambda UDF or a query on a federated schema reaches another service from what looks like a read. Read-only stops writes, not those calls: give the connection a database user that can't run them.
 - **The safety gate** reads Redshift's strings as Redshift does, where a backslash escapes the next character. A batch that reads differently with and without that rule counts as destructive. `UNLOAD` and `COPY` count as writes, and `UNLOAD … CLEANPATH` or `ALLOWOVERWRITE`, which delete files in S3, as destructive.
+
+## ClickHouse
+
+A **ClickHouse** connection reaches ClickHouse 25.3 or later, on your own server or ClickHouse Cloud, over ClickHouse's HTTP interface. You browse, query, export and see structure as on any server; ClickHouse's own rules make a few things different, below.
+
+- **Host** and **Port:** a host name or IP address, such as a ClickHouse Cloud service's. With **Port** empty, {brand} uses 8443 for HTTPS, or 8123 for plain HTTP to a server on this computer. Paste a `clickhouse://` or `ch://` URL into **Host** to fill the form, such as `clickhouse://default@abc123.eu-west-1.aws.clickhouse.cloud/default`: the password goes into **Password**, never into the connection's settings, and `?secure=false` asks for plain HTTP.
+- **User** and **Password:** `default` when **User** is empty. The password is sent only to the server, in a sign-in header, never in a URL, and never appears in an error message or a log.
+- **Database:** the database to start in, `default` when empty. `USE other` switches it.
+- **Settings**, under **Advanced:** ClickHouse settings sent with every statement, one `name=value` per line, such as `max_threads=4`. Settings that {brand} sets itself, such as the output format, `readonly` and `max_execution_time`, are refused. Settings in a URL's query string fill this field.
+
+**TLS.** Every mode but **Off** is HTTPS, with the server's certificate and host name checked against the certificate authorities {brand} ships with, so a new connection starts at **Require and verify the CA and host name**: ClickHouse Cloud's certificates come from public authorities, and nothing else is needed. **Prefer** and **Require** verify the certificate too. Plain HTTP goes only to this computer: **Off** to any other host is refused before anything is sent, and **Prefer** to `localhost` or `127.0.0.1` sends plain HTTP, since a local server listens on 8123 without TLS. CA and client-certificate files aren't supported yet.
+
+**SSH tunnels.** HTTPS can't go through an SSH tunnel yet: through a tunnel, choose **Off**, which sends plain HTTP inside the tunnel, and enter the server's HTTP port, **8123**, in **Port**. With the port empty the tunnel goes to 8443, the server's HTTPS port, where plain HTTP fails; the error says to enter 8123. Any other mode through a tunnel is refused before anything is sent, so the password never leaves the bastion unencrypted.
+
+**ClickHouse Cloud.** Enter the service's host with **Port** empty and leave TLS as it is. A service that was idle wakes on the first request, which can take longer than the connection's timeout: try again.
+
+Every request goes to the connection's own host and shows in the **Network** ledger (see [Settings](../guide/settings.md#network)). What differs from other servers:
+
+- **Sessions.** ClickHouse's HTTP interface keeps nothing between requests, so {brand} keeps a session's database, its `SET` settings and its role itself and sends them with every statement. They survive a load balancer and a reconnect. Temporary tables need a server session, so `CREATE TEMPORARY TABLE` is refused: use a regular table, a subquery or `WITH`.
+- **No transactions.** Each statement takes effect on its own. `BEGIN`, `COMMIT` and `ROLLBACK` are refused, the query tab has no transaction controls, and a CSV import doesn't offer **In one transaction**.
+- **Editing is off.** ClickHouse runs updates and deletes later, as background mutations, so the grid can't show what an edit did. Tables open read-only, with the reason above the grid, and without **Add row** or **Delete**. Change rows with `ALTER TABLE … UPDATE` or `DELETE` in a query; the safety gate counts them as writes, and one that changes every row as destructive.
+- **Structure changes** are limited to adding, renaming and dropping columns, column and table comments, creating a table (sorted by its primary key), creating a database, and dropping, renaming and truncating tables. The structure editor hides the rest: there are no index, constraint, foreign key or trigger sections, and no primary-key toggle. An existing column's type, nullability and default change with a mutation that rewrites the table, so those fields are disabled: run `ALTER TABLE … MODIFY COLUMN` in a query. The review shows a warning for each change.
+- **Edit definition** opens a view as `CREATE OR REPLACE VIEW`. A materialized view can't be replaced, so it opens as reported, after a comment that says to change its query with `ALTER TABLE … MODIFY QUERY`.
+- **Results** stream as they arrive, and a running statement shows how many rows it has read ("Read 12.3 M of ~100 M rows · 96 MiB"). Big integers and decimals are exact, and `DateTime` values show in the column's time zone. Text that isn't valid UTF-8 shows replacement characters: read binary values with `hex(col)`.
+- **Cancel** and the statement timeout stop a running statement within 2 seconds. A write that's stopped keeps what it already wrote.
+- **Read-only.** A read-only connection asks the server to refuse every write (ClickHouse's `readonly = 2`), and {brand} refuses non-reads before sending them, along with calls such as `url()`, `s3()` or `remote()` that reach outside the server. So agents (see [MCP](../guide/mcp.md)) and {applet.deploy}'s smoke checks read ClickHouse at any safe mode, with the server enforcing it, but agents can't write to it: it has no transactions to cap their writes. A user whose profile sets `readonly = 1` is refused when you connect, since it can change no setting: use a user with `readonly = 2`, which is read-only too. A table that already reaches outside, such as one with the `URL` or `S3` engine, still does when you select from it.
+- **The safety gate** reads ClickHouse's SQL as the server does. `ALTER TABLE … UPDATE` and `DELETE` count as writes; `SYSTEM`, `KILL`, `OPTIMIZE`, `BACKUP`, `RESTORE` and calls that reach outside the server count as possible writes, which a read-only connection refuses.
+- **Plans** show as text, from `EXPLAIN indexes = 1`. There's no backup, server activity view or user management yet.
 
 ## SSH tunnels
 

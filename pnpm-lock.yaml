@@ -241,6 +241,9 @@ importers:
 
   apps/desktop:
     dependencies:
+      '@clickhouse/client-web':
+        specifier: 1.24.0
+        version: 1.24.0
       '@duckdb/node-api':
         specifier: 1.5.6-r.2
         version: 1.5.6-r.2

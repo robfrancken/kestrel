@@ -6,7 +6,7 @@ The ClickHouse driver (WP 5.5): ClickHouse 25.3 or later, self-hosted or ClickHo
 import { clickhouseDescriptor, clickhouseInfo } from '@suite/driver-clickhouse';
 ```
 
-Nothing imports the package until WP 5.5 PR 7 registers it.
+The core registers it from `packages/core/src/drivers/clickhouse.ts`. In the desktop build, `@clickhouse/client-web` is a lazy dependency (`apps/desktop/electron.vite.config.ts`): it loads with the first ClickHouse connection, never at startup.
 
 ## Connection fields
 
