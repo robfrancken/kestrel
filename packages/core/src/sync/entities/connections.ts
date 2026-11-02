@@ -8,6 +8,7 @@ import {
 } from '@suite/contracts';
 import { z } from 'zod';
 
+import { endpointChanged } from '#core/runtime/endpoint';
 import type { AdapterContext, EntityAdapter } from './types';
 
 // Connections (WP 5.20 plan §3.1): everything but what belongs to this computer. Kept here: the SQLite file and
@@ -39,6 +40,9 @@ export const PortableConnectionSchema = ConnectionConfigSchema.omit({
 export type PortableConnection = z.output<typeof PortableConnectionSchema>;
 
 type Stored = Omit<ConnectionConfig, 'storedSecrets'>;
+
+/** At most this many `options` in a folder's version (review of #508): the review list stays readable. */
+export const PORTABLE_OPTIONS_MAX = 64;
 
 const withoutKeys = (options: Record<string, string>, keys: ReadonlySet<string>): Record<string, string> =>
   Object.fromEntries(Object.entries(options).filter(([key]) => !keys.has(key)));
@@ -112,12 +116,20 @@ export const connectionsAdapter: EntityAdapter<PortableConnection> = {
   kind: 'connection',
   list: (ctx) =>
     new Map(ctx.store.connections.list().map((config) => [config.id, portableConnection(config, ctx)])),
-  parse: (_id, data) => PortableConnectionSchema.parse(data),
+  parse(_id, data) {
+    const parsed = PortableConnectionSchema.parse(data);
+    if (Object.keys(parsed.options).length > PORTABLE_OPTIONS_MAX)
+      throw new Error(`At most ${PORTABLE_OPTIONS_MAX} options`);
+    return parsed;
+  },
   apply(ctx, id, incoming) {
-    const merged = mergeConnection(ctx, id, ctx.store.connections.get(id), incoming);
+    const existing = ctx.store.connections.get(id);
+    const merged = mergeConnection(ctx, id, existing, incoming);
     ctx.validateConnection(merged);
     ctx.store.connections.save(merged);
+    if (existing && endpointChanged(existing, merged)) ctx.onEndpointChanged?.(id);
   },
   remove: (ctx, id) => ctx.store.connections.delete(id),
   name: (_id, data) => data.name,
+  keepsSecrets: (local, sealedFor) => !endpointChanged(local, sealedFor),
 };

@@ -17,6 +17,7 @@ import { pathGrantsOf } from '../files';
 import { uniqueName } from '../importers/common';
 import { readSourceFile } from '../importers/source-file';
 import { removeTargetLinks } from '../projects/service';
+import { endpointChanged } from '../runtime/endpoint';
 import { egressOf, runtimeInternals } from '../runtime/internals';
 import { validateRunnable } from '../runtime/runnable';
 import { defineHandlers, type HandlerContext } from '../server/handlers';
@@ -60,16 +61,6 @@ async function secretStorageWeak(services: CoreServices): Promise<boolean> {
 function forgetEndpoint(services: CoreServices, id: string): void {
   if (egressOf(services)) runtimeInternals(services).connections.forgetEndpoint(id);
 }
-
-/** Whether a saved connection now reaches a different host: its egress rule no longer fits. */
-const endpointChanged = (
-  before: Pick<ConnectionConfig, 'host' | 'port' | 'socketPath' | 'ssh'>,
-  after: Pick<ConnectionConfig, 'host' | 'port' | 'socketPath' | 'ssh'>,
-): boolean =>
-  before.host !== after.host ||
-  before.port !== after.port ||
-  before.socketPath !== after.socketPath ||
-  JSON.stringify(before.ssh) !== JSON.stringify(after.ssh);
 
 /** Creates or updates a connection from a draft (`connections.save`). Nothing is written until encryption succeeded. */
 async function saveDraft(services: CoreServices, draft: ConnectionDraft): Promise<ConnectionConfig> {

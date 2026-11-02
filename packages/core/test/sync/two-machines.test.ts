@@ -137,7 +137,7 @@ describe('two computers through one folder', () => {
     clock.tick();
     await b.run();
     const [item] = b.store.sync.items.list();
-    b.resolve([item!.id], 'remote');
+    await b.resolve([item!.id], 'remote');
     expect(b.store.connections.get(id(1))?.name).toBe('from-a');
     expect(b.store.sync.items.list()).toEqual([]);
     clock.tick();
@@ -237,7 +237,7 @@ describe('two computers through one folder', () => {
     const root = sharedFolder();
     const a = machine('a', root);
     const b = machine('b', root, {
-      guard: (kind, _id, local) => (kind === 'connection' && local !== null ? ['endpointWithSecret'] : []),
+      guard: ({ kind, local }) => (kind === 'connection' && local !== null ? ['endpointWithSecret'] : []),
     });
     a.store.connections.save(connection(id(1), { name: 'prod' }));
     await a.run();

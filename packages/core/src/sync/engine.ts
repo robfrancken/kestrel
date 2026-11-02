@@ -16,6 +16,7 @@ import type { AppStore, SyncEntityRecord, SyncItemRecord } from '../store/types'
 import { canonicalJson } from '../util/canonical';
 import { decide, type Base, type Decision, type Side } from './decide';
 import { ADAPTERS, adapterOf, type AdapterContext, type EntityAdapter } from './entities';
+import type { SealedSecrets } from './entities/types';
 import { entityPath, SYNC_FORMAT_VERSION, type SyncEnvelope } from './format';
 import type { Transport } from './transport';
 
@@ -23,7 +24,23 @@ import type { Transport } from './transport';
 // both last agreed on. Imports apply first, in dependency order, each moving its base at once; exports are written
 // after, and their bases move only once written, so a run stopped in between exports again next time. What the
 // folder can't show (a missing kind folder, a file that didn't read) is never taken for a deletion (change 7). Holds
-// and secrets (PR 5) come in through `guard` and `secretsMac`; without them nothing is held and no MAC is hashed.
+// and secrets (PR 5) come in through `guard`, `secretsMac` and `sealSecrets`; without them nothing is held, no MAC is
+// hashed, and an export carries the folder's sealed block over while the endpoint is unchanged. The handlers' cleanup
+// (PR 6) comes in through `onEndpointChanged` and `onDeleted`.
+
+/** What `guard` is asked about one version from the folder (PR 5). */
+export interface GuardInput {
+  kind: SyncEntityKind;
+  id: string;
+  /** This computer's portable data, null when it has none. */
+  local: unknown;
+  /** The folder's portable data, null for a deletion. */
+  incoming: unknown;
+  /** The folder version's sealed secrets block, null without one. */
+  secrets: SealedSecrets | null;
+  /** How many of this kind the run would delete here, of how many this computer has: small kinds count too. */
+  deletions: { count: number; of: number };
+}
 
 export interface EngineDeps {
   store: AppStore;
@@ -38,7 +55,21 @@ export interface EngineDeps {
   /** PR 5: the MAC of an entity's secrets (crypto.ts secretsMac), part of its hash; null without the key. */
   secretsMac?(kind: SyncEntityKind, id: string, envelope: SyncEnvelope | null): string | null;
   /** PR 5: why the folder's version of an entity must wait for the user here; [] applies it. */
-  guard?(kind: SyncEntityKind, id: string, local: unknown, incoming: unknown): SyncHoldReason[];
+  guard?(input: GuardInput): SyncHoldReason[];
+  /**
+   * PR 5: the sealed block an export carries. `carried` is the folder's, kept while the endpoint is unchanged, so a
+   * computer without the key never drops other computers' blocks. Without the hook, `carried` is written.
+   */
+  sealSecrets?(
+    kind: SyncEntityKind,
+    id: string,
+    local: unknown,
+    carried: SealedSecrets | null,
+  ): SealedSecrets | null;
+  /** PR 6: a synced version changed a connection's endpoint (connections.save's forgetEndpoint). */
+  onEndpointChanged?: (id: string) => void;
+  /** PR 6: a synced deletion removed an entity here (the delete handler's cleanup: close, forgetEndpoint, links). */
+  onDeleted?: (kind: SyncEntityKind, id: string) => void | Promise<void>;
 }
 
 export interface RunReport {
@@ -67,6 +98,8 @@ interface KeptVersion {
   hash: string | null;
   modifiedAt: string;
   machine: string;
+  /** The folder's whole envelope for a remote version, so applying it keeps its sealed secrets; null for a local one. */
+  envelope: SyncEnvelope | null;
 }
 
 /** The engine's JSON in a review item (`SyncItemRecord.data`). */
@@ -89,15 +122,34 @@ function leaves(value: unknown, prefix = '', out = new Map<string, string>()): M
   return out;
 }
 
-/** What differs between two versions, field by field, as text: values capped so a long one still shows whole SQL. */
-function fieldChanges(local: unknown, remote: unknown): ItemData['changes'] {
+/** Fields that change what a connection runs, reaches or allows: listed first, so the cap never hides one. */
+const SECURITY_FIELDS = [
+  'startupSql',
+  'tunnel',
+  'auth',
+  'host',
+  'port',
+  'user',
+  'ssh',
+  'ssl.mode',
+  'environment',
+  'safeMode',
+];
+const isSecurityField = (field: string): boolean =>
+  SECURITY_FIELDS.some((name) => field === name || field.startsWith(`${name}.`));
+
+/**
+ * What differs between two versions, field by field, as text: security fields first, then by name; values capped so
+ * a long one still shows whole SQL.
+ */
+export function fieldChanges(local: unknown, remote: unknown): ItemData['changes'] {
   const a = leaves(local);
   const b = leaves(remote);
   const cap = (text: string | undefined): string | null =>
     text === undefined ? null : text.slice(0, STARTUP_SQL_MAX_LENGTH);
   return [...new Set([...a.keys(), ...b.keys()])]
     .filter((field) => a.get(field) !== b.get(field))
-    .sort()
+    .sort((x, y) => Number(isSecurityField(y)) - Number(isSecurityField(x)) || (x < y ? -1 : x > y ? 1 : 0))
     .slice(0, SYNC_CHANGES_MAX)
     .map((field) => ({ field, local: cap(a.get(field)), remote: cap(b.get(field)) }));
 }
@@ -115,6 +167,28 @@ interface Entity {
   decision: Decision;
 }
 
+type ContextDeps = Pick<
+  EngineDeps,
+  'store' | 'now' | 'fileOptions' | 'validateConnection' | 'onEndpointChanged' | 'onDeleted' | 'logger'
+>;
+
+const contextOf = (deps: ContextDeps): AdapterContext => ({
+  store: deps.store,
+  fileOptions: deps.fileOptions,
+  validateConnection: deps.validateConnection,
+  now: () => deps.now().toISOString(),
+  ...(deps.onEndpointChanged ? { onEndpointChanged: deps.onEndpointChanged } : {}),
+});
+
+/** The delete handler's cleanup after a synced removal; a failure is logged, the removal stands. */
+async function deleted(deps: ContextDeps, kind: SyncEntityKind, id: string): Promise<void> {
+  try {
+    await deps.onDeleted?.(kind, id);
+  } catch (cause) {
+    deps.logger.warn("A synced deletion's cleanup failed", { kind, id, reason: String(cause) });
+  }
+}
+
 export async function runSync(
   deps: EngineDeps,
   transport: Transport,
@@ -124,12 +198,7 @@ export async function runSync(
   const snapshot = await transport.read(signal);
   const now = deps.now();
   const nowIso = now.toISOString();
-  const ctx: AdapterContext = {
-    store,
-    fileOptions: deps.fileOptions,
-    validateConnection: deps.validateConnection,
-    now: () => deps.now().toISOString(),
-  };
+  const ctx = contextOf(deps);
   const report: RunReport = {
     imported: 0,
     exported: 0,
@@ -143,10 +212,13 @@ export async function runSync(
   /** Items recorded by this run: a conflict the held-version check already listed isn't listed twice. */
   const rememberedNow = new Set<string>();
   const entities: Entity[] = [];
+  /** How many of each kind this computer has, for the guard's deletion count. */
+  const localCounts = new Map<SyncEntityKind, number>();
 
   for (const adapter of ADAPTERS) {
     const { kind } = adapter;
     const local = adapter.list(ctx);
+    localCounts.set(kind, local.size);
     const ids = new Set<string>([...local.keys()]);
     for (const key of [...snapshot.entries.keys(), ...bases.keys()])
       if (key.startsWith(`${kind}/`)) ids.add(key.slice(kind.length + 1));
@@ -249,6 +321,7 @@ export async function runSync(
         hash: side?.hash ?? null,
         modifiedAt: side?.modifiedAt ?? nowIso,
         machine: other === 'local' ? deps.machine.label : (entity.remote?.by.label ?? ''),
+        envelope: other === 'remote' ? entity.remote : null,
       },
     };
     const id = itemId(entity.kind, entity.id, type);
@@ -284,7 +357,8 @@ export async function runSync(
   for (const entity of entities) {
     const held = items.get(itemId(entity.kind, entity.id, 'held'));
     if (!held) continue;
-    const localChanged = entity.localSide?.hash !== (entity.base?.baseHash ?? null);
+    // A held new entity has neither: that is no local edit (review of #508 item 1).
+    const localChanged = (entity.localSide?.hash ?? null) !== (entity.base?.baseHash ?? null);
     if (localChanged) {
       store.sync.items.remove([held.id]);
       items.delete(held.id);
@@ -310,16 +384,29 @@ export async function runSync(
     ...imports.filter((e) => e.remote === null && !containers.has(e.kind)),
     ...imports.filter((e) => e.remote === null && containers.has(e.kind)),
   ];
+  // Every deletion of a kind is counted before any applies, so the guard can hold a whole batch.
+  const deleting = new Map<SyncEntityKind, number>();
+  for (const entity of ordered)
+    if (entity.remote === null) deleting.set(entity.kind, (deleting.get(entity.kind) ?? 0) + 1);
   const changedSettings = new Set<string>();
   for (const entity of ordered) {
-    const reasons = deps.guard?.(entity.kind, entity.id, entity.local, entity.remoteData) ?? [];
+    const secrets = entity.remote?.secrets ?? null;
+    const reasons =
+      deps.guard?.({
+        kind: entity.kind,
+        id: entity.id,
+        local: entity.local,
+        incoming: entity.remoteData,
+        secrets,
+        deletions: { count: deleting.get(entity.kind) ?? 0, of: localCounts.get(entity.kind) ?? 0 },
+      }) ?? [];
     if (reasons.length > 0) {
       remember(entity, 'held', 'remote', reasons);
       continue;
     }
     try {
       if (entity.remote === null) entity.adapter.remove(ctx, entity.id);
-      else entity.adapter.apply(ctx, entity.id, entity.remoteData);
+      else entity.adapter.apply(ctx, entity.id, entity.remoteData, secrets);
     } catch (cause) {
       report.skipped++;
       deps.logger.warn('A synced version was not applied', {
@@ -329,6 +416,7 @@ export async function runSync(
       });
       continue;
     }
+    if (entity.remote === null) await deleted(deps, entity.kind, entity.id);
     report.imported++;
     if (entity.kind === 'setting') changedSettings.add(entity.id);
     if (entity.kind === 'snippet') changedSettings.add('snippets.library');
@@ -360,17 +448,28 @@ export async function runSync(
       !rememberedNow.has(itemId(entity.kind, entity.id, 'conflict'))
     )
       remember(entity, 'conflict', 'remote', []);
-    if (entity.localSide === null) removals.push({ kind: entity.kind, id: entity.id });
-    else
-      envelopes.push({
-        version: SYNC_FORMAT_VERSION,
-        kind: entity.kind,
-        id: entity.id,
-        // A version written again over a late cloud overwrite is stamped now, so it reads as the newer one.
-        modifiedAt: entity.decision.action === 'conflict' ? nowIso : entity.localSide.modifiedAt,
-        by: { machine: deps.machine.id, label: deps.machine.label },
-        data: entity.local,
-      });
+    if (entity.localSide === null) {
+      removals.push({ kind: entity.kind, id: entity.id });
+      continue;
+    }
+    const folderSecrets = entity.remote?.secrets ?? null;
+    const carried =
+      folderSecrets !== null && entity.adapter.keepsSecrets?.(entity.local, entity.remoteData) === true
+        ? folderSecrets
+        : null;
+    const secrets = deps.sealSecrets
+      ? deps.sealSecrets(entity.kind, entity.id, entity.local, carried)
+      : carried;
+    envelopes.push({
+      version: SYNC_FORMAT_VERSION,
+      kind: entity.kind,
+      id: entity.id,
+      // A version written again over a late cloud overwrite is stamped now, so it reads as the newer one.
+      modifiedAt: entity.decision.action === 'conflict' ? nowIso : entity.localSide.modifiedAt,
+      by: { machine: deps.machine.id, label: deps.machine.label },
+      data: entity.local,
+      ...(secrets === null ? {} : { secrets }),
+    });
   }
   await transport.write(envelopes, removals, signal);
   await transport.publish(signal);
@@ -387,29 +486,32 @@ export async function runSync(
  * local edit (exported next run) and `local` dismisses it; for a hold, `remote` applies the held version here and
  * `local` keeps this computer's, so the held version isn't offered again.
  */
-export function resolveItems(
-  deps: Pick<EngineDeps, 'store' | 'now' | 'fileOptions' | 'validateConnection'>,
+export async function resolveItems(
+  deps: ContextDeps,
   itemIds: readonly string[],
   keep: 'local' | 'remote',
-): void {
+): Promise<void> {
   const { store } = deps;
   const all = new Map(store.sync.items.list().map((item) => [item.id, item]));
   const unknown = itemIds.find((id) => !all.has(id));
   if (unknown !== undefined) throw suiteError('NOT_FOUND', 'That sync item is no longer in the list');
-  const ctx: AdapterContext = {
-    store,
-    fileOptions: deps.fileOptions,
-    validateConnection: deps.validateConnection,
-    now: () => deps.now().toISOString(),
-  };
+  const ctx = contextOf(deps);
   for (const id of itemIds) {
     const item = all.get(id)!;
     const { other } = JSON.parse(item.data) as ItemData;
     const adapter = adapterOf(item.kind);
     const base = store.sync.entities.get(item.kind, item.entityId);
     if (keep === 'remote') {
-      if (other.hash === null) adapter.remove(ctx, item.entityId);
-      else adapter.apply(ctx, item.entityId, adapter.parse(item.entityId, other.data));
+      if (other.hash === null) {
+        adapter.remove(ctx, item.entityId);
+        await deleted(deps, item.kind, item.entityId);
+      } else
+        adapter.apply(
+          ctx,
+          item.entityId,
+          adapter.parse(item.entityId, other.data),
+          other.envelope?.secrets ?? null,
+        );
       if (item.type === 'held' && other.hash !== null)
         store.sync.entities.set({
           kind: item.kind,

@@ -1,6 +1,7 @@
 import type { ConnectionDraft, SyncEntityKind } from '@suite/contracts';
 
 import type { AppStore } from '#core/store/types';
+import type { SyncEnvelope } from '../format';
 
 // One adapter per entity kind (WP 5.20 plan §3.6): what of an entity syncs, how the folder's version is checked, and how
 // it is stored with this computer's own fields. Data from the folder is parsed with a zod object before anything is
@@ -13,7 +14,12 @@ export interface AdapterContext {
   /** Throws when a connection may not be stored as it is: connections.save's checks (runtime/runnable.ts). */
   validateConnection: (draft: ConnectionDraft) => void;
   now: () => string;
+  /** PR 6: a stored connection now reaches another endpoint (connections.save's forgetEndpoint). */
+  onEndpointChanged?: (id: string) => void;
 }
+
+/** A connection's sealed secrets block, as the folder carries it (PR 5 seals and opens it). */
+export type SealedSecrets = NonNullable<SyncEnvelope['secrets']>;
 
 export interface EntityAdapter<T> {
   kind: SyncEntityKind;
@@ -21,10 +27,15 @@ export interface EntityAdapter<T> {
   list(ctx: AdapterContext): Map<string, T>;
   /** The folder's data for `id`, checked and stripped of unknown keys; throws when it doesn't fit. */
   parse(id: string, data: unknown): T;
-  /** Stores `incoming` with this computer's per-machine fields; throws when it can't be stored as it is. */
-  apply(ctx: AdapterContext, id: string, incoming: T): void;
+  /**
+   * Stores `incoming` with this computer's per-machine fields; throws when it can't be stored as it is. `secrets` is the
+   * folder version's sealed block (PR 5 opens it), null without one.
+   */
+  apply(ctx: AdapterContext, id: string, incoming: T, secrets: SealedSecrets | null): void;
   /** Removes the entity here. */
   remove(ctx: AdapterContext, id: string): void;
   /** The entity's name for the review list. */
   name(id: string, data: T): string;
+  /** Whether a block sealed for `sealedFor` still fits `local` (the same endpoint); kinds without secrets leave it out. */
+  keepsSecrets?(local: T, sealedFor: T): boolean;
 }

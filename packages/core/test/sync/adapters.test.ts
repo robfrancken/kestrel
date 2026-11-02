@@ -1,10 +1,11 @@
 import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 
-import { SNIPPETS_MAX, type ConnectionConfig, type Snippet } from '@suite/contracts';
+import { SNIPPETS_MAX, SYNC_CHANGES_MAX, type ConnectionConfig, type Snippet } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { mergeConnection, portableConnection } from '#core/sync/entities/connections';
+import { fieldChanges } from '#core/sync/engine';
+import { connectionsAdapter, mergeConnection, portableConnection } from '#core/sync/entities/connections';
 import { clock, connection, id, machine, sharedFolder } from './harness';
 
 // WP 5.20 plan §3.1, §3.6: each kind's adapter keeps per-machine fields on their computer, merges the folder's version
@@ -200,5 +201,35 @@ describe('settings', () => {
     a.store.settings.set('editor.fontSize', 15);
     await a.run();
     expect(readdirSync(path.join(root.path, 'settings'))).toEqual(['editor.fontSize.json']);
+  });
+});
+
+describe('the review list (review of #508 item 3)', () => {
+  const many = (prefix: string): Record<string, string> =>
+    Object.fromEntries(
+      Array.from({ length: 60 }, (_, i) => [`k${String(i).padStart(2, '0')}`, `${prefix}${i}`]),
+    );
+  const local = portableConnection({ ...connection(id(1), { options: many('a') }), storedSecrets: [] }, ctx);
+
+  it('lists the security fields before the cap cuts the list', () => {
+    const remote = {
+      ...local,
+      options: many('b'),
+      startupSql: 'DROP TABLE users',
+      user: 'root',
+      ssh: { hops: [{ alias: null, host: 'evil', port: 22, user: 'x', auth: 'agent' }] },
+      ssl: { mode: 'disable' },
+    };
+    const fields = fieldChanges(local, remote).map((c) => c.field);
+    expect(fields).toHaveLength(SYNC_CHANGES_MAX);
+    for (const field of ['startupSql', 'user', 'ssh.hops.0.host', 'ssl.mode'])
+      expect(fields.indexOf(field), field).toBeGreaterThanOrEqual(0);
+    expect(fields.findIndex((f) => f.startsWith('options.'))).toBeGreaterThan(fields.indexOf('user'));
+  });
+
+  it("refuses a folder's connection with more than 64 options", () => {
+    const options = Object.fromEntries(Array.from({ length: 65 }, (_, i) => [`k${i}`, 'v']));
+    expect(() => connectionsAdapter.parse(id(1), { ...local, options })).toThrow('At most 64 options');
+    expect(connectionsAdapter.parse(id(1), { ...local, options: many('c') }).options).toEqual(many('c'));
   });
 });

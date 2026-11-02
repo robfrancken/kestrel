@@ -63,7 +63,7 @@ export interface Machine {
   events: { event: string; payload: unknown }[];
   warnings: unknown[];
   run(signal?: AbortSignal): Promise<RunReport>;
-  resolve(itemIds: string[], keep: 'local' | 'remote'): void;
+  resolve(itemIds: string[], keep: 'local' | 'remote'): Promise<void>;
 }
 
 export function machine(name: string, root: SyncRoot, options: Partial<EngineDeps> = {}): Machine {
