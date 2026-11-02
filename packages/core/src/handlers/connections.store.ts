@@ -18,7 +18,7 @@ import { uniqueName } from '../importers/common';
 import { readSourceFile } from '../importers/source-file';
 import { removeTargetLinks } from '../projects/service';
 import { endpointChanged } from '../runtime/endpoint';
-import { egressOf, runtimeInternals } from '../runtime/internals';
+import { forgetEndpoint } from '../runtime/internals';
 import { validateRunnable } from '../runtime/runnable';
 import { defineHandlers, type HandlerContext } from '../server/handlers';
 import type { CoreServices } from '../services';
@@ -55,11 +55,6 @@ async function secretStorageWeak(services: CoreServices): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-/** Ends a connection's egress rules once nothing open still works on them (hand-built test services have none). */
-function forgetEndpoint(services: CoreServices, id: string): void {
-  if (egressOf(services)) runtimeInternals(services).connections.forgetEndpoint(id);
 }
 
 /** Creates or updates a connection from a draft (`connections.save`). Nothing is written until encryption succeeded. */

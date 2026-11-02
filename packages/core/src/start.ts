@@ -40,6 +40,7 @@ import { configureRegistry, type RegistryTestOptions } from './plugins/registry'
 import type { CorePaths, CoreServices, EventBus, Logger, OriginPort } from './services';
 import { openStore } from './store';
 import type { AppStore, StoreChange } from './store/types';
+import { syncOf } from './sync';
 import { customId, themesDir } from './themes/paths';
 import { createThemesService, registerThemes } from './themes/service';
 import { watchThemes } from './themes/watch';
@@ -243,6 +244,16 @@ export function startCore(options: StartCoreOptions): CoreHandle {
   // Applies timeline.retention once per start; appends prune their Project as they go.
   runtimeInternals(services).timeline.pruneAll();
 
+  // WP 5.20 plan §3.6: sync, when the user turned it on (off by default: no watcher, no file, no run).
+  const sync = syncOf(services);
+  void ready.then(() =>
+    sync
+      .start()
+      .catch((error: unknown) =>
+        logger.warn('Starting sync failed', { code: isSuiteError(error) ? error.code : undefined }),
+      ),
+  );
+
   // Custom themes (theming design §5): the themes folder, watched for edits made outside the app.
   const themes = createThemesService({ paths, logger, events: base.events });
   registerThemes(services, themes);
@@ -314,12 +325,9 @@ export function startCore(options: StartCoreOptions): CoreHandle {
       const recorded =
         access === 'sql'
           ? sqlFilesOf(services).grant(paths)
-          : access === 'database' || access === 'key' || access === 'project'
+          : access === 'database' || access === 'key' || access === 'project' || access === 'sync'
             ? savedGrants.grant(access, paths)
-            : access === 'sync'
-              ? // WP 5.20 PR 6 records it; until then sync.configure answers UNSUPPORTED.
-                Promise.resolve()
-              : pathGrantsOf(services).grant(access, paths);
+            : pathGrantsOf(services).grant(access, paths);
       recorded
         .catch((error: unknown) =>
           logger.warn('Recording chosen files failed', {
@@ -342,6 +350,7 @@ export function startCore(options: StartCoreOptions): CoreHandle {
     close() {
       parentPort?.off('message', onParentMessage);
       offChanges();
+      sync.close();
       closeHooks(services);
       // The process exits right after this (core-entry.ts), so no driver gets a graceful stop: each one's stdin ends
       // and its process group is killed now (review of #493, H2). Idle stops stay graceful.

@@ -66,7 +66,12 @@ export interface Machine {
   resolve(itemIds: string[], keep: 'local' | 'remote'): Promise<void>;
 }
 
-export function machine(name: string, root: SyncRoot, options: Partial<EngineDeps> = {}): Machine {
+export function machine(
+  name: string,
+  root: SyncRoot,
+  options: Partial<EngineDeps> = {},
+  through?: Transport,
+): Machine {
   const store = createSqliteStore(path.join(tempDir(`suite-sync-${name}-`), 'suite.db'), {
     now: () => clock.now.toISOString(),
   });
@@ -84,7 +89,7 @@ export function machine(name: string, root: SyncRoot, options: Partial<EngineDep
     validateConnection: (draft) => validateRunnable({ drivers }, draft),
     ...options,
   };
-  const transport = folderTransport(root, () => null);
+  const transport = through ?? folderTransport(root, () => null);
   return {
     name,
     store,

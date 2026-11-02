@@ -48,6 +48,8 @@ export interface EngineDeps {
   machine: { id: string; label: string };
   now(): Date;
   logger: Pick<Logger, 'warn'>;
+  /** The kinds of the scopes configured; a run neither reads nor writes any other. Default: every kind. */
+  kinds?: ReadonlySet<SyncEntityKind>;
   /** The `options` keys each engine's driver declares as files. */
   fileOptions: (engine: string) => ReadonlySet<string>;
   /** connections.save's checks (runtime/runnable.ts). */
@@ -85,6 +87,8 @@ export interface RunReport {
   held: number;
   conflicts: number;
   skipped: number;
+  /** Exports whose file couldn't be written or removed (counted in `skipped` too); they export again next run. */
+  unwritten: number;
   /** The manifest's version, for the pin (plan §3.2.2). */
   manifestVersion: number;
 }
@@ -226,6 +230,7 @@ export async function runSync(
     held: 0,
     conflicts: 0,
     skipped: snapshot.skipped,
+    unwritten: 0,
     manifestVersion: snapshot.manifest.version,
   };
   const bases = new Map(store.sync.entities.all().map((base) => [keyOf(base.kind, base.id), base]));
@@ -238,6 +243,7 @@ export async function runSync(
 
   for (const adapter of ADAPTERS) {
     const { kind } = adapter;
+    if (deps.kinds && !deps.kinds.has(kind)) continue;
     const local = adapter.list(ctx);
     localCounts.set(kind, local.size);
     const ids = new Set<string>([...local.keys()]);
@@ -502,9 +508,17 @@ export async function runSync(
       ...(secrets === null ? {} : { secrets }),
     });
   }
-  await transport.write(envelopes, removals, signal);
+  const { failed } = await transport.write(envelopes, removals, signal);
   await transport.publish(signal);
+  // A file that didn't write keeps its base, so the next run exports it again.
+  const unwritten = new Set(failed.map((f) => keyOf(f.kind, f.id)));
+  for (const failure of failed) {
+    report.skipped++;
+    report.unwritten++;
+    deps.logger.warn('A sync file was not written', { ...failure });
+  }
   for (const entity of exporting) {
+    if (unwritten.has(keyOf(entity.kind, entity.id))) continue;
     const written = envelopes.find((e) => e.kind === entity.kind && e.id === entity.id);
     moveBase(entity, entity.localSide, written?.modifiedAt ?? nowIso, true);
     report.exported++;
