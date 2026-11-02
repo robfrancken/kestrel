@@ -14,6 +14,7 @@ No. {brand} has no telemetry and no analytics of any kind. It connects only to e
 
 - the databases you connect to;
 - the SSH hosts you connect through, and the Servers you add;
+- your cloud's hosts, for a [cloud tunnel or sign-in](./database/cloud-connections.md): your own AWS CLI, `kubectl` or Azure CLI contacts them itself, so **Settings → Network** lists the hosts each is expected to contact (such as `ssm.<region>.amazonaws.com` or the cluster's API server), not what it actually reached;
 - GitHub, to check for updates, if **Check for updates** is on in **Settings → General**;
 - as more of {brand} arrives: services you sign in to, cloud providers whose tokens you add, and downloads you start.
 
