@@ -6,15 +6,21 @@ import type {
   Introspector,
   ServerInfo,
 } from '@suite/driver-api';
-import { classify, quoteIdentifier, splitStatements, tokenize } from '@suite/sql-tools';
+import { classify, quoteIdentifier } from '@suite/sql-tools';
+
+import { ClickHouseError } from '@clickhouse/client-web';
 
 import { bindParams, escapeParam, type Bound } from './bind';
 import type { ChClient } from './client';
 import { clickhouseError } from './errors';
+import { ClickhouseIntrospector } from './introspector';
 import { readNotice } from './progress';
+import { totalCapped } from './fetch';
 import { assertReadOnlyAllowed } from './read-only';
 import { ResultSink } from './result';
 import { Running } from './running';
+import { commandOf, oneStatement, written } from './statement';
+import { assertValuesSettingsKept } from './settings';
 import { interceptOf, type Intercept, type SessionState } from './state';
 import { readLines } from './stream';
 
@@ -38,6 +44,15 @@ export const OWNED_SETTINGS: Readonly<Record<string, string>> = {
   cancel_http_readonly_queries_on_client_close: '1',
 };
 
+/** The most a catalog query's answer may hold (review of #511, L4): its rows are kept whole. */
+export const MAX_CATALOG_BYTES = 64 * 1024 * 1024;
+
+const catalogTooLarge = () =>
+  suiteError(
+    'QUERY_ERROR',
+    `The server’s catalog answer is larger than ${MAX_CATALOG_BYTES / 1024 / 1024} MiB, the most this connection reads.`,
+  );
+
 export interface SessionDeps {
   client: ChClient;
   server: ServerInfo;
@@ -51,19 +66,6 @@ export interface SessionDeps {
   warnings?: string[];
 }
 
-const NOT_YET = () => Promise.reject(suiteError('UNSUPPORTED', 'ClickHouse introspection isn’t built yet.'));
-/** PR 4 builds the introspection on `run`; until then every catalog call says so. */
-const UNBUILT: Introspector = {
-  databases: NOT_YET,
-  schemas: NOT_YET,
-  objects: NOT_YET,
-  table: NOT_YET,
-  ddl: NOT_YET,
-  completion: NOT_YET,
-  types: NOT_YET,
-  estimateCount: NOT_YET,
-};
-
 const formatError = () =>
   suiteError(
     'QUERY_ERROR',
@@ -73,51 +75,12 @@ const formatError = () =>
     },
   );
 
-/** Statements whose second word names what they act on: `ALTER TABLE`, `CREATE VIEW`. */
-const TWO_WORDS = new Set([
-  'CREATE',
-  'DROP',
-  'ALTER',
-  'RENAME',
-  'TRUNCATE',
-  'ATTACH',
-  'DETACH',
-  'EXCHANGE',
-  'UNDROP',
-]);
-
-export function commandOf(sql: string): string | null {
-  const words = tokenize(sql, 'clickhouse')
-    .filter((t) => t.type === 'keyword' || t.type === 'identifier')
-    .slice(0, 4)
-    .map((t) => t.text.toUpperCase())
-    .filter(
-      (word, i, all) =>
-        !(word === 'OR' && all[i + 1] === 'REPLACE') && !(word === 'REPLACE' && all[i - 1] === 'OR'),
-    );
-  const [first, second] = words;
-  if (first === undefined) return null;
-  return TWO_WORDS.has(first) && second !== undefined ? `${first} ${second}` : first;
-}
-
-/** One statement, without its trailing `;` or `\G`. */
-function oneStatement(sql: string): string {
-  const pieces = splitStatements(sql, 'clickhouse');
-  if (pieces.length > 1) throw suiteError('QUERY_ERROR', 'Run one statement at a time');
-  return pieces[0]?.text ?? sql;
-}
-
-const written = (line: Record<string, string> | null | undefined): number | null => {
-  const rows = Number(line?.written_rows);
-  return line?.written_rows === undefined || !Number.isFinite(rows) ? null : rows;
-};
-
 const DONE = { returnedRows: false, rowsAffected: null, lastInsertId: null } as const;
 
 export class ClickhouseSession implements DriverSession {
   readonly server: ServerInfo;
   readonly backendId = null;
-  readonly introspector: Introspector = UNBUILT;
+  readonly introspector: Introspector;
   readonly state: SessionState;
   private closed = false;
   private readonly running = new Set<Running>();
@@ -127,6 +90,7 @@ export class ClickhouseSession implements DriverSession {
   constructor(private readonly deps: SessionDeps) {
     this.server = deps.server;
     this.state = deps.state;
+    this.introspector = new ClickhouseIntrospector(this);
     this.warnings = deps.warnings ?? [];
   }
 
@@ -137,6 +101,7 @@ export class ClickhouseSession implements DriverSession {
     if (this.state.readOnly) assertReadOnlyAllowed(text, this.state.outsideFunctions);
     const intercept = interceptOf(text);
     if (intercept !== null) return this.handle(intercept, text, opts);
+    assertValuesSettingsKept(text);
     const { kind, reasons } = classify(text, 'clickhouse');
     const read = kind === 'read' && !reasons.includes('disablesReadOnly');
     return this.stream(text, bindParams(text, opts.params ?? []), read ? 'read' : 'other', opts);
@@ -161,7 +126,7 @@ export class ClickhouseSession implements DriverSession {
       }
       const rows: Record<string, unknown>[] = [];
       let names: string[] = [];
-      await readLines(answer.body, {
+      await readLines(totalCapped(answer.body, MAX_CATALOG_BYTES, catalogTooLarge), {
         meta: (columns) => void (names = columns.map((column) => column.name)),
         row: (values) => void rows.push(Object.fromEntries(names.map((name, i) => [name, values[i]]))),
         progress: () => undefined,
@@ -267,6 +232,8 @@ export class ClickhouseSession implements DriverSession {
         ? OWNED_SETTINGS
         : { ...OWNED_SETTINGS, max_execution_time: String(Math.ceil(statementTimeoutMs / 1000)) };
     const sink = new ResultSink(opts, this.state.zone(this.deps.serverZone), running.stopped);
+    /** The server answered, so the statement started there and runs until it ends or is killed. */
+    let answered = false;
     try {
       const answer = await client.exec(bound.sql, {
         queryId: running.queryId,
@@ -275,6 +242,7 @@ export class ClickhouseSession implements DriverSession {
         role: this.state.role,
         signal: running.controller.signal,
       });
+      answered = true;
       if (answer.format !== null && answer.format !== RESULT_FORMAT) {
         await answer.body.cancel();
         throw formatError();
@@ -293,8 +261,11 @@ export class ClickhouseSession implements DriverSession {
         lastInsertId: null,
       };
     } catch (error) {
+      // Rejects at once: the kill a stop sent finishes in the background (review of #511, L1). A statement the
+      // driver stopped reading for its own reasons (a value's shape, the line cap, the format) may still run, read or
+      // write, so it is killed too (L2); one whose error the server sent has ended there.
       const cause = running.reason;
-      if (cause !== null) await running.stop(cause);
+      if (cause === null && answered && !(error instanceof ClickHouseError)) void running.stop('cancel');
       throw clickhouseError(error, {
         sql: bound.sql === text ? text : null,
         password,

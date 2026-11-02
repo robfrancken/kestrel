@@ -7,6 +7,8 @@ import { seal, type Sealed } from '#core/runtime/sealed';
 import { classifyCloudFailure, cloudToolFailed } from '#core/tunnels/errors';
 import { cloudToolOnce, ONE_SHOT_OUTPUT_CAP, type CloudOneShotDeps } from '#core/tunnels/one-shot';
 import type { CloudToolLaunch } from '#core/tunnels/tools';
+import { clampExpiry } from './expiry';
+import type { MintedToken } from './tokens';
 
 // WP 5.19 plan §3.5 (PR 8): Azure Entra ID sign-in for PostgreSQL and MySQL, a token for the `oss-rdbms` resource used
 // as the password. `default` asks the user's own `az` (their `az login`), which runs with telemetry off; `clientSecret`
@@ -17,11 +19,9 @@ import type { CloudToolLaunch } from '#core/tunnels/tools';
 
 export type EntraAuth = Extract<AuthConfig, { kind: 'azureEntra' }>;
 
-/** A minted token: sealed, with when it stops working (epoch ms). */
-export interface EntraToken {
+/** A minted token: sealed, with when it stops working (epoch ms); what the provider's `TokenMinter` answers. */
+export interface EntraToken extends MintedToken {
   kind: 'azureEntra';
-  value: Sealed;
-  expiresAt: number;
 }
 
 export const ENTRA_LOGIN_HOST = 'login.microsoftonline.com';
@@ -31,13 +31,13 @@ const SCOPE = 'https://ossrdbms-aad.database.windows.net/.default';
 const TOKEN_MAX = 16 * 1024;
 /** The most of Entra's answer read. */
 const ANSWER_MAX = 64 * 1024;
-/** How long a token may claim to last: Entra's last about an hour. */
-const LIFETIME_MAX_S = 24 * 60 * 60;
-/** How long a token is taken to last when the answer doesn't say. */
-const LIFETIME_DEFAULT_MS = 15 * 60 * 1000;
+/** How long `az` and Entra's token endpoint may take (plan §7). */
+const TIMEOUT_MS = 60_000;
 
 const JWT = /^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 const TENANT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** An application (client) id: a GUID, in either case. */
+const CLIENT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** A verified domain: labels of letters, digits and inner hyphens, at least two of them. */
 const TENANT_DOMAIN =
   /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
@@ -74,6 +74,8 @@ export interface EntraDeps {
   oneShot?: Omit<CloudOneShotDeps, 'signal'>;
   /** Tests only: a loopback stand-in for Entra's token endpoint. */
   loginOrigin?: string;
+  /** Tests only: the token endpoint's deadline instead of 60 s. */
+  timeoutMs?: number;
 }
 
 /** A token for `auth`, from `az` or from Entra. */
@@ -82,9 +84,10 @@ export async function mintEntraToken(auth: EntraAuth, deps: EntraDeps): Promise<
   return auth.method === 'default' ? fromAz(tenant, deps) : fromClientSecret(auth, tenant, deps);
 }
 
-const badOutput = (from: string) =>
+/** `az`'s failures name the tool; Entra's own (a client secret's) don't, as no tool ran (review of #512, 4). */
+const badOutput = (from: 'az' | 'Entra') =>
   suiteError('TOOL_FAILED', `${from}'s answer wasn't a token`, {
-    data: { phase: 'token', tool: 'az', reason: 'badOutput' },
+    data: { phase: 'token', ...(from === 'az' ? { tool: 'az' } : {}), reason: 'badOutput' },
   });
 
 const sealed = (token: string, expiresAt: number): EntraToken => ({
@@ -120,7 +123,12 @@ async function fromAz(tenant: string | null, deps: EntraDeps): Promise<EntraToke
   ];
   let stdout: string;
   try {
-    stdout = await cloudToolOnce(az, args, { ...deps.oneShot, signal: deps.signal }, { phase: 'token' });
+    stdout = await cloudToolOnce(
+      az,
+      args,
+      { ...deps.oneShot, signal: deps.signal },
+      { phase: 'token', timeoutMs: TIMEOUT_MS },
+    );
   } catch (error) {
     if (!isSuiteError(error) || error.code !== 'TOOL_FAILED') throw error;
     const data = error.data as { exitCode?: number | null; reason?: string } | undefined;
@@ -141,11 +149,9 @@ async function fromAz(tenant: string | null, deps: EntraDeps): Promise<EntraToke
   if (!parsed.success) throw badOutput('az');
   const { accessToken, expires_on: epoch, expiresOn } = parsed.data;
   const now = (deps.now ?? Date.now)();
-  const expiresAt =
-    epoch !== undefined
-      ? Number(epoch) * 1000
-      : ((expiresOn === undefined ? null : localTime(expiresOn)) ?? now + LIFETIME_DEFAULT_MS);
-  return sealed(accessToken, expiresAt);
+  const claimed =
+    epoch !== undefined ? Number(epoch) * 1000 : expiresOn === undefined ? null : localTime(expiresOn);
+  return sealed(accessToken, clampExpiry(claimed, now));
 }
 
 const TokenAnswerSchema = z.object({
@@ -173,14 +179,23 @@ async function answerText(response: Response): Promise<string | null> {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-/** Entra's refusal: §3.9's reason and hint by its AADSTS code, with the codes alone as the detail. */
+const SECRET_REFUSED_HINT = 'The client secret is wrong or expired.';
+
+/**
+ * Entra's refusal: §3.9's reason and hint by its AADSTS code, with the codes alone as the detail. No `az` ran, so the
+ * data names no tool, and a code `az` would read as "run az login" is the client secret's to fix (review of #512, 4).
+ */
 function entraRefused(status: number, description: string): Error {
   const codes = [...new Set(description.match(/AADSTS\d{1,10}/g) ?? [])].slice(0, 5);
-  const known = classifyCloudFailure('az', 'token', codes.join(' '));
+  const classified = classifyCloudFailure('az', 'token', codes.join(' '));
+  const known =
+    classified?.reason === 'signInExpired'
+      ? { reason: 'denied' as const, hint: SECRET_REFUSED_HINT }
+      : classified;
   return suiteError('TOOL_FAILED', `Entra ID sign-in failed (HTTP ${status})`, {
     ...(known ? { hint: known.hint } : {}),
     ...(codes.length > 0 ? { detail: codes.join(', ') } : {}),
-    data: { phase: 'token', tool: 'az', reason: known?.reason ?? 'exited', status },
+    data: { phase: 'token', reason: known?.reason ?? 'exited', status },
   });
 }
 
@@ -192,7 +207,7 @@ async function fromClientSecret(
 ): Promise<EntraToken> {
   if (tenant === null) throw tenantRefused('auth.tenantId');
   const clientId = auth.clientId?.trim() ?? '';
-  if (!/^[A-Za-z0-9._-]{1,128}$/.test(clientId))
+  if (!CLIENT_ID.test(clientId))
     throw suiteError('INVALID_INPUT', 'Entra sign-in with a client secret needs the client id', {
       data: { reason: 'cloudField', problems: [{ field: 'auth.clientId', reason: 'format' }] },
     });
@@ -208,19 +223,33 @@ async function fromClientSecret(
     scope: SCOPE,
     grant_type: 'client_credentials',
   });
-  // No redirect, and only the connection's own rules: the body holds the secret (§4.2's PR 8 row).
-  const response = await deps.gate.fetch(
-    `${origin}/${encodeURIComponent(tenant)}/oauth2/v2.0/token`,
-    {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
-      body: body.toString(),
-      signal: deps.signal,
-    },
-    deps.purpose,
-    { redirect: 'error', ownRulesOnly: true },
-  );
-  const text = await answerText(response);
+  // No redirect, and only the connection's own rules: the body holds the secret (§4.2's PR 8 row). Its own deadline,
+  // so a token endpoint that never answers can't hold a connect forever (review of #512, 3).
+  const deadline = AbortSignal.timeout(deps.timeoutMs ?? TIMEOUT_MS);
+  const signal = AbortSignal.any([deps.signal, deadline]);
+  let response: Response;
+  let text: string | null;
+  try {
+    response = await deps.gate.fetch(
+      `${origin}/${encodeURIComponent(tenant)}/oauth2/v2.0/token`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
+        body: body.toString(),
+        signal,
+      },
+      deps.purpose,
+      { redirect: 'error', ownRulesOnly: true },
+    );
+    text = await answerText(response);
+  } catch (error) {
+    if (deps.signal.aborted) throw suiteError('CANCELLED', 'Signing in was cancelled.');
+    if (deadline.aborted)
+      throw suiteError('TIMEOUT', 'Entra ID didn’t answer the sign-in in time', {
+        data: { phase: 'token', reason: 'timeout' },
+      });
+    throw error;
+  }
   if (text === null) throw badOutput('Entra');
   let value: unknown;
   try {
@@ -234,9 +263,5 @@ async function fromClientSecret(
   if (!parsed.success) throw badOutput('Entra');
   const now = (deps.now ?? Date.now)();
   const seconds = parsed.data.expires_in === undefined ? null : Number(parsed.data.expires_in);
-  const expiresAt =
-    seconds !== null && seconds > 0 && seconds <= LIFETIME_MAX_S
-      ? now + seconds * 1000
-      : now + LIFETIME_DEFAULT_MS;
-  return sealed(parsed.data.access_token, expiresAt);
+  return sealed(parsed.data.access_token, clampExpiry(seconds === null ? null : now + seconds * 1000, now));
 }

@@ -80,6 +80,25 @@ describe('a read-only session', () => {
     expect(fake.calls).toHaveLength(0);
   });
 
+  it('refuses, before sending, a call of any function the server listed at connect, and the static list’s (change 4)', async () => {
+    const fake = fakeClickhouse({ outside: ['url', 'newOutsideFunction'] });
+    const session = await connected(fake, { readOnly: true });
+    expect(session.state.outsideFunctions.has('newoutsidefunction')).toBe(true);
+    for (const sql of [
+      "SELECT * FROM newOutsideFunction('x')",
+      "SELECT * FROM NEWOUTSIDEFUNCTION('x')",
+      "SELECT * FROM deltaLakeLocal('x')",
+      "SELECT * FROM s3Cluster('c', 'x')",
+      "SELECT 1 FROM numbers(1) WHERE 1 IN (SELECT * FROM newOutsideFunction('x'))",
+    ])
+      await expect(session.execute(sql, collect()), sql).rejects.toMatchObject({
+        code: 'READ_ONLY_VIOLATION',
+      });
+    expect(fake.calls).toHaveLength(0);
+    await session.execute('SELECT * FROM numbers(10)', collect());
+    expect(fake.calls).toHaveLength(1);
+  });
+
   it('sends readonly = 2 with every request', async () => {
     const fake = fakeClickhouse();
     const session = await connected(fake, { readOnly: true });
