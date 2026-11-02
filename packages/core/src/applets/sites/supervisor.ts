@@ -12,7 +12,7 @@ import {
 
 import type { AppStore, SiteProcessRow } from '#core/store/types';
 import { commandFor, fillArgv, fillEnv, type Command } from './argv';
-import { sameProcess, type ProcessIdentity } from '#core/jobs/identity';
+import { sameProcess, type ProcessIdentity } from './identity';
 import type { SiteLogs } from './logs';
 import { afterExit, stoppedRuntime, transition, type ProcessEvent } from './machine';
 import { freePort, PORT_RANGE, type PortProbe } from './ports';

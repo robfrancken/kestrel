@@ -16,7 +16,7 @@ import type { OriginPort } from '@suite/rpc';
 import type { z } from 'zod';
 
 import type { AppStore, SiteRecord } from '#core/store/types';
-import { sameProcess, type ProcessIdentity } from '#core/jobs/identity';
+import { sameProcess, type ProcessIdentity } from '../identity';
 import { approvalContext } from '../records';
 import type { TunnelTokens } from './tokens';
 import { TUNNELS, tunnelEnv, type TunnelKind } from './tools';

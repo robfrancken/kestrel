@@ -5,7 +5,7 @@ import { isSuiteError, SITE_PROBLEMS, type SiteProblem } from '@suite/contracts'
 
 import { childEnv, isInsideDir } from '#core/runtimes';
 import type { AppStore, NativeServiceRow } from '#core/store/types';
-import { sameProcess, type ProcessIdentity } from '#core/jobs/identity';
+import { sameProcess, type ProcessIdentity } from '../identity';
 import { LOG_ROTATE_BYTES } from '../logs';
 import { afterExit } from '../machine';
 import type { SpawnedProcess } from '../supervisor';

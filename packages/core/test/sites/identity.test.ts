@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { parsePs, parseTasklist, processIdentity, sameProcess } from '#core/jobs/identity';
+import { parsePs, parseTasklist, processIdentity, sameProcess } from '#core/applets/sites/identity';
 
 // Local sites design §5.3: a recorded pid is re-adopted (or stopped) only while it is the same program, started within
 // 2 s of the recorded time; anything else is someone else's process now.

@@ -27,7 +27,7 @@ import {
 import type { CoreServices } from '#core/services';
 import type { AppStore, NativeServiceRow, SiteRecord } from '#core/store/types';
 import { commandFor } from '../argv';
-import { processIdentity } from '#core/jobs/identity';
+import { processIdentity } from '../identity';
 import { lineOf } from '../managed';
 import { answersOnLoopback, LOOPBACK_PURPOSE, loopbackProbe, type PortProbe } from '../ports';
 import { envLines } from '../services/env-lines';

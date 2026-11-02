@@ -7,7 +7,7 @@ import { spawnInGroup } from '#core/jobs/process-tree';
 import { childEnv } from '#core/runtimes';
 import { installedRuntimes } from '#core/runtimes/managed';
 import type { SiteLogs } from '../logs';
-import { processIdentity } from '#core/jobs/identity';
+import { processIdentity } from '../identity';
 import { findProgram } from '../view';
 import type { SharesDeps, TunnelLauncher } from './service';
 import { scrubTokens, TUNNELS } from './tools';
