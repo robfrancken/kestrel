@@ -22,7 +22,7 @@ export function mergeCatalogs(target: Catalog, source: Catalog): Catalog {
   return target;
 }
 
-/** Fills `{brand}` in every string of a catalog. */
+/** Rewrites every string of a catalog: fills `{brand}`, or makes it pseudo (pseudo.ts). */
 export function fillCatalog(catalog: Catalog, fill: (text: string) => string): Catalog {
   return Object.fromEntries(
     Object.entries(catalog).map(([key, value]) => [
@@ -36,19 +36,23 @@ export function fillCatalog(catalog: Catalog, fill: (text: string) => string): C
   );
 }
 
+/** English, the source: the shell's strings, then every feature's catalog merged over them, brand placeholders unfilled. */
+export function englishCatalog(featureCatalogs: readonly Catalog[]): Catalog {
+  return featureCatalogs.reduce(
+    (all, catalog) => mergeCatalogs(all, catalog),
+    mergeCatalogs({}, shell as Catalog),
+  );
+}
+
 export function createShellI18n(
   featureCatalogs: Catalog[] = [],
   fill: (text: string) => string = withBrand,
   /** The languages that may be shown, for their plural rules. */
   languages: readonly string[] = availableLanguages(import.meta.env.DEV),
 ) {
-  const merged = featureCatalogs.reduce(
-    (all, catalog) => mergeCatalogs(all, catalog),
-    mergeCatalogs({}, shell as Catalog),
-  );
   // Keyed by any language, not just 'en': the others arrive when chosen.
   const messages: Record<string, Record<string, string>> = {
-    en: fillCatalog(merged, fill) as unknown as Record<string, string>,
+    en: fillCatalog(englishCatalog(featureCatalogs), fill) as unknown as Record<string, string>,
   };
   return createI18n({
     legacy: false,

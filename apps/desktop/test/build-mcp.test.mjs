@@ -12,9 +12,9 @@ import brandFile from '@suite/brand/brand.json' with { type: 'json' };
 import { buildMcp, disallowedImports, forbiddenModules, MCP_SCRIPT } from '../scripts/build-mcp.mjs';
 
 // WP 5.18 plan §3.6 (MCP-7): suite-mcp's bundle. It holds none of what the SDK brings for HTTP, OAuth or its client
-// (express, hono, jose, cross-spawn, eventsource), and of egress only the local-socket connector; it imports no Node
-// module beyond the few a stdio server and that connector need. It answers MCP over stdio, reaching the bridge
-// through egress's local-socket connector.
+// (express, hono, jose, cross-spawn, eventsource), and of egress only the local-socket connector and the untrusted-data
+// envelope; it imports no Node module beyond the few a stdio server and that connector need. It answers MCP over
+// stdio, reaching the bridge through egress's local-socket connector.
 
 const SDK =
   '/r/node_modules/.pnpm/@modelcontextprotocol+sdk@1.32.2/node_modules/@modelcontextprotocol/sdk/dist';
@@ -50,6 +50,7 @@ describe('forbiddenModules', () => {
       `${SDK}/esm/types.js`,
       '/r/packages/egress/src/local-socket.ts',
       'C:\\r\\packages\\egress\\src\\local-socket.ts',
+      '/r/packages/egress/src/untrusted.ts',
       '/r/packages/mcp-server/src/express-like-name.ts',
     ];
     expect(forbiddenModules([...allowed, ...forbidden])).toEqual(forbidden);

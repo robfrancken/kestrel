@@ -27,18 +27,21 @@ export function quoteName(name: string, dialect: SqlDialect): string {
   return bare ? name : quoteIdentifier(name, dialect);
 }
 
-/** A name's text without its quotes (`"a""b"` → `a"b`, `[x]` → `x`); one still being typed keeps what it has. */
+/** The quote that closes a quoted name starting with `open`, or null when `open` doesn't start one. */
+const closeQuote = (open: string): string | null =>
+  open === '[' ? ']' : open === '"' || open === '`' ? open : null;
+
+/** A name's text without its quotes (`"a""b"` → `a"b`, `[a]]b]` → `a]b`); one still being typed keeps what it has. */
 export function unquoteIdentifier(text: string): string {
-  const first = text.charAt(0);
-  if (first === '[') return text.slice(1, text.endsWith(']') ? -1 : undefined);
-  if (first !== '"' && first !== '`') return text;
-  return text.slice(1, isClosedIdentifier(text) ? -1 : undefined).replaceAll(first + first, first);
+  const close = closeQuote(text.charAt(0));
+  if (close === null) return text;
+  return text.slice(1, isClosedIdentifier(text) ? -1 : undefined).replaceAll(close + close, close);
 }
 
-/** Whether a quoted name (`"…"`, `` `…` ``, `[…]`) has its closing quote. */
+/** Whether a quoted name (`"…"`, `` `…` ``, `[…]`) has its closing quote. A doubled closing quote is part of the name. */
 export function isClosedIdentifier(text: string): boolean {
-  const quote = text.charAt(0);
-  if (quote === '[') return text.length > 1 && text.endsWith(']');
+  const quote = closeQuote(text.charAt(0));
+  if (quote === null) return false;
   let i = 1;
   while (i < text.length) {
     if (text.charAt(i) === quote) {

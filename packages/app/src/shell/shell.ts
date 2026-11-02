@@ -3,8 +3,8 @@ import { EDITOR_GROUPS_MAX, suiteError, SuiteErrorException } from '@suite/contr
 import type { Pinia } from 'pinia';
 import { computed, shallowRef, watch, watchEffect, type ComputedRef, type Ref } from 'vue';
 
-import { createShellI18n, type ShellI18n } from '../i18n';
-import { availableLanguages, languageLoaders } from '../i18n/catalogs';
+import { createShellI18n, englishCatalog, type ShellI18n } from '../i18n';
+import { availableLanguages, languageLoaders, withPseudoLanguages } from '../i18n/catalogs';
 import { applyLanguage } from '../i18n/language';
 import { createLanguageSwitcher } from '../i18n/switcher';
 import type { ShellPlatform } from '../platform';
@@ -340,7 +340,9 @@ export function createShell(options: ShellOptions): Shell {
         computed(() => settings.settings),
         {
           switcher: createLanguageSwitcher(i18n, {
-            loaders: languageLoaders(),
+            loaders: withPseudoLanguages(languageLoaders(), languages, () =>
+              englishCatalog(options.catalogs ?? []),
+            ),
             fill: withBrand,
             english: i18n.global.getLocaleMessage('en'),
           }),
