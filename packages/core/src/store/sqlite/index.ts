@@ -20,6 +20,7 @@ import { createHistoryRepo } from './history';
 import { createKnownHostsRepo } from './known-hosts';
 import { createMcpRepo } from './mcp';
 import { createNotificationsRepo } from './notifications';
+import { createPluginInstallsRepo, createPluginRegistryCacheRepo } from './plugins';
 import { createProgramApprovalsRepo } from './program-approvals';
 import { createProjectLinksRepo } from './project-links';
 import { createProjectsRepo } from './projects';
@@ -111,6 +112,8 @@ export function createSqliteStore(file: string, options: SqliteStoreOptions = {}
     egressLedger: createEgressLedgerRepo(ctx),
     programApprovals: createProgramApprovalsRepo(ctx),
     trackedProcesses: createTrackedProcessesRepo(ctx),
+    pluginInstalls: createPluginInstallsRepo(ctx),
+    pluginRegistryCache: createPluginRegistryCacheRepo(ctx),
     mcp: createMcpRepo(ctx),
     ai: createAiRepo(ctx),
     savedPathGrants: createSavedPathGrantsRepo(ctx),
