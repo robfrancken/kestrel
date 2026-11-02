@@ -1,6 +1,10 @@
 import { parseIndex } from '../../packages/core/src/plugins/registry/schema';
 import { RegistryError } from '../../packages/core/src/plugins/registry/signature';
-import { trustPromptProblem, trustPromptText } from '../../packages/core/src/plugins/registry/trust-text';
+import {
+  listingPrompt,
+  trustPromptPieces,
+  trustPromptProblem,
+} from '../../packages/core/src/plugins/registry/trust-text';
 
 // What `pnpm plugins:registry check` refuses in a list (WP 5.2 §3.2): any rule of the core's parseIndex, and any listed
 // version whose trust prompt (§3.6) would pass askOnce's limits, so no listing reaches a user as `tooLongToConfirm`.
@@ -29,7 +33,8 @@ export function indexProblems(indexText: string): string[] {
   }
   return index.plugins.flatMap((plugin) =>
     plugin.versions.flatMap((version) => {
-      const problem = trustPromptProblem(trustPromptText(plugin, version));
+      // The longest box: a first install, with the passwords line Windows and Linux show.
+      const problem = trustPromptProblem(trustPromptPieces(listingPrompt(plugin, version), 'linux'));
       return problem === null ? [] : [`${plugin.id} ${version.version}: ${problem}.`];
     }),
   );

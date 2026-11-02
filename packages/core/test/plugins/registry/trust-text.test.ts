@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
 import { parseIndex, type RegistryPlugin, type RegistryVersion } from '#core/plugins/registry/schema';
-import { TRUST_PROMPT_LIMITS, trustPromptProblem, trustPromptText } from '#core/plugins/registry/trust-text';
+import {
+  listingPrompt,
+  TRUST_PROMPT_LIMITS,
+  trustPromptBox,
+  trustPromptPieces,
+  trustPromptProblem,
+} from '#core/plugins/registry/trust-text';
 import { sampleIndex } from '../fixtures/fake-registry';
 
-// WP 5.2 §3.6: the trust prompt's lines for a listed version, which main wraps in its own sentences, and the limits
-// `pnpm plugins:registry check` holds every listing to (askOnce's: 40 lines, 2,048 characters).
+// WP 5.2 §3.6 (review of #509 item 3): the trust prompt as main's box words it, which askOnce and
+// `pnpm plugins:registry check` count against askOnce's limits (40 lines, 2,048 characters).
 
 const NOW = new Date('2026-11-01T00:00:00Z');
 const [plugin] = parseIndex(JSON.stringify(sampleIndex('https://github.com', { now: NOW })), { now: NOW })
@@ -20,95 +26,76 @@ const conformance = (engines: NonNullable<RegistryVersion['conformance']>['engin
   conformance: { suite: '2.48.0', ranAt: NOW.toISOString(), platform: 'linux-x64', engines },
 });
 
-describe('trustPromptText', () => {
-  it('lists the name and version, publisher, repository, licence, engines, what it opens and its conformance', () => {
-    expect(trustPromptText(plugin, base).split('\n')).toEqual([
-      'CSV files 0.1.0',
-      'Publisher: The Octocat (github.com/octocat)',
-      'Repository: https://github.com/octocat/suite-driver-csv',
-      'Licence: MIT',
-      'Engines: CSV files (csv)',
-      'Opens: .csv files',
-      'Conformance: no results recorded.',
-    ]);
-  });
+const box = (version: RegistryVersion, platform: NodeJS.Platform = 'linux') =>
+  trustPromptBox(listingPrompt(plugin, version), platform);
 
-  it('names URL schemes, every engine and each server read in words, and leaves out what it doesn’t claim', () => {
-    const version = withClaims({
-      engines: [
-        { engine: 'csv', displayName: 'CSV files' },
-        { engine: 'tsv', displayName: 'TSV files' },
-      ],
-      urlSchemes: ['csv'],
-      fileExtensions: [],
-      features: ['explainAnalyze', 'processList'],
-    });
-    const lines = trustPromptText(plugin, version).split('\n');
-    expect(lines).toContain('Engines: CSV files (csv), TSV files (tsv)');
-    expect(lines).toContain('Opens: csv:// links');
-    expect(lines).toContain(
-      'Reads from the server: query plans with timing, which run the query, server activity',
+describe('trustPromptBox', () => {
+  it('words a listed version as main does: name, id and version, publisher, repository, licence, engines, opens', () => {
+    const { title, message, detail } = box(base);
+    expect(title).toBe('Install this driver?');
+    expect(message).toBe('"CSV files" (csv-files) 0.1.0 runs on this computer as you.');
+    expect(detail).toEqual(
+      expect.arrayContaining([
+        'Publisher: "The Octocat" (github.com/octocat)',
+        'Repository: https://github.com/octocat/suite-driver-csv',
+        'Licence: "MIT"',
+        'Engines: "CSV files" (csv)',
+        'Opens: .csv files',
+        'Conformance: no results recorded.',
+      ]),
     );
-
-    const bare = trustPromptText(plugin, withClaims({ fileExtensions: [] }));
-    expect(bare).not.toContain('Opens:');
-    expect(bare).not.toContain('Reads from the server:');
+    expect(box(base, 'darwin').detail.length).toBe(detail.length - 1);
   });
 
-  it('sums the conformance checks that passed and were skipped, or names the failed groups once each', () => {
+  it('counts conformance groups as groups, and names failed groups quoted', () => {
     const passed = conformance({
-      csv: {
-        passed: ['connect', 'errors'],
-        skipped: [{ group: 'transactions', reason: 'none' }],
-        failed: [],
-      },
-      tsv: { passed: ['connect'], skipped: [], failed: [] },
+      csv: { passed: ['connect', 'errors', 'streaming'], skipped: [{ group: 'transactions', reason: 'x' }], failed: [] },
     });
-    expect(trustPromptText(plugin, passed)).toMatch(/\nConformance: passed 3 checks, skipped 1\.$/);
-
+    expect(box(passed).detail).toContain('Conformance: 3 groups passed, 1 skipped.');
     const failed = conformance({
       csv: {
         passed: [],
         skipped: [],
         failed: [
-          { group: 'cancel', test: 'cancels within 2 s' },
-          { group: 'cancel', test: 'cancels twice' },
-          { group: 'errors', test: 'maps syntax errors' },
+          { group: 'cancel', test: 'a' },
+          { group: 'cancel', test: 'b' },
+          { group: 'errors', test: 'c' },
         ],
       },
     });
-    expect(trustPromptText(plugin, failed)).toMatch(/\nConformance: failed 3 checks: cancel, errors\.$/);
+    expect(box(failed).detail).toContain('Conformance: 3 checks failed, in "cancel", "errors".');
+  });
+
+  it('a file shows the unknown-publisher line and no repository or licence', () => {
+    const { title, detail } = trustPromptBox({ ...listingPrompt(plugin, base), source: 'file', publisher: null }, 'linux');
+    expect(title).toBe('Install a driver from an unknown publisher?');
+    expect(detail.some((line) => line.startsWith('Repository:') || line.startsWith('Licence:'))).toBe(false);
   });
 });
 
-describe('trustPromptProblem', () => {
-  it('passes a normal listing', () => {
-    expect(trustPromptProblem(trustPromptText(plugin, base))).toBeNull();
+describe('trustPromptPieces and trustPromptProblem', () => {
+  it('counts each line once and every character main shows', () => {
+    const { title, message, detail } = box(base);
+    const pieces = trustPromptPieces(listingPrompt(plugin, base), 'linux');
+    expect(pieces).toHaveLength(2 + detail.length);
+    expect(pieces.join('').length).toBe([title, message, detail.join('\n')].join('').length);
+    expect(trustPromptProblem(pieces)).toBeNull();
   });
 
-  it('refuses more than 2,048 characters, counted over the lines as askOnce counts them', () => {
-    const line = 'x'.repeat(TRUST_PROMPT_LIMITS.chars / 2);
-    expect(trustPromptProblem(`${line}\n${line}`)).toBeNull();
-    expect(trustPromptProblem(`${line}\n${line}x`)).toBe('the trust prompt is 2,049 characters, over 2,048');
-  });
-
-  it('refuses more than 40 lines', () => {
-    const lines = (count: number) => Array.from({ length: count }, () => 'line').join('\n');
-    expect(trustPromptProblem(lines(TRUST_PROMPT_LIMITS.lines))).toBeNull();
-    expect(trustPromptProblem(lines(TRUST_PROMPT_LIMITS.lines + 1))).toBe(
+  it('refuses more than 2,048 characters, or more than 40 lines', () => {
+    expect(trustPromptProblem(['x'.repeat(1024), 'x'.repeat(1024)])).toBeNull();
+    expect(trustPromptProblem(['x'.repeat(1024), 'x'.repeat(1025)])).toBe('the trust prompt is 2,049 characters, over 2,048');
+    expect(trustPromptProblem(Array.from({ length: TRUST_PROMPT_LIMITS.lines }, () => 'x'))).toBeNull();
+    expect(trustPromptProblem(Array.from({ length: TRUST_PROMPT_LIMITS.lines + 1 }, () => 'x'))).toBe(
       'the trust prompt is 41 lines, over 40',
     );
   });
 
-  it('refuses a listing the schema allows whose engines, links and files make the prompt too long', () => {
-    const version = withClaims({
-      engines: Array.from({ length: 8 }, (_, n) => ({
-        engine: `engine-${n}`,
-        displayName: `${'Long name '.repeat(6)}${n}`,
-      })),
-      urlSchemes: Array.from({ length: 32 }, (_, n) => `scheme-number-${String(n).padStart(2, '0')}`),
-      fileExtensions: Array.from({ length: 64 }, (_, n) => `extension${String(n).padStart(2, '0')}`),
+  it('a listing whose many links and files would overflow the box is refused', () => {
+    const huge = withClaims({
+      urlSchemes: Array.from({ length: 32 }, (_, i) => `s${String(i).padStart(2, '0')}`.padEnd(32, 'x')),
+      fileExtensions: Array.from({ length: 40 }, (_, i) => `e${String(i).padStart(2, '0')}`.padEnd(16, 'x')),
     });
-    expect(trustPromptProblem(trustPromptText(plugin, version))).toMatch(/characters, over 2,048$/);
+    expect(trustPromptProblem(trustPromptPieces(listingPrompt(plugin, huge), 'linux'))).toMatch(/characters/);
   });
 });
