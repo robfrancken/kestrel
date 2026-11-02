@@ -758,3 +758,36 @@
   verified: not yet walked
   version: none
   os: [macOS]
+- id: PLUG-1
+  title: Drivers fetches the real registry's signed list, and the ledger lists it
+  steps:
+    - On Windows and Linux, once the maintainer has landed the registry keys and signed the first list, open Settings → Drivers.
+    - Expect the registry's drivers listed, and the Network ledger to list raw.githubusercontent.com under the registry, and nothing else new.
+  verified: not yet walked
+  version: none
+  os: [Windows, Linux]
+- id: PLUG-3
+  title: The trust prompt's text on each OS
+  steps:
+    - On macOS, Windows and Linux, install a driver from Settings → Drivers. Read main's box - expect "Install this driver?", the driver's quoted name, its id and version, "Installing a driver means trusting it with your account", the publisher, repository, licence, engines, conformance and SHA-256 lines, and the line saying a decline lasts until restart.
+    - Expect "It can also decrypt every password" on Windows and Linux only, never on macOS. Cancel is the default button.
+    - Install a .suitedriver file - expect "Install a driver from an unknown publisher?" and no repository or licence line.
+  verified: not yet walked
+  version: none
+  os: [macOS, Windows, Linux]
+- id: PLUG-4
+  title: Uninstalling a running driver on Windows
+  steps:
+    - On Windows, install a driver and open a connection through it, so its process runs (Task Manager lists it).
+    - Uninstall it from Settings → Drivers - expect the connection to drop, the process gone, and <data folder>\drivers\<id> removed.
+  verified: not yet walked
+  version: none
+  os: [Windows]
+- id: PLUG-8
+  title: A driver folder copied in by hand never runs
+  steps:
+    - Quit the app. Copy an installed driver's version folder to <data folder>/drivers/<another id>/<version> by hand, renaming the id in its suite-driver.json to match.
+    - Start the app and open the connection form's engine picker - expect the copied driver listed unavailable, "copied in by hand, not installed through Drivers", and no process started for it when you try to connect.
+  verified: not yet walked
+  version: none
+  os: [macOS]

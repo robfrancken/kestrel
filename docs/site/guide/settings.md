@@ -286,14 +286,14 @@ Every host {brand} has connected to, or tried to reach, grouped by applet. It's 
 
 <DocsScreenshot name="settings-network" alt="Settings, Network section: Refresh, Export…, and tables of hosts by applet with their reason, what configured them, and when they were first seen and last used" caption="Settings: Network" />
 
-| Column                        | What it shows                                                                                                                         |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| **Host**                      | The host and port. Never a path, a user name or a password.                                                                           |
-| **Reason**                    | Why {brand} connected: a database, an SSH hop, a Server, a backup or restore tool, signing in to GitHub or its API, the update check. |
-| **Configured by**             | What asked for it: a connection, a Server, a GitHub sign-in, the update check. A connection you've deleted says so.                   |
-| **First seen**, **Last used** | When {brand} first and last connected there.                                                                                          |
-| **Connections**, **Blocked**  | How many connections it made, and how many attempts it refused.                                                                       |
-| **Status**                    | **Allowed** while what configured the host still needs it; **Not allowed** once it's changed or deleted.                              |
+| Column                        | What it shows                                                                                                                                                                            |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Host**                      | The host and port. Never a path, a user name or a password.                                                                                                                              |
+| **Reason**                    | Why {brand} connected: a database, an SSH hop, a Server, a backup or restore tool, signing in to GitHub or its API, the update check, the driver registry's list or a driver's download. |
+| **Configured by**             | What asked for it: a connection, a Server, a GitHub sign-in, the update check. A connection you've deleted says so.                                                                      |
+| **First seen**, **Last used** | When {brand} first and last connected there.                                                                                                                                             |
+| **Connections**, **Blocked**  | How many connections it made, and how many attempts it refused.                                                                                                                          |
+| **Status**                    | **Allowed** while what configured the host still needs it; **Not allowed** once it's changed or deleted.                                                                                 |
 
 {brand} blocks a connection to any host nothing you configured needs, and the error offers **Open Network ledger**. Change a connection's host, or delete the connection, and its old row stays but is no longer allowed.
 

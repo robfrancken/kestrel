@@ -1,0 +1,229 @@
+{
+  "manifest": 1,
+  "id": "csv-files",
+  "name": "Fake driver",
+  "version": "0.1.0",
+  "protocol": "1.0",
+  "license": "MIT",
+  "repository": "https://example.com/driver",
+  "binaries": {},
+  "engines": [
+    {
+      "info": {
+        "engine": "csv",
+        "displayName": "Fake",
+        "defaultPort": null,
+        "fields": [
+          {
+            "key": "database",
+            "label": "Database",
+            "kind": "text",
+            "required": true,
+            "group": "main"
+          },
+          {
+            "key": "user",
+            "label": "User",
+            "kind": "text",
+            "required": false,
+            "group": "main"
+          },
+          {
+            "key": "password",
+            "label": "Password",
+            "kind": "password",
+            "required": false,
+            "group": "main"
+          }
+        ],
+        "capabilities": {
+          "schemas": true,
+          "multipleDatabases": true,
+          "databaseSwitchInSession": false,
+          "transactionalDdl": true,
+          "returning": "full",
+          "cancel": true,
+          "explain": true,
+          "columnReorder": false,
+          "objectKinds": [
+            "database",
+            "schema",
+            "table",
+            "view"
+          ],
+          "backup": null,
+          "identifierMaxLength": 63,
+          "features": [
+            "explainPlan",
+            "explainAnalyze",
+            "processList",
+            "locks",
+            "serverStatus",
+            "serverVariables",
+            "principals",
+            "privileges"
+          ]
+        },
+        "urlSchemes": [
+          "csv"
+        ],
+        "fileExtensions": []
+      },
+      "profile": {
+        "sqlToolsDialect": "postgres",
+        "formatterLanguage": "postgresql",
+        "identifier": {
+          "open": "\"",
+          "close": "\""
+        },
+        "string": {
+          "backslashEscapes": false,
+          "nationalPrefix": null
+        },
+        "booleans": {
+          "true": "TRUE",
+          "false": "FALSE"
+        },
+        "qualify": {
+          "database": false,
+          "schema": true
+        },
+        "literals": {
+          "bigint": {
+            "form": "number"
+          },
+          "decimal": {
+            "form": "number"
+          },
+          "date": {
+            "form": "typed",
+            "keyword": "DATE"
+          },
+          "time": {
+            "form": "typed",
+            "keyword": "TIME"
+          },
+          "timestamp": {
+            "form": "typed",
+            "keyword": "TIMESTAMP"
+          },
+          "timestampTz": {
+            "form": "typed",
+            "keyword": "TIMESTAMPTZ"
+          },
+          "interval": {
+            "form": "typed",
+            "keyword": "INTERVAL"
+          },
+          "json": {
+            "form": "string"
+          },
+          "bytes": {
+            "form": "hex",
+            "prefix": "'\\x",
+            "suffix": "'"
+          },
+          "other": {
+            "form": "string"
+          }
+        },
+        "explainPrefix": "EXPLAIN",
+        "typeCatalog": [
+          {
+            "name": "integer",
+            "category": "numeric",
+            "params": "none",
+            "aliases": [
+              "int",
+              "int4"
+            ]
+          },
+          {
+            "name": "bigint",
+            "category": "numeric",
+            "params": "none",
+            "aliases": [
+              "int8"
+            ]
+          },
+          {
+            "name": "numeric",
+            "category": "numeric",
+            "params": "precisionScale",
+            "aliases": [
+              "decimal"
+            ]
+          },
+          {
+            "name": "double precision",
+            "category": "numeric",
+            "params": "none",
+            "aliases": [
+              "float8"
+            ]
+          },
+          {
+            "name": "boolean",
+            "category": "boolean",
+            "params": "none",
+            "aliases": [
+              "bool"
+            ]
+          },
+          {
+            "name": "text",
+            "category": "text",
+            "params": "none"
+          },
+          {
+            "name": "varchar",
+            "category": "text",
+            "params": "length",
+            "defaultLength": 255
+          },
+          {
+            "name": "date",
+            "category": "datetime",
+            "params": "none"
+          },
+          {
+            "name": "time",
+            "category": "datetime",
+            "params": "none"
+          },
+          {
+            "name": "timestamp",
+            "category": "datetime",
+            "params": "none"
+          },
+          {
+            "name": "timestamptz",
+            "category": "datetime",
+            "params": "none"
+          },
+          {
+            "name": "interval",
+            "category": "datetime",
+            "params": "none"
+          },
+          {
+            "name": "json",
+            "category": "json",
+            "params": "none"
+          },
+          {
+            "name": "uuid",
+            "category": "uuid",
+            "params": "none"
+          },
+          {
+            "name": "bytea",
+            "category": "binary",
+            "params": "none"
+          }
+        ],
+        "parameterStyle": "questionMark"
+      }
+    }
+  ]
+}

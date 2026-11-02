@@ -1476,5 +1476,53 @@
     "area": "AI",
     "title": "Hidden while AI is off, blocked with a reason",
     "text": "Hidden while AI is off; blocked with an explanation without access; screenshots, keyboard, locale strings, axe. (v2, [WP 5.17](wp/5.17-ai-assistant.md))"
+  },
+  {
+    "id": "PLUG-1",
+    "area": "Plugins",
+    "title": "The driver registry's signed list",
+    "text": "The driver registry's list is fetched only when the user opens Drivers or presses Check now, as one signed file, through the egress gate with no redirect followed and listed in the Network ledger; it is size-capped, schema-checked, signed by a key built into {brand}, never older than one already seen, and not expired; the last good list is cached. (v2, [WP 5.2](wp/5.2-plugin-manager.md))"
+  },
+  {
+    "id": "PLUG-2",
+    "area": "Plugins",
+    "title": "Installs are checked and land atomically",
+    "text": "Installs download to a temporary folder, match the list's size and SHA-256, unpack refusing escapes, links, devices and oversized archives, check the manifest and this platform's binary, and land by one rename with 5.1's ownership rules. (v2, [WP 5.2](wp/5.2-plugin-manager.md))"
+  },
+  {
+    "id": "PLUG-3",
+    "area": "Plugins",
+    "title": "The trust prompt",
+    "text": "The trust prompt, main's own dialog, shows before a driver's first install and again when its publisher or claims change; declining cancels and downloads nothing. (v2, [WP 5.2](wp/5.2-plugin-manager.md))"
+  },
+  {
+    "id": "PLUG-4",
+    "area": "Plugins",
+    "title": "Updates, rollback and uninstall",
+    "text": "Updates from the cached list, one rollback, and uninstall that removes the driver and stops its host before its files. (v2, [WP 5.2](wp/5.2-plugin-manager.md))"
+  },
+  {
+    "id": "PLUG-5",
+    "area": "Plugins",
+    "title": "Revocation",
+    "text": "A revoked version stops and is unavailable once the list arrives; a withdrawn registry key makes its installs untrusted. (v2, [WP 5.2](wp/5.2-plugin-manager.md))"
+  },
+  {
+    "id": "PLUG-6",
+    "area": "Plugins",
+    "title": "Offline installs from a file",
+    "text": "Installed drivers need no network, and a .suitedriver file installs with the same checks. (v2, [WP 5.2](wp/5.2-plugin-manager.md))"
+  },
+  {
+    "id": "PLUG-7",
+    "area": "Plugins",
+    "title": "The Drivers page",
+    "text": "The Drivers page: installed and available drivers, search, details, conformance summaries, update badges, install from file; the engine picker links to it. (v2, [WP 5.2](wp/5.2-plugin-manager.md))"
+  },
+  {
+    "id": "PLUG-8",
+    "area": "Plugins",
+    "title": "Hand-copied drivers never run",
+    "text": "A driver folder with no install record is unavailable: untrusted and never runs. (v2, [WP 5.2](wp/5.2-plugin-manager.md))"
   }
 ]
