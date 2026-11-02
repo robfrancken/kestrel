@@ -115,7 +115,12 @@ export function startCore(options: StartCoreOptions): CoreHandle {
   };
   // WP 5.1: drivers from outside {brand} in <dataDir>/drivers, listed beside the built-in ones (or the test's).
   const builtins = options.drivers ?? loadBuiltinDrivers();
-  const external = loadExternalDrivers({ dataDir: paths.dataDir, builtins, logger });
+  const external = loadExternalDrivers({
+    dataDir: paths.dataDir,
+    builtins,
+    logger,
+    tracked: store.trackedProcesses,
+  });
   const base = {
     store,
     main,

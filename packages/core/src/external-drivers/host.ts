@@ -52,7 +52,7 @@ export interface HostDeps {
   idleMs?: number;
   handshakeMs?: number;
   now?: () => number;
-  /** Called with each started process's pid, and with null once it is gone (for leftovers after a killed core). */
+  /** Called with each process's pid once its handshake passed, and again once it is gone (leftovers, Step 6). */
   onProcess?: (pid: number, running: boolean) => void;
 }
 
@@ -202,7 +202,6 @@ export function createDriverHost(spec: DriverHostSpec, deps: HostDeps): DriverHo
           expected,
         );
       });
-      if (child.pid !== undefined) deps.onProcess?.(child.pid, true);
       if (!child.stdout || !child.stdin)
         throw lost('crashed', `The ${spec.displayName} driver couldn’t start`);
 
@@ -248,6 +247,9 @@ export function createDriverHost(spec: DriverHostSpec, deps: HostDeps): DriverHo
         ]);
         unavailable = null;
         for (const engine of handshake.engines) bulk.set(engine.id, engine.bulkTables);
+        // After the handshake, not at the spawn: a script has run its interpreter by then, so its identity is the one
+        // it keeps (an identity read at the spawn can still be `/usr/bin/env`).
+        if (child.pid !== undefined && !running.gone) deps.onProcess?.(child.pid, true);
         deps.logger.info('External driver started', {
           ...fields,
           pid: child.pid ?? null,
