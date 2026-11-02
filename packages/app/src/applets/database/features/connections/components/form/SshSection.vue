@@ -10,6 +10,8 @@ import SshHopRow from './SshHopRow.vue';
 
 // SSH tunnelling through 1–5 hops (WP 1.11 scope item 2, spec 01 §4.8). Moving or removing a hop moves its typed
 // secrets with it; a stored secret whose hop moved is deleted when saving (the core keys secrets by hop index).
+// WP 5.19: a connection can't use SSH and a cloud tunnel together, so while a cloud tunnel is set SSH can't be turned
+// on, and says why (CloudTunnelSection does the same the other way round).
 defineProps<{ errors: Record<string, string> }>();
 const store = useConnectionDraftStore();
 const bag = useSecretBag();
@@ -17,6 +19,7 @@ const { t } = useI18n();
 
 const hops = computed(() => store.draft?.ssh?.hops ?? []);
 const route = computed(() => hops.value.map((h) => h.alias ?? h.host ?? '?').join(' → '));
+const cloudTunnel = computed(() => Boolean(store.draft?.tunnel));
 </script>
 
 <template>
@@ -26,6 +29,7 @@ const route = computed(() => hops.value.map((h) => h.alias ?? h.host ?? '?').joi
       <CommonSwitch
         id="connections-ssh-enabled"
         :model-value="hops.length > 0"
+        :disabled="cloudTunnel && hops.length === 0"
         data-testid="connections.form.ssh.enabled"
         @update:model-value="(on: boolean) => bag.remap(store.setSsh(on))"
       />
@@ -37,6 +41,13 @@ const route = computed(() => hops.value.map((h) => h.alias ?? h.host ?? '?').joi
         >{{ t('connections.ssh.summary', { route }) }}</span
       >
     </div>
+    <p
+      v-if="cloudTunnel && hops.length === 0"
+      class="text-muted-foreground text-xs"
+      data-testid="connections.form.ssh.cloudNote"
+    >
+      {{ t('connections.cloud.tunnel.cloudSet') }}
+    </p>
     <datalist id="connections-ssh-aliases">
       <option v-for="host in store.sshHosts" :key="host.alias" :value="host.alias">
         {{ host.hostName ?? '' }}

@@ -824,6 +824,85 @@
       "menus": []
     },
     {
+      "id": "ai.ask",
+      "title": "Ask AI…",
+      "category": "AI",
+      "applet": "database",
+      "keys": {
+        "mac": "⌘L",
+        "win": "Ctrl+L",
+        "linux": "Ctrl+L"
+      },
+      "menus": [
+        {
+          "menu": "resultToolbar",
+          "title": "Ask about these rows"
+        },
+        {
+          "menu": "app.query",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "ai.explainQuery",
+      "title": "Explain query with AI",
+      "category": "AI",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "ai.explainPlan",
+      "title": "Why is this slow? (AI)",
+      "category": "AI",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "ai.fixError",
+      "title": "Fix error with AI",
+      "category": "AI",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "ai.viewContext",
+      "title": "View what is sent to the AI",
+      "category": "AI",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
       "id": "charts.show",
       "title": "Chart the result",
       "category": "Chart",

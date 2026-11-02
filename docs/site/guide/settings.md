@@ -280,6 +280,10 @@ Shortcuts you've changed are marked **Custom**. They are saved with your setting
 
 If the Linux secret storage is weak or missing, this section says so and what to do. See [secret storage on Linux](../troubleshooting.md#secret-storage-on-linux).
 
+## Sync
+
+Keep connections, saved queries, snippets and settings the same on each of your computers, through a folder or a git repository you choose: what to sync, whether passwords sync (encrypted with a passphrase), the status with **Sync now**, and the changes waiting for you. [Sync](./sync.md) explains it all.
+
 ## Network
 
 Every host {brand} has connected to, or tried to reach, grouped by applet. It's kept on your computer and never sent anywhere.

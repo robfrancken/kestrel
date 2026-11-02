@@ -201,6 +201,7 @@ export default defineConfig({
             { text: 'AI in the editor', link: '/guide/ai' },
             { text: 'Coding agents (MCP)', link: '/guide/mcp' },
             { text: 'Settings and themes', link: '/guide/settings' },
+            { text: 'Sync', link: '/guide/sync' },
             { text: 'Keyboard shortcuts', link: '/shortcuts' },
           ],
         },
