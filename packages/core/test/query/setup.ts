@@ -95,6 +95,7 @@ export async function setupQuery(
 
 const RUN_EVENTS = new Set<string>([
   'query.statementStarted',
+  'query.statementProgress',
   'query.resultOpened',
   'query.resultProgress',
   'query.statementFinished',

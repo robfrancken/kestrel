@@ -9,6 +9,7 @@ import {
   type TableStructure,
 } from '@suite/contracts';
 
+import { rowEditsOff, rowEditsRefused } from '../capabilities';
 import type { EditsDeps } from './index';
 import { keyColumns } from '../table/key';
 import { browseSession, summaries } from '../table/statements';
@@ -38,6 +39,7 @@ export async function generate(
   changes: RowChange[],
 ): Promise<GeneratedEdits> {
   const { connections, safety, schema } = deps;
+  if (rowEditsOff(connections.ready(ref.connectionId).capabilities)) throw rowEditsRefused();
   if (safety.effectiveLevel(ref.connectionId).level === 'readOnly')
     throw suiteError('READ_ONLY_VIOLATION', 'The connection is read-only: its rows cannot be edited', {
       hint: 'Change the safe mode of the connection to edit data.',

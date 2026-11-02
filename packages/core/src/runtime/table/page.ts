@@ -7,6 +7,7 @@ import {
 } from '@suite/contracts';
 
 import type { OriginPort, ResultWriter } from '#core/services';
+import { rowEditsOff } from '../capabilities';
 import type { TableDeps } from './index';
 import { keyColumns } from './key';
 import { browseSession, checkAppReads, summaries } from './statements';
@@ -77,12 +78,17 @@ export async function page(
 
   let notEditableReason: ResultInfo['notEditableReason'] = 'readOnly';
   try {
+    // An engine that edits rows later (WP 5.5) never offers a page for editing.
+    const rowEdits = !rowEditsOff(connections.ready(ref.connectionId).capabilities);
+    if (!rowEdits) notEditableReason = 'asyncMutations';
     const key =
-      ref.kind === 'table' || ref.kind === 'partition' ? keyColumns(await schema.table(ref), ref.kind) : null;
+      rowEdits && (ref.kind === 'table' || ref.kind === 'partition')
+        ? keyColumns(await schema.table(ref), ref.kind)
+        : null;
     if (key) {
       results.setEditable(opened.id, { table: ref, keyColumns: key });
       notEditableReason = null;
-    } else if (ref.kind === 'table' || ref.kind === 'partition') notEditableReason = 'noKeyColumns';
+    } else if (rowEdits && (ref.kind === 'table' || ref.kind === 'partition')) notEditableReason = 'noKeyColumns';
     // Cancelled after the statement finished: the client never sees this result's id, so nobody else closes it.
     if (signal?.aborted) throw suiteError('CANCELLED', 'Cancelled');
   } catch (error) {
