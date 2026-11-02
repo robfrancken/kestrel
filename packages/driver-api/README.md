@@ -65,10 +65,11 @@ runConformanceSuite(fixture, {
   skip: { ddlRoundTrip: 'reason shown in the report' },
   // Single cases of a group the engine can't do; the rest of the group runs (CONFORMANCE_CASES). For an engine
   // without cascading foreign keys, suite_orders' key has no delete action, and the suite checks that instead.
-  // errors.unknownDatabase: the engine accepts any database name at connect (CockroachDB). For an engine without
-  // indexes, foreign keys or unique constraints (ClickHouse), structure.addIndex checks that the dialect refuses an
-  // added index with UNSUPPORTED, and introspection.foreignKeys and introspection.uniques that suite_orders and
-  // suite_customers report none (the fixture creates none).
+  // errors.unknownDatabase: the engine accepts any database name at connect (CockroachDB). For an engine that can't
+  // add a plain index (ClickHouse), structure.addIndex checks that the dialect refuses an added plain index with
+  // UNSUPPORTED; for one without foreign keys or unique constraints, introspection.foreignKeys and
+  // introspection.uniques check that suite_orders and suite_customers report none (the fixture creates none). The
+  // bulkTables group's extra tables then have no index or foreign key either.
   skipCases: {
     'structure.addForeignKey': 'reason shown in the report',
     'introspection.foreignKeyCascade': 'reason shown in the report',

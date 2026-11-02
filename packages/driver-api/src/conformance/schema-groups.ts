@@ -378,7 +378,7 @@ export function structureGroup(ctx: SuiteContext): void {
     expect(s.columns.map((c) => c.name)).not.toContain('memo');
   });
 
-  // An engine without indexes declares the case (WP 5.5): its dialect refuses an added index with UNSUPPORTED.
+  // An engine that can't add a plain index declares the case (WP 5.5): its dialect refuses one with UNSUPPORTED.
   const noIndex = ctx.options.skipCases?.['structure.addIndex'];
   const index: TableChange = {
     kind: 'addIndex',

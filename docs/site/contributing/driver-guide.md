@@ -108,11 +108,12 @@ export const <engine>Info: DriverInfo = {
     backup: null,
     identifierMaxLength: 63,
     // Leave these out unless the engine lacks them (ClickHouse sets all five):
-    // transactions: false, // no BEGIN, COMMIT or ROLLBACK
+    // transactions: false, // no BEGIN, COMMIT or ROLLBACK; overrides transactionalDdl and savepoints
     // rowEdits: false, // updates and deletes run later, so the grid never edits rows
     // structureChanges: ['addColumn', 'dropColumn'], // the TableChange kinds the structure editor may offer
     // structureOperations: ['createTable', 'dropObject'], // the StructureOperation kinds it may offer
-    // alterColumnParts: ['comment'], // what an alterColumn may change: 'type', 'nullable', 'default', 'comment'
+    // alterColumnParts: ['comment'], // what an alterColumn may change ('type', 'nullable', 'default', 'comment');
+    //   with it, the name, autoIncrement and collation never change
   },
 };
 ```
@@ -399,8 +400,8 @@ To skip one test and keep the rest of its group, declare it in `skipCases` inste
 - `structure.addForeignKey`: the engine can't add a foreign key to an existing table.
 - `introspection.foreignKeyCascade`: the engine has no cascading foreign keys. The fixture creates `suite_orders`' key with no delete action, and the suite checks that instead.
 - `errors.unknownDatabase`: the engine accepts any database name at connect, and errors only when a name resolves (CockroachDB).
-- `structure.addIndex`: the engine has no indexes. The suite checks that the dialect refuses an added index with UNSUPPORTED instead.
-- `introspection.foreignKeys`: the engine has no foreign keys. The fixture creates none, and the suite checks that `suite_orders` reports none.
+- `structure.addIndex`: the engine can't add a plain index (ClickHouse's data-skipping indexes aren't one). The suite checks that the dialect refuses an added plain index with UNSUPPORTED instead, and the `bulkTables` group's extra tables have no index.
+- `introspection.foreignKeys`: the engine has no foreign keys. The fixture creates none, the suite checks that `suite_orders` reports none, and the `bulkTables` group's extra tables have none.
 - `introspection.uniques`: the engine has no unique constraints. The fixture creates none, and the suite checks that `suite_customers` reports none.
 
 ## 9. Run it

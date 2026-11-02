@@ -72,7 +72,10 @@ export const STRUCTURE_OPERATION_KINDS = [
   'createDatabase',
 ] as const satisfies readonly StructureOperation['kind'][];
 
-/** WP 5.5 (2.46.0): the parts of a column an `alterColumn` may change, for a driver that can change only some. */
+/**
+ * WP 5.5 (2.46.0): the parts of a column an `alterColumn` may change, for a driver that can change only some. With
+ * `alterColumnParts`, any other change to a column (its name, `autoIncrement`, `collation`) is refused too.
+ */
 export const ALTER_COLUMN_PARTS = ['type', 'nullable', 'default', 'comment'] as const;
 export type AlterColumnPart = (typeof ALTER_COLUMN_PARTS)[number];
 
@@ -92,11 +95,15 @@ export interface DriverCapabilities {
   security?: SecurityCapabilities; // WP 5.11 (K3): declared with `securityDdl`; absent without it
   savepoints?: boolean; // WP 5.6 (2.40.0): absent = true; false (Redshift): the core never relies on a SAVEPOINT
   // WP 5.5 (2.46.0), each absent for "everything", as before (ClickHouse sets them all):
-  transactions?: boolean; // absent = true; false: no BEGIN, COMMIT or ROLLBACK; the core refuses what needs one
+  // absent = true; false: no BEGIN, COMMIT or ROLLBACK; the core refuses what needs one. It overrides transactionalDdl
+  // and savepoints: without transactions, neither DDL nor savepoints run in one, whatever those say.
+  transactions?: boolean;
   rowEdits?: boolean; // absent = true; false: table pages and results are never editable ('asyncMutations')
   structureChanges?: TableChange['kind'][]; // absent = every kind; the structure editor offers only these
   structureOperations?: StructureOperation['kind'][]; // absent = every kind
-  alterColumnParts?: AlterColumnPart[]; // absent = every part; what an alterColumn may change
+  // absent = every part; what an alterColumn may change. When present, every other ColumnDefinition field (the name,
+  // autoIncrement, collation) must not change either: a rename is renameColumn.
+  alterColumnParts?: AlterColumnPart[];
 }
 
 export interface ConnectionFieldSpec {
