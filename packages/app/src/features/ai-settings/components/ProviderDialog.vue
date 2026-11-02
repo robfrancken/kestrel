@@ -15,13 +15,16 @@ import { computed, shallowRef, useId, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { visibleControls } from '#app/shared/controls';
+import { useShell } from '#app/shell/use-shell';
 import type { AiSettings } from '../composables/ai-settings';
 import { PRESETS, suggestedModel, type PresetId } from '../composables/providers';
 
 // Adding or editing a provider (WP 5.16 plan §3.8 item 2, §3.1.3). The key is write-only: its field is never filled
-// in, the key goes to the core once on Save or Test connection and the field is cleared; a saved key shows as "A key
-// is saved." with Replace and Remove. Test connection saves first (the core tests what it holds) and lists the models;
-// an empty model then takes the suggested one. The model is free text with the listed ones offered.
+// in, the key goes to the core once on Save or Save and test and the field is cleared; a saved key shows as "A key is
+// saved." with Replace and Delete saved key…, which asks first. Save and test saves first (the core tests what it
+// holds) and lists the models; an empty model then takes the suggested one. Saving a changed base URL deletes the
+// saved key in the core, so either save asks first (UI clarity audit items 29–30). The model is free text with the
+// listed ones offered.
 const props = defineProps<{
   request: { provider: AiProvider } | { preset: PresetId } | null;
   enabled: boolean;
@@ -29,6 +32,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ close: [] }>();
 const { t } = useI18n();
+const shell = useShell();
 
 /** The provider as the core last saved it; null until the first save of a new one. */
 const current = shallowRef<AiProvider | null>(null);
@@ -85,9 +89,25 @@ function draft(): AiProviderDraft {
   };
 }
 
-/** Saves the fields, and the key when one was typed; once the core holds it, the field is emptied. */
-async function persist(): Promise<AiProvider> {
+/**
+ * Saves the fields, and the key when one was typed; once the core holds it, the field is emptied. Resolves null when
+ * the user keeps the saved key a changed base URL would delete.
+ */
+async function persist(): Promise<AiProvider | null> {
   const typed = showKey.value && key.value !== '' ? key.value : null;
+  if (
+    keyCleared.value &&
+    typed === null &&
+    !(await shell.dialogs.confirm({
+      title: t('ai-settings.dialog.keyClearedTitle'),
+      message: t('ai-settings.dialog.keyClearedMessage', {
+        name: visibleControls(current.value?.name ?? ''),
+      }),
+      confirmLabel: t('ai-settings.dialog.keyClearedConfirm'),
+      destructive: true,
+    }))
+  )
+    return null;
   const saved = await props.settings.saveProvider(draft(), typed);
   key.value = '';
   current.value = saved;
@@ -110,14 +130,14 @@ async function run(action: () => Promise<void>): Promise<void> {
 
 const save = (): Promise<void> =>
   run(async () => {
-    await persist();
-    emit('close');
+    if (await persist()) emit('close');
   });
 
 const test = (): Promise<void> =>
   run(async () => {
     tested.value = null;
     const saved = await persist();
+    if (!saved) return;
     const result = await props.settings.testProvider(saved.id);
     if (!result.ok) {
       tested.value = { error: result.error.message };
@@ -130,7 +150,18 @@ const test = (): Promise<void> =>
 
 const removeKey = (): Promise<void> =>
   run(async () => {
-    if (current.value) current.value = await props.settings.setKey(current.value.id, null);
+    const provider = current.value;
+    if (
+      !provider ||
+      !(await shell.dialogs.confirm({
+        title: t('ai-settings.dialog.removeKeyTitle', { name: visibleControls(provider.name) }),
+        message: t('ai-settings.dialog.removeKeyMessage'),
+        confirmLabel: t('ai-settings.dialog.removeKeyConfirm'),
+        destructive: true,
+      }))
+    )
+      return;
+    current.value = await props.settings.setKey(provider.id, null);
   });
 
 const testedText = computed(() => {
@@ -256,10 +287,14 @@ const id = `ai-provider-${useId()}`;
             variant="outline"
             type="button"
             :disabled="!enabled || !canSave"
+            :aria-describedby="`${id}-test-hint`"
             data-testid="ai-settings.provider.test"
             @click="test()"
             >{{ t('ai-settings.dialog.test') }}</CommonButton
           >
+          <p :id="`${id}-test-hint`" class="text-text-2 text-xs" data-testid="ai-settings.provider.test.hint">
+            {{ t('ai-settings.dialog.testHint') }}
+          </p>
           <p v-if="!enabled" class="text-text-2 text-xs" data-testid="ai-settings.provider.test.off">
             {{ t('ai-settings.dialog.testOff') }}
           </p>
