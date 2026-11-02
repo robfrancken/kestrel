@@ -458,6 +458,9 @@ importers:
       '@suite/driver-api':
         specifier: workspace:*
         version: link:../driver-api
+      '@suite/driver-clickhouse':
+        specifier: workspace:*
+        version: link:../driver-clickhouse
       '@suite/driver-duckdb':
         specifier: workspace:*
         version: link:../driver-duckdb
@@ -519,9 +522,6 @@ importers:
         specifier: ^3.4.0
         version: 3.4.0
     devDependencies:
-      '@suite/driver-clickhouse':
-        specifier: workspace:*
-        version: link:../driver-clickhouse
       '@suite/driver-protocol-sdk-node':
         specifier: workspace:*
         version: link:../driver-protocol-sdk-node

@@ -76,6 +76,17 @@ const redshiftDraft: ConnectionDraft = {
   ssl: { mode: 'verify-full', caFile: null, certFile: null, keyFile: null },
 };
 
+// WP 5.5 (plan §2.17): on the MySQL data, databases without schemas, with ClickHouse's own version.
+const clickhouseDraft: ConnectionDraft = {
+  ...libsqlDraft,
+  name: 'events',
+  engine: 'clickhouse',
+  host: 'abc123.eu-west-1.aws.clickhouse.cloud',
+  port: 8443,
+  database: 'shop',
+  user: 'default',
+};
+
 describe('connections.open', () => {
   it('asks about prod-eu’s host key the first time, then remembers an accepted-and-saved key', async () => {
     const { core } = start();
@@ -220,6 +231,33 @@ describe('connections.open', () => {
         draft.engine,
       ).toContain('orders');
     }
+  });
+
+  it('opens a ClickHouse connection on the MySQL data, its table pages not editable for asyncMutations', async () => {
+    const { core } = start();
+    const saved = await core.connections.save({ draft: clickhouseDraft });
+    const info = await core.connections.open({ id: saved.id });
+    expect(info).toMatchObject({
+      engine: 'clickhouse',
+      serverVersion: '26.8.36.3',
+      serverVersionNumber: 260836,
+      currentSchema: null,
+      capabilities: { schemas: false, transactions: false, rowEdits: false, alterColumnParts: ['comment'] },
+    });
+    expect(await core.connections.test({ draft: clickhouseDraft })).toMatchObject({
+      ok: true,
+      serverVersion: '26.8.36.3',
+    });
+    const ref: ObjectRef = {
+      connectionId: saved.id,
+      database: 'shop',
+      schema: null,
+      name: 'orders',
+      kind: 'table',
+    };
+    const page = await core.table.page({ ref, filters: null, sort: [], offset: 0, limit: 5 });
+    expect(page.rows.length).toBeGreaterThan(0);
+    expect(page.result).toMatchObject({ editable: null, notEditableReason: 'asyncMutations' });
   });
 
   it('rejects calls that need an open connection', async () => {
@@ -433,6 +471,30 @@ describe('connections.test, parseUrl, save and files', () => {
     expect((await core.connections.parseUrl({ url: 'libsql://127.0.0.1:8080?tls=0' })).draft).toMatchObject({
       port: 8080,
       ssl: { mode: 'disable' },
+    });
+    // WP 5.5 (plan §2.2): as @suite/driver-clickhouse reads them, the password into the secrets only.
+    expect(
+      await core.connections.parseUrl({
+        url: 'clickhouse://ada:s%40cret@abc.clickhouse.cloud/events?max_threads=4&async_insert=1&x-y=1',
+      }),
+    ).toEqual({
+      draft: {
+        engine: 'clickhouse',
+        host: 'abc.clickhouse.cloud',
+        port: null,
+        user: 'ada',
+        database: 'events',
+        ssl: { mode: 'verify-full', caFile: null, certFile: null, keyFile: null },
+        options: { settings: 'max_threads=4\nasync_insert=1' },
+        secrets: { dbPassword: 's@cret' },
+      },
+      warnings: ['The URL parameter “x-y” was ignored.'],
+    });
+    expect((await core.connections.parseUrl({ url: 'ch://127.0.0.1:8123?secure=false' })).draft).toEqual({
+      engine: 'clickhouse',
+      host: '127.0.0.1',
+      port: 8123,
+      ssl: { mode: 'disable', caFile: null, certFile: null, keyFile: null },
     });
     expect(await core.connections.parseUrl({ url: '/data/orders.PARQUET' })).toEqual({
       draft: { engine: 'duckdb', file: '/data/orders.PARQUET' },

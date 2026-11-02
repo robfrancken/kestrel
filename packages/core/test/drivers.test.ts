@@ -10,9 +10,10 @@ import {
 } from '../src/server/drivers';
 
 describe('driver registry', () => {
-  it('discovers the eight built-in engines from src/drivers', () => {
+  it('discovers the nine built-in engines from src/drivers', () => {
     const registry = createDriverRegistry(loadBuiltinDrivers());
     expect(registry.list().map((d) => d.engine)).toEqual([
+      'clickhouse',
       'cockroachdb',
       'duckdb',
       'libsql',

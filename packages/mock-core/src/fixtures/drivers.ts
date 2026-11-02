@@ -369,8 +369,83 @@ const duckdbInfo: DriverInfo = {
   fileExtensions: ['duckdb', 'ddb', 'parquet', 'csv', 'tsv', 'json', 'jsonl', 'ndjson'],
 };
 
+// A hand copy of @suite/driver-clickhouse's info (mock-core imports no driver), so drivers.list agrees on both targets.
+const clickhouseInfo: DriverInfo = {
+  engine: 'clickhouse',
+  displayName: 'ClickHouse',
+  icon: 'clickhouse',
+  defaultPort: 8443,
+  fields: [
+    {
+      key: 'host',
+      label: 'Host',
+      kind: 'text',
+      required: true,
+      group: 'main',
+      placeholder: 'localhost',
+      help: 'A host name or IP address, such as a ClickHouse Cloud service’s. Paste a clickhouse:// URL to fill the form.',
+    },
+    {
+      key: 'port',
+      label: 'Port',
+      kind: 'number',
+      required: false,
+      group: 'main',
+      help: 'Empty: 8443 for HTTPS, or 8123 for plain HTTP to this computer. Through an SSH tunnel, enter the server’s HTTP port (8123).',
+    },
+    { key: 'user', label: 'User', kind: 'text', required: false, group: 'main', placeholder: 'default' },
+    { key: 'password', label: 'Password', kind: 'password', required: false, group: 'main' },
+    {
+      key: 'database',
+      label: 'Database',
+      kind: 'text',
+      required: false,
+      group: 'main',
+      placeholder: 'default',
+    },
+    {
+      key: 'options.settings',
+      label: 'Settings',
+      kind: 'text',
+      required: false,
+      group: 'advanced',
+      help: 'ClickHouse settings sent with every request, one name=value per line, such as max_threads=4.',
+    },
+  ],
+  capabilities: {
+    schemas: false,
+    multipleDatabases: true,
+    databaseSwitchInSession: true,
+    transactionalDdl: false,
+    returning: 'none',
+    cancel: true,
+    explain: true,
+    columnReorder: false,
+    objectKinds: ['database', 'table', 'view', 'materializedView', 'function'],
+    backup: null,
+    identifierMaxLength: 255,
+    features: [],
+    savepoints: false,
+    transactions: false,
+    rowEdits: false,
+    structureChanges: ['addColumn', 'alterColumn', 'dropColumn', 'renameColumn', 'setComment'],
+    structureOperations: [
+      'createTable',
+      'alterTable',
+      'dropObject',
+      'truncateTable',
+      'renameObject',
+      'createDatabase',
+    ],
+    alterColumnParts: ['comment'],
+  },
+  urlSchemes: ['clickhouse', 'ch'],
+  fileExtensions: [],
+};
+
 /** In the order the core's registry lists them (by driver file name). */
 export const DRIVERS: readonly DriverInfo[] = [
+  clickhouseInfo,
   cockroachdbInfo,
   duckdbInfo,
   libsqlInfo,
