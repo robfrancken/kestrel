@@ -105,6 +105,7 @@ function create(): void {
             <p v-if="mismatch" class="text-danger text-xs" role="alert">{{ t('users.password.mismatch') }}</p>
           </div>
         </template>
+        <p class="text-text-2 text-xs" data-testid="users.new.staged">{{ t('users.staged') }}</p>
         <CommonDialogFooter>
           <CommonButton
             type="button"

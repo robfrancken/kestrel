@@ -94,6 +94,7 @@ async function openDefinitions(): Promise<void> {
         variant="outline"
         size="icon-sm"
         :aria-label="t('schemaDiff.toolbar.swap')"
+        :title="`${t('schemaDiff.toolbar.swap')}. ${t('schemaDiff.toolbar.swapHelp')}`"
         data-testid="schemaDiff.swap"
         @click="session.swap()"
       >
@@ -193,6 +194,7 @@ async function openDefinitions(): Promise<void> {
                 :scripting="state.scripting"
                 :dialect="dialect"
                 :can-open-in-query="canOpenInQuery"
+                :target-label="scopeLabel(payload.target)"
                 @format="session.setFormat($event)"
                 @copy="session.copy()"
                 @save="session.save()"
@@ -206,9 +208,9 @@ async function openDefinitions(): Promise<void> {
     </template>
 
     <ReviewDialog
-      v-if="state.script"
+      v-if="state.reviewScript"
       :open="state.reviewing"
-      :script="state.script"
+      :script="state.reviewScript"
       :destructive="destructive"
       :target="scopeLabel(payload.target)"
       :dialect="dialect"

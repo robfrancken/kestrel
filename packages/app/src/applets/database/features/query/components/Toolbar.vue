@@ -82,6 +82,7 @@ function onSchema(value: string): void {
     >
       <ToolbarButton
         :label="t('query.toolbar.run')"
+        :hint="t('query.toolbar.runHint')"
         :icon="Play"
         command-id="query.run"
         show-label

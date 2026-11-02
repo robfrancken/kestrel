@@ -121,7 +121,7 @@ test.describe('against the test environment’s CockroachDB node', () => {
     { tag: ['@PGC-3'], annotation: { type: 'os', description: 'Linux' } },
     async ({ page, core }) =>
       withConnection(page, core, async (connection) => {
-        const { welcome, explorer, plan, activity } = pagesFor(page);
+        const { welcome, explorer, plan, activity, confirm: ask } = pagesFor(page);
         await welcome.connect(NAME);
         await explorer.expectConnected(NAME);
 
@@ -144,6 +144,7 @@ test.describe('against the test environment’s CockroachDB node', () => {
         await activity.open();
         await activity.row('pg_sleep').click();
         await activity.action('cancelQuery').click();
+        await ask.confirm();
         const confirm = page.getByTestId('safety.confirm.confirm');
         if (await confirm.isVisible({ timeout: 2000 }).catch(() => false)) await confirm.click();
         expect(await sleeping).toBe('stopped');

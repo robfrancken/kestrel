@@ -65,17 +65,27 @@ const rows = computed(() => source.value?.rowCount ?? 0);
         <EmptyState
           v-if="status === 'noResult'"
           :title="t('charts.state.noResult')"
+          :description="t('charts.state.runHelp')"
           :action="{ label: t('charts.state.run'), commandId: 'query.runAll' }"
           data-testid="charts.empty"
         />
         <EmptyState
           v-else-if="status === 'closed'"
           :title="t('charts.state.closed')"
+          :description="t('charts.state.runHelp')"
           :action="{ label: t('charts.state.run'), commandId: 'query.runAll' }"
           data-testid="charts.closed"
         />
-        <EmptyState v-else-if="status === 'nothing'" :title="t('charts.state.nothing')" data-testid="charts.nothing" />
-        <EmptyState v-else-if="status === 'noRows'" :title="t('charts.state.noRows')" data-testid="charts.noRows" />
+        <EmptyState
+          v-else-if="status === 'nothing'"
+          :title="t('charts.state.nothing')"
+          data-testid="charts.nothing"
+        />
+        <EmptyState
+          v-else-if="status === 'noRows'"
+          :title="t('charts.state.noRows')"
+          data-testid="charts.noRows"
+        />
         <div
           v-else-if="status === 'waiting' || status === 'loading'"
           class="flex h-full flex-col items-center justify-center gap-3"
@@ -109,7 +119,11 @@ const rows = computed(() => source.value?.rowCount ?? 0);
             {{ t('charts.state.retry') }}
           </CommonButton>
         </div>
-        <div v-else-if="status === 'failed' && error" class="flex flex-col gap-3 p-4" data-testid="charts.error">
+        <div
+          v-else-if="status === 'failed' && error"
+          class="flex flex-col gap-3 p-4"
+          data-testid="charts.error"
+        >
           <ErrorBlock :error="error" :title="t('charts.state.error')" />
           <div>
             <CommonButton size="sm" data-testid="charts.error.retry" @click="session.retry()">

@@ -40,9 +40,9 @@ const id = (name: string): string => `query.result.${props.resultId}.edits.${nam
         variant="ghost"
         class="h-6 text-xs"
         :data-testid="id('discard')"
-        @click="editing.discard()"
+        @click="editing.confirmDiscard()"
       >
-        {{ t('query.edits.discard') }}
+        {{ t('query.edits.discard', { count: pending }, pending) }}
       </CommonButton>
     </template>
   </div>

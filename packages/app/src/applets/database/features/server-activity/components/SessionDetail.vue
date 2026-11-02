@@ -28,11 +28,16 @@ const emit = defineEmits<{
 const { t } = useI18n();
 const pane = useTemplateRef<HTMLElement>('pane');
 
-const ACTIONS: { action: RowAction; label: string; destructive?: boolean }[] = [
+const ACTIONS: { action: RowAction; label: string; help?: string; destructive?: boolean }[] = [
   { action: 'copy', label: 'serverActivity.action.copy' },
   { action: 'open', label: 'serverActivity.action.open' },
   { action: 'explain', label: 'serverActivity.action.explain' },
-  { action: 'cancelQuery', label: 'serverActivity.action.cancelQuery', destructive: true },
+  {
+    action: 'cancelQuery',
+    label: 'serverActivity.action.cancelQuery',
+    help: 'serverActivity.action.cancelQueryHelp',
+    destructive: true,
+  },
   { action: 'endSession', label: 'serverActivity.action.endSession', destructive: true },
 ];
 
@@ -78,7 +83,7 @@ defineExpose({ focus });
           size="sm"
           :variant="entry.destructive ? 'outline' : 'secondary'"
           :disabled="why(entry.action, process) !== null"
-          :title="why(entry.action, process) ?? undefined"
+          :title="why(entry.action, process) ?? (entry.help ? t(entry.help) : undefined)"
           :data-testid="`serverActivity.detail.${entry.action}`"
           @click="emit('action', entry.action, process)"
           >{{ t(entry.label) }}</CommonButton

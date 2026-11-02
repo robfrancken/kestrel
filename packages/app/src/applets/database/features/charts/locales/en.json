@@ -85,7 +85,8 @@
     },
     "state": {
       "noResult": "Run the query to chart its result.",
-      "run": "Run all",
+      "run": "Run every statement in the editor",
+      "runHelp": "Statements that change data run too.",
       "waiting": "The chart draws once every row has arrived.",
       "nothing": "No column of this result can be charted. A chart needs a number, a date or a category column.",
       "noRows": "The result has no rows.",

@@ -79,8 +79,10 @@ export class TableBrowser {
     await this.page.getByTestId('tableBrowser.toolbar.delete').click();
   }
 
+  /** Discard, then the confirmation naming how many changes go. */
   async discard(): Promise<void> {
     await this.page.getByTestId('tableBrowser.toolbar.discard').click();
+    await this.page.getByTestId('shell.dialog.confirm').click();
   }
 
   /** Why the table is read-only (`noKey`…), when it is. */

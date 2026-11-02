@@ -202,13 +202,29 @@ async function saveAndConnect(): Promise<void> {
   if (id) await openConnection(ctx, id);
 }
 
+/** Saving deletes a stored secret whose policy became "ask every time": the user confirms that first. */
+async function confirmAskDeletes(draft: ConnectionDraft): Promise<boolean> {
+  const count = Object.entries(draft.secrets ?? {}).filter(
+    ([key, value]) => value === null && store.policyOf(key as SecretKey) === 'ask',
+  ).length;
+  if (count === 0) return true;
+  return ctx.dialogs.confirm({
+    title: t('connections.secret.askConfirm.title', { count }, count),
+    message: t('connections.secret.askConfirm.message', { count }, count),
+    confirmLabel: t('connections.secret.askConfirm.confirm', { count }, count),
+    destructive: true,
+  });
+}
+
 async function save(): Promise<string | null> {
   if (!store.draft || !valid.value || saving.value) return null;
+  const draft = outgoing();
+  if (!(await confirmAskDeletes(draft))) return null;
   saving.value = true;
   saveError.value = null;
   cloudStore.forget();
   try {
-    const config = await core.connections.save({ draft: outgoing() });
+    const config = await core.connections.save({ draft });
     bag.reset();
     connections.upsert(config);
     ctx.toasts.show({ kind: 'success', title: t('connections.form.saved', { name: config.name }) });

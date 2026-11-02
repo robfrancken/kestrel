@@ -22,6 +22,8 @@ export interface SessionState {
   filter: string;
   format: ScriptFormat;
   script: ScriptResult | null;
+  /** The SQL the review shows: what Apply runs, whatever format the script pane shows. */
+  reviewScript: ScriptResult | null;
   scripting: boolean;
   /** A compare or script that failed. */
   error: SuiteError | null;
@@ -41,7 +43,7 @@ export interface DiffSession {
   setChecked(next: Set<string>): void;
   setFormat(format: ScriptFormat): void;
   focus(id: string | null): void;
-  review(): void;
+  review(): Promise<void>;
   closeReview(): void;
   apply(): Promise<void>;
   copy(): Promise<void>;
@@ -69,6 +71,7 @@ export function createSession(
     filter: '',
     format: 'sql',
     script: null,
+    reviewScript: null,
     scripting: false,
     error: null,
     banner: null,
@@ -217,8 +220,19 @@ export function createSession(
     focus(id) {
       state.focusedId = id;
     },
-    review() {
-      if ((state.script?.statements.length ?? 0) > 0) state.reviewing = true;
+    async review() {
+      const { diff, script } = state;
+      if (diff === null || script === null || script.statements.length === 0) return;
+      // A Laravel migration is only what the user copies: the core applies the SQL, so the review shows that.
+      try {
+        state.reviewScript =
+          state.format === 'sql'
+            ? script
+            : await ctx.core.diff.script({ diffId: diff.diffId, selection: selection(), format: 'sql' });
+        state.reviewing = true;
+      } catch (cause) {
+        failed(toSuiteError(cause));
+      }
     },
     closeReview() {
       if (!state.applying) state.reviewing = false;

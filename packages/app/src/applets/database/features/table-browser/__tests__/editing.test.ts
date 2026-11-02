@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { defineFeature } from '#app/shell/types';
 import {
@@ -75,6 +75,14 @@ describe('staging from grid events', () => {
     });
     c.editing.onEdit({ row: 1, column: 'name', value: 'gone' });
     await settle();
+    const confirm = vi.spyOn(app.shell.dialogs, 'confirm').mockResolvedValueOnce(false);
+    expect(byTestId('tableBrowser.toolbar.discard')?.textContent?.trim()).toBe('Discard 1 change');
+    await click('tableBrowser.toolbar.discard');
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({ confirmLabel: 'Discard 1 change', destructive: true }),
+    );
+    expect(c.edits.pending.value).toBe(1);
+    confirm.mockResolvedValueOnce(true);
     await click('tableBrowser.toolbar.discard');
     expect(c.edits.pending.value).toBe(0);
   });
@@ -116,6 +124,7 @@ describe('staging from grid events', () => {
     app = await mountTable();
     const c = await openTable(app, sqliteRef('countries'));
     c.editing.onInsertRow({ after: null });
+    vi.spyOn(app.shell.dialogs, 'confirm').mockResolvedValue(true);
     await app.shell.commands.run('tableBrowser.discard', undefined, 'api');
     expect(c.edits.pending.value).toBe(0);
     mod('f');

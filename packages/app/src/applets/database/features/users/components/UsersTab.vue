@@ -76,6 +76,18 @@ function askDrop(principal: DbPrincipal): void {
   users.dialog.value = 'drop';
 }
 
+/** Discard all: every staged change, for every account and database, goes. Asks first (UI clarity audit item 16). */
+async function discardAll(): Promise<void> {
+  const count = users.changes.value.length;
+  const ok = await shell.dialogs.confirm({
+    title: t('users.changes.discardTitle', { count }, count),
+    message: t('users.changes.discardMessage'),
+    confirmLabel: t('users.changes.discardConfirm', { count }, count),
+    destructive: true,
+  });
+  if (ok) users.discard();
+}
+
 function focusList(): void {
   listArea.value?.querySelector<HTMLElement>('[role="listbox"]')?.focus();
 }
@@ -255,7 +267,7 @@ onMounted(() => {
       v-if="users.changes.value.length > 0"
       :changes="users.changes.value"
       @remove="(id) => users.setChanges(unstage(users.changes.value, id, users.box))"
-      @discard="users.discard()"
+      @discard="discardAll"
     />
 
     <ReviewDialog :open="dialog === 'review'" :tab="users" @close="close" />

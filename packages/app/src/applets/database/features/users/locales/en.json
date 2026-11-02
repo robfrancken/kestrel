@@ -79,6 +79,11 @@
       "maxUserConnections": "Simultaneous connections",
       "passwordLifetimeDays": "Password lifetime (days)"
     },
+    "attributeHelp": {
+      "superuser": "Skips every permission check on this server.",
+      "replication": "Can stream a copy of all data, as a replica does.",
+      "ignoresRowSecurity": "Sees and changes every row, ignoring row policies."
+    },
     "why": {
       "own": "This is the account this connection signs in as.",
       "readOnly": "This connection is read-only."
@@ -142,7 +147,10 @@
     "changes": {
       "label": "Staged changes",
       "title": "{count} change to review | {count} changes to review",
-      "discard": "Discard all",
+      "discard": "Discard the account change | Discard all {count} account changes",
+      "discardTitle": "Discard {count} change? | Discard {count} changes?",
+      "discardMessage": "Drops the staged changes for every account and database, staged passwords included. Nothing has run on the server. This can't be undone.",
+      "discardConfirm": "Discard {count} change | Discard {count} changes",
       "remove": "Remove",
       "removeLabel": "Remove: {change}"
     },
@@ -204,15 +212,17 @@
       "reassignTo": "Reassign what it owns to",
       "noReassign": "Don't reassign",
       "dropOwned": "Drop what it owns too (the objects and their data)",
-      "confirm": "Drop"
+      "ownedHint": "Reassign or drop what it owns, or the apply can fail.",
+      "confirm": "Add drop to changes"
     },
     "new": {
       "userTitle": "New user",
       "roleTitle": "New role",
       "name": "Name",
       "host": "Host",
-      "create": "Create"
+      "create": "Add to changes"
     },
+    "staged": "Nothing changes on the server until you review and apply your changes.",
     "empty": {
       "filtered": "No accounts match “{query}”.",
       "none": "No accounts to show with these filters.",

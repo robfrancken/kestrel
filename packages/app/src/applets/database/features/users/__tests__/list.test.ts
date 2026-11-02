@@ -89,6 +89,39 @@ describe('the attributes', () => {
     expect(tab.changes.value).toEqual([]);
   });
 
+  it('says what the powerful attributes allow', async () => {
+    app = await mountUsers();
+    const tab = await openUsers(app);
+    tab.select({ name: 'shop_app' });
+    await settle(10);
+    const help = (key: string): string | undefined =>
+      document.querySelector(`[data-testid="users.attributes.help"][data-key="${key}"]`)?.textContent?.trim();
+    expect(help('superuser')).toBe('Skips every permission check on this server.');
+    expect(help('replication')).toBe('Can stream a copy of all data, as a replica does.');
+    expect(help('createdb')).toBeUndefined();
+  });
+
+  it('asks before discarding every staged account change, naming how many', async () => {
+    app = await mountUsers();
+    const tab = await openUsers(app);
+    tab.select({ name: 'shop_app' });
+    await settle(10);
+    one('users.attributes.canLogin').click();
+    await flushPromises();
+    const confirm = vi.spyOn(app.shell.dialogs, 'confirm').mockResolvedValueOnce(false);
+    expect(one('users.changes.discard').textContent?.trim()).toBe('Discard the account change');
+    one('users.changes.discard').click();
+    await flushPromises();
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({ confirmLabel: 'Discard 1 change', destructive: true }),
+    );
+    expect(tab.changes.value).toHaveLength(1);
+    confirm.mockResolvedValueOnce(true);
+    one('users.changes.discard').click();
+    await flushPromises();
+    expect(tab.changes.value).toEqual([]);
+  });
+
   it('offers the membership options the server has: ADMIN, INHERIT and SET on Postgres, ADMIN on MariaDB', async () => {
     app = await mountUsers();
     let tab = await openUsers(app);

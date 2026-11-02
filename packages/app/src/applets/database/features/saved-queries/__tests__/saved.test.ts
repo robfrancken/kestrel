@@ -42,7 +42,8 @@ describe('library', () => {
     };
     // The client's namespaces are proxies: wrap rather than spread, so every other method stays.
     const api = new Proxy(real, {
-      get: (target, key, receiver): unknown => (key === 'list' ? slowList : Reflect.get(target, key, receiver)),
+      get: (target, key, receiver): unknown =>
+        key === 'list' ? slowList : Reflect.get(target, key, receiver),
     });
     const library = createLibrary(api);
     const first = library.load();
@@ -375,6 +376,12 @@ describe('savedQueries.saveDialog', () => {
       connectionId: CONNECTION_IDS.localSqlite,
     });
     await type('saved-queries.save.name', 'The answer');
+    const only = document.querySelector(
+      '[data-testid="saved-queries.save.scope"] option[value="connection"]',
+    );
+    expect(only?.textContent?.trim()).toMatch(/^Only \S/);
+    expect(only?.textContent).not.toContain(CONNECTION_IDS.localSqlite);
+    expect(byTestId('saved-queries.save.confirm')?.textContent?.trim()).toBe('Save');
     await choose('saved-queries.save.folder', MONTHLY);
     await choose('saved-queries.save.scope', 'connection');
     await click('saved-queries.save.confirm');
@@ -412,6 +419,8 @@ describe('savedQueries.saveDialog', () => {
     const name = (await waitFor('saved-queries.save.name')) as HTMLInputElement;
     expect(name.value).toBe('Top customers');
     expect(((await waitFor('saved-queries.save.folder')) as HTMLSelectElement).value).toBe(REPORTS);
+    expect(byTestId('saved-queries.save.confirm')?.textContent?.trim()).toBe('Replace saved query');
+    expect(byTestId('saved-queries.save.replaceHelp')?.textContent).toContain('Overwrites the saved SQL');
     await click('saved-queries.save.confirm');
     const saved = (await done) as SavedQuery;
     expect(saved.id).toBe(TOP);

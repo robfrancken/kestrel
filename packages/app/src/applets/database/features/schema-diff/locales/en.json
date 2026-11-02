@@ -25,7 +25,8 @@
     "toolbar": {
       "label": "Schema diff",
       "compare": "Compare",
-      "swap": "Swap",
+      "swap": "Swap source and target",
+      "swapHelp": "The target is the database the changes run on.",
       "options": "Options"
     },
     "picker": {
@@ -107,7 +108,8 @@
       "copied": "Script copied",
       "save": "Save as file…",
       "openInQuery": "Open in query tab",
-      "apply": "Apply…",
+      "apply": "Run changes on {target}…",
+      "applyHelp": "Runs the SQL for the checked differences. Laravel mode only changes what you copy.",
       "failed": "Couldn’t write the script"
     },
     "save": {
@@ -129,7 +131,7 @@
       "destructive": "Destructive changes",
       "nonTransactional": "{target} can’t run these changes in one transaction: each one stays applied even if a later one fails.",
       "cancel": "Cancel",
-      "confirm": "Apply"
+      "confirm": "Run on {target}"
     },
     "applied": "Applied {count} statement | Applied {count} statements",
     "banner": {

@@ -278,6 +278,28 @@ describe('restore', () => {
       expect(byTestId(`transfer.restore.${id}`), id).not.toBeNull();
   });
 
+  it('names the database the drop and create options act on', async () => {
+    await openRestore(CONNECTION_IDS.prodEu);
+    expect(text('transfer.restore.clean.label')).toBe('Delete existing tables and data in shop first');
+    expect(text('transfer.restore.createDatabase.label')).toBe('Create database shop first');
+    expect(text('transfer.restore.createDatabase.note')).toContain('fails if it does');
+  });
+
+  it('disables the drop option for a plain SQL file, and drop and create for the built-in runner, saying why', async () => {
+    await openRestore(CONNECTION_IDS.prodEu);
+    const disabled = (id: string): boolean =>
+      byTestId(`transfer.restore.${id}`)?.hasAttribute('disabled') ?? false;
+    expect(disabled('clean')).toBe(false);
+    await type('transfer.restore.path', '/backups/shop.sql');
+    expect(disabled('clean')).toBe(true);
+    expect(text('transfer.restore.clean.note')).toContain('custom-format (.dump)');
+    expect(disabled('createDatabase')).toBe(false);
+    await type('transfer.restore.method', 'runner');
+    expect(disabled('createDatabase')).toBe(true);
+    expect(text('transfer.restore.createDatabase.note')).toContain("don't apply");
+    expect(disabled('stopOnError')).toBe(false);
+  });
+
   it('picks the file through the open dialog', async () => {
     const a = await openRestore(CONNECTION_IDS.prodEu);
     const openFile = vi.spyOn(a.shell.platform, 'openFile').mockResolvedValue(['/backups/shop.sql']);

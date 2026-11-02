@@ -86,6 +86,12 @@ function drop(): void {
           <CommonLabel :for="`${prefix}-owned`">{{ t('users.drop.dropOwned') }}</CommonLabel>
         </div>
       </div>
+      <p class="text-text-2 text-xs" data-testid="users.drop.staged">
+        {{ t('users.staged') }}
+        <template v-if="dropOwned && reassignTo === '' && !dropOwnedToo">{{
+          t('users.drop.ownedHint')
+        }}</template>
+      </p>
       <CommonDialogFooter>
         <CommonButton variant="outline" data-testid="users.drop.cancel" @click="emit('close')">{{
           t('users.cancel')

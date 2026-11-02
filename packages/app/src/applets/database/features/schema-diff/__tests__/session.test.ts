@@ -28,8 +28,14 @@ function sessionWith(apply: () => Promise<unknown>) {
       compare: vi.fn(() =>
         Promise.resolve({ diffId: 'd1', engine: 'mysql', items: [item('i1'), item('i2')], comparedAt: '' }),
       ),
-      script: vi.fn(() =>
-        Promise.resolve({ text: '', statements, warnings: [], destructiveItemIds: [], transactional: false }),
+      script: vi.fn(({ format }: { format: string }) =>
+        Promise.resolve({
+          text: format,
+          statements,
+          warnings: [],
+          destructiveItemIds: [],
+          transactional: false,
+        }),
       ),
       apply: vi.fn(apply),
     },
@@ -50,7 +56,7 @@ describe('an apply that fails', () => {
       Promise.reject(suiteError('QUERY_ERROR', 'boom', { data: { executedStatements: 3 } })),
     );
     await session.compare();
-    session.review();
+    await session.review();
     await session.apply();
     expect(session.state.applyError?.executed).toBe(3);
     expect(session.state.script?.statements).toHaveLength(7);
@@ -67,5 +73,18 @@ describe('an apply that fails', () => {
       expect(session.state.banner).toBe(reason);
       expect(session.state.applyError).toBeNull();
     }
+  });
+});
+
+describe('the review', () => {
+  it('shows the SQL that runs, even while the script pane shows a Laravel migration', async () => {
+    const session = sessionWith(() => Promise.resolve({ status: 'ok', executed: 7 }));
+    await session.compare();
+    session.setFormat('laravel');
+    await vi.waitFor(() => expect(session.state.script?.text).toBe('laravel'));
+    await session.review();
+    expect(session.state.reviewing).toBe(true);
+    expect(session.state.reviewScript?.text).toBe('sql');
+    expect(session.state.script?.text).toBe('laravel');
   });
 });

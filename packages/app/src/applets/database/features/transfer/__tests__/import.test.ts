@@ -228,6 +228,17 @@ describe('import wizard: options, confirmation and job', () => {
     expect(value('transfer.import.onError')).toBe('abort');
   });
 
+  it('says whether stopping undoes the import, following the transaction switch', async () => {
+    await toOptions(CONNECTION_IDS.localSqlite);
+    const abort = (): string | undefined =>
+      document
+        .querySelector('[data-testid="transfer.import.onError"] option[value="abort"]')
+        ?.textContent?.trim();
+    expect(abort()).toBe('Stop and undo the whole import');
+    await click('transfer.import.transaction');
+    expect(abort()).toBe('Stop (rows already imported stay)');
+  });
+
   // WP 5.6 (plan §2.6, review focus 5): Amazon Redshift has no savepoints. Here the SQLite connection reports none.
   it('turns the transaction off while skipping bad rows on an engine without savepoints, and says why', async () => {
     const a = await toOptions(CONNECTION_IDS.localSqlite, () => {

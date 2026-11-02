@@ -23,7 +23,11 @@
       "structure": "Structure",
       "pending": "{count} change | {count} changes",
       "review": "Review and commit",
-      "discard": "Discard"
+      "discard": "Discard {count} change | Discard {count} changes"
+    },
+    "discard": {
+      "title": "Discard {count} change? | Discard {count} changes?",
+      "message": "Drops every change you haven't committed, and its undo history. The table itself isn't touched. This can't be undone."
     },
     "status": {
       "range": "Rows {first}–{last}",

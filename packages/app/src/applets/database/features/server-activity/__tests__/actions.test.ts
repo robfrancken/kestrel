@@ -136,13 +136,34 @@ describe('stopping a session', () => {
 
   it('cancelling a query says which button does what', async () => {
     app = await mountActivity();
+    vi.spyOn(app.shell.dialogs, 'confirm').mockResolvedValue(true);
     const asked = stubConfirm(app, true);
     const toasts = watchToasts(app);
     await selected('4102');
     await click('serverActivity.detail.cancelQuery');
     await until(() => toasts.length > 0);
-    expect(asked[0]).toMatchObject({ action: 'Cancel query', requireTypedName: false });
+    expect(asked[0]).toMatchObject({ action: "Stop this session's query", requireTypedName: false });
     expect(toasts).toEqual([{ kind: 'success', title: 'The query of session 4102 was cancelled.' }]);
+  });
+
+  it("asks before stopping another session's query, at any safety level; Cancel stops nothing", async () => {
+    app = await mountActivity();
+    const confirm = vi.spyOn(app.shell.dialogs, 'confirm').mockResolvedValue(false);
+    const asked = stubConfirm(app, true);
+    const toasts = watchToasts(app);
+    await selected('4102');
+    expect(
+      document.querySelector('[data-testid="serverActivity.detail.cancelQuery"]')?.getAttribute('title'),
+    ).toContain('with an error');
+    await click('serverActivity.detail.cancelQuery');
+    await settle(50);
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({ confirmLabel: 'Stop query', destructive: true }),
+    );
+    expect(confirm.mock.calls[0]?.[0].message).toContain('4102');
+    // The core would have asked on this connection: nothing reached it.
+    expect(asked).toEqual([]);
+    expect(toasts).toEqual([]);
   });
 
   it('a session that ended meanwhile says so and refreshes', async () => {

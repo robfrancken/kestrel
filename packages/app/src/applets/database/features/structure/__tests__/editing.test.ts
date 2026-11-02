@@ -67,8 +67,8 @@ describe('editing', () => {
     expect((byTestId('structure.column.phone.comment') as HTMLInputElement).value).toBe('Mobile number');
   });
 
-  it('adds, drops and restores columns; discard all resets everything', async () => {
-    await openTable(CONNECTION_IDS.localSqlite, 'customers');
+  it('adds, drops and restores columns; discard all asks, then resets everything', async () => {
+    const mounted = await openTable(CONNECTION_IDS.localSqlite, 'customers');
     await click('structure.columns.add');
     await type('structure.column.new1.name', 'nickname');
     await select('structure.column.new1.type.base', 'TEXT');
@@ -81,6 +81,16 @@ describe('editing', () => {
     await click('structure.column.phone.drop');
     expect(pending()).toEqual(['addColumn']);
 
+    const confirm = vi.spyOn(mounted.shell.dialogs, 'confirm').mockResolvedValueOnce(false);
+    expect(byTestId('structure.toolbar.discard')?.textContent?.trim()).toBe(
+      'Discard all changes to this table',
+    );
+    await click('structure.toolbar.discard');
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({ confirmLabel: 'Discard 1 change', destructive: true }),
+    );
+    expect(pending()).toEqual(['addColumn']);
+    confirm.mockResolvedValueOnce(true);
     await click('structure.toolbar.discard');
     expect(pending()).toEqual([]);
     expect(byTestId('structure.column.new1')).toBeNull();

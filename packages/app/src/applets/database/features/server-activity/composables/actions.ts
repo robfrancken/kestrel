@@ -6,6 +6,7 @@ import {
   type SuiteError,
 } from '@suite/contracts';
 
+import { visibleControls } from '#app/shared/controls';
 import type { FeatureContext } from '#app/shell/types';
 
 // The row actions of the Sessions view (WP 5.10 plan §2.9): copy a session's statement, open it in a query tab, plan
@@ -42,7 +43,7 @@ export function whyNot(
 
 export type ActionContext = Pick<
   FeatureContext,
-  'core' | 'services' | 'toasts' | 'i18n' | 'commands' | 'platform'
+  'core' | 'services' | 'toasts' | 'i18n' | 'commands' | 'platform' | 'dialogs'
 >;
 
 const reasonOf = (error: SuiteError): unknown => error.data?.['reason'];
@@ -108,7 +109,9 @@ export async function explainProcess(
 
 /**
  * Cancels the session's query or ends it. The core decides whether to ask; the safety feature's dialog asks, naming
- * the session, with the button saying what happens. `done` and `failed` both mean the list is out of date.
+ * the session, with the button saying what happens. Stopping another account's statement is asked here first, at
+ * every safety level: the core skips its own question at the lower ones. `done` and `failed` both mean the list is
+ * out of date.
  */
 export async function killSession(
   ctx: ActionContext,
@@ -116,6 +119,22 @@ export async function killSession(
 ): Promise<'done' | 'cancelled' | 'failed'> {
   const { connectionId, process, mode } = args;
   const params = { connectionId, processId: process.id, mode };
+  if (mode === 'query') {
+    const stop = await ctx.dialogs.confirm({
+      title: ctx.i18n.t('serverActivity.kill.confirmQuery.title'),
+      message: ctx.i18n.t('serverActivity.kill.confirmQuery.message', {
+        // Another session wrote these: bidi and control characters shown as escapes, as in the detail pane.
+        id: visibleControls(process.id),
+        user:
+          process.user === null
+            ? ctx.i18n.t('serverActivity.kill.confirmQuery.someone')
+            : visibleControls(process.user),
+      }),
+      confirmLabel: ctx.i18n.t('serverActivity.kill.confirmQuery.confirm'),
+      destructive: true,
+    });
+    if (!stop) return 'cancelled';
+  }
   try {
     let answer = await ctx.core.activity.kill(params);
     if (answer.status === 'needsConfirmation') {

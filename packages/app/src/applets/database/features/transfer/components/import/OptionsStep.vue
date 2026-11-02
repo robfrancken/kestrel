@@ -73,7 +73,11 @@ watch(
         class="w-full"
         data-testid="transfer.import.onError"
       >
-        <CommonNativeSelectOption value="abort">{{ t('transfer.import.abort') }}</CommonNativeSelectOption>
+        <CommonNativeSelectOption value="abort">{{
+          choices.useTransaction && !noTransactions
+            ? t('transfer.import.abort')
+            : t('transfer.import.abortKeep')
+        }}</CommonNativeSelectOption>
         <CommonNativeSelectOption value="skip">{{ t('transfer.import.skipRows') }}</CommonNativeSelectOption>
       </CommonNativeSelect>
     </div>

@@ -14,6 +14,7 @@ import type { TabOf } from '#app/shell/types';
 import { foreignKeyLabels } from '#app/shared/foreign-keys';
 import { gridLabels } from '#app/shared/grid/labels';
 import { useShellInternal } from '#app/shell/use-shell';
+import { confirmDiscard } from '../composables/discard';
 import { setMenuSource } from '../composables/editing';
 import { formatCount } from '../composables/format';
 import { useTableBrowserStore } from '../stores/table-tabs';
@@ -184,7 +185,7 @@ onBeforeUnmount(() => {
       @duplicate="editing.duplicateSelected()"
       @delete="editing.deleteSelected()"
       @review="review.start()"
-      @discard="discard"
+      @discard="confirmDiscard(shell, controller)"
     />
     <FilterBar
       v-if="controller.payload.value.filtersOpen"

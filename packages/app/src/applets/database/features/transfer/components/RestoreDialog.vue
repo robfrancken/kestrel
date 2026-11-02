@@ -101,6 +101,21 @@ const FLAGS = computed(() =>
     : (['stopOnError'] as const),
 );
 
+type Flag = (typeof FLAGS.value)[number];
+// Why a flag can't apply, or null: pg_restore drops objects, psql can't, and the SQL-file runner only runs the file.
+function whyOff(flag: Flag): string | null {
+  if (flag === 'clean' && plain.value) return t('transfer.restore.why.customOnly');
+  if (flag === 'createDatabase' && usesRunner.value) return t('transfer.restore.why.runner');
+  return null;
+}
+function flagLabel(flag: Flag): string {
+  const database = target.value?.database;
+  if (flag === 'stopOnError' || !database) return t(`transfer.restore.${flag}`);
+  return t(`transfer.restore.${flag}In`, { database });
+}
+const flagNote = (flag: Flag): string | null =>
+  whyOff(flag) ?? (flag === 'createDatabase' ? t('transfer.restore.createNote') : null);
+
 function openInstead(): void {
   inUse.value = false;
   sqliteMode.value = 'open';
@@ -255,15 +270,30 @@ const toolAlert = computed(() => {
             </CommonNativeSelect>
           </div>
           <div class="grid grid-cols-2 gap-x-4 gap-y-2">
-            <div v-for="flag in FLAGS" :key="flag" class="flex items-center gap-2">
-              <CommonCheckbox
-                :id="`transfer-restore-${flag}`"
-                :model-value="options[flag]"
-                :disabled="usesRunner && flag !== 'stopOnError'"
-                :data-testid="`transfer.restore.${flag}`"
-                @update:model-value="(v) => set(flag, v === true)"
-              />
-              <CommonLabel :for="`transfer-restore-${flag}`">{{ t(`transfer.restore.${flag}`) }}</CommonLabel>
+            <div v-for="flag in FLAGS" :key="flag" class="grid content-start gap-0.5">
+              <div class="flex items-center gap-2">
+                <CommonCheckbox
+                  :id="`transfer-restore-${flag}`"
+                  :model-value="options[flag]"
+                  :disabled="whyOff(flag) !== null"
+                  :aria-describedby="flagNote(flag) ? `transfer-restore-${flag}-note` : undefined"
+                  :data-testid="`transfer.restore.${flag}`"
+                  @update:model-value="(v) => set(flag, v === true)"
+                />
+                <CommonLabel
+                  :for="`transfer-restore-${flag}`"
+                  :data-testid="`transfer.restore.${flag}.label`"
+                  >{{ flagLabel(flag) }}</CommonLabel
+                >
+              </div>
+              <p
+                v-if="flagNote(flag)"
+                :id="`transfer-restore-${flag}-note`"
+                class="text-muted-foreground pl-6 text-xs"
+                :data-testid="`transfer.restore.${flag}.note`"
+              >
+                {{ flagNote(flag) }}
+              </p>
             </div>
           </div>
           <ToolStatus
