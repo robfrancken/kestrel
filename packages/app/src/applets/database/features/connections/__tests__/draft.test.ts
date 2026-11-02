@@ -37,15 +37,14 @@ async function mockDrivers(): Promise<Record<string, DriverInfo>> {
   }
 }
 
-// WP 5.5: ClickHouse Cloud's and Amazon Redshift's certificates chain to public CAs, so a new connection verifies them,
-// as each driver reads a URL without a TLS mode; every other engine with TLS starts at prefer.
+// WP 5.5: ClickHouse Cloud's certificates chain to public CAs, so a new connection verifies them, as the driver reads
+// a URL without a TLS mode; every other engine with TLS starts at prefer.
 describe('the TLS mode a draft starts with', () => {
-  it('is verify-full for ClickHouse and Redshift, prefer for the other engines with TLS, and off for files', async () => {
+  it('is verify-full for ClickHouse, prefer for the other engines with TLS, and off for files', async () => {
     const drivers = await mockDrivers();
     const mode = (engine: string): string => blankDraft(drivers[engine]!).ssl.mode;
     expect(mode('clickhouse')).toBe('verify-full');
-    expect(mode('redshift')).toBe('verify-full');
-    for (const engine of ['postgres', 'cockroachdb', 'mysql', 'mariadb', 'libsql'])
+    for (const engine of ['postgres', 'cockroachdb', 'redshift', 'mysql', 'mariadb', 'libsql'])
       expect(mode(engine), engine).toBe('prefer');
     for (const engine of ['sqlite', 'duckdb']) expect(mode(engine), engine).toBe('disable');
   });
@@ -70,7 +69,7 @@ describe('the TLS mode a draft starts with', () => {
   });
 
   it('keeps the CA and client-certificate files while the mode follows the engine', async () => {
-    const { postgres, clickhouse } = (await mockDrivers());
+    const { postgres, clickhouse } = await mockDrivers();
     const draft = blankDraft(postgres!);
     draft.ssl = { ...draft.ssl, caFile: '/certs/ca.pem' };
     expect(withEngine(draft, postgres!, clickhouse!).ssl).toEqual({

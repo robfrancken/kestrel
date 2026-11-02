@@ -57,13 +57,10 @@ function defaultOptions(driver: DriverInfo): Record<string, string> {
 const usesTls = (driver: DriverInfo): boolean => driver.defaultPort !== null;
 
 /**
- * The TLS mode a new connection starts with where it isn't prefer, as each driver reads a URL without one: ClickHouse
- * Cloud's and Amazon Redshift's certificates chain to public CAs (WP 5.5, WP 5.6).
+ * The TLS mode a new connection starts with where it isn't prefer, as the driver reads a URL without one: ClickHouse
+ * Cloud's certificates chain to public CAs, and prefer is refused through a tunnel (WP 5.5).
  */
-const DEFAULT_TLS: Partial<Record<string, SslConfig['mode']>> = {
-  clickhouse: 'verify-full',
-  redshift: 'verify-full',
-};
+const DEFAULT_TLS: Partial<Record<string, SslConfig['mode']>> = { clickhouse: 'verify-full' };
 
 /** The engine's TLS mode for a new connection: none for a file, prefer unless the driver verifies by default. */
 const defaultTlsMode = (driver: DriverInfo): SslConfig['mode'] =>
