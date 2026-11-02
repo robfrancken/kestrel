@@ -12,6 +12,7 @@ import type { LaunchSpec, Unavailable } from './launch';
 import { DRIVER_LABEL_MAX_CHARS } from './limits';
 import { createSecretSet } from './secrets';
 import { createStderrLog } from './stderr';
+import { createActivity, createCrashBackoff } from './supervision';
 
 // One external driver's process (WP 5.1 §3.2). Nothing starts until the first call needs it. A start hashes the
 // binary against the manifest, spawns it without a shell, in a process group, with the allowlisted environment, and
@@ -31,12 +32,6 @@ export const HANDSHAKE_TIMEOUT_MS = 10_000;
 export const IDLE_STOP_MS = 5 * 60_000;
 /** How long `stop` waits for `shutdown`'s answer, and then for the process to exit, before it kills the tree. */
 export const STOP_GRACE_MS = 2_000;
-/** Crashes within this window count towards the back-off. */
-const CRASH_WINDOW_MS = 60_000;
-/** The waits after the 3rd, 4th, 5th and later crashes in a row. */
-const BACKOFF_MS = [1_000, 5_000, 30_000, 60_000];
-/** A process up this long resets the count. */
-const STABLE_MS = 10 * 60_000;
 
 export interface DriverHostSpec {
   driverId: string;
@@ -96,63 +91,11 @@ export function createDriverHost(spec: DriverHostSpec, deps: HostDeps): DriverHo
   const bulk = new Map<string, boolean>();
   let unavailable: Unavailable | null = spec.unavailable;
   let current: Running | null = null;
-  /** Unexpected exits, oldest first; cleared by a process that stayed up STABLE_MS. */
-  let crashes: number[] = [];
-  /** Sessions open now, and calls in flight: with neither, the idle timer runs. */
-  const sessions = new Set<string>();
-  let inflight = 0;
-  let idleTimer: ReturnType<typeof setTimeout> | null = null;
+  const backoff = createCrashBackoff(now);
+  const activity = createActivity(idleMs, () => void stop());
 
   const refused = (why: Unavailable): SuiteErrorException =>
     suiteError('UNSUPPORTED', why.message, { data: { reason: why.reason } });
-
-  /** How long until a start may run: after 3 crashes within 60 s, 1 s, then 5 s, 30 s and 60 s. */
-  function backoff(): number {
-    const last = crashes.at(-1);
-    const third = crashes.at(-3);
-    if (last === undefined || third === undefined || last - third > CRASH_WINDOW_MS) return 0;
-    const wait = BACKOFF_MS[Math.min(crashes.length - 3, BACKOFF_MS.length - 1)] ?? 0;
-    return Math.max(0, last + wait - now());
-  }
-
-  function touch(): void {
-    if (idleTimer) clearTimeout(idleTimer);
-    idleTimer = null;
-    if (current && sessions.size === 0 && inflight === 0) {
-      idleTimer = setTimeout(() => {
-        idleTimer = null;
-        if (sessions.size === 0 && inflight === 0) void stop();
-      }, idleMs);
-      idleTimer.unref?.();
-    }
-  }
-
-  /** The client the adapter uses: each call counted for the idle timer, sessions followed as they open and close. */
-  function tracked(client: ProtocolClient): ProtocolClient {
-    const wrapper = Object.create(client) as ProtocolClient;
-    wrapper.request = (method, params, opts) => {
-      inflight++;
-      touch();
-      if (method === 'session.close') sessions.delete((params as { sessionId: string }).sessionId);
-      return client.request(method, params, opts).then(
-        (result) => {
-          if (method === 'session.open') sessions.add((result as { sessionId: string }).sessionId);
-          return result;
-        },
-        (error: unknown) => {
-          throw error;
-        },
-      ).finally(() => {
-        inflight--;
-        touch();
-      });
-    };
-    client.onNotification('session.lost', ({ sessionId }) => {
-      sessions.delete(sessionId);
-      touch();
-    });
-    return wrapper;
-  }
 
   /** The process ended (or must): pending calls fail, the tree goes, and an unexpected end counts as a crash. */
   function end(running: Running, reason: EndReason, message: string, expected: boolean): void {
@@ -161,14 +104,8 @@ export function createDriverHost(spec: DriverHostSpec, deps: HostDeps): DriverHo
     if (current === running) current = null;
     running.client?.close(lost(reason, message));
     if (!running.gone && running.child) killProcessTree(running.child, STOP_GRACE_MS);
-    if (!expected) {
-      if (now() - running.startedAt >= STABLE_MS) crashes = [];
-      crashes.push(now());
-    }
-    sessions.clear();
-    inflight = 0;
-    if (idleTimer) clearTimeout(idleTimer);
-    idleTimer = null;
+    if (!expected) backoff.crashed(running.startedAt);
+    activity.reset();
   }
 
   let stopping: Running | null = null;
@@ -208,7 +145,11 @@ export function createDriverHost(spec: DriverHostSpec, deps: HostDeps): DriverHo
         throw lost('crashed', `The ${spec.displayName} driver couldn’t start`);
       }
       running.child = child;
-      const stderr = createStderrLog({ driverId: spec.driverId, logger: deps.logger, redact: secrets.redact });
+      const stderr = createStderrLog({
+        driverId: spec.driverId,
+        logger: deps.logger,
+        redact: secrets.redact,
+      });
       child.stderr?.on('data', (chunk: Buffer) => stderr.push(chunk));
       child.stderr?.on('error', () => undefined);
       child.stdout?.on('error', () => undefined);
@@ -247,7 +188,8 @@ export function createDriverHost(spec: DriverHostSpec, deps: HostDeps): DriverHo
         );
       });
       if (child.pid !== undefined) deps.onProcess?.(child.pid, true);
-      if (!child.stdout || !child.stdin) throw lost('crashed', `The ${spec.displayName} driver couldn’t start`);
+      if (!child.stdout || !child.stdin)
+        throw lost('crashed', `The ${spec.displayName} driver couldn’t start`);
 
       const inner = createStreamTransport(child.stdout, child.stdin);
       // The host decides how the connection ended (the exit code says crashed or exited), so the client hears of
@@ -260,16 +202,17 @@ export function createDriverHost(spec: DriverHostSpec, deps: HostDeps): DriverHo
         close: () => inner.close(),
       };
       inner.onClose(() => {
-        if (!running.gone) killProcessTree(child, STOP_GRACE_MS);
+        if (!running.gone && stopping !== running) killProcessTree(child, STOP_GRACE_MS);
       });
       const client = createProtocolClient(transport, {
         redact: secrets.redact,
-        onViolation: (reason) => deps.logger.warn('An external driver broke the protocol', { ...fields, reason }),
+        onViolation: (reason) =>
+          deps.logger.warn('An external driver broke the protocol', { ...fields, reason }),
       });
       running.client = client;
-      // A violation (or any end the client saw first) kills the process.
+      // A violation (or any end the client saw first) kills the process; a stop lets it exit first (`stop`).
       client.onClose(() => {
-        if (!running.gone) killProcessTree(child, STOP_GRACE_MS);
+        if (!running.gone && stopping !== running) killProcessTree(child, STOP_GRACE_MS);
         if (current === running) current = null;
       });
       if (spawnFailed) throw lost('crashed', `The ${spec.displayName} driver couldn’t start`);
@@ -306,8 +249,8 @@ export function createDriverHost(spec: DriverHostSpec, deps: HostDeps): DriverHo
       } finally {
         clearTimeout(timer);
       }
-      touch();
-      return tracked(client);
+      activity.touch();
+      return activity.track(client);
     })();
     // A start that failed is gone: the next call tries again.
     running.ready.catch(() => {
@@ -321,8 +264,7 @@ export function createDriverHost(spec: DriverHostSpec, deps: HostDeps): DriverHo
     if (!running) return;
     stopping = running;
     current = null;
-    if (idleTimer) clearTimeout(idleTimer);
-    idleTimer = null;
+    activity.reset();
     const client = await running.ready.catch(() => null);
     const { child } = running;
     if (!child || running.gone) return;
@@ -348,9 +290,10 @@ export function createDriverHost(spec: DriverHostSpec, deps: HostDeps): DriverHo
     bulkTables: (engine) => bulk.get(engine) ?? false,
     client() {
       const { launch } = spec;
-      if (!launch) return Promise.reject(refused(unavailable ?? { reason: 'integrity', message: 'Unavailable' }));
+      if (!launch)
+        return Promise.reject(refused(unavailable ?? { reason: 'integrity', message: 'Unavailable' }));
       if (current) return current.ready;
-      const wait = backoff();
+      const wait = backoff.wait();
       if (wait > 0)
         return Promise.reject(
           suiteError(

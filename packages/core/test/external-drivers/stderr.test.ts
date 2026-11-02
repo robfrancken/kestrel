@@ -15,7 +15,8 @@ function setup() {
     redact: (text) => text.replaceAll('canary-pw', '[redacted]'),
     now: () => now,
   });
-  const lines = () => logger.lines.map((line) => (line.fields as { line?: string } | undefined)?.line ?? line.message);
+  const lines = () =>
+    logger.lines.map((line) => (line.fields as { line?: string } | undefined)?.line ?? line.message);
   return { log, logger, lines, advance: (ms: number) => (now += ms) };
 }
 

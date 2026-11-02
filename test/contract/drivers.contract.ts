@@ -258,28 +258,22 @@ contract('drivers', ({ test }) => {
     expect(JSON.stringify({ ...draft, secrets: undefined })).not.toContain('t0k');
   });
 
-  test(
-    'lists an external driver with its source',
-    async (ctx) => {
-      const core = await withExternalDrivers(ctx);
-      const csv = (await core.drivers.list()).find((d) => d.engine === 'csv');
-      expect(csv).toMatchObject({ external: { driverId: 'csv-files', version: '0.1.0' } });
-      expect(csv?.unavailable).toBeUndefined();
-      expect(csv?.capabilities.backup).toBeNull();
-    },
-  );
+  test('lists an external driver with its source', async (ctx) => {
+    const core = await withExternalDrivers(ctx);
+    const csv = (await core.drivers.list()).find((d) => d.engine === 'csv');
+    expect(csv).toMatchObject({ external: { driverId: 'csv-files', version: '0.1.0' } });
+    expect(csv?.unavailable).toBeUndefined();
+    expect(csv?.capabilities.backup).toBeNull();
+  });
 
-  test(
-    'lists an unavailable driver with its reason, and refuses to connect it with UNSUPPORTED',
-    async (ctx) => {
-      const core = await withExternalDrivers(ctx);
-      const legacy = (await core.drivers.list()).find((d) => d.engine === 'legacy-x');
-      expect(legacy?.unavailable).toMatchObject({
-        reason: 'protocol',
-        message: expect.any(String) as string,
-      });
-      const saved = await core.connections.save({ draft: fileDraft('legacy-x') });
-      await expect(core.connections.open({ id: saved.id })).rejects.toMatchObject({ code: 'UNSUPPORTED' });
-    },
-  );
+  test('lists an unavailable driver with its reason, and refuses to connect it with UNSUPPORTED', async (ctx) => {
+    const core = await withExternalDrivers(ctx);
+    const legacy = (await core.drivers.list()).find((d) => d.engine === 'legacy-x');
+    expect(legacy?.unavailable).toMatchObject({
+      reason: 'protocol',
+      message: expect.any(String) as string,
+    });
+    const saved = await core.connections.save({ draft: fileDraft('legacy-x') });
+    await expect(core.connections.open({ id: saved.id })).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+  });
 });

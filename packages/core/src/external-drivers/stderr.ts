@@ -54,7 +54,8 @@ export function createStderrLog(opts: {
 
   /** Adds text to the current line, keeping no more than the cap (and a little for a cut character). */
   const append = (text: string): void => {
-    if (partial.length <= STDERR_LINE_MAX_BYTES) partial += text.slice(0, STDERR_LINE_MAX_BYTES + 4 - partial.length);
+    if (partial.length <= STDERR_LINE_MAX_BYTES)
+      partial += text.slice(0, STDERR_LINE_MAX_BYTES + 4 - partial.length);
   };
 
   return {

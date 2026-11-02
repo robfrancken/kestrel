@@ -490,9 +490,11 @@ describe.runIf(process.platform !== 'win32')('an external driver’s connection'
     store.connections.save({ ...store.connections.get(id)!, engine: 'fakex' });
     const a = await agent(f);
     const refused = { data: { reason: 'readOnlyUnavailable' } };
-    await expect(a.bridge.bridge.runQuery({ connectionId: id, sql: 'select 1' })).rejects.toMatchObject(refused);
+    await expect(a.bridge.bridge.runQuery({ connectionId: id, sql: 'select 1' })).rejects.toMatchObject(
+      refused,
+    );
     await expect(
-      a.bridge.bridge.runWrite({ connectionId: id, sql: "update t set a = 1 where id = 1" }),
+      a.bridge.bridge.runWrite({ connectionId: id, sql: 'update t set a = 1 where id = 1' }),
     ).rejects.toMatchObject(refused);
     expect(runtimeInternals(f.core.services).connections.info(id)).toBeNull();
   });

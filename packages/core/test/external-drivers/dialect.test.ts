@@ -185,7 +185,7 @@ describe('what the driver builds', () => {
     ).rejects.toEqual(internal);
     await expect(
       holding({ structure: ["ALTER TABLE t COMMENT 'x s3cret-canary'"] }).structure(
-        { kind: 'dropObject', ref: ref('t'), cascade: false } as StructureOperation,
+        { kind: 'dropObject', ref: ref('t'), cascade: false },
         null,
       ),
     ).rejects.toEqual(internal);

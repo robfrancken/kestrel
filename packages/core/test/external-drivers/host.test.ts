@@ -77,7 +77,10 @@ describe.runIf(posix)('the external driver host', () => {
   it('a binary changed after discovery never runs, and the driver is listed unavailable (integrity)', async () => {
     const hosted = await hostedFake();
     appendFileSync(hosted.binary, '\n// changed\n');
-    await expect(connect(hosted)).rejects.toMatchObject({ code: 'UNSUPPORTED', data: { reason: 'integrity' } });
+    await expect(connect(hosted)).rejects.toMatchObject({
+      code: 'UNSUPPORTED',
+      data: { reason: 'integrity' },
+    });
     expect(hosted.spawns()).toBe(0);
     expect(hosted.descriptor.info.unavailable).toMatchObject({ reason: 'integrity' });
   });
@@ -137,9 +140,13 @@ describe.runIf(posix)('the external driver host', () => {
       const results = await Promise.allSettled(Array.from({ length: 5 }, () => run(session, big)));
       // The write that passed the limit ends the connection; the session is then lost for the rest.
       expect(results.map((result) => result.status)).toEqual(Array(5).fill('rejected'));
-      const reasons = results.map((result) => (result as PromiseRejectedResult).reason as Record<string, unknown>);
+      const reasons = results.map(
+        (result) => (result as PromiseRejectedResult).reason as Record<string, unknown>,
+      );
       expect(reasons.every((reason) => reason['code'] === 'CONNECTION_LOST')).toBe(true);
-      expect(reasons.some((reason) => (reason['data'] as { reason?: string })?.reason === 'protocol')).toBe(true);
+      expect(reasons.some((reason) => (reason['data'] as { reason?: string })?.reason === 'protocol')).toBe(
+        true,
+      );
       expect(hosted.logger.lines.some((line) => JSON.stringify(line).includes('stopped reading'))).toBe(true);
       await until(() => hosted.host.pid() === null);
     });
@@ -175,7 +182,10 @@ describe.runIf(posix)('the external driver host', () => {
 
     it('a driver answering a newer protocol minor fails the handshake; one answering 1.0 connects', async () => {
       const newer = await hostedFake({ args: ['--protocol=1.1'] });
-      await expect(connect(newer)).rejects.toMatchObject({ code: 'UNSUPPORTED', data: { reason: 'protocol' } });
+      await expect(connect(newer)).rejects.toMatchObject({
+        code: 'UNSUPPORTED',
+        data: { reason: 'protocol' },
+      });
       expect(newer.descriptor.info.unavailable).toMatchObject({ reason: 'protocol' });
       const same = await hostedFake({ args: ['--protocol=1.0'] });
       await expect(connect(same)).resolves.toBeDefined();

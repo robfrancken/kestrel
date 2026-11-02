@@ -6,7 +6,7 @@ import type { ConnectionDraft } from '@suite/contracts';
 import { createCoreClient, createMemoryPair } from '@suite/rpc';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { createMemoryStore, silentLogger, startCore, type CoreHandle } from '../../src';
+import { createMemoryStore, silentLogger, startCore, type CoreHandle } from '#core/index';
 import { installFakeDriver } from './fixtures/install-fake';
 
 // WP 5.1 PR 6: a driver installed in <dataDir>/drivers is listed by drivers.list beside the built-in ones, a URL with
@@ -73,6 +73,17 @@ describe.runIf(process.platform !== 'win32')('external drivers in the core', () 
     const core = await start(true);
     const result = await core.connections.test({ draft: draft('fakex') });
     expect(result).toMatchObject({ ok: true });
+  });
+
+  // Approval change 8 (R8): for a host that isn't this computer, the driver must reach it through the relay, so the
+  // egress gate decides and the ledger lists it. The fake connects to nothing, so the core refuses the session.
+  it('refuses a remote session whose driver never connected through the relay', async () => {
+    const core = await start(true);
+    const result = await core.connections.test({
+      draft: { ...draft('fakex'), host: 'db.example.test', port: 5432 },
+    });
+    expect(result).toMatchObject({ ok: false });
+    expect(JSON.stringify(result)).toMatch(/network gate/);
   });
 
   it('lists only the built-in drivers without a drivers folder', async () => {

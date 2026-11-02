@@ -88,8 +88,11 @@ describe.runIf(process.platform !== 'win32')('a driver process that echoes the p
       const hosted = await hostedFake({ args: ['--report-env'] });
       await connect(hosted);
       await until(() => hosted.logger.lines.some((line) => JSON.stringify(line).includes('env: ')));
-      const reported = JSON.stringify(hosted.logger.lines.find((line) => JSON.stringify(line).includes('env: ')));
-      for (const name of ['PGPASSWORD', 'AWS_SECRET_ACCESS_KEY', 'SSH_AUTH_SOCK']) expect(reported).not.toContain(name);
+      const reported = JSON.stringify(
+        hosted.logger.lines.find((line) => JSON.stringify(line).includes('env: ')),
+      );
+      for (const name of ['PGPASSWORD', 'AWS_SECRET_ACCESS_KEY', 'SSH_AUTH_SOCK'])
+        expect(reported).not.toContain(name);
       expect(reported).toContain('PATH');
     } finally {
       vi.unstubAllEnvs();

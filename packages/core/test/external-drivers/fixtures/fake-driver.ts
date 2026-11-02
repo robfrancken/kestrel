@@ -1,4 +1,6 @@
-/* eslint-disable no-console -- this is the fake driver process: its console is stderr, its log. */
+ 
+import { writeSync } from 'node:fs';
+
 import { createFakeDriver } from '@suite/driver-api';
 import { createStreamTransport, type ProtocolTransport } from '@suite/driver-api/protocol';
 import { serveDriver } from '@suite/driver-protocol-sdk-node';
@@ -18,7 +20,8 @@ import { serveDriver } from '@suite/driver-protocol-sdk-node';
 //   --protocol=<version>     answer initialize with this protocol version
 //   --extra-feature=<name>   claim a feature in session.open that the manifest doesn't
 //   --proto-keys             put __proto__ keys in session.open's answer, a record (the profile's literals) included
-//   --report-heap            sample its heap every 100 ms and print the peak to stderr at exit
+//   --report-heap            sample its heap every 100 ms, and print the peak since the mark (the first batch
+//                            after a statement holding `heap-mark`) to stderr at exit
 //   --report-env             print its environment's variable names to stderr at start
 
 const args = process.argv.slice(2);
@@ -32,11 +35,18 @@ console.debug = console.error;
 
 if (flag('report-env')) console.error(`env: ${JSON.stringify(Object.keys(process.env).sort())}`);
 if (flag('stderr-flood')) for (let i = 0; i < 5000; i++) console.error(`flood line ${i}`);
+/**
+ * The heap at the last mark, and the highest seen since. A statement holding `heap-mark` marks the next statement's
+ * first batch: by then the fake engine has built that statement's whole result in memory, which a real engine
+ * wouldn't, so what grows after it is the streaming's own.
+ */
+const heap = { base: process.memoryUsage().heapUsed, peak: process.memoryUsage().heapUsed };
+let markArmed = false;
+let markNextBatch = false;
 if (flag('report-heap')) {
-  let peak = process.memoryUsage().heapUsed;
-  const base = peak;
-  setInterval(() => (peak = Math.max(peak, process.memoryUsage().heapUsed)), 100).unref();
-  process.on('exit', () => console.error(`heap: ${JSON.stringify({ base, peak })}`));
+  setInterval(() => (heap.peak = Math.max(heap.peak, process.memoryUsage().heapUsed)), 100).unref();
+  // Synchronously: a write to a pipe in an exit handler may never leave otherwise.
+  process.on('exit', () => writeSync(2, `heap: ${JSON.stringify(heap)}\n`));
 }
 
 const fake = createFakeDriver({ engine: value('engine') ?? 'fake' });
@@ -108,6 +118,11 @@ const transport: ProtocolTransport = {
           password = typeof params['params']['password'] === 'string' ? params['params']['password'] : null;
           if (flag('echo-password') && password) console.error(`connecting with ${password}`);
         }
+        if (method === 'session.execute') {
+          const marks = String(params['sql']).includes('heap-mark');
+          if (!marks && markArmed) markNextBatch = true;
+          markArmed = marks;
+        }
         const crashOn = value('crash-on');
         if (method === 'session.execute' && crashOn && String(params['sql']).includes(crashOn))
           process.kill(process.pid, 'SIGKILL');
@@ -116,6 +131,10 @@ const transport: ProtocolTransport = {
     });
   },
   send(message) {
+    if (markNextBatch && isRecord(message) && message['method'] === 'rows.batch') {
+      markNextBatch = false;
+      heap.base = heap.peak = process.memoryUsage().heapUsed;
+    }
     const method = isRecord(message) ? methods.get(message['id']) : undefined;
     const out = isRecord(message) ? changed(method, message) : message;
     const write = (): void => {

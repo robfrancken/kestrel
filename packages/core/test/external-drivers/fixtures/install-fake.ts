@@ -62,20 +62,16 @@ export async function installFakeDriver(
     id: opts.id ?? 'fake-driver',
     version: opts.version ?? '0.1.0',
     protocol: opts.protocol ?? '1.0',
-    binaries: { [platform]: { path: 'bin/driver', sha256: createHash('sha256').update(bytes).digest('hex') } },
+    binaries: {
+      [platform]: { path: 'bin/driver', sha256: createHash('sha256').update(bytes).digest('hex') },
+    },
     ...(opts.args ? { args: [...opts.args, `--engine=${engine}`] } : { args: [`--engine=${engine}`] }),
     ...opts.manifest,
   };
   const driversDir = path.join(dataDir, 'drivers');
   const dir = path.join(driversDir, manifest.id, manifest.version);
   mkdirSync(path.join(dir, 'bin'), { recursive: true });
-  for (const folder of [
-    dataDir,
-    driversDir,
-    path.join(driversDir, manifest.id),
-    dir,
-    path.join(dir, 'bin'),
-  ])
+  for (const folder of [dataDir, driversDir, path.join(driversDir, manifest.id), dir, path.join(dir, 'bin')])
     chmodSync(folder, 0o755);
   const binary = path.join(dir, 'bin', 'driver');
   writeFileSync(binary, bytes);
