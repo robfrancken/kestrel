@@ -28,8 +28,8 @@ const view = (name: string, sql: string): TextObject => ({
 });
 
 /** Compares, selects every item (or those `pick` keeps) and scripts them. */
-function script(source: ScopeModel, target: ScopeModel, pick: (name: string) => boolean = () => true) {
-  const comparison = compareModels(source, target, OPTIONS, dialect);
+async function script(source: ScopeModel, target: ScopeModel, pick: (name: string) => boolean = () => true) {
+  const comparison = await compareModels(source, target, OPTIONS, dialect);
   const selection = comparison.items.filter((i) => pick(i.name)).map((i) => i.id);
   return scriptSelection({ planned: comparison.planned, target }, selection, dialect, true);
 }
@@ -42,7 +42,7 @@ const at = (statements: string[], prefix: string): number => {
 };
 
 describe('phases', () => {
-  it('drops keys, triggers, views and tables, then creates types, tables, views, triggers and keys', () => {
+  it('drops keys, triggers, views and tables, then creates types, tables, views, triggers and keys', async () => {
     const orders = (extra: Partial<TableStructure>) =>
       table('orders', [id, col('customers_id', 'integer'), ...(extra.columns ?? [])], {
         primaryKey: ['id'],
@@ -85,7 +85,7 @@ describe('phases', () => {
         },
       ],
     });
-    const { statements } = script(source, target);
+    const { statements } = await script(source, target);
     const order = [
       'ALTER TABLE "public"."orders" DROP CONSTRAINT "orders_customers_fk"',
       'DROP TRIGGER',
@@ -101,10 +101,10 @@ describe('phases', () => {
     expect(order).toEqual([...order].sort((a, b) => a - b));
   });
 
-  it('creates both tables of a foreign-key cycle, then both keys', () => {
+  it('creates both tables of a foreign-key cycle, then both keys', async () => {
     const a = table('a', [id, col('b_id', 'integer')], { foreignKeys: [fk('a_b', 'b')] });
     const b = table('b', [id, col('a_id', 'integer')], { foreignKeys: [fk('b_a', 'a')] });
-    expect(script(scope('public', { tables: [a, b] }), scope('public')).statements).toEqual([
+    expect((await script(scope('public', { tables: [a, b] }), scope('public'))).statements).toEqual([
       'CREATE TABLE "public"."a" (…)',
       'CREATE TABLE "public"."b" (…)',
       'ALTER TABLE "public"."a" ADD CONSTRAINT "a_b" FOREIGN KEY',
@@ -112,10 +112,10 @@ describe('phases', () => {
     ]);
   });
 
-  it('drops the keys of a cycle before dropping its tables', () => {
+  it('drops the keys of a cycle before dropping its tables', async () => {
     const a = table('a', [id, col('b_id', 'integer')], { foreignKeys: [fk('a_b', 'b')] });
     const b = table('b', [id, col('a_id', 'integer')], { foreignKeys: [fk('b_a', 'a')] });
-    expect(script(scope('public'), scope('public', { tables: [a, b] })).statements).toEqual([
+    expect((await script(scope('public'), scope('public', { tables: [a, b] }))).statements).toEqual([
       'ALTER TABLE "public"."b" DROP CONSTRAINT "b_a"',
       'ALTER TABLE "public"."a" DROP CONSTRAINT "a_b"',
       'DROP TABLE "public"."a"',
@@ -123,12 +123,12 @@ describe('phases', () => {
     ]);
   });
 
-  it('drops a table that references another before that one', () => {
+  it('drops a table that references another before that one', async () => {
     const parent = table('parent', [id]);
     const kid = table('kid', [id, col('parent_id', 'integer')], {
       foreignKeys: [fk('kid_parent', 'parent')],
     });
-    const { statements } = script(scope('public'), scope('public', { tables: [parent, kid] }));
+    const { statements } = await script(scope('public'), scope('public', { tables: [parent, kid] }));
     expect(at(statements, 'DROP TABLE "public"."kid"')).toBeLessThan(
       at(statements, 'DROP TABLE "public"."parent"'),
     );
@@ -136,14 +136,14 @@ describe('phases', () => {
 });
 
 describe('dependencies', () => {
-  it('drops a view on a view before it, and creates it after', () => {
+  it('drops a view on a view before it, and creates it after', async () => {
     const target = scope('public', {
       views: [view('v1', 'SELECT id FROM t'), view('v2', 'SELECT id FROM v1')],
     });
     const source = scope('public', {
       views: [view('v1', 'SELECT id, 1 AS x FROM t'), view('v2', 'SELECT id, x FROM v1')],
     });
-    expect(script(source, target).statements).toEqual([
+    expect((await script(source, target)).statements).toEqual([
       'DROP VIEW "public"."v2"',
       'DROP VIEW "public"."v1"',
       'CREATE VIEW public.v1 AS SELECT id, 1 AS x FROM t',
@@ -151,10 +151,10 @@ describe('dependencies', () => {
     ]);
   });
 
-  it('drops and recreates an unchanged view over a column whose type changes, and says so', () => {
+  it('drops and recreates an unchanged view over a column whose type changes, and says so', async () => {
     const totals = view('totals', 'SELECT sum(total) FROM orders');
     const orders = (type: string) => table('orders', [id, col('total', type)], { primaryKey: ['id'] });
-    const out = script(
+    const out = await script(
       scope('public', { tables: [orders('numeric(12,2)')], views: [totals] }),
       scope('public', { tables: [orders('numeric(10,2)')], views: [totals] }),
       (name) => name === 'total',
@@ -167,10 +167,10 @@ describe('dependencies', () => {
     expect(out.warnings.join('\n')).toContain('Recreates view totals, which depends on orders');
   });
 
-  it('keeps name order for a cycle between two views, and warns', () => {
+  it('keeps name order for a cycle between two views, and warns', async () => {
     const target = scope('public', { views: [view('a', 'SELECT * FROM b'), view('b', 'SELECT * FROM a')] });
     const source = scope('public', { views: [view('a', 'SELECT 1 FROM b'), view('b', 'SELECT 1 FROM a')] });
-    const out = script(source, target);
+    const out = await script(source, target);
     expect(out.statements.map((s) => s.slice(0, 22))).toEqual([
       'DROP VIEW "public"."a"',
       'DROP VIEW "public"."b"',

@@ -1,5 +1,7 @@
 import { suiteError, type CellKind, type CellValue, type SuiteErrorException } from '@suite/contracts';
 
+import { positionIn } from '../position';
+
 // The plain SQL the fake engine understands without a trailer: transaction control, its own functions, SET TIME
 // ZONE, EXPLAIN, and `SELECT <literal> [AS name], …`, where a literal may be a `?` placeholder bound to the next
 // parameter. Anything else is a syntax error at the first token, with a position, like a real server's.
@@ -14,12 +16,9 @@ export type PlainStatement =
 
 /** A QUERY_ERROR at `offset` in `sql`, with 1-based line and column. */
 export function syntaxError(sql: string, offset: number, near: string): SuiteErrorException {
-  const before = sql.slice(0, offset);
-  const line = before.split('\n').length;
-  const column = offset - before.lastIndexOf('\n');
   return suiteError('QUERY_ERROR', `syntax error at or near "${near}"`, {
     engineCode: '42601',
-    position: { offset, line, column },
+    position: positionIn(sql, offset),
   });
 }
 

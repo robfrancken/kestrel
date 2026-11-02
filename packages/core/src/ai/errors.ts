@@ -21,14 +21,26 @@ function detailOf(body: unknown, key: string | null): { detail?: string } {
   return { detail: redactSecretShapes(message).slice(0, 500) };
 }
 
-/** `retry-after` in seconds or as an HTTP date; now without one. */
+/** The furthest ahead `resetAt` goes: a provider's huge `retry-after` is still a rate limit (review of #468). */
+const RESET_MAX_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * `retry-after` in seconds or as an HTTP date, between now and a day ahead; now without one, or with one that reads as
+ * neither.
+ */
 function resetAt(headers: Headers, now: Date): string {
   const header = headers.get('retry-after');
   const seconds = Number(header);
-  if (header !== null && Number.isFinite(seconds) && seconds >= 0)
-    return new Date(now.getTime() + seconds * 1000).toISOString();
-  const date = header === null ? Number.NaN : Date.parse(header);
-  return (Number.isNaN(date) ? now : new Date(date)).toISOString();
+  const at =
+    header === null
+      ? Number.NaN
+      : !Number.isNaN(seconds)
+        ? now.getTime() + seconds * 1000
+        : Date.parse(header);
+  const clamped = Number.isNaN(at)
+    ? now.getTime()
+    : Math.min(Math.max(at, now.getTime()), now.getTime() + RESET_MAX_MS);
+  return new Date(clamped).toISOString();
 }
 
 /** A non-2xx answer. `body` is the parsed error body, or null. */

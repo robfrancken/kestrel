@@ -1,6 +1,6 @@
-import { DRIVERS } from '../fixtures/drivers';
+import { driversFor } from '../fixtures/drivers';
 import { defineMockHandlers } from '../runtime/define';
 
 export default defineMockHandlers({
-  'drivers.list': () => structuredClone([...DRIVERS]),
+  'drivers.list': (_params, { mock }) => structuredClone([...driversFor(mock.scenario)]),
 });

@@ -35,7 +35,7 @@ export async function count(
   const session = await browseSession(connections, ref);
   // Written for the session it runs on, as it reads literals (ROB-96).
   const dialect = session.dialect();
-  const sql = dialect.count({ ref, filters });
+  const sql = await dialect.count({ ref, filters });
   await checkAppReads(safety, ref.connectionId, 'browse', summaries([sql], dialect.sqlToolsDialect));
   const { collected, options } = collect(signal);
   await session.execute(sql, { ...options, origin: 'app' });

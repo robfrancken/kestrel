@@ -168,9 +168,9 @@ const group = (op: 'and' | 'or', items: FilterGroup['items'], enabled = true): F
   op,
   items,
 });
-const where = (item: FilterCondition | FilterGroup, d = dialect) =>
-  d
-    .select({
+const where = async (item: FilterCondition | FilterGroup, d = dialect) =>
+  (
+    await d.select({
       ref: ref('t'),
       columns: null,
       filters: item.type === 'group' ? item : group('and', [item]),
@@ -178,6 +178,7 @@ const where = (item: FilterCondition | FilterGroup, d = dialect) =>
       limit: 10,
       offset: 0,
     })
+  )
     .replace('SELECT * FROM "app"."t" WHERE ', '')
     .replace(/ LIMIT 10 OFFSET 0$/, '');
 
@@ -234,17 +235,17 @@ describe('select and count', () => {
     [condition('a', 'isTrue'), `"a" IS TRUE`],
     [condition('a', 'isFalse'), `"a" IS FALSE`],
     [condition(null, 'raw', null, { rawSql: 'a > 1 OR b' }), `(a > 1 OR b)`],
-  ])('filters %#', (item, sql) => {
-    expect(where(item)).toBe(sql);
+  ])('filters %#', async (item, sql) => {
+    expect(await where(item)).toBe(sql);
   });
 
-  it('escapes the LIKE escape character for legacy string settings', () => {
-    expect(where(condition('a', 'contains', 'x'), legacy)).toBe(`"a"::text ILIKE '%x%' ESCAPE E'\\\\'`);
+  it('escapes the LIKE escape character for legacy string settings', async () => {
+    expect(await where(condition('a', 'contains', 'x'), legacy)).toBe(`"a"::text ILIKE '%x%' ESCAPE E'\\\\'`);
   });
 
-  it('nests groups and skips disabled items', () => {
+  it('nests groups and skips disabled items', async () => {
     expect(
-      where(
+      await where(
         group('and', [
           group('or', [condition('a', 'eq', 1), condition('a', 'eq', 2)]),
           condition('b', 'gte', 3),
@@ -256,10 +257,10 @@ describe('select and count', () => {
     ).toBe('("a" = 1 OR "a" = 2) AND "b" >= 3');
   });
 
-  it('rejects malformed filters', () => {
-    expect(codeOf(() => where(condition(null, 'eq', 1)))).toBe('INVALID_INPUT');
-    expect(codeOf(() => where(condition('a', 'between', [1])))).toBe('INVALID_INPUT');
-    expect(codeOf(() => where(condition('a', 'in', 1)))).toBe('INVALID_INPUT');
+  it('rejects malformed filters', async () => {
+    await expect(where(condition(null, 'eq', 1))).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(where(condition('a', 'between', [1]))).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(where(condition('a', 'in', 1))).rejects.toMatchObject({ code: 'INVALID_INPUT' });
   });
 
   it('counts', () => {
@@ -449,7 +450,7 @@ describe('structure', () => {
       ],
     },
   );
-  const alter = (
+  const alter = async (
     changes: Parameters<typeof dialect.structure>[0] extends infer O
       ? O extends { kind: 'alterTable'; changes: infer C }
         ? C
@@ -457,19 +458,21 @@ describe('structure', () => {
       : never,
   ) => dialect.structure({ kind: 'alterTable', ref: ref('t'), changes }, current);
 
-  it('alters columns: only the differences, with USING for type changes', () => {
+  it('alters columns: only the differences, with USING for type changes', async () => {
     expect(
-      alter([
-        {
-          kind: 'alterColumn',
-          name: 'name',
-          column: definition('label', 'text', {
-            nullable: false,
-            default: { kind: 'none' },
-            comment: 'Label',
-          }),
-        },
-      ]).statements,
+      (
+        await alter([
+          {
+            kind: 'alterColumn',
+            name: 'name',
+            column: definition('label', 'text', {
+              nullable: false,
+              default: { kind: 'none' },
+              comment: 'Label',
+            }),
+          },
+        ])
+      ).statements,
     ).toEqual([
       'ALTER TABLE "app"."t" ALTER COLUMN "name" TYPE text USING "name"::text',
       'ALTER TABLE "app"."t" ALTER COLUMN "name" SET NOT NULL',
@@ -478,20 +481,22 @@ describe('structure', () => {
       'ALTER TABLE "app"."t" RENAME COLUMN "name" TO "label"',
     ]);
     expect(
-      alter([
-        {
-          kind: 'alterColumn',
-          name: 'name',
-          column: definition('name', 'character varying(100)', {
-            default: { kind: 'expression', sql: "'x'::character varying" },
-          }),
-        },
-      ]).statements,
+      (
+        await alter([
+          {
+            kind: 'alterColumn',
+            name: 'name',
+            column: definition('name', 'character varying(100)', {
+              default: { kind: 'expression', sql: "'x'::character varying" },
+            }),
+          },
+        ])
+      ).statements,
     ).toEqual([]);
   });
 
-  it('adds, drops and renames columns, indexes, keys, checks, uniques and comments', () => {
-    const result = alter([
+  it('adds, drops and renames columns, indexes, keys, checks, uniques and comments', async () => {
+    const result = await alter([
       { kind: 'addColumn', column: definition('n', 'integer', { comment: 'N' }), after: 'id' },
       { kind: 'dropColumn', name: 'old' },
       { kind: 'renameColumn', name: 'a', newName: 'b' },
@@ -538,8 +543,8 @@ describe('structure', () => {
     expect(result.warnings).toHaveLength(1);
   });
 
-  it('creates indexes concurrently outside a transaction, with a warning', () => {
-    const result = alter([
+  it('creates indexes concurrently outside a transaction, with a warning', async () => {
+    const result = await alter([
       { kind: 'addIndex', index: { name: 'i', columns: [{ name: 'n' }], unique: false, concurrently: true } },
     ]);
     expect(result.statements).toEqual(['CREATE INDEX CONCURRENTLY "i" ON "app"."t" ("n")']);
@@ -547,52 +552,60 @@ describe('structure', () => {
     expect(result.warnings).toHaveLength(1);
   });
 
-  it('drops every kind of object, routines with their signatures', () => {
-    const drop = (r: ObjectRef, cascade = false) =>
+  it('drops every kind of object, routines with their signatures', async () => {
+    const drop = async (r: ObjectRef, cascade = false) =>
       dialect.structure({ kind: 'dropObject', ref: r, cascade }, null);
-    expect(drop(ref('t'), true).statements).toEqual(['DROP TABLE "app"."t" CASCADE']);
-    expect(drop(ref('p', 'partition')).statements).toEqual(['DROP TABLE "app"."p"']);
-    expect(drop(ref('v', 'view')).statements).toEqual(['DROP VIEW "app"."v"']);
-    expect(drop(ref('m', 'materializedView')).statements).toEqual(['DROP MATERIALIZED VIEW "app"."m"']);
-    expect(drop(ref('f', 'foreignTable')).statements).toEqual(['DROP FOREIGN TABLE "app"."f"']);
-    expect(drop(ref('s', 'sequence')).statements).toEqual(['DROP SEQUENCE "app"."s"']);
-    expect(drop(ref('i', 'index')).statements).toEqual(['DROP INDEX "app"."i"']);
-    expect(drop({ ...ref('add', 'function'), signature: 'a integer, b integer' }).statements).toEqual([
-      'DROP FUNCTION "app"."add"(a integer, b integer)',
+    expect((await drop(ref('t'), true)).statements).toEqual(['DROP TABLE "app"."t" CASCADE']);
+    expect((await drop(ref('p', 'partition'))).statements).toEqual(['DROP TABLE "app"."p"']);
+    expect((await drop(ref('v', 'view'))).statements).toEqual(['DROP VIEW "app"."v"']);
+    expect((await drop(ref('m', 'materializedView'))).statements).toEqual([
+      'DROP MATERIALIZED VIEW "app"."m"',
     ]);
-    expect(drop({ ...ref('reset', 'procedure'), signature: '' }).statements).toEqual([
+    expect((await drop(ref('f', 'foreignTable'))).statements).toEqual(['DROP FOREIGN TABLE "app"."f"']);
+    expect((await drop(ref('s', 'sequence'))).statements).toEqual(['DROP SEQUENCE "app"."s"']);
+    expect((await drop(ref('i', 'index'))).statements).toEqual(['DROP INDEX "app"."i"']);
+    expect((await drop({ ...ref('add', 'function'), signature: 'a integer, b integer' })).statements).toEqual(
+      ['DROP FUNCTION "app"."add"(a integer, b integer)'],
+    );
+    expect((await drop({ ...ref('reset', 'procedure'), signature: '' })).statements).toEqual([
       'DROP PROCEDURE "app"."reset"()',
     ]);
-    expect(drop({ ...ref('trg', 'trigger'), signature: 'orders' }).statements).toEqual([
+    expect((await drop({ ...ref('trg', 'trigger'), signature: 'orders' })).statements).toEqual([
       'DROP TRIGGER "trg" ON "app"."orders"',
     ]);
-    expect(drop(ref('mood', 'type')).statements).toEqual(['DROP TYPE "app"."mood"']);
-    expect(drop(ref('app', 'schema', null), true).statements).toEqual(['DROP SCHEMA "app" CASCADE']);
-    const database = drop({ ...ref('shop', 'database', null), database: null });
+    expect((await drop(ref('mood', 'type'))).statements).toEqual(['DROP TYPE "app"."mood"']);
+    expect((await drop(ref('app', 'schema', null), true)).statements).toEqual(['DROP SCHEMA "app" CASCADE']);
+    const database = await drop({ ...ref('shop', 'database', null), database: null });
     expect(database).toMatchObject({ statements: ['DROP DATABASE "shop"'], transactional: false });
     expect(database.warnings).toHaveLength(1);
-    expect(codeOf(() => drop(ref('trg', 'trigger')))).toBe('INVALID_INPUT');
-    expect(codeOf(() => drop(ref('add', 'function')))).toBe('INVALID_INPUT');
+    await expect(drop(ref('trg', 'trigger'))).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(drop(ref('add', 'function'))).rejects.toMatchObject({ code: 'INVALID_INPUT' });
   });
 
-  it('truncates, renames and creates schemas and databases', () => {
+  it('truncates, renames and creates schemas and databases', async () => {
     expect(
-      dialect.structure({ kind: 'truncateTable', ref: ref('t'), restartIdentity: true, cascade: true }, null)
-        .statements,
+      (
+        await dialect.structure(
+          { kind: 'truncateTable', ref: ref('t'), restartIdentity: true, cascade: true },
+          null,
+        )
+      ).statements,
     ).toEqual(['TRUNCATE TABLE "app"."t" RESTART IDENTITY CASCADE']);
-    expect(dialect.structure({ kind: 'renameObject', ref: ref('t'), newName: 'u' }, null).statements).toEqual(
-      ['ALTER TABLE "app"."t" RENAME TO "u"'],
-    );
     expect(
-      dialect.structure(
-        { kind: 'renameObject', ref: { ...ref('add', 'function'), signature: 'integer' }, newName: 'plus' },
-        null,
+      (await dialect.structure({ kind: 'renameObject', ref: ref('t'), newName: 'u' }, null)).statements,
+    ).toEqual(['ALTER TABLE "app"."t" RENAME TO "u"']);
+    expect(
+      (
+        await dialect.structure(
+          { kind: 'renameObject', ref: { ...ref('add', 'function'), signature: 'integer' }, newName: 'plus' },
+          null,
+        )
       ).statements,
     ).toEqual(['ALTER FUNCTION "app"."add"(integer) RENAME TO "plus"']);
-    expect(dialect.structure({ kind: 'createSchema', database: 'db', name: 'x' }, null).statements).toEqual([
-      'CREATE SCHEMA "x"',
-    ]);
-    const db = dialect.structure(
+    expect(
+      (await dialect.structure({ kind: 'createSchema', database: 'db', name: 'x' }, null)).statements,
+    ).toEqual(['CREATE SCHEMA "x"']);
+    const db = await dialect.structure(
       { kind: 'createDatabase', name: 'shop', options: { ENCODING: 'UTF8', TEMPLATE: 'template0' } },
       null,
     );

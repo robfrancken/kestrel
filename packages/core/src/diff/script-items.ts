@@ -7,19 +7,19 @@ import { addEntry, type TableTargets } from './table-targets';
 // One selected item's part of the script (WP 5.12 §2.4): what it drops, creates or adds to its table's changes, in the
 // phases order.ts runs. Table changes are only collected here; script.ts turns each table's into its ALTERs.
 
-export function scriptItem(
+export async function scriptItem(
   b: ScriptBuilder,
   held: ScriptSource,
   tables: TableTargets,
   rules: EngineRules,
   planned: PlannedChange,
-): void {
+): Promise<void> {
   const { plan, item } = planned;
   const itemIds = [item.id];
   const what = `${item.kind} ${item.name}`;
   switch (plan.type) {
     case 'createTable':
-      b.structure({ phase: 5, rank: 0, itemIds }, { kind: 'createTable', table: plan.table });
+      await b.structure({ phase: 5, rank: 0, itemIds }, { kind: 'createTable', table: plan.table });
       return;
     case 'dropTable': {
       const T = plan.table;
@@ -37,13 +37,13 @@ export function scriptItem(
                 });
             }
       const requires = new Set(T.foreignKeys.map((fk) => fk.referencedTable));
-      b.drop({ phase: 3, rank: 0, itemIds, name: T.ref.name, requires }, T.ref);
+      await b.drop({ phase: 3, rank: 0, itemIds, name: T.ref.name, requires }, T.ref);
       return;
     }
     case 'alterTable': {
       const target = tables.existing(plan.table.ref.name);
       if (plan.renameTo !== null)
-        b.structure(
+        await b.structure(
           { phase: 5, rank: 1, itemIds },
           { kind: 'renameObject', ref: plan.table.ref, newName: plan.renameTo },
           plan.table,
@@ -61,7 +61,7 @@ export function scriptItem(
     }
     case 'trigger':
       if (plan.target)
-        b.drop(
+        await b.drop(
           { phase: 1, rank: 0, itemIds },
           { ...plan.target.ref, kind: 'trigger', signature: plan.target.table },
         );
@@ -71,7 +71,7 @@ export function scriptItem(
       const sequence = item.kind === 'sequence';
       if (plan.target) {
         const { ref, ddl } = plan.target;
-        b.drop(
+        await b.drop(
           {
             phase: sequence ? 3 : 2,
             rank: sequence ? 1 : 0,
@@ -106,7 +106,7 @@ export function scriptItem(
         );
         b.warnings.push(...swap.warnings);
         b.push({ phase: 4, rank: 0, itemIds, statements: swap.statements });
-      } else if (plan.target) b.drop({ phase: 3, rank: 1, itemIds }, plan.target.ref);
+      } else if (plan.target) await b.drop({ phase: 3, rank: 1, itemIds }, plan.target.ref);
       else if (plan.source)
         b.fromServer({ phase: 4, rank: 0, itemIds }, plan.source.ref, what, plan.source.ddl);
       return;

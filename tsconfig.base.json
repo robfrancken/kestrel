@@ -20,6 +20,7 @@
       "#app/*": ["./packages/app/src/*"],
       "#contracts/*": ["./packages/contracts/src/*"],
       "#core/*": ["./packages/core/src/*"],
+      "#driver-api/*": ["./packages/driver-api/src/*"],
       "#driver-postgres/*": ["./packages/driver-postgres/src/*"],
       "#mock-core/*": ["./packages/mock-core/src/*"],
       "#sql-editor/*": ["./packages/sql-editor/src/*"],

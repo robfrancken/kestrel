@@ -10,7 +10,7 @@ import {
 import { startupProblems } from '@suite/sql-tools';
 
 import { FIXTURE_EXTERNAL, FIXTURE_EXTERNAL_UNAVAILABLE } from '../fixtures/connections';
-import { driverInfo } from '../fixtures/drivers';
+import { driverInfo, driversFor } from '../fixtures/drivers';
 import { asMockEngine, sqlDialect } from '../fixtures/engines';
 import { closeConnection, openConnection, refuseCloudConflict, testConnection } from '../runtime/connections';
 import { defineMockHandlers } from '../runtime/define';
@@ -31,7 +31,8 @@ const nextOrder = (mock: MockState, groupId: string | null): number =>
 
 /** Creates or updates a connection from a draft. Secret values are write-only: only their keys are kept. */
 function saveDraft(mock: MockState, draft: ConnectionDraft): ConnectionConfig {
-  if (!driverInfo(draft.engine)) throw suiteError('INVALID_INPUT', `No driver for engine "${draft.engine}"`);
+  if (!driverInfo(draft.engine, driversFor(mock.scenario)))
+    throw suiteError('INVALID_INPUT', `No driver for engine "${draft.engine}"`);
   const existing = draft.id === undefined ? undefined : mock.connections.get(draft.id);
   if (draft.id !== undefined && !existing) throw suiteError('NOT_FOUND', `Connection ${draft.id} not found`);
   if (draft.groupId !== null && !mock.groups.has(draft.groupId))
@@ -250,7 +251,7 @@ export default defineMockHandlers({
         skipped.push({ key, reason: 'This connection was not read from another app' });
         continue;
       }
-      if (!driverInfo(draft.engine)) {
+      if (!driverInfo(draft.engine, driversFor(mock.scenario))) {
         skipped.push({ key, reason: `${draft.engine} connections are not supported` });
         continue;
       }

@@ -1,0 +1,118 @@
+{
+  "params": {
+    "sessionId": "s1",
+    "scope": {
+      "database": null,
+      "schema": "public"
+    }
+  },
+  "result": [
+    {
+      "ref": {
+        "connectionId": "",
+        "database": null,
+        "schema": "public",
+        "name": "suite_customers",
+        "kind": "table"
+      },
+      "columns": [
+        {
+          "name": "id",
+          "ordinal": 1,
+          "dataType": "integer",
+          "baseType": "integer",
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "nullable": false,
+          "default": null,
+          "autoIncrement": true,
+          "identity": null,
+          "generated": null,
+          "comment": null,
+          "collation": null,
+          "enumValues": null,
+          "isPrimaryKey": true,
+          "foreignKey": null
+        },
+        {
+          "name": "email",
+          "ordinal": 2,
+          "dataType": "varchar(255)",
+          "baseType": "varchar",
+          "length": 255,
+          "precision": null,
+          "scale": null,
+          "nullable": false,
+          "default": null,
+          "autoIncrement": false,
+          "identity": null,
+          "generated": null,
+          "comment": null,
+          "collation": null,
+          "enumValues": null,
+          "isPrimaryKey": false,
+          "foreignKey": null
+        },
+        {
+          "name": "name",
+          "ordinal": 3,
+          "dataType": "text",
+          "baseType": "text",
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "nullable": true,
+          "default": null,
+          "autoIncrement": false,
+          "identity": null,
+          "generated": null,
+          "comment": null,
+          "collation": null,
+          "enumValues": null,
+          "isPrimaryKey": false,
+          "foreignKey": null
+        }
+      ],
+      "primaryKey": ["id"],
+      "indexes": [
+        {
+          "name": "suite_customers_pkey",
+          "columns": [
+            {
+              "name": "id",
+              "expression": null,
+              "order": null
+            }
+          ],
+          "unique": true,
+          "primary": true,
+          "method": "btree",
+          "where": null
+        }
+      ],
+      "foreignKeys": [],
+      "referencedBy": [
+        {
+          "schema": "public",
+          "table": "suite_orders",
+          "name": "suite_orders_customer_id_fkey",
+          "columns": ["customer_id"]
+        }
+      ],
+      "checks": [],
+      "uniques": [
+        {
+          "name": "suite_customers_email_key",
+          "columns": ["email"]
+        }
+      ],
+      "triggers": [],
+      "comment": "Customers of the shop",
+      "info": {
+        "rows": "2"
+      },
+      "definition": null
+    }
+  ]
+}

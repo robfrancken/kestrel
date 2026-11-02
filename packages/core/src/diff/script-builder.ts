@@ -43,15 +43,19 @@ export class ScriptBuilder {
   }
 
   /** The dialect's statements for `op`, as one part. */
-  structure(fields: PartFields, op: StructureOperation, current: TableStructure | null = null): void {
-    const built = this.dialect.structure(op, current);
+  async structure(
+    fields: PartFields,
+    op: StructureOperation,
+    current: TableStructure | null = null,
+  ): Promise<void> {
+    const built = await this.dialect.structure(op, current);
     this.warnings.push(...built.warnings);
     if (!built.transactional) this.ownTransactionControl = true;
     this.push({ ...fields, statements: built.statements, transactional: built.transactional });
   }
 
-  drop(fields: PartFields, ref: ObjectRef): void {
-    this.structure(fields, { kind: 'dropObject', ref, cascade: false });
+  drop(fields: PartFields, ref: ObjectRef): Promise<void> {
+    return this.structure(fields, { kind: 'dropObject', ref, cascade: false });
   }
 
   /**

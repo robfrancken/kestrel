@@ -22,9 +22,9 @@ const list = (dialect: Dialect, names: string[]): string =>
   `(${names.map((n) => dialect.quoteIdentifier(n)).join(', ')})`;
 
 /** The dialect's CREATE TABLE statements, or null when it refuses the definition. */
-export function createTableText(dialect: Dialect, table: TableDefinition): string | null {
+export async function createTableText(dialect: Dialect, table: TableDefinition): Promise<string | null> {
   try {
-    const { statements } = dialect.structure({ kind: 'createTable', table }, null);
+    const { statements } = await dialect.structure({ kind: 'createTable', table }, null);
     return statements.map((sql) => `${sql};`).join('\n\n');
   } catch {
     return null;

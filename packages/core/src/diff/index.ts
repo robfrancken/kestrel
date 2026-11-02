@@ -116,7 +116,7 @@ export async function compareSchemas(
   });
   const [loadedSource, loadedTarget] = await Promise.all(sides);
   if (!loadedSource || !loadedTarget) throw suiteError('INTERNAL', 'A side of the comparison did not load');
-  const comparison = compareModels(
+  const comparison = await compareModels(
     loadedSource.model,
     loadedTarget.model,
     options,
@@ -148,19 +148,19 @@ export async function compareSchemas(
   };
 }
 
-export function scriptDiff(
+export async function scriptDiff(
   services: CoreServices,
   params: { diffId: string; selection: string[]; format?: 'sql' | 'laravel' | undefined },
-): {
+): Promise<{
   text: string;
   statements: string[];
   warnings: string[];
   destructiveItemIds: string[];
   transactional: boolean;
-} {
+}> {
   const held = storeOf(services).get(params.diffId);
   const runtime = runtimeInternals(services).connections.ready(held.targetId);
-  const script = scriptSelection(
+  const script = await scriptSelection(
     held,
     params.selection,
     runtime.dialect(),

@@ -1,6 +1,9 @@
-import { expect } from 'vitest';
+import type { ConnectionDraft } from '@suite/contracts';
+import { createMockCore } from '@suite/mock-core';
+import type { CoreClient } from '@suite/rpc';
+import { expect, onTestFinished } from 'vitest';
 
-import { contract } from './_harness';
+import { contract, type ContractContext } from './_harness';
 
 // drivers.* (spec 02 §5.2). Owner: WP 1.6 (spec 02 §6.4). The core answers from its driver registry.
 
@@ -79,6 +82,37 @@ const EXPECTED = {
     returning: 'full',
   },
 } as const;
+
+/**
+ * A window on a target with drivers from outside {brand} installed (WP 5.1): on the mock, its `externalDrivers`
+ * scenario (csv-files 0.1.0, served by its SQLite engine, and legacy-x, which speaks protocol 2.0). The core installs
+ * none until 5.1's host lands (PR 6), so its cases are mock-only until then.
+ */
+function withExternalDrivers({ target }: ContractContext): CoreClient {
+  if (target !== 'mock') throw new Error('The core installs no external driver until WP 5.1 PR 6');
+  const mock = createMockCore({ scenario: 'externalDrivers', validateResults: true });
+  onTestFinished(() => mock.close());
+  return mock.createClient({ windowId: 'contract', validateResults: true });
+}
+
+const fileDraft = (engine: string): ConnectionDraft => ({
+  name: engine,
+  engine,
+  groupId: null,
+  color: null,
+  environment: 'development',
+  safeMode: 'default',
+  host: null,
+  port: null,
+  socketPath: null,
+  database: null,
+  user: null,
+  file: '/data/sales',
+  ssl: { mode: 'disable', caFile: null, certFile: null, keyFile: null },
+  ssh: null,
+  options: {},
+  secretPolicy: {},
+});
 
 contract('drivers', ({ test }) => {
   test('lists the eight built-in engines', async ({ core }) => {
@@ -179,4 +213,31 @@ contract('drivers', ({ test }) => {
     });
     expect(JSON.stringify({ ...draft, secrets: undefined })).not.toContain('t0k');
   });
+
+  test(
+    'lists an external driver with its source',
+    async (ctx) => {
+      const core = withExternalDrivers(ctx);
+      const csv = (await core.drivers.list()).find((d) => d.engine === 'csv');
+      expect(csv).toMatchObject({ external: { driverId: 'csv-files', version: '0.1.0' } });
+      expect(csv?.unavailable).toBeUndefined();
+      expect(csv?.capabilities.backup).toBeNull();
+    },
+    { mockOnly: '5.1' },
+  );
+
+  test(
+    'lists an unavailable driver with its reason, and refuses to connect it with UNSUPPORTED',
+    async (ctx) => {
+      const core = withExternalDrivers(ctx);
+      const legacy = (await core.drivers.list()).find((d) => d.engine === 'legacy-x');
+      expect(legacy?.unavailable).toMatchObject({
+        reason: 'protocol',
+        message: expect.any(String) as string,
+      });
+      const saved = await core.connections.save({ draft: fileDraft('legacy-x') });
+      await expect(core.connections.open({ id: saved.id })).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+    },
+    { mockOnly: '5.1' },
+  );
 });

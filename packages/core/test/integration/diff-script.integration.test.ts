@@ -155,7 +155,7 @@ for (const service of ['pg14', 'pg18']) {
           .map((i) => i.name)
           .sort(),
       ).toEqual(['legacy', 'legacy', 'mood']);
-      const scripted = script(diff);
+      const scripted = await script(diff);
       expect(scripted.transactional).toBe(true);
       expect(splitStatements(scripted.text, 'postgres').map((s) => s.text.trim())).toEqual(
         scripted.statements.map((s) => s.trim()),
@@ -190,7 +190,7 @@ for (const service of ['mysql84', 'mariadb118']) {
           'view:added:order_totals',
         ]),
       );
-      const scripted = script(diff);
+      const scripted = await script(diff);
       expect(scripted.transactional).toBe(false);
       expect(splitStatements(scripted.text, 'mysql').map((s) => s.text.trim())).toEqual(
         scripted.statements.map((s) => s.trim()),

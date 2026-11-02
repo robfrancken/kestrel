@@ -1,4 +1,4 @@
-import { suiteError, type AiProvider, type AiProviderKind } from '@suite/contracts';
+import { AI_BASE_URL_MAX_BYTES, suiteError, type AiProvider, type AiProviderKind } from '@suite/contracts';
 import { isLoopback } from '@suite/egress';
 
 import type { AiProviderRecord } from '../store/types';
@@ -8,7 +8,7 @@ import { OPENAI } from './providers/openai';
 
 // AI providers (WP 5.16, plan §3.1.2): where each sends, as the core checks it, and how the renderer sees it. A base
 // URL is `https`, or `http` to a loopback host as written; it carries no user name, password, query or fragment, and
-// it is saved without a trailing `/`.
+// it is saved without a trailing `/`, at most AI_BASE_URL_MAX_BYTES as saved.
 
 export const PROVIDER_CLIENTS: Record<AiProviderKind, ProviderClient> = {
   anthropic: ANTHROPIC,
@@ -42,8 +42,14 @@ export function checkBaseUrl(raw: string): ProviderTarget {
   const secure = url.protocol === 'https:';
   if (!secure && !(url.protocol === 'http:' && local)) throw insecure();
   if (url.username !== '' || url.password !== '' || url.search !== '' || url.hash !== '') throw insecure();
+  const baseUrl = `${url.origin}${url.pathname.replace(/\/+$/, '')}`;
+  // Checked as saved: `new URL` percent-encodes the path, so a URL that fit as typed can outgrow the limit.
+  if (Buffer.byteLength(baseUrl) > AI_BASE_URL_MAX_BYTES)
+    throw suiteError('INVALID_INPUT', `A base URL may be at most ${AI_BASE_URL_MAX_BYTES} bytes`, {
+      data: { reason: 'insecureUrl' },
+    });
   return {
-    baseUrl: `${url.origin}${url.pathname.replace(/\/+$/, '')}`,
+    baseUrl,
     host: url.host,
     hostname: url.hostname,
     port: url.port === '' ? (secure ? 443 : 80) : Number(url.port),

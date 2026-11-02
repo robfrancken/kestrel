@@ -1,0 +1,11 @@
+{
+  "params": {
+    "sessionId": "s1",
+    "scope": {
+      "principal": {
+        "name": "tester"
+      }
+    }
+  },
+  "result": []
+}

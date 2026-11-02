@@ -57,7 +57,7 @@ export async function generate(
   // Written for the session they run on, as it reads literals (ROB-96).
   const dialect = (await browseSession(connections, ref)).dialect();
   const returning = connections.ready(ref.connectionId).capabilities?.returning ?? 'none';
-  const statements = dialect.rowChanges({
+  const statements = await dialect.rowChanges({
     ref,
     structure,
     keyColumns: key,

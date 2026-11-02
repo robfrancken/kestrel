@@ -10,6 +10,9 @@ import {
   ConnectionStateSchema,
   DetectedExternalSourceSchema,
   DriverCapabilitiesSchema,
+  DriverInfoSchema,
+  EXTERNAL_ID_PATTERN,
+  ExternalIdSchema,
   ENV_NAME_PATTERN,
   FilterGroupSchema,
   PRE_CONNECT_LIMITS,
@@ -17,6 +20,7 @@ import {
   PromptRequestSchema,
   ProjectSchema,
   PromptResponseSchema,
+  RESERVED_ENGINE_IDS,
   STARTUP_SQL_MAX_LENGTH,
   SECRET_NAME_PATTERN,
   SQL_FILE_INVALID_REASONS,
@@ -38,6 +42,7 @@ import {
   contractMajor,
   type ConnectionDraft,
   type DriverCapabilities,
+  type DriverInfo,
   type PreConnectCommand,
   type SqlFileVersion,
 } from '../index';
@@ -145,8 +150,8 @@ describe('schemas parse what the spec allows and reject the rest', () => {
     );
   });
 
-  it('the contract version is 2.43.0', () => {
-    expect(CONTRACT_VERSION).toBe('2.43.0');
+  it('the contract version is 2.44.0', () => {
+    expect(CONTRACT_VERSION).toBe('2.44.0');
     expect(contractMajor('2.3.4')).toBe(2);
     expect(contractMajor('banana')).toBeNull();
   });
@@ -588,5 +593,57 @@ describe('Postgres-compatible engines (WP 5.6)', () => {
 
   it('gives ambiguousSql as a reason', () => {
     expect(SafetyReasonSchema.parse('ambiguousSql')).toBe('ambiguousSql');
+  });
+});
+
+// WP 5.1 (2.44.0, 02 §5.au): drivers from outside {brand}, with their source and why one can't be used.
+describe('external drivers (WP 5.1)', () => {
+  const info: DriverInfo = {
+    engine: 'csv',
+    displayName: 'CSV files',
+    icon: 'csv',
+    defaultPort: null,
+    fields: [{ key: 'file', label: 'Folder', kind: 'file', required: true, group: 'main' }],
+    capabilities: {
+      schemas: false,
+      multipleDatabases: false,
+      databaseSwitchInSession: false,
+      transactionalDdl: false,
+      returning: 'none',
+      cancel: true,
+      explain: false,
+      columnReorder: false,
+      objectKinds: ['table'],
+      backup: null,
+      identifierMaxLength: 128,
+    },
+    urlSchemes: [],
+    fileExtensions: ['csv'],
+  };
+
+  it('reserves the built-in and planned engine ids', () => {
+    expect(RESERVED_ENGINE_IDS).toHaveLength(10);
+    expect(RESERVED_ENGINE_IDS).toContain('postgres');
+    expect(RESERVED_ENGINE_IDS).toContain('libsql');
+  });
+
+  it('takes an external id only when it is lower case, 2 to 32 characters and not reserved', () => {
+    for (const id of ['postgres', 'Pg', 'a', '-x'])
+      expect(ExternalIdSchema.safeParse(id).success, id).toBe(false);
+    expect(ExternalIdSchema.parse('csv-files')).toBe('csv-files');
+    expect(EXTERNAL_ID_PATTERN.test('x'.repeat(33))).toBe(false);
+  });
+
+  it('describes an external driver and why it is unavailable, and still takes a built-in one', () => {
+    const external = {
+      ...info,
+      external: { driverId: 'csv-files', version: '0.1.0' },
+      unavailable: { reason: 'protocol', message: 'This driver speaks protocol 2.0.' },
+    };
+    expect(DriverInfoSchema.parse(external)).toEqual(external);
+    expect(DriverInfoSchema.parse(info)).toEqual(info);
+    expect(
+      DriverInfoSchema.safeParse({ ...external, unavailable: { reason: 'untrusted', message: 'x' } }).success,
+    ).toBe(false);
   });
 });

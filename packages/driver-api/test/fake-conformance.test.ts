@@ -7,11 +7,23 @@ import {
   runConformanceSuite,
   type ConformanceGroup,
 } from '../src/conformance';
-import { fakeSql, type Dialect, type DriverDescriptor } from '../src';
-import { createFakeFixture } from './fake.fixture';
+import {
+  createFakeDriver,
+  fakeConformanceFixture,
+  fakeSql,
+  type ConformanceFixture,
+  type Dialect,
+  type DriverDescriptor,
+} from '../src';
 
 // FakeDriver runs the whole shared suite (WP 0.2 acceptance criterion 5). It needs no Docker, so unlike the real
-// drivers' *.conformance.test.ts files this one runs in `pnpm test`.
+// drivers' *.conformance.test.ts files this one runs in `pnpm test`. The fixture lives in src (WP 5.1), so the core can run
+// the same suite through the external driver adapter.
+const createFakeFixture = (
+  options: Parameters<typeof fakeConformanceFixture>[1] = {},
+): { fixture: ConformanceFixture } => ({
+  fixture: fakeConformanceFixture(createFakeDriver({ password: 'fake-secret', speaksHttp: true }), options),
+});
 const { fixture } = createFakeFixture();
 
 runConformanceSuite(fixture, {
