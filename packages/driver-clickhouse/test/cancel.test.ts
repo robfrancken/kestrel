@@ -70,6 +70,61 @@ describe('cancel', () => {
   });
 });
 
+describe('a statement that fails or is stopped (review of #511, L1 and L2)', () => {
+  it('rejects at once, and lets a slow kill finish in the background', async () => {
+    const fake = fakeClickhouse({
+      answer: (call) => (call.sql === 'SELECT 42' || isKill(call) ? { hang: true } : null),
+    });
+    const session = await connected(fake, { connectTimeoutMs: 2000 });
+    const controller = new AbortController();
+    const running = session.execute('SELECT 42', collect({ signal: controller.signal }));
+    await tick();
+    const started = Date.now();
+    controller.abort();
+    await expect(running).rejects.toMatchObject({ code: 'CANCELLED' });
+    expect(Date.now() - started).toBeLessThan(1000);
+    const kill = fake.calls.find(isKill);
+    expect(kill?.signal?.aborted).toBe(false);
+  });
+
+  it('kills a write the driver stopped reading because its answer was wrong (a value, the format)', async () => {
+    const fake = fakeClickhouse({
+      answer: (call) =>
+        call.sql.startsWith('INSERT INTO t SELECT')
+          ? { lines: [{ meta: [{ name: 'd', type: 'Decimal(9, 2)' }] }, { row: [1.1] }], pauseMs: 5 }
+          : call.sql === 'SELECT 1 FORMAT CSV'
+            ? { chunks: ['1\n'], headers: { 'x-clickhouse-format': 'CSV' } }
+            : null,
+    });
+    const session = await connected(fake);
+    await expect(session.execute('INSERT INTO t SELECT d FROM s', collect())).rejects.toMatchObject({
+      code: 'QUERY_ERROR',
+    });
+    await expect(session.execute('SELECT 1 FORMAT CSV', collect())).rejects.toMatchObject({
+      code: 'QUERY_ERROR',
+    });
+    await vi.waitFor(() => expect(fake.calls.filter(isKill)).toHaveLength(2));
+    const ids = fake.calls.filter((c) => !isKill(c)).map((c) => c.url.searchParams.get('query_id'));
+    for (const kill of fake.calls.filter(isKill))
+      expect(ids.some((id) => kill.sql.includes(String(id)))).toBe(true);
+  });
+
+  it('kills nothing when the server reported the error: the statement has ended there', async () => {
+    const fake = fakeClickhouse();
+    const session = await connected(fake);
+    fake.replyNext({ error: { code: 60, message: 'Unknown table t' } });
+    await expect(session.execute('INSERT INTO t SELECT 1', collect())).rejects.toMatchObject({
+      code: 'QUERY_ERROR',
+    });
+    fake.replyNext({
+      lines: [{ meta: [] }, { exception: 'Code: 241. DB::Exception: Memory limit (MEMORY_LIMIT_EXCEEDED)' }],
+    });
+    await expect(session.execute('SELECT 1', collect())).rejects.toMatchObject({ engineCode: '241' });
+    await tick(20);
+    expect(fake.calls.filter(isKill)).toHaveLength(0);
+  });
+});
+
 describe('the statement timeout', () => {
   it('stops the statement at its timeout with TIMEOUT, and sends max_execution_time', async () => {
     const fake = fakeClickhouse({ answer: (call) => (call.sql === 'SELECT 42' ? { hang: true } : null) });
@@ -84,7 +139,7 @@ describe('the statement timeout', () => {
     expect(fake.calls.filter(isKill)).toHaveLength(0);
     await vi.advanceTimersByTimeAsync(1);
     expect(await outcome).toMatchObject({ code: 'TIMEOUT', retryable: true });
-    expect(fake.calls.filter(isKill)).toHaveLength(1);
+    await vi.waitFor(() => expect(fake.calls.filter(isKill)).toHaveLength(1));
     expect(fake.calls.find((call) => call.sql === 'SELECT 42')?.settings.max_execution_time).toBe('1');
   });
 
