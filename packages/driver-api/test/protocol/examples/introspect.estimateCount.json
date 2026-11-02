@@ -1,0 +1,13 @@
+{
+  "params": {
+    "sessionId": "s1",
+    "ref": {
+      "connectionId": "",
+      "database": null,
+      "schema": "public",
+      "name": "suite_customers",
+      "kind": "table"
+    }
+  },
+  "result": 2
+}

@@ -73,7 +73,7 @@ const structureOf = (columns: ColumnDef[]): TableStructure => ({
   definition: null,
 });
 
-const alter = (column: ColumnDefinition, current: ColumnDef) =>
+const alter = async (column: ColumnDefinition, current: ColumnDef) =>
   dialect.structure(
     {
       kind: 'alterTable',
@@ -100,21 +100,24 @@ describe('cockroachdbDialectFor', () => {
     expect(new Set(names).size).toBe(names.length);
   });
 
-  it('writes an auto-increment column as unique_rowid(), and runs schema changes one statement at a time', () => {
-    const result = dialect.structure({ kind: 'createTable', table }, null);
+  it('writes an auto-increment column as unique_rowid(), and runs schema changes one statement at a time', async () => {
+    const result = await dialect.structure({ kind: 'createTable', table }, null);
     expect(result.statements[0]).toContain('"id" INT8 DEFAULT unique_rowid() NOT NULL');
     expect(result.statements[0]).not.toContain('IDENTITY');
     expect(result.transactional).toBe(false);
   });
 
-  it('adds and drops unique_rowid() as a default when auto-increment changes', () => {
+  it('adds and drops unique_rowid() as a default when auto-increment changes', async () => {
     expect(
-      alter(definition('id', 'bigint', { nullable: false, autoIncrement: true }), columnDef('id')).statements,
+      (await alter(definition('id', 'bigint', { nullable: false, autoIncrement: true }), columnDef('id')))
+        .statements,
     ).toEqual(['ALTER TABLE "public"."t" ALTER COLUMN "id" SET DEFAULT unique_rowid()']);
     expect(
-      alter(
-        definition('id', 'bigint', { nullable: false }),
-        columnDef('id', { autoIncrement: true, default: 'unique_rowid()' }),
+      (
+        await alter(
+          definition('id', 'bigint', { nullable: false }),
+          columnDef('id', { autoIncrement: true, default: 'unique_rowid()' }),
+        )
       ).statements,
     ).toEqual(['ALTER TABLE "public"."t" ALTER COLUMN "id" DROP DEFAULT']);
   });

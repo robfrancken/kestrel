@@ -3,9 +3,13 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "imports": {
+    "#driver-api/*": "./src/*"
+  },
   "exports": {
     ".": "./src/index.ts",
-    "./conformance": "./src/conformance/index.ts"
+    "./conformance": "./src/conformance/index.ts",
+    "./protocol": "./src/protocol/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
@@ -13,6 +17,7 @@
     "test": "vitest run --root ../.. --project driver-api"
   },
   "dependencies": {
-    "@suite/contracts": "workspace:*"
+    "@suite/contracts": "workspace:*",
+    "zod": "^4.6.5"
   }
 }

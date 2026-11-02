@@ -67,14 +67,14 @@ const current = (more: Partial<TableStructure> = {}): TableStructure => ({
   definition: null,
   ...more,
 });
-const alter = (
+const alter = async (
   change: Extract<StructureOperation, { kind: 'alterTable' }>['changes'][number],
   now = current(),
 ) => dialect.structure({ kind: 'alterTable', ref, changes: [change] }, now);
 
 describe('structure', () => {
-  it('creates a table with named defaults, an identity, its keys and comments', () => {
-    const result = dialect.structure(
+  it('creates a table with named defaults, an identity, its keys and comments', async () => {
+    const result = await dialect.structure(
       {
         kind: 'createTable',
         table: {
@@ -125,18 +125,20 @@ describe('structure', () => {
     ]);
   });
 
-  it('restates NOT NULL when it changes a column, and replaces its default by name', () => {
+  it('restates NOT NULL when it changes a column, and replaces its default by name', async () => {
     expect(
-      alter({
-        kind: 'alterColumn',
-        name: 'qty',
-        column: definition('qty', {
-          dataType: 'bigint',
-          nullable: false,
-          default: { kind: 'literal', value: 1 },
-          comment: 'how many',
-        }),
-      }).statements,
+      (
+        await alter({
+          kind: 'alterColumn',
+          name: 'qty',
+          column: definition('qty', {
+            dataType: 'bigint',
+            nullable: false,
+            default: { kind: 'literal', value: 1 },
+            comment: 'how many',
+          }),
+        })
+      ).statements,
     ).toEqual([
       'ALTER TABLE [dbo].[t] DROP CONSTRAINT [DF__t__qty__5EBF139D]',
       'ALTER TABLE [dbo].[t] ALTER COLUMN [qty] bigint NOT NULL',
@@ -144,85 +146,99 @@ describe('structure', () => {
     ]);
   });
 
-  it('leaves a default that only differs in its parentheses', () => {
+  it('leaves a default that only differs in its parentheses', async () => {
     expect(
-      alter({
-        kind: 'alterColumn',
-        name: 'qty',
-        column: definition('qty', {
-          nullable: false,
-          default: { kind: 'literal', value: 0 },
-          comment: 'how many',
-        }),
-      }).statements,
+      (
+        await alter({
+          kind: 'alterColumn',
+          name: 'qty',
+          column: definition('qty', {
+            nullable: false,
+            default: { kind: 'literal', value: 0 },
+            comment: 'how many',
+          }),
+        })
+      ).statements,
     ).toEqual([]);
   });
 
-  it("drops a column's default constraint before the column", () => {
-    expect(alter({ kind: 'dropColumn', name: 'qty' }).statements).toEqual([
+  it("drops a column's default constraint before the column", async () => {
+    expect((await alter({ kind: 'dropColumn', name: 'qty' })).statements).toEqual([
       'ALTER TABLE [dbo].[t] DROP CONSTRAINT [DF__t__qty__5EBF139D]',
       'ALTER TABLE [dbo].[t] DROP COLUMN [qty]',
     ]);
   });
 
-  it('renames with sp_rename, the new name unquoted', () => {
-    expect(alter({ kind: 'renameColumn', name: "q'ty", newName: 'amount' }).statements).toEqual([
+  it('renames with sp_rename, the new name unquoted', async () => {
+    expect((await alter({ kind: 'renameColumn', name: "q'ty", newName: 'amount' })).statements).toEqual([
       "EXEC sys.sp_rename N'[dbo].[t].[q''ty]', N'amount', N'COLUMN'",
     ]);
     expect(
-      dialect.structure({ kind: 'renameObject', ref: { ...ref, database: 'shop' }, newName: 'orders' }, null)
-        .statements,
+      (
+        await dialect.structure(
+          { kind: 'renameObject', ref: { ...ref, database: 'shop' }, newName: 'orders' },
+          null,
+        )
+      ).statements,
     ).toEqual(["EXEC [shop].sys.sp_rename N'[dbo].[t]', N'orders', N'OBJECT'"]);
   });
 
-  it('adds, updates or drops a comment from the one there is now', () => {
-    const comment = (now: string | null, next: string | null) =>
-      alter({ kind: 'setComment', comment: next }, current({ comment: now })).statements[0]?.split(' @')[0];
-    expect(comment(null, 'x')).toBe('EXEC sys.sp_addextendedproperty');
-    expect(comment('x', 'y')).toBe('EXEC sys.sp_updateextendedproperty');
-    expect(comment('x', null)).toBe('EXEC sys.sp_dropextendedproperty');
-    expect(alter({ kind: 'setComment', comment: 'x' }, current({ comment: 'x' })).statements).toEqual([]);
+  it('adds, updates or drops a comment from the one there is now', async () => {
+    const comment = async (now: string | null, next: string | null) =>
+      (await alter({ kind: 'setComment', comment: next }, current({ comment: now }))).statements[0]?.split(
+        ' @',
+      )[0];
+    expect(await comment(null, 'x')).toBe('EXEC sys.sp_addextendedproperty');
+    expect(await comment('x', 'y')).toBe('EXEC sys.sp_updateextendedproperty');
+    expect(await comment('x', null)).toBe('EXEC sys.sp_dropextendedproperty');
+    expect((await alter({ kind: 'setComment', comment: 'x' }, current({ comment: 'x' }))).statements).toEqual(
+      [],
+    );
   });
 
-  it('replaces the primary key by its constraint name', () => {
-    expect(alter({ kind: 'setPrimaryKey', columns: ['id', 'qty'] }).statements).toEqual([
+  it('replaces the primary key by its constraint name', async () => {
+    expect((await alter({ kind: 'setPrimaryKey', columns: ['id', 'qty'] })).statements).toEqual([
       'ALTER TABLE [dbo].[t] DROP CONSTRAINT [PK__t__3213E83F]',
       'ALTER TABLE [dbo].[t] ADD CONSTRAINT [PK_t] PRIMARY KEY ([id], [qty])',
     ]);
   });
 
-  it('writes the generic types as the core sends them', () => {
-    const added = (dataType: string) =>
-      alter({ kind: 'addColumn', column: definition('c', { dataType }) }).statements[0];
-    expect(added('boolean')).toBe('ALTER TABLE [dbo].[t] ADD [c] bit NULL');
-    expect(added('text')).toBe('ALTER TABLE [dbo].[t] ADD [c] nvarchar(max) NULL');
-    expect(added('timestamp')).toBe('ALTER TABLE [dbo].[t] ADD [c] datetime2 NULL');
-    expect(added('uuid')).toBe('ALTER TABLE [dbo].[t] ADD [c] uniqueidentifier NULL');
-    expect(added('varchar(100)')).toBe('ALTER TABLE [dbo].[t] ADD [c] varchar(100) NULL');
+  it('writes the generic types as the core sends them', async () => {
+    const added = async (dataType: string) =>
+      (await alter({ kind: 'addColumn', column: definition('c', { dataType }) })).statements[0];
+    expect(await added('boolean')).toBe('ALTER TABLE [dbo].[t] ADD [c] bit NULL');
+    expect(await added('text')).toBe('ALTER TABLE [dbo].[t] ADD [c] nvarchar(max) NULL');
+    expect(await added('timestamp')).toBe('ALTER TABLE [dbo].[t] ADD [c] datetime2 NULL');
+    expect(await added('uuid')).toBe('ALTER TABLE [dbo].[t] ADD [c] uniqueidentifier NULL');
+    expect(await added('varchar(100)')).toBe('ALTER TABLE [dbo].[t] ADD [c] varchar(100) NULL');
     expect(
-      alter({
-        kind: 'addColumn',
-        column: definition('flag', { dataType: 'boolean', default: { kind: 'literal', value: true } }),
-      }).statements,
+      (
+        await alter({
+          kind: 'addColumn',
+          column: definition('flag', { dataType: 'boolean', default: { kind: 'literal', value: true } }),
+        })
+      ).statements,
     ).toEqual(['ALTER TABLE [dbo].[t] ADD [flag] bit NULL CONSTRAINT [DF_t_flag] DEFAULT (1)']);
   });
 
-  it("refuses what SQL Server can't do, and runs database changes outside a transaction", () => {
-    expect(() =>
+  it("refuses what SQL Server can't do, and runs database changes outside a transaction", async () => {
+    await expect(
       alter({ kind: 'addIndex', index: { name: 'i', columns: [{ expression: 'lower(a)' }], unique: false } }),
-    ).toThrow(expect.objectContaining({ code: 'UNSUPPORTED' }));
+    ).rejects.toThrow(expect.objectContaining({ code: 'UNSUPPORTED' }));
     expect(() =>
       dialect.structure({ kind: 'truncateTable', ref, restartIdentity: true, cascade: true }, null),
     ).toThrow(expect.objectContaining({ code: 'UNSUPPORTED' }));
-    expect(dialect.structure({ kind: 'createDatabase', name: 'n]ew', options: {} }, null)).toEqual({
+    expect(await dialect.structure({ kind: 'createDatabase', name: 'n]ew', options: {} }, null)).toEqual({
       statements: ['CREATE DATABASE [n]]ew]'],
       warnings: [],
       transactional: false,
     });
     expect(
-      dialect.structure(
-        { kind: 'dropObject', ref: { ...ref, kind: 'procedure', name: 'p' }, cascade: false },
-        null,
+      (
+        await dialect.structure(
+          { kind: 'dropObject', ref: { ...ref, kind: 'procedure', name: 'p' }, cascade: false },
+          null,
+        )
       ).statements,
     ).toEqual(['DROP PROCEDURE [dbo].[p]']);
   });

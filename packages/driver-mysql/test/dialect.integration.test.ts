@@ -144,7 +144,7 @@ describe.each(SERVERS)('dialect: $label', (server: TestServer) => {
       (
         await rows(
           session,
-          dialect.select({
+          await dialect.select({
             ref: ref(name),
             columns: ['id'],
             filters,
@@ -177,32 +177,34 @@ describe.each(SERVERS)('dialect: $label', (server: TestServer) => {
   it('runs every row change the dialect writes, with RETURNING * on MariaDB', async () => {
     const name = 'suite_edits';
     await run(
-      dialect.structure(
-        {
-          kind: 'createTable',
-          table: {
-            database,
-            schema: null,
-            name,
-            columns: [
-              column('id', 'int', { nullable: false }),
-              column('name', 'varchar(50)'),
-              column('n', 'int', { default: { kind: 'literal', value: 7 } }),
-            ],
-            primaryKey: ['id'],
-            indexes: [],
-            foreignKeys: [],
-            checks: [],
-            uniques: [],
-            comment: null,
-            options: {},
+      (
+        await dialect.structure(
+          {
+            kind: 'createTable',
+            table: {
+              database,
+              schema: null,
+              name,
+              columns: [
+                column('id', 'int', { nullable: false }),
+                column('name', 'varchar(50)'),
+                column('n', 'int', { default: { kind: 'literal', value: 7 } }),
+              ],
+              primaryKey: ['id'],
+              indexes: [],
+              foreignKeys: [],
+              checks: [],
+              uniques: [],
+              comment: null,
+              options: {},
+            },
           },
-        },
-        null,
+          null,
+        )
       ).statements,
     );
     const structure = await session.introspector.table(ref(name));
-    const [insert, update, remove] = dialect.rowChanges({
+    const [insert, update, remove] = await dialect.rowChanges({
       ref: ref(name),
       structure,
       keyColumns: ['id'],
@@ -227,7 +229,7 @@ describe.each(SERVERS)('dialect: $label', (server: TestServer) => {
     const name = 'suite_struct';
     const apply = async (changes: TableChange[]) => {
       const current = await session.introspector.table(ref(name));
-      const result = dialect.structure({ kind: 'alterTable', ref: ref(name), changes }, current);
+      const result = await dialect.structure({ kind: 'alterTable', ref: ref(name), changes }, current);
       expect(result).toMatchObject({
         transactional: false,
         warnings: ['MySQL commits each schema change immediately'],
@@ -289,16 +291,20 @@ describe.each(SERVERS)('dialect: $label', (server: TestServer) => {
     expect(s.primaryKey).toBeNull();
 
     await run(
-      dialect.structure({ kind: 'renameObject', ref: ref(name), newName: `${name}_2` }, null).statements,
+      (await dialect.structure({ kind: 'renameObject', ref: ref(name), newName: `${name}_2` }, null))
+        .statements,
     );
     await run(
-      dialect.structure(
-        { kind: 'truncateTable', ref: ref(`${name}_2`), restartIdentity: true, cascade: false },
-        null,
+      (
+        await dialect.structure(
+          { kind: 'truncateTable', ref: ref(`${name}_2`), restartIdentity: true, cascade: false },
+          null,
+        )
       ).statements,
     );
     await run(
-      dialect.structure({ kind: 'dropObject', ref: ref(`${name}_2`), cascade: false }, null).statements,
+      (await dialect.structure({ kind: 'dropObject', ref: ref(`${name}_2`), cascade: false }, null))
+        .statements,
     );
     expect(
       (await session.introspector.objects({ database, schema: null })).map((n) => n.ref.name),

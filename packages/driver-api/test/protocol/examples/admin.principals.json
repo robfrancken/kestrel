@@ -1,0 +1,29 @@
+{
+  "params": {
+    "sessionId": "s1"
+  },
+  "result": [
+    {
+      "name": "postgres",
+      "host": null,
+      "kind": "user",
+      "canLogin": true,
+      "attributes": {
+        "superuser": true
+      },
+      "memberOf": [],
+      "passwordExpiresAt": null,
+      "locked": null
+    },
+    {
+      "name": "tester",
+      "host": null,
+      "kind": "user",
+      "canLogin": true,
+      "attributes": {},
+      "memberOf": [],
+      "passwordExpiresAt": null,
+      "locked": null
+    }
+  ]
+}

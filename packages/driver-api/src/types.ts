@@ -284,10 +284,23 @@ export interface Introspector {
   estimateCount(ref: ObjectRef, opts?: IntrospectOptions): Promise<number | null>;
 }
 
+/** A value, or a promise of it: what a builder an external driver answers remotely returns (WP 5.1). */
+export type MaybePromise<T> = T | Promise<T>;
+
+/** What `Dialect.structure` builds for one operation. */
+export interface StructureStatements {
+  statements: string[];
+  warnings: string[];
+  transactional: boolean;
+}
+
 /**
  * The SQL an engine generates (spec 02 §7.5). Output is deterministic: the same input gives byte-identical SQL.
  * Literals are escaped for the session's actual settings, LIKE-based filters escape `%`, `_` and the escape
  * character, and every identifier is quoted.
+ *
+ * `select`, `count`, `rowChanges` and `structure` may return a promise (WP 5.1, 2.44.0): an external driver builds
+ * them in its own process. Every built-in dialect answers synchronously; callers always await them.
  */
 export interface Dialect {
   engine: EngineId;
@@ -306,19 +319,16 @@ export interface Dialect {
     sort: SortSpec[];
     limit: number;
     offset: number;
-  }): string;
-  count(q: { ref: ObjectRef; filters: FilterGroup | null }): string;
+  }): MaybePromise<string>;
+  count(q: { ref: ObjectRef; filters: FilterGroup | null }): MaybePromise<string>;
   rowChanges(input: {
     ref: ObjectRef;
     structure: TableStructure;
     keyColumns: string[];
     changes: RowChange[];
     returning: boolean;
-  }): string[];
-  structure(
-    op: StructureOperation,
-    current: TableStructure | null,
-  ): { statements: string[]; warnings: string[]; transactional: boolean };
+  }): MaybePromise<string[]>;
+  structure(op: StructureOperation, current: TableStructure | null): MaybePromise<StructureStatements>;
   /** Plan-only: never ANALYZE (query lens §4.4). */
   explain(sql: string): string;
   /** Built-in types for the type picker. */

@@ -90,7 +90,7 @@ describe('the libSQL dialect', () => {
         collation: null,
       },
     };
-    const { statements } = dialect.structure(
+    const { statements } = await dialect.structure(
       { kind: 'alterTable', ref: ref('orders'), changes: [change] },
       current,
     );

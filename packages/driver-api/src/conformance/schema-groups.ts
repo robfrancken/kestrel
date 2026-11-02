@@ -203,7 +203,7 @@ const group = (op: 'and' | 'or', items: FilterGroup['items'], enabled = true): F
 
 async function idsMatching(ctx: SuiteContext, filters: FilterGroup | null): Promise<number[]> {
   const ref = await filterProbe(ctx);
-  const sql = ctx.dialect.select({
+  const sql = await ctx.dialect.select({
     ref,
     columns: ['id'],
     filters,
@@ -269,11 +269,11 @@ export function filtersGroup(ctx: SuiteContext): void {
 export function countGroup(ctx: SuiteContext): void {
   it('counts all rows and filtered rows', async () => {
     const ref = await filterProbe(ctx);
-    const all = await run(ctx.session, ctx.dialect.count({ ref, filters: null }));
+    const all = await run(ctx.session, await ctx.dialect.count({ ref, filters: null }));
     expect(toNumber(all.rows[0]?.[0])).toBe(5);
     const some = await run(
       ctx.session,
-      ctx.dialect.count({ ref, filters: group('and', [condition('score', 'gte', 20)]) }),
+      await ctx.dialect.count({ ref, filters: group('and', [condition('score', 'gte', 20)]) }),
     );
     expect(toNumber(some.rows[0]?.[0])).toBe(3);
   });
@@ -328,7 +328,7 @@ export function rowChangesGroup(ctx: SuiteContext): void {
       ],
       returning: true,
     };
-    expect(ctx.dialect.rowChanges(input)).toEqual(ctx.dialect.rowChanges(structuredClone(input)));
+    expect(await ctx.dialect.rowChanges(input)).toEqual(await ctx.dialect.rowChanges(structuredClone(input)));
   });
 }
 
@@ -336,7 +336,10 @@ export function structureGroup(ctx: SuiteContext): void {
   const name = 'suite_probe_structure';
   const apply = async (ref: ObjectRef, change: TableChange): Promise<TableStructure> => {
     const current = await ctx.session.introspector.table(ref);
-    const { statements } = ctx.dialect.structure({ kind: 'alterTable', ref, changes: [change] }, current);
+    const { statements } = await ctx.dialect.structure(
+      { kind: 'alterTable', ref, changes: [change] },
+      current,
+    );
     for (const sql of statements) await run(ctx.session, sql);
     return ctx.session.introspector.table(ref);
   };

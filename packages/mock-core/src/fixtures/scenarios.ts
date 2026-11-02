@@ -25,6 +25,7 @@ export const SCENARIO_NAMES = [
   'bigPlan',
   'erDiagram',
   'ai',
+  'externalDrivers',
 ] as const;
 export type ScenarioName = (typeof SCENARIO_NAMES)[number];
 
@@ -66,6 +67,11 @@ export interface Scenario {
    * and prod-eu opted in before it was protected, so it needs confirming again.
    */
   ai: boolean;
+  /**
+   * WP 5.1 (plan §5.3): drivers.list adds csv (from the external driver csv-files 0.1.0, served by the SQLite mock)
+   * and legacy-x, which speaks protocol 2.0, so it is listed unavailable and can't be connected.
+   */
+  externalDrivers?: boolean;
   /** Delay before every method answers. */
   latency(rng: Rng): number;
   /** Delay between connection-state steps while opening. */
@@ -468,6 +474,26 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     bigPlan: false,
     erDiagram: false,
     ai: true,
+    latency: none,
+    stepMs: 20,
+    connectFailures: {},
+    queryFailure: null,
+  },
+  externalDrivers: {
+    name: 'externalDrivers',
+    fixtures: true,
+    huge: false,
+    projects: false,
+    code: false,
+    deploy: false,
+    customThemes: false,
+    files: false,
+    sites: false,
+    accounts: false,
+    bigPlan: false,
+    erDiagram: false,
+    ai: false,
+    externalDrivers: true,
     latency: none,
     stepMs: 20,
     connectFailures: {},

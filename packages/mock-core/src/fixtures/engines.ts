@@ -19,6 +19,8 @@ interface ServerVersion {
  */
 const STAND_INS: Partial<Record<EngineId, ServerVersion & { as: MockEngine }>> = {
   libsql: { as: 'sqlite', version: 'libSQL 3.45.1', number: 3045001 },
+  // The externalDrivers scenario's driver from outside {brand} (WP 5.1).
+  csv: { as: 'sqlite', version: 'CSV files 0.1.0', number: 100 },
   duckdb: { as: 'postgres', version: 'DuckDB 1.5.6', number: 1005006 },
   cockroachdb: { as: 'postgres', version: 'CockroachDB CCL v25.4.18', number: 250418 },
   redshift: { as: 'postgres', version: 'Redshift 1.0.85742', number: 85742 },

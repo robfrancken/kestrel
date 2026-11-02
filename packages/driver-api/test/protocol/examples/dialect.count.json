@@ -1,0 +1,19 @@
+{
+  "params": {
+    "engine": "csv",
+    "server": null,
+    "query": {
+      "ref": {
+        "connectionId": "",
+        "database": null,
+        "schema": "public",
+        "name": "orders",
+        "kind": "table"
+      },
+      "filters": null
+    }
+  },
+  "result": {
+    "sql": "SELECT COUNT(*) FROM \"public\".\"orders\""
+  }
+}

@@ -286,7 +286,7 @@ export class SuiteContext {
   /** Drops a table through the dialect; `table()` creates it again if asked. */
   async dropTable(ref: ObjectRef): Promise<void> {
     this.probes.delete(ref.name);
-    const { statements } = this.dialect.structure({ kind: 'dropObject', ref, cascade: false }, null);
+    const { statements } = await this.dialect.structure({ kind: 'dropObject', ref, cascade: false }, null);
     for (const sql of statements) await run(this.session, sql);
   }
 
@@ -297,7 +297,7 @@ export class SuiteContext {
     keys: Partial<Pick<TableDefinition, 'indexes' | 'foreignKeys'>>,
   ): Promise<ObjectRef> {
     const ref = this.ref(name);
-    const { statements } = this.dialect.structure(
+    const { statements } = await this.dialect.structure(
       {
         kind: 'createTable',
         table: {
@@ -328,7 +328,7 @@ export class SuiteContext {
   /** Applies row changes through the dialect; returns each statement's result. */
   async change(ref: ObjectRef, changes: RowChange[], returning = false): Promise<Executed[]> {
     const structure = await this.session.introspector.table(ref);
-    const statements = this.dialect.rowChanges({
+    const statements = await this.dialect.rowChanges({
       ref,
       structure,
       keyColumns: structure.primaryKey ?? [],
@@ -347,7 +347,7 @@ export class SuiteContext {
     orderBy: string,
     session = this.session,
   ): Promise<CellValue[]> {
-    const sql = this.dialect.select({
+    const sql = await this.dialect.select({
       ref,
       columns: [column],
       filters: null,

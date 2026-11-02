@@ -100,7 +100,7 @@ const signal = (): AbortSignal => new AbortController().signal;
 const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function rowCount(ctx: SuiteContext, name: string): Promise<number> {
-  const result = await run(ctx.session, ctx.dialect.count({ ref: ctx.ref(name), filters: null }));
+  const result = await run(ctx.session, await ctx.dialect.count({ ref: ctx.ref(name), filters: null }));
   return toNumber(result.rows[0]?.[0]);
 }
 
@@ -137,7 +137,7 @@ async function untilRunning(ctx: SuiteContext, id: string): Promise<void> {
 
 /** Waits until `session` can no longer run a statement: the server has closed it. */
 async function eventuallyDead(ctx: SuiteContext, session: DriverSession): Promise<void> {
-  const sql = ctx.dialect.count({ ref: ctx.ref('suite_customers'), filters: null });
+  const sql = await ctx.dialect.count({ ref: ctx.ref('suite_customers'), filters: null });
   await eventually(async () => {
     const outcome = await run(session, sql).then(
       () => 'alive',
@@ -172,7 +172,7 @@ export function explainPlanGroup(ctx: SuiteContext): void {
     need(ctx, test, 'explainPlan');
     const ref = ctx.ref('suite_customers');
     const structure = await ctx.session.introspector.table(ref);
-    const [sql = ''] = ctx.dialect.rowChanges({
+    const [sql = ''] = await ctx.dialect.rowChanges({
       ref,
       structure,
       keyColumns: structure.primaryKey ?? [],
@@ -187,7 +187,7 @@ export function explainPlanGroup(ctx: SuiteContext): void {
 
   it('runs a read with ANALYZE when asked', async (test) => {
     need(ctx, test, 'explainPlan', 'explainAnalyze');
-    const sql = ctx.dialect.count({ ref: ctx.ref('suite_customers'), filters: null });
+    const sql = await ctx.dialect.count({ ref: ctx.ref('suite_customers'), filters: null });
     expectPlan(await optional(ctx).explainPlan(ctx.session, sql, { analyze: true, signal: signal() }), true);
   });
 }
@@ -220,7 +220,7 @@ export function activityGroup(ctx: SuiteContext): void {
     await untilRunning(ctx, id);
     await kill(ctx, id, 'query');
     expect(await running).toMatchObject({ code: 'CANCELLED' });
-    await run(busy, ctx.dialect.count({ ref: ctx.ref('suite_customers'), filters: null }));
+    await run(busy, await ctx.dialect.count({ ref: ctx.ref('suite_customers'), filters: null }));
     expect(busy.isAlive()).toBe(true);
   });
 

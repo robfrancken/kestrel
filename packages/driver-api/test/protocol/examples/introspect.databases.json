@@ -1,0 +1,6 @@
+{
+  "params": {
+    "sessionId": "s1"
+  },
+  "result": ["postgres", "shop"]
+}
