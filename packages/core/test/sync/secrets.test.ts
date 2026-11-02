@@ -44,13 +44,12 @@ async function run(m: Machine, withKey: SyncKey | null, weak = false) {
     store: m.store,
     broker: brokerOf(m, weak),
     key: withKey,
-    fileOptions: m.deps.fileOptions,
     logger: m.deps.logger,
   });
   m.deps.secretsMac = secrets.secretsMac;
   m.deps.sealSecrets = secrets.sealSecrets;
   m.deps.importSecrets = secrets.importSecrets;
-  m.deps.guard = createSyncGuard({ store: m.store, opens: secrets.opens });
+  m.deps.guard = createSyncGuard({ store: m.store, replaces: secrets.replaces, needsPassword: () => false });
   return m.run();
 }
 
@@ -235,19 +234,21 @@ describe('sync never deletes a stored secret', () => {
 });
 
 describe('the endpoint guard with sealed secrets', () => {
-  it('holds a host change for a stored password unless a fresh one opens under the new endpoint', async () => {
+  it('lets a host change through with a new password sealed for the new endpoint, and holds one sealed by no key', async () => {
     const { a, b } = pair();
     storePassword(a, 'one');
     await run(a, key);
     clock.tick();
     await run(b, key);
     expect(stored(b)).toBe('one');
-    // a moves the host and seals its password anew for the new endpoint: b may follow.
+    // a moves the host and the password changes with it, sealed for the new endpoint: b may follow.
     clock.tick();
     a.store.connections.save({ ...a.store.connections.get(ID)!, host: 'db2.example.com' });
+    storePassword(a, 'two');
     await run(a, key);
     clock.tick();
     expect(await run(b, key)).toMatchObject({ held: 0, imported: 1 });
+    expect(stored(b)).toBe('two');
     // A computer without the key moves it again: no replacement opens, so b holds it.
     clock.tick();
     a.store.connections.save({ ...a.store.connections.get(ID)!, host: 'evil.example.com' });
@@ -255,5 +256,92 @@ describe('the endpoint guard with sealed secrets', () => {
     clock.tick();
     expect(await run(b, key)).toMatchObject({ held: 1 });
     expect(b.store.connections.get(ID)?.host).toBe('db2.example.com');
+  });
+
+  // Review of #515, item 2: the value already stored here, sealed for the new endpoint, is today's password going to
+  // a new host, not a replacement; a replayed old version is the same.
+  it('holds a host change whose "replacement" is the password already stored here', async () => {
+    const { root, a, b } = pair();
+    storePassword(a, 'one');
+    await run(a, key);
+    const oldFile = readFileSync(fileOf(root));
+    clock.tick();
+    await run(b, key);
+    clock.tick();
+    a.store.connections.save({ ...a.store.connections.get(ID)!, host: 'db2.example.com' });
+    await run(a, key);
+    clock.tick();
+    expect(await run(b, key)).toMatchObject({ held: 1, imported: 0 });
+    expect(b.store.connections.get(ID)?.host).toBe('db.example.com');
+    // b applies it; then the folder replays the old version (the old host, sealed for it).
+    const [held] = b.store.sync.items.list();
+    await b.resolve([held!.id], 'remote');
+    expect(b.store.connections.get(ID)?.host).toBe('db2.example.com');
+    clock.tick();
+    writeFileSync(
+      fileOf(root),
+      encodeFile({
+        ...(JSON.parse(oldFile.toString()) as SyncEnvelope),
+        modifiedAt: clock.now.toISOString(),
+      }),
+    );
+    clock.tick();
+    expect(await run(b, key)).toMatchObject({ held: 1 });
+    expect(b.store.connections.get(ID)?.host).toBe('db2.example.com');
+  });
+
+  // Review of #515, item 3: a replacement counts only if it would be stored here.
+  it('holds a host change whose new password this computer would not store (ask, or a weak keyring)', async () => {
+    for (const setup of ['ask', 'weak'] as const) {
+      const { a, b } = pair();
+      storePassword(a, 'one');
+      await run(a, key);
+      clock.tick();
+      await run(b, key);
+      storePassword(b, 'one');
+      if (setup === 'ask') {
+        b.store.connections.save({ ...b.store.connections.get(ID)!, secretPolicy: { dbPassword: 'ask' } });
+      }
+      clock.tick();
+      await run(b, key, setup === 'weak');
+      clock.tick();
+      a.store.connections.save({ ...a.store.connections.get(ID)!, host: 'db2.example.com' });
+      storePassword(a, 'two');
+      await run(a, key);
+      clock.tick();
+      const report = await run(b, key, setup === 'weak');
+      expect(report, setup).toMatchObject({ held: 1, imported: 0 });
+      expect(b.store.connections.get(ID)?.host, setup).toBe('db.example.com');
+    }
+  });
+
+  it('holds the version, and leaves the endpoint where it was, when storing the new password fails', async () => {
+    const { a, b } = pair();
+    storePassword(a, 'one');
+    await run(a, key);
+    clock.tick();
+    await run(b, key);
+    clock.tick();
+    a.store.connections.save({ ...a.store.connections.get(ID)!, host: 'db2.example.com' });
+    storePassword(a, 'two');
+    await run(a, key);
+    clock.tick();
+    const failing = brokerOf(b);
+    failing.encrypt = () => Promise.reject(Object.assign(new Error('keyring locked'), { code: 'IO_ERROR' }));
+    const secrets = await loadSyncSecrets({
+      store: b.store,
+      broker: failing,
+      key,
+      logger: b.deps.logger,
+    });
+    Object.assign(b.deps, {
+      secretsMac: secrets.secretsMac,
+      sealSecrets: secrets.sealSecrets,
+      importSecrets: secrets.importSecrets,
+      guard: createSyncGuard({ store: b.store, replaces: secrets.replaces, needsPassword: () => false }),
+    });
+    expect(await b.run()).toMatchObject({ held: 1, imported: 0 });
+    expect(b.store.connections.get(ID)?.host).toBe('db.example.com');
+    expect(stored(b)).toBe('one');
   });
 });

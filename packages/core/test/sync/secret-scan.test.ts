@@ -40,7 +40,6 @@ async function run(m: Machine, withKey: SyncKey | null) {
       status: () => Promise.resolve({ available: true, backend: 'keychain', weak: false }),
     },
     key: withKey,
-    fileOptions: m.deps.fileOptions,
     logger: m.deps.logger,
   });
   Object.assign(m.deps, {

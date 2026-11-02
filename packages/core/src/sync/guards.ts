@@ -50,8 +50,14 @@ export function endpointOf(config: PortableConnection): string {
 
 export interface GuardDeps {
   store: Pick<AppStore, 'connections' | 'secrets' | 'settings'>;
-  /** Whether `sealed` opens as connection `id`'s `key` under `endpoint` (secrets.ts); false without the key. */
-  opens(id: string, key: string, sealed: string, endpoint: string): boolean;
+  /**
+   * Whether `sealed` is a replacement for connection `id`'s `key` under `endpoint` (secrets.ts): it opens there, it
+   * isn't the value already stored here (that one going to a new host is no replacement), and this computer would store
+   * it (policy `store`, a keyring that isn't weak). False without the key.
+   */
+  replaces(id: string, key: string, sealed: string, endpoint: string): boolean;
+  /** Whether the engine's driver asks for a password (its `password` field): one the user would type for a new host. */
+  needsPassword(engine: string): boolean;
 }
 
 const TLS_MODES = ['disable', 'prefer', 'require', 'verify-ca', 'verify-full'] as const;
@@ -97,14 +103,21 @@ function endpointWithSecret(
   const otherCredential =
     output === 'password' ||
     output === 'credentials' ||
-    hops.some((hop) => ('keyFile' in hop && hop.keyFile !== null) || KEY_AUTH.has(hop.auth));
+    hops.some((hop) => ('keyFile' in hop && hop.keyFile !== null) || offersKeys(hop));
   if (otherCredential) return true;
-  // Every stored secret needs its own replacement: one fresh dbPassword doesn't release a kept sshPassword:0.
-  return deps.store.secrets.keys(id).some((key) => {
+  // The database password counts whether it is stored or typed (`ask`): the user would type it for the new host
+  // (review of #515, L4).
+  const keys = new Set<string>(deps.store.secrets.keys(id));
+  if (local.user !== null && deps.needsPassword(local.engine)) keys.add('dbPassword');
+  // Every secret needs its own replacement: one fresh dbPassword doesn't release a kept sshPassword:0.
+  return [...keys].some((key) => {
     const sealed = secrets?.[key];
-    return sealed === undefined || !deps.opens(id, key, sealed, next);
+    return sealed === undefined || !deps.replaces(id, key, sealed, next);
   });
 }
+
+/** A hop that offers this computer's keys: agent or key sign-in, or `auto`, which tries both. */
+const offersKeys = (hop: { auth: string }): boolean => KEY_AUTH.has(hop.auth);
 
 /** A lower tag, effective safe mode or TLS mode, SQL Server's strict encryption off, or MySQL's key retrieval on. */
 function connectionLowers(
@@ -171,7 +184,12 @@ export function createSyncGuard(deps: GuardDeps): (input: GuardInput) => SyncHol
       const local = input.local as PortableConnection | null;
       const incoming = input.incoming as PortableConnection;
       if (runsCode(local, incoming)) reasons.push('runsCode');
-      if (local !== null && endpointWithSecret(deps, input.id, local, incoming, input.secrets))
+      // A new connection whose hop offers this computer's keys is held too (review of #515, L5).
+      if (
+        local === null
+          ? (incoming.ssh?.hops ?? []).some(offersKeys)
+          : endpointWithSecret(deps, input.id, local, incoming, input.secrets)
+      )
         reasons.push('endpointWithSecret');
       if (local !== null && connectionLowers(deps.store.settings.get(), local, incoming))
         reasons.push('lowersProtection');

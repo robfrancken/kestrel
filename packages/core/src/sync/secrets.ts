@@ -4,11 +4,7 @@ import type { Logger } from '../services';
 import type { AppStore } from '../store/types';
 import { open, seal, secretAad, secretsMac, type SyncKey } from './crypto';
 import type { EngineDeps } from './engine';
-import {
-  portableConnection,
-  PortableConnectionSchema,
-  type PortableConnection,
-} from './entities/connections';
+import { PortableConnectionSchema, type PortableConnection } from './entities/connections';
 import type { SealedSecrets } from './entities/types';
 import type { SyncEnvelope } from './format';
 import { endpointOf, type GuardDeps } from './guards';
@@ -17,9 +13,11 @@ import { endpointOf, type GuardDeps } from './guards';
 // crypto: each stored `store` secret sealed with the passphrase's key, bound to the connection, the secret's key and
 // the endpoint fingerprint (guards.ts endpointOf). Loaded once per run, since main decrypts what the keyring holds:
 // the engine's hooks then answer from that snapshot.
-// - The entity hash takes a keyed MAC of the secrets (never a plain hash), so a changed password alone syncs. This
-//   computer's side counts the folder's values it carries over without storing them (policy `ask`, a weak keyring),
-//   so such a computer agrees with the folder instead of exporting again on every run.
+// - The entity hash takes a keyed MAC of the secrets (never a plain hash), so a changed password alone syncs. Both
+//   sides count only the keys this computer stores or would store, so a value it can't keep (policy `ask`, a weak
+//   keyring) never reads as a change, and its own side never depends on the folder's.
+// - The guard's `replaces` counts a sealed value as a replacement only if it opens under the new endpoint, isn't the
+//   value stored here already, and would be stored here (review of #515, items 2 and 3).
 // - An export reuses the folder's ciphertext of each value that still opens to the same text, so an unchanged file is
 //   written byte for byte; a value only another computer stores is carried over while it still opens.
 // - An import stores what opens, under policy `store` on a keyring that isn't weak. Sync never deletes a stored secret:
@@ -36,7 +34,6 @@ export interface SyncSecretsDeps {
   };
   /** The passphrase's key; null when secrets are excluded or no passphrase is known here. */
   key: SyncKey | null;
-  fileOptions: (engine: string) => ReadonlySet<string>;
   logger: Pick<Logger, 'warn'>;
 }
 
@@ -44,8 +41,8 @@ export interface SyncSecrets {
   secretsMac: NonNullable<EngineDeps['secretsMac']>;
   sealSecrets: NonNullable<EngineDeps['sealSecrets']>;
   importSecrets: NonNullable<EngineDeps['importSecrets']>;
-  /** Whether `sealed` opens as `id`'s `key` under `endpoint` (the guard's `endpointWithSecret`). */
-  opens: GuardDeps['opens'];
+  /** Whether `sealed` replaces `id`'s `key` under `endpoint` (the guard's `endpointWithSecret`). */
+  replaces: GuardDeps['replaces'];
 }
 
 const isSecretKey = (key: string): key is SecretKey => SecretKeySchema.safeParse(key).success;
@@ -88,11 +85,11 @@ export async function loadSyncSecrets(deps: SyncSecretsDeps): Promise<SyncSecret
     return parsed.success ? parsed.data : null;
   };
 
-  /** This computer's endpoint for `id`, from its stored connection. */
-  const localEndpoint = (id: string): string | null => {
-    const config = store.connections.get(id);
-    return config ? endpointOf(portableConnection(config, deps)) : null;
-  };
+  /** Whether this computer would store `secret` for `id`: policy `store` (the default) on a keyring that isn't weak. */
+  const wouldStore = (id: string, secret: string): boolean =>
+    storesHere &&
+    isSecretKey(secret) &&
+    (store.connections.get(id)?.secretPolicy[secret] ?? 'store') === 'store';
 
   /** What this computer would seal for `id` under `endpoint`: its own values, then the folder's it carries over. */
   const carriedValues = (id: string, endpoint: string, folder: SealedSecrets | null | undefined) => {
@@ -103,24 +100,16 @@ export async function loadSyncSecrets(deps: SyncSecretsDeps): Promise<SyncSecret
   };
 
   return {
-    secretsMac(
-      kind: SyncEntityKind,
-      id: string,
-      envelope: SyncEnvelope | null,
-      folder?: SyncEnvelope | null,
-    ) {
+    secretsMac(kind: SyncEntityKind, id: string, envelope: SyncEnvelope | null) {
       if (kind !== 'connection' || key === null) return null;
-      if (envelope !== null) {
-        const portable = portableOf(envelope.data);
-        return portable === null
-          ? null
-          : secretsMac(key, [...openBlock(id, envelope.secrets, endpointOf(portable))]);
-      }
-      const endpoint = localEndpoint(id);
-      if (endpoint === null) return null;
-      const folderData = folder ? portableOf(folder.data) : null;
-      const carried = folderData !== null && endpointOf(folderData) === endpoint ? folder?.secrets : null;
-      return secretsMac(key, [...carriedValues(id, endpoint, carried)]);
+      if (envelope === null) return secretsMac(key, [...(plain.get(id) ?? [])]);
+      const portable = portableOf(envelope.data);
+      if (portable === null) return null;
+      // Only the keys this computer stores or would store: what it can't keep never reads as a change on either side.
+      const tracked = [...openBlock(id, envelope.secrets, endpointOf(portable))].filter(
+        ([secret]) => plain.get(id)?.has(secret) === true || wouldStore(id, secret),
+      );
+      return secretsMac(key, tracked);
     },
 
     sealSecrets(kind, id, local, carried) {
@@ -144,6 +133,7 @@ export async function loadSyncSecrets(deps: SyncSecretsDeps): Promise<SyncSecret
       if (!config) return;
       const values = plain.get(id) ?? new Map<string, string>();
       plain.set(id, values);
+      let failed = false;
       for (const [secret, value] of openBlock(id, block, endpointOf(incoming))) {
         if (!isSecretKey(secret) || (config.secretPolicy[secret] ?? 'store') !== 'store') continue;
         if (values.get(secret) === value) continue;
@@ -152,6 +142,7 @@ export async function loadSyncSecrets(deps: SyncSecretsDeps): Promise<SyncSecret
           store.secrets.set(id, secret, { ciphertext, backend });
           values.set(secret, value);
         } catch (cause) {
+          failed = true;
           deps.logger.warn('A synced secret could not be stored', {
             connectionId: id,
             secret,
@@ -160,8 +151,14 @@ export async function loadSyncSecrets(deps: SyncSecretsDeps): Promise<SyncSecret
           });
         }
       }
+      // The adapter decides: an endpoint that moved on the strength of these secrets moves back (review of #515).
+      if (failed) throw new Error('A synced secret could not be stored');
     },
 
-    opens: (id, secret, sealed, endpoint) => opened(id, secret, sealed, endpoint) !== null,
+    // A replacement this computer would store, and not the value it holds already (review of #515, items 2 and 3).
+    replaces(id, secret, sealed, endpoint) {
+      const value = opened(id, secret, sealed, endpoint);
+      return value !== null && wouldStore(id, secret) && plain.get(id)?.get(secret) !== value;
+    },
   };
 }

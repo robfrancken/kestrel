@@ -1,4 +1,4 @@
-import type { ConnectionDraft, SyncEntityKind } from '@suite/contracts';
+import type { ConnectionDraft, SyncEntityKind, SyncHoldReason } from '@suite/contracts';
 
 import type { AppStore } from '#core/store/types';
 import type { SyncEnvelope } from '../format';
@@ -19,9 +19,19 @@ export interface AdapterContext {
   onEndpointChanged?: (id: string) => void;
   /**
    * PR 5: stores what of a connection's sealed block opens here (sync/secrets.ts). It never deletes a stored secret;
-   * without it, nothing is stored.
+   * without it, nothing is stored. Rejects when one couldn't be stored (the rest are).
    */
   importSecrets?: (id: string, incoming: PortableConnection, secrets: SealedSecrets | null) => Promise<void>;
+}
+
+/**
+ * Thrown by `apply` when the version can't be applied as it stands and must wait for the user: the engine holds it with
+ * `reasons`, as if the guard had (review of #515, item 3).
+ */
+export class SyncHold extends Error {
+  constructor(readonly reasons: SyncHoldReason[]) {
+    super(`Held: ${reasons.join(', ')}`);
+  }
 }
 
 /** A connection's sealed secrets block, as the folder carries it (PR 5 seals and opens it). */

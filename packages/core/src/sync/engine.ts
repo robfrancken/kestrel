@@ -16,7 +16,7 @@ import type { AppStore, SyncEntityRecord, SyncItemRecord } from '../store/types'
 import { canonicalJson } from '../util/canonical';
 import { decide, type Base, type Decision, type Side } from './decide';
 import { ADAPTERS, adapterOf, type AdapterContext, type EntityAdapter } from './entities';
-import type { SealedSecrets } from './entities/types';
+import { SyncHold, type SealedSecrets } from './entities/types';
 import { entityPath, SYNC_FORMAT_VERSION, type SyncEnvelope } from './format';
 import type { Transport } from './transport';
 
@@ -54,15 +54,9 @@ export interface EngineDeps {
   validateConnection: (draft: ConnectionDraft) => void;
   /**
    * PR 5: the MAC of an entity's secrets (crypto.ts secretsMac), part of its hash; null without the key. `envelope` is
-   * the folder's version, null for this computer's; for this computer's, `folder` is the folder's version, whose
-   * values this computer carries over without storing them (secrets.ts).
+   * the folder's version, null for this computer's.
    */
-  secretsMac?(
-    kind: SyncEntityKind,
-    id: string,
-    envelope: SyncEnvelope | null,
-    folder?: SyncEnvelope | null,
-  ): string | null;
+  secretsMac?(kind: SyncEntityKind, id: string, envelope: SyncEnvelope | null): string | null;
   /** PR 5: why the folder's version of an entity must wait for the user here; [] applies it. */
   guard?(input: GuardInput): SyncHoldReason[];
   /**
@@ -124,6 +118,11 @@ export interface ItemData {
   changes: { field: string; local: string | null; remote: string | null }[];
   /** A conflict's losing version (Use the other version), or the held version (Apply). */
   other: KeptVersion & { side: 'local' | 'remote' };
+  /**
+   * `conflict`: a hold Use the other version made from a conflict's loser. The folder holds this computer's winning
+   * version, the base, so it is never taken for "the folder went back to the base" (review of #515, item 1).
+   */
+  origin?: 'conflict';
 }
 
 /** The leaves of a value as `path → text`, for the review list's field changes. */
@@ -267,7 +266,7 @@ export async function runSync(
       }
       const localData = local.has(id) ? local.get(id) : null;
       const localHash = local.has(id)
-        ? entityHash(localData, deps.secretsMac?.(kind, id, null, envelope) ?? null)
+        ? entityHash(localData, deps.secretsMac?.(kind, id, null) ?? null)
         : null;
       const localChanged = base === null ? localHash !== null : localHash !== base.baseHash;
       // A local change's time is when a run first saw it.
@@ -392,7 +391,8 @@ export async function runSync(
       entity.decision.action === 'import' ||
       entity.decision.action === 'conflict' ||
       // The folder's version went back to the base both agreed on: nothing is waiting any more (review of #508).
-      (entity.remoteSide?.hash ?? null) === (entity.base?.baseHash ?? null)
+      ((entity.remoteSide?.hash ?? null) === (entity.base?.baseHash ?? null) &&
+        (JSON.parse(held.data) as ItemData).origin !== 'conflict')
     ) {
       // Still waiting for the user: the folder's version stays held, re-evaluated below with the newest one.
       store.sync.items.remove([held.id]);
@@ -435,6 +435,10 @@ export async function runSync(
       if (entity.remote === null) entity.adapter.remove(ctx, entity.id);
       else await entity.adapter.apply(ctx, entity.id, entity.remoteData, secrets);
     } catch (cause) {
+      if (cause instanceof SyncHold) {
+        remember(entity, 'held', 'remote', cause.reasons);
+        continue;
+      }
       report.skipped++;
       deps.logger.warn('A synced version was not applied', {
         kind: entity.kind,
@@ -548,7 +552,7 @@ export async function resolveItems(
           ...item,
           id: heldId,
           type: 'held',
-          data: JSON.stringify({ ...record, reasons }),
+          data: JSON.stringify({ ...record, reasons, origin: 'conflict' }),
           at: deps.now().toISOString(),
         });
         continue;

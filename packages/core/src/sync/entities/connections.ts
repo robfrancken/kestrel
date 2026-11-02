@@ -10,7 +10,7 @@ import { z } from 'zod';
 
 import { endpointChanged } from '#core/runtime/endpoint';
 import { endpointOf } from '../guards';
-import type { AdapterContext, EntityAdapter } from './types';
+import { SyncHold, type AdapterContext, type EntityAdapter } from './types';
 
 // Connections (WP 5.20 plan §3.1): everything but what belongs to this computer. Kept here: the SQLite file and
 // socket, TLS files, each hop's key file, options of kind `file`, the kubeconfig, the pre-connect command, the secret
@@ -128,9 +128,20 @@ export const connectionsAdapter: EntityAdapter<PortableConnection> = {
     const merged = mergeConnection(ctx, id, existing, incoming);
     ctx.validateConnection(merged);
     ctx.store.connections.save(merged);
-    if (existing && endpointChanged(existing, merged)) ctx.onEndpointChanged?.(id);
     // Only what opens under this version's endpoint is stored; a missing key or block deletes nothing (change 2).
-    await ctx.importSecrets?.(id, incoming, secrets);
+    try {
+      await ctx.importSecrets?.(id, incoming, secrets);
+    } catch {
+      // The guard let a moved endpoint through on these replacements: without them stored, the connection goes back
+      // to where it was, and the version waits for the user (review of #515, item 3).
+      if (existing && endpointOf(portableConnection(existing, ctx)) !== endpointOf(incoming)) {
+        const restored: Partial<ConnectionConfig> = { ...existing };
+        delete restored.storedSecrets;
+        ctx.store.connections.save(restored as Stored);
+        throw new SyncHold(['endpointWithSecret']);
+      }
+    }
+    if (existing && endpointChanged(existing, merged)) ctx.onEndpointChanged?.(id);
   },
   remove: (ctx, id) => ctx.store.connections.delete(id),
   name: (_id, data) => data.name,

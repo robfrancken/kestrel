@@ -27,10 +27,14 @@ import { clock, connection, id, machine, sharedFolder } from './harness';
 const FILE_OPTIONS = { fileOptions: () => new Set(['sslrootcert']) };
 const ID = id(1);
 
-/** A guard over a store holding `local` (with `secrets` stored), and whether a sealed value opens. */
+/** A guard over a store holding `local` (with `secrets` stored), and whether a sealed value replaces one here. */
 function guardFor(
   local: Omit<ConnectionConfig, 'storedSecrets'> | null,
-  opts: { stored?: string[]; opens?: (key: string, sealed: string, endpoint: string) => boolean } = {},
+  opts: {
+    stored?: string[];
+    replaces?: (key: string, sealed: string, endpoint: string) => boolean;
+    needsPassword?: boolean;
+  } = {},
 ) {
   const { store } = machine('g', sharedFolder());
   if (local) {
@@ -40,7 +44,8 @@ function guardFor(
   }
   const guard = createSyncGuard({
     store,
-    opens: (_id, key, sealed, endpoint) => opts.opens?.(key, sealed, endpoint) ?? false,
+    replaces: (_id, key, sealed, endpoint) => opts.replaces?.(key, sealed, endpoint) ?? false,
+    needsPassword: () => opts.needsPassword ?? false,
   });
   return { guard, store };
 }
@@ -154,29 +159,42 @@ describe('endpointWithSecret', () => {
 
   it('lets it through when every stored secret has a replacement that opens under the new endpoint', () => {
     const newEndpoint = endpointOf(portable(moved));
-    const opens = (_key: string, sealed: string, endpoint: string) =>
+    const replaces = (_key: string, sealed: string, endpoint: string) =>
       sealed.startsWith('ok') && endpoint === newEndpoint;
     expect(
-      reasons(base, moved, { stored: ['dbPassword'], secrets: { dbPassword: 'ok1' }, opens }),
+      reasons(base, moved, { stored: ['dbPassword'], secrets: { dbPassword: 'ok1' }, replaces }),
     ).not.toContain('endpointWithSecret');
-    expect(reasons(base, moved, { stored: ['dbPassword'], secrets: { dbPassword: 'bad' }, opens })).toContain(
-      'endpointWithSecret',
-    );
     expect(
-      reasons(base, moved, { stored: ['dbPassword', 'cloudSecret'], secrets: { dbPassword: 'ok1' }, opens }),
+      reasons(base, moved, { stored: ['dbPassword'], secrets: { dbPassword: 'bad' }, replaces }),
+    ).toContain('endpointWithSecret');
+    expect(
+      reasons(base, moved, {
+        stored: ['dbPassword', 'cloudSecret'],
+        secrets: { dbPassword: 'ok1' },
+        replaces,
+      }),
     ).toContain('endpointWithSecret');
   });
 
   it('a fresh dbPassword alone does not release a kept sshPassword:0 to a new hop 0', () => {
     const withHop = { ...moved, ssh: { hops: [hop({ host: 'new-bastion' })] } };
-    const opens = () => true;
+    const replaces = () => true;
     expect(
       reasons(base, withHop, {
         stored: ['dbPassword', 'sshPassword:0'],
         secrets: { dbPassword: 'ok' },
-        opens,
+        replaces,
       }),
     ).toContain('endpointWithSecret');
+  });
+
+  // Review of #515, L4 (coordinator): the password the user would type for the new host is a credential too.
+  it('holds any endpoint change on a connection whose engine needs a password, ask policy included', () => {
+    expect(reasons(base, moved, { needsPassword: true })).toContain('endpointWithSecret');
+    expect(
+      reasons(base, moved, { needsPassword: true, secrets: { dbPassword: 'fresh' }, replaces: () => true }),
+    ).not.toContain('endpointWithSecret');
+    expect(reasons(base, { ...base, name: 'renamed' }, { needsPassword: true })).toEqual([]);
   });
 
   it('counts an agent or key hop the version brings, even with none here', () => {
@@ -201,8 +219,19 @@ describe('endpointWithSecret', () => {
   });
 
   it('a new connection is never held for a secret: none is stored here', () => {
-    const { guard } = guardFor(null);
+    const { guard } = guardFor(null, { needsPassword: true });
     expect(guard(input({ incoming: portable(moved) }))).not.toContain('endpointWithSecret');
+  });
+
+  // Review of #515, L5 (coordinator): a new connection whose hop offers this computer's keys is held, like runsCode.
+  it('holds a new connection whose hop signs in with the agent, a key or auto', () => {
+    const { guard } = guardFor(null);
+    for (const auth of ['agent', 'key', 'auto'] as const)
+      expect(
+        guard(input({ incoming: portable({ ...base, ssh: { hops: [hop({ auth })] } }) })),
+        auth,
+      ).toContain('endpointWithSecret');
+    expect(guard(input({ incoming: portable({ ...base, ssh: { hops: [hop()] } }) }))).toEqual([]);
   });
 });
 
@@ -397,7 +426,7 @@ describe('bulkDelete', () => {
 describe('the engine with the guard', () => {
   const guarded = (root: ReturnType<typeof sharedFolder>, name: string) => {
     const m = machine(name, root);
-    m.deps.guard = createSyncGuard({ store: m.store, opens: () => false });
+    m.deps.guard = createSyncGuard({ store: m.store, replaces: () => false, needsPassword: () => false });
     return m;
   };
 
@@ -477,5 +506,10 @@ describe('the engine with the guard', () => {
     const [held] = b.store.sync.items.list();
     expect(held).toMatchObject({ type: 'held' });
     expect((JSON.parse(held!.data) as { reasons: string[] }).reasons).toEqual(['runsCode']);
+    // Review of #515, item 1: the folder still holds b's winning version, the base; the converted hold stays.
+    clock.tick();
+    await b.run();
+    expect(b.store.sync.items.list().map((item) => item.type)).toEqual(['held']);
+    expect(b.store.connections.get(ID)?.startupSql ?? null).toBeNull();
   });
 });
