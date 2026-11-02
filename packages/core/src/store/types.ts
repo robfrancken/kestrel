@@ -75,6 +75,9 @@ import type {
   WorkspaceState,
   SmokeRun,
   SmokeRunSummary,
+  SyncEntityKind,
+  SyncScope,
+  SyncSecretsMode,
 } from '@suite/contracts';
 import type { LedgerRow, LedgerUse } from '@suite/egress';
 
@@ -580,6 +583,55 @@ export const provisionRunSummary = (run: ProvisionRun): ProvisionRunSummary => (
   finishedAt: run.finishedAt,
   failedModule: run.failedModule,
 });
+
+/** WP 5.20 plan §3.8: sync's one-row configuration. Held by the core, never in settings. */
+export interface SyncConfigRecord {
+  kind: 'folder' | 'git';
+  path: string;
+  scopes: SyncScope[];
+  secrets: SyncSecretsMode;
+  machineId: string;
+  machineLabel: string;
+  /** The passphrase sealed by main's safeStorage, or null (not set, or a weak keyring). */
+  passphraseCiphertext: string | null;
+  passphraseBackend: string | null;
+  /** The manifest's pinned version and encryption hash (plan §3.3 "Pinning"), as the engine writes it. */
+  manifestPin: string | null;
+  /** A passphrase replace not yet finished (plan §3.3): resumed at the next start. */
+  replacePending: string | null;
+  lastSyncAt: string | null;
+}
+
+/** The base of one entity: what this computer and the folder last agreed on (plan §3.5). */
+export interface SyncEntityRecord {
+  kind: SyncEntityKind;
+  id: string;
+  baseHash: string | null;
+  /** The folder's `modifiedAt` at the base, to tell a late cloud overwrite from an edit (briefs/sync-plan.md change 7). */
+  baseModifiedAt: string | null;
+  /** Whether this computer wrote the base. */
+  baseOurs: boolean;
+  localChangedAt: string | null;
+  /** A folder version the user chose to keep this computer's over, not offered again. */
+  ignoredHash: string | null;
+}
+
+/** One review-list item; `data` is the engine's JSON for it. */
+export interface SyncItemRecord {
+  id: string;
+  type: 'conflict' | 'held';
+  kind: SyncEntityKind;
+  entityId: string;
+  data: string;
+  at: string;
+}
+
+/** What a write changed, for the change hook (plan §3.8). */
+export type StoreChange =
+  'connections' | 'groups' | 'secrets' | 'savedQueries' | 'savedQueryFolders' | 'settings';
+
+/** Items the review list keeps; adding past it drops the oldest. */
+export const SYNC_ITEMS_KEPT = 200;
 
 /**
  * The app database (spec 02 §6.1, 01 §4.6). Synchronous: it runs on the core's main thread, and every call must
@@ -1164,6 +1216,31 @@ export interface AppStore {
     /** Records what has been posted so far; throws NOT_FOUND for an unknown id. */
     update(submission: ReviewSubmission): void;
   };
+  /** WP 5.20 plan §3.8: sync's configuration, entity bases and review list. */
+  sync: {
+    config: { get(): SyncConfigRecord | null; set(config: SyncConfigRecord): void; clear(): void };
+    entities: {
+      get(kind: SyncEntityKind, id: string): SyncEntityRecord | null;
+      all(): SyncEntityRecord[];
+      set(entity: SyncEntityRecord): void;
+      delete(kind: SyncEntityKind, id: string): void;
+      clear(): void;
+    };
+    /** Oldest first; at most SYNC_ITEMS_KEPT. */
+    items: {
+      list(): SyncItemRecord[];
+      add(item: SyncItemRecord): void;
+      remove(ids: string[]): void;
+      clear(): void;
+    };
+    /** Every sync row: `sync.disable`. */
+    clear(): void;
+  };
+  /**
+   * WP 5.20 plan §3.8: calls `listener` after each write of connections, groups, their secrets, saved queries, their
+   * folders or settings, whoever wrote; never for `connections.touch` or a write that failed. Returns the unsubscribe.
+   */
+  onChange(listener: (what: StoreChange) => void): () => void;
   close(): void;
 }
 
