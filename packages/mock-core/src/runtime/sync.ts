@@ -13,7 +13,11 @@ import type { MockState } from './state';
 
 // sync.* emulated (WP 5.20, 2.47.0): the target, scopes, secrets mode and passphrase as the core holds them, and the
 // review list. The mock reads and writes no folder: a run only moves lastSyncAt. It has no directory dialog, so every
-// absolute folder counts as chosen, and it has no git, so a git target is TOOL_NOT_FOUND `gitNotFound`.
+// absolute folder counts as chosen. It runs no git: a git target says its remote is MOCK_GIT_REMOTE on branch main
+// (WP 5.20 PR 8, so the section's git sentence shows a host).
+
+/** The remote host a git target reports on the mock. */
+export const MOCK_GIT_REMOTE = 'github.com';
 
 /** The passphrase the `sync` scenario's folder was sealed with; any other fails its verifier. */
 export const MOCK_SYNC_PASSPHRASE = 'correct horse battery staple';
@@ -117,7 +121,8 @@ export function syncStatus(mock: MockState): SyncStatus {
       conflicts: state.items.filter((item) => item.type === 'conflict').length,
       held: state.items.filter((item) => item.type === 'held').length,
     },
-    git: null,
+    git:
+      state.target?.kind === 'git' ? { remoteHost: MOCK_GIT_REMOTE, branch: 'main', upstream: true } : null,
   };
 }
 
@@ -131,8 +136,6 @@ export function configureSync(
   mock: MockState,
   { target, scopes, secrets }: { target: SyncTarget; scopes: SyncScope[]; secrets: SyncSecretsMode },
 ): SyncStatus {
-  if (target.kind === 'git')
-    throw suiteError('TOOL_NOT_FOUND', "The mock core can't run git.", { data: { reason: 'gitNotFound' } });
   const state = stateOf(mock);
   // Another folder has its own verifier, or none yet: the old folder's passphrase doesn't carry over.
   if (state.target?.path !== target.path) state.verifier = null;
