@@ -1,11 +1,11 @@
-import { MessageSquareText, Sparkles, Wrench } from '@lucide/vue';
+import { Gauge, MessageSquareText, Sparkles, Wrench } from '@lucide/vue';
 
 import { defineFeature, type ContextKeys, type MenuContext } from '#app/shell/types';
 import { createAssistant, EXPLAIN_PANEL, setAssistant, useAssistant } from './composables/assistant';
 
 // The AI assistant in the editor (WP 5.17, AI-5 to AI-9; plan §3.7): Ask (⌘L) writes SQL as a suggestion the user
 // accepts or rejects, Explain query answers in a side panel, and Fix with AI proposes a fix of a failed statement as a
-// diff. It reaches the query tab only through the `queryEditor` service and command ids. The core builds what is sent
+// diff, and Why is this slow? explains the tab's plan from the plan alone. It reaches the query tab only through the `queryEditor` service and command ids. The core builds what is sent
 // from opted-in connections; the user sees it first; the AI never runs anything, and text accepted from it runs with
 // origin `ai`. Everything here is hidden while AI is off.
 
@@ -43,6 +43,14 @@ export default defineFeature({
       icon: MessageSquareText,
       when: onQueryTab,
       run: (args: { tabId?: string } | undefined) => useAssistant()?.explainQuery(args ?? {}),
+    },
+    {
+      id: 'ai.explainPlan',
+      title: 'aiAssistant.command.explainPlan',
+      category: 'aiAssistant.category',
+      icon: Gauge,
+      when: onQueryTab,
+      run: (args: { tabId?: string } | undefined) => useAssistant()?.explainPlan(args ?? {}),
     },
     {
       id: 'ai.fixError',
