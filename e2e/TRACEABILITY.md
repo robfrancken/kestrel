@@ -8,7 +8,7 @@ CI, the performance benchmark (`perf/bench/`), and the manual check (`e2e/manual
 impractical. An applet requirement of a later phase that nothing covers yet is planned. `pnpm e2e:trace:check`
 fails when any other ID has no coverage or this file is out of date.
 
-**242 requirements:** 206 with automated specs, 9 with performance benchmarks, 21 with only a manual check, 0 missing, 6 planned for a later phase.
+**251 requirements:** 213 with automated specs, 9 with performance benchmarks, 23 with only a manual check, 0 missing, 6 planned for a later phase.
 
 | ID        | Requirement                                                                                                                                                                                                                               | Specs                                                                                         | OSes                  | Manual check                                                                                                                                                                                                                                                                                       |
 | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -254,6 +254,15 @@ fails when any other ID has no coverage or this file is out of date.
 | AI-7      | Explain query, Fix error and Why is this slow?                                                                                                                                                                                            | `ai.spec.ts` (1)                                                                              | macOS, Windows, Linux |                                                                                                                                                                                                                                                                                                    |
 | AI-8      | AI text runs with origin ai                                                                                                                                                                                                               | `ai.spec.ts` (1)                                                                              | macOS, Windows, Linux |                                                                                                                                                                                                                                                                                                    |
 | AI-9      | Hidden while AI is off, blocked with a reason                                                                                                                                                                                             | `ai.spec.ts` (1)                                                                              | macOS, Windows, Linux |                                                                                                                                                                                                                                                                                                    |
+| SYNC-1    | A folder or a dedicated git repository                                                                                                                                                                                                    | `sync.spec.ts` (1)                                                                            | macOS, Windows, Linux | [SYNC-1: Two real computers sync through iCloud Drive, Dropbox and OneDrive](#manual-sync-1)                                                                                                                                                                                                       |
+| SYNC-2    | Connections, saved queries, snippets and portable settings                                                                                                                                                                                | `sync.spec.ts` (1)                                                                            | macOS, Windows, Linux |                                                                                                                                                                                                                                                                                                    |
+| SYNC-3    | A versioned manifest and one file per entity                                                                                                                                                                                              | `sync.spec.ts` (1)                                                                            | macOS, Windows, Linux |                                                                                                                                                                                                                                                                                                    |
+| SYNC-4    | Secrets excluded by default                                                                                                                                                                                                               | `sync.spec.ts` (1)                                                                            | macOS, Windows, Linux | [SYNC-4: A weak keyring on Linux keeps the passphrase for the session only](#manual-sync-4)                                                                                                                                                                                                        |
+| SYNC-5    | Holds                                                                                                                                                                                                                                     | `sync.spec.ts` (1)                                                                            | macOS, Windows, Linux |                                                                                                                                                                                                                                                                                                    |
+| SYNC-6    | Per-entity three-way                                                                                                                                                                                                                      | **missing**                                                                                   | macOS                 | [SYNC-6: An edit beats a delete across two computers](#manual-sync-6)                                                                                                                                                                                                                              |
+| SYNC-7    | Debounced export, watched and polled import, Sync now                                                                                                                                                                                     | `sync.spec.ts` (1)                                                                            | macOS, Windows, Linux |                                                                                                                                                                                                                                                                                                    |
+| SYNC-8    | System git by absolute path                                                                                                                                                                                                               | **missing**                                                                                   | macOS, Windows, Linux | [SYNC-8: A GitHub remote over SSH and over HTTPS with a credential helper](#manual-sync-8)                                                                                                                                                                                                         |
+| SYNC-9    | Settings → Sync and the status bar item                                                                                                                                                                                                   | `sync.spec.ts` (1)                                                                            | macOS, Windows, Linux |                                                                                                                                                                                                                                                                                                    |
 
 ## Manual checks
 
@@ -907,3 +916,48 @@ Last verified not yet walked on none (macOS, Windows, Linux).
 3. On Linux without a keyring (a session whose safeStorage backend is basic_text, such as a bare window manager without GNOME Keyring or KWallet), add a key - expect it to save, with the same weak-storage warning connection passwords show.
 
 Last verified not yet walked on none (macOS, Linux).
+
+<a id="manual-sync-1"></a>
+
+### SYNC-1: Two real computers sync through iCloud Drive, Dropbox and OneDrive
+
+1. On computer A, in Settings → Sync, choose an empty folder inside iCloud Drive and keep every scope on. Save two connections, a saved query, a snippet and a changed editor font size.
+2. On computer B (another macOS, Windows or Linux user with the same cloud drive), choose the same folder once the cloud app has brought it down. Expect B to show the two connections, the saved query, the snippet and the font size within a minute, and A's manifest.json to be left as it was.
+3. Rename a connection on B and wait. Expect the new name on A. Edit the same saved query on both computers within a few seconds. Expect one version on both, the other in To review as "Changed on both computers", and Use the other version to bring it back on both.
+4. Let the cloud app make a conflicted copy (edit while one computer is offline, then bring it back). Expect the conflicted copy file to be ignored and nothing deleted.
+5. Repeat with a Dropbox folder and a OneDrive folder, including a OneDrive "Files On-Demand" folder whose files aren't downloaded yet. Expect them skipped for that run, and never deleted.
+6. Unmount or disconnect the drive while sync is on. Expect Couldn't sync, no deletion on either computer, and sync to recover once the folder is back.
+
+Last verified not yet walked on none (macOS, Windows).
+
+<a id="manual-sync-4"></a>
+
+### SYNC-4: A weak keyring on Linux keeps the passphrase for the session only
+
+1. On Linux without GNOME Keyring or KWallet running (a minimal window manager, or kill the keyring daemon before starting Kestrel), turn on sync to a folder and choose Encrypt them with a passphrase. Set a passphrase of at least 12 characters.
+2. [object Object]
+3. Quit and start Kestrel again. Expect Settings → Sync to say Needs the passphrase and nothing to sync until you enter it; a wrong passphrase is refused and changes no file.
+4. [object Object]
+
+Last verified not yet walked on none (Linux).
+
+<a id="manual-sync-6"></a>
+
+### SYNC-6: An edit beats a delete across two computers
+
+1. With two computers syncing through one folder, delete a connection on A and, before A's change arrives, edit the same connection on B.
+2. Expect the connection back on both computers with B's edit, and A's To review to list the deletion as Changed on both computers.
+
+Last verified not yet walked on none (macOS).
+
+<a id="manual-sync-8"></a>
+
+### SYNC-8: A GitHub remote over SSH and over HTTPS with a credential helper
+
+1. Create a private GitHub repository, clone it over SSH on computer A (git clone git@github.com:you/kestrel-sync.git), and choose the clone in Settings → Sync → Choose a git repository…. Expect "git connects to github.com itself…" and Branch main.
+2. Save a connection and wait. Expect a commit on GitHub with connections/<id>.json and manifest.json, by your git user, and github.com listed in Settings → Network under Sync with git.
+3. On computer B, clone over HTTPS with a credential helper (osxkeychain, manager or libsecret) holding a token, and choose it. Expect B to import the connection, and its next change to reach A.
+4. [object Object]
+5. Remove the credential helper's token on B and press Sync now. Expect a failure within a minute naming the push or fetch, no prompt, and no token or user name in the message.
+
+Last verified not yet walked on none (macOS, Windows, Linux).

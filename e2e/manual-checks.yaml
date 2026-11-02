@@ -758,3 +758,53 @@
   verified: not yet walked
   version: none
   os: [macOS]
+- id: SYNC-1
+  title: Two real computers sync through iCloud Drive, Dropbox and OneDrive
+  steps:
+    - On computer A, in Settings → Sync, choose an empty folder inside iCloud Drive and keep every scope on. Save two connections, a saved query, a snippet and a changed editor font size.
+    - On computer B (another macOS, Windows or Linux user with the same cloud drive), choose the same folder once the cloud app has brought it down. Expect B to show the two connections, the saved query, the snippet and the font size within a minute, and A's manifest.json to be left as it was.
+    - Rename a connection on B and wait. Expect the new name on A. Edit the same saved query on both computers within a few seconds. Expect one version on both, the other in To review as "Changed on both computers", and Use the other version to bring it back on both.
+    - Let the cloud app make a conflicted copy (edit while one computer is offline, then bring it back). Expect the conflicted copy file to be ignored and nothing deleted.
+    - Repeat with a Dropbox folder and a OneDrive folder, including a OneDrive "Files On-Demand" folder whose files aren't downloaded yet. Expect them skipped for that run, and never deleted.
+    - Unmount or disconnect the drive while sync is on. Expect Couldn't sync, no deletion on either computer, and sync to recover once the folder is back.
+  verified: not yet walked
+  version: none
+  os: [macOS, Windows]
+- id: SYNC-8
+  title: A GitHub remote over SSH and over HTTPS with a credential helper
+  steps:
+    - Create a private GitHub repository, clone it over SSH on computer A (git clone git@github.com:you/kestrel-sync.git), and choose the clone in Settings → Sync → Choose a git repository…. Expect "git connects to github.com itself…" and Branch main.
+    - Save a connection and wait. Expect a commit on GitHub with connections/<id>.json and manifest.json, by your git user, and github.com listed in Settings → Network under Sync with git.
+    - On computer B, clone over HTTPS with a credential helper (osxkeychain, manager or libsecret) holding a token, and choose it. Expect B to import the connection, and its next change to reach A.
+    - Push a commit to the repository's main from a terminal that adds notes.txt. Expect both computers to stop with "holds files sync doesn't accept" and their work trees unchanged. Remove the file and push: expect sync to recover.
+    - Remove the credential helper's token on B and press Sync now. Expect a failure within a minute naming the push or fetch, no prompt, and no token or user name in the message.
+  verified: not yet walked
+  version: none
+  os: [macOS, Windows, Linux]
+- id: SYNC-4
+  title: A weak keyring on Linux keeps the passphrase for the session only
+  steps:
+    - On Linux without GNOME Keyring or KWallet running (a minimal window manager, or kill the keyring daemon before starting Kestrel), turn on sync to a folder and choose Encrypt them with a passphrase. Set a passphrase of at least 12 characters.
+    - Expect "Enter it each time Kestrel starts", and the connection files to carry encrypted passwords only (search the folder for the password with grep -r: no match).
+    - Quit and start Kestrel again. Expect Settings → Sync to say Needs the passphrase and nothing to sync until you enter it; a wrong passphrase is refused and changes no file.
+    - Change passphrase… with the new one entered twice, then quit before it finishes (kill the process during the change on a folder with many connections). Start again: expect it to ask for the old passphrase, then the new one, and to finish the change.
+  verified: not yet walked
+  version: none
+  os: [Linux]
+- id: SYNC-1
+  title: Windows and Linux paths
+  steps:
+    - On Windows, choose a sync folder on another drive (D:\Sync), one whose path has spaces and non-ASCII letters (C:\Users\you\OneDrive - Firma\Sync Ü), and a mapped network drive. Expect each to sync, and a folder reached through a junction to be watched at its real path.
+    - Try a folder that a link or junction replaced after it was chosen. Expect "The sync folder isn't where it was" and nothing written through the link.
+    - On Linux, choose a folder under /mnt on an exFAT USB drive and one under ~/Dropbox. Expect both to sync, and a file name that differs only by case from an id to be skipped.
+  verified: not yet walked
+  version: none
+  os: [Windows, Linux]
+- id: SYNC-6
+  title: An edit beats a delete across two computers
+  steps:
+    - With two computers syncing through one folder, delete a connection on A and, before A's change arrives, edit the same connection on B.
+    - Expect the connection back on both computers with B's edit, and A's To review to list the deletion as Changed on both computers.
+  verified: not yet walked
+  version: none
+  os: [macOS]
