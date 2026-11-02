@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { parseType } from '../src/type-name';
 import { cellOf, columnMetaOf, ValueShapeError, zonedTimestamp } from '../src/values';
+import { collect, connected } from './sessions';
+import { fakeClickhouse } from './support/fake-clickhouse';
 
 // Plan §2.7 (Q7): every ClickHouse type's CellValue, exact, and a failure for any shape the driver didn't ask for.
 
@@ -157,5 +159,48 @@ describe('columnMetaOf', () => {
     ] as const)
       expect(columnMetaOf({ name: 'c', type }).kind, type).toBe(kind);
     expect(columnMetaOf({ name: 'c', type: 'LowCardinality(Nullable(String))' }).nullable).toBe(true);
+  });
+});
+
+describe('a statement whose SETTINGS change how values are sent (review of #511, M1)', () => {
+  const hint = 'Remove the output_format_* and date_time_output_format settings.';
+
+  it('is refused before anything is sent, at any depth: a Tuple or a Map would show a wrong value', async () => {
+    const fake = fakeClickhouse();
+    const session = await connected(fake);
+    for (const sql of [
+      "SELECT CAST((18446744073709551615,), 'Tuple(UInt64)') SETTINGS output_format_json_quote_64bit_integers = 0",
+      "SELECT map('k', toUInt64(18446744073709551615)) SETTINGS output_format_json_quote_64bit_integers = 0",
+      "SELECT * FROM (SELECT map('k', toDecimal64(1.10, 2)) AS m SETTINGS output_format_json_quote_decimals = 0)",
+      'SELECT tuple(1, 2) AS t SETTINGS OUTPUT_FORMAT_JSON_NAMED_TUPLES_AS_OBJECTS = 0',
+      "SELECT now() SETTINGS max_threads = 2, date_time_output_format = 'simple'",
+      'INSERT INTO t SELECT * FROM s SETTINGS output_format_json_quote_denormals = 0',
+    ])
+      await expect(session.execute(sql, collect()), sql).rejects.toMatchObject({ code: 'QUERY_ERROR', hint });
+    expect(fake.calls).toHaveLength(0);
+  });
+
+  // Review of #517, item 2: the setting that would unmask secrets in SHOW CREATE and SELECT, refused in a query too.
+  it('refuses the setting that shows hidden secrets, in any query’s SETTINGS, before anything is sent', async () => {
+    const fake = fakeClickhouse();
+    const session = await connected(fake);
+    for (const sql of [
+      'SHOW CREATE TABLE s3_orders SETTINGS format_display_secrets_in_show_and_select = 1',
+      'SELECT create_table_query FROM system.tables SETTINGS max_threads = 1, `FORMAT_DISPLAY_SECRETS_IN_SHOW_AND_SELECT` = 1',
+      'SELECT * FROM (SELECT 1 SETTINGS format_display_secrets_in_show_and_select = 1)',
+    ])
+      await expect(session.execute(sql, collect()), sql).rejects.toMatchObject({
+        code: 'QUERY_ERROR',
+        hint: 'Remove format_display_secrets_in_show_and_select.',
+      });
+    expect(fake.calls).toHaveLength(0);
+  });
+
+  it('lets other settings, and the names elsewhere, through', async () => {
+    const fake = fakeClickhouse();
+    const session = await connected(fake);
+    await session.execute('SELECT 1 SETTINGS max_threads = 2', collect());
+    await session.execute("SELECT 'output_format_json_quote_decimals = 0'", collect());
+    expect(fake.calls).toHaveLength(2);
   });
 });

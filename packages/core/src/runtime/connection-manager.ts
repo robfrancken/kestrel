@@ -297,8 +297,9 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
           [...endpointRules(files, descriptor.info.defaultPort), ...alsoAllow],
           EGRESS_REASONS.database,
         );
+      // No redirect is followed: a 307 or 308 would send the statement again, to wherever it points.
       const gatedFetch = (url: string, init: RequestInit) =>
-        egress.fetch(url, init, grant.purpose(EGRESS_REASONS.database));
+        egress.fetch(url, init, grant.purpose(EGRESS_REASONS.database), { redirect: 'error' });
       // WP 5.19 §3.5: a cloud sign-in mints its first token now, and the background refresh keeps the next one ready.
       const tokens = config.auth
         ? cloudSignIn(

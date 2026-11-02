@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { OWNED_SETTINGS } from '../src/session';
+import { MAX_CATALOG_BYTES, OWNED_SETTINGS } from '../src/session';
 import { fakeClickhouse, rowsReply } from './support/fake-clickhouse';
 import { collect, connected } from './sessions';
 
@@ -230,5 +230,24 @@ describe('ClickhouseSession.execute', () => {
     await expect(running).rejects.toBeTruthy();
     await expect(session.execute('SELECT 1', collect())).rejects.toMatchObject({ code: 'CONNECTION_LOST' });
     expect(session.isAlive()).toBe(false);
+  });
+});
+
+describe('catalog reads (review of #511, L4)', () => {
+  it('refuse an answer past MAX_CATALOG_BYTES, with a clear error', { timeout: 60_000 }, async () => {
+    const line = `{"row":["${'x'.repeat(4 * 1024 * 1024)}"]}\n`;
+    const fake = fakeClickhouse();
+    const session = await connected(fake);
+    fake.replyNext({
+      chunks: [
+        JSON.stringify({ meta: [{ name: 'name', type: 'String' }] }) + '\n',
+        ...Array.from({ length: 17 }, () => line),
+      ],
+      headers: { 'x-clickhouse-format': 'JSONCompactEachRowWithProgress' },
+    });
+    await expect(session.run('SELECT name FROM system.tables')).rejects.toMatchObject({
+      code: 'QUERY_ERROR',
+      message: `The server’s catalog answer is larger than ${MAX_CATALOG_BYTES / 1024 / 1024} MiB, the most this connection reads.`,
+    });
   });
 });

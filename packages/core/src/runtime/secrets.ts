@@ -30,6 +30,11 @@ export interface RuntimeSecretBroker extends SecretBroker {
     origin: OriginPort,
     signal?: AbortSignal,
   ): Promise<string>;
+  /**
+   * A connection's stored secret, only under policy `store`, and never a prompt (WP 5.20 PR 5: what sync seals). Null
+   * under `ask` (the default on a weak keyring), with nothing stored, or when main can't decrypt it.
+   */
+  peekStored(connectionId: string, key: SecretKey): Promise<string | null>;
 }
 
 type StorageStatus = { available: boolean; backend: string; weak: boolean };
@@ -161,6 +166,24 @@ export function createSecretBroker(deps: SecretBrokerDeps): RuntimeSecretBroker 
         origin,
         signal,
       );
+    },
+
+    async peekStored(connectionId, key) {
+      const config = store.connections.get(connectionId);
+      const stored = store.secrets.get(connectionId, key);
+      if (!config || !stored) return null;
+      const storage = await status();
+      if ((config.secretPolicy[key] ?? (storage.weak ? 'ask' : 'store')) !== 'store') return null;
+      try {
+        return (await main.main.secrets.decrypt({ ciphertext: stored.ciphertext })).plaintext;
+      } catch (error) {
+        logger.warn('Could not decrypt a stored secret for sync', {
+          connectionId,
+          secret: key,
+          code: errorCode(error),
+        });
+        return null;
+      }
     },
 
     async getForServer(serverId, key, origin, signal) {
