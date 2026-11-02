@@ -228,7 +228,7 @@ describe('Settings → Agents', () => {
     expect(byTestId(`mcp.connection.${LOCAL}.writesReason`)).toBeNull();
   });
 
-  it('opts in a local connection through the dialog, which says where the data goes, then allows Writes', async () => {
+  it('opts in a local connection through the dialog, which says where the data goes, then allows changes after asking', async () => {
     await openAgents();
     await click(`mcp.connection.${DEV}.read`);
     await waitFor('mcp.optIn.dialog', WAIT_MS);
@@ -239,9 +239,30 @@ describe('Settings → Agents', () => {
     await until(() => byTestId('mcp.optIn.dialog') === null, 'the dialog closes');
     expect(await accessOf(DEV)).toMatchObject({ read: true, writes: false });
     await until(() => !disabled(`mcp.connection.${DEV}.writes`), 'Writes can be turned on');
+    expect(byTestId(`mcp.connection.${DEV}`)?.textContent).toContain(t.connections.writes);
+
+    // Cancel leaves it off.
     await click(`mcp.connection.${DEV}.writes`);
+    const dialog = await waitFor('shell.dialog', WAIT_MS);
+    expect(dialog.textContent).toContain('without asking you');
+    await click('shell.dialog.cancel');
+    await settle(20);
+    expect(byTestId(`mcp.connection.${DEV}.writes`)?.getAttribute('data-state')).toBe('unchecked');
+    expect(await accessOf(DEV)).toMatchObject({ read: true, writes: false });
+
+    await click(`mcp.connection.${DEV}.writes`);
+    await waitFor('shell.dialog', WAIT_MS);
+    await click('shell.dialog.confirm');
     await until(() => byTestId(`mcp.connection.${DEV}.writes`)?.getAttribute('data-state') === 'checked', '');
     expect(await accessOf(DEV)).toMatchObject({ read: true, writes: true });
+
+    // Turning it off doesn't ask.
+    await click(`mcp.connection.${DEV}.writes`);
+    await until(
+      () => byTestId(`mcp.connection.${DEV}.writes`)?.getAttribute('data-state') === 'unchecked',
+      '',
+    );
+    expect(byTestId('shell.dialog')).toBeNull();
   });
 
   it('asks for a protected connection’s name, refusing a wrong one, with the trifecta warning', async () => {
