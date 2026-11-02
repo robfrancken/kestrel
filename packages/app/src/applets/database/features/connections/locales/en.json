@@ -302,8 +302,10 @@
       "steps": {
         "preConnect": "Pre-connect command",
         "sshHop": "SSH hop {n}",
+        "tunnel": "Cloud tunnel",
         "tcp": "TCP connection",
         "tls": "TLS",
+        "token": "Sign-in token",
         "auth": "Authentication",
         "startup": "Startup SQL",
         "ready": "Ready"
@@ -334,7 +336,7 @@
       "opening": "Starting…",
       "preConnecting": "Running the pre-connect command…",
       "sshConnecting": "Opening the SSH tunnel…",
-      "tunnelConnecting": "Opening the cloud tunnel…",
+      "tunnelConnecting": "Starting the tunnel…",
       "signingIn": "Signing in…",
       "connecting": "Connecting…",
       "ready": "Connected",
@@ -455,6 +457,132 @@
     "handoff": {
       "open": "Open the connection",
       "openDatabase": "Open the connection on the {database} database"
+    },
+    "cloud": {
+      "httpPort": "Through a tunnel, {engine} uses plain HTTP: enter the server's HTTP port ({port}).",
+      "tunnel": {
+        "title": "Cloud tunnel",
+        "kind": "Cloud tunnel",
+        "none": "None",
+        "kinds": {
+          "awsSsm": "AWS Systems Manager (SSM)",
+          "kubernetes": "Kubernetes port-forward"
+        },
+        "sshSet": "SSH is on. A connection can't use SSH and a cloud tunnel together: turn SSH off to choose a cloud tunnel.",
+        "cloudSet": "A cloud tunnel is chosen. A connection can't use SSH and a cloud tunnel together: choose None as the cloud tunnel to use SSH."
+      },
+      "ssm": {
+        "target": "Instance or ECS task",
+        "targetPlaceholder": "i-0123456789abcdef0",
+        "remoteHost": "Database host from there",
+        "remotePort": "Port",
+        "remoteHelp": "Where the instance reaches the database. These follow Host and Port until you change them."
+      },
+      "aws": {
+        "profile": "AWS profile",
+        "profilePlaceholder": "default",
+        "region": "Region",
+        "regionPlaceholder": "The profile's region",
+        "useAccessKey": "Use an access key instead",
+        "accessKeyId": "Access key ID",
+        "secretAccessKey": "Secret access key"
+      },
+      "kube": {
+        "kubeconfig": "Kubeconfig",
+        "kubeconfigPlaceholder": "~/.kube/config (the default)",
+        "context": "Context",
+        "namespace": "Namespace",
+        "notListable": "You can't list this cluster's namespaces: type the namespace.",
+        "target": "Service or pod",
+        "chooseTarget": "Choose a service or pod",
+        "targetKind": "Kind",
+        "service": "Service",
+        "pod": "Pod",
+        "remotePort": "Port",
+        "signsInWith": "Signs in by running",
+        "waiting": "kubectl runs this command each time it talks to the cluster. Nothing has run yet.",
+        "loadNamespaces": "Load namespaces"
+      },
+      "signIn": {
+        "title": "Sign-in",
+        "kind": "Sign in with",
+        "kinds": {
+          "password": "Password",
+          "awsRdsIam": "AWS IAM",
+          "azureEntra": "Azure Entra ID",
+          "gcpCloudSqlIam": "Google Cloud SQL IAM (not supported yet)"
+        },
+        "replacesPassword": "Signs in with {method}: no password is needed.",
+        "tlsMoved": "TLS mode changed from {from} to {to}: sign-in sends a token as the password, so it needs TLS.",
+        "sharedAws": "Uses the SSM tunnel's AWS profile, region and access key."
+      },
+      "entra": {
+        "method": "Entra sign-in",
+        "methods": {
+          "default": "Your az login",
+          "clientSecret": "A client secret"
+        },
+        "tenantId": "Tenant ID",
+        "clientId": "Client ID",
+        "clientSecret": "Client secret"
+      },
+      "explain": {
+        "awsSsm": "Credentials come from your AWS CLI profile or SSO sign-in (~/.aws). {brand} stores none unless you enter an access key here.",
+        "kubernetes": "kubectl uses your kubeconfig and its sign-in. {brand} reads only names from it.",
+        "awsRdsIam": "{brand} gets a token from the AWS CLI for each sign-in. It lasts 15 minutes and is kept in memory only.",
+        "azureEntra": "{brand} signs in with your az login, or with a client secret stored in your system's keychain."
+      },
+      "tools": {
+        "title": "Cloud tools",
+        "recheck": "Check again",
+        "failed": "Couldn't check the cloud tools: {message}",
+        "checking": "Looking for {name}…",
+        "names": {
+          "aws": "AWS CLI",
+          "sessionManagerPlugin": "Session Manager plugin",
+          "kubectl": "kubectl",
+          "az": "Azure CLI"
+        },
+        "found": "{name}: {path}, version {version}",
+        "foundNoVersion": "{name}: {path}",
+        "missing": "{name} isn't installed, or {brand} can't find it.",
+        "missingConfigured": "{name} isn't at the path set in Settings: {path}",
+        "notApproved": "{name} at {path} wasn't allowed to run. Check again to be asked again.",
+        "outdated": "{name} at {path} is version {version}, older than {minimum}: the AWS CLI passes it the session's token on its command line, where other users of this computer can read it. Update the plugin.",
+        "install": "How to install it",
+        "update": "How to update it",
+        "settings": "Set its path in Settings → Connections"
+      },
+      "validation": {
+        "accessKeyId": "An access key ID is 16 or more capital letters and digits",
+        "signInUser": "Cloud sign-in needs the database user to sign in as",
+        "oneSecret": "A connection stores one cloud secret: use a profile for the SSM tunnel, or Entra's az login"
+      },
+      "problem": {
+        "format": "This value isn't valid here",
+        "optionLike": "Can't start with - or a file or URL prefix: the cloud tool would read it as an option or a file",
+        "engine": "Not available for this database engine",
+        "missing": "Required"
+      },
+      "conflict": {
+        "tunnelConflict": "A connection can't use SSH and a cloud tunnel together",
+        "authConflict": "Cloud sign-in replaces the password, so the pre-connect command can't output one",
+        "authNeedsTls": "Cloud sign-in sends a token as the password: choose TLS mode Require or stronger (verify the CA and host name for Azure Entra ID)"
+      },
+      "reason": {
+        "toolMissing": "The cloud tool isn't installed, or {brand} can't find it. Install it, or set its path in Settings → Connections.",
+        "signInExpired": "Your cloud sign-in has expired. Sign in again in a terminal (for example aws sso login or az login), then try again.",
+        "noCredentials": "No cloud credentials were found. Choose a profile, run aws configure, or enter an access key.",
+        "profileMissing": "That profile or context doesn't exist. Check its name.",
+        "regionMissing": "No region is set. Enter one, or set one for the profile.",
+        "denied": "Your cloud identity isn't allowed to do this. Ask for the permission the error names.",
+        "targetNotFound": "The target wasn't found. Check its name, the namespace and the region.",
+        "targetUnreachable": "The target can't be reached. Check that it's running and connected.",
+        "portInUse": "A local port was already in use. Try again.",
+        "timeout": "The cloud tool took too long. Check your network, then try again.",
+        "exited": "The cloud tool stopped. The details say why.",
+        "badOutput": "{brand} couldn't read the cloud tool's answer. Check that it's up to date."
+      }
     }
   }
 }

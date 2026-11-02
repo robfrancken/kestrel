@@ -23,7 +23,8 @@ import FileInput from '#app/shared/components/FileInput.vue';
 import SecretField from './SecretField.vue';
 
 // The engine's own fields, rendered from DriverInfo.fields: main ones, then an "Advanced" group (WP 1.11 scope item
-// 2). The password field is a secret and has its own section.
+// 2). The password field is a secret and has its own section. WP 5.19: cloud sign-in replaces the password with a token,
+// so while one is chosen the field gives way to a note (a stored password is kept, unused).
 const props = defineProps<{ errors: Record<string, string> }>();
 const emit = defineEmits<{ importUrl: [url: string] }>();
 
@@ -38,6 +39,7 @@ function onPaste(event: ClipboardEvent, field: ConnectionFieldSpec): void {
 const store = useConnectionDraftStore();
 const { t } = useI18n();
 const advanced = shallowRef(false);
+const signIn = computed(() => store.draft?.auth?.kind ?? null);
 
 const fields = computed(() => store.driver?.fields ?? []);
 const main = computed(() => fields.value.filter((f) => f.group === 'main'));
@@ -68,7 +70,20 @@ const inputId = (field: ConnectionFieldSpec): string => `connections-form-${fiel
       :key="group === main ? 'main' : 'advanced'"
     >
       <div v-for="field in group" :key="field.key" class="grid gap-1">
-        <SecretField v-if="field.kind === 'password'" secret-key="dbPassword" :label="label(field)" />
+        <template v-if="field.kind === 'password'">
+          <p
+            v-if="signIn"
+            class="text-muted-foreground text-sm"
+            data-testid="connections.form.passwordBySignIn"
+          >
+            {{
+              t('connections.cloud.signIn.replacesPassword', {
+                method: t(`connections.cloud.signIn.kinds.${signIn}`),
+              })
+            }}
+          </p>
+          <SecretField v-else secret-key="dbPassword" :label="label(field)" />
+        </template>
         <div v-else-if="field.kind === 'boolean'" class="flex items-center gap-2">
           <CommonCheckbox
             :id="inputId(field)"
