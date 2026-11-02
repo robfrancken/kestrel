@@ -25,7 +25,9 @@ const byTable = (rows: Row[]): Map<string, Row[]> => {
   const grouped = new Map<string, Row[]>();
   for (const row of rows) {
     const name = text(row.table);
-    grouped.set(name, [...(grouped.get(name) ?? []), row]);
+    const rows = grouped.get(name);
+    if (rows) rows.push(row);
+    else grouped.set(name, [row]);
   }
   return grouped;
 };

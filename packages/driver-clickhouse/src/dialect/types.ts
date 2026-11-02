@@ -44,16 +44,44 @@ const GENERIC_WITH_ARGS = /^([a-z][a-z ]*?)\s*\(\s*(\d+)(?:\s*,\s*(\d+))?\s*\)$/
 const UNWRAPPABLE =
   /^(?:Nullable|Array|Map|Tuple|Nested|JSON|Object|Variant|Dynamic|Point|Ring|Polygon|MultiPolygon|LineString|MultiLineString|Geometry)\b/;
 
+/** The words that start a column definition's other clauses, which a type never contains at its top level. */
+const CLAUSE_WORDS = new Set([
+  'DEFAULT',
+  'MATERIALIZED',
+  'ALIAS',
+  'EPHEMERAL',
+  'CODEC',
+  'TTL',
+  'COMMENT',
+  'SETTINGS',
+  'NULL',
+  'NOT',
+]);
+
 const invalid = () => suiteError('INVALID_INPUT', 'That isn’t a ClickHouse column type.');
 
-/** A type the user wrote: one expression, with balanced parentheses, no statement end and no comment. */
+/**
+ * A type the user wrote: one type expression (review of #517). At the top level only words (`INT UNSIGNED`), none of
+ * them a column clause's, then at most one balanced pair of parentheses with nothing after it; no statement end and no
+ * comment anywhere.
+ */
 function checked(type: string): string {
   if (!/^[A-Za-z]/.test(type)) throw invalid();
   let depth = 0;
+  let closed = false;
   for (const token of tokenize(type, 'clickhouse')) {
-    if (token.type === 'comment' || token.type === 'other' || token.text === ';') throw invalid();
+    if (token.type === 'whitespace') continue;
+    if (closed || token.type === 'comment' || token.type === 'other' || token.text === ';') throw invalid();
     if (token.text === '(') depth++;
-    if (token.text === ')' && --depth < 0) throw invalid();
+    else if (token.text === ')') {
+      if (--depth < 0) throw invalid();
+      closed = depth === 0;
+    } else if (
+      depth === 0 &&
+      ((token.type !== 'keyword' && token.type !== 'identifier') ||
+        CLAUSE_WORDS.has(token.text.toUpperCase()))
+    )
+      throw invalid();
   }
   if (depth !== 0) throw invalid();
   return type;

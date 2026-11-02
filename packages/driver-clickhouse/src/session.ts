@@ -20,7 +20,7 @@ import { assertReadOnlyAllowed } from './read-only';
 import { ResultSink } from './result';
 import { Running } from './running';
 import { commandOf, oneStatement, written } from './statement';
-import { assertValuesSettingsKept } from './settings';
+import { assertQuerySettingsAllowed } from './settings';
 import { interceptOf, type Intercept, type SessionState } from './state';
 import { readLines } from './stream';
 
@@ -101,7 +101,7 @@ export class ClickhouseSession implements DriverSession {
     if (this.state.readOnly) assertReadOnlyAllowed(text, this.state.outsideFunctions);
     const intercept = interceptOf(text);
     if (intercept !== null) return this.handle(intercept, text, opts);
-    assertValuesSettingsKept(text);
+    assertQuerySettingsAllowed(text);
     const { kind, reasons } = classify(text, 'clickhouse');
     const read = kind === 'read' && !reasons.includes('disablesReadOnly');
     return this.stream(text, bindParams(text, opts.params ?? []), read ? 'read' : 'other', opts);

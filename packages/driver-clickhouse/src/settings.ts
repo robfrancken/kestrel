@@ -99,12 +99,26 @@ export const valuesSettingsError = () =>
     },
   );
 
+const SECRETS_SETTING = 'format_display_secrets_in_show_and_select';
+
+const secretsSettingError = () =>
+  suiteError('QUERY_ERROR', 'This query’s SETTINGS would show the secrets ClickHouse hides.', {
+    hint: `Remove ${SECRETS_SETTING}.`,
+  });
+
+/** The error for a setting a query's own SETTINGS clause may not name, or null. */
+const refusalOf = (name: string) => {
+  if (isValuesSetting(name)) return valuesSettingsError();
+  return name.toLowerCase() === SECRETS_SETTING ? secretsSettingError() : null;
+};
+
 /**
  * Refuses a statement whose SETTINGS clause, at any depth, names a setting that changes how values are sent (review of
- * #511, M1): inside a Tuple, a Map or JSON the driver can't tell a changed value from a right one. Fails closed: any
- * such name after a SETTINGS keyword counts, to the end of the clause's parentheses.
+ * #511, M1): inside a Tuple, a Map or JSON the driver can't tell a changed value from a right one. Nor may it name
+ * the setting that shows the secrets SHOW CREATE and SELECT hide (review of #517). Fails closed: any such name after a
+ * SETTINGS keyword counts, to the end of the clause's parentheses.
  */
-export function assertValuesSettingsKept(sql: string): void {
+export function assertQuerySettingsAllowed(sql: string): void {
   /** Depths at which a SETTINGS clause is open. */
   const open: number[] = [];
   let depth = 0;
@@ -118,11 +132,9 @@ export function assertValuesSettingsKept(sql: string): void {
       token.text.toUpperCase() === 'SETTINGS'
     )
       open.push(depth);
-    else if (
-      open.length > 0 &&
-      token.type !== 'string' &&
-      isValuesSetting(token.text.replace(/^[`"](.*)[`"]$/s, '$1'))
-    )
-      throw valuesSettingsError();
+    else if (open.length > 0 && token.type !== 'string') {
+      const refusal = refusalOf(token.text.replace(/^[`"](.*)[`"]$/s, '$1'));
+      if (refusal) throw refusal;
+    }
   }
 }
