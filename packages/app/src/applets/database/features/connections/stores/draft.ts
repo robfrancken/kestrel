@@ -56,6 +56,19 @@ function defaultOptions(driver: DriverInfo): Record<string, string> {
 
 const usesTls = (driver: DriverInfo): boolean => driver.defaultPort !== null;
 
+/**
+ * The TLS mode a new connection starts with where it isn't prefer, as each driver reads a URL without one: ClickHouse
+ * Cloud's and Amazon Redshift's certificates chain to public CAs (WP 5.5, WP 5.6).
+ */
+const DEFAULT_TLS: Partial<Record<string, SslConfig['mode']>> = {
+  clickhouse: 'verify-full',
+  redshift: 'verify-full',
+};
+
+/** The engine's TLS mode for a new connection: none for a file, prefer unless the driver verifies by default. */
+const defaultTlsMode = (driver: DriverInfo): SslConfig['mode'] =>
+  usesTls(driver) ? (DEFAULT_TLS[driver.engine] ?? 'prefer') : 'disable';
+
 /** Whether the engine signs in with a password (SQLite doesn't): only then can a command's output provide one. */
 export const takesPassword = (driver: DriverInfo | null): boolean =>
   driver?.fields.some((field) => field.kind === 'password') ?? false;
@@ -97,7 +110,7 @@ export function blankDraft(driver: DriverInfo, groupId: string | null = null): F
     database: null,
     user: null,
     file: null,
-    ssl: usesTls(driver) ? { ...noTls(), mode: 'prefer' } : noTls(),
+    ssl: { ...noTls(), mode: defaultTlsMode(driver) },
     ssh: null,
     options: defaultOptions(driver),
     secretPolicy: {},
@@ -138,7 +151,8 @@ export function sendable(draft: FormDraft): FormDraft {
 
 /**
  * Switches engines, keeping what carries over (name, identity, host, user, startup SQL, the pre-connect command) and
- * resetting engine defaults. An engine without a password can't take one from the command (§7.1).
+ * resetting engine defaults. An engine without a password can't take one from the command (§7.1). The TLS mode follows
+ * the engine while it is the old engine's default; a mode the user chose stays, and so do certificate files.
  */
 export function withEngine(draft: FormDraft, from: DriverInfo | null, to: DriverInfo): FormDraft {
   const portWasDefault = draft.port === null || draft.port === from?.defaultPort;
@@ -149,11 +163,11 @@ export function withEngine(draft: FormDraft, from: DriverInfo | null, to: Driver
     engine: to.engine,
     port: portWasDefault ? to.defaultPort : draft.port,
     options: defaultOptions(to),
-    ssl: usesTls(to)
-      ? draft.ssl.mode === 'disable' && !usesTls(from ?? to)
-        ? { ...noTls(), mode: 'prefer' }
-        : draft.ssl
-      : noTls(),
+    ssl: !usesTls(to)
+      ? noTls()
+      : from && draft.ssl.mode === defaultTlsMode(from)
+        ? { ...draft.ssl, mode: defaultTlsMode(to) }
+        : draft.ssl,
   };
 }
 
