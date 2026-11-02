@@ -17,6 +17,7 @@ import { DEPLOY_METHODS } from './applets/deploy/methods';
 import { CAPTURE_METHODS } from './capture';
 import { MCP_METHODS } from './mcp';
 import { AI_METHODS } from './ai';
+import { SYNC_METHODS } from './sync';
 import { method, NoParams, VoidResult, type ParamsOf, type ResultOf } from './catalog';
 import { CloudToolStatusSchema, KubeContextSchema, KubeTargetSchema } from './cloud';
 import {
@@ -963,6 +964,8 @@ export const CORE_METHODS = {
   ...MCP_METHODS,
   // WPs 5.16 and 5.17 (2.42.0): AI providers, each connection's opt-in, the context and completions.
   ...AI_METHODS,
+  // WP 5.20 (2.47.0): settings and connection sync, its target, passphrase and review list.
+  ...SYNC_METHODS,
 } as const;
 
 export type CoreMethodName = keyof typeof CORE_METHODS;

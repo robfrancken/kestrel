@@ -284,7 +284,9 @@ export function startCore(options: StartCoreOptions): CoreHandle {
           ? sqlFilesOf(services).grant(paths)
           : access === 'database' || access === 'key' || access === 'project'
             ? savedGrants.grant(access, paths)
-            : pathGrantsOf(services).grant(access, paths);
+            : access === 'sync'
+              ? Promise.resolve() // WP 5.20 PR 6 records it; until then sync.configure answers UNSUPPORTED.
+              : pathGrantsOf(services).grant(access, paths);
       recorded
         .catch((error: unknown) =>
           logger.warn('Recording chosen files failed', {
