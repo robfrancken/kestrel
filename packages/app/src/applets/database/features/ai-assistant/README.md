@@ -4,6 +4,7 @@ The AI assistant in the editor (WP 5.17, AI-5 to AI-9; plan `.superpowers/plans/
 
 - **Ask** (⌘L, the query toolbar, the palette, "Ask about these rows" on a result's toolbar): a box above the cursor. The answer's SQL shows in the editor as a suggestion: a diff over the selection, else an insert at the cursor. Accept (Tab) inserts it, Reject (Escape) drops it, Retry (⌘L) asks again.
 - **Explain with AI** (the query toolbar, the palette): the selection, or the statement at the cursor, explained in the AI side panel, split at the answer's headings.
+- **Why is this slow?** (the plan's toolbar, the palette): the plan on show and its statement, and nothing else of the tab, explained in the same panel under "Where the time goes", "What to try" and "Risks". The plan goes without its raw text, and the core strips its relations' connection ids, and refuses a plan that names another connection, before anything is sent. Only this task sends a plan.
 - **Fix with AI** (each failed statement in Messages, the palette): a fix of the failed statement, as a diff over it. When the text there has changed since it failed, it says so instead.
 
 ## How it fits in

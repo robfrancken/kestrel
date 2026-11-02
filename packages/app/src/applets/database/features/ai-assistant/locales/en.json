@@ -4,6 +4,7 @@
     "command": {
       "ask": "Ask AI…",
       "explainQuery": "Explain query with AI",
+      "explainPlan": "Why is this slow? (AI)",
       "fixError": "Fix error with AI",
       "viewContext": "View what is sent to the AI"
     },
@@ -68,6 +69,7 @@
     "panel": {
       "title": "AI",
       "explainTitle": "Explain query",
+      "planTitle": "Why is this slow?",
       "empty": "Explain a query with AI to see the answer here.",
       "stop": "Stop",
       "close": "Close",
@@ -81,7 +83,8 @@
       "code": "Code"
     },
     "explain": {
-      "noStatement": "There's no statement at the cursor to explain."
+      "noStatement": "There's no statement at the cursor to explain.",
+      "noPlan": "There's no plan on show to explain. Show the plan first."
     },
     "fix": {
       "none": "There's no failed statement to fix.",

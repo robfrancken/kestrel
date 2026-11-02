@@ -1,6 +1,7 @@
 import { AI_MODEL_MAX_BYTES, AI_MODELS_MAX, isSuiteError, suiteError, type AiUsage } from '@suite/contracts';
 
 import { networkError, parseJson, readText } from '../egress/http';
+import { REDACTED } from '../util/redact';
 import { providerError, streamError } from './errors';
 import { parseSse, type SseEvent } from './sse';
 
@@ -168,7 +169,42 @@ const count = (value: unknown): number | undefined =>
 export const tokens = (usage: unknown, field: string): number | undefined =>
   count((usage as Record<string, unknown> | null | undefined)?.[field]);
 
-/** POSTs `body` and streams the answer: text to `onText`, until it's done, ends, or passes AI_TEXT_MAX_BYTES. */
+/** The shortest key the answer is scrubbed of: shorter, replacing it would garble the text more than it hides. */
+const KEY_SCRUB_MIN = 4;
+
+/**
+ * The answer's text with `key` replaced by [redacted] (review of #485). A tail that could be the start of the key (up
+ * to `key.length - 1` characters) is held back until the next piece, so a key split across events is still caught;
+ * other text goes at once. `end` lets a held tail go, as [redacted] when it is long enough to be part of the key; a
+ * stream that fails never calls it, so a held tail is dropped. A key is printable ASCII, so no tail splits a character.
+ */
+export function keyScrubber(key: string | null): { push(text: string): string; end(): string } {
+  if (key === null || key.length < KEY_SCRUB_MIN) return { push: (text) => text, end: () => '' };
+  let held = '';
+  return {
+    push(text) {
+      const joined = (held + text).replaceAll(key, REDACTED);
+      let cut = joined.length;
+      for (let at = Math.max(0, joined.length - (key.length - 1)); at < joined.length; at++)
+        if (joined.charCodeAt(at) === key.charCodeAt(0) && key.startsWith(joined.slice(at))) {
+          cut = at;
+          break;
+        }
+      held = joined.slice(cut);
+      return joined.slice(0, cut);
+    },
+    end() {
+      const rest = held;
+      held = '';
+      return rest.length >= KEY_SCRUB_MIN ? REDACTED : rest;
+    },
+  };
+}
+
+/**
+ * POSTs `body` and streams the answer: text to `onText`, with the key scrubbed out, until it's done or passes
+ * AI_TEXT_MAX_BYTES. A stream that ends before the provider said it was done was cut off: IO_ERROR.
+ */
 export function streamCompletion(
   call: ProviderCall,
   request: { url: string; headers: Record<string, string>; body: unknown; model: string },
@@ -178,8 +214,13 @@ export function streamCompletion(
   return guarded(call, async (watch) => {
     const init = { method: 'POST', headers: request.headers, body: JSON.stringify(request.body) };
     const response = await send(call, watch, request.url, init, request.model);
+    const scrub = keyScrubber(call.key);
+    const emit = (text: string): void => {
+      if (text !== '') onText(text);
+    };
     let bytes = 0;
     let truncated = false;
+    let done = false;
     let inputTokens: number | undefined;
     let outputTokens: number | undefined;
     if (response.body !== null)
@@ -191,16 +232,24 @@ export function streamCompletion(
         if (step.text) {
           const size = Buffer.byteLength(step.text);
           if (bytes + size > AI_TEXT_MAX_BYTES) {
-            const fits = cutToBytes(step.text, AI_TEXT_MAX_BYTES - bytes);
-            if (fits !== '') onText(fits);
+            emit(scrub.push(cutToBytes(step.text, AI_TEXT_MAX_BYTES - bytes)));
             truncated = true;
             break;
           }
           bytes += size;
-          onText(step.text);
+          emit(scrub.push(step.text));
         }
-        if (step.done) break;
+        if (step.done) {
+          done = true;
+          break;
+        }
       }
+    if (!done && !truncated)
+      throw suiteError('IO_ERROR', 'The answer was cut off.', {
+        detail: `${call.host} ended the stream early`,
+        retryable: true,
+      });
+    emit(scrub.end());
     const usage =
       inputTokens === undefined && outputTokens === undefined
         ? null

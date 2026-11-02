@@ -252,6 +252,7 @@ const setMenu = (id: string, open: boolean): void => {
             <Folder v-if="row.kind === 'group'" class="text-text-3 size-3.5 shrink-0" aria-hidden="true" />
             <span
               :id="partId(index, 'name')"
+              :translate="row.kind === 'group' ? 'no' : undefined"
               class="text-text truncate text-[calc(var(--suite-ui-font-size)*12.5/13)] font-semibold"
               >{{ rowName(row) }}</span
             >

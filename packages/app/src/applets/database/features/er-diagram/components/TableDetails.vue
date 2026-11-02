@@ -60,10 +60,13 @@ function run(command: string): void {
     <p v-if="!table" class="text-text-2 p-3 text-xs">{{ t('erDiagram.details.empty') }}</p>
     <template v-else>
       <header class="border-b p-3">
-        <h2 class="truncate font-semibold" data-testid="erDiagram.details.name">{{ tableLabel(table) }}</h2>
+        <h2 class="truncate font-semibold" translate="no" data-testid="erDiagram.details.name">
+          {{ tableLabel(table) }}
+        </h2>
         <p
           v-if="table.comment"
           class="text-text-2 mt-1 text-xs whitespace-pre-wrap"
+          translate="no"
           data-testid="erDiagram.details.comment"
         >
           {{ shown(table.comment) }}
@@ -105,9 +108,10 @@ function run(command: string): void {
           <span class="text-text-3 w-6 shrink-0">{{
             markerOf(column) ? t(`erDiagram.marker.${markerOf(column)}`) : ''
           }}</span>
-          <span class="truncate">{{ shown(column.name) }}</span>
+          <span class="truncate" translate="no">{{ shown(column.name) }}</span>
           <span class="text-text-3 ml-auto shrink-0 truncate">
-            {{ shown(column.dataType) }}{{ column.nullable ? `, ${t('erDiagram.details.nullable')}` : '' }}
+            <span translate="no">{{ shown(column.dataType) }}</span
+            >{{ column.nullable ? `, ${t('erDiagram.details.nullable')}` : '' }}
           </span>
         </li>
       </ul>
@@ -120,6 +124,7 @@ function run(command: string): void {
                 variant="ghost"
                 size="sm"
                 class="w-full justify-start truncate"
+                translate="no"
                 :data-testid="`erDiagram.details.relation.${link.edge.name}`"
                 @click="go(link.other)"
               >

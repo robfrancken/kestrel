@@ -45,6 +45,9 @@ const dot = computed(() => {
       aria-hidden="true"
       data-testid="shared.environmentBadge.dot"
     />
-    <span class="truncate">{{ label ?? t(`shell.environment.${environment}`) }}</span>
+    <!-- A label is the project's own name for the environment: data. -->
+    <span class="truncate" :translate="label === undefined ? undefined : 'no'">{{
+      label ?? t(`shell.environment.${environment}`)
+    }}</span>
   </CommonBadge>
 </template>

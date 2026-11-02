@@ -75,7 +75,10 @@ function description(highlight: ExplainHighlight): string {
     data-testid="query.plan.details"
   >
     <div class="border-line flex h-8 shrink-0 items-center gap-2 border-b pr-1 pl-3">
-      <h3 class="text-text min-w-0 flex-1 truncate text-xs font-semibold">
+      <h3
+        class="text-text min-w-0 flex-1 truncate text-xs font-semibold"
+        :translate="node ? 'no' : undefined"
+      >
         {{ node?.type ?? t('query.plan.details.label') }}
       </h3>
       <CommonButton
@@ -108,6 +111,7 @@ function description(highlight: ExplainHighlight): string {
             <dt class="text-text-3">{{ t(`query.plan.details.${field.key}`) }}</dt>
             <dd
               class="text-text break-words"
+              translate="no"
               :class="field.key === 'detail' || field.key === 'relation' ? '' : 'font-mono tabular-nums'"
             >
               {{ field.value }}
@@ -128,8 +132,8 @@ function description(highlight: ExplainHighlight): string {
           <h4 class="text-text-3 font-medium">{{ t('query.plan.details.extra') }}</h4>
           <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
             <template v-for="[key, value] in extra" :key="key">
-              <dt class="text-text-3 break-words">{{ key }}</dt>
-              <dd class="text-text font-mono break-words">{{ String(value) }}</dd>
+              <dt class="text-text-3 break-words" translate="no">{{ key }}</dt>
+              <dd class="text-text font-mono break-words" translate="no">{{ String(value) }}</dd>
             </template>
           </dl>
         </section>
