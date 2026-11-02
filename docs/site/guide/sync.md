@@ -93,14 +93,18 @@ Deletions that stay under half wait for nothing, so someone who can write the fo
 
 ## Syncing through git
 
-Choose a repository you use only for sync: its root holds `manifest.json`, the folders below, and at most a `README.md` and a `.gitignore`. It needs git 2.24 or later. {brand} runs your own `git`, found on your `PATH` (only its absolute folders) or in the usual install folders.
+Choose a repository you use only for sync: its root holds `manifest.json`, the folders below, and at most a `README.md` and a `.gitignore` (files your operating system leaves there, such as `.DS_Store` or `Thumbs.db`, are fine; {brand} never adds them). It needs git 2.24 or later. {brand} runs your own `git`, found on your `PATH` (only its absolute folders) or in the usual install folders.
 
+- **The remote** must be reached over SSH (`git@github.com:you/sync.git`) or HTTPS; plain HTTP only to this computer. A remote that's a folder or a `file://` path isn't accepted: git would run that repository's own hooks, outside {brand}'s switches.
 - **Each sync** fetches the branch's upstream, checks what it holds, resets the work tree to it, writes this computer's changes, commits and pushes. If another computer pushed first, it starts again, up to three times.
 - **No upstream:** {brand} commits, and the commits stay on this computer until you add a remote and set the branch's upstream (`git push -u`).
 - **{brand} switches off** hooks, filters, signing, symlinks and attributes for its own git commands, ignores `GIT_DIR`, `GIT_WORK_TREE` and the other `GIT_*` variables except `GIT_SSH` and `GIT_SSH_COMMAND`, and never asks for a password. The repository's `.gitignore` can't hide {brand}'s files.
 - **An upstream holding anything else** (a link, a submodule, `.gitattributes`, another file, a file over its size limit) is refused before anything is checked out, and your work tree stays as it was.
 - **A merge, rebase or cherry-pick in progress** stops sync until you finish or abort it.
+- **{brand} commits only its own files:** the manifest and one file per entity. Anything else in its folders stays out of the commits.
 - **{brand} gives git no credentials.** git uses your SSH keys, credential helper and settings, as it does in a terminal. A remote that needs a password fails rather than asking.
+- **The repository's own config is used as written,** as in a terminal: `core.sshCommand`, `credential.helper`, `core.askPass`, `remote.*.uploadpack` and `url.*.insteadOf` can all run programs. Anyone who can write the repository's `.git` folder can run code through them, so keep it on your own computer.
+- **A git server's own words** (the `remote:` lines it prints) can appear in a sync error, as plain text.
 
 ::: info git's network isn't {brand}'s
 git connects to your git host itself, with your git settings and credentials. {brand} lists the host in the [Network ledger](./settings.md#network), but it can't check or block git's connections. A folder target opens no connection at all: your cloud drive's own app moves the files.
