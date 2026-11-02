@@ -308,9 +308,8 @@ export function startCore(options: StartCoreOptions): CoreHandle {
           ? sqlFilesOf(services).grant(paths)
           : access === 'database' || access === 'key' || access === 'project'
             ? savedGrants.grant(access, paths)
-            : access === 'sync' || access === 'plugin'
-              ? // WP 5.20 PR 6 and WP 5.2 PR 5 record them; until then sync.configure and plugins.installFile answer
-                // UNSUPPORTED.
+            : access === 'sync'
+              ? // WP 5.20 PR 6 records it; until then sync.configure answers UNSUPPORTED.
                 Promise.resolve()
               : pathGrantsOf(services).grant(access, paths);
       recorded
