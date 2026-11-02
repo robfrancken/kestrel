@@ -73,6 +73,11 @@ export interface TabTypeDefinition<P> {
   component: AsyncComponentLoader;
   icon: Component;
   title(tab: TabOf<P>): string;
+  /**
+   * Whether `title` is a name (an object's, a file's, or one the user gave) rather than the app's own words: the strip
+   * and the title bar mark it `translate="no"` (WP 5.22). Default: the app's words.
+   */
+  titleIsName?(tab: TabOf<P>): boolean;
   /** e.g. pending edits → ask. */
   canClose?(tab: TabOf<P>): boolean | Promise<boolean>;
   onClose?(tab: TabOf<P>): void | Promise<void>;

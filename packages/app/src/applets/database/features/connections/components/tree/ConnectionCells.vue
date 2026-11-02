@@ -60,6 +60,7 @@ const lastUsed = computed(() =>
       <span
         :id="ids.name"
         class="text-text cursor-pointer truncate font-medium hover:underline"
+        translate="no"
         :data-testid="`connections.tree.name.${connection.id}`"
         @click="emit('open')"
         >{{ connection.name }}</span
@@ -90,6 +91,7 @@ const lastUsed = computed(() =>
       :id="ids.target"
       class="truncate font-mono text-[calc(var(--suite-ui-font-size)*11.5/13)]"
       :title="where"
+      translate="no"
       data-testid="connections.tree.target"
       >{{ where }}</span
     >
@@ -100,10 +102,12 @@ const lastUsed = computed(() =>
       t(`connections.safety.${safety}`)
     }}</span>
   </span>
-  <span
+  <!-- In the system's regional format (WP 5.22 Q5), as Home's ages are. -->
+  <time
     class="text-text-3 text-right text-xs tabular-nums"
+    :datetime="connection.lastUsedAt ?? undefined"
     :title="connection.lastUsedAt ?? undefined"
     data-testid="connections.tree.lastUsed"
-    >{{ lastUsed }}</span
+    >{{ lastUsed }}</time
   >
 </template>

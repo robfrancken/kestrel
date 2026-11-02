@@ -526,6 +526,10 @@
           "dollarBrace": "${'{'}name{'}'}"
         }
       }
+    },
+    "duration": {
+      "ms": "{value} ms",
+      "seconds": "{value} s"
     }
   }
 }

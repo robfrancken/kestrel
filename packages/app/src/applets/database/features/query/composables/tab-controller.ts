@@ -49,6 +49,15 @@ export interface QueryTabPayload {
   params?: Record<string, ParamDraft>;
   /** Open result views (WP 5.15), each with the state its feature keeps; read through result-views.ts only. */
   resultViews?: Record<string, unknown>;
+  /** The N of an untitled tab's "Query N", so its title follows the interface language (WP 5.22). */
+  number?: number;
+}
+
+/** The payload of a tab given a name of its own (renamed, saved): its title no longer follows the language. */
+export function named(payload: QueryTabPayload): QueryTabPayload {
+  const rest = { ...payload };
+  delete rest.number;
+  return rest;
 }
 
 export const DEFAULT_PAYLOAD: QueryTabPayload = { split: 50, orientation: 'vertical', savedQueryId: null };

@@ -117,6 +117,7 @@ const importApp = (source: string): void =>
           app.found ? 'font-medium' : '',
           app.reason === undefined ? 'min-w-0 flex-1 truncate' : 'shrink-0',
         ]"
+        translate="no"
         >{{ app.name }}</span
       >
       <template v-if="app.found">
@@ -142,7 +143,7 @@ const importApp = (source: string): void =>
       }}</span>
     </div>
     <div v-if="missing !== ''" :class="[PANEL_ROW, 'text-text-3']" data-testid="connections.import.notFound">
-      <span class="min-w-0 flex-1 truncate">{{ missing }}</span>
+      <span class="min-w-0 flex-1 truncate" translate="no">{{ missing }}</span>
       <span class="text-xs">{{ t('connections.import.notFound') }}</span>
     </div>
     <template v-if="variant === 'side'" #footer>

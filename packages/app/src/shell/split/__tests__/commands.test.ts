@@ -206,3 +206,14 @@ describe('pane commands', () => {
 function paneOf(a: TestApp, tabId: string): number {
   return panes(a.shell.workspace.current().groups.root).findIndex((pane) => pane.tabIds.includes(tabId));
 }
+
+// WP 5.22: the live region speaks the language it was said in, so a language switch clears it.
+describe('the live region and the language', () => {
+  it('is cleared when the interface language changes', async () => {
+    const { app: mounted } = await twoPanes();
+    expect(said()).not.toBe('');
+    mounted.shell.i18n.global.locale.value = 'de';
+    await settle();
+    expect(said()).toBe('');
+  });
+});

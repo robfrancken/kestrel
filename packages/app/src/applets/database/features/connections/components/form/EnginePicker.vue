@@ -48,7 +48,7 @@ function onKey(event: KeyboardEvent, index: number): void {
         @click="store.setEngine(driver.engine)"
         @keydown="onKey($event, index)"
       >
-        <EngineIcon :engine="driver.engine" :size="14" />{{ driver.displayName }}
+        <EngineIcon :engine="driver.engine" :size="14" /><span translate="no">{{ driver.displayName }}</span>
       </CommonButton>
     </div>
     <p v-if="preview" class="text-muted-foreground text-xs" data-testid="connections.form.engine.preview">

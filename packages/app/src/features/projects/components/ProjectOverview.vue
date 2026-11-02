@@ -132,7 +132,7 @@ async function remove(): Promise<void> {
                 :data-testid="`projects.overview.project.${item.id}`"
                 @click="choose(item.id)"
               >
-                <span class="truncate">{{ item.name }}</span>
+                <span class="truncate" translate="no">{{ item.name }}</span>
               </CommonButton>
             </li>
           </ul>
@@ -144,10 +144,14 @@ async function remove(): Promise<void> {
         >
           <header class="flex items-start gap-2">
             <div class="min-w-0 flex-1">
-              <h2 class="text-screen truncate font-semibold" data-testid="projects.overview.name">
+              <h2
+                class="text-screen truncate font-semibold"
+                translate="no"
+                data-testid="projects.overview.name"
+              >
                 {{ project.name }}
               </h2>
-              <p class="text-text-2 truncate font-mono text-xs" :title="project.rootPath">
+              <p class="text-text-2 truncate font-mono text-xs" :title="project.rootPath" translate="no">
                 {{ project.rootPath }}
               </p>
             </div>
