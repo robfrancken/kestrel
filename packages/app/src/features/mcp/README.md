@@ -13,7 +13,8 @@ them again on every bridge call; this section only shows and changes them.
    launcher, never the token. A temporary copy (a disk image) gets "Move {brand} to Applications first"; no launcher
    (a build without one) says there is nothing to set up, and so does a core that can't build snippets yet.
 3. **Connections,** grouped by Project (from `projects.list` and `projects.resolve`'s Database links), then No Project.
-   Each row has **Read** and **Writes**.
+   Each row has **Read** and **Let agents change data** (Writes). Turning Writes on asks first, saying agents change
+   rows without asking, up to the row limit.
    - A connection is protected by the core's rule (plan §3.1.4, review of #430): its tag is staging or production,
      its tag's effective policy is protected (`safety.effectivePolicy`), or any environment it is linked to is
      protected by tag or by policy. Writes is disabled there with the reason beside it, and needs Read everywhere.

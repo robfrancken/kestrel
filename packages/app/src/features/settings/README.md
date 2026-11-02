@@ -59,8 +59,9 @@ existing conflicts from `keymap.conflicts()` show on each row with "Keep it for 
 Export downloads `{ format: 'suite.settings', version: 1, settings }` (settings hold no secrets; under Electron the
 save dialog asks where). Import reads a chosen JSON file, rejects it with an explanation when it isn't JSON, isn't a
 settings file, has another version, an unknown key or an invalid value, and changes nothing in that case; otherwise it
-applies the values that differ through `settings.set`. No core method reads or writes an arbitrary file, so both go
-through the browser's download and file input.
+previews every value that differs, old and new, down to the field, with the safety settings (`safety.*`,
+`protection.*`) flagged and listed first, and applies them through `settings.set` only on Apply. No core method reads
+or writes an arbitrary file, so both go through the browser's download and file input.
 
 ## Privacy and diagnostics
 
