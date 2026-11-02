@@ -19,8 +19,11 @@ import { chosenPathOf, resolveGranted, type ChosenPath } from './grants';
 // `.part` temp file beside the target, CSV import's `<file>.errors.csv`, and what the importers read beside a chosen
 // file: DBeaver's credentials-config.json, TablePlus's ConnectionGroups.<ext> and a Beekeeper database's `<file>-wal`.
 
-/** ROB-121: `import` is a file the core parses into connections (connections.importFile, .external.read). */
-export type PathGrantKind = 'read' | 'import' | 'write' | 'folder';
+/**
+ * ROB-121: `import` is a file the core parses into connections (connections.importFile, .external.read). WP 5.2:
+ * `plugin` is a .suitedriver file the user picked to install (plugins.installFile), and nothing else.
+ */
+export type PathGrantKind = 'read' | 'import' | 'write' | 'folder' | 'plugin';
 
 /** How long a grant lasts from the choice: the CSV wizard's previews and a retry after a failed job fit in it. */
 export const PATH_GRANT_MS = 60 * 60 * 1000;

@@ -90,6 +90,19 @@ describe('path grants', () => {
     await expect(grants.require(target, 'read')).rejects.toMatchObject(notChosen);
   });
 
+  // WP 5.2 PR 5: a .suitedriver file chosen to install is for plugins.installFile only.
+  it('keeps a plugin file apart: chosen to install, it is never read or imported, and a read grant never installs', async () => {
+    const [driver, other] = [work('csv.suitedriver'), work('other.suitedriver')];
+    writeFileSync(driver, 'PK');
+    writeFileSync(other, 'PK');
+    await grants.grant('plugin', [driver]);
+    await grants.grant('import', [other]);
+    await expect(grants.require(driver, 'plugin')).resolves.toBe(driver);
+    await expect(grants.require(driver, 'read')).rejects.toMatchObject(notChosen);
+    await expect(grants.require(driver, 'import')).rejects.toMatchObject(notChosen);
+    await expect(grants.require(other, 'plugin')).rejects.toMatchObject(notChosen);
+  });
+
   it('allows the folder chosen in the directory dialog, not its parent, a subfolder or a sibling', async () => {
     for (const dir of ['exports', 'exports/old', 'elsewhere']) mkdirSync(work(dir));
     await grants.grant('folder', [work('exports')]);

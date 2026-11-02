@@ -84,5 +84,8 @@ describe('dialog options grant purposes', () => {
     expect(() => openDirectoryOptions({ grant: 'database' })).toThrow(TypeError);
     expect(() => openDirectoryOptions({ grant: 'other' })).toThrow(TypeError);
     expect(() => openFileOptions({ grant: 'sync' })).toThrow(TypeError);
+    // WP 5.2 PR 5: a driver file is only ever opened, never saved or a folder.
+    expect(() => saveFileOptions({ grant: 'plugin' })).toThrow(TypeError);
+    expect(() => openDirectoryOptions({ grant: 'plugin' })).toThrow(TypeError);
   });
 });

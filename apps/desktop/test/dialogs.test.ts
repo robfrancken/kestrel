@@ -227,6 +227,13 @@ describe('which dialog results the core may read or write (ROB-99)', () => {
     ]);
   });
 
+  // WP 5.2 PR 5: the driver file picked to install is granted for that alone.
+  it('grants a .suitedriver file picked to install as plugin', () => {
+    expect(dialogGrants({ grant: 'plugin' }, 'open', ['/d/csv.suitedriver'])).toEqual([
+      { access: 'plugin', paths: ['/d/csv.suitedriver'] },
+    ]);
+  });
+
   it('grants nothing when the dialog was cancelled', () => {
     expect(dialogGrants({ grant: true, filters: [{ extensions: ['sql'] }] }, 'open', [])).toEqual([]);
   });
