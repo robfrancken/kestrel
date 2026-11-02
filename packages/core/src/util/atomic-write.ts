@@ -53,18 +53,27 @@ async function assertWritable(file: string): Promise<void> {
 export async function writeAtomically(
   file: string,
   data: string | Uint8Array,
-  options: { what?: string; mode?: number; followLinks?: boolean; beforeRename?: () => Promise<void> } = {},
+  options: {
+    what?: string;
+    mode?: number;
+    /** false: the new file gets `mode` even when the file it replaces had another (WP 5.20's sync files). */
+    keepMode?: boolean;
+    followLinks?: boolean;
+    beforeRename?: () => Promise<void>;
+  } = {},
 ): Promise<void> {
   let temp: string | null = null;
   try {
     const target = await writeTarget(file, options.followLinks === true);
     // The rename needs only the folder's write access: a read-only file would be replaced without a word.
     if (target.mode !== undefined) await assertWritable(target.real);
-    const mode = target.mode ?? options.mode;
+    const kept = options.keepMode === false ? undefined : target.mode;
+    const mode = kept ?? options.mode;
     temp = `${target.real}.${randomBytes(6).toString('hex')}.tmp`;
     await writeFile(temp, data, mode === undefined ? { flag: 'wx' } : { flag: 'wx', mode });
-    // writeFile's mode passes through the umask; the existing file's mode is copied exactly.
-    if (target.mode !== undefined) await chmod(temp, target.mode);
+    // writeFile's mode passes through the umask, which only takes bits away (a 0600 file stays 0600); the existing
+    // file's mode is copied exactly.
+    if (kept !== undefined) await chmod(temp, kept);
     await options.beforeRename?.();
     await rename(temp, target.real);
   } catch (error) {

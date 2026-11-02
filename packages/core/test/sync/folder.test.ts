@@ -336,6 +336,76 @@ describe('writing', () => {
     expect((await read(root)).manifest.createdAt).toBe('2026-11-03T00:00:00.000Z');
   });
 
+  // Review of #495, item 2: no adapter bug can write a plaintext secret, a preConnect or a timestamp.
+  it('refuses to write an envelope the schema refuses or whose data carries forbidden keys', async () => {
+    const root = folder();
+    for (const data of [
+      { name: 'prod', password: 'hunter2' },
+      { name: 'prod', preConnect: [] },
+      { updatedAt: 'x' },
+    ])
+      await expect(
+        writeEntity(root, envelope(ID, data) as never),
+        JSON.stringify(data),
+      ).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+      });
+    await expect(writeEntity(root, { ...envelope(), extra: true } as never)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+    await expect(
+      writeEntity(root, {
+        ...envelope('g1', { name: 'Shop' }, 'group'),
+        secrets: { dbPassword: 'x' },
+      } as never),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    expect((await read(root)).entries.size).toBe(0);
+  });
+
+  // Review of #495, item 3.
+  it.runIf(posix)(
+    'removeEntity refuses a kind folder that is a link, and deletes nothing through it',
+    async () => {
+      const root = folder();
+      const outside = tempDir();
+      writeFileSync(path.join(outside, `${ID}.json`), encodeFile(envelope()));
+      symlinkSync(outside, path.join(root.path, 'connections'));
+      await expect(removeEntity(root, 'connection', ID)).rejects.toMatchObject({
+        data: { reason: 'symlink' },
+      });
+      expect(await fsp.readdir(outside)).toEqual([`${ID}.json`]);
+    },
+  );
+
+  // Review of #495, item 4: once the root is checked, paths are built on its realpath, not the path that led there.
+  it.runIf(posix)(
+    'reads and writes through the recorded realpath when the configured path is a link to it',
+    async () => {
+      const real = folder();
+      const link = path.join(tempDir(), 'link');
+      symlinkSync(real.path, link);
+      const root: SyncRoot = { path: link, realPath: real.path };
+      await writeEntity(root, envelope() as never);
+      hooks.opened.length = 0;
+      expect((await read(root)).entries.size).toBe(1);
+      expect(hooks.opened.length).toBeGreaterThan(0);
+      for (const file of hooks.opened) expect(file.startsWith(`${real.path}${path.sep}`), file).toBe(true);
+    },
+  );
+
+  // Review of #495, item 5.
+  it.runIf(posix)('a sync file is 0600 after every write, even one that was wider', async () => {
+    const root = folder();
+    await writeEntity(root, envelope() as never);
+    const file = path.join(root.path, 'connections', `${ID}.json`);
+    await fsp.chmod(file, 0o644);
+    await writeEntity(root, envelope(ID, { name: 'renamed' }) as never);
+    expect((await fsp.stat(file)).mode & 0o777).toBe(0o600);
+    await fsp.chmod(path.join(root.path, 'manifest.json'), 0o644);
+    await writeManifest(root, { ...MANIFEST } as never);
+    expect((await fsp.stat(path.join(root.path, 'manifest.json'))).mode & 0o777).toBe(0o600);
+  });
+
   it('cleanTemp removes our temp files older than an hour and nothing else', async () => {
     const root = folder();
     const old = new Date(Date.now() - 2 * 3600_000);

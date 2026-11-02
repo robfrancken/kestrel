@@ -4,6 +4,7 @@ import {
   encodeFile,
   entityPath,
   forbiddenKeys,
+  nestsDeeperThan,
   parseEntityName,
   parseManifest,
   SYNC_KDF,
@@ -116,6 +117,15 @@ describe('data', () => {
     ]);
     // A setting's value is checked by its own schema, not by key names (keymap overrides name commands).
     expect(forbiddenKeys('setting', { 'tokens.show': { key: 'Mod+T' } })).toEqual([]);
+  });
+});
+
+describe('depth', () => {
+  // Review of #495, item 5: closing brackets first can't buy room for deeper nesting later.
+  it('counts depth from zero, however many brackets close first', () => {
+    expect(nestsDeeperThan(`${']'.repeat(100)}${'['.repeat(65)}`, 64)).toBe(true);
+    expect(nestsDeeperThan(`${'['.repeat(64)}${']'.repeat(64)}`, 64)).toBe(false);
+    expect(nestsDeeperThan('"[[[[" [', 2)).toBe(false);
   });
 });
 

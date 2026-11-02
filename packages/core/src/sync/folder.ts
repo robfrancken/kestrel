@@ -8,6 +8,8 @@ import { writeAtomically } from '../util/atomic-write';
 import {
   encodeFile,
   entityPath,
+  EnvelopeSchema,
+  forbiddenKeys,
   MANIFEST_FILE,
   parseEntityFile,
   parseEntityName,
@@ -79,7 +81,7 @@ async function listCapped(dir: string, max: number, signal?: AbortSignal): Promi
  * lead anywhere.
  */
 async function kindFolder(root: SyncRoot, kind: SyncEntityKind): Promise<'missing' | 'present'> {
-  const info = await lstat(path.join(root.path, SYNC_LAYOUT[kind])).catch((error: unknown) => {
+  const info = await lstat(path.join(root.realPath, SYNC_LAYOUT[kind])).catch((error: unknown) => {
     if (errno(error) === 'ENOENT') return null;
     throw error;
   });
@@ -92,7 +94,7 @@ const capOf = (kind: SyncEntityKind): number =>
   kind === 'savedQuery' ? SYNC_LIMITS.savedQueryBytes : SYNC_LIMITS.entityBytes;
 
 async function readManifest(root: SyncRoot, versionPin: number | null): Promise<SyncManifest> {
-  const file = path.join(root.path, MANIFEST_FILE);
+  const file = path.join(root.realPath, MANIFEST_FILE);
   const info = await lstat(file).catch(() => null);
   // A missing manifest is a folder that isn't there (an unmounted drive), never "delete everything".
   if (info === null) throw failure('targetMissing', 'The sync folder has no manifest');
@@ -117,7 +119,7 @@ export async function readTarget(
 ): Promise<TargetSnapshot> {
   const { signal } = options;
   await checkRoot(root);
-  await listCapped(root.path, SYNC_LIMITS.entriesInRoot, signal);
+  await listCapped(root.realPath, SYNC_LIMITS.entriesInRoot, signal);
   const manifest = await readManifest(root, options.versionPin);
   const snapshot: TargetSnapshot = {
     manifest,
@@ -133,7 +135,7 @@ export async function readTarget(
       continue;
     }
     const dir = SYNC_LAYOUT[kind];
-    const names = await listCapped(path.join(root.path, dir), SYNC_LIMITS.entriesPerFolder, signal);
+    const names = await listCapped(path.join(root.realPath, dir), SYNC_LIMITS.entriesPerFolder, signal);
     const files: { id: string; name: string }[] = [];
     for (const name of names) {
       const placeholder = placeholderOf(name);
@@ -146,7 +148,7 @@ export async function readTarget(
       throw failure('tooLarge', `The sync folder holds too many ${dir}`);
     for (const { id, name } of files) {
       signal?.throwIfAborted();
-      const file = path.join(root.path, dir, name);
+      const file = path.join(root.realPath, dir, name);
       const info = await lstat(file).catch(() => null);
       if (info === null || !info.isFile()) {
         snapshot.skipped++;
@@ -165,20 +167,24 @@ export async function readTarget(
   return snapshot;
 }
 
-/** A kind's folder, made when missing (never through a link), and the check `beforeRename` runs. */
-async function ensureKindFolder(root: SyncRoot, kind: SyncEntityKind): Promise<() => Promise<void>> {
-  const dir = path.join(root.path, SYNC_LAYOUT[kind]);
+/**
+ * Throws `symlink` unless a kind's folder still resolves to itself under the recorded root: run just before a rename or
+ * an unlink, so a folder swapped for a link meanwhile is never written or deleted through (review of #495, item 3).
+ */
+async function checkKindFolder(root: SyncRoot, kind: SyncEntityKind): Promise<void> {
+  const dir = path.join(root.realPath, SYNC_LAYOUT[kind]);
+  if ((await realpath(dir).catch(() => null)) !== dir)
+    throw failure('symlink', `The sync folder's ${SYNC_LAYOUT[kind]} changed while it was written`);
+}
+
+/** A kind's folder, made when missing (never through a link). */
+async function ensureKindFolder(root: SyncRoot, kind: SyncEntityKind): Promise<void> {
   if ((await kindFolder(root, kind)) === 'missing')
-    await mkdir(dir).catch((error: unknown) => {
+    await mkdir(path.join(root.realPath, SYNC_LAYOUT[kind])).catch((error: unknown) => {
       if (errno(error) !== 'EEXIST') throw error;
     });
   if ((await kindFolder(root, kind)) === 'missing')
     throw failure('symlink', `The sync folder's ${SYNC_LAYOUT[kind]} isn't a folder`);
-  const expected = path.join(root.realPath, SYNC_LAYOUT[kind]);
-  return async () => {
-    if ((await realpath(dir).catch(() => null)) !== expected)
-      throw failure('symlink', `The sync folder's ${SYNC_LAYOUT[kind]} changed while it was written`);
-  };
 }
 
 function pathOf(kind: SyncEntityKind, id: string): string {
@@ -187,16 +193,28 @@ function pathOf(kind: SyncEntityKind, id: string): string {
   return relative;
 }
 
-/** Writes an entity's file atomically, mode 0600, with canonical bytes. */
+/**
+ * Writes an entity's file atomically, mode 0600, with canonical bytes. The envelope is checked as a read would check
+ * it first, so no adapter bug can write a plaintext secret, a pre-connect command or a timestamp (review of #495,
+ * item 2).
+ */
 export async function writeEntity(root: SyncRoot, envelope: SyncEnvelope): Promise<void> {
-  const relative = pathOf(envelope.kind, envelope.id);
+  const checked = EnvelopeSchema.safeParse(envelope);
+  if (!checked.success) throw suiteError('INVALID_INPUT', `A ${envelope.kind} the sync folder can't hold`);
+  const forbidden = forbiddenKeys(checked.data.kind, checked.data.data);
+  if (forbidden.length > 0)
+    throw suiteError('INVALID_INPUT', `A ${envelope.kind} carries keys that never sync`, {
+      data: { keys: forbidden },
+    });
+  const relative = pathOf(checked.data.kind, checked.data.id);
   await checkRoot(root);
-  const beforeRename = await ensureKindFolder(root, envelope.kind);
-  await writeAtomically(path.join(root.path, ...relative.split('/')), encodeFile(envelope), {
+  await ensureKindFolder(root, checked.data.kind);
+  await writeAtomically(path.join(root.realPath, ...relative.split('/')), encodeFile(checked.data), {
     what: 'The sync file',
     mode: 0o600,
+    keepMode: false,
     followLinks: false,
-    beforeRename,
+    beforeRename: () => checkKindFolder(root, checked.data.kind),
   });
 }
 
@@ -205,7 +223,8 @@ export async function removeEntity(root: SyncRoot, kind: SyncEntityKind, id: str
   const relative = pathOf(kind, id);
   await checkRoot(root);
   if ((await kindFolder(root, kind)) === 'missing') return;
-  await unlink(path.join(root.path, ...relative.split('/'))).catch((error: unknown) => {
+  await checkKindFolder(root, kind);
+  await unlink(path.join(root.realPath, ...relative.split('/'))).catch((error: unknown) => {
     if (errno(error) !== 'ENOENT') throw error;
   });
 }
@@ -213,9 +232,10 @@ export async function removeEntity(root: SyncRoot, kind: SyncEntityKind, id: str
 /** Writes the manifest atomically. */
 export async function writeManifest(root: SyncRoot, manifest: SyncManifest): Promise<void> {
   await checkRoot(root);
-  await writeAtomically(path.join(root.path, MANIFEST_FILE), encodeFile(manifest), {
+  await writeAtomically(path.join(root.realPath, MANIFEST_FILE), encodeFile(manifest), {
     what: 'The sync manifest',
     mode: 0o600,
+    keepMode: false,
     followLinks: false,
     beforeRename: () => checkRoot(root),
   });
@@ -228,13 +248,14 @@ const TEMP_AGE_MS = 3600_000;
 /** Removes temp files of ours older than an hour, left by a run that stopped mid-write, in the root and kind folders. */
 export async function cleanTemp(root: SyncRoot, now = Date.now()): Promise<void> {
   await checkRoot(root);
-  const folders = [root.path];
+  const folders = [root.realPath];
   for (const kind of SYNC_ENTITY_KINDS)
-    if ((await kindFolder(root, kind)) === 'present') folders.push(path.join(root.path, SYNC_LAYOUT[kind]));
+    if ((await kindFolder(root, kind)) === 'present')
+      folders.push(path.join(root.realPath, SYNC_LAYOUT[kind]));
   for (const dir of folders) {
     const names = await listCapped(
       dir,
-      dir === root.path ? SYNC_LIMITS.entriesInRoot : SYNC_LIMITS.entriesPerFolder,
+      dir === root.realPath ? SYNC_LIMITS.entriesInRoot : SYNC_LIMITS.entriesPerFolder,
     );
     for (const name of names.filter((n) => OUR_TEMP.test(n))) {
       const file = path.join(dir, name);
