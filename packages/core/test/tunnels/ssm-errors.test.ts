@@ -64,7 +64,14 @@ const failure = (config: SsmTunnelConfig, ctx: SsmContext) =>
       throw new Error('expected the tunnel to fail');
     },
     (error: unknown) =>
-      error as { code: string; message: string; hint?: string; detail?: string; data?: object },
+      error as {
+        code: string;
+        message: string;
+        hint?: string;
+        detail?: string;
+        retryable?: boolean;
+        data?: object;
+      },
   );
 
 describe.skipIf(!posix)('SSM failures through the fake AWS CLI', () => {
@@ -80,6 +87,19 @@ describe.skipIf(!posix)('SSM failures through the fake AWS CLI', () => {
   ])('%s gets its reason and a hint naming the next step', async (reason, hint) => {
     const error = await failure(CONFIG, contextFor({ FAKE_CLOUD_FAIL: reason }));
     expect(error).toMatchObject({ code: 'TOOL_FAILED', data: { phase: 'tunnel', tool: 'aws', reason } });
+    expect(error.hint).toMatch(hint);
+  });
+
+  // Review of #494, L1: a region with no endpoint, and wrong or expired keys, are final: no retry can fix them.
+  it.each<[string, string, RegExp]>([
+    ['unknownRegion', 'regionMissing', /region|network/i],
+    ['badKey', 'denied', /access key/i],
+    ['badSignature', 'denied', /access key/i],
+    ['signatureMismatch', 'denied', /access key/i],
+    ['expiredToken', 'signInExpired', /expired/i],
+  ])('%s is %s, with a hint, and isn’t retried', async (fake, reason, hint) => {
+    const error = await failure(CONFIG, contextFor({ FAKE_CLOUD_FAIL: fake }));
+    expect(error).toMatchObject({ code: 'TOOL_FAILED', retryable: false, data: { tool: 'aws', reason } });
     expect(error.hint).toMatch(hint);
   });
 
