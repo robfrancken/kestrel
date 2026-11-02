@@ -281,6 +281,7 @@ export function createAssistant(ctx: FeatureContext) {
       ask.value?.rows && (ask.value = { ...ask.value, rows: { ...ask.value.rows, count } }),
     fixError,
     explainQuery: explainer.explainQuery,
+    explainPlan: explainer.explainPlan,
     cancelExplain: explainer.cancel,
     closeExplain: explainer.close,
     viewContext,

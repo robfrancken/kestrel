@@ -135,13 +135,16 @@ describe('the AI assistant (WP 5.17)', () => {
     expect(app.shell.commands.enabled('ai.ask')).toBe(false);
     expect(app.shell.commands.enabled('ai.explainQuery')).toBe(false);
     expect(app.shell.commands.enabled('ai.fixError')).toBe(false);
+    expect(app.shell.commands.enabled('ai.explainPlan')).toBe(false);
   });
 
   it('shows once AI is on, on a query tab only', async () => {
     app = await mountAssistant();
     expect(app.shell.commands.enabled('ai.ask')).toBe(true);
+    expect(app.shell.commands.enabled('ai.explainPlan')).toBe(true);
     app.shell.context.set('tab.type', 'table');
     expect(app.shell.commands.enabled('ai.ask')).toBe(false);
+    expect(app.shell.commands.enabled('ai.explainPlan')).toBe(false);
   });
 
   it('Ask shows the context before the first send, then the SQL as a suggestion, and runs nothing', async () => {
@@ -260,6 +263,77 @@ describe('the AI assistant (WP 5.17)', () => {
     expect(byTestId('aiAssistant.panel.section.0.title')?.textContent?.trim()).toBe('What it does');
     expect(byTestId('aiAssistant.panel.section.1.title')?.textContent?.trim()).toBe('Performance');
     expect(byTestId('aiAssistant.panel.section.2.title')?.textContent?.trim()).toBe('Risks');
+  });
+
+  // WP 5.17 PR 8 (AI-7): Why is this slow?, from the plan alone.
+  it('Why is this slow? sends the plan without raw, and shows the plan’s answer in its sections', async () => {
+    app = await mountAssistant();
+    await openConnection(app, CONNECTION_IDS.localSqlite);
+    const contexts = watchRequests(app, 'ai.context');
+    const plan = {
+      engine: 'sqlite',
+      analyzed: false,
+      root: {
+        id: '1',
+        type: 'SCAN',
+        relation: {
+          connectionId: CONNECTION_IDS.localSqlite,
+          database: 'main',
+          schema: null,
+          name: 'orders',
+          kind: 'table' as const,
+        },
+        detail: 'SCAN orders',
+        estimatedRows: null,
+        actualRows: null,
+        loops: null,
+        startupCost: null,
+        totalCost: null,
+        actualTimeMs: null,
+        buffers: null,
+        spilled: null,
+        fullScan: true,
+        extra: {},
+        children: [],
+      },
+      planningMs: null,
+      executionMs: null,
+      raw: { format: 'text' as const, text: 'RAW_PLAN_TEXT' },
+      highlights: [],
+      truncated: false,
+    };
+    standIn(app, { plan: () => ({ sql: 'SELECT * FROM orders WHERE status = 1', plan }) });
+    const explaining = app.shell.commands.execute('ai.explainPlan', { tabId: 'tab-1' });
+    await until(() => assistant().review.value !== null || assistant().explain.value?.phase !== 'preparing');
+    assistant().review.value?.answer(true);
+    await explaining;
+    const request = (contexts[0]!['request'] ?? {}) as Record<string, unknown>;
+    expect(request).toMatchObject({
+      task: 'explainPlan',
+      sql: 'SELECT * FROM orders WHERE status = 1',
+      error: null,
+    });
+    expect(request['plan']).not.toHaveProperty('raw');
+    expect(JSON.stringify(request)).not.toContain('RAW_PLAN_TEXT');
+    expect(request['plan']).toMatchObject({ root: { id: '1', detail: 'SCAN orders' } });
+    expect(assistant().explain.value).toMatchObject({ task: 'explainPlan', phase: 'done' });
+    await waitFor('aiAssistant.panel.section.2.title', 10_000);
+    expect(byTestId('aiAssistant.panel.section.0.title')?.textContent?.trim()).toBe('Where the time goes');
+    expect(byTestId('aiAssistant.panel.section.1.title')?.textContent?.trim()).toBe('What to try');
+    expect(byTestId('aiAssistant.panel.section.2.title')?.textContent?.trim()).toBe('Risks');
+    expect(byTestId('aiAssistant.panel.heading')?.textContent?.trim()).toBe(
+      catalog.aiAssistant.panel.planTitle,
+    );
+  });
+
+  it('Why is this slow? without a plan on show says so and sends nothing', async () => {
+    app = await mountAssistant();
+    const contexts = watchRequests(app, 'ai.context');
+    standIn(app);
+    await app.shell.commands.execute('ai.explainPlan', { tabId: 'tab-1' });
+    await settle(20);
+    expect(contexts).toEqual([]);
+    expect(assistant().explain.value).toBeNull();
   });
 
   it('Fix with AI sends the error and proposes a diff over the failed statement', async () => {

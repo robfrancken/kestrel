@@ -385,6 +385,7 @@
       "toolbar": {
         "label": "Plan actions",
         "analyze": "Run with ANALYZE",
+        "whySlow": "Why is this slow?",
         "layout": "Layout",
         "widthBy": "Bars by",
         "copy": "Copy",
