@@ -1,7 +1,12 @@
 import type { AuthConfig, ConnectionDraft, TunnelConfig } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { cloudProblems, filterAwsProfiles, refuseCloudProblems } from '#core/tunnels/validate';
+import {
+  cloudProblems,
+  pickerProblems,
+  filterAwsProfiles,
+  refuseCloudProblems,
+} from '#core/tunnels/validate';
 
 // WP 5.19 plan §3.1.4, row by row: a cloud field that could become an option, a file or a command is refused at save,
 // test and open, whatever saved it.
@@ -37,6 +42,7 @@ const draft = (patch: Partial<Draft> = {}): Draft => ({
   engine: 'postgres',
   host: 'db.example.com',
   user: 'app',
+  file: null,
   ssl: { mode: 'verify-full', caFile: null, certFile: null, keyFile: null },
   tunnel: null,
   auth: null,
@@ -186,6 +192,13 @@ describe('cloudProblems', () => {
       expect(cloudProblems({ ...kube({}), engine })).toEqual([{ field: 'tunnel', reason: 'engine' }]);
   });
 
+  it('refuses a tunnel on a libSQL file, and takes one to a libSQL server (review of #490, L3)', () => {
+    expect(cloudProblems({ ...kube({}), engine: 'libsql', file: '/data/app.db' })).toEqual([
+      { field: 'tunnel', reason: 'engine' },
+    ]);
+    expect(cloudProblems({ ...kube({}), engine: 'libsql', file: null })).toEqual([]);
+  });
+
   describe('awsRdsIam', () => {
     it('needs postgres, mysql or mariadb', () => {
       for (const engine of ['postgres', 'mysql', 'mariadb'])
@@ -268,6 +281,23 @@ describe('filterAwsProfiles', () => {
       'default',
       'dev',
       'prod@corp',
+    ]);
+  });
+});
+
+describe('pickerProblems (review of #490, L5)', () => {
+  it("checks the Kubernetes pickers' parameters by the tunnel fields' rules", () => {
+    expect(pickerProblems({ kubeconfig: null, context: 'prod', namespace: 'data' }, 'linux')).toEqual([]);
+    expect(pickerProblems({ kubeconfig: '/home/me/.kube/config' }, 'linux')).toEqual([]);
+    expect(
+      pickerProblems({ kubeconfig: 'config', context: '--kubeconfig=/x', namespace: 'A b' }, 'linux'),
+    ).toEqual([
+      { field: 'kubeconfig', reason: 'format' },
+      { field: 'context', reason: 'optionLike' },
+      { field: 'namespace', reason: 'format' },
+    ]);
+    expect(pickerProblems({ kubeconfig: null, context: 'a\nb' }, 'linux')).toEqual([
+      { field: 'context', reason: 'format' },
     ]);
   });
 });

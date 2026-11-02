@@ -268,10 +268,12 @@ async function save(): Promise<void> {
     @focusout="onFocusOut"
   >
     <div class="flex items-center gap-2">
-      <CommonLabel class="min-w-0 flex-1 truncate font-medium" :for="`${testId}-value`">{{
+      <CommonLabel class="min-w-0 flex-1 truncate font-medium" :for="`${testId}-value`" translate="no">{{
         column.name
       }}</CommonLabel>
-      <span class="text-text-2 font-mono text-xs" :data-testid="`${testId}.type`">{{ column.typeName }}</span>
+      <span class="text-text-2 font-mono text-xs" translate="no" :data-testid="`${testId}.type`">{{
+        column.typeName
+      }}</span>
       <FkPickButton
         v-if="lookup"
         :row="row"

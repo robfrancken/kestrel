@@ -94,10 +94,13 @@ function open(connectionId: string): void {
             :engine="row.connection.engine"
             :data-testid="`home.card.connection.${row.connection.id}.engine`"
           />
-          <span class="truncate font-medium" :title="row.connection.name">{{ row.connection.name }}</span>
+          <span class="truncate font-medium" :title="row.connection.name" translate="no">{{
+            row.connection.name
+          }}</span>
           <span
             class="text-text-2 truncate font-mono text-xs"
             :title="row.where"
+            translate="no"
             :data-testid="`home.card.connection.${row.connection.id}.where`"
             >{{ row.where }}</span
           >
@@ -112,10 +115,11 @@ function open(connectionId: string): void {
               ><CommonSpinner class="size-[13px]" />{{ t('connections.home.connecting') }}</span
             >
             <template v-else>
-              <span
+              <time
                 class="text-text-3 tabular-nums group-hover:hidden group-focus-visible:hidden"
+                :datetime="row.connection.lastUsedAt ?? undefined"
                 :data-testid="`home.card.connection.${row.connection.id}.opened`"
-                >{{ row.opened }}</span
+                >{{ row.opened }}</time
               >
               <span
                 class="text-text-2 hidden items-center gap-1.5 group-hover:inline-flex group-focus-visible:inline-flex"

@@ -64,13 +64,19 @@ export function failIfAsked(command, messages, code) {
   die(message, env.FAKE_CLOUD_EXIT_CODE ? Number(env.FAKE_CLOUD_EXIT_CODE) : code);
 }
 
-/** Where a connection goes: FAKE_CLOUD_UPSTREAM, else `host:port`. */
+/** Hosts a fake may forward to: a test never reaches outside this computer. */
+const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1']);
+
+/** Where a connection goes: FAKE_CLOUD_UPSTREAM, else `host:port`; never a host that isn't loopback. */
 export function upstream(host, port) {
   const knob = env.FAKE_CLOUD_UPSTREAM;
-  if (!knob) return { host, port: Number(port) };
-  const match = /^(?:(.*):)?(\d+)$/.exec(knob);
-  if (!match) die(`fake: bad FAKE_CLOUD_UPSTREAM ${knob}`, 2);
-  return { host: match[1] || '127.0.0.1', port: Number(match[2]) };
+  const match = knob ? /^(?:(.*):)?(\d+)$/.exec(knob) : null;
+  if (knob && !match) die(`fake: bad FAKE_CLOUD_UPSTREAM ${knob}`, 2);
+  const target = match
+    ? { host: match[1] || '127.0.0.1', port: Number(match[2]) }
+    : { host, port: Number(port) };
+  if (!LOOPBACK.has(target.host)) die(`fake: refusing to forward to ${target.host}, which isn't loopback`, 2);
+  return target;
 }
 
 /** Pipes `socket` to `target` both ways, ending each side with the other. */

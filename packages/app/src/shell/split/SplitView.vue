@@ -13,7 +13,7 @@ import SplitNode from './SplitNode.vue';
 // command did. When a pane closes under focus (its last tab closed with Mod+W), focus goes to the active pane rather
 // than the page. A view too small for its panes shows the active one alone, with the Panes menu, and keeps the layout.
 const shell = useShellInternal();
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const root = useTemplateRef<HTMLElement>('root');
 const { width, height } = useElementSize(root);
 const layout = computed(() => shell.workspace.activeBucket?.groups ?? null);
@@ -35,6 +35,8 @@ watch(
 onBeforeUnmount(() => {
   shell.workspace.narrow = false;
 });
+// What was said is in the language it was said in: a language switch clears it rather than leave it stale (WP 5.22).
+watch(locale, () => shell.paneUi.announce(''));
 
 watch(
   () => list.value.map((pane) => pane.id),

@@ -79,7 +79,10 @@ const hasLog = (job: JobEntry): boolean =>
         :data-testid="`transfer.jobs.row.${job.jobId}`"
       >
         <div class="flex items-center gap-2">
-          <span class="min-w-0 flex-1 truncate font-medium" :title="job.title">{{ job.title }}</span>
+          <!-- Written by the core (WP 5.22 Q7): data. -->
+          <span class="min-w-0 flex-1 truncate font-medium" :title="job.title" translate="no">{{
+            job.title
+          }}</span>
           <StatusPill
             :tone="STATUS_TONE[job.status]"
             :label="t(`transfer.jobs.status.${job.status}`)"

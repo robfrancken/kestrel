@@ -443,7 +443,8 @@ watch(
         @highlight="highlighted = index"
         @choose="runAt(index, false)"
       >
-        <HighlightedText :text="item.label" :indexes="item.highlights" />
+        <!-- Names of objects, saved queries and connections: data. -->
+        <HighlightedText :text="item.label" :indexes="item.highlights" translate="no" />
       </PaletteItem>
     </PaletteGroup>
     <template #empty>

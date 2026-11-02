@@ -21,6 +21,11 @@ describe('dialectOfEngine', () => {
     expect(dialectOfEngine('redshift')).toBe('redshift');
   });
 
+  // WP 5.5: ClickHouse writes its own dialect.
+  it('names ClickHouse as its own dialect', () => {
+    expect(dialectOfEngine('clickhouse')).toBe('clickhouse');
+  });
+
   it('gives libSQL the SQLite dialect', () => {
     expect(dialectOfEngine('libsql')).toBe('sqlite');
   });

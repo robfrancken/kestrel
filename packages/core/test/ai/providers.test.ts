@@ -89,6 +89,28 @@ describe.each(KINDS)('$kind', (kind) => {
     expect(mock.requests[0]?.json).not.toHaveProperty('functions');
   });
 
+  // Review of #485, M2: a key echoed in the answer is replaced, even split across events.
+  it('replaces the key in the answer, also when it is split across events', async () => {
+    mock.respond = () => ({
+      chunks: kind.stream([`before ${KEY.slice(0, 7)}`, `${KEY.slice(7)} after `, KEY]),
+    });
+    const texts: string[] = [];
+    await complete(callTo(mock, kind.base), texts);
+    expect(texts.join('')).toBe('before [redacted] after [redacted]');
+    for (const text of texts) expect(text).not.toContain(KEY.slice(0, 7));
+  });
+
+  // Review of #485, L2 (coordinator decision): an answer whose stream ends without its end marker was cut off.
+  it('a stream that ends without its end marker is IO_ERROR, the answer cut off', async () => {
+    const whole = kind.stream(['SELECT 1']);
+    // Without [DONE], or without message_stop.
+    mock.respond = () => ({ chunks: whole.slice(0, -1) });
+    await expect(failure(complete(callTo(mock, kind.base)))).resolves.toMatchObject({
+      code: 'IO_ERROR',
+      message: 'The answer was cut off.',
+    });
+  });
+
   it('cancel aborts the request', async () => {
     mock.respond = () => ({
       chunks: kind.stream(['first']).slice(0, kind.kind === 'anthropic' ? 4 : 2),

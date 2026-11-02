@@ -25,16 +25,24 @@ export function createCloudTunnels(): CloudTunnels {
   return {
     async start(spec, deps) {
       let started: CloudTunnel | null = null;
-      const tunnel = await startCloudTunnel(spec, {
-        ...deps,
-        onEvent(event) {
-          if (event.type === 'closed' && started) live.delete(started);
-          deps.onEvent(event);
-        },
-      });
-      started = tunnel;
-      if (tunnel.state() !== 'closed') live.add(tunnel);
-      return tunnel;
+      try {
+        return await startCloudTunnel(spec, {
+          ...deps,
+          // Kept from before its first child starts, so killAll reaches a start in flight (review of #490, M2).
+          onCreated(tunnel) {
+            started = tunnel;
+            live.add(tunnel);
+            deps.onCreated?.(tunnel);
+          },
+          onEvent(event) {
+            if (event.type === 'closed' && started) live.delete(started);
+            deps.onEvent(event);
+          },
+        });
+      } catch (error) {
+        if (started) live.delete(started);
+        throw error;
+      }
     },
     killAll() {
       for (const tunnel of live) tunnel.killNow();

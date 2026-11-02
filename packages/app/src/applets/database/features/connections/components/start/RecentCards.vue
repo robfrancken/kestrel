@@ -91,11 +91,13 @@ const ACTION =
               :data-testid="`connections.recent.${card.connection.id}`"
               @click="open(card.connection.id)"
             >
-              <span class="truncate">{{ card.connection.name }}</span>
+              <span class="truncate" translate="no">{{ card.connection.name }}</span>
             </CommonButton>
-            <span class="text-text-3 truncate font-mono text-[calc(var(--suite-ui-font-size)*11.5/13)]">{{
-              card.where
-            }}</span>
+            <span
+              class="text-text-3 truncate font-mono text-[calc(var(--suite-ui-font-size)*11.5/13)]"
+              translate="no"
+              >{{ card.where }}</span
+            >
           </div>
         </div>
         <div class="flex min-w-0 items-center gap-2">

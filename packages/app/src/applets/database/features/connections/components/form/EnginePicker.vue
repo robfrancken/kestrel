@@ -64,7 +64,7 @@ function onKey(event: KeyboardEvent, index: number): void {
         @click="choose(driver.engine)"
         @keydown="onKey($event, index)"
       >
-        <EngineIcon :engine="driver.engine" :size="14" />{{ driver.displayName }}
+        <EngineIcon :engine="driver.engine" :size="14" /><span translate="no">{{ driver.displayName }}</span>
       </CommonButton>
     </div>
     <p

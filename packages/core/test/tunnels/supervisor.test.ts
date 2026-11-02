@@ -45,8 +45,10 @@ const server = net.createServer((socket) => {
   socket.pipe(upstream).pipe(socket);
   if (exitAfter && count >= exitAfter) socket.on('close', () => process.exit(0));
 });
-server.listen(Number(process.argv[1] || 0), '127.0.0.1', () =>
-  console.log('Forwarding from 127.0.0.1:' + server.address().port + ' -> 5432'));
+server.listen(Number(process.argv[1] || 0), '127.0.0.1', () => {
+  console.log('Forwarding from 127.0.0.1:' + server.address().port + ' -> 5432');
+  if (env.FAKE_EXIT_AFTER_READY_MS) setTimeout(() => process.exit(0), Number(env.FAKE_EXIT_AFTER_READY_MS));
+});
 })();
 `;
 
@@ -351,6 +353,104 @@ describe.skipIf(!posix)('startCloudTunnel', () => {
     expect(tunnel.state()).toBe('closed');
     expect(new Set(killed).size).toBe(killed.length);
     await until(() => spawned.every((pid) => !alive(pid)));
+  });
+});
+
+describe.skipIf(!posix)('review of #490', () => {
+  /** A spawn that adds `extra(n)` to the n-th child's environment. */
+  const counting = (spawned: number[], extra: (n: number) => NodeJS.ProcessEnv) =>
+    ((command: string, args: readonly string[], options: Parameters<typeof spawnInGroup>[2] = {}) => {
+      const child = spawnInGroup(command, args, {
+        ...options,
+        env: { ...options.env, ...extra(spawned.length + 1) },
+      });
+      if (child.pid) spawned.push(child.pid);
+      return child;
+    }) as typeof spawnInGroup;
+
+  it('M1: a child that exits after its ready line, before innerHost answers, is restarted, never handed back', async () => {
+    const spawned: number[] = [];
+    const { spec } = forwarder(
+      { FAKE_EXIT_AFTER: '1' },
+      {
+        innerHost: async () => {
+          if (spawned.length === 2) await new Promise((resolve) => setTimeout(resolve, 300));
+          return '127.0.0.1';
+        },
+      },
+    );
+    const { deps } = depsFor({
+      spawn: counting(spawned, (n) => (n === 2 ? { FAKE_EXIT_AFTER_READY_MS: '10' } : {})),
+    });
+    const tunnel = await start(spec, deps);
+    const first = await dial(tunnel.localPort);
+    await echoed(first, 'one');
+    first.destroy();
+    await until(() => tunnel.state() === 'reconnecting');
+    expect(await echoed(await dial(tunnel.localPort), 'two')).toBe('two');
+    expect(spawned).toHaveLength(3);
+    expect(alive(spawned[1] ?? 0)).toBe(false);
+  });
+
+  it('M2: close during a spawning restart kills the child', async () => {
+    const spawned: number[] = [];
+    const { spec } = forwarder({ FAKE_EXIT_AFTER: '1' });
+    const { deps } = depsFor({ spawn: counting(spawned, (n) => (n === 2 ? { FAKE_NO_READY: '1' } : {})) });
+    const tunnel = await start(spec, deps);
+    const first = await dial(tunnel.localPort);
+    await echoed(first, 'one');
+    first.destroy();
+    await until(() => tunnel.state() === 'reconnecting');
+    void dial(tunnel.localPort).catch(() => undefined);
+    await until(() => spawned.length === 2);
+    await tunnel.close();
+    await until(() => !alive(spawned[1] ?? 0), 3_000);
+  });
+
+  it('M2: an abort during the first start kills the spawning child, and the start rejects', async () => {
+    const spawned: number[] = [];
+    const controller = new AbortController();
+    const { spec } = forwarder({ FAKE_NO_READY: '1' });
+    const { deps } = depsFor({ spawn: counting(spawned, () => ({})), signal: controller.signal });
+    const starting = startCloudTunnel(spec, deps);
+    await until(() => spawned.length === 1);
+    controller.abort();
+    await expect(starting).rejects.toMatchObject({ code: 'CANCELLED' });
+    await until(() => !alive(spawned[0] ?? 0), 3_000);
+  });
+
+  it('M2: killAll reaches a tunnel whose first child is still starting', async () => {
+    const spawned: number[] = [];
+    const registry = createCloudTunnels();
+    const { spec } = forwarder({ FAKE_NO_READY: '1' });
+    const { deps } = depsFor({ spawn: counting(spawned, () => ({})), readyTimeoutMs: 5_000 });
+    const starting = registry.start(spec, deps).catch((error: unknown) => error);
+    await until(() => spawned.length === 1);
+    registry.killAll();
+    await until(() => !alive(spawned[0] ?? 0), 3_000);
+    await expect(starting).resolves.toMatchObject({ code: expect.any(String) as string });
+  });
+
+  it('L1: stops retrying once no socket waits, and stays reconnecting', async () => {
+    const spawned: number[] = [];
+    const { spec } = forwarder({ FAKE_EXIT_AFTER: '1' });
+    const { deps, events } = depsFor({
+      waitMs: 200,
+      spawn: counting(spawned, (n) =>
+        n >= 2 ? { FAKE_FAIL: 'Unable to connect to the server: dial tcp: i/o timeout' } : {},
+      ),
+    });
+    const tunnel = await start(spec, deps);
+    const first = await dial(tunnel.localPort);
+    await echoed(first, 'one');
+    first.destroy();
+    await until(() => tunnel.state() === 'reconnecting');
+    await closed(await dial(tunnel.localPort));
+    // The socket gave up after 200 ms; the backoff (1 s) then finds nobody waiting.
+    await new Promise((resolve) => setTimeout(resolve, 2_500));
+    expect(spawned).toHaveLength(2);
+    expect(tunnel.state()).toBe('reconnecting');
+    expect(events.map((e) => e.type)).toEqual(['reconnecting']);
   });
 });
 

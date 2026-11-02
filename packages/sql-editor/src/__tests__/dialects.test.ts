@@ -24,4 +24,17 @@ describe('dialectFor', () => {
     expect(dialectFor('cockroachdb')).toBe(PostgreSQL);
     expect(dialectFor('redshift')).toBe(PostgreSQL);
   });
+
+  it('reads # and // as comments in ClickHouse, and backticks as names (WP 5.5)', () => {
+    const nodes = (sql: string, dialect = dialectFor('clickhouse')) => {
+      const names: string[] = [];
+      dialect.language.parser.parse(sql).iterate({ enter: (node) => void names.push(node.name) });
+      return names;
+    };
+    expect(nodes('SELECT 1 # note')).toContain('LineComment');
+    expect(nodes('SELECT 1 // note')).toContain('LineComment');
+    expect(nodes('SELECT `a b`')).toContain('QuotedIdentifier');
+    // Standard SQL has neither comment.
+    expect(nodes('SELECT 1 # note', StandardSQL)).not.toContain('LineComment');
+  });
 });

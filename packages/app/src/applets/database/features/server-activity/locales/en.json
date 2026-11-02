@@ -171,6 +171,13 @@
       },
       "pending": "Pending restart"
     },
-    "none": "—"
+    "none": "—",
+    "duration": {
+      "ms": "{value} ms",
+      "seconds": "{value} s",
+      "minutes": "{minutes} min {seconds} s",
+      "hours": "{hours} h {minutes} min",
+      "days": "{days} d {hours} h"
+    }
   }
 }

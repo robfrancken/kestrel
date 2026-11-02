@@ -48,7 +48,9 @@ contract('connections.cloud', ({ test }) => {
   test('lists the cloud tools with their status', async ({ core }) => {
     const { tools } = await core.connections.cloud.tools();
     expect(tools.map((t) => t.tool)).toEqual(['aws', 'sessionManagerPlugin', 'kubectl', 'az']);
-    for (const tool of tools) expect(tool.path === null).toBe(tool.problem === 'missing');
+    // A tool found nowhere has no path; one whose configured path can't run keeps it (review of #490, L4).
+    for (const tool of tools)
+      if (!tool.configured) expect(tool.path === null).toBe(tool.problem === 'missing');
   });
 
   test(

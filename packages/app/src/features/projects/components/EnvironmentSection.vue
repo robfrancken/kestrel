@@ -101,7 +101,7 @@ const unlink = (link: ResolvedLink): Promise<unknown> =>
     :data-testid="`projects.overview.environment.${environment.key}`"
   >
     <header class="flex flex-wrap items-center gap-2">
-      <h3 class="text-text truncate text-sm font-semibold">{{ environment.name }}</h3>
+      <h3 class="text-text truncate text-sm font-semibold" translate="no">{{ environment.name }}</h3>
       <EnvironmentBadge :environment="environment.tag" />
       <span class="ml-auto flex items-center gap-1">
         <template v-for="command in environmentHandoffs" :key="command.id">
@@ -138,7 +138,7 @@ const unlink = (link: ResolvedLink): Promise<unknown> =>
           class="flex h-[var(--suite-sidebar-row-height)] items-center gap-2 text-sm"
           :data-testid="`projects.overview.link.${link.applet}.${link.kind}.${link.targetId}`"
         >
-          <span class="min-w-0 flex-1 truncate" :title="link.name">{{ link.name }}</span>
+          <span class="min-w-0 flex-1 truncate" :title="link.name" translate="no">{{ link.name }}</span>
           <CommonButton
             v-if="isServer(link) || handoffs(link).length > 0"
             size="xs"

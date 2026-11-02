@@ -10,7 +10,7 @@ import AnswerText from './AnswerText.vue';
 import BlockedNotice from './BlockedNotice.vue';
 import ContextChip from './ContextChip.vue';
 
-// Explain query (WP 5.17 plan §3.7.3, AI-7): the answer streams in, split at the instructions' headings, as text with
+// Explain query and Why is this slow? (WP 5.17 plan §3.7.3, AI-7): the answer streams in, split at the instructions' headings, as text with
 // each code block's Copy. Nothing in it inserts or runs anything.
 const assistant = useAssistant();
 const { t } = useI18n();
@@ -30,7 +30,11 @@ const failure = computed(() =>
     </p>
     <template v-else>
       <div class="border-line flex flex-wrap items-center gap-2 border-b px-3 py-2">
-        <h2 class="text-sm font-medium">{{ t('aiAssistant.panel.explainTitle') }}</h2>
+        <h2 class="text-sm font-medium" data-testid="aiAssistant.panel.heading">
+          {{
+            t(state.task === 'explainPlan' ? 'aiAssistant.panel.planTitle' : 'aiAssistant.panel.explainTitle')
+          }}
+        </h2>
         <ContextChip
           :preview="state.preview"
           :disabled="state.preview === null"

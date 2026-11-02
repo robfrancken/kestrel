@@ -729,3 +729,32 @@
   verified: not yet walked
   version: none
   os: [macOS]
+- id: AI-2
+  title: AI answers stream and cancel against real providers, on each OS
+  steps:
+    - On macOS, Windows and Linux, build the app (pnpm build), open Settings → AI, turn AI on, and add each preset in turn - Anthropic with a real key, OpenAI with a real key, Other OpenAI-compatible at https://openrouter.ai/api/v1 with an OpenRouter key, Ollama and LM Studio running on the same computer.
+    - For each, click Test connection - expect its model list, and a model picked for a new provider. Opt in a local SQLite connection.
+    - In a Nebula query tab, press Cmd+L (Ctrl+L), ask "Count the orders", Send through the context dialog, and expect the answer to stream in and end as a suggestion. Accept it with Tab, and check nothing ran.
+    - Ask again and click Cancel while it streams - expect the box to stop at once. Run Explain with AI and Why is this slow? on a plan, and expect the side panel's sections.
+    - Note in the PR or here any request the provider refused (a model that wants max_completion_tokens instead of max_tokens, say).
+  verified: not yet walked
+  version: none
+  os: [macOS, Windows, Linux]
+- id: AI-3
+  title: A key revoked while the app runs, and a weak secret store on Linux
+  steps:
+    - With an Anthropic or OpenAI provider working in Kestrel, revoke its key in the provider's console without restarting Kestrel. Ask again - expect "<host> refused the key" with Replace the key in Settings → AI, and the key in no message, log line (the logs folder) or the diagnostics export.
+    - Replace the key in Settings → AI and ask again - expect it to work, with no restart.
+    - On Linux without a keyring (a session whose safeStorage backend is basic_text, such as a bare window manager without GNOME Keyring or KWallet), add a key - expect it to save, with the same weak-storage warning connection passwords show.
+  verified: not yet walked
+  version: none
+  os: [macOS, Linux]
+- id: AI-1
+  title: The Network ledger lists an AI provider's host only while AI is on
+  steps:
+    - Open the Network view and Settings → AI side by side. Turn AI on and add a provider (Ollama on this computer is enough), then Test connection.
+    - Expect the ledger to list the provider's host and port under the provider's name.
+    - Turn AI off, then run Test connection and Ask (both refuse) - expect no new ledger row, and no request in Ollama's own log, while AI is off. Turn AI on again - expect the next request to be listed again.
+  verified: not yet walked
+  version: none
+  os: [macOS]

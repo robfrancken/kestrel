@@ -176,7 +176,14 @@ export default defineFeature({
       type: ER_DIAGRAM_TAB,
       component: () => import('./components/ErDiagramTab.vue'),
       icon: Network,
-      title: (tab) => tab.title,
+      // The app's own words around the schema's name, so in the interface language (WP 5.22).
+      title: (tab) => {
+        const { schema, database } = tab.payload as ErDiagramPayload;
+        return (
+          feature?.i18n.t('erDiagram.tab.title', { scope: visibleControls(schema ?? database ?? '') }) ??
+          tab.title
+        );
+      },
       onClose: (tab) => useErDiagramStore().dispose(tab.id),
     },
   ],

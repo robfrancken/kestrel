@@ -83,7 +83,9 @@ const groupId = (group: ConnectionGroup<AiAccess>): string => group.project?.id 
           class="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2 text-sm"
           :data-testid="`ai-settings.connection.${row.id}`"
         >
-          <span class="min-w-0 flex-1 truncate font-medium">{{ visibleControls(row.name) }}</span>
+          <span class="min-w-0 flex-1 truncate font-medium" translate="no">{{
+            visibleControls(row.name)
+          }}</span>
           <EnvironmentBadge :environment="row.environment" />
           <template v-if="row.access?.needsConfirm">
             <span

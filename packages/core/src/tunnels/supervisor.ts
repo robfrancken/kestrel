@@ -77,6 +77,8 @@ export interface SupervisorDeps {
   random?: () => number;
   readyTimeoutMs?: number;
   platform?: NodeJS.Platform;
+  /** Called with the tunnel before its first child starts, so a close or killAll can reach a start in flight. */
+  onCreated?(tunnel: CloudTunnel): void;
 }
 
 const READY_TIMEOUT_MS = 60_000;
@@ -114,9 +116,13 @@ interface Waiting {
   timer: ReturnType<typeof setTimeout>;
 }
 
+/** Thrown inside a restart when no socket waits any more: the retries stop, and the next socket starts again. */
+const IDLE = new Error('no socket is waiting');
+
 /**
  * Starts the tunnel: the core's listener, then the first child, resolved once it's ready. Rejects (and leaves nothing
- * running) when the first start fails, with the classified TOOL_FAILED, TOOL_NOT_FOUND or TIMEOUT.
+ * running) when the first start fails, with the classified TOOL_FAILED, TOOL_NOT_FOUND or TIMEOUT, or CANCELLED when
+ * the tunnel is closed or the signal aborts meanwhile.
  */
 export async function startCloudTunnel(spec: TunnelSpec, deps: SupervisorDeps): Promise<CloudTunnel> {
   const spawn = deps.spawn ?? spawnInGroup;
@@ -136,9 +142,17 @@ export async function startCloudTunnel(spec: TunnelSpec, deps: SupervisorDeps): 
   let child: Child | null = null;
   let restarting: Promise<void> | null = null;
   const waiting = new Set<Waiting>();
+  /** Children started but not yet ready: a close or killNow kills them too (review of #490, M2). */
+  const spawning = new Map<ChildProcess, Promise<void>>();
 
   const clean = (line: string): string =>
     redactSecretShapes(redactTexts(line.slice(0, MAX_LINE), spec.secrets));
+  const cancelled = (): SuiteError => ({
+    code: 'CANCELLED',
+    message: 'The tunnel was closed',
+    retryable: false,
+    data: { phase, tool },
+  });
 
   /** Kills a child's tree once, and forgets its row when it has gone. */
   const stop = (started: Child): void => {
@@ -150,12 +164,20 @@ export async function startCloudTunnel(spec: TunnelSpec, deps: SupervisorDeps): 
     void started.exited.then(() => deps.tracked.remove(owner, started.pid));
   };
 
-  /** One child, resolved on its ready line; rejected (its tree killed) on an exit, an error or the timeout. */
+  /**
+   * One child, resolved once its ready line has come and `innerHost` has found its listener while it still runs;
+   * rejected (its tree killed) on an exit, an error, the timeout or the tunnel closing.
+   */
   const spawnChild = (innerPort: number | null): Promise<Child> =>
     new Promise((resolve, reject) => {
+      if (controller.signal.aborted) {
+        reject(suiteError('CANCELLED', 'The tunnel was closed', { data: { phase, tool } }));
+        return;
+      }
       const tail: string[] = [];
-      let settled = false;
-      let failed = false;
+      let readyLine = false;
+      let finished = false;
+      let exitedEarly = false;
       let started: Child | null = null;
       const proc = spawn(spec.launch.program, [...spec.launch.prefixArgs, ...spec.argsFor(innerPort)], {
         shell: false,
@@ -165,11 +187,18 @@ export async function startCloudTunnel(spec: TunnelSpec, deps: SupervisorDeps): 
         windowsHide: true,
       });
       const exited = new Promise<void>((done) => proc.once('close', () => done()));
-      const fail = (error: SuiteError): void => {
-        if (failed || started) return;
-        settled = true;
-        failed = true;
+      spawning.set(proc, exited);
+      const onClose = (): void => fail(cancelled());
+      controller.signal.addEventListener('abort', onClose, { once: true });
+      const settle = (): void => {
+        finished = true;
         clearTimeout(timer);
+        spawning.delete(proc);
+        controller.signal.removeEventListener('abort', onClose);
+      };
+      const fail = (error: SuiteError): void => {
+        if (finished) return;
+        settle();
         if (proc.pid !== undefined && proc.pid > 0) {
           kill(proc.pid);
           const pid = proc.pid;
@@ -210,11 +239,12 @@ export async function startCloudTunnel(spec: TunnelSpec, deps: SupervisorDeps): 
         // Never a pid of 0 or below: killing that would signal the core's own process group.
         const pid = proc.pid;
         if (pid === undefined || pid <= 0) return;
-        // The identity `ps` reports after the spawn (a script shows its interpreter), for killLeftovers.
+        // The identity `ps` reports after the spawn (a script shows its interpreter), for killLeftovers; not when the
+        // child has already stopped (review of #490, L2).
         void identity(pid)
           .catch(() => null)
           .then((live) => {
-            if (failed) return;
+            if (exitedEarly || (finished && started === null) || started?.killed) return;
             deps.tracked.add({
               kind: 'cloudTunnel',
               owner,
@@ -229,35 +259,48 @@ export async function startCloudTunnel(spec: TunnelSpec, deps: SupervisorDeps): 
         tail.push(line);
         if (tail.length > TAIL_LINES) tail.shift();
         deps.logger.debug(line, { connectionId: spec.connectionId, provider: spec.provider });
-        if (!settled) {
-          const port = spec.ready(line);
-          if (port === null) return;
-          settled = true;
-          clearTimeout(timer);
-          const pid = proc.pid ?? 0;
-          void spec.innerHost(port).then(
-            (host) => {
-              started = { proc, pid, host, port, exited, killed: false, piped: new Set() };
-              resolve(started);
-            },
-            () =>
-              fail({
-                code: 'TOOL_FAILED',
-                message: `${spec.label} started, but nothing accepted on its port`,
-                retryable: true,
-                data: { phase, tool, reason: 'badOutput' },
-              }),
-          );
+        if (finished) {
+          if (started && spec.dropped?.(line)) dropped(started);
           return;
         }
-        if (started && spec.dropped?.(line)) dropped(started);
+        if (readyLine) return;
+        const port = spec.ready(line);
+        if (port === null) return;
+        readyLine = true;
+        // Ready only once its listener answers while it still runs (review of #490, M1); the timer still runs.
+        void spec.innerHost(port).then(
+          (host) => {
+            if (finished) return;
+            if (exitedEarly) {
+              fail({ ...exitFailure(), retryable: true });
+              return;
+            }
+            settle();
+            started = { proc, pid: proc.pid ?? 0, host, port, exited, killed: false, piped: new Set() };
+            resolve(started);
+          },
+          () =>
+            fail({
+              code: 'TOOL_FAILED',
+              message: `${spec.label} started, but nothing accepted on its port`,
+              retryable: true,
+              data: { phase, tool, reason: 'badOutput' },
+            }),
+        );
       };
       readLines(proc.stdout, onLine, MAX_LINE);
       readLines(proc.stderr, onLine, MAX_LINE);
+      let exitCode: number | null = null;
+      const exitFailure = (): SuiteError => {
+        const failure = cloudToolFailed(tool, phase, tail.join('\n'), exitCode, spec.failureContext);
+        return { ...failure, retryable: !FINAL_REASONS.has(reasonOf(failure) ?? '') };
+      };
       proc.once('exit', (code) => {
-        if (!settled) {
-          const failure = cloudToolFailed(tool, phase, tail.join('\n'), code, spec.failureContext);
-          fail({ ...failure, retryable: !FINAL_REASONS.has(reasonOf(failure) ?? '') });
+        exitCode = code;
+        exitedEarly = !finished;
+        if (!finished) {
+          // After a ready line, innerHost's answer decides: it fails once it sees the exit.
+          if (!readyLine) fail(exitFailure());
           return;
         }
         if (started) dropped(started);
@@ -274,16 +317,22 @@ export async function startCloudTunnel(spec: TunnelSpec, deps: SupervisorDeps): 
     }
   };
 
-  /** A start now, then with backoff while the failure is one a retry can fix. */
+  /**
+   * A start now, then with backoff while the failure is one a retry can fix and a socket still waits for it (review
+   * of #490, L1: an idle broken connection spawns nothing).
+   */
   const startWithRetry = async (): Promise<Child> => {
     try {
       return await startOnce();
     } catch (error) {
       if (controller.signal.aborted || !isSuiteError(error) || !error.retryable) throw error;
-      return retryWithBackoff(() => startOnce(), {
-        signal: controller.signal,
-        ...(deps.random ? { random: deps.random } : {}),
-      });
+      return retryWithBackoff(
+        () => {
+          if (waiting.size === 0) throw IDLE;
+          return startOnce();
+        },
+        { signal: controller.signal, ...(deps.random ? { random: deps.random } : {}) },
+      );
     }
   };
 
@@ -334,7 +383,8 @@ export async function startCloudTunnel(spec: TunnelSpec, deps: SupervisorDeps): 
       deps.onEvent({ type: 'reconnected' });
       flush(next);
     } catch (error) {
-      if (isClosed()) return;
+      // Nobody waits any more: stay reconnecting, and let the next socket start again.
+      if (isClosed() || error === IDLE) return;
       const reason: SuiteError = isSuiteError(error)
         ? {
             code: error.code,
@@ -347,21 +397,6 @@ export async function startCloudTunnel(spec: TunnelSpec, deps: SupervisorDeps): 
     } finally {
       restarting = null;
     }
-  };
-
-  const accept = (socket: Socket): void => {
-    socket.on('error', () => undefined);
-    if (current === 'closed' || current === 'starting') {
-      if (current === 'closed') socket.destroy();
-      else wait(socket);
-      return;
-    }
-    if (current === 'ready' && child) {
-      pipe(socket, child);
-      return;
-    }
-    wait(socket);
-    restarting ??= restart();
   };
 
   const wait = (socket: Socket): void => {
@@ -379,7 +414,49 @@ export async function startCloudTunnel(spec: TunnelSpec, deps: SupervisorDeps): 
     });
   };
 
+  const accept = (socket: Socket): void => {
+    socket.on('error', () => undefined);
+    if (current === 'closed') {
+      socket.destroy();
+      return;
+    }
+    if (current === 'ready' && child) {
+      pipe(socket, child);
+      return;
+    }
+    wait(socket);
+    if (current !== 'starting') restarting ??= restart();
+  };
+
   const listener = await listenLoopback(accept, 0);
+
+  /**
+   * Closes everything once, and says so (with why, when a restart failed for good); a first start that failed says
+   * nothing, as its caller gets the error.
+   */
+  async function shutdown(error?: SuiteError, announce = true): Promise<void> {
+    if (current === 'closed') return;
+    current = 'closed';
+    deps.signal.removeEventListener('abort', onAbort);
+    // Fails every start in flight, which kills its child (review of #490, M2).
+    controller.abort();
+    for (const entry of [...waiting]) {
+      clearTimeout(entry.timer);
+      entry.socket.resetAndDestroy();
+    }
+    waiting.clear();
+    const exits = [...spawning.values()];
+    const last = child;
+    child = null;
+    if (last) {
+      stop(last);
+      exits.push(last.exited);
+    }
+    // After the piped sockets are reset: closing the listener waits for its connections.
+    await listener.close();
+    await Promise.race([Promise.all(exits), new Promise((done) => setTimeout(done, EXIT_WAIT_MS).unref())]);
+    if (announce) deps.onEvent(error ? { type: 'closed', error } : { type: 'closed' });
+  }
 
   const tunnel: CloudTunnel = {
     localHost: '127.0.0.1',
@@ -387,6 +464,7 @@ export async function startCloudTunnel(spec: TunnelSpec, deps: SupervisorDeps): 
     label: spec.label,
     state: () => (current === 'starting' ? 'reconnecting' : current),
     killNow() {
+      for (const proc of spawning.keys()) if (proc.pid !== undefined && proc.pid > 0) kill(proc.pid);
       if (child && !child.killed) {
         child.killed = true;
         kill(child.pid);
@@ -395,46 +473,25 @@ export async function startCloudTunnel(spec: TunnelSpec, deps: SupervisorDeps): 
     close: () => shutdown(),
   };
 
-  /** Closes everything once, and says so (with why, when a restart failed for good). */
-  async function shutdown(error?: SuiteError): Promise<void> {
-    if (current === 'closed') return;
-    current = 'closed';
-    deps.signal.removeEventListener('abort', onAbort);
-    controller.abort();
-    for (const entry of [...waiting]) {
-      clearTimeout(entry.timer);
-      entry.socket.resetAndDestroy();
-    }
-    waiting.clear();
-    await listener.close();
-    const last = child;
-    child = null;
-    if (last) {
-      stop(last);
-      await Promise.race([last.exited, new Promise((done) => setTimeout(done, EXIT_WAIT_MS).unref())]);
-    }
-    deps.onEvent(error ? { type: 'closed', error } : { type: 'closed' });
-  }
-
   if (deps.signal.aborted) {
     await listener.close();
     throw suiteError('CANCELLED', 'The tunnel was cancelled');
   }
   deps.signal.addEventListener('abort', onAbort, { once: true });
+  deps.onCreated?.(tunnel);
+  let first: Child;
   try {
-    child = await startOnce();
+    first = await startOnce();
   } catch (error) {
-    current = 'closed';
-    deps.signal.removeEventListener('abort', onAbort);
-    controller.abort();
-    await listener.close();
+    await shutdown(undefined, false);
     throw error;
   }
   if (isClosed()) {
-    stop(child);
+    stop(first);
     throw suiteError('CANCELLED', 'The tunnel was cancelled');
   }
+  child = first;
   current = 'ready';
-  flush(child);
+  flush(first);
   return tunnel;
 }

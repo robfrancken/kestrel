@@ -48,6 +48,8 @@ export interface AiContexts {
   take(hash: string, origin: OriginPort): StoredContext;
   forgetProvider(providerId: string): void;
   forgetOrigin(origin: OriginPort): void;
+  /** Turning a connection's access off forgets what was shown for it. */
+  forgetConnection(connectionId: string): void;
   forgetAll(): void;
 }
 
@@ -173,10 +175,24 @@ export function createAiContexts(deps: ContextDeps): AiContexts {
         system: built.system,
         user: built.user,
         reviewKey: needsReview ? contexts.reviewKey(connectionId, target.host) : null,
+        connectionId,
+        hasRows: request.rows !== null,
       });
       return { ...preview, hash, blocked: null };
     },
-    take: (hash, origin) => contexts.take(hash, origin.id, (id) => store.ai.provider(id)),
+    take: (hash, origin) =>
+      contexts.take(
+        hash,
+        origin.id,
+        (id) => store.ai.provider(id),
+        // Review of #477, item 1: the context goes only while its connection may still send it.
+        ({ connectionId, hasRows }) =>
+          connectionId === null ||
+          (store.connections.get(connectionId) !== null &&
+            accessBlocked(deps.services, connectionId) === null &&
+            !(hasRows && isProtectedConnection(deps.services, connectionId))),
+      ),
+    forgetConnection: (connectionId) => contexts.forgetConnection(connectionId),
     forgetProvider: (providerId) => contexts.forgetProvider(providerId),
     forgetOrigin: (origin) => contexts.forgetOrigin(origin.id),
     forgetAll: () => contexts.forgetAll(),

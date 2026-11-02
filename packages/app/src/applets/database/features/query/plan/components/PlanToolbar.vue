@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronDown, Copy, Download, Gauge } from '@lucide/vue';
+import { ChevronDown, Copy, Download, Gauge, Sparkles } from '@lucide/vue';
 import { EXPLAIN_EXPORT_FORMATS, type ExplainExportFormat, type ExplainPlan } from '@suite/contracts';
 import {
   CommonButton,
@@ -13,11 +13,14 @@ import {
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { useShell, useShellInternal } from '#app/shell/use-shell';
 import { formatMs, nodeCount, type PlanLayout, type PlanView, type WidthBy } from '../model';
 
 // The plan's toolbar (WP 5.9 plan §2.5): its summary, the view (the diagram, the engine's raw text, or statistics by
 // step type or by table), the diagram's layout and what its widths measure (both settings), Run with ANALYZE where the
-// driver has it, Copy, and Export as JSON or the flame graph as SVG or PNG. No primary action.
+// driver has it, Copy, and Export as JSON or the flame graph as SVG or PNG. No primary action. Why is this slow? (WP
+// 5.17) runs the AI assistant's command on the tab, and shows only while that command is enabled, so never while AI is
+// off.
 
 const props = defineProps<{
   plan: ExplainPlan;
@@ -36,6 +39,10 @@ const emit = defineEmits<{
   export: [format: ExplainExportFormat];
 }>();
 const { t } = useI18n();
+const shell = useShell();
+const commands = useShellInternal().commands;
+const canAskAi = computed(() => commands.enabled('ai.explainPlan'));
+const whySlow = (): void => void shell.commands.execute('ai.explainPlan').catch(() => undefined);
 
 const steps = computed(() => nodeCount(props.plan.root));
 const VIEWS: PlanView[] = ['diagram', 'raw', 'byType', 'byTable'];
@@ -142,6 +149,17 @@ function pick<T extends string>(values: readonly T[], value: unknown, apply: (va
       >
         <Gauge class="size-4" aria-hidden="true" />
         {{ t('query.plan.toolbar.analyze') }}
+      </CommonButton>
+      <CommonButton
+        v-if="canAskAi"
+        variant="outline"
+        size="sm"
+        class="h-[30px]"
+        data-testid="query.plan.toolbar.whySlow"
+        @click="whySlow"
+      >
+        <Sparkles class="size-4" aria-hidden="true" />
+        {{ t('query.plan.toolbar.whySlow') }}
       </CommonButton>
       <CommonDropdownMenu>
         <CommonDropdownMenuTrigger as-child>

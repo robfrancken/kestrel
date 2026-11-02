@@ -11,6 +11,7 @@ import {
   cloudToolSearch,
   cloudToolStatus,
   ensureCloudTool,
+  configuredRefusal,
   findCloudTool,
   type CloudToolSearch,
   type ToolFileSystem,
@@ -74,14 +75,22 @@ describe('findCloudTool', () => {
     });
   });
 
-  it('a relative or missing setting falls back to PATH', () => {
-    for (const setting of ['bin/aws', '/nowhere/aws'])
-      expect(
-        findCloudTool(
-          'aws',
-          posix(['/usr/bin/aws', 'bin/aws'], { settings: configure({ 'connections.awsCliPath': setting }) }),
-        ),
-      ).toEqual({ tool: 'aws', program: '/usr/bin/aws', prefixArgs: [], configured: false });
+  it('a relative setting falls back to PATH', () => {
+    expect(
+      findCloudTool(
+        'aws',
+        posix(['/usr/bin/aws', 'bin/aws'], { settings: configure({ 'connections.awsCliPath': 'bin/aws' }) }),
+      ),
+    ).toEqual({ tool: 'aws', program: '/usr/bin/aws', prefixArgs: [], configured: false });
+  });
+
+  it('a configured path that is missing never falls back to PATH (review of #490, L4)', () => {
+    const search = posix(['/usr/bin/aws'], {
+      settings: configure({ 'connections.awsCliPath': '/nowhere/aws' }),
+    });
+    expect(findCloudTool('aws', search)).toBeNull();
+    expect(configuredRefusal('aws', search)).toMatch(/\/nowhere\/aws/);
+    expect(configuredRefusal('aws', posix(['/usr/bin/aws']))).toBeNull();
   });
 
   it("ignores PATH's relative folders", () => {
@@ -155,6 +164,21 @@ describe('findCloudTool', () => {
       expect(
         findCloudTool('az', windows([lone], { settings: configure({ 'connections.azCliPath': lone }) })),
       ).toBeNull();
+    });
+
+    it('refuses a configured .cmd, or an az.cmd without its python.exe, with a hint, never PATH (L4)', () => {
+      const onPath = `${PF}\\Amazon\\AWSCLIV2\\aws.exe`;
+      const cmd = windows([onPath, 'C:\\Tools\\aws.cmd'], {
+        settings: configure({ 'connections.awsCliPath': 'C:\\Tools\\aws.cmd' }),
+      });
+      expect(findCloudTool('aws', cmd)).toBeNull();
+      expect(configuredRefusal('aws', cmd)).toMatch(/\.exe/);
+      const lone = 'D:\\Azure\\wbin\\az.cmd';
+      const az = windows([lone, `${PF}\\Microsoft SDKs\\Azure\\CLI2\\python.exe`], {
+        settings: configure({ 'connections.azCliPath': lone }),
+      });
+      expect(findCloudTool('az', az)).toBeNull();
+      expect(configuredRefusal('az', az)).toMatch(/python\.exe/);
     });
 
     it('accepts a configured .exe, and never looks at a network path', () => {
@@ -236,6 +260,18 @@ describe('ensureCloudTool', () => {
     });
   });
 
+  it('a configured path that is missing is TOOL_NOT_FOUND naming it (L4)', async () => {
+    const { approve } = approval();
+    const search = posix(['/usr/bin/aws'], {
+      settings: configure({ 'connections.awsCliPath': '/nowhere/aws' }),
+    });
+    await expect(ensureCloudTool('aws', { search, approve, phase: 'tunnel' })).rejects.toMatchObject({
+      code: 'TOOL_NOT_FOUND',
+      hint: expect.stringContaining('/nowhere/aws') as string,
+      data: { phase: 'tunnel', tool: 'aws' },
+    });
+  });
+
   it('a missing one is TOOL_NOT_FOUND with its phase and tool, and the install hint', async () => {
     const { approve } = approval();
     await expect(
@@ -286,6 +322,22 @@ describe('cloudToolStatus', () => {
     });
     expect(run).not.toHaveBeenCalled();
     expect(programs).toHaveLength(1);
+  });
+
+  it('a configured path that is missing is configured and missing, with its path (L4)', async () => {
+    const { approve } = approval();
+    const { run } = runner('');
+    const search = posix(['/usr/bin/kubectl'], {
+      settings: configure({ 'connections.kubectlPath': '/nowhere/kubectl' }),
+    });
+    expect(await cloudToolStatus('kubectl', search, { approve, run })).toEqual({
+      tool: 'kubectl',
+      path: '/nowhere/kubectl',
+      version: null,
+      configured: true,
+      problem: 'missing',
+    });
+    expect(run).not.toHaveBeenCalled();
   });
 
   it('a missing tool is missing, with no path', async () => {

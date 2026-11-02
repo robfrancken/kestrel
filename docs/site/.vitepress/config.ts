@@ -196,6 +196,7 @@ export default defineConfig({
             { text: 'Projects and environments', link: '/guide/projects' },
             { text: 'Servers', link: '/guide/servers' },
             { text: 'The safety ladder', link: '/guide/safety' },
+            { text: 'AI in the editor', link: '/guide/ai' },
             { text: 'Coding agents (MCP)', link: '/guide/mcp' },
             { text: 'Settings and themes', link: '/guide/settings' },
             { text: 'Keyboard shortcuts', link: '/shortcuts' },

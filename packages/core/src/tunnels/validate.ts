@@ -9,7 +9,10 @@ import { isAbsoluteProgram } from '#core/util/which';
 // command. `connections.save`, `.test` and the open of a stored row run it after `cloudConflict`, since rows saved
 // since 2.14.0 never passed it. Even a value that passes still goes into argv as one `--name=value` element.
 
-export type CloudDraft = Pick<ConnectionDraft, 'engine' | 'host' | 'user' | 'tunnel' | 'auth' | 'ssl'>;
+export type CloudDraft = Pick<
+  ConnectionDraft,
+  'engine' | 'host' | 'user' | 'file' | 'tunnel' | 'auth' | 'ssl'
+>;
 
 type Reason = CloudFieldProblem['reason'];
 
@@ -25,8 +28,10 @@ const CONTROL = /[\u0000-\u001f\u007f]/;
 /** A leading `-` reads as an option; a file or URL prefix makes the AWS CLI read a file or fetch a URL. */
 const OPTION_LIKE = /^(-|(file|fileb|https?):\/\/)/i;
 
-/** Engines with no host to tunnel to. */
+/** Engines with no host to tunnel to; libSQL has none when it opens a file (review of #490, L3). */
 const HOSTLESS = new Set(['sqlite', 'duckdb']);
+const hostless = (draft: Pick<CloudDraft, 'engine' | 'file'>): boolean =>
+  HOSTLESS.has(draft.engine) || (draft.engine === 'libsql' && draft.file !== null);
 const IAM_ENGINES = new Set(['postgres', 'mysql', 'mariadb']);
 const ENTRA_ENGINES = new Set(['postgres', 'mysql']);
 
@@ -71,7 +76,7 @@ export function cloudProblems(
 
   const { tunnel, auth } = draft;
   if (tunnel) {
-    if (HOSTLESS.has(draft.engine)) add('tunnel', 'engine');
+    if (hostless(draft)) add('tunnel', 'engine');
     if (tunnel.kind === 'awsSsm') {
       check('tunnel.target', tunnel.target, matches(SSM_TARGET));
       check('tunnel.remoteHost', tunnel.remoteHost, isHost);
@@ -99,6 +104,25 @@ export function cloudProblems(
     if (!draft.user) add('user', 'missing');
   }
   // gcpCloudSqlIam is saved as it is: open and test refuse it as UNSUPPORTED.
+  return problems;
+}
+
+/**
+ * The Kubernetes pickers' parameters, by the tunnel fields' rules (review of #490, L5): `kubeconfig` absolute, `context`
+ * no control character or leading `-`, `namespace` a DNS-1123 label. Each problem names the parameter.
+ */
+export function pickerProblems(
+  params: { kubeconfig: string | null; context?: string | null; namespace?: string },
+  platform: NodeJS.Platform = process.platform,
+): CloudFieldProblem[] {
+  const problems: CloudFieldProblem[] = [];
+  const check = (field: string, value: string | null | undefined, rule: (value: string) => boolean): void => {
+    const reason = value === null || value === undefined ? null : problemOf(value, rule);
+    if (reason) problems.push({ field, reason });
+  };
+  check('kubeconfig', params.kubeconfig, (v) => isAbsoluteProgram(v, platform));
+  check('context', params.context, (v) => v.length <= 253);
+  check('namespace', params.namespace, matches(DNS_LABEL));
   return problems;
 }
 
