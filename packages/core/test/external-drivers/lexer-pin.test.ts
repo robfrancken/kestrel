@@ -22,6 +22,7 @@ describe('LEXER_QUOTING', () => {
       sqlserver: true,
       cockroachdb: true,
       redshift: true,
+      clickhouse: true,
     };
     expect(dialects.sort()).toEqual(Object.keys(all).sort());
   });

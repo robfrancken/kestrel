@@ -36,15 +36,24 @@ export function bulkTablesGroup(ctx: SuiteContext): void {
     return [];
   }
 
-  /** Adds EXTRA_TABLES tables, each with an index and a foreign key to suite_customers, to `added` as it goes. */
+  // An engine without foreign keys or plain indexes declares their cases (WP 5.5): its extra tables have neither.
+  const noForeignKeys = ctx.options.skipCases?.['introspection.foreignKeys'] !== undefined;
+  const noIndexes = ctx.options.skipCases?.['structure.addIndex'] !== undefined;
+
+  /**
+   * Adds EXTRA_TABLES tables, each with an index and a foreign key to suite_customers (unless the engine declared it has
+   * neither), to `added` as it goes.
+   */
   async function addTables(added: ObjectRef[]): Promise<void> {
     const reference = await ctx.customerReference('suite_bulk', 'cascade');
     for (let i = 1; i <= EXTRA_TABLES; i++) {
       const name = `suite_bulk_${i}`;
       added.push(
         await ctx.table(name, [column('id', 'integer', false), reference.column], [], {
-          indexes: [{ name: `${name}_customer_idx`, columns: [{ name: 'customer_id' }], unique: false }],
-          foreignKeys: [{ ...reference.foreignKey, name: `${name}_customer_fkey` }],
+          indexes: noIndexes
+            ? []
+            : [{ name: `${name}_customer_idx`, columns: [{ name: 'customer_id' }], unique: false }],
+          foreignKeys: noForeignKeys ? [] : [{ ...reference.foreignKey, name: `${name}_customer_fkey` }],
         }),
       );
     }
@@ -91,7 +100,7 @@ export function bulkTablesGroup(ctx: SuiteContext): void {
         expect(
           byName.get(ref.name)?.foreignKeys.map((f) => f.referencedTable),
           ref.name,
-        ).toEqual(['suite_customers']);
+        ).toEqual(noForeignKeys ? [] : ['suite_customers']);
     } finally {
       for (const ref of extras) await ctx.dropTable(ref);
     }

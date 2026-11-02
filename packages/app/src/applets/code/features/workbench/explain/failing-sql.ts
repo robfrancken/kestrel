@@ -59,8 +59,10 @@ export function failingSqlPosition(input: {
     }
     // The code applet's PHP drivers never name DuckDB (WP 5.4).
     // Nor SQL Server's dialect: dialectForDriver reads Laravel's sqlsrv as generic (WP 5.3).
+    // Nor ClickHouse's (WP 5.5): Laravel ships no ClickHouse driver, and its errors name no position this reads.
     case 'duckdb':
     case 'sqlserver':
+    case 'clickhouse':
     case 'generic':
       return null;
   }

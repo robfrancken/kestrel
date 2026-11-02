@@ -62,6 +62,24 @@ describe('query.run', () => {
     expect(rows.map((r) => r[0])).toEqual([1, 2, 3]);
   });
 
+  it('reports the server’s progress with mock:progress, at most 4 a second and once at the end (WP 5.5)', async () => {
+    const progress = record(core, ['query.statementProgress']);
+    const { started } = await run('-- mock:progress=600\nSELECT 1');
+    if (started.status !== 'started') throw new Error('not started');
+    const reports = progress.map(
+      (e) => e.payload as { runId: string; index: number; progress: Record<string, number> },
+    );
+    expect(reports).toHaveLength(3);
+    expect(reports.every((r) => r.runId === started.runId && r.index === 0)).toBe(true);
+    expect(reports.map((r) => r.progress['readRows'])).toEqual([333333, 666667, 1000000]);
+    expect(reports.at(-1)?.progress).toEqual({
+      readRows: 1_000_000,
+      readBytes: 8_000_000,
+      totalRows: 1_000_000,
+      elapsedMs: 600,
+    });
+  });
+
   it('obeys mock:rows, mock:notice and mock:delay', async () => {
     const t0 = Date.now();
     const { events } = await run(

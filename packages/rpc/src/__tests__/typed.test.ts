@@ -142,6 +142,7 @@ describe('typed helpers', () => {
         | 'prompt.request'
         | 'prompt.cancelled'
         | 'query.statementStarted'
+        | 'query.statementProgress'
         | 'query.resultOpened'
         | 'query.resultProgress'
         | 'query.statementFinished'

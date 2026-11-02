@@ -31,6 +31,31 @@ contract('query', ({ test }) => {
     ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
   });
 
+  // WP 5.5 (2.46.0): a driver whose server reports progress (ClickHouse) sends it while the statement runs. The mock
+  // reports it for `-- mock:progress=MS`; the core does once the ClickHouse driver is in (WP 5.5 PR 7).
+  test(
+    'reports the server’s progress while a statement runs',
+    async ({ core, target }) => {
+      const connectionId = await openSqlite(core, target);
+      const progress = nextEvent(core, 'query.statementProgress');
+      const runFinished = nextEvent(core, 'query.runFinished');
+      const started = await core.query.run({
+        connectionId,
+        sessionKey: 'tab:contract',
+        sql: '-- mock:progress=300\nSELECT 1 AS a',
+        sqlOffset: 0,
+      });
+      if (started.status !== 'started') throw new Error('The run did not start');
+      expect(await progress).toMatchObject({
+        runId: started.runId,
+        index: 0,
+        progress: { readRows: expect.any(Number) as number, totalRows: expect.any(Number) as number },
+      });
+      expect(await runFinished).toMatchObject({ runId: started.runId, status: 'ok' });
+    },
+    { mockOnly: '5.5' },
+  );
+
   test('starts a run and reports each statement, then the run', async ({ core, target }) => {
     const connectionId = await openSqlite(core, target);
     const statementFinished = nextEvent(core, 'query.statementFinished');
