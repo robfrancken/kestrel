@@ -69,8 +69,11 @@ function decimalType(text: string): string {
   return `Decimal(${MAX_DECIMAL_DIGITS}, ${match[1]?.length ?? 0})`;
 }
 
-/** A timestamp as UTC, with nine fraction digits: an offset is applied, a time without one is taken as UTC. */
-function utcTimestamp(text: string): string {
+/**
+ * A timestamp as UTC, with the value's own fraction digits as its scale, so a value up to 2299 fits (DateTime64(9)
+ * ends in 2262): an offset is applied, a time without one is taken as UTC.
+ */
+function utcTimestamp(text: string): { scale: number; text: string } {
   const match = TIMESTAMP.exec(text.trim());
   if (!match) throw invalid('A timestamp parameter is written YYYY-MM-DD hh:mm:ss[.fraction][±hh:mm].');
   const [, y, mo, d, h, mi, s, fraction = '', zone = 'Z'] = match;
@@ -80,7 +83,8 @@ function utcTimestamp(text: string): string {
   const at = new Date(
     Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi), Number(s)) - offsetMs,
   );
-  return `${at.toISOString().slice(0, 19).replace('T', ' ')}.${fraction.padEnd(9, '0')}`;
+  const seconds = at.toISOString().slice(0, 19).replace('T', ' ');
+  return { scale: fraction.length, text: fraction === '' ? seconds : `${seconds}.${fraction}` };
 }
 
 /** Raw bytes as `\xHH` escapes, printable ASCII kept. */
@@ -135,8 +139,10 @@ function typed(value: CellValue): Typed {
       return plain(decimalType(value.v), value.v);
     case 'date':
       return textual('Date32', value.v);
-    case 'timestamp':
-      return textual("DateTime64(9, 'UTC')", utcTimestamp(value.v));
+    case 'timestamp': {
+      const { scale, text } = utcTimestamp(value.v);
+      return textual(`DateTime64(${scale}, 'UTC')`, text);
+    }
     case 'bytes': {
       // Already escaped: each byte outside printable ASCII is `\xHH`.
       const text = bytesText(value.base64);

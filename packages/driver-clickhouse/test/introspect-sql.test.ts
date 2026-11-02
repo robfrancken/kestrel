@@ -133,6 +133,8 @@ describe('ClickhouseIntrospector’s queries', () => {
       name: 'id',
       dataType: 'Int32',
     });
+    // Review of #517, item 5: the server stops one row past the cap, which is how `truncated` is known.
+    expect(fake.calls[1]?.sql).toMatch(/ LIMIT 100001$/);
   });
 
   it('uses the session’s database when a ref names none', async () => {

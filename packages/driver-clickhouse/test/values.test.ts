@@ -180,6 +180,22 @@ describe('a statement whose SETTINGS change how values are sent (review of #511,
     expect(fake.calls).toHaveLength(0);
   });
 
+  // Review of #517, item 2: the setting that would unmask secrets in SHOW CREATE and SELECT, refused in a query too.
+  it('refuses the setting that shows hidden secrets, in any query’s SETTINGS, before anything is sent', async () => {
+    const fake = fakeClickhouse();
+    const session = await connected(fake);
+    for (const sql of [
+      'SHOW CREATE TABLE s3_orders SETTINGS format_display_secrets_in_show_and_select = 1',
+      'SELECT create_table_query FROM system.tables SETTINGS max_threads = 1, `FORMAT_DISPLAY_SECRETS_IN_SHOW_AND_SELECT` = 1',
+      'SELECT * FROM (SELECT 1 SETTINGS format_display_secrets_in_show_and_select = 1)',
+    ])
+      await expect(session.execute(sql, collect()), sql).rejects.toMatchObject({
+        code: 'QUERY_ERROR',
+        hint: 'Remove format_display_secrets_in_show_and_select.',
+      });
+    expect(fake.calls).toHaveLength(0);
+  });
+
   it('lets other settings, and the names elsewhere, through', async () => {
     const fake = fakeClickhouse();
     const session = await connected(fake);

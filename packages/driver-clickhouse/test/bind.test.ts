@@ -31,10 +31,16 @@ describe('bindParams', () => {
         "DateTime64(9, 'UTC')",
         '2026-10-28 12:34:56.123456789',
       ],
+      // Review of #517, item 3: the value's own fraction digits are the scale, so 2262 to 2299 fit.
       [
         { $t: 'timestamp', v: '2026-10-28T12:34:56', tz: false },
-        "DateTime64(9, 'UTC')",
-        '2026-10-28 12:34:56.000000000',
+        "DateTime64(0, 'UTC')",
+        '2026-10-28 12:34:56',
+      ],
+      [
+        { $t: 'timestamp', v: '2290-01-02 03:04:05.123456', tz: false },
+        "DateTime64(6, 'UTC')",
+        '2290-01-02 03:04:05.123456',
       ],
       [
         { $t: 'bytes', base64: Buffer.from([0x41, 0x00, 0xff, 0x5c, 0x27]).toString('base64') },
