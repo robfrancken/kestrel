@@ -78,6 +78,18 @@ const EXPECTED = {
     transactionalDdl: true,
     returning: 'full',
   },
+  // WP 5.5 (plan §2.2, §2.12): over HTTP, with no transactions and no row edits.
+  clickhouse: {
+    defaultPort: 8443,
+    urlSchemes: ['clickhouse', 'ch'],
+    fileExtensions: [],
+    schemas: false,
+    multipleDatabases: true,
+    transactionalDdl: false,
+    returning: 'none',
+    transactions: false,
+    rowEdits: false,
+  },
   sqlite: {
     defaultPort: null,
     urlSchemes: ['sqlite'],
@@ -143,9 +155,10 @@ const fileDraft = (engine: string): ConnectionDraft => ({
 });
 
 contract('drivers', ({ test }) => {
-  test('lists the eight built-in engines', async ({ core }) => {
+  test('lists the nine built-in engines', async ({ core }) => {
     const drivers = await core.drivers.list();
     expect(drivers.map((d) => d.engine).sort()).toEqual([
+      'clickhouse',
       'cockroachdb',
       'duckdb',
       'libsql',
@@ -169,25 +182,29 @@ contract('drivers', ({ test }) => {
           multipleDatabases: expected.multipleDatabases,
           transactionalDdl: expected.transactionalDdl,
           returning: expected.returning,
+          ...('transactions' in expected
+            ? { transactions: expected.transactions, rowEdits: expected.rowEdits }
+            : {}),
         },
       });
     }
   });
 
-  // WP 5.5 (2.46.0): the capabilities ClickHouse needs are absent from every engine that has the feature, so each keeps
-  // transactions, row edits and every structure change, as before.
-  test('declares no limit on transactions, row edits or structure changes for today’s engines', async ({
+  // WP 5.5 (2.46.0): the capabilities ClickHouse needs are absent from every other engine, so each keeps transactions,
+  // row edits and every structure change, as before.
+  test('declares no limit on transactions, row edits or structure changes for the other engines', async ({
     core,
   }) => {
     for (const driver of await core.drivers.list())
-      for (const key of [
-        'transactions',
-        'rowEdits',
-        'structureChanges',
-        'structureOperations',
-        'alterColumnParts',
-      ])
-        expect(driver.capabilities, `${driver.engine} ${key}`).not.toHaveProperty(key);
+      if (driver.engine !== 'clickhouse')
+        for (const key of [
+          'transactions',
+          'rowEdits',
+          'structureChanges',
+          'structureOperations',
+          'alterColumnParts',
+        ])
+          expect(driver.capabilities, `${driver.engine} ${key}`).not.toHaveProperty(key);
   });
 
   test('offers the connection fields each engine needs', async ({ core }) => {
@@ -204,6 +221,7 @@ contract('drivers', ({ test }) => {
     expect(keys['libsql']).toEqual(expect.arrayContaining(['host', 'port', 'password', 'database']));
     expect(keys['libsql']).not.toContain('file');
     expect(keys['duckdb']).toEqual(['file', 'options.create']);
+    expect(keys['clickhouse']).toEqual(['host', 'port', 'user', 'password', 'database', 'options.settings']);
   });
 
   test('takes a data file or a duckdb:// URL for DuckDB, never for SQLite', async ({ core }) => {
@@ -256,6 +274,31 @@ contract('drivers', ({ test }) => {
       secrets: { dbPassword: 't0k' },
     });
     expect(JSON.stringify({ ...draft, secrets: undefined })).not.toContain('t0k');
+  });
+
+  test('parses clickhouse:// and ch:// URLs into a ClickHouse draft, verifying TLS unless secure=false', async ({
+    core,
+  }) => {
+    for (const scheme of ['clickhouse', 'ch'])
+      expect((await core.connections.parseUrl({ url: `${scheme}://u@h/db` })).draft, scheme).toMatchObject({
+        engine: 'clickhouse',
+        host: 'h',
+        port: null,
+        user: 'u',
+        database: 'db',
+        ssl: { mode: 'verify-full' },
+      });
+    const { draft } = await core.connections.parseUrl({
+      url: 'clickhouse://suite:pw@127.0.0.1:38123/default?secure=false&max_threads=4',
+    });
+    expect(draft).toMatchObject({
+      engine: 'clickhouse',
+      port: 38123,
+      ssl: { mode: 'disable' },
+      options: { settings: 'max_threads=4' },
+      secrets: { dbPassword: 'pw' },
+    });
+    expect(JSON.stringify({ ...draft, secrets: undefined })).not.toContain('pw');
   });
 
   test('lists an external driver with its source', async (ctx) => {

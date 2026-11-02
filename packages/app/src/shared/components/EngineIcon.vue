@@ -13,8 +13,9 @@ const MARKS: Record<string, { label: string; color: string; text?: string }> = {
   libsql: { label: 'Ls', color: '#0f766e' },
   cockroachdb: { label: 'Cr', color: '#6933ff' },
   redshift: { label: 'Rs', color: '#8c4fff' },
-  // DuckDB's yellow takes dark text: white on it can't be read.
+  // DuckDB's and ClickHouse's yellows take dark text: white on them can't be read.
   duckdb: { label: 'Dk', color: '#fff000', text: '#1f1f1f' },
+  clickhouse: { label: 'Ch', color: '#faff69', text: '#1f1f1f' },
 };
 const mark = computed(() => MARKS[props.engine] ?? null);
 </script>
