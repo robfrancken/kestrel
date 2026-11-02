@@ -102,15 +102,29 @@ export interface Library {
 
 const message = (cause: unknown): string => (cause instanceof Error ? cause.message : String(cause));
 
+/**
+ * Reloads a loaded library when saved queries or folders change anywhere (WP 5.20: another window, an import or sync).
+ * Returns the unsubscribe function.
+ */
+export function followChanges(library: Library, core: Pick<CoreClient, 'on'>): () => void {
+  return core.on('savedQueries.changed', () => {
+    if (library.loaded.value) void library.load();
+  });
+}
+
 export function createLibrary(api: SavedQueriesApi): Library {
   const queries = shallowRef<readonly SavedQuery[]>([]);
   const folders = shallowRef<readonly SavedQueryFolder[]>([]);
   const loaded = ref(false);
   const error = ref<string | null>(null);
 
+  let loads = 0;
+  /** Of overlapping loads, the last one asked for wins. */
   async function load(): Promise<void> {
+    const turn = ++loads;
     try {
       const list = await api.list();
+      if (turn !== loads) return;
       queries.value = list.queries;
       folders.value = list.folders;
       error.value = null;

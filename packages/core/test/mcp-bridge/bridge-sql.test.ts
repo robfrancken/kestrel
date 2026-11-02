@@ -9,6 +9,7 @@ import type { SqlDialect } from '@suite/sql-tools';
 import { describe, expect, it } from 'vitest';
 
 import { agentError } from '#core/mcp-bridge/database/errors';
+import { runtimeInternals } from '#core/runtime/internals';
 import { MCP_COLUMN_NAME_MAX, MCP_COLUMNS_MAX } from '#core/mcp-bridge/database/read';
 import { readStatement } from '#core/mcp-bridge/database/statement';
 import { OUTSIDE_FUNCTIONS } from '#core/runtime/safety/functions';
@@ -16,6 +17,7 @@ import { boundedRead } from '#core/runtime/query/bounded-read';
 import { summarize } from '#core/runtime/safety';
 import { decide } from '#core/runtime/safety/rules';
 import { MYSQL_FUNCTIONS, PLAIN_READS, POSTGRES_FUNCTIONS } from '../safety/outside-sql';
+import { installFakeDriver } from '../external-drivers/fixtures/install-fake';
 import { agent, canary, connection, sqliteConnection, useBridge, type BridgeFixture } from './harness';
 
 // WP 5.18 PR 3 (MCP-3, MCP-6, review focus 1): an agent's reads. Layer 1, the bridge, takes one statement per call, a
@@ -470,6 +472,31 @@ describe('bridge.runQuery on SQLite, every layer', () => {
     await expect(a.bridge.bridge.runQuery({ connectionId: id, sql: 'select 1' })).rejects.not.toMatchObject({
       data: { reason: 'readOnlyUnavailable' },
     });
+  });
+});
+
+// WP 5.1 approval change 3 (PR 6): on a driver from outside {brand}, a readOnly connection's last barrier would be the
+// driver honouring params.readOnly, which is only its claim. So agents can't use one at all, readOnly or not, and the
+// refusal comes before anything connects.
+describe.runIf(process.platform !== 'win32')('an external driver’s connection', () => {
+  const f = useBridge();
+
+  it('refuses an external engine with readOnlyUnavailable, even in readOnly safe mode', async () => {
+    await installFakeDriver(f.dataDir, { engine: 'fakex' });
+    f.restart({});
+    await f.app.mcp.setEnabled({ enabled: true });
+    const { id } = await sqliteConnection(f, { safeMode: 'readOnly', writes: true });
+    const { store } = f.core.services;
+    store.connections.save({ ...store.connections.get(id)!, engine: 'fakex' });
+    const a = await agent(f);
+    const refused = { data: { reason: 'readOnlyUnavailable' } };
+    await expect(a.bridge.bridge.runQuery({ connectionId: id, sql: 'select 1' })).rejects.toMatchObject(
+      refused,
+    );
+    await expect(
+      a.bridge.bridge.runWrite({ connectionId: id, sql: 'update t set a = 1 where id = 1' }),
+    ).rejects.toMatchObject(refused);
+    expect(runtimeInternals(f.core.services).connections.info(id)).toBeNull();
   });
 });
 

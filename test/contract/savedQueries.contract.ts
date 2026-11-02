@@ -79,6 +79,5 @@ contract('savedQueries', ({ test }) => {
       await core.savedQueries.delete({ id: query.id });
       await expect.poll(() => heard).toBe(2);
     },
-    { mockOnly: '5.20' },
   );
 });
