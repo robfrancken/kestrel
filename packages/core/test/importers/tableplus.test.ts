@@ -119,6 +119,40 @@ describe('TablePlus importer', () => {
     expect(win?.draft).toMatchObject({ name: 'Win PG', engine: 'postgres', host: 'h', port: 5432 });
   });
 
+  // WP 5.3 plan Q17: SQL Server connections are importable.
+  it('maps a SQL Server connection, importable', async () => {
+    const file = path.join(tempDir(), 'Connections.json');
+    const json = JSON.stringify([
+      {
+        ID: 'm1',
+        ConnectionName: 'Orders',
+        Driver: 'SQLServer',
+        DatabaseHost: 'mssql.example.com',
+        DatabasePort: '1433',
+        DatabaseUser: 'sa',
+        DatabaseName: 'orders',
+        tLSMode: 4,
+      },
+    ]);
+    writeFileSync(file, json);
+    const [orders] = (await read(file)).candidates;
+    expect(orders).toMatchObject({ engine: 'sqlserver', supported: true, warnings: [] });
+    expect(orders?.draft).toMatchObject({
+      host: 'mssql.example.com',
+      port: 1433,
+      user: 'sa',
+      database: 'orders',
+      ssl: { mode: 'verify-full' },
+    });
+    // Review of #452, item 1: without a TLS mode, verify-full.
+    const bare = path.join(tempDir(), 'Connections.json');
+    writeFileSync(
+      bare,
+      JSON.stringify([{ ID: 'm2', ConnectionName: 'Bare', Driver: 'SQLServer', DatabaseHost: 'h' }]),
+    );
+    expect((await read(bare)).candidates[0]?.draft.ssl.mode).toBe('verify-full');
+  });
+
   it('rejects a malformed file or one that is not a connection list with INVALID_INPUT', async () => {
     await expect(read(fixture('tableplus', 'malformed.plist'))).rejects.toMatchObject({
       code: 'INVALID_INPUT',

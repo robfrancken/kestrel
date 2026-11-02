@@ -16,6 +16,7 @@ interface ServerVersion {
  * Engines the mock serves on another's data and SQL, with their own server version: libSQL is SQLite over HTTP,
  * DuckDB's, CockroachDB's and Amazon Redshift's SQL come from Postgres's, and ClickHouse's databases without schemas
  * from MySQL's (the mock simulates no engine-specific SQL, WP 5.4 plan §2.13, WP 5.6 plan §2.8, WP 5.5 plan §2.17).
+ * SQL Server takes Postgres's, for its schemas (WP 5.3 plan §2.15).
  */
 const STAND_INS: Partial<Record<EngineId, ServerVersion & { as: MockEngine }>> = {
   libsql: { as: 'sqlite', version: 'libSQL 3.45.1', number: 3045001 },
@@ -24,6 +25,11 @@ const STAND_INS: Partial<Record<EngineId, ServerVersion & { as: MockEngine }>> =
   duckdb: { as: 'postgres', version: 'DuckDB 1.5.6', number: 1005006 },
   cockroachdb: { as: 'postgres', version: 'CockroachDB CCL v25.4.18', number: 250418 },
   redshift: { as: 'postgres', version: 'Redshift 1.0.85742', number: 85742 },
+  sqlserver: {
+    as: 'postgres',
+    version: 'Microsoft SQL Server 2022 (RTM-CU27-GDR1) 16.0.4215.2',
+    number: 160042,
+  },
   clickhouse: { as: 'mysql', version: '26.8.36.3', number: 260836 },
 };
 

@@ -21,6 +21,12 @@ describe('readOnlyStatements', () => {
     expect(readOnlyStatements('redshift')).toBeNull();
   });
 
+  // WP 5.3 plan §2.18: SQL Server has no statement that makes a session read-only; the driver's rollback wrap is its
+  // own, so smoke checks give readOnlyUnavailable and MCP reads it only at readOnly.
+  it('gives SQL Server none', () => {
+    expect(readOnlyStatements('sqlserver')).toBeNull();
+  });
+
   // WP 5.5 PR 2 (plan §2.11, approval change 6): the driver keeps `readonly = 2` itself and never sends it, so a user
   // whose profile sets it isn't refused. Leaving read-only reconnects, which is cheap over stateless HTTP: the driver
   // would refuse `SET readonly = 0`.

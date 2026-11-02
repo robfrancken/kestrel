@@ -37,21 +37,23 @@ async function mockDrivers(): Promise<Record<string, DriverInfo>> {
   }
 }
 
-// WP 5.5: ClickHouse Cloud's certificates chain to public CAs, so a new connection verifies them, as the driver reads
-// a URL without a TLS mode; every other engine with TLS starts at prefer.
+// Review of #452, item 1 (a coordinator decision), and WP 5.5: SQL Server's Prefer and Require don't check the
+// certificate, and Redshift's and ClickHouse Cloud's certificates chain to public authorities, so a new connection to
+// any of them starts at verify-full. Every other engine with TLS starts at prefer.
 describe('the TLS mode a draft starts with', () => {
-  it('is verify-full for ClickHouse, prefer for the other engines with TLS, and off for files', async () => {
+  it('is verify-full for SQL Server, Redshift and ClickHouse, prefer for the other engines with TLS, and off for files', async () => {
     const drivers = await mockDrivers();
     const mode = (engine: string): string => blankDraft(drivers[engine]!).ssl.mode;
-    expect(mode('clickhouse')).toBe('verify-full');
-    for (const engine of ['postgres', 'cockroachdb', 'redshift', 'mysql', 'mariadb', 'libsql'])
+    for (const engine of ['sqlserver', 'redshift', 'clickhouse'])
+      expect(mode(engine), engine).toBe('verify-full');
+    for (const engine of ['postgres', 'cockroachdb', 'mysql', 'mariadb', 'libsql'])
       expect(mode(engine), engine).toBe('prefer');
     for (const engine of ['sqlite', 'duckdb']) expect(mode(engine), engine).toBe('disable');
   });
 
   it('follows a switch of engine while it is the old engine’s default, and keeps a mode the user chose', async () => {
     const drivers = await mockDrivers();
-    const { postgres, mysql, clickhouse, sqlite } = drivers;
+    const { postgres, mysql, clickhouse, sqlite, sqlserver, redshift } = drivers;
     const switched = (from: DriverInfo, to: DriverInfo, mode?: 'disable' | 'require') => {
       const draft = blankDraft(from);
       if (mode) draft.ssl = { ...draft.ssl, mode };
@@ -66,6 +68,12 @@ describe('the TLS mode a draft starts with', () => {
     expect(switched(postgres!, clickhouse!, 'require')).toBe('require');
     expect(switched(postgres!, clickhouse!, 'disable')).toBe('disable');
     expect(switched(clickhouse!, postgres!, 'disable')).toBe('disable');
+    expect(switched(postgres!, sqlserver!)).toBe('verify-full');
+    expect(switched(sqlite!, sqlserver!)).toBe('verify-full');
+    expect(switched(sqlserver!, mysql!)).toBe('prefer');
+    expect(switched(postgres!, redshift!)).toBe('verify-full');
+    expect(switched(sqlserver!, clickhouse!)).toBe('verify-full');
+    expect(switched(postgres!, sqlserver!, 'require')).toBe('require');
   });
 
   it('keeps the CA and client-certificate files while the mode follows the engine', async () => {

@@ -27,7 +27,7 @@
 | TablePlus                                                      | In {brand}                                                                                                                                   |
 | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | Name, host, port, user, database, socket                       | The same                                                                                                                                     |
-| PostgreSQL, MySQL, MariaDB, SQLite (with its file)             | The same engine                                                                                                                              |
+| PostgreSQL, MySQL, MariaDB, SQL Server, SQLite (with its file) | The same engine                                                                                                                              |
 | Other engines                                                  | Listed, not imported                                                                                                                         |
 | Status colour                                                  | The connection's colour                                                                                                                      |
 | Environment (local, development, testing, staging, production) | The same environment, which also sets the [safe mode](../safety.md) default. Connections without one become development.                     |

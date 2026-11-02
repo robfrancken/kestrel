@@ -24,6 +24,7 @@ describe('fixture connections and drivers', () => {
       'postgres',
       'redshift',
       'sqlite',
+      'sqlserver',
     ]);
   });
 

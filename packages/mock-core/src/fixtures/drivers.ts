@@ -443,6 +443,74 @@ const clickhouseInfo: DriverInfo = {
   fileExtensions: [],
 };
 
+// A hand copy of @suite/driver-sqlserver's info (WP 5.3 plan §2.15), so drivers.list agrees on both targets.
+const sqlserverInfo: DriverInfo = {
+  engine: 'sqlserver',
+  displayName: 'SQL Server',
+  icon: 'sqlserver',
+  defaultPort: 1433,
+  fields: [
+    {
+      key: 'host',
+      label: 'Host',
+      kind: 'text',
+      required: true,
+      group: 'main',
+      placeholder: 'localhost',
+      help: 'A host name or IP address. For a named instance, use its port: SQL Server Configuration Manager shows it.',
+    },
+    { key: 'port', label: 'Port', kind: 'number', required: false, group: 'main', defaultValue: 1433 },
+    { key: 'user', label: 'User', kind: 'text', required: true, group: 'main' },
+    { key: 'password', label: 'Password', kind: 'password', required: false, group: 'main' },
+    {
+      key: 'database',
+      label: 'Database',
+      kind: 'text',
+      required: false,
+      group: 'main',
+      placeholder: 'master',
+    },
+    {
+      key: 'options.strictEncryption',
+      label: 'Strict encryption (TDS 8.0)',
+      kind: 'boolean',
+      required: false,
+      group: 'advanced',
+      defaultValue: false,
+      help:
+        "TLS before anything else, as SQL Server 2022's Force Strict Encryption requires. Needs TLS mode verify-ca " +
+        'or verify-full.',
+    },
+  ],
+  capabilities: {
+    schemas: true,
+    multipleDatabases: true,
+    databaseSwitchInSession: true,
+    transactionalDdl: true,
+    returning: 'full',
+    cancel: true,
+    explain: true,
+    columnReorder: false,
+    objectKinds: [
+      'database',
+      'schema',
+      'table',
+      'view',
+      'function',
+      'procedure',
+      'trigger',
+      'sequence',
+      'type',
+      'index',
+    ],
+    backup: null,
+    identifierMaxLength: 128,
+    features: ['explainPlan', 'explainAnalyze'],
+  },
+  urlSchemes: ['sqlserver', 'mssql'],
+  fileExtensions: [],
+};
+
 /** In the order the core's registry lists them (by driver file name). */
 export const DRIVERS: readonly DriverInfo[] = [
   clickhouseInfo,
@@ -454,6 +522,7 @@ export const DRIVERS: readonly DriverInfo[] = [
   postgresInfo,
   redshiftInfo,
   sqliteInfo,
+  sqlserverInfo,
 ];
 
 /**

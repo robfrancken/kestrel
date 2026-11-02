@@ -14,7 +14,7 @@
 | Windows | 10 and 11                                                                                                    | x64 and arm64                         |
 | Linux   | Ubuntu 22.04 or later, Debian 12 or later, Fedora 40 or later, and other glibc distributions of the same age | x64 and arm64                         |
 
-{brand} works with PostgreSQL 14 to 18, CockroachDB 25.4, MySQL 8.0, 8.4 and 9.x, MariaDB 10.11, 11.4 and 11.8, SQLite files, Turso databases and libSQL servers, DuckDB databases, with Parquet, CSV and JSON files opened as tables, and ClickHouse 25.3 or later, including ClickHouse Cloud. Amazon Redshift is a preview, not checked against a live cluster yet.
+{brand} works with PostgreSQL 14 to 18, CockroachDB 25.4, MySQL 8.0, 8.4 and 9.x, MariaDB 10.11, 11.4 and 11.8, SQLite files, Turso databases and libSQL servers, DuckDB databases, with Parquet, CSV and JSON files opened as tables, and ClickHouse 25.3 or later, including ClickHouse Cloud. SQL Server 2017 and later, Azure SQL Database and Azure SQL Managed Instance are a preview, and so is Amazon Redshift: neither is checked against a live server yet.
 
 ## macOS
 

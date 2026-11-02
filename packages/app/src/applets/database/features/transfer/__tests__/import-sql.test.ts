@@ -11,6 +11,7 @@ describe('qualifiedName', () => {
     ['mysql', '`shop`.`peo"ple`'],
     ['mariadb', '`shop`.`peo"ple`'],
     ['sqlite', '"peo""ple"'],
+    ['sqlserver', '[public].[peo"ple]'],
     ['clickhouse', '`shop`.`peo"ple`'],
   ] as const)('%s', (engine, expected) => {
     expect(qualifiedName(engine, ref)).toBe(expected);
@@ -19,6 +20,7 @@ describe('qualifiedName', () => {
   it('leaves out a missing schema or database', () => {
     expect(qualifiedName('postgres', { ...ref, schema: null })).toBe('"peo""ple"');
     expect(qualifiedName('mysql', { ...ref, database: null })).toBe('`peo"ple`');
+    expect(qualifiedName('sqlserver', { ...ref, schema: null })).toBe('[peo"ple]');
     expect(qualifiedName('clickhouse', { ...ref, database: null })).toBe('`peo"ple`');
   });
 

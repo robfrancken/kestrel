@@ -1,3 +1,6 @@
+// sax ships no types: every program that compiles this file, the core's too, needs the declaration beside it.
+// eslint-disable-next-line @typescript-eslint/triple-slash-reference -- a declared module can't be imported by path
+/// <reference path="./sax.d.ts" />
 import {
   EXPLAIN_MAX_DEPTH,
   EXPLAIN_MAX_NODES,

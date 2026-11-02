@@ -98,6 +98,7 @@ describe('startCore', () => {
       'postgres',
       'redshift',
       'sqlite',
+      'sqlserver',
     ]);
   });
 
@@ -129,7 +130,7 @@ describe('startCore', () => {
       listener({ data: { type: 'window-port', windowId: 'w7' }, ports: [electronPort(server)] });
     }
     const core = createCoreClient(client, { windowId: 'w7' });
-    expect((await core.drivers.list()).length).toBe(9);
+    expect((await core.drivers.list()).length).toBe(10);
   });
 
   it('records the files main grants over the parent port, of each kind, and answers once it has (ROB-89, ROB-99)', async () => {

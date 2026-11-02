@@ -21,6 +21,8 @@ const LAZY_DEPENDENCIES = [
   'ssh2',
   '@libsql/hrana-client',
   '@duckdb/node-api',
+  'tedious',
+  'sax',
   '@clickhouse/client-web',
 ];
 

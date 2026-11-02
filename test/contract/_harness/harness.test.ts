@@ -32,6 +32,7 @@ describe('contract targets', () => {
         'postgres',
         'redshift',
         'sqlite',
+        'sqlserver',
       ]);
     } finally {
       target.close();

@@ -57,14 +57,15 @@ function defaultOptions(driver: DriverInfo): Record<string, string> {
 const usesTls = (driver: DriverInfo): boolean => driver.defaultPort !== null;
 
 /**
- * The TLS mode a new connection starts with where it isn't prefer, as the driver reads a URL without one: ClickHouse
- * Cloud's certificates chain to public CAs, and prefer is refused through a tunnel (WP 5.5).
+ * The TLS mode a new connection starts with: verify-full where Prefer wouldn't check the certificate (SQL Server,
+ * whose Prefer and Require trust any), where certificates chain to public authorities (Redshift), or where Prefer is
+ * refused through a tunnel and Cloud's certificates chain to public authorities (ClickHouse, WP 5.5), else Prefer, so
+ * a local server's self-signed certificate works (review of #452, a coordinator decision). The importers start there
+ * too (core/src/importers/common.ts).
  */
-const DEFAULT_TLS: Partial<Record<string, SslConfig['mode']>> = { clickhouse: 'verify-full' };
-
-/** The engine's TLS mode for a new connection: none for a file, prefer unless the driver verifies by default. */
+const VERIFIED_BY_DEFAULT: ReadonlySet<string> = new Set(['sqlserver', 'redshift', 'clickhouse']);
 const defaultTlsMode = (driver: DriverInfo): SslConfig['mode'] =>
-  usesTls(driver) ? (DEFAULT_TLS[driver.engine] ?? 'prefer') : 'disable';
+  !usesTls(driver) ? 'disable' : VERIFIED_BY_DEFAULT.has(driver.engine) ? 'verify-full' : 'prefer';
 
 /** Whether the engine signs in with a password (SQLite doesn't): only then can a command's output provide one. */
 export const takesPassword = (driver: DriverInfo | null): boolean =>
@@ -160,11 +161,12 @@ export function withEngine(draft: FormDraft, from: DriverInfo | null, to: Driver
     engine: to.engine,
     port: portWasDefault ? to.defaultPort : draft.port,
     options: defaultOptions(to),
-    ssl: !usesTls(to)
-      ? noTls()
-      : from && draft.ssl.mode === defaultTlsMode(from)
+    // A mode still at the old engine's default takes the new one's; a mode the user chose stays, files and all.
+    ssl: usesTls(to)
+      ? draft.ssl.mode === defaultTlsMode(from ?? to)
         ? { ...draft.ssl, mode: defaultTlsMode(to) }
-        : draft.ssl,
+        : draft.ssl
+      : noTls(),
   };
 }
 

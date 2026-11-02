@@ -1,7 +1,14 @@
-import { suiteError, type ExportSource, type ObjectKind, type ObjectRef } from '@suite/contracts';
+import {
+  suiteError,
+  type DriverCapabilities,
+  type ExportSource,
+  type ObjectKind,
+  type ObjectRef,
+} from '@suite/contracts';
 import { ArchiveRestore, DatabaseBackup, Download } from '@lucide/vue';
 
-import { defineFeature, type FeatureContext, type MenuContext } from '#app/shell/types';
+import { useConnectionsStore } from '#app/shell/stores/connections';
+import { defineFeature, type ContextKeys, type FeatureContext, type MenuContext } from '#app/shell/types';
 import { ICONS } from '#app/shared/icons';
 import { listenForJobs } from './composables/job-events';
 import { useTransferUiStore } from './stores/ui';
@@ -39,22 +46,36 @@ async function openHere(given: string | undefined): Promise<string | null> {
 type DatabaseArgs = { connectionId?: string; database?: string | null } | undefined;
 
 /**
+ * Whether a connection's driver backs up (WP 5.3 plan Q9): SQL Server, DuckDB and libSQL don't (`backup` null).
+ * Unknown capabilities, for a connection not open in this window, leave it to the command, which asks once it is.
+ */
+const backsUp = (capabilities: DriverCapabilities | null | undefined): boolean =>
+  capabilities?.backup !== null;
+const openBacksUp = (c: Pick<ContextKeys, 'connection.capabilities'>): boolean =>
+  backsUp(c['connection.capabilities']);
+
+/**
  * Back up… or Restore… (XFER-4) on the connection and database a menu names, else the window's connection. They run
  * from the connection list, where no connection is open, so they have no `when`: from the palette there, they say how
- * to pick one.
+ * to pick one, and on a connection whose engine has no backups, that it has none.
  */
 const openDialog =
   (kind: 'backup' | 'restore') =>
   async (args: unknown): Promise<void> => {
     const given = args as DatabaseArgs;
     const { context, toasts, i18n } = transferContext();
+    const action = i18n.t(`transfer.command.${kind}`);
     if (!given?.connectionId && context.get('connection.id') === null) {
-      const action = i18n.t(`transfer.command.${kind}`);
       toasts.show({ kind: 'info', title: action, description: i18n.t('transfer.openFirst', { action }) });
       return;
     }
     const connectionId = await openHere(given?.connectionId);
-    if (connectionId) useTransferUiStore().open({ kind, connectionId, database: given?.database });
+    if (!connectionId) return;
+    if (!backsUp(useConnectionsStore().infos[connectionId]?.capabilities)) {
+      toasts.show({ kind: 'info', title: action, description: i18n.t('transfer.noBackups') });
+      return;
+    }
+    useTransferUiStore().open({ kind, connectionId, database: given?.database });
   };
 
 const hasConnection = (c: { 'connection.id': string | null }): boolean => c['connection.id'] !== null;
@@ -87,10 +108,15 @@ const resultSource = (c: MenuContext): { source?: ExportSource; committed?: true
 const onConnection = (c: MenuContext): { connectionId: string } | undefined =>
   c['connection.id'] ? { connectionId: c['connection.id'] } : undefined;
 
-/** A database node, or a schema node on Postgres: the backup dialog takes no schema, so it works on its database. */
+/**
+ * A database node, or a schema node on Postgres, of an engine that backs up: the backup dialog takes no schema, so it
+ * works on its database.
+ */
 const databaseNode = (c: MenuContext): boolean => {
   const kind = targetRef(c)?.kind;
-  return kind === 'database' || (kind === 'schema' && c['connection.engine'] === 'postgres');
+  return (
+    (kind === 'database' || (kind === 'schema' && c['connection.engine'] === 'postgres')) && openBacksUp(c)
+  );
 };
 const nodeDatabase = (c: MenuContext): DatabaseArgs => {
   const ref = targetRef(c);
@@ -100,6 +126,11 @@ const nodeDatabase = (c: MenuContext): DatabaseArgs => {
 /** A connection list row (connectionContext), open or not. */
 const listedConnection = (c: MenuContext): { connectionId: string } | undefined =>
   c.target?.connectionId ? { connectionId: c.target.connectionId } : undefined;
+/** A connection list row whose engine may back up: unknown until the row's connection is open in this window. */
+const listedBacksUp = (c: MenuContext): boolean => {
+  const id = c.target?.connectionId;
+  return id !== undefined && backsUp(useConnectionsStore().infos[id]?.capabilities);
+};
 
 export default defineFeature({
   id: 'transfer',
@@ -208,7 +239,7 @@ export default defineFeature({
       menu: 'connectionContext',
       command: 'transfer.backup',
       args: listedConnection,
-      when: (c) => listedConnection(c) !== undefined,
+      when: listedBacksUp,
       group: '3-transfer',
       order: 1,
     },
@@ -216,7 +247,7 @@ export default defineFeature({
       menu: 'connectionContext',
       command: 'transfer.restore',
       args: listedConnection,
-      when: (c) => listedConnection(c) !== undefined,
+      when: listedBacksUp,
       group: '3-transfer',
       order: 2,
     },
@@ -246,7 +277,7 @@ export default defineFeature({
       menu: 'app.file',
       command: 'transfer.backup',
       args: onConnection,
-      when: hasConnection,
+      when: (c) => hasConnection(c) && openBacksUp(c),
       group: '5-transfer',
       order: 2,
     },
@@ -254,7 +285,7 @@ export default defineFeature({
       menu: 'app.file',
       command: 'transfer.restore',
       args: onConnection,
-      when: hasConnection,
+      when: (c) => hasConnection(c) && openBacksUp(c),
       group: '5-transfer',
       order: 3,
     },

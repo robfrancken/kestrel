@@ -20,7 +20,8 @@ import type { ImportEnvironment, Importer, ImportResult } from './types';
 //
 // app.db (SQLite, opened read-only), table saved_connection (TypeORM entity SavedConnection):
 //   id, name, connectionType ('postgresql' | 'mysql' | 'mariadb' | 'sqlite' | 'cockroachdb' | 'sqlserver' | …),
-//   host, port, socketPath, socketPathEnabled, username, defaultDatabase, path (SQLite file),
+//   host, port, socketPath, socketPathEnabled, username, defaultDatabase, path (SQLite file), trustServerCertificate
+//   (SQL Server, newer versions),
 //   sshEnabled, sshHost, sshPort, sshMode ('agent' | 'keyfile' | 'userpass'), sshKeyfile, sshUsername,
 //   sshBastionHost ('[user@]host[:port]', a jump host in front of sshHost),
 //   ssl, sslCaFile, sslCertFile, sslKeyFile, sslRejectUnauthorized, labelColor, readOnlyMode,
@@ -39,6 +40,7 @@ const ENGINES: Record<string, EngineId> = {
   mysql: 'mysql',
   mariadb: 'mariadb',
   sqlite: 'sqlite',
+  sqlserver: 'sqlserver',
 };
 
 const COLORS: Record<string, string> = {
@@ -88,6 +90,9 @@ function mapRow(row: Row, ask: SecretKey[], warnings: string[]): ConnectionDraft
         keyFile: text(row['sslKeyFile']),
       }
     : { ...draft.ssl, mode: 'disable' };
+  // SQL Server's "Trust server certificate": encrypted, the certificate unchecked.
+  if (engine === 'sqlserver' && flag(row['trustServerCertificate']))
+    draft.ssl = { ...draft.ssl, mode: 'require' };
 
   if (flag(row['sshEnabled'])) {
     const user = text(row['sshUsername']);

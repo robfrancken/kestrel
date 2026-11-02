@@ -15,8 +15,8 @@ import { DOMParser } from '@xmldom/xmldom';
 // Helpers every importer shares: candidate keys, an empty draft and tolerant field readers. Files are read through
 // source-file.ts.
 
-/** Engines v1 can import; any other engine becomes a candidate with `supported: false`. */
-const SUPPORTED: readonly EngineId[] = ['postgres', 'mysql', 'mariadb', 'sqlite'];
+/** Engines the importers can bring over; any other engine becomes a candidate with `supported: false`. */
+const SUPPORTED: readonly EngineId[] = ['postgres', 'mysql', 'mariadb', 'sqlite', 'sqlserver'];
 
 /**
  * A candidate's key: `source:folder/folder:id`, each part URI-encoded. The import params carry only keys and drafts,
@@ -35,7 +35,17 @@ export function parseKey(key: string): { source: string; folders: string[]; id: 
   };
 }
 
-/** A draft with every field at its default: no group, `development`, TLS preferred (disabled for files). */
+/**
+ * Engines whose imported connections start at verify-full, as new ones do in the form: SQL Server's Prefer doesn't check
+ * the certificate, and Redshift's and ClickHouse Cloud's chain to public authorities (review of #452, a coordinator
+ * decision; WP 5.5).
+ */
+const VERIFIED_BY_DEFAULT: readonly EngineId[] = ['sqlserver', 'redshift', 'clickhouse'];
+
+/**
+ * A draft with every field at its default: no group, `development`, TLS preferred (verified for SQL Server, Redshift and ClickHouse,
+ * disabled for files).
+ */
 export function emptyDraft(name: string, engine: EngineId): ConnectionDraft {
   return {
     name,
@@ -50,7 +60,12 @@ export function emptyDraft(name: string, engine: EngineId): ConnectionDraft {
     database: null,
     user: null,
     file: null,
-    ssl: { mode: engine === 'sqlite' ? 'disable' : 'prefer', caFile: null, certFile: null, keyFile: null },
+    ssl: {
+      mode: engine === 'sqlite' ? 'disable' : VERIFIED_BY_DEFAULT.includes(engine) ? 'verify-full' : 'prefer',
+      caFile: null,
+      certFile: null,
+      keyFile: null,
+    },
     ssh: null,
     options: {},
     secretPolicy: {},

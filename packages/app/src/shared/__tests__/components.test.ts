@@ -38,6 +38,10 @@ describe('shared components', () => {
       '[data-testid="shared.engineIcon.duckdb"]',
     );
     expect(duckdb.text()).toBe('Dk');
+    const sqlserver = mount(EngineIcon, { props: { engine: 'sqlserver' } }).find(
+      '[data-testid="shared.engineIcon.sqlserver"]',
+    );
+    expect(sqlserver.text()).toBe('Ms');
     // WP 5.6: CockroachDB and Amazon Redshift, profiles of the Postgres driver, get marks of their own; WP 5.5: ClickHouse.
     for (const [engine, label] of [
       ['cockroachdb', 'Cr'],

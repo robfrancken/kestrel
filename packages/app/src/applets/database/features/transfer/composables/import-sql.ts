@@ -11,7 +11,10 @@ import type { FeatureContext } from '#app/shell/types';
 /** Engines whose tables are named in their database, as their dialects qualify them. */
 const IN_DATABASE: ReadonlySet<EngineId> = new Set(['mysql', 'mariadb', 'clickhouse']);
 
-/** The table name as each engine's dialect qualifies it (database for MySQL and ClickHouse, schema for Postgres). */
+/**
+ * The table name as each engine's dialect qualifies it (database for MySQL and ClickHouse, schema for Postgres and SQL
+ * Server).
+ */
 export function qualifiedName(
   engine: EngineId,
   ref: Pick<ObjectRef, 'database' | 'schema' | 'name'>,
@@ -20,7 +23,8 @@ export function qualifiedName(
   const quote = (name: string): string => quoteIdentifier(name, dialect);
   if (IN_DATABASE.has(engine))
     return ref.database ? `${quote(ref.database)}.${quote(ref.name)}` : quote(ref.name);
-  if (engine === 'postgres' && ref.schema !== null) return `${quote(ref.schema)}.${quote(ref.name)}`;
+  if ((engine === 'postgres' || engine === 'sqlserver') && ref.schema !== null)
+    return `${quote(ref.schema)}.${quote(ref.name)}`;
   return quote(ref.name);
 }
 

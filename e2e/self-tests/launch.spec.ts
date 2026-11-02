@@ -63,6 +63,7 @@ test('exposes a typed core client that answers app.info', async ({ core, dataDir
     'postgres',
     'redshift',
     'sqlite',
+    'sqlserver',
   ]);
 });
 

@@ -1,6 +1,9 @@
-import type { ObjectKind, ObjectRef } from '@suite/contracts';
-import { afterEach, describe, expect, it } from 'vitest';
+import type { DriverCapabilities, EngineId, ObjectKind, ObjectRef } from '@suite/contracts';
+import { createMockCoreClient } from '@suite/mock-core/testing';
+import { createPinia, setActivePinia } from 'pinia';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { useConnectionsStore } from '#app/shell/stores/connections';
 import type { MenuContext, MenuContribution } from '#app/shell/types';
 import feature from '../feature';
 import { useTransferUiStore } from '../stores/ui';
@@ -126,7 +129,44 @@ describe('objectContext: back up and restore', () => {
   });
 });
 
+// WP 5.3 plan Q9: an engine without backups (SQL Server, DuckDB, libSQL: `capabilities.backup` null) shows no Back
+// up… or Restore…, which would open a dialog that only ends in UNSUPPORTED.
+describe('back up and restore follow the driver’s capabilities', () => {
+  const commands = ['transfer.backup', 'transfer.restore'];
+  const database: ObjectRef = {
+    connectionId: conn,
+    database: 'shop',
+    schema: null,
+    name: 'shop',
+    kind: 'database',
+  };
+  const capabilitiesOf = async (): Promise<Record<string, DriverCapabilities>> =>
+    Object.fromEntries((await createMockCoreClient().drivers.list()).map((d) => [d.engine, d.capabilities]));
+
+  it.each([
+    ['sqlserver', false],
+    ['duckdb', false],
+    ['libsql', false],
+    ['postgres', true],
+    ['mysql', true],
+    ['sqlite', true],
+  ] as const)('on %s: shown %s', async (engine: EngineId, expected) => {
+    const capabilities = (await capabilitiesOf())[engine] ?? null;
+    expect(capabilities).not.toBeNull();
+    const open = { 'connection.engine': engine, 'connection.capabilities': capabilities };
+    for (const command of commands) {
+      expect(
+        shown(entry('objectContext', command), context({ ...open, target: { ref: database } })),
+        command,
+      ).toBe(expected);
+      expect(shown(entry('app.file', command), context(open)), command).toBe(expected);
+    }
+  });
+});
+
 describe('connectionContext', () => {
+  beforeEach(() => setActivePinia(createPinia()));
+
   it("offers Back up… and Restore… on a connection list row, for the row's connection", () => {
     for (const command of ['transfer.backup', 'transfer.restore']) {
       const m = entry('connectionContext', command);
@@ -135,6 +175,36 @@ describe('connectionContext', () => {
       expect(shown(m, ctx), command).toBe(true);
       expect(m.args?.(ctx), command).toEqual({ connectionId: CONNECTION_IDS.stagingShop });
       expect(shown(m, context({ 'connection.id': null })), command).toBe(false);
+    }
+  });
+
+  it('hides them on a row whose connection is open here on an engine without backups', async () => {
+    const client = createMockCoreClient();
+    const { id } = await client.connections.save({
+      draft: {
+        name: 'orders',
+        engine: 'sqlserver',
+        groupId: null,
+        color: null,
+        environment: 'development',
+        safeMode: 'default',
+        host: 'mssql.example.test',
+        port: 1433,
+        socketPath: null,
+        database: null,
+        user: 'sa',
+        file: null,
+        ssl: { mode: 'verify-full', caFile: null, certFile: null, keyFile: null },
+        ssh: null,
+        options: {},
+        secretPolicy: {},
+      },
+    });
+    useConnectionsStore().opened(await client.connections.open({ id }));
+    for (const command of ['transfer.backup', 'transfer.restore']) {
+      const m = entry('connectionContext', command);
+      expect(shown(m, context({ 'connection.id': null, target: { connectionId: id } })), command).toBe(false);
+      expect(shown(m, context({ target: { connectionId: CONNECTION_IDS.stagingShop } })), command).toBe(true);
     }
   });
 });

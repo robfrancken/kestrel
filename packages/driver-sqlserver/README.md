@@ -1,6 +1,6 @@
 # @suite/driver-sqlserver
 
-The SQL Server driver (WP 5.3), on `tedious` 20.3.8, pinned exactly and patched (below). It connects to SQL Server 2017 and later, Azure SQL Database and Azure SQL Managed Instance with a SQL login. WP 5.3 PR 6 registers the driver in the core.
+The SQL Server driver (WP 5.3), on `tedious` 20.3.8, pinned exactly and patched (below). It connects to SQL Server 2017 and later, Azure SQL Database and Azure SQL Managed Instance with a SQL login. The core registers it in `packages/core/src/drivers/sqlserver.ts`; the docs call it a preview until it has run against a live SQL Server.
 
 ## Public API
 
@@ -20,7 +20,7 @@ The SQL Server driver (WP 5.3), on `tedious` 20.3.8, pinned exactly and patched 
   | `prefer`, `require`        | Encrypted, without checking the certificate. `prefer` never falls back to plain text: a server that can't encrypt fails with TLS_ERROR.                                                                            |
   | `verify-ca`, `verify-full` | The certificate chain and the host name are checked (tedious always checks the name), with TLS 1.2 at least. The connection's CA file is used when it has one; otherwise Node's own store.                         |
 
-  **Strict encryption** is TDS 8.0, TLS before anything else, and it needs a verify mode. Client certificates are refused: SQL Server doesn't sign in with them.
+  New and imported SQL Server connections start at `verify-full` (the app's form and the core's importers), and a certificate that fails its check gives TLS_ERROR with a hint to choose `require` for a self-signed local server. **Strict encryption** is TDS 8.0, TLS before anything else, and it needs a verify mode. Client certificates are refused: SQL Server doesn't sign in with them.
 
 - **The login.** Only SQL logins: a user written `DOMAIN\user` is refused. The password goes only into tedious's `authentication.options.password`. The workstation name sent is the app's, never this computer's host name.
 
@@ -118,7 +118,7 @@ The sys catalog views, every value bound, every query reported. A database other
 - `lib/value-parser.js`:
   - `decimal`, `numeric`, `money` and `smallmoney` are read as exact decimal strings (tedious divides them into a JS number);
   - a `datetimeoffset` keeps its offset, as a non-enumerable `offsetMinutes` (tedious reads it and drops it).
-- `lib/connection.js`: `@azure/identity` loads only when an Entra credential is built, which this driver never does. Loading tedious then loads no Azure library and no HTTP client that would bypass the egress gate.
+- `lib/connection.js`: `@azure/identity` loads only when an Entra credential is built, which this driver never does. Loading tedious then loads none of Azure's sign-in libraries and no HTTP client that would bypass the egress gate: only `@azure/core-auth`, the `@azure/core-util` and `@azure/abort-controller` it loads, and ts-http-runtime's internal util. The desktop build ships those and leaves out the rest (`apps/desktop/electron-builder.config.mjs`).
 
 `test/tedious-patch.test.ts` checks both changes. Upstream issues asking for both changes haven't been filed yet. Each part of the patch goes when a tedious release has it.
 

@@ -94,13 +94,29 @@ export function builderConfig(brand, env = {}, repository = undefined) {
     // Written into the packaged package.json, where Electron reads the app's name.
     extraMetadata: { productName: brand.name, author: `${brand.name} contributors` },
     directories: { output: 'dist', buildResources: 'build' },
+    // electron-builder filters dependencies with the `!` patterns here alone (app-builder-lib's
+    // getNodeModuleFileMatcher): a pattern that names a dependency's files to include them is never read.
     files: [
       'out/**/*',
       '!out/mcp/**',
       'package.json',
       // DuckDB's binding (WP 5.4): one package per platform and arch; each build keeps only its own.
-      '!**/node_modules/@duckdb/node-bindings-*/**',
-      '**/node_modules/@duckdb/node-bindings-${platform}-${arch}/**',
+      '!**/node_modules/@duckdb/node-bindings-!(${platform}-${arch})/**',
+      // tedious (WP 5.3): its patch loads @azure/core-auth alone, which loads core-util, abort-controller and
+      // ts-http-runtime's internal util. Azure's sign-in libraries, every HTTP client and proxy agent, which would
+      // make requests outside the egress gate, and @types/node, which tedious lists too, stay out (about 50 MB).
+      '!**/node_modules/@azure/!(core-auth|core-util|abort-controller)/**',
+      '!**/node_modules/@typespec/ts-http-runtime/dist/!(commonjs){,/**}',
+      '!**/node_modules/@typespec/ts-http-runtime/dist/commonjs/!(util|env.js|package.json){,/**}',
+      '!**/node_modules/{agent-base,http-proxy-agent,https-proxy-agent}/**',
+      '!**/node_modules/{@types/node,undici-types}/**',
+      // …and what only those sign-in libraries use (a browser opener, JWTs), and readable-stream's own copies of
+      // what Node has built in, which bl's never loads. builder-config.test.mjs checks the list against a run.
+      '!**/node_modules/{@azure-rest,open,wsl-utils,powershell-utils,is-wsl,is-inside-container,is-docker,is-in-ssh}/**',
+      '!**/node_modules/{define-lazy-prop,default-browser,default-browser-id,bundle-name,run-applescript,tslib}/**',
+      '!**/node_modules/{jsonwebtoken,jws,jwa,ecdsa-sig-formatter,buffer-equal-constant-time}/**',
+      '!**/node_modules/lodash.{includes,isboolean,isinteger,isnumber,isplainobject,isstring,once}/**',
+      '!**/node_modules/{events,buffer,ieee754,base64-js,abort-controller,event-target-shim,@types/readable-stream}/**',
     ],
     extraResources: [{ from: 'build/whats-new.md', to: 'whats-new.md' }, MCP, ...FONT_LICENSES],
     // duckdb.node loads libduckdb from its own folder (@rpath), so the whole binding package leaves the asar.

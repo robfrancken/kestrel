@@ -35,6 +35,17 @@ const DUCKDB_MEMORY = {
   secretPolicy: {},
 };
 
+/** A SQL Server on this computer's port 1, where nothing listens: unencrypted, as only loopback hosts may be. */
+const SQLSERVER_NOWHERE = {
+  ...DUCKDB_MEMORY,
+  name: 'sqlserver',
+  engine: 'sqlserver',
+  host: '127.0.0.1',
+  port: 1,
+  user: 'sa',
+  file: null,
+};
+
 /** A ClickHouse server on a port nothing listens on, over plain HTTP to this computer: no server, no password. */
 const CLICKHOUSE_NOWHERE = {
   ...DUCKDB_MEMORY,
@@ -59,6 +70,7 @@ export async function expectCoreReachable(page: Page): Promise<void> {
     'postgres',
     'redshift',
     'sqlite',
+    'sqlserver',
   ]);
   // DuckDB's native library loads on its first connection (WP 5.4): an in-memory one proves the build ships it, and
   // that the lazy stand-in hands the driver the real module.
@@ -68,6 +80,17 @@ export async function expectCoreReachable(page: Page): Promise<void> {
   );
   expect(tested?.ok).toBe(true);
   expect(tested?.serverVersion).toMatch(/^DuckDB \d/);
+  // tedious loads on a SQL Server connection's first socket (WP 5.3): a refused one proves the build ships it and
+  // the Azure packages it still loads, and that the stand-in hands the driver the real module.
+  const sqlserverRefused = await page.evaluate(
+    (draft) => (window as TestWindow).suiteTest?.testConnection(draft),
+    SQLSERVER_NOWHERE,
+  );
+  expect(sqlserverRefused?.ok).toBe(false);
+  expect(sqlserverRefused?.steps.find((step) => step.status === 'error')?.error?.code).toBe(
+    'CONNECTION_REFUSED',
+  );
+
   // ClickHouse's client is a lazy dependency too (WP 5.5): a refused connection proves it loads and sends its request
   // through the egress gate, rather than failing to load.
   const refused = await page.evaluate(

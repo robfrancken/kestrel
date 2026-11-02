@@ -22,6 +22,7 @@ describe('driver registry', () => {
       'postgres',
       'redshift',
       'sqlite',
+      'sqlserver',
     ]);
     expect(registry.get('mariadb').info.displayName).toBe('MariaDB');
   });

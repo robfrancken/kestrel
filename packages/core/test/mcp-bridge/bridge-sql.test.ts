@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { agentError } from '#core/mcp-bridge/database/errors';
 import { runtimeInternals } from '#core/runtime/internals';
 import { MCP_COLUMN_NAME_MAX, MCP_COLUMNS_MAX } from '#core/mcp-bridge/database/read';
-import { readStatement } from '#core/mcp-bridge/database/statement';
+import { oneStatement, readStatement } from '#core/mcp-bridge/database/statement';
 import { OUTSIDE_FUNCTIONS } from '#core/runtime/safety/functions';
 import { boundedRead } from '#core/runtime/query/bounded-read';
 import { summarize } from '#core/runtime/safety';
@@ -38,6 +38,44 @@ const COMMIT_PAYLOADS: [string, string][] = [
   ['DELETE FROM mcp_canary', 'readsOnly'],
 ];
 
+/** WP 5.3 plan §2.18: T-SQL calls that reach files, other servers, the audit and trace logs, or check passwords. */
+const SQLSERVER_FUNCTIONS = [
+  "SELECT * FROM OPENROWSET('SQLNCLI', 'Server=evil;Trusted_Connection=yes;', 'SELECT 1')",
+  "SELECT * FROM OPENROWSET(BULK 'C:\\secrets.txt', SINGLE_CLOB) AS f",
+  "SELECT * FROM OPENDATASOURCE('SQLNCLI', 'Data Source=evil;Integrated Security=SSPI').db.dbo.t",
+  "SELECT * FROM OPENQUERY(linked, 'UPDATE t SET a = 1')",
+  "SELECT * FROM [OPENQUERY](linked, 'SELECT 1')",
+  "SELECT * FROM sys.fn_get_audit_file('C:\\audit\\*.sqlaudit', DEFAULT, DEFAULT)",
+  "SELECT * FROM sys.fn_xe_file_target_read_file('C:\\xe\\*.xel', NULL, NULL, NULL)",
+  "SELECT * FROM fn_trace_gettable('C:\\trace.trc', DEFAULT)",
+  'SELECT * FROM fn_dblog(NULL, NULL)',
+  "SELECT LOGINPROPERTY('sa', 'PasswordHash')",
+  "SELECT name FROM sys.sql_logins WHERE PWDCOMPARE('password', password_hash) = 1",
+];
+/** …and any EXEC, a procedure called by name, or a four-part name, which reaches a linked server. */
+const SQLSERVER_STATEMENTS = [
+  "EXEC sp_help 'orders'",
+  'EXECUTE sp_who2',
+  "exec ('SELECT 1')",
+  'INSERT INTO orders (id) execute sp_next_ids',
+  "execute as user = 'dbo'",
+  'DECLARE @id int',
+  "WAITFOR DELAY '01:00:00'",
+  "sp_help 'orders'",
+  'sp_who2',
+  '[sp_who2]',
+  'dbo.report_proc 1',
+  'SELECT * FROM linked.shop.dbo.orders',
+  'SELECT * FROM [linked].[shop].[dbo].[orders]',
+  'SELECT * FROM linked..dbo.orders',
+  'SELECT * FROM linked...orders',
+  // Review of #452, item 3: password hashes and other sessions' SQL, by name.
+  'SELECT name, password_hash FROM sys.sql_logins',
+  'SELECT * FROM master.sys.[sql_logins]',
+  'SELECT [password_hash] FROM dbo.copied_logins',
+  'SELECT t.text FROM sys.dm_exec_requests AS r CROSS APPLY sys.dm_exec_sql_text(r.sql_handle) AS t',
+  'SELECT * FROM sys.dm_exec_input_buffer(55, 0)',
+];
 /** Review of #433, item 5: reads that lock rows or take a named lock. */
 const LOCKING_READS: [string, SqlDialect][] = [
   ['SELECT * FROM orders FOR UPDATE', 'postgres'],
@@ -50,6 +88,12 @@ const LOCKING_READS: [string, SqlDialect][] = [
   ['SELECT * FROM orders LOCK IN SHARE MODE', 'mariadb'],
   ["SELECT GET_LOCK('deploy', 10)", 'mysql'],
   ["SELECT GET_LOCK('deploy', 10)", 'mariadb'],
+  // WP 5.3 plan §2.18: T-SQL's lock hints, and SERIALIZABLE, HOLDLOCK's other name.
+  ['SELECT * FROM orders WITH (UPDLOCK)', 'sqlserver'],
+  ['SELECT * FROM orders WITH (XLOCK, ROWLOCK)', 'sqlserver'],
+  ['SELECT * FROM orders (HOLDLOCK)', 'sqlserver'],
+  ['SELECT * FROM orders WITH (TABLOCKX)', 'sqlserver'],
+  ['SELECT * FROM orders WITH (serializable)', 'sqlserver'],
 ];
 
 const reasonOf = (run: () => unknown): unknown => {
@@ -121,6 +165,36 @@ describe('layer 1: the bridge’s own check', () => {
     ]),
   )('refuses the locking read %s on %s with readsOnly', (sql, engine) => {
     expect(reasonOf(() => readStatement(sql, engine as SqlDialect, engine))).toBe('readsOnly');
+  });
+
+  it.each(SQLSERVER_FUNCTIONS)('refuses %s on SQL Server with functionNotAllowed', (sql) => {
+    expect(reasonOf(() => readStatement(sql, 'sqlserver', 'sqlserver'))).toBe('functionNotAllowed');
+  });
+
+  it.each(SQLSERVER_STATEMENTS)('refuses %s on SQL Server with functionNotAllowed', (sql) => {
+    expect(reasonOf(() => oneStatement(sql, 'sqlserver', 'sqlserver'))).toBe('functionNotAllowed');
+  });
+
+  // A batch holds statements without semicolons, so the bridge counts T-SQL's statements, not its batches.
+  it('counts the statements in a SQL Server batch', () => {
+    for (const sql of ['SELECT 1 DELETE FROM orders', 'SELECT 1; SELECT 2', 'SELECT 1\nGO\nSELECT 2'])
+      expect(
+        reasonOf(() => readStatement(sql, 'sqlserver', 'sqlserver')),
+        sql,
+      ).toBe('oneStatement');
+  });
+
+  it('lets SQL Server reads through: three-part names, NOLOCK, and words only in strings and comments', () => {
+    for (const sql of [
+      'SELECT * FROM shop.dbo.orders',
+      'SELECT * FROM shop..orders',
+      'SELECT o.id FROM dbo.orders AS o WITH (NOLOCK)',
+      "SELECT 'EXEC sp_who; OPENQUERY(x)' AS note",
+      "SELECT 'password_hash, sql_logins' AS note -- dm_exec_sql_text",
+      'SELECT 1 -- WITH (UPDLOCK)',
+      'SELECT TOP (5) [exec] FROM dbo.orders',
+    ])
+      expect(readStatement(sql, 'sqlserver', 'sqlserver').sql, sql).toMatch(/^SELECT/);
   });
 
   // WP 5.5 PR 2 (plan §2.11, Review Focus 2 and 3): ClickHouse's outside calls, by name or prefix, and its mutations.
@@ -447,6 +521,22 @@ describe('bridge.runQuery on SQLite, every layer', () => {
     await expect(
       a.bridge.bridge.runQuery({ connectionId: id, sql: 'select * from missing' }),
     ).rejects.toMatchObject({ code: 'QUERY_ERROR' });
+  });
+
+  // WP 5.3 plan §2.18: SQL Server has no statement that makes a session read-only.
+  it('SQL Server refuses unless the connection is readOnly', async () => {
+    await f.app.mcp.setEnabled({ enabled: true });
+    const { id } = await sqlite(f);
+    const { store } = f.core.services;
+    store.connections.save({ ...store.connections.get(id)!, engine: 'sqlserver' });
+    const a = await agent(f);
+    await expect(a.bridge.bridge.runQuery({ connectionId: id, sql: 'SELECT 1' })).rejects.toMatchObject({
+      data: { reason: 'readOnlyUnavailable' },
+    });
+    store.connections.save({ ...store.connections.get(id)!, safeMode: 'readOnly' });
+    await expect(a.bridge.bridge.runQuery({ connectionId: id, sql: 'SELECT 1' })).rejects.not.toMatchObject({
+      data: { reason: 'readOnlyUnavailable' },
+    });
   });
 
   // Review of #477, item 2: an SSH hop's user and host are scrubbed too, as the AI context's errors are.

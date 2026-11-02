@@ -9,7 +9,7 @@ import { ensureOpen, plural, portableDialect, throwIfCancelled } from '../common
 import { ioError, requireFolder } from '../io';
 import { mysqlScriptFrame } from './mysql';
 import { resolveSource, type ExportUnit } from './sources';
-import { createExportFormatter, createTempFileWriter, EXTENSIONS } from './writer';
+import { createExportFormatter, createTempFileWriter, ddlScript, EXTENSIONS } from './writer';
 
 // transfer.export (spec 02 §5.19, WP 2.5 item 2): rows stream from the source through a formatter into a temporary
 // file with backpressure; the file is renamed into place on success and removed on cancel or error.
@@ -106,9 +106,8 @@ async function exportUnit(
           ...(dialect ? { dialect } : {}),
         });
         if (params.format === 'sql' && params.options.sqlIncludeCreate) {
-          const ddl = (await unit.ddl())?.trim();
-          if (ddl)
-            await writer.write(`${ddl.endsWith(';') ? ddl : `${ddl};`}${nl}${nl}`.replace(/\r?\n/g, nl));
+          const ddl = await unit.ddl();
+          if (ddl) await writer.write(ddlScript(ddl, nl));
         }
         await writer.write(formatter.begin());
       },

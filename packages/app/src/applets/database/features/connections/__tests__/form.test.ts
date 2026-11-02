@@ -62,8 +62,32 @@ describe('engine and fields', () => {
     expect(byTestId('connections.form.tls.mode')).toBeNull();
   });
 
-  // WP 5.6 (plan §2.9): Amazon Redshift is a preview until PR 7 checks it against a live cluster.
-  it('notes that Amazon Redshift is a preview, and no other engine', async () => {
+  // Review of #452, item 1: SQL Server's Prefer and Require encrypt without checking the certificate, and none of its
+  // modes falls back to plain text, so its TLS section says so.
+  it('says what each TLS mode does on SQL Server', async () => {
+    app = await mountConnections();
+    await openNew();
+    const option = (mode: string): string | undefined =>
+      document
+        .querySelector(`[data-testid="connections.form.tls.mode"] option[value="${mode}"]`)
+        ?.textContent?.trim();
+    expect(option('prefer')).toBe('Prefer (use TLS when the server offers it)');
+    expect(byTestId('connections.form.tls.help')).toBeNull();
+
+    await click('connections.form.engine.sqlserver');
+    expect(input('connections.form.tls.mode').value).toBe('verify-full');
+    expect(option('prefer')).toBe('Prefer (encrypted; the certificate isn’t checked)');
+    expect(option('require')).toBe('Require (encrypted; the certificate isn’t checked)');
+    expect(option('verify-ca')).toBe('Require and verify the CA and host name');
+    expect(option('verify-full')).toBe('Require and verify the CA and host name');
+    expect(byTestId('connections.form.tls.help')?.textContent).toContain(
+      'SQL Server never falls back to an unencrypted connection',
+    );
+  });
+
+  // WP 5.6 (plan §2.9): Amazon Redshift is a preview until PR 7 checks it against a live cluster. SQL Server is one
+  // too (WP 5.3), as its docs say.
+  it('notes that Amazon Redshift and SQL Server are previews, and no other engine', async () => {
     app = await mountConnections();
     await openNew();
     for (const engine of ['postgres', 'cockroachdb', 'mysql', 'mariadb', 'sqlite', 'libsql', 'duckdb']) {
@@ -73,6 +97,10 @@ describe('engine and fields', () => {
     await click('connections.form.engine.redshift');
     expect(byTestId('connections.form.engine.preview')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
       'Preview: Not checked against a live Amazon Redshift cluster yet.',
+    );
+    await click('connections.form.engine.sqlserver');
+    expect(byTestId('connections.form.engine.preview')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'Preview: Not checked against a live SQL Server yet.',
     );
   });
 

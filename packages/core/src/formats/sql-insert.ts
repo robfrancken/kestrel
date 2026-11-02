@@ -4,7 +4,8 @@ import { lineFormatter, type FormatOptions, type RowFormatter } from './types';
 
 // One INSERT statement per row. With a Dialect, identifiers and literals are the engine's own; without one, standard
 // SQL: "double-quoted" identifiers, 'single-quoted' strings with quotes doubled, typed literals for dates and times
-// (DATE '…', TIMESTAMP '…'), X'…' for binary and ARRAY[…] for arrays. Headers don't apply.
+// (DATE '…', TIMESTAMP '…'), X'…' for binary and ARRAY[…] for arrays. Headers don't apply. With statementsPerBatch, a
+// `GO` line ends each batch of that many statements and the last one, as SQL Server's tools split scripts.
 
 const NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
 
@@ -51,14 +52,32 @@ export function sqlInsertFormatter(options: FormatOptions): RowFormatter {
   const perInsert = Math.max(1, Math.trunc(options.rowsPerInsert ?? 1));
   const prefix = `INSERT INTO ${identifier(options.tableName ?? 'result')} (${options.columns.map(identifier).join(', ')}) VALUES`;
   const tuple = (row: CellValue[]): string => `(${row.map(literal).join(', ')})`;
-  if (perInsert === 1) return lineFormatter([], (row: CellValue[]) => `${prefix} ${tuple(row)};`, nl);
+  const perBatch = options.statementsPerBatch;
+  let statements = 0;
+  /** The GO line that follows statement number `statements` when it ends a batch, or the last one (`last`). */
+  const go = (last: boolean): string =>
+    perBatch !== undefined &&
+    statements > 0 &&
+    (last ? statements % perBatch !== 0 : statements % perBatch === 0)
+      ? `${nl}GO`
+      : '';
+  if (perInsert === 1) {
+    const lines = lineFormatter(
+      [],
+      (row: CellValue[]) => {
+        statements++;
+        return `${prefix} ${tuple(row)};${go(false)}`;
+      },
+      nl,
+    );
+    return { ...lines, end: () => go(true) };
+  }
   // Several rows per statement: rows are held until a statement is full, so batches don't change the output.
   let held: string[] = [];
-  let statements = 0;
   const statement = (): string => {
     const text = `${statements++ === 0 ? '' : nl}${prefix}${nl}  ${held.join(`,${nl}  `)};`;
     held = [];
-    return text;
+    return text + go(false);
   };
   return {
     begin: () => '',
@@ -70,6 +89,6 @@ export function sqlInsertFormatter(options: FormatOptions): RowFormatter {
       }
       return text;
     },
-    end: () => (held.length > 0 ? statement() : ''),
+    end: () => (held.length > 0 ? statement() : '') + go(true),
   };
 }

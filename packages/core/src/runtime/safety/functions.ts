@@ -57,7 +57,7 @@ const CLICKHOUSE_OUTSIDE: readonly string[] = [
 /**
  * The functions that reach outside the connection, by engine; `*` matches by prefix. An engine without a list takes
  * its dialect's (a Postgres-compatible engine, Postgres's). CockroachDB and Redshift have dialects of their own, so
- * they name Postgres's list (WP 5.6); WP 5.3 adds `sqlserver` when that engine lands.
+ * they name Postgres's list (WP 5.6).
  */
 export const OUTSIDE_FUNCTIONS: Readonly<Record<string, readonly string[]>> = {
   postgres: POSTGRES_OUTSIDE,
@@ -67,6 +67,18 @@ export const OUTSIDE_FUNCTIONS: Readonly<Record<string, readonly string[]>> = {
   mysql: ['load_file', 'sys_exec', 'sys_eval', 'lambda_sync', 'lambda_async'],
   mariadb: ['load_file', 'sys_exec', 'sys_eval', 'lambda_sync', 'lambda_async'],
   clickhouse: CLICKHOUSE_OUTSIDE,
+  // WP 5.3: files and other servers, the audit, trace and transaction logs, and password checks
+  sqlserver: [
+    'openrowset',
+    'opendatasource',
+    'openquery',
+    'fn_get_audit_file',
+    'fn_xe_file_target_read_file',
+    'fn_trace_gettable',
+    'fn_dblog',
+    'loginproperty',
+    'pwdcompare',
+  ],
 };
 
 /** `table`'s list for `engine`, with its dialect's when they differ. */
@@ -91,7 +103,7 @@ export const meaningfulTokens = (sql: string, dialect: SqlDialect): Token[] =>
   tokenize(sql, dialect).filter((t) => t.type !== 'whitespace' && t.type !== 'comment');
 
 /** A name as the server reads it: unquoted, case-folded. A `"…"` string is one on MySQL with ANSI_QUOTES. */
-function nameOf(token: Token, dialect: SqlDialect): string | null {
+export function nameOf(token: Token, dialect: SqlDialect): string | null {
   // ClickHouse's `“…”` names take no escapes and no doubled quotes.
   if (token.type === 'quotedIdentifier' && token.text.startsWith('“'))
     return token.text.slice(1, -1).toLowerCase();

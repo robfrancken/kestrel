@@ -3,15 +3,17 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import type { CellValue, ExportFormat, ExportOptions } from '@suite/contracts';
+import type { DriverDescriptor } from '@suite/driver-api';
 import { mysqlDescriptor } from '@suite/driver-mysql';
 import { postgresDescriptor } from '@suite/driver-postgres';
+import { sqlserverDescriptor } from '@suite/driver-sqlserver';
 import Database from 'better-sqlite3';
 import { describe, expect, it, vi } from 'vitest';
 
 import { columnKey } from '#core/transfer/insert-columns';
 import { exportFileNames, startExport } from '#core/transfer/export/export';
 import { resolveSource } from '#core/transfer/export/sources';
-import { createExportFormatter, createTempFileWriter } from '#core/transfer/export/writer';
+import { createExportFormatter, createTempFileWriter, ddlScript } from '#core/transfer/export/writer';
 import { connectionConfig } from '../runtime/fakes';
 import { setupTransfer } from './setup';
 
@@ -166,6 +168,65 @@ describe('export formats (golden files)', () => {
   it('writes an empty JSON array and nothing else for no rows', () => {
     const f = createExportFormatter('json', {}, { columns: COLUMNS, tableName: 't' });
     expect(f.begin() + f.end()).toBe('[]\n');
+  });
+});
+
+// WP 5.3 plan §2.11: SQL Server runs a script batch by batch, so a T-SQL export ends a batch with a GO line every
+// 1,000 statements and after the last, and an INSERT … VALUES holds at most the 1,000 rows SQL Server takes.
+describe('SQL exports for SQL Server', () => {
+  const rowsOf = (count: number): CellValue[][] =>
+    Array.from({ length: count }, (_, i) => [i + 1, `v${i + 1}`]);
+  const exported = (
+    descriptor: Pick<DriverDescriptor, 'createDialect'>,
+    options: ExportOptions,
+    rows: CellValue[][],
+  ) => {
+    const f = createExportFormatter('sql', options, {
+      columns: COLUMNS,
+      tableName: 't',
+      dialect: descriptor.createDialect(null),
+    });
+    return f.begin() + f.rows(rows.slice(0, 700)) + f.rows(rows.slice(700)) + f.end();
+  };
+  /** The 1-based numbers of the statements a GO line follows. */
+  const goAfter = (text: string): number[] => {
+    const found: number[] = [];
+    let statements = 0;
+    for (const line of text.split('\n')) {
+      if (line.startsWith('INSERT')) statements++;
+      if (line === 'GO') found.push(statements);
+    }
+    return found;
+  };
+
+  it('writes a GO line after statements 1,000, 2,000 and the last', () => {
+    const text = exported(sqlserverDescriptor, {}, rowsOf(2500));
+    expect(goAfter(text)).toEqual([1000, 2000, 2500]);
+    expect(text.endsWith(';\nGO\n')).toBe(true);
+    expect(text).toContain("INSERT INTO [t] ([id], [value]) VALUES (1000, N'v1000');\nGO\nINSERT INTO [t]");
+  });
+
+  it('holds at most 1,000 rows in one INSERT', () => {
+    const text = exported(sqlserverDescriptor, { sqlRowsPerInsert: 5000 }, rowsOf(2500));
+    const inserts = text.split('INSERT INTO').slice(1);
+    expect(inserts.map((insert) => insert.match(/^ {2}\(/gm)?.length)).toEqual([1000, 1000, 500]);
+    expect(goAfter(text)).toEqual([3]);
+  });
+
+  it("ends a table's DDL with a semicolon unless it ends with a GO line", () => {
+    expect(ddlScript('CREATE TABLE t (a int)', '\n')).toBe('CREATE TABLE t (a int);\n\n');
+    expect(ddlScript('CREATE TABLE [t] ([a] int);\nGO\n', '\r\n')).toBe(
+      'CREATE TABLE [t] ([a] int);\r\nGO\r\n\r\n',
+    );
+    expect(ddlScript('  ', '\n')).toBe('');
+  });
+
+  it('writes no GO line for no rows, or for another engine', () => {
+    expect(exported(sqlserverDescriptor, {}, [])).toBe('');
+    expect(exported(postgresDescriptor, {}, rowsOf(2500))).not.toMatch(/^GO$/m);
+    expect(
+      exported(postgresDescriptor, { sqlRowsPerInsert: 5000 }, rowsOf(2500)).split('INSERT INTO'),
+    ).toHaveLength(2);
   });
 });
 

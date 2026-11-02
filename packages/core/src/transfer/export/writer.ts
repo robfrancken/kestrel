@@ -28,12 +28,33 @@ export const EXTENSIONS: Record<ExportFormat, string> = {
 /** Default rows per INSERT for SQL exports. */
 export const DEFAULT_ROWS_PER_INSERT = 1;
 
+/**
+ * T-SQL (WP 5.3 plan §2.11): SQL Server takes at most 1,000 rows in one INSERT … VALUES, and a script runs batch by
+ * batch, so a GO line ends every 1,000 statements, and the last.
+ */
+const TSQL_MAX_ROWS_PER_INSERT = 1000;
+const TSQL_STATEMENTS_PER_BATCH = 1000;
+
+/** A table's DDL as the start of a SQL file: a statement end, unless it ends with a T-SQL GO line, then a blank line. */
+export function ddlScript(ddl: string, nl: string): string {
+  const text = ddl.trim();
+  if (text === '') return '';
+  const ended = text.endsWith(';') || /(^|\n)GO$/i.test(text);
+  return `${ended ? text : `${text};`}${nl}${nl}`.replace(/\r?\n/g, nl);
+}
+
 export function createExportFormatter(
   format: ExportFormat,
   options: ExportOptions,
-  context: { columns: string[]; tableName: string; dialect?: Pick<Dialect, 'quoteIdentifier' | 'literal'> },
+  context: {
+    columns: string[];
+    tableName: string;
+    dialect?: Pick<Dialect, 'quoteIdentifier' | 'literal' | 'sqlToolsDialect'>;
+  },
 ): RowFormatter {
   const newline = options.lineEnding === 'crlf' ? '\r\n' : '\n';
+  const tsql = context.dialect?.sqlToolsDialect === 'sqlserver';
+  const rowsPerInsert = options.sqlRowsPerInsert ?? DEFAULT_ROWS_PER_INSERT;
   const inner = createFormatter(FORMATS[format], {
     columns: context.columns,
     includeHeaders: options.header ?? true,
@@ -45,7 +66,8 @@ export function createExportFormatter(
     nullText: options.nullText ?? '',
     newline,
     pretty: options.pretty ?? false,
-    rowsPerInsert: options.sqlRowsPerInsert ?? DEFAULT_ROWS_PER_INSERT,
+    rowsPerInsert: tsql ? Math.min(rowsPerInsert, TSQL_MAX_ROWS_PER_INSERT) : rowsPerInsert,
+    ...(tsql ? { statementsPerBatch: TSQL_STATEMENTS_PER_BATCH } : {}),
   });
   let written = false;
   const track = (text: string): string => {

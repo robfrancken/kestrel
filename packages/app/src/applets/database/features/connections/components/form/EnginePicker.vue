@@ -14,8 +14,14 @@ const store = useConnectionDraftStore();
 const shell = useShell();
 const { t } = useI18n();
 
-/** Engines shipped as a preview, with their note: Amazon Redshift until WP 5.6 PR 7 checks it against a cluster. */
-const PREVIEWS: Readonly<Record<string, string>> = { redshift: 'connections.form.preview.redshift' };
+/**
+ * Engines shipped as a preview, with their note: Amazon Redshift until WP 5.6 PR 7 checks it against a cluster, and SQL
+ * Server until it is checked against a live server (WP 5.3).
+ */
+const PREVIEWS: Readonly<Record<string, string>> = {
+  redshift: 'connections.form.preview.redshift',
+  sqlserver: 'connections.form.preview.sqlserver',
+};
 const preview = computed(() => {
   const engine = store.draft?.engine;
   return engine === undefined ? null : (PREVIEWS[engine] ?? null);

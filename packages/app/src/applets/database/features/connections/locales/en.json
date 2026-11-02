@@ -128,7 +128,8 @@
       "getMore": "Get more drivers…",
       "preview": {
         "label": "Preview:",
-        "redshift": "Not checked against a live Amazon Redshift cluster yet."
+        "redshift": "Not checked against a live Amazon Redshift cluster yet.",
+        "sqlserver": "Not checked against a live SQL Server yet."
       },
       "name": "Name",
       "group": "Group",
@@ -173,6 +174,16 @@
         "require": "Require",
         "verify-ca": "Require and verify the CA",
         "verify-full": "Require and verify the CA and host name"
+      },
+      "engines": {
+        "sqlserver": {
+          "modes": {
+            "prefer": "Prefer (encrypted; the certificate isn’t checked)",
+            "require": "Require (encrypted; the certificate isn’t checked)",
+            "verify-ca": "Require and verify the CA and host name"
+          },
+          "help": "SQL Server never falls back to an unencrypted connection. Prefer and Require don’t check the server’s certificate, which suits a local server’s self-signed one; Off is only for a server on this computer or inside an SSH tunnel."
+        }
       }
     },
     "safeMode": {
