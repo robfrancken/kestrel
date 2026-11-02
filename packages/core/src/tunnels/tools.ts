@@ -146,7 +146,7 @@ const TOOLS: Record<CloudTool, ToolInfo> = {
 const AZ_PREFIX = ['-IBm', 'azure.cli'];
 const SETTINGS_PAGE = 'Settings → Connections';
 /** The first Session Manager plugin that takes the StartSession response in its environment, not argv (§3.2, Q13). */
-const PLUGIN_ENV_VERSION = '1.2.536.0';
+export const PLUGIN_ENV_VERSION = '1.2.536.0';
 const VERSION_TIMEOUT_MS = 5000;
 
 /** The `python.exe` two folders above an `az.cmd` (the installer's `CLI2\wbin\az.cmd` and `CLI2\python.exe`). */
@@ -314,7 +314,7 @@ const fileMtime = (file: string): number | null => {
 };
 
 /** Whether dotted version `a` is older than `b`. */
-function older(a: string, b: string): boolean {
+export function olderVersion(a: string, b: string): boolean {
   const [x, y] = [a.split('.').map(Number), b.split('.').map(Number)];
   for (let i = 0; i < Math.max(x.length, y.length); i++) {
     const d = (x[i] ?? 0) - (y[i] ?? 0);
@@ -397,6 +397,7 @@ export async function cloudToolStatus(
       return { ...status, version: null, problem: 'notApproved' };
     }
   const version = await versionOf(found, search, deps);
-  const outdated = tool === 'sessionManagerPlugin' && version !== null && older(version, PLUGIN_ENV_VERSION);
+  const outdated =
+    tool === 'sessionManagerPlugin' && version !== null && olderVersion(version, PLUGIN_ENV_VERSION);
   return { ...status, version, problem: outdated ? 'outdated' : null };
 }
