@@ -478,6 +478,32 @@ export const SCREENS: Screen[] = [
     },
   },
   {
+    // WP 5.17 (plan §3.7): the Ask box over a query tab, then what is sent.
+    name: 'ai ask',
+    scenario: 'ai',
+    open: async (page) => {
+      await openSqlite(page);
+      await runFromPalette(page, 'New query tab');
+      await page.locator('[data-testid="query.editor"] .cm-content').click();
+      await page.keyboard.press('ControlOrMeta+L');
+      await expect(page.getByTestId('aiAssistant.ask.prompt')).toBeFocused();
+      await page.keyboard.type('customers with two orders');
+    },
+  },
+  {
+    name: 'ai context',
+    scenario: 'ai',
+    open: async (page) => {
+      await openSqlite(page);
+      await runFromPalette(page, 'New query tab');
+      await page.locator('[data-testid="query.editor"] .cm-content').click();
+      await page.keyboard.press('ControlOrMeta+L');
+      await page.keyboard.type('customers with two orders');
+      await page.keyboard.press('Enter');
+      await expect(page.getByTestId('aiAssistant.context.dialog')).toBeVisible();
+    },
+  },
+  {
     name: 'keymap',
     open: async (page) => {
       await runFromPalette(page, 'Open settings');

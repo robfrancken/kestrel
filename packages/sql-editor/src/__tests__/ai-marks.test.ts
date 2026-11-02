@@ -293,6 +293,58 @@ describe('the clipboard flavour (WP 5.17, optional)', () => {
   );
 });
 
+// The coordinator's decision (2026-11-02): a query tab's editor unmounts while its tab is off screen, so the host keeps
+// a snapshot of the marks and gives it back on mount. The marks come back only onto the same text; changed text is
+// all marked, so it asks more, never less.
+describe('AI marks across an unmount (WP 5.17)', () => {
+  it('aiMarks() exports the marks with the exact text they apply to', async () => {
+    const { api } = await withAiText();
+    expect(api.aiMarks()).toEqual({ text: TYPED + AI, ranges: [[AI_FROM, AI_TO]] });
+  });
+
+  it('an editor without marks exports none', async () => {
+    const { wrapper } = await mountEditor({ modelValue: TYPED });
+    expect(apiOf(wrapper).aiMarks()).toEqual({ text: TYPED, ranges: [] });
+  });
+
+  it('restores the marks on mount when the text is unchanged', async () => {
+    const { wrapper: first, api } = await withAiText();
+    const snapshot = api.aiMarks();
+    first.unmount();
+    const { wrapper } = await mountEditor({ modelValue: snapshot.text, aiMarks: snapshot });
+    const restored = apiOf(wrapper);
+    expect(restored.aiTextIn(AI_FROM, AI_TO)).toBe(true);
+    expect(restored.aiTextIn(0, AI_FROM)).toBe(false);
+    expect(restored.aiMarks()).toEqual(snapshot);
+  });
+
+  it('marks the whole text when it changed while unmounted, so it asks more, never less', async () => {
+    const { wrapper: first, api } = await withAiText();
+    const snapshot = api.aiMarks();
+    first.unmount();
+    const changed = `-- edited elsewhere\n${snapshot.text}`;
+    const { wrapper } = await mountEditor({ modelValue: changed, aiMarks: snapshot });
+    const restored = apiOf(wrapper);
+    expect(restored.aiTextIn(0, 1)).toBe(true);
+    expect(restored.aiMarks().ranges).toEqual([[0, changed.length]]);
+  });
+
+  it('a snapshot without marks marks nothing, even over changed text', async () => {
+    const { wrapper } = await mountEditor({ modelValue: 'SELECT 2;', aiMarks: { text: TYPED, ranges: [] } });
+    expect(apiOf(wrapper).aiTextIn(0, 9)).toBe(false);
+  });
+
+  it('restored marks are not an undo step', async () => {
+    const { wrapper: first, api } = await withAiText();
+    const snapshot = api.aiMarks();
+    first.unmount();
+    const { wrapper, view } = await mountEditor({ modelValue: snapshot.text, aiMarks: snapshot });
+    undo(view);
+    expect(docOf(view)).toBe(snapshot.text);
+    expect(apiOf(wrapper).aiTextIn(AI_FROM, AI_TO)).toBe(true);
+  });
+});
+
 /** A paste on the editor's content, as the browser sends it. */
 function paste(view: EditorView, data: DataTransfer | Record<string, string>): void {
   let transfer: DataTransfer;

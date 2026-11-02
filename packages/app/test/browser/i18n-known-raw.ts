@@ -25,6 +25,9 @@ export const KNOWN_RAW: Readonly<Record<string, readonly string[]>> = {
     'staging-shop',
     '~/Projects/shop/local.sqlite',
   ],
+  // WP 5.17: the Ask box and the context dialog over a query tab; the entries are the tab's and the dialog's own.
+  'ai ask': ['Lt', 'Query #', 'local.sqlite'],
+  'ai context': ['Close', 'Lt', 'Query #', 'local.sqlite'],
   'ai opt-in': [
     '#w',
     'Anthropic',

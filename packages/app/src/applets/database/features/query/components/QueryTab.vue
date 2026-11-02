@@ -6,6 +6,7 @@ import { useI18n } from 'vue-i18n';
 
 import type { TabOf } from '#app/shell/types';
 import { useShell, useShellInternal } from '#app/shell/use-shell';
+import { handOffAiKey } from '../composables/ai-key';
 import { editorKeymapFor } from '../composables/editor-keys';
 import { formatTab } from '../composables/format';
 import { reservedKeys } from '../composables/reserved-keys';
@@ -55,9 +56,10 @@ const snippets = computed(() =>
 
 /** Vim or default keys (WP 10.3); in Vim mode the app keeps its commands' chords (spec E8). */
 const keyBindings = computed(() => settings?.settings['editor.keyBindings'] ?? 'default');
-const appKeys = reservedKeys(useShellInternal());
+const internal = useShellInternal();
+const appKeys = reservedKeys(internal);
 // The result views other features contribute (WP 5.15); views no feature registers any more leave the tab's payload.
-const resultViews = useShellInternal().registry.resultViews;
+const resultViews = internal.registry.resultViews;
 controller?.resultViews.retain(new Set(resultViews.map((v) => v.id)));
 const editorReservedKeys = computed(() => (keyBindings.value === 'vim' ? appKeys.value : []));
 
@@ -75,7 +77,18 @@ async function onExCommand({ name }: ExCommandEvent): Promise<void> {
   if (name === 'writeQuit' && saved) await close();
 }
 
+/** The AI suggestion's labels (WP 5.17), as CodeMirror phrases. */
+const phrases = computed(() => ({
+  'AI suggestion': t('query.ai.suggestion'),
+  Accept: t('query.ai.accept'),
+  Reject: t('query.ai.reject'),
+  Retry: t('query.ai.retry'),
+}));
+
 const editor = useTemplateRef<SqlEditorApi>('editor');
+const onEditorKey = (event: KeyboardEvent): void => {
+  if (controller) handOffAiKey(event, internal, controller.editor.value, controller.id);
+};
 watch(editor, (api) => controller?.attachEditor(api ?? null));
 onBeforeUnmount(() => controller?.attachEditor(null));
 
@@ -113,6 +126,7 @@ function onLayout(sizes: number[]): void {
           class="h-full min-h-0"
           data-testid="query.editor"
           @focusin="shell.context.set('focus', 'editor')"
+          @keydown.capture="onEditorKey"
         >
           <SqlEditor
             v-if="controller.loaded.value"
@@ -129,6 +143,8 @@ function onLayout(sizes: number[]): void {
             :reserved-keys="editorReservedKeys"
             :no-statement-hint="t('query.editor.noStatement')"
             :label="t('query.editor.label')"
+            :phrases="phrases"
+            :ai-marks="controller.aiMarks()"
             @update:model-value="controller.setText($event)"
             @cursor-change="controller.setCursor($event)"
             @run="void controller.runEvent($event)"

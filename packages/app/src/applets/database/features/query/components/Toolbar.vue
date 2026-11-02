@@ -1,5 +1,15 @@
 <script setup lang="ts">
-import { Play, ListChecks, Square, Telescope, WandSparkles, Save, ShieldCheck } from '@lucide/vue';
+import {
+  ListChecks,
+  MessageSquareText,
+  Play,
+  Save,
+  ShieldCheck,
+  Sparkles,
+  Square,
+  Telescope,
+  WandSparkles,
+} from '@lucide/vue';
 import {
   CommonBadge,
   CommonNativeSelect,
@@ -9,7 +19,7 @@ import {
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { useShell } from '#app/shell/use-shell';
+import { useShell, useShellInternal } from '#app/shell/use-shell';
 import { switchDatabase } from '../composables/session';
 import type { QueryTab } from '../composables/tab-controller';
 import ToolbarButton from './ToolbarButton.vue';
@@ -17,10 +27,14 @@ import ToolbarButton from './ToolbarButton.vue';
 defineOptions({ name: 'QueryToolbar' });
 
 // The query toolbar (WP 2.3 item 2): actions, the session's database and schema, the safe-mode level and the
-// transaction state.
+// transaction state. Ask AI and Explain with AI (WP 5.17) show only while the assistant's commands are enabled, so
+// never while AI is off.
 const props = defineProps<{ tab: QueryTab }>();
 const { t } = useI18n();
 const shell = useShell();
+const commands = useShellInternal().commands;
+const canAsk = computed(() => commands.enabled('ai.ask'));
+const canExplain = computed(() => commands.enabled('ai.explainQuery'));
 
 const run = (command: string): void =>
   void shell.commands.execute(command, { tabId: props.tab.id }).catch(() => undefined);
@@ -98,6 +112,23 @@ function onSchema(value: string): void {
         :disabled="running"
         data-testid="query.toolbar.explain"
         @click="run('query.explainVisual')"
+      />
+      <ToolbarButton
+        v-if="canAsk"
+        :label="t('query.toolbar.askAi')"
+        :icon="Sparkles"
+        command-id="ai.ask"
+        show-label
+        data-testid="query.toolbar.askAi"
+        @click="run('ai.ask')"
+      />
+      <ToolbarButton
+        v-if="canExplain"
+        :label="t('query.toolbar.explainAi')"
+        :icon="MessageSquareText"
+        command-id="ai.explainQuery"
+        data-testid="query.toolbar.explainAi"
+        @click="run('ai.explainQuery')"
       />
       <ToolbarButton
         :label="t('query.toolbar.format')"

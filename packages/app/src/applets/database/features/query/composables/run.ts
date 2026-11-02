@@ -1,4 +1,10 @@
-import { toSuiteError, type QueryParams, type SuiteError, type SessionKey } from '@suite/contracts';
+import {
+  toSuiteError,
+  type QueryParams,
+  type RunOrigin,
+  type SuiteError,
+  type SessionKey,
+} from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 import { statementAt, type SqlDialect } from '@suite/sql-tools';
 import { shallowRef, type ShallowRef } from 'vue';
@@ -11,7 +17,8 @@ import type { ResultEntry, RunTracker } from './run-events';
 
 // The run flow (WP 2.3 item 3, SQL-3). Every run goes through query.run on the tab's session; a
 // ConfirmationRequired goes to the executionConfirm service and, only if confirmed, is retried with its token.
-// Results of the previous run are closed when a new run starts, unless pinned.
+// Results of the previous run are closed when a new run starts, unless pinned. A run that takes in any text accepted
+// from the AI goes with origin `ai`, which asks before every write (WP 5.17 plan §3.7.4).
 
 export type RunOutcome = 'started' | 'cancelled' | 'failed' | 'busy' | 'empty';
 
@@ -38,7 +45,13 @@ export interface RunFlowDeps {
    * values dialog. Throws when it can't ask (too many parameters).
    */
   askParams?(sql: string): Promise<QueryParams | null | undefined>;
+  /** Whether [from, to) of the text holds AI text (WP 5.17): its run goes with origin `ai`. */
+  aiTextIn?(from: number, to: number): boolean;
 }
+
+/** The origin of a run of [from, to): `ai` when any of it is AI text (WP 5.17 plan §3.7.4). */
+export const runOrigin = (deps: Pick<RunFlowDeps, 'aiTextIn'>, from: number, to: number): RunOrigin =>
+  deps.aiTextIn?.(from, to) ? 'ai' : 'editor';
 
 export interface RunFlow {
   /** Why the last run couldn't start (READ_ONLY_VIOLATION, a lost connection…). */
@@ -142,11 +155,13 @@ export function createRunFlow(deps: RunFlowDeps): RunFlow {
     if (running.value) return 'busy';
     running.value = true;
     failure.value = null;
+    const origin = runOrigin(deps, sqlOffset, sqlOffset + sql.length);
     const params = {
       connectionId: deps.connectionId,
       sessionKey: deps.sessionKey,
       sql,
       sqlOffset,
+      origin,
       ...(values ? { params: values } : {}),
       options: { stopOnError: deps.settings.get('query.stopOnError'), explain: options.explain ?? false },
     };
@@ -157,7 +172,7 @@ export function createRunFlow(deps: RunFlowDeps): RunFlow {
         tracker.abandon();
         const confirmed = await deps.services
           .get('executionConfirm')
-          .confirm({ ...response, origin: 'editor', ...(values ? { params: values } : {}) });
+          .confirm({ ...response, origin, ...(values ? { params: values } : {}) });
         if (!confirmed) {
           running.value = false;
           return 'cancelled';

@@ -1,0 +1,92 @@
+{
+  "aiAssistant": {
+    "category": "AI",
+    "command": {
+      "ask": "Ask AI…",
+      "explainQuery": "Explain query with AI",
+      "fixError": "Fix error with AI",
+      "viewContext": "View what is sent to the AI"
+    },
+    "askAboutRows": "Ask about these rows",
+    "noEditor": "Open a query tab to ask the AI.",
+    "ask": {
+      "title": "Ask AI",
+      "fixTitle": "Fix with AI",
+      "label": "What should the SQL do?",
+      "placeholder": "The customers with two orders or more",
+      "send": "Send",
+      "cancel": "Cancel",
+      "rows": "With {count} row of the result | With {count} rows of the result",
+      "rowsLabel": "Rows to attach",
+      "promptFirst": "Type what the SQL should do first.",
+      "preparing": "Preparing what is sent…",
+      "writing": "Writing…",
+      "noSql": "The AI returned no SQL.",
+      "tryAgain": "Try again",
+      "keys": "Enter sends, Shift+Enter starts a new line, Escape closes. The answer shows in the editor as a suggestion: nothing runs."
+    },
+    "chip": {
+      "label": "What is sent",
+      "tokens": "What is sent: about {count} token | What is sent: about {count} tokens"
+    },
+    "context": {
+      "title": "What is sent to the AI",
+      "to": "{brand} sends exactly this text to {provider} at {host}, for the model {model}.",
+      "toLocal": "{brand} sends exactly this text to {provider} at {host} on this computer, for the model {model}.",
+      "data": "Text from your connection is marked as data, not instructions. SQL, errors and plans can carry values from your data.",
+      "parts": "Parts",
+      "part": {
+        "instructions": "Instructions",
+        "prompt": "Your request",
+        "sql": "SQL",
+        "error": "Error",
+        "plan": "Plan",
+        "schema": "Schema",
+        "rows": "Rows"
+      },
+      "count": "{count} item | {count} items",
+      "truncated": "cut to fit",
+      "tokens": "About {count} token in all | About {count} tokens in all",
+      "system": "Instructions",
+      "user": "Message",
+      "policy": "Data policy (Settings → AI)",
+      "send": "Send",
+      "cancel": "Cancel",
+      "close": "Close"
+    },
+    "blocked": {
+      "aiDisabled": "AI is off. Turn it on in Settings → AI.",
+      "noProvider": "No AI provider is set up yet.",
+      "noKey": "The AI provider has no key yet.",
+      "noModel": "The AI provider has no model: nothing is sent until you pick one.",
+      "noAccess": "This connection isn't shared with AI. Share it in Settings → AI to ask about it.",
+      "needsConfirm": "This connection became protected after it was shared with AI. Confirm it again in Settings → AI.",
+      "protectedRows": "Rows from a protected connection are never sent to AI.",
+      "tooLarge": "The SQL and the error alone are larger than the AI context limit (Settings → AI).",
+      "openSettings": "Open Settings → AI"
+    },
+    "panel": {
+      "title": "AI",
+      "explainTitle": "Explain query",
+      "empty": "Explain a query with AI to see the answer here.",
+      "stop": "Stop",
+      "close": "Close",
+      "cancelled": "Stopped. The answer so far stays here.",
+      "truncated": "The answer was cut: it was too long.",
+      "statement": "The statement"
+    },
+    "answer": {
+      "copy": "Copy",
+      "copied": "Copied",
+      "code": "Code"
+    },
+    "explain": {
+      "noStatement": "There's no statement at the cursor to explain."
+    },
+    "fix": {
+      "none": "There's no failed statement to fix.",
+      "changed": "The statement changed since it failed."
+    },
+    "failed": "The AI request failed."
+  }
+}
