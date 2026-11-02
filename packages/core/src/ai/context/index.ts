@@ -113,7 +113,9 @@ export function createAiContexts(deps: ContextDeps): AiContexts {
         throw suiteError('INVALID_INPUT', 'The rows come from another connection', {
           data: { reason: 'resultMismatch' },
         });
-      const plan = request.plan && sendablePlan(request.plan, connectionId);
+      // Only Why is this slow? sends a plan, and only Fix error an error (review of #477): the rest are dropped unread.
+      const plan =
+        request.task === 'explainPlan' && request.plan ? sendablePlan(request.plan, connectionId) : null;
       if (request.rows && config && isProtectedConnection(deps.services, config.id))
         return empty('protectedRows');
 
@@ -134,7 +136,10 @@ export function createAiContexts(deps: ContextDeps): AiContexts {
           results.info(request.rows.resultId).columns,
           results.rows(request.rows.resultId, 0, request.rows.count),
         );
-      const error = request.error && sendableError(request.error, config ? await deps.secrets(config) : []);
+      const error =
+        request.task === 'fixError' && request.error
+          ? sendableError(request.error, config ? await deps.secrets(config) : [])
+          : null;
       const nonce = randomBytes(16).toString('hex');
       const built = buildContext({
         task: request.task,

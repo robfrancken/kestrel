@@ -519,6 +519,9 @@ importers:
         specifier: ^3.4.0
         version: 3.4.0
     devDependencies:
+      '@suite/driver-protocol-sdk-node':
+        specifier: workspace:*
+        version: link:../driver-protocol-sdk-node
       '@types/better-sqlite3':
         specifier: ^9.6.0
         version: 9.6.0
@@ -635,6 +638,15 @@ importers:
       '@types/pg-cursor':
         specifier: ^2.7.2
         version: 2.7.2
+
+  packages/driver-protocol-sdk-node:
+    dependencies:
+      '@suite/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@suite/driver-api':
+        specifier: workspace:*
+        version: link:../driver-api
 
   packages/driver-sqlite:
     dependencies:
