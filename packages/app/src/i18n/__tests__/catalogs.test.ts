@@ -1,7 +1,8 @@
 import { PSEUDO_LANGUAGES, SHIPPED_LANGUAGES } from '@suite/contracts';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { availableLanguages, languageLoaders, type Loader } from '../catalogs';
+import { availableLanguages, languageLoaders, withPseudoLanguages, type Loader } from '../catalogs';
+import { pseudoText } from '../pseudo';
 
 // WP 5.22 §3.2: translations are found at build time, keyed by file name; which languages a build offers.
 
@@ -44,5 +45,32 @@ describe('availableLanguages', () => {
 
   it('a pseudo-language is never offered twice, even with a file of its name', () => {
     expect(availableLanguages(true, new Map([['en-XA', [load]]]))).toEqual(['en', ...PSEUDO_LANGUAGES]);
+  });
+});
+
+describe('withPseudoLanguages', () => {
+  const english = { save: 'Save {name}', nested: { tables: '{count} table | {count} tables' } };
+
+  it('the pseudo-languages a build offers load English made pseudo, before brand placeholders are filled', async () => {
+    const loaders = withPseudoLanguages(
+      new Map([['de', [load]]]),
+      ['en', 'de', ...PSEUDO_LANGUAGES],
+      () => english,
+    );
+    expect([...loaders.keys()]).toEqual(['de', ...PSEUDO_LANGUAGES]);
+    const [accented] = loaders.get('en-XA') ?? [];
+    expect(await accented?.()).toEqual({
+      save: pseudoText('Save {name}', 'accented'),
+      nested: { tables: pseudoText('{count} table | {count} tables', 'accented') },
+    });
+    const [rtl] = loaders.get('ar-XB') ?? [];
+    expect(await rtl?.()).toMatchObject({ save: pseudoText('Save {name}', 'rtl') });
+  });
+
+  it('a release, which offers no pseudo-language, gets no pseudo loader and never reads English', () => {
+    const read = vi.fn(() => english);
+    const loaders = withPseudoLanguages(new Map([['de', [load]]]), ['en', 'de'], read);
+    expect([...loaders.keys()]).toEqual(['de']);
+    expect(read).not.toHaveBeenCalled();
   });
 });
