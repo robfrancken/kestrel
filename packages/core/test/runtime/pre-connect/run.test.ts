@@ -649,6 +649,7 @@ describe('runInvocation: outputCap and phase', () => {
     const error = await rejection(small.result);
     expect(error.code).toBe('TOOL_FAILED');
     expect(error.message).toBe('aws printed more than 10 bytes');
+    expect(error.data).toMatchObject({ reason: 'outputCap' });
   });
 
   it("gives each error the phase it's given", async () => {

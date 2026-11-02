@@ -4,10 +4,8 @@ import { suiteError, type TunnelConfig } from '@suite/contracts';
 import { listenLoopback } from '@suite/egress';
 
 import type { HostRule } from '#core/egress/owners';
-import type { Invocation } from '#core/runtime/pre-connect/command';
-import { runInvocation, type RunDeps, type RunResult } from '#core/runtime/pre-connect/run';
 import { awsEnvironment, toolCwd } from './env';
-import type { CloudPhase } from './errors';
+import { cloudToolOnce, type CloudOneShotDeps } from './one-shot';
 import type { TunnelSpec } from './supervisor';
 import { olderVersion, PLUGIN_ENV_VERSION, type CloudToolLaunch } from './tools';
 import { filterAwsProfiles, REGION } from './validate';
@@ -37,9 +35,6 @@ export interface SsmContext {
 const DOCUMENT = 'AWS-StartPortForwardingSessionToRemoteHost';
 const READY = /^Port (\d+) opened for sessionId (\S+?)\.?$/;
 const PROBE_MS = 2_000;
-const ONE_SHOT_MS = 15_000;
-/** The most a one-shot call reads (Q11): a long profile list is more than pre-connect's default. */
-const ONE_SHOT_OUTPUT_CAP = 4 * 1024 * 1024;
 
 /** A port no one is listening on now, for the plugin's `localPortNumber`: bound on 127.0.0.1, read, released. */
 export async function freeLoopbackPort(): Promise<number> {
@@ -165,50 +160,12 @@ export function ssmPluginWarning(version: string | null): string | null {
   return `This Session Manager plugin (${version}) is older than ${PLUGIN_ENV_VERSION}: the AWS CLI passes it the session's token on its command line, which other users of this computer can read. Update the plugin.`;
 }
 
-export interface AwsOneShotDeps {
-  signal: AbortSignal;
-  env?: NodeJS.ProcessEnv;
-  platform?: NodeJS.Platform;
-  home?: string;
-  /** Default `runInvocation`. */
-  run?: (invocation: Invocation, deps: RunDeps) => Promise<RunResult>;
-}
-
-/** Runs `aws <args>` once, with its own environment, and answers its stdout. */
-async function awsOnce(
-  aws: CloudToolLaunch,
-  args: readonly string[],
-  deps: AwsOneShotDeps,
-  phase: CloudPhase = 'tunnel',
-): Promise<string> {
-  const platform = deps.platform ?? process.platform;
-  const env = awsEnvironment({
-    ...(deps.env ? { env: deps.env } : {}),
-    platform,
-    ...(deps.home ? { home: deps.home } : {}),
-  });
-  const pathName = Object.keys(env).find(
-    (name) => (platform === 'win32' ? name.toUpperCase() : name) === 'PATH',
-  );
-  const { stdout } = await (deps.run ?? runInvocation)(
-    {
-      program: aws.program,
-      args: [...aws.prefixArgs, ...args],
-      env: {},
-      dbEnv: {},
-      pathEnv: pathName === undefined ? '' : (env[pathName] ?? ''),
-      cwd: toolCwd(aws, platform) ?? deps.home ?? process.cwd(),
-      output: 'none',
-      timeoutMs: ONE_SHOT_MS,
-    },
-    { signal: deps.signal, scrubValues: [], baseEnv: env, phase, outputCap: ONE_SHOT_OUTPUT_CAP },
-  );
-  return stdout;
-}
+/** What a one-shot `aws` call needs. */
+export type AwsOneShotDeps = CloudOneShotDeps;
 
 /** The profiles `aws configure list-profiles` names, without any that fail the profile rule. */
 export async function awsProfiles(aws: CloudToolLaunch, deps: AwsOneShotDeps): Promise<string[]> {
-  const stdout = await awsOnce(aws, ['configure', 'list-profiles'], deps);
+  const stdout = await cloudToolOnce(aws, ['configure', 'list-profiles'], deps);
   return filterAwsProfiles(
     stdout
       .split(/\r?\n/)
@@ -230,7 +187,9 @@ export async function awsRegion(
     region && REGION.test(region.trim()) ? region.trim() : null;
   if (config.region !== null) return valid(config.region);
   const profile = config.profile === null ? [] : [`--profile=${config.profile}`];
-  const configured = await awsOnce(aws, ['configure', 'get', 'region', ...profile], deps).catch(() => null);
+  const configured = await cloudToolOnce(aws, ['configure', 'get', 'region', ...profile], deps).catch(
+    () => null,
+  );
   const env = deps.env ?? process.env;
   return valid(configured) ?? valid(env['AWS_REGION']) ?? valid(env['AWS_DEFAULT_REGION']);
 }
