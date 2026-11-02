@@ -1,0 +1,13 @@
+<!-- HTTPS for the test environment's ClickHouse server (WP 5.5), with the test CA's server certificate, which names
+     localhost and 127.0.0.1. docker-compose.yml mounts the certificate and its key from the generated folder. -->
+<clickhouse>
+    <https_port>8443</https_port>
+    <openSSL>
+        <server>
+            <certificateFile>/etc/clickhouse-server/tls/server.crt</certificateFile>
+            <privateKeyFile>/etc/clickhouse-server/tls/server.key</privateKeyFile>
+            <verificationMode>none</verificationMode>
+            <disableProtocols>sslv2,sslv3,tlsv1,tlsv1_1</disableProtocols>
+        </server>
+    </openSSL>
+</clickhouse>
