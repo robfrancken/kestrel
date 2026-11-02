@@ -44,7 +44,7 @@ describe('a file that fails to write', () => {
     const a = machine('a', root, {}, failing);
     a.store.connections.save(connection(id(1), { name: 'one' }));
     a.store.connections.save(connection(id(2), { name: 'two' }));
-    expect(await a.run()).toMatchObject({ exported: 1, skipped: 1 });
+    expect(await a.run()).toMatchObject({ exported: 1, skipped: 1, unwritten: 1 });
     expect(existsSync(path.join(root.path, 'connections', `${id(2)}.json`))).toBe(true);
     expect(a.store.sync.entities.get('connection', id(1))).toBeNull();
     expect(a.store.sync.entities.get('connection', id(2))).not.toBeNull();

@@ -105,6 +105,11 @@ export interface SyncService {
 const invalid = (reason: string, message: string) =>
   suiteError('INVALID_INPUT', message, { data: { reason } });
 
+/** What the status says while a passphrase change waits for the passphrases to finish it. */
+const REPLACE_UNFINISHED = toSuiteError(
+  invalid('passphraseUnknown', "A passphrase change didn't finish: enter the new passphrase to finish it"),
+);
+
 /** Thrown inside a run whose manifest's encryption changed: the key is dropped and the run stops, without an error. */
 class PassphraseNeeded extends Error {}
 
@@ -134,7 +139,9 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
     path: record.path,
     realPath: await deps.grants.require('sync', record.path),
   });
-  const needsPassphrase = (record: SyncConfigRecord): boolean => record.secrets === 'encrypt' && key === null;
+  /** No run while the key is missing, or while a passphrase change waits to finish (review of #523, item 4). */
+  const needsPassphrase = (record: SyncConfigRecord): boolean =>
+    (record.secrets === 'encrypt' && key === null) || record.replacePending !== null;
 
   function status(): SyncStatus {
     const record = config();
@@ -163,7 +170,7 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
       passphraseSaved: record.passphraseCiphertext !== null,
       machine: { id: record.machineId, label: record.machineLabel },
       lastSyncAt: record.lastSyncAt,
-      error,
+      error: record.replacePending !== null ? REPLACE_UNFINISHED : error,
       skipped,
       items: {
         conflicts: items.filter((i) => i.type === 'conflict').length,
@@ -192,7 +199,7 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
 
   /** One run, as configured now; records its outcome. */
   async function runOnce(): Promise<void> {
-    if (closed) return;
+    if (closed || holding > 0) return;
     const record = config();
     if (record === null || needsPassphrase(record)) return;
     const abort = new AbortController();
@@ -221,6 +228,9 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
         abort.signal,
       );
       if (closed) return;
+      // A run that wrote nothing it meant to (a full disk, a folder it may no longer write) isn't a healthy one.
+      if (report.unwritten > 0 && report.exported === 0)
+        throw suiteError('IO_ERROR', `${report.unwritten} sync files couldn't be written`);
       skipped = report.skipped;
       error = null;
       failures = 0;
@@ -254,6 +264,8 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
 
   /** Runs now, or after the run under way (once, however often asked); resolves when idle. */
   function trigger(): Promise<void> {
+    // A change that holds runs back schedules one when it ends.
+    if (holding > 0) return Promise.resolve();
     if (running) {
       queued = true;
       return running;
@@ -263,7 +275,7 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
       do {
         queued = false;
         await runOnce();
-      } while (queued && !closed && config() !== null);
+      } while (queued && !closed && holding === 0 && config() !== null);
       running = null;
       if (!closed) changed();
     })();
@@ -282,6 +294,34 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
     timer.unref?.();
   }
 
+  let lock: Promise<void> = Promise.resolve();
+  let holding = 0;
+
+  /**
+   * Runs `change` with no run under way (review of #523, items 1 and 2): the timers stop, a run under way is aborted
+   * and awaited, changes go one at a time, and a run is scheduled once the last ends. Passphrase changes, resolve,
+   * configure and disable go through it: a run sealing with a key a replace is retiring could leave secrets no
+   * computer can open.
+   */
+  async function exclusive<T>(change: () => Promise<T>): Promise<T> {
+    holding++;
+    const previous = lock;
+    let release: () => void = () => undefined;
+    lock = new Promise((resolve) => (release = resolve));
+    try {
+      await previous;
+      if (timer !== null) clearTimeout(timer);
+      timer = null;
+      controller?.abort();
+      await running?.catch(() => undefined);
+      return await change();
+    } finally {
+      holding--;
+      release();
+      if (holding === 0) schedule(0);
+    }
+  }
+
   function stopWatching(): void {
     watcher?.close();
     watcher = null;
@@ -293,9 +333,15 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
     offChanges = null;
   }
 
-  function startWatching(record: SyncConfigRecord): void {
+  /** Watches the folder by the realpath its grant resolves to (review of #523, item 5), polls, and hears local changes. */
+  async function startWatching(record: SyncConfigRecord): Promise<void> {
     stopWatching();
-    watcher = watch(record.path, () => schedule(SYNC_TIMING.folderMs));
+    const root = await rootOf(record).catch(() => null);
+    // Superseded meanwhile (closed, disabled, another target).
+    if (closed || config()?.path !== record.path) return;
+    stopWatching();
+    // Without the grant the runs fail with notChosen; the poll keeps trying.
+    if (root !== null) watcher = watch(root.realPath, () => schedule(SYNC_TIMING.folderMs));
     // The poll covers a folder that sends no events; a run already due or under way, or a backoff, needs none.
     poll = setInterval(() => {
       if (timer === null && running === null && now().getTime() >= retryAt) void trigger();
@@ -422,61 +468,101 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
     }
   }
 
+  /**
+   * A passphrase change left unfinished where the new passphrase couldn't be kept (a weak or locked keyring): the new
+   * passphrase finishes it once the old one is known here, since values still sealed with the old key need it; the
+   * old one is taken and kept for that. Until then nothing syncs (review of #523, item 4).
+   */
+  async function continueReplace(
+    root: SyncRoot,
+    record: SyncConfigRecord,
+    current: SyncEncryption | null,
+    pending: Pending,
+    passphrase: string,
+  ): Promise<void> {
+    const written = current !== null && encryptionHash(current) === encryptionHash(pending.encryption);
+    const next = await deriveKey(passphrase, pending.encryption.salt);
+    if (opensVerifier(next, pending.encryption)) {
+      const from = written ? next : key;
+      if (from === null)
+        throw invalid(
+          'passphraseUnknown',
+          'Enter the current passphrase first: values still sealed with it need it to finish the change',
+        );
+      const sealed = await sealPassphrase(passphrase);
+      await finishReplace(root, record, from, next, {
+        ...pending,
+        passphraseCiphertext: sealed?.ciphertext ?? null,
+        passphraseBackend: sealed?.backend ?? null,
+      });
+      return;
+    }
+    if (current !== null && !written) {
+      const old = await deriveKey(passphrase, current.salt);
+      if (opensVerifier(old, current)) {
+        key = old;
+        return;
+      }
+    }
+    throw invalid('wrongPassphrase', "That passphrase doesn't open this sync folder");
+  }
+
   return {
     status,
 
-    async configure({ target, scopes, secrets }) {
-      if (target.kind === 'git')
-        throw suiteError('UNSUPPORTED', 'Syncing through a git repository arrives in a later version');
-      const root = await checkedFolder(target);
-      await prepareFolder(root);
-      const previous = config();
-      const same = previous !== null && previous.kind === target.kind && previous.path === target.path;
-      if (!same) {
-        controller?.abort();
-        // The bases, items and passphrase belong to the folder they came from.
-        store.sync.entities.clear();
-        store.sync.items.clear();
-        key = null;
-        error = null;
-        failures = 0;
-        retryAt = 0;
-        if (previous !== null) deps.grants.revoke('sync', previous.path);
-      }
-      const record: SyncConfigRecord = {
-        kind: target.kind,
-        path: target.path,
-        scopes: SYNC_SCOPES.filter((s) => scopes.includes(s)),
-        secrets,
-        machineId: previous?.machineId ?? randomUUID(),
-        machineLabel: (deps.hostname ?? osHostname)().slice(0, 64),
-        passphraseCiphertext: same ? previous.passphraseCiphertext : null,
-        passphraseBackend: same ? previous.passphraseBackend : null,
-        manifestPin: same ? previous.manifestPin : null,
-        replacePending: same ? previous.replacePending : null,
-        lastSyncAt: same ? previous.lastSyncAt : null,
-      };
-      store.sync.config.set(record);
-      startWatching(record);
-      schedule(0);
-      changed();
-      return status();
+    configure({ target, scopes, secrets }) {
+      return exclusive(async () => {
+        if (target.kind === 'git')
+          throw suiteError('UNSUPPORTED', 'Syncing through a git repository arrives in a later version');
+        const root = await checkedFolder(target);
+        await prepareFolder(root);
+        const previous = config();
+        const same = previous !== null && previous.kind === target.kind && previous.path === target.path;
+        if (!same) {
+          // The bases, items and passphrase belong to the folder they came from; the old run has ended (exclusive).
+          store.sync.entities.clear();
+          store.sync.items.clear();
+          key = null;
+          error = null;
+          failures = 0;
+          retryAt = 0;
+        }
+        const record: SyncConfigRecord = {
+          kind: target.kind,
+          path: target.path,
+          scopes: SYNC_SCOPES.filter((s) => scopes.includes(s)),
+          secrets,
+          machineId: previous?.machineId ?? randomUUID(),
+          machineLabel: (deps.hostname ?? osHostname)().slice(0, 64),
+          passphraseCiphertext: same ? previous.passphraseCiphertext : null,
+          passphraseBackend: same ? previous.passphraseBackend : null,
+          manifestPin: same ? previous.manifestPin : null,
+          replacePending: same ? previous.replacePending : null,
+          lastSyncAt: same ? previous.lastSyncAt : null,
+        };
+        store.sync.config.set(record);
+        // Only now does no saved record hold the old folder, so revoking its grant takes (review of #523, item 3).
+        if (!same && previous !== null) deps.grants.revoke('sync', previous.path);
+        await startWatching(record);
+        changed();
+        return status();
+      });
     },
 
-    async disable() {
-      const record = config();
-      stopWatching();
-      controller?.abort();
-      await running?.catch(() => undefined);
-      store.sync.clear();
-      if (record !== null) deps.grants.revoke('sync', record.path);
-      key = null;
-      error = null;
-      skipped = 0;
-      failures = 0;
-      retryAt = 0;
-      changed();
-      return status();
+    disable() {
+      return exclusive(async () => {
+        const record = config();
+        stopWatching();
+        store.sync.clear();
+        if (record !== null) deps.grants.revoke('sync', record.path);
+        key = null;
+        error = null;
+        skipped = 0;
+        failures = 0;
+        retryAt = 0;
+        changed();
+        return Promise.resolve(status());
+      });
     },
 
     async now() {
@@ -486,50 +572,62 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
       return status();
     },
 
-    async setPassphrase(passphrase, replace = false) {
-      const record = config();
-      if (record === null) throw suiteError('UNSUPPORTED', 'Sync is off');
-      if (replace) {
-        if (passphrase === null) throw invalid('passphraseUnknown', 'Enter the new passphrase');
-        if (key === null)
-          throw invalid('passphraseUnknown', 'Enter the current passphrase on this computer first');
-        await replacePassphrase(record, key, passphrase);
+    setPassphrase(passphrase, replace = false) {
+      return exclusive(async () => {
+        const record = config();
+        if (record === null) throw suiteError('UNSUPPORTED', 'Sync is off');
+        const pending = pendingOf(record);
+        if (replace) {
+          if (passphrase === null) throw invalid('passphraseUnknown', 'Enter the new passphrase');
+          if (pending !== null)
+            throw invalid(
+              'passphraseUnknown',
+              'Finish the passphrase change first: enter the new passphrase',
+            );
+          if (key === null)
+            throw invalid('passphraseUnknown', 'Enter the current passphrase on this computer first');
+          await replacePassphrase(record, key, passphrase);
+          changed();
+          return status();
+        }
+        if (passphrase === null) {
+          key = null;
+          store.sync.config.set({ ...record, passphraseCiphertext: null, passphraseBackend: null });
+          changed();
+          return status();
+        }
+        const root = await rootOf(record);
+        const manifest = await readManifest(root, pinOf(record).version || null);
+        if (pending !== null) {
+          await continueReplace(root, record, manifest.encryption, pending, passphrase);
+          changed();
+          return status();
+        }
+        let opened: SyncKey;
+        let encryption: SyncEncryption;
+        if (manifest.encryption === null) {
+          const salt = newSalt();
+          opened = await deriveKey(passphrase, salt);
+          encryption = newEncryption(opened, salt);
+        } else {
+          encryption = manifest.encryption;
+          opened = await deriveKey(passphrase, encryption.salt);
+          // Checked before anything is written or stored (Q6).
+          if (!opensVerifier(opened, encryption))
+            throw invalid('wrongPassphrase', "That passphrase doesn't open this sync folder");
+        }
+        const sealed = await sealPassphrase(passphrase);
+        if (manifest.encryption === null) await writeManifest(root, { ...manifest, encryption });
+        key = opened;
+        store.sync.config.set({
+          ...record,
+          passphraseCiphertext: sealed?.ciphertext ?? null,
+          passphraseBackend: sealed?.backend ?? null,
+          manifestPin: JSON.stringify({ ...pinOf(record), encryption: encryptionHash(encryption) }),
+        });
         changed();
         return status();
-      }
-      if (passphrase === null) {
-        key = null;
-        store.sync.config.set({ ...record, passphraseCiphertext: null, passphraseBackend: null });
-        changed();
-        return status();
-      }
-      const root = await rootOf(record);
-      const manifest = await readManifest(root, pinOf(record).version || null);
-      let opened: SyncKey;
-      let encryption: SyncEncryption;
-      if (manifest.encryption === null) {
-        const salt = newSalt();
-        opened = await deriveKey(passphrase, salt);
-        encryption = newEncryption(opened, salt);
-      } else {
-        encryption = manifest.encryption;
-        opened = await deriveKey(passphrase, encryption.salt);
-        // Checked before anything is written or stored (Q6).
-        if (!opensVerifier(opened, encryption))
-          throw invalid('wrongPassphrase', "That passphrase doesn't open this sync folder");
-      }
-      const sealed = await sealPassphrase(passphrase);
-      if (manifest.encryption === null) await writeManifest(root, { ...manifest, encryption });
-      key = opened;
-      store.sync.config.set({
-        ...record,
-        passphraseCiphertext: sealed?.ciphertext ?? null,
-        passphraseBackend: sealed?.backend ?? null,
-        manifestPin: JSON.stringify({ ...pinOf(record), encryption: encryptionHash(encryption) }),
       });
-      schedule(0);
-      changed();
-      return status();
     },
 
     items() {
@@ -548,13 +646,14 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
       });
     },
 
-    async resolve(itemIds, keep) {
-      const record = config();
-      if (record === null) throw suiteError('UNSUPPORTED', 'Sync is off');
-      await resolveItems({ ...engineBase(record), ...(await hooksFor(record)) }, itemIds, keep);
-      schedule(0);
-      changed();
-      return status();
+    resolve(itemIds, keep) {
+      return exclusive(async () => {
+        const record = config();
+        if (record === null) throw suiteError('UNSUPPORTED', 'Sync is off');
+        await resolveItems({ ...engineBase(record), ...(await hooksFor(record)) }, itemIds, keep);
+        changed();
+        return status();
+      });
     },
 
     async start() {
@@ -569,7 +668,7 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
       await rootOf(record)
         .then(cleanTemp)
         .catch(() => undefined);
-      startWatching(record);
+      await startWatching(record);
       schedule(0);
     },
 
