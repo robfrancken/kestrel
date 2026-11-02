@@ -28,7 +28,8 @@ import { useI18n } from 'vue-i18n';
 
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
 import FileInput from '#app/shared/components/FileInput.vue';
-import { useShell } from '#app/shell/use-shell';
+import { useShell, useShellInternal } from '#app/shell/use-shell';
+import { tagLooser } from '../composables/environments';
 import {
   draftOf,
   emptyServer,
@@ -43,12 +44,14 @@ import JumpHostRow from './JumpHostRow.vue';
 import ServerTestOutcome from './ServerTestOutcome.vue';
 
 // Create or edit a Server (suite integration §3.5, §5.4), from Settings → Servers or the overview's Create new….
-// A new Server created from an environment is linked to it. Test connects with the saved settings.
+// A new Server created from an environment is linked to it. Test connects with the saved settings. Moving a saved
+// Server to a looser protection level says so, and Save asks first.
 const props = defineProps<{
   serverId: string | null;
   linkTo: { projectId: string; environmentKey: string } | null;
 }>();
 const ctx = useShell();
+const settings = useShellInternal().settings;
 const { t } = useI18n();
 const servers = useServersStore();
 const ui = useProjectsUiStore();
@@ -63,6 +66,11 @@ const error = shallowRef<SuiteError | null>(null);
 const busy = shallowRef(false);
 const tested = shallowRef<TestOutcome | null>(null);
 const savedId = shallowRef<string | null>(props.serverId);
+const looser = computed(
+  () =>
+    existing !== undefined &&
+    tagLooser(settings.settings['safety.ladder'], existing.environment, draft.value.environment),
+);
 
 const set = <K extends keyof ServerDraft>(key: K, value: ServerDraft[K]): void => {
   draft.value = { ...draft.value, [key]: value };
@@ -94,6 +102,15 @@ const close = (): void => {
 
 async function save(): Promise<void> {
   if (Object.keys(errors.value).length > 0) return;
+  if (
+    looser.value &&
+    !(await ctx.dialogs.confirm({
+      title: t('projects.looser.title'),
+      message: t('projects.looser.server', { name: draft.value.name }),
+      confirmLabel: t('projects.looser.confirm'),
+    }))
+  )
+    return;
   const clean = draft.value;
   busy.value = true;
   error.value = null;
@@ -219,6 +236,10 @@ async function test(): Promise<void> {
                 t(`shell.environment.${tag}`)
               }}</CommonNativeSelectOption>
             </CommonNativeSelect>
+            <p class="text-text-2 text-xs">{{ t('projects.servers.form.environmentHint') }}</p>
+            <p v-if="looser" class="text-warning text-xs" data-testid="projects.servers.form.looser">
+              {{ t('projects.looser.warning') }}
+            </p>
           </div>
           <div class="grid gap-1">
             <CommonLabel for="projects-server-policy">{{

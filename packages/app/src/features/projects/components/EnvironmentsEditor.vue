@@ -1,16 +1,33 @@
 <script setup lang="ts">
-import { EnvironmentTagSchema, type EnvironmentTag, type ProjectEnvironment } from '@suite/contracts';
+import {
+  EnvironmentTagSchema,
+  type EnvironmentTag,
+  type ProjectEnvironment,
+  type SafetyLadder,
+} from '@suite/contracts';
 import { CommonButton, CommonInput, CommonNativeSelect, CommonNativeSelectOption } from '@suite/ui-kit';
 import { Plus, Trash2 } from '@lucide/vue';
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { environmentKey } from '../composables/environments';
+import { environmentKey, looserEnvironments } from '../composables/environments';
 
 // Add, rename, re-tag and remove environments (suite integration §3.3). Removing one only takes it off the list:
-// whoever saves the list asks first when it had links.
+// whoever saves the list asks first when it had links. Given the saved list and the user's safety ladder, a tag that
+// makes a saved environment less careful says so; saving asks first.
+const props = defineProps<{ saved?: readonly ProjectEnvironment[]; ladder?: SafetyLadder }>();
 const environments = defineModel<ProjectEnvironment[]>({ required: true });
 const { t } = useI18n();
 const TAGS = EnvironmentTagSchema.options;
+
+const looser = computed(
+  () =>
+    new Set(
+      props.saved && props.ladder
+        ? looserEnvironments(props.ladder, props.saved, environments.value).map((e) => e.key)
+        : [],
+    ),
+);
 
 function patch(index: number, change: Partial<ProjectEnvironment>): void {
   environments.value = environments.value.map((e, i) => (i === index ? { ...e, ...change } : e));
@@ -32,10 +49,13 @@ function remove(index: number): void {
 
 <template>
   <div class="grid gap-2" data-testid="projects.environments.editor">
+    <p class="text-text-2 text-xs" data-testid="projects.environments.tagHelp">
+      {{ t('projects.environments.tagHelp') }}
+    </p>
     <div
       v-for="(environment, index) in environments"
       :key="environment.key"
-      class="flex items-center gap-2"
+      class="flex flex-wrap items-center gap-2"
       :data-testid="`projects.environments.row.${environment.key}`"
     >
       <CommonInput
@@ -69,6 +89,13 @@ function remove(index: number): void {
       >
         <Trash2 class="size-3.5" />
       </CommonButton>
+      <p
+        v-if="looser.has(environment.key)"
+        class="text-warning w-full text-xs"
+        :data-testid="`projects.environments.looser.${environment.key}`"
+      >
+        {{ t('projects.looser.warning') }}
+      </p>
     </div>
     <CommonButton
       type="button"

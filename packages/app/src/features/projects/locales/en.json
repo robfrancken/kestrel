@@ -36,7 +36,8 @@
     "environments": {
       "title": "Environments",
       "name": "Environment name",
-      "tag": "Environment tag",
+      "tag": "Protection level",
+      "tagHelp": "Protection level: how careful {brand} is before risky actions on everything linked to an environment. It is saved with the Project, and in its project file when it has one.",
       "newName": "New environment",
       "add": "Add environment",
       "remove": "Remove {name}",
@@ -44,6 +45,13 @@
       "removeLinks": "What is linked to it goes too: {links}.",
       "removeNoLinks": "Nothing is linked to it.",
       "removeConfirm": "Remove"
+    },
+    "looser": {
+      "warning": "Looser than before: {brand} asks less before risky actions here.",
+      "title": "Lower the protection level?",
+      "environments": "Less careful from now on: {names}. {brand} asks less before risky actions on everything linked to them. You can raise it again later.",
+      "server": "{brand} will ask less before risky actions on {name}. You can raise it again later.",
+      "confirm": "Lower protection"
     },
     "facts": {
       "title": "Detected",
@@ -67,9 +75,10 @@
       "description": "Every Project, with its environments and what is linked to them.",
       "list": "Projects",
       "empty": "No Project yet. Open a folder as a Project to start.",
-      "remove": "Remove Project",
+      "remove": "Remove Project…",
       "removeTitle": "Remove {name}?",
-      "removeMessage": "Its links go too. The folder and its project file are left as they are.",
+      "removeMessage": "This deletes its links, its timeline (approvals and blocks), its deploy history and its code runs on this computer. It can't be undone. The folder and its project file stay as they are.",
+      "removeConfirm": "Remove Project",
       "missingTitle": "Folder not found",
       "missingBody": "The Project's folder was moved or deleted.",
       "locate": "Locate…",
@@ -151,7 +160,8 @@
         "user": "User",
         "auth": "Authentication",
         "keyPath": "Key file",
-        "environment": "Environment",
+        "environment": "Protection level",
+        "environmentHint": "How careful {brand} is before risky actions on this Server.",
         "secretPolicy": "Secrets",
         "jumpHost": "Jump host {n}",
         "alias": "SSH config alias",

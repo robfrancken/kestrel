@@ -16,7 +16,7 @@ import { Copy, FolderSearch, Pencil, Trash2 } from '@lucide/vue';
 import { computed, onMounted, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { useShell } from '#app/shell/use-shell';
+import { useShell, useShellInternal } from '#app/shell/use-shell';
 import { attempt, locateFolder, removeProject, saveEnvironments } from '../composables/actions';
 import { environmentsValid } from '../composables/environments';
 import { useProjectsStore } from '../stores/projects';
@@ -33,6 +33,7 @@ import TimelineTab from './TimelineTab.vue';
 // section per environment, and its Timeline tab (suite principles §6). Other windows' changes arrive through
 // `projects.changed`.
 const ctx = useShell();
+const settings = useShellInternal().settings;
 const { t } = useI18n();
 const store = useProjectsStore();
 const servers = useServersStore();
@@ -92,7 +93,12 @@ function cancelEdit(): void {
 }
 
 async function save(): Promise<void> {
-  if (project.value && draft.value && (await saveEnvironments(ctx, project.value, draft.value))) cancelEdit();
+  if (
+    project.value &&
+    draft.value &&
+    (await saveEnvironments(ctx, project.value, draft.value, settings.settings['safety.ladder']))
+  )
+    cancelEdit();
 }
 
 async function remove(): Promise<void> {
@@ -231,7 +237,11 @@ async function remove(): Promise<void> {
                   </CommonButton>
                 </header>
                 <template v-if="draft !== null">
-                  <EnvironmentsEditor v-model="draft" />
+                  <EnvironmentsEditor
+                    v-model="draft"
+                    :saved="project.environments"
+                    :ladder="settings.settings['safety.ladder']"
+                  />
                   <div class="flex justify-end gap-2">
                     <CommonButton
                       size="sm"
