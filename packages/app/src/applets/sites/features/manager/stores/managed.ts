@@ -4,7 +4,7 @@ import { shallowRef } from 'vue';
 
 import type { FeatureContext } from '#app/shell/types';
 import { manager, tryCore } from '../composables/context';
-import { runtimeKey } from '../composables/runtimes';
+import { runtimeKey, runtimeName } from '../composables/runtimes';
 
 // Managed runtimes (local sites Phase 3 plan §3.1): the panel's list, each install in flight from its
 // sites.managed.progress events, the last failure of each, and the confirmation every download waits for. The
@@ -95,12 +95,28 @@ export const useManagedStore = defineStore('sites.manager.managed', () => {
     );
   }
 
+  /** Deletes the download once the user confirms: sites set to it can't start until it is installed again. */
   async function remove(runtime: ManagedRuntime): Promise<void> {
-    removing.value = runtimeKey(runtime);
-    await tryCore('sites.runtimes.error.remove', () =>
-      manager().core.sites.managed.remove({ kind: runtime.kind, version: runtime.version }),
-    );
-    removing.value = null;
+    const key = runtimeKey(runtime);
+    if (removing.value === key) return;
+    // Set before the confirm: a second press while it is open does nothing.
+    removing.value = key;
+    try {
+      const { dialogs, i18n } = manager();
+      const name = runtimeName((k, params) => i18n.t(k, params), runtime);
+      const confirmed = await dialogs.confirm({
+        title: i18n.t('sites.runtimes.removeTitle', { name }),
+        message: i18n.t('sites.runtimes.removeMessage', { name }),
+        confirmLabel: i18n.t('sites.runtimes.removeConfirm'),
+        destructive: true,
+      });
+      if (!confirmed) return;
+      await tryCore('sites.runtimes.error.remove', () =>
+        manager().core.sites.managed.remove({ kind: runtime.kind, version: runtime.version }),
+      );
+    } finally {
+      removing.value = null;
+    }
     await load();
   }
 

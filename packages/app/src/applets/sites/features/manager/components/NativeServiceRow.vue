@@ -23,7 +23,7 @@ import { useNativeStore } from '../stores/native';
 import { useSitesStore } from '../stores/sites';
 
 // One native instance (local sites Phase 3 plan §3.3): its loopback address, version, data and the sites that use it,
-// then its one main action (Install, Start or Stop), Open in database or Open mail while it runs, its log, the .env
+// then its one main action (Install, Start or Stop for all sites, which asks first), Open in database or Open mail while it runs, its log, the .env
 // lines with Copy ({brand} never writes them), and Remove. Without a build for this computer it says to use a
 // Compose service instead.
 const props = defineProps<{ service: NativeService }>();
@@ -66,10 +66,23 @@ const users = computed(() =>
   props.service.usedBy.map((siteId) => sites.sites.find((site) => site.id === siteId)?.name ?? siteId),
 );
 
-function run(): void {
+async function run(): Promise<void> {
   if (action.value === 'install') void store.install(props.service);
   else if (action.value === 'start') void store.start(props.service.id);
-  else if (action.value === 'stop') void store.stop(props.service.id);
+  else if (action.value === 'stop' && (await confirmStop())) void store.stop(props.service.id);
+}
+
+/** The instance is shared: Stop asks first, naming the sites that lose it (UI clarity audit item 45). */
+function confirmStop(): Promise<boolean> {
+  const name = nativeName(t, props.service);
+  return ctx.dialogs.confirm({
+    title: t('sites.native.stopTitle', { name }),
+    message:
+      users.value.length > 0
+        ? t('sites.native.stopMessage', { sites: users.value.join(', ') })
+        : t('sites.native.stopMessageNone'),
+    confirmLabel: t('sites.native.stopConfirm', { name }),
+  });
 }
 
 const ICONS = { install: Download, start: Play, stop: Square } as const;

@@ -213,6 +213,11 @@ describe('posting a finding', () => {
     await until(() => byTestId('review.finding.preview.title') !== null);
     expect(byTestId('review.finding.preview.title')?.textContent).toContain('The totals don’t add up');
     expect(byTestId('review.finding.preview.warning.issuesPermission')).not.toBeNull();
+    // UI clarity audit item 55: Post names the repository and says who sees the issue.
+    expect(byTestId('review.finding.postConfirm')?.textContent?.trim()).toBe('Create issue in acme/shop');
+    expect(byTestId('review.finding.post.issueHint')?.textContent).toContain(
+      'everyone who can see the repository',
+    );
 
     await click('review.finding.postConfirm');
     await waitFor('review.finding.posted');

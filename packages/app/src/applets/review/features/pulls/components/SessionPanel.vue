@@ -38,8 +38,8 @@ import WindowStrip from './WindowStrip.vue';
 // file), then either a start card (a session pins the head as the tested commit) or the session's target bar and
 // checklist, with Finish… (⌘↵) as the toolbar's one primary button and its menu (Export evidence…, Phase 2 plan §3.4).
 // Without a pull request open it shows §4.2's empty states. Review Phase 2 plan §3.1–§3.2 (PR 9): the head-moved banner
-// says what changed and offers Update; after a retarget, a banner says so, with Update and, when the tester's Approve is
-// on the head, Withdraw the check….
+// says what changed and offers Update (which keeps the results that still hold) and Start over (which asks first);
+// after a retarget, a banner says so, with Update and, when the tester's Approve is on the head, Withdraw the check….
 // Phase 2 plan §3.5–§3.6: preflight's warnings come first, and the start card offers the pull request's checkboxes as
 // steps. WP 14.14b: the session's findings come after its checklist.
 const { t } = useI18n();
@@ -144,9 +144,18 @@ const finish = (): void => store.runCommand('review.finish');
           <span class="min-w-0 flex-1">{{
             ht('review.banner.baseChanged', { now: session.currentBaseRef, was: session.baseRef })
           }}</span>
-          <CommonButton size="xs" :disabled="updating" data-testid="review.banner.update" @click="update">{{
-            updating ? t('review.banner.updating') : t('review.banner.update')
-          }}</CommonButton>
+          <CommonButton
+            size="xs"
+            :disabled="updating"
+            :title="t('review.banner.updateHint')"
+            data-testid="review.banner.update"
+            @click="update"
+            >{{
+              updating
+                ? t('review.banner.updating')
+                : t('review.banner.updateBase', { now: session.currentBaseRef })
+            }}</CommonButton
+          >
           <CommonButton
             v-if="withdrawable"
             variant="outline"
@@ -163,15 +172,24 @@ const finish = (): void => store.runCommand('review.finish');
           data-testid="review.banner.headMoved"
         >
           <span class="min-w-0 flex-1" data-testid="review.banner.compare">{{ movedText }}</span>
-          <CommonButton size="xs" :disabled="updating" data-testid="review.banner.update" @click="update">{{
-            updating ? t('review.banner.updating') : t('review.banner.update')
-          }}</CommonButton>
+          <CommonButton
+            size="xs"
+            :disabled="updating"
+            :title="t('review.banner.updateHint')"
+            data-testid="review.banner.update"
+            @click="update"
+            >{{
+              updating
+                ? t('review.banner.updating')
+                : t('review.banner.update', { head: sha7(session.headSha) })
+            }}</CommonButton
+          >
           <CommonButton
             variant="outline"
             size="xs"
             data-testid="review.banner.startOver"
-            @click="sessions.startOver()"
-            >{{ t('review.banner.startOver', { head: sha7(session.headSha) }) }}</CommonButton
+            @click="sessions.askStartOver()"
+            >{{ t('review.startOver.label', { head: sha7(session.headSha) }) }}</CommonButton
           >
         </div>
         <div

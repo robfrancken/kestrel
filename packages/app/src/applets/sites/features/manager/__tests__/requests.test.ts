@@ -169,6 +169,37 @@ describe('the Requests tab', () => {
     await waitFor('sites.requests.modeFull', 5_000);
   });
 
+  it('Delete all requests asks first and says the filters don’t limit it; Cancel keeps them (audit item 47)', async () => {
+    await openRequests();
+    const before = rows().length;
+    expect(before).toBeGreaterThan(0);
+    expect(byTestId('sites.requests.clear')!.textContent?.trim()).toBe('Delete all requests…');
+    const confirm = vi.spyOn(app.shell.dialogs, 'confirm').mockResolvedValueOnce(false);
+    byTestId('sites.requests.clear')!.click();
+    await settle(50);
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: expect.stringContaining('not only the ones shown') as string,
+        confirmLabel: 'Delete all requests',
+        destructive: true,
+      }),
+    );
+    expect(rows()).toHaveLength(before);
+    confirm.mockResolvedValueOnce(true);
+    byTestId('sites.requests.clear')!.click();
+    await settle(200);
+    expect(rows()).toHaveLength(0);
+  });
+
+  it('says Stop recording the app restarts PHP (audit item 48)', async () => {
+    await openRequests();
+    byTestId('sites.requests.recordApp')!.click();
+    (await waitFor('sites.requests.recordApp.confirm')).click();
+    expect((await waitFor('sites.requests.stopApp', 5_000)).textContent?.trim()).toBe(
+      'Stop recording the app (restarts PHP)',
+    );
+  });
+
   it('says “not found” for a malformed or unknown request id', async () => {
     await openRequests();
     const toast = vi.spyOn(app.shell.toasts, 'show');

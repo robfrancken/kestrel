@@ -371,7 +371,15 @@ describe('Run locally', () => {
       `serves ${served.slice(0, 7)}, not the tested commit 3f2a1c0`,
     );
     const before = useSessionStore().session!.id;
+    // UI clarity audit item 53: it names the commit it really starts at, the pull request's head, and asks first.
+    expect(text('review.target.startOver')).toBe('Start over at 3f2a1c0, clear results…');
+    // Review of #536, item 6: the new session starts at the head, but the site goes on serving its own commit.
+    expect(text('review.target.startOver.keeps')).toBe(
+      `The branch site keeps serving ${served.slice(0, 7)} until you update it.`,
+    );
+    const confirm = vi.spyOn(app.shell.dialogs, 'confirm').mockResolvedValueOnce(true);
     await click('review.target.startOver');
+    expect(confirm).toHaveBeenCalledOnce();
     await until(() => useSessionStore().session?.id !== before);
     await until(() => useSessionStore().session?.target.kind === 'site');
     expect(useSessionStore().session?.target).toEqual({ kind: 'site', branch: 'pr-128', siteId });

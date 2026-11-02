@@ -15,7 +15,8 @@ import { useI18n } from 'vue-i18n';
 import { useShell } from '#app/shell/use-shell';
 
 // One scratchpad in the sidebar (run-code design §6): click to open it. A personal one has Rename…, Delete… and, in a
-// Project, Save to repository; a shared one is a file in the Project folder, marked read-only (it saves only on Save).
+// Project, Share in the Project folder (which writes the file and commits nothing); a shared one is a file in the
+// Project folder, marked shared (it saves only on Save).
 const props = defineProps<{
   scratchpadRef: CodeScratchpadRef;
   name: string;
@@ -57,8 +58,9 @@ const id = (): string => (props.scratchpadRef.source === 'personal' ? props.scra
         v-if="scratchpadRef.source === 'shared'"
         variant="outline"
         class="text-text-3 h-4 px-1 text-[10px] font-normal"
+        :title="t('code.sidebar.sharedBadgeHint')"
         :data-testid="`${testId}.readOnly`"
-        >{{ t('code.sidebar.readOnly') }}</CommonBadge
+        >{{ t('code.sidebar.sharedBadge') }}</CommonBadge
       >
     </button>
     <CommonDropdownMenu v-if="scratchpadRef.source === 'personal'">
@@ -86,6 +88,7 @@ const id = (): string => (props.scratchpadRef.source === 'personal' ? props.scra
         >
         <CommonDropdownMenuItem
           v-if="inProject"
+          :title="t('code.sidebar.shareHint')"
           :data-testid="`${testId}.saveToRepository`"
           @select="run('code.saveToRepository', { id: id() })"
           >{{ t('code.command.saveToRepository') }}</CommonDropdownMenuItem

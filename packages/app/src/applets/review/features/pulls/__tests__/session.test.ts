@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { useReviewStore } from '../stores/review';
 import { useSessionStore } from '../stores/session';
@@ -22,6 +22,7 @@ let app: TestApp | null = null;
 afterEach(() => {
   app?.unmount();
   app = null;
+  vi.restoreAllMocks();
 });
 
 const items = (): string[] =>
@@ -240,10 +241,41 @@ describe('the banners', () => {
     const banner = await waitFor('review.banner.headMoved');
     expect(banner.textContent).toContain('d4c3b2a');
     expect(banner.textContent).toContain('a1b2c3d');
-    await click('review.banner.startOver');
+    // UI clarity audit items 52 and 54: Update keeps results, Start over clears them and asks first.
+    expect(byTestId('review.banner.update')?.textContent?.trim()).toBe('Move to d4c3b2a, keep results');
+    expect(byTestId('review.banner.startOver')?.textContent?.trim()).toBe(
+      'Start over at d4c3b2a, clear results…',
+    );
     const sessions = useSessionStore();
+    const before = sessions.session?.id;
+    const confirm = vi.spyOn(app.shell.dialogs, 'confirm').mockResolvedValueOnce(false);
+    await click('review.banner.startOver');
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Start over at d4c3b2a?', confirmLabel: 'Start over' }),
+    );
+    expect(sessions.session?.id).toBe(before);
+    confirm.mockResolvedValueOnce(true);
+    await click('review.banner.startOver');
     await until(() => sessions.session?.testedSha.startsWith('d4c3b2a') ?? false);
     await until(() => byTestId('review.banner.headMoved') === null);
+  });
+
+  it('the palette’s Start over asks first too, and Cancel keeps the session', async () => {
+    app = await mountReview();
+    await startSession(132);
+    await app.shell.commands.execute('review.refresh');
+    await waitFor('review.banner.headMoved');
+    const sessions = useSessionStore();
+    const before = sessions.session?.id;
+    const confirm = vi.spyOn(app.shell.dialogs, 'confirm').mockResolvedValueOnce(false);
+    await app.shell.commands.execute('review.startOver');
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Start over at d4c3b2a?', confirmLabel: 'Start over' }),
+    );
+    expect(sessions.session?.id).toBe(before);
+    confirm.mockResolvedValueOnce(true);
+    await app.shell.commands.execute('review.startOver');
+    await until(() => sessions.session?.testedSha.startsWith('d4c3b2a') ?? false);
   });
 
   it('says the base branch’s checklist file is invalid and uses the built-in one', async () => {

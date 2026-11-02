@@ -121,6 +121,8 @@ test('works from the keyboard alone', async ({ page }) => {
   await expect(page.getByTestId('sites.native.log')).toContainText('ready to accept connections');
   await page.getByTestId('sites.native.postgres-18.stop').focus();
   await page.keyboard.press('Enter');
+  await page.getByTestId('shell.dialog.confirm').focus();
+  await page.keyboard.press('Enter');
   await expect(row(page, 'postgres-18')).toHaveAttribute('data-state', 'stopped');
   await page.getByTestId('sites.native.postgres-18.start').focus();
   await page.keyboard.press('Enter');

@@ -11,7 +11,7 @@ import { rowAction, undoOrder } from '../composables/system';
 // and Confirm sends each preview's hash, so the core refuses a plan that changed since (PREVIEW_REQUIRED), and the new
 // plan is shown instead. The provision rung and the OS's own prompt come after. Where {brand} can't ask for admin the
 // preview is the script to run by hand, and Check records the change that script made. The ports toggle (macOS,
-// Windows) runs its preview straight away only while that preview has no step at all. The list reads no problem back, so
+// Windows) runs its preview once confirmed, and only while that preview has no step at all. The list reads no problem back, so
 // the problem a Turn on, Undo or Check met stays on its row while the row is as that left it: a Turn on that stopped
 // part way reads "on, with a problem", with Undo (security review of #348, B3).
 
@@ -181,20 +181,36 @@ export const useSystemStore = defineStore('sites.manager.system', () => {
     await load();
   }
 
-  /** The ports toggle (§3.2.4): straight from its preview while that changes nothing on the system; else the dialog. */
+  /**
+   * The ports toggle (§3.2.4): from its preview, once confirmed, while that changes nothing on the system; else the
+   * dialog.
+   */
   async function toggle(kind: SystemChangeKind): Promise<void> {
     const change = changeOf(kind);
     if (change === undefined || busy.value) return;
-    const preview = await previewOf(kind, change.state !== 'off');
-    if (preview === undefined) return;
-    if (preview.steps.length > 0 || preview.manual) {
-      remember([preview]);
-      dialog.value = { previews: [preview], act: true, changed: false };
-      return;
-    }
+    // Busy before the first await: a second press while the preview loads or the confirm is open does nothing.
     busy.value = true;
-    await run(preview);
-    busy.value = false;
+    try {
+      const preview = await previewOf(kind, change.state !== 'off');
+      if (preview === undefined) return;
+      if (preview.steps.length > 0 || preview.manual) {
+        remember([preview]);
+        dialog.value = { previews: [preview], act: true, changed: false };
+        return;
+      }
+      // No step to show, but every site's address changes (UI clarity audit item 44): it still asks first.
+      const { dialogs, i18n } = manager();
+      const to = preview.undo ? 'off' : 'on';
+      const confirmed = await dialogs.confirm({
+        title: i18n.t(`sites.system.ports.confirmTitle.${to}`),
+        message: i18n.t(`sites.system.ports.confirmMessage.${to}`),
+        confirmLabel: i18n.t(`sites.system.ports.confirm.${to}`),
+      });
+      if (!confirmed) return;
+      await run(preview);
+    } finally {
+      busy.value = false;
+    }
     await load();
   }
 

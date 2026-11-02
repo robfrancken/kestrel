@@ -12,16 +12,19 @@ import {
 import { computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { useShell } from '#app/shell/use-shell';
 import { useRequestsStore, type RequestFilter } from '../stores/requests';
 import RecordAppPress from './RecordAppPress.vue';
 import RequestDetail from './RequestDetail.vue';
 
 // A site's Requests tab (capture and snapshot design §8.4, WP 13.20e): its recorded requests, newest first, assets
 // hidden by default, with the method, path, status, time, query count and error and mail badges; the request picked,
-// whole. The mode: requests recorded (the default) or off, and the press that records the app side too. Clear deletes
-// the site's records. The records the router dropped while busy are said, never hidden.
+// whole. The mode: requests recorded (the default) or off, and the press that records the app side too. Delete all
+// requests… deletes the site's records, whatever the filters show, once confirmed. The records the router dropped
+// while busy are said, never hidden.
 const props = defineProps<{ site: Site }>();
 const { t } = useI18n();
+const ctx = useShell();
 const store = useRequestsStore();
 watch(
   () => props.site.id,
@@ -32,6 +35,16 @@ watch(
 const mode = computed(() => store.mode);
 const filter = computed(() => store.filter);
 const set = (patch: Partial<RequestFilter>) => store.setFilter(patch);
+/** Deletes every recorded request of the site, whatever the filters show, once the user confirms (audit item 47). */
+async function clear(): Promise<void> {
+  const confirmed = await ctx.dialogs.confirm({
+    title: t('sites.requests.clearTitle', { name: props.site.name }),
+    message: t('sites.requests.clearMessage', { name: props.site.name }),
+    confirmLabel: t('sites.requests.clearConfirm'),
+    destructive: true,
+  });
+  if (confirmed) await store.clear();
+}
 const tone = (status: number | null) =>
   status === null
     ? 'text-text-3'
@@ -88,7 +101,7 @@ const tone = (status: number | null) =>
         variant="ghost"
         class="ml-auto"
         data-testid="sites.requests.clear"
-        @click="store.clear()"
+        @click="clear"
       >
         <Trash2 class="size-3.5" aria-hidden="true" />
         {{ t('sites.requests.clear') }}

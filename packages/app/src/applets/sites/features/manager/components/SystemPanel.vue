@@ -26,8 +26,9 @@ import { useSystemStore } from '../stores/system';
 // System integration (local sites Phase 3 plan §3.2): `.test` names, HTTPS through the local CA, and ports 80 and 443.
 // Each row says whether it is on, how this computer does it, and what is wrong; Preview shows the exact steps, and Turn
 // on and Undo go through that same preview before anything changes. Where ports need no system change (macOS,
-// Windows) the row is a toggle. Undo everything, before uninstalling {brand}, undoes each change in reverse order. A
-// row also says what its state means here: ports that are system-wide, browsers left out, a removal it can't see.
+// Windows) the row is a toggle, which says it changes every site's address and asks first. Undo everything, before
+// uninstalling {brand}, undoes each change in reverse order. A row also says what its state means here: ports that
+// are system-wide, browsers left out, a removal it can't see.
 const { t } = useI18n();
 const store = useSystemStore();
 const rows = computed(() =>
@@ -103,12 +104,20 @@ const id = (change: SystemChange, part?: string): string =>
                 :id="`sites-system-${change.kind}`"
                 :model-value="change.state !== 'off'"
                 :disabled="store.busy"
+                aria-describedby="sites-system-ports-hint"
                 data-testid="sites.system.ports.toggle"
                 @update:model-value="store.toggle(change.kind)"
               />
               <label :for="`sites-system-${change.kind}`" class="text-text-2 text-sm">{{
                 t('sites.system.ports.toggle')
               }}</label>
+              <p
+                id="sites-system-ports-hint"
+                class="text-text-3 w-full text-xs"
+                data-testid="sites.system.ports.hint"
+              >
+                {{ t('sites.system.ports.hint') }}
+              </p>
             </template>
             <template v-else>
               <CommonButton

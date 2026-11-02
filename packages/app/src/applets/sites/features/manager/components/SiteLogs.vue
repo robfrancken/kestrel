@@ -14,9 +14,9 @@ import { useManagerUiStore } from '../stores/ui';
 
 // The Logs tab (local sites design §5.2, §10.4, §11.1): a process picker (a Laravel site also has its Laravel log, a
 // fix's task its own log, and a branch site its run log, §9.1), the followed log in a virtualised monospace view,
-// Follow (on by default, paused once the user scrolls up, back on at the end), Copy, Clear (not for the Laravel log,
-// which is the app's own file and read-only) and Reveal file. Scrolling to the top reads earlier lines. Log text is the
-// app's own output: it renders as text, never HTML.
+// Follow (on by default, paused once the user scrolls up, back on at the end), Copy, Delete log… (asks first; not for
+// the Laravel log, the app's own file and read-only) and Reveal file. Scrolling to the top reads earlier lines. Log
+// text is the app's own output: it renders as text, never HTML.
 const ROW_PX = 18;
 const props = defineProps<{ site: Site }>();
 const i18n = useI18n();
@@ -101,6 +101,19 @@ async function copy(): Promise<void> {
   ctx.toasts.show({ kind: 'success', title: t('sites.logs.copied', { n: held.length }, held.length) });
 }
 
+/** Deletes the log file on disk, and its rotated copy, once the user confirms (UI clarity audit item 46). */
+async function clear(): Promise<void> {
+  if (process.value === null) return;
+  const name = label(process.value);
+  const confirmed = await ctx.dialogs.confirm({
+    title: t('sites.logs.clearTitle', { process: name }),
+    message: t('sites.logs.clearMessage', { process: name }),
+    confirmLabel: t('sites.logs.clearConfirm'),
+    destructive: true,
+  });
+  if (confirmed) await logs.clear();
+}
+
 function pick(event: Event): void {
   ui.logProcess = (event.target as HTMLSelectElement).value;
 }
@@ -148,7 +161,7 @@ function pick(event: Event): void {
           variant="ghost"
           :disabled="process === null || process === RUN_LOG"
           data-testid="sites.logs.clear"
-          @click="logs.clear()"
+          @click="clear"
         >
           <Trash2 class="size-3.5" aria-hidden="true" />
           {{ t('sites.logs.clear') }}

@@ -144,7 +144,6 @@
       "openSite": "Open site",
       "openInSites": "Open in {applet.sites}",
       "served": "{applet.sites} serves {served}, not the tested commit {tested}.",
-      "startOver": "Start over at {sha}",
       "step": {
         "fetch": "Fetching the pull request",
         "worktree": "Creating the worktree",
@@ -171,7 +170,8 @@
       "updateSite": "Update the branch site",
       "reset": "Reset to clean state",
       "openDatabase": "Open database",
-      "openWindow": "Open in review window"
+      "openWindow": "Open in review window",
+      "keepsServing": "The branch site keeps serving {served} until you update it."
     },
     "checklist": {
       "label": "Checklist",
@@ -229,16 +229,23 @@
     },
     "banner": {
       "headMoved": "New commits since you started: the head is now {head}, and your results are about {tested}.",
-      "startOver": "Start over at {head}",
       "invalidChecklist": "The checklist file on {ref} is invalid, so the built-in checklist is used.",
       "invalidLine": "Line {line}: {message}",
       "commits": "{n} new commit since you tested {tested}, now at {head} | {n} new commits since you tested {tested}, now at {head}",
       "retest": "nothing to re-test | {n} step to re-test | {n} steps to re-test",
       "rewritten": "The head is now {head}, and its history changed since you tested {tested}: Update tests every step again.",
-      "update": "Update",
+      "update": "Move to {head}, keep results",
+      "updateBase": "Update for {now}, keep results",
+      "updateHint": "Starts a new session and keeps the results of steps the changes don’t affect.",
       "updating": "Updating…",
       "baseChanged": "This pull request now targets {now}. You tested it against {was}.",
       "withdraw": "Withdraw the {check} check…"
+    },
+    "startOver": {
+      "label": "Start over at {head}, clear results…",
+      "title": "Start over at {head}?",
+      "message": "A new session starts at the pull request’s current head, {head}. This session stays in your history, but its results don’t carry over.",
+      "confirm": "Start over"
     },
     "verdict": {
       "approve": "Approve",
@@ -250,6 +257,11 @@
       "title": "Finish testing",
       "description": "Sign off #{number} at {sha} on GitHub. Nothing is posted until you press Post.",
       "verdictLabel": "Verdict",
+      "verdictHint": {
+        "approve": "Approves, and posts a passing check that can let it merge.",
+        "requestChanges": "Asks for changes, and posts a failing check that can block merging.",
+        "comment": "Posts your summary only: no approval and no check."
+      },
       "block": {
         "ownPullRequest": "You opened this pull request.",
         "stepsUnanswered": "Every step needs a result first.",
@@ -284,7 +296,13 @@
         "none": "Comment only posts no check run or status."
       },
       "post": "Post",
+      "postAs": "Post to {host} as {'@'}{login}",
       "postAnyway": "Post for {sha} anyway",
+      "postHint": {
+        "create": "Visible to everyone who can see the pull request.",
+        "update": "Visible to everyone who can see the pull request. It replaces your earlier summary comment."
+      },
+      "unapprove": "Posting this also withdraws your approval.",
       "postError": "The sign-off couldn’t be posted",
       "stale": "Someone pushed since the preview. Check it again before posting.",
       "changed": "What will be posted changed since the preview. Check it again before posting.",
@@ -580,6 +598,9 @@
       "banner": {
         "baseChanged": "This merge request now targets {now}. You tested it against {was}."
       },
+      "startOver": {
+        "message": "A new session starts at the merge request’s current head, {head}. This session stays in your history, but its results don’t carry over."
+      },
       "finish": {
         "description": "Sign off !{number} at {sha} on GitLab. Nothing is posted until you press Post.",
         "block": {
@@ -591,6 +612,15 @@
           "noWriteAccess": "You can’t push to this project, so your approval may not count toward its approval rules.",
           "ownPullRequest": "You opened this merge request, so only Comment only is offered.",
           "baseChanged": "The merge request now targets another base than the one you tested. Update the session to test it against that base."
+        },
+        "postHint": {
+          "create": "Visible to everyone who can see the merge request.",
+          "update": "Visible to everyone who can see the merge request. It replaces your earlier summary comment."
+        },
+        "verdictHint": {
+          "approve": "Approves, and posts a passing status that can let it merge.",
+          "requestChanges": "Posts a failed status that can block merging.",
+          "comment": "Posts your summary only: no approval and no status."
         }
       },
       "withdraw": {
@@ -607,7 +637,8 @@
       "finding": {
         "post": {
           "previewComment": "Preview as a comment on the merge request",
-          "unsure": "The post didn’t finish, and it may have reached GitLab: check the merge request and the project’s issues before you post it again. To post, preview it again."
+          "unsure": "The post didn’t finish, and it may have reached GitLab: check the merge request and the project’s issues before you post it again. To post, preview it again.",
+          "issueHint": "Visible to everyone who can see the project."
         },
         "warning": {
           "headMoved": "The merge request has moved past the commit this finding was filed on."
@@ -705,8 +736,10 @@
         "changed": "This preview is different from the one you saw: the finding or its target changed. Here it is as it is now.",
         "confirm": {
           "comment": "Post this comment",
-          "issue": "Open this issue"
+          "issue": "Open this issue",
+          "issueIn": "Create issue in {repository}"
         },
+        "issueHint": "Visible to everyone who can see the repository.",
         "unsure": "The post didn’t finish, and it may have reached GitHub: check the pull request and the repository’s issues before you post it again. To post, preview it again."
       },
       "warning": {

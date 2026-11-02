@@ -22,7 +22,7 @@
       "openScratchpad": "Open scratchpad",
       "renameScratchpad": "Rename scratchpad…",
       "deleteScratchpad": "Delete scratchpad…",
-      "saveToRepository": "Save to repository",
+      "saveToRepository": "Share in the Project folder",
       "closeTab": "Close scratchpad tab",
       "run": "Run scratchpad",
       "cancel": "Cancel run",
@@ -47,9 +47,11 @@
       "shared": "Shared",
       "global": "Global",
       "projectEmpty": "No scratchpads for this Project yet.",
-      "sharedEmpty": "Save to repository shares a scratchpad here.",
+      "sharedEmpty": "Share in the Project folder puts a scratchpad here.",
       "globalEmpty": "No global scratchpads yet.",
-      "readOnly": "read-only",
+      "sharedBadge": "shared",
+      "sharedBadgeHint": "A file in the Project folder: edits stay here until you choose Save.",
+      "shareHint": "Writes it to the Project folder as a .php file. Commit it to share it: {brand} doesn’t commit.",
       "actions": "Actions for {name}",
       "open": "Open",
       "rename": "Rename…",
@@ -84,7 +86,7 @@
       "load": "The scratchpad couldn’t be loaded",
       "rename": "The scratchpad couldn’t be renamed",
       "delete": "The scratchpad couldn’t be deleted",
-      "saveToRepository": "The scratchpad couldn’t be saved to the repository",
+      "saveToRepository": "The scratchpad couldn’t be written to the Project folder",
       "close": "The tab couldn’t be closed",
       "cancel": "The run couldn’t be cancelled",
       "saveShared": "The shared scratchpad couldn’t be saved",
@@ -93,9 +95,14 @@
     },
     "toolbar": {
       "label": "Scratchpad",
-      "run": "Run",
+      "runAt": {
+        "readOnly": "Run read-only",
+        "dryRun": "Dry run",
+        "write": "Run and commit"
+      },
       "cancel": "Cancel",
-      "save": "Save",
+      "save": "Save shared file",
+      "saveHint": "Writes it to the Project folder. Teammates get it once it’s committed.",
       "saveCopy": "Save as personal copy",
       "lint": "{n} lint finding | {n} lint findings"
     },
@@ -136,10 +143,12 @@
       "kinds": {
         "local": "Locally, in the Project folder",
         "server": "On the linked Server, over SSH",
-        "docker": "In a Docker Compose service"
+        "docker": "In a Docker Compose service",
+        "sites": "In the environment’s local site ({applet.sites})"
       },
       "localHint": "Runs with this computer’s PHP.",
       "serverHint": "Runs on the Server linked to this environment.",
+      "sitesHint": "Runs in the local site that serves this environment, with its folder and PHP. Choosing another and saving replaces it for everyone on the Project.",
       "service": "Service",
       "chooseService": "Choose a service",
       "path": {
@@ -150,7 +159,8 @@
       "composeFile": "Compose file (optional)",
       "composeExample": "compose.yaml",
       "cancel": "Cancel",
-      "save": "Save"
+      "save": "Save",
+      "unread": "The current target couldn’t be read, so Save is off: saving now could overwrite it. Close and open this dialog again to retry."
     },
     "status": {
       "idle": "Run the scratchpad to see what it returns.",

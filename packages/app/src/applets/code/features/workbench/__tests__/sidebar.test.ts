@@ -48,7 +48,10 @@ describe('the scratchpads sidebar', () => {
     expect(itemNames('project')).toEqual(['users', 'orders']);
     expect(itemNames('shared')).toEqual(['top-customers.php']);
     expect(itemNames('global')).toEqual(['scratch']);
-    expect(byTestId('code.sidebar.shared.top-customers.php.readOnly')).not.toBeNull();
+    // UI clarity audit item 59: a shared scratchpad is editable, so its badge says shared, not read-only.
+    const badge = byTestId('code.sidebar.shared.top-customers.php.readOnly');
+    expect(badge?.textContent?.trim()).toBe('shared');
+    expect(badge?.getAttribute('title')).toContain('until you choose Save');
   });
 
   it('shows only Global without a Project', async () => {

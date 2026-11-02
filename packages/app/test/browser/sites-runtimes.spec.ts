@@ -123,6 +123,7 @@ test('Remove is off with “In use” while a native service runs on it, and rem
   await expect(row(page, 'postgres-18.6.1')).toContainText('In use');
   await expect(row(page, 'postgres-18.6.1.remove')).toBeDisabled();
   await row(page, 'php-8.4.23.remove').click();
+  await page.getByTestId('shell.dialog.confirm').click();
   await expect(row(page, 'php-8.4.23.install')).toBeVisible();
 });
 
