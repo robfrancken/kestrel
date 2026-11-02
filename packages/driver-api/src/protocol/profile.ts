@@ -40,6 +40,7 @@ export const LEXER_QUOTING: Readonly<
   sqlserver: { identifiers: ['"', '`'], backslashEscapes: false },
   cockroachdb: { identifiers: ['"'], backslashEscapes: false },
   redshift: { identifiers: ['"'], backslashEscapes: true },
+  clickhouse: { identifiers: ['"', '`'], backslashEscapes: true },
 };
 
 const CLOSES: Record<IdentifierQuote, string> = { '"': '"', '`': '`', '[': ']' };
