@@ -67,8 +67,11 @@ describe('v2 guards (WP 4.1)', () => {
   it('refuses to test a connection with auth until WP 5.19', async () => {
     const { client, connect } = start();
     await expect(
-      // Over TLS, as sign-in needs (2.45.0, authNeedsTls), so the refusal is the cloud one.
-      client.connections.test({ draft: { ...draftOf(connectionConfig({ ssl: VERIFIED })), auth: AUTH } }),
+      // Over TLS, as sign-in needs (2.45.0, authNeedsTls), and on an engine RDS IAM signs in to (WP 5.19,
+      // cloudProblems), so the refusal is the cloud one.
+      client.connections.test({
+        draft: { ...draftOf(connectionConfig({ ssl: VERIFIED, engine: 'postgres' })), auth: AUTH },
+      }),
     ).rejects.toMatchObject({ code: 'UNSUPPORTED', data: { reason: 'auth' } });
     await expect(
       client.connections.test({ draft: { ...draftOf(connectionConfig()), tunnel: TUNNEL } }),
@@ -95,6 +98,62 @@ describe('v2 guards (WP 4.1)', () => {
       draft: { ...draftOf(connectionConfig()), name: 'again', tunnel: TUNNEL },
     });
     expect(saved.tunnel).toEqual(TUNNEL);
+  });
+
+  // WP 5.19 (plan §3.1.4, approval change 3): a cloud field that could become an option or a file is refused at save,
+  // test and open, including in a row saved before the checks existed.
+  it('refuses a bad cloud field from save and test', async () => {
+    const { client, connect } = start();
+    const ssm: TunnelConfig = {
+      kind: 'awsSsm',
+      target: '--endpoint-url=https://evil',
+      remoteHost: 'db.internal',
+      remotePort: 5432,
+      accessKeyId: null,
+      profile: null,
+      region: null,
+    };
+    const bad = { ...draftOf(connectionConfig()), tunnel: ssm };
+    for (const call of [client.connections.test, client.connections.save])
+      await expect(call({ draft: bad })).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+        data: { reason: 'cloudField', problems: [{ field: 'tunnel.target', reason: 'optionLike' }] },
+      });
+    expect(connect).not.toHaveBeenCalled();
+  });
+
+  it('refuses a bad cloud field in a row written straight to the store, before anything runs', async () => {
+    const { client, connect } = start({
+      tunnel: { ...TUNNEL, namespace: 'a b', context: 'prod\n--token=x' },
+    });
+    await expect(client.connections.open({ id: 'conn-1' })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: {
+        reason: 'cloudField',
+        problems: [
+          { field: 'tunnel.context', reason: 'format' },
+          { field: 'tunnel.namespace', reason: 'format' },
+        ],
+      },
+    });
+    expect(connect).not.toHaveBeenCalled();
+    expect(await client.connections.state({ id: 'conn-1' })).toMatchObject({ state: 'closed' });
+  });
+
+  it("checks a stored row's conflicts at open, with its TLS mode", async () => {
+    const plain = start({ auth: AUTH });
+    await expect(plain.client.connections.open({ id: 'conn-1' })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'authNeedsTls', field: 'ssl.mode' },
+    });
+    const hops = [{ alias: 'b', host: null, port: null, user: null, auth: 'agent' as const, keyFile: null }];
+    const both = start({ ssh: { hops }, tunnel: TUNNEL });
+    await expect(both.client.connections.open({ id: 'conn-1' })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'tunnelConflict', field: 'tunnel' },
+    });
+    expect(plain.connect).not.toHaveBeenCalled();
+    expect(both.connect).not.toHaveBeenCalled();
   });
 
   it('runs params since WP 5.13 removed the guard; an empty params object is no params', async () => {

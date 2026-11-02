@@ -270,7 +270,8 @@ describe('schemas match the spec types exactly', () => {
   it('each dialog grants for one use or for a saved path (ROB-99, ROB-121)', () => {
     expectTypeOf<c.OpenFileGrant>().toEqualTypeOf<'import' | 'database' | 'key'>();
     expectTypeOf<c.SaveFileGrant>().toEqualTypeOf<'database'>();
-    expectTypeOf<c.OpenDirectoryGrant>().toEqualTypeOf<'project'>();
+    // WP 5.20 (2.47.0): `sync`, a sync target.
+    expectTypeOf<c.OpenDirectoryGrant>().toEqualTypeOf<'project' | 'sync'>();
     expectTypeOf<Parameters<c.PreloadApi['dialogs']['saveFile']>[0]>().toEqualTypeOf<{
       title?: string;
       defaultPath?: string;
@@ -279,7 +280,7 @@ describe('schemas match the spec types exactly', () => {
     }>();
     expectTypeOf<Parameters<c.PreloadApi['dialogs']['openDirectory']>[0]>().toEqualTypeOf<{
       title?: string;
-      grant?: boolean | 'project';
+      grant?: boolean | 'project' | 'sync';
     }>();
   });
 

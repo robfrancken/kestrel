@@ -1,14 +1,22 @@
-import { existsSync, lstatSync, readFileSync, readlinkSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  lstatSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import path from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { extractArchive } from '#core/runtimes/managed/extract';
-import { InstallError } from '#core/runtimes/managed/install';
-import { tarGzOf, tarOf, tempFolders, zipOf, type TarEntry } from './fixtures';
+import { extractArchive, InstallError } from '#core/util/install';
+import { tarGzOf, tarOf, tempFolders, zipOf, type TarEntry } from '../../runtimes/managed/fixtures';
 
-// Unpacking a verified download (sites Phase 3 plan §3.1.3 step 5): nothing lands outside the runtime folder, and an
-// archive with anything that could escape it, or that is too big, unpacks nothing useful and says `unsafeArchive`.
+// Unpacking a verified download (sites Phase 3 plan §3.1.3 step 5; shared with WP 5.2's driver installs since its PR 2):
+// nothing lands outside the folder, and an archive with anything that could escape it, or that is too big, unpacks
+// nothing useful and says `unsafeArchive`.
 
 const folders = tempFolders();
 afterEach(() => folders.cleanup());
@@ -212,4 +220,93 @@ describe('zip', () => {
     await unsafe(extractZip(await zipOf([{ name: 'top/link', body: '/etc/passwd', mode: 0o120777 }])));
     await unsafe(extractZip(await zipOf([{ name: 'top/big', body: 'x'.repeat(4096) }]), 1024));
   });
+
+  // WP 5.2 PR 2: a zip entry is a file or a folder; any other unix kind is refused before anything is written.
+  it.each([
+    ['a character device', 0o020644],
+    ['a block device', 0o060644],
+    ['a FIFO', 0o010644],
+    ['a socket', 0o140644],
+  ])('refuses %s, and writes nothing', async (_kind, mode) => {
+    const dir = folders.make();
+    const file = path.join(dir, 'runtime.zip');
+    writeFileSync(
+      file,
+      await zipOf([
+        { name: 'top/ok', body: 'fine' },
+        { name: 'top/odd', body: '', mode },
+      ]),
+    );
+    const dest = path.join(dir, 'out');
+    const error = await extractArchive(file, dest, {
+      archive: 'zip',
+      strip: 1,
+      unpackedMax: 1_000_000,
+    }).catch((caught: unknown) => caught as InstallError);
+    expect(error).toBeInstanceOf(InstallError);
+    expect(error).toMatchObject({
+      problem: 'unsafeArchive',
+      message: expect.stringContaining('top/odd isn’t a file or a folder') as string,
+    });
+    expect(existsSync(path.join(dest, 'ok'))).toBe(false);
+  });
+
+  it('a file and a folder with no unix mode (a Windows zip) still unpack', async () => {
+    // A Windows zip leaves the unix half of an entry's attributes zero.
+    const dest = await extractZip(await zipOf([{ name: 'top/dir/file.txt', body: 'win', mode: 0 }]));
+    expect(readFileSync(path.join(dest, 'dir', 'file.txt'), 'utf8')).toBe('win');
+  });
+});
+
+// WP 5.2 PR 2: two names equal after case folding (NFC, then lower case) are one file on macOS and Windows, so an
+// archive could replace one with the other as it unpacks. Drivers refuse them; runtimes may hold them on purpose.
+describe('case collisions', () => {
+  const options = (archive: 'zip' | 'tar.gz', refuseCaseCollisions?: boolean) => ({
+    archive,
+    strip: 0,
+    unpackedMax: 1_000_000,
+    ...(refuseCaseCollisions === undefined ? {} : { refuseCaseCollisions }),
+  });
+
+  it.each([
+    ['bin/Driver', 'bin/driver'],
+    ['A/x', 'a/y'],
+    ['caf\u00e9/x', 'cafe\u0301/y'],
+  ])('with refuseCaseCollisions, %s with %s is refused, and nothing is left', async (first, second) => {
+    for (const archive of ['zip', 'tar.gz'] as const) {
+      const dir = folders.make();
+      const file = path.join(dir, `driver.${archive}`);
+      const entries = [
+        { name: first, body: 'one' },
+        { name: second, body: 'two' },
+      ];
+      writeFileSync(file, archive === 'zip' ? await zipOf(entries) : tarGzOf(entries));
+      const dest = path.join(dir, 'out');
+      const error = await extractArchive(file, dest, options(archive, true)).catch(
+        (caught: unknown) => caught,
+      );
+      expect(error, archive).toBeInstanceOf(InstallError);
+      expect((error as InstallError).problem).toBe('unsafeArchive');
+      expect(existsSync(dest) ? readdirSync(dest) : [], archive).toEqual([]);
+    }
+  });
+
+  it.skipIf(!POSIX || process.platform === 'darwin')(
+    'without it, a tar holding E/x and e/y unpacks as today (on a case-sensitive file system)',
+    async () => {
+      const dir = folders.make();
+      const file = path.join(dir, 'runtime.tar.gz');
+      writeFileSync(
+        file,
+        tarGzOf([
+          { name: 'E/x', body: 'upper' },
+          { name: 'e/y', body: 'lower' },
+        ]),
+      );
+      const dest = path.join(dir, 'out');
+      await extractArchive(file, dest, options('tar.gz'));
+      expect(readFileSync(path.join(dest, 'E', 'x'), 'utf8')).toBe('upper');
+      expect(readFileSync(path.join(dest, 'e', 'y'), 'utf8')).toBe('lower');
+    },
+  );
 });

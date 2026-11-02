@@ -32,9 +32,14 @@ import { v7 as uuidv7 } from 'uuid';
 
 import { folderTaken, notFound } from './errors';
 import { definedOnly } from './patch';
+import { withChangeHook } from './change-hook';
 import {
+  SYNC_ITEMS_KEPT,
   TIMELINE_EXPORT_MAX,
   type AppStore,
+  type SyncConfigRecord,
+  type SyncEntityRecord,
+  type SyncItemRecord,
   type AiAccessRecord,
   type AiProviderRecord,
   type AiStateRecord,
@@ -69,6 +74,7 @@ import {
   type StoredSecret,
   type StoredProvisionRun,
   type StoredServerJob,
+  type TrackedProcess,
   provisionRunSummary,
   serverJobSummary,
   UNFINISHED_PROVISION_RUN_STATES,
@@ -274,6 +280,8 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
   let notifications: SuiteNotification[] = [];
   const ledger = memoryLedgerSink();
   const approvals = new Set<string>();
+  // By `owner\0pid`.
+  const tracked = new Map<string, TrackedProcess>();
   const mcpState: McpStateRecord = {
     enabled: false,
     sources: { findings: false, requests: false, deploys: false },
@@ -323,8 +331,14 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
     ...copy(config),
     storedSecrets: secretKeys(config.id),
   });
+  // WP 5.20 plan §3.8: sync's configuration, entity bases (by `<kind>/<id>`) and review list.
+  let syncConfig: SyncConfigRecord | null = null;
+  const syncEntities = new Map<string, SyncEntityRecord>();
+  let syncItems: SyncItemRecord[] = [];
+  const byAt = (a: SyncItemRecord, b: SyncItemRecord): number =>
+    a.at < b.at ? -1 : a.at > b.at ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 
-  return {
+  return withChangeHook({
     connections: {
       list() {
         open();
@@ -1340,6 +1354,27 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
         approvals.add(hash);
       },
     },
+    trackedProcesses: {
+      add(row) {
+        open();
+        tracked.set(`${row.owner}\0${row.pid}`, { ...row });
+      },
+      remove(owner, pid) {
+        open();
+        tracked.delete(`${owner}\0${pid}`);
+      },
+      list() {
+        open();
+        // SQLite's binary order: by owner, then pid.
+        return [...tracked.values()]
+          .sort((a, b) => (a.owner < b.owner ? -1 : a.owner > b.owner ? 1 : a.pid - b.pid))
+          .map((row) => ({ ...row }));
+      },
+      clear() {
+        open();
+        tracked.clear();
+      },
+    },
     mcp: {
       state() {
         open();
@@ -1812,8 +1847,77 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
         );
       },
     },
+    sync: {
+      config: {
+        get() {
+          open();
+          return syncConfig === null ? null : copy(syncConfig);
+        },
+        set(config) {
+          open();
+          syncConfig = copy(config);
+        },
+        clear() {
+          open();
+          syncConfig = null;
+        },
+      },
+      entities: {
+        get(kind, id) {
+          open();
+          const found = syncEntities.get(`${kind}/${id}`);
+          return found ? copy(found) : null;
+        },
+        all() {
+          open();
+          return [...syncEntities.values()]
+            .sort((a, b) =>
+              a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
+            )
+            .map(copy);
+        },
+        set(entity) {
+          open();
+          syncEntities.set(`${entity.kind}/${entity.id}`, copy(entity));
+        },
+        delete(kind, id) {
+          open();
+          syncEntities.delete(`${kind}/${id}`);
+        },
+        clear() {
+          open();
+          syncEntities.clear();
+        },
+      },
+      items: {
+        list() {
+          open();
+          return [...syncItems].sort(byAt).map(copy);
+        },
+        add(item) {
+          open();
+          syncItems = [...syncItems.filter((existing) => existing.id !== item.id), copy(item)]
+            .sort(byAt)
+            .slice(-SYNC_ITEMS_KEPT);
+        },
+        remove(ids) {
+          open();
+          syncItems = syncItems.filter((item) => !ids.includes(item.id));
+        },
+        clear() {
+          open();
+          syncItems = [];
+        },
+      },
+      clear() {
+        open();
+        syncConfig = null;
+        syncEntities.clear();
+        syncItems = [];
+      },
+    },
     close() {
       closed = true;
     },
-  };
+  });
 }

@@ -1,0 +1,82 @@
+#!/usr/bin/env node
+// A fake AWS Session Manager plugin for the WP 5.19 tests (plan §3.11), as `aws ssm start-session` runs it:
+//   session-manager-plugin AWS_SSM_START_SESSION_RESPONSE <region> StartSession <profile> <parameters json> <endpoint>
+// (a plugin older than 1.2.536.0 gets the response JSON itself as the first argument). It listens on
+// localhost:<localPortNumber>, prints the real lines and forwards each connection to host:portNumber.
+//   --version                    FAKE_CLOUD_PLUGIN_VERSION (default 1.2.650.0)
+// Knobs:
+//   FAKE_CLOUD_EXIT_AFTER=<n>    exit once the nth connection has ended (the reconnect tests)
+//   FAKE_CLOUD_EXIT_AFTER_MS=<n> exit n ms after the ready line, connections or not (an idle timeout)
+//   FAKE_CLOUD_PORT_BUSY=1       print the bind error and exit 1, as when the port is taken (also when it really is)
+// and those in ../fake-cloud.mjs.
+
+import { randomBytes } from 'node:crypto';
+
+import { die, env, forward, listen, setup, upstream, whenReady } from '../fake-cloud.mjs';
+
+const args = setup('sessionManagerPlugin');
+
+if (args[0] === '--version') {
+  process.stdout.write(`${env.FAKE_CLOUD_PLUGIN_VERSION ?? '1.2.650.0'}\n`);
+  process.exit(0);
+}
+if (args.length === 0) {
+  process.stdout.write(
+    '\nThe Session Manager plugin was installed successfully. Use the AWS CLI to start a session.\n\n',
+  );
+  process.exit(0);
+}
+if (args.length < 5 || args[2] !== 'StartSession') die('fake: unexpected arguments', 1);
+
+let response;
+let request;
+try {
+  response = JSON.parse(
+    args[0] === 'AWS_SSM_START_SESSION_RESPONSE' ? env.AWS_SSM_START_SESSION_RESPONSE : args[0],
+  );
+  request = JSON.parse(args[4]);
+} catch {
+  die('fake: the StartSession response or the parameters are not JSON', 1);
+}
+const sessionId = response.SessionId ?? `ada-${randomBytes(8).toString('hex')}`;
+const { host, portNumber, localPortNumber } = request.Parameters ?? {};
+const localPort = Number(localPortNumber?.[0] ?? 0);
+const target = upstream(host?.[0] ?? '127.0.0.1', portNumber?.[0] ?? 0);
+
+const busy = () =>
+  die(
+    `Unable to start command: listen tcp 127.0.0.1:${localPort}: bind: address already in use\n` +
+      `\nExiting session with sessionId: ${sessionId}.\n`,
+    1,
+  );
+if (env.FAKE_CLOUD_PORT_BUSY === '1') busy();
+
+const exitAfter = env.FAKE_CLOUD_EXIT_AFTER ? Number(env.FAKE_CLOUD_EXIT_AFTER) : null;
+let accepted = 0;
+const terminate = () => {
+  process.stdout.write(`\n\nExiting session with sessionId: ${sessionId}.\n\n`);
+  process.exit(0);
+};
+
+whenReady(() =>
+  listen(
+    'localhost',
+    localPort,
+    (socket) => {
+      accepted++;
+      const nth = accepted;
+      process.stdout.write(`\nConnection accepted for session [${sessionId}]\n`);
+      forward(socket, target, () => {
+        if (exitAfter !== null && nth >= exitAfter) terminate();
+      });
+    },
+    (port) => {
+      process.stdout.write(
+        `\nStarting session with SessionId: ${sessionId}\nPort ${port} opened for sessionId ${sessionId}.\n` +
+          'Waiting for connections...\n',
+      );
+      if (env.FAKE_CLOUD_EXIT_AFTER_MS) setTimeout(terminate, Number(env.FAKE_CLOUD_EXIT_AFTER_MS));
+    },
+    busy,
+  ),
+);

@@ -66,5 +66,6 @@
   "dialog.database": "Choose a database file for {brand} to open",
   "dialog.databaseNew": "Choose where {brand} creates the database file",
   "dialog.project": "Choose a folder for {brand} to work in",
+  "dialog.sync": "Choose a folder for {brand} to sync your settings and connections through",
   "reviewWindow.title": "{title} · Review window"
 }

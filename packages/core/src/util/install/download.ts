@@ -6,16 +6,27 @@ import { pipeline } from 'node:stream/promises';
 import type { ReadableStream } from 'node:stream/web';
 
 import type { EgressPurpose } from '@suite/contracts';
-import type { EgressGate } from '@suite/egress';
+import type { EgressGate, FetchOptions } from '@suite/egress';
 
 import { InstallError } from './errors';
-import type { ManifestEntry } from './manifest';
 
-// Downloading a manifest entry (sites Phase 3 plan §3.1.3 steps 2–4). Each of the entry's hosts gets a one-off egress
-// rule for this install, expiring on its own and revoked at the end, so the ledger lists every host and nothing else is
-// reachable: a redirect to another host is refused by the gate before it connects. The body streams into a user-only
-// file through a SHA-256 and a byte count; past the manifest's size it stops, and a short or different body is
+// A verified download (sites Phase 3 plan §3.1.3 steps 2–4; shared with WP 5.2's driver installs since its PR 2).
+// Each of the source's hosts gets a one-off egress rule for this download, under the caller's purpose, expiring on its
+// own and revoked at the end, so the ledger lists every host. A redirect to a host no live rule allows is refused by
+// the gate before it connects; with `fetchOptions: { ownRulesOnly: true }` (drivers, change 3 of the 5.2 approval)
+// only this download's own rules admit a hop, so another owner's rule for a host never does. The body streams into a
+// user-only file through a SHA-256 and a byte count; past the pinned size it stops, and a short or different body is
 // deleted. Nothing here unpacks or runs anything.
+
+/** What to download: its URL, the hosts it may be served from, and what the bytes must be. */
+export interface DownloadSource {
+  url: string;
+  hosts: readonly string[];
+  size: number;
+  sha256: string;
+  /** Names the download in errors: `php 8.4.23`, `csv-files 0.1.0`. */
+  label: string;
+}
 
 export interface DownloadDeps {
   gate: EgressGate;
@@ -31,15 +42,16 @@ const RULE_LIFETIME_MS = 2 * 60 * 60 * 1000;
 const IDLE_MS = 60_000;
 
 export async function downloadVerified(
-  entry: ManifestEntry,
+  entry: DownloadSource,
   file: string,
-  deps: DownloadDeps,
+  deps: DownloadDeps & {
+    /** Whose download it is, for its rules and the ledger. */
+    purpose: EgressPurpose;
+    /** Passed to every gate.fetch; none keeps the gate's defaults. */
+    fetchOptions?: FetchOptions;
+  },
 ): Promise<void> {
-  const purpose: EgressPurpose = {
-    applet: 'sites',
-    reason: 'download',
-    source: { kind: 'download', jobId: deps.installId },
-  };
+  const { purpose } = deps;
   const expiresAt = new Date((deps.now?.() ?? new Date()).getTime() + RULE_LIFETIME_MS).toISOString();
   const rules: { revoke(): void }[] = [];
   const idle = new AbortController();
@@ -61,9 +73,10 @@ export async function downloadVerified(
         entry.url,
         { signal, headers: { 'accept-encoding': 'identity' } },
         purpose,
+        ...(deps.fetchOptions === undefined ? [] : [deps.fetchOptions]),
       );
     } catch {
-      throw new InstallError('network', `${entry.kind} ${entry.version} couldn’t be downloaded`);
+      throw new InstallError('network', `${entry.label} couldn’t be downloaded`);
     }
     if (response.status !== 200 || response.body === null) {
       await response.body?.cancel();
@@ -95,7 +108,7 @@ export async function downloadVerified(
       );
     } catch (error) {
       if (error instanceof InstallError) throw error;
-      throw new InstallError('network', `${entry.kind} ${entry.version} stopped downloading`);
+      throw new InstallError('network', `${entry.label} stopped downloading`);
     }
     if (received !== entry.size)
       throw new InstallError('sizeMismatch', 'The download is smaller than the manifest says');

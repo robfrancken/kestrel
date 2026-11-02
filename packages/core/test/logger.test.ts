@@ -47,6 +47,34 @@ describe('redact', () => {
     );
   });
 
+  // WP 5.19 plan §6 PR 2: an RDS IAM token is a presigned URL, and an Entra token a JWT. A CLI error that quotes one
+  // must reach no log line whole.
+  it('hides the X-Amz signature, security token and credential of a presigned URL', () => {
+    const token =
+      'db.x.rds.amazonaws.com:5432/?Action=connect&DBUser=me&X-Amz-Algorithm=AWS4-HMAC-SHA256' +
+      '&X-Amz-Credential=AKIAIOSFODNN7EXAMPLE%2F20261102%2Fus-east-1%2Frds-db%2Faws4_request&X-Amz-Date=20261102T101010Z' +
+      '&X-Amz-Expires=900&X-Amz-SignedHeaders=host&X-Amz-Security-Token=IQoJb3JpZ2luX2VjEJr%2F%2F&X-Amz-Signature=0123abcd';
+    expect(redact(`the token ${token} was refused`)).toBe(
+      'the token db.x.rds.amazonaws.com:5432/?Action=connect&DBUser=me&X-Amz-Algorithm=AWS4-HMAC-SHA256' +
+        '&X-Amz-Credential=[redacted]&X-Amz-Date=20261102T101010Z&X-Amz-Expires=900&X-Amz-SignedHeaders=host' +
+        '&X-Amz-Security-Token=[redacted]&X-Amz-Signature=[redacted] was refused',
+    );
+    expect(redact({ detail: 'x-amz-signature=feed01 at the start' })).toEqual({
+      detail: 'x-amz-signature=[redacted] at the start',
+    });
+    for (const kept of ['X-Amz-Date=20261102T101010Z', 'X-Amz-SignedHeaders=host', 'my-X-Amz-Signature=1'])
+      expect(redact(kept)).toBe(kept);
+  });
+
+  it('hides a JWT inside a string', () => {
+    const jwt = 'eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiJ9.eyJhdWQiOiJvc3NyZGJtcyJ9.c2lnbmF0dXJlX2hlcmU';
+    expect(redact(`az said: {"accessToken": "${jwt}"} (expired)`)).toBe(
+      'az said: {"accessToken": "[redacted]"} (expired)',
+    );
+    expect(redact({ lines: [`token ${jwt}`] })).toEqual({ lines: ['token [redacted]'] });
+    expect(redact('eyJ is not a token, nor a.b.c')).toBe('eyJ is not a token, nor a.b.c');
+  });
+
   // WP 5.16 PR 2 (plan §1.2 item 8): a field whose name isSecretKeyName knows is hidden too, so an AI provider's key
   // in a field named apiKey or authorization never reaches a line. SECRET_NAME_PATTERN itself doesn't change.
   it('a field named apiKey, api_key or authorization is redacted', () => {

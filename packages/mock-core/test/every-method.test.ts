@@ -767,6 +767,25 @@ describe('every RPC method', () => {
     await until(() => aiFinished === 2);
     await call('ai.providers.remove', () => core.ai.providers.remove({ id: provider.id }));
     await core.ai.setEnabled({ enabled: false });
+    // sync.* (WP 5.20, 2.47.0): on to a folder with secrets encrypted, a passphrase, a run, the empty list, then off.
+    await call('sync.status', () => core.sync.status());
+    await call('sync.configure', () =>
+      core.sync.configure({
+        target: { kind: 'folder', path: '/Users/dev/Sync' },
+        scopes: ['settings'],
+        secrets: 'encrypt',
+      }),
+    );
+    await call('sync.setPassphrase', () =>
+      core.sync.setPassphrase({ passphrase: 'a long enough passphrase' }),
+    );
+    await call('sync.now', () => core.sync.now());
+    await call('sync.items', () => core.sync.items());
+    await expect(core.sync.resolve({ itemIds: ['gone'], keep: 'local' })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+    called.add('sync.resolve');
+    await call('sync.disable', () => core.sync.disable());
     // accounts and review (WP 14.1): sign in with a token, then sign off on acme/shop#128 tested at a URL.
     const flow = await call('accounts.signIn.start', () => core.accounts.signIn.start({ kind: 'github' }));
     await call('accounts.signIn.cancel', () => core.accounts.signIn.cancel({ flowId: flow.flowId }));
