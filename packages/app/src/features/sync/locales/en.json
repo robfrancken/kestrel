@@ -1,0 +1,111 @@
+{
+  "sync": {
+    "settings": {
+      "title": "Sync"
+    },
+    "intro": "Keep connections, saved queries, snippets and settings the same on each of your computers, through a folder or a git repository you choose. There is no {brand} account or server.",
+    "state": {
+      "label": "Status",
+      "off": "Off",
+      "idle": "Up to date",
+      "syncing": "Syncing…",
+      "error": "Couldn't sync",
+      "needsPassphrase": "Needs the passphrase"
+    },
+    "choose": {
+      "folder": "Choose a folder…",
+      "repo": "Choose a git repository…",
+      "folderTitle": "Choose a folder to sync through",
+      "repoTitle": "Choose a git repository to sync through",
+      "path": "Path"
+    },
+    "target": {
+      "heading": "Where",
+      "folder": "Folder",
+      "git": "Git repository",
+      "folderSentence": "{brand} only reads and writes files in this folder. Your cloud drive's own app moves them between computers.",
+      "gitSentence": "git connects to {host} itself, with your git settings and credentials. {brand} lists the host in the Network ledger, but it can't check or block git's connections.",
+      "gitBranch": "Branch {branch}",
+      "noRemote": "No remote: commits stay on this computer."
+    },
+    "scopes": {
+      "heading": "What to sync",
+      "connections": "Connections and groups",
+      "savedQueries": "Saved queries",
+      "snippets": "Snippets",
+      "settings": "Settings"
+    },
+    "secrets": {
+      "heading": "Passwords",
+      "exclude": "Don't sync passwords",
+      "encrypt": "Encrypt them with a passphrase"
+    },
+    "passphrase": {
+      "label": "Passphrase",
+      "hint": "At least {min} characters. Anyone who can read the sync folder can try to guess it, so make it long.",
+      "save": "Save passphrase",
+      "change": "Change passphrase…",
+      "forget": "Forget it here",
+      "saved": "Saved on this computer",
+      "eachStart": "Enter it each time {brand} starts",
+      "newTitle": "Change passphrase",
+      "newLabel": "New passphrase",
+      "againLabel": "New passphrase again",
+      "mismatch": "The two passphrases didn't match.",
+      "tooShort": "Use at least {min} characters.",
+      "tooLong": "Use at most {max} characters.",
+      "wrongPassphrase": "That passphrase doesn't open the sync folder.",
+      "passphraseUnknown": "Enter the current passphrase before you change it."
+    },
+    "status": {
+      "lastSync": "Last synced {at}",
+      "never": "Not synced yet",
+      "skipped": "{count} file was skipped | {count} files were skipped",
+      "failed": "Sync couldn't finish"
+    },
+    "now": "Sync now",
+    "turnOff": {
+      "button": "Turn off sync",
+      "title": "Turn off sync?",
+      "message": "This computer stops syncing. The files already in the folder stay where they are.",
+      "confirm": "Turn off"
+    },
+    "review": {
+      "heading": "To review",
+      "empty": "Nothing to review.",
+      "conflict": "Changed on both computers",
+      "held": "Waiting for you",
+      "fromOther": "{machine}, {at}",
+      "deleted": "deleted",
+      "field": "Field",
+      "local": "Here",
+      "remote": "Other computer",
+      "none": "—",
+      "useOther": "Use the other version",
+      "dismiss": "Dismiss",
+      "apply": "Apply",
+      "keep": "Keep this computer's",
+      "bulk": "Deletes from the other computer ({count})",
+      "applyAll": "Apply all",
+      "keepAll": "Keep all",
+      "reason": {
+        "runsCode": "Runs code on this computer",
+        "endpointWithSecret": "Sends a saved password to a new address",
+        "lowersProtection": "Lowers protection",
+        "bulkDelete": "Deletes most of its kind"
+      },
+      "kind": {
+        "connection": "Connection",
+        "group": "Group",
+        "savedQuery": "Saved query",
+        "savedQueryFolder": "Saved-query folder",
+        "snippet": "Snippet",
+        "setting": "Setting"
+      }
+    },
+    "statusItem": {
+      "label": "Sync: {state} | Sync: {state}, {count} to review | Sync: {state}, {count} to review"
+    },
+    "failed": "Sync didn't accept that"
+  }
+}

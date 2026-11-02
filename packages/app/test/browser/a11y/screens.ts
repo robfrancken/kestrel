@@ -463,6 +463,16 @@ export const SCREENS: Screen[] = [
     },
   },
   {
+    // WP 5.20 (plan §3.9): Settings → Sync on the sync scenario, with its review list.
+    name: 'settings sync',
+    scenario: 'sync',
+    open: async (page) => {
+      await runFromPalette(page, 'Open settings');
+      await page.getByTestId('settings.sections.sync').click();
+      await expect(page.getByTestId('sync.review')).toBeVisible();
+    },
+  },
+  {
     // WP 5.16 (plan §3.8): Settings → AI, then the typed opt-in for a protected connection.
     name: 'settings ai',
     scenario: 'ai',
