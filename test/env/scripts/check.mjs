@@ -1,11 +1,14 @@
 #!/usr/bin/env node
 // Verifies every database, TLS and SSH path of the test environment (WP 0.1 acceptance criterion 6).
 import { readFileSync } from 'node:fs';
+import https from 'node:https';
 import path from 'node:path';
 
 import pg from 'pg';
 
 import {
+  CLICKHOUSE_SERVER,
+  clickhouseQuery,
   COCKROACH_SERVER,
   cockroachCaFile,
   cockroachPasswordProblem,
@@ -111,6 +114,61 @@ const cockroachChecks = () => [
   },
 ];
 
+/**
+ * Asks the ClickHouse server's /ping over HTTPS, verifying its certificate against `ca` for 127.0.0.1 (verify-full).
+ * @param {string} ca
+ */
+function clickhouseHttpsPing(ca) {
+  return new Promise((resolve, reject) => {
+    const request = https.get(
+      { host: CLICKHOUSE_SERVER.host, port: CLICKHOUSE_SERVER.httpsPort, path: '/ping', ca, timeout: 15_000 },
+      (response) => {
+        response.resume();
+        if (response.statusCode === 200) resolve(undefined);
+        else reject(new Error(`/ping answered ${response.statusCode}`));
+      },
+    );
+    request.on('timeout', () => request.destroy(new Error('timed out')));
+    request.on('error', reject);
+  });
+}
+
+/** The ClickHouse server (WP 5.5): /ping, both users over HTTP, and HTTPS verified with the test CA. */
+const clickhouseChecks = () => [
+  {
+    name: 'clickhouse: ping',
+    run: async () => {
+      const url = `http://${CLICKHOUSE_SERVER.host}:${CLICKHOUSE_SERVER.port}/ping`;
+      const response = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+      if (!response.ok) throw new Error(`/ping answered ${response.status}`);
+    },
+  },
+  {
+    name: `clickhouse: SELECT 1 as ${CLICKHOUSE_SERVER.user}`,
+    run: async () => {
+      if ((await clickhouseQuery('SELECT 1')).trim() !== '1')
+        throw new Error('SELECT 1 returned an unexpected result');
+    },
+  },
+  {
+    name: `clickhouse: ${CLICKHOUSE_SERVER.readOnlyUser} is read-only`,
+    run: async () => {
+      const readonly = await clickhouseQuery("SELECT getSetting('readonly')", {
+        user: CLICKHOUSE_SERVER.readOnlyUser,
+      });
+      if (readonly.trim() !== '1') throw new Error(`readonly is ${readonly.trim()}, expected 1`);
+    },
+  },
+  {
+    name: 'clickhouse: HTTPS verified with the test CA at 127.0.0.1',
+    run: () => clickhouseHttpsPing(tls('ca.crt')),
+  },
+  {
+    name: 'clickhouse: HTTPS refused with an unrelated CA',
+    run: () => expectFailure(() => clickhouseHttpsPing(tls('other-ca.crt'))),
+  },
+];
+
 /** @type {{ name: string, run: () => Promise<void> }[]} */
 const checks = [
   ...PUBLIC_DATABASES.map((db) => ({ name: `${db.service}: direct connection`, run: () => selectOne(db) })),
@@ -126,6 +184,7 @@ const checks = [
     },
   ]),
   ...libsqlChecks(),
+  ...clickhouseChecks(),
   ...cockroachChecks(),
   ...sshChecks(),
   ...phpAppChecks(),

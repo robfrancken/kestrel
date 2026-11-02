@@ -265,6 +265,31 @@ services:
       retries: 90
     networks: [public]
 
+  # ClickHouse (WP 5.5): the HTTP interface on 8123, and HTTPS on 8443 with the test CA's server certificate (valid for
+  # localhost and 127.0.0.1; the server reads the key as the image's clickhouse user, uid 101). The image makes the user
+  # suite with access management; users.sh then makes suite_ro1, whose profile sets readonly = 1. Its data lives in the
+  # container, so users.sh runs again whenever the container is recreated.
+  clickhouse:
+    image: clickhouse/clickhouse-server:26.8.36.3-alpine
+    environment:
+      CLICKHOUSE_USER: suite
+      CLICKHOUSE_PASSWORD: ${SUITE_PG_PASSWORD}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: '1'
+    ports: ['127.0.0.1:38123:8123', '127.0.0.1:38443:8443']
+    volumes:
+      - ./config/clickhouse/https.xml:/etc/clickhouse-server/config.d/https.xml:ro
+      - ${SUITE_GENERATED_DIR:?use the pnpm test:env commands}/tls/server.crt:/etc/clickhouse-server/tls/server.crt:ro
+      - ${SUITE_GENERATED_DIR:?use the pnpm test:env commands}/tls/server.key:/etc/clickhouse-server/tls/server.key:ro
+      - ./config/clickhouse/users.sh:/docker-entrypoint-initdb.d/users.sh:ro
+    mem_limit: 512m
+    healthcheck:
+      # /ping answers without a password.
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:8123/ping']
+      interval: 2s
+      timeout: 3s
+      retries: 60
+    networks: [public]
+
   pg-private:
     <<: *postgres
     image: postgres:18
