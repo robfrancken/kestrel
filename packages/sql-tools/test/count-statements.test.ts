@@ -34,8 +34,26 @@ describe('countStatements', () => {
     expect(countStatements(sql, 'sqlserver')).toBe(1);
   });
 
+  // WP 5.5 (review of #497): ClickHouse runs a piece's `PARALLEL WITH` statements as one query; each counts.
+  it('counts each statement a ClickHouse PARALLEL WITH joins', () => {
+    expect(countStatements('SELECT 1 PARALLEL WITH SELECT 2; SELECT 3', 'clickhouse')).toBe(3);
+    expect(countStatements('SELECT (1 PARALLEL WITH 2)', 'clickhouse')).toBe(1);
+    expect(
+      splitStatements('SET a = 1 PARALLEL WITH DROP TABLE t', 'clickhouse').map((range) => range.text),
+    ).toEqual(['SET a = 1 PARALLEL WITH DROP TABLE t']);
+  });
+
   it("equals the count of non-empty splitStatements pieces for every other dialect's corpus", () => {
-    const corpus = loadCorpus().filter((item) => item.dialect !== 'sqlserver');
+    // ClickHouse's PARALLEL WITH counts more (above). So does a piece that holds a `$;$` only because the whole script
+    // repeats it later: read alone, as the server reads it, the piece's `;` ends a statement.
+    const corpus = loadCorpus().filter(
+      (item) =>
+        item.dialect !== 'sqlserver' &&
+        !(
+          item.dialect === 'clickhouse' &&
+          (/PARALLEL WITH/.test(item.sql) || item.id.includes('before 25.8'))
+        ),
+    );
     expect(corpus.length).toBeGreaterThan(300);
     for (const item of corpus) {
       const pieces = splitStatements(item.sql, item.dialect).filter(

@@ -4,7 +4,8 @@ import type { SqlDialect, Token } from './types';
 /**
  * Tokens that cover `sql` exactly, with no gaps or overlaps, read by the same lexer as the splitter: nested block
  * comments in Postgres, MySQL's `--` rule and `#` comments, backslash escapes in MySQL strings and Postgres `E''`
- * strings, dollar quotes, and MySQL executable comments (`/*!50003` and `*\/` are `other`, their content is code).
+ * strings, dollar quotes, MySQL executable comments (`/*!50003` and `*\/` are `other`, their content is code), and
+ * ClickHouse's `//` and `# ` comments, heredocs, Unicode quotes and spaces, and `\G` (`punctuation`).
  */
 export function tokenize(sql: string, dialect: SqlDialect): Token[] {
   return tokenizeWith(sql, dialect, true);

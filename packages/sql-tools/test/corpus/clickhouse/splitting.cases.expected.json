@@ -1,0 +1,108 @@
+{
+  "semicolon in a string": {
+    "statements": ["SELECT ';'", "SELECT 2"]
+  },
+  "\\G ends a statement": {
+    "statements": ["SELECT 1", "SELECT 2"]
+  },
+  "\\G at the end": {
+    "statements": ["SELECT 1"]
+  },
+  "\\G right after a word": {
+    "statements": ["SELECT a", "SELECT 2"]
+  },
+  "delimiters in a string with an escaped quote": {
+    "statements": ["SELECT 'a\\';\\G'", "SELECT 2"]
+  },
+  "delimiters in a Unicode-quoted string": {
+    "statements": ["SELECT ‘;\\G’", "SELECT 2"]
+  },
+  "delimiters in a backtick name with an escaped backtick": {
+    "statements": ["SELECT `a\\`;\\G`", "SELECT 2"]
+  },
+  "delimiters in a double-quoted name with an escaped quote": {
+    "statements": ["SELECT \"a\\\";\\G\"", "SELECT 2"]
+  },
+  "delimiters in a Unicode-quoted name": {
+    "statements": ["SELECT “;\\G”", "SELECT 2"]
+  },
+  "delimiters in a heredoc": {
+    "statements": ["SELECT $$;\\G$$", "SELECT 2"]
+  },
+  "delimiters in a tagged heredoc": {
+    "statements": ["SELECT $t$;\\G$t$", "SELECT 2"]
+  },
+  "delimiters in a heredoc with a digit tag": {
+    "statements": ["SELECT $1$;$1$", "SELECT 2"]
+  },
+  "delimiters in a nested block comment": {
+    "statements": ["SELECT 1 /* /* */ ; \\G */", "SELECT 2"]
+  },
+  "delimiters in a // comment": {
+    "statements": ["SELECT 1 // ; \\G", "SELECT 2"]
+  },
+  "delimiters in a # comment": {
+    "statements": ["SELECT 1 # ;\\G", "SELECT 2"]
+  },
+  "delimiters in a --x comment": {
+    "statements": ["SELECT 1 --;\\G", "SELECT 2"]
+  },
+  "a hash without a space ends no line": {
+    "statements": ["SELECT 1 #x", "SELECT 2"]
+  },
+  "a line comment ends only at a newline": {
+    "sql": "SELECT 1 -- a\r; SELECT 2",
+    "statements": ["SELECT 1 -- a\r; SELECT 2"]
+  },
+  "an unclosed heredoc opener": {
+    "statements": ["SELECT $$", "SELECT 2"]
+  },
+  "an unclosed tagged heredoc is a name": {
+    "statements": ["SELECT $t$x", "SELECT 2"]
+  },
+  "dollars inside a word": {
+    "statements": ["SELECT a$$b", "SELECT 2"]
+  },
+  "a heredoc after a word that starts with digits": {
+    "statements": ["SELECT 1a$$;$$", "SELECT 2"]
+  },
+  "a heredoc after a non-ASCII letter": {
+    "statements": ["SELECT é$$;$$", "SELECT 2"]
+  },
+  "a Unicode space before the semicolon": {
+    "sql": "SELECT 1​; SELECT 2",
+    "statements": ["SELECT 1", "SELECT 2"]
+  },
+  "a Unicode space between statements": {
+    "sql": "SELECT 1;SELECT 2",
+    "statements": ["SELECT 1", "SELECT 2"]
+  },
+  "a semicolon in a substitution's type string": {
+    "statements": ["SELECT {x:Enum8(';' = 1)}", "SELECT 2"]
+  },
+  "a backslash without G": {
+    "statements": ["SELECT 1 \\ 2", "SELECT 2"]
+  },
+  "delimiters in a heredoc as servers before 25.8 read it": {
+    "statements": ["SELECT $;$", "DROP TABLE t", "$", "$"],
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      },
+      {
+        "kind": "ddl",
+        "reasons": ["drop"]
+      },
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      },
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  }
+}

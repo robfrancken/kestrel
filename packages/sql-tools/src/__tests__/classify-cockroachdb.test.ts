@@ -124,6 +124,8 @@ describe('CockroachDB cluster settings, internal functions and UPSERT', () => {
       ["SET SESSION search_path TO 'public, crdb_internal'", c('unknown', UNKNOWN)],
       ['SET search_path = "CRDB_INTERNAL"', c('unknown', UNKNOWN)],
       ['SET search_path = public', c('session')],
+      // A search path with no value isn't a plain one.
+      ['SET search_path', c('unknown', UNKNOWN)],
       ["SELECT set_config('search_path', 'crdb_internal', false)", c('unknown', UNKNOWN)],
       ["SELECT set_config('search_path', 'public,crdb_internal', false)", c('unknown', UNKNOWN)],
       ["SELECT set_config('search_path', 'public', false)", c('session', [], true)],
