@@ -1,5 +1,6 @@
 import type {
   AccountAuth,
+  AiProviderKind,
   AccountKind,
   CodeRunSummary,
   CodeScratchpad,
@@ -74,8 +75,95 @@ import type {
   WorkspaceState,
   SmokeRun,
   SmokeRunSummary,
+  SyncEntityKind,
+  SyncScope,
+  SyncSecretsMode,
+  PluginClaims,
+  PluginPublisher,
 } from '@suite/contracts';
 import type { LedgerRow, LedgerUse } from '@suite/egress';
+
+/** Cloud tunnels plan §3.4.1: what started a tracked child process. */
+export type TrackedProcessKind = 'cloudTunnel' | 'externalDriver';
+
+/**
+ * Cloud tunnels plan §3.4.1: a child process the core started and must not outlive (a cloud tunnel's tool, an external
+ * driver's host). `program` and `startedAt` are what `processIdentity` (jobs/identity.ts) read for the pid once it ran,
+ * so the next start kills the pid only while it is still that process.
+ */
+export interface TrackedProcess {
+  kind: TrackedProcessKind;
+  /** Who started it, e.g. `cloudTunnel:<connectionId>`. */
+  owner: string;
+  pid: number;
+  program: string;
+  /** ISO. */
+  startedAt: string;
+}
+
+/** The `tracked_processes` rows (`AppStore['trackedProcesses']`). */
+export interface TrackedProcesses {
+  /** Adds the row, or replaces the one for its owner and pid. */
+  add(row: TrackedProcess): void;
+  /** Removing a row that isn't there is a no-op. */
+  remove(owner: string, pid: number): void;
+  /** By owner, then pid. */
+  list(): TrackedProcess[];
+  clear(): void;
+}
+
+/**
+ * WP 5.2 plan §3.11: an installed driver version. A version with no record never runs. `keyId` is the key that signed
+ * the registry list it came from; it and `publisher` are null for a file.
+ */
+export interface PluginInstallRecord {
+  driverId: string;
+  version: string;
+  manifestSha256: string;
+  archiveSha256: string;
+  source: 'registry' | 'file';
+  keyId: string | null;
+  publisher: PluginPublisher | null;
+  claims: PluginClaims;
+  /** ISO. */
+  installedAt: string;
+}
+
+/** The `plugin_installs` rows (`AppStore['pluginInstalls']`). */
+export interface PluginInstalls {
+  /** By driver id, then version; a row whose publisher or claims no longer parse is skipped. */
+  list(): PluginInstallRecord[];
+  get(driverId: string, version: string): PluginInstallRecord | null;
+  /** Adds the record, or replaces the one for its driver and version. */
+  put(record: PluginInstallRecord): void;
+  /** Deleting a record that isn't there is a no-op. */
+  delete(driverId: string, version: string): void;
+  /** Every version of the driver. */
+  deleteDriver(driverId: string): void;
+}
+
+/**
+ * WP 5.2 plan §3.11: the last good signed registry list, as fetched. `sequence` (1 to 2^31) is the high-water mark and
+ * ignores `url`, so a mirror can't replay an older list (briefs/plugin-manager-plan.md change 2).
+ */
+export interface PluginRegistryCacheRow {
+  url: string;
+  /** registry.json's bytes: the index text and its signature. */
+  registryBytes: Uint8Array;
+  /** The key that signed it; a revoked or unknown key drops the row, mark and all. */
+  keyId: string;
+  sequence: number;
+  /** ISO. */
+  fetchedAt: string;
+}
+
+/** The single `plugin_registry_cache` row (`AppStore['pluginRegistryCache']`). */
+export interface PluginRegistryCache {
+  get(): PluginRegistryCacheRow | null;
+  /** Replaces the row; throws for a sequence outside 1 to 2^31. */
+  put(row: PluginRegistryCacheRow): void;
+  clear(): void;
+}
 
 /**
  * ROB-89: a SQL file the user chose in main's open or save dialog (or the OS opened with the app), by its real path.
@@ -91,7 +179,7 @@ export interface SqlFileGrant {
 }
 
 /** ROB-121: what a saved path is for. */
-export type SavedPathKind = 'database' | 'key' | 'project';
+export type SavedPathKind = 'database' | 'key' | 'project' | 'sync';
 
 /**
  * ROB-121: a database file, key or project folder the user chose in main's native dialog (or that a saved connection
@@ -551,6 +639,55 @@ export const provisionRunSummary = (run: ProvisionRun): ProvisionRunSummary => (
   failedModule: run.failedModule,
 });
 
+/** WP 5.20 plan §3.8: sync's one-row configuration. Held by the core, never in settings. */
+export interface SyncConfigRecord {
+  kind: 'folder' | 'git';
+  path: string;
+  scopes: SyncScope[];
+  secrets: SyncSecretsMode;
+  machineId: string;
+  machineLabel: string;
+  /** The passphrase sealed by main's safeStorage, or null (not set, or a weak keyring). */
+  passphraseCiphertext: string | null;
+  passphraseBackend: string | null;
+  /** The manifest's pinned version and encryption hash (plan §3.3 "Pinning"), as the engine writes it. */
+  manifestPin: string | null;
+  /** A passphrase replace not yet finished (plan §3.3): resumed at the next start. */
+  replacePending: string | null;
+  lastSyncAt: string | null;
+}
+
+/** The base of one entity: what this computer and the folder last agreed on (plan §3.5). */
+export interface SyncEntityRecord {
+  kind: SyncEntityKind;
+  id: string;
+  baseHash: string | null;
+  /** The folder's `modifiedAt` at the base, to tell a late cloud overwrite from an edit (briefs/sync-plan.md change 7). */
+  baseModifiedAt: string | null;
+  /** Whether this computer wrote the base. */
+  baseOurs: boolean;
+  localChangedAt: string | null;
+  /** A folder version the user chose to keep this computer's over, not offered again. */
+  ignoredHash: string | null;
+}
+
+/** One review-list item; `data` is the engine's JSON for it. */
+export interface SyncItemRecord {
+  id: string;
+  type: 'conflict' | 'held';
+  kind: SyncEntityKind;
+  entityId: string;
+  data: string;
+  at: string;
+}
+
+/** What a write changed, for the change hook (plan §3.8). */
+export type StoreChange =
+  'connections' | 'groups' | 'secrets' | 'savedQueries' | 'savedQueryFolders' | 'settings';
+
+/** Items the review list keeps; adding past it drops the oldest. */
+export const SYNC_ITEMS_KEPT = 200;
+
 /**
  * The app database (spec 02 §6.1, 01 §4.6). Synchronous: it runs on the core's main thread, and every call must
  * finish in under 5 ms at p95 (full-text history search: 50 ms). WP 1.7 implements it on SQLite; `memory.ts` is a
@@ -896,6 +1033,12 @@ export interface AppStore {
     /** Every row, by applet, host and port. */
     list(): LedgerRow[];
   };
+  /** Cloud tunnels plan §3.4.1: the children to kill at the next start if the core didn't stop them. */
+  trackedProcesses: TrackedProcesses;
+  /** WP 5.2 plan §3.11: installed driver versions. Only the core writes them; no RPC method does. */
+  pluginInstalls: PluginInstalls;
+  /** WP 5.2 plan §3.11: the cached registry list and its high-water mark. */
+  pluginRegistryCache: PluginRegistryCache;
   /**
    * Database 1.x amendment 2: programs the user approved in main's native dialog (pre-connect invocations, by
    * `invocationHash`; since ROB-121 also transfer tools, PHP and the editor command). Only the core adds one, after
@@ -919,6 +1062,34 @@ export interface AppStore {
     accessFor(connectionId: string): McpAccessRecord | null;
     /** Sets or replaces a connection's row, stamped now; throws NOT_FOUND for an unknown connection. */
     setAccess(access: Omit<McpAccessRecord, 'updatedAt'>): McpAccessRecord;
+    /** Removing a row that isn't there is a no-op. */
+    removeAccess(connectionId: string): void;
+  };
+  /**
+   * WP 5.16 (plan §3.1.1): the AI switch, the providers, each provider's sealed key and the connections opted in. Only
+   * ai.* handlers write them; never settings, a connection or an import.
+   */
+  ai: {
+    state(): AiStateRecord;
+    setEnabled(enabled: boolean): void;
+    /** null: no default. Throws NOT_FOUND for an unknown provider. */
+    setDefault(providerId: string | null): void;
+    /** In the order they were added. */
+    providers(): AiProviderRecord[];
+    provider(id: string): AiProviderRecord | null;
+    /** Adds the provider, or replaces the one with its id (keeping when it was added), stamped now. */
+    saveProvider(provider: Omit<AiProviderRecord, 'createdAt' | 'updatedAt'>): AiProviderRecord;
+    /** Removes it and its key; if it was the default, none is. Removing one that isn't there is a no-op. */
+    removeProvider(id: string): void;
+    /** The provider's key, ciphertext only. */
+    secret(providerId: string): StoredSecret | null;
+    /** null removes it. Throws NOT_FOUND for an unknown provider. */
+    setSecret(providerId: string, value: StoredSecret | null): void;
+    /** Ordered by connection id. */
+    access(): AiAccessRecord[];
+    accessFor(connectionId: string): AiAccessRecord | null;
+    /** Sets or replaces a connection's row, stamped now; throws NOT_FOUND for an unknown connection. */
+    setAccess(access: Omit<AiAccessRecord, 'updatedAt'>): AiAccessRecord;
     /** Removing a row that isn't there is a no-op. */
     removeAccess(connectionId: string): void;
   };
@@ -1104,6 +1275,31 @@ export interface AppStore {
     /** Records what has been posted so far; throws NOT_FOUND for an unknown id. */
     update(submission: ReviewSubmission): void;
   };
+  /** WP 5.20 plan §3.8: sync's configuration, entity bases and review list. */
+  sync: {
+    config: { get(): SyncConfigRecord | null; set(config: SyncConfigRecord): void; clear(): void };
+    entities: {
+      get(kind: SyncEntityKind, id: string): SyncEntityRecord | null;
+      all(): SyncEntityRecord[];
+      set(entity: SyncEntityRecord): void;
+      delete(kind: SyncEntityKind, id: string): void;
+      clear(): void;
+    };
+    /** Oldest first; at most SYNC_ITEMS_KEPT. */
+    items: {
+      list(): SyncItemRecord[];
+      add(item: SyncItemRecord): void;
+      remove(ids: string[]): void;
+      clear(): void;
+    };
+    /** Every sync row: `sync.disable`. */
+    clear(): void;
+  };
+  /**
+   * WP 5.20 plan §3.8: calls `listener` after each write of connections, groups, their secrets, saved queries, their
+   * folders or settings, whoever wrote; never for `connections.touch` or a write that failed. Returns the unsubscribe.
+   */
+  onChange(listener: (what: StoreChange) => void): () => void;
   close(): void;
 }
 
@@ -1120,6 +1316,34 @@ export interface McpStateRecord {
 export interface McpAccessRecord {
   connectionId: string;
   writes: boolean;
+  confirmedProtected: boolean;
+  updatedAt: string;
+}
+
+/** The AI switch and the default provider (WP 5.16). */
+export interface AiStateRecord {
+  enabled: boolean;
+  defaultProviderId: string | null;
+}
+
+/** An AI provider as the core keeps it (WP 5.16 plan §3.1.1): never its key, which is `ai.secret`. */
+export interface AiProviderRecord {
+  id: string;
+  kind: AiProviderKind;
+  name: string;
+  /** Normalised as saved: no trailing `/`. */
+  baseUrl: string;
+  model: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/**
+ * A connection opted in to AI (WP 5.16 plan §3.3.1). `confirmedProtected`: the opt-in was typed while the connection
+ * was protected; one that became protected since needs confirming again.
+ */
+export interface AiAccessRecord {
+  connectionId: string;
   confirmedProtected: boolean;
   updatedAt: string;
 }

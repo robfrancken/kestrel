@@ -32,9 +32,17 @@ import { v7 as uuidv7 } from 'uuid';
 
 import { folderTaken, notFound } from './errors';
 import { definedOnly } from './patch';
+import { withChangeHook } from './change-hook';
 import {
+  SYNC_ITEMS_KEPT,
   TIMELINE_EXPORT_MAX,
   type AppStore,
+  type SyncConfigRecord,
+  type SyncEntityRecord,
+  type SyncItemRecord,
+  type AiAccessRecord,
+  type AiProviderRecord,
+  type AiStateRecord,
   type McpAccessRecord,
   type McpStateRecord,
   captureSummary,
@@ -66,6 +74,9 @@ import {
   type StoredSecret,
   type StoredProvisionRun,
   type StoredServerJob,
+  type TrackedProcess,
+  type PluginInstallRecord,
+  type PluginRegistryCacheRow,
   provisionRunSummary,
   serverJobSummary,
   UNFINISHED_PROVISION_RUN_STATES,
@@ -106,6 +117,11 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
   const now = options.now ?? (() => new Date().toISOString());
   const newId = options.newId ?? (() => uuidv7());
   const copy = <T>(value: T): T => structuredClone(value);
+  /** Rows of a connection's access (MCP's, AI's), copied, ordered by connection id as the SQLite store's are. */
+  const byConnection = <T extends { connectionId: string }>(rows: Map<string, T>): T[] =>
+    [...rows.values()]
+      .sort((a, b) => (a.connectionId < b.connectionId ? -1 : a.connectionId > b.connectionId ? 1 : 0))
+      .map(copy);
 
   const connections = new Map<string, Omit<ConnectionConfig, 'storedSecrets'>>();
   const groups = new Map<string, ConnectionGroup>();
@@ -266,11 +282,21 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
   let notifications: SuiteNotification[] = [];
   const ledger = memoryLedgerSink();
   const approvals = new Set<string>();
+  // By `owner\0pid`.
+  const tracked = new Map<string, TrackedProcess>();
+  // WP 5.2 plan §3.11: install records by `driverId\0version`, and the one cached registry list.
+  const pluginInstalls = new Map<string, PluginInstallRecord>();
+  let registryCache: PluginRegistryCacheRow | null = null;
   const mcpState: McpStateRecord = {
     enabled: false,
     sources: { findings: false, requests: false, deploys: false },
   };
   const mcpAccess = new Map<string, McpAccessRecord>();
+  const aiState: AiStateRecord = { enabled: false, defaultProviderId: null };
+  // In the order they were added; a replaced one keeps its place, as the SQLite store's rowid does.
+  const aiProviders = new Map<string, AiProviderRecord>();
+  const aiSecrets = new Map<string, StoredSecret>();
+  const aiAccess = new Map<string, AiAccessRecord>();
   const grants = new Map<string, SqlFileGrant>();
   const savedGrants = new Map<string, SavedPathGrant>();
   let seedMarker = true;
@@ -310,8 +336,14 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
     ...copy(config),
     storedSecrets: secretKeys(config.id),
   });
+  // WP 5.20 plan §3.8: sync's configuration, entity bases (by `<kind>/<id>`) and review list.
+  let syncConfig: SyncConfigRecord | null = null;
+  const syncEntities = new Map<string, SyncEntityRecord>();
+  let syncItems: SyncItemRecord[] = [];
+  const byAt = (a: SyncItemRecord, b: SyncItemRecord): number =>
+    a.at < b.at ? -1 : a.at > b.at ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 
-  return {
+  return withChangeHook({
     connections: {
       list() {
         open();
@@ -335,6 +367,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
         connections.delete(id);
         for (const key of secretKeys(id)) secrets.delete(secretId(id, key));
         mcpAccess.delete(id);
+        aiAccess.delete(id);
       },
       touch(id) {
         open();
@@ -1326,6 +1359,73 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
         approvals.add(hash);
       },
     },
+    trackedProcesses: {
+      add(row) {
+        open();
+        tracked.set(`${row.owner}\0${row.pid}`, { ...row });
+      },
+      remove(owner, pid) {
+        open();
+        tracked.delete(`${owner}\0${pid}`);
+      },
+      list() {
+        open();
+        // SQLite's binary order: by owner, then pid.
+        return [...tracked.values()]
+          .sort((a, b) => (a.owner < b.owner ? -1 : a.owner > b.owner ? 1 : a.pid - b.pid))
+          .map((row) => ({ ...row }));
+      },
+      clear() {
+        open();
+        tracked.clear();
+      },
+    },
+    pluginInstalls: {
+      list() {
+        open();
+        // SQLite's binary order: by driver id, then version.
+        return [...pluginInstalls.entries()]
+          .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+          .map(([, record]) => copy(record));
+      },
+      get(driverId, version) {
+        open();
+        const found = pluginInstalls.get(`${driverId}\0${version}`);
+        return found ? copy(found) : null;
+      },
+      put(record) {
+        open();
+        pluginInstalls.set(`${record.driverId}\0${record.version}`, copy(record));
+      },
+      delete(driverId, version) {
+        open();
+        pluginInstalls.delete(`${driverId}\0${version}`);
+      },
+      deleteDriver(driverId) {
+        open();
+        for (const record of [...pluginInstalls.values()])
+          if (record.driverId === driverId) pluginInstalls.delete(`${driverId}\0${record.version}`);
+      },
+    },
+    pluginRegistryCache: {
+      get() {
+        open();
+        return registryCache === null
+          ? null
+          : { ...registryCache, registryBytes: new Uint8Array(registryCache.registryBytes) };
+      },
+      put(row) {
+        open();
+        // As the SQLite table's CHECK refuses one outside it.
+        if (!Number.isInteger(row.sequence) || row.sequence < 1 || row.sequence > 2 ** 31)
+          throw suiteError('INTERNAL', 'A registry sequence is from 1 to 2^31');
+        registryCache = { ...row, registryBytes: new Uint8Array(row.registryBytes) };
+      },
+      clear() {
+        open();
+        registryCache = null;
+      },
+    },
     mcp: {
       state() {
         open();
@@ -1341,9 +1441,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
       },
       access() {
         open();
-        return [...mcpAccess.values()]
-          .sort((a, b) => (a.connectionId < b.connectionId ? -1 : a.connectionId > b.connectionId ? 1 : 0))
-          .map(copy);
+        return byConnection(mcpAccess);
       },
       accessFor(connectionId) {
         open();
@@ -1361,6 +1459,81 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
       removeAccess(connectionId) {
         open();
         mcpAccess.delete(connectionId);
+      },
+    },
+    ai: {
+      state() {
+        open();
+        return copy(aiState);
+      },
+      setEnabled(enabled) {
+        open();
+        aiState.enabled = enabled;
+      },
+      setDefault(providerId) {
+        open();
+        if (providerId !== null && !aiProviders.has(providerId))
+          throw suiteError('NOT_FOUND', `AI provider ${providerId} not found`);
+        aiState.defaultProviderId = providerId;
+      },
+      providers() {
+        open();
+        return [...aiProviders.values()].map(copy);
+      },
+      provider(id) {
+        open();
+        const found = aiProviders.get(id);
+        return found ? copy(found) : null;
+      },
+      saveProvider(provider) {
+        open();
+        const at = now();
+        const record = {
+          ...provider,
+          createdAt: aiProviders.get(provider.id)?.createdAt ?? at,
+          updatedAt: at,
+        };
+        aiProviders.set(provider.id, record);
+        return copy(record);
+      },
+      removeProvider(id) {
+        open();
+        aiProviders.delete(id);
+        aiSecrets.delete(id);
+        if (aiState.defaultProviderId === id) aiState.defaultProviderId = null;
+      },
+      secret(providerId) {
+        open();
+        const value = aiSecrets.get(providerId);
+        return value ? copy(value) : null;
+      },
+      setSecret(providerId, value) {
+        open();
+        if (value === null) aiSecrets.delete(providerId);
+        else if (!aiProviders.has(providerId))
+          throw suiteError('NOT_FOUND', `AI provider ${providerId} not found`);
+        else aiSecrets.set(providerId, copy(value));
+      },
+      access() {
+        open();
+        return byConnection(aiAccess);
+      },
+      accessFor(connectionId) {
+        open();
+        const found = aiAccess.get(connectionId);
+        return found ? copy(found) : null;
+      },
+      setAccess({ connectionId, confirmedProtected }) {
+        open();
+        if (!connections.has(connectionId))
+          throw suiteError('NOT_FOUND', `Connection ${connectionId} not found`);
+        const record = { connectionId, confirmedProtected, updatedAt: now() };
+        aiAccess.set(connectionId, record);
+        return copy(record);
+      },
+      removeAccess(connectionId) {
+        open();
+        aiAccess.delete(connectionId);
       },
     },
     savedPathGrants: {
@@ -1725,8 +1898,77 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
         );
       },
     },
+    sync: {
+      config: {
+        get() {
+          open();
+          return syncConfig === null ? null : copy(syncConfig);
+        },
+        set(config) {
+          open();
+          syncConfig = copy(config);
+        },
+        clear() {
+          open();
+          syncConfig = null;
+        },
+      },
+      entities: {
+        get(kind, id) {
+          open();
+          const found = syncEntities.get(`${kind}/${id}`);
+          return found ? copy(found) : null;
+        },
+        all() {
+          open();
+          return [...syncEntities.values()]
+            .sort((a, b) =>
+              a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
+            )
+            .map(copy);
+        },
+        set(entity) {
+          open();
+          syncEntities.set(`${entity.kind}/${entity.id}`, copy(entity));
+        },
+        delete(kind, id) {
+          open();
+          syncEntities.delete(`${kind}/${id}`);
+        },
+        clear() {
+          open();
+          syncEntities.clear();
+        },
+      },
+      items: {
+        list() {
+          open();
+          return [...syncItems].sort(byAt).map(copy);
+        },
+        add(item) {
+          open();
+          syncItems = [...syncItems.filter((existing) => existing.id !== item.id), copy(item)]
+            .sort(byAt)
+            .slice(-SYNC_ITEMS_KEPT);
+        },
+        remove(ids) {
+          open();
+          syncItems = syncItems.filter((item) => !ids.includes(item.id));
+        },
+        clear() {
+          open();
+          syncItems = [];
+        },
+      },
+      clear() {
+        open();
+        syncConfig = null;
+        syncEntities.clear();
+        syncItems = [];
+      },
+    },
     close() {
       closed = true;
     },
-  };
+  });
 }

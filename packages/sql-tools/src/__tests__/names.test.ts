@@ -28,6 +28,7 @@ describe('unquoteIdentifier', () => {
     expect(unquoteIdentifier('"a""b"')).toBe('a"b');
     expect(unquoteIdentifier('`Order ``Items`')).toBe('Order `Items');
     expect(unquoteIdentifier('[x]')).toBe('x');
+    expect(unquoteIdentifier('[a]]b]')).toBe('a]b');
     expect(unquoteIdentifier('plain')).toBe('plain');
   });
 
@@ -43,6 +44,8 @@ describe('isClosedIdentifier', () => {
     expect(isClosedIdentifier('`x`')).toBe(true);
     expect(isClosedIdentifier('[x]')).toBe(true);
     expect(isClosedIdentifier('[x')).toBe(false);
+    expect(isClosedIdentifier('[a]]b]')).toBe(true);
+    expect(isClosedIdentifier('[a]]')).toBe(false);
     expect(isClosedIdentifier('"ab')).toBe(false);
     expect(isClosedIdentifier('"a""')).toBe(false);
   });

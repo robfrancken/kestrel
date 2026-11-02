@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./local-socket": "./src/local-socket.ts",
+    "./untrusted": "./src/untrusted.ts",
     "./testing": "./src/testing/index.ts"
   },
   "scripts": {

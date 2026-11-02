@@ -6,7 +6,8 @@ import { dialectOf } from '#app/shared/dialect';
 // "Edit definition" (WP 2.4 item 6): the definition from schema.ddl, rearranged so that running it replaces the
 // object. Only the statement's head changes (OR REPLACE, or SQL Server's OR ALTER), or a DROP … IF EXISTS goes before
 // it; the definition itself is kept as the database reported it. This is the only SQL text the feature puts together
-// itself.
+// itself. A definition that can't be replaced (a ClickHouse materialized view) opens as reported, after a comment that
+// says how to change it.
 
 const EDITABLE: ReadonlySet<ObjectKind> = new Set([
   'view',
@@ -40,10 +41,13 @@ function orReplace(sql: string, words = 'OR REPLACE'): string {
 /** Engines that write definitions as Postgres does, in schemas (WP 5.6: CockroachDB's and Amazon Redshift's too). */
 const POSTGRES_SYNTAX: ReadonlySet<EngineId> = new Set(['postgres', 'cockroachdb', 'redshift']);
 
+/**
+ * The object's name in its database, for the engines that drop before recreating (MySQL, MariaDB and SQLite) and for
+ * ClickHouse's hint.
+ */
 function qualified(ref: ObjectRef, engine: EngineId): string {
   const dialect = dialectOf(engine);
-  const container = POSTGRES_SYNTAX.has(engine) ? ref.schema : ref.database;
-  return [container, ref.name]
+  return [ref.database, ref.name]
     .filter((part): part is string => part !== null && part !== '')
     .map((part) => quoteIdentifier(part, dialect))
     .join('.');
@@ -65,5 +69,11 @@ export function rewriteDefinition(sql: string, ref: ObjectRef, engine: EngineId)
   if (engine === 'sqlite') return `DROP ${word} IF EXISTS ${qualified(ref, engine)};\n${sql}`;
   // WP 5.3 plan §2.16: views, routines and triggers alike, keeping their permissions.
   if (engine === 'sqlserver') return orReplace(sql, 'OR ALTER');
+  if (engine === 'clickhouse') {
+    // WP 5.5 (plan §2.17): a materialized view has no CREATE OR REPLACE; its query changes in place.
+    if (ref.kind === 'materializedView')
+      return `-- ClickHouse can't replace a materialized view: change its query with ALTER TABLE ${qualified(ref, engine)} MODIFY QUERY.\n${sql}`;
+    return orReplace(sql);
+  }
   return sql;
 }

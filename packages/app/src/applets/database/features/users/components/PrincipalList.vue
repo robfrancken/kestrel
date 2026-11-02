@@ -131,7 +131,7 @@ const pills = (principal: DbPrincipal) =>
         @click="emit('select', principals[item.index]!)"
       >
         <span class="flex min-w-0 items-center gap-1.5 text-sm" dir="ltr" style="unicode-bidi: isolate">
-          <span class="truncate">{{ accountLabel(principals[item.index]!) }}</span>
+          <span class="truncate" translate="no">{{ accountLabel(principals[item.index]!) }}</span>
           <span
             v-if="changed.has(keyOf(principals[item.index]!))"
             class="text-warning flex shrink-0 items-center gap-1 text-xs"

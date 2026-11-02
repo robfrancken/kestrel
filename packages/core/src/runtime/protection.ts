@@ -21,9 +21,11 @@ import {
 } from '@suite/contracts';
 
 import type { ProjectsService } from '../projects/service';
-import type { Logger, OriginPort } from '../services';
+import type { CoreServices, Logger, OriginPort } from '../services';
+import { linkedTags } from '../snapshots/targets';
 import type { AppStore } from '../store/types';
 import { invalidInput } from '../util/invalid-input';
+import { runtimeInternals } from './internals';
 import type { PromptManager } from './prompts';
 
 // The safety ladder (suite principles §4.4): every applet's core code calls requireApproval before a risky action.
@@ -336,4 +338,22 @@ export function createProtection(deps: {
       recorder = next;
     },
   };
+}
+
+const PROTECTED_TAGS: ReadonlySet<EnvironmentTag> = new Set(['staging', 'production']);
+
+/**
+ * The coordinator's rule (review of #430): protected when its own tag is staging or production, when its effective
+ * policy is, or when it is linked to a staging or production Project environment. The tag counts on its own, so
+ * lowering production's execute rung to allow doesn't unprotect it. The mock and the UI use the same rule; agents (WP
+ * 5.18) and AI (WP 5.16) both ask it before they read a connection.
+ */
+export function isProtectedConnection(
+  services: Pick<CoreServices, 'store' | 'connections'>,
+  connectionId: string,
+): boolean {
+  const config = services.store.connections.get(connectionId);
+  if (config && PROTECTED_TAGS.has(config.environment)) return true;
+  if (runtimeInternals(services).protection.connectionPolicy(connectionId).protected) return true;
+  return linkedTags(services, connectionId).some((tag) => PROTECTED_TAGS.has(tag));
 }

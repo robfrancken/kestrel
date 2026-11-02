@@ -42,6 +42,14 @@ describe('catalog names (suite foundation design §5.2)', () => {
     for (const owner of Object.values(NAMESPACE_OWNERS)) expect(['shared', 'database']).toContain(owner);
   });
 
+  it('sync is a shared namespace (WP 5.20)', () => {
+    expect(NAMESPACE_OWNERS.sync).toBe('shared');
+  });
+
+  it('plugins is a shared namespace (WP 5.2)', () => {
+    expect(NAMESPACE_OWNERS.plugins).toBe('shared');
+  });
+
   it('owns projects and servers as shared namespaces (suite integration design §4)', () => {
     expect(NAMESPACE_OWNERS.projects).toBe('shared');
     expect(NAMESPACE_OWNERS.servers).toBe('shared');

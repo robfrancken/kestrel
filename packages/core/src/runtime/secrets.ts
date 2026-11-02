@@ -30,18 +30,28 @@ export interface RuntimeSecretBroker extends SecretBroker {
     origin: OriginPort,
     signal?: AbortSignal,
   ): Promise<string>;
+  /**
+   * A connection's stored secret, only under policy `store`, and never a prompt (WP 5.20 PR 5: what sync seals). Null
+   * under `ask` (the default on a weak keyring), with nothing stored, or when main can't decrypt it.
+   */
+  peekStored(connectionId: string, key: SecretKey): Promise<string | null>;
 }
 
 type StorageStatus = { available: boolean; backend: string; weak: boolean };
 const UNAVAILABLE: StorageStatus = { available: false, backend: 'none', weak: true };
 
-/** The text a secret prompt shows (spec 02 §2.12). Hop numbers count from 1 for people. */
+/**
+ * The text a secret prompt shows (spec 02 §2.12). Hop numbers count from 1 for people. The cloud secret is an Entra
+ * client secret when the connection signs in with Entra, else an AWS secret access key (WP 5.19 plan §3.6).
+ */
 export function secretLabel(
-  config: Pick<ConnectionConfig, 'user' | 'host' | 'file'>,
+  config: Pick<ConnectionConfig, 'user' | 'host' | 'file' | 'auth'>,
   key: SecretKey,
 ): string {
   if (key === 'dbPassword')
     return `Password for ${config.user ?? 'user'}@${config.host ?? config.file ?? 'localhost'}`;
+  if (key === 'cloudSecret')
+    return config.auth?.kind === 'azureEntra' ? 'Entra client secret' : 'AWS secret access key';
   const [kind, hop] = key.split(':');
   const n = Number(hop) + 1;
   return kind === 'sshPassphrase' ? `SSH passphrase for hop ${n}` : `SSH password for hop ${n}`;
@@ -156,6 +166,24 @@ export function createSecretBroker(deps: SecretBrokerDeps): RuntimeSecretBroker 
         origin,
         signal,
       );
+    },
+
+    async peekStored(connectionId, key) {
+      const config = store.connections.get(connectionId);
+      const stored = store.secrets.get(connectionId, key);
+      if (!config || !stored) return null;
+      const storage = await status();
+      if ((config.secretPolicy[key] ?? (storage.weak ? 'ask' : 'store')) !== 'store') return null;
+      try {
+        return (await main.main.secrets.decrypt({ ciphertext: stored.ciphertext })).plaintext;
+      } catch (error) {
+        logger.warn('Could not decrypt a stored secret for sync', {
+          connectionId,
+          secret: key,
+          code: errorCode(error),
+        });
+        return null;
+      }
     },
 
     async getForServer(serverId, key, origin, signal) {

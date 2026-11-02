@@ -84,7 +84,14 @@ async function reselect(
   key: Record<string, CellValue>,
 ): Promise<Record<string, CellValue> | null> {
   const dialect = session.dialect();
-  const sql = dialect.select({ ref, columns: null, filters: keyFilter(key), sort: [], limit: 1, offset: 0 });
+  const sql = await dialect.select({
+    ref,
+    columns: null,
+    filters: keyFilter(key),
+    sort: [],
+    limit: 1,
+    offset: 0,
+  });
   await deps.safety.check({
     connectionId: ref.connectionId,
     sessionKey: 'browse',

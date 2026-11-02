@@ -234,6 +234,7 @@ describe('safety executionConfirm', () => {
     sqlFile: { heading: 'Run the SQL file on prod-eu (production)?', confirm: 'Run file' },
     restore: { heading: 'Restore a backup to prod-eu (production)?', confirm: 'Restore' },
     admin: { heading: 'Run 3 administrative statements on prod-eu (production)?', confirm: 'Run' },
+    ai: { heading: 'Run 3 statements written by AI on prod-eu (production)?', confirm: 'Run 3 statements' },
   };
   for (const origin of ORIGINS) {
     it(`uses ${origin} wording and the rich dialog`, async () => {

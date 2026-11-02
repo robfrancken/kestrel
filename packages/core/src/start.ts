@@ -1,4 +1,4 @@
-import { isSuiteError, toSuiteError, type EventPayload } from '@suite/contracts';
+import { isSuiteError, toSuiteError } from '@suite/contracts';
 import type { DriverDescriptor } from '@suite/driver-api';
 import {
   createCoreServer,
@@ -13,6 +13,7 @@ import {
 } from '@suite/rpc';
 
 import { createJobManager } from './jobs';
+import { killLeftovers } from './jobs/tracked';
 import { createRuntime } from './runtime';
 import { runtimeInternals } from './runtime/internals';
 import { closeHooks, releaseOriginHooks } from './runtime/lifecycle';
@@ -21,6 +22,7 @@ import { useManagedRuntimes } from './runtimes';
 import { startCaptureInstall } from './capture/php/install';
 import { cleanPartial } from './runtimes/managed';
 import { startSnapshots } from './snapshots/service';
+import { loadExternalDrivers } from './external-drivers';
 import { createDriverRegistry, loadBuiltinDrivers } from './server/drivers';
 import { createEventBus } from './server/events';
 import { collectHandlers, loadHandlerModules, toRpcHandlers } from './server/handlers';
@@ -34,13 +36,24 @@ import {
   type ParentPortLike,
 } from './server/ports';
 import { startMcpBridge, type McpBridge, type McpBridgeOptions } from './mcp-bridge';
+import { configureRegistry, type RegistryTestOptions } from './plugins/registry';
 import type { CorePaths, CoreServices, EventBus, Logger, OriginPort } from './services';
 import { openStore } from './store';
-import type { AppStore } from './store/types';
+import type { AppStore, StoreChange } from './store/types';
+import { syncOf } from './sync';
 import { customId, themesDir } from './themes/paths';
 import { createThemesService, registerThemes } from './themes/service';
 import { watchThemes } from './themes/watch';
 
+type ChangeEvent = 'connections.changed' | 'savedQueries.changed';
+/** The broadcast each store change gives (settings have settings.changed of their own). */
+const CHANGE_EVENTS: Partial<Record<StoreChange, ChangeEvent>> = {
+  connections: 'connections.changed',
+  groups: 'connections.changed',
+  secrets: 'connections.changed',
+  savedQueries: 'savedQueries.changed',
+  savedQueryFolders: 'savedQueries.changed',
+};
 export interface StartCoreOptions {
   /** `process.parentPort` in the utility process. null in tests, which connect windows with `connect()`. */
   parentPort: ParentPortLike | null;
@@ -56,6 +69,11 @@ export interface StartCoreOptions {
   validateResults?: boolean;
   /** Test seams for the MCP bridge (WP 5.18). */
   mcp?: McpBridgeOptions;
+  /**
+   * WP 5.2, test-only: the driver registry's keys and a loopback origin for artifacts (the fake registry's). Never a
+   * setting: main passes them only in a test build that isn't packaged (plan §3.10, approval change 6).
+   */
+  plugins?: RegistryTestOptions;
 }
 
 export interface CoreHandle {
@@ -104,34 +122,48 @@ export function startCore(options: StartCoreOptions): CoreHandle {
   let mcp: McpBridge | null = null;
   const bus = createEventBus(() => server);
   const store = options.store ?? openStore(paths);
-  // WP 5.18 (review of #427): a save can retag a connection as protected, so the bridge hears of every one.
-  const saveConnection = store.connections.save.bind(store.connections);
-  store.connections.save = (config) => {
-    const saved = saveConnection(config);
-    mcp?.changed();
-    return saved;
-  };
+  // WP 5.1: drivers from outside {brand} in <dataDir>/drivers, listed beside the built-in ones (or the test's).
+  const builtins = options.drivers ?? loadBuiltinDrivers();
+  const external = loadExternalDrivers({
+    dataDir: paths.dataDir,
+    builtins,
+    logger,
+    tracked: store.trackedProcesses,
+  });
   const base = {
     store,
     main,
-    drivers: createDriverRegistry(options.drivers ?? loadBuiltinDrivers()),
+    drivers: createDriverRegistry([...builtins, ...external.descriptors]),
     events: {
       ...bus,
-      // WP 5.18: a Project's links decide what an MCP client sees, and the safety ladder which connections are
-      // protected (review of #433), so the bridge hears when either changes.
+      // WP 5.18: a Project's links decide what an MCP client sees, so the bridge hears when they change. The safety
+      // ladder (review of #433) reaches it through the store's change hook below, whoever wrote it.
       broadcast(event, payload) {
         bus.broadcast(event, payload);
         if (event === 'projects.changed') mcp?.projectsChanged();
-        else if (
-          event === 'settings.changed' &&
-          (payload as EventPayload<'settings.changed'>).keys.includes('safety.ladder')
-        )
-          mcp?.changed();
       },
     } satisfies EventBus,
     logger,
     paths,
   };
+  // WP 5.20 plan §3.8: every writer of connections, groups, their secrets, saved queries and their folders tells every
+  // window, once per tick however many rows one call wrote. WP 5.18 (review of #427): a write can retag a connection
+  // as protected, and (review of #496) a settings write can change the safety ladder, also when sync imports it
+  // straight into the store, so the bridge checks access again after either.
+  const pending = new Set<ChangeEvent>();
+  const offChanges = store.onChange((what) => {
+    if (what === 'connections' || what === 'settings') mcp?.changed();
+    const event = CHANGE_EVENTS[what];
+    if (event === undefined) return;
+    if (pending.size === 0)
+      queueMicrotask(() => {
+        // Taken before broadcasting, so a broadcast that throws can't leave the set stuck and silence later writes.
+        const names = [...pending];
+        pending.clear();
+        for (const name of names) base.events.broadcast(name, {});
+      });
+    pending.add(event);
+  });
   // Once per data folder: protection.confirmTags becomes rungs of the safety ladder (suite principles §4.2).
   const migrated = migrateConfirmTags(base.store);
   if (migrated.changed.length > 0)
@@ -183,6 +215,15 @@ export function startCore(options: StartCoreOptions): CoreHandle {
       code: (error as NodeJS.ErrnoException | null)?.code,
     }),
   );
+  // WP 5.19 plan §3.4.1: the children a killed core left running (cloud tunnels' tools, external driver hosts), each
+  // only while it is still that process. In the background: on Windows each identity is a PowerShell call. The rows
+  // are read now, before any call can start a new child.
+  void killLeftovers({ tracked: store.trackedProcesses, platform: process.platform, logger }).catch(
+    (error: unknown) =>
+      logger.warn('Killing the processes a previous run left behind failed', {
+        code: isSuiteError(error) ? error.code : (error as NodeJS.ErrnoException | null)?.code,
+      }),
+  );
   // Capture and snapshot design §4.3 (WP 13.20c): the capture hook's PHP files, written afresh from the bundle at every
   // start, since a site's code runs as the user and could have changed them; sites checks them again before each use.
   void startCaptureInstall(paths.dataDir).catch((error: unknown) =>
@@ -194,12 +235,24 @@ export function startCore(options: StartCoreOptions): CoreHandle {
   startSnapshots(services);
   // WP 5.18: the MCP bridge, back on if the user left it on.
   mcp = startMcpBridge(services, options.mcp);
+  // WP 5.2: the driver registry's test-only keys and artifact origin, before any call is served.
+  configureRegistry(services, options.plugins);
 
   // Drops links to targets deleted while the app was closed, and watches the Projects open in a window.
   const projects = runtimeInternals(services).projects;
   projects.start();
   // Applies timeline.retention once per start; appends prune their Project as they go.
   runtimeInternals(services).timeline.pruneAll();
+
+  // WP 5.20 plan §3.6: sync, when the user turned it on (off by default: no watcher, no file, no run).
+  const sync = syncOf(services);
+  void ready.then(() =>
+    sync
+      .start()
+      .catch((error: unknown) =>
+        logger.warn('Starting sync failed', { code: isSuiteError(error) ? error.code : undefined }),
+      ),
+  );
 
   // Custom themes (theming design §5): the themes folder, watched for edits made outside the app.
   const themes = createThemesService({ paths, logger, events: base.events });
@@ -272,7 +325,7 @@ export function startCore(options: StartCoreOptions): CoreHandle {
       const recorded =
         access === 'sql'
           ? sqlFilesOf(services).grant(paths)
-          : access === 'database' || access === 'key' || access === 'project'
+          : access === 'database' || access === 'key' || access === 'project' || access === 'sync'
             ? savedGrants.grant(access, paths)
             : pathGrantsOf(services).grant(access, paths);
       recorded
@@ -296,7 +349,12 @@ export function startCore(options: StartCoreOptions): CoreHandle {
     connect: serve,
     close() {
       parentPort?.off('message', onParentMessage);
+      offChanges();
+      sync.close();
       closeHooks(services);
+      // The process exits right after this (core-entry.ts), so no driver gets a graceful stop: each one's stdin ends
+      // and its process group is killed now (review of #493, H2). Idle stops stay graceful.
+      external.killAll();
       projects.close();
       themesWatcher.close();
       themes.close();

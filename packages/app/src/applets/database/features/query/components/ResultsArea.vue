@@ -7,7 +7,7 @@ import { I18nT, useI18n } from 'vue-i18n';
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
 import LazyFeatureComponent from '#app/shell/components/LazyFeatureComponent.vue';
 import type { ResultViewDefinition } from '#app/shell/types';
-import { formatCount, formatDuration } from '../composables/display';
+import { formatBinaryBytes, formatCount, formatDuration, formatShortCount } from '../composables/display';
 import { resultViewTab } from '../composables/result-views';
 import type { QueryTab } from '../composables/tab-controller';
 import { PLAN_TAB } from '../plan/flow';
@@ -18,7 +18,10 @@ import ResultTab from './ResultTab.vue';
 // open result views other features contribute (WP 5.15), the visual plan once there is one (WP 5.9), and Messages; a
 // live row count and elapsed time while the run streams, and why a run couldn't start.
 const props = withDefaults(
-  defineProps<{ tab: QueryTab; /** The registered result views; only the open ones show. */ views?: readonly ResultViewDefinition[] }>(),
+  defineProps<{
+    tab: QueryTab;
+    /** The registered result views; only the open ones show. */ views?: readonly ResultViewDefinition[];
+  }>(),
   { views: () => [] },
 );
 const { t } = useI18n();
@@ -43,6 +46,17 @@ const liveRows = computed(() => {
   return last ? last.source.rowCount.value : null;
 });
 
+/** The running statement's read progress, when its engine reports one (WP 5.5): "Read 12.3 M of ~100 M rows · 96 MiB". */
+const readProgress = computed(() => {
+  const progress = run.value?.messages.find((m) => m.status === 'running')?.progress;
+  if (!progress) return null;
+  const read = formatShortCount(progress.readRows, t);
+  const bytes = formatBinaryBytes(progress.readBytes, t);
+  return progress.totalRows === null
+    ? t('query.results.read', { read, bytes })
+    : t('query.results.readOf', { read, total: formatShortCount(progress.totalRows, t), bytes });
+});
+
 // The elapsed timer ticks four times a second while the run is going, and not at all otherwise.
 const now = shallowRef(Date.now());
 let timer: ReturnType<typeof setInterval> | null = null;
@@ -59,7 +73,7 @@ onBeforeUnmount(() => {
   if (timer !== null) clearInterval(timer);
 });
 const elapsed = computed(() =>
-  run.value ? formatDuration(Math.max(0, now.value - run.value.startedAt)) : '',
+  run.value ? formatDuration(Math.max(0, now.value - run.value.startedAt), t) : '',
 );
 
 /** The underline tabs' look (CommonTabs' own, on the keyboard-driven buttons this list keeps): no hover fill, in light
@@ -119,7 +133,8 @@ function onKey(event: KeyboardEvent): void {
           @click="select(entry.info.resultId)"
         >
           <Pin v-if="entry.pinned" class="size-3" aria-hidden="true" />
-          {{ entry.title }}
+          <!-- The statement's keyword and relation (resultTitle): SQL. -->
+          <span translate="no">{{ entry.title }}</span>
         </CommonButton>
         <CommonButton
           v-for="view in openViews"
@@ -185,6 +200,7 @@ function onKey(event: KeyboardEvent): void {
                 : t('query.results.runningRows', { n: formatCount(liveRows) }, liveRows)
             }}
           </span>
+          <span v-if="readProgress" data-testid="query.run.progress">{{ readProgress }}</span>
           <span class="font-mono" data-testid="query.results.elapsed">{{ elapsed }}</span>
         </template>
         <template v-else-if="run?.finished">
@@ -204,7 +220,7 @@ function onKey(event: KeyboardEvent): void {
               <span class="text-text-3" aria-hidden="true">{{ t('query.results.separator') }}</span>
             </template>
             <template #duration>
-              <span class="font-mono">{{ formatDuration(run.durationMs ?? 0) }}</span>
+              <span class="font-mono">{{ formatDuration(run.durationMs ?? 0, t) }}</span>
             </template>
           </I18nT>
         </template>

@@ -66,6 +66,10 @@ describe('describeSetting', () => {
     });
   });
 
+  it('general.language gets the language control', () => {
+    expect(describeSetting('general.language')).toEqual({ kind: 'language' });
+  });
+
   it('leaves only the theme picks, the keymap, the safety ladder and the snippets library to custom editors', () => {
     expect(describeSetting('keymap.overrides')).toEqual({ kind: 'custom' });
     expect(SETTING_KEYS.filter((key) => describeSetting(key).kind === 'custom')).toEqual([

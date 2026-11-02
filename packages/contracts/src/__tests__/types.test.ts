@@ -28,6 +28,7 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.SchemaNodeSchema>>().toEqualTypeOf<c.SchemaNode>();
     expectTypeOf<Out<typeof c.CompletionSchemaSchema>>().toEqualTypeOf<c.CompletionSchema>();
     expectTypeOf<Out<typeof c.ResultInfoSchema>>().toEqualTypeOf<c.ResultInfo>();
+    expectTypeOf<Out<typeof c.QueryProgressSchema>>().toEqualTypeOf<c.QueryProgress>();
     expectTypeOf<Out<typeof c.EditableInfoSchema>>().toEqualTypeOf<c.EditableInfo>();
   });
 
@@ -55,6 +56,10 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.DetectedExternalSourceSchema>>().toEqualTypeOf<c.DetectedExternalSource>();
     expectTypeOf<Out<typeof c.ImportCandidateSchema>>().branded.toEqualTypeOf<c.ImportCandidate>();
     expectTypeOf<Out<typeof c.PreConnectCommandSchema>>().toEqualTypeOf<c.PreConnectCommand>();
+    expectTypeOf<Out<typeof c.CloudToolStatusSchema>>().toEqualTypeOf<c.CloudToolStatus>();
+    expectTypeOf<Out<typeof c.CloudFailureDataSchema>>().toEqualTypeOf<c.CloudFailureData>();
+    expectTypeOf<Out<typeof c.KubeContextSchema>>().toEqualTypeOf<c.KubeContext>();
+    expectTypeOf<Out<typeof c.KubeTargetSchema>>().toEqualTypeOf<c.KubeTarget>();
   });
 
   it('structure, filters and edits', () => {
@@ -258,14 +263,16 @@ describe('schemas match the spec types exactly', () => {
       defaultPath?: string;
       filters?: { name: string; extensions: string[] }[];
       multiple?: boolean;
-      grant?: boolean | 'import' | 'database' | 'key';
+      grant?: boolean | 'import' | 'database' | 'key' | 'plugin';
     }>();
   });
 
   it('each dialog grants for one use or for a saved path (ROB-99, ROB-121)', () => {
-    expectTypeOf<c.OpenFileGrant>().toEqualTypeOf<'import' | 'database' | 'key'>();
+    // WP 5.2 (2.48.0): `plugin`, a .suitedriver file to install.
+    expectTypeOf<c.OpenFileGrant>().toEqualTypeOf<'import' | 'database' | 'key' | 'plugin'>();
     expectTypeOf<c.SaveFileGrant>().toEqualTypeOf<'database'>();
-    expectTypeOf<c.OpenDirectoryGrant>().toEqualTypeOf<'project'>();
+    // WP 5.20 (2.47.0): `sync`, a sync target.
+    expectTypeOf<c.OpenDirectoryGrant>().toEqualTypeOf<'project' | 'sync'>();
     expectTypeOf<Parameters<c.PreloadApi['dialogs']['saveFile']>[0]>().toEqualTypeOf<{
       title?: string;
       defaultPath?: string;
@@ -274,7 +281,7 @@ describe('schemas match the spec types exactly', () => {
     }>();
     expectTypeOf<Parameters<c.PreloadApi['dialogs']['openDirectory']>[0]>().toEqualTypeOf<{
       title?: string;
-      grant?: boolean | 'project';
+      grant?: boolean | 'project' | 'sync';
     }>();
   });
 
@@ -586,5 +593,17 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.AuthConfigSchema>>().toEqualTypeOf<c.AuthConfig>();
     expectTypeOf<Out<typeof c.ChartSpecSchema>>().toEqualTypeOf<c.ChartSpec>();
     expectTypeOf<Out<typeof c.SavedQueryMetaSchema>>().toEqualTypeOf<c.SavedQueryMeta>();
+  });
+
+  it('the plugin manager (WP 5.2, 2.48.0)', () => {
+    expectTypeOf<Out<typeof c.PluginPublisherSchema>>().toEqualTypeOf<c.PluginPublisher>();
+    expectTypeOf<Out<typeof c.PluginClaimsSchema>>().toEqualTypeOf<c.PluginClaims>();
+    expectTypeOf<Out<typeof c.ConformanceEngineResultSchema>>().toEqualTypeOf<c.ConformanceEngineResult>();
+    expectTypeOf<Out<typeof c.ConformanceSummarySchema>>().toEqualTypeOf<c.ConformanceSummary>();
+    expectTypeOf<Out<typeof c.PluginVersionListingSchema>>().toEqualTypeOf<c.PluginVersionListing>();
+    expectTypeOf<Out<typeof c.PluginListingSchema>>().toEqualTypeOf<c.PluginListing>();
+    expectTypeOf<Out<typeof c.PluginIndexSchema>>().toEqualTypeOf<c.PluginIndex>();
+    expectTypeOf<Out<typeof c.InstalledPluginSchema>>().toEqualTypeOf<c.InstalledPlugin>();
+    expectTypeOf<Out<typeof c.PluginProgressSchema>>().toEqualTypeOf<c.PluginProgress>();
   });
 });

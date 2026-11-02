@@ -35,9 +35,10 @@ describe('findParameters', () => {
   });
 
   it('reads ? as an operator only where the dialect has one', () => {
-    // CockroachDB has jsonb's `?` operators too (WP 5.6).
+    // CockroachDB has jsonb's `?` operators too (WP 5.6), and ClickHouse its ternary `cond ? a : b` (WP 5.5).
+    const operators = ['postgres', 'cockroachdb', 'clickhouse'];
     for (const [dialect, rules] of Object.entries(RULES))
-      expect(rules.questionMarkOperator, dialect).toBe(dialect === 'postgres' || dialect === 'cockroachdb');
+      expect(rules.questionMarkOperator, dialect).toBe(operators.includes(dialect));
   });
 
   it('finds nothing in an empty text', () => {

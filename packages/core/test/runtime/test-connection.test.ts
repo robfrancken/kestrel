@@ -8,10 +8,11 @@ import {
 import { createFakeDriver, type DriverDescriptor } from '@suite/driver-api';
 import { createEgressGate, memoryLedgerSink } from '@suite/egress';
 import type { SqlDialect } from '@suite/sql-tools';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createPromptManager } from '#core/runtime/prompts';
 import { createSecretBroker } from '#core/runtime/secrets';
+import { createCloudTunnels } from '#core/tunnels/cloud-tunnels';
 import { createConnectionTester } from '#core/runtime/test-connection';
 import { createDriverRegistry } from '#core/server/drivers';
 import { createMemoryStore } from '#core/store/memory';
@@ -121,24 +122,76 @@ function setup(options: SetupOptions = {}) {
   const secrets = createSecretBroker({ store, main, prompts, logger, drivers });
   const ssh = fakeSsh({ failWith: options.tunnelFail ?? null });
   const command = fakeCommand(options.command);
+  const egress = createEgressGate({ sink: memoryLedgerSink() });
   const tester = createConnectionTester({
     store,
     secrets,
     drivers,
     prompts,
     ssh,
-    egress: createEgressGate({ sink: memoryLedgerSink() }),
+    egress,
     applicationName: 'App',
     main,
     events,
     savedGrants: savedGrants(store),
+    cloudTunnels: createCloudTunnels({ store, main, logger }),
+    logger,
     preConnect: { spawn: command.spawn, kill: command.kill, build: buildDeps() },
   });
-  return { fake, store, ssh, tester, signIns, sent, readOnlyConnects, events, command, confirmations };
+  return {
+    fake,
+    store,
+    ssh,
+    tester,
+    signIns,
+    sent,
+    readOnlyConnects,
+    events,
+    command,
+    confirmations,
+    egress,
+  };
 }
 
 const shape = (steps: { step: string; status: string; hop?: number }[]) =>
   steps.map((s) => `${s.step}${s.hop === undefined ? '' : s.hop}:${s.status}`);
+
+describe('connections.test, review of #522', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('allows Entra’s host beside the first SSH hop for a client secret (item 4)', async () => {
+    const { tester, egress } = setup();
+    const allow = vi.spyOn(egress, 'allow');
+    vi.spyOn(egress, 'fetch').mockRejectedValue(new Error('no network in tests'));
+    const entra = {
+      kind: 'azureEntra' as const,
+      tenantId: '11111111-2222-3333-4444-555555555555',
+      clientId: '99999999-8888-7777-6666-555555555555',
+      method: 'clientSecret' as const,
+    };
+    await tester.test(
+      draftOf({
+        ssh: { hops: [hop('jump')] },
+        ssl: { mode: 'verify-full', caFile: null, certFile: null, keyFile: null },
+        auth: entra,
+        secrets: { cloudSecret: 'entra-secret' },
+      }),
+      windowA,
+    );
+    expect(allow.mock.calls.map(([rule]) => `${rule.host}:${rule.port}:${rule.protocol}`)).toEqual(
+      expect.arrayContaining(['login.microsoftonline.com:443:https']),
+    );
+  });
+
+  it('gives the driver a fetch that follows no redirect (item 1, #518)', async () => {
+    const { tester, fake, egress } = setup();
+    const connect = vi.spyOn(fake.descriptor, 'connect');
+    const fetch = vi.spyOn(egress, 'fetch').mockResolvedValue(new Response(''));
+    await tester.test(draftOf(), windowA);
+    await connect.mock.calls[0]?.[0].fetch?.('http://127.0.0.1:1/', {});
+    expect(fetch.mock.calls[0]?.[3]).toEqual({ redirect: 'error' });
+  });
+});
 
 describe('connections.test', () => {
   it('reports every step on success, with the server version, and cleans up', async () => {
@@ -218,6 +271,45 @@ describe('connections.test', () => {
     store.secrets.set('conn-1', 'dbPassword', { ciphertext: `enc:${PASSWORD}`, backend: 'keychain' });
     const result = await tester.test(draftOf({ id: 'conn-1', secrets: {} }), windowA);
     expect(result.ok).toBe(true);
+  });
+
+  // fix/test-secret-endpoint: testing an edited draft never sends the saved password to a new endpoint.
+  it.each([
+    ['host', { host: 'elsewhere.example' }],
+    ['port', { port: 6543 }],
+    ['TLS mode', { ssl: { mode: 'require', caFile: null, certFile: null, keyFile: null } }],
+  ] as const)('sends no stored password once the draft changes the %s', async (_what, changed) => {
+    const { tester, store, signIns } = setup();
+    store.connections.save(connectionConfig());
+    store.secrets.set('conn-1', 'dbPassword', { ciphertext: `enc:${PASSWORD}`, backend: 'keychain' });
+    const result = await tester.test(draftOf({ id: 'conn-1', secrets: {}, ...changed }), windowA);
+    expect(result.ok).toBe(false);
+    expect(signIns.map((s) => s.password)).toEqual([null]);
+  });
+
+  it('uses the password typed in a draft that changes the host', async () => {
+    const { tester, store, signIns } = setup();
+    store.connections.save(connectionConfig());
+    store.secrets.set('conn-1', 'dbPassword', { ciphertext: 'enc:the-old-one', backend: 'keychain' });
+    const result = await tester.test(draftOf({ id: 'conn-1', host: 'elsewhere.example' }), windowA);
+    expect(result.ok).toBe(true);
+    expect(signIns.map((s) => s.password)).toEqual([PASSWORD]);
+  });
+
+  it('asks for no saved password once the draft changes the host, and asks while it keeps it', async () => {
+    const { tester, store, events } = setup();
+    store.connections.save(connectionConfig({ secretPolicy: { dbPassword: 'ask' } }));
+    const moved = await tester.test(
+      draftOf({ id: 'conn-1', secrets: {}, host: 'elsewhere.example' }),
+      windowA,
+    );
+    expect(moved.ok).toBe(false);
+    expect(events.of('prompt.request')).toEqual([]);
+    const controller = new AbortController();
+    const kept = tester.test(draftOf({ id: 'conn-1', secrets: {} }), windowA, controller.signal);
+    await expect.poll(() => events.of('prompt.request').length).toBe(1);
+    controller.abort();
+    await kept.catch(() => undefined);
   });
 });
 

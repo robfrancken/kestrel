@@ -333,3 +333,85 @@ describe('gate.fetch redirects from a public host (ROB-179)', () => {
     expect(network.map((n) => n.url)).toEqual([`http://127.0.0.1:${port}/ok`]);
   });
 });
+
+describe('gate.fetch with ownRulesOnly (WP 5.16 PR 2, plan §3.2)', () => {
+  const ai: EgressPurpose = { applet: 'core', reason: 'ai', source: { kind: 'provider', id: 'ai:p1' } };
+  const account: EgressPurpose = {
+    applet: 'review',
+    reason: 'codeHost',
+    source: { kind: 'account', id: 'a1' },
+  };
+  const realFetch = globalThis.fetch;
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('another owner’s rule for the host does not admit, and the refusal is recorded', async () => {
+    const gate = newGate();
+    gate.allow({ host: 'api.example.test', port: 443, protocol: 'https', purpose: account });
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    await expect(
+      gate.fetch('https://api.example.test/v1/models', {}, ai, { ownRulesOnly: true }),
+    ).rejects.toMatchObject({ code: 'EGRESS_DENIED', data: { host: 'api.example.test', port: 443 } });
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(gate.ledger()).toEqual([
+      expect.objectContaining({ host: 'api.example.test', source: ai.source, blocked: 1, count: 0 }),
+    ]);
+  });
+
+  it('the owner’s own rule admits, and the hop is recorded', async () => {
+    vi.stubGlobal('fetch', (input: string | URL, init?: RequestInit) =>
+      String(input).startsWith('https://api.example.test/')
+        ? Promise.resolve(new Response('[]'))
+        : realFetch(input, init),
+    );
+    const gate = newGate();
+    gate.allowFor(ai.source, [{ host: 'api.example.test', port: 443, protocol: 'https' }], {
+      applet: 'core',
+      reason: 'ai',
+    });
+    const response = await gate.fetch('https://api.example.test/v1/models', {}, ai, { ownRulesOnly: true });
+    expect(await response.text()).toBe('[]');
+    expect(gate.ledger()).toEqual([
+      expect.objectContaining({ host: 'api.example.test', source: ai.source, count: 1, blocked: 0 }),
+    ]);
+  });
+
+  it('loopback is refused without the owner’s rule, and admitted with it', async () => {
+    routes['/v1/models'] = (res) => res.end('{"data":[]}');
+    const gate = newGate();
+    await expect(gate.fetch(`${base}/v1/models`, {}, ai, { ownRulesOnly: true })).rejects.toMatchObject({
+      code: 'EGRESS_DENIED',
+    });
+    const port = (server.address() as AddressInfo).port;
+    gate.allowFor(ai.source, [{ host: '127.0.0.1', port, protocol: 'https' }], {
+      applet: 'core',
+      reason: 'ai',
+    });
+    const response = await gate.fetch(`${base}/v1/models`, {}, ai, { ownRulesOnly: true });
+    expect(await response.text()).toBe('{"data":[]}');
+  });
+
+  it('checks every hop it follows by the owner’s rules alone', async () => {
+    const port = (server.address() as AddressInfo).port;
+    routes['/a'] = redirect(`http://localhost:${port}/b`);
+    routes['/b'] = (res) => res.end('arrived');
+    const gate = newGate();
+    gate.allowFor(ai.source, [{ host: '127.0.0.1', port, protocol: 'https' }], {
+      applet: 'core',
+      reason: 'ai',
+    });
+    await expect(gate.fetch(`${base}/a`, {}, ai, { ownRulesOnly: true })).rejects.toMatchObject({
+      code: 'EGRESS_DENIED',
+      data: { host: 'localhost', port },
+    });
+  });
+
+  it('without options, fetch behaves as before: loopback and any owner’s rule admit', async () => {
+    routes['/ok'] = (res) => res.end('fine');
+    const gate = newGate();
+    expect(await (await gate.fetch(`${base}/ok`, {}, ai)).text()).toBe('fine');
+    expect(await (await gate.fetch(`${base}/ok`, {}, ai, {})).text()).toBe('fine');
+    gate.allow({ host: 'updates.example.test', port: 443, protocol: 'https', purpose: account });
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response('ok')));
+    expect(await (await gate.fetch('https://updates.example.test/x', {}, ai)).text()).toBe('ok');
+  });
+});

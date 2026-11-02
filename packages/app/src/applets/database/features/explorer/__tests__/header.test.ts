@@ -77,6 +77,35 @@ describe('connection header', () => {
     );
   });
 
+  it('refreshes the engine names when the installed drivers change (WP 5.2)', async () => {
+    app = await mountExplorer();
+    await openInExplorer(app, CONNECTION_IDS.stagingShop);
+    const info = app.shell.connections.infos[CONNECTION_IDS.stagingShop];
+    if (!info) throw new Error('not open');
+    app.shell.connections.opened({ ...info, serverVersion: '9.3.0' });
+    await eventually(() =>
+      expect(byTestId('explorer.header.version')?.textContent?.trim()).toMatch(/^MySQL /),
+    );
+    const ctx = app.shell.featureContext;
+    const real = ctx.core;
+    const listed = await real.drivers.list();
+    ctx.core = new Proxy(real, {
+      get: (target, prop) =>
+        prop === 'drivers'
+          ? {
+              list: () =>
+                Promise.resolve(
+                  listed.map((d) => (d.engine === info.engine ? { ...d, displayName: 'Renamed SQL' } : d)),
+                ),
+            }
+          : (Reflect.get(target, prop) as unknown),
+    });
+    app.mock.state.events.broadcast('plugins.changed', { ids: [] });
+    await eventually(() =>
+      expect(byTestId('explorer.header.version')?.textContent?.trim()).toMatch(/^Renamed SQL 9\.3\.0/),
+    );
+  });
+
   it('asks to choose a database when there is none, and still opens the switcher', async () => {
     app = await mountExplorer();
     await openInExplorer(app, CONNECTION_IDS.stagingShop);

@@ -1,0 +1,287 @@
+{
+  "format": 1,
+  "sequence": 7,
+  "generatedAt": "2026-11-01T00:00:00Z",
+  "expiresAt": "2027-02-28T00:00:00Z",
+  "minAppVersion": null,
+  "plugins": [
+    {
+      "id": "csv-files",
+      "kind": "driver",
+      "name": "CSV files",
+      "description": "A folder of CSV files as a database.",
+      "publisher": {
+        "github": "octocat",
+        "githubId": 583231,
+        "name": "The Octocat"
+      },
+      "license": "MIT",
+      "repository": "https://github.com/octocat/suite-driver-csv",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "protocol": "1.0",
+          "publishedAt": "2026-09-15T00:00:00Z",
+          "minAppVersion": null,
+          "manifestSha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "claims": {
+            "engines": [
+              {
+                "engine": "csv",
+                "displayName": "CSV files"
+              }
+            ],
+            "urlSchemes": [],
+            "fileExtensions": ["csv", "tsv"],
+            "features": []
+          },
+          "artifacts": [
+            {
+              "platform": "darwin-arm64",
+              "url": "https://github.com/octocat/suite-driver-csv/releases/download/v0.1.0/csv-files-0.1.0-darwin-arm64.suitedriver",
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "size": 1234567
+            },
+            {
+              "platform": "linux-x64",
+              "url": "https://github.com/octocat/suite-driver-csv/releases/download/v0.1.0/csv-files-0.1.0-linux-x64.suitedriver",
+              "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "size": 1234567
+            },
+            {
+              "platform": "win32-x64",
+              "url": "https://github.com/octocat/suite-driver-csv/releases/download/v0.1.0/csv-files-0.1.0-win32-x64.suitedriver",
+              "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "size": 1234567
+            }
+          ],
+          "conformance": null
+        },
+        {
+          "version": "0.2.0",
+          "protocol": "1.0",
+          "publishedAt": "2026-10-30T00:00:00Z",
+          "minAppVersion": null,
+          "manifestSha256": "2222222222222222222222222222222222222222222222222222222222222222",
+          "claims": {
+            "engines": [
+              {
+                "engine": "csv",
+                "displayName": "CSV files"
+              }
+            ],
+            "urlSchemes": [],
+            "fileExtensions": ["csv", "tsv"],
+            "features": []
+          },
+          "artifacts": [
+            {
+              "platform": "darwin-arm64",
+              "url": "https://github.com/octocat/suite-driver-csv/releases/download/v0.2.0/csv-files-0.2.0-darwin-arm64.suitedriver",
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "size": 1234567
+            },
+            {
+              "platform": "linux-x64",
+              "url": "https://github.com/octocat/suite-driver-csv/releases/download/v0.2.0/csv-files-0.2.0-linux-x64.suitedriver",
+              "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "size": 1234567
+            },
+            {
+              "platform": "win32-x64",
+              "url": "https://github.com/octocat/suite-driver-csv/releases/download/v0.2.0/csv-files-0.2.0-win32-x64.suitedriver",
+              "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "size": 1234567
+            }
+          ],
+          "conformance": {
+            "suite": "2.48.0",
+            "ranAt": "2026-10-30T12:00:00Z",
+            "platform": "linux-x64",
+            "engines": {
+              "csv": {
+                "passed": ["connect", "errors", "introspection", "query"],
+                "skipped": [
+                  {
+                    "group": "transactions",
+                    "reason": "CSV files have no transactions"
+                  }
+                ],
+                "failed": []
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "wordy-files",
+      "kind": "driver",
+      "name": "Wordy files",
+      "description": null,
+      "publisher": {
+        "github": "octocat",
+        "githubId": 583231,
+        "name": "The Octocat"
+      },
+      "license": "MIT",
+      "repository": "https://github.com/octocat/suite-driver-wordy",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "protocol": "1.0",
+          "publishedAt": "2026-10-30T00:00:00Z",
+          "minAppVersion": null,
+          "manifestSha256": "3333333333333333333333333333333333333333333333333333333333333333",
+          "claims": {
+            "engines": [
+              {
+                "engine": "wordy-0",
+                "displayName": "A very long description of engine number 0, to fill"
+              },
+              {
+                "engine": "wordy-1",
+                "displayName": "A very long description of engine number 1, to fill"
+              },
+              {
+                "engine": "wordy-2",
+                "displayName": "A very long description of engine number 2, to fill"
+              },
+              {
+                "engine": "wordy-3",
+                "displayName": "A very long description of engine number 3, to fill"
+              },
+              {
+                "engine": "wordy-4",
+                "displayName": "A very long description of engine number 4, to fill"
+              },
+              {
+                "engine": "wordy-5",
+                "displayName": "A very long description of engine number 5, to fill"
+              },
+              {
+                "engine": "wordy-6",
+                "displayName": "A very long description of engine number 6, to fill"
+              },
+              {
+                "engine": "wordy-7",
+                "displayName": "A very long description of engine number 7, to fill"
+              }
+            ],
+            "urlSchemes": [
+              "wordy-scheme-00",
+              "wordy-scheme-01",
+              "wordy-scheme-02",
+              "wordy-scheme-03",
+              "wordy-scheme-04",
+              "wordy-scheme-05",
+              "wordy-scheme-06",
+              "wordy-scheme-07",
+              "wordy-scheme-08",
+              "wordy-scheme-09",
+              "wordy-scheme-10",
+              "wordy-scheme-11",
+              "wordy-scheme-12",
+              "wordy-scheme-13",
+              "wordy-scheme-14",
+              "wordy-scheme-15",
+              "wordy-scheme-16",
+              "wordy-scheme-17",
+              "wordy-scheme-18",
+              "wordy-scheme-19",
+              "wordy-scheme-20",
+              "wordy-scheme-21",
+              "wordy-scheme-22",
+              "wordy-scheme-23",
+              "wordy-scheme-24",
+              "wordy-scheme-25",
+              "wordy-scheme-26",
+              "wordy-scheme-27",
+              "wordy-scheme-28",
+              "wordy-scheme-29",
+              "wordy-scheme-30",
+              "wordy-scheme-31"
+            ],
+            "fileExtensions": [
+              "wordy00",
+              "wordy01",
+              "wordy02",
+              "wordy03",
+              "wordy04",
+              "wordy05",
+              "wordy06",
+              "wordy07",
+              "wordy08",
+              "wordy09",
+              "wordy10",
+              "wordy11",
+              "wordy12",
+              "wordy13",
+              "wordy14",
+              "wordy15",
+              "wordy16",
+              "wordy17",
+              "wordy18",
+              "wordy19",
+              "wordy20",
+              "wordy21",
+              "wordy22",
+              "wordy23",
+              "wordy24",
+              "wordy25",
+              "wordy26",
+              "wordy27",
+              "wordy28",
+              "wordy29",
+              "wordy30",
+              "wordy31",
+              "wordy32",
+              "wordy33",
+              "wordy34",
+              "wordy35",
+              "wordy36",
+              "wordy37",
+              "wordy38",
+              "wordy39",
+              "wordy40",
+              "wordy41",
+              "wordy42",
+              "wordy43",
+              "wordy44",
+              "wordy45",
+              "wordy46",
+              "wordy47",
+              "wordy48",
+              "wordy49",
+              "wordy50",
+              "wordy51",
+              "wordy52",
+              "wordy53",
+              "wordy54",
+              "wordy55",
+              "wordy56",
+              "wordy57",
+              "wordy58",
+              "wordy59",
+              "wordy60",
+              "wordy61",
+              "wordy62",
+              "wordy63"
+            ],
+            "features": []
+          },
+          "artifacts": [
+            {
+              "platform": "linux-x64",
+              "url": "https://github.com/octocat/suite-driver-wordy/releases/download/v1.0.0/wordy-files-1.0.0-linux-x64.suitedriver",
+              "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+              "size": 1234567
+            }
+          ],
+          "conformance": null
+        }
+      ]
+    }
+  ],
+  "revoked": []
+}

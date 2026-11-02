@@ -1,5 +1,7 @@
+import { withBrand } from '@suite/brand';
 import type { DriverCapabilities, DriverInfo } from '@suite/contracts';
 
+import type { Scenario } from './scenarios';
 import { MARIADB_SECURITY, MYSQL_SECURITY, POSTGRES_SECURITY } from './security';
 
 // The drivers the mock reports from drivers.list. A copy of the descriptors' `info` in packages/driver-* (the mock
@@ -367,6 +369,80 @@ const duckdbInfo: DriverInfo = {
   fileExtensions: ['duckdb', 'ddb', 'parquet', 'csv', 'tsv', 'json', 'jsonl', 'ndjson'],
 };
 
+// A hand copy of @suite/driver-clickhouse's info (mock-core imports no driver), so drivers.list agrees on both targets.
+const clickhouseInfo: DriverInfo = {
+  engine: 'clickhouse',
+  displayName: 'ClickHouse',
+  icon: 'clickhouse',
+  defaultPort: 8443,
+  fields: [
+    {
+      key: 'host',
+      label: 'Host',
+      kind: 'text',
+      required: true,
+      group: 'main',
+      placeholder: 'localhost',
+      help: 'A host name or IP address, such as a ClickHouse Cloud service’s. Paste a clickhouse:// URL to fill the form.',
+    },
+    {
+      key: 'port',
+      label: 'Port',
+      kind: 'number',
+      required: false,
+      group: 'main',
+      help: 'Empty: 8443 for HTTPS, or 8123 for plain HTTP to this computer. Through an SSH tunnel, enter the server’s HTTP port (8123).',
+    },
+    { key: 'user', label: 'User', kind: 'text', required: false, group: 'main', placeholder: 'default' },
+    { key: 'password', label: 'Password', kind: 'password', required: false, group: 'main' },
+    {
+      key: 'database',
+      label: 'Database',
+      kind: 'text',
+      required: false,
+      group: 'main',
+      placeholder: 'default',
+    },
+    {
+      key: 'options.settings',
+      label: 'Settings',
+      kind: 'text',
+      required: false,
+      group: 'advanced',
+      help: 'ClickHouse settings sent with every request, one name=value per line, such as max_threads=4.',
+    },
+  ],
+  capabilities: {
+    schemas: false,
+    multipleDatabases: true,
+    databaseSwitchInSession: true,
+    transactionalDdl: false,
+    returning: 'none',
+    cancel: true,
+    explain: true,
+    columnReorder: false,
+    objectKinds: ['database', 'table', 'view', 'materializedView', 'function'],
+    backup: null,
+    identifierMaxLength: 255,
+    features: [],
+    savepoints: false,
+    transactions: false,
+    rowEdits: false,
+    structureChanges: ['addColumn', 'alterColumn', 'dropColumn', 'renameColumn', 'setComment'],
+    structureOperations: [
+      'createTable',
+      'alterTable',
+      'dropObject',
+      'truncateTable',
+      'renameObject',
+      'createDatabase',
+    ],
+    alterColumnParts: ['comment'],
+  },
+  urlSchemes: ['clickhouse', 'ch'],
+  fileExtensions: [],
+};
+
 // A hand copy of @suite/driver-sqlserver's info (WP 5.3 plan §2.15), so drivers.list agrees on both targets.
 const sqlserverInfo: DriverInfo = {
   engine: 'sqlserver',
@@ -437,6 +513,7 @@ const sqlserverInfo: DriverInfo = {
 
 /** In the order the core's registry lists them (by driver file name). */
 export const DRIVERS: readonly DriverInfo[] = [
+  clickhouseInfo,
   cockroachdbInfo,
   duckdbInfo,
   libsqlInfo,
@@ -448,6 +525,81 @@ export const DRIVERS: readonly DriverInfo[] = [
   sqlserverInfo,
 ];
 
-export function driverInfo(engine: string): DriverInfo | undefined {
-  return DRIVERS.find((d) => d.engine === engine);
+/**
+ * Drivers from outside {brand} (WP 5.1), listed in the `externalDrivers` scenario: CSV files, served by the mock's
+ * SQLite engine, and one that speaks a newer protocol, so it is listed but can't be connected.
+ */
+export const EXTERNAL_DRIVERS: readonly DriverInfo[] = [
+  {
+    engine: 'csv',
+    displayName: 'CSV files',
+    icon: 'csv',
+    defaultPort: null,
+    fields: [
+      {
+        key: 'file',
+        label: 'Folder',
+        kind: 'file',
+        required: true,
+        group: 'main',
+        help: 'A folder of .csv files, one table each.',
+      },
+    ],
+    capabilities: {
+      schemas: false,
+      multipleDatabases: false,
+      databaseSwitchInSession: false,
+      transactionalDdl: false,
+      returning: 'none',
+      cancel: true,
+      explain: false,
+      columnReorder: false,
+      objectKinds: ['table'],
+      backup: null,
+      identifierMaxLength: 128,
+      features: [],
+    },
+    urlSchemes: [],
+    fileExtensions: [],
+    external: { driverId: 'csv-files', version: '0.1.0' },
+  },
+  {
+    engine: 'legacy-x',
+    displayName: 'Legacy X',
+    icon: 'legacy-x',
+    defaultPort: 7000,
+    fields: [
+      { key: 'host', label: 'Host', kind: 'text', required: true, group: 'main' },
+      { key: 'port', label: 'Port', kind: 'number', required: false, group: 'main', defaultValue: 7000 },
+    ],
+    capabilities: {
+      schemas: false,
+      multipleDatabases: false,
+      databaseSwitchInSession: false,
+      transactionalDdl: false,
+      returning: 'none',
+      cancel: false,
+      explain: false,
+      columnReorder: false,
+      objectKinds: ['table'],
+      backup: null,
+      identifierMaxLength: 64,
+    },
+    urlSchemes: [],
+    fileExtensions: [],
+    external: { driverId: 'legacy-x', version: '2.0.0' },
+    unavailable: {
+      reason: 'protocol',
+      message: withBrand('This driver speaks protocol 2.0; this version of {brand} speaks 1.0.'),
+    },
+  },
+];
+
+/** The drivers `scenario` lists: the built-in ones, and with `externalDrivers` the ones from outside {brand}. */
+export function driversFor(scenario: Pick<Scenario, 'externalDrivers'>): readonly DriverInfo[] {
+  return scenario.externalDrivers === true ? [...DRIVERS, ...EXTERNAL_DRIVERS] : DRIVERS;
+}
+
+export function driverInfo(engine: string, drivers: readonly DriverInfo[] = DRIVERS): DriverInfo | undefined {
+  return drivers.find((d) => d.engine === engine);
 }

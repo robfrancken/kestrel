@@ -26,4 +26,14 @@ describe('readOnlyStatements', () => {
   it('gives SQL Server none', () => {
     expect(readOnlyStatements('sqlserver')).toBeNull();
   });
+
+  // WP 5.5 PR 2 (plan §2.11, approval change 6): the driver keeps `readonly = 2` itself and never sends it, so a user
+  // whose profile sets it isn't refused. Leaving read-only reconnects, which is cheap over stateless HTTP: the driver
+  // would refuse `SET readonly = 0`.
+  it('gives ClickHouse SET readonly = 2 to turn read-only on, and a reconnect to turn it off', () => {
+    expect(readOnlyStatements('clickhouse')?.(true, false)).toEqual(['SET readonly = 2']);
+    expect(readOnlyStatements('clickhouse')?.(true, true)).toEqual(['SET readonly = 2']);
+    expect(readOnlyStatements('clickhouse')?.(false, false)).toBeNull();
+    expect(readOnlyStatements('clickhouse')?.(false, true)).toBeNull();
+  });
 });

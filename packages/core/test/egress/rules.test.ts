@@ -8,6 +8,8 @@ import type {
   ServerDraft,
 } from '@suite/contracts';
 import { createFakeDriver, type ConnectParams, type DriverDescriptor } from '@suite/driver-api';
+import { clickhouseInfo, connectClickhouse } from '@suite/driver-clickhouse';
+import { libsqlDescriptor } from '@suite/driver-libsql';
 import type { EgressGate } from '@suite/egress';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 
@@ -389,34 +391,65 @@ describe('a connection whose driver speaks HTTP (WP 5.7)', () => {
     expect(network).not.toHaveBeenCalled();
   });
 
-  it('checks every redirect hop, and follows none to a host the connection doesn’t name', async () => {
-    network.mockResolvedValueOnce(redirectTo('https://other.example.test/v2'));
+  // A 307 or 308 would send the statement's body again, so a database request follows no redirect at all, even to a
+  // host the connection names (review of #511).
+  it.each([
+    ['another host', 'https://other.example.test/v2', 307],
+    ['its own host', 'https://db.example.test/elsewhere', 308],
+    ['loopback', 'http://localhost:2222/b', 302],
+  ])('follows no redirect, to %s', async (_where, location, status) => {
+    network.mockResolvedValueOnce(redirectTo(location, status));
     const { internals } = setup({
       ...at('db.example.test', 443),
-      ...fetching(() => 'https://db.example.test/v2'),
+      ...fetching(() => 'https://db.example.test/v2', { method: 'POST', body: 'SELECT 1', ...bearer }),
     });
-    await expect(internals.connections.open('conn-1', windowA)).rejects.toMatchObject({
-      code: 'EGRESS_DENIED',
-      data: { host: 'other.example.test' },
-    });
-    expect(sent().map((s) => s.url)).toEqual(['https://db.example.test/v2']);
+    const error = await internals.connections.open('conn-1', windowA).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(error).toMatchObject({ code: 'IO_ERROR' });
+    expect(JSON.stringify(error)).not.toContain(location);
+    expect(sent()).toEqual([{ url: 'https://db.example.test/v2', authorization: `Bearer ${TOKEN}` }]);
   });
 
-  it('drops the token on a redirect to another origin', async () => {
-    network.mockResolvedValueOnce(redirectTo('http://localhost:2222/b', 307));
-    const { internals, gate } = setup({
-      ...at('127.0.0.1', 1111),
-      ...fetching(() => 'http://127.0.0.1:1111/a', bearer),
-    });
-    await internals.connections.open('conn-1', windowA);
-    expect(sent()).toEqual([
-      { url: 'http://127.0.0.1:1111/a', authorization: `Bearer ${TOKEN}` },
-      // localhost is another origin, and is pinned to 127.0.0.1 rather than resolved (ROB-179).
-      { url: 'http://127.0.0.1:2222/b', authorization: null },
-    ]);
-    // Plain http to loopback is allowed, and loopback isn't listed.
-    expect(gate.ledger()).toEqual([]);
+  // The two HTTP drivers' own connects, their first request answered with a 307 (the ClickHouse descriptor lands
+  // with WP 5.5 PR 4, so the fake's stands in around its info and connect).
+  const clickhouse = (fake: ReturnType<typeof createFakeDriver>): DriverDescriptor => ({
+    ...fake.descriptor,
+    info: clickhouseInfo,
+    connect: connectClickhouse,
   });
+  it.each([
+    ['libsql', () => libsqlDescriptor],
+    ['clickhouse', clickhouse],
+  ] as const)(
+    'the %s driver’s request answered with a 307 is sent once, never again',
+    async (engine, driver) => {
+      network.mockResolvedValueOnce(redirectTo('https://db.example.test/again', 307));
+      const { internals } = setup({
+        config: {
+          engine,
+          host: 'db.example.test',
+          port: 443,
+          database: null,
+          ssl: { mode: 'require', caFile: null, certFile: null, keyFile: null },
+        },
+        driver,
+      });
+      await expect(internals.connections.open('conn-1', windowA)).rejects.toMatchObject({
+        code: expect.any(String) as string,
+      });
+      // The statement went once, to the connection's host; nothing went where the 307 pointed. (libSQL then closes
+      // its stream with a request of its own.)
+      const bodies = network.mock.calls.map(([, init]) =>
+        typeof init?.body === 'string' ? init.body : new TextDecoder().decode(init?.body as ArrayBuffer),
+      );
+      expect(bodies.filter((body) => /select/i.test(body))).toHaveLength(1);
+      expect(
+        sent().every((s) => s.url.startsWith('https://db.example.test/') && !s.url.includes('/again')),
+      ).toBe(true);
+    },
+  );
 
   it('keeps the URL and the token out of its error and its log', async () => {
     const { internals, logger } = setup({

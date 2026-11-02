@@ -208,6 +208,52 @@ describe('decide for origin mcp (WP 5.18: an agent over the MCP bridge, which ca
   });
 });
 
+describe('decide for origin ai (WP 5.17: SQL the user accepted from the AI)', () => {
+  const ai = (level: SafeModeLevel, statements: StatementSummary[]) => outcome(level, 'ai', statements);
+  const notReads = Object.keys(MIXES).filter((mix) => !isRead(mix));
+  /** What the gate makes of a read that calls pg_read_file (gate.test.ts): destructive with reachesOutside. */
+  const outside = statement('read', ['reachesOutside']);
+  const team = { projectName: 'shop', environmentKey: 'production' };
+
+  it('ai: a write asks at every level, off included', () => {
+    for (const level of LEVELS.filter((l) => l !== 'readOnly'))
+      for (const mix of notReads) expect(ai(level, MIXES[mix] ?? []), `${level} ${mix}`).toBe('confirm');
+  });
+
+  it('ai: readOnly rejects writes', () => {
+    for (const mix of notReads) expect(ai('readOnly', MIXES[mix] ?? []), mix).toBe('reject');
+  });
+
+  it('ai: reads follow the editor rule', () => {
+    for (const level of LEVELS) expect(ai(level, [read]), level).toBe(outcome(level, 'editor', [read]));
+    expect(ai('confirmAll', [read])).toBe('confirm');
+    expect(ai('off', [])).toBe('allow');
+  });
+
+  it('ai: a destructive read asks at every level, readOnly included', () => {
+    for (const level of LEVELS) expect(ai(level, [outside]), level).toBe('confirm');
+  });
+
+  it('ai: a destructive statement on production needs the typed name', () => {
+    expect(requiresTypedName('production', [outside], true)).toBe(true);
+    expect(requiresTypedName('production', [statement('ddl', ['drop'])], true)).toBe(true);
+  });
+
+  it('ai: team floors still tighten', () => {
+    const blocked = applyFloor({
+      decision: 'confirm',
+      origin: 'ai',
+      statements: [write],
+      floor: { write: 'block' },
+      team,
+    });
+    expect(blocked.decision).toMatchObject({ reject: { code: 'READ_ONLY_VIOLATION' } });
+    expect(
+      applyFloor({ decision: 'confirm', origin: 'ai', statements: [write], floor: { write: 'typed' }, team }),
+    ).toMatchObject({ decision: 'confirm', typed: true });
+  });
+});
+
 describe('decide for origin mcp with mcpWrites: DML only (review of #421)', () => {
   const decideMcp = (sql: string, dialect: SqlDialect, level: SafeModeLevel = 'off') =>
     decide({ level, origin: 'mcp', statements: summarize(sql, dialect), dialect, mcpWrites: true });

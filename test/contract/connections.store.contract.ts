@@ -301,7 +301,7 @@ contract('connections.store', ({ test }) => {
   test('tunnel and auth round-trip', async ({ core }) => {
     const tunnel = {
       kind: 'awsSsm' as const,
-      target: 'i-0abc',
+      target: 'i-0123456789abcdef0',
       remoteHost: 'db.internal',
       remotePort: 5432,
       accessKeyId: 'AKIAIOSFODNN7EXAMPLE',
@@ -309,7 +309,9 @@ contract('connections.store', ({ test }) => {
       region: 'eu-west-1',
     };
     const auth = { kind: 'awsRdsIam' as const, accessKeyId: null, profile: null, region: 'eu-west-1' };
-    const saved = await core.connections.save({ draft: draft({ tunnel, auth }) });
+    // Sign-in needs TLS (2.45.0, authNeedsTls).
+    const ssl = { mode: 'verify-full' as const, caFile: null, certFile: null, keyFile: null };
+    const saved = await core.connections.save({ draft: draft({ tunnel, auth, ssl }) });
     expect(saved).toMatchObject({ tunnel, auth });
     expect(await core.connections.get({ id: saved.id })).toMatchObject({ tunnel, auth });
     await expect(
@@ -348,5 +350,16 @@ contract('connections.store', ({ test }) => {
           data: { reason, field },
         });
     }
+  });
+
+  // WP 5.20 (2.47.0): every writer says so to every window, so sync's imports reach open lists too.
+  test('connections.save broadcasts connections.changed', async ({ core, openWindow }) => {
+    const other = openWindow('w2');
+    let heard = 0;
+    other.on('connections.changed', () => heard++);
+    const saved = await core.connections.save({ draft: draft() });
+    await expect.poll(() => heard).toBe(1);
+    await core.connections.delete({ id: saved.id });
+    await expect.poll(() => heard).toBe(2);
   });
 });

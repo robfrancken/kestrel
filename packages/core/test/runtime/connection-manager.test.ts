@@ -176,6 +176,19 @@ describe('connection manager: open and close', () => {
     expect(states().at(-1)).toBe('closed');
   });
 
+  it('closeEverywhere ends a runtime every window holds, as for a connection sync deleted (WP 5.20)', async () => {
+    const { manager, fake, states, store } = setup();
+    await manager.open('conn-1', windowA);
+    await manager.open('conn-1', windowB);
+    store.connections.delete('conn-1');
+    await manager.closeEverywhere('conn-1');
+    expect(manager.info('conn-1')).toBeNull();
+    expect(fake.server.openSessions()).toBe(0);
+    expect(states().at(-1)).toBe('closed');
+    // Nothing open: nothing to do, even for a connection that no longer exists.
+    await expect(manager.closeEverywhere('conn-1')).resolves.toBeUndefined();
+  });
+
   it('shares one attempt between concurrent opens', async () => {
     const { manager, connectParams } = setup();
     const [a, b] = await Promise.all([manager.open('conn-1', windowA), manager.open('conn-1', windowB)]);
@@ -578,9 +591,11 @@ describe('connection manager: lifecycle races (final review)', () => {
   it('re-applies a configured schema when an evicted tab: session reopens (finding 4)', async () => {
     const env = setup({ maxSessions: 2 });
     await env.manager.open('conn-1', windowA);
-    const [create] = env.manager
-      .dialect('conn-1')
-      .structure({ kind: 'createSchema', database: null, name: 'staging' }, null).statements;
+    const [create] = (
+      await env.manager
+        .dialect('conn-1')
+        .structure({ kind: 'createSchema', database: null, name: 'staging' }, null)
+    ).statements;
     const runtime = runtimeInternals({ connections: env.manager }).connections.ready('conn-1');
     const t1 = await env.manager.session('conn-1', 'tab:t1');
     await t1.execute(create ?? '', run());

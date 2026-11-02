@@ -61,7 +61,7 @@ async function timed(sql: string, batchSize = 1000) {
 
 describe('a 1 GB Parquet file', () => {
   it('pages its first 1,000 rows within 300 ms', async () => {
-    const sql = dialect.select({ ref, columns: null, filters: null, sort: [], limit: 1000, offset: 0 });
+    const sql = await dialect.select({ ref, columns: null, filters: null, sort: [], limit: 1000, offset: 0 });
     const { rows, ms } = await timed(sql);
     console.info(`select … LIMIT 1000: ${ms.toFixed(0)} ms`);
     expect(rows).toHaveLength(1000);
@@ -69,7 +69,7 @@ describe('a 1 GB Parquet file', () => {
   });
 
   it('counts its rows within 1 s', async () => {
-    const { rows, ms } = await timed(dialect.count({ ref, filters: null }));
+    const { rows, ms } = await timed(await dialect.count({ ref, filters: null }));
     console.info(`count: ${ms.toFixed(0)} ms`);
     expect(rows).toEqual([[ROWS]]);
     expect(ms).toBeLessThan(1000);

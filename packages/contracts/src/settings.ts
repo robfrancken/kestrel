@@ -15,6 +15,24 @@ import { ReviewRoleSchema } from './applets/review/checklists';
 
 const int = (min: number, max = Number.MAX_SAFE_INTEGER) => z.number().int().min(min).max(max);
 
+/** `plugins.registryUrl`: empty, an https URL, or an http URL to a loopback host; never with a user or password. */
+function isRegistryUrl(value: string): boolean {
+  if (value === '') return true;
+  try {
+    const url = new URL(value);
+    // No credentials in it: the setting is plain text, and a mirror needs none.
+    if (url.username !== '' || url.password !== '') return false;
+    if (url.protocol === 'https:') return true;
+    const host = url.hostname.replace(/^\[|\]$/g, '');
+    return (
+      url.protocol === 'http:' &&
+      (host === 'localhost' || host === '::1' || /^127\.\d+\.\d+\.\d+$/.test(host))
+    );
+  } catch {
+    return false;
+  }
+}
+
 export const SettingsSchema = z.object({
   'appearance.theme': z.enum(['system', 'light', 'dark']).default('system'),
   // Theming design §3 (TH3): the theme each mode uses.
@@ -60,6 +78,10 @@ export const SettingsSchema = z.object({
   'connections.sshKeepaliveSeconds': int(1).default(15),
   'connections.maxSessions': int(2, 32).default(8),
   'connections.ssmPluginPath': z.string().max(1000).default(''), // WP 4.1 for 5.19; '' = detect the AWS SSM plugin
+  // WP 5.19 (2.45.0): the cloud tools a tunnel or sign-in runs; '' = detect. Approved in main before the first run.
+  'connections.awsCliPath': z.string().max(1000).default(''),
+  'connections.kubectlPath': z.string().max(1000).default(''),
+  'connections.azCliPath': z.string().max(1000).default(''),
   'safety.defaultLevels': z
     .object({
       local: SafeModeLevelSchema,
@@ -144,6 +166,19 @@ export const SettingsSchema = z.object({
   // each connection's access are held by the core, never here.
   'mcp.maxRows': int(1, 5000).default(500),
   'mcp.timeoutSeconds': int(1, 300).default(30),
+  // #448 (2.42.0): the most rows one agent write may change; past it the write is rolled back (MCP_REASONS tooManyRows).
+  'mcp.writeRowsMax': int(1, 100_000).default(1000),
+  // WP 5.16 plan Q16 (2.42.0): the context's estimated tokens (UTF-8 bytes ÷ 3) and the answer's max_tokens. The AI
+  // switch, the providers, their keys and each connection's access are held by the core, never here.
+  'ai.maxContextTokens': int(1000, 200_000).default(8000),
+  'ai.maxOutputTokens': int(256, 32_000).default(2048),
+  // WP 5.2 (2.48.0): a mirror of the plugin registry's signed list; '' = the default. https, or http to a loopback host
+  // (tests and local mirrors). The list's signature is checked against the app's own keys, wherever it comes from.
+  'plugins.registryUrl': z
+    .string()
+    .max(2048)
+    .refine(isRegistryUrl, 'An https URL, or http to this computer')
+    .default(''),
 });
 
 export type Settings = z.output<typeof SettingsSchema>;
@@ -153,15 +188,104 @@ export const SETTING_KEYS = Object.keys(SettingsSchema.shape) as SettingKey[];
 
 /**
  * Settings that name a program to run, a path on this computer or this machine's own diagnostics: an import of
- * settings, and sync (WP 5.20), never carry them (WP 4.1).
+ * settings, and sync (WP 5.20), never carry them (WP 4.1). WP 5.20 (2.47.0) adds this computer's ports and container
+ * runtime, `protection.confirmTags` (dead since the migration to protection), `updates.channel` (it picks which builds
+ * install), and the limits whose rise would send or allow more with no hold to guard it. WP 5.2 (2.48.0) adds
+ * `plugins.registryUrl`: where this computer fetches the driver registry from.
  */
 export const NON_PORTABLE_SETTINGS: readonly SettingKey[] = [
   'transfer.toolPaths',
   'code.phpBinary',
   'shell.editorCommand',
   'connections.ssmPluginPath',
+  'connections.awsCliPath',
+  'connections.kubectlPath',
+  'connections.azCliPath',
   'privacy.logLevel',
   'sites.worktreesFolder',
+  'sites.basePort',
+  'sites.routerPort',
+  'sites.httpsPort',
+  'sites.dnsPort',
+  'sites.containerRuntime',
+  'protection.confirmTags',
+  'updates.channel',
+  'mcp.writeRowsMax',
+  'ai.maxContextTokens',
+  'ai.maxOutputTokens',
+  'plugins.registryUrl',
+];
+
+/**
+ * The settings sync carries (WP 5.20, plan §3.1): an allowlist, so a key added later stays on each computer until it
+ * is classed here or in NON_PORTABLE_SETTINGS. `snippets.library` is neither: it syncs in the snippets scope, one file
+ * per snippet. A synced value that lowers protection (`safety.*` loosened, `mcp.maxRows` or `mcp.timeoutSeconds`
+ * raised, `code.history.keepOutput` keeping more) is held for the user on each computer (plan §3.4).
+ */
+export const SYNC_SETTING_KEYS: readonly SettingKey[] = [
+  'appearance.theme',
+  'appearance.lightTheme',
+  'appearance.darkTheme',
+  'appearance.density',
+  'appearance.uiFontSize',
+  'appearance.shape',
+  'appearance.reducedMotion',
+  'startup.restoreTabs',
+  'updates.autoCheck',
+  'editor.fontFamily',
+  'editor.fontSize',
+  'editor.tabSize',
+  'editor.lineNumbers',
+  'editor.wordWrap',
+  'editor.autocomplete',
+  'editor.keyBindings',
+  'editor.formatKeywordCase',
+  'grid.fontFamily',
+  'grid.fontSize',
+  'grid.nullText',
+  'grid.pageSize',
+  'grid.rowNumbers',
+  'grid.alternateRows',
+  'query.maxResultRows',
+  'query.stopOnError',
+  'query.statementTimeoutSeconds',
+  'query.confirmCloseWithTransaction',
+  'query.parameterStyles',
+  'history.maxEntries',
+  'history.retentionDays',
+  'connections.connectTimeoutSeconds',
+  'connections.sshKeepaliveSeconds',
+  'connections.maxSessions',
+  'safety.defaultLevels',
+  'safety.typedConfirmationForProduction',
+  'safety.ladder',
+  'keymap.overrides',
+  'labs.projects',
+  'code.timeoutSeconds',
+  'code.lens.slowQueryMs',
+  'code.history.maxRuns',
+  'code.history.keepOutput',
+  'timeline.retention',
+  'notifications.os',
+  'explain.layout',
+  'explain.widthBy',
+  'explain.estimateMissFactor',
+  'sites.stopOnQuit',
+  'sites.autoRestart',
+  'sites.simpleMode',
+  'sites.idleMinutes',
+  'general.language',
+  'review.refreshMinutes',
+  'review.evidence.retentionDays',
+  'review.mode',
+  'deploy.historyLimit',
+  'capture.retentionHours',
+  'capture.siteMiB',
+  'capture.bodyKiB',
+  'snapshots.maxGiB',
+  'snapshots.autoKeep',
+  'mcp.maxRows',
+  'mcp.timeoutSeconds',
 ];
 
 export const SettingKeySchema = z.enum(SETTING_KEYS as [SettingKey, ...SettingKey[]]);

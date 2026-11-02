@@ -2,6 +2,7 @@
 // No Vue, Electron or Node imports: only zod (spec 01 §3.1).
 export * from './accounts';
 export * from './activity';
+export * from './ai';
 export * from './applets';
 export * from './applets/code';
 export * from './applets/sites';
@@ -27,6 +28,7 @@ export * from './gates';
 export * from './git';
 export * from './handoffs';
 export * from './history';
+export * from './languages';
 export * from './links';
 export * from './masking';
 export * from './main';
@@ -50,6 +52,8 @@ export * from './snapshots';
 export * from './snippets';
 export * from './sql-files';
 export * from './structure';
+export * from './plugins';
+export * from './sync';
 export * from './themes';
 export * from './timeline';
 export * from './transfer';

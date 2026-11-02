@@ -38,10 +38,11 @@ async function open(server: Server): Promise<void> {
         ><ServerIcon class="size-3.5"
       /></span>
       <span class="flex min-w-0 flex-1 flex-col gap-px">
-        <span class="truncate font-medium" :title="server.name">{{ server.name }}</span>
+        <span class="truncate font-medium" :title="server.name" translate="no">{{ server.name }}</span>
         <span
           class="text-text-3 truncate font-mono text-[calc(var(--suite-ui-font-size)*11.5/13)]"
           :title="serverAddress(server)"
+          translate="no"
           >{{ serverAddress(server) }}</span
         >
       </span>

@@ -157,6 +157,7 @@ const pills = (account: DbPrincipal) =>
           v-if="principal"
           class="min-w-0 truncate text-sm font-medium"
           dir="ltr"
+          translate="no"
           style="unicode-bidi: isolate"
         >
           {{ accountLabel(principal) }}

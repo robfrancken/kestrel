@@ -116,6 +116,16 @@
       "editTitle": "Edit connection",
       "description": "Saved connections appear on Home and on the {applet.database} start page. Passwords are stored in your system's secret storage.",
       "engine": "Database engine",
+      "engineUnavailableLabel": "{name}: {reason}.",
+      "engineUnavailable": {
+        "protocol": "Speaks an unsupported protocol",
+        "platform": "Not built for this computer",
+        "integrity": "Failed its integrity check",
+        "handshake": "Didn't start",
+        "untrusted": "Not installed through {brand}",
+        "revoked": "Revoked"
+      },
+      "getMore": "Get more drivers…",
       "preview": {
         "label": "Preview:",
         "redshift": "Not checked against a live Amazon Redshift cluster yet.",
@@ -335,6 +345,8 @@
       "opening": "Starting…",
       "preConnecting": "Running the pre-connect command…",
       "sshConnecting": "Opening the SSH tunnel…",
+      "tunnelConnecting": "Opening the cloud tunnel…",
+      "signingIn": "Signing in…",
       "connecting": "Connecting…",
       "ready": "Connected",
       "reconnecting": "Reconnecting…",

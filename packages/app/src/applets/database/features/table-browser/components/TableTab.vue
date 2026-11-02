@@ -54,6 +54,8 @@ const editDisabledReason = computed(() => {
       return t('tableBrowser.banner.notTable');
     case 'noKey':
       return t('tableBrowser.banner.noKey');
+    case 'asyncMutations':
+      return t('tableBrowser.banner.asyncMutations');
     default:
       return '';
   }
@@ -174,6 +176,7 @@ onBeforeUnmount(() => {
     <TableToolbar
       :controller="controller"
       :edit-disabled-reason="editDisabledReason"
+      :row-edits="notEditable !== 'asyncMutations'"
       :has-selection="hasSelection"
       @refresh="controller.refresh()"
       @toggle-filters="controller.setFiltersOpen(!controller.payload.value.filtersOpen)"
@@ -189,7 +192,7 @@ onBeforeUnmount(() => {
       :engine="shell.context.get('connection.engine')"
     />
     <CommonAlert
-      v-if="notEditable === 'noKey' || notEditable === 'notTable'"
+      v-if="notEditable === 'noKey' || notEditable === 'notTable' || notEditable === 'asyncMutations'"
       class="rounded-none border-x-0 border-t-0 py-2"
       :data-testid="`tableBrowser.banner.${notEditable}`"
     >

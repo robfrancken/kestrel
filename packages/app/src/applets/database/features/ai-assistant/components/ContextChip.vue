@@ -1,0 +1,25 @@
+<script setup lang="ts">
+import { Eye } from '@lucide/vue';
+import type { AiContextPreview } from '@suite/contracts';
+import { CommonButton } from '@suite/ui-kit';
+import { useI18n } from 'vue-i18n';
+
+import { useShell } from '#app/shell/use-shell';
+
+// The context chip (WP 5.17 plan §3.7.2, `ai.viewContext`): opens what is (or would be) sent, as text.
+defineProps<{ preview: AiContextPreview | null; disabled?: boolean; testid: string }>();
+const { t } = useI18n();
+const shell = useShell();
+const view = (): void => void shell.commands.execute('ai.viewContext').catch(() => undefined);
+</script>
+
+<template>
+  <CommonButton variant="outline" size="xs" :disabled="disabled" :data-testid="testid" @click="view">
+    <Eye aria-hidden="true" />
+    {{
+      preview && preview.blocked === null
+        ? t('aiAssistant.chip.tokens', { count: preview.estimatedTokens }, preview.estimatedTokens)
+        : t('aiAssistant.chip.label')
+    }}
+  </CommonButton>
+</template>

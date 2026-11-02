@@ -126,6 +126,8 @@ export type ConnectionState =
   | 'opening'
   | 'preConnecting'
   | 'sshConnecting'
+  | 'tunnelConnecting' // WP 5.19: a cloud tunnel starting
+  | 'signingIn' // WP 5.19: a cloud sign-in token being minted
   | 'connecting'
   | 'ready'
   | 'reconnecting'
@@ -329,6 +331,8 @@ export const ConnectionStateSchema = z.enum([
   'opening',
   'preConnecting',
   'sshConnecting',
+  'tunnelConnecting',
+  'signingIn',
   'connecting',
   'ready',
   'reconnecting',

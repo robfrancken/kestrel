@@ -23,6 +23,7 @@ describe('contract targets', () => {
       // Every engine both targets serve, by name: a new driver (DuckDB, #262) shows here as itself, not as a count.
       const engines = (await a.drivers.list()).map((driver) => driver.engine).sort();
       expect(engines).toEqual([
+        'clickhouse',
         'cockroachdb',
         'duckdb',
         'libsql',

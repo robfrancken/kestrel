@@ -4,12 +4,18 @@ import { suiteError, type ConnectionDraft, type SslConfig } from '@suite/contrac
 import { DRIVERS } from '../fixtures/drivers';
 
 // connections.parseUrl (spec 02 §5.4, CONN-3): postgres://, postgresql://, mysql://, mariadb://, sqlite://, libsql://,
-// duckdb://, mssql://, sqlserver:// or a file path, whose extension names the engine (a data file is DuckDB's). Query
-// parameters such as sslmode are kept; a password or token goes to the write-only secrets.
+// clickhouse://, ch://, duckdb://, mssql://, sqlserver:// or a file path, whose extension names the engine (a data file
+// is DuckDB's). Query parameters such as sslmode are kept; a password or token goes to the write-only secrets.
 
 const SSL_MODES: SslConfig['mode'][] = ['disable', 'prefer', 'require', 'verify-ca', 'verify-full'];
-/** The TLS mode when a URL names none, as each driver reads it: Amazon Redshift's certificates chain to public CAs. */
-const DEFAULT_TLS: Partial<Record<string, SslConfig['mode']>> = { redshift: 'verify-full' };
+/**
+ * The TLS mode when a URL names none, as each driver reads it: Amazon Redshift's and ClickHouse Cloud's certificates
+ * chain to public CAs.
+ */
+const DEFAULT_TLS: Partial<Record<string, SslConfig['mode']>> = {
+  redshift: 'verify-full',
+  clickhouse: 'verify-full',
+};
 const FILE_PATH = /^(\/|~[\\/]|[A-Za-z]:[\\/]|\.{1,2}[\\/])/;
 /** A URL parameter name short and plain enough to repeat in a warning: never a token. */
 const SAFE_KEY = /^[A-Za-z][A-Za-z0-9_-]{0,23}$/;
@@ -41,6 +47,7 @@ export function parseConnectionUrl(url: string): { draft: Partial<ConnectionDraf
       warnings: [],
     };
   if (driver.engine === 'libsql') return libsqlDraft(parsed);
+  if (driver.engine === 'clickhouse') return clickhouseDraft(parsed);
   const warnings: string[] = [];
   const draft: Partial<ConnectionDraft> = {
     engine: driver.engine,
@@ -81,13 +88,73 @@ function libsqlDraft(parsed: URL): { draft: Partial<ConnectionDraft>; warnings: 
     ssl: { mode: tls ? 'verify-full' : 'disable', caFile: null, certFile: null, keyFile: null },
   };
   if (token) draft.secrets = { dbPassword: token };
-  const ignored = [...parsed.searchParams.keys()].filter((key) => key !== 'tls' && key !== 'authToken');
   // A token pasted without `authToken=` arrives as a key: only short plain keys are named, the rest counted.
+  const ignored = [...parsed.searchParams.keys()].filter((key) => key !== 'tls' && key !== 'authToken');
+  return { draft, warnings: ignoredWarnings(ignored) };
+}
+
+/** A ClickHouse setting's name, as @suite/driver-clickhouse checks it. */
+const CLICKHOUSE_SETTING = /^[A-Za-z_][A-Za-z0-9_]*$/;
+/**
+ * The names the ClickHouse driver keeps out of a connection's settings that matter here: credentials and the request's
+ * own parameters (the driver lists more, the output settings it sets itself).
+ */
+const CLICKHOUSE_RESERVED = new Set([
+  'user',
+  'password',
+  'quota_key',
+  'database',
+  'role',
+  'readonly',
+  'query',
+  'query_id',
+  'session_id',
+  'default_format',
+]);
+const isClickhouseReserved = (key: string): boolean =>
+  CLICKHOUSE_RESERVED.has(key.toLowerCase()) || key.toLowerCase().startsWith('param_');
+
+/**
+ * clickhouse:// or ch://[user[:password]@]host[:port][/database][?secure=false&name=value…], as
+ * @suite/driver-clickhouse reads it (WP 5.5): the password to the secrets, the other settings to options.settings.
+ */
+function clickhouseDraft(parsed: URL): { draft: Partial<ConnectionDraft>; warnings: string[] } {
+  const host = parsed.hostname.replace(/^\[|\]$/g, '');
+  if (host === '') throw suiteError('INVALID_INPUT', 'The URL names no host');
+  let secure = true;
+  const settings: string[] = [];
+  const ignored: string[] = [];
+  for (const [key, value] of parsed.searchParams) {
+    if (key === 'secure' && (value === 'true' || value === 'false')) secure = value === 'true';
+    else if (CLICKHOUSE_SETTING.test(key) && !isClickhouseReserved(key)) settings.push(`${key}=${value}`);
+    else ignored.push(key);
+  }
+  const draft: Partial<ConnectionDraft> = {
+    engine: 'clickhouse',
+    host,
+    port: parsed.port === '' ? null : Number(parsed.port),
+    ssl: {
+      mode: secure ? (DEFAULT_TLS['clickhouse'] ?? 'verify-full') : 'disable',
+      caFile: null,
+      certFile: null,
+      keyFile: null,
+    },
+  };
+  if (parsed.username !== '') draft.user = decodeURIComponent(parsed.username);
+  const database = decodeURIComponent(parsed.pathname.replace(/^\//, ''));
+  if (database !== '') draft.database = database;
+  if (settings.length > 0) draft.options = { settings: settings.join('\n') };
+  if (parsed.password !== '') draft.secrets = { dbPassword: decodeURIComponent(parsed.password) };
+  return { draft, warnings: ignoredWarnings(ignored) };
+}
+
+/** A warning per short plain key, and a count of the rest: a pasted secret arrives as a key, never repeated. */
+function ignoredWarnings(ignored: string[]): string[] {
   const named = ignored.filter((key) => SAFE_KEY.test(key));
   const warnings = named.map((key) => `The URL parameter “${key}” was ignored.`);
   const others = ignored.length - named.length;
   if (others > 0) warnings.push(`${others} other URL parameter${others === 1 ? ' was' : 's were'} ignored.`);
-  return { draft, warnings };
+  return warnings;
 }
 
 /** duckdb://:memory:, duckdb:///abs/path or duckdb:///C:/path, with ?create, as @suite/driver-duckdb reads it (WP 5.4). */

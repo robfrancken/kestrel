@@ -6,9 +6,9 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { BridgeMethodHandlers } from '#core/mcp-bridge';
 import { writeStatement } from '#core/mcp-bridge/database/statement';
-import { MCP_WRITE_ROWS_MAX } from '#core/mcp-bridge/database/write';
 import type { RuntimeConnectionManager } from '#core/runtime/connection-manager';
 import type { RuntimeSession } from '#core/runtime/managed-session';
+import { runtimeInternals } from '#core/runtime/internals';
 import { allowAll, onJobSession } from '#core/runtime/query/bounded-read';
 import {
   agent,
@@ -251,15 +251,18 @@ describe('bridge.runWrite on SQLite, every layer', () => {
     expect(canary(file)).toEqual([{ note: 'alive' }]);
   });
 
-  // Follow-up to the security review of #441: the row cap is checked inside the write's own transaction.
-  it(`a write that changes more than ${MCP_WRITE_ROWS_MAX} rows is rolled back and refused; one at the cap commits`, async () => {
+  // Follow-up to the security review of #441: the row cap is checked inside the write's own transaction. #448's cap is
+  // the setting mcp.writeRowsMax (2.42.0), and a write past it is refused with the reason tooManyRows.
+  it('a write that changes more than mcp.writeRowsMax rows is rolled back and refused with tooManyRows; one at the cap commits', async () => {
     await f.app.mcp.setEnabled({ enabled: true });
-    // The canary's row and MCP_WRITE_ROWS_MAX more.
+    const cap = 5;
+    await f.app.settings.set({ key: 'mcp.writeRowsMax', value: cap });
+    // The canary's row and `cap` more.
     const { id, file } = await sqlite(f, {
       setup: (db) => {
         const insert = db.prepare("insert into mcp_canary (note) values ('alive')");
         db.transaction(() => {
-          for (let i = 0; i < MCP_WRITE_ROWS_MAX; i++) insert.run();
+          for (let i = 0; i < cap; i++) insert.run();
         })();
       },
     });
@@ -269,14 +272,20 @@ describe('bridge.runWrite on SQLite, every layer', () => {
     const over = "update mcp_canary set note = 'over' where id > 0";
     await expect(a.bridge.bridge.runWrite({ connectionId: id, sql: over })).rejects.toMatchObject({
       code: 'INVALID_INPUT',
-      message: expect.stringMatching(new RegExp(`more than ${MCP_WRITE_ROWS_MAX} rows`)) as string,
+      message: expect.stringMatching(new RegExp(`more than ${cap} rows`)) as string,
+      data: { reason: 'tooManyRows' },
     });
     expect(notes()).toEqual(new Set(['alive']));
     expect(entries.filter((e) => e.origin === 'mcp').map((e) => e.sql)).toEqual(['BEGIN', over]);
     await expect(
       a.bridge.bridge.runWrite({ connectionId: id, sql: "update mcp_canary set note = 'cap' where id > 1" }),
-    ).resolves.toMatchObject({ rowsAffected: MCP_WRITE_ROWS_MAX });
+    ).resolves.toMatchObject({ rowsAffected: cap });
     expect(notes()).toEqual(new Set(['alive', 'cap']));
+    // A refusal, not an error, in the activity log.
+    expect((await f.app.mcp.activity.list({})).map((x) => [x.status, x.reason])).toEqual([
+      ['refused', 'tooManyRows'],
+      ['ok', null],
+    ]);
   });
 
   // #448's known limit: a driver that reports no count would slip past the cap, so its write is rolled back instead.
@@ -564,6 +573,41 @@ describe('a write’s own transaction', () => {
       regardless,
     );
     await expect(call).rejects.toMatchObject({ data: { reason: 'writesOff' } });
+    expect(canary(file)).toEqual([{ note: 'alive' }]);
+  });
+
+  // WP 5.5 PR 6 (plan §2.11): an engine without transactions (ClickHouse) has nothing to cap a write with.
+  it('an engine without transactions refuses run_write with writesOff before connecting', async () => {
+    await f.app.mcp.setEnabled({ enabled: true });
+    const { id, file } = await sqlite(f);
+    const drivers = f.core.services.drivers;
+    const real = drivers.get.bind(drivers);
+    vi.spyOn(drivers, 'get').mockImplementation((engine) => {
+      const descriptor = real(engine);
+      const capabilities = { ...descriptor.info.capabilities, transactions: false };
+      return { ...descriptor, info: { ...descriptor.info, capabilities } };
+    });
+    const a = await agent(f);
+    await expect(a.bridge.bridge.runWrite({ connectionId: id, sql: UPDATE })).rejects.toMatchObject({
+      data: { reason: 'writesOff' },
+      message: 'This engine has no transactions, so agents can’t write to it',
+    });
+    expect(runtimeInternals(f.core.services).connections.connectionState(id).state).not.toBe('open');
+    expect(canary(file)).toEqual([{ note: 'alive' }]);
+  });
+
+  it('never sends BEGIN on a session whose engine has no transactions', async () => {
+    const { id, file } = await opened();
+    runtimeInternals(f.core.services).connections.ready(id).capabilities = {
+      ...runtimeInternals(f.core.services).connections.ready(id).capabilities!,
+      transactions: false,
+    };
+    const entries: ConsoleEntry[] = [];
+    f.app.on('console.entry', (entry) => entries.push(entry));
+    await expect(write(id, new AbortController().signal, () => undefined, regardless)).rejects.toMatchObject({
+      code: 'UNSUPPORTED',
+    });
+    expect(entries.map((e) => e.sql)).not.toContain('BEGIN');
     expect(canary(file)).toEqual([{ note: 'alive' }]);
   });
 

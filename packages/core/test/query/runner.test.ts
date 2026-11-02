@@ -239,6 +239,31 @@ describe('query.run: history, console, schema and session state', () => {
     ]);
   });
 
+  it('origin ai reaches the gate, the console entry and history (WP 5.17)', async () => {
+    const { runToEnd, store, events, runtime } = await setupQuery();
+    const check = vi.spyOn(runtime.safety, 'check');
+    await runToEnd('SELECT 1 AS a', { origin: 'ai' });
+    expect(check).toHaveBeenCalledWith(expect.objectContaining({ origin: 'ai' }));
+    expect(history(store)).toEqual([expect.objectContaining({ sql: 'SELECT 1 AS a', origin: 'ai' })]);
+    const consoleEntries = events.of('console.entry').map((e) => e.payload as EventPayload<'console.entry'>);
+    expect(consoleEntries.map((e) => [e.origin, e.sql])).toEqual([['ai', 'SELECT 1 AS a']]);
+  });
+
+  it('origin ai asks for a write at level off, and the token runs it as ai', async () => {
+    const { runner, runtime } = await setupQuery();
+    const check = vi.spyOn(runtime.safety, 'check');
+    const params = { connectionId: 'conn-1', sessionKey: 'tab:t1' as const, sql: generate(3), sqlOffset: 0 };
+    await expect(runner.run(params, windowA)).resolves.toMatchObject({ status: 'started' });
+    const asked = await runner.run({ ...params, origin: 'ai' }, windowA);
+    if (asked.status !== 'needsConfirmation') throw new Error('expected a confirmation');
+    await expect(
+      runner.run({ ...params, origin: 'ai', confirmationToken: asked.token }, windowA),
+    ).resolves.toMatchObject({
+      status: 'started',
+    });
+    expect(check.mock.calls.map(([input]) => input.origin)).toEqual(['editor', 'ai', 'ai']);
+  });
+
   it('runs in the database asked for', async () => {
     const { runToEnd, store } = await setupQuery({ fake: { databases: ['postgres', 'other'] } });
     await runToEnd('SELECT 1 AS a', { database: 'other' });

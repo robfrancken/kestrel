@@ -83,6 +83,9 @@ describe('settings (spec 02 §11)', () => {
       'sites.idleMinutes': 0,
       'query.parameterStyles': ['colonName', 'dollarNumber', 'questionMark', 'dollarBrace'],
       'connections.ssmPluginPath': '',
+      'connections.awsCliPath': '',
+      'connections.kubectlPath': '',
+      'connections.azCliPath': '',
       'general.language': 'system',
       'review.refreshMinutes': 5,
       'review.evidence.retentionDays': 90,
@@ -96,12 +99,22 @@ describe('settings (spec 02 §11)', () => {
       'snippets.library': [],
       'mcp.maxRows': 500,
       'mcp.timeoutSeconds': 30,
+      'mcp.writeRowsMax': 1000,
+      'ai.maxContextTokens': 8000,
+      'ai.maxOutputTokens': 2048,
+      'plugins.registryUrl': '',
     });
-    expect(SETTING_KEYS).toHaveLength(77);
+    expect(SETTING_KEYS).toHaveLength(84);
   });
 
   it('names the settings an import or sync never carries, all of them real keys (WP 4.1)', () => {
-    expect(NON_PORTABLE_SETTINGS).toContain('connections.ssmPluginPath');
+    for (const key of [
+      'connections.ssmPluginPath',
+      'connections.awsCliPath',
+      'connections.kubectlPath',
+      'connections.azCliPath',
+    ] as const)
+      expect(NON_PORTABLE_SETTINGS).toContain(key);
     for (const key of NON_PORTABLE_SETTINGS) expect(SETTING_KEYS, key).toContain(key);
   });
 
@@ -375,7 +388,13 @@ describe('settings (spec 02 §11)', () => {
     expect(() => parseSettingValue('notifications.os', 'yes')).toThrow(SuiteErrorException);
   });
 
-  it('bounds capture and snapshots as the capture and snapshot design says (§5, §11), and the MCP caps (WP 5.18)', () => {
+  it('mcp.writeRowsMax defaults to 1,000 and refuses 0 and 100,001 (#448, 2.42.0)', () => {
+    expect(defaultSettings()['mcp.writeRowsMax']).toBe(1000);
+    expect(() => parseSettingValue('mcp.writeRowsMax', 0)).toThrow(SuiteErrorException);
+    expect(() => parseSettingValue('mcp.writeRowsMax', 100_001)).toThrow(SuiteErrorException);
+  });
+
+  it('bounds capture and snapshots as the capture and snapshot design says (§5, §11), and the MCP and AI caps (WPs 5.18, 5.16)', () => {
     const bounds = {
       'capture.retentionHours': [1, 168],
       'capture.siteMiB': [16, 4096],
@@ -385,6 +404,11 @@ describe('settings (spec 02 §11)', () => {
       // WP 5.18 plan Q16: rows an agent's query returns at most, and seconds it may run.
       'mcp.maxRows': [1, 5000],
       'mcp.timeoutSeconds': [1, 300],
+      // #448 (2.42.0): the most rows one agent write may change; past it the write is rolled back.
+      'mcp.writeRowsMax': [1, 100_000],
+      // WP 5.16 plan Q16 (2.42.0): the context's estimated tokens, and the answer's.
+      'ai.maxContextTokens': [1000, 200_000],
+      'ai.maxOutputTokens': [256, 32_000],
     } as const;
     for (const [key, [min, max]] of Object.entries(bounds) as [
       keyof typeof bounds,
@@ -396,5 +420,26 @@ describe('settings (spec 02 §11)', () => {
       expect(() => parseSettingValue(key, max + 1), key).toThrow(SuiteErrorException);
       expect(() => parseSettingValue(key, min + 0.5), key).toThrow(SuiteErrorException);
     }
+  });
+
+  it('takes an https registry mirror, or http to this computer, and nothing else (WP 5.2)', () => {
+    for (const value of [
+      '',
+      'https://mirror.example.com/registry.json',
+      'http://127.0.0.1:9/x',
+      'http://localhost:8/r',
+    ])
+      expect(parseSettingValue('plugins.registryUrl', value), value).toBe(value);
+    for (const value of [
+      'http://example.com/x',
+      'file:///x',
+      'ftp://example.com/x',
+      'not a url',
+      // Review of #498: no credentials in the URL.
+      'https://user:pass@mirror.example.com/registry.json',
+      'https://user@mirror.example.com/registry.json',
+    ])
+      expect(() => parseSettingValue('plugins.registryUrl', value), value).toThrow();
+    expect(NON_PORTABLE_SETTINGS).toContain('plugins.registryUrl');
   });
 });

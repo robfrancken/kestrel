@@ -37,7 +37,7 @@ async function setup(
   await t.runToEnd(fakeSql.generate({ schema: 'public', name: 'items' }, 3));
   const meta = await t.internals.connections.session('conn-1', 'meta');
   const structure = await meta.introspect('items', (i) => i.table(ITEMS));
-  const [insert = ''] = t.internals.connections
+  const [insert = ''] = await t.internals.connections
     .ready('conn-1')
     .dialect()
     .rowChanges({

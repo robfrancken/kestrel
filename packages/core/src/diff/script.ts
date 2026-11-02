@@ -38,12 +38,12 @@ export interface Script {
 const PHASE: Record<Step, number> = { drop: 0, alter: 5, add: 8 };
 const PINNING = new Set<TableChange['kind']>(['alterColumn', 'dropColumn', 'renameColumn']);
 
-export function scriptSelection(
+export async function scriptSelection(
   held: ScriptSource,
   selection: readonly string[],
   dialect: Dialect,
   transactionalDdl: boolean,
-): Script {
+): Promise<Script> {
   const unknown = selection.filter((id) => !held.planned.has(id));
   if (unknown.length > 0)
     throw suiteError('INVALID_INPUT', `This comparison has no item ${unknown.join(', ')}.`, {
@@ -61,7 +61,7 @@ export function scriptSelection(
       continue;
     }
     b.warnings.push(...planned.warnings);
-    scriptItem(b, held, tables, rules, planned);
+    await scriptItem(b, held, tables, rules, planned);
   }
 
   // Each table's changes: one ALTER per item and step, or, where the engine rebuilds the table, one per step.
@@ -77,7 +77,7 @@ export function scriptSelection(
       if (PINNING.has(entry.change.kind) && table.current) pinned.add(table.current.ref.name);
     }
     for (const { itemIds, step, changes } of groups.values())
-      b.structure(
+      await b.structure(
         { phase: PHASE[step], rank: 2, itemIds },
         { kind: 'alterTable', ref: table.ref, changes },
         table.current,
@@ -92,7 +92,7 @@ export function scriptSelection(
         name: view.ref.name,
         requires: b.names(view.ddl, view.ref.name),
       };
-      b.drop({ ...fields, phase: 2 }, view.ref);
+      await b.drop({ ...fields, phase: 2 }, view.ref);
       if (recreate) {
         b.fromServer({ ...fields, phase: 6 }, view.ref, `view ${view.ref.name}`, view.ddl);
         b.warnings.push(`Recreates view ${view.ref.name}, which depends on ${reason}.`);

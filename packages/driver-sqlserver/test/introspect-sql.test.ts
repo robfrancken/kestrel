@@ -222,19 +222,21 @@ describe('user-defined types', () => {
     ]);
     const a = structure.columns[1]!;
     expect(
-      dialect.structure(
-        {
-          kind: 'alterTable',
-          ref: table,
-          changes: [
-            {
-              kind: 'alterColumn',
-              name: 'a',
-              column: { ...a, nullable: false, default: { kind: 'none' } },
-            },
-          ],
-        },
-        structure,
+      (
+        await dialect.structure(
+          {
+            kind: 'alterTable',
+            ref: table,
+            changes: [
+              {
+                kind: 'alterColumn',
+                name: 'a',
+                column: { ...a, nullable: false, default: { kind: 'none' } },
+              },
+            ],
+          },
+          structure,
+        )
       ).statements,
     ).toEqual([`ALTER TABLE [dbo].[t] ALTER COLUMN [a] [dbo].[${HOSTILE}] NOT NULL`]);
     expect(await introspector.ddl(table)).toContain(`    [a] [dbo].[${HOSTILE}] NULL,\n`);

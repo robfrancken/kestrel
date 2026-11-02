@@ -46,7 +46,12 @@ const checkValue = computed(() => (props.check === 'mixed' ? 'indeterminate' : p
       @update:model-value="emit('toggle')"
       @click.stop="emit('focus')"
     />
-    <span class="min-w-0 flex-1 truncate" :class="{ 'font-medium': row.level === 1 }">{{ label }}</span>
+    <span
+      class="min-w-0 flex-1 truncate"
+      :class="{ 'font-medium': row.level === 1 }"
+      :translate="row.item ? 'no' : undefined"
+      >{{ label }}</span
+    >
     <span v-if="row.level > 1 && row.item" class="text-text-2 text-xs">{{
       t(`schemaDiff.kindOne.${row.item.kind}`)
     }}</span>

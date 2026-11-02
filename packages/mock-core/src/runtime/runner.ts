@@ -11,6 +11,7 @@ import {
   type SessionKey,
   type SessionState,
   type QueryParams,
+  type RunOrigin,
   type StatementSummary,
 } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
@@ -23,7 +24,7 @@ import { sleep } from './latency';
 import { inlineParams, type InlinedParams } from './params';
 import { arrayRows } from './results';
 import { effectiveLevel, summarize } from './safety';
-import { keyOf } from './tables';
+import { keyOf, rowEditsOff } from './tables';
 import type { MockState } from './state';
 import {
   blankComments,
@@ -53,6 +54,8 @@ export interface RunParams {
   sql: string;
   sqlOffset: number;
   params?: QueryParams | undefined;
+  /** WP 5.17: `ai` for text the user accepted from AI; the gate, the console and history get it. */
+  origin?: RunOrigin | undefined;
   options?:
     | { stopOnError?: boolean | undefined; maxRows?: number | undefined; explain?: boolean | undefined }
     | undefined;
@@ -142,6 +145,7 @@ function editability(
     editable: null,
     notEditableReason: reason,
   });
+  if (rowEditsOff(mock, connectionId)) return no('asyncMutations');
   if (effectiveLevel(mock, connectionId).level === 'readOnly') return no('readOnly');
   const columns = outcome.columns ?? [];
   const sourced = columns.filter((c) => c.source !== null);
@@ -335,6 +339,37 @@ function placed(error: SuiteError, params: RunParams, statement: StatementSummar
   return { ...error, position: { offset: params.sqlOffset + absolute, ...lineColumn(params.sql, absolute) } };
 }
 
+/** Rows a `-- mock:progress` statement reads: the server's estimate, and what it reads by the end. */
+const PROGRESS_ROWS = 1_000_000;
+
+/**
+ * `-- mock:progress=MS` (WP 5.5): the statement runs for MS, and the server's progress arrives as ClickHouse sends it,
+ * at most 4 times a second and once at the end.
+ */
+async function reportProgress(
+  mock: MockState,
+  origin: OriginPort,
+  base: { runId: string; index: number },
+  totalMs: number,
+  signal: AbortSignal,
+): Promise<void> {
+  const steps = Math.max(1, Math.ceil(totalMs / 250));
+  for (let step = 1; step <= steps; step++) {
+    await sleep(totalMs / steps, signal);
+    const share = step / steps;
+    const readRows = Math.round(PROGRESS_ROWS * share);
+    mock.events.toOrigin(origin, 'query.statementProgress', {
+      ...base,
+      progress: {
+        readRows,
+        readBytes: readRows * 8,
+        totalRows: PROGRESS_ROWS,
+        elapsedMs: Math.round(totalMs * share),
+      },
+    });
+  }
+}
+
 async function runAll(
   mock: MockState,
   origin: OriginPort,
@@ -384,6 +419,7 @@ async function runAll(
     let rowCount: number | null = null;
     try {
       if (magic.delayMs !== null) await sleep(magic.delayMs, signal);
+      if (magic.progressMs !== null) await reportProgress(mock, origin, base, magic.progressMs, signal);
       if (magic.error !== null)
         throw suiteError(
           magic.error,
@@ -457,7 +493,7 @@ async function runAll(
     mock.console({
       connectionId: params.connectionId,
       sessionKey: params.sessionKey,
-      origin: 'editor',
+      origin: params.origin ?? 'editor',
       sql: statement.sql,
       startedAt,
       durationMs,
@@ -478,7 +514,7 @@ async function runAll(
       rowCount,
       rowsAffected: outcome?.rowsAffected ?? null,
       errorMessage: error?.message ?? null,
-      origin: 'editor',
+      origin: params.origin ?? 'editor',
       ...(statementParams ? { params: historyParameters(statementParams) } : {}),
     });
   }
@@ -530,7 +566,7 @@ export function startRun(
     connectionId: params.connectionId,
     sessionKey: params.sessionKey,
     statements,
-    origin: 'editor',
+    origin: params.origin ?? 'editor',
     ...(inlined && inlined.key !== '' ? { params: inlined.key } : {}),
     confirmationToken: params.confirmationToken,
   });

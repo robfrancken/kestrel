@@ -1,6 +1,6 @@
 # {applet.database}
 
-{applet.database} ({applet.database.descriptor}) is the {brand} applet for PostgreSQL, MySQL, MariaDB and SQLite. Connect through SSH tunnels, browse and edit tables in a fast grid, write and run SQL, change structure, move data in and out, and stay safe on production. Every feature is free.
+{applet.database} ({applet.database.descriptor}) is the {brand} applet for PostgreSQL, CockroachDB, MySQL, MariaDB, SQLite, libSQL / Turso, DuckDB and ClickHouse, with SQL Server and Amazon Redshift in preview. Connect through SSH tunnels, browse and edit tables in a fast grid, write and run SQL, change structure, move data in and out, and stay safe on production. Every feature is free.
 
 Open it from the bar on the left of the window, or with <kbd>⌥⌘1</kbd> / <kbd>Ctrl+Alt+1</kbd>. It opens on the start page, with your saved connections. [Getting started](../getting-started.md) walks you through your first connection.
 

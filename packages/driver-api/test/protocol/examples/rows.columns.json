@@ -1,0 +1,31 @@
+{
+  "params": {
+    "executionId": "x1",
+    "columns": [
+      {
+        "name": "id",
+        "typeName": "integer",
+        "kind": "number",
+        "nullable": false,
+        "source": {
+          "database": "shop",
+          "schema": "public",
+          "table": "suite_customers",
+          "column": "id"
+        }
+      },
+      {
+        "name": "email",
+        "typeName": "varchar",
+        "kind": "text",
+        "nullable": false,
+        "source": {
+          "database": "shop",
+          "schema": "public",
+          "table": "suite_customers",
+          "column": "email"
+        }
+      }
+    ]
+  }
+}

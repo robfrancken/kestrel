@@ -4,6 +4,7 @@ import {
   SuiteErrorException,
   isSuiteError,
   toSuiteError,
+  type CloudFieldProblem,
   type ConnectionConfig,
   type ConnectionDraft,
   type ConnectionInfo,
@@ -28,7 +29,7 @@ import {
 } from '@suite/sql-tools';
 
 import { FIXTURE_SSH_HOSTS, PROD_EU_HOST_KEY } from '../fixtures/connections';
-import { driverInfo } from '../fixtures/drivers';
+import { driverInfo, driversFor } from '../fixtures/drivers';
 import { asMockEngine, serverVersion, sqlDialect } from '../fixtures/engines';
 import { schemaKey, type MockServer } from '../fixtures/servers';
 import { sleep } from './latency';
@@ -179,6 +180,36 @@ function logStartup(mock: MockState, connectionId: string, sessionKey: SessionKe
     });
 }
 
+const IPV4_OCTET = '(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]\\d|\\d)';
+const IPV4 = new RegExp(`^${IPV4_OCTET}(?:\\.${IPV4_OCTET}){3}$`);
+
+/** Like the Postgres driver's check: a Unix socket, or a host that is this computer as written (never resolved). */
+function reachesThisComputer(config: Pick<ConnectionDraft, 'host' | 'socketPath'>): boolean {
+  if (config.socketPath !== null) return true;
+  const host = (config.host ?? '').toLowerCase().replace(/^\[(.*)\]$/, '$1');
+  if (host === 'localhost') return true;
+  return IPV4.test(host) ? host.startsWith('127.') : host === '::1';
+}
+
+/**
+ * Like the core's Postgres driver (WP 5.6): an Amazon Redshift connection without TLS goes only to this computer, so
+ * to a remote host it is INVALID_INPUT before anything connects. Through an SSH or cloud tunnel the driver connects to
+ * the tunnel's local end, which is this computer.
+ */
+function plaintextRefusal(
+  config: Pick<ConnectionDraft, 'engine' | 'host' | 'socketPath' | 'ssl' | 'ssh' | 'tunnel'>,
+): SuiteError | null {
+  if (config.engine !== 'redshift' || config.ssl.mode !== 'disable') return null;
+  if ((config.ssh?.hops.length ?? 0) > 0 || config.tunnel || reachesThisComputer(config)) return null;
+  return toSuiteError(
+    suiteError(
+      'INVALID_INPUT',
+      `${driverInfo(config.engine)?.displayName ?? config.engine} connections without TLS go only to a server on this computer.`,
+      { hint: 'Choose a TLS mode such as verify-full, or connect through an SSH tunnel.' },
+    ),
+  );
+}
+
 function setState(mock: MockState, open: OpenConnection, state: ConnectionState, detail?: string): void {
   open.state = state;
   if (state !== 'error') open.error = null;
@@ -187,7 +218,7 @@ function setState(mock: MockState, open: OpenConnection, state: ConnectionState,
 
 function connectionInfo(mock: MockState, connection: ConnectionConfig, server: MockServer): ConnectionInfo {
   const { engine } = connection;
-  const capabilities = driverInfo(engine)?.capabilities;
+  const capabilities = driverInfo(engine, driversFor(mock.scenario))?.capabilities;
   if (!capabilities) throw suiteError('UNSUPPORTED', `No driver for engine "${engine}"`);
   const { version, number } = serverVersion(engine);
   return {
@@ -210,6 +241,12 @@ async function doOpen(
   signal: AbortSignal,
 ): Promise<ConnectionInfo> {
   const connection = mock.connection(connectionId);
+  // Like the core (WP 5.1): a driver listed unavailable can't be connected.
+  const unavailable = driverInfo(connection.engine, driversFor(mock.scenario))?.unavailable;
+  if (unavailable)
+    throw suiteError('UNSUPPORTED', unavailable.message, { data: { reason: unavailable.reason } });
+  // Like the core from WP 5.19: a row saved before the cloud checks existed never passed them.
+  refuseCloudProblems(connection);
   const server = mock.server(connectionId);
   const open: OpenConnection = mock.open.get(connectionId) ?? {
     connectionId,
@@ -233,6 +270,11 @@ async function doOpen(
     if (connection.preConnect) {
       setState(mock, open, 'preConnecting');
       await runPreConnect(mock, connection.preConnect, attempt);
+    }
+    // WP 5.19: a cloud tunnel starts where SSH would (never both: cloudConflict).
+    if (connection.tunnel) {
+      setState(mock, open, 'tunnelConnecting', tunnelLabel(connection.tunnel));
+      await step();
     }
     const hops = connection.ssh?.hops ?? [];
     for (const [hop, config] of hops.entries()) {
@@ -268,7 +310,13 @@ async function doOpen(
     const failure = mock.scenario.connectFailures[connectionId];
     if (failure) throw new SuiteErrorException(failure);
     // A command whose output is the password provides it (§7.1).
+    // Cloud sign-in mints a token instead (WP 5.19).
+    if (connection.auth) {
+      setState(mock, open, 'signingIn', connection.auth.kind);
+      await step();
+    }
     const needsPassword =
+      !connection.auth &&
       connection.engine !== 'sqlite' &&
       (connection.preConnect?.output ?? 'none') === 'none' &&
       connection.secretPolicy.dbPassword === 'ask' &&
@@ -290,6 +338,8 @@ async function doOpen(
       if (answer.remember) connection.storedSecrets = [...connection.storedSecrets, 'dbPassword'];
     }
     setState(mock, open, 'connecting');
+    const refused = plaintextRefusal(connection);
+    if (refused) throw new SuiteErrorException(refused);
     await step();
     logStartup(mock, connectionId, 'meta');
     open.info = connectionInfo(mock, connection, server);
@@ -354,22 +404,130 @@ export function releaseOrigin(mock: MockState, origin: OriginPort): void {
     if (open.origins.has(origin.id)) closeConnection(mock, connectionId, origin);
 }
 
-/** Tries a draft without saving it (spec 02 §5.4, connections.test). */
-/** Like the core: a cloud tunnel with SSH, or cloud sign-in with a password-printing command, is INVALID_INPUT. */
-export function refuseCloudConflict(draft: ConnectionDraft): void {
+/**
+ * A cloud field's problem, or null: the mock's stand-in for the core's checks (WP 5.19 PR 2's `cloudProblems`). An
+ * AWS CLI value also can't start with a file or URL prefix: the CLI would read the file or fetch the URL.
+ */
+function cloudFieldProblem(value: string, aws = false): CloudFieldProblem['reason'] | null {
+  if (value.startsWith('-') || (aws && /^(file|fileb|https?):\/\//i.test(value))) return 'optionLike';
+  // eslint-disable-next-line no-control-regex -- control characters are what this refuses
+  return /[\u0000-\u001f\u007f]/.test(value) ? 'format' : null;
+}
+
+/** Each string field of a cloud tunnel and sign-in, by path (`tunnel.namespace`, `tunnel.resource.name`). */
+function cloudFields(value: unknown, path: string): [string, string][] {
+  if (typeof value === 'string') return [[path, value]];
+  if (value === null || typeof value !== 'object') return [];
+  return Object.entries(value).flatMap(([key, item]) => cloudFields(item, `${path}.${key}`));
+}
+
+/**
+ * Like the core, on save, test and open: a cloud tunnel with SSH, cloud sign-in with a password-printing command or
+ * without TLS (`cloudConflict`), and a cloud field that reads as an option or holds a control character
+ * (`cloudField`), are INVALID_INPUT.
+ */
+export function refuseCloudProblems(
+  draft: Pick<ConnectionDraft, 'ssh' | 'tunnel' | 'auth' | 'preConnect' | 'ssl' | 'user'>,
+): void {
   const conflict = cloudConflict(draft);
   if (conflict)
     throw suiteError('INVALID_INPUT', conflict.message, {
       data: { reason: conflict.reason, field: conflict.field },
     });
+  const problems: CloudFieldProblem[] = [
+    ...cloudFields(draft.tunnel, 'tunnel'),
+    ...cloudFields(draft.auth, 'auth'),
+  ].flatMap(([field, value]) => {
+    const reason = cloudFieldProblem(value);
+    return reason === null ? [] : [{ field, reason }];
+  });
+  // RDS IAM signs the connection's user in through the AWS CLI (plan §3.1.4).
+  const iamUser =
+    draft.auth?.kind === 'awsRdsIam' && draft.user !== null ? cloudFieldProblem(draft.user, true) : null;
+  if (iamUser !== null) problems.push({ field: 'user', reason: iamUser });
+  if (problems.length > 0)
+    throw suiteError('INVALID_INPUT', `${problems[0]?.field ?? 'A cloud field'} isn't valid`, {
+      data: { reason: 'cloudField', problems },
+    });
 }
 
+/**
+ * Where a connection sends its secrets, as the core's secretEndpoint: the engine, host, port, socket, TLS mode, each
+ * hop's alias, host, port and user, every option the driver doesn't declare as a file (fix/test-secret-endpoint), and
+ * the whole cloud tunnel and sign-in (WP 5.19).
+ */
+function secretEndpoint(
+  config: Pick<
+    ConnectionDraft,
+    'engine' | 'host' | 'port' | 'socketPath' | 'ssl' | 'ssh' | 'options' | 'tunnel' | 'auth'
+  >,
+): string {
+  const files = new Set(
+    (driverInfo(config.engine)?.fields ?? []).filter((f) => f.kind === 'file').map((f) => f.key),
+  );
+  const options = Object.entries(config.options)
+    .filter(([key]) => !files.has(`options.${key}`))
+    .sort(([a], [b]) => a.localeCompare(b));
+  return JSON.stringify([
+    config.engine,
+    config.host,
+    config.port,
+    config.socketPath,
+    config.ssl.mode,
+    config.ssh?.hops.map((hop) => [hop.alias, hop.host, hop.port, hop.user]) ?? null,
+    options,
+    config.tunnel ?? null,
+    config.auth ?? null,
+  ]);
+}
+
+/**
+ * How a test signs in, as the core's: with the draft's password, its command's output, or the saved connection's own
+ * (stored, or asked for while it has none), but that one only while the draft keeps the saved endpoint. `withheld`:
+ * the saved one wasn't sent to a moved draft, so the server refuses the sign-in.
+ */
+async function testPassword(
+  mock: MockState,
+  draft: ConnectionDraft,
+  origin: OriginPort,
+  signal: AbortSignal,
+): Promise<'ok' | 'withheld'> {
+  const saved = draft.id === undefined ? undefined : mock.connections.get(draft.id);
+  if (
+    !saved ||
+    asMockEngine(draft.engine) === 'sqlite' ||
+    (draft.preConnect?.output ?? 'none') !== 'none' ||
+    draft.secrets?.dbPassword !== undefined
+  )
+    return 'ok';
+  const stored = saved.storedSecrets.includes('dbPassword');
+  const asks = saved.secretPolicy.dbPassword === 'ask' && !stored;
+  if (secretEndpoint(saved) !== secretEndpoint(draft)) return stored || asks ? 'withheld' : 'ok';
+  if (!asks) return 'ok';
+  const answer = await mock.prompts.ask<'secret'>(
+    origin,
+    {
+      kind: 'secret',
+      connectionId: saved.id,
+      serverId: null,
+      secret: 'dbPassword',
+      label: `Password for ${saved.user ?? 'user'}@${saved.host ?? 'localhost'}`,
+      canRemember: true,
+    },
+    signal,
+  );
+  if (answer.value === null) throw suiteError('PROMPT_CANCELLED', 'No secret was entered');
+  return 'ok';
+}
+
+/** Tries a draft without saving it (spec 02 §5.4, connections.test). */
 export async function testConnection(
   mock: MockState,
   draft: ConnectionDraft,
+  origin: OriginPort,
   signal: AbortSignal,
 ): Promise<TestResult> {
-  refuseCloudConflict(draft);
+  refuseCloudProblems(draft);
   const engine = asMockEngine(draft.engine);
   const steps: TestStep[] = [];
   const failure = draft.id !== undefined ? mock.scenario.connectFailures[draft.id] : undefined;
@@ -432,11 +590,61 @@ export async function testConnection(
   for (const [hop] of (draft.ssh?.hops ?? []).entries()) ok &&= await run('sshHop', null, hop);
   // WP 4.1 for 5.19: the mock pretends a cloud tunnel opened and a sign-in token arrived; the core refuses both.
   if (ok && draft.tunnel) ok &&= await run('tunnel', null, undefined, tunnelLabel(draft.tunnel));
+  // The core's test reports a driver's refusal at `ready`, and the steps before it as passed (startup never ran).
+  const plaintext = plaintextRefusal(draft);
+  if (plaintext) {
+    steps.push(
+      { step: 'tcp', status: 'ok', durationMs: 0 },
+      { step: 'tls', status: 'skipped', durationMs: 0 },
+      { step: 'auth', status: 'ok', durationMs: 0 },
+    );
+    if (draft.startupSql?.trim()) steps.push({ step: 'startup', status: 'skipped', durationMs: 0 });
+    steps.push({
+      step: 'ready',
+      status: 'error',
+      durationMs: 0,
+      message: plaintext.message,
+      error: plaintext,
+    });
+    return { ok: false, steps, serverVersion: null };
+  }
+  const tls = draft.ssl.mode !== 'disable' && engine !== 'sqlite';
+  let password: 'ok' | 'withheld' = 'ok';
+  if (ok)
+    try {
+      password = await testPassword(mock, draft, origin, signal);
+    } catch (error) {
+      if (signal.aborted) throw error;
+      // The core asks before it connects, and reports a failure there at `ready`, the steps before it as passed.
+      const cancelled = toSuiteError(error);
+      steps.push(
+        { step: 'tcp', status: 'ok', durationMs: 0 },
+        { step: 'tls', status: tls ? 'ok' : 'skipped', durationMs: 0 },
+        { step: 'auth', status: 'ok', durationMs: 0 },
+      );
+      if (draft.startupSql?.trim()) steps.push({ step: 'startup', status: 'skipped', durationMs: 0 });
+      steps.push({
+        step: 'ready',
+        status: 'error',
+        durationMs: 0,
+        message: cancelled.message,
+        error: cancelled,
+      });
+      return { ok: false, steps, serverVersion: null };
+    }
   ok &&= await run('tcp', refused);
-  if (ok && draft.ssl.mode !== 'disable' && engine !== 'sqlite') ok &&= await run('tls', null);
+  if (ok && tls) ok &&= await run('tls', null);
   else steps.push({ step: 'tls', status: 'skipped', durationMs: 0 });
   if (ok && draft.auth) ok &&= await run('token', null, undefined, draft.auth.kind);
-  if (ok) ok &&= await run('auth', failure ?? null);
+  const signInRefused: SuiteError | null =
+    password === 'withheld'
+      ? {
+          code: 'AUTH_FAILED',
+          message: `password authentication failed for user "${draft.user ?? 'user'}"`,
+          retryable: false,
+        }
+      : null;
+  if (ok) ok &&= await run('auth', failure ?? signInRefused);
   const sql = draft.startupSql ?? '';
   if (ok && sql.trim() !== '') {
     const count = startupStatements(sql, sqlDialect(engine)).length;

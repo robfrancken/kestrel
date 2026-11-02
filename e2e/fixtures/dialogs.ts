@@ -81,7 +81,7 @@ export function pathPicker(app: ElectronApplication, page: Page): PickPaths {
     await answerNextOpenDialog(app, paths);
     const picked = await page.evaluate((grant) => {
       const { dialogs } = (window as unknown as { suite: PreloadApi }).suite;
-      return grant === 'project'
+      return grant === 'project' || grant === 'sync'
         ? dialogs.openDirectory({ grant }).then((folder) => (folder === null ? [] : [folder]))
         : dialogs.openFile({ grant, multiple: true });
     }, purpose);
@@ -89,7 +89,8 @@ export function pathPicker(app: ElectronApplication, page: Page): PickPaths {
       throw new Error(`Picking ${paths.join(', ')} returned ${JSON.stringify(picked)}.`);
   };
   return async (purpose, paths) => {
-    if (purpose === 'project') for (const folder of paths) await pickOnce(purpose, [folder]);
+    if (purpose === 'project' || purpose === 'sync')
+      for (const folder of paths) await pickOnce(purpose, [folder]);
     else if (paths.length > 0) await pickOnce(purpose, paths);
   };
 }

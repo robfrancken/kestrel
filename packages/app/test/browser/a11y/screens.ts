@@ -101,6 +101,13 @@ async function openAgents(page: Page): Promise<void> {
   await expect(page.getByTestId('mcp.bridge.status')).toHaveText('Listening');
 }
 
+/** Settings → AI (WP 5.16) on the `ai` scenario: AI on, Anthropic and a local Ollama, the connections loaded. */
+async function openAiSettings(page: Page): Promise<void> {
+  await runFromPalette(page, 'Open settings');
+  await page.getByTestId('settings.sections.ai').click();
+  await expect(page.getByTestId(`ai-settings.connection.${LOCAL_SQLITE}`)).toBeVisible();
+}
+
 export const SCREENS: Screen[] = [
   {
     // WP 5.14 (PANE-5): a table and a query side by side, the query's pane active.
@@ -453,6 +460,57 @@ export const SCREENS: Screen[] = [
       await openAgents(page);
       await page.getByTestId(`mcp.connection.${PROD_EU}.read`).click();
       await expect(page.getByTestId('mcp.optIn.cancel')).toBeFocused();
+    },
+  },
+  {
+    // WP 5.20 (plan §3.9): Settings → Sync on the sync scenario, with its review list.
+    name: 'settings sync',
+    scenario: 'sync',
+    open: async (page) => {
+      await runFromPalette(page, 'Open settings');
+      await page.getByTestId('settings.sections.sync').click();
+      await expect(page.getByTestId('sync.review')).toBeVisible();
+    },
+  },
+  {
+    // WP 5.16 (plan §3.8): Settings → AI, then the typed opt-in for a protected connection.
+    name: 'settings ai',
+    scenario: 'ai',
+    open: openAiSettings,
+  },
+  {
+    name: 'ai opt-in',
+    scenario: 'ai',
+    open: async (page) => {
+      await openAiSettings(page);
+      await page.getByTestId('ai-settings.connection.0191f0a0-0000-7000-8000-000000000002.use').click();
+      await expect(page.getByTestId('ai-settings.access.cancel')).toBeFocused();
+    },
+  },
+  {
+    // WP 5.17 (plan §3.7): the Ask box over a query tab, then what is sent.
+    name: 'ai ask',
+    scenario: 'ai',
+    open: async (page) => {
+      await openSqlite(page);
+      await runFromPalette(page, 'New query tab');
+      await page.locator('[data-testid="query.editor"] .cm-content').click();
+      await page.keyboard.press('ControlOrMeta+L');
+      await expect(page.getByTestId('aiAssistant.ask.prompt')).toBeFocused();
+      await page.keyboard.type('customers with two orders');
+    },
+  },
+  {
+    name: 'ai context',
+    scenario: 'ai',
+    open: async (page) => {
+      await openSqlite(page);
+      await runFromPalette(page, 'New query tab');
+      await page.locator('[data-testid="query.editor"] .cm-content').click();
+      await page.keyboard.press('ControlOrMeta+L');
+      await page.keyboard.type('customers with two orders');
+      await page.keyboard.press('Enter');
+      await expect(page.getByTestId('aiAssistant.context.dialog')).toBeVisible();
     },
   },
   {

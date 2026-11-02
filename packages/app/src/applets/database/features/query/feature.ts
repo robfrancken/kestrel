@@ -31,13 +31,14 @@ import {
   saveTab,
 } from './composables/entry-points';
 import { EDITOR_KEY_COMMANDS } from './composables/editor-keys';
+import { createQueryEditorService, NO_QUERY_EDITORS } from './composables/editor-service';
 import { handoffCommands } from './composables/handoff';
 import { commitEditsCommand, pasteAsNewRowsCommand } from './editing/commands';
 import { disposeAllResultEditing } from './editing/use-result-editing';
 import { currentStatement } from './composables/run';
 import { createSchemaCache } from './composables/schema-provider';
 import { switchDatabase } from './composables/session';
-import { DEFAULT_PAYLOAD, type QueryTab, type QueryTabPayload } from './composables/tab-controller';
+import { DEFAULT_PAYLOAD, named, type QueryTab, type QueryTabPayload } from './composables/tab-controller';
 import {
   createQueryTabs,
   QUERY_TAB_TYPE,
@@ -112,7 +113,7 @@ function nextNumber(i18n: FeatureContext['i18n']): number {
   let max = 0;
   for (const bucket of workspace.connections)
     for (const tab of bucket.tabs) {
-      const n = Number(pattern.exec(tab.title)?.[1] ?? 0);
+      const n = (tab.payload as Partial<QueryTabPayload>).number ?? Number(pattern.exec(tab.title)?.[1] ?? 0);
       if (tab.type === QUERY_TAB_TYPE && n > max) max = n;
     }
   return max + 1;
@@ -135,15 +136,17 @@ export async function openQueryTab(
 ): Promise<string> {
   if (args.connectionId) await activate(ctx, args.connectionId);
   const connectionId = useWorkspaceStore().activeConnectionId;
+  const number = args.title === undefined ? nextNumber(ctx.i18n) : undefined;
   const payload: QueryTabPayload = {
     ...DEFAULT_PAYLOAD,
     savedQueryId: args.savedQueryId ?? null,
     ...(args.file ? { file: args.file } : {}),
+    ...(number === undefined ? {} : { number }),
   };
   const tab: TabState = {
     id: uuidv7(),
     type: QUERY_TAB_TYPE,
-    title: args.title ?? ctx.i18n.t('query.tab.title', { n: nextNumber(ctx.i18n) }),
+    title: args.title ?? ctx.i18n.t('query.tab.title', { n: number }),
     connectionId,
     pinned: false,
     payload,
@@ -253,8 +256,15 @@ export default defineFeature({
       type: QUERY_TAB_TYPE,
       component: () => import('./components/QueryTab.vue'),
       icon: FileCode,
+      // An untitled tab's "Query N" in the interface language; a file's name, or the name the user gave, as it is.
       title: (tab: TabOf<QueryTabPayload>) =>
-        feature ? fileTabTitle(tab, feature.platform.platform, feature.i18n) : tab.title,
+        !feature
+          ? tab.title
+          : tab.payload.file || tab.payload.number === undefined
+            ? fileTabTitle(tab, feature.platform.platform, feature.i18n)
+            : feature.i18n.t('query.tab.title', { n: tab.payload.number }),
+      titleIsName: (tab: TabOf<QueryTabPayload>) =>
+        tab.payload.file !== undefined || tab.payload.number === undefined,
       status: fileTabStatus,
       restoreAlways: restoresAlways,
       async canClose(tab) {
@@ -308,7 +318,8 @@ export default defineFeature({
             label: ctx.i18n.t('query.rename.label'),
             initial: tab.title,
           }));
-        if (title?.trim()) ctx.tabs.update(tabId, { title: title.trim() });
+        if (title?.trim())
+          ctx.tabs.update(tabId, { title: title.trim(), payload: named(tab.payload as QueryTabPayload) });
       },
     },
     {
@@ -630,6 +641,11 @@ export default defineFeature({
       }),
       files: { prompt: savePrompt, remember: (path) => rememberFile(ctx, path) },
     });
+    // The tabs on screen, for the AI assistant (WP 5.17 plan §3.7.1).
+    ctx.services.register(
+      'queryEditor',
+      createQueryEditorService({ peek: (tabId) => tabs.peek(tabId), active: () => ctx.tabs.active() }),
+    );
     // `query.running` follows the active tab (spec 02 §9.2).
     const stopRunning = watchEffect(() => {
       void tabs.revision.value;
@@ -660,6 +676,7 @@ export default defineFeature({
       ),
     );
     return () => {
+      ctx.services.register('queryEditor', NO_QUERY_EDITORS);
       clearTimeout(offer);
       stopRunning();
       stopChecks();

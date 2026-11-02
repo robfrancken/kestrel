@@ -37,12 +37,13 @@ export function parseKey(key: string): { source: string; folders: string[]; id: 
 
 /**
  * Engines whose imported connections start at verify-full, as new ones do in the form: SQL Server's Prefer doesn't check
- * the certificate, and Redshift's chain to public authorities (review of #452, a coordinator decision).
+ * the certificate, and Redshift's and ClickHouse Cloud's chain to public authorities (review of #452, a coordinator
+ * decision; WP 5.5).
  */
-const VERIFIED_BY_DEFAULT: readonly EngineId[] = ['sqlserver', 'redshift'];
+const VERIFIED_BY_DEFAULT: readonly EngineId[] = ['sqlserver', 'redshift', 'clickhouse'];
 
 /**
- * A draft with every field at its default: no group, `development`, TLS preferred (verified for SQL Server and Redshift,
+ * A draft with every field at its default: no group, `development`, TLS preferred (verified for SQL Server, Redshift and ClickHouse,
  * disabled for files).
  */
 export function emptyDraft(name: string, engine: EngineId): ConnectionDraft {

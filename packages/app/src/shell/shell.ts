@@ -1,9 +1,12 @@
-import { brand } from '@suite/brand';
+import { brand, withBrand } from '@suite/brand';
 import { EDITOR_GROUPS_MAX, suiteError, SuiteErrorException } from '@suite/contracts';
 import type { Pinia } from 'pinia';
 import { computed, shallowRef, watch, watchEffect, type ComputedRef, type Ref } from 'vue';
 
-import { createShellI18n, type ShellI18n } from '../i18n';
+import { createShellI18n, englishCatalog, type ShellI18n } from '../i18n';
+import { availableLanguages, languageLoaders, withPseudoLanguages } from '../i18n/catalogs';
+import { applyLanguage } from '../i18n/language';
+import { createLanguageSwitcher } from '../i18n/switcher';
 import type { ShellPlatform } from '../platform';
 import { createCommands, type CommandRegistry } from '../services/commands';
 import { createContextKeys } from '../services/context-keys';
@@ -96,7 +99,8 @@ export function createShell(options: ShellOptions): Shell {
   const paneUi = createPaneUi();
   const dialogs = createDialogs();
   const toasts = createToasts();
-  const i18n = createShellI18n(options.catalogs ?? []);
+  const languages = availableLanguages(import.meta.env.DEV);
+  const i18n = createShellI18n(options.catalogs ?? [], withBrand, languages);
   const t = (key: string, params?: Record<string, unknown>): string => i18n.global.t(key, params ?? {});
   const core = createCoreConnection(options.connector, {
     windowId: platform.windowId,
@@ -182,6 +186,7 @@ export function createShell(options: ShellOptions): Shell {
     executionConfirm: { confirm: (request) => dialogs.confirmExecution(request) },
     activeRow: createActiveRow(),
     linkPresenter: refuseLinks,
+    queryEditor: { byTab: () => null, active: () => null },
   });
   const links = createLinkService({
     scheme: brand.executableName,
@@ -330,6 +335,23 @@ export function createShell(options: ShellOptions): Shell {
         },
       ),
     );
+    // The interface language (WP 5.22): `general.language`, else the OS's languages.
+    disposers.push(
+      applyLanguage(
+        computed(() => settings.settings),
+        {
+          switcher: createLanguageSwitcher(i18n, {
+            loaders: withPseudoLanguages(languageLoaders(), languages, () =>
+              englishCatalog(options.catalogs ?? []),
+            ),
+            fill: withBrand,
+            english: i18n.global.getLocaleMessage('en'),
+          }),
+          available: languages,
+          preferred: () => navigator.languages,
+        },
+      ),
+    );
     disposers.push(
       applyAccent(
         computed(() =>
@@ -360,7 +382,9 @@ export function createShell(options: ShellOptions): Shell {
     disposers.push(
       watch(
         // Home isn't a context key, but Go to Home's enabled state follows it; the pane commands', the pane count.
+        // The labels follow the interface language.
         () => [
+          i18n.global.locale.value,
           keymap.value,
           JSON.stringify(context.view),
           workspace.home,

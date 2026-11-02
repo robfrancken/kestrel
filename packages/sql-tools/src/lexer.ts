@@ -43,6 +43,8 @@ const PG_WORD = /[A-Za-z_\u0080-\uffff][A-Za-z0-9_$\u0080-\uffff]*/y;
 /** Postgres dollar-quote tag characters (an identifier without `$`; no length limit). */
 const isTagChar = (code: number): boolean =>
   (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || code === 95 || isDigit(code) || code >= 0x80;
+/** ClickHouse's word characters (`isWordCharASCII`): its heredoc tags, and what follows `$` in a name. */
+const isAsciiWordChar = (code: number): boolean => isWordStart(code) || isDigit(code);
 
 /** Thrown inside the lexer when the token at hand needs input beyond the window. */
 const MORE = new Error('more input needed');
@@ -51,8 +53,16 @@ const enum Long {
   Line,
   Block,
   Quoted,
-  Bracket,
+  /** Ends at the first `close`: a dollar quote, or a Unicode-quoted string or name. */
   Dollar,
+  /** A ClickHouse heredoc: as Dollar, but one the final input never closes was no heredoc. */
+  Heredoc,
+  /**
+   * A `$…$` whose tag ClickHouse 25.8 and later refuse but 25.3–25.7 take (anything up to the next `$`): `close` is ''
+   * until the next `$` is found, then the opener. It is an `other` token when the opener comes again (an older server
+   * reads a heredoc there), and otherwise no token at all.
+   */
+  OldHeredoc,
   CopyLine,
 }
 
@@ -97,7 +107,15 @@ export class Lexer {
   private readonly bytesLiterals: boolean;
   private readonly bitStrings: boolean;
   private readonly dollarQuotes: boolean;
+  private readonly heredocs: boolean;
+  private readonly dollarNames: boolean;
+  private readonly identifierEscapes: boolean;
+  private readonly unicodeQuotes: boolean;
+  private readonly asciiWords: boolean;
   private readonly hashComments: boolean;
+  private readonly hashCommentNeedsSpace: boolean;
+  private readonly slashComments: boolean;
+  private readonly verticalDelimiter: boolean;
   private readonly dashCommentNeedsSpace: boolean;
   private readonly nestedComments: boolean;
   private readonly userVariables: boolean;
@@ -185,7 +203,15 @@ export class Lexer {
     this.bytesLiterals = rules.bytesLiterals;
     this.bitStrings = rules.bitStrings;
     this.dollarQuotes = rules.dollarQuotes;
+    this.heredocs = rules.heredocs;
+    this.dollarNames = rules.dollarNames;
+    this.identifierEscapes = rules.identifierEscapes;
+    this.unicodeQuotes = rules.unicodeQuotes;
+    this.asciiWords = rules.asciiWords;
     this.hashComments = rules.hashComments;
+    this.hashCommentNeedsSpace = rules.hashCommentNeedsSpace;
+    this.slashComments = rules.slashComments;
+    this.verticalDelimiter = rules.splitOnVerticalDelimiter;
     this.dashCommentNeedsSpace = rules.dashCommentNeedsSpace;
     this.nestedComments = rules.nestedComments;
     this.userVariables = rules.userVariables;
@@ -207,7 +233,8 @@ export class Lexer {
       (rules.semicolonEnds ? ';' : '') +
       // A GO line is checked at each line start.
       (rules.batchSeparator ? '\n' : '') +
-      (rules.dollarQuotes ? '$' : '') +
+      (rules.dollarQuotes || rules.heredocs ? '$' : '') +
+      (rules.splitOnVerticalDelimiter ? '\\' : '') +
       (rules.parenthesesHoldDelimiter ? '()' : '') +
       (rules.backtickIdentifiers ? '`' : '') +
       (rules.hashComments ? '#' : '') +
@@ -286,12 +313,16 @@ export class Lexer {
         }
         last = ++i;
       } else {
+        // A Unicode quote starts a string or a name, which the lexer reads.
+        if (this.unicodeQuotes && (code === 0x2018 || code === 0x201c)) break;
         const point = text.codePointAt(i - base) ?? code;
         const width = point > 0xffff ? 2 : 1;
-        if (isSpace(code)) {
+        if (this.blank(code)) {
           run = -1;
         } else {
-          if (run === -1) {
+          // ClickHouse's names are ASCII: the character ends the run, so a `$` after it may start a heredoc.
+          if (this.asciiWords) run = -1;
+          else if (run === -1) {
             run = i;
             digitRun = false;
           }
@@ -451,29 +482,44 @@ export class Lexer {
           this.doubleQuotedStrings ? 'string' : 'quotedIdentifier',
           0,
           '"',
-          this.doubleQuotedStrings && this.backslashEscapes,
+          this.doubleQuotedStrings ? this.backslashEscapes : this.identifierEscapes,
         );
       case 96: // `
         if (!this.backtickIdentifiers) break;
-        return this.long(Long.Quoted, at, at + 1, 'quotedIdentifier', 0, '`', false);
+        return this.long(Long.Quoted, at, at + 1, 'quotedIdentifier', 0, '`', this.identifierEscapes);
       case 91: // [
         if (!this.bracketIdentifiers) return this.token('punctuation', at + 1);
-        return this.long(Long.Bracket, at, at + 1, 'quotedIdentifier', 0, ']', false);
+        // SQL Server and SQLite double a ] inside a [...] name, as the other quotes are doubled.
+        return this.long(Long.Quoted, at, at + 1, 'quotedIdentifier', 0, ']', false);
       case 45: // -
         // `--` comments; MySQL needs whitespace or a control character after them.
         if (this.code(at + 1) === 45 && (!this.dashCommentNeedsSpace || this.code(at + 2) <= 32)) {
           return this.long(Long.Line, at, at + 2, 'comment', 0, '', false);
         }
         break;
-      case 35: // #
-        if (this.hashComments) return this.long(Long.Line, at, at + 1, 'comment', 0, '', false);
+      case 35: /* # */ {
+        // ClickHouse's `#` needs a space or `!` after it (`# note`, `#!shebang`); `#x` is an error.
+        const next = this.hashCommentNeedsSpace ? this.code(at + 1) : 32;
+        if (this.hashComments && (next === 32 || next === 33))
+          return this.long(Long.Line, at, at + 1, 'comment', 0, '', false);
+        if (this.hashComments) return this.token('other', at + 1);
         if (this.hashIdentifiers) {
           const length = this.match(HASH_NAME, at);
           if (length) return this.token('identifier', at + length);
         }
         break;
+      }
       case 47: // /
         if (this.code(at + 1) === 42) return this.blockComment(at);
+        if (this.slashComments && this.code(at + 1) === 47)
+          return this.long(Long.Line, at, at + 2, 'comment', 0, '', false);
+        break;
+      case 92: // \
+        // ClickHouse's `\G` ends a statement, as `;` does.
+        if (this.verticalDelimiter && this.code(at + 1) === 71) {
+          this.isDelimiter = this.splitting && this.delimiter === ';';
+          return this.token('punctuation', at + 2);
+        }
         break;
       case 42: // *
         if (this.executable && this.code(at + 1) === 47) {
@@ -498,6 +544,8 @@ export class Lexer {
           return this.long(Long.Quoted, at, at + 2, 'string', 0, "'", false);
         break;
       case 36: // $
+        if (this.heredocs) return this.heredoc(at);
+        if (this.dollarNames) return this.dollarName(at);
         if (this.dollarQuotes) return this.dollar(at);
         if (this.moneyLiterals) return this.money(at);
         break;
@@ -509,6 +557,18 @@ export class Lexer {
         break;
     }
 
+    if (this.unicodeQuotes && (char === 0x2018 || char === 0x201c)) {
+      const string = char === 0x2018;
+      return this.long(
+        Long.Dollar,
+        at,
+        at + 1,
+        string ? 'string' : 'quotedIdentifier',
+        0,
+        string ? '’' : '”',
+        false,
+      );
+    }
     if (char === 63 || (char < 128 && this.parameterStarts[char] === 1)) {
       const length = this.match(NAMED_PARAMETER, at);
       if (length) return this.token('parameter', at + length);
@@ -519,10 +579,14 @@ export class Lexer {
       const next = this.code(end);
       // `1.5`, `1e3` and `0x1F` (also `0b`, `0o`) go to the regex.
       const prefixed = end === at + 1 && char === 48 && /[xXbBoO]/.test(String.fromCharCode(next));
-      if (next !== 46 && next !== 69 && next !== 101 && !prefixed) return this.token('number', end);
+      if (next !== 46 && next !== 69 && next !== 101 && !prefixed) return this.numberAt(at, end);
     } else if (isWordStart(char)) {
       const end = this.run(at + 1, isWordPart);
-      if (this.code(end) < 0x80 || this.extraSpaces.has(this.code(end))) return this.word(at, end - at);
+      const after = this.code(end);
+      if (this.asciiWords || after < 0x80 || this.extraSpaces.has(after)) return this.word(at, end - at);
+    } else if (char > 0x7f && this.asciiWords) {
+      if (this.blank(char)) return this.whitespace(at);
+      return this.token('other', at + (char >= 0xd800 && char <= 0xdbff && at + 1 < this.limit ? 2 : 1));
     } else if (char > 0x7f && (this.extraSpaces.has(char) || (isSpace(char) && !this.unicodeIdentifiers))) {
       return this.whitespace(at);
     }
@@ -530,7 +594,7 @@ export class Lexer {
     if (number) {
       // `1e`, `1e+`, `0x` at the window's edge may continue (`1e+5`, `0x1F`): wait for more before deciding.
       if (!this.final && at + number + 3 > this.limit) throw MORE;
-      return this.token('number', at + number);
+      return isDigit(char) ? this.numberAt(at, at + number) : this.token('number', at + number);
     }
     const word = this.match(this.unicodeIdentifiers ? PG_WORD : WORD, at);
     if (word) return this.word(at, this.beforeSpace(at, word));
@@ -538,6 +602,18 @@ export class Lexer {
     if (operator) return this.token('operator', at + operator);
     if (isSpace(char)) return this.whitespace(at);
     this.token('other', at + (char >= 0xd800 && char <= 0xdbff && at + 1 < this.limit ? 2 : 1));
+  }
+
+  /**
+   * A number that starts with a digit and ends at `end`. With `dollarNames`, ASCII word characters right after it make
+   * it a name, as ClickHouse reads `1a` (and `0x` with no hex digits): one that stops at a `$`, so `1a$$…$$` is `1a`
+   * and a heredoc.
+   */
+  private numberAt(at: number, end: number): void {
+    if (!this.dollarNames || !isAsciiWordChar(this.code(end))) return this.token('number', end);
+    let name = end + 1;
+    while (isAsciiWordChar(this.code(name))) name++;
+    this.token('identifier', name);
   }
 
   /**
@@ -630,6 +706,29 @@ export class Lexer {
   }
 
   /**
+   * ClickHouse's `$`: a heredoc (`$$`, `$tag$`, the tag ASCII word characters), when the rest of the text closes it;
+   * otherwise a name or a lone `$` (`dollarName`), decided in `resume` once the input is final. A `$…$` with any other
+   * tag that comes again later is a heredoc on servers before 25.8, so it is an `other` token (`Long.OldHeredoc`).
+   */
+  private heredoc(at: number): void {
+    let end = at + 1;
+    while (isAsciiWordChar(this.code(end))) end++;
+    const next = this.code(end);
+    if (next === 36) return this.long(Long.Heredoc, at, end + 1, 'string', 0, this.slice(at, end + 1), false);
+    if (next === -1) return this.dollarName(at);
+    // Before 25.8 the tag runs to the next `$` (`$-$`, `$a'$`): resume decides once it knows whether that comes again.
+    this.long(Long.OldHeredoc, at, end, 'other', 0, '', false);
+  }
+
+  /** A name that starts with `$` (`$x`, `$1`, `$t$x`), or a lone `$` before anything else. */
+  private dollarName(at: number): void {
+    if (!isAsciiWordChar(this.code(at + 1))) return this.token('other', at + 1);
+    let end = at + 2;
+    while (isWordPart(this.code(end))) end++;
+    this.token('identifier', end);
+  }
+
+  /**
    * T-SQL's `$`: a money literal (`$1.50`), a pseudo-column (`$action`, `$identity`), or a bare `$`, which is a money
    * literal too (0.00): a word right after it is a token of its own (`$UPDATE` is `$ UPDATE`).
    */
@@ -705,16 +804,38 @@ export class Lexer {
         if (newline !== -1 && newline < limit) return finish(newline);
         return this.final ? finish(limit) : pause(limit);
       }
-      case Long.Bracket: {
-        const close = text.indexOf(']', i);
-        if (close !== -1 && close < limit) return finish(close + 1);
-        return this.final ? unclosed() : pause(limit);
-      }
-      case Long.Dollar: {
+      case Long.Dollar:
+      case Long.Heredoc: {
         const close = text.indexOf(partial.close, i);
         if (close !== -1 && close + partial.close.length <= limit)
           return finish(close + partial.close.length);
-        return this.final ? unclosed() : pause(Math.max(i, limit - partial.close.length + 1));
+        if (!this.final) return pause(Math.max(i, limit - partial.close.length + 1));
+        if (partial.kind === Long.Dollar) return unclosed();
+        // Never closed, so no heredoc: its `$` is read again as a name or a lone `$`.
+        this.partial = null;
+        return this.dollarName(partial.start);
+      }
+      case Long.OldHeredoc: {
+        if (partial.close === '') {
+          const dollar = text.indexOf('$', i);
+          if (dollar === -1 || dollar >= limit) {
+            if (!this.final) return pause(limit);
+            this.partial = null;
+            return this.dollarName(partial.start);
+          }
+          partial.close = text.slice(partial.start - base, dollar + 1);
+          i = dollar + 1;
+        }
+        const again = text.indexOf(partial.close, i);
+        // An older server reads a heredoc to the opener's next copy, which this reading can't hide anything from: the
+        // opener alone is an `other` token, so the statement is `unknown` (review of #497).
+        if (again !== -1 && again + partial.close.length <= limit) {
+          this.partial = null;
+          return this.token('other', partial.start + partial.close.length);
+        }
+        if (!this.final) return pause(Math.max(i, limit - partial.close.length + 1));
+        this.partial = null;
+        return this.dollarName(partial.start);
       }
       case Long.Block: {
         let depth = partial.depth;

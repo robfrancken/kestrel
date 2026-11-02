@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import {
@@ -11,16 +11,15 @@ import {
   type SecretKey,
 } from '@suite/contracts';
 import type { DriverDescriptor } from '@suite/driver-api';
-import { startupProblems } from '@suite/sql-tools';
 import { v7 as uuidv7 } from 'uuid';
 
 import { pathGrantsOf } from '../files';
 import { uniqueName } from '../importers/common';
+import { readSourceFile } from '../importers/source-file';
 import { removeTargetLinks } from '../projects/service';
-import { preConnectProblems } from '../runtime/pre-connect';
-import { egressOf, runtimeInternals } from '../runtime/internals';
-import { engineDialect } from '../runtime/safety';
-import { refuseCloudConflict } from '../runtime/connection-manager';
+import { endpointChanged } from '../runtime/endpoint';
+import { forgetEndpoint } from '../runtime/internals';
+import { validateRunnable } from '../runtime/runnable';
 import { defineHandlers, type HandlerContext } from '../server/handlers';
 import type { CoreServices } from '../services';
 import type { AppStore } from '../store/types';
@@ -55,48 +54,6 @@ async function secretStorageWeak(services: CoreServices): Promise<boolean> {
     return (await services.main.main.secrets.status()).weak;
   } catch {
     return false;
-  }
-}
-
-/** Ends a connection's egress rules once nothing open still works on them (hand-built test services have none). */
-function forgetEndpoint(services: CoreServices, id: string): void {
-  if (egressOf(services)) runtimeInternals(services).connections.forgetEndpoint(id);
-}
-
-/** Whether a saved connection now reaches a different host: its egress rule no longer fits. */
-const endpointChanged = (
-  before: Pick<ConnectionConfig, 'host' | 'port' | 'socketPath' | 'ssh'>,
-  after: Pick<ConnectionConfig, 'host' | 'port' | 'socketPath' | 'ssh'>,
-): boolean =>
-  before.host !== after.host ||
-  before.port !== after.port ||
-  before.socketPath !== after.socketPath ||
-  JSON.stringify(before.ssh) !== JSON.stringify(after.ssh);
-
-/**
- * Refuses startup SQL that does more than change session settings or read, and a pre-connect command that breaks the
- * rules (database 1.x §7.3), before anything is encrypted or stored.
- */
-function validateRunnable(services: CoreServices, draft: ConnectionDraft): void {
-  refuseCloudConflict(draft);
-  if (draft.startupSql?.trim()) {
-    const problems = startupProblems(draft.startupSql, engineDialect(services.drivers, draft.engine));
-    if (problems.length > 0)
-      throw suiteError('INVALID_INPUT', 'Startup SQL may only change session settings or read', {
-        data: { field: 'startupSql', problems },
-      });
-  }
-  if (draft.preConnect) {
-    const problems = preConnectProblems(draft.preConnect, process.platform);
-    const first = problems[0];
-    if (first)
-      throw suiteError(
-        'INVALID_INPUT',
-        `The pre-connect command isn't valid (${first.field}: ${first.reason})`,
-        {
-          data: { field: first.field, problems },
-        },
-      );
   }
 }
 
@@ -161,9 +118,13 @@ function parseUrl(services: CoreServices, url: string): ReturnType<DriverDescrip
         ? 'That is not a connection URL or a database file'
         : `${scheme}:// URLs are not supported`,
     );
-  // None is ever set from a URL, whatever a driver returns (database 1.x §7.3, E16; tunnel and auth: WP 4.1).
+  // None is ever set from a URL, whatever a driver returns (database 1.x §7.3, E16; tunnel and auth: WP 4.1). The
+  // draft names the engine the URL routed to, whatever the driver set (WP 5.1: an external driver sets none).
   const parsed = services.drivers.get(info.engine).parseUrl(text);
-  return { ...parsed, draft: omit(parsed.draft, 'startupSql', 'preConnect', 'tunnel', 'auth') };
+  return {
+    ...parsed,
+    draft: { ...omit(parsed.draft, 'startupSql', 'preConnect', 'tunnel', 'auth'), engine: info.engine },
+  };
 }
 
 interface ExportFile {
@@ -203,15 +164,13 @@ async function exportFile(store: AppStore, ids: string[], filePath: string): Pro
   return { count: connections.length };
 }
 
+/**
+ * Reads the chosen file as the importers read another app's (fix/test-secret-endpoint): capped at
+ * SETTINGS_FILE_MAX_BYTES, in a reader thread with a deadline. NOT_FOUND, INVALID_INPUT (too large), TIMEOUT or
+ * IO_ERROR before it is parsed.
+ */
 async function readExportFile(filePath: string): Promise<{ groups: unknown[]; connections: unknown[] }> {
-  let text: string;
-  try {
-    text = await readFile(filePath, 'utf8');
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT')
-      throw suiteError('NOT_FOUND', `No file at ${filePath}`);
-    throw suiteError('IO_ERROR', `Could not read ${filePath}`, { detail: (error as Error).message });
-  }
+  const text = (await readSourceFile(filePath)).toString('utf8');
   let parsed: { format?: unknown; version?: unknown; groups?: unknown; connections?: unknown };
   try {
     parsed = JSON.parse(text) as typeof parsed;

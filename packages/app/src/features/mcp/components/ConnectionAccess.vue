@@ -7,7 +7,11 @@ import { useI18n } from 'vue-i18n';
 import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
 import { visibleControls } from '#app/shared/controls';
 import type { Agents } from '../composables/agents';
-import type { ConnectionGroup, ConnectionRow, OptInRequest } from '../composables/connections';
+import type {
+  McpConnectionGroup as ConnectionGroup,
+  McpConnectionRow as ConnectionRow,
+  OptInRequest,
+} from '../composables/connections';
 import { useFailedToast } from '../composables/failed';
 import OptInDialog from './OptInDialog.vue';
 
@@ -93,7 +97,7 @@ const groupId = (group: ConnectionGroup): string => group.project?.id ?? 'none';
       class="flex flex-col gap-1"
       :data-testid="`mcp.connections.group.${groupId(group)}`"
     >
-      <h5 class="text-text-2 text-xs font-medium">
+      <h5 class="text-text-2 text-xs font-medium" :translate="group.project ? 'no' : undefined">
         {{ group.project ? visibleControls(group.project.name) : t('mcp.connections.noProject') }}
       </h5>
       <ul class="border-line divide-line divide-y rounded-lg border">
@@ -103,7 +107,9 @@ const groupId = (group: ConnectionGroup): string => group.project?.id ?? 'none';
           class="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2 text-sm"
           :data-testid="`mcp.connection.${row.id}`"
         >
-          <span class="min-w-0 flex-1 truncate font-medium">{{ visibleControls(row.name) }}</span>
+          <span class="min-w-0 flex-1 truncate font-medium" translate="no">{{
+            visibleControls(row.name)
+          }}</span>
           <EnvironmentBadge :environment="row.environment" />
           <template v-if="row.access?.needsConfirm">
             <span class="text-text-2 text-xs" data-testid="mcp.connection.becameProtected">{{

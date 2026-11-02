@@ -12,7 +12,7 @@ import { defineMockHandlers } from '../runtime/define';
 import { compareCells, matches } from '../runtime/filters';
 import { countSql, selectSql } from '../runtime/sql';
 import type { MockState } from '../runtime/state';
-import { keyOf } from '../runtime/tables';
+import { keyOf, rowEditsOff } from '../runtime/tables';
 
 // Filtering and sorting scan every row. Up to a million (the huge scenario's big_events, WP 2.2 acceptance
 // criterion 1): sort keys are read once per row rather than per comparison, and for generated tables, which never
@@ -120,8 +120,9 @@ export default defineMockHandlers({
       return shown.map((c) => row[c] ?? null);
     };
     const key = relation.kind === 'table' ? keyOf(structure) : null;
-    const editable: Pick<ResultInfo, 'editable' | 'notEditableReason'> =
-      relation.kind !== 'table'
+    const editable: Pick<ResultInfo, 'editable' | 'notEditableReason'> = rowEditsOff(mock, ref.connectionId)
+      ? { editable: null, notEditableReason: 'asyncMutations' }
+      : relation.kind !== 'table'
         ? { editable: null, notEditableReason: 'readOnly' }
         : key
           ? { editable: { table: structure.ref, keyColumns: key }, notEditableReason: null }

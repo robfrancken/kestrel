@@ -11,7 +11,7 @@ export const CORE_PORT_MESSAGE = 'suite:core-port';
 export const WINDOW_PORT_MESSAGE = 'window-port';
 /**
  * ROB-89, ROB-99: main grants the core the files the user chose, of one kind (`sql` for sqlFiles.*; `read`, `import`, `write`,
- * `folder` for the transfer and import/export methods; `database`, `key` and `project` for saved paths, ROB-121), and the core answers once it recorded them. Equal to
+ * `folder` for the transfer and import/export methods; `database`, `key` and `project` for saved paths, ROB-121; `sync` for sync's target, WP 5.20), and the core answers once it recorded them. Equal to
  * `FILE_GRANT_MESSAGE`, `FILE_GRANT_RESULT_MESSAGE`, `FILE_GRANT_ACCESS` and `FILE_GRANT_PATHS_MAX` in `@suite/core` (a
  * test keeps them equal).
  */
@@ -26,6 +26,10 @@ export const FILE_GRANT_ACCESS = [
   'database',
   'key',
   'project',
+  // WP 5.20 (2.47.0): a sync target.
+  'sync',
+  // WP 5.2 (2.48.0): a .suitedriver file to install.
+  'plugin',
 ] as const;
 export type FileGrantAccess = (typeof FILE_GRANT_ACCESS)[number];
 /** The most paths one grant message carries (the core drops a longer one); main sends more in batches. */

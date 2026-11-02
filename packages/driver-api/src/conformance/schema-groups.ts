@@ -1,4 +1,5 @@
 import {
+  isSuiteError,
   suiteError,
   type CellValue,
   type FilterCondition,
@@ -41,28 +42,49 @@ export function introspectionGroup(ctx: SuiteContext): void {
     }
   });
 
-  it('reports the primary key, unique email and comment of suite_customers', () => {
-    expect(customers.primaryKey).toHaveLength(1);
-    const unique =
-      customers.uniques.some((u) => u.columns.length === 1 && u.columns[0] === 'email') ||
-      customers.indexes.some((i) => i.unique && i.columns.length === 1 && i.columns[0]?.name === 'email');
-    expect(unique).toBe(true);
-    expect(customers.comment).toMatch(/\S/);
-    expect(customers.columns.find((c) => c.isPrimaryKey)?.name).toBe(customers.primaryKey?.[0]);
-  });
+  // An engine without unique constraints declares the case, and its fixture creates none (WP 5.5).
+  const noUniques = ctx.options.skipCases?.['introspection.uniques'];
+  it(
+    noUniques === undefined
+      ? 'reports the primary key, unique email and comment of suite_customers'
+      : `reports the primary key and comment of suite_customers, and no unique constraint (unique email skipped: ${noUniques})`,
+    () => {
+      expect(customers.primaryKey).toHaveLength(1);
+      if (noUniques === undefined) {
+        const unique =
+          customers.uniques.some((u) => u.columns.length === 1 && u.columns[0] === 'email') ||
+          customers.indexes.some((i) => i.unique && i.columns.length === 1 && i.columns[0]?.name === 'email');
+        expect(unique).toBe(true);
+      } else expect(customers.uniques).toEqual([]);
+      expect(customers.comment).toMatch(/\S/);
+      expect(customers.columns.find((c) => c.isPrimaryKey)?.name).toBe(customers.primaryKey?.[0]);
+    },
+  );
 
   const ordersKey = () => orders.foreignKeys.find((f) => f.referencedTable === 'suite_customers');
 
-  it('reports the foreign key, composite index and check of suite_orders', () => {
-    expect(ordersKey()?.columns).toEqual(['customer_id']);
-    expect(orders.indexes.some((i) => !i.primary && i.columns.length >= 2)).toBe(true);
-    expect(orders.checks.length).toBeGreaterThan(0);
-    expect(customers.referencedBy.some((r) => r.table === 'suite_orders')).toBe(true);
-  });
+  // An engine without foreign keys declares the case, and its fixture creates none (WP 5.5).
+  const noForeignKeys = ctx.options.skipCases?.['introspection.foreignKeys'];
+  it(
+    noForeignKeys === undefined
+      ? 'reports the foreign key, composite index and check of suite_orders'
+      : `reports the composite index and check of suite_orders, and no foreign key (foreign key skipped: ${noForeignKeys})`,
+    () => {
+      expect(orders.indexes.some((i) => !i.primary && i.columns.length >= 2)).toBe(true);
+      expect(orders.checks.length).toBeGreaterThan(0);
+      if (noForeignKeys === undefined) {
+        expect(ordersKey()?.columns).toEqual(['customer_id']);
+        expect(customers.referencedBy.some((r) => r.table === 'suite_orders')).toBe(true);
+      } else {
+        expect(orders.foreignKeys).toEqual([]);
+        expect(customers.referencedBy).toEqual([]);
+      }
+    },
+  );
 
   // An engine without cascading foreign keys declares the case, and its fixture's key has no delete action.
   const noCascade = ctx.options.skipCases?.['introspection.foreignKeyCascade'];
-  it(
+  it.skipIf(noForeignKeys !== undefined)(
     noCascade === undefined
       ? "reports suite_orders' foreign key as ON DELETE CASCADE"
       : `reports suite_orders' foreign key with no delete action (ON DELETE CASCADE skipped: ${noCascade})`,
@@ -203,7 +225,7 @@ const group = (op: 'and' | 'or', items: FilterGroup['items'], enabled = true): F
 
 async function idsMatching(ctx: SuiteContext, filters: FilterGroup | null): Promise<number[]> {
   const ref = await filterProbe(ctx);
-  const sql = ctx.dialect.select({
+  const sql = await ctx.dialect.select({
     ref,
     columns: ['id'],
     filters,
@@ -269,11 +291,11 @@ export function filtersGroup(ctx: SuiteContext): void {
 export function countGroup(ctx: SuiteContext): void {
   it('counts all rows and filtered rows', async () => {
     const ref = await filterProbe(ctx);
-    const all = await run(ctx.session, ctx.dialect.count({ ref, filters: null }));
+    const all = await run(ctx.session, await ctx.dialect.count({ ref, filters: null }));
     expect(toNumber(all.rows[0]?.[0])).toBe(5);
     const some = await run(
       ctx.session,
-      ctx.dialect.count({ ref, filters: group('and', [condition('score', 'gte', 20)]) }),
+      await ctx.dialect.count({ ref, filters: group('and', [condition('score', 'gte', 20)]) }),
     );
     expect(toNumber(some.rows[0]?.[0])).toBe(3);
   });
@@ -328,7 +350,7 @@ export function rowChangesGroup(ctx: SuiteContext): void {
       ],
       returning: true,
     };
-    expect(ctx.dialect.rowChanges(input)).toEqual(ctx.dialect.rowChanges(structuredClone(input)));
+    expect(await ctx.dialect.rowChanges(input)).toEqual(await ctx.dialect.rowChanges(structuredClone(input)));
   });
 }
 
@@ -336,7 +358,10 @@ export function structureGroup(ctx: SuiteContext): void {
   const name = 'suite_probe_structure';
   const apply = async (ref: ObjectRef, change: TableChange): Promise<TableStructure> => {
     const current = await ctx.session.introspector.table(ref);
-    const { statements } = ctx.dialect.structure({ kind: 'alterTable', ref, changes: [change] }, current);
+    const { statements } = await ctx.dialect.structure(
+      { kind: 'alterTable', ref, changes: [change] },
+      current,
+    );
     for (const sql of statements) await run(ctx.session, sql);
     return ctx.session.introspector.table(ref);
   };
@@ -353,14 +378,33 @@ export function structureGroup(ctx: SuiteContext): void {
     expect(s.columns.map((c) => c.name)).not.toContain('memo');
   });
 
-  it('adds an index', async () => {
-    const ref = await probe();
-    const s = await apply(ref, {
-      kind: 'addIndex',
-      index: { name: `${name}_name_idx`, columns: [{ name: 'name' }], unique: false },
-    });
-    expect(s.indexes.some((i) => i.name === `${name}_name_idx`)).toBe(true);
-  });
+  // An engine that can't add a plain index declares the case (WP 5.5): its dialect refuses one with UNSUPPORTED.
+  const noIndex = ctx.options.skipCases?.['structure.addIndex'];
+  const index: TableChange = {
+    kind: 'addIndex',
+    index: { name: `${name}_name_idx`, columns: [{ name: 'name' }], unique: false },
+  };
+  it(
+    noIndex === undefined
+      ? 'adds an index'
+      : `refuses to add an index with UNSUPPORTED (adding one skipped: ${noIndex})`,
+    async () => {
+      const ref = await probe();
+      if (noIndex === undefined) {
+        const s = await apply(ref, index);
+        expect(s.indexes.some((i) => i.name === `${name}_name_idx`)).toBe(true);
+        return;
+      }
+      const current = await ctx.session.introspector.table(ref);
+      let refused: unknown = null;
+      try {
+        await ctx.dialect.structure({ kind: 'alterTable', ref, changes: [index] }, current);
+      } catch (error) {
+        refused = error;
+      }
+      expect(isSuiteError(refused) && refused.code).toBe('UNSUPPORTED');
+    },
+  );
 
   const noForeignKey = ctx.options.skipCases?.['structure.addForeignKey'];
   it.skipIf(noForeignKey !== undefined)(

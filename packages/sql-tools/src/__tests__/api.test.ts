@@ -39,6 +39,7 @@ describe('@suite/sql-tools API (spec 02 §8)', () => {
       'quoteName',
       'resolveSources',
       'roleOf',
+      'sideEffectCalls',
       'splitStatements',
       'startupProblems',
       'statementAt',
@@ -65,6 +66,7 @@ describe('@suite/sql-tools API (spec 02 §8)', () => {
       | 'sqlserver'
       | 'cockroachdb'
       | 'redshift'
+      | 'clickhouse'
     >();
     expectTypeOf<StatementRange>().toEqualTypeOf<{ start: number; end: number; text: string }>();
     // WP 4.1, for WP 5.13's findParameters.

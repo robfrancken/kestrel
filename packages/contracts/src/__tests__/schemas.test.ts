@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  ALTER_COLUMN_PARTS,
   AppInfoSchema,
   CONTRACT_VERSION,
+  CORE_EVENTS,
   CellValueSchema,
   ConfirmationRequiredSchema,
   ConnectionConfigSchema,
@@ -10,13 +12,22 @@ import {
   ConnectionStateSchema,
   DetectedExternalSourceSchema,
   DriverCapabilitiesSchema,
+  DriverInfoSchema,
+  EXTERNAL_ID_PATTERN,
+  ExternalIdSchema,
   ENV_NAME_PATTERN,
   FilterGroupSchema,
   PRE_CONNECT_LIMITS,
   PreConnectCommandSchema,
   PromptRequestSchema,
+  QueryProgressSchema,
+  ResultInfoSchema,
+  STRUCTURE_CHANGE_KINDS,
+  STRUCTURE_OPERATION_KINDS,
+  StructureOperationSchema,
   ProjectSchema,
   PromptResponseSchema,
+  RESERVED_ENGINE_IDS,
   STARTUP_SQL_MAX_LENGTH,
   SECRET_NAME_PATTERN,
   SQL_FILE_INVALID_REASONS,
@@ -34,10 +45,12 @@ import {
   SqlFileStatSchema,
   SqlFileVersionSchema,
   SqlFileWriteResultSchema,
+  TableChangeSchema,
   TestStepSchema,
   contractMajor,
   type ConnectionDraft,
   type DriverCapabilities,
+  type DriverInfo,
   type PreConnectCommand,
   type SqlFileVersion,
 } from '../index';
@@ -145,8 +158,8 @@ describe('schemas parse what the spec allows and reject the rest', () => {
     );
   });
 
-  it('the contract version is 2.41.0', () => {
-    expect(CONTRACT_VERSION).toBe('2.41.0');
+  it('the contract version is 2.48.0', () => {
+    expect(CONTRACT_VERSION).toBe('2.48.0');
     expect(contractMajor('2.3.4')).toBe(2);
     expect(contractMajor('banana')).toBeNull();
   });
@@ -461,6 +474,9 @@ describe('startup SQL and the pre-connect command (database 1.x §7.2)', () => {
 
   it('adds the preConnecting state, the preConnect and startup test steps and the startup origin', () => {
     expect(ConnectionStateSchema.safeParse('preConnecting').success).toBe(true);
+    // WP 5.19: a cloud tunnel's start and a sign-in token's minting, before `connecting`.
+    for (const state of ['tunnelConnecting', 'signingIn'])
+      expect(ConnectionStateSchema.safeParse(state).success, state).toBe(true);
     for (const step of ['preConnect', 'startup'])
       expect(TestStepSchema.safeParse({ step, status: 'ok', durationMs: 3 }).success, step).toBe(true);
     expect(SafetyOriginSchema.safeParse('startup').success).toBe(true);
@@ -588,5 +604,169 @@ describe('Postgres-compatible engines (WP 5.6)', () => {
 
   it('gives ambiguousSql as a reason', () => {
     expect(SafetyReasonSchema.parse('ambiguousSql')).toBe('ambiguousSql');
+  });
+});
+
+// WP 5.5 (2.46.0, 02 §5.aw): engines without transactions or row edits, structure editing limited to what the engine
+// can change, and the server's progress while a statement runs (ClickHouse).
+describe('ClickHouse capabilities and progress (WP 5.5)', () => {
+  const v1: DriverCapabilities = {
+    schemas: false,
+    multipleDatabases: true,
+    databaseSwitchInSession: true,
+    transactionalDdl: false,
+    returning: 'none',
+    cancel: true,
+    explain: true,
+    columnReorder: true,
+    objectKinds: ['database', 'table', 'view', 'materializedView'],
+    backup: null,
+    identifierMaxLength: 255,
+  };
+
+  it('declares no transactions, no row edits and the structure changes an engine takes', () => {
+    const clickhouse = {
+      ...v1,
+      transactions: false,
+      rowEdits: false,
+      structureChanges: ['addColumn', 'alterColumn', 'dropColumn', 'renameColumn', 'setComment'],
+      structureOperations: [
+        'createTable',
+        'alterTable',
+        'dropObject',
+        'truncateTable',
+        'renameObject',
+        'createDatabase',
+      ],
+      alterColumnParts: ['comment'],
+    } satisfies DriverCapabilities;
+    expect(DriverCapabilitiesSchema.parse(clickhouse)).toEqual(clickhouse);
+    expect(
+      DriverCapabilitiesSchema.parse({ ...v1, structureChanges: ['addColumn'] }).structureChanges,
+    ).toEqual(['addColumn']);
+    expect(
+      DriverCapabilitiesSchema.parse({ ...v1, structureOperations: ['createTable'] }).structureOperations,
+    ).toEqual(['createTable']);
+  });
+
+  it('refuses kinds and parts that do not exist', () => {
+    expect(DriverCapabilitiesSchema.safeParse({ ...v1, structureChanges: ['nope'] }).success).toBe(false);
+    expect(DriverCapabilitiesSchema.safeParse({ ...v1, structureOperations: ['dropTable'] }).success).toBe(
+      false,
+    );
+    expect(DriverCapabilitiesSchema.safeParse({ ...v1, alterColumnParts: ['name'] }).success).toBe(false);
+    expect(DriverCapabilitiesSchema.safeParse({ ...v1, transactions: 'no' }).success).toBe(false);
+    expect(DriverCapabilitiesSchema.safeParse({ ...v1, rowEdits: 0 }).success).toBe(false);
+  });
+
+  it('reads a driver that says nothing as one that has everything', () => {
+    const parsed = DriverCapabilitiesSchema.parse(v1);
+    expect(parsed).toEqual(v1);
+    for (const key of [
+      'transactions',
+      'rowEdits',
+      'structureChanges',
+      'structureOperations',
+      'alterColumnParts',
+    ])
+      expect(parsed).not.toHaveProperty(key);
+  });
+
+  it('lists every structure change and operation kind, as their schemas do', () => {
+    expect([...STRUCTURE_CHANGE_KINDS].sort()).toEqual(
+      TableChangeSchema.options.map((option) => option.shape.kind.value).sort(),
+    );
+    expect([...STRUCTURE_OPERATION_KINDS].sort()).toEqual(
+      StructureOperationSchema.options.map((option) => option.shape.kind.value).sort(),
+    );
+    expect(ALTER_COLUMN_PARTS).toEqual(['type', 'nullable', 'default', 'comment']);
+  });
+
+  it('gives asyncMutations as why a result is not editable', () => {
+    const info = {
+      resultId: 'r1',
+      runId: null,
+      statementIndex: null,
+      columns: [],
+      rowCount: 0,
+      complete: true,
+      truncated: false,
+      editable: null,
+      notEditableReason: 'asyncMutations',
+    };
+    expect(ResultInfoSchema.parse(info).notEditableReason).toBe('asyncMutations');
+  });
+
+  it('carries the server’s progress while a statement runs', () => {
+    const payload = CORE_EVENTS['query.statementProgress'].payload;
+    const progress = { readRows: 1, readBytes: 8, totalRows: null, elapsedMs: 5 };
+    expect(payload.parse({ runId: 'run-1', index: 0, progress })).toEqual({
+      runId: 'run-1',
+      index: 0,
+      progress,
+    });
+    expect(QueryProgressSchema.parse({ ...progress, totalRows: 1000 }).totalRows).toBe(1000);
+    expect(
+      payload.safeParse({ runId: 'run-1', index: 0, progress: { ...progress, readRows: -1 } }).success,
+    ).toBe(false);
+    expect(QueryProgressSchema.safeParse({ ...progress, elapsedMs: 1.5 }).success).toBe(false);
+  });
+});
+
+// WP 5.1 (2.44.0, 02 §5.au): drivers from outside {brand}, with their source and why one can't be used.
+describe('external drivers (WP 5.1)', () => {
+  const info: DriverInfo = {
+    engine: 'csv',
+    displayName: 'CSV files',
+    icon: 'csv',
+    defaultPort: null,
+    fields: [{ key: 'file', label: 'Folder', kind: 'file', required: true, group: 'main' }],
+    capabilities: {
+      schemas: false,
+      multipleDatabases: false,
+      databaseSwitchInSession: false,
+      transactionalDdl: false,
+      returning: 'none',
+      cancel: true,
+      explain: false,
+      columnReorder: false,
+      objectKinds: ['table'],
+      backup: null,
+      identifierMaxLength: 128,
+    },
+    urlSchemes: [],
+    fileExtensions: ['csv'],
+  };
+
+  it('reserves the built-in and planned engine ids', () => {
+    expect(RESERVED_ENGINE_IDS).toHaveLength(10);
+    expect(RESERVED_ENGINE_IDS).toContain('postgres');
+    expect(RESERVED_ENGINE_IDS).toContain('libsql');
+  });
+
+  it('takes an external id only when it is lower case, 2 to 32 characters and not reserved', () => {
+    for (const id of ['postgres', 'Pg', 'a', '-x'])
+      expect(ExternalIdSchema.safeParse(id).success, id).toBe(false);
+    expect(ExternalIdSchema.parse('csv-files')).toBe('csv-files');
+    expect(EXTERNAL_ID_PATTERN.test('x'.repeat(33))).toBe(false);
+  });
+
+  it('describes an external driver and why it is unavailable, and still takes a built-in one', () => {
+    const external = {
+      ...info,
+      external: { driverId: 'csv-files', version: '0.1.0' },
+      unavailable: { reason: 'protocol', message: 'This driver speaks protocol 2.0.' },
+    };
+    expect(DriverInfoSchema.parse(external)).toEqual(external);
+    expect(DriverInfoSchema.parse(info)).toEqual(info);
+    // WP 5.2 (2.48.0): no install record (or a revoked key), and a release the registry withdrew.
+    for (const reason of ['untrusted', 'revoked'])
+      expect(
+        DriverInfoSchema.safeParse({ ...external, unavailable: { reason, message: 'x' } }).success,
+        reason,
+      ).toBe(true);
+    expect(
+      DriverInfoSchema.safeParse({ ...external, unavailable: { reason: 'disabled', message: 'x' } }).success,
+    ).toBe(false);
   });
 });

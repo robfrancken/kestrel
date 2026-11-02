@@ -58,12 +58,19 @@ export type ConformanceGroup = (typeof CONFORMANCE_GROUPS)[number];
  * `introspection.foreignKeyCascade` (an engine without cascading foreign keys, whose fixture creates suite_orders' key
  * with no delete action) checks that the key reports `noAction` or `restrict` instead of `cascade`. A declared
  * `errors.unknownDatabase` (WP 5.6) is an engine that accepts any database name at connect and errors only when a name
- * resolves (CockroachDB).
+ * resolves (CockroachDB). For an engine that can't add a plain index, or has no foreign keys or unique constraints (WP
+ * 5.5, ClickHouse), a declared `structure.addIndex` checks that the dialect refuses an added plain index with
+ * UNSUPPORTED, a declared `introspection.foreignKeys` that suite_orders reports no foreign key (and its fixture creates
+ * none), and a declared `introspection.uniques` that suite_customers reports no unique constraint (and its fixture
+ * creates none). The bulkTables group's extra tables then have no index or foreign key either.
  */
 export const CONFORMANCE_CASES = [
   'structure.addForeignKey',
   'introspection.foreignKeyCascade',
   'errors.unknownDatabase',
+  'structure.addIndex',
+  'introspection.foreignKeys',
+  'introspection.uniques',
 ] as const;
 
 export type ConformanceCase = (typeof CONFORMANCE_CASES)[number];
@@ -286,7 +293,7 @@ export class SuiteContext {
   /** Drops a table through the dialect; `table()` creates it again if asked. */
   async dropTable(ref: ObjectRef): Promise<void> {
     this.probes.delete(ref.name);
-    const { statements } = this.dialect.structure({ kind: 'dropObject', ref, cascade: false }, null);
+    const { statements } = await this.dialect.structure({ kind: 'dropObject', ref, cascade: false }, null);
     for (const sql of statements) await run(this.session, sql);
   }
 
@@ -297,7 +304,7 @@ export class SuiteContext {
     keys: Partial<Pick<TableDefinition, 'indexes' | 'foreignKeys'>>,
   ): Promise<ObjectRef> {
     const ref = this.ref(name);
-    const { statements } = this.dialect.structure(
+    const { statements } = await this.dialect.structure(
       {
         kind: 'createTable',
         table: {
@@ -328,7 +335,7 @@ export class SuiteContext {
   /** Applies row changes through the dialect; returns each statement's result. */
   async change(ref: ObjectRef, changes: RowChange[], returning = false): Promise<Executed[]> {
     const structure = await this.session.introspector.table(ref);
-    const statements = this.dialect.rowChanges({
+    const statements = await this.dialect.rowChanges({
       ref,
       structure,
       keyColumns: structure.primaryKey ?? [],
@@ -347,7 +354,7 @@ export class SuiteContext {
     orderBy: string,
     session = this.session,
   ): Promise<CellValue[]> {
-    const sql = this.dialect.select({
+    const sql = await this.dialect.select({
       ref,
       columns: [column],
       filters: null,

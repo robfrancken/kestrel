@@ -1,0 +1,60 @@
+{
+  "params": {
+    "sessionId": "s1",
+    "sql": "SELECT * FROM \"public\".\"suite_customers\" LIMIT 100 OFFSET 0\n-- fake:{\"op\":\"select\",\"ref\":{\"schema\":\"public\",\"name\":\"suite_customers\"},\"columns\":null,\"filters\":null,\"sort\":[],\"limit\":100,\"offset\":0}",
+    "analyze": false
+  },
+  "result": {
+    "engine": "fake",
+    "analyzed": false,
+    "root": {
+      "id": "n2",
+      "type": "Limit",
+      "relation": null,
+      "detail": null,
+      "estimatedRows": 2,
+      "actualRows": null,
+      "loops": null,
+      "startupCost": 0,
+      "totalCost": 0.03,
+      "actualTimeMs": null,
+      "buffers": null,
+      "spilled": null,
+      "fullScan": false,
+      "extra": {},
+      "children": [
+        {
+          "id": "n1",
+          "type": "Seq Scan",
+          "relation": {
+            "connectionId": "",
+            "database": "shop",
+            "schema": "public",
+            "name": "suite_customers",
+            "kind": "table"
+          },
+          "detail": null,
+          "estimatedRows": 2,
+          "actualRows": null,
+          "loops": null,
+          "startupCost": 0,
+          "totalCost": 0.03,
+          "actualTimeMs": null,
+          "buffers": null,
+          "spilled": null,
+          "fullScan": true,
+          "extra": {},
+          "children": []
+        }
+      ]
+    },
+    "planningMs": 0.01,
+    "executionMs": null,
+    "raw": {
+      "format": "json",
+      "text": "[{\"Plan\":{\"id\":\"n2\",\"type\":\"Limit\",\"relation\":null,\"detail\":null,\"estimatedRows\":2,\"actualRows\":null,\"loops\":null,\"startupCost\":0,\"totalCost\":0.03,\"actualTimeMs\":null,\"buffers\":null,\"spilled\":null,\"fullScan\":false,\"extra\":{},\"children\":[{\"id\":\"n1\",\"type\":\"Seq Scan\",\"relation\":{\"connectionId\":\"\",\"database\":\"shop\",\"schema\":\"public\",\"name\":\"suite_customers\",\"kind\":\"table\"},\"detail\":null,\"estimatedRows\":2,\"actualRows\":null,\"loops\":null,\"startupCost\":0,\"totalCost\":0.03,\"actualTimeMs\":null,\"buffers\":null,\"spilled\":null,\"fullScan\":true,\"extra\":{},\"children\":[]}]}}]"
+    },
+    "highlights": [],
+    "truncated": false
+  }
+}

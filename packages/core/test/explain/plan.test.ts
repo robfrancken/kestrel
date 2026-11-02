@@ -75,14 +75,14 @@ async function items(t: Setup, rows = 3) {
   const meta = await t.internals.connections.session('conn-1', 'meta');
   const structure = await meta.introspect('items', (i) => i.table(ITEMS));
   const dialect = t.internals.connections.ready('conn-1').dialect();
-  const [insert = ''] = dialect.rowChanges({
+  const [insert = ''] = await dialect.rowChanges({
     ref: ITEMS,
     structure,
     keyColumns: structure.primaryKey ?? [],
     changes: [{ op: 'insert', values: { label: 'new' } }],
     returning: false,
   });
-  return { read: dialect.count({ ref: ITEMS, filters: null }), insert };
+  return { read: await dialect.count({ ref: ITEMS, filters: null }), insert };
 }
 
 /** Changes the connection's safe mode or environment, once the seeding ran with neither in its way. */
@@ -238,6 +238,28 @@ describe('gating', () => {
     expect(rowsOf(t)).toBe(3);
     const answered = await t.plan({ sql: insert, analyze: true, confirmationToken: asked.token });
     expect(answered).toMatchObject({ status: 'done', plan: { analyzed: true, root: { actualRows: 1 } } });
+    expect(rowsOf(t)).toBe(3);
+  });
+
+  it('explain.plan with origin ai and analyze asks for a write, at level off (WP 5.17)', async () => {
+    const t = await setup();
+    const { insert } = await items(t);
+    configure(t, { safeMode: 'off' });
+    const typed = t.console('editor').length;
+    const asked = await t.plan({ sql: insert, analyze: true, origin: 'ai' });
+    if (asked.status !== 'needsConfirmation') throw new Error('expected a confirmation');
+    const answered = await t.plan({
+      sql: insert,
+      analyze: true,
+      origin: 'ai',
+      confirmationToken: asked.token,
+    });
+    expect(answered).toMatchObject({ status: 'done', plan: { analyzed: true } });
+    expect(t.console('ai').length).toBeGreaterThan(0);
+    expect(t.store.history.search({ limit: 10 })[0]).toMatchObject({ origin: 'ai' });
+    // A plan-only EXPLAIN is a read: the editor's rule, so level off doesn't ask.
+    expect((await t.plan({ sql: insert, origin: 'ai' })).status).toBe('done');
+    expect(t.console('editor')).toHaveLength(typed);
     expect(rowsOf(t)).toBe(3);
   });
 

@@ -30,8 +30,8 @@ them again on every bridge call; this section only shows and changes them.
    include rows and bindings from connections that aren't turned on (Q6).
 5. **Token:** **Rotate token** (`mcp.rotateToken`), which disconnects every agent; offered only while the bridge
    listens.
-6. **Limits:** `mcp.maxRows` and `mcp.timeoutSeconds`, applied on change, with an inline error when the core rejects a
-   value. Their labels live under `settings.setting.mcp.*` in this feature's locale.
+6. **Limits:** `mcp.maxRows`, `mcp.timeoutSeconds` and `mcp.writeRowsMax` (#448), applied on change, with an inline
+   error when the core rejects a value. Their labels live under `settings.setting.mcp.*` in this feature's locale.
 7. **Activity:** the last 100 calls, newest first (`mcp.activity.list`, then `mcp.activity`): when, agent, tool,
    target, outcome and reason.
 
@@ -41,14 +41,14 @@ console-log feature.
 
 ## Files
 
-| File                           | What it holds                                         |
-| ------------------------------ | ----------------------------------------------------- |
-| `composables/agents.ts`        | `useAgents`: loading, events and the core calls       |
-| `composables/connections.ts`   | `groupConnections` (pure): groups, protection, access |
-| `composables/activity.ts`      | `addActivity` (pure): newest first, the last 100      |
-| `components/AgentsSection.vue` | the section                                           |
-| `components/OptInDialog.vue`   | the opt-in and Confirm again dialog                   |
-| `sections/agents.ts`           | the section's definition                              |
+| File                           | What it holds                                                                                                   |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| `composables/agents.ts`        | `useAgents`: loading, events and the core calls                                                                 |
+| `composables/connections.ts`   | the opt-in request and the rows' types; grouping and protection are `#app/shared/composables/connection-groups` |
+| `composables/activity.ts`      | `addActivity` (pure): newest first, the last 100                                                                |
+| `components/AgentsSection.vue` | the section                                                                                                     |
+| `components/OptInDialog.vue`   | the opt-in and Confirm again dialog                                                                             |
+| `sections/agents.ts`           | the section's definition                                                                                        |
 
 Test ids: `mcp.section`, `mcp.bridge.switch`, `mcp.bridge.status`, `mcp.clients`, `mcp.client`, `mcp.clients.none`,
 `mcp.snippets.tab.<client>`, `mcp.snippets.text.<client>`, `mcp.snippets.copy.<client>`, `mcp.snippets.temporary`,

@@ -1,0 +1,195 @@
+#!/usr/bin/env node
+// A fake kubectl for the WP 5.19 tests (plan §3.11). It answers from ../kube.json (FAKE_CLOUD_KUBE_FIXTURE: another
+// file), or from a JSON kubeconfig given with --kubeconfig. Commands:
+//   version --client --output=json             clientVersion.gitVersion FAKE_CLOUD_KUBECTL_VERSION (default v1.31.2)
+//   config view --output=json [--minify]       the fixture's (redacted) config; --minify keeps the context's own
+//   get namespaces|services|pods --output=json [--namespace=…] [--field-selector=status.phase=Running]
+//   port-forward [--address=127.0.0.1] <pod|service>/<name> [<local>]:<remote>
+//       listens on 127.0.0.1 (a free port for `:remote`), prints `Forwarding from 127.0.0.1:<port> -> <remote>`, and
+//       forwards each connection to FAKE_CLOUD_UPSTREAM (default 127.0.0.1:<remote>)
+// Global flags: --kubeconfig=… (must exist), --context=… (must be in the config), --namespace=…, --request-timeout=….
+// Knobs:
+//   FAKE_CLOUD_FAIL=denied|targetNotFound|signInExpired|execFailed|targetUnreachable|profileMissing|portInUse
+//                                Forbidden, NotFound, Unauthorized, an exec plugin's failure… on a server command
+//                                (get, port-forward), with the real messages (plan §3.9); exit 1
+//   FAKE_CLOUD_LOST_AFTER=<n>    once the nth forwarded connection ends, print "lost connection to pod" and keep running
+//                                (as older kubectl does), or with FAKE_CLOUD_LOST_EXIT=1 exit 1
+//   FAKE_CLOUD_STREAM_ERROR_AFTER=<n> once the nth forwarded connection ends, print one stream's "an error occurred
+//                                forwarding … connection refused" line and keep running (the tunnel stays up)
+//   FAKE_CLOUD_PORT_BUSY=1       print the listen error and exit 1 (also when the port really is taken)
+//   --ignore-sigterm             ignore SIGTERM, for the SIGKILL path
+// and those in ../fake-cloud.mjs.
+
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { die, env, failIfAsked, forward, listen, parse, setup, upstream, whenReady } from '../fake-cloud.mjs';
+
+const args = setup('kubectl');
+const { flags, positional } = parse(args);
+const fixture = JSON.parse(
+  readFileSync(
+    env.FAKE_CLOUD_KUBE_FIXTURE ?? path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'kube.json'),
+    'utf8',
+  ),
+);
+const print = (value) => process.stdout.write(`${JSON.stringify(value, null, 4)}\n`);
+
+/** The config: a JSON kubeconfig given with --kubeconfig, else the fixture's. */
+function config() {
+  if (typeof flags.kubeconfig !== 'string') return fixture.config;
+  if (!existsSync(flags.kubeconfig)) die(`error: stat ${flags.kubeconfig}: no such file or directory`);
+  try {
+    const own = JSON.parse(readFileSync(flags.kubeconfig, 'utf8'));
+    if (Array.isArray(own.contexts)) return own;
+  } catch {
+    // a YAML kubeconfig: the fixture stands in for it
+  }
+  return fixture.config;
+}
+
+const kubeconfig = config();
+const contextName = typeof flags.context === 'string' ? flags.context : kubeconfig['current-context'];
+const context = () => {
+  const found = kubeconfig.contexts.find((c) => c.name === contextName);
+  if (!found) die(`error: context "${contextName}" does not exist`);
+  return found;
+};
+const namespace = () =>
+  typeof flags.namespace === 'string' ? flags.namespace : (context().context.namespace ?? 'default');
+
+/** The messages a server command fails with, by reason. */
+function messages(what) {
+  const ns = typeof flags.namespace === 'string' ? flags.namespace : 'default';
+  return {
+    denied:
+      what.kind === 'namespaces'
+        ? 'Error from server (Forbidden): namespaces is forbidden: User "ada" cannot list resource "namespaces" in API group "" at the cluster scope'
+        : what.kind === 'port-forward'
+          ? `Error from server (Forbidden): pods "${what.name}" is forbidden: User "ada" cannot create resource "pods/portforward" in API group "" in the namespace "${ns}"`
+          : `Error from server (Forbidden): ${what.kind} is forbidden: User "ada" cannot list resource "${what.kind}" in API group "" in the namespace "${ns}"`,
+    targetNotFound: `Error from server (NotFound): ${what.resource ?? 'services'} "${what.name ?? 'postgres'}" not found`,
+    signInExpired: 'error: You must be logged in to the server (Unauthorized)',
+    execFailed:
+      'Unable to connect to the server: getting credentials: exec: executable aws failed with exit code 255',
+    targetUnreachable:
+      'Unable to connect to the server: dial tcp: lookup ABCDEF0123456789.gr7.eu-west-1.eks.amazonaws.com: no such host',
+    profileMissing: `error: context "${contextName}" does not exist`,
+    portInUse: busyMessage(what.local ?? 5432, what.remote ?? 5432),
+  };
+}
+
+function busyMessage(local, remote) {
+  return (
+    `Unable to listen on port ${local}: Listeners failed to create with the following errors: ` +
+    `[unable to create listener: Error listen tcp4 127.0.0.1:${local}: bind: address already in use]\n` +
+    `error: unable to listen on any of the requested ports: [{${local} ${remote}}]`
+  );
+}
+
+const list = (items) => ({ apiVersion: 'v1', items, kind: 'List', metadata: { resourceVersion: '' } });
+
+/** `config view`: the whole config, or with --minify only the context's own entries. */
+function configView() {
+  if (flags.raw) die('fake: --raw would print the kubeconfig secrets');
+  failIfAsked('config-view', messages({ kind: 'config-view' }), 1);
+  if (!flags.minify) return print(kubeconfig);
+  const own = context();
+  print({
+    ...kubeconfig,
+    clusters: kubeconfig.clusters.filter((c) => c.name === own.context.cluster),
+    users: kubeconfig.users.filter((u) => u.name === own.context.user),
+    contexts: [own],
+    'current-context': own.name,
+  });
+}
+
+function get(kind) {
+  context();
+  failIfAsked(kind, messages({ kind }), 1);
+  if (flags.output !== 'json') die('fake: only --output=json');
+  if (kind === 'namespaces')
+    return print(
+      list(fixture.namespaces.map((name) => ({ apiVersion: 'v1', kind: 'Namespace', metadata: { name } }))),
+    );
+  const items = fixture[kind]?.[namespace()] ?? [];
+  const running = flags['field-selector'] === 'status.phase=Running';
+  print(list(kind === 'pods' && running ? items.filter((pod) => pod.status?.phase === 'Running') : items));
+}
+
+function portForward(resourceArg, portsArg) {
+  context();
+  const ns = namespace();
+  const resource = /^(pods?|services?|svc)\/(.+)$/.exec(resourceArg ?? '');
+  const ports = /^(\d*):(\d+)$/.exec(portsArg ?? '');
+  if (!resource || !ports) die('error: TYPE/NAME and list of ports are required for port-forward');
+  const isPod = resource[1].startsWith('pod');
+  const name = resource[2];
+  const [local, remote] = [Number(ports[1] || 0), Number(ports[2])];
+  failIfAsked(
+    'port-forward',
+    messages({ kind: 'port-forward', resource: isPod ? 'pods' : 'services', name, local, remote }),
+    1,
+  );
+  const known = (isPod ? fixture.pods : fixture.services)[ns] ?? [];
+  if (!known.some((item) => item.metadata.name === name))
+    die(`Error from server (NotFound): ${isPod ? 'pods' : 'services'} "${name}" not found`);
+  const busy = () => die(busyMessage(local, remote));
+  if (env.FAKE_CLOUD_PORT_BUSY === '1') busy();
+  const target = upstream('127.0.0.1', remote);
+  const lostAfter = env.FAKE_CLOUD_LOST_AFTER ? Number(env.FAKE_CLOUD_LOST_AFTER) : null;
+  const streamErrorAfter = env.FAKE_CLOUD_STREAM_ERROR_AFTER ? Number(env.FAKE_CLOUD_STREAM_ERROR_AFTER) : null;
+  let accepted = 0;
+  let port = local;
+  whenReady(() =>
+    listen(
+      typeof flags.address === 'string' ? flags.address : '127.0.0.1',
+      local,
+      (socket) => {
+        const nth = ++accepted;
+        process.stdout.write(`Handling connection for ${port}\n`);
+        forward(socket, target, () => {
+          if (nth === streamErrorAfter)
+            process.stderr.write(
+              `E1102 12:00:00.000000    4242 portforward.go:413] an error occurred forwarding ${port} -> ${remote}: ` +
+                `error forwarding port ${remote} to pod 0123456789abcdef, uid : exit status 1: 2026/11/02 12:00:00 ` +
+                `socat[7] E connect(5, AF=2 127.0.0.1:${remote}, 16): Connection refused\n`,
+            );
+          if (lostAfter === null || nth !== lostAfter) return;
+          process.stderr.write(
+            `E1102 12:00:00.000000    4242 portforward.go:413] an error occurred forwarding ${port} -> ${remote}: ` +
+              `error forwarding port ${remote} to pod 0123456789abcdef, uid : lost connection to pod\n`,
+          );
+          if (env.FAKE_CLOUD_LOST_EXIT === '1') die('error: lost connection to pod');
+        });
+      },
+      (listening) => {
+        port = listening;
+        process.stdout.write(`Forwarding from 127.0.0.1:${port} -> ${remote}\n`);
+      },
+      busy,
+    ),
+  );
+}
+
+const [command, sub] = positional;
+if (command === 'version' && flags.client) {
+  print({
+    clientVersion: {
+      major: '1',
+      minor: '31',
+      gitVersion: env.FAKE_CLOUD_KUBECTL_VERSION ?? 'v1.31.2',
+      platform: 'darwin/arm64',
+    },
+    kustomizeVersion: 'v5.4.2',
+  });
+} else if (command === 'config' && sub === 'view') {
+  configView();
+} else if (command === 'get' && ['namespaces', 'services', 'pods'].includes(sub)) {
+  get(sub);
+} else if (command === 'port-forward') {
+  portForward(positional[1], positional[2]);
+} else {
+  die(`error: unknown command "${positional.join(' ')}" for "kubectl"`);
+}

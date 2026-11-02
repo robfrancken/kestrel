@@ -23,6 +23,7 @@ const LAZY_DEPENDENCIES = [
   '@duckdb/node-api',
   'tedious',
   'sax',
+  '@clickhouse/client-web',
 ];
 
 function lazyDependencies(): Plugin {

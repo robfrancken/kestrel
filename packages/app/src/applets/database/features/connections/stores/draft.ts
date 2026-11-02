@@ -58,11 +58,12 @@ const usesTls = (driver: DriverInfo): boolean => driver.defaultPort !== null;
 
 /**
  * The TLS mode a new connection starts with: verify-full where Prefer wouldn't check the certificate (SQL Server,
- * whose Prefer and Require trust any) or where certificates chain to public authorities (Redshift), else Prefer, so
+ * whose Prefer and Require trust any), where certificates chain to public authorities (Redshift), or where Prefer is
+ * refused through a tunnel and Cloud's certificates chain to public authorities (ClickHouse, WP 5.5), else Prefer, so
  * a local server's self-signed certificate works (review of #452, a coordinator decision). The importers start there
  * too (core/src/importers/common.ts).
  */
-const VERIFIED_BY_DEFAULT: ReadonlySet<string> = new Set(['sqlserver', 'redshift']);
+const VERIFIED_BY_DEFAULT: ReadonlySet<string> = new Set(['sqlserver', 'redshift', 'clickhouse']);
 const defaultTlsMode = (driver: DriverInfo): SslConfig['mode'] =>
   !usesTls(driver) ? 'disable' : VERIFIED_BY_DEFAULT.has(driver.engine) ? 'verify-full' : 'prefer';
 
@@ -148,7 +149,8 @@ export function sendable(draft: FormDraft): FormDraft {
 
 /**
  * Switches engines, keeping what carries over (name, identity, host, user, startup SQL, the pre-connect command) and
- * resetting engine defaults. An engine without a password can't take one from the command (§7.1).
+ * resetting engine defaults. An engine without a password can't take one from the command (§7.1). The TLS mode follows
+ * the engine while it is the old engine's default; a mode the user chose stays, and so do certificate files.
  */
 export function withEngine(draft: FormDraft, from: DriverInfo | null, to: DriverInfo): FormDraft {
   const portWasDefault = draft.port === null || draft.port === from?.defaultPort;
@@ -207,8 +209,9 @@ export const useConnectionDraftStore = defineStore('connections.draft', () => {
   async function start(core: CoreClient, request: FormRequest): Promise<void> {
     draft.value = null;
     original.value = null;
+    // Listed each time the form opens: a driver installed or removed since (WP 5.2) shows as it is now.
     const [list, info, hosts] = await Promise.all([
-      drivers.value.length === 0 ? core.drivers.list() : Promise.resolve(drivers.value),
+      core.drivers.list(),
       core.app.info(),
       core.ssh.configHosts().catch(() => []),
     ]);

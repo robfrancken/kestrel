@@ -28,21 +28,38 @@ export const useConnectionsStore = defineStore('connections', () => {
     return id === null ? null : (infos.value[id] ?? null);
   });
 
+  let refreshes = 0;
+  /**
+   * Loads the list; of overlapping loads, the last one asked for wins, and an upsert wins over a load already on its
+   * way (review of #496).
+   */
   async function refresh(core: CoreClient): Promise<void> {
+    const turn = ++refreshes;
     const list = await core.connections.list();
+    if (turn !== refreshes) return;
     connections.value = list.connections;
     groups.value = list.groups;
   }
 
-  /** Keeps state current from `connection.state`; returns the unsubscribe function. */
+  /**
+   * Keeps state current from `connection.state`, and the list from `connections.changed` (WP 5.20: another window, an
+   * import or sync changed connections or groups); returns the unsubscribe function.
+   */
   function listen(core: CoreClient): () => void {
-    return core.on('connection.state', ({ connectionId, state, error }) => {
+    const offState = core.on('connection.state', ({ connectionId, state, error }) => {
       states.value = { ...states.value, [connectionId]: { state, error } };
     });
+    // A reload that fails (the core restarting) keeps the list as it was; the next change reloads again.
+    const offChanged = core.on('connections.changed', () => void refresh(core).catch(() => undefined));
+    return () => {
+      offState();
+      offChanged();
+    };
   }
 
   /** Call with the result of connections.save. */
   function upsert(config: ConnectionConfig): void {
+    refreshes++;
     const rest = connections.value.filter((c) => c.id !== config.id);
     connections.value = [...rest, config].sort((a, b) => a.order - b.order);
   }

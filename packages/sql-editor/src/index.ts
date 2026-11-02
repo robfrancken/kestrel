@@ -10,6 +10,8 @@ export const SqlDiffView = defineAsyncComponent(() => import('./diff/SqlDiffView
 export type {
   CursorChangeEvent,
   EditorSnippet,
+  AiMarksSnapshot,
+  EditorSuggestion,
   ErrorMarker,
   ExCommandEvent,
   KeyBindings,
@@ -18,6 +20,7 @@ export type {
   SqlDiffViewProps,
   SqlEditorApi,
   SqlEditorProps,
+  SuggestionChoice,
 } from './api';
 // WP 0.2: the editor's contract types (spec 02 §9.5).
 export type { EditorSettings, SchemaProvider } from './types';

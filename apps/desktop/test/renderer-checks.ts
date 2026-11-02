@@ -46,11 +46,22 @@ const SQLSERVER_NOWHERE = {
   file: null,
 };
 
+/** A ClickHouse server on a port nothing listens on, over plain HTTP to this computer: no server, no password. */
+const CLICKHOUSE_NOWHERE = {
+  ...DUCKDB_MEMORY,
+  name: 'clickhouse',
+  engine: 'clickhouse',
+  host: '127.0.0.1',
+  port: 1,
+  file: null,
+};
+
 /** `drivers.list` over a real window port (test builds only). */
 export async function expectCoreReachable(page: Page): Promise<void> {
   await page.waitForFunction(() => (window as TestWindow).suiteTest !== undefined);
   const engines = await page.evaluate(() => (window as TestWindow).suiteTest?.drivers());
   expect(engines?.sort()).toEqual([
+    'clickhouse',
     'cockroachdb',
     'duckdb',
     'libsql',
@@ -71,9 +82,20 @@ export async function expectCoreReachable(page: Page): Promise<void> {
   expect(tested?.serverVersion).toMatch(/^DuckDB \d/);
   // tedious loads on a SQL Server connection's first socket (WP 5.3): a refused one proves the build ships it and
   // the Azure packages it still loads, and that the stand-in hands the driver the real module.
-  const refused = await page.evaluate(
+  const sqlserverRefused = await page.evaluate(
     (draft) => (window as TestWindow).suiteTest?.testConnection(draft),
     SQLSERVER_NOWHERE,
+  );
+  expect(sqlserverRefused?.ok).toBe(false);
+  expect(sqlserverRefused?.steps.find((step) => step.status === 'error')?.error?.code).toBe(
+    'CONNECTION_REFUSED',
+  );
+
+  // ClickHouse's client is a lazy dependency too (WP 5.5): a refused connection proves it loads and sends its request
+  // through the egress gate, rather than failing to load.
+  const refused = await page.evaluate(
+    (draft) => (window as TestWindow).suiteTest?.testConnection(draft),
+    CLICKHOUSE_NOWHERE,
   );
   expect(refused?.ok).toBe(false);
   expect(refused?.steps.find((step) => step.status === 'error')?.error?.code).toBe('CONNECTION_REFUSED');

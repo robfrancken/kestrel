@@ -82,7 +82,8 @@ export async function planStatement(
     connectionId,
     sessionKey,
     statements: analyze ? statements : summarize(runtime.dialect().explain(statement.sql), sqlToolsDialect),
-    origin: 'editor',
+    // WP 5.17: ANALYZE of AI text is a run of AI text.
+    origin: params.origin ?? 'editor',
     // Its token is for this rolled-back ANALYZE only: query.run can't redeem it (review of #182).
     ...(analyze ? { purpose: 'explainAnalyze' as const } : {}),
     ...(analyze && deps.protection.connectionPolicy(connectionId).protected
@@ -97,7 +98,11 @@ export async function planStatement(
   const session = await deps.connections.session(connectionId, sessionKey, {
     database: runtime.selectedDatabase(sessionKey),
   });
-  const plan = await planOn(deps, session, statement.sql, { analyze, signal, origin: 'editor' });
+  const plan = await planOn(deps, session, statement.sql, {
+    analyze,
+    signal,
+    origin: params.origin ?? 'editor',
+  });
   return { status: 'done', plan };
 }
 
@@ -195,7 +200,14 @@ export async function planOn(
       },
       { onStart: (onSlotDriver) => (onDriver = onSlotDriver) },
     );
-    if (opts.analyze) record(deps, session, { sql: reported ?? sql, startedAt, status: 'ok', error: null });
+    if (opts.analyze)
+      record(deps, session, {
+        sql: reported ?? sql,
+        startedAt,
+        status: 'ok',
+        error: null,
+        origin: opts.origin,
+      });
     ran = plan;
   } catch (caught) {
     const failure = timedOut
@@ -206,6 +218,7 @@ export async function planOn(
     if (opts.analyze)
       record(deps, session, {
         sql: reported ?? sql,
+        origin: opts.origin,
         startedAt,
         status: toSuiteError(failure).code === 'CANCELLED' ? 'cancelled' : 'error',
         error: failure.message,
@@ -226,7 +239,13 @@ export async function planOn(
 function record(
   deps: ExplainDeps,
   session: RuntimeSession,
-  run: { sql: string; startedAt: Date; status: 'ok' | 'error' | 'cancelled'; error: string | null },
+  run: {
+    sql: string;
+    startedAt: Date;
+    status: 'ok' | 'error' | 'cancelled';
+    error: string | null;
+    origin: SafetyOrigin;
+  },
 ): void {
   try {
     deps.store.history.add({
@@ -240,7 +259,7 @@ function record(
       rowCount: null,
       rowsAffected: null,
       errorMessage: run.error,
-      origin: 'editor',
+      origin: run.origin,
     });
   } catch (caught) {
     deps.logger.warn('Recording query history failed', { code: toSuiteError(caught).code });

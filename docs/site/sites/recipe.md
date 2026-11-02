@@ -6,7 +6,7 @@
 
 A site's **Recipe** tab shows the recipe and edits it. Its first line says where it comes from:
 
-- **The recipe in .<command>/project.json, shared with everyone who works on this project.**
+- **The recipe in `.<command>/project.json`, shared with everyone who works on this project.**
 - **No recipe yet. This one is suggested from the folder's files; nothing is written until you save it.**
 - When the section isn't valid, which part and why. The site then runs with what was detected.
 

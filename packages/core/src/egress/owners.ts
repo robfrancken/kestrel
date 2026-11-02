@@ -17,6 +17,15 @@ export const EGRESS_REASONS = {
   server: 'server',
   /** pg_dump, mysqldump and the like, run against the connection's host. */
   tool: 'tool',
+  /** An AI provider's API (WP 5.16), under the provider's own `ai:<id>` rule. */
+  ai: 'ai',
+  /**
+   * A cloud tunnel's expected hosts (WP 5.19), noted at each start: the tool reaches them on its own. `sites`' share
+   * tunnels use the same reason.
+   */
+  tunnel: 'tunnel',
+  /** Cloud sign-in's own call (WP 5.19): Entra's token endpoint, with a client secret. */
+  signIn: 'signIn',
 } as const;
 
 export type HostRule = Omit<AllowRule, 'purpose'>;

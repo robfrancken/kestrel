@@ -9,6 +9,7 @@ import { programApprover } from '../programs/approve';
 import { defineHandlers } from '../server/handlers';
 import { redact } from '../server/logger';
 import type { CoreServices } from '../services';
+import { appVersion } from '../util/app-version';
 
 // app.* (spec 02 §5.1, 01 §4.10).
 
@@ -17,8 +18,6 @@ const LOG_LINES = 500;
 const LOG_FILES = ['core.log', 'core.1.log', 'core.2.log', 'core.3.log', 'core.4.log', 'core.5.log'];
 
 /** The main process may pass the app's version; the core itself has no other source for it. */
-const appVersion = (): string => process.env['SUITE_APP_VERSION'] ?? '0.0.0';
-
 const platform = (): 'darwin' | 'win32' | 'linux' =>
   process.platform === 'darwin' || process.platform === 'win32' ? process.platform : 'linux';
 

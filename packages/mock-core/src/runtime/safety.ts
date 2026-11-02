@@ -93,10 +93,20 @@ interface Gate {
   params?: string | undefined;
 }
 
-/** Whether the level asks for confirmation. Throws READ_ONLY_VIOLATION for writes at level readOnly. */
+/**
+ * Whether the level asks for confirmation. Throws READ_ONLY_VIOLATION for writes at level readOnly. Origin `ai` (WP
+ * 5.17) asks before every write and every destructive statement at every level, `off` included. The mock leaves out the
+ * core's reachesOutside: it has no list of the functions that reach outside a connection.
+ */
 function needsConfirmation(level: SafeModeLevel, { statements, origin }: Gate): boolean {
   const writes = statements.some((s) => s.classification.kind !== 'read');
   if (origin === 'app') return false;
+  if (
+    origin === 'ai' &&
+    level !== 'readOnly' &&
+    (writes || statements.some((s) => s.classification.destructive))
+  )
+    return true;
   switch (level) {
     case 'off':
       return false;

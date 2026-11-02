@@ -37,6 +37,7 @@ import { appIcon } from './app-icon';
 import { commandLineTool } from './cli';
 import { cliDirs } from './cli-install';
 import { createCommandConfirmer, type ConfirmerDeps } from './confirm-command';
+import { createPluginConfirmer } from './confirm-plugin';
 import { createProgramConfirmer } from './confirm-program';
 import { createSecretCopier } from './copy-secret';
 import { forkCoreProcess } from './core-process';
@@ -47,6 +48,7 @@ import { createFileGrants, osOpenGrants } from './file-grants';
 import { readUpdateHosts, startMainEgress, UPDATER_PARTITION, UPDATER_SESSION_OPTIONS } from './egress';
 import { showFatalScreen, type FatalScreen } from './fatal';
 import { onMessage, registerWindowIpc } from './ipc';
+import { createLanguageFollower, type LanguageFollower } from './language';
 import { createMainLogger } from './logging';
 import { serveMainRpc, utilityProcessTransport } from './main-rpc';
 import { mcpLauncher, mcpScript, type McpLauncherFacts } from './mcp-launcher';
@@ -57,7 +59,7 @@ import { createReviewWindows } from './review-window';
 import { createSecretService } from './secrets';
 import { enableSandbox, hardenWebContents } from './security';
 import { devToolsAllowed } from './security-policy';
-import { t } from './strings';
+import { mainLanguages, setLanguage, t } from './strings';
 import { focusTestWindow, installTestHooks, isTestBuild, raiseWindow, readWindowMode } from './test-hooks';
 import { currentInstallKind, initUpdater } from './updater';
 import { createWindowManager } from './windows';
@@ -184,6 +186,8 @@ function main(): void {
     });
   // OS notifications for finished jobs (suite principles §7); started once the core and the windows are up.
   let notifier: Notifier | null = null;
+  // The main process's own text follows the interface language (WP 5.22); started with the core.
+  let language: LanguageFollower | null = null;
   // Database 1.x amendment 2 and ROB-121: the native boxes that approve a new or changed pre-connect command, or a
   // configured program, on the asking window, else the focused or last focused or first open one. Nothing about the
   // command or the program is logged.
@@ -207,6 +211,7 @@ function main(): void {
   };
   const confirmCommand = createCommandConfirmer(confirmerDeps);
   const confirmProgram = createProgramConfirmer(confirmerDeps);
+  const confirmPlugin = createPluginConfirmer(confirmerDeps);
   // Deploy Phase 4 plan §3.6: push-to-deploy's private key, onto the clipboard for 60 s or until the app quits; test
   // builds keep their own.
   const copySecret = createSecretCopier({
@@ -261,6 +266,7 @@ function main(): void {
         confirmProgram,
         reviewWindows,
         copySecret,
+        confirmPlugin,
       );
       fileGrants.attach(currentCore);
     },
@@ -268,6 +274,7 @@ function main(): void {
     onRestart() {
       log.info('Core restarted; windows re-handshake');
       notifier?.restart();
+      language?.restart();
       fatalScreen?.close();
       fatalScreen = null;
       for (const id of windows.ids()) windows.byId(id)?.webContents.send(CORE_RESTARTED_CHANNEL);
@@ -284,6 +291,12 @@ function main(): void {
       });
     },
   });
+
+  /** A long-lived core client of the main process's own, for subscriptions, or null while the core is down. */
+  function openCoreClient(): CoreClient | null {
+    const port = supervisor.connectMain();
+    return port ? createCoreClient(electronPortTransport(port)) : null;
+  }
 
   /** One short-lived port for a call the main process makes itself (no window id). */
   async function callCore<T>(call: (client: CoreClient) => Promise<T>): Promise<T> {
@@ -497,6 +510,7 @@ function main(): void {
     if (coreStopped) return;
     event.preventDefault();
     notifier?.stop();
+    language?.stop();
     void supervisor.shutdown().finally(() => {
       coreStopped = true;
       egress.stop();
@@ -506,6 +520,17 @@ function main(): void {
   });
 
   supervisor.start();
+  language = createLanguageFollower({
+    openCoreClient,
+    preferred: () => app.getPreferredSystemLanguages(),
+    available: mainLanguages(),
+    apply(tag) {
+      setLanguage(tag);
+      menus.refresh();
+    },
+    log,
+  });
+  language.start();
   windows.restoreWindows();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) windows.createWindow();
@@ -514,10 +539,7 @@ function main(): void {
   routeOpenRequest = (request) => openRequests.open(request);
   notifier = createNotifier({
     scheme: brand.executableName,
-    openCoreClient() {
-      const port = supervisor.connectMain();
-      return port ? createCoreClient(electronPortTransport(port)) : null;
-    },
+    openCoreClient,
     // A test build that hides its windows shows no OS notifications either.
     supported: () => windowMode !== 'hidden' && Notification.isSupported(),
     anyWindowFocused: () => BrowserWindow.getFocusedWindow() !== null,

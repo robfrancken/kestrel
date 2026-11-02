@@ -33,7 +33,7 @@ const line = computed(() =>
   >
     <div class="flex min-w-0 items-center gap-2">
       <EngineIcon :engine="store.info.engine" />
-      <span class="truncate text-sm font-semibold" data-testid="explorer.header.name">{{
+      <span class="truncate text-sm font-semibold" translate="no" data-testid="explorer.header.name">{{
         store.config.name
       }}</span>
       <EnvironmentBadge class="ml-auto shrink-0" :environment="store.config.environment" />

@@ -9,11 +9,15 @@ import type { SqlDialect } from '@suite/sql-tools';
 import { describe, expect, it } from 'vitest';
 
 import { agentError } from '#core/mcp-bridge/database/errors';
+import { runtimeInternals } from '#core/runtime/internals';
 import { MCP_COLUMN_NAME_MAX, MCP_COLUMNS_MAX } from '#core/mcp-bridge/database/read';
-import { MCP_REFUSED_FUNCTIONS, oneStatement, readStatement } from '#core/mcp-bridge/database/statement';
+import { oneStatement, readStatement } from '#core/mcp-bridge/database/statement';
+import { OUTSIDE_FUNCTIONS } from '#core/runtime/safety/functions';
 import { boundedRead } from '#core/runtime/query/bounded-read';
 import { summarize } from '#core/runtime/safety';
 import { decide } from '#core/runtime/safety/rules';
+import { MYSQL_FUNCTIONS, PLAIN_READS, POSTGRES_FUNCTIONS } from '../safety/outside-sql';
+import { installFakeDriver } from '../external-drivers/fixtures/install-fake';
 import { agent, canary, connection, sqliteConnection, useBridge, type BridgeFixture } from './harness';
 
 // WP 5.18 PR 3 (MCP-3, MCP-6, review focus 1): an agent's reads. Layer 1, the bridge, takes one statement per call, a
@@ -34,46 +38,6 @@ const COMMIT_PAYLOADS: [string, string][] = [
   ['DELETE FROM mcp_canary', 'readsOnly'],
 ];
 
-const POSTGRES_FUNCTIONS = [
-  "SELECT pg_read_file('/etc/passwd')",
-  "SELECT * FROM pg_ls_dir('.')",
-  "SELECT dblink_exec('dbname=x', 'DROP TABLE t')",
-  "SELECT http_get('https://example.com')",
-  "SELECT pg_notify('c', 'x')",
-  "SELECT lo_import('/etc/passwd')",
-  "SELECT query_to_xml('DELETE FROM t RETURNING *', true, true, '')",
-  `SELECT "PG_READ_FILE"('x')`,
-  "SELECT pg_catalog.pg_read_file('x')",
-  "SELECT pg_read_file /* a comment */ ('x')",
-  "SELECT ts_stat('SELECT 1')",
-  // Review of #433, item 1: a Unicode-escaped name spells any function.
-  'SELECT U&"\\0070g_read_file"(\'/etc/passwd\')',
-  "SELECT u&\"\\0064blink_exec\"('host=evil','DELETE FROM t')",
-  "SELECT U&\"!0070g_read_file\" UESCAPE '!' ('/etc/passwd')",
-  // Item 3: SQL in a string, adminpack's files, and Aurora's S3 and Lambda.
-  "SELECT ts_rewrite('a & b'::tsquery, 'SELECT t, s FROM aliases')",
-  "SELECT * FROM crosstab('SELECT 1, 2, 3') AS t(a int, b int)",
-  "SELECT * FROM crosstab2('SELECT 1, 2, 3')",
-  "SELECT * FROM connectby('t', 'id', 'parent', '1', 0) AS t(id int, parent int, level int)",
-  "SELECT pg_file_unlink('postgresql.conf')",
-  "SELECT pg_file_rename('a', 'b')",
-  "SELECT pg_file_sync('a')",
-  'SELECT * FROM pg_logdir_ls()',
-  "SELECT * FROM aws_s3.query_export_to_s3('SELECT 1', aws_commons.create_s3_uri('b', 'k', 'r'))",
-  "SELECT aws_s3.table_import_from_s3('t', '', '(format csv)', 'b', 'k', 'r')",
-  "SELECT aws_lambda.invoke('arn:aws:lambda:x', '{}'::json)",
-];
-const MYSQL_FUNCTIONS = [
-  "SELECT LOAD_FILE('/etc/passwd')",
-  "SELECT sys_exec('id')",
-  "SELECT sys_eval('id')",
-  // Review of #433, item 3: Aurora MySQL's Lambda calls.
-  "SELECT lambda_sync('arn:aws:lambda:x', '{}')",
-  "SELECT mysql.lambda_async('arn:aws:lambda:x', '{}')",
-  // Item 2: with NO_BACKSLASH_ESCAPES the string ends at the backslash, and with ANSI_QUOTES "…" is a name.
-  "SELECT 'a\\', LOAD_FILE(0x2f6574632f706173737764), 'b'",
-  'SELECT "LOAD_FILE"(\'/etc/passwd\')',
-];
 /** WP 5.3 plan §2.18: T-SQL calls that reach files, other servers, the audit and trace logs, or check passwords. */
 const SQLSERVER_FUNCTIONS = [
   "SELECT * FROM OPENROWSET('SQLNCLI', 'Server=evil;Trusted_Connection=yes;', 'SELECT 1')",
@@ -170,20 +134,7 @@ describe('layer 1: the bridge’s own check', () => {
   });
 
   it('never matches text in strings, comments or a name that only starts the same', () => {
-    for (const sql of [
-      "SELECT 'pg_read_file(1)' AS x",
-      'SELECT 1 -- pg_read_file(1)',
-      'SELECT pg_read_file_count FROM stats',
-      'SELECT lower(name) FROM users',
-      'SELECT 1;',
-      'SELECT 1; -- done',
-      // A Unicode-escaped string is a value, not a name; a bitwise & beside a quoted name is no escape.
-      "SELECT U&'\\0041' AS a",
-      'SELECT u & "flags" FROM settings',
-      // Postgres reads a backslash in a string as itself.
-      "SELECT 'C:\\temp' AS path",
-      'SELECT * FROM orders FOR_UPDATE',
-    ])
+    for (const sql of PLAIN_READS)
       expect(readStatement(sql, 'postgres', 'postgres').sql, sql).toMatch(/^SELECT/);
     expect(readStatement('SELECT "invoked" FROM t', 'mysql', 'mysql').sql).toMatch(/^SELECT/);
   });
@@ -246,8 +197,30 @@ describe('layer 1: the bridge’s own check', () => {
       expect(readStatement(sql, 'sqlserver', 'sqlserver').sql, sql).toMatch(/^SELECT/);
   });
 
+  // WP 5.5 PR 2 (plan §2.11, Review Focus 2 and 3): ClickHouse's outside calls, by name or prefix, and its mutations.
+  it.each([
+    "SELECT * FROM icebergS3Cluster('c', 'x')",
+    "SELECT * FROM “deltaLakeLocal”('x')",
+    "SELECT dictGet('d', 'a', toUInt64(1))",
+    "SELECT * FROM url\u200b('http://x', CSV)",
+  ])('refuses %s on ClickHouse with functionNotAllowed', (sql) => {
+    expect(reasonOf(() => readStatement(sql, 'clickhouse', 'clickhouse'))).toBe('functionNotAllowed');
+  });
+
+  it.each([
+    'ALTER TABLE t UPDATE x = 1 WHERE 1',
+    'ALTER TABLE t ADD COLUMN c UInt8, DELETE WHERE id = 1',
+    'ALTER TABLE t DELETE WHERE true',
+    'SELECT 1 SETTINGS readonly = 0',
+    'SET readonly = 0',
+    "CREATE TABLE k (a String) ENGINE = Kafka SETTINGS kafka_broker_list = 'h:9092'",
+    'SELECT 1 é',
+  ])('refuses %s on ClickHouse with readsOnly', (sql) => {
+    expect(reasonOf(() => readStatement(sql, 'clickhouse', 'clickhouse'))).toBe('readsOnly');
+  });
+
   it('gives a Postgres-compatible engine Postgres’s list through its dialect', () => {
-    expect(MCP_REFUSED_FUNCTIONS['postgres']).toContain('pg_read_file');
+    expect(OUTSIDE_FUNCTIONS['postgres']).toContain('pg_read_file');
     expect(reasonOf(() => readStatement("SELECT pg_read_file('x')", 'postgres', 'pg-fork'))).toBe(
       'functionNotAllowed',
     );
@@ -294,6 +267,13 @@ describe('agent errors', () => {
     expect(error.code).toBe('QUERY_ERROR');
     expect(error.engineCode).toBe('42501');
     expect(`${error.message} ${error.hint ?? ''}`).not.toMatch(/shop_admin|hunter2-secret|:pw@/);
+  });
+
+  // Review of #477, item 2: known values first, so a secret shape inside one can't leave the rest of it behind.
+  it('scrubs known values before secret shapes', () => {
+    const password = 'summer password=winter';
+    const error = agentError(suiteError('QUERY_ERROR', `login failed: ${password}`), [password]);
+    expect(error.message).toBe('login failed: [redacted]');
   });
 
   // Review of #433, item 5: the engine's text can quote data, so it is cut too.
@@ -559,6 +539,38 @@ describe('bridge.runQuery on SQLite, every layer', () => {
     });
   });
 
+  // Review of #477, item 2: an SSH hop's user and host are scrubbed too, as the AI context's errors are.
+  it('a statement error is scrubbed of an SSH hop’s user and host', async () => {
+    await f.app.mcp.setEnabled({ enabled: true });
+    const { id } = await sqlite(f);
+    const a = await agent(f);
+    await a.bridge.bridge.runQuery({ connectionId: id, sql: 'select 1' });
+    const store = f.core.services.store;
+    store.connections.save({
+      ...store.connections.get(id)!,
+      ssh: {
+        hops: [
+          {
+            alias: 'hop_alias_ab',
+            host: 'hop_host_cd',
+            port: 22,
+            user: 'hop_user_ef',
+            auth: 'agent',
+            keyFile: null,
+          },
+        ],
+      },
+    });
+    for (const name of ['hop_alias_ab', 'hop_host_cd', 'hop_user_ef']) {
+      const error = await a.bridge.bridge.runQuery({ connectionId: id, sql: `select * from ${name}` }).then(
+        () => ({ message: '' }),
+        (e: unknown) => e as { message: string },
+      );
+      expect(error.message, name).toContain('[redacted]');
+      expect(error.message, name).not.toContain(name);
+    }
+  });
+
   it('DuckDB refuses unless the connection is readOnly', async () => {
     await f.app.mcp.setEnabled({ enabled: true });
     const { id } = await sqlite(f);
@@ -572,6 +584,31 @@ describe('bridge.runQuery on SQLite, every layer', () => {
     await expect(a.bridge.bridge.runQuery({ connectionId: id, sql: 'select 1' })).rejects.not.toMatchObject({
       data: { reason: 'readOnlyUnavailable' },
     });
+  });
+});
+
+// WP 5.1 approval change 3 (PR 6): on a driver from outside {brand}, a readOnly connection's last barrier would be the
+// driver honouring params.readOnly, which is only its claim. So agents can't use one at all, readOnly or not, and the
+// refusal comes before anything connects.
+describe.runIf(process.platform !== 'win32')('an external driver’s connection', () => {
+  const f = useBridge();
+
+  it('refuses an external engine with readOnlyUnavailable, even in readOnly safe mode', async () => {
+    await installFakeDriver(f.dataDir, { engine: 'fakex' });
+    f.restart({});
+    await f.app.mcp.setEnabled({ enabled: true });
+    const { id } = await sqliteConnection(f, { safeMode: 'readOnly', writes: true });
+    const { store } = f.core.services;
+    store.connections.save({ ...store.connections.get(id)!, engine: 'fakex' });
+    const a = await agent(f);
+    const refused = { data: { reason: 'readOnlyUnavailable' } };
+    await expect(a.bridge.bridge.runQuery({ connectionId: id, sql: 'select 1' })).rejects.toMatchObject(
+      refused,
+    );
+    await expect(
+      a.bridge.bridge.runWrite({ connectionId: id, sql: 'update t set a = 1 where id = 1' }),
+    ).rejects.toMatchObject(refused);
+    expect(runtimeInternals(f.core.services).connections.info(id)).toBeNull();
   });
 });
 

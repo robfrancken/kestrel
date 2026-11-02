@@ -20,7 +20,11 @@ export type EgressSource =
   // Local sites design §4.8 (WP 13.6): a site's run branch, whose `git fetch` reaches the remote's host.
   | { kind: 'site'; id: string }
   // Review Phase 3 plan §3.1.4 (WP 14.15): a review window's hosts, while it is open.
-  | { kind: 'reviewWindow'; id: string };
+  | { kind: 'reviewWindow'; id: string }
+  // WP 5.20: a git sync target's remote, by host. Git opens its own sockets, so the ledger notes it and can't block it.
+  | { kind: 'sync'; id: string }
+  // WP 5.2 (2.48.0): the plugin registry's signed list, by host.
+  | { kind: 'registry'; id: string };
 
 /** Why a connection is made (§3.2). `applet` is an applet id, 'shell' or 'core'. */
 export interface EgressPurpose {
@@ -68,6 +72,8 @@ export const EgressSourceSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('tunnel'), id: z.string() }),
   z.object({ kind: z.literal('site'), id: z.string() }),
   z.object({ kind: z.literal('reviewWindow'), id: z.string() }),
+  z.object({ kind: z.literal('sync'), id: z.string() }),
+  z.object({ kind: z.literal('registry'), id: z.string() }),
 ]);
 
 const reason = z.string().min(1).max(200);

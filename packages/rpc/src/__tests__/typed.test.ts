@@ -142,6 +142,7 @@ describe('typed helpers', () => {
         | 'prompt.request'
         | 'prompt.cancelled'
         | 'query.statementStarted'
+        | 'query.statementProgress'
         | 'query.resultOpened'
         | 'query.resultProgress'
         | 'query.statementFinished'
@@ -172,6 +173,14 @@ describe('typed helpers', () => {
         | 'snapshots.changed'
         | 'mcp.changed'
         | 'mcp.activity'
+        | 'ai.changed'
+        | 'ai.delta'
+        | 'ai.finished'
+        | 'sync.changed'
+        | 'plugins.changed'
+        | 'plugins.progress'
+        | 'connections.changed'
+        | 'savedQueries.changed'
       >();
     expectTypeOf<Parameters<Parameters<CoreClient['on']>[1]>[0]>().not.toBeAny();
     expectTypeOf<CoreClient>().not.toHaveProperty('nope');

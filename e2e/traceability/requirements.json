@@ -1376,6 +1376,42 @@
     "text": "The safety gate reads each engine's SQL as its server does: CockroachDB's statement sources, cluster settings and `crdb_internal` calls, and Redshift's backslash escapes, `UNLOAD` and `COPY`. A read-only connection refuses every write, through the session where the engine has a setting, and through the gate alone where it doesn't. (v2, [WP 5.6](wp/5.6-pg-compatible.md))"
   },
   {
+    "id": "CH-1",
+    "area": "ClickHouse driver",
+    "title": "Connect to ClickHouse 25.3 or later or ClickHouse Cloud by host and port or a `clickhouse://` URL, with a user, a password and custom settings, and browse, query, export and view structure",
+    "text": "Connect to ClickHouse 25.3 or later or ClickHouse Cloud by host and port or a `clickhouse://` URL, with a user, a password and custom settings, and browse, query, export and view structure. (v2, [WP 5.5](wp/5.5-driver-clickhouse.md))"
+  },
+  {
+    "id": "CH-2",
+    "area": "ClickHouse driver",
+    "title": "Every request goes through the egress gate and is in the Network ledger",
+    "text": "Every request goes through the egress gate and is in the Network ledger. HTTPS is verified for a host that isn't this computer; plain HTTP goes only to this computer or, with TLS mode `disable`, inside an SSH tunnel; the password is never in a URL, an error, a log or the renderer. (v2, [WP 5.5](wp/5.5-driver-clickhouse.md))"
+  },
+  {
+    "id": "CH-3",
+    "area": "ClickHouse driver",
+    "title": "Results stream with backpressure and live progress",
+    "text": "Results stream with backpressure and live progress. Values are exact: integers to 256 bits, decimals, `DateTime64` with its time zone, arrays, tuples, maps, `LowCardinality` and `Nullable`. (v2, [WP 5.5](wp/5.5-driver-clickhouse.md))"
+  },
+  {
+    "id": "CH-4",
+    "area": "ClickHouse driver",
+    "title": "Cancel and the statement timeout stop a running statement within 2 s, reads and writes",
+    "text": "Cancel and the statement timeout stop a running statement within 2 s, reads and writes. (v2, [WP 5.5](wp/5.5-driver-clickhouse.md))"
+  },
+  {
+    "id": "CH-5",
+    "area": "ClickHouse driver",
+    "title": "The safety gate reads ClickHouse SQL as the server does",
+    "text": "The safety gate reads ClickHouse SQL as the server does. Mutations are writes; `SYSTEM`, `KILL`, `OPTIMIZE`, `BACKUP`, `RESTORE` and calls that reach outside the server are unknown. Read-only sessions are enforced by the server's `readonly` setting. (v2, [WP 5.5](wp/5.5-driver-clickhouse.md))"
+  },
+  {
+    "id": "CH-6",
+    "area": "ClickHouse driver",
+    "title": "There are no transactions; row editing is off with its reason shown; structure editing is limited to columns, comments and whole objects, with warnings; and the UI hides the rest",
+    "text": "There are no transactions; row editing is off with its reason shown; structure editing is limited to columns, comments and whole objects, with warnings; and the UI hides the rest. (v2, [WP 5.5](wp/5.5-driver-clickhouse.md))"
+  },
+  {
     "id": "MCP-1",
     "area": "MCP server",
     "title": "The MCP bridge exists only while it is on",
@@ -1458,5 +1494,59 @@
     "area": "SQL Server driver",
     "title": "Estimated and actual plans show in the visual explain",
     "text": "Estimated and actual plans show in the visual explain. (v2, [WP 5.3](wp/5.3-driver-sqlserver.md))"
+  },
+  {
+    "id": "AI-1",
+    "area": "AI",
+    "title": "Off by default",
+    "text": "Off by default: while off, no AI request leaves the core (loopback included) and no provider rule exists; turning it off cancels runs and revokes rules. (v2, [WP 5.16](wp/5.16-ai-providers.md))"
+  },
+  {
+    "id": "AI-2",
+    "area": "AI",
+    "title": "Anthropic and OpenAI-compatible providers stream and cancel",
+    "text": "Anthropic and OpenAI-compatible providers stream and cancel against a local mock; models listed or typed; https except loopback; mapped errors; no redirect followed; admitted only by the provider’s own rule; streams and error bodies capped. (v2, [WP 5.16](wp/5.16-ai-providers.md))"
+  },
+  {
+    "id": "AI-3",
+    "area": "AI",
+    "title": "Keys write-only, sealed and bound to where they go",
+    "text": "Keys write-only, sealed, bound to kind and base URL, and found in no sink, nor are a canary row value and column comment. (v2, [WP 5.16](wp/5.16-ai-providers.md))"
+  },
+  {
+    "id": "AI-4",
+    "area": "AI",
+    "title": "Core-held, per-connection opt-in",
+    "text": "Core-held, per-connection opt-in, typed for protected connections and confirmed again; the context matrix; capped; View context is what is sent. (v2, [WP 5.16](wp/5.16-ai-providers.md))"
+  },
+  {
+    "id": "AI-5",
+    "area": "AI",
+    "title": "Everything but the instructions and the prompt is enveloped",
+    "text": "Everything sent but the instructions and the typed prompt is enveloped; no tools; answers render as text. (v2, [WP 5.17](wp/5.17-ai-assistant.md))"
+  },
+  {
+    "id": "AI-6",
+    "area": "AI",
+    "title": "Ask writes a suggestion that runs nothing",
+    "text": "Ask: generate, preview, Accept inserts without running; Reject, Retry, Cancel. (v2, [WP 5.17](wp/5.17-ai-assistant.md))"
+  },
+  {
+    "id": "AI-7",
+    "area": "AI",
+    "title": "Explain query, Fix error and Why is this slow?",
+    "text": "Explain query, Fix error and Why is this slow (plan only), with the context chip. (v2, [WP 5.17](wp/5.17-ai-assistant.md))"
+  },
+  {
+    "id": "AI-8",
+    "area": "AI",
+    "title": "AI text runs with origin ai",
+    "text": "AI text runs with origin `ai`, in the console and history; every non-read and outside-reaching statement asks at every level; `readOnly` rejects. (v2, [WP 5.17](wp/5.17-ai-assistant.md))"
+  },
+  {
+    "id": "AI-9",
+    "area": "AI",
+    "title": "Hidden while AI is off, blocked with a reason",
+    "text": "Hidden while AI is off; blocked with an explanation without access; screenshots, keyboard, locale strings, axe. (v2, [WP 5.17](wp/5.17-ai-assistant.md))"
   }
 ]

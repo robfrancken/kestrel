@@ -72,13 +72,20 @@ describe('dialog options grant', () => {
 // ROB-121: each dialog accepts the purposes it offers, and no other.
 describe('dialog options grant purposes', () => {
   it("accepts each dialog's own grant values and refuses others", () => {
-    for (const grant of ['import', 'database', 'key']) expect(openFileOptions({ grant })).toEqual({ grant });
+    for (const grant of ['import', 'database', 'key', 'plugin'])
+      expect(openFileOptions({ grant })).toEqual({ grant });
     expect(saveFileOptions({ grant: 'database' })).toEqual({ grant: 'database' });
     expect(openDirectoryOptions({ grant: 'project' })).toEqual({ grant: 'project' });
+    expect(openDirectoryOptions({ grant: 'sync' })).toEqual({ grant: 'sync' });
     expect(() => openFileOptions({ grant: 'project' })).toThrow(TypeError);
     expect(() => openFileOptions({ grant: 'read' })).toThrow(TypeError);
     expect(() => saveFileOptions({ grant: 'key' })).toThrow(TypeError);
     expect(() => saveFileOptions({ grant: 'import' })).toThrow(TypeError);
     expect(() => openDirectoryOptions({ grant: 'database' })).toThrow(TypeError);
+    expect(() => openDirectoryOptions({ grant: 'other' })).toThrow(TypeError);
+    expect(() => openFileOptions({ grant: 'sync' })).toThrow(TypeError);
+    // WP 5.2 PR 5: a driver file is only ever opened, never saved or a folder.
+    expect(() => saveFileOptions({ grant: 'plugin' })).toThrow(TypeError);
+    expect(() => openDirectoryOptions({ grant: 'plugin' })).toThrow(TypeError);
   });
 });

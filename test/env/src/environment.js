@@ -174,6 +174,49 @@ export async function libsqlNamespace(action, name) {
 }
 
 /**
+ * The test CA, which signs `tls/server.crt` (valid for localhost and 127.0.0.1), in the generated folder.
+ * @param {string} [dir] the generated folder
+ */
+export function testCaFile(dir = GENERATED_DIR) {
+  return path.join(dir, 'tls', 'ca.crt');
+}
+
+/**
+ * A ClickHouse server (WP 5.5), published on the host: the HTTP interface on `port`, and HTTPS on `httpsPort` with the
+ * test CA's server certificate (`testCaFile()`). `user` signs in with the Postgres test password and manages access;
+ * `readOnlyUser` has the same password and a profile with `readonly = 1`. Kept out of `PUBLIC_DATABASES`, whose readers
+ * assume a TCP driver.
+ */
+export const CLICKHOUSE_SERVER = {
+  service: 'clickhouse',
+  host: '127.0.0.1',
+  port: 38123,
+  httpsPort: 38443,
+  user: 'suite',
+  readOnlyUser: 'suite_ro1',
+};
+
+/**
+ * Runs one statement on the ClickHouse server over plain HTTP, with Basic auth, and answers its output (TabSeparated
+ * unless the statement names a format).
+ * @param {string} sql
+ * @param {{ user?: string, password?: string }} [options] `user` by default, with the Postgres test password
+ */
+export async function clickhouseQuery(sql, { user = CLICKHOUSE_SERVER.user, password } = {}) {
+  const credentials = Buffer.from(`${user}:${password ?? testCredentials().pgPassword}`).toString('base64');
+  const response = await fetch(`http://${CLICKHOUSE_SERVER.host}:${CLICKHOUSE_SERVER.port}/`, {
+    method: 'POST',
+    headers: { authorization: `Basic ${credentials}` },
+    body: sql,
+    signal: AbortSignal.timeout(15_000),
+  });
+  const body = await response.text();
+  if (!response.ok)
+    throw new Error(`ClickHouse answered HTTP ${response.status}: ${body.slice(0, 500).trim()}`);
+  return body;
+}
+
+/**
  * A secure CockroachDB node (WP 5.6), published on the host, in a compose profile of its own. `user` signs in with the
  * Postgres test password over TLS; the node's certificate, from the CA in `cockroachCaFile()`, names 127.0.0.1.
  */

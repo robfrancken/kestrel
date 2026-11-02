@@ -14,6 +14,7 @@ import {
   SMOKE_TEXT_MAX_LENGTH,
 } from './applets/deploy/smoke-checks';
 import { LedgerEntrySchema } from './egress';
+import { ConfirmPluginParamsSchema } from './plugins';
 import {
   BROWSER_HOSTS_MAX,
   BROWSER_LOOPBACK_MAX,
@@ -89,12 +90,16 @@ export const MAIN_METHODS = {
       .object({
         windowId: z.string().nullable(), // parents the dialog; a wrong id only misplaces it
         // Main words the dialog from it. ssmPlugin (WP 4.1 for 5.19): the AWS Session Manager plugin a tunnel runs.
+        // awsCli, kubectl and azCli (2.45.0): the cloud tools a tunnel or sign-in runs.
         use: z.enum([
           'dumpTool',
           'restoreTool',
           'php',
           'editor',
           'ssmPlugin',
+          'awsCli',
+          'kubectl',
+          'azCli',
           'deployRecipe',
           'siteCommand',
           'siteRecipe',
@@ -159,6 +164,11 @@ export const MAIN_METHODS = {
     ConfirmedSchema,
     '10.5',
   ),
+
+  // WP 5.2 (2.48.0): the trust prompt before a driver is installed or updated, asked only by the core. Main words it
+  // from these fields: the publisher (or "an unknown publisher" for a file), the claims, the conformance summary, and
+  // what changed since the previous version's prompt.
+  'main.confirmPlugin': method(ConfirmPluginParamsSchema, ConfirmedSchema, '5.2'),
 
   // Deploy Phase 4 plan §3.6 (approval note, PR 10): the CI deploy key's private half, put on the clipboard once
   // and never shown in a window, which has no route here. Main clears the clipboard after 60 s if it still holds the

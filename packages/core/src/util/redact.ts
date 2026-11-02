@@ -30,7 +30,7 @@ const AUTH_SCHEME = /\b(Bearer|Basic|Token)\s+(?![a-z]+(?![A-Za-z0-9._~+/=-]))[A
  * A JSON Web Token: three base64url parts, the first a JSON object's (`eyJ`). Anchored where a run starts, so a run of
  * `eyJ-eyJ-…` is tried once, not at every `eyJ` in it (security review of #365: linear on a megabyte).
  */
-const JWT = /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}/g;
+export const JWT = /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}/g;
 /** A key and its separator: `key=`, `key:`, `"key": ` or `'key': ` (a query string, a cookie, a log line, JSON). */
 const KEY = /(?<![A-Za-z0-9_.-])(["']?)([A-Za-z][A-Za-z0-9_.-]{0,63})\1\s{0,8}[:=]\s{0,8}/g;
 /** The value after a key: quoted to its closing quote (or the line's end), else to a space or a delimiter. */
@@ -40,12 +40,18 @@ const OPAQUE = /[A-Za-z0-9+/_-]{32,}={0,2}/g;
 /** Session cookies, which isSecretKeyName doesn't name: PHPSESSID, JSESSIONID, laravel_session, connect.sid … */
 const SESSION_KEY = /^(?:php|j|asp\.net_)?sess(?:ion)?(?:_?id)?$|^connect\.sid$|^sid$|_session$/i;
 
+/** A presigned AWS URL's secret parts (an RDS IAM token, WP 5.19): its signature, session token and access key. */
+const AMZ_SECRET_PARAM = /^x-amz-(?:signature|security-token|credential)$/i;
+
 /** A secret's confirmation field (`password_confirmation`, Laravel's register form): as secret as the secret. */
 const CONFIRMATION = /[_.-]?confirm(?:ation)?$/i;
 
-/** A field whose value is a secret: a secret-looking name, a session cookie, or a secret's confirmation. */
+/**
+ * A field whose value is a secret: a secret-looking name, a session cookie, a presigned URL's secret part, or a
+ * secret's confirmation.
+ */
 export function isSecretField(key: string): boolean {
-  if (isSecretKeyName(key) || SESSION_KEY.test(key)) return true;
+  if (isSecretKeyName(key) || SESSION_KEY.test(key) || AMZ_SECRET_PARAM.test(key)) return true;
   const base = key.replace(CONFIRMATION, '');
   return base !== key && base !== '' && isSecretKeyName(base);
 }

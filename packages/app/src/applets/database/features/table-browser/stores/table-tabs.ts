@@ -44,7 +44,7 @@ import { EDITABLE_KINDS, normalizePayload, plain, type TablePayload } from '../t
 
 export type PendingChoice = 'commit' | 'discard' | 'cancel';
 
-export type NotEditable = 'noKey' | 'readOnly' | 'notTable' | 'loading' | null;
+export type NotEditable = 'noKey' | 'readOnly' | 'notTable' | 'asyncMutations' | 'loading' | null;
 
 export interface TableTabController {
   readonly tabId: string;
@@ -160,6 +160,8 @@ export function createTableTab(ctx: FeatureContext, tabId: string, initial: unkn
   });
   const notEditable = computed<NotEditable>(() => {
     if (!EDITABLE_KINDS.has(ref().kind)) return 'notTable';
+    // An engine that runs updates and deletes later (WP 5.5: ClickHouse) offers no row edits at all.
+    if (ctx.context.get('connection.capabilities')?.rowEdits === false) return 'asyncMutations';
     if (ctx.context.get('safety.level') === 'readOnly') return 'readOnly';
     if (!keyLoaded.value) return 'loading';
     return keyColumns.value && keyColumns.value.length > 0 ? null : 'noKey';

@@ -44,7 +44,7 @@ Choose **Import CSV…** from a table's right-click menu to import into that tab
 3. **Target table.** Import into an **Existing table**, or create a **New table**. For a new table, {brand} suggests a name, type and nullability for each column from the data, and you can change them.
 4. **Columns.** Match each column in the file to a column in the table, or **Skip** it. Columns with the same name match on their own.
 5. **Options.**
-   - **In one transaction:** if anything fails, nothing is imported.
+   - **In one transaction:** if anything fails, nothing is imported. ClickHouse has no transactions, so it isn't offered there: an import can't be undone as a whole.
    - **On a bad row:** **Stop and roll back**, or **Skip the row**. Skipped rows are written to an `.errors.csv` file next to your CSV.
    - **Rows per batch**, what to read as NULL (**NULL as**), **Empty as NULL** and **Trim spaces**.
 

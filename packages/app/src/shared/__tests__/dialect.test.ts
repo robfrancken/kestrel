@@ -24,6 +24,10 @@ describe('dialectOf', () => {
     expect(dialectOf('sqlserver')).toBe('sqlserver');
   });
 
+  it('is clickhouse for ClickHouse (WP 5.5)', () => {
+    expect(dialectOf('clickhouse')).toBe('clickhouse');
+  });
+
   it('is cockroachdb and redshift for CockroachDB and Amazon Redshift (WP 5.6)', () => {
     expect(dialectOf('cockroachdb')).toBe('cockroachdb');
     expect(dialectOf('redshift')).toBe('redshift');

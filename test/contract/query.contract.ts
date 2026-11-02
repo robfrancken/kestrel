@@ -31,6 +31,31 @@ contract('query', ({ test }) => {
     ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
   });
 
+  // WP 5.5 (2.46.0): a driver whose server reports progress (ClickHouse) sends it while the statement runs. The mock
+  // reports it for `-- mock:progress=MS`; the core does once the ClickHouse driver is in (WP 5.5 PR 7).
+  test(
+    'reports the server’s progress while a statement runs',
+    async ({ core, target }) => {
+      const connectionId = await openSqlite(core, target);
+      const progress = nextEvent(core, 'query.statementProgress');
+      const runFinished = nextEvent(core, 'query.runFinished');
+      const started = await core.query.run({
+        connectionId,
+        sessionKey: 'tab:contract',
+        sql: '-- mock:progress=300\nSELECT 1 AS a',
+        sqlOffset: 0,
+      });
+      if (started.status !== 'started') throw new Error('The run did not start');
+      expect(await progress).toMatchObject({
+        runId: started.runId,
+        index: 0,
+        progress: { readRows: expect.any(Number) as number, totalRows: expect.any(Number) as number },
+      });
+      expect(await runFinished).toMatchObject({ runId: started.runId, status: 'ok' });
+    },
+    { mockOnly: '5.5' },
+  );
+
   test('starts a run and reports each statement, then the run', async ({ core, target }) => {
     const connectionId = await openSqlite(core, target);
     const statementFinished = nextEvent(core, 'query.statementFinished');
@@ -226,5 +251,48 @@ contract('query', ({ test }) => {
     const runFinished = nextEvent(core, 'query.runFinished');
     await expect(ask(1, again.token)).resolves.toMatchObject({ status: 'started' });
     await runFinished;
+  });
+  // WP 5.17 (2.42.0): text the user accepted from the AI runs with origin ai.
+  test('a run with origin ai is recorded with origin ai', async ({ core, target }) => {
+    const connectionId = await openSqlite(core, target);
+    await setSafeMode(core, connectionId, 'off');
+    const runFinished = nextEvent(core, 'query.runFinished');
+    const entry = nextEvent(core, 'console.entry');
+    const started = await core.query.run({
+      connectionId,
+      sessionKey: 'tab:contract',
+      sql: 'SELECT 42 AS ai_answer',
+      sqlOffset: 0,
+      origin: 'ai',
+    });
+    expect(started.status).toBe('started');
+    await runFinished;
+    expect(await entry).toMatchObject({ origin: 'ai', sql: 'SELECT 42 AS ai_answer' });
+    const history = await core.history.search({ connectionId, limit: 10 });
+    expect(history.find((h) => h.sql === 'SELECT 42 AS ai_answer')).toMatchObject({ origin: 'ai' });
+  });
+
+  test('origin ai asks for a write at level off; the same write typed runs', async ({ core, target }) => {
+    const { connectionId } = await withItems(core, target, 1);
+    await setSafeMode(core, connectionId, 'off');
+    const write = {
+      connectionId,
+      sessionKey: 'tab:contract' as const,
+      sql: "UPDATE contract_items SET label = 'ai' WHERE id = 1",
+      sqlOffset: 0,
+    };
+    const asked = await core.query.run({ ...write, origin: 'ai' });
+    expect(asked).toMatchObject({ status: 'needsConfirmation', level: 'off' });
+    if (asked.status !== 'needsConfirmation') return;
+    const runFinished = nextEvent(core, 'query.runFinished');
+    await expect(
+      core.query.run({ ...write, origin: 'ai', confirmationToken: asked.token }),
+    ).resolves.toMatchObject({
+      status: 'started',
+    });
+    await runFinished;
+    const typedFinished = nextEvent(core, 'query.runFinished');
+    await expect(core.query.run(write)).resolves.toMatchObject({ status: 'started' });
+    await typedFinished;
   });
 });

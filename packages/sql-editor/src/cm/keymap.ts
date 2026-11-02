@@ -6,13 +6,12 @@ import { Prec, type Extension } from '@codemirror/state';
 import { keymap, type Command, type KeyBinding } from '@codemirror/view';
 
 import { requestFormat } from './format';
+import { isMac } from './platform';
 import { runAll, runStatement } from './run';
 
 // The editor's keys (spec 03 §7.2 "Editor-internal keys", plus the query keys WP 2.3 binds as commands) and the
 // user's overrides from the `keymap` prop. An override replaces the default: the default key no longer runs the
 // action, and no CodeMirror default bound to it takes over either.
-
-const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.test(navigator.platform);
 
 /** Ctrl+H/⌥⌘F: the search panel with the focus in its replace field. */
 const openReplace: Command = (view) => {

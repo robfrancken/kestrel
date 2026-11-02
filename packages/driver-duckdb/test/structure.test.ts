@@ -58,7 +58,7 @@ const table = (name: string, extra: Partial<TableDefinition> = {}): TableDefinit
 
 async function apply(op: StructureOperation): Promise<string[]> {
   const current = op.kind === 'alterTable' ? await session.introspector.table(op.ref) : null;
-  const { statements, warnings, transactional } = dialect.structure(op, current);
+  const { statements, warnings, transactional } = await dialect.structure(op, current);
   expect(transactional).toBe(true);
   for (const sql of statements) await run(session, sql);
   return warnings;
@@ -180,7 +180,7 @@ describe('alterTable', () => {
       }),
     });
     const current = await session.introspector.table(ref('indexed'));
-    const rename = dialect.structure(
+    const rename = await dialect.structure(
       {
         kind: 'alterTable',
         ref: ref('indexed'),
@@ -192,7 +192,7 @@ describe('alterTable', () => {
     await expect(run(session, rename.statements[0]!)).rejects.toMatchObject({
       hint: expect.stringContaining('index') as string,
     });
-    const add = dialect.structure(
+    const add = await dialect.structure(
       {
         kind: 'alterTable',
         ref: ref('indexed'),

@@ -18,6 +18,7 @@ export const DIALECTS: SqlDialect[] = [
   'sqlserver',
   'cockroachdb',
   'redshift',
+  'clickhouse',
 ];
 
 export interface ExpectedClassification {

@@ -34,6 +34,11 @@ const SPEC_METHODS = [
   'connections.exportFile',
   'connections.importFile',
   'connections.test',
+  'connections.cloud.tools',
+  'connections.cloud.awsProfiles',
+  'connections.cloud.kubeContexts',
+  'connections.cloud.kubeNamespaces',
+  'connections.cloud.kubeTargets',
   'connections.open',
   'connections.close',
   'connections.state',
@@ -391,6 +396,36 @@ const SPEC_METHODS = [
   'mcp.rotateToken',
   'mcp.snippets',
   'mcp.activity.list',
+  // WPs 5.16 and 5.17 (2.42.0, 02 §5.as): AI providers, each connection's opt-in, the context and completions.
+  'ai.status',
+  'ai.setEnabled',
+  'ai.providers.save',
+  'ai.providers.remove',
+  'ai.providers.setKey',
+  'ai.providers.setDefault',
+  'ai.providers.test',
+  'ai.providers.models',
+  'ai.access.list',
+  'ai.access.set',
+  'ai.context',
+  'ai.complete',
+  'ai.cancel',
+  // WP 5.20 (2.47.0).
+  'sync.status',
+  'sync.configure',
+  'sync.disable',
+  'sync.now',
+  'sync.setPassphrase',
+  'sync.items',
+  'sync.resolve',
+  // WP 5.2 (2.48.0).
+  'plugins.index',
+  'plugins.installed',
+  'plugins.install',
+  'plugins.installFile',
+  'plugins.cancelInstall',
+  'plugins.rollback',
+  'plugins.uninstall',
 ];
 
 const BROADCAST = [
@@ -420,11 +455,20 @@ const BROADCAST = [
   'snapshots.changed',
   'mcp.changed',
   'mcp.activity',
+  'ai.changed',
+  // WP 5.20 (2.47.0).
+  'sync.changed',
+  'connections.changed',
+  'savedQueries.changed',
+  // WP 5.2 (2.48.0).
+  'plugins.changed',
+  'plugins.progress',
 ];
 const ORIGIN_ROUTED = [
   'prompt.request',
   'prompt.cancelled',
   'query.statementStarted',
+  'query.statementProgress',
   'query.resultOpened',
   'query.resultProgress',
   'query.statementFinished',
@@ -443,12 +487,14 @@ const ORIGIN_ROUTED = [
   'deploy.job.step',
   'deploy.job.output',
   'deploy.logs.lines',
+  'ai.delta',
+  'ai.finished',
 ];
 
 describe('RPC catalog (spec 02 §5)', () => {
   it('has exactly the methods in the spec', () => {
     expect(Object.keys(CORE_METHODS).sort()).toEqual([...SPEC_METHODS].sort());
-    expect(Object.keys(CORE_METHODS)).toHaveLength(352);
+    expect(Object.keys(CORE_METHODS)).toHaveLength(384);
   });
 
   it('has exactly the events in the spec, with their routing', () => {
@@ -464,6 +510,7 @@ describe('RPC catalog (spec 02 §5)', () => {
   it('has the main-process methods', () => {
     expect(Object.keys(MAIN_METHODS).sort()).toEqual([
       'main.confirmCommand',
+      'main.confirmPlugin',
       'main.confirmProgram',
       'main.copySecret',
       'main.egress.ledger',
@@ -598,7 +645,7 @@ describe('RPC catalog (spec 02 §5)', () => {
       args: [],
     };
     expect(confirm.params.parse(params)).toEqual(params);
-    for (const use of ['restoreTool', 'php', 'editor', 'ssmPlugin'])
+    for (const use of ['restoreTool', 'php', 'editor', 'ssmPlugin', 'awsCli', 'kubectl', 'azCli'])
       expect(confirm.params.safeParse({ ...params, use }).success, use).toBe(true);
     expect(confirm.params.safeParse({ ...params, windowId: null }).success).toBe(true);
     expect(
@@ -792,6 +839,12 @@ describe('derived catalog types', () => {
       | 'snapshots.changed'
       | 'mcp.changed'
       | 'mcp.activity'
+      | 'ai.changed'
+      | 'sync.changed'
+      | 'connections.changed'
+      | 'savedQueries.changed'
+      | 'plugins.changed'
+      | 'plugins.progress'
     >();
     expectTypeOf<SettingKey>().toEqualTypeOf<keyof Settings>();
   });

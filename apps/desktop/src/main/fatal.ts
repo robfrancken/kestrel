@@ -3,10 +3,11 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { brand } from '@suite/brand';
+import { isRtlLanguage } from '@suite/contracts';
 import { app, BrowserWindow, clipboard } from 'electron';
 
 import type { FatalInfo } from './core-supervisor';
-import { t } from './strings';
+import { language, t } from './strings';
 import { showWindow, windowModeOptions, type WindowMode } from './test-hooks';
 
 // The fatal screen (WP 1.8 item 2, spec 01 §9): shown when the core crashed a 4th time in 60 s. A small local page in
@@ -18,7 +19,9 @@ const ACTION_ORIGIN = 'https://fatal.invalid';
 const escape = (text: string): string => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 export function fatalPageHtml(info: FatalInfo, copied: boolean): string {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8">
+  // The page is in the interface language (WP 5.22 §3.4), so its html says which, and its direction.
+  const tag = language();
+  return `<!doctype html><html lang="${escape(tag)}" dir="${isRtlLanguage(tag) ? 'rtl' : 'ltr'}"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
 <title>${escape(t('fatal.title'))}</title>
 <style>
