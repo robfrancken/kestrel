@@ -246,7 +246,12 @@ export function runInvocation(invocation: Invocation, deps: RunDeps): Promise<Ru
     };
     watch(child.stdout, (chunk) => {
       stdoutBytes += chunk.length;
-      if (stdoutBytes > cap) fail(failure('TOOL_FAILED', `${name} printed more than ${capText(cap)}`));
+      if (stdoutBytes > cap)
+        fail(
+          failure('TOOL_FAILED', `${name} printed more than ${capText(cap)}`, {
+            data: { reason: 'outputCap' },
+          }),
+        );
       else stdout.push(chunk);
     });
     watch(child.stderr, (chunk) => {

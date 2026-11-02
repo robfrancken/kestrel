@@ -6,6 +6,7 @@ import {
   pickerProblems,
   filterAwsProfiles,
   refuseCloudProblems,
+  refusePickerProblems,
 } from '#core/tunnels/validate';
 
 // WP 5.19 plan §3.1.4, row by row: a cloud field that could become an option, a file or a command is refused at save,
@@ -272,6 +273,21 @@ describe('refuseCloudProblems', () => {
 
   it('passes a valid draft', () => {
     expect(() => refuseCloudProblems(ssm({}) as Draft & Pick<ConnectionDraft, 'ssl'>)).not.toThrow();
+  });
+});
+
+describe('refusePickerProblems', () => {
+  it('throws INVALID_INPUT with reason cloudField and the parameter that failed, and passes valid ones', () => {
+    expect(() => refusePickerProblems({ kubeconfig: null, context: '--token=x' }, 'linux')).toThrow(
+      expect.objectContaining({
+        code: 'INVALID_INPUT',
+        message: "context isn't valid",
+        data: { reason: 'cloudField', problems: [{ field: 'context', reason: 'optionLike' }] },
+      }),
+    );
+    expect(() =>
+      refusePickerProblems({ kubeconfig: null, context: 'staging', namespace: 'data' }, 'linux'),
+    ).not.toThrow();
   });
 });
 
