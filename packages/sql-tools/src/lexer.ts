@@ -51,7 +51,6 @@ const enum Long {
   Line,
   Block,
   Quoted,
-  Bracket,
   Dollar,
   CopyLine,
 }
@@ -458,7 +457,8 @@ export class Lexer {
         return this.long(Long.Quoted, at, at + 1, 'quotedIdentifier', 0, '`', false);
       case 91: // [
         if (!this.bracketIdentifiers) return this.token('punctuation', at + 1);
-        return this.long(Long.Bracket, at, at + 1, 'quotedIdentifier', 0, ']', false);
+        // SQL Server and SQLite double a ] inside a [...] name, as the other quotes are doubled.
+        return this.long(Long.Quoted, at, at + 1, 'quotedIdentifier', 0, ']', false);
       case 45: // -
         // `--` comments; MySQL needs whitespace or a control character after them.
         if (this.code(at + 1) === 45 && (!this.dashCommentNeedsSpace || this.code(at + 2) <= 32)) {
@@ -704,11 +704,6 @@ export class Lexer {
         const newline = text.indexOf('\n', i);
         if (newline !== -1 && newline < limit) return finish(newline);
         return this.final ? finish(limit) : pause(limit);
-      }
-      case Long.Bracket: {
-        const close = text.indexOf(']', i);
-        if (close !== -1 && close < limit) return finish(close + 1);
-        return this.final ? unclosed() : pause(limit);
       }
       case Long.Dollar: {
         const close = text.indexOf(partial.close, i);
