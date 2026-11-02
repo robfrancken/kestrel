@@ -1,4 +1,5 @@
 import type { SavedQuery } from '@suite/contracts';
+import { createMockCore } from '@suite/mock-core';
 import { createMockCoreClient } from '@suite/mock-core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -13,7 +14,7 @@ import {
 } from '#app/shell/__tests__/harness';
 import { defineFeature } from '#app/shell/types';
 import { attach } from '../composables/host';
-import { buildTree, createLibrary } from '../composables/library';
+import { buildTree, createLibrary, followChanges } from '../composables/library';
 import feature from '../feature';
 import catalog from '../locales/en.json';
 
@@ -26,6 +27,28 @@ const TOP = '0191f0a0-0000-7000-8000-00000000d001';
 const ORDERS = '0191f0a0-0000-7000-8000-00000000d002';
 
 describe('library', () => {
+  // WP 5.20 plan PR 3: another window, an import or sync saves; the library hears savedQueries.changed and reloads.
+  it('the saved-queries library reloads on savedQueries.changed', async () => {
+    const mock = createMockCore({ validateResults: true });
+    const here = mock.createClient({ windowId: 'here' });
+    const elsewhere = mock.createClient({ windowId: 'elsewhere' });
+    const library = createLibrary(here.savedQueries);
+    const stop = followChanges(library, here);
+    await library.load();
+    const before = library.queries.value.length;
+    await elsewhere.savedQueries.save({
+      query: { name: 'From elsewhere', sql: 'SELECT 2', folderId: null, connectionId: null, order: 0 },
+    });
+    await vi.waitFor(() => expect(library.queries.value).toHaveLength(before + 1));
+    stop();
+    await elsewhere.savedQueries.save({
+      query: { name: 'Unheard', sql: 'SELECT 3', folderId: null, connectionId: null, order: 1 },
+    });
+    await settle();
+    expect(library.queries.value).toHaveLength(before + 1);
+    mock.close();
+  });
+
   it('loads folders and queries and builds the tree', async () => {
     const library = createLibrary(createMockCoreClient().savedQueries);
     await library.load();

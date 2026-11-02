@@ -147,7 +147,7 @@ export function nestsDeeperThan(text: string, max: number): boolean {
     } else if (c === '"') inString = true;
     else if (c === '[' || c === '{') {
       if (++depth > max) return true;
-    } else if (c === ']' || c === '}') depth--;
+    } else if ((c === ']' || c === '}') && depth > 0) depth--;
   }
   return false;
 }

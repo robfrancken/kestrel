@@ -50,6 +50,14 @@ describe('sealing', () => {
       expect(open(key, junk, aad)).toBeNull();
   });
 
+  // Review of #495, item 1: the AAD is an encoding with no separator to slide, so no two (id, key, endpoint) collide.
+  it('the AAD of different parts never collides, whatever the parts hold', () => {
+    expect(secretAad('a/b', 'c', 'd')).not.toBe(secretAad('a', 'b/c', 'd'));
+    expect(secretAad('a', 'b', 'c/d')).not.toBe(secretAad('a', 'b/c', 'd'));
+    const sealed = seal(key, 'hunter2', secretAad('c1', 'dbPassword', 'db/5432'));
+    expect(open(key, sealed, secretAad('c1/dbPassword', 'db', '5432'))).toBeNull();
+  });
+
   it('a value moved to another connection, key or endpoint opens to null', () => {
     const sealed = seal(key, 'hunter2', secretAad('c1', 'dbPassword', 'db:5432'));
     expect(open(key, sealed, secretAad('c2', 'dbPassword', 'db:5432'))).toBeNull();

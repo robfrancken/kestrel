@@ -38,11 +38,20 @@ import {
 import { startMcpBridge, type McpBridge, type McpBridgeOptions } from './mcp-bridge';
 import type { CorePaths, CoreServices, EventBus, Logger, OriginPort } from './services';
 import { openStore } from './store';
-import type { AppStore } from './store/types';
+import type { AppStore, StoreChange } from './store/types';
 import { customId, themesDir } from './themes/paths';
 import { createThemesService, registerThemes } from './themes/service';
 import { watchThemes } from './themes/watch';
 
+type ChangeEvent = 'connections.changed' | 'savedQueries.changed';
+/** The broadcast each store change gives (settings have settings.changed of their own). */
+const CHANGE_EVENTS: Partial<Record<StoreChange, ChangeEvent>> = {
+  connections: 'connections.changed',
+  groups: 'connections.changed',
+  secrets: 'connections.changed',
+  savedQueries: 'savedQueries.changed',
+  savedQueryFolders: 'savedQueries.changed',
+};
 export interface StartCoreOptions {
   /** `process.parentPort` in the utility process. null in tests, which connect windows with `connect()`. */
   parentPort: ParentPortLike | null;
@@ -106,13 +115,6 @@ export function startCore(options: StartCoreOptions): CoreHandle {
   let mcp: McpBridge | null = null;
   const bus = createEventBus(() => server);
   const store = options.store ?? openStore(paths);
-  // WP 5.18 (review of #427): a save can retag a connection as protected, so the bridge hears of every one.
-  const saveConnection = store.connections.save.bind(store.connections);
-  store.connections.save = (config) => {
-    const saved = saveConnection(config);
-    mcp?.changed();
-    return saved;
-  };
   // WP 5.1: drivers from outside {brand} in <dataDir>/drivers, listed beside the built-in ones (or the test's).
   const builtins = options.drivers ?? loadBuiltinDrivers();
   const external = loadExternalDrivers({
@@ -142,6 +144,21 @@ export function startCore(options: StartCoreOptions): CoreHandle {
     logger,
     paths,
   };
+  // WP 5.20 plan §3.8: every writer of connections, groups, their secrets, saved queries and their folders tells every
+  // window, once per tick however many rows one call wrote. WP 5.18 (review of #427): a write can retag a connection
+  // as protected, so the bridge hears of every one too.
+  const pending = new Set<ChangeEvent>();
+  const offChanges = store.onChange((what) => {
+    if (what === 'connections') mcp?.changed();
+    const event = CHANGE_EVENTS[what];
+    if (event === undefined) return;
+    if (pending.size === 0)
+      queueMicrotask(() => {
+        for (const name of pending) base.events.broadcast(name, {});
+        pending.clear();
+      });
+    pending.add(event);
+  });
   // Once per data folder: protection.confirmTags becomes rungs of the safety ladder (suite principles §4.2).
   const migrated = migrateConfirmTags(base.store);
   if (migrated.changed.length > 0)
@@ -317,6 +334,7 @@ export function startCore(options: StartCoreOptions): CoreHandle {
     connect: serve,
     close() {
       parentPort?.off('message', onParentMessage);
+      offChanges();
       closeHooks(services);
       // The process exits right after this (core-entry.ts), so no driver gets a graceful stop: each one's stdin ends
       // and its process group is killed now (review of #493, H2). Idle stops stay graceful.

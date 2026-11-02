@@ -353,17 +353,13 @@ contract('connections.store', ({ test }) => {
   });
 
   // WP 5.20 (2.47.0): every writer says so to every window, so sync's imports reach open lists too.
-  test(
-    'connections.save broadcasts connections.changed',
-    async ({ core, openWindow }) => {
-      const other = openWindow('w2');
-      let heard = 0;
-      other.on('connections.changed', () => heard++);
-      const saved = await core.connections.save({ draft: draft() });
-      await expect.poll(() => heard).toBe(1);
-      await core.connections.delete({ id: saved.id });
-      await expect.poll(() => heard).toBe(2);
-    },
-    { mockOnly: '5.20' },
-  );
+  test('connections.save broadcasts connections.changed', async ({ core, openWindow }) => {
+    const other = openWindow('w2');
+    let heard = 0;
+    other.on('connections.changed', () => heard++);
+    const saved = await core.connections.save({ draft: draft() });
+    await expect.poll(() => heard).toBe(1);
+    await core.connections.delete({ id: saved.id });
+    await expect.poll(() => heard).toBe(2);
+  });
 });
