@@ -1,12 +1,21 @@
-import type { AiBlocked, AiContextPreview, SuiteError } from '@suite/contracts';
+import type {
+  AiBlocked,
+  AiContextPreview,
+  AiRequest,
+  ExplainPlan,
+  ExplainPlanWithoutRaw,
+  SuiteError,
+} from '@suite/contracts';
 import { shallowRef } from 'vue';
 
 import type { FeatureContext, QueryEditorHandle } from '#app/shell/types';
 import type { Completion } from './completion';
 import { requestFor, type Sender } from './send';
 
-// Explain query (WP 5.17 plan §3.7.3, AI-7): the selection, or the statement at the cursor, explained in the side
-// panel. The answer is text; nothing in the panel inserts or runs anything.
+// Explain query and Why is this slow? (WP 5.17 plan §3.7.3, AI-7): the selection, or the statement at the cursor,
+// explained in the side panel; or the plan on show, with its statement, and nothing else of the tab. The plan goes
+// without its raw text; the core strips its relations' connection ids before anything leaves. The answer is text;
+// nothing in the panel inserts or runs anything.
 
 /** The explain panel's id. */
 export const EXPLAIN_PANEL = 'aiAssistant';
@@ -17,7 +26,7 @@ export interface ExplainState {
   /** Bumped on every request, so a stale answer never lands in a newer one. */
   id: number;
   tabId: string;
-  task: 'explainQuery';
+  task: 'explainQuery' | 'explainPlan';
   sql: string;
   phase: ExplainPhase;
   text: string;
@@ -25,6 +34,12 @@ export interface ExplainState {
   failure: SuiteError | null;
   truncated: boolean;
   preview: AiContextPreview | null;
+}
+
+/** The plan as a request carries it: never the engine's raw text, which the core doesn't send either. */
+export function withoutRaw(plan: ExplainPlan): ExplainPlanWithoutRaw {
+  const { engine, analyzed, root, planningMs, executionMs, highlights, truncated } = plan;
+  return { engine, analyzed, root, planningMs, executionMs, highlights, truncated };
 }
 
 export function createExplain(deps: {
@@ -51,12 +66,31 @@ export function createExplain(deps: {
       ctx.toasts.show({ kind: 'info', title: ctx.i18n.t('aiAssistant.explain.noStatement') });
       return;
     }
+    await ask(handle, { task: 'explainQuery', sql });
+  }
+
+  async function explainPlan(args: { tabId?: string } = {}): Promise<void> {
+    const handle = deps.editorOf(args.tabId);
+    if (!handle) return;
+    const shown = handle.plan();
+    if (!shown) {
+      ctx.toasts.show({ kind: 'info', title: ctx.i18n.t('aiAssistant.explain.noPlan') });
+      return;
+    }
+    await ask(handle, { task: 'explainPlan', sql: shown.sql, plan: withoutRaw(shown.plan) });
+  }
+
+  async function ask(
+    handle: QueryEditorHandle,
+    parts: { task: ExplainState['task']; sql: string } & Pick<Partial<AiRequest>, 'plan'>,
+  ): Promise<void> {
+    const { task, sql } = parts;
     close();
     const id = deps.nextId();
     explain.value = {
       id,
       tabId: handle.tabId,
-      task: 'explainQuery',
+      task,
       sql,
       phase: 'preparing',
       text: '',
@@ -66,7 +100,7 @@ export function createExplain(deps: {
       preview: null,
     };
     ctx.panels.open(EXPLAIN_PANEL);
-    const outcome = await sender.send(requestFor(handle, { task: 'explainQuery', sql }), {
+    const outcome = await sender.send(requestFor(handle, parts), {
       alive: () => explain.value?.id === id,
       preview: (preview) => patch(id, { preview }),
       started: (completion) => (run = completion),
@@ -93,5 +127,5 @@ export function createExplain(deps: {
     explain.value = null;
   }
 
-  return { explain, explainQuery, cancel, close };
+  return { explain, explainQuery, explainPlan, cancel, close };
 }

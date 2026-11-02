@@ -1,12 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { byTestId, type TestApp } from '#app/shell/__tests__/harness';
+import { ref } from 'vue';
+
+import queryFeature from '#app/applets/database/features/query/feature';
+import { byTestId, mountTestApp, type TestApp } from '#app/shell/__tests__/harness';
+import { defineFeature } from '#app/shell/types';
 import type { QueryTab } from '#app/applets/database/features/query/composables/tab-controller';
 import catalog from '#app/applets/database/features/query/locales/en.json';
 import {
   CONNECTION_IDS,
   mountQuery,
   newTab,
+  openAccepting,
   settle,
   until,
   waitFor,
@@ -165,5 +170,40 @@ describe('the Plan sub-tab', () => {
     expect((await waitFor('query.plan.error')).textContent).toContain('syntax error');
     tab.plan.value = { ...tab.plan.value, status: 'cancelled', error: null };
     expect((await waitFor('query.plan.cancelled')).textContent).toContain(catalog.query.plan.cancelled);
+  });
+});
+
+// WP 5.17 PR 8 (AI-7): the plan toolbar's Why is this slow? runs the assistant's command, and shows only while the
+// command is enabled (never while AI is off). The assistant is a stand-in here: features never import each other.
+describe('Why is this slow?', () => {
+  it('shows only while ai.explainPlan is enabled, and runs it', async () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(600);
+    const aiOn = ref(false);
+    const run = vi.fn();
+    const standIn = defineFeature({
+      id: 'ai-stand-in',
+      commands: [{ id: 'ai.explainPlan', title: 'query.plan.toolbar.whySlow', when: () => aiOn.value, run }],
+    });
+    app = await mountTestApp({
+      features: [
+        { feature: queryFeature, applet: 'database' },
+        { feature: standIn, applet: 'database' },
+      ],
+      catalogs: [catalog],
+    });
+    await openAccepting(app, CONNECTION_IDS.localSqlite);
+    app.shell.services.register('executionConfirm', { confirm: () => Promise.resolve(true) });
+    const tab = await newTab(app, { sql: 'SELECT * FROM orders ORDER BY id' });
+    expect(await tab.planFlow.explain({ analyze: false })).toBe('done');
+    await waitFor('query.plan.root');
+    expect(byTestId('query.plan.toolbar.whySlow')).toBeNull();
+    aiOn.value = true;
+    const button = await waitFor('query.plan.toolbar.whySlow');
+    expect(button.textContent).toContain(catalog.query.plan.toolbar.whySlow);
+    button.click();
+    await until(() => run.mock.calls.length === 1);
+    aiOn.value = false;
+    await settle(20);
+    expect(byTestId('query.plan.toolbar.whySlow')).toBeNull();
   });
 });

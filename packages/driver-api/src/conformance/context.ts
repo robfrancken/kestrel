@@ -58,12 +58,19 @@ export type ConformanceGroup = (typeof CONFORMANCE_GROUPS)[number];
  * `introspection.foreignKeyCascade` (an engine without cascading foreign keys, whose fixture creates suite_orders' key
  * with no delete action) checks that the key reports `noAction` or `restrict` instead of `cascade`. A declared
  * `errors.unknownDatabase` (WP 5.6) is an engine that accepts any database name at connect and errors only when a name
- * resolves (CockroachDB).
+ * resolves (CockroachDB). For an engine that can't add a plain index, or has no foreign keys or unique constraints (WP
+ * 5.5, ClickHouse), a declared `structure.addIndex` checks that the dialect refuses an added plain index with
+ * UNSUPPORTED, a declared `introspection.foreignKeys` that suite_orders reports no foreign key (and its fixture creates
+ * none), and a declared `introspection.uniques` that suite_customers reports no unique constraint (and its fixture
+ * creates none). The bulkTables group's extra tables then have no index or foreign key either.
  */
 export const CONFORMANCE_CASES = [
   'structure.addForeignKey',
   'introspection.foreignKeyCascade',
   'errors.unknownDatabase',
+  'structure.addIndex',
+  'introspection.foreignKeys',
+  'introspection.uniques',
 ] as const;
 
 export type ConformanceCase = (typeof CONFORMANCE_CASES)[number];

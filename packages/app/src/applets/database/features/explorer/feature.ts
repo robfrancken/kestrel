@@ -64,6 +64,7 @@ export default defineFeature({
       component: () => import('./components/DdlTab.vue'),
       icon: ICONS.ddl,
       title: (tab) => (tab.payload as { ref?: ObjectRef } | null)?.ref?.name ?? tab.title,
+      titleIsName: (tab) => (tab.payload as { ref?: ObjectRef } | null)?.ref?.name !== undefined,
     },
   ],
   panels: [

@@ -3,12 +3,12 @@ import { appletName, brand, type BrandAppletId } from '@suite/brand';
 
 import { openApp, test, type MockApp } from './_harness';
 import { SCREENS } from './a11y/screens';
-import { KNOWN_RAW } from './i18n-known-raw';
 import { showLanguage } from './pseudo-language';
 
 // WP 5.22 §3.7: every main screen under en-XA, where each message from a locale file reads ⟦…⟧ with no plain ASCII
 // letter outside its placeholders. A visible text with an ASCII letter and no ⟦ didn't come from a locale file: it
-// is hard-coded, unless it shows data. KNOWN_RAW (i18n-known-raw.ts) lists what the first scan found; it only shrinks.
+// is hard-coded: its words belong in its feature's en.json, or, when it shows data, its element carries
+// translate="no".
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -56,11 +56,6 @@ const PROPER_NAMES = new Set([
   ...(Object.keys(brand.applets) as BrandAppletId[]).map((id) => appletName(id)),
 ]);
 
-test('KNOWN_RAW names only screens that exist', () => {
-  const names = new Set(SCREENS.map((screen) => screen.name));
-  expect(Object.keys(KNOWN_RAW).filter((name) => !names.has(name))).toEqual([]);
-});
-
 for (const screen of SCREENS) {
   test(`pseudo: ${screen.name}`, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -82,28 +77,15 @@ for (const screen of SCREENS) {
             continue;
           if ((element.textContent ?? '').includes('⟦') || element.closest(selectors)) continue;
           if (!element.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
-          // Each run of digits as one #, so a timing or a count reads the same on every run.
-          texts.set(
-            text.replace(/\d+/g, '#'),
-            element.closest<HTMLElement>('[data-testid]')?.dataset['testid'] ?? 'body',
-          );
+          texts.set(text, element.closest<HTMLElement>('[data-testid]')?.dataset['testid'] ?? 'body');
         }
         return [...texts];
       }, DATA_SELECTORS.join(', '))
       .then((entries) => new Map(entries));
     const raw = [...found.keys()].filter((text) => !PROPER_NAMES.has(text)).sort();
-    const known = KNOWN_RAW[screen.name] ?? [];
-    test.info().annotations.push({
-      type: 'raw',
-      description: raw.map((text) => `${JSON.stringify(text)} in ${found.get(text)}`).join('\n'),
-    });
     expect(
-      raw.filter((text) => !known.includes(text)),
+      raw.map((text) => `${JSON.stringify(text)} in ${found.get(text)}`),
       'text that is not from a locale file',
-    ).toEqual([]);
-    expect(
-      known.filter((text) => !raw.includes(text)),
-      'KNOWN_RAW entries no longer found: remove them',
     ).toEqual([]);
   });
 }

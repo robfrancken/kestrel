@@ -14,6 +14,7 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { DATABASE_APPLET } from '../stores/workspace';
+import { titleIsName, titleOf } from '../tabs/title';
 import { useShellInternal } from '../use-shell';
 
 // The title bar's breadcrumb (design-language design §3 item 1): the applet, the active connection, the active tab; on
@@ -26,11 +27,13 @@ interface Crumb {
   key: 'home' | 'applet' | 'connection' | 'tab';
   text: string;
   class: string;
+  /** A name (the product's, an applet's, a connection's, an object's): never translated (WP 5.22). */
+  name?: boolean;
 }
 
 const CURRENT = 'text-accent-strong font-semibold';
 const crumbs = computed((): Crumb[] => {
-  if (shell.workspace.home) return [{ key: 'home', text: brand.name, class: CURRENT }];
+  if (shell.workspace.home) return [{ key: 'home', text: brand.name, class: CURRENT, name: true }];
   const id = shell.workspace.activeApplet;
   const applet = shell.registry.applets.find((a) => a.id === id);
   // The applet's name as brand.json has it; a test's own applet has only its title.
@@ -39,15 +42,18 @@ const crumbs = computed((): Crumb[] => {
     : applet
       ? t(applet.title)
       : '';
-  const list: Crumb[] = [{ key: 'applet', text: name, class: CURRENT }];
+  const list: Crumb[] = [
+    { key: 'applet', text: name, class: CURRENT, name: Object.hasOwn(brand.applets, id) },
+  ];
   const connection = id === DATABASE_APPLET ? shell.connections.active : null;
-  if (connection) list.push({ key: 'connection', text: connection.name, class: 'text-text-2' });
+  if (connection) list.push({ key: 'connection', text: connection.name, class: 'text-text-2', name: true });
   const tab = shell.workspace.activeTab;
   if (tab)
     list.push({
       key: 'tab',
-      text: shell.registry.tabTypes.get(tab.type)?.title(tab) ?? tab.title,
+      text: titleOf(shell.registry, tab),
       class: 'text-text',
+      name: titleIsName(shell.registry, tab),
     });
   return list.filter((crumb) => crumb.text !== '');
 });
@@ -72,7 +78,9 @@ const path = computed(() => crumbs.value.map((crumb) => crumb.text).join(' / '))
               <Slash />
             </CommonBreadcrumbSeparator>
             <CommonBreadcrumbItem class="min-w-0" :data-testid="`shell.titlebar.crumb.${crumb.key}`">
-              <span class="truncate" :class="crumb.class">{{ crumb.text }}</span>
+              <span class="truncate" :class="crumb.class" :translate="crumb.name ? 'no' : undefined">{{
+                crumb.text
+              }}</span>
             </CommonBreadcrumbItem>
           </template>
         </CommonBreadcrumbList>

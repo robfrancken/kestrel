@@ -146,6 +146,22 @@ contract('drivers', ({ test }) => {
     }
   });
 
+  // WP 5.5 (2.46.0): the capabilities ClickHouse needs are absent from every engine that has the feature, so each keeps
+  // transactions, row edits and every structure change, as before.
+  test('declares no limit on transactions, row edits or structure changes for today’s engines', async ({
+    core,
+  }) => {
+    for (const driver of await core.drivers.list())
+      for (const key of [
+        'transactions',
+        'rowEdits',
+        'structureChanges',
+        'structureOperations',
+        'alterColumnParts',
+      ])
+        expect(driver.capabilities, `${driver.engine} ${key}`).not.toHaveProperty(key);
+  });
+
   test('offers the connection fields each engine needs', async ({ core }) => {
     const keys = Object.fromEntries(
       (await core.drivers.list()).map((d) => [d.engine, d.fields.map((f) => f.key)]),

@@ -109,6 +109,71 @@ describe('the stored context', () => {
   });
 });
 
+// Review of #477, item 1: a stored context never outlives its connection's access.
+describe('a stored context and its connection', () => {
+  it('opting the connection out forgets its contexts, so turning it back on doesn’t revive them', async () => {
+    const id = await f.connection();
+    f.result('r1', id, ['n'], [[1]]);
+    const preview = await ai().context(
+      request({ connectionId: id, rows: { resultId: 'r1', count: 1 } }),
+      windowA,
+      signal(),
+    );
+    const other = await ai().context(request({ connectionId: null }), windowA, signal());
+    ai().setAccess({ connectionId: id, enabled: false });
+    ai().setAccess({ connectionId: id, enabled: true });
+    expect(take(preview.hash)).toThrow(expect.objectContaining(stale));
+    expect(take(other.hash)()).toMatchObject({ connectionId: null });
+  });
+
+  it('a connection that loses its access after the preview: take refuses, even without forgetting', async () => {
+    const id = await f.connection();
+    const preview = await ai().context(request({ connectionId: id }), windowA, signal());
+    // Straight in the store, as nothing that forgets would see it.
+    f.core.services.store.ai.removeAccess(id);
+    expect(take(preview.hash)).toThrow(expect.objectContaining(stale));
+  });
+
+  it('rows meet a protected connection: a connection made production after the preview is refused', async () => {
+    const id = await f.connection();
+    f.result('r1', id, ['n'], [[1]]);
+    const store = f.core.services.store;
+    const withRows = await ai().context(
+      request({ connectionId: id, rows: { resultId: 'r1', count: 1 } }),
+      windowA,
+      signal(),
+    );
+    const without = await ai().context(request({ connectionId: id }), windowA, signal());
+    store.connections.save({ ...store.connections.get(id)!, environment: 'production' });
+    expect(take(withRows.hash)).toThrow(expect.objectContaining(stale));
+    // Without rows it is needsConfirm now: the opt-in wasn't typed for a protected connection.
+    expect(take(without.hash)).toThrow(expect.objectContaining(stale));
+  });
+
+  // Review of #485, L1: the rows clause on its own, with access confirmed again.
+  it('rows from a connection made production, even confirmed again, are refused', async () => {
+    const id = await f.connection({ name: 'Shop' });
+    f.result('r1', id, ['n'], [[1]]);
+    const store = f.core.services.store;
+    const withRows = await ai().context(
+      request({ connectionId: id, rows: { resultId: 'r1', count: 1 } }),
+      windowA,
+      signal(),
+    );
+    const without = await ai().context(request({ connectionId: id }), windowA, signal());
+    store.connections.save({ ...store.connections.get(id)!, environment: 'production' });
+    ai().setAccess({ connectionId: id, enabled: true, confirmName: 'Shop' });
+    expect(take(withRows.hash)).toThrow(expect.objectContaining(stale));
+    expect(take(without.hash)()).toMatchObject({ connectionId: id, hasRows: false });
+  });
+
+  it('a confirmed protected connection still sends a context without rows', async () => {
+    const id = await f.connection({ environment: 'production' });
+    const preview = await ai().context(request({ connectionId: id }), windowA, signal());
+    expect(take(preview.hash)()).toMatchObject({ connectionId: id, hasRows: false });
+  });
+});
+
 describe('needsReview', () => {
   it('the first send per connection and provider host, and every request with rows', async () => {
     const id = await f.connection();

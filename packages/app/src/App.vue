@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { CommonConfigProvider, CommonSonner } from '@suite/ui-kit';
-import { computed } from 'vue';
+import { CommonConfigProvider, CommonSonner, useCommonLabels } from '@suite/ui-kit';
+import { computed, watchEffect } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import DevGallery from './dev/DevGallery.vue';
@@ -26,6 +26,11 @@ const { t, locale } = useI18n();
 // The shown language's direction (WP 5.22 §3.7): html's `dir` mirrors the layout, this mirrors reka-ui's menus,
 // popovers and sliders, whose own direction doesn't read html's.
 const dir = computed(() => directionOf(locale.value));
+// The words ui-kit's own parts say, such as a dialog's close button, in the interface language, for every Vue app in
+// the window (features mount some dialogs as apps of their own).
+watchEffect(() => {
+  useCommonLabels().value = { close: t('shell.dialog.close') };
+});
 const appletTitle = computed(() => {
   const applet = shell.registry.applets.find((a) => a.id === shell.workspace.activeApplet);
   return applet ? t(applet.title) : '';

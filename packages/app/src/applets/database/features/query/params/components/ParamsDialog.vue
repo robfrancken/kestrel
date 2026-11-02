@@ -119,9 +119,12 @@ function focusFirst(event: Event): void {
           class="grid grid-cols-[minmax(6rem,auto)_1fr_auto_auto] items-start gap-2"
           :data-testid="`query.params.row.${field.key}`"
         >
-          <CommonLabel :for="elementId('value', field.key)" class="mt-2 font-mono text-xs break-all">{{
-            field.labels.join(' · ')
-          }}</CommonLabel>
+          <CommonLabel
+            :for="elementId('value', field.key)"
+            class="mt-2 font-mono text-xs break-all"
+            translate="no"
+            >{{ field.labels.join(' · ') }}</CommonLabel
+          >
           <div class="grid min-w-0 gap-1">
             <CommonTextarea
               v-if="draftOf(field.key).type === 'json'"

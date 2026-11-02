@@ -191,7 +191,7 @@ const LONG_TONE = { none: 'neutral', warning: 'warning', danger: 'danger' } as c
 
 function duration(process: ServerProcess): string {
   if (process.durationMs === null) return '—';
-  const text = formatDuration(process.durationMs);
+  const text = formatDuration(process.durationMs, t);
   return longRunning(process) === 'none' ? text : t('serverActivity.sessions.long', { duration: text });
 }
 

@@ -15,7 +15,7 @@ import { SuiteErrorSchema } from './errors';
 import { ObjectRefSchema } from './objects';
 import { SuiteNotificationSchema } from './notifications';
 import { PromptRequestSchema } from './prompts';
-import { ResultInfoSchema } from './results';
+import { QueryProgressSchema, ResultInfoSchema } from './results';
 import { SessionStateSchema } from './sessions';
 import { SNAPSHOTS_EVENTS } from './snapshots';
 import { SettingKeySchema, SettingsSchema } from './settings';
@@ -75,6 +75,12 @@ export const CORE_EVENTS = {
   'prompt.cancelled': event(z.object({ promptId: z.string() }), 'origin'),
   'query.statementStarted': event(
     z.object({ runId: z.string(), index: z.number().int(), startedAt: z.string() }),
+    'origin',
+  ),
+  // WP 5.5 (2.46.0): the server's progress while the statement runs, from a driver that reports it; at most 4 per
+  // second per statement.
+  'query.statementProgress': event(
+    z.object({ runId: z.string(), index: z.number().int(), progress: QueryProgressSchema }),
     'origin',
   ),
   'query.resultOpened': event(

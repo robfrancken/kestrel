@@ -42,7 +42,7 @@ const cards = computed(() => {
       value:
         status.uptimeSeconds === null
           ? t('serverActivity.server.unknown')
-          : formatDuration(status.uptimeSeconds * 1000),
+          : formatDuration(status.uptimeSeconds * 1000, t),
     },
     {
       key: 'connections',
@@ -64,7 +64,7 @@ const cards = computed(() => {
             ? t('serverActivity.server.primary')
             : replica.lagSeconds === null
               ? t('serverActivity.server.replicaRole')
-              : t('serverActivity.server.replicaLag', { lag: formatDuration(replica.lagSeconds * 1000) }),
+              : t('serverActivity.server.replicaLag', { lag: formatDuration(replica.lagSeconds * 1000, t) }),
     },
     {
       key: 'ssl',

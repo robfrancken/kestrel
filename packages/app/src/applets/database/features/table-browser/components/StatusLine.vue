@@ -71,7 +71,7 @@ async function copySql(): Promise<void> {
       data-testid="tableBrowser.status.sql"
       @click="copySql"
     >
-      <span class="truncate">{{ controller.sql.value }}</span>
+      <span class="truncate" translate="no">{{ controller.sql.value }}</span>
     </CommonButton>
   </div>
 </template>

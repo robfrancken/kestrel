@@ -20,6 +20,7 @@ import type {
   ObjectRef,
   PrincipalRef,
   PrivilegeGrant,
+  QueryProgress,
   RowChange,
   SchemaInfo,
   SchemaNode,
@@ -49,7 +50,8 @@ export type SqlDialect =
   | 'duckdb'
   | 'sqlserver'
   | 'cockroachdb'
-  | 'redshift';
+  | 'redshift'
+  | 'clickhouse';
 
 /**
  * What one driver package offers (spec 02 §7.1). The optional members (WP 4.1, for WPs 5.9–5.11) each need their
@@ -195,6 +197,11 @@ export interface ExecuteOptions {
    * statement has no placeholders; a count that doesn't match them rejects with INVALID_INPUT or the server's error.
    */
   params?: readonly CellValue[];
+  /**
+   * The server's progress while the statement runs (WP 5.5, 2.46.0), from a driver whose server reports it
+   * (ClickHouse): at most 4 calls a second, and once at the end. The core sends it on as `query.statementProgress`.
+   */
+  onProgress?(progress: QueryProgress): void;
 }
 
 export interface ExecuteResult {
