@@ -4,7 +4,7 @@ import { stringLiteral } from './quote';
 
 // Literals (WP 5.5 plan §2.13). Bigints and decimals are quoted: ClickHouse converts a string to the column's type,
 // while a bare `1.5` is a Float64, which it won't compare with a Decimal. Timestamps go through
-// parseDateTime64BestEffort, which reads an offset; bytes through unhex.
+// parseDateTime64BestEffort, which reads an offset, at their own scale; bytes through unhex.
 
 function number(value: number): string {
   if (Number.isNaN(value)) return 'nan';
@@ -12,6 +12,9 @@ function number(value: number): string {
   if (value === -Infinity) return '-inf';
   return String(value);
 }
+
+/** A timestamp's own fraction digits, at most 9: DateTime64(9) ends in 2262, a smaller scale in 2299. */
+const scaleOf = (timestamp: string): number => Math.min(/:\d{2}\.(\d+)/.exec(timestamp)?.[1]?.length ?? 0, 9);
 
 function cell(value: CellValue): string {
   if (value === null) return 'NULL';
@@ -28,7 +31,7 @@ function cell(value: CellValue): string {
     case 'other':
       return stringLiteral(value.v);
     case 'timestamp':
-      return `parseDateTime64BestEffort(${stringLiteral(value.v)}, 9)`;
+      return `parseDateTime64BestEffort(${stringLiteral(value.v)}, ${scaleOf(value.v)})`;
     case 'bytes':
       return `unhex('${Buffer.from(value.base64, 'base64').toString('hex')}')`;
     case 'array':
