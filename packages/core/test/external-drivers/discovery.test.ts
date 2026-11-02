@@ -159,6 +159,26 @@ describe('discoverExternalDrivers', () => {
     expect(logger.lines.filter((line) => line.level === 'warn')).toHaveLength(5);
   });
 
+  // Review of #493, H1: a manifest whose own engines claim one scheme or extension twice would make the registry throw
+  // at start, so discovery skips the whole driver.
+  it('skips a driver whose own engines claim one URL scheme or file extension twice', () => {
+    const root = tempRoot();
+    const twice = (id: string, a: Parameters<typeof withEngine>[1], b: Parameters<typeof withEngine>[1]) => ({
+      id,
+      engines: [...withEngine(`${id}-a`, a).engines, ...withEngine(`${id}-b`, b).engines],
+    });
+    install(root, { manifest: twice('scheme-twice', { urlSchemes: ['same'] }, { urlSchemes: ['same'] }) });
+    install(root, { manifest: twice('ext-twice', { fileExtensions: ['dat'] }, { fileExtensions: ['dat'] }) });
+    install(root, { manifest: twice('fine', { urlSchemes: ['one'] }, { urlSchemes: ['two'] }) });
+    const { found, logger } = discover(root);
+    expect(found.map((d) => d.manifest.id)).toEqual(['fine']);
+    const warnings = logger.lines.filter((line) => line.level === 'warn').map((line) => JSON.stringify(line));
+    expect(warnings.some((w) => w.includes('scheme-twice') && w.includes('more than one of its engines'))).toBe(
+      true,
+    );
+    expect(warnings.some((w) => w.includes('ext-twice'))).toBe(true);
+  });
+
   it.skipIf(!posix)('skips a manifest that is a symlink, without following it', () => {
     const root = tempRoot();
     const dir = install(root);

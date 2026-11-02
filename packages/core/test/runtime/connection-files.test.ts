@@ -47,12 +47,16 @@ const unchosen = (name: string, hint: string) => ({
 });
 const posixOnly = it.skipIf(process.platform === 'win32');
 
-/** A fake driver registered as `engine`; as SQLite's, its form has a `file` field (a driver that opens a file). */
+/**
+ * A fake driver registered as `engine`, claiming its engine id as its URL scheme (the registry refuses two drivers on
+ * one scheme); as SQLite's, its form has a `file` field (a driver that opens a file).
+ */
 function fakeDriver(engine: string): DriverDescriptor {
   const { descriptor } = createFakeDriver({ engine, databases: ['postgres'] });
-  if (engine !== 'sqlite') return descriptor;
+  const info = { ...descriptor.info, urlSchemes: [engine] };
+  if (engine !== 'sqlite') return { ...descriptor, info };
   const file = { key: 'file', label: 'Database file', kind: 'file', required: true, group: 'main' } as const;
-  return { ...descriptor, info: { ...descriptor.info, fields: [file, ...descriptor.info.fields] } };
+  return { ...descriptor, info: { ...info, fields: [file, ...info.fields] } };
 }
 const SQLITE: DriverInfo = fakeDriver('sqlite').info;
 const POSTGRES: DriverInfo = fakeDriver('postgres').info;
@@ -160,7 +164,7 @@ describe('usesFile: whether a connection opens a database file', () => {
     const drivers = createDriverRegistry([
       fakeDriver('postgres'),
       fakeDriver('sqlite'),
-      { ...fakeDriver('fake'), info: { ...SQLITE, engine: 'fake' } },
+      { ...fakeDriver('fake'), info: { ...SQLITE, engine: 'fake', urlSchemes: ['fake'] } },
     ]);
     expect(usesFile(SQLITE)).toBe(true);
     expect(usesFile(POSTGRES)).toBe(false);

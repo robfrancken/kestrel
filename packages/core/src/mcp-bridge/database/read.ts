@@ -36,13 +36,21 @@ export function connectionOf(context: BridgeCallContext): ConnectionConfig {
   return context.connection.config;
 }
 
-/** Opens `config` for the agent when the app hasn't; never a pre-connect command, never a prompt. */
+/** Opens `config` for the agent when the app hasn’t; never an external driver, a pre-connect command or a prompt. */
 export async function openForAgent(
   services: CoreServices,
   config: ConnectionConfig,
   origin: OriginPort,
   signal: AbortSignal,
 ): Promise<void> {
+  // WP 5.1 approval change 3: on a driver from outside {brand}, the last barrier of a read-only session is the driver's
+  // own claim, so agents use none, open or not, before anything connects.
+  if (services.drivers.get(config.engine).info.external)
+    throw refusal(
+      'readOnlyUnavailable',
+      `This connection uses a driver from outside ${brand.name}, which agents can’t use: ${brand.name} can’t make sure it only reads`,
+      `Query it in ${brand.name} instead.`,
+    );
   const { connections } = runtimeInternals(services);
   if (connections.info(config.id)) return;
   if (config.preConnect)

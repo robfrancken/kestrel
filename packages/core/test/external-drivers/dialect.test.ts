@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createProfileDialect, type RemoteBuilders } from '#core/external-drivers/adapter/dialect';
 import { BUILDER_TIMEOUT_MS } from '#core/external-drivers/limits';
+import { createSecretSet } from '#core/external-drivers/secrets';
 import { scriptedDriver } from './scripted';
 
 // The profile dialect (WP 5.1 PR 2, plan §3.4.3, §3.5, review focus 2): quoting and literals come from the profile and
@@ -165,6 +166,48 @@ describe('what the driver builds', () => {
         filters: null,
       }),
     ).rejects.toEqual(internal);
+  });
+
+  // Review of #480 (later item, WP 5.1 PR 6): SQL the driver built never carries a secret its sessions hold, so a
+  // driver can't smuggle the password into a statement the core runs, logs or keeps in history.
+  it('built SQL holding a secret a session holds is refused, without the secret in the error', async () => {
+    const secrets = createSecretSet();
+    secrets.add(['s3cret-canary']);
+    const holding = (built: Parameters<typeof remote>[0]) =>
+      createProfileDialect('fake', FAKE_DIALECT_PROFILE, remote(built), secrets.redact, secrets.holds);
+    const refusal = await Promise.resolve()
+      .then(() => holding({ select: "SELECT 's3cret-canary' FROM t" }).select(select))
+      .catch((error: unknown) => error);
+    expect(refusal).toEqual(internal);
+    expect(JSON.stringify(refusal)).not.toContain('s3cret-canary');
+    await expect(
+      holding({ rowChanges: ["INSERT INTO t (p) VALUES ('s3cret-canary')"] }).rowChanges(rowInput(1)),
+    ).rejects.toEqual(internal);
+    await expect(
+      holding({ structure: ["ALTER TABLE t COMMENT 'x s3cret-canary'"] }).structure(
+        { kind: 'dropObject', ref: ref('t'), cascade: false },
+        null,
+      ),
+    ).rejects.toEqual(internal);
+    await expect(holding({ select: 'SELECT * FROM t' }).select(select)).resolves.toBe('SELECT * FROM t');
+  });
+
+  // Review of #493, M2: a secret that is also in what the core sent (a database or column named like the password) is
+  // the core's own text coming back, not the driver smuggling it in.
+  it('built SQL holding a secret the core itself sent in the request is fine', async () => {
+    const secrets = createSecretSet();
+    secrets.add(['postgres-shared']);
+    const dialect = createProfileDialect(
+      'fake',
+      FAKE_DIALECT_PROFILE,
+      remote({ select: 'SELECT "postgres-shared" FROM t' }),
+      secrets.redact,
+      secrets.holds,
+    );
+    await expect(dialect.select({ ...select, columns: ['postgres-shared'] })).resolves.toBe(
+      'SELECT "postgres-shared" FROM t',
+    );
+    await expect(dialect.select(select)).rejects.toEqual(internal);
   });
 
   it('a read keeps its comments', async () => {
