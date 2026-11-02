@@ -175,8 +175,8 @@ describe('what the driver builds', () => {
     secrets.add(['s3cret-canary']);
     const holding = (built: Parameters<typeof remote>[0]) =>
       createProfileDialect('fake', FAKE_DIALECT_PROFILE, remote(built), secrets.redact, secrets.holds);
-    const refusal = await holding({ select: "SELECT 's3cret-canary' FROM t" })
-      .select(select)
+    const refusal = await Promise.resolve()
+      .then(() => holding({ select: "SELECT 's3cret-canary' FROM t" }).select(select))
       .catch((error: unknown) => error);
     expect(refusal).toEqual(internal);
     expect(JSON.stringify(refusal)).not.toContain('s3cret-canary');
