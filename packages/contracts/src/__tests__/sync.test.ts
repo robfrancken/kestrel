@@ -8,11 +8,13 @@ import {
   NON_PORTABLE_SETTINGS,
   SECRET_NAME_PATTERN,
   SETTING_KEYS,
+  STARTUP_SQL_MAX_LENGTH,
   SYNC_ID_PATTERN,
   SYNC_ITEMS_MAX,
   SYNC_PASSPHRASE_MAX,
   SYNC_PASSPHRASE_MIN,
   SYNC_SETTING_KEYS,
+  SyncItemSchema,
   SyncStatusSchema,
   SyncTargetSchema,
   type SettingKey,
@@ -157,6 +159,41 @@ describe('sync.* (WP 5.20)', () => {
     expect(params('sync.setPassphrase', { passphrase: null })).toBe(true);
     expect(params('sync.setPassphrase', { passphrase: 'x'.repeat(11) })).toBe(false);
     expect(params('sync.setPassphrase', { passphrase: 'x'.repeat(1025) })).toBe(false);
+  });
+
+  // Review of #492, item 1: a runsCode hold shows the startup SQL in full, so a folder can't hide code past a cut.
+  it('an item change holds startup SQL at its full length, and no more', () => {
+    const item = (remote: string) => ({
+      id: 'i1',
+      type: 'held',
+      entity: { kind: 'connection', id: 'c1', name: 'prod' },
+      reasons: ['runsCode'],
+      local: null,
+      remote: null,
+      changes: [{ field: 'startupSql', local: null, remote }],
+      at: '2026-11-02T10:00:00.000Z',
+    });
+    expect(SyncItemSchema.safeParse(item('x'.repeat(STARTUP_SQL_MAX_LENGTH))).success).toBe(true);
+    expect(SyncItemSchema.safeParse(item('x'.repeat(STARTUP_SQL_MAX_LENGTH + 1))).success).toBe(false);
+  });
+
+  // Review of #492, item 2.
+  it('items lists at most SYNC_ITEMS_MAX items', () => {
+    const result = CORE_METHODS['sync.items'].result;
+    const items = (n: number) => ({
+      items: Array.from({ length: n }, (_, i) => ({
+        id: `i${i}`,
+        type: 'conflict',
+        entity: { kind: 'setting', id: 'grid.fontSize', name: 'grid.fontSize' },
+        reasons: [],
+        local: null,
+        remote: null,
+        changes: [],
+        at: '2026-11-02T10:00:00.000Z',
+      })),
+    });
+    expect(result.safeParse(items(SYNC_ITEMS_MAX)).success).toBe(true);
+    expect(result.safeParse(items(SYNC_ITEMS_MAX + 1)).success).toBe(false);
   });
 
   it('status carries hasPassphrase and never a passphrase, a key or a complete flag', () => {

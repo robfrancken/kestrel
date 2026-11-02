@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { event, method, NoParams } from './catalog';
+import { STARTUP_SQL_MAX_LENGTH } from './connections';
 import { SuiteErrorSchema } from './errors';
 import { LocalAbsolutePathSchema } from './paths';
 
@@ -41,7 +42,11 @@ export const SYNC_HOLD_REASONS = [
 ] as const;
 export type SyncHoldReason = (typeof SYNC_HOLD_REASONS)[number];
 
-/** `data.reason` of INVALID_INPUT, IO_ERROR, TOOL_NOT_FOUND or TOOL_FAILED from `sync.*`. */
+/**
+ * `data.reason` of INVALID_INPUT, IO_ERROR, TOOL_NOT_FOUND or TOOL_FAILED from `sync.*`. `tooShort` and `tooLong` name
+ * the passphrase rule for the UI's words; `sync.setPassphrase`'s schema enforces it, so its refusal carries
+ * `data.issues`, not one of these.
+ */
 export const SYNC_REASONS = [
   'notChosen',
   'notEmpty',
@@ -67,7 +72,7 @@ export type SyncReason = (typeof SYNC_REASONS)[number];
 /** Anyone who can read the folder can try passphrases offline against its verifier: hence the minimum. */
 export const SYNC_PASSPHRASE_MIN = 12;
 export const SYNC_PASSPHRASE_MAX = 1024;
-/** Items one `sync.resolve` takes. */
+/** Items the review list holds (the store keeps the newest), and items one `sync.resolve` takes. */
 export const SYNC_ITEMS_MAX = 200;
 /** Field changes one item lists. */
 export const SYNC_CHANGES_MAX = 50;
@@ -141,8 +146,9 @@ export const SyncItemSchema = z.strictObject({
     .array(
       z.strictObject({
         field: z.string().max(256),
-        local: z.string().max(1024).nullable(),
-        remote: z.string().max(1024).nullable(),
+        // As long as startup SQL may be, so a runsCode hold shows it in full: a folder can't hide code past a cut.
+        local: z.string().max(STARTUP_SQL_MAX_LENGTH).nullable(),
+        remote: z.string().max(STARTUP_SQL_MAX_LENGTH).nullable(),
       }),
     )
     .max(SYNC_CHANGES_MAX),
@@ -168,8 +174,9 @@ export const SYNC_METHODS = {
   'sync.disable': method(NoParams, SyncStatusSchema, '5.20'),
   // The status after the run. UNSUPPORTED while sync is off.
   'sync.now': method(NoParams, SyncStatusSchema, '5.20'),
-  // null forgets it. INVALID_INPUT `wrongPassphrase` (it doesn't open the folder's verifier), `tooShort`, `tooLong`,
-  // or `passphraseUnknown` (`replace` without the current one set).
+  // null forgets it. INVALID_INPUT `wrongPassphrase` (it doesn't open the folder's verifier) or `passphraseUnknown`
+  // (`replace` without the current one set). A passphrase too short or too long is refused by this schema before any
+  // handler runs, so that INVALID_INPUT carries `data.issues`, not `data.reason` `tooShort` or `tooLong`.
   'sync.setPassphrase': method(
     z.strictObject({
       passphrase: z.string().min(SYNC_PASSPHRASE_MIN).max(SYNC_PASSPHRASE_MAX).nullable(),
@@ -178,7 +185,11 @@ export const SYNC_METHODS = {
     SyncStatusSchema,
     '5.20',
   ),
-  'sync.items': method(NoParams, z.strictObject({ items: z.array(SyncItemSchema) }), '5.20'),
+  'sync.items': method(
+    NoParams,
+    z.strictObject({ items: z.array(SyncItemSchema).max(SYNC_ITEMS_MAX) }),
+    '5.20',
+  ),
   // For a hold, `remote` applies it here and `local` keeps this computer's. NOT_FOUND for an unknown id.
   'sync.resolve': method(
     z.strictObject({

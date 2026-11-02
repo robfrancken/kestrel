@@ -134,6 +134,8 @@ export function configureSync(
   if (target.kind === 'git')
     throw suiteError('TOOL_NOT_FOUND', "The mock core can't run git.", { data: { reason: 'gitNotFound' } });
   const state = stateOf(mock);
+  // Another folder has its own verifier, or none yet: the old folder's passphrase doesn't carry over.
+  if (state.target?.path !== target.path) state.verifier = null;
   Object.assign(state, { target, scopes: [...scopes], secrets, lastSyncAt: mock.iso() });
   return changed(mock);
 }

@@ -48,23 +48,10 @@ contract('savedQueries', ({ test }) => {
     const { queries } = await core.savedQueries.list();
     expect(queries.find((q) => q.id === query.id)?.meta).toEqual(meta);
   });
-  test('a save without meta keeps the stored meta, and meta: {} clears it (WP 5.15, K3)', async ({
-    core,
-  }) => {
-    const chart = {
-      type: 'line' as const,
-      x: 'day',
-      series: [{ column: 'total', aggregate: 'none' as const }],
-    };
+  test('a save without meta keeps the stored meta, and meta: {} clears it (WP 5.15, K3)', async ({ core }) => {
+    const chart = { type: 'line' as const, x: 'day', series: [{ column: 'total', aggregate: 'none' as const }] };
     const query = await core.savedQueries.save({
-      query: {
-        name: 'Daily',
-        sql: 'SELECT 1',
-        folderId: null,
-        connectionId: null,
-        order: 0,
-        meta: { chart },
-      },
+      query: { name: 'Daily', sql: 'SELECT 1', folderId: null, connectionId: null, order: 0, meta: { chart } },
     });
     const { id, name, folderId, connectionId, order } = query;
     const resaved = await core.savedQueries.save({

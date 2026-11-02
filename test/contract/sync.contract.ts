@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -13,7 +13,12 @@ import { contract, type ContractContext } from './_harness';
 
 const PASSPHRASE = 'a passphrase of the test';
 
-const folder = (): string => mkdtempSync(path.join(tmpdir(), 'suite-sync-'));
+/** A fresh folder, removed when the case ends. */
+function folder(): string {
+  const dir = mkdtempSync(path.join(tmpdir(), 'suite-sync-'));
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
 
 /**
  * A window on a target whose sync folder holds a conflict, an `endpointWithSecret` hold and a `runsCode` hold sent
@@ -102,6 +107,25 @@ contract('sync', ({ test }) => {
       });
       await core.sync.setPassphrase({ passphrase: MOCK_SYNC_PASSPHRASE });
       expect(await core.sync.status()).toMatchObject({ state: 'idle', hasPassphrase: true });
+    },
+    { mockOnly: '5.20' },
+  );
+
+  test(
+    "a new target forgets the old folder's verifier",
+    async (ctx) => {
+      const core = withHolds(ctx);
+      const dir = folder();
+      await ctx.chooseFiles([dir], 'sync');
+      await core.sync.configure({
+        target: { kind: 'folder', path: dir },
+        scopes: ['settings'],
+        secrets: 'encrypt',
+      });
+      // The sync scenario's folder took only MOCK_SYNC_PASSPHRASE; this one has no verifier yet.
+      await expect(core.sync.setPassphrase({ passphrase: PASSPHRASE })).resolves.toMatchObject({
+        hasPassphrase: true,
+      });
     },
     { mockOnly: '5.20' },
   );
