@@ -60,6 +60,10 @@ export const SettingsSchema = z.object({
   'connections.sshKeepaliveSeconds': int(1).default(15),
   'connections.maxSessions': int(2, 32).default(8),
   'connections.ssmPluginPath': z.string().max(1000).default(''), // WP 4.1 for 5.19; '' = detect the AWS SSM plugin
+  // WP 5.19 (2.45.0): the cloud tools a tunnel or sign-in runs; '' = detect. Approved in main before the first run.
+  'connections.awsCliPath': z.string().max(1000).default(''),
+  'connections.kubectlPath': z.string().max(1000).default(''),
+  'connections.azCliPath': z.string().max(1000).default(''),
   'safety.defaultLevels': z
     .object({
       local: SafeModeLevelSchema,
@@ -166,6 +170,9 @@ export const NON_PORTABLE_SETTINGS: readonly SettingKey[] = [
   'code.phpBinary',
   'shell.editorCommand',
   'connections.ssmPluginPath',
+  'connections.awsCliPath',
+  'connections.kubectlPath',
+  'connections.azCliPath',
   'privacy.logLevel',
   'sites.worktreesFolder',
 ];

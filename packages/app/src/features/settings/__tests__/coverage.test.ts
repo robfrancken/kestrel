@@ -14,6 +14,9 @@ const ALLOWED_GAPS: Partial<Record<SettingKey, string>> = {
   'protection.confirmTags':
     'retired by 11.3 (suite principles F3), migrated into safety.ladder; kept so old settings files load',
   'connections.ssmPluginPath': 'UI arrives with WP 5.19 (frozen by WP 4.1)',
+  'connections.awsCliPath': 'UI arrives with WP 5.19 PR 7',
+  'connections.kubectlPath': 'UI arrives with WP 5.19 PR 7',
+  'connections.azCliPath': 'UI arrives with WP 5.19 PR 7',
 };
 
 // Each section loads lazily: in a busy full run that takes longer than the harness's 2 s wait. (The helpers set the

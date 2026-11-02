@@ -26,6 +26,7 @@ export const SCENARIO_NAMES = [
   'erDiagram',
   'ai',
   'externalDrivers',
+  'cloudToolsMissing',
 ] as const;
 export type ScenarioName = (typeof SCENARIO_NAMES)[number];
 
@@ -72,6 +73,8 @@ export interface Scenario {
    * and legacy-x, which speaks protocol 2.0, so it is listed unavailable and can't be connected.
    */
   externalDrivers?: boolean;
+  /** WP 5.19 (plan §5.2): connections.cloud.tools finds no Session Manager plugin. */
+  cloudToolsMissing?: boolean;
   /** Delay before every method answers. */
   latency(rng: Rng): number;
   /** Delay between connection-state steps while opening. */
@@ -494,6 +497,26 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     erDiagram: false,
     ai: false,
     externalDrivers: true,
+    latency: none,
+    stepMs: 20,
+    connectFailures: {},
+    queryFailure: null,
+  },
+  cloudToolsMissing: {
+    name: 'cloudToolsMissing',
+    fixtures: true,
+    huge: false,
+    projects: false,
+    code: false,
+    deploy: false,
+    customThemes: false,
+    files: false,
+    sites: false,
+    accounts: false,
+    bigPlan: false,
+    erDiagram: false,
+    ai: false,
+    cloudToolsMissing: true,
     latency: none,
     stepMs: 20,
     connectFailures: {},

@@ -309,7 +309,9 @@ contract('connections.store', ({ test }) => {
       region: 'eu-west-1',
     };
     const auth = { kind: 'awsRdsIam' as const, accessKeyId: null, profile: null, region: 'eu-west-1' };
-    const saved = await core.connections.save({ draft: draft({ tunnel, auth }) });
+    // Sign-in needs TLS (2.45.0, authNeedsTls).
+    const ssl = { mode: 'verify-full' as const, caFile: null, certFile: null, keyFile: null };
+    const saved = await core.connections.save({ draft: draft({ tunnel, auth, ssl }) });
     expect(saved).toMatchObject({ tunnel, auth });
     expect(await core.connections.get({ id: saved.id })).toMatchObject({ tunnel, auth });
     await expect(

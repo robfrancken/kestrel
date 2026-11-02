@@ -150,8 +150,8 @@ describe('schemas parse what the spec allows and reject the rest', () => {
     );
   });
 
-  it('the contract version is 2.44.0', () => {
-    expect(CONTRACT_VERSION).toBe('2.44.0');
+  it('the contract version is 2.45.0', () => {
+    expect(CONTRACT_VERSION).toBe('2.45.0');
     expect(contractMajor('2.3.4')).toBe(2);
     expect(contractMajor('banana')).toBeNull();
   });
@@ -466,6 +466,9 @@ describe('startup SQL and the pre-connect command (database 1.x §7.2)', () => {
 
   it('adds the preConnecting state, the preConnect and startup test steps and the startup origin', () => {
     expect(ConnectionStateSchema.safeParse('preConnecting').success).toBe(true);
+    // WP 5.19: a cloud tunnel's start and a sign-in token's minting, before `connecting`.
+    for (const state of ['tunnelConnecting', 'signingIn'])
+      expect(ConnectionStateSchema.safeParse(state).success, state).toBe(true);
     for (const step of ['preConnect', 'startup'])
       expect(TestStepSchema.safeParse({ step, status: 'ok', durationMs: 3 }).success, step).toBe(true);
     expect(SafetyOriginSchema.safeParse('startup').success).toBe(true);

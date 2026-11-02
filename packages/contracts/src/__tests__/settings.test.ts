@@ -83,6 +83,9 @@ describe('settings (spec 02 §11)', () => {
       'sites.idleMinutes': 0,
       'query.parameterStyles': ['colonName', 'dollarNumber', 'questionMark', 'dollarBrace'],
       'connections.ssmPluginPath': '',
+      'connections.awsCliPath': '',
+      'connections.kubectlPath': '',
+      'connections.azCliPath': '',
       'general.language': 'system',
       'review.refreshMinutes': 5,
       'review.evidence.retentionDays': 90,
@@ -100,11 +103,17 @@ describe('settings (spec 02 §11)', () => {
       'ai.maxContextTokens': 8000,
       'ai.maxOutputTokens': 2048,
     });
-    expect(SETTING_KEYS).toHaveLength(80);
+    expect(SETTING_KEYS).toHaveLength(83);
   });
 
   it('names the settings an import or sync never carries, all of them real keys (WP 4.1)', () => {
-    expect(NON_PORTABLE_SETTINGS).toContain('connections.ssmPluginPath');
+    for (const key of [
+      'connections.ssmPluginPath',
+      'connections.awsCliPath',
+      'connections.kubectlPath',
+      'connections.azCliPath',
+    ] as const)
+      expect(NON_PORTABLE_SETTINGS).toContain(key);
     for (const key of NON_PORTABLE_SETTINGS) expect(SETTING_KEYS, key).toContain(key);
   });
 
