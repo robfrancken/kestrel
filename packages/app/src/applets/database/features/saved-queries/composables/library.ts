@@ -119,7 +119,10 @@ export function createLibrary(api: SavedQueriesApi): Library {
   const error = ref<string | null>(null);
 
   let loads = 0;
-  /** Of overlapping loads, the last one asked for wins. */
+  /**
+   * Of overlapping loads, the last one asked for wins; and a change made here (setLocal) wins over a load already on its
+   * way, which would otherwise undo it for a moment (review of #496).
+   */
   async function load(): Promise<void> {
     const turn = ++loads;
     try {
@@ -129,10 +132,17 @@ export function createLibrary(api: SavedQueriesApi): Library {
       folders.value = list.folders;
       error.value = null;
     } catch (cause) {
-      error.value = message(cause);
+      if (turn === loads) error.value = message(cause);
     } finally {
       loaded.value = true;
     }
+  }
+
+  /** Sets the lists from a change made here, and drops any load still on its way. */
+  function setLocal(next: { queries?: readonly SavedQuery[]; folders?: readonly SavedQueryFolder[] }): void {
+    loads++;
+    if (next.queries) queries.value = next.queries;
+    if (next.folders) folders.value = next.folders;
   }
 
   /** Runs `change` after applying `optimistic`; puts the old state back if it fails. */
@@ -144,8 +154,7 @@ export function createLibrary(api: SavedQueriesApi): Library {
       error.value = null;
       return true;
     } catch (cause) {
-      queries.value = before.queries;
-      folders.value = before.folders;
+      setLocal(before);
       error.value = message(cause);
       return false;
     }
@@ -166,9 +175,11 @@ export function createLibrary(api: SavedQueriesApi): Library {
       .map((q) => ({ id: q.id, folderId, order: position.get(q.id) ?? 0 }));
     return attempt(
       () => {
-        queries.value = queries.value.map((q) =>
-          position.has(q.id) ? { ...q, folderId, order: position.get(q.id) ?? q.order } : q,
-        );
+        setLocal({
+          queries: queries.value.map((q) =>
+            position.has(q.id) ? { ...q, folderId, order: position.get(q.id) ?? q.order } : q,
+          ),
+        });
       },
       () => api.move({ items }),
     );
@@ -192,7 +203,7 @@ export function createLibrary(api: SavedQueriesApi): Library {
     const moved = { ...folder, parentId, order };
     return attempt(
       () => {
-        folders.value = folders.value.map((f) => (f.id === id ? moved : f));
+        setLocal({ folders: folders.value.map((f) => (f.id === id ? moved : f)) });
       },
       () => api.saveFolder({ folder: moved }),
     );
@@ -203,19 +214,19 @@ export function createLibrary(api: SavedQueriesApi): Library {
     if (!query) return;
     const { id: queryId, sql, folderId, connectionId, order } = query;
     const saved = await api.save({ query: { id: queryId, name, sql, folderId, connectionId, order } });
-    queries.value = queries.value.map((q) => (q.id === id ? saved : q));
+    setLocal({ queries: queries.value.map((q) => (q.id === id ? saved : q)) });
   }
 
   async function renameFolder(id: string, name: string): Promise<void> {
     const folder = folders.value.find((f) => f.id === id);
     if (!folder) return;
     const saved = await api.saveFolder({ folder: { ...folder, name } });
-    folders.value = folders.value.map((f) => (f.id === id ? saved : f));
+    setLocal({ folders: folders.value.map((f) => (f.id === id ? saved : f)) });
   }
 
   async function deleteQuery(id: string): Promise<void> {
     await api.delete({ id });
-    queries.value = queries.value.filter((q) => q.id !== id);
+    setLocal({ queries: queries.value.filter((q) => q.id !== id) });
   }
 
   async function deleteFolder(id: string): Promise<void> {
@@ -228,7 +239,7 @@ export function createLibrary(api: SavedQueriesApi): Library {
     const order =
       Math.max(-1, ...folders.value.filter((f) => f.parentId === parentId).map((f) => f.order)) + 1;
     const saved = await api.saveFolder({ folder: { name, parentId, order } });
-    folders.value = [...folders.value, saved];
+    setLocal({ folders: [...folders.value, saved] });
     return saved;
   }
 

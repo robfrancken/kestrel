@@ -29,7 +29,10 @@ export const useConnectionsStore = defineStore('connections', () => {
   });
 
   let refreshes = 0;
-  /** Loads the list; of overlapping loads, the last one asked for wins. */
+  /**
+   * Loads the list; of overlapping loads, the last one asked for wins, and an upsert wins over a load already on its
+   * way (review of #496).
+   */
   async function refresh(core: CoreClient): Promise<void> {
     const turn = ++refreshes;
     const list = await core.connections.list();
@@ -56,6 +59,7 @@ export const useConnectionsStore = defineStore('connections', () => {
 
   /** Call with the result of connections.save. */
   function upsert(config: ConnectionConfig): void {
+    refreshes++;
     const rest = connections.value.filter((c) => c.id !== config.id);
     connections.value = [...rest, config].sort((a, b) => a.order - b.order);
   }

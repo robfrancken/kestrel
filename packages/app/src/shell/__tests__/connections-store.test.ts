@@ -47,4 +47,31 @@ describe('the connections store', () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(store.connections.map((c) => c.id)).toContain(saved.id);
   });
+
+  // Review of #496, item 4.
+  it('a refresh that started before an upsert does not undo it', async () => {
+    setActivePinia(createPinia());
+    const here = mock.createClient({ windowId: 'here' });
+    const store = useConnectionsStore();
+    await store.refresh(here);
+    let release: (() => void) | null = null;
+    const slow = {
+      ...here,
+      connections: {
+        ...here.connections,
+        list: async () => {
+          const list = await here.connections.list();
+          await new Promise<void>((resolve) => (release = resolve));
+          return list;
+        },
+      },
+    } as typeof here;
+    const stale = store.refresh(slow);
+    await vi.waitFor(() => expect(release).not.toBeNull());
+    const saved = await here.connections.save({ draft });
+    store.upsert(saved);
+    release!();
+    await stale;
+    expect(store.connections.map((c) => c.id)).toContain(saved.id);
+  });
 });

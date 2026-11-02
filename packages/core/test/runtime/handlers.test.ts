@@ -240,3 +240,42 @@ describe('sessions handlers', () => {
     await vi.waitFor(() => expect(core.services.connections.info('conn-1')).toBeNull());
   });
 });
+
+describe('change events', () => {
+  // Review of #496, item 1: one event per tick however many writes, and the next tick's writes are heard again.
+  it('writes in one tick broadcast connections.changed once, and later writes again', async () => {
+    const store = createMemoryStore();
+    const core = start({ store });
+    const b = connectWindow(core, 'b');
+    await b.client.drivers.list();
+    let heard = 0;
+    b.client.on('connections.changed', () => heard++);
+    store.connections.save(connectionConfig());
+    store.secrets.set('conn-1', 'dbPassword', { ciphertext: 'x', backend: 'keychain' });
+    await vi.waitFor(() => expect(heard).toBe(1));
+    store.connections.delete('conn-1');
+    await vi.waitFor(() => expect(heard).toBe(2));
+  });
+
+  // Review of #496, item 2: a password remembered while connecting is a write like any other, so every window hears.
+  it('a password remembered during connections.open tells another window connections.changed', async () => {
+    const fake = createFakeDriver({ password: PASSWORD });
+    const store = createMemoryStore();
+    store.connections.save(connectionConfig({ secretPolicy: { dbPassword: 'ask' } }));
+    const core = start({ store, drivers: [fake.descriptor], main: fakeMain().main });
+    const a = connectWindow(core, 'a');
+    const b = connectWindow(core, 'b');
+    await b.client.drivers.list();
+    let heard = 0;
+    b.client.on('connections.changed', () => heard++);
+    a.client.on('prompt.request', (request) => {
+      void a.client.prompts.respond({
+        promptId: request.promptId,
+        response: { kind: 'secret', value: PASSWORD, remember: true },
+      });
+    });
+    await a.client.connections.open({ id: 'conn-1' });
+    expect(store.secrets.get('conn-1', 'dbPassword')).not.toBeNull();
+    await vi.waitFor(() => expect(heard).toBeGreaterThan(0));
+  });
+});

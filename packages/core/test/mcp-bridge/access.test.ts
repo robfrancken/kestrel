@@ -153,6 +153,27 @@ describe('who sees what', () => {
     held.releaseAll();
   });
 
+  // Review of #496, item 3: sync (WP 5.20 PR 4) imports settings straight into the store, with no settings.set call;
+  // the store's change hook still makes the bridge check access again, so it never keeps access a ladder took away.
+  it('a safety.ladder written straight to the store cancels the running call on a connection it protects', async () => {
+    await f.app.mcp.setEnabled({ enabled: true });
+    const id = await connection(f, 'shop-dev', 'development');
+    const a = await agent(f);
+    const running = a.bridge.bridge.schemas({ connectionId: id });
+    await vi.waitFor(() => expect(held.waiting).toHaveLength(1));
+    const { store } = f.core.services;
+    const ladder = store.settings.get()['safety.ladder'];
+    store.settings.set('safety.ladder', {
+      ...ladder,
+      development: { ...ladder.development, execute: 'confirm' },
+    });
+    await expect(running).rejects.toMatchObject({ code: 'CANCELLED' });
+    await expect(a.bridge.bridge.schemas({ connectionId: id })).rejects.toMatchObject({
+      data: { reason: 'notVisible' },
+    });
+    held.releaseAll();
+  });
+
   // Review of #427, item 3: scope and protection change outside mcp.access too, and a call running then is cancelled.
   it('retagging the connection as production cancels the running call', async () => {
     await f.app.mcp.setEnabled({ enabled: true });
