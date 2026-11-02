@@ -181,6 +181,18 @@ describe('results area', () => {
     expect(text('query.messages.row.2')).toContain('Skipped');
   });
 
+  // WP 5.5 PR 6 (plan §2.9): the server's progress (ClickHouse) shows while the statement runs.
+  it('shows the server’s read progress while a statement runs', async () => {
+    app = await mountQuery();
+    const tab = await newTab(app, { sql: '-- mock:progress=1500\nSELECT 1 AS a;' });
+    await app.shell.commands.execute('query.runAll', { tabId: tab.id });
+    await waitFor('query.run.progress');
+    expect(text('query.run.progress')).toMatch(/^Read [\d.]+ (K|M) of ~1 M rows · [\d.]+ (KiB|MiB)$/);
+    await until(() => tab.run.value?.finished === true, 5000);
+    await settle();
+    expect(byTestId('query.run.progress')).toBeNull();
+  });
+
   it('shows a live row count and elapsed time while streaming, with sort and filter disabled', async () => {
     app = await mountQuery();
     const tab = await newTab(app, { sql: '-- mock:rows=200000\nSELECT * FROM generated;' });

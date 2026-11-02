@@ -11,6 +11,8 @@ import type { SqlDialect, Token } from './types';
 // returns `read` for a statement that can modify data; the README lists every data-modifying form it knows.
 // T-SQL (WP 5.3 §2.12) needs no semicolons: a batch's statements start at the grammar's start words, a reserved word
 // that fits no statement starts one of its own, which is unknown, and every statement is classified.
+// ClickHouse (WP 5.5 §2.10) writes rows through mutations inside ALTER, reaches outside the server through table
+// functions, engines and dictionary sources, and keeps read-only in a `readonly` setting a query's SETTINGS can change.
 
 const READ_ONLY_SETTINGS = new Set([
   'DEFAULT_TRANSACTION_READ_ONLY',
@@ -21,6 +23,12 @@ const READ_ONLY_SETTINGS = new Set([
   'QUERY_ONLY',
 ]);
 const TRUE_VALUES = new Set(['TRUE', 'ON', 'YES']);
+/** The values of a `readOnlySettings` setting that keep read-only on (ClickHouse's `readonly`: 1 or 2). */
+const READ_ONLY_LEVELS = new Set(['1', '2']);
+/** The `other` tokens ClickHouse's lexer reads as tokens of its own; with `asciiWords`, any other is a lexer error. */
+const OWN_TOKENS = new Set([':', '$', '@']);
+/** ALTER actions that write rows (`alterMutations`). */
+const MUTATIONS = new Set(['UPDATE', 'DELETE']);
 
 const TRANSACTION = new Set(['COMMIT', 'ROLLBACK', 'SAVEPOINT', 'RELEASE', 'END', 'ABORT', 'XA']);
 const DDL = new Set(['CREATE', 'ALTER', 'DROP', 'TRUNCATE', 'RENAME', 'GRANT', 'REVOKE']);
@@ -398,6 +406,27 @@ function disablesReadOnly(list: Tok[]): boolean {
 }
 
 /**
+ * True when a `readOnlySettings` setting is given anything but 1 or 2, in a SET or after a SETTINGS clause at any depth
+ * (`SELECT … SETTINGS readonly = 0`). The name alone, or a value an operator continues (`2 - 2`), fails closed.
+ */
+function readOnlySettingOff(list: Tok[], rules: DialectRules): boolean {
+  if (rules.readOnlySettings.size === 0) return false;
+  const from =
+    at(list, 0) === 'SET' ? 1 : list.findIndex((tok) => isWord(tok) && tok.word === 'SETTINGS') + 1;
+  const level = (i: number): boolean => {
+    const after = list[i + 3];
+    return (
+      at(list, i + 1) === '=' &&
+      READ_ONLY_LEVELS.has(valueOf(list[i + 2])) &&
+      (after === undefined || after.word === ',' || after.word === ')' || isWord(after))
+    );
+  };
+  return (
+    from > 0 && list.some((tok, i) => i >= from && rules.readOnlySettings.has(functionName(tok)) && !level(i))
+  );
+}
+
+/**
  * True when a WHERE condition is trivially true: `TRUE`, `1`, `1 = 1`, `id = id`, `NOT FALSE`, or an OR with one. A
  * condition in more than MAX_NESTING parentheses counts as one, so a hostile one can't take quadratic time.
  */
@@ -432,7 +461,10 @@ function whereReasons(list: Tok[], deleting: boolean, rules: DialectRules): Safe
   if (!missing) {
     const option = rules.implicitStatements ? top(list, 'OPTION', where) : -1;
     const end = list.findIndex(
-      (tok, i) => i > where && tok.depth === 0 && (AFTER_WHERE.has(tok.word) || i === option),
+      (tok, i) =>
+        i > where &&
+        tok.depth === 0 &&
+        (AFTER_WHERE.has(tok.word) || rules.whereEnds.has(tok.word) || i === option),
     );
     missing = triviallyTrue(list.slice(where + 1, end === -1 ? list.length : end));
   }
@@ -489,17 +521,50 @@ function query(statement: Tok[], rules: DialectRules): Analysis {
 
 /**
  * Whether a statement calls a function with side effects, at any depth (a listed one, or any of a listed schema:
- * `crdb_internal.f()`, quoted or not; a quoted name is upper-cased in ASCII too, which fails closed), or advances a
- * sequence (`NEXT VALUE FOR`). The statement's comments are gone, so comments around the `.` change nothing. A name
- * CockroachDB folds to ASCII (`crdb_ınternal`) is caught by `classify`'s folded reading.
+ * `crdb_internal.f()`, quoted or not; a quoted name is upper-cased in ASCII too, which fails closed), names a listed
+ * one after `ENGINE =` (a ClickHouse table engine, parentheses or not; MySQL's engines are never listed), calls a
+ * function a substitution names, or advances a sequence (`NEXT VALUE FOR`). The statement's comments are gone, so
+ * comments around the `.` change nothing. A name CockroachDB folds to ASCII (`crdb_ınternal`) is caught by `classify`'s
+ * folded reading.
  */
 const hasSideEffects = (list: Tok[], rules: DialectRules): boolean =>
   list.some(
     (tok, i) =>
-      ((rules.sideEffectFunctions.has(functionName(tok)) ||
+      ((listedFunction(tok, rules) ||
         (at(list, i - 1) === '.' && rules.sideEffectSchemas.has(functionName(list[i - 2])))) &&
         at(list, i + 1) === '(') ||
+      (tok.word === 'ENGINE' && at(list, i + 1) === '=' && listedFunction(list[i + 2], rules)) ||
+      // `{f:Identifier}(…)`: a substitution names the function, which the server fills in.
+      (rules.substitutions && tok.word === '}' && at(list, i + 1) === '(') ||
       (tok.word === 'NEXT' && at(list, i + 1) === 'VALUE' && at(list, i + 2) === 'FOR'),
+  );
+
+/**
+ * A listed function's name or one of a listed family (`sideEffectPrefixes`), or, with `identifierEscapes`, a quoted name with a backslash, whose escapes could spell
+ * any function (ClickHouse reads `` `ur\l` `` as `url`).
+ */
+const listedFunction = (tok: Tok | undefined, rules: DialectRules): boolean => {
+  const name = functionName(tok);
+  return (
+    rules.sideEffectFunctions.has(name) ||
+    (name !== '' && rules.sideEffectPrefixes.some((prefix) => name.startsWith(prefix))) ||
+    (rules.identifierEscapes && tok?.type === 'quotedIdentifier' && tok.word.includes('\\'))
+  );
+};
+
+/** Whether `words` follow one another as bare words from `i`. */
+const wordsAt = (list: Tok[], i: number, words: readonly string[]): boolean =>
+  words.every((word, j) => isWord(list[i + j]) && list[i + j]!.word === word);
+
+/**
+ * Whether a statement holds what no reading of it can place: one of `outsidePhrases` at any depth (`INTO OUTFILE`), or,
+ * with `asciiWords`, a token ClickHouse's lexer reads as an error, a minus or a space where this one doesn't.
+ */
+const unplaceable = (list: Tok[], rules: DialectRules): boolean =>
+  list.some(
+    (tok, i) =>
+      rules.outsidePhrases.some((words) => wordsAt(list, i, words)) ||
+      (rules.asciiWords && tok.type === 'other' && !OWN_TOKENS.has(tok.word)),
   );
 
 function explain(list: Tok[], rules: DialectRules): Analysis {
@@ -558,6 +623,26 @@ function explained(list: Tok[]): { analyze: boolean; statement: Tok[] } {
       return { analyze, statement: rebase(list.slice(i)) };
     }
   }
+}
+
+/** Words that start a statement other than a query, which no WITH may lead (`withIsQuery`). */
+const NOT_QUERIES = new Set([...DDL, 'INSERT', 'UPDATE', 'DELETE', 'MERGE', 'REPLACE']);
+
+/**
+ * ClickHouse's `WITH <expression> AS <name>, … SELECT …`: a query. A statement word at its top level (`WITH 1 AS x
+ * DELETE …`, a syntax error on the server) fails closed: unknown, with what the statement from that word has (review
+ * of #497). `REPLACE (…)` is a column transformer.
+ */
+function withExpressions(list: Tok[], rules: DialectRules): Analysis {
+  const main = list.findIndex(
+    ({ word, depth }, i) =>
+      depth === 0 &&
+      isWord(list[i]) &&
+      at(list, i + 1) !== '(' &&
+      (NOT_QUERIES.has(word) || rules.unknownStarts.has(word) || rules.extraDdl.has(word)),
+  );
+  if (main === -1) return query(list, rules);
+  return combine([unknown(), analyzeList(rebase(list.slice(main)), rules)], false);
 }
 
 function withQuery(list: Tok[], rules: DialectRules): Analysis {
@@ -662,6 +747,18 @@ function analyzeOne(list: Tok[], rules: DialectRules, alone: boolean): Analysis 
   }
   if (!first || !isWord(first)) return unknown();
   const word = first.word;
+  if (word === 'ALTER' && rules.alterMutations) {
+    const actions = unwrapActions(list);
+    if (actions === null) return unknown();
+    if (actions !== list) return analyzeOne(actions, rules, alone);
+  }
+  // ClickHouse's SYSTEM, KILL, OPTIMIZE …, and statements that reach the server's disks or files.
+  const outside = rules.outsideWords.get(word);
+  if (
+    rules.unknownStarts.has(word) ||
+    list.some((tok) => tok.depth === 0 && isWord(tok) && outside?.has(tok.word))
+  )
+    return unknown();
   // T-SQL's `OUTPUT …` returns rows unless it goes `INTO` a table.
   const output = rules.implicitStatements ? top(list, 'OUTPUT') : -1;
   const returning = top(list, 'RETURNING') !== -1 || (output !== -1 && top(list, 'INTO', output) === -1);
@@ -677,13 +774,14 @@ function analyzeOne(list: Tok[], rules: DialectRules, alone: boolean): Analysis 
   }
   // CockroachDB's SHOW BACKUP reads external storage.
   if (word === 'SHOW') return rules.externalShows.has(at(list, 1)) ? unknown() : result('read', [], true);
-  if (word === 'WITH') return withQuery(list, rules);
+  if (word === 'WITH') return rules.withIsQuery ? withExpressions(list, rules) : withQuery(list, rules);
   if (word === 'PRAGMA') return rules.pragmas ? pragma(list) : unknown();
   if (word === 'SET' || word === 'RESET') {
     const reasons: SafetyReason[] = disablesReadOnly(list) ? ['disablesReadOnly'] : [];
     if (rules.clusterSettings && at(list, 1) === 'CLUSTER' && at(list, 2) === 'SETTING')
       return result('ddl', reasons);
     if (word === 'SET' && rules.setPassword && list[1]?.word === 'PASSWORD') return result('ddl');
+    if (word === 'SET' && rules.setDefaultRole && wordsAt(list, 1, ['DEFAULT', 'ROLE'])) return result('ddl');
     // A search path naming crdb_internal would let an unqualified call reach its functions. Only plain values say what
     // the path is: an escape string or adjacent literals may spell any schema (security review of #438).
     const path = word === 'SET' ? searchPath(list) : null;
@@ -700,13 +798,15 @@ function analyzeOne(list: Tok[], rules: DialectRules, alone: boolean): Analysis 
   ) {
     return result('transaction', disablesReadOnly(list) ? ['disablesReadOnly'] : []);
   }
-  if (DDL.has(word) || (word === 'COMMENT' && list[1]?.word === 'ON')) {
-    const reasons: SafetyReason[] = [];
+  const extraDdl = rules.extraDdl.get(word);
+  if (DDL.has(word) || (word === 'COMMENT' && list[1]?.word === 'ON') || extraDdl) {
+    const reasons: SafetyReason[] = [...(extraDdl ?? [])];
     if (word === 'DROP' || (rules.replaceTableDrops && replacesTable(list))) reasons.push('drop');
     if (word === 'TRUNCATE' || (word === 'ALTER' && top(list, 'TRUNCATE') !== -1)) reasons.push('truncate');
-    if (word === 'ALTER' && top(list, 'DROP') !== -1) reasons.push('alterDrop');
+    if (word === 'ALTER' && (top(list, 'DROP') !== -1 || removesRows(list, rules))) reasons.push('alterDrop');
     if (word === 'ALTER' && disablesReadOnly(list)) reasons.push('disablesReadOnly');
-    return result('ddl', reasons);
+    const ddl = result('ddl', reasons);
+    return word === 'ALTER' && rules.alterMutations ? withMutations(list, ddl, rules) : ddl;
   }
   if (word === 'UPDATE') return result('write', whereReasons(list, false, rules), returning);
   if (word === 'DELETE') return result('write', whereReasons(list, true, rules), returning);
@@ -733,6 +833,78 @@ function analyzeOne(list: Tok[], rules: DialectRules, alone: boolean): Analysis 
   if (deletes && list.some((tok) => tok.depth === 0 && isWord(tok) && deletes.has(tok.word)))
     return result('unknown', ['unknownStatement', 'dataLoss']);
   return unknown();
+}
+
+/** Whether an ALTER has an action of `alterDrops` at its top level (`MODIFY TTL`, `REPLACE PARTITION`). */
+const removesRows = (list: Tok[], rules: DialectRules): boolean =>
+  list.some((tok, i) => tok.depth === 0 && rules.alterDrops.some((words) => wordsAt(list, i, words)));
+
+/**
+ * An ALTER with its mutations (`alterMutations`): each top-level `UPDATE` or `DELETE` writes rows, with the reasons its
+ * own WHERE gives, which ends at the next action. With any other action, or a statement it can't read, the ALTER's
+ * `ddl` stays part of it.
+ */
+function withMutations(list: Tok[], ddl: Analysis, rules: DialectRules): Analysis {
+  const writes = list.flatMap((tok, i) => {
+    if (tok.depth !== 0 || !isWord(tok) || !MUTATIONS.has(tok.word) || at(list, i + 1) === '(') return [];
+    const action = list.slice(i);
+    const where = top(action, 'WHERE');
+    const end = action.findIndex((one, j) => j > where && one.depth === 0 && one.word === ',');
+    return [
+      result('write', whereReasons(end === -1 ? action : action.slice(0, end), tok.word === 'DELETE', rules)),
+    ];
+  });
+  if (writes.length === 0) return ddl;
+  return combine(onlyMutations(list) ? writes : [ddl, ...writes], false);
+}
+
+/** Where the actions of `ALTER [TEMPORARY] TABLE <name> [ON CLUSTER <name>] <actions>` start, or -1 for another ALTER. */
+function firstAction(list: Tok[]): number {
+  const table = at(list, 1) === 'TEMPORARY' ? 2 : 1;
+  if (at(list, table) !== 'TABLE') return -1;
+  const after = (i: number): number => (at(list, i + 1) === '.' ? i + 3 : i + 1);
+  const first = after(table + 1);
+  return wordsAt(list, first, ['ON', 'CLUSTER']) ? after(first + 2) : first;
+}
+
+/**
+ * The ALTER without the parentheses around its actions (`ALTER TABLE t (DELETE WHERE 1), (DROP COLUMN c)`), the
+ * actions inside them rebased to its top level: one pair at a time, at the first action or after a top-level comma.
+ * Null past MAX_NESTING pairs, which reads as unknown, so hostile nesting can't take quadratic time (review of #497).
+ */
+function unwrapActions(list: Tok[]): Tok[] | null {
+  let actions = list;
+  for (let pairs = 0; ; pairs++) {
+    const first = firstAction(actions);
+    const open = actions.findIndex(
+      (tok, i) =>
+        tok.word === '(' && tok.depth === 0 && (i === first || (i > first && at(actions, i - 1) === ',')),
+    );
+    const close = open === -1 ? -1 : closing(actions, open);
+    if (first === -1 || close === -1) return actions;
+    if (pairs === MAX_NESTING) return null;
+    const inside = actions.slice(open + 1, close).map((tok) => ({ ...tok, depth: tok.depth - 1 }));
+    actions = [...actions.slice(0, open), ...inside, ...actions.slice(close + 1)];
+  }
+}
+
+/**
+ * Whether every action of `ALTER TABLE <name> [ON CLUSTER <name>] <actions>` is a mutation: the first is one, and each
+ * top-level comma leads another, or the next `column = value` of an UPDATE.
+ */
+function onlyMutations(list: Tok[]): boolean {
+  const first = firstAction(list);
+  return (
+    MUTATIONS.has(at(list, first)) &&
+    list.every(
+      (tok, i) =>
+        i < first ||
+        tok.depth > 0 ||
+        tok.word !== ',' ||
+        MUTATIONS.has(at(list, i + 1)) ||
+        at(list, i + 2) === '=',
+    )
+  );
 }
 
 /** T-SQL statements that only read or steer control flow: the statements they hold are classified on their own. */
@@ -1058,22 +1230,34 @@ function procedure(list: Tok[], from: number, grammar: ImplicitStatements): Anal
 function statementsOf(list: Tok[], rules: DialectRules): Tok[][] {
   if (rules.implicitStatements) return implicitStatements(list, rules.implicitStatements);
   const statements: Tok[][] = [[]];
-  for (const tok of list) {
-    if (tok.depth === 0 && tok.word === ';' && tok.type === 'punctuation') statements.push([]);
-    else statements[statements.length - 1]?.push(tok);
+  // ClickHouse's `a PARALLEL WITH b` runs both: the WITH after PARALLEL belongs to neither.
+  let joins = false;
+  for (const [i, tok] of list.entries()) {
+    const ends = tok.word === ';' || (rules.splitOnVerticalDelimiter && tok.word === '\\G');
+    const parallel = rules.parallelWith && tok.depth === 0 && wordsAt(list, i, ['PARALLEL', 'WITH']);
+    if (joins) joins = false;
+    else if (parallel || (tok.depth === 0 && ends && tok.type === 'punctuation')) {
+      statements.push([]);
+      joins = parallel;
+    } else statements[statements.length - 1]?.push(tok);
   }
   return statements.filter((statement) => statement.length > 0);
 }
 
 /**
  * Classifies a token list that may hold several statements (a MySQL script under `DELIMITER`, a T-SQL batch): the
- * riskiest wins. A statement that calls a function with side effects anywhere, at any depth, is unknown as well.
+ * riskiest wins. A statement that calls a function with side effects anywhere, at any depth, or holds what no reading
+ * can place, is unknown as well; one that turns ClickHouse's `readonly` off gets `disablesReadOnly`, whatever it is.
  */
 function analyzeStatements(list: Tok[], rules: DialectRules): Analysis {
   const statements = statementsOf(list, rules);
   const parts = statements.map((part) => {
     const analysis = analyzeList(part, rules, statements.length === 1);
-    return hasSideEffects(part, rules) ? combine([analysis, unknown()], analysis.rows) : analysis;
+    const more = [
+      ...(hasSideEffects(part, rules) || unplaceable(part, rules) ? [unknown()] : []),
+      ...(readOnlySettingOff(part, rules) ? [result(analysis.kind, ['disablesReadOnly'])] : []),
+    ];
+    return more.length === 0 ? analysis : combine([analysis, ...more], analysis.rows);
   });
   const analysis =
     parts.length < 2
@@ -1154,10 +1338,13 @@ function firstWords(rules: DialectRules): RegExp | null {
   return FIRST_WORDS.get(rules) ?? null;
 }
 
-/** The statements `classify` finds in one piece of a script: the piece, or the statements of a T-SQL batch. */
+/**
+ * The statements `classify` finds in one piece of a script: the piece, the statements of a T-SQL batch, or those a
+ * ClickHouse `PARALLEL WITH` joins.
+ */
 export function statementsIn(piece: string, dialect: SqlDialect): string[] {
   const rules = rulesFor(dialect);
-  if (!rules.implicitStatements) return [piece];
+  if (!rules.implicitStatements && !rules.parallelWith) return [piece];
   // A statement's tokens are in order: its first starts it and its last ends it. statementsOf drops empty ones.
   return statementsOf(toks(piece, rules, true), rules).map((statement) =>
     piece.slice(statement[0]!.start, statement.at(-1)!.end),

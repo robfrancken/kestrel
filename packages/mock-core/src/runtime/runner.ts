@@ -24,7 +24,7 @@ import { sleep } from './latency';
 import { inlineParams, type InlinedParams } from './params';
 import { arrayRows } from './results';
 import { effectiveLevel, summarize } from './safety';
-import { keyOf } from './tables';
+import { keyOf, rowEditsOff } from './tables';
 import type { MockState } from './state';
 import {
   blankComments,
@@ -145,6 +145,7 @@ function editability(
     editable: null,
     notEditableReason: reason,
   });
+  if (rowEditsOff(mock, connectionId)) return no('asyncMutations');
   if (effectiveLevel(mock, connectionId).level === 'readOnly') return no('readOnly');
   const columns = outcome.columns ?? [];
   const sourced = columns.filter((c) => c.source !== null);

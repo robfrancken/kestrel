@@ -12,6 +12,7 @@ import {
   type ObjectRef,
   type ParsedParamsOf,
   type QueryParams,
+  type QueryProgress,
   type ResultInfo,
   type RunOrigin,
   type StatementSummary,
@@ -21,6 +22,7 @@ import { historyParameters, tokenize } from '@suite/sql-tools';
 
 import type { EventBus, Logger, OriginPort, ResultStore, ResultWriter, SafetyGate } from '#core/services';
 import type { AppStore } from '#core/store/types';
+import { rowEditsOff } from '../capabilities';
 import type { RuntimeConnectionManager } from '../connection-manager';
 import type { ConnectionRuntime } from '../connection-runtime';
 import { decideEditability, fromRelation, joinsSources, resultSource } from '../editability';
@@ -30,6 +32,7 @@ import type { SchemaService } from '../schema/service';
 import { keyColumns } from '../table/key';
 import { stopCall } from './cancel';
 import { toEditorPosition } from './positions';
+import { createThrottle } from '#core/jobs/throttle';
 import { createProgress, type Progress } from './progress';
 import { planParameters, redactParamValues, type BoundStatement, type ParameterPlan } from './params';
 import { markFirstRows, markResultOpened } from './test-timings';
@@ -76,6 +79,8 @@ export interface QueryRunnerDeps {
 
 /** Rows per driver batch. */
 const BATCH_SIZE = 1000;
+/** query.statementProgress, at most 4 a second per statement (02 §5.aw). */
+const STATEMENT_PROGRESS_MS = 250;
 
 interface Run {
   runId: string;
@@ -154,6 +159,9 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
     sql: string,
     session: RuntimeSession,
   ): Promise<Pick<ResultInfo, 'editable' | 'notEditableReason'>> {
+    // An engine that edits rows later (WP 5.5): never editable, whatever the result.
+    if (rowEditsOff(connections.ready(run.connectionId).capabilities))
+      return { editable: null, notEditableReason: 'asyncMutations' };
     const { level } = safety.effectiveLevel(run.connectionId);
     const dialect = connections.ready(run.connectionId).dialect().sqlToolsDialect;
     const options = { joined: joinsSources(sql, dialect), from: fromRelation(sql, dialect) };
@@ -234,6 +242,10 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
     let opening: Promise<void> | null = null;
     /** When the driver delivered the first rows, for the PERF-3 timings. */
     let firstRowsAt: number | null = null;
+    /** The server's progress (WP 5.5): the first at once, at most 4 a second, the last before statementFinished. */
+    const serverProgress = createThrottle<QueryProgress>(STATEMENT_PROGRESS_MS, (value) =>
+      events.toOrigin(origin, 'query.statementProgress', { ...base, progress: value }),
+    );
     let rowCount = 0;
     let truncated = false;
     let result: ExecuteResult | null = null;
@@ -335,6 +347,7 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
           if (truncated && statement.classification.kind === 'read') stop();
         },
         onNotice: (message) => notices.push(message),
+        onProgress: (value) => serverProgress.push({ ...value }),
       });
     } catch (caught) {
       const failure = toSuiteError(caught);
@@ -374,6 +387,7 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
       else opened.complete({ truncated: truncated || status === 'cancelled' });
     }
     await (progress as Progress | null)?.flush();
+    serverProgress.flush();
     const durationMs = Math.round(performance.now() - t0);
 
     if (attempted && statement.classification.kind === 'ddl') {

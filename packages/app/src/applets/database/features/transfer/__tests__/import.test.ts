@@ -255,6 +255,23 @@ describe('import wizard: options, confirmation and job', () => {
     });
   });
 
+  // WP 5.5 PR 6 (plan §2.12): an engine without transactions (ClickHouse) can't undo an import as a whole.
+  it('offers no transaction on an engine without transactions, and imports without one', async () => {
+    const a = await toOptions(CONNECTION_IDS.localSqlite, () => {
+      const connections = useConnectionsStore();
+      const info = connections.infos[CONNECTION_IDS.localSqlite]!;
+      connections.opened({ ...info, capabilities: { ...info.capabilities, transactions: false } });
+    });
+    const calls = watchRequests(a);
+    expect(byTestId('transfer.import.transaction')).toBeNull();
+    await click('transfer.import.start');
+    await click('edits.review.commit');
+    await settle(30);
+    expect((paramsOf(calls, 'transfer.importCsv')[0] as { options: unknown }).options).toMatchObject({
+      useTransaction: false,
+    });
+  });
+
   // Review of #456: a reconnect may report other capabilities while the wizard is open.
   it('rechecks savepoints when the connection’s info changes after the wizard opens', async () => {
     await toOptions(CONNECTION_IDS.localSqlite);

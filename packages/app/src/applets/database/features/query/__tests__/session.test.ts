@@ -42,6 +42,17 @@ describe('session and transactions', () => {
     await until(() => tab.session.value?.transaction === 'idle');
   });
 
+  // WP 5.5 PR 6 (plan §2.12): an engine without transactions (ClickHouse) shows no transaction state at all.
+  it('hides the transaction badge on an engine without transactions', async () => {
+    app = await mountQuery();
+    await newTab(app);
+    await waitFor('query.toolbar.transaction');
+    const info = app.shell.connections.activeInfo;
+    if (info)
+      app.shell.connections.opened({ ...info, capabilities: { ...info.capabilities, transactions: false } });
+    await until(() => byTestId('query.toolbar.transaction') === null);
+  });
+
   it.each(['commit', 'rollback'] as const)(
     'asks before closing a tab mid-transaction and honours %s',
     async (choice) => {

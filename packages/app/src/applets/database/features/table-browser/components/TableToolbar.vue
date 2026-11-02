@@ -17,6 +17,8 @@ const props = defineProps<{
   controller: TableTabController;
   /** Why rows can't be edited, shown on the disabled edit buttons. */
   editDisabledReason: string | null;
+  /** False on an engine without row edits (WP 5.5): Add row, Duplicate and Delete aren't offered at all. */
+  rowEdits: boolean;
   hasSelection: boolean;
 }>();
 const emit = defineEmits<{
@@ -92,32 +94,34 @@ function run(command: string, args: unknown): void {
         @click="emit('toggleFilters')"
       />
       <ColumnsMenu :controller="controller" />
-      <CommonSeparator orientation="vertical" class="h-5" />
-      <ToolbarButton
-        :label="t('tableBrowser.toolbar.addRow')"
-        :icon="Plus"
-        command-id="tableBrowser.addRow"
-        :disabled="editDisabledReason !== null"
-        :disabled-reason="editDisabledReason"
-        data-testid="tableBrowser.toolbar.addRow"
-        @click="emit('addRow')"
-      />
-      <ToolbarButton
-        :label="t('tableBrowser.toolbar.duplicate')"
-        :icon="Copy"
-        :disabled="editDisabledReason !== null || !hasSelection"
-        :disabled-reason="editDisabledReason"
-        data-testid="tableBrowser.toolbar.duplicate"
-        @click="emit('duplicate')"
-      />
-      <ToolbarButton
-        :label="t('tableBrowser.toolbar.delete')"
-        :icon="Trash2"
-        :disabled="editDisabledReason !== null || !hasSelection"
-        :disabled-reason="editDisabledReason"
-        data-testid="tableBrowser.toolbar.delete"
-        @click="emit('delete')"
-      />
+      <template v-if="rowEdits">
+        <CommonSeparator orientation="vertical" class="h-5" />
+        <ToolbarButton
+          :label="t('tableBrowser.toolbar.addRow')"
+          :icon="Plus"
+          command-id="tableBrowser.addRow"
+          :disabled="editDisabledReason !== null"
+          :disabled-reason="editDisabledReason"
+          data-testid="tableBrowser.toolbar.addRow"
+          @click="emit('addRow')"
+        />
+        <ToolbarButton
+          :label="t('tableBrowser.toolbar.duplicate')"
+          :icon="Copy"
+          :disabled="editDisabledReason !== null || !hasSelection"
+          :disabled-reason="editDisabledReason"
+          data-testid="tableBrowser.toolbar.duplicate"
+          @click="emit('duplicate')"
+        />
+        <ToolbarButton
+          :label="t('tableBrowser.toolbar.delete')"
+          :icon="Trash2"
+          :disabled="editDisabledReason !== null || !hasSelection"
+          :disabled-reason="editDisabledReason"
+          data-testid="tableBrowser.toolbar.delete"
+          @click="emit('delete')"
+        />
+      </template>
       <template v-if="pending > 0">
         <CommonSeparator orientation="vertical" class="h-5" />
         <CommonBadge variant="secondary" data-testid="tableBrowser.toolbar.pending">

@@ -19,6 +19,8 @@ const props = defineProps<{
   wizard: ImportWizard;
   /** The engine's name when it has no savepoints (Amazon Redshift): bad rows can't be skipped in one transaction. */
   noSavepoints?: string | null;
+  /** False on an engine without transactions (WP 5.5: ClickHouse): the import runs without one, and none is offered. */
+  transactions?: boolean;
 }>();
 const { choices } = props.wizard;
 const { t } = useI18n();
@@ -40,8 +42,9 @@ const onError = computed({
 // Skipping a bad row inside a transaction takes a savepoint (WP 5.6 plan §2.6): without one, the core refuses the
 // combination, so the transaction goes off while bad rows are skipped.
 const transactionBlocked = computed(() => props.noSavepoints != null && choices.value.onError === 'skip');
+const noTransactions = computed(() => props.transactions === false);
 watch(
-  transactionBlocked,
+  () => transactionBlocked.value || noTransactions.value,
   (blocked) => {
     if (blocked && choices.value.useTransaction) set('useTransaction', false);
   },
@@ -84,7 +87,7 @@ watch(
         @update:model-value="(v) => set('nullText', String(v))"
       />
     </div>
-    <div class="flex items-center gap-2">
+    <div v-if="!noTransactions" class="flex items-center gap-2">
       <CommonCheckbox
         id="transfer-import-transaction"
         :model-value="choices.useTransaction"

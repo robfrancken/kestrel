@@ -191,6 +191,22 @@ describe('editability', () => {
       "Safe mode is read-only for this connection, so rows can't be edited.",
     );
   });
+
+  // WP 5.5 PR 6 (plan §2.12): an engine that runs updates and deletes later (ClickHouse) offers no row edits at all.
+  it('hides Add row, Duplicate and Delete on an engine without row edits, and says why', async () => {
+    app = await mountTable();
+    const info = app.shell.connections.activeInfo;
+    if (info)
+      app.shell.connections.opened({ ...info, capabilities: { ...info.capabilities, rowEdits: false } });
+    const c = await openTable(app, sqliteRef('countries'));
+    await eventually(() => expect(c.notEditable.value).toBe('asyncMutations'));
+    await waitFor('tableBrowser.banner.asyncMutations');
+    expect(text('tableBrowser.banner.asyncMutations')).toContain('background mutations');
+    for (const id of ['addRow', 'duplicate', 'delete'])
+      expect(byTestId(`tableBrowser.toolbar.${id}`), id).toBeNull();
+    c.editing.onEdit({ row: 0, column: 'name', value: 'Renamed' });
+    expect(c.edits.pending.value).toBe(0);
+  });
 });
 
 describe('closing with pending changes', () => {

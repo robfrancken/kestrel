@@ -39,6 +39,7 @@ describe('@suite/sql-tools API (spec 02 §8)', () => {
       'quoteName',
       'resolveSources',
       'roleOf',
+      'sideEffectCalls',
       'splitStatements',
       'startupProblems',
       'statementAt',

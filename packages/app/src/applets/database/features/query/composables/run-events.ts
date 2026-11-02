@@ -1,4 +1,4 @@
-import type { SuiteError, ResultInfo, StatementSummary } from '@suite/contracts';
+import type { QueryProgress, SuiteError, ResultInfo, StatementSummary } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 import { markRaw, shallowRef, type ShallowRef } from 'vue';
 
@@ -25,6 +25,8 @@ export interface StatementMessage {
   command: string | null;
   /** The core wrote the parameter values into the statement as literals: its driver can't bind (WP 5.13). */
   paramsInlined?: boolean;
+  /** What the server has read so far while the statement runs, when its engine reports it (WP 5.5: ClickHouse). */
+  progress?: QueryProgress;
 }
 
 export interface ResultEntry {
@@ -71,6 +73,7 @@ export function resultTitle(sql: string): string {
 type QueryEvent =
   | { event: 'query.statementStarted'; payload: { runId: string; index: number } }
   | { event: 'query.resultOpened'; payload: { runId: string; index: number; result: ResultInfo } }
+  | { event: 'query.statementProgress'; payload: { runId: string; index: number; progress: QueryProgress } }
   | {
       event: 'query.statementFinished';
       payload: {
@@ -127,6 +130,9 @@ export function createRunTracker(core: CoreClient): RunTracker {
     switch (item.event) {
       case 'query.statementStarted':
         state.value = patchMessage(run, item.payload.index, { status: 'running' });
+        return;
+      case 'query.statementProgress':
+        state.value = patchMessage(run, item.payload.index, { progress: item.payload.progress });
         return;
       case 'query.resultOpened': {
         const { result, index } = item.payload;
@@ -185,6 +191,7 @@ export function createRunTracker(core: CoreClient): RunTracker {
   const offs = [
     core.on('query.statementStarted', (payload) => receive({ event: 'query.statementStarted', payload })),
     core.on('query.resultOpened', (payload) => receive({ event: 'query.resultOpened', payload })),
+    core.on('query.statementProgress', (payload) => receive({ event: 'query.statementProgress', payload })),
     core.on('query.statementFinished', (payload) => receive({ event: 'query.statementFinished', payload })),
     core.on('query.runFinished', (payload) => receive({ event: 'query.runFinished', payload })),
   ];

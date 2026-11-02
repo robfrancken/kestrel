@@ -37,4 +37,18 @@ describe('dialectFor', () => {
     // Standard SQL has neither comment.
     expect(nodes('SELECT 1 # note', StandardSQL)).not.toContain('LineComment');
   });
+
+  it('reads ClickHouse heredocs, tagged or not, as one string, as sql-tools does (WP 5.5 PR 2)', () => {
+    const strings = (sql: string) => {
+      const found: string[] = [];
+      dialectFor('clickhouse')
+        .language.parser.parse(sql)
+        .iterate({
+          enter: (node) => void (node.name === 'String' && found.push(sql.slice(node.from, node.to))),
+        });
+      return found;
+    };
+    expect(strings("SELECT $$a'b -- c$$, $t1$x;y$t1$")).toEqual(["$$a'b -- c$$", '$t1$x;y$t1$']);
+    expect(strings("SELECT 'it\\'s'")).toEqual(["'it\\'s'"]);
+  });
 });

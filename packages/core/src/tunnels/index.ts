@@ -19,3 +19,5 @@ export {
   type CloudToolSearch,
 } from './tools';
 export { cloudProblems, filterAwsProfiles, refuseCloudProblems, type CloudDraft } from './validate';
+export { kubeContexts, kubeNamespaces, kubeTargets, maskExecArgs } from './kube-config';
+export { kubeServer, kubeTunnelSpec, type KubeTunnelConfig } from './kubernetes';

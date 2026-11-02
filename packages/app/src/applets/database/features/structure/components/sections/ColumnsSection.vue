@@ -18,6 +18,10 @@ import { shallowRef } from 'vue';
 import { useT } from '#app/applets/database/features/structure/composables/context';
 import type { ColumnDraft } from '#app/applets/database/features/structure/composables/diff';
 import type { StagedEditor } from '#app/applets/database/features/structure/stores/staged';
+import type {
+  ColumnField,
+  StructureLimits,
+} from '#app/applets/database/features/structure/composables/limits';
 import DefaultEditor from '../DefaultEditor.vue';
 import TypePicker from '../TypePicker.vue';
 import ChangeMarker from './ChangeMarker.vue';
@@ -25,9 +29,16 @@ import ChangeMarker from './ChangeMarker.vue';
 // Columns (WP 2.4 items 1–2): name, type, nullable, default, auto-increment or identity, comment and collation.
 // With an editor the rows are forms; generated columns stay read-only in v1. The key toggle edits the primary key,
 // and new columns can be moved (drag, or the arrow buttons) where the engine can place columns.
+// WP 5.5: on an engine that takes only some changes, `limits` hides the key toggle, Add and Drop it doesn't list, and
+// disables an existing column's fields it can't change, with the reason as their tooltip.
 const props = withDefaults(
-  defineProps<{ structure: TableStructure; editor: StagedEditor | null; types?: readonly DataTypeSpec[] }>(),
-  { types: () => [] },
+  defineProps<{
+    structure: TableStructure;
+    editor: StagedEditor | null;
+    types?: readonly DataTypeSpec[];
+    limits?: StructureLimits | null;
+  }>(),
+  { types: () => [], limits: null },
 );
 const t = useT();
 
@@ -37,6 +48,13 @@ function increment(column: ColumnDef): string {
 }
 
 const rowId = (column: ColumnDraft): string => column.original ?? column.key;
+/** Why an existing column's `field` can't change here, or undefined when it can. */
+const locked = (column: ColumnDraft, field: ColumnField): string | undefined =>
+  column.original !== null && props.limits && !props.limits.field(field)
+    ? t('structure.columns.partLocked')
+    : undefined;
+const allows = (kind: 'setPrimaryKey' | 'addColumn' | 'dropColumn'): boolean =>
+  props.limits?.change(kind) ?? true;
 const state = (column: ColumnDraft) => props.editor?.stateOf('column', column.key) ?? 'unchanged';
 const generatedOf = (column: ColumnDraft) =>
   props.structure.columns.find((c) => c.name === column.original)?.generated ?? null;
@@ -197,6 +215,7 @@ function drop(index: number): void {
             <template v-else>
               <CommonTableCell>
                 <CommonToggle
+                  v-if="allows('setPrimaryKey')"
                   size="sm"
                   :model-value="column.primaryKey"
                   :disabled="column.dropped"
@@ -211,7 +230,8 @@ function drop(index: number): void {
                 <CommonInput
                   v-model="column.name"
                   class="h-7 min-w-28 font-mono text-xs"
-                  :disabled="column.dropped"
+                  :disabled="column.dropped || locked(column, 'name') !== undefined"
+                  :title="locked(column, 'name')"
                   :aria-label="t('structure.columns.name')"
                   :data-testid="`structure.column.${rowId(column)}.name`"
                 />
@@ -221,12 +241,16 @@ function drop(index: number): void {
                   v-model="column.type"
                   :types="types"
                   :label="t('structure.columns.type')"
+                  :disabled="locked(column, 'type') !== undefined"
+                  :title="locked(column, 'type')"
                   :test-id="`structure.column.${rowId(column)}.type`"
                 />
               </CommonTableCell>
               <CommonTableCell>
                 <CommonCheckbox
                   :model-value="column.nullable"
+                  :disabled="locked(column, 'nullable') !== undefined"
+                  :title="locked(column, 'nullable')"
                   :aria-label="t('structure.columns.nullable')"
                   :data-testid="`structure.column.${rowId(column)}.nullable`"
                   @update:model-value="(on) => (column.nullable = on === true)"
@@ -236,12 +260,16 @@ function drop(index: number): void {
                 <DefaultEditor
                   v-model="column.default"
                   :label="t('structure.columns.default')"
+                  :disabled="locked(column, 'default') !== undefined"
+                  :title="locked(column, 'default')"
                   :test-id="`structure.column.${rowId(column)}.default`"
                 />
               </CommonTableCell>
               <CommonTableCell>
                 <CommonCheckbox
                   :model-value="column.autoIncrement"
+                  :disabled="locked(column, 'autoIncrement') !== undefined"
+                  :title="locked(column, 'autoIncrement')"
                   :aria-label="t('structure.columns.autoIncrement')"
                   :data-testid="`structure.column.${rowId(column)}.autoIncrement`"
                   @update:model-value="(on) => (column.autoIncrement = on === true)"
@@ -251,6 +279,8 @@ function drop(index: number): void {
                 <CommonInput
                   v-model="column.comment"
                   class="h-7 min-w-24 text-xs"
+                  :disabled="locked(column, 'comment') !== undefined"
+                  :title="locked(column, 'comment')"
                   :aria-label="t('structure.columns.comment')"
                   :data-testid="`structure.column.${rowId(column)}.comment`"
                 />
@@ -259,12 +289,15 @@ function drop(index: number): void {
                 <CommonInput
                   v-model="column.collation"
                   class="h-7 w-28 font-mono text-xs"
+                  :disabled="locked(column, 'collation') !== undefined"
+                  :title="locked(column, 'collation')"
                   :aria-label="t('structure.columns.collation')"
                   :data-testid="`structure.column.${rowId(column)}.collation`"
                 />
               </CommonTableCell>
               <CommonTableCell>
                 <CommonButton
+                  v-if="column.original === null || allows('dropColumn')"
                   size="icon-xs"
                   variant="ghost"
                   :aria-label="
@@ -284,6 +317,7 @@ function drop(index: number): void {
         </CommonTableBody>
       </CommonTable>
       <CommonButton
+        v-if="allows('addColumn')"
         size="sm"
         variant="outline"
         class="mt-2"

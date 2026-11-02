@@ -1,4 +1,4 @@
-import { tokenize, unquoteIdentifier, type SqlDialect, type Token } from '@suite/sql-tools';
+import { sideEffectCalls, tokenize, unquoteIdentifier, type SqlDialect, type Token } from '@suite/sql-tools';
 
 // The functions that reach files, the network or SQL held in a string, and the text the tokenizer can't read the way
 // the server will. The MCP bridge refuses both before the gate (WP 5.18 plan §3.2.1); the gate gives SQL from origin
@@ -41,6 +41,20 @@ const POSTGRES_OUTSIDE: readonly string[] = [
 ];
 
 /**
+ * ClickHouse's (WP 5.5 §2.11): sql-tools' own list, the one the gate's classification reads (table functions, engines
+ * and dictionary sources that reach outside the server, by name and by family prefix: `icebergS3Cluster`,
+ * `deltaLakeLocal`), so the two can't drift (review of #497); and the functions that load a dictionary's or a join's
+ * outside source, or read the server's configuration, which the app's own reads may call.
+ */
+const CLICKHOUSE_OUTSIDE: readonly string[] = [
+  ...sideEffectCalls('clickhouse'),
+  'dictget*',
+  'joinget',
+  'getmacro',
+  'getserversetting',
+];
+
+/**
  * The functions that reach outside the connection, by engine; `*` matches by prefix. An engine without a list takes
  * its dialect's (a Postgres-compatible engine, Postgres's). CockroachDB and Redshift have dialects of their own, so
  * they name Postgres's list (WP 5.6); WP 5.3 adds `sqlserver` when that engine lands.
@@ -52,6 +66,7 @@ export const OUTSIDE_FUNCTIONS: Readonly<Record<string, readonly string[]>> = {
   // Aurora MySQL's lambda_sync and lambda_async
   mysql: ['load_file', 'sys_exec', 'sys_eval', 'lambda_sync', 'lambda_async'],
   mariadb: ['load_file', 'sys_exec', 'sys_eval', 'lambda_sync', 'lambda_async'],
+  clickhouse: CLICKHOUSE_OUTSIDE,
 };
 
 /** `table`'s list for `engine`, with its dialect's when they differ. */
@@ -77,6 +92,9 @@ export const meaningfulTokens = (sql: string, dialect: SqlDialect): Token[] =>
 
 /** A name as the server reads it: unquoted, case-folded. A `"…"` string is one on MySQL with ANSI_QUOTES. */
 function nameOf(token: Token, dialect: SqlDialect): string | null {
+  // ClickHouse's `“…”` names take no escapes and no doubled quotes.
+  if (token.type === 'quotedIdentifier' && token.text.startsWith('“'))
+    return token.text.slice(1, -1).toLowerCase();
   if (token.type === 'quotedIdentifier') return unquoteIdentifier(token.text).toLowerCase();
   if (token.type === 'string' && MYSQL_FAMILY.has(dialect) && token.text.startsWith('"'))
     return unquoteIdentifier(token.text).toLowerCase();
@@ -143,6 +161,8 @@ export function ambiguity(sql: string, dialect: SqlDialect): string | null {
   }
   if (MYSQL_FAMILY.has(dialect) && tokens.some((t) => t.type === 'string' && t.text.includes('\\')))
     return 'a backslash in a string on MySQL or MariaDB: the server’s sql_mode decides where the string ends';
+  if (dialect === 'clickhouse' && tokens.some((t) => t.type === 'quotedIdentifier' && t.text.includes('\\')))
+    return 'a backslash in a quoted name on ClickHouse: its escapes can spell any function';
   return null;
 }
 

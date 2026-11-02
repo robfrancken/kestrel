@@ -25,6 +25,11 @@ export function readOnlyStatements(engine: EngineId): ReadOnlyStatements | null 
     case 'sqlite':
       return (on, openedReadOnly) =>
         on ? ['PRAGMA query_only = ON'] : openedReadOnly ? null : ['PRAGMA query_only = OFF'];
+    // WP 5.5 (§2.11): the driver keeps `readonly = 2` itself and sends it with every request, so a profile that already
+    // sets it isn't refused. Turning read-only off reconnects, cheap over stateless HTTP: the driver refuses `SET
+    // readonly = 0`.
+    case 'clickhouse':
+      return (on) => (on ? ['SET readonly = 2'] : null);
     default:
       return null;
   }

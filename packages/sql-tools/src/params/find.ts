@@ -7,7 +7,8 @@ import type { FoundParameter, ParameterStyle, SqlDialect, Token } from '../types
 // findParameters (WP 5.13, plan §2.2): the query parameters of a text, read off `tokenize` in one pass, so strings,
 // comments and quoted names never hold one. The lexer reads `?`, `?3`, Postgres's `$3` and, where the dialect has
 // them, `:name`, `@name` and `$name`; this file adds `:name` where the lexer doesn't read it, `$3` elsewhere, and
-// `${name}`, and leaves out what only looks like a parameter: slices, labels and the jsonb `?` operators.
+// `${name}`, and leaves out what only looks like a parameter: slices, labels, the jsonb `?` operators, and
+// ClickHouse's ternary `a ? b : c` and `{name:Type}` substitutions (WP 5.5 PR 2).
 
 /** A token that ends an operand: after one, `:` is a slice or a label, and `?` can be an operator. */
 function endsOperand(token: Token): boolean {
@@ -51,12 +52,41 @@ function touching(tokens: readonly Token[], index: number, after: Token): Token 
   return token?.start === after.end ? token : undefined;
 }
 
+const isSignificant = (token: Token | undefined): token is Token =>
+  token !== undefined && token.type !== 'whitespace' && token.type !== 'comment';
+
 function nextSignificant(tokens: readonly Token[], index: number): Token | null {
   for (let i = index + 1; i < tokens.length; i++) {
     const token = tokens[i];
-    if (token && token.type !== 'whitespace' && token.type !== 'comment') return token;
+    if (isSignificant(token)) return token;
   }
   return null;
+}
+
+/** The index of the significant token before `index`, or -1. */
+function previousSignificant(tokens: readonly Token[], index: number): number {
+  for (let i = index - 1; i >= 0; i--) if (isSignificant(tokens[i])) return i;
+  return -1;
+}
+
+const isPunctuation = (token: Token | undefined, text: string): boolean =>
+  token?.type === 'punctuation' && token.text === text;
+
+/**
+ * Where a substitution's type ends, when the `:` at `colon` follows `{` and a name: the index of the `}` that closes
+ * the `{`, with the type's parentheses counted (`{x:Enum8('}' = 1)}`). -1 when it isn't one, or nothing closes it.
+ */
+function substitutionEnd(tokens: readonly Token[], colon: number): number {
+  const name = previousSignificant(tokens, colon);
+  if (!isWord(tokens[name]) || !isPunctuation(tokens[previousSignificant(tokens, name)], '{')) return -1;
+  let depth = 0;
+  for (let i = colon + 1; i < tokens.length; i++) {
+    const token = tokens[i];
+    if (isPunctuation(token, '(')) depth++;
+    else if (isPunctuation(token, ')')) depth--;
+    else if (depth <= 0 && isPunctuation(token, '}')) return i;
+  }
+  return -1;
 }
 
 /** A parameter read at a token: its style, key, and the index of its last token. */
@@ -77,12 +107,15 @@ export function findParameters(
   styles: readonly ParameterStyle[] = PARAMETER_STYLES,
 ): FoundParameter[] {
   const enabled = new Set(styles);
-  const { questionMarkOperator } = rulesFor(dialect);
+  const { questionMarkOperator, ternaryColon, substitutions } = rulesFor(dialect);
   const tokens = tokenize(sql, dialect);
   const found: FoundParameter[] = [];
   let ordinal = 0;
   /** Depth inside `[…]`, where `:` is an array slice. */
   let brackets = 0;
+  /** Depth inside `(…)`, and the depths of ternary `?` operators whose `:` hasn't come yet (`ternaryColon`). */
+  let parentheses = 0;
+  const ternaries: number[] = [];
   let previous: Token | null = null;
 
   /** `?` as the jsonb operator: between two operands, or written `?|` / `?&`. */
@@ -97,7 +130,9 @@ export function findParameters(
   const read = (index: number, token: Token): Read | null => {
     if (token.type === 'parameter') {
       if (token.text === '?') {
-        if (!enabled.has('questionMark') || isOperator(index, token)) return null;
+        const operator = isOperator(index, token);
+        if (operator && ternaryColon) ternaries.push(parentheses);
+        if (!enabled.has('questionMark') || operator) return null;
         ordinal++;
         return { style: 'questionMark', key: String(ordinal), last: index };
       }
@@ -132,6 +167,22 @@ export function findParameters(
     if (token === undefined || token.type === 'whitespace' || token.type === 'comment') continue;
     if (token.type === 'punctuation' && token.text === '[') brackets++;
     if (token.type === 'punctuation' && token.text === ']') brackets = Math.max(0, brackets - 1);
+    if (isPunctuation(token, '(')) parentheses++;
+    if (isPunctuation(token, ')')) {
+      parentheses--;
+      while ((ternaries.at(-1) ?? -1) > parentheses) ternaries.pop();
+    }
+    if (token.type === 'other' && token.text === ':') {
+      // A substitution's type holds no parameter; nor does the `:` that closes a ternary.
+      const end = substitutions ? substitutionEnd(tokens, index) : -1;
+      const closesTernary = ternaries.at(-1) === parentheses;
+      if (end !== -1 || closesTernary) {
+        if (end === -1) ternaries.pop();
+        index = Math.max(index, end);
+        previous = tokens[index] ?? token;
+        continue;
+      }
+    }
     const parameter = read(index, token);
     if (parameter && enabled.has(parameter.style) && QUERY_PARAM_KEY_PATTERN.test(parameter.key)) {
       const end = tokens[parameter.last]?.end ?? token.end;
