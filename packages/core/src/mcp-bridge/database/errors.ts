@@ -13,8 +13,8 @@ import { cutUtf8 } from '#core/util/utf8';
 
 // WP 5.18 plan §3.4.1 and the approval's change 5: what an agent hears when its call fails. Errors while connecting
 // become fixed codes with {brand}'s own text, never the driver's host, user or port. A statement's error keeps its
-// code and SQLSTATE, and its text passes through redactSecretShapes and redactTexts with the connection's own user
-// and password, then is cut to 2 KiB, before it leaves. A bridge refusal keeps its reason and its text, which are the
+// code and SQLSTATE, and its text passes through redactTexts with the connection's own user, host and password and
+// each SSH hop's user and host (review of #477), then redactSecretShapes, and is cut to 2 KiB, before it leaves. A bridge refusal keeps its reason and its text, which are the
 // core's own.
 
 const openInApp = `Open the connection in ${brand.name} to see why.`;
@@ -67,7 +67,10 @@ export function connectFailure(error: unknown): SuiteErrorException {
   return suiteError(error.code, message, { hint, ...(reason === null ? {} : { data: { reason } }) });
 }
 
-/** Any error of a bridge call on a connection, scrubbed of `secrets` (its user and password) and secret shapes. */
+/**
+ * Any error of a bridge call on a connection, scrubbed of `secrets` (its user, host and password, and each SSH hop's
+ * user and host), then of secret shapes: known values first, so a shape inside one can't leave the rest behind.
+ */
 export function agentError(error: unknown, secrets: readonly string[]): SuiteErrorException {
   if (!isSuiteError(error)) return suiteError('INTERNAL', 'The database driver failed unexpectedly');
   const reason = reasonOf(error);
@@ -78,7 +81,7 @@ export function agentError(error: unknown, secrets: readonly string[]): SuiteErr
     });
   if (error.code !== 'READ_ONLY_VIOLATION' && CONNECT_TEXT[error.code]) return connectFailure(error);
   const scrub = (text: string): string =>
-    cutUtf8(redactTexts(redactSecretShapes(text), secrets), ERROR_TEXT_MAX_BYTES);
+    cutUtf8(redactSecretShapes(redactTexts(text, secrets)), ERROR_TEXT_MAX_BYTES);
   return suiteError(error.code, scrub(error.message), {
     ...(error.hint === undefined ? {} : { hint: scrub(error.hint) }),
     ...(error.engineCode === undefined ? {} : { engineCode: error.engineCode }),

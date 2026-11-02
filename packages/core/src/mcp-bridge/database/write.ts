@@ -2,6 +2,7 @@ import { brand } from '@suite/brand';
 import { isSuiteError, suiteError, type ConnectionConfig } from '@suite/contracts';
 import { reportStatement } from '@suite/driver-api';
 
+import { connectionSecrets } from '#core/runtime/connection-secrets';
 import { runtimeInternals } from '#core/runtime/internals';
 import { onJobSession, type ReadCheck } from '#core/runtime/query/bounded-read';
 import { engineDialect } from '#core/runtime/safety';
@@ -10,7 +11,7 @@ import { summaryLine } from '#core/timeline/text';
 import { notVisible, refusal, type BridgeCallContext, type BridgeMethodHandler } from '../handlers';
 import { visibleConnections, type VisibleConnection } from '../scope';
 import { agentError } from './errors';
-import { connectionOf, mcpCheck, openForAgent, secretsOf } from './read';
+import { connectionOf, mcpCheck, openForAgent } from './read';
 import { writeStatement } from './statement';
 
 // WP 5.18 plan §3.2.5 (MCP-4): an agent's writes, on local environments only. The connection must be visible with its
@@ -158,6 +159,6 @@ export const runWrite: BridgeMethodHandler<'bridge.runWrite'> = async (params, c
     );
     return { rowsAffected, ms: Date.now() - started };
   } catch (error) {
-    throw agentError(error, secretsOf(services, config));
+    throw agentError(error, await connectionSecrets(services, config));
   }
 };
