@@ -8,24 +8,31 @@ import { pipeline } from 'node:stream/promises';
 import * as tar from 'tar';
 import yauzl from 'yauzl';
 
-import { resolveInside } from '#core/util/inside-root';
-
-import { childEnv } from '../env';
+import { childEnv } from '#core/runtimes/env';
+import { resolveInside } from '../inside-root';
 import { InstallError } from './errors';
-import { isInsidePath, type ArchiveKind } from './manifest';
+import { isInsidePath, type ArchiveKind } from './paths';
 
-// Unpacking a verified download (sites Phase 3 plan §3.1.3 step 5). Nothing may land outside the runtime folder: an
-// archive with an absolute name, a `..` segment, a backslash, a hard link, a device, a FIFO, a link that leaves the
-// folder, too many entries or too many bytes is refused whole (`unsafeArchive`). A tar is listed and checked before
-// one byte of it is written; then every link is resolved on disk (a chain of links can leave the folder though each
-// stays inside as text), and every file is left user-only, keeping only an execute bit, with setuid, setgid and sticky
-// cleared. Errors say why in fixed words: a library's message can hold a path on this computer.
+// Unpacking a verified download (sites Phase 3 plan §3.1.3 step 5; shared with WP 5.2's driver installs since its PR 2).
+// Nothing may land outside the folder: an archive with an absolute name, a `..` segment, a backslash, a hard link, a
+// device, a FIFO, a socket, a link that leaves the folder, too many entries or too many bytes is refused whole
+// (`unsafeArchive`). With `refuseCaseCollisions` (drivers), so are two names that are one on a case-insensitive file
+// system. Every entry of a tar or a zip is checked before one byte of it is written; then every link is resolved on
+// disk (a chain of links can leave the folder though each stays inside as text), and every file is left user-only,
+// keeping only an execute bit, with setuid, setgid and sticky cleared. Errors say why in fixed words: a library's
+// message can hold a path on this computer.
 
 export interface ExtractOptions {
   archive: ArchiveKind;
   strip: number;
   unpackedMax: number;
   maxEntries?: number;
+  /**
+   * Refuse two entries whose paths, or any of their folders, are equal once folded (NFC, then lower case): one file on
+   * macOS and Windows, so one could replace the other as the archive unpacks. Drivers set it; runtimes don't, as their
+   * archives can hold such names on purpose (terminfo's `E/` and `e/`).
+   */
+  refuseCaseCollisions?: boolean;
 }
 
 export interface ExtractDeps {
@@ -60,6 +67,25 @@ function linkStaysInside(at: string, target: string): boolean {
   return resolved !== '..' && !resolved.startsWith('../');
 }
 
+/**
+ * A check of each path for a second spelling of a name already seen, folded (NFC, then lower case), its folders
+ * included: `A/x` and `a/y` collide on `A` and `a`. Answers the problem, or null.
+ */
+function caseCollisions(): (name: string) => string | null {
+  const seen = new Map<string, string>();
+  return (name) => {
+    const parts = name.split('/');
+    for (let end = 1; end <= parts.length; end++) {
+      const spelled = parts.slice(0, end).join('/');
+      const folded = spelled.normalize('NFC').toLowerCase();
+      const before = seen.get(folded);
+      if (before === undefined) seen.set(folded, spelled);
+      else if (before !== spelled) return `${before} and ${spelled} are one name on some systems`;
+    }
+    return null;
+  };
+}
+
 const TAR_KINDS = new Set(['File', 'OldFile', 'ContiguousFile', 'Directory', 'SymbolicLink']);
 
 /** Lists the tar and checks every entry; nothing is written. */
@@ -68,6 +94,7 @@ async function checkTar(file: string, options: ExtractOptions): Promise<void> {
   let problem: string | null = null;
   let entries = 0;
   let bytes = 0;
+  const collides = options.refuseCaseCollisions ? caseCollisions() : null;
   try {
     await tar.t({
       file,
@@ -85,6 +112,7 @@ async function checkTar(file: string, options: ExtractOptions): Promise<void> {
           problem = `${name} links outside the folder`;
         else if (entries > maxEntries) problem = `more than ${maxEntries} entries`;
         else if (bytes > options.unpackedMax) problem = `more than ${options.unpackedMax} bytes unpacked`;
+        else if (collides && at !== null) problem = collides(at);
       },
     });
   } catch {
@@ -148,12 +176,49 @@ function systemUnxz(binary: string) {
   };
 }
 
-const isZipLink = (entry: yauzl.Entry): boolean =>
-  ((entry.externalFileAttributes >>> 16) & 0o170000) === 0o120000;
+/** A zip entry's unix file kind (S_IFMT); 0 when the archive wrote none (a Windows zip). */
+const zipKind = (entry: yauzl.Entry): number => (entry.externalFileAttributes >>> 16) & 0o170000;
+const ZIP_LINK = 0o120000;
+const ZIP_FILE = 0o100000;
+const ZIP_FOLDER = 0o040000;
 const zipExecutable = (entry: yauzl.Entry): boolean => ((entry.externalFileAttributes >>> 16) & 0o111) !== 0;
 
-async function extractZip(file: string, dest: string, options: ExtractOptions): Promise<void> {
+/** Reads the zip's whole listing and checks every entry; nothing is written. */
+async function checkZip(zip: yauzl.ZipFile, options: ExtractOptions): Promise<yauzl.Entry[]> {
   const maxEntries = options.maxEntries ?? MAX_ENTRIES;
+  if (zip.entryCount > maxEntries) throw unsafe(`more than ${maxEntries} entries`);
+  const collides = options.refuseCaseCollisions ? caseCollisions() : null;
+  const entries: yauzl.Entry[] = [];
+  let bytes = 0;
+  await new Promise<void>((resolve, reject) => {
+    zip.on('error', () => reject(unsafe('it didn’t unpack')));
+    zip.on('end', resolve);
+    zip.on('entry', (entry: yauzl.Entry) => {
+      const name = entry.fileName.replace(/\/+$/, '');
+      const kind = zipKind(entry);
+      bytes += entry.uncompressedSize;
+      const at = stripped(name, options.strip);
+      const problem = !isInsidePath(name || '.')
+        ? `${entry.fileName} points outside the folder`
+        : kind === ZIP_LINK
+          ? `${entry.fileName} is a link`
+          : kind !== 0 && kind !== ZIP_FILE && kind !== ZIP_FOLDER
+            ? `${name} isn’t a file or a folder`
+            : bytes > options.unpackedMax
+              ? `more than ${options.unpackedMax} bytes unpacked`
+              : collides && at !== null
+                ? collides(at)
+                : null;
+      if (problem !== null) return reject(unsafe(problem));
+      entries.push(entry);
+      zip.readEntry();
+    });
+    zip.readEntry();
+  });
+  return entries;
+}
+
+async function extractZip(file: string, dest: string, options: ExtractOptions): Promise<void> {
   let zip: yauzl.ZipFile;
   try {
     zip = await yauzl.openPromise(file, {
@@ -166,38 +231,23 @@ async function extractZip(file: string, dest: string, options: ExtractOptions): 
     throw unsafe('it isn’t a zip archive');
   }
   try {
-    if (zip.entryCount > maxEntries) throw unsafe(`more than ${maxEntries} entries`);
-    let bytes = 0;
-    await new Promise<void>((resolve, reject) => {
-      const fail = (error: unknown) =>
-        reject(error instanceof InstallError ? error : unsafe('it didn’t unpack'));
-      zip.on('error', fail);
-      zip.on('end', resolve);
-      zip.on('entry', (entry: yauzl.Entry) => {
-        void (async () => {
-          const name = entry.fileName.replace(/\/+$/, '');
-          if (!isInsidePath(name || '.')) throw unsafe(`${entry.fileName} points outside the folder`);
-          if (isZipLink(entry)) throw unsafe(`${entry.fileName} is a link`);
-          bytes += entry.uncompressedSize;
-          if (bytes > options.unpackedMax) throw unsafe(`more than ${options.unpackedMax} bytes unpacked`);
-          const at = stripped(name, options.strip);
-          if (at !== null) {
-            const target = path.join(dest, at);
-            if (entry.fileName.endsWith('/')) await mkdir(target, { recursive: true, mode: 0o700 });
-            else {
-              await mkdir(path.dirname(target), { recursive: true, mode: 0o700 });
-              const stream = await zip.openReadStreamPromise(entry);
-              await pipeline(
-                stream,
-                createWriteStream(target, { flags: 'wx', mode: zipExecutable(entry) ? 0o700 : 0o600 }),
-              );
-            }
-          }
-          zip.readEntry();
-        })().catch(fail);
-      });
-      zip.readEntry();
-    });
+    for (const entry of await checkZip(zip, options)) {
+      const at = stripped(entry.fileName.replace(/\/+$/, ''), options.strip);
+      if (at === null) continue;
+      const target = path.join(dest, at);
+      if (entry.fileName.endsWith('/') || zipKind(entry) === ZIP_FOLDER)
+        await mkdir(target, { recursive: true, mode: 0o700 });
+      else {
+        await mkdir(path.dirname(target), { recursive: true, mode: 0o700 });
+        const stream = await zip.openReadStreamPromise(entry);
+        await pipeline(
+          stream,
+          createWriteStream(target, { flags: 'wx', mode: zipExecutable(entry) ? 0o700 : 0o600 }),
+        );
+      }
+    }
+  } catch (error) {
+    throw error instanceof InstallError ? error : unsafe('it didn’t unpack');
   } finally {
     zip.close();
   }
