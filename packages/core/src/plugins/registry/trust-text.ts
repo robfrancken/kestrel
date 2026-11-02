@@ -193,6 +193,26 @@ export function listingPrompt(plugin: RegistryPlugin, version: RegistryVersion):
   };
 }
 
+/**
+ * The same version as an update, at its longest (review of #525, L3): a previous version from a file, by another
+ * publisher with the longest name and login, that claimed nothing, so every "What changed" line shows.
+ */
+export function worstUpdatePrompt(plugin: RegistryPlugin, version: RegistryVersion): TrustPromptPlugin {
+  return {
+    ...listingPrompt(plugin, version),
+    update: true,
+    previous: {
+      publisher: {
+        name: 'x'.repeat(64),
+        github: 'x'.repeat(39),
+        url: `https://github.com/${'x'.repeat(39)}`,
+      },
+      source: 'file',
+      claims: { engines: [], urlSchemes: [], fileExtensions: [], features: [] },
+    },
+  };
+}
+
 /** Why `pieces` are too long for the trust prompt (more than 40 lines or 2,048 characters), or null. */
 export function trustPromptProblem(pieces: readonly string[]): string | null {
   const chars = pieces.reduce((sum, piece) => sum + piece.length, 0);

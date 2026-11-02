@@ -7,7 +7,7 @@ export const WINDOW_PORT_MESSAGE = 'window-port';
  * ROB-89, ROB-99, ROB-121: main grants the core the files the user chose, and waits for the answer before the renderer
  * gets the paths. `sql`: the SQL file dialogs' .sql results and the .sql files the OS opened with the app, for
  * sqlFiles.*; `read`, `import`, `write`, `folder`: what an open, save or directory dialog with `grant` returned, for
- * the transfer and import/export methods (files/path-grants.ts), and `plugin` for plugins.installFile; `database`, `key`, `project`: what a dialog for that
+ * the transfer and import/export methods (files/path-grants.ts), and `plugin` for plugins.installFile; `database`, `key`, `project`, `sync`: what a dialog for that
  * purpose returned, and the database files the OS opened with the app, for the saved paths that use them
  * (files/saved-grants.ts). Only the main process can post on the parent port. Must match apps/desktop's
  * shared/handshake.ts.
@@ -23,8 +23,7 @@ export const FILE_GRANT_ACCESS = [
   'database',
   'key',
   'project',
-  // WP 5.20 (2.47.0): a sync target from the directory dialog. Acknowledged and not recorded until sync's PR 6, which
-  // gives it a saved path kind.
+  // WP 5.20 (2.47.0): a sync target from the directory dialog, a saved-path grant of kind `sync`.
   'sync',
   // WP 5.2 (2.48.0): a .suitedriver file to install, a path grant for plugins.installFile alone (files/path-grants.ts).
   'plugin',

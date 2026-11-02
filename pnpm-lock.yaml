@@ -241,6 +241,9 @@ importers:
 
   apps/desktop:
     dependencies:
+      '@clickhouse/client-web':
+        specifier: 1.24.0
+        version: 1.24.0
       '@duckdb/node-api':
         specifier: 1.5.6-r.2
         version: 1.5.6-r.2
@@ -458,6 +461,9 @@ importers:
       '@suite/driver-api':
         specifier: workspace:*
         version: link:../driver-api
+      '@suite/driver-clickhouse':
+        specifier: workspace:*
+        version: link:../driver-clickhouse
       '@suite/driver-duckdb':
         specifier: workspace:*
         version: link:../driver-duckdb
@@ -519,9 +525,6 @@ importers:
         specifier: ^3.4.0
         version: 3.4.0
     devDependencies:
-      '@suite/driver-clickhouse':
-        specifier: workspace:*
-        version: link:../driver-clickhouse
       '@suite/driver-protocol-sdk-node':
         specifier: workspace:*
         version: link:../driver-protocol-sdk-node

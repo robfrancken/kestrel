@@ -6,7 +6,7 @@ Yes. Every feature is free, for everyone, forever. There's no paid tier, no tria
 
 ## Which databases does it support?
 
-PostgreSQL 14 to 18, CockroachDB 25.4, MySQL 8.0, 8.4 and 9.x, MariaDB 10.11, 11.4 and 11.8, SQLite files, Turso databases and libSQL servers, and DuckDB databases, with Parquet, CSV and JSON files opened as tables. Amazon Redshift is a preview, not checked against a live cluster yet. Hosted PostgreSQL such as Amazon RDS, Aurora, Supabase and Neon should work too, through the same driver. More engines are planned.
+PostgreSQL 14 to 18, CockroachDB 25.4, MySQL 8.0, 8.4 and 9.x, MariaDB 10.11, 11.4 and 11.8, SQLite files, Turso databases and libSQL servers, DuckDB databases, with Parquet, CSV and JSON files opened as tables, and ClickHouse 25.3 or later, including ClickHouse Cloud. Amazon Redshift is a preview, not checked against a live cluster yet. Hosted PostgreSQL such as Amazon RDS, Aurora, Supabase and Neon should work too, through the same driver. More engines are planned.
 
 ## Does {brand} collect any data about me?
 

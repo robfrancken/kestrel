@@ -124,6 +124,8 @@ export interface PluginInstallRecord {
   source: 'registry' | 'file';
   keyId: string | null;
   publisher: PluginPublisher | null;
+  /** The publisher's GitHub account id, from the registry's list (review of #525, L2): an update must keep it. */
+  publisherGithubId?: number | null;
   claims: PluginClaims;
   /** ISO. */
   installedAt: string;
@@ -179,7 +181,7 @@ export interface SqlFileGrant {
 }
 
 /** ROB-121: what a saved path is for. */
-export type SavedPathKind = 'database' | 'key' | 'project';
+export type SavedPathKind = 'database' | 'key' | 'project' | 'sync';
 
 /**
  * ROB-121: a database file, key or project folder the user chose in main's native dialog (or that a saved connection

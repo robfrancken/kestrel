@@ -24,12 +24,13 @@ function codeFolderTargets(data: unknown): string[] {
 
 /**
  * Every path a saved record holds, by the grant kind it needs: connections' SQLite `file` and branch sites' SQLite
- * database (database); their TLS files, SSH hop keys and kubeconfigs, and servers' and their jump hosts' keys (key); Projects' and
- * sites' folders, and the local folders every window's code tabs target (project). Records come back from the store's JSON unvalidated, so anything there
+ * database (database); their TLS files, SSH hop keys and kubeconfigs, and servers' and their jump hosts' keys (key);
+ * Projects' and sites' folders, and the local folders every window's code tabs target (project); the sync target
+ * (sync). Records come back from the store's JSON unvalidated, so anything there
  * but a non-empty string is left out.
  */
 export function savedPaths(
-  store: Pick<AppStore, 'connections' | 'servers' | 'projects' | 'sites' | 'workspace'>,
+  store: Pick<AppStore, 'connections' | 'servers' | 'projects' | 'sites' | 'workspace' | 'sync'>,
 ): SavedPath[] {
   const found: SavedPath[] = [];
   const add = (kind: SavedPathKind, held: unknown): void => {
@@ -58,5 +59,7 @@ export function savedPaths(
   for (const windowId of store.workspace.listWindows())
     for (const folder of codeFolderTargets(store.workspace.load(windowId)?.applets?.['code']?.data))
       add('project', folder);
+  // WP 5.20 plan §3.2.4: the sync folder or repository, while sync is configured.
+  add('sync', store.sync.config.get()?.path);
   return found;
 }

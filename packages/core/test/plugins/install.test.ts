@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { ConnectParams } from '@suite/driver-api';
 
+import { installFakeDriver } from '../external-drivers/fixtures/install-fake';
 import { artifactPath, packedFake, pluginWorld, PLATFORM } from './harness';
 
 const PARAMS: ConnectParams = {
@@ -351,5 +352,79 @@ describe('rollback and uninstall', () => {
     expect((await world.client.drivers.list()).find((d) => d.engine === 'csv')?.unavailable).toMatchObject({
       reason: 'revoked',
     });
+  });
+});
+
+// Review of #525: a file install frees the id it took however it ends (M1); an unsafe archive's detail names no entry
+// (L1); a publisher whose GitHub account changed can't update the driver (L2); every claim of every other driver,
+// recorded or not, takes its engine (L4).
+describe('review of #525', () => {
+  it('a declined file install frees its driver id: a registry install of it works next', async () => {
+    const world = await pluginWorld();
+    world.answer.confirmed = false;
+    const stranger = await packedFake('0.1.0', [{ name: 'README.md', body: 'mine' }]);
+    await world.client.plugins.installFile({ path: await world.grantedFile(stranger.bytes), windowId: null });
+    await world.service.idle();
+    world.answer.confirmed = true;
+    expect(await world.installAndWait('0.1.0')).toMatchObject({ state: 'done' });
+  });
+
+  it('a file install that fails after taking the id frees it: uninstall works next', async () => {
+    const world = await pluginWorld();
+    await world.installAndWait('0.2.0');
+    const older = await packedFake('0.1.0', [{ name: 'README.md', body: 'older' }]);
+    const { installId } = await world.client.plugins.installFile({
+      path: await world.grantedFile(older.bytes),
+      windowId: null,
+    });
+    await world.service.idle();
+    expect(world.progress.filter((p) => p.installId === installId).at(-1)).toMatchObject({ state: 'failed' });
+    await expect(world.client.plugins.uninstall({ id: 'csv-files' })).resolves.toBeNull();
+  });
+
+  it('an unsafe archive fails with a fixed sentence, naming no entry', async () => {
+    const world = await pluginWorld();
+    const hostile = await packedFake('0.1.0', [{ name: 'bin/Driver\u202e:stream', body: 'x', mode: 0o755 }]);
+    world.registry.serve(artifactPath('0.1.0'), hostile.bytes);
+    await world.publish((index) => {
+      const [plugin] = index['plugins'] as {
+        versions: { artifacts: { sha256: string; size: number }[] }[];
+      }[];
+      plugin!.versions[0]!.artifacts[0]!.sha256 = hostile.sha256;
+      plugin!.versions[0]!.artifacts[0]!.size = hostile.bytes.length;
+    });
+    const last = await world.installAndWait('0.1.0');
+    expect(last).toMatchObject({ state: 'failed', problem: 'unsafeArchive' });
+    expect(last?.detail).not.toMatch(/Driver|bin\//);
+  });
+
+  it('an update whose publisher’s GitHub account changed is refused until the driver is uninstalled', async () => {
+    const world = await pluginWorld();
+    await world.installAndWait('0.1.0');
+    await world.publish((index) => {
+      const [plugin] = index['plugins'] as { publisher: { githubId: number } }[];
+      plugin!.publisher.githubId = 999_999;
+    });
+    await expect(
+      world.client.plugins.install({ id: 'csv-files', version: '0.2.0', windowId: null }),
+    ).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      message: expect.stringMatching(/publisher changed: uninstall it first/) as string,
+    });
+    expect(world.asked).toHaveLength(1);
+    await world.client.plugins.uninstall({ id: 'csv-files' });
+    expect(await world.installAndWait('0.2.0')).toMatchObject({ state: 'done' });
+  });
+
+  it('a driver on disk with no record still takes its engine: an install claiming it is refused before the prompt', async () => {
+    const world = await pluginWorld();
+    await installFakeDriver(world.dataDir, { id: 'other-driver', engine: 'csv' });
+    await world.service.refresh();
+    await expect(
+      world.client.plugins.install({ id: 'csv-files', version: '0.1.0', windowId: null }),
+    ).rejects.toMatchObject({
+      data: { reason: 'engineTaken' },
+    });
+    expect(world.asked).toEqual([]);
   });
 });

@@ -85,10 +85,11 @@ describe('startCore', () => {
     expect(settings['safety.ladder'].development).toMatchObject({ execute: 'confirm', deploy: 'confirm' });
   });
 
-  it('answers drivers.list with the eight built-in engines', async () => {
+  it('answers drivers.list with the nine built-in engines', async () => {
     const core = connectedClient(start());
     const drivers = await core.drivers.list();
     expect(drivers.map((d) => d.engine)).toEqual([
+      'clickhouse',
       'cockroachdb',
       'duckdb',
       'libsql',
@@ -128,7 +129,7 @@ describe('startCore', () => {
       listener({ data: { type: 'window-port', windowId: 'w7' }, ports: [electronPort(server)] });
     }
     const core = createCoreClient(client, { windowId: 'w7' });
-    expect((await core.drivers.list()).length).toBe(8);
+    expect((await core.drivers.list()).length).toBe(9);
   });
 
   it('records the files main grants over the parent port, of each kind, and answers once it has (ROB-89, ROB-99)', async () => {
@@ -226,12 +227,13 @@ describe('startCore', () => {
     }
   });
 
-  it('a database file-grant message reaches the saved grants (ROB-121)', async () => {
+  it('a database or sync file-grant message reaches the saved grants (ROB-121, WP 5.20)', async () => {
     const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'start-saved-grants-')));
     try {
       const at = (name: string) => path.join(dir, name);
       for (const name of ['app.sqlite', 'id_work', 'people.csv']) writeFileSync(at(name), '');
       mkdirSync(at('shop'));
+      mkdirSync(at('Sync'));
       const listeners = new Set<(event: { data: unknown; ports: ElectronPortLike[] }) => void>();
       const answers: number[] = [];
       let answered: () => void = () => undefined;
@@ -239,7 +241,7 @@ describe('startCore', () => {
         postMessage: (message) => {
           if ((message as { type?: unknown }).type !== 'file-grant-result') return;
           answers.push((message as { id: number }).id);
-          if (answers.length === 4) answered();
+          if (answers.length === 5) answered();
         },
         on: (_event, listener) => listeners.add(listener),
         off: (_event, listener) => listeners.delete(listener),
@@ -253,12 +255,18 @@ describe('startCore', () => {
       post({ type: 'file-grant', id: 2, access: 'key', paths: [at('id_work')] });
       post({ type: 'file-grant', id: 3, access: 'project', paths: [at('shop')] });
       post({ type: 'file-grant', id: 4, access: 'import', paths: [at('people.csv')] });
+      // WP 5.20 PR 6: the sync folder from the directory dialog.
+      post({ type: 'file-grant', id: 5, access: 'sync', paths: [at('Sync')] });
       await answer;
-      expect(answers.sort((a, b) => a - b)).toEqual([1, 2, 3, 4]);
+      expect(answers.sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5]);
       const saved = savedGrantsOf(core.services);
       await expect(saved.require('database', at('app.sqlite'))).resolves.toBe(at('app.sqlite'));
       await expect(saved.require('key', at('id_work'))).resolves.toBe(at('id_work'));
       await expect(saved.require('project', at('shop'))).resolves.toBe(at('shop'));
+      await expect(saved.require('sync', at('Sync'))).resolves.toBe(at('Sync'));
+      await expect(saved.require('project', at('Sync'))).rejects.toMatchObject({
+        data: { reason: 'notChosen' },
+      });
       // Each kind for its own use only, and none of them a transfer grant.
       const notChosen = { code: 'INVALID_INPUT', data: { reason: 'notChosen' } };
       await expect(saved.require('key', at('app.sqlite'))).rejects.toMatchObject(notChosen);

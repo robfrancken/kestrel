@@ -4,6 +4,7 @@ import {
   listingPrompt,
   trustPromptPieces,
   trustPromptProblem,
+  worstUpdatePrompt,
 } from '../../packages/core/src/plugins/registry/trust-text';
 
 // What `pnpm plugins:registry check` refuses in a list (WP 5.2 §3.2): any rule of the core's parseIndex, and any listed
@@ -33,8 +34,11 @@ export function indexProblems(indexText: string): string[] {
   }
   return index.plugins.flatMap((plugin) =>
     plugin.versions.flatMap((version) => {
-      // The longest box: a first install, with the passwords line Windows and Linux show.
-      const problem = trustPromptProblem(trustPromptPieces(listingPrompt(plugin, version), 'linux'));
+      // The longest boxes, with the passwords line Windows and Linux show: a first install, and an update whose every
+      // "What changed" line shows (review of #525, L3).
+      const problem =
+        trustPromptProblem(trustPromptPieces(listingPrompt(plugin, version), 'linux')) ??
+        trustPromptProblem(trustPromptPieces(worstUpdatePrompt(plugin, version), 'linux'));
       return problem === null ? [] : [`${plugin.id} ${version.version}: ${problem}.`];
     }),
   );
