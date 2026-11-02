@@ -41,6 +41,7 @@
     "yauzl": "^3.4.0"
   },
   "devDependencies": {
+    "@suite/driver-protocol-sdk-node": "workspace:*",
     "@types/better-sqlite3": "^9.6.0",
     "@types/yauzl": "^3.4.0",
     "@types/yazl": "^3.3.1",
