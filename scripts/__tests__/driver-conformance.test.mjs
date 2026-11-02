@@ -2,7 +2,14 @@ import path from 'node:path';
 
 import { describe, expect, it, vi } from 'vitest';
 
-import { conformanceRun, conformanceSummary, runConformance, USAGE } from '../driver-conformance.mjs';
+import {
+  conformanceRun,
+  conformanceSummary,
+  contractVersion,
+  registrySummary,
+  runConformance,
+  USAGE,
+} from '../driver-conformance.mjs';
 
 // `pnpm driver:conformance <path>` (WP 5.1 PR 7, plan §3.8): the arguments are checked here, then Vitest runs
 // test/external-drivers/conformance.test.ts with the path and flags in SUITE_DRIVER_* variables, never through a shell.
@@ -134,5 +141,79 @@ describe('conformanceSummary', () => {
     expect(
       conformanceSummary({ testResults: [] }, { driverId: 'd', version: '1', engine: 'csv' }).passed,
     ).toBe(false);
+  });
+});
+
+// WP 5.2 PR 3 (plan §3.7): `--summary <file>` writes the record the driver registry carries for a version, the
+// failures included: per engine, the passed groups, each skipped group with its reason, and each failed test.
+describe('registrySummary', () => {
+  const result = (ancestorTitles, title, status) => ({ ancestorTitles, title, status });
+  const SUITE = 'driver conformance: csv (csv)';
+  const RUNNER = 'the runner’s own checks: csv-files 0.2.0';
+  const meta = {
+    suite: '2.48.0',
+    ranAt: '2026-11-03T10:00:00.000Z',
+    platform: 'linux-x64',
+    driver: { id: 'csv-files', version: '0.2.0', manifestSha256: 'a'.repeat(64) },
+    engine: 'csv',
+  };
+
+  it('groups passed, skipped (with reasons) and failed tests by engine and group, the runner’s checks as one group', () => {
+    const report = {
+      testResults: [
+        {
+          assertionResults: [
+            result([RUNNER], 'does the handshake', 'passed'),
+            result([SUITE, 'connect'], 'connects', 'passed'),
+            result([SUITE, 'cancel'], 'cancels within 2 s', 'failed'),
+            result([SUITE, 'cancel'], 'cancels a sleep', 'passed'),
+            result([SUITE, 'transactions (skipped: CSV files have no transactions)'], 'commits', 'skipped'),
+            result([SUITE, 'notices'], 'raises one', 'pending'),
+            // A test skipped inside a group that ran isn't the group's skip.
+            result([SUITE, 'connect'], 'reads a TLS endpoint', 'skipped'),
+          ],
+        },
+      ],
+    };
+    expect(registrySummary(report, meta)).toEqual({
+      format: 1,
+      suite: '2.48.0',
+      ranAt: '2026-11-03T10:00:00.000Z',
+      platform: 'linux-x64',
+      driver: { id: 'csv-files', version: '0.2.0', manifestSha256: 'a'.repeat(64) },
+      engines: {
+        csv: {
+          passed: ['runner', 'connect'],
+          skipped: [
+            { group: 'transactions', reason: 'CSV files have no transactions' },
+            { group: 'notices', reason: 'skipped' },
+          ],
+          failed: [{ group: 'cancel', test: 'cancels within 2 s' }],
+        },
+      },
+    });
+  });
+
+  it('caps names, reasons and tests at 200 characters', () => {
+    const long = 'x'.repeat(300);
+    const report = {
+      testResults: [
+        {
+          assertionResults: [
+            result([SUITE, long], long, 'failed'),
+            result([SUITE, `y${long} (skipped: ${long})`], 't', 'skipped'),
+          ],
+        },
+      ],
+    };
+    const { engines } = registrySummary(report, meta);
+    expect(engines.csv.failed[0].group).toHaveLength(200);
+    expect(engines.csv.failed[0].test).toHaveLength(200);
+    expect(engines.csv.skipped[0].group).toHaveLength(200);
+    expect(engines.csv.skipped[0].reason).toHaveLength(200);
+  });
+
+  it('reads the suite version from the contract', () => {
+    expect(contractVersion()).toMatch(/^\d+\.\d+\.\d+$/);
   });
 });
