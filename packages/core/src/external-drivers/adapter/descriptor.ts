@@ -127,6 +127,7 @@ export function createExternalDescriptor(
           builder((client) => client.request('dialect.structure', { ...base, op, current }, timeout)),
       },
       host.secrets.redact,
+      host.secrets.holds,
     );
   }
 

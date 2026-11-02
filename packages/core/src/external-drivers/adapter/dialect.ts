@@ -40,6 +40,8 @@ export function createProfileDialect(
   remote: RemoteBuilders,
   /** The driver's redaction: its structure warnings are text it wrote. */
   redact: (text: string) => string,
+  /** Whether a text holds a secret the driver's sessions hold: built SQL never may (review of #480). */
+  holdsSecret: (text: string) => boolean = () => false,
 ): Dialect {
   const { open, close } = profile.identifier;
   const quote = (name: string): string => `${open}${name.replaceAll(close, close + close)}${close}`;
@@ -102,9 +104,10 @@ export function createProfileDialect(
   };
 
   const dialect = profile.sqlToolsDialect;
-  /** One statement as the lexer reads it, of `kind` when given, within the size cap. */
+  /** One statement as the lexer reads it, of `kind` when given, within the size cap, and holding no secret. */
   const checked = (sql: string, kind: 'read' | 'write' | null): string => {
     if (Buffer.byteLength(sql) > BUILT_STATEMENT_MAX_BYTES) throw refused('is too long');
+    if (holdsSecret(sql)) throw refused('holds a password or key a session was given');
     if (countStatements(sql, dialect) !== 1) throw refused('holds more than one statement');
     if (kind !== null && classify(sql, dialect).kind !== kind)
       throw refused(

@@ -21,6 +21,8 @@ export interface SecretSet {
   add: (values: readonly (string | null | undefined)[]) => () => void;
   /** `text` with every secret held, then anything shaped like a secret, replaced by [redacted]. */
   redact: (text: string) => string;
+  /** Whether `text` holds a secret held now, of a length redaction replaces (review of #480: built SQL never does). */
+  holds: (text: string) => boolean;
 }
 
 export function createSecretSet(lingerMs = SECRET_LINGER_MS): SecretSet {
@@ -45,6 +47,7 @@ export function createSecretSet(lingerMs = SECRET_LINGER_MS): SecretSet {
       };
     },
     redact: (text) => redactSecretShapes(redactTexts(text, [...held.keys()])),
+    holds: (text) => redactTexts(text, [...held.keys()]) !== text,
   };
 }
 
