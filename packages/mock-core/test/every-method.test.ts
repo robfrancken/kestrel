@@ -78,6 +78,17 @@ describe('every RPC method', () => {
     );
     await call('groups.delete', () => core.groups.delete({ id: group.id, moveChildrenTo: null }));
     await call('ssh.configHosts', () => core.ssh.configHosts());
+    // WP 5.2: the plugin manager (the default scenario has no registry, so installs and changes refuse).
+    await call('plugins.index', () => core.plugins.index({ refresh: 'never' }));
+    await call('plugins.installed', () => core.plugins.installed({}));
+    for (const [method, run] of [
+      ['plugins.install', () => core.plugins.install({ id: 'csv-files', version: '0.2.0', windowId: null })],
+      ['plugins.installFile', () => core.plugins.installFile({ path: '/tmp/x.suitedriver', windowId: null })],
+      ['plugins.rollback', () => core.plugins.rollback({ id: 'csv-files' })],
+      ['plugins.uninstall', () => core.plugins.uninstall({ id: 'csv-files' })],
+    ] as const)
+      await call(method, run).catch(() => undefined);
+    await call('plugins.cancelInstall', () => core.plugins.cancelInstall({ installId: 'i1' }));
     // WP 5.19: the cloud pickers.
     await call('connections.cloud.tools', () => core.connections.cloud.tools());
     await call('connections.cloud.awsProfiles', () => core.connections.cloud.awsProfiles());

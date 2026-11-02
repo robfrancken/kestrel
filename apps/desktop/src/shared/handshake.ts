@@ -28,6 +28,8 @@ export const FILE_GRANT_ACCESS = [
   'project',
   // WP 5.20 (2.47.0): a sync target.
   'sync',
+  // WP 5.2 (2.48.0): a .suitedriver file to install.
+  'plugin',
 ] as const;
 export type FileGrantAccess = (typeof FILE_GRANT_ACCESS)[number];
 /** The most paths one grant message carries (the core drops a longer one); main sends more in batches. */

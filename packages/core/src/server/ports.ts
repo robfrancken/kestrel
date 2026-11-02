@@ -26,6 +26,8 @@ export const FILE_GRANT_ACCESS = [
   // WP 5.20 (2.47.0): a sync target from the directory dialog. Acknowledged and not recorded until sync's PR 6, which
   // gives it a saved path kind.
   'sync',
+  // WP 5.2 (2.48.0): a .suitedriver file to install. Acknowledged and not recorded until 5.2's PR 5.
+  'plugin',
 ] as const;
 export type FileGrantAccess = (typeof FILE_GRANT_ACCESS)[number];
 

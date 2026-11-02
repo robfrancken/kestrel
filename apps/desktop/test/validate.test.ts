@@ -72,7 +72,8 @@ describe('dialog options grant', () => {
 // ROB-121: each dialog accepts the purposes it offers, and no other.
 describe('dialog options grant purposes', () => {
   it("accepts each dialog's own grant values and refuses others", () => {
-    for (const grant of ['import', 'database', 'key']) expect(openFileOptions({ grant })).toEqual({ grant });
+    for (const grant of ['import', 'database', 'key', 'plugin'])
+      expect(openFileOptions({ grant })).toEqual({ grant });
     expect(saveFileOptions({ grant: 'database' })).toEqual({ grant: 'database' });
     expect(openDirectoryOptions({ grant: 'project' })).toEqual({ grant: 'project' });
     expect(openDirectoryOptions({ grant: 'sync' })).toEqual({ grant: 'sync' });

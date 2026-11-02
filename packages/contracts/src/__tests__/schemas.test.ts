@@ -158,8 +158,8 @@ describe('schemas parse what the spec allows and reject the rest', () => {
     );
   });
 
-  it('the contract version is 2.47.0', () => {
-    expect(CONTRACT_VERSION).toBe('2.47.0');
+  it('the contract version is 2.48.0', () => {
+    expect(CONTRACT_VERSION).toBe('2.48.0');
     expect(contractMajor('2.3.4')).toBe(2);
     expect(contractMajor('banana')).toBeNull();
   });
@@ -759,8 +759,14 @@ describe('external drivers (WP 5.1)', () => {
     };
     expect(DriverInfoSchema.parse(external)).toEqual(external);
     expect(DriverInfoSchema.parse(info)).toEqual(info);
+    // WP 5.2 (2.48.0): no install record (or a revoked key), and a release the registry withdrew.
+    for (const reason of ['untrusted', 'revoked'])
+      expect(
+        DriverInfoSchema.safeParse({ ...external, unavailable: { reason, message: 'x' } }).success,
+        reason,
+      ).toBe(true);
     expect(
-      DriverInfoSchema.safeParse({ ...external, unavailable: { reason: 'untrusted', message: 'x' } }).success,
+      DriverInfoSchema.safeParse({ ...external, unavailable: { reason: 'disabled', message: 'x' } }).success,
     ).toBe(false);
   });
 });

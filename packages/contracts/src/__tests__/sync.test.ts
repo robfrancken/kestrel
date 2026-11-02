@@ -37,6 +37,8 @@ describe('sync settings (an allowlist)', () => {
       'sites.containerRuntime',
       'protection.confirmTags',
       'updates.channel',
+      // WP 5.2 (2.48.0): where this computer fetches the driver registry from.
+      'plugins.registryUrl',
     ] as const)
       expect(NON_PORTABLE_SETTINGS).toContain(key);
   });

@@ -130,7 +130,7 @@ export function openFileOptions(value: unknown): OpenFileOptions {
     defaultPath: o['defaultPath'] === undefined ? undefined : absolutePath(o['defaultPath'], 'defaultPath'),
     filters: filters(o['filters']),
     multiple: optionalBoolean(o['multiple'], 'multiple'),
-    grant: grantOption(o['grant'], ['import', 'database', 'key'] as const),
+    grant: grantOption(o['grant'], ['import', 'database', 'key', 'plugin'] as const),
   });
 }
 
