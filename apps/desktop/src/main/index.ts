@@ -40,6 +40,7 @@ import { createCommandConfirmer, type ConfirmerDeps } from './confirm-command';
 import { createPluginConfirmer } from './confirm-plugin';
 import { createProgramConfirmer } from './confirm-program';
 import { createSecretCopier } from './copy-secret';
+import { testRegistryOf } from './core-args';
 import { forkCoreProcess } from './core-process';
 import { createCoreSupervisor } from './core-supervisor';
 import { resolveDataDir } from './data-dir';
@@ -249,6 +250,8 @@ function main(): void {
         logLevel: 'info',
         mainLogFile: log.file,
         mcpLauncher: coreMcpLauncher,
+        // WP 5.2: the e2e's fake driver registry, from a test build that isn't packaged only (review of #506).
+        testRegistry: testRegistryOf(process.env, { packaged: app.isPackaged }),
       }),
     createChannel: () => new MessageChannelMain(),
     onStart(child) {

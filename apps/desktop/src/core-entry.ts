@@ -1,7 +1,14 @@
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { enableQueryTimings, queryTimings, startCore, useTestGitHub, useTestGitLab } from '@suite/core';
+import {
+  enableQueryTimings,
+  keyIdOf,
+  queryTimings,
+  startCore,
+  useTestGitHub,
+  useTestGitLab,
+} from '@suite/core';
 import { installRecorder, listLoopbackConnections } from '@suite/egress/testing';
 import Database from 'better-sqlite3';
 
@@ -61,6 +68,23 @@ const core = startCore({
   },
   // WP 5.18 plan §3.6: what Settings → Agents' setup snippets are built from.
   mcp: { launcher: args.mcpLauncher },
+  // WP 5.2: the e2e's fake driver registry, which main passes only from a test build that isn't packaged.
+  ...(args.testRegistry
+    ? {
+        plugins: {
+          registryKeys: [
+            {
+              keyId: keyIdOf(args.testRegistry.publicKey) ?? '',
+              publicKey: args.testRegistry.publicKey,
+              status: 'active' as const,
+            },
+          ],
+          ...(args.testRegistry.artifactOrigin === null
+            ? {}
+            : { artifactOrigin: args.testRegistry.artifactOrigin }),
+        },
+      }
+    : {}),
 });
 
 // Graceful shutdown on quit (WP 1.8 item 2): close every window and connection, then exit. The main process kills
