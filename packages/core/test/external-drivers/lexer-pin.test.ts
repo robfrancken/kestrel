@@ -26,14 +26,23 @@ describe('LEXER_QUOTING', () => {
     expect(dialects.sort()).toEqual(Object.keys(all).sort());
   });
 
-  it.each(dialects)('agrees with the %s lexer on quoted names', (dialect) => {
-    const listed = LEXER_QUOTING[dialect].identifiers;
-    for (const [open, close] of Object.entries(PAIRS)) {
-      const tokens = tokenize(`${open}a b${close}`, dialect);
-      const quoted = tokens.length === 1 && tokens[0]?.type === 'quotedIdentifier';
-      expect(quoted, `${open}…${close}`).toBe(listed.includes(open as keyof typeof PAIRS));
-    }
-  });
+  it.each(dialects)(
+    'lists only quote pairs the %s lexer reads as one name, a doubled close quote inside included',
+    (dialect) => {
+      // The core doubles a close quote inside a name, so a listed pair must read both ways as one name. A pair the
+      // lexer reads but the table leaves out is safe (profiles just can't pick it): sql-tools ends a [...] name at its
+      // first ], so [ is unlisted, and stays so until a contract PR lists it again after that is fixed.
+      const oneName = (sql: string): boolean => {
+        const tokens = tokenize(sql, dialect);
+        return tokens.length === 1 && tokens[0]?.type === 'quotedIdentifier';
+      };
+      for (const open of LEXER_QUOTING[dialect].identifiers) {
+        const close = PAIRS[open];
+        for (const sql of [`${open}a b${close}`, `${open}a${close}${close}b${close}`])
+          expect(oneName(sql), sql).toBe(true);
+      }
+    },
+  );
 
   it.each(dialects)('agrees with the %s lexer on backslashes in strings', (dialect) => {
     // With backslash escapes the string is 'a\' x', and the text after it is a comment; without, it ends at a\.

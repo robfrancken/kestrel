@@ -7,6 +7,7 @@ import {
   createNdjsonDecoder,
   createStreamTransport,
   encodeNdjson,
+  MAX_PENDING_WRITE_BYTES,
   type ProtocolTransport,
 } from '#driver-api/protocol';
 
@@ -109,6 +110,23 @@ describe('createNdjsonDecoder', () => {
     expect(({} as Record<string, unknown>)['y']).toBeUndefined();
   });
 
+  it('reports a message listener that throws, and decodes nothing after it', () => {
+    const errors: Error[] = [];
+    const messages: unknown[] = [];
+    const d = createNdjsonDecoder(
+      (value) => {
+        messages.push(value);
+        throw new Error('listener failed');
+      },
+      (error) => errors.push(error),
+    );
+    expect(() => d.push(bytes('1\n2\n'))).not.toThrow();
+    expect(messages).toEqual([1]);
+    expect(errors.map((e) => e.message)).toEqual(['listener failed']);
+    d.push(bytes('3\n'));
+    expect(messages).toEqual([1]);
+  });
+
   it('decodes a last line without a newline at the end', () => {
     const { d, messages } = decoder();
     d.push(bytes('{"a":1}'));
@@ -183,5 +201,40 @@ describe('createStreamTransport', () => {
     const error = new Promise<Error>((resolve) => transport.onError(resolve));
     input.write('"0123456789"\n');
     await expect(error).resolves.toBeInstanceOf(Error);
+  });
+
+  it("doesn't decode a partial last line when its input fails", async () => {
+    const input = new PassThrough();
+    const transport = createStreamTransport(input, new PassThrough());
+    const messages: unknown[] = [];
+    transport.onMessage((value) => messages.push(value));
+    const closed = new Promise<string>((resolve) => transport.onClose(resolve));
+    transport.onError(() => {});
+    input.write('{"partial":');
+    input.write('1}');
+    input.destroy(new Error('read failed'));
+    await expect(closed).resolves.toBe('error');
+    expect(messages).toEqual([]);
+  });
+
+  it('reports a peer that stops reading, once, past the pending-write limit', () => {
+    let writableLength = 0;
+    const output = {
+      write: () => true,
+      end: () => {},
+      get writableLength() {
+        return writableLength;
+      },
+    };
+    const transport = createStreamTransport(new PassThrough(), output);
+    const errors: Error[] = [];
+    transport.onError((error) => errors.push(error));
+    transport.send({ a: 1 });
+    expect(errors).toEqual([]);
+    writableLength = MAX_PENDING_WRITE_BYTES + 1;
+    transport.send({ a: 2 });
+    transport.send({ a: 3 });
+    expect(errors).toHaveLength(1);
+    expect(errors[0]?.message).toMatch(/stopped reading/);
   });
 });

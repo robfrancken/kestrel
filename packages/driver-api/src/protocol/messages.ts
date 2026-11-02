@@ -263,6 +263,11 @@ export type HostNotification = keyof typeof HOST_NOTIFICATIONS;
 
 const has = (value: object, key: string): boolean => Object.hasOwn(value, key);
 const isText = (value: unknown): boolean => typeof value === 'string';
+const HEX = /^(?:[0-9a-fA-F]{2})*$/;
+const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
+const isHex = (value: unknown): boolean => typeof value === 'string' && HEX.test(value);
+const isBase64 = (value: unknown): boolean =>
+  typeof value === 'string' && value.length % 4 === 0 && BASE64.test(value);
 
 /** Whether `cell` is a tagged value with exactly its kind's keys. Never `large`: the core makes those. */
 function isTagged(cell: Record<string, unknown>, depth: number): boolean {
@@ -282,10 +287,10 @@ function isTagged(cell: Record<string, unknown>, depth: number): boolean {
         keys === 3 &&
         Number.isSafeInteger(cell['size']) &&
         (cell['size'] as number) >= 0 &&
-        isText(cell['hex'])
+        isHex(cell['hex'])
       );
     case 'bytes':
-      return keys === 2 && isText(cell['base64']);
+      return keys === 2 && isBase64(cell['base64']);
     case 'other':
       return keys === 3 && isText(cell['v']) && isText(cell['typeName']);
     case 'array': {

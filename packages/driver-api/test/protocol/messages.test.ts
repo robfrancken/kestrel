@@ -110,6 +110,8 @@ describe('parseRows', () => {
     ['a tagged value with an extra key', [[{ $t: 'bigint', v: '1', x: 1 }]], 1],
     ['a tagged value missing a key', [[{ $t: 'timestamp', v: '2026-10-29' }]], 1],
     ['a tagged value of the wrong type', [[{ $t: 'binary', size: '3', hex: 'ab' }]], 1],
+    ['hex with a character outside 0-9a-f', [[{ $t: 'binary', size: 1, hex: 'zz' }]], 1],
+    ['base64 with a character outside its alphabet', [[{ $t: 'bytes', base64: 'q8 3v!' }]], 1],
     ['an unknown tag', [[{ $t: 'blob', v: 'x' }]], 1],
     ['an untagged object', [[{ v: 'x' }]], 1],
     ['a bare array', [[[1, 2]]], 1],

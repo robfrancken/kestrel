@@ -61,7 +61,12 @@ export function createNdjsonDecoder(
       fail(new Error('A message is not JSON'));
       return;
     }
-    onMessage(value);
+    // A listener that throws mustn't escape push(), which runs in the input's data handler: it fails the decoder.
+    try {
+      onMessage(value);
+    } catch (error) {
+      fail(error instanceof Error ? error : new Error('A message listener failed'));
+    }
   };
 
   return {

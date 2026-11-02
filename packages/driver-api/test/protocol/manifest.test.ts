@@ -106,6 +106,18 @@ describe('DriverManifestSchema', () => {
       expect(ok(withFields([field('options.mode')]))).toBe(true);
     });
 
+    it('refuses the secret option names isSecretKeyName misses: pwd, sslkey and connectionString', () => {
+      for (const key of [
+        'options.pwd',
+        'options.PWD',
+        'options.sslkey',
+        'options.ssl_key',
+        'options.connectionString',
+      ])
+        expect(ok(withFields([field(key)])), key).toBe(false);
+      expect(ok(withFields([field('options.sslmode')]))).toBe(true);
+    });
+
     it('refuses an option key outside the pattern, and a key used twice', () => {
       expect(ok(withFields([field('options.')]))).toBe(false);
       expect(ok(withFields([field('options.a b')]))).toBe(false);

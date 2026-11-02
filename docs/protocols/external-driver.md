@@ -59,7 +59,7 @@ A driver is installed as a folder `<data folder>/drivers/<id>/<version>/` holdin
 - `engine`: like `id`, not reserved, not served by a built-in driver or another external one.
 - `displayName`: at most 64 characters. Field `label`s and choice labels: at most 120. `help`: at most 500. `placeholder` and string `defaultValue`s: at most 200.
 - `fields`: at most 32, each key once. Keys are `host`, `port`, `socketPath`, `database`, `user`, `password`, `file` and `options.<name>` with `<name>` matching `^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$`. At most 100 `choices` per field.
-- **Secrets:** only the `password` field may have `kind: 'password'`; {brand} stores it as the connection's database password, in the OS's secret store. An `options.<name>` whose name says it holds a secret (`token`, `apiKey`, `secret`, `password`…) is refused: options are stored in plain text and never redacted.
+- **Secrets:** only the `password` field may have `kind: 'password'`; {brand} stores it as the connection's database password, in the OS's secret store. An `options.<name>` whose name says it holds a secret (`token`, `apiKey`, `secret`, `password`, `pwd`, `sslkey`, `connectionString`…) is refused: options are stored in plain text and never redacted.
 - `urlSchemes`: at most 4, each `^[a-z][a-z0-9+.-]{0,31}$`. `fileExtensions`: at most 8, each `^[a-z0-9]{1,16}$`. Neither may be one a built-in driver claims.
 - `capabilities`: `backup` MUST be `null`, `security` MUST be absent, `identifierMaxLength` at most 1,024, `objectKinds` without duplicates, and `features` only from `explainPlan`, `explainAnalyze`, `processList`, `locks`, `serverStatus`, `serverVariables`, `principals`, `privileges`. Protocol 1.0 has no `killProcess` and no `securityDdl`.
 
@@ -75,7 +75,7 @@ A driver is installed as a folder `<data folder>/drivers/<id>/<version>/` holdin
 | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `sqlToolsDialect`   | which of {brand}'s lexers reads this engine's SQL: `postgres`, `mysql`, `mariadb`, `sqlite`, `generic`, `duckdb`, `sqlserver`, `cockroachdb` or `redshift`. Pick the one whose lexing matches the engine's, else `generic`  |
 | `formatterLanguage` | the SQL formatter's language, `^[a-z0-9]+$`, at most 32 characters                                                                                                                                                          |
-| `identifier`        | `{ open, close }`: `"`/`"`, `` ` ``/`` ` `` or `[`/`]`. A quote inside a name is doubled                                                                                                                                    |
+| `identifier`        | `{ open, close }`: `"`/`"` or `` ` ``/`` ` `` (not yet `[`/`]`: the lexers end a `[…]` name at its first `]`). A close quote inside a name is doubled                                                                       |
 | `string`            | `{ backslashEscapes, nationalPrefix }`: whether `\` escapes in a string literal; `'N'` or null. A `'` inside a string is doubled, and so is `\` when `backslashEscapes` is set                                              |
 | `booleans`          | `{ true: 'TRUE', false: 'FALSE' }`, `{ true: '1', false: '0' }` or `{ true: "'t'", false: "'f'" }`                                                                                                                          |
 | `qualify`           | `{ database, schema }`: which parts a qualified name carries                                                                                                                                                                |
@@ -84,15 +84,15 @@ A driver is installed as a folder `<data folder>/drivers/<id>/<version>/` holdin
 | `typeCatalog`       | at most 500 `DataTypeSpec`s, for the type picker                                                                                                                                                                            |
 | `parameterStyle`    | optional: `dollarNumber` (`$1`) or `questionMark` (`?`), the placeholders `session.execute`'s `params` bind                                                                                                                 |
 
-**The profile's quoting MUST agree with its lexer.** {brand} quotes with the profile, but its safety gate reads the SQL with the lexer `sqlToolsDialect` names. If they disagree, a value or a name could end its quote early in the lexer's reading, and SQL could be hidden from the gate. So the lexer MUST read the chosen `identifier` pair as a quoted name, and `string.backslashEscapes` MUST be what the lexer does:
+**The profile's quoting MUST agree with its lexer.** {brand} quotes with the profile, but its safety gate reads the SQL with the lexer `sqlToolsDialect` names. If they disagree, a value or a name could end its quote early in the lexer's reading, and SQL could be hidden from the gate. So the lexer MUST read the chosen `identifier` pair as a quoted name, a doubled close quote inside it included, and `string.backslashEscapes` MUST be what the lexer does:
 
-| `sqlToolsDialect`                   | quoted names      | backslash escapes |
-| ----------------------------------- | ----------------- | ----------------- |
-| `postgres`, `duckdb`, `cockroachdb` | `"`               | no                |
-| `redshift`                          | `"`               | yes               |
-| `mysql`, `mariadb`                  | `` ` ``           | yes               |
-| `sqlite`, `sqlserver`               | `"`, `` ` ``, `[` | no                |
-| `generic`                           | `"`, `` ` ``      | no                |
+| `sqlToolsDialect`                   | quoted names | backslash escapes |
+| ----------------------------------- | ------------ | ----------------- |
+| `postgres`, `duckdb`, `cockroachdb` | `"`          | no                |
+| `redshift`                          | `"`          | yes               |
+| `mysql`, `mariadb`                  | `` ` ``      | yes               |
+| `sqlite`, `sqlserver`               | `"`, `` ` `` | no                |
+| `generic`                           | `"`, `` ` `` | no                |
 
 #### 3.3.1 The explain prefix
 
@@ -104,9 +104,9 @@ A driver is installed as a folder `<data folder>/drivers/<id>/<version>/` holdin
 - `{ form: 'number' }` (`bigint` and `decimal` only): the text bare, when it is a plain number.
 - `{ form: 'typed', keyword }`: `<keyword> '<text>'`, e.g. `DATE '2026-10-29'`.
 - `{ form: 'cast', type }`: `CAST('<text>' AS <type>)`.
-- `{ form: 'hex', prefix, suffix }` (`bytes`, and `bytes` only so): `<prefix><hex digits><suffix>`, e.g. `X'cafe'` or `0xcafe`. Each is at most 4 characters of `X`, `'`, `"`, `0`, `x`, `\` and letters; together they close every quote they open, the suffix is at most one quote, and a `\` never ends the prefix or comes before a quote.
+- `{ form: 'hex', prefix, suffix }` (`bytes`, and `bytes` only so): `<prefix><hex digits><suffix>`, one of `X'cafe'`, `x'cafe'`, `0xcafe` or `'\xcafe'`.
 
-`keyword` and `type` match `^[A-Za-z][A-Za-z0-9_ ]{0,31}$`. A kind with no rule can't be written as a literal; {brand} then refuses the edit with `INVALID_INPUT`. `null` is `NULL`, a column default is `DEFAULT`, and numbers are written as JavaScript writes them.
+`keyword` and `type` are one word matching `^[A-Za-z][A-Za-z0-9_]{0,31}$`, optionally followed by ` WITH TIME ZONE` or ` WITHOUT TIME ZONE` (any case). A kind with no rule can't be written as a literal; {brand} then refuses the edit with `INVALID_INPUT`. `null` is `NULL`, a column default is `DEFAULT`, and numbers are written as JavaScript writes them.
 
 ## 4. Version negotiation
 
@@ -267,7 +267,7 @@ For a session to a host that isn't this computer, the host opens a **relay**: a 
 
 ## 11. Security model
 
-An external driver runs as the user. It can read {brand}'s data folder, open raw sockets, and decrypt every saved secret where safeStorage is per-user (DPAPI on Windows, libsecret on Linux). "The core sends it only its own sessions' secrets" says what the core sends; it isn't containment. Installing a driver means trusting it with the account. 5.1 checks integrity only: the binary is the one its manifest names, in a folder only the user can write. Until 5.2, the only gate is write access to `<dataDir>/drivers`. Sandboxing is deferred (Q2), and signing to 5.2 (§3.1.3).
+An external driver runs as the user. It can read {brand}'s data folder, open raw sockets, and decrypt every saved secret where safeStorage is per-user (DPAPI on Windows, libsecret on Linux). "The core sends it only its own sessions' secrets" says what the core sends; it isn't containment. Installing a driver means trusting it with the account. 5.1 checks integrity only: the binary is the one its manifest names, in a folder only the user can write. Until 5.2, the only gate is write access to `<dataDir>/drivers`. Sandboxing is deferred, and signing to 5.2.
 
 What the protocol does guarantee:
 

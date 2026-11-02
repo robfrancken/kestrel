@@ -24,7 +24,9 @@ type IdentifierQuote = '"' | '`' | '[';
 
 /**
  * How each `@suite/sql-tools` lexer reads quoted names and backslashes in strings. driver-api can't import sql-tools,
- * so this is a copy; a core test pins it to sql-tools' `tokenize`, dialect by dialect (lexer-pin.test.ts).
+ * so this is a copy; a core test pins it to sql-tools' `tokenize`, dialect by dialect (lexer-pin.test.ts). A pair is
+ * listed only when the lexer also reads a doubled close quote inside it as part of the name: sql-tools ends a `[…]`
+ * name at its first `]`, so `[` isn't listed.
  */
 export const LEXER_QUOTING: Readonly<
   Record<SqlDialect, { identifiers: readonly IdentifierQuote[]; backslashEscapes: boolean }>
@@ -32,18 +34,18 @@ export const LEXER_QUOTING: Readonly<
   postgres: { identifiers: ['"'], backslashEscapes: false },
   mysql: { identifiers: ['`'], backslashEscapes: true },
   mariadb: { identifiers: ['`'], backslashEscapes: true },
-  sqlite: { identifiers: ['"', '`', '['], backslashEscapes: false },
+  sqlite: { identifiers: ['"', '`'], backslashEscapes: false },
   generic: { identifiers: ['"', '`'], backslashEscapes: false },
   duckdb: { identifiers: ['"'], backslashEscapes: false },
-  sqlserver: { identifiers: ['"', '`', '['], backslashEscapes: false },
+  sqlserver: { identifiers: ['"', '`'], backslashEscapes: false },
   cockroachdb: { identifiers: ['"'], backslashEscapes: false },
   redshift: { identifiers: ['"'], backslashEscapes: true },
 };
 
 const CLOSES: Record<IdentifierQuote, string> = { '"': '"', '`': '`', '[': ']' };
 
-/** A keyword or type name written before or around a literal: one or a few plain words. */
-const WORDS = /^[A-Za-z][A-Za-z0-9_ ]{0,31}$/;
+/** A keyword or type name written before or around a literal: one word, optionally WITH or WITHOUT TIME ZONE. */
+const WORDS = /^[A-Za-z][A-Za-z0-9_]{0,31}(?: (?:WITH|WITHOUT) TIME ZONE)?$/i;
 
 /**
  * How one kind of tagged value is written (`v` is the value's text):
@@ -76,20 +78,18 @@ export const LITERAL_KINDS = [
 export type LiteralKind = (typeof LITERAL_KINDS)[number];
 
 /**
- * A hex literal's prefix and suffix must close every quote they open, whatever hex follows (none included): quotes
- * balanced, a suffix of at most one quote, and no backslash that could escape a quote or end the prefix.
+ * The hex literal forms a lexer reads the same way whatever hex digits follow (none included): `X'…'`, `x'…'`, `0x…`
+ * and `'\x…'`. Counting quotes isn't enough (`'"'` then `"` balances but leaves a quoted name open), so only these.
  */
-function hexClosesCleanly(rule: { prefix: string; suffix: string }): boolean {
-  const both = rule.prefix + rule.suffix;
-  const count = (quote: string) => both.split(quote).length - 1;
-  return (
-    /^[A-Za-z0'"\\]{0,4}$/.test(rule.prefix) &&
-    /^['"]?$/.test(rule.suffix) &&
-    !/\\(['"\\]|$)/.test(rule.prefix) &&
-    count("'") % 2 === 0 &&
-    count('"') % 2 === 0
-  );
-}
+const HEX_FORMS: readonly (readonly [prefix: string, suffix: string])[] = [
+  ["X'", "'"],
+  ["x'", "'"],
+  ['0x', ''],
+  ["'\\x", "'"],
+];
+
+const isHexForm = (rule: { prefix: string; suffix: string }): boolean =>
+  HEX_FORMS.some(([prefix, suffix]) => rule.prefix === prefix && rule.suffix === suffix);
 
 const LiteralRuleSchema = z.discriminatedUnion('form', [
   z.object({ form: z.literal('string') }),
@@ -98,7 +98,7 @@ const LiteralRuleSchema = z.discriminatedUnion('form', [
   z.object({ form: z.literal('cast'), type: z.string().regex(WORDS) }),
   z
     .object({ form: z.literal('hex'), prefix: z.string().max(4), suffix: z.string().max(4) })
-    .refine(hexClosesCleanly, 'The hex prefix and suffix must close every quote they open'),
+    .refine(isHexForm, "A hex literal is written X'…', x'…', 0x… or '\\x…'"),
 ]);
 
 const literalFits = (kind: LiteralKind, rule: LiteralRule): boolean =>

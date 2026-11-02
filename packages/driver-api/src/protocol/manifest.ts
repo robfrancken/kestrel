@@ -61,6 +61,13 @@ export const ExternalCapabilitiesSchema = DriverCapabilitiesSchema.extend({
 
 const OPTION_KEY = /^options\.[a-zA-Z][a-zA-Z0-9_.-]{0,63}$/;
 
+/** Secret option names isSecretKeyName doesn't know, compared without case, `_`, `.` or `-`. */
+const SECRET_OPTION_NAMES = new Set(['pwd', 'sslkey', 'connectionstring']);
+
+/** Whether an option's name says it holds a secret: options are stored in the plain config and never redacted. */
+const isSecretOption = (name: string): boolean =>
+  isSecretKeyName(name) || SECRET_OPTION_NAMES.has(name.toLowerCase().replace(/[_.-]/g, ''));
+
 const FieldSchema = ConnectionFieldSpecSchema.extend({
   key: z.union([
     z.enum(['host', 'port', 'socketPath', 'database', 'user', 'password', 'file']),
@@ -68,7 +75,7 @@ const FieldSchema = ConnectionFieldSpecSchema.extend({
       .templateLiteral(['options.', z.string()])
       .refine((key) => OPTION_KEY.test(key), 'An option key is options.<name>')
       // Stored in the plain config and never redacted: a secret belongs in the password field, kept as a secret.
-      .refine((key) => !isSecretKeyName(key.slice('options.'.length)), 'An option may not hold a secret'),
+      .refine((key) => !isSecretOption(key.slice('options.'.length)), 'An option may not hold a secret'),
   ]),
   label: z.string().max(120),
   placeholder: z.string().max(200).optional(),
