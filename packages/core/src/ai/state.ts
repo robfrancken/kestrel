@@ -188,10 +188,20 @@ function createAiService(core: CoreServices): AiService {
   if (store.ai.state().enabled) for (const provider of store.ai.providers()) allowProvider(gate, provider);
   const runs = createAiRuns({
     events,
-    send: (context, onText, signal) =>
-      withProvider(context.providerId, signal, (call, provider) =>
-        PROVIDER_CLIENTS[provider.kind].complete(
-          call,
+    send(context, onText, signal) {
+      // Between complete and here (a tick), AI may have gone off or the provider moved (review of #485): the context
+      // goes only where it was shown to go, or nowhere. Once the call is registered, a change aborts it instead.
+      const current = store.ai.provider(context.providerId);
+      if (
+        !store.ai.state().enabled ||
+        current?.kind !== context.providerKind ||
+        current.baseUrl !== context.baseUrl ||
+        current.model !== context.model
+      )
+        return Promise.reject(suiteError('CANCELLED', 'The provider changed before the request went'));
+      return withProvider(context.providerId, signal, (call) =>
+        PROVIDER_CLIENTS[context.providerKind].complete(
+          { ...call, baseUrl: context.baseUrl },
           {
             model: context.model,
             system: context.system,
@@ -200,7 +210,8 @@ function createAiService(core: CoreServices): AiService {
           },
           onText,
         ),
-      ),
+      );
+    },
   });
   onLifecycle(core, {
     releaseOrigin(origin) {

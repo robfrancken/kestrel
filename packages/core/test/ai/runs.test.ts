@@ -1,5 +1,5 @@
 import { AI_DELTA_MAX_BYTES, type AiRequest, type EventPayload } from '@suite/contracts';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { AI_TEXT_MAX_BYTES } from '#core/ai/http';
 import { aiOf } from '#core/ai/state';
@@ -15,6 +15,7 @@ import { eventually, openaiChunk, openaiStream, useMockProvider, type Script } f
 
 const f = useAiCore();
 const mock = useMockProvider();
+const other = useMockProvider();
 
 const ask = (overrides: Partial<AiRequest> = {}): AiRequest => ({
   providerId: null,
@@ -123,10 +124,17 @@ describe('completions', () => {
     await f.app.ai.cancel({ runId: cancelled });
     await eventually(() => events.finished.length === endings.length + 1);
     await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(events.finished.map((done) => done.status)).toEqual(['ok', 'error', 'error', 'ok', 'cancelled']);
+    expect(events.finished.map((done) => done.status)).toEqual([
+      'ok',
+      'error',
+      'error',
+      'error',
+      'cancelled',
+    ]);
     expect(new Set(events.finished.map((done) => done.runId)).size).toBe(endings.length + 1);
     expect(events.finished[1]!.error).toMatchObject({ code: 'AUTH_FAILED' });
     expect(events.finished[2]!.error).toMatchObject({ code: 'RATE_LIMITED' });
+    expect(events.finished[3]!.error).toMatchObject({ code: 'IO_ERROR', message: 'The answer was cut off.' });
     await eventually(() => mock.requests.at(-1)!.aborted);
   });
 
@@ -212,6 +220,46 @@ describe('completions', () => {
     await f.app.ai.providers.remove({ id });
     await eventually(() => events.finished.length === 2);
     expect(events.finished[1]).toMatchObject({ status: 'cancelled' });
+  });
+
+  // Review of #485, M1 and L3: between complete and the send, a provider moved elsewhere, or AI turned off, ends the
+  // run cancelled, and nothing is sent anywhere.
+  it.each([
+    [
+      'its base URL changes',
+      (service: ReturnType<typeof aiOf>, id: string) =>
+        service.save({
+          id,
+          kind: 'openaiCompatible',
+          name: 'Moved',
+          baseUrl: `${other.origin}/v1`,
+          model: 'm1',
+        }),
+    ],
+    [
+      'its kind changes',
+      (service: ReturnType<typeof aiOf>, id: string) =>
+        service.save({ id, kind: 'anthropic', name: 'Moved', baseUrl: `${mock.origin}/v1`, model: 'm1' }),
+    ],
+    ['AI is turned off', (service: ReturnType<typeof aiOf>) => service.setEnabled(false)],
+  ])('in the same tick as complete, %s: cancelled, and nothing sent', async (_what, change) => {
+    const id = await aiOn();
+    mock.respond = () => answer(['should not be sent']);
+    other.respond = () => answer(['should not be sent']);
+    const service = aiOf(f.core.services);
+    const finished: unknown[] = [];
+    const toOrigin = f.core.services.events.toOrigin.bind(f.core.services.events);
+    vi.spyOn(f.core.services.events, 'toOrigin').mockImplementation((origin, event, payload) => {
+      if (event === 'ai.finished') finished.push(payload);
+      toOrigin(origin, event, payload);
+    });
+    const { hash } = await service.context(ask(), windowA, new AbortController().signal);
+    service.complete(hash, windowA);
+    change(service, id);
+    await eventually(() => finished.length === 1);
+    expect(finished[0]).toMatchObject({ status: 'cancelled', error: null });
+    expect(mock.requests).toEqual([]);
+    expect(other.requests).toEqual([]);
   });
 
   it('complete refuses while AI is off, and a hash from a blocked preview', async () => {

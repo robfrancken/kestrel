@@ -108,7 +108,7 @@ describe('the key in every sink', () => {
     const answers: Script[] = [
       {
         headers: { 'content-type': 'text/event-stream' },
-        chunks: anthropicStream([`echo ${CANARY}`.slice(0, 4)]),
+        chunks: anthropicStream([`echo ${CANARY}`]),
       },
       {
         status: 401,

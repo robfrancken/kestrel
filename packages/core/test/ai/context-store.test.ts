@@ -150,6 +150,23 @@ describe('a stored context and its connection', () => {
     expect(take(without.hash)).toThrow(expect.objectContaining(stale));
   });
 
+  // Review of #485, L1: the rows clause on its own, with access confirmed again.
+  it('rows from a connection made production, even confirmed again, are refused', async () => {
+    const id = await f.connection({ name: 'Shop' });
+    f.result('r1', id, ['n'], [[1]]);
+    const store = f.core.services.store;
+    const withRows = await ai().context(
+      request({ connectionId: id, rows: { resultId: 'r1', count: 1 } }),
+      windowA,
+      signal(),
+    );
+    const without = await ai().context(request({ connectionId: id }), windowA, signal());
+    store.connections.save({ ...store.connections.get(id)!, environment: 'production' });
+    ai().setAccess({ connectionId: id, enabled: true, confirmName: 'Shop' });
+    expect(take(withRows.hash)).toThrow(expect.objectContaining(stale));
+    expect(take(without.hash)()).toMatchObject({ connectionId: id, hasRows: false });
+  });
+
   it('a confirmed protected connection still sends a context without rows', async () => {
     const id = await f.connection({ environment: 'production' });
     const preview = await ai().context(request({ connectionId: id }), windowA, signal());
