@@ -1,5 +1,15 @@
 import { createHash } from 'node:crypto';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -97,15 +107,25 @@ describe('packDriver', () => {
   it('refuses a link, a binary that doesn’t match its pin, a missing manifest and an archive inside the folder', async () => {
     const linked = driverFolder();
     symlinkSync('/etc/passwd', path.join(linked, 'passwd'));
-    await expect(packDriver(linked, path.join(temp(), 'x.suitedriver'), PLATFORM)).rejects.toThrow(/passwd.*link/);
+    await expect(packDriver(linked, path.join(temp(), 'x.suitedriver'), PLATFORM)).rejects.toThrow(
+      /passwd.*link/,
+    );
     const pinned = driverFolder({ pin: '0'.repeat(64) });
     await expect(packDriver(pinned, path.join(temp(), 'x.suitedriver'), PLATFORM)).rejects.toThrow(/SHA-256/);
     const bare = temp();
-    await expect(packDriver(bare, path.join(temp(), 'x.suitedriver'), PLATFORM)).rejects.toThrow(/suite-driver\.json/);
+    await expect(packDriver(bare, path.join(temp(), 'x.suitedriver'), PLATFORM)).rejects.toThrow(
+      /suite-driver\.json/,
+    );
     const dir = driverFolder();
-    await expect(packDriver(dir, path.join(dir, 'x.suitedriver'), PLATFORM)).rejects.toThrow(/inside/);
-    await expect(packDriver(dir, path.join(temp(), 'x.suitedriver'), 'win32-arm64')).rejects.toThrow(/no binary/);
-    await expect(packDriver(bare, path.join(temp(), 'y.suitedriver'), PLATFORM)).rejects.toBeInstanceOf(PackError);
+    await expect(packDriver(dir, path.join(dir, 'x.suitedriver'), PLATFORM)).rejects.toThrow(
+      /outside the driver folder/,
+    );
+    await expect(packDriver(dir, path.join(temp(), 'x.suitedriver'), 'win32-arm64')).rejects.toThrow(
+      /no binary/,
+    );
+    await expect(packDriver(bare, path.join(temp(), 'y.suitedriver'), PLATFORM)).rejects.toBeInstanceOf(
+      PackError,
+    );
   });
 
   it('unpacks with the installer’s extractor into the drivers folder’s layout, the binary matching its pin', async () => {

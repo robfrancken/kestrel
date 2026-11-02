@@ -4,9 +4,9 @@
 // arguments are checked here; Vitest then runs test/external-drivers/conformance.test.ts with them in SUITE_DRIVER_*
 // variables, without a shell. The password comes only from SUITE_DRIVER_PASSWORD, so it never shows in a process
 // list or shell history. At the end it prints the conformance summary (each group passed, failed or skipped with its
-// reason), the record WP 5.2's registry keeps for a driver; `--summary` also writes it to a file as JSON.
+// reason); `--summary` writes the record WP 5.2's registry carries for the version (plan §3.7), failures included.
 import { spawn as spawnChild } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -144,11 +144,78 @@ export function conformanceSummary(report, meta) {
   return { ...meta, passed, runner, groups: summary, totals };
 }
 
+/** Group names, test names and reasons in the registry's record are at most this long (plan §3.7). */
+const TEXT_MAX = 200;
+/** At most this many groups per list, and four times as many failed tests (the contract's caps). */
+const GROUPS_MAX = 64;
+const cut = (/** @type {string} */ text) => text.slice(0, TEXT_MAX);
+
+/** The contract version this checkout's runner is, the record's `suite`. */
+export function contractVersion() {
+  const source = readFileSync(path.join(root, 'packages/contracts/src/version.ts'), 'utf8');
+  const version = /export const CONTRACT_VERSION = '(\d+\.\d+\.\d+)'/.exec(source)?.[1];
+  if (!version) throw new Error('CONTRACT_VERSION not found in packages/contracts/src/version.ts');
+  return version;
+}
+
 /**
- * The summary of a finished run, from its report and the folder's manifest; null when the run left no report.
+ * The record WP 5.2's registry carries for a driver version (plan §3.7), failures included: per engine, the groups
+ * that ran without a failure (the runner's own checks as `runner`), each group skipped whole with its reason, and each
+ * failed test with its group.
+ * @param {{ testResults: { assertionResults: TestResult[] }[] }} report
+ * @param {{ suite: string, ranAt: string, platform: string, engine: string,
+ *   driver: { id: string, version: string, manifestSha256: string } }} meta
+ */
+export function registrySummary(report, meta) {
+  /** @type {Map<string, { ran: boolean, failed: string[], reason: string | null }>} */
+  const groups = new Map();
+  for (const file of report.testResults)
+    for (const result of file.assertionResults) {
+      const [top = '', title = ''] = result.ancestorTitles;
+      let name;
+      let reason = null;
+      if (RUNNER_TITLE.test(top)) name = 'runner';
+      else if (SUITE_TITLE.test(top)) {
+        const skipped = SKIPPED_GROUP.exec(title);
+        name = skipped?.[1] ?? title;
+        reason = skipped?.[2] ?? null;
+      } else continue;
+      const group = groups.get(name) ?? { ran: false, failed: [], reason };
+      if (result.status === 'passed' || result.status === 'failed') group.ran = true;
+      if (result.status === 'failed') group.failed.push(result.title);
+      groups.set(name, group);
+    }
+  const entries = [...groups];
+  return {
+    format: 1,
+    suite: meta.suite,
+    ranAt: meta.ranAt,
+    platform: meta.platform,
+    driver: meta.driver,
+    engines: {
+      [meta.engine]: {
+        passed: entries
+          .filter(([, group]) => group.ran && group.failed.length === 0)
+          .map(([name]) => cut(name))
+          .slice(0, GROUPS_MAX),
+        skipped: entries
+          .filter(([, group]) => !group.ran)
+          .map(([name, group]) => ({ group: cut(name), reason: cut(group.reason ?? 'skipped') }))
+          .slice(0, GROUPS_MAX),
+        failed: entries
+          .flatMap(([name, group]) => group.failed.map((test) => ({ group: cut(name), test: cut(test) })))
+          .slice(0, GROUPS_MAX * 4),
+      },
+    },
+  };
+}
+
+/**
+ * A finished run's overview and its registry record, from its report and the folder's manifest; null when the run
+ * left no report.
  * @param {ConformanceRun} run
  */
-export function readSummary(run) {
+export function readRun(run) {
   let report;
   try {
     report = JSON.parse(readFileSync(run.report, 'utf8'));
@@ -159,8 +226,11 @@ export function readSummary(run) {
   }
   /** @type {{ id?: unknown, version?: unknown }} */
   let manifest = {};
+  let manifestSha256 = '';
   try {
-    manifest = JSON.parse(readFileSync(path.join(run.folder, 'suite-driver.json'), 'utf8'));
+    const bytes = readFileSync(path.join(run.folder, 'suite-driver.json'));
+    manifestSha256 = createHash('sha256').update(bytes).digest('hex');
+    manifest = JSON.parse(bytes.toString('utf8'));
   } catch {
     // The run itself said what is wrong with the folder.
   }
@@ -168,11 +238,18 @@ export function readSummary(run) {
     file.assertionResults.map((result) => result.ancestorTitles[0] ?? ''),
   );
   const engine = titles.map((title) => SUITE_TITLE.exec(title)?.[1]).find(Boolean) ?? run.engine ?? '';
-  return conformanceSummary(report, {
-    driverId: String(manifest.id ?? ''),
-    version: String(manifest.version ?? ''),
-    engine,
-  });
+  const driverId = String(manifest.id ?? '');
+  const version = String(manifest.version ?? '');
+  return {
+    overview: conformanceSummary(report, { driverId, version, engine }),
+    record: registrySummary(report, {
+      suite: contractVersion(),
+      ranAt: new Date().toISOString(),
+      platform: `${process.platform}-${process.arch}`,
+      engine,
+      driver: { id: driverId, version, manifestSha256 },
+    }),
+  };
 }
 
 /**
@@ -199,11 +276,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.exitCode = run.exitCode;
   } else {
     const code = await runConformance(run);
-    const summary = readSummary(run);
-    if (summary) {
-      console.log(`\nConformance summary\n${JSON.stringify(summary, null, 2)}`);
-      if (run.summary) writeFileSync(run.summary, `${JSON.stringify(summary, null, 2)}\n`);
+    const result = readRun(run);
+    if (result) {
+      console.log(`\nConformance summary\n${JSON.stringify(result.overview, null, 2)}`);
+      // The registry's record, failures included (WP 5.2 plan §3.7).
+      if (run.summary) {
+        writeFileSync(run.summary, `${JSON.stringify(result.record, null, 2)}\n`);
+        console.log(`The registry's record is in ${run.summary}.`);
+      }
     }
-    process.exitCode = code !== 0 ? code : summary?.passed ? 0 : 1;
+    process.exitCode = code !== 0 ? code : result?.overview.passed ? 0 : 1;
   }
 }

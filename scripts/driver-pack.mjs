@@ -68,11 +68,13 @@ export function readManifest(folder) {
   } catch {
     throw new PackError(`${MANIFEST} isn't valid JSON.`);
   }
-  if (typeof manifest?.id !== 'string' || !ID.test(manifest.id)) throw new PackError(`${MANIFEST} has no valid id.`);
+  if (typeof manifest?.id !== 'string' || !ID.test(manifest.id))
+    throw new PackError(`${MANIFEST} has no valid id.`);
   if (typeof manifest.version !== 'string' || !VERSION.test(manifest.version))
     throw new PackError(`${MANIFEST} has no valid version.`);
   const binaries = manifest.binaries;
-  if (typeof binaries !== 'object' || binaries === null) throw new PackError(`${MANIFEST} names no binaries.`);
+  if (typeof binaries !== 'object' || binaries === null)
+    throw new PackError(`${MANIFEST} names no binaries.`);
   for (const [platform, binary] of Object.entries(binaries)) {
     const name = binary?.path;
     if (
@@ -107,7 +109,8 @@ function walk(folder, relative = '') {
     const name = relative === '' ? entry : `${relative}/${entry}`;
     const file = path.join(folder, name);
     const info = lstatSync(file);
-    if (info.isSymbolicLink()) throw new PackError(`${name} is a link; a driver folder holds only files and folders.`);
+    if (info.isSymbolicLink())
+      throw new PackError(`${name} is a link; a driver folder holds only files and folders.`);
     if (info.isDirectory()) files.push(...walk(folder, name));
     else if (info.isFile()) files.push({ name, file, mode: info.mode });
     else throw new PackError(`${name} isn't a file or a folder.`);
@@ -159,7 +162,11 @@ function zip(entries) {
     header.writeUInt32LE(packed.length, 20);
     header.writeUInt32LE(data.length, 24);
     header.writeUInt16LE(name.length, 28);
-    header.writeUInt32LE((((folder ? 0o040000 : 0o100000) | entry.mode) << 16) >>> 0 | (folder ? 0x10 : 0), 38);
+    // The Unix type and mode in the high 16 bits; MS-DOS's folder flag in the low ones.
+    header.writeUInt32LE(
+      ((((folder ? 0o040000 : 0o100000) | entry.mode) << 16) | (folder ? 0x10 : 0)) >>> 0,
+      38,
+    );
     header.writeUInt32LE(offset, 42);
     parts.push(local, name, packed);
     central.push(header, name);
@@ -242,7 +249,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       const platforms = platformsIn(args.folder);
       if (platforms.length === 0) throw new PackError('The folder has no binary its manifest names.');
       if (args.out !== null && platforms.length > 1)
-        throw new PackError(`The folder has binaries for ${platforms.join(', ')}: leave out --out for one archive each.`);
+        throw new PackError(
+          `The folder has binaries for ${platforms.join(', ')}: leave out --out for one archive each.`,
+        );
       for (const platform of platforms) {
         const out = args.out ?? path.resolve(`${id}-${version}-${platform}.suitedriver`);
         const { sha256: hash, size } = await packDriver(args.folder, out, platform);
