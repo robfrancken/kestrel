@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { ALLOWED_DEPENDENCIES, IMPORTABLE_ANYWHERE } from '../src/policy.js';
+import { ALLOWED_DEPENDENCIES, IMPORTABLE_ANYWHERE, TEST_ONLY } from '../src/policy.js';
 import { root, workspaceManifestDirs } from './workspace.js';
 
 /**
@@ -31,6 +31,8 @@ describe('every workspace manifest only depends on @suite/* packages the boundar
         if (!depName.startsWith('@suite/')) continue;
         const to = depName.slice('@suite/'.length);
         if (NOT_IN_POLICY.has(to) || IMPORTABLE_ANYWHERE.has(to)) continue;
+        // Test tooling as a devDependency: suite/boundaries lets only test files import it.
+        if (TEST_ONLY.has(to) && depName in (manifest.devDependencies ?? {})) continue;
 
         expect(
           allowed?.includes(to),
