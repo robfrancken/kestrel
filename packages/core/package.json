@@ -19,6 +19,7 @@
     "@suite/brand": "workspace:*",
     "@suite/contracts": "workspace:*",
     "@suite/driver-api": "workspace:*",
+    "@suite/driver-clickhouse": "workspace:*",
     "@suite/driver-duckdb": "workspace:*",
     "@suite/driver-libsql": "workspace:*",
     "@suite/driver-mysql": "workspace:*",
@@ -41,7 +42,6 @@
     "yauzl": "^3.4.0"
   },
   "devDependencies": {
-    "@suite/driver-clickhouse": "workspace:*",
     "@suite/driver-protocol-sdk-node": "workspace:*",
     "@types/better-sqlite3": "^9.6.0",
     "@types/yauzl": "^3.4.0",

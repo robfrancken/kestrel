@@ -85,10 +85,11 @@ describe('startCore', () => {
     expect(settings['safety.ladder'].development).toMatchObject({ execute: 'confirm', deploy: 'confirm' });
   });
 
-  it('answers drivers.list with the eight built-in engines', async () => {
+  it('answers drivers.list with the nine built-in engines', async () => {
     const core = connectedClient(start());
     const drivers = await core.drivers.list();
     expect(drivers.map((d) => d.engine)).toEqual([
+      'clickhouse',
       'cockroachdb',
       'duckdb',
       'libsql',
@@ -128,7 +129,7 @@ describe('startCore', () => {
       listener({ data: { type: 'window-port', windowId: 'w7' }, ports: [electronPort(server)] });
     }
     const core = createCoreClient(client, { windowId: 'w7' });
-    expect((await core.drivers.list()).length).toBe(8);
+    expect((await core.drivers.list()).length).toBe(9);
   });
 
   it('records the files main grants over the parent port, of each kind, and answers once it has (ROB-89, ROB-99)', async () => {

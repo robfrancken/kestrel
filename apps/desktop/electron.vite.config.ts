@@ -14,7 +14,15 @@ import { CSP_PLACEHOLDER, rendererCsp } from './src/shared/csp';
  * of a top-level require(), the bundle gets stand-ins from src/shared/lazy-module.ts that require the module on first
  * use. A SQLite-only session never loads them (about 9 MB of private memory, 20 MB of working set).
  */
-const LAZY_DEPENDENCIES = ['pg', 'pg-cursor', 'mysql2', 'ssh2', '@libsql/hrana-client', '@duckdb/node-api'];
+const LAZY_DEPENDENCIES = [
+  'pg',
+  'pg-cursor',
+  'mysql2',
+  'ssh2',
+  '@libsql/hrana-client',
+  '@duckdb/node-api',
+  '@clickhouse/client-web',
+];
 
 function lazyDependencies(): Plugin {
   const prefix = '\0lazy-dependency:';

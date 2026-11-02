@@ -1376,6 +1376,42 @@
     "text": "The safety gate reads each engine's SQL as its server does: CockroachDB's statement sources, cluster settings and `crdb_internal` calls, and Redshift's backslash escapes, `UNLOAD` and `COPY`. A read-only connection refuses every write, through the session where the engine has a setting, and through the gate alone where it doesn't. (v2, [WP 5.6](wp/5.6-pg-compatible.md))"
   },
   {
+    "id": "CH-1",
+    "area": "ClickHouse driver",
+    "title": "Connect to ClickHouse 25.3 or later or ClickHouse Cloud by host and port or a `clickhouse://` URL, with a user, a password and custom settings, and browse, query, export and view structure",
+    "text": "Connect to ClickHouse 25.3 or later or ClickHouse Cloud by host and port or a `clickhouse://` URL, with a user, a password and custom settings, and browse, query, export and view structure. (v2, [WP 5.5](wp/5.5-driver-clickhouse.md))"
+  },
+  {
+    "id": "CH-2",
+    "area": "ClickHouse driver",
+    "title": "Every request goes through the egress gate and is in the Network ledger",
+    "text": "Every request goes through the egress gate and is in the Network ledger. HTTPS is verified for a host that isn't this computer; plain HTTP goes only to this computer or, with TLS mode `disable`, inside an SSH tunnel; the password is never in a URL, an error, a log or the renderer. (v2, [WP 5.5](wp/5.5-driver-clickhouse.md))"
+  },
+  {
+    "id": "CH-3",
+    "area": "ClickHouse driver",
+    "title": "Results stream with backpressure and live progress",
+    "text": "Results stream with backpressure and live progress. Values are exact: integers to 256 bits, decimals, `DateTime64` with its time zone, arrays, tuples, maps, `LowCardinality` and `Nullable`. (v2, [WP 5.5](wp/5.5-driver-clickhouse.md))"
+  },
+  {
+    "id": "CH-4",
+    "area": "ClickHouse driver",
+    "title": "Cancel and the statement timeout stop a running statement within 2 s, reads and writes",
+    "text": "Cancel and the statement timeout stop a running statement within 2 s, reads and writes. (v2, [WP 5.5](wp/5.5-driver-clickhouse.md))"
+  },
+  {
+    "id": "CH-5",
+    "area": "ClickHouse driver",
+    "title": "The safety gate reads ClickHouse SQL as the server does",
+    "text": "The safety gate reads ClickHouse SQL as the server does. Mutations are writes; `SYSTEM`, `KILL`, `OPTIMIZE`, `BACKUP`, `RESTORE` and calls that reach outside the server are unknown. Read-only sessions are enforced by the server's `readonly` setting. (v2, [WP 5.5](wp/5.5-driver-clickhouse.md))"
+  },
+  {
+    "id": "CH-6",
+    "area": "ClickHouse driver",
+    "title": "There are no transactions; row editing is off with its reason shown; structure editing is limited to columns, comments and whole objects, with warnings; and the UI hides the rest",
+    "text": "There are no transactions; row editing is off with its reason shown; structure editing is limited to columns, comments and whole objects, with warnings; and the UI hides the rest. (v2, [WP 5.5](wp/5.5-driver-clickhouse.md))"
+  },
+  {
     "id": "MCP-1",
     "area": "MCP server",
     "title": "The MCP bridge exists only while it is on",
