@@ -36,6 +36,7 @@ import {
   type ParentPortLike,
 } from './server/ports';
 import { startMcpBridge, type McpBridge, type McpBridgeOptions } from './mcp-bridge';
+import { configureRegistry, type RegistryTestOptions } from './plugins/registry';
 import type { CorePaths, CoreServices, EventBus, Logger, OriginPort } from './services';
 import { openStore } from './store';
 import type { AppStore, StoreChange } from './store/types';
@@ -67,6 +68,11 @@ export interface StartCoreOptions {
   validateResults?: boolean;
   /** Test seams for the MCP bridge (WP 5.18). */
   mcp?: McpBridgeOptions;
+  /**
+   * WP 5.2, test-only: the driver registry's keys and a loopback origin for artifacts (the fake registry's). Never a
+   * setting: main passes them only in a test build that isn't packaged (plan §3.10, approval change 6).
+   */
+  plugins?: RegistryTestOptions;
 }
 
 export interface CoreHandle {
@@ -228,6 +234,8 @@ export function startCore(options: StartCoreOptions): CoreHandle {
   startSnapshots(services);
   // WP 5.18: the MCP bridge, back on if the user left it on.
   mcp = startMcpBridge(services, options.mcp);
+  // WP 5.2: the driver registry's test-only keys and artifact origin, before any call is served.
+  configureRegistry(services, options.plugins);
 
   // Drops links to targets deleted while the app was closed, and watches the Projects open in a window.
   const projects = runtimeInternals(services).projects;
@@ -308,9 +316,8 @@ export function startCore(options: StartCoreOptions): CoreHandle {
           ? sqlFilesOf(services).grant(paths)
           : access === 'database' || access === 'key' || access === 'project'
             ? savedGrants.grant(access, paths)
-            : access === 'sync' || access === 'plugin'
-              ? // WP 5.20 PR 6 and WP 5.2 PR 5 record them; until then sync.configure and plugins.installFile answer
-                // UNSUPPORTED.
+            : access === 'sync'
+              ? // WP 5.20 PR 6 records it; until then sync.configure answers UNSUPPORTED.
                 Promise.resolve()
               : pathGrantsOf(services).grant(access, paths);
       recorded

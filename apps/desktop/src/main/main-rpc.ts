@@ -1,6 +1,7 @@
 import { createMainServer, type RpcTransport } from '@suite/rpc';
 
 import type { CommandConfirmer } from './confirm-command';
+import type { PluginConfirmer } from './confirm-plugin';
 import type { ProgramConfirmer } from './confirm-program';
 import type { SecretCopier } from './copy-secret';
 import type { MainEgress } from './egress';
@@ -14,7 +15,8 @@ import type { SecretService } from './secrets';
  * Serves `main.*` over `transport`; returns a function that stops serving. Without `confirmCommand`,
  * `main.confirmCommand` answers UNSUPPORTED, so the core approves no pre-connect command; without `confirmProgram`,
  * `main.confirmProgram` does, so no configured program runs; without `reviewWindows`, `main.reviewWindow.*` does;
- * without `copySecret`, `main.copySecret` does, so a key the core made goes nowhere.
+ * without `copySecret`, `main.copySecret` does, so a key the core made goes nowhere; without `confirmPlugin`,
+ * `main.confirmPlugin` does, so no driver installs.
  */
 export function serveMainRpc(
   transport: RpcTransport,
@@ -24,6 +26,7 @@ export function serveMainRpc(
   confirmProgram?: ProgramConfirmer,
   reviewWindows?: ReviewWindows,
   copySecret?: SecretCopier,
+  confirmPlugin?: PluginConfirmer,
 ): () => void {
   const server = createMainServer({
     handlers: {
@@ -44,6 +47,10 @@ export function serveMainRpc(
       // Deploy Phase 4 plan §3.6: push-to-deploy's private key, onto the clipboard and never into a window. Its params
       // name the field `secret`, which the redactors scrub, and nothing here logs it.
       ...(copySecret && { 'main.copySecret': (params) => copySecret(params) }),
+      // WP 5.2 plan §3.6: the trust prompt before a driver installs, closed when the core cancels the question.
+      ...(confirmPlugin && {
+        'main.confirmPlugin': (params, { signal }) => confirmPlugin(params, signal),
+      }),
       // Review Phase 3 plan §3.1: the review window. The server logs nothing, and nothing here logs either: open's
       // params carry the proxy password.
       ...(reviewWindows && {

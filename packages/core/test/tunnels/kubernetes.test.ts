@@ -86,11 +86,11 @@ async function open(
     signal: new AbortController().signal,
     readyTimeoutMs: 15_000,
     random: () => 0,
-    spawn: ((...args: Parameters<typeof import('#core/jobs/process-tree').spawnInGroup>) => {
+    spawn: (...args: Parameters<typeof import('#core/jobs/process-tree').spawnInGroup>) => {
       const child = spawnInGroupReal(...args);
       if (child.pid) spawned.push(child.pid);
       return child;
-    }),
+    },
   });
   tunnels.push(tunnel);
   return { tunnel, events };
@@ -152,6 +152,24 @@ describe('kubeTunnelSpec', () => {
     expect(spec.ready('Forwarding from [::1]:41234 -> 5432')).toBeNull();
     expect(spec.dropped?.('E1102 portforward.go:413] lost connection to pod')).toBe(true);
   });
+
+  it('reads a ready line only for a port in 1–65535 forwarding to the remote port asked (review of #503, L2)', () => {
+    const spec = kubeTunnelSpec(CONFIG, ctx());
+    expect(spec.ready('Forwarding from 127.0.0.1:65535 -> 5432')).toBe(65535);
+    expect(spec.ready('Forwarding from 127.0.0.1:0 -> 5432')).toBeNull();
+    expect(spec.ready('Forwarding from 127.0.0.1:65536 -> 5432')).toBeNull();
+    expect(spec.ready('Forwarding from 127.0.0.1:41234 -> 5433')).toBeNull();
+  });
+
+  it('drops the tunnel only on a lost pod, never on one stream failing (review of #503, M1)', () => {
+    const spec = kubeTunnelSpec(CONFIG, ctx());
+    for (const line of [
+      'E1102 portforward.go:413] an error occurred forwarding 41234 -> 5432: error forwarding port 5432 to pod 0123, uid : exit status 1: 2026/11/02 socat[1] E connect(5, AF=2 127.0.0.1:5432, 16): Connection refused',
+      'E1102 portforward.go:381] error copying from remote stream to local connection: write tcp4 127.0.0.1:41234->127.0.0.1:50000: write: broken pipe',
+      'E1102 portforward.go:394] error copying from local connection to remote stream: read tcp4: connection reset by peer',
+    ])
+      expect(spec.dropped?.(line), line).toBe(false);
+  });
 });
 
 describe.skipIf(!posix)('a Kubernetes tunnel through the kubectl fake', () => {
@@ -170,6 +188,19 @@ describe.skipIf(!posix)('a Kubernetes tunnel through the kubectl fake', () => {
     expect(await echoed(await dial(port), 'two')).toBe('two');
     expect(tunnel.localPort).toBe(port);
     expect(events.map((e) => e.type)).toEqual(['reconnecting', 'reconnected']);
+  });
+
+  it('keeps the tunnel and its other sockets when one stream fails (review of #503, M1)', async () => {
+    const { tunnel, events } = await open(CONFIG, ctx({ FAKE_CLOUD_STREAM_ERROR_AFTER: '1' }));
+    const first = await dial(tunnel.localPort);
+    expect(await echoed(first, 'one')).toBe('one');
+    const second = await dial(tunnel.localPort);
+    expect(await echoed(second, 'two')).toBe('two');
+    first.destroy();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(await echoed(second, 'three')).toBe('three');
+    expect(tunnel.state()).toBe('ready');
+    expect(events).toEqual([]);
   });
 
   it('kills a kubectl that ignores SIGTERM on close', async () => {

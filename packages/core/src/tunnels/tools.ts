@@ -13,7 +13,7 @@ import {
 
 import type { ApproveProgram, ProgramUse } from '#core/programs/approve';
 import type { Invocation } from '#core/runtime/pre-connect/command';
-import { runInvocation, type RunDeps, type RunResult } from '#core/runtime/pre-connect/run';
+import type { RunDeps, RunResult } from '#core/runtime/pre-connect/run';
 import {
   configuredProgram,
   isAbsoluteProgram,
@@ -22,8 +22,8 @@ import {
   which,
   type ToolFileSystem,
 } from '#core/util/which';
-import { cloudToolEnvironment, toolCwd } from './env';
 import type { CloudPhase } from './errors';
+import { cloudToolOnce } from './one-shot';
 
 export type { ToolFileSystem };
 
@@ -323,7 +323,7 @@ export function olderVersion(a: string, b: string): boolean {
   return false;
 }
 
-/** The tool's version, through `runInvocation` with its own environment; null when it can't be read. */
+/** The tool's version, through `cloudToolOnce`; null when it can't be read. */
 async function versionOf(
   found: CloudToolLaunch,
   search: CloudToolSearch,
@@ -334,31 +334,18 @@ async function versionOf(
   const cached = versions.get(key);
   if (cached !== undefined) return cached;
   const info = TOOLS[found.tool];
-  const env = cloudToolEnvironment(found.tool, {
-    env: deps.env ?? process.env,
-    platform: search.platform,
-    home: search.home,
-  });
-  const fold = (name: string) => (search.platform === 'win32' ? name.toUpperCase() : name);
-  const pathName = Object.keys(env).find((name) => fold(name) === 'PATH');
   try {
-    const { stdout } = await (deps.run ?? runInvocation)(
-      {
-        program: found.program,
-        args: [...found.prefixArgs, ...info.versionArgs],
-        env: {},
-        dbEnv: {},
-        pathEnv: pathName === undefined ? '' : (env[pathName] ?? ''),
-        cwd: toolCwd(found, search.platform) ?? search.home,
-        output: 'none',
-        timeoutMs: VERSION_TIMEOUT_MS,
-      },
+    const stdout = await cloudToolOnce(
+      found,
+      info.versionArgs,
       {
         signal: deps.signal ?? new AbortController().signal,
-        scrubValues: [],
-        baseEnv: env,
-        phase: found.tool === 'az' ? 'token' : 'tunnel',
+        env: deps.env ?? process.env,
+        platform: search.platform,
+        home: search.home,
+        ...(deps.run ? { run: deps.run } : {}),
       },
+      { phase: found.tool === 'az' ? 'token' : 'tunnel', timeoutMs: VERSION_TIMEOUT_MS },
     );
     const version = info.version(stdout);
     // A failed read isn't kept: the next status tries again.

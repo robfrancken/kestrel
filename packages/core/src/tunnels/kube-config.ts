@@ -1,5 +1,3 @@
-import path from 'node:path';
-
 import {
   isSecretKeyName,
   isSuiteError,
@@ -9,13 +7,11 @@ import {
 } from '@suite/contracts';
 import { z } from 'zod';
 
-import type { Invocation } from '#core/runtime/pre-connect/command';
-import { runInvocation, type RunDeps, type RunResult } from '#core/runtime/pre-connect/run';
 import { redactSecretShapes } from '#core/util/redact';
-import { kubectlEnvironment, toolCwd } from './env';
 import { cloudToolFailed } from './errors';
+import { cloudToolOnce, ONE_SHOT_OUTPUT_CAP, type CloudOneShotDeps } from './one-shot';
 import type { CloudToolLaunch } from './tools';
-import { pickerProblems } from './validate';
+import { refusePickerProblems } from './validate';
 
 // The Kubernetes pickers (WP 5.19 §3.3): a kubeconfig's contexts, a context's namespaces and a namespace's pods and
 // services, each one `kubectl` run with its own environment, a 15 s timeout and its output capped at 4 MiB, parsed with
@@ -23,19 +19,13 @@ import { pickerProblems } from './validate';
 // `exec` plugin's arguments after a secret-named flag are masked before they reach the renderer (approval change 8),
 // and `exec.env`, tokens and certificates are never read. `kubeContexts` runs no plugin: `config view` reads the file.
 
-const ONE_SHOT_MS = 15_000;
-const OUTPUT_CAP = 4 * 1024 * 1024;
 const MASK = '••••';
 const MAX_TARGETS = 1000;
+/** What a context's `signIn` may hold (KubeContextSchema): longer is cut, extra arguments dropped. */
+const SIGN_IN = { command: 4096, args: 40, arg: 1024 } as const;
 
-export interface KubeOneShotDeps {
-  signal: AbortSignal;
-  env?: NodeJS.ProcessEnv;
-  platform?: NodeJS.Platform;
-  home?: string;
-  /** Default `runInvocation`. */
-  run?: (invocation: Invocation, deps: RunDeps) => Promise<RunResult>;
-}
+/** What a one-shot `kubectl` call needs. */
+export type KubeOneShotDeps = CloudOneShotDeps;
 
 /** The kubeconfig and context arguments, each one `--name=value` (they passed pickerProblems). */
 export const scopeArgs = (kubeconfig: string | null, context: string | null | undefined): string[] => [
@@ -43,44 +33,29 @@ export const scopeArgs = (kubeconfig: string | null, context: string | null | un
   ...(context ? [`--context=${context}`] : []),
 ];
 
-/** Runs `kubectl <args>` once and answers its stdout; a failure is classified by §3.9's rows. */
+/**
+ * Runs `kubectl <args>` once for a picker and answers its stdout; a failure is classified by §3.9's rows, its hint naming
+ * what listing needs (`namespace`: the one listed, when there is one).
+ */
 export async function kubectlOnce(
   kubectl: CloudToolLaunch,
   args: readonly string[],
   deps: KubeOneShotDeps,
+  namespace: string | null = null,
 ): Promise<string> {
-  const platform = deps.platform ?? process.platform;
-  const env = kubectlEnvironment({
-    ...(deps.env ? { env: deps.env } : {}),
-    platform,
-    ...(deps.home ? { home: deps.home } : {}),
-  });
-  const pathName = Object.keys(env).find(
-    (name) => (platform === 'win32' ? name.toUpperCase() : name) === 'PATH',
-  );
   try {
-    const { stdout } = await (deps.run ?? runInvocation)(
-      {
-        program: kubectl.program,
-        args: [...kubectl.prefixArgs, ...args],
-        env: {},
-        dbEnv: {},
-        pathEnv: pathName === undefined ? '' : (env[pathName] ?? ''),
-        cwd: toolCwd(kubectl, platform) ?? deps.home ?? process.cwd(),
-        output: 'none',
-        timeoutMs: ONE_SHOT_MS,
-      },
-      { signal: deps.signal, scrubValues: [], baseEnv: env, phase: 'tunnel', outputCap: OUTPUT_CAP },
-    );
-    return stdout;
+    return await cloudToolOnce(kubectl, args, deps);
   } catch (error) {
     if (!isSuiteError(error) || error.code !== 'TOOL_FAILED') throw error;
-    if (/printed more than/.test(error.message))
-      throw suiteError('TOOL_FAILED', `kubectl printed more than ${OUTPUT_CAP / 1024 / 1024} MiB`, {
+    const data = error.data as { exitCode?: number | null; reason?: string } | undefined;
+    if (data?.reason === 'outputCap')
+      throw suiteError('TOOL_FAILED', `kubectl printed more than ${ONE_SHOT_OUTPUT_CAP / 1024 / 1024} MiB`, {
         data: { phase: 'tunnel', tool: 'kubectl', reason: 'badOutput' },
       });
-    const exitCode = (error.data as { exitCode?: number | null } | undefined)?.exitCode ?? null;
-    const failure = cloudToolFailed('kubectl', 'tunnel', error.detail ?? '', exitCode);
+    const failure = cloudToolFailed('kubectl', 'tunnel', error.detail ?? '', data?.exitCode ?? null, {
+      namespace,
+      picker: true,
+    });
     throw suiteError(failure.code, failure.message, { ...failure });
   }
 }
@@ -99,19 +74,6 @@ export function parseKubectl<T>(stdout: string, schema: z.ZodType<T>): T {
       data: { phase: 'tunnel', tool: 'kubectl', reason: 'badOutput' },
     });
   return parsed.data;
-}
-
-/** Refuses parameters that would read as an option or a file before anything runs (Review of #490, L5). */
-export function refusePickerProblems(
-  params: Parameters<typeof pickerProblems>[0],
-  platform: NodeJS.Platform,
-): void {
-  const problems = pickerProblems(params, platform);
-  const first = problems[0];
-  if (first)
-    throw suiteError('INVALID_INPUT', `${first.field} isn't valid`, {
-      data: { reason: 'cloudField', problems },
-    });
 }
 
 /** An `exec` plugin's arguments with the value after each secret-named flag masked (`--flag value`, `--flag=value`). */
@@ -159,13 +121,14 @@ const ConfigSchema = z.object({
   users: z
     .array(
       named.extend({
-        // Only the exec plugin's command and arguments are read: never its env, a token or a certificate.
+        // Only the exec plugin's command and arguments are read: never its env, a token or a certificate. Their length
+        // isn't checked here: one long user is cut to fit (Review of #503, L6), and the output's cap bounds the rest.
         user: z
           .object({
             exec: z
               .object({
-                command: z.string().max(4096),
-                args: z.array(z.string().max(1024)).max(40).optional().nullable(),
+                command: z.string(),
+                args: z.array(z.string()).optional().nullable(),
               })
               .optional()
               .nullable(),
@@ -228,12 +191,24 @@ export async function kubeContexts(
       cluster: entry.context?.cluster ?? null,
       namespace: entry.context?.namespace ?? null,
       current: entry.name === view['current-context'],
-      signIn: exec
-        ? { command: path.basename(exec.command.replaceAll('\\', '/')), args: maskExecArgs(exec.args ?? []) }
-        : null,
+      signIn: exec ? signInOf(exec) : null,
     };
   });
   return { contexts };
+}
+
+/** A string cut to `max` characters, ending in `…` when it was cut. */
+const cut = (text: string, max: number): string => (text.length <= max ? text : `${text.slice(0, max - 1)}…`);
+
+/**
+ * An `exec` user's sign-in as the form shows it: the command as the kubeconfig writes it (so `./aws` shows as such) and
+ * its first arguments, secret shapes and secret-named flags' values masked, each cut to fit the contract.
+ */
+function signInOf(exec: { command: string; args?: string[] | null }): { command: string; args: string[] } {
+  return {
+    command: cut(redactSecretShapes(exec.command), SIGN_IN.command),
+    args: maskExecArgs((exec.args ?? []).slice(0, SIGN_IN.args)).map((arg) => cut(arg, SIGN_IN.arg)),
+  };
 }
 
 const ItemsSchema = <T extends z.ZodType>(item: T) => z.object({ items: z.array(item).max(MAX_TARGETS * 2) });
@@ -321,11 +296,16 @@ export async function kubeTargets(
     ...scopeArgs(params.kubeconfig, params.context),
   ];
   const services = parseKubectl(
-    await kubectlOnce(kubectl, ['get', 'services', ...scope], deps),
+    await kubectlOnce(kubectl, ['get', 'services', ...scope], deps, params.namespace),
     ItemsSchema(ServiceSchema),
   );
   const pods = parseKubectl(
-    await kubectlOnce(kubectl, ['get', 'pods', '--field-selector=status.phase=Running', ...scope], deps),
+    await kubectlOnce(
+      kubectl,
+      ['get', 'pods', '--field-selector=status.phase=Running', ...scope],
+      deps,
+      params.namespace,
+    ),
     ItemsSchema(PodSchema),
   );
   const targets: KubeTarget[] = [

@@ -199,6 +199,33 @@ describe('startCore', () => {
     }
   });
 
+  // WP 5.2 PR 5: main grants a .suitedriver file picked to install; the path grants keep it for an hour, as `plugin`.
+  it('a plugin file-grant message reaches the path grants as plugin', async () => {
+    const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'start-plugin-grant-')));
+    try {
+      const file = path.join(dir, 'csv.suitedriver');
+      writeFileSync(file, 'PK');
+      const listeners = new Set<(event: { data: unknown; ports: ElectronPortLike[] }) => void>();
+      let answered: () => void = () => undefined;
+      const answer = new Promise<void>((resolve) => (answered = resolve));
+      const core = start({
+        postMessage: (message) => {
+          if ((message as { type?: unknown }).type === 'file-grant-result') answered();
+        },
+        on: (_event, listener) => listeners.add(listener),
+        off: (_event, listener) => listeners.delete(listener),
+      });
+      for (const listener of listeners)
+        listener({ data: { type: 'file-grant', id: 1, access: 'plugin', paths: [file] }, ports: [] });
+      await answer;
+      const grants = pathGrantsOf(core.services);
+      await expect(grants.require(file, 'plugin')).resolves.toBe(file);
+      await expect(grants.require(file, 'read')).rejects.toMatchObject({ data: { reason: 'notChosen' } });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('a database file-grant message reaches the saved grants (ROB-121)', async () => {
     const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'start-saved-grants-')));
     try {

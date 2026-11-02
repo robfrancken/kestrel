@@ -126,12 +126,24 @@ export function pickerProblems(
   return problems;
 }
 
-/** Throws INVALID_INPUT with `data: { reason: 'cloudField', problems }` when `cloudProblems` finds any. */
-export function refuseCloudProblems(draft: CloudDraft, platform: NodeJS.Platform = process.platform): void {
-  const problems = cloudProblems(draft, platform);
+/** Throws INVALID_INPUT with `data: { reason: 'cloudField', problems }` when there are any. */
+function refuse(problems: CloudFieldProblem[]): void {
   const first = problems[0];
   if (first)
     throw suiteError('INVALID_INPUT', `${first.field} isn't valid`, {
       data: { reason: 'cloudField', problems },
     });
+}
+
+/** Refuses a draft whose cloud fields `cloudProblems` finds a problem with. */
+export function refuseCloudProblems(draft: CloudDraft, platform: NodeJS.Platform = process.platform): void {
+  refuse(cloudProblems(draft, platform));
+}
+
+/** Refuses picker parameters that would read as an option or a file, before anything runs (Review of #490, L5). */
+export function refusePickerProblems(
+  params: Parameters<typeof pickerProblems>[0],
+  platform: NodeJS.Platform = process.platform,
+): void {
+  refuse(pickerProblems(params, platform));
 }

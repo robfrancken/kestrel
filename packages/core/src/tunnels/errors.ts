@@ -10,10 +10,14 @@ import { redactSecretShapes } from '#core/util/redact';
 
 export type CloudPhase = 'tunnel' | 'token';
 
-/** What the hints may name: the connection's profile, or its namespace. Both passed `cloudProblems` first. */
+/**
+ * What the hints may name: the connection's profile, or its namespace (both passed `cloudProblems` first), and whether
+ * the tool was listing for a picker rather than opening a tunnel.
+ */
 export interface CloudFailureContext {
   profile?: string | null;
   namespace?: string | null;
+  picker?: boolean;
 }
 
 /** The end of stderr kept as the detail, in characters. */
@@ -106,8 +110,8 @@ const KUBECTL_ROWS: Row[] = [
   {
     patterns: [/Error from server \(Forbidden\)/i, /is forbidden: User/i],
     reason: 'denied',
-    hint: ({ namespace }) =>
-      `Your Kubernetes user needs \`create\` on \`pods/portforward\` in ${namespace ? `\`${namespace}\`` : 'the namespace'}.`,
+    hint: ({ namespace, picker }) =>
+      `Your Kubernetes user needs ${picker ? '`get` and `list` on pods and services' : '`create` on `pods/portforward`'} in ${namespace ? `\`${namespace}\`` : 'the namespace'}.`,
   },
   {
     patterns: [/Error from server \(NotFound\)/i],
@@ -124,6 +128,11 @@ const KUBECTL_ROWS: Row[] = [
     patterns: [/You must be logged in to the server/i, /Unauthorized/i, /getting credentials\b/i],
     reason: 'signInExpired',
     hint: 'Sign in to the cluster again (for example `aws sso login` or `gcloud auth login`), then try again.',
+  },
+  {
+    patterns: [/pod is not running/i, /timed out waiting for the condition/i],
+    reason: 'targetUnreachable',
+    hint: "The pod isn't running: check it with `kubectl get pods`.",
   },
   {
     patterns: [/Unable to connect to the server/i, /i\/o timeout/i, /no such host/i],
