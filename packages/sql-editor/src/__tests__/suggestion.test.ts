@@ -42,6 +42,17 @@ describe('showSuggestion (WP 5.17, AI-6)', () => {
       expect(button(view, choice).type).toBe('button');
   });
 
+  it('suggestionShowing is true only while a suggestion shows', async () => {
+    const { wrapper, view } = await mountEditor({ modelValue: SQL });
+    const api = apiOf(wrapper);
+    expect(api.suggestionShowing()).toBe(false);
+    const choice = api.showSuggestion({ from: 0, to: 0, text: 'SELECT 2;', mode: 'insert' });
+    expect(api.suggestionShowing()).toBe(true);
+    button(view, 'reject').click();
+    expect(await choice).toBe('reject');
+    expect(api.suggestionShowing()).toBe(false);
+  });
+
   it('diff mode strikes the lines it deletes in place and shows the added lines below', async () => {
     const { wrapper, view } = await mountEditor({ modelValue: SQL });
     const text = 'SELECT id, name\n  FROM users\n WHERE active;';

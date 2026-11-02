@@ -51,7 +51,7 @@ const table = (
 
 const id = col('id', 'integer', { nullable: false, autoIncrement: true });
 
-const CUSTOMERS = table(
+const CUSTOMER_TABLE = table(
   'suite_customers',
   [id, col('email', 'varchar(255)', { nullable: false }), col('name', 'text')],
   {
@@ -119,14 +119,17 @@ const structureOf = (def: TableDefinition): TableStructure =>
 
 /**
  * The conformance fixture for `fake`, which connects with its server's password. `ordersOnDelete` gives suite_orders'
- * key another delete action, for an engine without cascading keys. Create the fake with `speaksHttp: true` for the
- * fetch group.
+ * key another delete action, for an engine without cascading keys. `foreignKeys: false` and `uniques: false` leave
+ * out suite_orders' key and suite_customers' unique email, for an engine that has neither (WP 5.5, ClickHouse).
+ * Create the fake with `speaksHttp: true` for the fetch group.
  */
 export function fakeConformanceFixture(
   fake: FakeDriver,
-  options: { ordersOnDelete?: FkAction } = {},
+  options: { ordersOnDelete?: FkAction; foreignKeys?: false; uniques?: false } = {},
 ): ConformanceFixture {
-  const ORDERS = orders(options.ordersOnDelete ?? 'cascade');
+  const withKey = orders(options.ordersOnDelete ?? 'cascade');
+  const ORDERS = options.foreignKeys === false ? { ...withKey, foreignKeys: [] } : withKey;
+  const CUSTOMERS = options.uniques === false ? { ...CUSTOMER_TABLE, uniques: [] } : CUSTOMER_TABLE;
   const dialect = createFakeDialect(fake.descriptor.info.engine);
   const create = (def: TableDefinition): string[] =>
     dialect.structure({ kind: 'createTable', table: def }, null).statements;

@@ -10,7 +10,7 @@ WP 1.4 replaced WP 0.2's placeholder internals without changing the API; `src/__
 
 Each dialect is one file in `src/dialects/`: a `DialectRules` object that overrides `generic` (or the dialect it is built on, as MariaDB is on MySQL, and DuckDB, CockroachDB and Amazon Redshift are on Postgres) and is listed in `RULES`. The lexer, splitter, classifier, quoting, startup rule and formatter read its flags and never test the dialect itself; `test/dialect-rules.test.ts` keeps it that way. Adding a dialect means adding its `SqlDialect` value, one file here and its `RULES` entry.
 
-`cockroachdb` and `redshift` (WP 5.6) are built on Postgres's rules.
+`cockroachdb` and `redshift` (WP 5.6) are built on Postgres's rules. `clickhouse` (WP 5.5) is built on `generic`'s, with backtick-quoted names, backslash escapes in strings and sql-formatter's `clickhouse` language; WP 5.5 PR 2 adds the rest of its lexer and classification.
 
 - **CockroachDB's SQL is in the Postgres rules** (WP 5.6 PR 2): `b'…'` bytes, `[ … ]` statement sources, `UPSERT`, cluster settings, `crdb_internal` functions, EXPLAIN's forms and `SHOW BACKUP`. Each touches only SQL that Postgres refuses, so a PostgreSQL connection that reaches CockroachDB is guarded the same way. DuckDB turns the two that would misread its SQL off: its `b'…'` is a bit string, and `[1, 2]` a list.
 - **Redshift reads a backslash in a plain string as an escape** (Q8), and has no `E'…'`; `b'…'`, `B'…'` and `X'…'` are PostgreSQL 8.0's bit and hex strings, without escapes. It splits that way. `classify` also lexes each batch as Postgres does: where the two readings disagree on where a statement ends (one leaves a string open, say) or what it is, the batch is `unknown` with `ambiguousSql`, which is destructive. Redshift has no jsonb `?` operators, so a `?` is always a parameter there; its own reserved words are quoted; and it formats with sql-formatter's `redshift` language.
@@ -93,7 +93,16 @@ Either would need patching in the places that matter most for safety, and `sql-q
 
 ```ts
 type SqlDialect =
-  'postgres' | 'mysql' | 'mariadb' | 'sqlite' | 'generic' | 'duckdb' | 'sqlserver' | 'cockroachdb' | 'redshift';
+  | 'postgres'
+  | 'mysql'
+  | 'mariadb'
+  | 'sqlite'
+  | 'generic'
+  | 'duckdb'
+  | 'sqlserver'
+  | 'cockroachdb'
+  | 'redshift'
+  | 'clickhouse';
 interface StatementRange { start: number; end: number; text: string } // end exclusive; excludes the delimiter
 
 splitStatements(sql, dialect): StatementRange[];

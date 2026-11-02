@@ -28,6 +28,7 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.SchemaNodeSchema>>().toEqualTypeOf<c.SchemaNode>();
     expectTypeOf<Out<typeof c.CompletionSchemaSchema>>().toEqualTypeOf<c.CompletionSchema>();
     expectTypeOf<Out<typeof c.ResultInfoSchema>>().toEqualTypeOf<c.ResultInfo>();
+    expectTypeOf<Out<typeof c.QueryProgressSchema>>().toEqualTypeOf<c.QueryProgress>();
     expectTypeOf<Out<typeof c.EditableInfoSchema>>().toEqualTypeOf<c.EditableInfo>();
   });
 
@@ -55,6 +56,10 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.DetectedExternalSourceSchema>>().toEqualTypeOf<c.DetectedExternalSource>();
     expectTypeOf<Out<typeof c.ImportCandidateSchema>>().branded.toEqualTypeOf<c.ImportCandidate>();
     expectTypeOf<Out<typeof c.PreConnectCommandSchema>>().toEqualTypeOf<c.PreConnectCommand>();
+    expectTypeOf<Out<typeof c.CloudToolStatusSchema>>().toEqualTypeOf<c.CloudToolStatus>();
+    expectTypeOf<Out<typeof c.CloudFailureDataSchema>>().toEqualTypeOf<c.CloudFailureData>();
+    expectTypeOf<Out<typeof c.KubeContextSchema>>().toEqualTypeOf<c.KubeContext>();
+    expectTypeOf<Out<typeof c.KubeTargetSchema>>().toEqualTypeOf<c.KubeTarget>();
   });
 
   it('structure, filters and edits', () => {

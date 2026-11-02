@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { SecurityCapabilitiesSchema, type SecurityCapabilities } from './security-capabilities';
+import type { StructureOperation, TableChange } from './structure';
 
 // Spec 02 §2.2 (and EngineId from §2.1, kept here so driver types have no dependencies).
 
@@ -40,6 +41,44 @@ export const DRIVER_FEATURES = [
 ] as const;
 export type DriverFeature = (typeof DRIVER_FEATURES)[number];
 
+/**
+ * WP 5.5 (2.46.0): every `TableChange` and `StructureOperation` kind, for a driver that takes only some of them
+ * (`structureChanges`, `structureOperations`). They are the discriminators of `TableChangeSchema` and
+ * `StructureOperationSchema`, listed here because structure.ts depends on this file; a test keeps them equal.
+ */
+export const STRUCTURE_CHANGE_KINDS = [
+  'addColumn',
+  'alterColumn',
+  'dropColumn',
+  'renameColumn',
+  'addIndex',
+  'dropIndex',
+  'addForeignKey',
+  'dropForeignKey',
+  'addCheck',
+  'dropCheck',
+  'addUnique',
+  'dropUnique',
+  'setPrimaryKey',
+  'setComment',
+] as const satisfies readonly TableChange['kind'][];
+export const STRUCTURE_OPERATION_KINDS = [
+  'createTable',
+  'alterTable',
+  'dropObject',
+  'truncateTable',
+  'renameObject',
+  'createSchema',
+  'createDatabase',
+] as const satisfies readonly StructureOperation['kind'][];
+
+/**
+ * WP 5.5 (2.46.0): the parts of a column an `alterColumn` may change, for a driver that can change only some. With
+ * `alterColumnParts`, any other change to a column (its name, `autoIncrement`, `collation`) is refused too.
+ */
+export const ALTER_COLUMN_PARTS = ['type', 'nullable', 'default', 'comment'] as const;
+export type AlterColumnPart = (typeof ALTER_COLUMN_PARTS)[number];
+
 export interface DriverCapabilities {
   schemas: boolean; // Postgres true; MySQL/MariaDB/SQLite false
   multipleDatabases: boolean; // Postgres, MySQL true; SQLite false
@@ -55,6 +94,16 @@ export interface DriverCapabilities {
   features?: DriverFeature[]; // absent = none
   security?: SecurityCapabilities; // WP 5.11 (K3): declared with `securityDdl`; absent without it
   savepoints?: boolean; // WP 5.6 (2.40.0): absent = true; false (Redshift): the core never relies on a SAVEPOINT
+  // WP 5.5 (2.46.0), each absent for "everything", as before (ClickHouse sets them all):
+  // absent = true; false: no BEGIN, COMMIT or ROLLBACK; the core refuses what needs one. It overrides transactionalDdl
+  // and savepoints: without transactions, neither DDL nor savepoints run in one, whatever those say.
+  transactions?: boolean;
+  rowEdits?: boolean; // absent = true; false: table pages and results are never editable ('asyncMutations')
+  structureChanges?: TableChange['kind'][]; // absent = every kind; the structure editor offers only these
+  structureOperations?: StructureOperation['kind'][]; // absent = every kind
+  // absent = every part; what an alterColumn may change. When present, every other ColumnDefinition field (the name,
+  // autoIncrement, collation) must not change either: a rename is renameColumn.
+  alterColumnParts?: AlterColumnPart[];
 }
 
 export interface ConnectionFieldSpec {
@@ -159,6 +208,11 @@ export const DriverCapabilitiesSchema = z.object({
   features: z.array(DriverFeatureSchema).optional(),
   security: SecurityCapabilitiesSchema.optional(),
   savepoints: z.boolean().optional(),
+  transactions: z.boolean().optional(),
+  rowEdits: z.boolean().optional(),
+  structureChanges: z.array(z.enum(STRUCTURE_CHANGE_KINDS)).optional(),
+  structureOperations: z.array(z.enum(STRUCTURE_OPERATION_KINDS)).optional(),
+  alterColumnParts: z.array(z.enum(ALTER_COLUMN_PARTS)).optional(),
 });
 
 export const ConnectionFieldSpecSchema = z.object({

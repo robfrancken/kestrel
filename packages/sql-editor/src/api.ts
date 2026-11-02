@@ -68,6 +68,18 @@ export interface SqlEditorProps {
   reservedKeys?: string[];
   /** Snippets offered in completion (WP 5.13), by prefix. Ignored while `settings.autocomplete` is off. */
   snippets?: EditorSnippet[];
+  /**
+   * AI marks to restore, read once on mount (WP 5.17): what `aiMarks()` exported before the editor unmounted. They come
+   * back only when `text` equals `modelValue`; over other text, a snapshot with any mark marks the whole text, so a
+   * run asks more, never less.
+   */
+  aiMarks?: AiMarksSnapshot | null;
+}
+
+/** The editor's AI marks and the exact text they apply to (WP 5.17). Ranges are UTF-16 [from, to), sorted. */
+export interface AiMarksSnapshot {
+  text: string;
+  ranges: [number, number][];
 }
 
 /** An AI suggestion for the editor to show (WP 5.17). Offsets are UTF-16 document positions. */
@@ -126,12 +138,19 @@ export interface SqlEditorApi {
    * and the editor runs nothing while it shows. A read-only editor rejects it at once.
    */
   showSuggestion(suggestion: EditorSuggestion): Promise<SuggestionChoice>;
+  /** True while a suggestion shows: its keys (Tab, Escape, Mod+L) are the editor's, not the host's. */
+  suggestionShowing(): boolean;
   /**
    * True when any character in [from, to) is AI text: accepted from a suggestion, written by a change that replaced
    * such text (Format, a host sync, find-and-replace, a paste), or pasted from a copy of it in one of the app's
    * editors. A run of such a range goes with origin `ai`.
    */
   aiTextIn(from: number, to: number): boolean;
+  /**
+   * The AI marks with the text they apply to, for a host whose editor unmounts (a query tab off screen) to pass back
+   * as the `aiMarks` prop when it mounts again.
+   */
+  aiMarks(): AiMarksSnapshot;
   /** The cursor's position in the window, to open a box above it; null when it isn't drawn. */
   cursorCoords(): { left: number; top: number; bottom: number } | null;
 }

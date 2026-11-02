@@ -171,6 +171,13 @@ describe('agent errors', () => {
     expect(`${error.message} ${error.hint ?? ''}`).not.toMatch(/shop_admin|hunter2-secret|:pw@/);
   });
 
+  // Review of #477, item 2: known values first, so a secret shape inside one can't leave the rest of it behind.
+  it('scrubs known values before secret shapes', () => {
+    const password = 'summer password=winter';
+    const error = agentError(suiteError('QUERY_ERROR', `login failed: ${password}`), [password]);
+    expect(error.message).toBe('login failed: [redacted]');
+  });
+
   // Review of #433, item 5: the engine's text can quote data, so it is cut too.
   it('a statement error is cut to 2 KiB', () => {
     const error = agentError(
@@ -416,6 +423,38 @@ describe('bridge.runQuery on SQLite, every layer', () => {
     await expect(
       a.bridge.bridge.runQuery({ connectionId: id, sql: 'select * from missing' }),
     ).rejects.toMatchObject({ code: 'QUERY_ERROR' });
+  });
+
+  // Review of #477, item 2: an SSH hop's user and host are scrubbed too, as the AI context's errors are.
+  it('a statement error is scrubbed of an SSH hop’s user and host', async () => {
+    await f.app.mcp.setEnabled({ enabled: true });
+    const { id } = await sqlite(f);
+    const a = await agent(f);
+    await a.bridge.bridge.runQuery({ connectionId: id, sql: 'select 1' });
+    const store = f.core.services.store;
+    store.connections.save({
+      ...store.connections.get(id)!,
+      ssh: {
+        hops: [
+          {
+            alias: 'hop_alias_ab',
+            host: 'hop_host_cd',
+            port: 22,
+            user: 'hop_user_ef',
+            auth: 'agent',
+            keyFile: null,
+          },
+        ],
+      },
+    });
+    for (const name of ['hop_alias_ab', 'hop_host_cd', 'hop_user_ef']) {
+      const error = await a.bridge.bridge.runQuery({ connectionId: id, sql: `select * from ${name}` }).then(
+        () => ({ message: '' }),
+        (e: unknown) => e as { message: string },
+      );
+      expect(error.message, name).toContain('[redacted]');
+      expect(error.message, name).not.toContain(name);
+    }
   });
 
   it('DuckDB refuses unless the connection is readOnly', async () => {

@@ -89,12 +89,16 @@ export const MAIN_METHODS = {
       .object({
         windowId: z.string().nullable(), // parents the dialog; a wrong id only misplaces it
         // Main words the dialog from it. ssmPlugin (WP 4.1 for 5.19): the AWS Session Manager plugin a tunnel runs.
+        // awsCli, kubectl and azCli (2.45.0): the cloud tools a tunnel or sign-in runs.
         use: z.enum([
           'dumpTool',
           'restoreTool',
           'php',
           'editor',
           'ssmPlugin',
+          'awsCli',
+          'kubectl',
+          'azCli',
           'deployRecipe',
           'siteCommand',
           'siteRecipe',

@@ -1,6 +1,7 @@
 import type { DialectOptions, ParamTypes } from 'sql-formatter';
 
 import type { SqlDialect } from '../types';
+import { rules as clickhouse } from './clickhouse';
 import { rules as cockroachdb } from './cockroachdb';
 import { rules as duckdb } from './duckdb';
 import { rules as generic } from './generic';
@@ -238,6 +239,7 @@ export const RULES: Readonly<Record<SqlDialect, DialectRules>> = {
   sqlserver,
   cockroachdb,
   redshift,
+  clickhouse,
 };
 
 export const rulesFor = (dialect: SqlDialect): DialectRules => RULES[dialect];
@@ -255,6 +257,7 @@ const OWN_ENGINES: Record<Exclude<SqlDialect, 'generic'>, SqlDialect> = {
   sqlserver: 'sqlserver',
   cockroachdb: 'cockroachdb',
   redshift: 'redshift',
+  clickhouse: 'clickhouse',
 };
 
 /** Engines that write another engine's SQL. */

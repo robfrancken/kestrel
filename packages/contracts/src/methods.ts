@@ -18,6 +18,7 @@ import { CAPTURE_METHODS } from './capture';
 import { MCP_METHODS } from './mcp';
 import { AI_METHODS } from './ai';
 import { method, NoParams, VoidResult, type ParamsOf, type ResultOf } from './catalog';
+import { CloudToolStatusSchema, KubeContextSchema, KubeTargetSchema } from './cloud';
 import {
   ConnectionConfigSchema,
   EnvironmentTagSchema,
@@ -155,6 +156,29 @@ export const AppInfoSchema = z.object({
   secretStorage: z.object({ available: z.boolean(), backend: z.string(), weak: z.boolean() }),
 });
 
+// The pickers' parameters follow the cloud fields' rules (WP 5.19 plan §3.1.4): the core passes them to kubectl.
+const noControl = (text: string): boolean => !/\p{Cc}/u.test(text);
+/** An absolute path (POSIX, a Windows drive or a UNC share), or null for the default kubeconfig. */
+const kubeconfig = z
+  .string()
+  .min(1)
+  .max(4096)
+  .refine(noControl, 'A kubeconfig path has no control character')
+  .refine((path) => /^(\/|[A-Za-z]:[\\/]|\\\\)/.test(path), 'A kubeconfig path is absolute')
+  .nullable();
+/** A context name: no control character and no leading `-`, so it can't read as an option. */
+const kubeContext = z
+  .string()
+  .min(1)
+  .max(253)
+  .refine(
+    (name) => noControl(name) && !name.startsWith('-'),
+    'A context name has no control character or leading -',
+  )
+  .nullable();
+/** A DNS-1123 label. */
+const kubeNamespace = z.string().regex(/^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/);
+
 export const CORE_METHODS = {
   // §5.1 app
   'app.info': method(NoParams, AppInfoSchema, '1.7'),
@@ -202,6 +226,33 @@ export const CORE_METHODS = {
     '1.7',
   ),
   'connections.test': method(z.object({ draft: ConnectionDraftSchema }), TestResultSchema, '1.6'),
+  // WP 5.19 (2.45.0, 02 §5.av): the connection form's cloud pickers, from the user's own cloud tools. `kubeconfig` is a
+  // path the user chose (granted for 'key'), or null for the default.
+  'connections.cloud.tools': method(
+    NoParams,
+    z.object({ tools: z.array(CloudToolStatusSchema).max(4) }),
+    '5.19',
+  ),
+  'connections.cloud.awsProfiles': method(
+    NoParams,
+    z.object({ profiles: z.array(z.string().max(128)).max(500) }),
+    '5.19',
+  ),
+  'connections.cloud.kubeContexts': method(
+    z.object({ kubeconfig }),
+    z.object({ contexts: z.array(KubeContextSchema).max(500) }),
+    '5.19',
+  ),
+  'connections.cloud.kubeNamespaces': method(
+    z.object({ kubeconfig, context: kubeContext }),
+    z.object({ namespaces: z.array(z.string().max(63)).max(1000), listable: z.boolean() }),
+    '5.19',
+  ),
+  'connections.cloud.kubeTargets': method(
+    z.object({ kubeconfig, context: kubeContext, namespace: kubeNamespace }),
+    z.object({ targets: z.array(KubeTargetSchema).max(1000) }),
+    '5.19',
+  ),
   'connections.open': method(byId, ConnectionInfoSchema, '1.6'),
   'connections.close': method(byId, VoidResult, '1.6'),
   'connections.state': method(

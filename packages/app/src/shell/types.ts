@@ -9,6 +9,7 @@ import type {
   EditValue,
   EngineId,
   EnvironmentTag,
+  ExplainPlan,
   FilterGroup,
   HandoffEnvelope,
   KeybindingSpec,
@@ -21,10 +22,13 @@ import type {
   SafetyOrigin,
   SettingKey,
   SortSpec,
+  SuiteError,
   TabState,
 } from '@suite/contracts';
 import type { GridColumn } from '@suite/grid';
 import type { CoreClient } from '@suite/rpc';
+import type { SqlEditorApi } from '@suite/sql-editor';
+import type { SqlDialect } from '@suite/sql-tools';
 import type { AsyncComponentLoader, Component, Ref } from 'vue';
 
 // Spec 02 §9.1–9.3: what features register and the services they get. WP 0.4 turns these into code; once merged,
@@ -416,6 +420,39 @@ export interface KnownServices {
   activeRow: ActiveRowContext;
   /** Default: refuses every link; replaced by the handoffs feature (suite principles §5.2). */
   linkPresenter: LinkPresenter;
+  /** Default: no query tabs; replaced by the query feature (WP 5.17 plan §3.7.1). */
+  queryEditor: QueryEditorService;
+}
+
+/**
+ * A query tab on screen, for a feature that helps write its SQL (WP 5.17 plan §3.7.1: the AI assistant). Offsets are
+ * the editor's UTF-16 document positions. It reads and shows; nothing in it runs anything.
+ */
+export interface QueryEditorHandle {
+  tabId: string;
+  connectionId: string | null;
+  database: string | null;
+  schema: string | null;
+  dialect: SqlDialect;
+  /** The selection, or the cursor as an empty range. */
+  selection(): { from: number; to: number; text: string };
+  /** The statement at `offset` (default: the cursor), or null. */
+  statementAt(offset?: number): { from: number; to: number; sql: string } | null;
+  /**
+   * A failed statement of the last run: message `index`, or the first that failed. Null when there is none, or when
+   * the text there has changed since it failed.
+   */
+  failed(index?: number): { from: number; to: number; sql: string; error: SuiteError } | null;
+  /** The plan the Plan sub-tab shows, or null. */
+  plan(): { sql: string; plan: ExplainPlan } | null;
+  editor: Pick<SqlEditorApi, 'showSuggestion' | 'suggestionShowing' | 'cursorCoords' | 'focus'>;
+}
+
+export interface QueryEditorService {
+  /** The query tab's handle while its editor is on screen; null otherwise. */
+  byTab(tabId: string): QueryEditorHandle | null;
+  /** The active tab's, when it is a query tab on screen. */
+  active(): QueryEditorHandle | null;
 }
 
 export interface PanelService {

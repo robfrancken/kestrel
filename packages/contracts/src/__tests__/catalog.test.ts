@@ -34,6 +34,11 @@ const SPEC_METHODS = [
   'connections.exportFile',
   'connections.importFile',
   'connections.test',
+  'connections.cloud.tools',
+  'connections.cloud.awsProfiles',
+  'connections.cloud.kubeContexts',
+  'connections.cloud.kubeNamespaces',
+  'connections.cloud.kubeTargets',
   'connections.open',
   'connections.close',
   'connections.state',
@@ -440,6 +445,7 @@ const ORIGIN_ROUTED = [
   'prompt.request',
   'prompt.cancelled',
   'query.statementStarted',
+  'query.statementProgress',
   'query.resultOpened',
   'query.resultProgress',
   'query.statementFinished',
@@ -465,7 +471,7 @@ const ORIGIN_ROUTED = [
 describe('RPC catalog (spec 02 §5)', () => {
   it('has exactly the methods in the spec', () => {
     expect(Object.keys(CORE_METHODS).sort()).toEqual([...SPEC_METHODS].sort());
-    expect(Object.keys(CORE_METHODS)).toHaveLength(365);
+    expect(Object.keys(CORE_METHODS)).toHaveLength(370);
   });
 
   it('has exactly the events in the spec, with their routing', () => {
@@ -615,7 +621,7 @@ describe('RPC catalog (spec 02 §5)', () => {
       args: [],
     };
     expect(confirm.params.parse(params)).toEqual(params);
-    for (const use of ['restoreTool', 'php', 'editor', 'ssmPlugin'])
+    for (const use of ['restoreTool', 'php', 'editor', 'ssmPlugin', 'awsCli', 'kubectl', 'azCli'])
       expect(confirm.params.safeParse({ ...params, use }).success, use).toBe(true);
     expect(confirm.params.safeParse({ ...params, windowId: null }).success).toBe(true);
     expect(

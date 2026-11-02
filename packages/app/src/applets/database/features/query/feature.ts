@@ -31,6 +31,7 @@ import {
   saveTab,
 } from './composables/entry-points';
 import { EDITOR_KEY_COMMANDS } from './composables/editor-keys';
+import { createQueryEditorService, NO_QUERY_EDITORS } from './composables/editor-service';
 import { handoffCommands } from './composables/handoff';
 import { commitEditsCommand, pasteAsNewRowsCommand } from './editing/commands';
 import { disposeAllResultEditing } from './editing/use-result-editing';
@@ -640,6 +641,11 @@ export default defineFeature({
       }),
       files: { prompt: savePrompt, remember: (path) => rememberFile(ctx, path) },
     });
+    // The tabs on screen, for the AI assistant (WP 5.17 plan §3.7.1).
+    ctx.services.register(
+      'queryEditor',
+      createQueryEditorService({ peek: (tabId) => tabs.peek(tabId), active: () => ctx.tabs.active() }),
+    );
     // `query.running` follows the active tab (spec 02 §9.2).
     const stopRunning = watchEffect(() => {
       void tabs.revision.value;
@@ -670,6 +676,7 @@ export default defineFeature({
       ),
     );
     return () => {
+      ctx.services.register('queryEditor', NO_QUERY_EDITORS);
       clearTimeout(offer);
       stopRunning();
       stopChecks();

@@ -19,6 +19,7 @@ const TUNNEL: TunnelConfig = {
   remotePort: 5432,
 };
 const AUTH: AuthConfig = { kind: 'awsRdsIam', accessKeyId: null, profile: null, region: 'eu-west-1' };
+const VERIFIED = { mode: 'verify-full', caFile: null, certFile: null, keyFile: null } as const;
 
 const handles: CoreHandle[] = [];
 afterEach(() => {
@@ -66,7 +67,8 @@ describe('v2 guards (WP 4.1)', () => {
   it('refuses to test a connection with auth until WP 5.19', async () => {
     const { client, connect } = start();
     await expect(
-      client.connections.test({ draft: { ...draftOf(connectionConfig()), auth: AUTH } }),
+      // Over TLS, as sign-in needs (2.45.0, authNeedsTls), so the refusal is the cloud one.
+      client.connections.test({ draft: { ...draftOf(connectionConfig({ ssl: VERIFIED })), auth: AUTH } }),
     ).rejects.toMatchObject({ code: 'UNSUPPORTED', data: { reason: 'auth' } });
     await expect(
       client.connections.test({ draft: { ...draftOf(connectionConfig()), tunnel: TUNNEL } }),

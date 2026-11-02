@@ -4,11 +4,11 @@ import { brand } from '@suite/brand';
 import { MCP_ROWS_MAX_BYTES, MCP_TEXT_MAX, suiteError, type ConnectionConfig } from '@suite/contracts';
 
 import { explainDeps, planOn } from '#core/explain/plan';
+import { connectionSecrets } from '#core/runtime/connection-secrets';
 import { runtimeInternals } from '#core/runtime/internals';
 import type { RuntimeSession } from '#core/runtime/managed-session';
 import { boundedRead, type ReadCheck } from '#core/runtime/query/bounded-read';
 import { engineDialect, summarize } from '#core/runtime/safety';
-import { unseal } from '#core/runtime/sealed';
 import { readOnlyStatements } from '#core/runtime/session-read-only';
 import type { CoreServices, InternalSessionKey, OriginPort } from '#core/services';
 import { jsonBytes } from '#core/util/utf8';
@@ -56,22 +56,6 @@ export async function openForAgent(
   } catch (error) {
     throw connectFailure(error);
   }
-}
-
-/** The values an error of this connection could echo: its user and host, and the password it signed in with. */
-export function secretsOf(services: CoreServices, config: ConnectionConfig): string[] {
-  const values = [config.user, config.host];
-  try {
-    const runtime = runtimeInternals(services).connections.ready(config.id);
-    values.push(
-      unseal(runtime.password),
-      runtime.preConnect?.user() ?? null,
-      runtime.preConnect?.password() ?? null,
-    );
-  } catch {
-    // Not open: nothing it signed in with to echo.
-  }
-  return values.filter((value): value is string => typeof value === 'string' && value.length > 0);
 }
 
 /** Checks 2 to 5, before anything connects; the statements that make a session read-only. */
@@ -159,7 +143,7 @@ export const runQuery: BridgeMethodHandler<'bridge.runQuery'> = async (params, c
       ms: read.ms,
     };
   } catch (error) {
-    throw agentError(error, secretsOf(services, config));
+    throw agentError(error, await connectionSecrets(services, config));
   }
 };
 
@@ -215,7 +199,7 @@ export const explain: BridgeMethodHandler<'bridge.explain'> = async (params, con
   } catch (error) {
     if (timeout.signal.aborted && !signal.aborted)
       throw suiteError('TIMEOUT', `The plan took longer than ${timeoutSeconds} s`);
-    throw agentError(error, secretsOf(services, config));
+    throw agentError(error, await connectionSecrets(services, config));
   } finally {
     clearTimeout(timer);
     await connections.closeSession(config.id, key, 'rollback').catch(() => undefined);

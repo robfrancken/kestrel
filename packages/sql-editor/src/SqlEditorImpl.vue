@@ -5,8 +5,8 @@ import { EditorView } from '@codemirror/view';
 import { onBeforeUnmount, onMounted, shallowRef, toRaw, useTemplateRef, watch } from 'vue';
 
 import { aiClipboard } from './ai/clipboard';
-import { aiMarksExtension, aiTextIn } from './ai/marks';
-import { showSuggestion, suggestionExtension } from './ai/suggestion';
+import { aiMarksExtension, aiTextIn, exportMarks } from './ai/marks';
+import { showSuggestion, suggestionExtension, suggestionShowing } from './ai/suggestion';
 import type {
   CursorChangeEvent,
   ErrorMarker,
@@ -37,6 +37,7 @@ const props = withDefaults(defineProps<SqlEditorProps>(), {
   keyBindings: 'default',
   reservedKeys: () => [],
   snippets: () => [],
+  aiMarks: null,
 });
 
 const emit = defineEmits<{
@@ -127,7 +128,7 @@ onMounted(() => {
         phrasesCompartment.of(EditorState.phrases.of(props.phrases)),
         labelCompartment.of(EditorView.contentAttributes.of({ 'aria-label': props.label })),
         // WP 5.17: AI suggestions and marks. Before the key bindings, so a suggestion's keys go ahead of Vim's.
-        aiMarksExtension(),
+        aiMarksExtension(props.aiMarks, props.modelValue),
         aiClipboard(),
         suggestionExtension(),
         keyBindingsCompartment.of([]),
@@ -266,9 +267,17 @@ const api: SqlEditorApi = {
     const current = view.value;
     return current ? showSuggestion(current, suggestion) : Promise.resolve('reject');
   },
+  suggestionShowing: () => {
+    const current = view.value;
+    return !!current && suggestionShowing(current.state);
+  },
   aiTextIn: (from, to) => {
     const current = view.value;
     return !!current && aiTextIn(current.state, from, to);
+  },
+  aiMarks: () => {
+    const current = view.value;
+    return current ? exportMarks(current.state) : { text: props.modelValue, ranges: [] };
   },
   cursorCoords: () => {
     const current = view.value;

@@ -6,12 +6,13 @@ import {
   type TableStructure,
 } from '@suite/contracts';
 
+import { connectionSecrets } from '#core/runtime/connection-secrets';
 import { runtimeInternals } from '#core/runtime/internals';
 import type { CoreServices } from '#core/services';
 import type { BridgeMethodHandler } from '../handlers';
 import { cutText } from './cells';
 import { agentError } from './errors';
-import { connectionOf, openForAgent, secretsOf } from './read';
+import { connectionOf, openForAgent } from './read';
 
 // WP 5.18 plan §3.2.2: what an agent may know of a connection's structure, from the core's cached introspection
 // (catalog reads, never the agent's SQL). Names of tables and views per schema, 500 per schema and 64 KiB of names in
@@ -55,7 +56,7 @@ export const schemas: BridgeMethodHandler<'bridge.schemas'> = async (_params, co
     }
     return { databases, omitted };
   } catch (error) {
-    throw agentError(error, secretsOf(services, config));
+    throw agentError(error, await connectionSecrets(services, config));
   }
 };
 
@@ -118,7 +119,7 @@ export const describeTable: BridgeMethodHandler<'bridge.describeTable'> = async 
     });
     return toTable(structure);
   } catch (error) {
-    throw agentError(error, secretsOf(services, config));
+    throw agentError(error, await connectionSecrets(services, config));
   }
 };
 
@@ -141,6 +142,6 @@ export const schemaSummary: BridgeMethodHandler<'bridge.schemaSummary'> = async 
     const text = cutText(all, MCP_TEXT_MAX);
     return { text, truncated: text.length < all.length };
   } catch (error) {
-    throw agentError(error, secretsOf(services, config));
+    throw agentError(error, await connectionSecrets(services, config));
   }
 };

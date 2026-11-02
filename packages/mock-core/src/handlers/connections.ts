@@ -9,10 +9,11 @@ import {
 } from '@suite/contracts';
 import { startupProblems } from '@suite/sql-tools';
 
+import { AWS_PROFILES, cloudTools, KUBE_CONTEXTS, KUBE_NAMESPACES, KUBE_TARGETS } from '../fixtures/cloud';
 import { FIXTURE_EXTERNAL, FIXTURE_EXTERNAL_UNAVAILABLE } from '../fixtures/connections';
 import { driverInfo, driversFor } from '../fixtures/drivers';
 import { asMockEngine, sqlDialect } from '../fixtures/engines';
-import { closeConnection, openConnection, refuseCloudConflict, testConnection } from '../runtime/connections';
+import { closeConnection, openConnection, refuseCloudProblems, testConnection } from '../runtime/connections';
 import { defineMockHandlers } from '../runtime/define';
 import type { MockState } from '../runtime/state';
 import { omit } from '../runtime/omit';
@@ -37,7 +38,7 @@ function saveDraft(mock: MockState, draft: ConnectionDraft): ConnectionConfig {
   if (draft.id !== undefined && !existing) throw suiteError('NOT_FOUND', `Connection ${draft.id} not found`);
   if (draft.groupId !== null && !mock.groups.has(draft.groupId))
     throw suiteError('INVALID_INPUT', `Group ${draft.groupId} not found`);
-  refuseCloudConflict(draft);
+  refuseCloudProblems(draft);
   if (draft.startupSql?.trim()) {
     // Like the core: session settings and reads only (database 1.x §7.3). The pre-connect rules that need the OS are the core's.
     const problems = startupProblems(draft.startupSql, sqlDialect(asMockEngine(draft.engine)));
@@ -70,6 +71,12 @@ function saveDraft(mock: MockState, draft: ConnectionDraft): ConnectionConfig {
 const EXPORT_FORMAT = 'suite-connections';
 
 export default defineMockHandlers({
+  // WP 5.19 (2.45.0): the connection form's cloud pickers, from fixtures.
+  'connections.cloud.tools': (_params, { mock }) => ({ tools: cloudTools(mock.scenario) }),
+  'connections.cloud.awsProfiles': () => ({ profiles: [...AWS_PROFILES] }),
+  'connections.cloud.kubeContexts': () => ({ contexts: structuredClone([...KUBE_CONTEXTS]) }),
+  'connections.cloud.kubeNamespaces': () => ({ namespaces: [...KUBE_NAMESPACES], listable: true }),
+  'connections.cloud.kubeTargets': () => ({ targets: structuredClone([...KUBE_TARGETS]) }),
   'connections.list': (_params, { mock }) => ({
     connections: [...mock.connections.values()]
       .sort((a, b) => a.order - b.order)

@@ -1,18 +1,24 @@
 <script setup lang="ts">
 import { CommonButton, CommonSpinner } from '@suite/ui-kit';
-import { computed, type Component } from 'vue';
+import { computed, inject, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
 import { STATUS_ICONS } from '#app/shared/icons';
+import { SHELL_KEY } from '#app/shell/use-shell';
 import { formatCount, formatDuration, snippet } from '../composables/display';
 import type { MessageStatus, StatementMessage } from '../composables/run-events';
 import type { QueryTab } from '../composables/tab-controller';
 
 // The Messages sub-tab (WP 2.3 item 4): every statement of the run with its status, SQL, rows affected, duration,
-// notices and errors, with "Jump to error".
+// notices and errors, with "Jump to error", and "Fix with AI" while the assistant can fix errors (WP 5.17).
 const props = defineProps<{ tab: QueryTab }>();
 const { t } = useI18n();
+// Outside the app (a component test) there is no shell, so no Fix with AI.
+const shell = inject(SHELL_KEY, null);
+const canFix = computed(() => shell?.commands.enabled('ai.fixError') ?? false);
+const fix = (index: number): void =>
+  void shell?.commands.execute('ai.fixError', { tabId: props.tab.id, index }).catch(() => undefined);
 const messages = computed(() => props.tab.run.value?.messages ?? []);
 
 const ICONS: Record<MessageStatus, Component> = STATUS_ICONS;
@@ -78,14 +84,25 @@ function details(m: StatementMessage): string[] {
         </ul>
         <div v-if="m.error" class="ml-6 grid gap-1">
           <ErrorBlock :error="m.error" />
-          <CommonButton
-            variant="outline"
-            class="w-fit"
-            :data-testid="`query.messages.jump.${m.index}`"
-            @click="tab.jumpToMessage(m)"
-          >
-            {{ t('query.messages.jump') }}
-          </CommonButton>
+          <div class="flex flex-wrap gap-2">
+            <CommonButton
+              variant="outline"
+              class="w-fit"
+              :data-testid="`query.messages.jump.${m.index}`"
+              @click="tab.jumpToMessage(m)"
+            >
+              {{ t('query.messages.jump') }}
+            </CommonButton>
+            <CommonButton
+              v-if="canFix"
+              variant="outline"
+              class="w-fit"
+              :data-testid="`query.messages.fixAi.${m.index}`"
+              @click="fix(m.index)"
+            >
+              {{ t('query.messages.fixAi') }}
+            </CommonButton>
+          </div>
         </div>
       </li>
     </ol>

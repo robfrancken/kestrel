@@ -10,6 +10,7 @@ import { loadCorpus } from './corpus';
 
 const SRC = join(import.meta.dirname, '../src');
 const DIALECTS: SqlDialect[] = [
+  'clickhouse',
   'cockroachdb',
   'duckdb',
   'generic',
@@ -42,7 +43,7 @@ describe('dialect rules (WP 4.1)', () => {
       expect(text, name).not.toMatch(/Record<SqlDialect/);
       // Naming a dialect is a branch on it: `isMySql(dialect)`, `new Set(['mysql', …]).has(dialect)`.
       expect(text, name).not.toMatch(
-        /'(postgres|mysql|mariadb|sqlite|generic|duckdb|sqlserver|cockroachdb|redshift)'/,
+        /'(postgres|mysql|mariadb|sqlite|generic|duckdb|sqlserver|cockroachdb|redshift|clickhouse)'/,
       );
     }
   });
@@ -110,6 +111,27 @@ describe('dialect rules (WP 4.1)', () => {
     expect(formatSql(sql, 'cockroachdb', options)).toBe(formatSql(sql, 'postgres', options));
     expect(formatSql(sql, 'redshift', options)).toBe(
       'SELECT\n  a\nFROM\n  t\nQUALIFY\n  row_number() over () = 1',
+    );
+  });
+
+  // WP 5.5 PR 1: ClickHouse starts as generic with backtick quoting and sql-formatter's clickhouse language; PR 2 adds
+  // the lexer and the classification it needs.
+  it("quotes clickhouse identifiers with backticks, and formats with sql-formatter's clickhouse language", () => {
+    expect(quoteIdentifier('a', 'clickhouse')).toBe('`a`');
+    expect(quoteIdentifier('a`b', 'clickhouse')).toBe('`a``b`');
+    expect(splitStatements('SELECT `a;b` FROM t; SELECT 2', 'clickhouse').map((s) => s.text)).toEqual([
+      'SELECT `a;b` FROM t',
+      'SELECT 2',
+    ]);
+    // A backslash escapes the next character in a string, as the server reads it.
+    expect(splitStatements("SELECT 'a\\';b'; SELECT 2", 'clickhouse').map((s) => s.text)).toEqual([
+      "SELECT 'a\\';b'",
+      'SELECT 2',
+    ]);
+    // ARRAY JOIN is a clause in ClickHouse; the sql language reads ARRAY as a name.
+    const options = { keywordCase: 'upper', indent: '  ' } as const;
+    expect(formatSql('select a from t array join b', 'clickhouse', options)).toBe(
+      'SELECT\n  a\nFROM\n  t\n  ARRAY JOIN b',
     );
   });
 });

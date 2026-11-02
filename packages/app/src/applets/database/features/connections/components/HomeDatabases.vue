@@ -23,7 +23,14 @@ const store = useConnectionsStore();
 const ui = useConnectionsUiStore();
 const now = useNow();
 
-const OPENING = new Set<ConnectionState>(['opening', 'preConnecting', 'sshConnecting', 'connecting']);
+const OPENING = new Set<ConnectionState>([
+  'opening',
+  'preConnecting',
+  'sshConnecting',
+  'tunnelConnecting',
+  'signingIn',
+  'connecting',
+]);
 /** The Enter keycap, as the palettes draw it. */
 const ENTER = '↵';
 const COLUMNS = 'grid-cols-[24px_minmax(0,1.15fr)_minmax(0,1.5fr)_112px_92px]';

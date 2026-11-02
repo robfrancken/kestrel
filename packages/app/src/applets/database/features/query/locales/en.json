@@ -58,7 +58,9 @@
       "saveAs": "Save as…",
       "database": "Database",
       "schema": "Schema",
-      "databaseFailed": "Couldn't switch the database"
+      "databaseFailed": "Couldn't switch the database",
+      "askAi": "Ask AI",
+      "explainAi": "Explain with AI"
     },
     "safeMode": {
       "off": "Off",
@@ -120,7 +122,8 @@
         "cancelled": "Cancelled",
         "skipped": "Skipped"
       },
-      "paramsInlined": "The parameter values were written into this statement as literals: this connection’s driver can’t bind them."
+      "paramsInlined": "The parameter values were written into this statement as literals: this connection’s driver can’t bind them.",
+      "fixAi": "Fix with AI"
     },
     "closeTransaction": {
       "title": "Close the tab with an open transaction?",
@@ -382,6 +385,7 @@
       "toolbar": {
         "label": "Plan actions",
         "analyze": "Run with ANALYZE",
+        "whySlow": "Why is this slow?",
         "layout": "Layout",
         "widthBy": "Bars by",
         "copy": "Copy",
@@ -530,6 +534,12 @@
     "duration": {
       "ms": "{value} ms",
       "seconds": "{value} s"
+    },
+    "ai": {
+      "suggestion": "AI suggestion",
+      "accept": "Accept",
+      "reject": "Reject",
+      "retry": "Retry"
     }
   }
 }

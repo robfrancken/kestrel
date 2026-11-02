@@ -78,6 +78,18 @@ describe('every RPC method', () => {
     );
     await call('groups.delete', () => core.groups.delete({ id: group.id, moveChildrenTo: null }));
     await call('ssh.configHosts', () => core.ssh.configHosts());
+    // WP 5.19: the cloud pickers.
+    await call('connections.cloud.tools', () => core.connections.cloud.tools());
+    await call('connections.cloud.awsProfiles', () => core.connections.cloud.awsProfiles());
+    await call('connections.cloud.kubeContexts', () =>
+      core.connections.cloud.kubeContexts({ kubeconfig: null }),
+    );
+    await call('connections.cloud.kubeNamespaces', () =>
+      core.connections.cloud.kubeNamespaces({ kubeconfig: null, context: null }),
+    );
+    await call('connections.cloud.kubeTargets', () =>
+      core.connections.cloud.kubeTargets({ kubeconfig: null, context: null, namespace: 'data' }),
+    );
     const hosts = await call('knownHosts.list', () => core.knownHosts.list());
     await call('knownHosts.remove', () =>
       core.knownHosts.remove({ id: hosts.find((h) => h.source === 'suite')!.id }),

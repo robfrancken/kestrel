@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  CloudFailureDataSchema,
   cloudConflict,
   ConnectionConfigSchema,
+  KubeContextSchema,
+  KubeTargetSchema,
   CORE_METHODS,
   SecretKeySchema,
   TestStepSchema,
@@ -138,5 +141,80 @@ describe('cloud tunnels and sign-in (WP 4.1)', () => {
     expect(SecretKeySchema.parse('cloudSecret')).toBe('cloudSecret');
     for (const step of ['tunnel', 'token'])
       expect(TestStepSchema.safeParse({ step, status: 'ok', durationMs: 3 }).success, step).toBe(true);
+  });
+});
+
+describe('cloud tunnels and sign-in (WP 5.19, 2.45.0)', () => {
+  const tls = (mode: string) => ({ mode, caFile: null, certFile: null, keyFile: null });
+  const entra: AuthConfig = { kind: 'azureEntra', tenantId: null, clientId: null, method: 'default' };
+
+  it('refuses sign-in without TLS (authNeedsTls), on the TLS mode field', () => {
+    for (const mode of ['disable', 'prefer'])
+      expect(cloudConflict({ ...draft, ssl: tls(mode), auth: iam }), mode).toMatchObject({
+        reason: 'authNeedsTls',
+        field: 'ssl.mode',
+      });
+    for (const mode of ['require', 'verify-ca', 'verify-full'])
+      expect(cloudConflict({ ...draft, ssl: tls(mode), auth: iam }), mode).toBeNull();
+    expect(cloudConflict({ ...draft, ssl: tls('disable'), auth: null })).toBeNull();
+  });
+
+  it('refuses Azure Entra ID below verify-full: its token works on every server that identity reaches', () => {
+    for (const mode of ['disable', 'prefer', 'require', 'verify-ca'])
+      expect(cloudConflict({ ...draft, ssl: tls(mode), auth: entra }), mode).toMatchObject({
+        reason: 'authNeedsTls',
+        field: 'ssl.mode',
+      });
+    expect(cloudConflict({ ...draft, ssl: tls('verify-full'), auth: entra })).toBeNull();
+  });
+
+  it('names a tunnel or command conflict before the TLS one', () => {
+    expect(
+      cloudConflict({ ...draft, ssl: tls('disable'), ssh: { hops: [sshHop] }, tunnel: ssm, auth: iam }),
+    ).toMatchObject({ reason: 'tunnelConflict' });
+    expect(
+      cloudConflict({ ...draft, ssl: tls('disable'), auth: iam, preConnect: command('password') }),
+    ).toMatchObject({ reason: 'authConflict' });
+  });
+
+  it('types the failure data of a cloud tool, and bounds the picker results', () => {
+    expect(CloudFailureDataSchema.safeParse({ phase: 'tunnel', tool: 'aws', reason: 'denied' }).success).toBe(
+      true,
+    );
+    expect(CloudFailureDataSchema.safeParse({ phase: 'token', tool: 'az' }).success).toBe(true);
+    expect(CloudFailureDataSchema.safeParse({ phase: 'tunnel', tool: 'aws', reason: 'oops' }).success).toBe(
+      false,
+    );
+    expect(CloudFailureDataSchema.safeParse({ phase: 'tunnel', tool: 'gcloud' }).success).toBe(false);
+    const context = { name: 'prod', cluster: 'eks', namespace: null, current: true, signIn: null };
+    expect(KubeContextSchema.parse(context)).toEqual(context);
+    const signIn = (count: number) => ({ command: 'aws', args: Array.from({ length: count }, () => 'x') });
+    expect(KubeContextSchema.safeParse({ ...context, signIn: signIn(40) }).success).toBe(true);
+    expect(KubeContextSchema.safeParse({ ...context, signIn: signIn(41) }).success).toBe(false);
+    const ports = (count: number) => Array.from({ length: count }, (_, i) => ({ port: i + 1, name: null }));
+    expect(KubeTargetSchema.safeParse({ kind: 'service', name: 'pg', ports: ports(64) }).success).toBe(true);
+    expect(KubeTargetSchema.safeParse({ kind: 'service', name: 'pg', ports: ports(65) }).success).toBe(false);
+  });
+
+  it('checks the picker parameters as the cloud fields are checked (review of #479, M1)', () => {
+    const namespaces = CORE_METHODS['connections.cloud.kubeNamespaces'].params;
+    const targets = CORE_METHODS['connections.cloud.kubeTargets'].params;
+    const contexts = CORE_METHODS['connections.cloud.kubeContexts'].params;
+    const ok = { kubeconfig: null, context: 'prod', namespace: 'data' };
+    expect(targets.safeParse(ok).success).toBe(true);
+    expect(targets.safeParse({ ...ok, context: null }).success).toBe(true);
+    for (const context of ['-x', '--kubeconfig=/tmp/k', 'a\nb', 'a\u0000b'])
+      expect(namespaces.safeParse({ kubeconfig: null, context }).success, context).toBe(false);
+    for (const namespace of ['Data', '-data', 'data-', 'a b', 'a.b', 'x'.repeat(64)])
+      expect(targets.safeParse({ ...ok, namespace }).success, namespace).toBe(false);
+    expect(targets.safeParse({ ...ok, namespace: 'a'.repeat(63) }).success).toBe(true);
+    for (const kubeconfig of [
+      '/home/me/.kube/config',
+      'C:\\Users\\me\\.kube\\config',
+      '\\\\server\\share\\config',
+    ])
+      expect(contexts.safeParse({ kubeconfig }).success, kubeconfig).toBe(true);
+    for (const kubeconfig of ['config', './config', '-x', '/a\nb', '~/.kube/config'])
+      expect(contexts.safeParse({ kubeconfig }).success, kubeconfig).toBe(false);
   });
 });
