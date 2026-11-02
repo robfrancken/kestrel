@@ -166,6 +166,24 @@ describe('stopping a session', () => {
     expect(toasts).toEqual([]);
   });
 
+  it('a second press while the question is open asks nothing more and stops nothing twice', async () => {
+    app = await mountActivity();
+    let answer: (yes: boolean) => void = () => undefined;
+    const confirm = vi
+      .spyOn(app.shell.dialogs, 'confirm')
+      .mockReturnValue(new Promise<boolean>((resolve) => (answer = resolve)));
+    const asked = stubConfirm(app, true);
+    const toasts = watchToasts(app);
+    await selected('4102');
+    await click('serverActivity.detail.cancelQuery');
+    await click('serverActivity.detail.cancelQuery');
+    expect(confirm).toHaveBeenCalledTimes(1);
+    answer(true);
+    await until(() => toasts.length > 0);
+    expect(asked).toHaveLength(1);
+    expect(toasts).toEqual([{ kind: 'success', title: 'The query of session 4102 was cancelled.' }]);
+  });
+
   it('a session that ended meanwhile says so and refreshes', async () => {
     app = await mountActivity();
     stubConfirm(app, true);

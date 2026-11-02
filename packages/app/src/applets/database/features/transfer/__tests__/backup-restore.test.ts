@@ -300,6 +300,26 @@ describe('restore', () => {
     expect(disabled('stopOnError')).toBe(false);
   });
 
+  it('never sends a drop or create option that was ticked and then disabled', async () => {
+    const a = await openRestore(CONNECTION_IDS.prodEu);
+    answerConfirm(a, true);
+    const calls = watchRequests(a);
+    await type('transfer.restore.path', '/backups/shop.dump');
+    await click('transfer.restore.clean');
+    await click('transfer.restore.createDatabase');
+    await type('transfer.restore.path', '/backups/shop.sql');
+    expect(byTestId('transfer.restore.clean')?.getAttribute('aria-checked')).toBe('false');
+    await click('transfer.restore.start');
+    await settle(30);
+    const sent = paramsOf(calls, 'transfer.restore') as { options: unknown }[];
+    expect(sent.at(-1)?.options).toEqual({
+      clean: false,
+      createDatabase: true,
+      stopOnError: true,
+      extraArgs: [],
+    });
+  });
+
   it('picks the file through the open dialog', async () => {
     const a = await openRestore(CONNECTION_IDS.prodEu);
     const openFile = vi.spyOn(a.shell.platform, 'openFile').mockResolvedValue(['/backups/shop.sql']);

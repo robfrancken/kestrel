@@ -219,11 +219,12 @@ async function confirmAskDeletes(draft: ConnectionDraft): Promise<boolean> {
 async function save(): Promise<string | null> {
   if (!store.draft || !valid.value || saving.value) return null;
   const draft = outgoing();
-  if (!(await confirmAskDeletes(draft))) return null;
+  // Busy before the confirm: Enter and a click while it is open would otherwise queue a second one, and a second save.
   saving.value = true;
-  saveError.value = null;
-  cloudStore.forget();
   try {
+    if (!(await confirmAskDeletes(draft))) return null;
+    saveError.value = null;
+    cloudStore.forget();
     const config = await core.connections.save({ draft });
     bag.reset();
     connections.upsert(config);

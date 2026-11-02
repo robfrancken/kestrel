@@ -90,6 +90,8 @@ export function createSession(
   /** The checked items' ids, in the diff's order. */
   const selection = (): string[] =>
     state.diff?.items.filter((i) => state.checked.has(i.id)).map((i) => i.id) ?? [];
+  /** The items the open review's SQL was written for: Apply runs exactly those. */
+  let reviewed: string[] = [];
 
   /** Forgets the last result: it compared other scopes. */
   function reset(): void {
@@ -160,8 +162,8 @@ export function createSession(
 
   async function apply(): Promise<void> {
     const diff = state.diff;
-    if (diff === null || state.script === null) return;
-    const ids = selection();
+    const ids = reviewed;
+    if (diff === null || ids.length === 0) return;
     const call = (confirmationToken?: string) =>
       ctx.core.diff.apply({
         diffId: diff.diffId,
@@ -221,14 +223,16 @@ export function createSession(
       state.focusedId = id;
     },
     async review() {
-      const { diff, script } = state;
-      if (diff === null || script === null || script.statements.length === 0) return;
-      // A Laravel migration is only what the user copies: the core applies the SQL, so the review shows that.
+      const diff = state.diff;
+      const ids = selection();
+      if (diff === null || ids.length === 0) return;
+      // Written afresh for the selection as it is now: the pane's script can lag behind it (the debounce, a request in
+      // flight). Always SQL: a Laravel migration is only what the user copies, and the core applies the SQL.
       try {
-        state.reviewScript =
-          state.format === 'sql'
-            ? script
-            : await ctx.core.diff.script({ diffId: diff.diffId, selection: selection(), format: 'sql' });
+        const script = await ctx.core.diff.script({ diffId: diff.diffId, selection: ids, format: 'sql' });
+        if (script.statements.length === 0) return;
+        reviewed = ids;
+        state.reviewScript = script;
         state.reviewing = true;
       } catch (cause) {
         failed(toSuiteError(cause));

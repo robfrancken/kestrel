@@ -108,6 +108,13 @@ function whyOff(flag: Flag): string | null {
   if (flag === 'createDatabase' && usesRunner.value) return t('transfer.restore.why.runner');
   return null;
 }
+// What is sent and shown: a flag that can't apply is off, even when it was ticked before it was disabled. The core
+// picks pg_restore by the file's content, not its name, so a ticked drop could still run on a custom archive named .sql.
+const sent = computed<RestoreOptions>(() => ({
+  ...options.value,
+  clean: options.value.clean && whyOff('clean') === null,
+  createDatabase: options.value.createDatabase && whyOff('createDatabase') === null,
+}));
 function flagLabel(flag: Flag): string {
   const database = target.value?.database;
   if (flag === 'stopOnError' || !database) return t(`transfer.restore.${flag}`);
@@ -162,16 +169,16 @@ async function run(): Promise<boolean> {
     confirmationToken ? { confirmationToken } : {};
   const jobId = usesRunner.value
     ? await submitConfirmed(ctx, 'sqlFile', (c) =>
-        ctx.core.transfer.runSqlFile({ ...base, stopOnError: options.value.stopOnError, ...token(c) }),
+        ctx.core.transfer.runSqlFile({ ...base, stopOnError: sent.value.stopOnError, ...token(c) }),
       )
     : sqlite.value
       ? await withConnectionClosed(ctx, current.connectionId, () =>
           submitConfirmed(ctx, 'restore', (c) =>
-            ctx.core.transfer.restore({ ...base, options: options.value, ...token(c) }),
+            ctx.core.transfer.restore({ ...base, options: sent.value, ...token(c) }),
           ),
         )
       : await submitConfirmed(ctx, 'restore', (c) =>
-          ctx.core.transfer.restore({ ...base, options: options.value, ...token(c) }),
+          ctx.core.transfer.restore({ ...base, options: sent.value, ...token(c) }),
         );
   if (jobId === null) return false;
   await jobs.started(ctx.core);
@@ -274,7 +281,7 @@ const toolAlert = computed(() => {
               <div class="flex items-center gap-2">
                 <CommonCheckbox
                   :id="`transfer-restore-${flag}`"
-                  :model-value="options[flag]"
+                  :model-value="sent[flag]"
                   :disabled="whyOff(flag) !== null"
                   :aria-describedby="flagNote(flag) ? `transfer-restore-${flag}-note` : undefined"
                   :data-testid="`transfer.restore.${flag}`"

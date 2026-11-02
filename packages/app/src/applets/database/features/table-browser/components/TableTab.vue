@@ -76,7 +76,7 @@ const reviewLabels = computed<ReviewLabels>(() => ({
   title: t('tableBrowser.review.title'),
   description: t('tableBrowser.review.description', { table: table.value }),
   commit: t('tableBrowser.review.commit', { count: formatCount(pending.value) }, pending.value),
-  discard: t('tableBrowser.review.discard'),
+  discard: t('tableBrowser.review.discard', { count: formatCount(pending.value) }, pending.value),
   cancel: t('tableBrowser.review.cancel'),
   warnings: t('tableBrowser.review.warnings'),
   loading: t('tableBrowser.review.loading'),

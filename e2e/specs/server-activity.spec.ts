@@ -200,6 +200,7 @@ test.describe('on Postgres', () => {
       await page.keyboard.press('ArrowLeft');
       await expect(activity.detail).toContainText("SET name = 'holder'");
       await page.keyboard.press('ControlOrMeta+.');
+      await page.getByTestId('shell.dialog.confirm').click();
       await expect(page.getByTestId('safety.confirm.dialog')).toBeVisible();
       await page.keyboard.press('Escape');
       await expect(page.getByTestId('safety.confirm.dialog')).toBeHidden();

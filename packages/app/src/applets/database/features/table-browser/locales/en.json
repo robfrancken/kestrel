@@ -145,7 +145,7 @@
       "title": "Review changes",
       "description": "These statements run in one transaction on {table}.",
       "commit": "Commit {count} change | Commit {count} changes",
-      "discard": "Discard changes",
+      "discard": "Discard {count} change | Discard {count} changes",
       "cancel": "Keep editing",
       "warnings": "Warnings",
       "loading": "Generating SQL…",

@@ -107,6 +107,9 @@ export async function explainProcess(
   }
 }
 
+/** The sessions a kill is asking about or running for, by connection and process id. */
+const killing = new Set<string>();
+
 /**
  * Cancels the session's query or ends it. The core decides whether to ask; the safety feature's dialog asks, naming
  * the session, with the button saying what happens. Stopping another account's statement is asked here first, at
@@ -114,6 +117,22 @@ export async function explainProcess(
  * out of date.
  */
 export async function killSession(
+  ctx: ActionContext,
+  args: { connectionId: string; process: ServerProcess; mode: KillMode },
+): Promise<'done' | 'cancelled' | 'failed'> {
+  // One kill per session at a time: a second press while the first is asking would queue another question, and once
+  // confirmed it could stop the session's next statement.
+  const key = `${args.connectionId}\u0000${args.process.id}`;
+  if (killing.has(key)) return 'cancelled';
+  killing.add(key);
+  try {
+    return await kill(ctx, args);
+  } finally {
+    killing.delete(key);
+  }
+}
+
+async function kill(
   ctx: ActionContext,
   args: { connectionId: string; process: ServerProcess; mode: KillMode },
 ): Promise<'done' | 'cancelled' | 'failed'> {
