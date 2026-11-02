@@ -24,6 +24,8 @@ export const EGRESS_REASONS = {
    * tunnels use the same reason.
    */
   tunnel: 'tunnel',
+  /** Cloud sign-in's own call (WP 5.19): Entra's token endpoint, with a client secret. */
+  signIn: 'signIn',
 } as const;
 
 export type HostRule = Omit<AllowRule, 'purpose'>;

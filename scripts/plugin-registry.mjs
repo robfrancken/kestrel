@@ -74,6 +74,24 @@ function publicKeyObject(publicKey) {
   }
 }
 
+/** Whether `keys` is a list keys.ts would load (parseRegistryKeys): known statuses, ids that match their keys, no repeat. */
+function validKeys(keys) {
+  return (
+    Array.isArray(keys) &&
+    keys.every(
+      (key) =>
+        key !== null &&
+        typeof key === 'object' &&
+        Object.keys(key).sort().join() === 'keyId,publicKey,status' &&
+        ['active', 'next', 'retired', 'revoked'].includes(key.status) &&
+        typeof key.publicKey === 'string' &&
+        publicKeyObject(key.publicKey) !== null &&
+        key.keyId === keyIdOf(key.publicKey),
+    ) &&
+    new Set(keys.map((key) => key.keyId)).size === keys.length
+  );
+}
+
 /**
  * Checks registry.json's bytes as openSignedRegistry does for a newly fetched list (an `active` or `next` key only).
  * Answers the keyId and the index text; throws Refused naming the REGISTRY_PROBLEMS reason.
@@ -98,6 +116,7 @@ function openRegistry(file, keys) {
     /^[A-Za-z0-9+/]+={0,2}$/.test(outer.signature) &&
     Buffer.from(outer.signature, 'base64').length === SIGNATURE_BYTES &&
     typeof outer.index === 'string' &&
+    !/\p{Cs}/u.test(outer.index) &&
     Buffer.byteLength(outer.index, 'utf8') <= MAX_INDEX_BYTES;
   if (!envelope)
     throw new Refused(
@@ -256,7 +275,10 @@ async function verifyRegistry(args) {
     if (error?.code === 'ENOENT') throw error;
     keys = null;
   }
-  if (!Array.isArray(keys)) throw new Refused(`${keysFile} isn’t a JSON list of keys.`);
+  if (!validKeys(keys))
+    throw new Refused(
+      `${keysFile} isn’t a list of keys the app would load: each { keyId, publicKey, status } with a known status and the key's own id, once.`,
+    );
   const { keyId } = openRegistry(await readFile(file), keys);
   console.log(`${file} verifies: signed by ${keyId}.`);
 }

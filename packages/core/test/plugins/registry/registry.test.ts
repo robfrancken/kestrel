@@ -1,4 +1,4 @@
-import type { EgressPurpose } from '@suite/contracts';
+import { CORE_METHODS, type EgressPurpose } from '@suite/contracts';
 import { createEgressGate, memoryLedgerSink, type EgressGate } from '@suite/egress';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -212,5 +212,95 @@ describe('plugins.index through the registry service', () => {
       problem: { reason: 'notSetUp' },
     });
     expect(registry.requests).toEqual([]);
+  });
+});
+
+describe('plugins.index: review of #506', () => {
+  it('keeps the mark of a cached row that no longer verifies, unless its key is revoked or unknown (item 3)', async () => {
+    publish({ sequence: 10 });
+    await service().index('always');
+    // The row's bytes no longer verify, but the key that signed them is still known: the mark stays.
+    row = {
+      ...(row as PluginRegistryCacheRow),
+      registryBytes: publish({ sequence: 10 }, { tamper: 'signature' }),
+    };
+    expect(await service().index('never')).toMatchObject({ state: 'none' });
+    expect(row).not.toBeNull();
+    publish({ sequence: 9 });
+    expect((await service().index('always')).problem?.reason).toBe('rolledBack');
+    publish({ sequence: 10, expiresInDays: 30 });
+    expect((await service().index('always')).problem?.reason).toBe('rolledBack');
+    // The same list again verifies, and replaces the row.
+    publish({ sequence: 10 });
+    expect(await service().index('always')).toMatchObject({ state: 'fresh', problem: null });
+    publish({ sequence: 11 });
+    expect(await service().index('always')).toMatchObject({ state: 'fresh', problem: null });
+    expect(row?.sequence).toBe(11);
+  });
+
+  it('drops a cached row signed by a key this version doesn’t know, mark and all (item 3)', async () => {
+    publish({ sequence: 1000 });
+    await service().index('always');
+    const withoutActive = registry.keys().filter((key) => key.keyId !== registry.keyId('active'));
+    expect(await service(withoutActive).index('never')).toMatchObject({ state: 'none' });
+    expect(row).toBeNull();
+  });
+
+  it('cuts problem.message to 200 and source to 253 characters, so the answer fits the contract (item 2)', async () => {
+    const host = Array.from({ length: 6 }, () => 'a'.repeat(60)).join('.');
+    settings['plugins.registryUrl'] = `https://${host}/registry.json`;
+    const failing = {
+      allow: () => ({ revoke: () => undefined }),
+      fetch: () => Promise.reject(new Error('unreachable')),
+    } as unknown as EgressGate;
+    const answer = await createRegistryService({
+      store,
+      gate: failing,
+      keys: registry.keys(),
+      appVersion: '1.0.0',
+      platform: 'darwin-arm64',
+      now: () => clock,
+      logger: silent,
+    }).index('always');
+    expect(answer.problem?.reason).toBe('network');
+    expect(answer.problem?.message.length).toBeLessThanOrEqual(200);
+    expect(answer.source.length).toBeLessThanOrEqual(253);
+    expect(CORE_METHODS['plugins.index'].result.safeParse(answer).success).toBe(true);
+  });
+
+  it('refuses a body with a content-encoding other than identity (item 4)', async () => {
+    publish({ sequence: 10 });
+    registry.serve('/registry.json', registry.publish(sampleIndex(registry.origin, { now: clock })), {
+      'content-encoding': 'gzip',
+    });
+    expect((await service().index('always')).problem?.reason).toBe('invalid');
+    expect(row).toBeNull();
+  });
+
+  it("doesn't let one caller's cancel end the fetch another caller waits for (item 4)", async () => {
+    publish();
+    registry.delay(200);
+    const registryService = service();
+    const first = new AbortController();
+    const one = registryService.index('always', first.signal);
+    const two = registryService.index('always', new AbortController().signal);
+    first.abort();
+    await expect(one).rejects.toMatchObject({ code: 'CANCELLED' });
+    expect(await two).toMatchObject({ state: 'fresh', problem: null });
+    expect(fetches()).toBe(1);
+  });
+
+  it('ends the shared fetch once every caller has cancelled (item 4)', async () => {
+    publish();
+    registry.delay(500);
+    const registryService = service();
+    const callers = [new AbortController(), new AbortController()];
+    const answers = callers.map((caller) => registryService.index('always', caller.signal));
+    for (const caller of callers) caller.abort();
+    for (const answer of answers) await expect(answer).rejects.toMatchObject({ code: 'CANCELLED' });
+    expect(row).toBeNull();
+    // The next ask starts a new fetch rather than joining the cancelled one.
+    registry.delay(0);
+    expect(await registryService.index('always')).toMatchObject({ state: 'fresh' });
   });
 });

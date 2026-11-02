@@ -72,14 +72,23 @@ export function awsEnvironment(opts: AwsEnvironmentOptions = {}): NodeJS.Process
 export const kubectlEnvironment = (opts: ToolEnvironmentOptions = {}): NodeJS.ProcessEnv =>
   baseEnvironment(opts);
 
-/** `az`'s environment. */
-export const azEnvironment = (opts: ToolEnvironmentOptions = {}): NodeJS.ProcessEnv => baseEnvironment(opts);
+/** `az`'s environment: no telemetry, and only errors on stderr (WP 5.19 plan §3.5). */
+export const azEnvironment = (opts: ToolEnvironmentOptions = {}): NodeJS.ProcessEnv => ({
+  ...without(
+    baseEnvironment(opts),
+    ['AZURE_CORE_COLLECT_TELEMETRY', 'AZURE_CORE_ONLY_SHOW_ERRORS'],
+    opts.platform ?? process.platform,
+  ),
+  AZURE_CORE_COLLECT_TELEMETRY: 'false',
+  AZURE_CORE_ONLY_SHOW_ERRORS: 'true',
+});
 
 /** A tool's own environment without anything the connection adds (no plugin, no keys): its `--version`'s. */
 export const cloudToolEnvironment = (
   tool: CloudTool,
   opts: ToolEnvironmentOptions = {},
-): NodeJS.ProcessEnv => (tool === 'aws' ? awsEnvironment(opts) : baseEnvironment(opts));
+): NodeJS.ProcessEnv =>
+  tool === 'aws' ? awsEnvironment(opts) : tool === 'az' ? azEnvironment(opts) : baseEnvironment(opts);
 
 /**
  * The folder a cloud tool runs in: on Windows its own (`aws.exe` finds the plugin by name, and that search includes the
