@@ -75,10 +75,13 @@ describe('dialog options grant purposes', () => {
     for (const grant of ['import', 'database', 'key']) expect(openFileOptions({ grant })).toEqual({ grant });
     expect(saveFileOptions({ grant: 'database' })).toEqual({ grant: 'database' });
     expect(openDirectoryOptions({ grant: 'project' })).toEqual({ grant: 'project' });
+    expect(openDirectoryOptions({ grant: 'sync' })).toEqual({ grant: 'sync' });
     expect(() => openFileOptions({ grant: 'project' })).toThrow(TypeError);
     expect(() => openFileOptions({ grant: 'read' })).toThrow(TypeError);
     expect(() => saveFileOptions({ grant: 'key' })).toThrow(TypeError);
     expect(() => saveFileOptions({ grant: 'import' })).toThrow(TypeError);
     expect(() => openDirectoryOptions({ grant: 'database' })).toThrow(TypeError);
+    expect(() => openDirectoryOptions({ grant: 'other' })).toThrow(TypeError);
+    expect(() => openFileOptions({ grant: 'sync' })).toThrow(TypeError);
   });
 });

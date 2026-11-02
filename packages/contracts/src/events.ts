@@ -8,6 +8,7 @@ import { DEPLOY_EVENTS } from './applets/deploy/events';
 import { CAPTURE_EVENTS } from './capture';
 import { MCP_EVENTS } from './mcp';
 import { AI_EVENTS } from './ai';
+import { SYNC_EVENTS } from './sync';
 import { event, type PayloadOf } from './catalog';
 import { ConnectionStateSchema } from './connections';
 import { ConsoleEntrySchema } from './console';
@@ -146,6 +147,11 @@ export const CORE_EVENTS = {
   ...MCP_EVENTS,
   // WPs 5.16 and 5.17 (2.42.0).
   ...AI_EVENTS,
+  // WP 5.20 (2.47.0): sync's status; and, for every writer (a window, an import, sync), that connections, groups or
+  // their secrets changed, or saved queries or their folders did, so each window reloads its lists.
+  ...SYNC_EVENTS,
+  'connections.changed': event(z.strictObject({}), 'broadcast'),
+  'savedQueries.changed': event(z.strictObject({}), 'broadcast'),
 } as const;
 
 export type CoreEventName = keyof typeof CORE_EVENTS;

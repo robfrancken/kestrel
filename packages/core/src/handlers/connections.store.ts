@@ -22,6 +22,7 @@ import { preConnectProblems } from '../runtime/pre-connect';
 import { egressOf, runtimeInternals } from '../runtime/internals';
 import { engineDialect } from '../runtime/safety';
 import { refuseCloudConflict } from '../runtime/connection-manager';
+import { refuseCloudProblems } from '../tunnels/validate';
 import { defineHandlers, type HandlerContext } from '../server/handlers';
 import type { CoreServices } from '../services';
 import type { AppStore } from '../store/types';
@@ -80,6 +81,7 @@ const endpointChanged = (
  */
 function validateRunnable(services: CoreServices, draft: ConnectionDraft): void {
   refuseCloudConflict(draft);
+  refuseCloudProblems(draft);
   if (draft.startupSql?.trim()) {
     const problems = startupProblems(draft.startupSql, engineDialect(services.drivers, draft.engine));
     if (problems.length > 0)

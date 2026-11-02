@@ -78,6 +78,35 @@ import type {
 } from '@suite/contracts';
 import type { LedgerRow, LedgerUse } from '@suite/egress';
 
+/** Cloud tunnels plan §3.4.1: what started a tracked child process. */
+export type TrackedProcessKind = 'cloudTunnel' | 'externalDriver';
+
+/**
+ * Cloud tunnels plan §3.4.1: a child process the core started and must not outlive (a cloud tunnel's tool, an external
+ * driver's host). `program` and `startedAt` are what `processIdentity` (jobs/identity.ts) read for the pid once it ran,
+ * so the next start kills the pid only while it is still that process.
+ */
+export interface TrackedProcess {
+  kind: TrackedProcessKind;
+  /** Who started it, e.g. `cloudTunnel:<connectionId>`. */
+  owner: string;
+  pid: number;
+  program: string;
+  /** ISO. */
+  startedAt: string;
+}
+
+/** The `tracked_processes` rows (`AppStore['trackedProcesses']`). */
+export interface TrackedProcesses {
+  /** Adds the row, or replaces the one for its owner and pid. */
+  add(row: TrackedProcess): void;
+  /** Removing a row that isn't there is a no-op. */
+  remove(owner: string, pid: number): void;
+  /** By owner, then pid. */
+  list(): TrackedProcess[];
+  clear(): void;
+}
+
 /**
  * ROB-89: a SQL file the user chose in main's open or save dialog (or the OS opened with the app), by its real path.
  * sqlFiles.* touch only these (files/grants.ts).
@@ -897,6 +926,8 @@ export interface AppStore {
     /** Every row, by applet, host and port. */
     list(): LedgerRow[];
   };
+  /** Cloud tunnels plan §3.4.1: the children to kill at the next start if the core didn't stop them. */
+  trackedProcesses: TrackedProcesses;
   /**
    * Database 1.x amendment 2: programs the user approved in main's native dialog (pre-connect invocations, by
    * `invocationHash`; since ROB-121 also transfer tools, PHP and the editor command). Only the core adds one, after

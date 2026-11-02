@@ -69,6 +69,7 @@ import {
   type StoredSecret,
   type StoredProvisionRun,
   type StoredServerJob,
+  type TrackedProcess,
   provisionRunSummary,
   serverJobSummary,
   UNFINISHED_PROVISION_RUN_STATES,
@@ -274,6 +275,8 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
   let notifications: SuiteNotification[] = [];
   const ledger = memoryLedgerSink();
   const approvals = new Set<string>();
+  // By `owner\0pid`.
+  const tracked = new Map<string, TrackedProcess>();
   const mcpState: McpStateRecord = {
     enabled: false,
     sources: { findings: false, requests: false, deploys: false },
@@ -1338,6 +1341,27 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
       add(hash) {
         open();
         approvals.add(hash);
+      },
+    },
+    trackedProcesses: {
+      add(row) {
+        open();
+        tracked.set(`${row.owner}\0${row.pid}`, { ...row });
+      },
+      remove(owner, pid) {
+        open();
+        tracked.delete(`${owner}\0${pid}`);
+      },
+      list() {
+        open();
+        // SQLite's binary order: by owner, then pid.
+        return [...tracked.values()]
+          .sort((a, b) => (a.owner < b.owner ? -1 : a.owner > b.owner ? 1 : a.pid - b.pid))
+          .map((row) => ({ ...row }));
+      },
+      clear() {
+        open();
+        tracked.clear();
       },
     },
     mcp: {
