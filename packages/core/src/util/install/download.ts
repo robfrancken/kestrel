@@ -30,7 +30,6 @@ export interface DownloadSource {
 
 export interface DownloadDeps {
   gate: EgressGate;
-  installId: string;
   signal: AbortSignal;
   onProgress(received: number, total: number): void;
   /** No byte for this long gives up (default 60 s). */

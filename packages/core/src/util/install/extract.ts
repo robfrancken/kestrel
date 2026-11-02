@@ -68,8 +68,9 @@ function linkStaysInside(at: string, target: string): boolean {
 }
 
 /**
- * A check of each path for a second spelling of a name already seen, folded (NFC, then lower case), its folders
- * included: `A/x` and `a/y` collide on `A` and `a`. Answers the problem, or null.
+ * A check of each path for a second spelling of a name already seen, folded (NFC, then upper and lower case, as file
+ * systems fold: `ſ` is `s`, `ı` is `i`, `ς` is `σ`; review of #491), its folders included: `A/x` and `a/y` collide on
+ * `A` and `a`. Answers the problem, or null.
  */
 function caseCollisions(): (name: string) => string | null {
   const seen = new Map<string, string>();
@@ -77,7 +78,7 @@ function caseCollisions(): (name: string) => string | null {
     const parts = name.split('/');
     for (let end = 1; end <= parts.length; end++) {
       const spelled = parts.slice(0, end).join('/');
-      const folded = spelled.normalize('NFC').toLowerCase();
+      const folded = spelled.normalize('NFC').toUpperCase().toLowerCase();
       const before = seen.get(folded);
       if (before === undefined) seen.set(folded, spelled);
       else if (before !== spelled) return `${before} and ${spelled} are one name on some systems`;
