@@ -430,7 +430,15 @@ describe('settings (spec 02 §11)', () => {
       'http://localhost:8/r',
     ])
       expect(parseSettingValue('plugins.registryUrl', value), value).toBe(value);
-    for (const value of ['http://example.com/x', 'file:///x', 'ftp://example.com/x', 'not a url'])
+    for (const value of [
+      'http://example.com/x',
+      'file:///x',
+      'ftp://example.com/x',
+      'not a url',
+      // Review of #498: no credentials in the URL.
+      'https://user:pass@mirror.example.com/registry.json',
+      'https://user@mirror.example.com/registry.json',
+    ])
       expect(() => parseSettingValue('plugins.registryUrl', value), value).toThrow();
     expect(NON_PORTABLE_SETTINGS).toContain('plugins.registryUrl');
   });

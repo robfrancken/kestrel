@@ -15,11 +15,13 @@ import { ReviewRoleSchema } from './applets/review/checklists';
 
 const int = (min: number, max = Number.MAX_SAFE_INTEGER) => z.number().int().min(min).max(max);
 
-/** `plugins.registryUrl`: empty, an https URL, or an http URL to a loopback host. */
+/** `plugins.registryUrl`: empty, an https URL, or an http URL to a loopback host; never with a user or password. */
 function isRegistryUrl(value: string): boolean {
   if (value === '') return true;
   try {
     const url = new URL(value);
+    // No credentials in it: the setting is plain text, and a mirror needs none.
+    if (url.username !== '' || url.password !== '') return false;
     if (url.protocol === 'https:') return true;
     const host = url.hostname.replace(/^\[|\]$/g, '');
     return (

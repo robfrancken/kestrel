@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ConfirmPluginParamsSchema,
   DRIVER_UNAVAILABLE_REASONS,
+  InstalledPluginSchema,
   PLUGIN_REASONS,
   PluginListingSchema,
   PluginProgressSchema,
@@ -76,6 +77,14 @@ describe('PluginListingSchema', () => {
       'http://github.com/octocat/x',
     ])
       expect(PluginListingSchema.safeParse({ ...listing, repository }).success, repository).toBe(false);
+    for (const name of ['.', '..'])
+      expect(
+        PluginListingSchema.safeParse({ ...listing, repository: `https://github.com/octocat/${name}` })
+          .success,
+        name,
+      ).toBe(false);
+    const longProtocol = { ...version, protocol: `1.${'0'.repeat(15)}` };
+    expect(PluginListingSchema.safeParse({ ...listing, versions: [longProtocol] }).success).toBe(false);
     const postgres = {
       ...version,
       claims: { ...claims, engines: [{ engine: 'postgres', displayName: 'Postgres' }] },
@@ -144,6 +153,33 @@ describe('the reasons', () => {
   it('names untrusted and revoked drivers, a retired key, and the install and rollback refusals', () => {
     expect(DRIVER_UNAVAILABLE_REASONS).toEqual(expect.arrayContaining(['untrusted', 'revoked']));
     expect(REGISTRY_PROBLEMS).toEqual(expect.arrayContaining(['keyRetired', 'keyRevoked', 'unknownKey']));
-    expect(PLUGIN_REASONS).toEqual(['notNewer', 'noPrevious']);
+    expect(PLUGIN_REASONS).toEqual(['notChosen', 'notNewer', 'noPrevious']);
+  });
+});
+
+describe('InstalledPluginSchema (review of #498)', () => {
+  it('bounds the unavailable message', () => {
+    const installed = {
+      id: 'evil',
+      name: 'Evil',
+      version: '1.0.0',
+      previousVersion: null,
+      source: 'registry',
+      publisher: null,
+      claims,
+      archiveSha256: 'e'.repeat(64),
+      installedAt: '2026-10-20T09:00:00.000Z',
+      status: 'unavailable',
+      unavailable: { reason: 'revoked', message: 'Revoked.' },
+      update: null,
+      conformance: null,
+    };
+    expect(InstalledPluginSchema.safeParse(installed).success).toBe(true);
+    expect(
+      InstalledPluginSchema.safeParse({
+        ...installed,
+        unavailable: { reason: 'revoked', message: 'x'.repeat(201) },
+      }).success,
+    ).toBe(false);
   });
 });

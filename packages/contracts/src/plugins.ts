@@ -69,10 +69,11 @@ export const REGISTRY_PROBLEMS = [
 export type RegistryProblem = (typeof REGISTRY_PROBLEMS)[number];
 
 /**
- * `data.reason` of an INVALID_INPUT from `plugins.*`. `notNewer`: an install of a version at or below the trusted,
- * ready one (going back is only through Roll back); `noPrevious`: a rollback with no previous version.
+ * `data.reason` of an INVALID_INPUT from `plugins.*`. `notChosen`: installFile of a path the user didn't pick (grant
+ * `plugin`); `notNewer`: an install of a version at or below the trusted, ready one (going back is only through Roll
+ * back); `noPrevious`: a rollback with no previous version.
  */
-export const PLUGIN_REASONS = ['notNewer', 'noPrevious'] as const;
+export const PLUGIN_REASONS = ['notChosen', 'notNewer', 'noPrevious'] as const;
 export type PluginReason = (typeof PLUGIN_REASONS)[number];
 
 /** A registry driver's publisher: its GitHub account, which the first submission fixes. `url` is its profile. */
@@ -187,7 +188,8 @@ const githubLogin = z.string().regex(/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/);
 /** Exactly `https://github.com/<owner>/<repo>`: a driver's repository is public on GitHub. */
 const githubRepository = z
   .string()
-  .regex(/^https:\/\/github\.com\/[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/);
+  .regex(/^https:\/\/github\.com\/[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/)
+  .refine((url) => !/\/\.{1,2}$/.test(url), "A repository's name is never . or ..");
 const uniqueSorted = (items: readonly string[]): boolean =>
   items.every((item, i) => i === 0 || (items[i - 1] ?? '') < item);
 
@@ -232,7 +234,10 @@ export const ConformanceSummarySchema = z.object({
 
 export const PluginVersionListingSchema = z.object({
   version: semver,
-  protocol: z.string().regex(/^\d+\.\d+$/),
+  protocol: z
+    .string()
+    .max(16)
+    .regex(/^\d+\.\d+$/),
   publishedAt: iso,
   platforms: z.array(z.string().max(32)).max(6),
   claims: PluginClaimsSchema,
@@ -279,7 +284,7 @@ export const InstalledPluginSchema = z.object({
   archiveSha256: sha256,
   installedAt: iso,
   status: z.enum(['ready', 'unavailable']),
-  unavailable: z.object({ reason: z.enum(DRIVER_UNAVAILABLE_REASONS), message: z.string() }).nullable(),
+  unavailable: z.object({ reason: z.enum(DRIVER_UNAVAILABLE_REASONS), message: text }).nullable(),
   update: semver.nullable(),
   conformance: ConformanceSummarySchema.nullable(),
 });
@@ -309,8 +314,9 @@ export const PLUGINS_METHODS = {
     '5.2',
   ),
   'plugins.installed': method(z.strictObject({}), z.array(InstalledPluginSchema), '5.2'),
-  // After main's trust prompt: PROMPT_CANCELLED on a decline. INVALID_INPUT `notNewer` (before the prompt) for a
-  // version at or below the trusted, ready one.
+  // After main's trust prompt: PROMPT_CANCELLED on a decline. Before the prompt: INVALID_INPUT `notNewer` for a version
+  // at or below the trusted, ready one; NOT_FOUND for a version the list doesn't have; UNSUPPORTED for a listing that
+  // isn't installable (its `installable.message`).
   'plugins.install': method(
     z.strictObject({ id: ExternalIdSchema, version: semver, windowId }),
     installId,

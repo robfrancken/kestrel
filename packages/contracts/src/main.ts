@@ -165,14 +165,15 @@ export const MAIN_METHODS = {
     '10.5',
   ),
 
+  // WP 5.2 (2.48.0): the trust prompt before a driver is installed or updated, asked only by the core. Main words it
+  // from these fields: the publisher (or "an unknown publisher" for a file), the claims, the conformance summary, and
+  // what changed since the previous version's prompt.
+  'main.confirmPlugin': method(ConfirmPluginParamsSchema, ConfirmedSchema, '5.2'),
+
   // Deploy Phase 4 plan §3.6 (approval note, PR 10): the CI deploy key's private half, put on the clipboard once
   // and never shown in a window, which has no route here. Main clears the clipboard after 60 s if it still holds the
   // key, and logs nothing of it. The field is `secret` so both redactors scrub it from any log by mistake. `copied`
   // is false when the clipboard couldn't take it.
-  // WP 5.2 (2.48.0): the trust prompt before a driver is installed or updated, asked only by the core. Main words it
-  // from these fields: the publisher (or "an unknown publisher" for a file), the claims, the conformance summary, and
-  // what changed since the previous version's prompt.
-  'main.confirmPlugin': method(ConfirmPluginParamsSchema, z.object({ confirmed: z.boolean() }), '5.2'),
   'main.copySecret': method(
     z.strictObject({ secret: z.string().min(1).max(4096) }),
     z.object({ copied: z.boolean() }),
