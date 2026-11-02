@@ -140,6 +140,12 @@ export interface ConnectParams {
   socketPath: string | null;
   user: string | null;
   password: string | null;
+  /**
+   * WP 5.19 (2.45.0): `password` is a short-lived token from this cloud sign-in, not a stored password. A MySQL driver
+   * may answer `mysql_clear_password` with it only over TLS; a SQL Server driver signs in with an `azureEntra` token as
+   * an Entra access token. Absent: an ordinary password.
+   */
+  cloudToken?: 'awsRdsIam' | 'azureEntra';
   database: string | null;
   file: string | null;
   /** File contents, loaded by the core. */

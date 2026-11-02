@@ -4,6 +4,7 @@ import {
   SuiteErrorException,
   isSuiteError,
   toSuiteError,
+  type CloudFieldProblem,
   type ConnectionConfig,
   type ConnectionDraft,
   type ConnectionInfo,
@@ -244,6 +245,8 @@ async function doOpen(
   const unavailable = driverInfo(connection.engine, driversFor(mock.scenario))?.unavailable;
   if (unavailable)
     throw suiteError('UNSUPPORTED', unavailable.message, { data: { reason: unavailable.reason } });
+  // Like the core from WP 5.19: a row saved before the cloud checks existed never passed them.
+  refuseCloudProblems(connection);
   const server = mock.server(connectionId);
   const open: OpenConnection = mock.open.get(connectionId) ?? {
     connectionId,
@@ -267,6 +270,11 @@ async function doOpen(
     if (connection.preConnect) {
       setState(mock, open, 'preConnecting');
       await runPreConnect(mock, connection.preConnect, attempt);
+    }
+    // WP 5.19: a cloud tunnel starts where SSH would (never both: cloudConflict).
+    if (connection.tunnel) {
+      setState(mock, open, 'tunnelConnecting', tunnelLabel(connection.tunnel));
+      await step();
     }
     const hops = connection.ssh?.hops ?? [];
     for (const [hop, config] of hops.entries()) {
@@ -302,7 +310,13 @@ async function doOpen(
     const failure = mock.scenario.connectFailures[connectionId];
     if (failure) throw new SuiteErrorException(failure);
     // A command whose output is the password provides it (§7.1).
+    // Cloud sign-in mints a token instead (WP 5.19).
+    if (connection.auth) {
+      setState(mock, open, 'signingIn', connection.auth.kind);
+      await step();
+    }
     const needsPassword =
+      !connection.auth &&
       connection.engine !== 'sqlite' &&
       (connection.preConnect?.output ?? 'none') === 'none' &&
       connection.secretPolicy.dbPassword === 'ask' &&
@@ -391,21 +405,56 @@ export function releaseOrigin(mock: MockState, origin: OriginPort): void {
 }
 
 /** Tries a draft without saving it (spec 02 §5.4, connections.test). */
-/** Like the core: a cloud tunnel with SSH, or cloud sign-in with a password-printing command, is INVALID_INPUT. */
-export function refuseCloudConflict(draft: ConnectionDraft): void {
+/** A cloud field's problem, or null: the mock's stand-in for the core's checks (WP 5.19 PR 2's `cloudProblems`). */
+function cloudFieldProblem(value: string): CloudFieldProblem['reason'] | null {
+  if (value.startsWith('-')) return 'optionLike';
+  // eslint-disable-next-line no-control-regex -- control characters are what this refuses
+  return /[\u0000-\u001f\u007f]/.test(value) ? 'format' : null;
+}
+
+/** Each string field of a cloud tunnel and sign-in, by path (`tunnel.namespace`, `tunnel.resource.name`). */
+function cloudFields(value: unknown, path: string): [string, string][] {
+  if (typeof value === 'string') return [[path, value]];
+  if (value === null || typeof value !== 'object') return [];
+  return Object.entries(value).flatMap(([key, item]) => cloudFields(item, `${path}.${key}`));
+}
+
+/**
+ * Like the core, on save, test and open: a cloud tunnel with SSH, cloud sign-in with a password-printing command or
+ * without TLS (`cloudConflict`), and a cloud field that reads as an option or holds a control character
+ * (`cloudField`), are INVALID_INPUT.
+ */
+export function refuseCloudProblems(
+  draft: Pick<ConnectionDraft, 'ssh' | 'tunnel' | 'auth' | 'preConnect' | 'ssl'>,
+): void {
   const conflict = cloudConflict(draft);
   if (conflict)
     throw suiteError('INVALID_INPUT', conflict.message, {
       data: { reason: conflict.reason, field: conflict.field },
     });
+  const problems: CloudFieldProblem[] = [
+    ...cloudFields(draft.tunnel, 'tunnel'),
+    ...cloudFields(draft.auth, 'auth'),
+  ].flatMap(([field, value]) => {
+    const reason = cloudFieldProblem(value);
+    return reason === null ? [] : [{ field, reason }];
+  });
+  if (problems.length > 0)
+    throw suiteError('INVALID_INPUT', `${problems[0]?.field ?? 'A cloud field'} isn't valid`, {
+      data: { reason: 'cloudField', problems },
+    });
 }
 
 /**
  * Where a connection sends its secrets, as the core's secretEndpoint: the engine, host, port, socket, TLS mode, each
- * hop's alias, host, port and user, and every option the driver doesn't declare as a file (fix/test-secret-endpoint).
+ * hop's alias, host, port and user, every option the driver doesn't declare as a file (fix/test-secret-endpoint), and
+ * the whole cloud tunnel and sign-in (WP 5.19).
  */
 function secretEndpoint(
-  config: Pick<ConnectionDraft, 'engine' | 'host' | 'port' | 'socketPath' | 'ssl' | 'ssh' | 'options'>,
+  config: Pick<
+    ConnectionDraft,
+    'engine' | 'host' | 'port' | 'socketPath' | 'ssl' | 'ssh' | 'options' | 'tunnel' | 'auth'
+  >,
 ): string {
   const files = new Set(
     (driverInfo(config.engine)?.fields ?? []).filter((f) => f.kind === 'file').map((f) => f.key),
@@ -421,6 +470,8 @@ function secretEndpoint(
     config.ssl.mode,
     config.ssh?.hops.map((hop) => [hop.alias, hop.host, hop.port, hop.user]) ?? null,
     options,
+    config.tunnel ?? null,
+    config.auth ?? null,
   ]);
 }
 
@@ -469,7 +520,7 @@ export async function testConnection(
   origin: OriginPort,
   signal: AbortSignal,
 ): Promise<TestResult> {
-  refuseCloudConflict(draft);
+  refuseCloudProblems(draft);
   const engine = asMockEngine(draft.engine);
   const steps: TestStep[] = [];
   const failure = draft.id !== undefined ? mock.scenario.connectFailures[draft.id] : undefined;

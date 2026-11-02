@@ -60,4 +60,54 @@ describe('secretEndpoint', () => {
       at({ ssh: { hops: [hop()] } }),
     );
   });
+
+  // WP 5.19 (amendment after #466): a cloud tunnel or sign-in decides where the secrets go as much as the host does.
+  it("changes with each of the cloud tunnel's and sign-in's fields", () => {
+    const ssm = {
+      kind: 'awsSsm' as const,
+      target: 'i-0abc',
+      remoteHost: 'db.internal',
+      remotePort: 5432,
+      accessKeyId: null,
+      profile: 'dev',
+      region: 'eu-west-1',
+    };
+    const kube = {
+      kind: 'kubernetes' as const,
+      kubeconfig: null,
+      context: 'staging',
+      namespace: 'data',
+      resource: { kind: 'service' as const, name: 'postgres' },
+      remotePort: 5432,
+    };
+    const iam = { kind: 'awsRdsIam' as const, accessKeyId: null, profile: 'dev', region: 'eu-west-1' };
+    const entra = {
+      kind: 'azureEntra' as const,
+      tenantId: 't',
+      clientId: 'c',
+      method: 'clientSecret' as const,
+    };
+    expect(at({ tunnel: ssm })).not.toBe(at());
+    expect(at({ auth: iam })).not.toBe(at());
+    const variants: [
+      Partial<Omit<ConnectionConfig, 'storedSecrets'>>,
+      Partial<Omit<ConnectionConfig, 'storedSecrets'>>,
+    ][] = [
+      [{ tunnel: ssm }, { tunnel: kube }],
+      [{ tunnel: ssm }, { tunnel: { ...ssm, target: 'i-0def' } }],
+      [{ tunnel: ssm }, { tunnel: { ...ssm, region: 'us-east-1' } }],
+      [{ tunnel: ssm }, { tunnel: { ...ssm, profile: 'prod' } }],
+      [{ tunnel: ssm }, { tunnel: { ...ssm, remoteHost: 'other.internal' } }],
+      [{ tunnel: kube }, { tunnel: { ...kube, context: 'prod' } }],
+      [{ tunnel: kube }, { tunnel: { ...kube, namespace: 'other' } }],
+      [{ tunnel: kube }, { tunnel: { ...kube, kubeconfig: '/home/me/.kube/other' } }],
+      [{ tunnel: kube }, { tunnel: { ...kube, resource: { kind: 'pod', name: 'postgres-0' } } }],
+      [{ auth: iam }, { auth: { ...iam, region: 'us-east-1' } }],
+      [{ auth: iam }, { auth: { ...iam, profile: 'prod' } }],
+      [{ auth: iam }, { auth: entra }],
+      [{ auth: entra }, { auth: { ...entra, method: 'default' } }],
+      [{ auth: entra }, { auth: { ...entra, tenantId: 'other' } }],
+    ];
+    for (const [before, after] of variants) expect(at(after), JSON.stringify(after)).not.toBe(at(before));
+  });
 });

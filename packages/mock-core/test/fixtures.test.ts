@@ -60,6 +60,10 @@ describe('fixture connections and drivers', () => {
       'erDiagram',
       // WPs 5.16 and 5.17 (2.42.0).
       'ai',
+      // WP 5.1 (2.44.0).
+      'externalDrivers',
+      // WP 5.19 (2.45.0).
+      'cloudToolsMissing',
     ]);
     expect(Object.keys(SCENARIOS).sort()).toEqual([...SCENARIO_NAMES].sort());
   });

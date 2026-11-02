@@ -236,7 +236,7 @@ contract('connections.runtime', ({ test }) => {
           database: 'app',
           user: 'app',
           file: null,
-          ssl: { mode: 'disable', caFile: null, certFile: null, keyFile: null },
+          ssl: { mode: 'verify-full', caFile: null, certFile: null, keyFile: null }, // sign-in needs TLS (2.45.0)
           ssh: null,
           options: {},
           secretPolicy: {},
@@ -255,7 +255,7 @@ contract('connections.runtime', ({ test }) => {
       expect(result.steps.map((s) => `${s.step}:${s.status}`)).toEqual([
         'tunnel:ok',
         'tcp:ok',
-        'tls:skipped',
+        'tls:ok',
         'token:ok',
         'auth:ok',
         'ready:ok',
