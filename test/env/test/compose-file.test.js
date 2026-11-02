@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 
 import {
+  CLICKHOUSE_SERVER,
   COCKROACH_SERVER,
   cockroachCaFile,
   COMPOSE_PROJECT,
@@ -19,6 +20,7 @@ import {
   PRIVATE_DATABASES,
   PUBLIC_DATABASES,
   SEPARATE_PROFILES,
+  testCaFile,
 } from '../src/environment.js';
 
 const compose = parse(readFileSync(new URL('../docker-compose.yml', import.meta.url), 'utf8'), {
@@ -243,6 +245,75 @@ describe('SQL Server (WP 5.3)', () => {
     for (const [name, service] of Object.entries(compose.services)) {
       if (name === MSSQL.service) continue;
       expect(JSON.stringify(service.depends_on ?? {})).not.toContain(MSSQL.service);
+    }
+  });
+});
+
+describe('the ClickHouse server (WP 5.5)', () => {
+  const clickhouse = compose.services[CLICKHOUSE_SERVER.service];
+  const usersScript = readFileSync(new URL('../config/clickhouse/users.sh', import.meta.url), 'utf8');
+  const httpsConfig = readFileSync(new URL('../config/clickhouse/https.xml', import.meta.url), 'utf8');
+
+  it('runs clickhouse-server 26.8.36.3 (Alpine), with the default services, publishing HTTP and HTTPS on 127.0.0.1 only', () => {
+    expect(clickhouse.image).toBe('clickhouse/clickhouse-server:26.8.36.3-alpine');
+    expect(clickhouse.profiles).toBeUndefined();
+    expect(clickhouse.ports).toEqual([
+      `${CLICKHOUSE_SERVER.host}:${CLICKHOUSE_SERVER.port}:8123`,
+      `${CLICKHOUSE_SERVER.host}:${CLICKHOUSE_SERVER.httpsPort}:8443`,
+    ]);
+    expect(clickhouse.networks).toEqual(['public']);
+    expect(PUBLIC_DATABASES.map((db) => db.service)).not.toContain(CLICKHOUSE_SERVER.service);
+  });
+
+  it('makes the user suite, with the Postgres test password and access management', () => {
+    expect(clickhouse.environment).toEqual({
+      CLICKHOUSE_USER: CLICKHOUSE_SERVER.user,
+      CLICKHOUSE_PASSWORD: '${SUITE_PG_PASSWORD}',
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: '1',
+    });
+  });
+
+  it("mounts https.xml, the test CA's server certificate and its key, and users.sh, read-only", () => {
+    expect(clickhouse.volumes).toEqual([
+      './config/clickhouse/https.xml:/etc/clickhouse-server/config.d/https.xml:ro',
+      expect.stringMatching(/\/tls\/server\.crt:\/etc\/clickhouse-server\/tls\/server\.crt:ro$/),
+      expect.stringMatching(/\/tls\/server\.key:\/etc\/clickhouse-server\/tls\/server\.key:ro$/),
+      './config/clickhouse/users.sh:/docker-entrypoint-initdb.d/users.sh:ro',
+    ]);
+    expect(testCaFile('/x')).toBe(path.join('/x', 'tls', 'ca.crt'));
+  });
+
+  it('serves HTTPS on 8443 with the mounted certificate and key', () => {
+    const targets = clickhouse.volumes.map((/** @type {string} */ volume) => volume.split(':').at(-2));
+    expect(httpsConfig).toContain('<https_port>8443</https_port>');
+    expect(httpsConfig).toContain(`<certificateFile>${targets[1]}</certificateFile>`);
+    expect(httpsConfig).toContain(`<privateKeyFile>${targets[2]}</privateKeyFile>`);
+  });
+
+  it("makes the read-only user with the container's own password, never one written into a file", () => {
+    expect(usersScript).toContain(`CREATE USER IF NOT EXISTS ${CLICKHOUSE_SERVER.readOnlyUser}`);
+    expect(usersScript).toContain('IDENTIFIED WITH sha256_password BY');
+    expect(usersScript).toContain('SETTINGS readonly = 1');
+    expect(usersScript).toContain('"$CLICKHOUSE_PASSWORD"');
+    expect(usersScript).toMatch(/^set -eu$/m);
+    expect(usersScript).not.toMatch(/^set -[a-z]*x/m);
+    expect(usersScript).not.toContain('no_password');
+    expect(usersScript).not.toContain('SUITE_PG_PASSWORD');
+  });
+
+  it('is limited to 512 MB', () => {
+    expect(clickhouse.mem_limit).toBe('512m');
+  });
+
+  it('checks its health on /ping, which needs no password', () => {
+    expect(clickhouse.healthcheck.test).toEqual(['CMD', 'wget', '-qO-', 'http://127.0.0.1:8123/ping']);
+    expect(JSON.stringify(clickhouse.healthcheck)).not.toMatch(/PASSWORD/i);
+  });
+
+  it('is a dependency of no other service', () => {
+    for (const [name, service] of Object.entries(compose.services)) {
+      if (name === CLICKHOUSE_SERVER.service) continue;
+      expect(JSON.stringify(service.depends_on ?? {})).not.toContain(CLICKHOUSE_SERVER.service);
     }
   });
 });

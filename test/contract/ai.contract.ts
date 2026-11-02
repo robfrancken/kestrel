@@ -6,7 +6,8 @@ import { contract, nextEvent } from './_harness';
 import { openSqlite } from './_harness/live';
 
 // ai.* (WPs 5.16 and 5.17, 2.42.0, 02 §5.as): the AI switch, providers and keys, each connection's opt-in, the context
-// and completions. Owner: WP 5.16. Mock only until its PR 4, when the core calls a local mock provider.
+// and completions. Owner: WP 5.16. The switch, providers and keys run against the core since its PR 2; the rest are
+// mock only until its PR 4, when the core calls a local mock provider.
 
 const MOCK = { mockOnly: '5.16' } as const;
 
@@ -62,73 +63,57 @@ async function resultOf(core: CoreClient, connectionId: string, sql: string): Pr
 }
 
 contract('ai', ({ test }) => {
-  test(
-    'status never carries a key',
-    async ({ core }) => {
-      const id = await aiOn(core);
-      await core.ai.providers.setKey({ id, key: 'sk-contract-canary-5d1e' });
-      const status = await core.ai.status();
-      expect(status.providers).toEqual([expect.objectContaining({ id, hasKey: true, local: true })]);
-      expect(JSON.stringify(status)).not.toContain('sk-contract-canary-5d1e');
-      expect(JSON.stringify(await core.ai.providers.setKey({ id, key: null }))).not.toContain('sk-');
-    },
-    MOCK,
-  );
+  test('status never carries a key', async ({ core }) => {
+    const id = await aiOn(core);
+    await core.ai.providers.setKey({ id, key: 'sk-contract-canary-5d1e' });
+    const status = await core.ai.status();
+    expect(status.providers).toEqual([expect.objectContaining({ id, hasKey: true, local: true })]);
+    expect(JSON.stringify(status)).not.toContain('sk-contract-canary-5d1e');
+    expect(JSON.stringify(await core.ai.providers.setKey({ id, key: null }))).not.toContain('sk-');
+  });
 
-  test(
-    'saving a new base URL clears the key',
-    async ({ core }) => {
-      const id = await aiOn(core);
-      await core.ai.providers.setKey({ id, key: 'sk-local' });
+  test('saving a new base URL clears the key', async ({ core }) => {
+    const id = await aiOn(core);
+    await core.ai.providers.setKey({ id, key: 'sk-local' });
+    await expect(
+      core.ai.providers.save({ provider: { ...ollama, id, name: 'Renamed' } }),
+    ).resolves.toMatchObject({
+      hasKey: true,
+    });
+    await expect(
+      core.ai.providers.save({ provider: { ...ollama, id, baseUrl: 'http://127.0.0.1:1234/v1' } }),
+    ).resolves.toMatchObject({ hasKey: false, local: true });
+  });
+
+  test('save refuses http to a host that is not loopback', async ({ core }) => {
+    for (const baseUrl of [
+      'http://192.168.1.20:11434/v1',
+      'http://ollama.lan/v1',
+      'ftp://api.example.com',
+      'https://user:pw@api.example.com',
+      'https://api.example.com/v1?key=x',
+    ])
       await expect(
-        core.ai.providers.save({ provider: { ...ollama, id, name: 'Renamed' } }),
-      ).resolves.toMatchObject({
-        hasKey: true,
+        core.ai.providers.save({ provider: { ...ollama, baseUrl } }),
+        baseUrl,
+      ).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+        data: { reason: 'insecureUrl' },
       });
-      await expect(
-        core.ai.providers.save({ provider: { ...ollama, id, baseUrl: 'http://127.0.0.1:1234/v1' } }),
-      ).resolves.toMatchObject({ hasKey: false, local: true });
-    },
-    MOCK,
-  );
+    await expect(
+      core.ai.providers.save({
+        provider: { ...ollama, kind: 'anthropic', baseUrl: 'https://api.anthropic.com/' },
+      }),
+    ).resolves.toMatchObject({ baseUrl: 'https://api.anthropic.com', local: false, hasKey: false });
+  });
 
-  test(
-    'save refuses http to a host that is not loopback',
-    async ({ core }) => {
-      for (const baseUrl of [
-        'http://192.168.1.20:11434/v1',
-        'http://ollama.lan/v1',
-        'ftp://api.example.com',
-        'https://user:pw@api.example.com',
-        'https://api.example.com/v1?key=x',
-      ])
-        await expect(
-          core.ai.providers.save({ provider: { ...ollama, baseUrl } }),
-          baseUrl,
-        ).rejects.toMatchObject({
-          code: 'INVALID_INPUT',
-          data: { reason: 'insecureUrl' },
-        });
-      await expect(
-        core.ai.providers.save({
-          provider: { ...ollama, kind: 'anthropic', baseUrl: 'https://api.anthropic.com/' },
-        }),
-      ).resolves.toMatchObject({ baseUrl: 'https://api.anthropic.com', local: false, hasKey: false });
-    },
-    MOCK,
-  );
-
-  test(
-    'setKey refuses a key with a space or a control character',
-    async ({ core }) => {
-      const id = await aiOn(core);
-      for (const key of ['sk ant', 'sk\nX-Evil: 1', 'sk\u0000'])
-        await expect(core.ai.providers.setKey({ id, key }), JSON.stringify(key)).rejects.toMatchObject({
-          code: 'INVALID_INPUT',
-        });
-    },
-    MOCK,
-  );
+  test('setKey refuses a key with a space or a control character', async ({ core }) => {
+    const id = await aiOn(core);
+    for (const key of ['sk ant', 'sk\nX-Evil: 1', 'sk\u0000'])
+      await expect(core.ai.providers.setKey({ id, key }), JSON.stringify(key)).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+      });
+  });
 
   test(
     'context is blocked while AI is off',

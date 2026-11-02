@@ -35,6 +35,9 @@ import { definedOnly } from './patch';
 import {
   TIMELINE_EXPORT_MAX,
   type AppStore,
+  type AiAccessRecord,
+  type AiProviderRecord,
+  type AiStateRecord,
   type McpAccessRecord,
   type McpStateRecord,
   captureSummary,
@@ -106,6 +109,11 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
   const now = options.now ?? (() => new Date().toISOString());
   const newId = options.newId ?? (() => uuidv7());
   const copy = <T>(value: T): T => structuredClone(value);
+  /** Rows of a connection's access (MCP's, AI's), copied, ordered by connection id as the SQLite store's are. */
+  const byConnection = <T extends { connectionId: string }>(rows: Map<string, T>): T[] =>
+    [...rows.values()]
+      .sort((a, b) => (a.connectionId < b.connectionId ? -1 : a.connectionId > b.connectionId ? 1 : 0))
+      .map(copy);
 
   const connections = new Map<string, Omit<ConnectionConfig, 'storedSecrets'>>();
   const groups = new Map<string, ConnectionGroup>();
@@ -271,6 +279,11 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
     sources: { findings: false, requests: false, deploys: false },
   };
   const mcpAccess = new Map<string, McpAccessRecord>();
+  const aiState: AiStateRecord = { enabled: false, defaultProviderId: null };
+  // In the order they were added; a replaced one keeps its place, as the SQLite store's rowid does.
+  const aiProviders = new Map<string, AiProviderRecord>();
+  const aiSecrets = new Map<string, StoredSecret>();
+  const aiAccess = new Map<string, AiAccessRecord>();
   const grants = new Map<string, SqlFileGrant>();
   const savedGrants = new Map<string, SavedPathGrant>();
   let seedMarker = true;
@@ -335,6 +348,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
         connections.delete(id);
         for (const key of secretKeys(id)) secrets.delete(secretId(id, key));
         mcpAccess.delete(id);
+        aiAccess.delete(id);
       },
       touch(id) {
         open();
@@ -1341,9 +1355,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
       },
       access() {
         open();
-        return [...mcpAccess.values()]
-          .sort((a, b) => (a.connectionId < b.connectionId ? -1 : a.connectionId > b.connectionId ? 1 : 0))
-          .map(copy);
+        return byConnection(mcpAccess);
       },
       accessFor(connectionId) {
         open();
@@ -1361,6 +1373,81 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
       removeAccess(connectionId) {
         open();
         mcpAccess.delete(connectionId);
+      },
+    },
+    ai: {
+      state() {
+        open();
+        return copy(aiState);
+      },
+      setEnabled(enabled) {
+        open();
+        aiState.enabled = enabled;
+      },
+      setDefault(providerId) {
+        open();
+        if (providerId !== null && !aiProviders.has(providerId))
+          throw suiteError('NOT_FOUND', `AI provider ${providerId} not found`);
+        aiState.defaultProviderId = providerId;
+      },
+      providers() {
+        open();
+        return [...aiProviders.values()].map(copy);
+      },
+      provider(id) {
+        open();
+        const found = aiProviders.get(id);
+        return found ? copy(found) : null;
+      },
+      saveProvider(provider) {
+        open();
+        const at = now();
+        const record = {
+          ...provider,
+          createdAt: aiProviders.get(provider.id)?.createdAt ?? at,
+          updatedAt: at,
+        };
+        aiProviders.set(provider.id, record);
+        return copy(record);
+      },
+      removeProvider(id) {
+        open();
+        aiProviders.delete(id);
+        aiSecrets.delete(id);
+        if (aiState.defaultProviderId === id) aiState.defaultProviderId = null;
+      },
+      secret(providerId) {
+        open();
+        const value = aiSecrets.get(providerId);
+        return value ? copy(value) : null;
+      },
+      setSecret(providerId, value) {
+        open();
+        if (value === null) aiSecrets.delete(providerId);
+        else if (!aiProviders.has(providerId))
+          throw suiteError('NOT_FOUND', `AI provider ${providerId} not found`);
+        else aiSecrets.set(providerId, copy(value));
+      },
+      access() {
+        open();
+        return byConnection(aiAccess);
+      },
+      accessFor(connectionId) {
+        open();
+        const found = aiAccess.get(connectionId);
+        return found ? copy(found) : null;
+      },
+      setAccess({ connectionId, confirmedProtected }) {
+        open();
+        if (!connections.has(connectionId))
+          throw suiteError('NOT_FOUND', `Connection ${connectionId} not found`);
+        const record = { connectionId, confirmedProtected, updatedAt: now() };
+        aiAccess.set(connectionId, record);
+        return copy(record);
+      },
+      removeAccess(connectionId) {
+        open();
+        aiAccess.delete(connectionId);
       },
     },
     savedPathGrants: {

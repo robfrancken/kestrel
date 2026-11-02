@@ -2,6 +2,8 @@ export {
   ALL_DATABASES,
   BASTION_A,
   BASTION_B,
+  CLICKHOUSE_SERVER,
+  clickhouseQuery,
   COCKROACH_SERVER,
   cockroachCaFile,
   cockroachPasswordProblem,
@@ -21,6 +23,7 @@ export {
   PUBLIC_DATABASES,
   SEPARATE_PROFILES,
   testCredentials,
+  testCaFile,
   testEnvHome,
 } from './environment.js';
 export { isExpiredTestDatabase, parseTestDatabaseName, testDatabaseName } from './names.js';

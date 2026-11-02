@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { diffLines, type LineOp } from '../line-diff';
+import { diffLines, type LineOp } from './line-diff';
 
 // Query-lens design §6.2 "Output and code": a Myers line diff, checked against known outputs and, for random inputs,
 // against the minimal number of edits a longest common subsequence gives.

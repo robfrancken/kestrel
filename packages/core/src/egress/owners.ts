@@ -17,6 +17,8 @@ export const EGRESS_REASONS = {
   server: 'server',
   /** pg_dump, mysqldump and the like, run against the connection's host. */
   tool: 'tool',
+  /** An AI provider's API (WP 5.16), under the provider's own `ai:<id>` rule. */
+  ai: 'ai',
 } as const;
 
 export type HostRule = Omit<AllowRule, 'purpose'>;

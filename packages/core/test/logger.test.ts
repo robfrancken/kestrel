@@ -46,6 +46,32 @@ describe('redact', () => {
       'postgres://u:[redacted]@h/db?authToken=[redacted]',
     );
   });
+
+  // WP 5.16 PR 2 (plan §1.2 item 8): a field whose name isSecretKeyName knows is hidden too, so an AI provider's key
+  // in a field named apiKey or authorization never reaches a line. SECRET_NAME_PATTERN itself doesn't change.
+  it('a field named apiKey, api_key or authorization is redacted', () => {
+    expect(
+      redact({
+        apiKey: 'sk-ant-1',
+        nested: { api_key: 'sk-2', Authorization: 'Bearer sk-3', 'x-api-key': 'k' },
+      }),
+    ).toEqual({
+      apiKey: '[redacted]',
+      nested: { api_key: '[redacted]', Authorization: '[redacted]', 'x-api-key': '[redacted]' },
+    });
+  });
+
+  it('SECRET_NAME_PATTERN fields are still redacted, and other fields are not', () => {
+    expect(
+      redact({ sshPassphrase: 'p', ciphertext: 'c', provider: 'anthropic', keyPath: '/k', host: 'h' }),
+    ).toEqual({
+      sshPassphrase: '[redacted]',
+      ciphertext: '[redacted]',
+      provider: 'anthropic',
+      keyPath: '/k',
+      host: 'h',
+    });
+  });
 });
 
 describe('file logger', () => {

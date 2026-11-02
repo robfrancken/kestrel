@@ -1,0 +1,226 @@
+import { randomUUID } from 'node:crypto';
+
+import {
+  suiteError,
+  toSuiteError,
+  type AiProvider,
+  type AiProviderDraft,
+  type AiStatus,
+  type SuiteError,
+} from '@suite/contracts';
+
+import { onLifecycle } from '../runtime/lifecycle';
+import { runtimeInternals } from '../runtime/internals';
+import type { CoreServices } from '../services';
+import type { AiProviderRecord } from '../store/types';
+import { allowProvider, providerFetch, revokeProvider } from './egress';
+import type { ProviderCall } from './http';
+import { aiKeys } from './keys';
+import { checkBaseUrl, pickModel, PROVIDER_CLIENTS, providerView } from './providers';
+
+// The AI switch and providers (WP 5.16, plan §3.1–§3.2), held by the core. Off by default; while off, no provider has
+// an egress rule and nothing that calls a provider runs. On registers every provider's rule, loopback ones included;
+// off revokes them all and aborts every call in flight. Changing a provider's kind or base URL clears its key, since a
+// key is bound to where it was meant to go; editing, removing or re-keying a provider aborts its calls. A key is read
+// only inside the call that sends it, and the renderer only ever learns `hasKey`.
+
+export interface AiService {
+  status(): AiStatus;
+  setEnabled(enabled: boolean): AiStatus;
+  save(draft: AiProviderDraft): AiProvider;
+  remove(id: string): void;
+  setKey(id: string, key: string | null): Promise<AiProvider>;
+  setDefault(id: string): AiStatus;
+  /** Lists the models; a provider that lists none is `{ ok: true, models: [] }`; its error comes back, not thrown. */
+  test(id: string): Promise<{ ok: true; models: string[] } | { ok: false; error: SuiteError }>;
+  models(id: string): Promise<{ models: string[] }>;
+}
+
+const instances = new WeakMap<CoreServices, AiService>();
+
+const aiDisabled = () =>
+  suiteError('UNSUPPORTED', 'AI is off', {
+    hint: 'Turn AI on in Settings → AI.',
+    data: { blocked: 'aiDisabled' },
+  });
+
+function createAiService(core: CoreServices): AiService {
+  const { store, events } = core;
+  const gate = runtimeInternals(core).egress;
+  const keys = aiKeys({
+    store,
+    encrypt: (plaintext) => core.secrets.encrypt(plaintext),
+    decrypt: async ({ ciphertext }) => (await core.main.main.secrets.decrypt({ ciphertext })).plaintext,
+  });
+  /** Calls in flight, by provider. */
+  const calls = new Map<string, Set<AbortController>>();
+
+  const abortCalls = (providerId: string): void => {
+    for (const call of calls.get(providerId) ?? []) call.abort();
+  };
+  const abortAll = (): void => {
+    for (const providerId of calls.keys()) abortCalls(providerId);
+  };
+
+  const record = (id: string): AiProviderRecord => {
+    const found = store.ai.provider(id);
+    if (!found) throw suiteError('NOT_FOUND', `No AI provider ${id}`);
+    return found;
+  };
+  const view = (provider: AiProviderRecord): AiProvider => providerView(provider, keys.has(provider.id));
+  const status = (): AiStatus => {
+    const state = store.ai.state();
+    return { ...state, providers: store.ai.providers().map(view) };
+  };
+  const changed = (): AiStatus => {
+    const now = status();
+    events.broadcast('ai.changed', now);
+    return now;
+  };
+
+  /** A call to the provider, aborted if AI goes off or the provider changes while it runs. */
+  async function withProvider<T>(
+    id: string,
+    work: (call: ProviderCall, provider: AiProviderRecord) => Promise<T>,
+  ): Promise<T> {
+    if (!store.ai.state().enabled) throw aiDisabled();
+    const provider = record(id);
+    const controller = new AbortController();
+    const running = calls.get(id) ?? new Set();
+    calls.set(id, running.add(controller));
+    try {
+      const key = await keys.read(id);
+      if (controller.signal.aborted) throw suiteError('CANCELLED', 'The request was cancelled');
+      const target = checkBaseUrl(provider.baseUrl);
+      if (provider.kind === 'anthropic' && key === null)
+        throw suiteError('AUTH_FAILED', `${target.host} needs a key`, {
+          hint: 'Add the key in Settings → AI.',
+        });
+      return await work(
+        {
+          baseUrl: provider.baseUrl,
+          host: target.host,
+          key,
+          fetch: providerFetch(gate, id),
+          signal: controller.signal,
+        },
+        provider,
+      );
+    } finally {
+      running.delete(controller);
+      if (running.size === 0) calls.delete(id);
+    }
+  }
+
+  /**
+   * The provider's models; a provider that lists none (404) has none, and a name that echoes the key is dropped, so
+   * it can't reach the renderer. A new provider without a model takes one.
+   */
+  const listModels = (id: string): Promise<string[]> =>
+    withProvider(id, async (call, provider) => {
+      const listed = await PROVIDER_CLIENTS[provider.kind].listModels(call).catch((error: unknown) => {
+        if (toSuiteError(error).code === 'NOT_FOUND') return [];
+        throw error;
+      });
+      const { key } = call;
+      const models = key === null ? listed : listed.filter((model) => !model.includes(key));
+      const now = store.ai.provider(id);
+      const picked = pickModel(models);
+      if (
+        now?.model === '' &&
+        picked !== '' &&
+        now.kind === provider.kind &&
+        now.baseUrl === provider.baseUrl
+      ) {
+        store.ai.saveProvider({ ...now, model: picked });
+        changed();
+      }
+      return models;
+    });
+
+  // Rules exist only while AI is on; this core's first AI call finds them registered.
+  if (store.ai.state().enabled) for (const provider of store.ai.providers()) allowProvider(gate, provider);
+  onLifecycle(core, { close: abortAll });
+
+  return {
+    status,
+    setEnabled(enabled) {
+      store.ai.setEnabled(enabled);
+      for (const provider of store.ai.providers())
+        if (enabled) allowProvider(gate, provider);
+        else revokeProvider(gate, provider.id);
+      if (!enabled) abortAll();
+      return changed();
+    },
+    save(draft) {
+      const { baseUrl } = checkBaseUrl(draft.baseUrl);
+      const existing = draft.id === undefined ? null : record(draft.id);
+      const id = existing?.id ?? randomUUID();
+      const moved = existing !== null && (existing.kind !== draft.kind || existing.baseUrl !== baseUrl);
+      if (existing !== null) abortCalls(id);
+      if (moved) {
+        revokeProvider(gate, id);
+        store.ai.setSecret(id, null);
+      }
+      const saved = store.ai.saveProvider({
+        id,
+        kind: draft.kind,
+        name: draft.name,
+        baseUrl,
+        model: draft.model,
+      });
+      if (existing === null && store.ai.providers().length === 1) store.ai.setDefault(id);
+      if (store.ai.state().enabled) allowProvider(gate, saved);
+      changed();
+      return view(saved);
+    },
+    remove(id) {
+      record(id);
+      revokeProvider(gate, id);
+      abortCalls(id);
+      store.ai.removeProvider(id);
+      changed();
+    },
+    async setKey(id, key) {
+      const before = record(id);
+      await keys.set(id, key);
+      const after = record(id);
+      // Changed while the key was being sealed: it was meant for where the provider sent before.
+      if (after.kind !== before.kind || after.baseUrl !== before.baseUrl) {
+        store.ai.setSecret(id, null);
+        throw suiteError(
+          'CANCELLED',
+          'The provider changed while its key was being saved. Set the key again.',
+        );
+      }
+      abortCalls(id);
+      changed();
+      return view(after);
+    },
+    setDefault(id) {
+      record(id);
+      store.ai.setDefault(id);
+      return changed();
+    },
+    async test(id) {
+      if (!store.ai.state().enabled) throw aiDisabled();
+      record(id);
+      try {
+        return { ok: true, models: await listModels(id) };
+      } catch (error) {
+        return { ok: false, error: toSuiteError(error) };
+      }
+    },
+    models: async (id) => ({ models: await listModels(id) }),
+  };
+}
+
+/** This core's AI service, made on first use. */
+export function aiOf(core: CoreServices): AiService {
+  let service = instances.get(core);
+  if (!service) {
+    service = createAiService(core);
+    instances.set(core, service);
+  }
+  return service;
+}

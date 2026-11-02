@@ -1,21 +1,30 @@
 #!/usr/bin/env node
 // Drops test databases left behind for more than 24 hours (spec 04 §2.4). Never touches any other database.
 import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { compose } from '../src/compose.js';
-import { ALL_DATABASES, COCKROACH_SERVER, GENERATED_DIR, testCredentials } from '../src/environment.js';
+import {
+  ALL_DATABASES,
+  CLICKHOUSE_SERVER,
+  clickhouseQuery,
+  COCKROACH_SERVER,
+  testCaFile,
+  testCredentials,
+} from '../src/environment.js';
 import { isExpiredTestDatabase } from '../src/names.js';
 import { sqlserverRows } from './db-checks.mjs';
 
 /** The CockroachDB node (WP 5.6), which its own client inside the container signs in to as root, with its certificate. */
 const COCKROACH = { ...COCKROACH_SERVER, engine: /** @type {const} */ ('cockroachdb') };
+/** The ClickHouse server (WP 5.5), which the janitor reaches over HTTP with Basic auth. */
+const CLICKHOUSE = { ...CLICKHOUSE_SERVER, engine: /** @type {const} */ ('clickhouse') };
 
 /**
  * Runs one SQL statement on a database server and returns its output, one line per row, or null when it failed.
  * Postgres, MySQL and CockroachDB run their own client inside the container; SQL Server goes through tedious from the
- * host, over TLS checked with the test CA, since `sqlcmd -P` would put the password on a command line.
+ * host, over TLS checked with the test CA, since `sqlcmd -P` would put the password on a command line; ClickHouse
+ * takes the statement over its HTTP interface, with the password in a Basic auth header.
  * @param {{ service: string, engine: string, host: string, port: number }} db
  * @param {string} sql
  * @returns {Promise<string[] | null>}
@@ -23,9 +32,16 @@ const COCKROACH = { ...COCKROACH_SERVER, engine: /** @type {const} */ ('cockroac
 async function runSql(db, sql) {
   if (db.engine === 'sqlserver') {
     try {
-      const ca = readFileSync(path.join(GENERATED_DIR, 'tls', 'ca.crt'), 'utf8');
+      const ca = readFileSync(testCaFile(), 'utf8');
       const rows = await sqlserverRows(db, sql, { ssl: { ca, servername: 'localhost' } });
       return rows.map((row) => String(row[0]));
+    } catch {
+      return null;
+    }
+  }
+  if (db.engine === 'clickhouse') {
+    try {
+      return (await clickhouseQuery(sql)).split('\n');
     } catch {
       return null;
     }
@@ -58,6 +74,7 @@ const LIST_SQL = {
   mysql: "show databases like 'suite\\\\_%'",
   mariadb: "show databases like 'suite\\\\_%'",
   sqlserver: "SELECT name FROM sys.databases WHERE name LIKE 'suite[_]%'",
+  clickhouse: "SELECT name FROM system.databases WHERE startsWith(name, 'suite_')",
 };
 
 /**
@@ -77,7 +94,7 @@ function dropSql(engine, name) {
 /** @param {Date} [now] */
 export async function runJanitor(now = new Date()) {
   let dropped = 0;
-  for (const db of [...ALL_DATABASES, COCKROACH]) {
+  for (const db of [...ALL_DATABASES, COCKROACH, CLICKHOUSE]) {
     const listing = await runSql(db, LIST_SQL[db.engine]);
     if (listing === null) {
       console.warn(`Skipping ${db.service}: could not list its databases.`);
