@@ -75,6 +75,8 @@ import {
   type StoredProvisionRun,
   type StoredServerJob,
   type TrackedProcess,
+  type PluginInstallRecord,
+  type PluginRegistryCacheRow,
   provisionRunSummary,
   serverJobSummary,
   UNFINISHED_PROVISION_RUN_STATES,
@@ -282,6 +284,9 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
   const approvals = new Set<string>();
   // By `owner\0pid`.
   const tracked = new Map<string, TrackedProcess>();
+  // WP 5.2 plan §3.11: install records by `driverId\0version`, and the one cached registry list.
+  const pluginInstalls = new Map<string, PluginInstallRecord>();
+  let registryCache: PluginRegistryCacheRow | null = null;
   const mcpState: McpStateRecord = {
     enabled: false,
     sources: { findings: false, requests: false, deploys: false },
@@ -1373,6 +1378,52 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
       clear() {
         open();
         tracked.clear();
+      },
+    },
+    pluginInstalls: {
+      list() {
+        open();
+        // SQLite's binary order: by driver id, then version.
+        return [...pluginInstalls.entries()]
+          .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+          .map(([, record]) => copy(record));
+      },
+      get(driverId, version) {
+        open();
+        const found = pluginInstalls.get(`${driverId}\0${version}`);
+        return found ? copy(found) : null;
+      },
+      put(record) {
+        open();
+        pluginInstalls.set(`${record.driverId}\0${record.version}`, copy(record));
+      },
+      delete(driverId, version) {
+        open();
+        pluginInstalls.delete(`${driverId}\0${version}`);
+      },
+      deleteDriver(driverId) {
+        open();
+        for (const record of [...pluginInstalls.values()])
+          if (record.driverId === driverId) pluginInstalls.delete(`${driverId}\0${record.version}`);
+      },
+    },
+    pluginRegistryCache: {
+      get() {
+        open();
+        return registryCache === null
+          ? null
+          : { ...registryCache, registryBytes: new Uint8Array(registryCache.registryBytes) };
+      },
+      put(row) {
+        open();
+        // As the SQLite table's CHECK refuses one outside it.
+        if (!Number.isInteger(row.sequence) || row.sequence < 1 || row.sequence > 2 ** 31)
+          throw suiteError('INTERNAL', 'A registry sequence is from 1 to 2^31');
+        registryCache = { ...row, registryBytes: new Uint8Array(row.registryBytes) };
+      },
+      clear() {
+        open();
+        registryCache = null;
       },
     },
     mcp: {

@@ -78,6 +78,8 @@ import type {
   SyncEntityKind,
   SyncScope,
   SyncSecretsMode,
+  PluginClaims,
+  PluginPublisher,
 } from '@suite/contracts';
 import type { LedgerRow, LedgerUse } from '@suite/egress';
 
@@ -107,6 +109,59 @@ export interface TrackedProcesses {
   remove(owner: string, pid: number): void;
   /** By owner, then pid. */
   list(): TrackedProcess[];
+  clear(): void;
+}
+
+/**
+ * WP 5.2 plan §3.11: an installed driver version. A version with no record never runs. `keyId` is the key that signed
+ * the registry list it came from; it and `publisher` are null for a file.
+ */
+export interface PluginInstallRecord {
+  driverId: string;
+  version: string;
+  manifestSha256: string;
+  archiveSha256: string;
+  source: 'registry' | 'file';
+  keyId: string | null;
+  publisher: PluginPublisher | null;
+  claims: PluginClaims;
+  /** ISO. */
+  installedAt: string;
+}
+
+/** The `plugin_installs` rows (`AppStore['pluginInstalls']`). */
+export interface PluginInstalls {
+  /** By driver id, then version; a row whose publisher or claims no longer parse is skipped. */
+  list(): PluginInstallRecord[];
+  get(driverId: string, version: string): PluginInstallRecord | null;
+  /** Adds the record, or replaces the one for its driver and version. */
+  put(record: PluginInstallRecord): void;
+  /** Deleting a record that isn't there is a no-op. */
+  delete(driverId: string, version: string): void;
+  /** Every version of the driver. */
+  deleteDriver(driverId: string): void;
+}
+
+/**
+ * WP 5.2 plan §3.11: the last good signed registry list, as fetched. `sequence` (1 to 2^31) is the high-water mark and
+ * ignores `url`, so a mirror can't replay an older list (briefs/plugin-manager-plan.md change 2).
+ */
+export interface PluginRegistryCacheRow {
+  url: string;
+  /** registry.json's bytes: the index text and its signature. */
+  registryBytes: Uint8Array;
+  /** The key that signed it; a revoked or unknown key drops the row, mark and all. */
+  keyId: string;
+  sequence: number;
+  /** ISO. */
+  fetchedAt: string;
+}
+
+/** The single `plugin_registry_cache` row (`AppStore['pluginRegistryCache']`). */
+export interface PluginRegistryCache {
+  get(): PluginRegistryCacheRow | null;
+  /** Replaces the row; throws for a sequence outside 1 to 2^31. */
+  put(row: PluginRegistryCacheRow): void;
   clear(): void;
 }
 
@@ -980,6 +1035,10 @@ export interface AppStore {
   };
   /** Cloud tunnels plan §3.4.1: the children to kill at the next start if the core didn't stop them. */
   trackedProcesses: TrackedProcesses;
+  /** WP 5.2 plan §3.11: installed driver versions. Only the core writes them; no RPC method does. */
+  pluginInstalls: PluginInstalls;
+  /** WP 5.2 plan §3.11: the cached registry list and its high-water mark. */
+  pluginRegistryCache: PluginRegistryCache;
   /**
    * Database 1.x amendment 2: programs the user approved in main's native dialog (pre-connect invocations, by
    * `invocationHash`; since ROB-121 also transfer tools, PHP and the editor command). Only the core adds one, after

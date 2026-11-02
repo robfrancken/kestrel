@@ -63,6 +63,7 @@
     "test:vm:down": "bash test/vm/down.sh",
     "licenses:check": "node scripts/check-licenses.mjs",
     "deps:audit": "pnpm audit --prod --audit-level high",
+    "plugins:registry": "node scripts/plugin-registry.mjs",
     "docs:dev": "pnpm --filter @suite/docs-site dev",
     "docs:build": "pnpm --filter @suite/docs-site build",
     "docs:test": "pnpm --filter @suite/docs-site test",
