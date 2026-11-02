@@ -119,11 +119,15 @@ export function recordingEgress(): RecordedEgress & Parameters<typeof gitTranspo
   });
 }
 
-/** The git target's transport for the work tree `dir`. */
+/**
+ * The git target's transport for the work tree `dir`. The tests' remotes are local bare repositories, which the git
+ * target refuses (review of #526): `localRemotes` is the test-only seam that lets them through; `false` is production.
+ */
 export function transportFor(
   dir: string,
   egress: Parameters<typeof gitTransport>[0]['egress'] = null,
   binary = GIT!,
+  localRemotes = true,
 ): GitTransport {
   return gitTransport({
     binary,
@@ -131,5 +135,6 @@ export function transportFor(
     dataDir: tempDir('suite-git-data-'),
     egress,
     machineLabel: 'test computer',
+    ...(localRemotes ? { allowLocalRemotesForTests: true } : {}),
   });
 }

@@ -70,6 +70,46 @@ function gitFailure(output: GitOutput, what: string, reason: SyncReason = 'gitFa
   return failure('TOOL_FAILED', reason, `git ${what} failed${detail ? `: ${detail}` : ''}`);
 }
 
+const LOOPBACK = new Set(['localhost', '127.0.0.1', '::1']);
+const remoteRefused = (message: string) =>
+  failure(
+    'INVALID_INPUT',
+    'notRepository',
+    message,
+    'Sync pushes to an ssh or https remote, such as git@github.com:you/sync.git.',
+  );
+
+/**
+ * A remote sync may fetch from and push to, as the host and port the ledger lists (review of #526, item 1): ssh and
+ * https, and http only to this computer. A local path or file:// is refused: git runs a local remote's receive-pack in
+ * its own process, with that repository's hooks and config, so none of sync's switches would hold. git://
+ * (unauthenticated) and remote helpers (ext::, fd::) are refused too. `localForTests` lets the tests' local bare
+ * repositories through; nothing else passes it.
+ */
+export function syncRemote(url: string, localForTests = false): RemoteEndpoint | null {
+  let endpoint: RemoteEndpoint | null;
+  try {
+    endpoint = remoteEndpoint(url);
+  } catch {
+    throw remoteRefused('git remote helpers and unknown transports aren’t supported for sync');
+  }
+  if (endpoint === null) {
+    if (localForTests) return null;
+    throw remoteRefused('Sync doesn’t push to a folder on this computer');
+  }
+  const scheme = /^([a-z][a-z0-9+.-]*):\/\//i.exec(url)?.[1]?.toLowerCase() ?? 'scp';
+  if (
+    scheme === 'https' ||
+    scheme === 'ssh' ||
+    scheme === 'git+ssh' ||
+    scheme === 'ssh+git' ||
+    scheme === 'scp'
+  )
+    return endpoint;
+  if (scheme === 'http' && LOOPBACK.has(endpoint.host)) return endpoint;
+  throw remoteRefused(`Sync doesn’t use ${scheme}:// remotes`);
+}
+
 /** TOOL_FAILED gitTooOld below git 2.24. */
 export async function checkGitVersion(binary: string): Promise<void> {
   const output = await runGit(binary, ['--version'], tmpdir(), {
@@ -108,9 +148,16 @@ async function checkInfoAttributes(root: SyncRoot, code: Code): Promise<void> {
     throw failure(code, 'foreignFiles', 'The repository’s .git/info/attributes isn’t empty');
 }
 
-/** The root holds only the layout, README.md and .gitignore (and .git). */
+/** Files an operating system leaves in a folder: tolerated at the root, never added (review of #526, item 3). */
+const OS_FILE = /^(?:\.DS_Store|Thumbs\.db|desktop\.ini|\._.*)$/i;
+
+/**
+ * The root holds only the layout, README.md and .gitignore (and .git); an operating system's own files may sit there
+ * untracked, never added. A root .gitattributes is refused: it could name a filter.
+ */
 async function checkRootNames(root: SyncRoot, code: Code, tracked: readonly string[] = []): Promise<void> {
-  const names = [...(await readdir(root.realPath)), ...tracked.map((file) => file.split('/')[0] ?? '')];
+  const present = (await readdir(root.realPath)).filter((name) => !OS_FILE.test(name));
+  const names = [...present, ...tracked.map((file) => file.split('/')[0] ?? '')];
   const foreign = names.find((name) => name !== '.git' && !ROOT_NAMES.has(name));
   if (foreign !== undefined)
     throw failure(
@@ -126,28 +173,84 @@ async function checkRootNames(root: SyncRoot, code: Code, tracked: readonly stri
  * empty .git/info/attributes, holding only the layout, README.md and .gitignore. INVALID_INPUT `notRepository` or
  * `foreignFiles`.
  */
-export async function checkRepository(deps: { binary: string; root: SyncRoot }): Promise<void> {
-  const { binary, root } = deps;
+export async function checkRepository(deps: {
+  binary: string;
+  root: SyncRoot;
+  dataDir: string;
+}): Promise<void> {
+  const { binary, root, dataDir } = deps;
   await checkDotGit(root, 'INVALID_INPUT');
-  const top = await runGit(binary, ['rev-parse', '--show-toplevel'], root.realPath, {
-    timeoutMs: LOCAL_MS,
-    maxBuffer: OUTPUT_MAX,
-    missing: notFound,
-    env: gitEnv(),
-  });
+  // Not pinned: a folder inside another work tree must show that one's top. The fixed options still hold.
+  const top = await runGit(
+    binary,
+    [...(await fixedOptions(dataDir)), 'rev-parse', '--show-toplevel'],
+    root.realPath,
+    {
+      timeoutMs: LOCAL_MS,
+      maxBuffer: OUTPUT_MAX,
+      missing: notFound,
+      env: gitEnv(),
+    },
+  );
   if (dubious(top)) throw gitFailure(top, 'rev-parse');
   const toplevel = top.code === 0 ? await realpath(top.stdout.trim()).catch(() => null) : null;
   if (toplevel !== root.realPath)
     throw failure('INVALID_INPUT', 'notRepository', 'The folder isn’t the top of a git work tree');
   await checkInfoAttributes(root, 'INVALID_INPUT');
-  const files = await runGit(binary, pinned(root, ['ls-files', '-z']), root.realPath, {
-    timeoutMs: LOCAL_MS,
-    maxBuffer: OUTPUT_MAX,
-    missing: notFound,
-    env: gitEnv(),
-  });
+  const files = await runGit(
+    binary,
+    pinned(root, [...(await allOptions(binary, root, dataDir)), 'ls-files', '-z']),
+    root.realPath,
+    {
+      timeoutMs: LOCAL_MS,
+      maxBuffer: OUTPUT_MAX,
+      missing: notFound,
+      env: gitEnv(),
+    },
+  );
   if (files.code !== 0) throw gitFailure(files, 'ls-files');
   await checkRootNames(root, 'INVALID_INPUT', files.stdout.split('\0').filter(Boolean));
+}
+
+/** The `-c` options before every subcommand (plan §3.7.1), with the empty hooks folder and file they name. */
+async function fixedOptions(dataDir: string): Promise<string[]> {
+  const support = path.join(dataDir, 'sync');
+  const noHooks = path.join(support, 'no-hooks');
+  const empty = path.join(support, 'empty');
+  await mkdir(noHooks, { recursive: true });
+  await writeFile(empty, '', { flag: 'a' });
+  return [
+    `core.hooksPath=${noHooks}`,
+    'core.fsmonitor=false',
+    'core.symlinks=false',
+    'core.protectNTFS=true',
+    'core.protectHFS=true',
+    'submodule.recurse=false',
+    'protocol.allow=never',
+    'protocol.file.allow=always',
+    'protocol.ssh.allow=always',
+    'protocol.https.allow=always',
+    'protocol.http.allow=always',
+    'transfer.fsckObjects=true',
+    `core.attributesFile=${empty}`,
+    `core.excludesFile=${empty}`,
+    'commit.gpgSign=false',
+  ].flatMap((option) => ['-c', option]);
+}
+
+/** Every option a pinned call gets: the fixed ones, and every filter driver of the repository's config off. */
+async function allOptions(
+  binary: string,
+  root: SyncRoot,
+  dataDir: string,
+  signal?: AbortSignal,
+): Promise<string[]> {
+  const blobs = await rawBlobOptions(binary, root.realPath, {
+    env: gitEnv(),
+    gitDir: path.join(root.realPath, '.git'),
+    ...(signal ? { signal } : {}),
+  });
+  return [...(await fixedOptions(dataDir)), ...blobs];
 }
 
 /** The repository pinned: never one GIT_DIR or a parent folder would find. */
@@ -182,6 +285,8 @@ export interface GitTransportDeps {
   machineLabel: string;
   /** The manifest version this computer last read, or null. */
   versionPin?: () => number | null;
+  /** Tests only: their remotes are local bare repositories, which sync refuses (syncRemote). */
+  allowLocalRemotesForTests?: true;
 }
 
 interface Upstream {
@@ -193,53 +298,23 @@ interface Upstream {
 
 export function gitTransport(deps: GitTransportDeps): GitTransport {
   const { binary, root } = deps;
-  const support = path.join(deps.dataDir, 'sync');
-  const noHooks = path.join(support, 'no-hooks');
-  const empty = path.join(support, 'empty');
   /** Whether the upstream's branch existed at the last read: when it didn't, the first push makes it. */
   let upstreamRef = false;
   let committed = false;
 
-  async function supportFiles(): Promise<void> {
-    await mkdir(noHooks, { recursive: true });
-    await writeFile(empty, '', { flag: 'a' });
-  }
-
-  /** The fixed options before every subcommand (plan §3.7.1). */
-  async function options(signal?: AbortSignal): Promise<string[]> {
-    await supportFiles();
-    const fixed = [
-      `core.hooksPath=${noHooks}`,
-      'core.fsmonitor=false',
-      'core.symlinks=false',
-      'core.protectNTFS=true',
-      'core.protectHFS=true',
-      'submodule.recurse=false',
-      'protocol.allow=never',
-      'protocol.file.allow=always',
-      'protocol.ssh.allow=always',
-      'protocol.https.allow=always',
-      'protocol.http.allow=always',
-      'transfer.fsckObjects=true',
-      `core.attributesFile=${empty}`,
-      `core.excludesFile=${empty}`,
-      'commit.gpgSign=false',
-    ];
-    const blobs = await rawBlobOptions(binary, root.realPath, {
-      env: gitEnv(),
-      ...(signal ? { signal } : {}),
-    });
-    return [...fixed.flatMap((option) => ['-c', option]), ...blobs];
-  }
-
   async function git(args: string[], signal?: AbortSignal, timeoutMs = LOCAL_MS): Promise<GitOutput> {
-    return runGit(binary, pinned(root, [...(await options(signal)), ...args]), root.realPath, {
-      timeoutMs,
-      maxBuffer: OUTPUT_MAX,
-      missing: notFound,
-      env: gitEnv(),
-      ...(signal ? { signal } : {}),
-    });
+    return runGit(
+      binary,
+      pinned(root, [...(await allOptions(binary, root, deps.dataDir, signal)), ...args]),
+      root.realPath,
+      {
+        timeoutMs,
+        maxBuffer: OUTPUT_MAX,
+        missing: notFound,
+        env: gitEnv(),
+        ...(signal ? { signal } : {}),
+      },
+    );
   }
 
   async function must(
@@ -275,28 +350,34 @@ export function gitTransport(deps: GitTransportDeps): GitTransport {
     return { remote, branch, merge };
   }
 
-  /** The endpoint a fetch or push reaches (null for a local remote); ext:: and fd:: are refused. */
-  async function endpointOf(
-    remote: string,
-    push: boolean,
-    signal?: AbortSignal,
-  ): Promise<RemoteEndpoint | null> {
-    const url = await must(
-      ['remote', 'get-url', ...(push ? ['--push'] : []), remote],
+  /**
+   * The endpoints a fetch or push reaches: every URL the remote names for it (`--all`; a push may go to several), each
+   * checked by syncRemote before git runs. A local one (tests only) reaches none.
+   */
+  async function endpointsOf(remote: string, push: boolean, signal?: AbortSignal): Promise<RemoteEndpoint[]> {
+    const urls = await must(
+      ['remote', 'get-url', '--all', ...(push ? ['--push'] : []), remote],
       'remote get-url',
       signal,
     );
-    return remoteEndpoint(url.trim());
+    return urls
+      .split('\n')
+      .map((url) => url.trim())
+      .filter(Boolean)
+      .map((url) => syncRemote(url, deps.allowLocalRemotesForTests === true))
+      .filter((endpoint): endpoint is RemoteEndpoint => endpoint !== null);
   }
 
-  /** Runs a network call with its host allowed, noted, and revoked when git exits (plan §3.7.4). */
-  async function networked<T>(endpoint: RemoteEndpoint | null, call: () => Promise<T>): Promise<T> {
-    const rule = endpoint && deps.egress?.allow({ ...endpoint, purpose: PURPOSE });
+  /** Runs a network call with each host allowed, noted, and revoked when git exits (plan §3.7.4). */
+  async function networked<T>(endpoints: readonly RemoteEndpoint[], call: () => Promise<T>): Promise<T> {
+    const rules = endpoints.flatMap(
+      (endpoint) => deps.egress?.allow({ ...endpoint, purpose: PURPOSE }) ?? [],
+    );
     try {
-      if (endpoint) deps.egress?.noteUse(endpoint, PURPOSE);
+      for (const endpoint of endpoints) deps.egress?.noteUse(endpoint, PURPOSE);
       return await call();
     } finally {
-      rule?.revoke();
+      for (const rule of rules) rule.revoke();
     }
   }
 
@@ -304,7 +385,11 @@ export function gitTransport(deps: GitTransportDeps): GitTransport {
    * The upstream's tree, checked before anything is checked out: no link, submodule or name outside the layout, every
    * blob within its cap and the whole within the run's.
    */
-  async function checkTree(commit: string, signal?: AbortSignal): Promise<void> {
+  async function checkTree(
+    commit: string,
+    signal?: AbortSignal,
+    whose = 'The repository’s upstream',
+  ): Promise<void> {
     const listing = await must(
       ['ls-tree', '-r', '-l', '-z', '--full-tree', '--end-of-options', commit],
       'ls-tree',
@@ -322,19 +407,13 @@ export function gitTransport(deps: GitTransportDeps): GitTransport {
             ? ROOT_NAMES.has(parts[0]!) && !KIND_DIRS.includes(parts[0]!)
             : parts.length === 2 && parseEntityName(parts[0]!, parts[1]!) !== null
           : false;
-      if (!allowed)
-        throw failure(
-          'IO_ERROR',
-          'foreignFiles',
-          'The repository’s upstream holds files sync doesn’t accept',
-        );
+      if (!allowed) throw failure('IO_ERROR', 'foreignFiles', `${whose} holds files sync doesn’t accept`);
       const bytes = Number(size);
       const kind = parts.length === 2 ? parseEntityName(parts[0]!, parts[1]!)?.kind : undefined;
       if (bytes > capOf(parts[0] === MANIFEST_FILE ? 'manifest' : kind))
-        throw failure('IO_ERROR', 'tooLarge', 'The repository’s upstream holds a file too large to sync');
+        throw failure('IO_ERROR', 'tooLarge', `${whose} holds a file too large to sync`);
       total += bytes;
-      if (total > SYNC_LIMITS.runBytes)
-        throw failure('IO_ERROR', 'tooLarge', 'The repository’s upstream holds too much data');
+      if (total > SYNC_LIMITS.runBytes) throw failure('IO_ERROR', 'tooLarge', `${whose} holds too much data`);
     }
   }
 
@@ -352,15 +431,26 @@ export function gitTransport(deps: GitTransportDeps): GitTransport {
     upstreamRef = false;
     const upstream = await upstreamOf(signal);
     if (upstream !== null) {
-      const endpoint = await endpointOf(upstream.remote, false, signal);
-      await networked(endpoint, () =>
-        must(
-          ['fetch', '--no-tags', '--no-recurse-submodules', '--quiet', '--end-of-options', upstream.remote],
-          'fetch',
+      const endpoints = await endpointsOf(upstream.remote, false, signal);
+      // --depth=1: the remote's history isn't needed, only its tip, so a long history can't fill the disk. A shallow
+      // fetch from a remote with no commits yet exits 1 and says nothing: that is an empty remote, not a failure.
+      const fetched = await networked(endpoints, () =>
+        git(
+          [
+            'fetch',
+            '--no-tags',
+            '--no-recurse-submodules',
+            '--depth=1',
+            '--quiet',
+            '--end-of-options',
+            upstream.remote,
+          ],
           signal,
           NETWORK_MS,
         ),
       );
+      if (fetched.code !== 0 && !(fetched.code === 1 && fetched.stderr.trim() === ''))
+        throw gitFailure(fetched, 'fetch');
       const tracking = await git(
         ['rev-parse', '--verify', '--quiet', '--end-of-options', '@{u}^{commit}'],
         signal,
@@ -406,7 +496,13 @@ export function gitTransport(deps: GitTransportDeps): GitTransport {
     for (const file of tracked) present.add(file.split('/')[0] ?? '');
     const layout = [...present].filter((name) => name === MANIFEST_FILE || KIND_DIRS.includes(name));
     if (layout.length > 0) await must(['add', '--force', '-A', '--', ...layout], 'add', signal);
-    const staged = await git(['diff', '--cached', '--quiet'], signal);
+    // Only entity files and the manifest are published: anything else under the layout (an OS file, a temp file, a
+    // .gitattributes) leaves the index again, tracked before or not (review of #526, item 2).
+    const indexed = (await must(['ls-files', '-z'], 'ls-files', signal)).split('\0').filter(Boolean);
+    const refused = indexed.filter((file) => !publishable(file));
+    if (refused.length > 0)
+      await must(['rm', '--cached', '--quiet', '--ignore-unmatch', '--', ...refused], 'rm', signal);
+    const staged = await git(['diff', '--cached', '--quiet', '--no-ext-diff', '--no-textconv'], signal);
     if (staged.code === 1) {
       const identity = [
         ...((await configValue('user.name', signal)) === null
@@ -432,8 +528,10 @@ export function gitTransport(deps: GitTransportDeps): GitTransport {
     if (upstream === null || (!committed && upstreamRef)) return;
     const head = await git(['rev-parse', '--verify', '--quiet', 'HEAD'], signal);
     if (head.code !== 0) return;
-    const endpoint = await endpointOf(upstream.remote, true, signal);
-    const pushed = await networked(endpoint, () =>
+    // What this computer publishes passes the checks every other computer makes on it.
+    await checkTree(head.stdout.trim(), signal, 'This computer’s commit');
+    const endpoints = await endpointsOf(upstream.remote, true, signal);
+    const pushed = await networked(endpoints, () =>
       git(
         ['push', '--no-verify', '--quiet', '--end-of-options', upstream.remote, `HEAD:${upstream.merge}`],
         signal,
@@ -452,9 +550,9 @@ export function gitTransport(deps: GitTransportDeps): GitTransport {
     publish,
     async info() {
       const upstream = await upstreamOf();
-      const endpoint = upstream ? await endpointOf(upstream.remote, false).catch(() => null) : null;
+      const endpoints = upstream ? await endpointsOf(upstream.remote, false).catch(() => []) : [];
       return {
-        remoteHost: endpoint?.host ?? null,
+        remoteHost: endpoints[0]?.host ?? null,
         branch: upstream?.branch ?? (await branchOf()),
         upstream: upstream !== null,
       };
@@ -466,4 +564,11 @@ export function gitTransport(deps: GitTransportDeps): GitTransport {
 function capOf(kind: SyncEntityKind | 'manifest' | undefined): number {
   if (kind === 'manifest') return SYNC_LIMITS.manifestBytes;
   return kind === 'savedQuery' ? SYNC_LIMITS.savedQueryBytes : SYNC_LIMITS.entityBytes;
+}
+
+/** Whether a tracked path is one sync publishes: an entity file the layout names, the manifest, README.md or .gitignore. */
+function publishable(file: string): boolean {
+  const parts = file.split('/');
+  if (parts.length === 1) return ROOT_NAMES.has(parts[0]!) && !KIND_DIRS.includes(parts[0]!);
+  return parts.length === 2 && parseEntityName(parts[0]!, parts[1]!) !== null;
 }

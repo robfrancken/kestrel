@@ -572,7 +572,7 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
         const binary = target.kind === 'git' ? gitBinary() : null;
         if (binary !== null) await checkGitVersion(binary);
         const root = await checkedFolder(target);
-        if (binary !== null) await checkRepository({ binary, root });
+        if (binary !== null) await checkRepository({ binary, root, dataDir: deps.dataDir });
         await prepareFolder(root, target.kind);
         const previous = config();
         const same = previous !== null && previous.kind === target.kind && previous.path === target.path;

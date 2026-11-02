@@ -123,6 +123,21 @@ describe('rawBlobOptions', () => {
     expect(options).toEqual(expect.arrayContaining(['core.autocrlf=false', 'core.eol=lf']));
   });
 
+  it('reads the repository it is given, and fails on a config git can’t read', async () => {
+    const binary = findGit();
+    if (binary === null) return;
+    const repo = temp();
+    execFileSync(binary, ['init', '-q', repo]);
+    execFileSync(binary, ['-C', repo, 'config', 'filter.crypt.clean', 'encrypt']);
+    // From another folder, pinned to the repository's .git.
+    const options = await rawBlobOptions(binary, temp(), { env: gitEnv(), gitDir: path.join(repo, '.git') });
+    expect(options).toContain('filter.crypt.clean=');
+    writeFileSync(path.join(repo, '.git', 'config'), '[core\n\tbroken');
+    await expect(
+      rawBlobOptions(binary, repo, { env: gitEnv(), gitDir: path.join(repo, '.git') }),
+    ).rejects.toMatchObject({ code: 'TOOL_FAILED' });
+  });
+
   it('refuses a driver whose name -c can’t name', async () => {
     const binary = findGit();
     if (binary === null) return;

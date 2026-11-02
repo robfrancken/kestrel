@@ -122,15 +122,27 @@ const DRIVER = /^[^=\n]+$/;
 export async function rawBlobOptions(
   binary: string,
   cwd: string,
-  options: { env: NodeJS.ProcessEnv; signal?: AbortSignal },
+  options: { env: NodeJS.ProcessEnv; signal?: AbortSignal; gitDir?: string },
 ): Promise<string[]> {
-  const { stdout } = await runGit(binary, ['config', '--name-only', '--get-regexp', '^filter\\.'], cwd, {
-    timeoutMs: 15_000,
-    maxBuffer: 1024 * 1024,
-    missing: () => suiteError('TOOL_NOT_FOUND', 'git was not found', { hint: 'Install git.' }),
-    env: options.env,
-    ...(options.signal ? { signal: options.signal } : {}),
-  });
+  // Pinned to `gitDir` when given (sync's repository), never one a parent folder or GIT_DIR would find.
+  const pin = options.gitDir === undefined ? [] : [`--git-dir=${options.gitDir}`];
+  const { code, stdout } = await runGit(
+    binary,
+    [...pin, 'config', '--name-only', '--get-regexp', '^filter\\.'],
+    cwd,
+    {
+      timeoutMs: 15_000,
+      maxBuffer: 1024 * 1024,
+      missing: () => suiteError('TOOL_NOT_FOUND', 'git was not found', { hint: 'Install git.' }),
+      env: options.env,
+      ...(options.signal ? { signal: options.signal } : {}),
+    },
+  );
+  // 1 is "no filter driver"; anything else (a config git can't read) leaves the drivers unknown, so nothing runs.
+  if (code !== 0 && code !== 1)
+    throw suiteError('TOOL_FAILED', 'git couldn’t read its config to switch the filter drivers off', {
+      hint: 'Run git config --list in the repository to see what is wrong.',
+    });
   const drivers = new Set(
     stdout
       .split('\n')

@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { checkGitVersion, checkRepository } from '#core/sync/git';
+import { checkGitVersion, checkRepository, syncRemote } from '#core/sync/git';
 import type { Transport } from '#core/sync/transport';
 import { connection, id, machine, tempDir } from './harness';
 import {
@@ -325,6 +325,91 @@ describe.runIf(GIT !== null && posix)('the git target', { timeout: 60_000 }, () 
   });
 });
 
+describe.runIf(GIT !== null && posix)('review of #526', { timeout: 60_000 }, () => {
+  it("refuses a local or file:// remote, so a bare remote's pre-receive, update, post-receive and proc-receive never run", async () => {
+    const remote = bare();
+    const scratch = tempDir();
+    sh(remote, 'config', 'receive.procReceiveRefs', 'refs/heads');
+    for (const hook of ['pre-receive', 'update', 'post-receive', 'proc-receive']) {
+      const file = path.join(remote, 'hooks', hook);
+      writeFileSync(file, `#!/bin/sh\ntouch '${marker(scratch, hook)}'\ncat >/dev/null\n`);
+      chmodSync(file, 0o755);
+    }
+    for (const url of [remote, `file://${remote}`]) {
+      const dir = clone(remote, true);
+      sh(dir, 'remote', 'set-url', 'origin', url);
+      // Production: no seam.
+      const a = machine('a', root(dir), {}, transportFor(dir, null, GIT!, false));
+      a.store.connections.save(connection(id(1)));
+      await expect(a.run(), url).rejects.toMatchObject({ data: { reason: 'notRepository' } });
+    }
+    for (const hook of ['pre-receive', 'update', 'post-receive', 'proc-receive'])
+      expect(existsSync(marker(scratch, hook)), hook).toBe(false);
+    expect(sh(remote, 'for-each-ref')).toBe('');
+  });
+
+  it('takes only ssh and https remotes, and http to this computer', () => {
+    for (const url of [
+      'git@github.com:you/sync.git',
+      'ssh://git@example.com:2222/sync.git',
+      'https://github.com/you/sync.git',
+      'http://127.0.0.1:8080/sync.git',
+      'http://localhost/sync.git',
+    ])
+      expect(syncRemote(url), url).not.toBeNull();
+    for (const url of [
+      '/srv/git/sync.git',
+      'file:///srv/git/sync.git',
+      'http://example.com/sync.git',
+      'git://example.com/sync.git',
+      'ext::sh -c touch% /tmp/x',
+      'fd::3',
+    ])
+      expect(() => syncRemote(url), url).toThrow();
+  });
+
+  it('checks every push URL: a remote helper among them is refused before anything runs', async () => {
+    const remote = bare();
+    const dir = clone(remote, true);
+    const scratch = tempDir();
+    sh(dir, 'remote', 'set-url', '--add', '--push', 'origin', remote);
+    sh(dir, 'remote', 'set-url', '--add', '--push', 'origin', `ext::sh -c touch% ${marker(scratch, 'ext')}`);
+    const a = machineOn('a', dir);
+    a.store.connections.save(connection(id(1)));
+    await expect(a.run()).rejects.toBeTruthy();
+    expect(existsSync(marker(scratch, 'ext'))).toBe(false);
+    expect(sh(remote, 'for-each-ref')).toBe('');
+  });
+
+  it('stages only entity files and the manifest; OS files at the root are left alone, and a refused tracked name leaves the index', async () => {
+    const dir = localRepo();
+    mkdirSync(path.join(dir, 'connections'));
+    writeFileSync(path.join(dir, 'connections', '.gitattributes'), '* filter=x\n');
+    sh(dir, 'add', '-A');
+    sh(dir, 'commit', '-q', '-m', 'a foreign file inside a kind folder');
+    for (const name of ['.DS_Store', 'Thumbs.db', 'desktop.ini', '._manifest.json'])
+      writeFileSync(path.join(dir, name), 'os');
+    for (const name of ['.DS_Store', 'notes.txt', `${id(9)}.json.0123456789ab.tmp`])
+      writeFileSync(path.join(dir, 'connections', name), '{}');
+    const a = machineOn('a', dir);
+    a.store.connections.save(connection(id(1)));
+    await a.run();
+    expect(tracked(dir)).toEqual([`connections/${id(1)}.json`, 'manifest.json']);
+  });
+
+  it('checks the new tree before it pushes: this computer never publishes what others refuse', async () => {
+    const remote = bare();
+    const dir = clone(remote, true);
+    writeFileSync(path.join(dir, 'README.md'), 'x'.repeat(300 * 1024));
+    sh(dir, 'add', 'README.md');
+    sh(dir, 'commit', '-q', '-m', 'a large readme');
+    const a = machineOn('a', dir);
+    a.store.connections.save(connection(id(1)));
+    await expect(a.run()).rejects.toMatchObject({ data: { reason: 'tooLarge' } });
+    expect(sh(remote, 'for-each-ref')).toBe('');
+  });
+});
+
 describe.runIf(GIT !== null && posix)('configuring a git target', () => {
   it('refuses a .git gitfile or link', async () => {
     const real = localRepo();
@@ -333,7 +418,9 @@ describe.runIf(GIT !== null && posix)('configuring a git target', () => {
     const linked = tempDir();
     symlinkSync(path.join(real, '.git'), path.join(linked, '.git'));
     for (const dir of [gitfile, linked])
-      await expect(checkRepository({ binary: GIT!, root: root(dir) })).rejects.toMatchObject({
+      await expect(
+        checkRepository({ binary: GIT!, dataDir: tempDir(), root: root(dir) }),
+      ).rejects.toMatchObject({
         data: { reason: 'notRepository' },
       });
   });
@@ -342,23 +429,31 @@ describe.runIf(GIT !== null && posix)('configuring a git target', () => {
     const repo = localRepo(false);
     mkdirSync(path.join(repo, 'inner'));
     await expect(
-      checkRepository({ binary: GIT!, root: root(path.join(repo, 'inner')) }),
+      checkRepository({ binary: GIT!, dataDir: tempDir(), root: root(path.join(repo, 'inner')) }),
     ).rejects.toMatchObject({ data: { reason: 'notRepository' } });
-    await expect(checkRepository({ binary: GIT!, root: root(bare()) })).rejects.toMatchObject({
+    await expect(
+      checkRepository({ binary: GIT!, dataDir: tempDir(), root: root(bare()) }),
+    ).rejects.toMatchObject({
       data: { reason: 'notRepository' },
     });
     writeFileSync(path.join(repo, 'notes.txt'), 'mine');
-    await expect(checkRepository({ binary: GIT!, root: root(repo) })).rejects.toMatchObject({
+    await expect(
+      checkRepository({ binary: GIT!, dataDir: tempDir(), root: root(repo) }),
+    ).rejects.toMatchObject({
       data: { reason: 'foreignFiles' },
     });
   });
 
   it('takes an empty repository, or one holding the layout, README.md and .gitignore', async () => {
     const repo = localRepo(false);
-    await expect(checkRepository({ binary: GIT!, root: root(repo) })).resolves.toBeUndefined();
+    await expect(
+      checkRepository({ binary: GIT!, dataDir: tempDir(), root: root(repo) }),
+    ).resolves.toBeUndefined();
     writeFileSync(path.join(repo, 'README.md'), '# sync');
     writeFileSync(path.join(repo, '.gitignore'), '');
-    await expect(checkRepository({ binary: GIT!, root: root(repo) })).resolves.toBeUndefined();
+    await expect(
+      checkRepository({ binary: GIT!, dataDir: tempDir(), root: root(repo) }),
+    ).resolves.toBeUndefined();
   });
 
   it('dubious ownership reads as notRepository', async () => {
@@ -369,7 +464,9 @@ describe.runIf(GIT !== null && posix)('configuring a git target', () => {
       '#!/bin/sh\necho "fatal: detected dubious ownership in repository at \'$PWD\'" >&2\nexit 128\n',
     );
     chmodSync(fake, 0o755);
-    await expect(checkRepository({ binary: fake, root: root(repo) })).rejects.toMatchObject({
+    await expect(
+      checkRepository({ binary: fake, dataDir: tempDir(), root: root(repo) }),
+    ).rejects.toMatchObject({
       code: 'INVALID_INPUT',
       data: { reason: 'notRepository' },
     });
