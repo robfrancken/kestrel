@@ -156,6 +156,22 @@ describe('v2 guards (WP 4.1)', () => {
     expect(both.connect).not.toHaveBeenCalled();
   });
 
+  // WP 5.19 approval change 5: an oss-rdbms token signs in to every Azure server the identity reaches, for about an
+  // hour, so Entra sign-in needs verify-full; `require` is enough for RDS IAM, not for Entra.
+  it('refuses Entra sign-in below verify-full at open, and lets verify-full past the TLS check', async () => {
+    const entra: AuthConfig = { kind: 'azureEntra', tenantId: null, clientId: null, method: 'default' };
+    const required = { ...VERIFIED, mode: 'require' } as const;
+    const weak = start({ auth: entra, ssl: required });
+    await expect(weak.client.connections.open({ id: 'conn-1' })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'authNeedsTls', field: 'ssl.mode' },
+    });
+    const verified = start({ auth: entra, ssl: VERIFIED });
+    const error = await verified.client.connections.open({ id: 'conn-1' }).catch((e: unknown) => e);
+    expect(error).not.toMatchObject({ data: { reason: 'authNeedsTls' } });
+    expect(weak.connect).not.toHaveBeenCalled();
+  });
+
   it('runs params since WP 5.13 removed the guard; an empty params object is no params', async () => {
     const { client } = start();
     await client.connections.open({ id: 'conn-1' });
