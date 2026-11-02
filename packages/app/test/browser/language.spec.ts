@@ -3,9 +3,7 @@ import { expect, type Page } from '@playwright/test';
 import { openApp, openPalette, test, type MockApp } from './_harness';
 
 // WP 5.22 §3.3: the interface language in Settings → General, on the dev server (a dev build, so the pseudo-languages
-// are offered). Picking one switches the window without a reload; anything it lacks shows in English. The pseudo
-// catalogs themselves arrive with PR 5, so here the text stays English under en-XA. Light and dark screenshots go to
-// test-results/.
+// are offered). Picking one switches the window without a reload. Light and dark screenshots go to test-results/.
 
 let app: MockApp;
 test.beforeAll(({ mockApp }) => {
@@ -45,9 +43,9 @@ test('lists System, English and the pseudo-languages, and switches live from the
   await expect(control).toHaveValue('en-XA');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en-XA');
   await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
-  // No reload: the view is still open, and its text is English where the language has none.
+  // No reload: the view is still open, its text now accented and longer (WP 5.22 §3.7).
   await expect(page.getByTestId('settings.view')).toBeVisible();
-  await expect(page.getByTestId('settings.setting.general.language.label')).toHaveText('Language');
+  await expect(page.getByTestId('settings.setting.general.language.label')).toHaveText('⟦Ĺáñĝúáĝé····⟧');
   expect(errors).toEqual([]);
 });
 

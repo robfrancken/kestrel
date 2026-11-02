@@ -28,6 +28,13 @@ describe('main strings', () => {
     expect(strings.t('fatal.restart')).toBe(en['fatal.restart']);
   });
 
+  it('language() is the language set last, English at first', () => {
+    const strings = createStrings(new Map([['de', german]]));
+    expect(strings.language()).toBe('en');
+    strings.setLanguage('de');
+    expect(strings.language()).toBe('de');
+  });
+
   it('brand placeholders are filled in translations', () => {
     const strings = createStrings(new Map([['de', german]]));
     strings.setLanguage('de');

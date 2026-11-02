@@ -16,6 +16,8 @@ export interface Strings {
   t(key: StringKey, values?: Record<string, string | number>): string;
   /** The language `t` reads; one without a file shows English. */
   setLanguage(tag: string): void;
+  /** The language set last ('en' until one is): the fatal screen's `lang` and `dir`. */
+  language(): string;
   /** The languages there is text for: a release, the shipped ones with a file; a dev build, every file. English first. */
   languages(dev: boolean): string[];
 }
@@ -36,6 +38,7 @@ export function createStrings(translations: ReadonlyMap<string, Catalog>): Strin
     setLanguage(tag) {
       language = tag;
     },
+    language: () => language,
     languages(dev) {
       if (!dev) return SHIPPED_LANGUAGES.filter((tag) => tag === 'en' || translations.has(tag));
       return ['en', ...[...translations.keys()].sort()];
@@ -55,5 +58,6 @@ const strings = createStrings(
 
 export const t: Strings['t'] = (key, values) => strings.t(key, values);
 export const setLanguage: Strings['setLanguage'] = (tag) => strings.setLanguage(tag);
+export const language: Strings['language'] = () => strings.language();
 /** The languages the main process has text for in this build (see Strings.languages). */
 export const mainLanguages = (dev: boolean = import.meta.env.DEV): string[] => strings.languages(dev);
