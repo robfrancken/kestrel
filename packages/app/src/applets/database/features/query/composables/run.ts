@@ -50,8 +50,8 @@ export interface RunFlowDeps {
 }
 
 /** The origin of a run of [from, to): `ai` when any of it is AI text (WP 5.17 plan §3.7.4). */
-export const runOrigin = (aiTextIn: ((from: number, to: number) => boolean) | undefined, from: number, to: number): RunOrigin =>
-  aiTextIn?.(from, to) ? 'ai' : 'editor';
+export const runOrigin = (deps: Pick<RunFlowDeps, 'aiTextIn'>, from: number, to: number): RunOrigin =>
+  deps.aiTextIn?.(from, to) ? 'ai' : 'editor';
 
 export interface RunFlow {
   /** Why the last run couldn't start (READ_ONLY_VIOLATION, a lost connection…). */
@@ -155,7 +155,7 @@ export function createRunFlow(deps: RunFlowDeps): RunFlow {
     if (running.value) return 'busy';
     running.value = true;
     failure.value = null;
-    const origin = runOrigin(deps.aiTextIn, sqlOffset, sqlOffset + sql.length);
+    const origin = runOrigin(deps, sqlOffset, sqlOffset + sql.length);
     const params = {
       connectionId: deps.connectionId,
       sessionKey: deps.sessionKey,

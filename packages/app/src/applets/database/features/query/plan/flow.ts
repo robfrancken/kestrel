@@ -107,7 +107,7 @@ export function createPlanFlow(deps: PlanFlowDeps): PlanFlow {
       state.value = previous.state;
       if (deps.flow.active.value === PLAN_TAB) deps.flow.select(previous.tab);
     };
-    const origin = runOrigin(deps.aiTextIn, target.offset, target.offset + target.sql.length);
+    const origin = runOrigin(deps, target.offset, target.offset + target.sql.length);
     const params = {
       connectionId: deps.connectionId,
       sessionKey: deps.sessionKey,

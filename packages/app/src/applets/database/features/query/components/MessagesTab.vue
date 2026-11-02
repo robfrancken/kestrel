@@ -85,23 +85,23 @@ function details(m: StatementMessage): string[] {
         <div v-if="m.error" class="ml-6 grid gap-1">
           <ErrorBlock :error="m.error" />
           <div class="flex flex-wrap gap-2">
-          <CommonButton
-            variant="outline"
-            class="w-fit"
-            :data-testid="`query.messages.jump.${m.index}`"
-            @click="tab.jumpToMessage(m)"
-          >
-            {{ t('query.messages.jump') }}
-          </CommonButton>
-          <CommonButton
-            v-if="canFix"
-            variant="outline"
-            class="w-fit"
-            :data-testid="`query.messages.fixAi.${m.index}`"
-            @click="fix(m.index)"
-          >
-            {{ t('query.messages.fixAi') }}
-          </CommonButton>
+            <CommonButton
+              variant="outline"
+              class="w-fit"
+              :data-testid="`query.messages.jump.${m.index}`"
+              @click="tab.jumpToMessage(m)"
+            >
+              {{ t('query.messages.jump') }}
+            </CommonButton>
+            <CommonButton
+              v-if="canFix"
+              variant="outline"
+              class="w-fit"
+              :data-testid="`query.messages.fixAi.${m.index}`"
+              @click="fix(m.index)"
+            >
+              {{ t('query.messages.fixAi') }}
+            </CommonButton>
           </div>
         </div>
       </li>

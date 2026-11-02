@@ -133,7 +133,9 @@ const restoreMarks = invertedEffects.of((tr) => {
 export function aiMarksExtension(snapshot?: AiMarksSnapshot | null, text = ''): Extension {
   const spans = restoredSpans(snapshot, text);
   const field =
-    spans.length === 0 ? aiMarks : aiMarks.init(() => RangeSet.of(spans.map(([from, to]) => MARK.range(from, to))));
+    spans.length === 0
+      ? aiMarks
+      : aiMarks.init(() => RangeSet.of(spans.map(([from, to]) => MARK.range(from, to))));
   return [field, restoreMarks];
 }
 

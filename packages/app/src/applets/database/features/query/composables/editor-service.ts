@@ -30,7 +30,9 @@ export function queryEditorHandle(tab: QueryTab): QueryEditorHandle | null {
     failed(index) {
       const messages = tab.run.value?.messages ?? [];
       const message =
-        index === undefined ? messages.find((m) => m.error !== null) : messages.find((m) => m.index === index);
+        index === undefined
+          ? messages.find((m) => m.error !== null)
+          : messages.find((m) => m.index === index);
       if (!message?.error) return null;
       // The text there has changed since it failed: a fix would replace something else.
       if (tab.text.value.slice(message.from, message.to) !== message.sql) return null;
