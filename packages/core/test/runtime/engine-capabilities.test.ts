@@ -115,6 +115,18 @@ describe('structureOperations, structureChanges and alterColumnParts', () => {
     });
   });
 
+  it('checks an alterColumn after a rename in the same change against the column it renames', async () => {
+    const setup = await seeded({ ...lists, structureChanges: [...lists.structureChanges, 'renameColumn'] });
+    const renamed = alter(
+      { kind: 'renameColumn', name: 'name', newName: 'full_name' },
+      // As the structure editor sends it: the alterColumn names the column by its new name.
+      { ...name({ name: 'full_name', dataType: 'varchar(20)' }), name: 'full_name' },
+    );
+    await expect(setup.internals.structure.preview('conn-1', null, renamed)).rejects.toEqual(
+      unsupported(/changes its type\./),
+    );
+  });
+
   it('without the lists, every operation and change goes to the dialect as before', async () => {
     const setup = await seeded();
     await expect(

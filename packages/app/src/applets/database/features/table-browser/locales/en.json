@@ -108,6 +108,7 @@
       "noKey": "This table has no primary key or unique key, so its rows can't be edited.",
       "notTable": "Views are read-only.",
       "readOnly": "Safe mode is read-only for this connection, so rows can't be edited.",
+      "asyncMutations": "This engine runs updates and deletes later, as background mutations, so rows can't be edited here. Change rows with ALTER TABLE … UPDATE or DELETE in a query.",
       "readOnlyBadge": "Read-only"
     },
     "menu": {

@@ -73,11 +73,16 @@ export function capabilityRefusal(
   if (structureOperations && !structureOperations.includes(op.kind))
     return `This engine can’t run this structure operation: ${op.kind}.`;
   if (op.kind !== 'alterTable') return null;
+  // An alterColumn after a renameColumn in the same change names the column by its new name.
+  const renamedFrom = new Map(
+    op.changes.flatMap((c) => (c.kind === 'renameColumn' ? [[c.newName, c.name] as const] : [])),
+  );
   for (const change of op.changes) {
     if (structureChanges && !structureChanges.includes(change.kind))
       return `This engine can’t make this structure change: ${change.kind}.`;
     if (change.kind !== 'alterColumn' || !alterColumnParts) continue;
-    const column = current?.columns.find((c) => c.name === change.name);
+    const was = renamedFrom.get(change.name) ?? change.name;
+    const column = current?.columns.find((c) => c.name === was);
     if (!column) continue;
     // With the parts listed, every other field must stay as it is: a rename is renameColumn (review of #484).
     const refused = changedParts(column, change.column, change.name).filter(

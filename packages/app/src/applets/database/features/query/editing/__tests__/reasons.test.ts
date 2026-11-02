@@ -31,12 +31,16 @@ describe('editHint', () => {
     expect(editHint(info(), true, 'off')).toBeNull();
   });
 
-  it.each(['multipleTables', 'noKeyColumns', 'computedColumns', 'unknownSource', 'readOnly'] as const)(
-    'passes the core’s reason %s through',
-    (reason) => {
-      expect(editHint(info({ editable: null, notEditableReason: reason }), true, 'off')).toBe(reason);
-    },
-  );
+  it.each([
+    'multipleTables',
+    'noKeyColumns',
+    'computedColumns',
+    'unknownSource',
+    'readOnly',
+    'asyncMutations',
+  ] as const)('passes the core’s reason %s through', (reason) => {
+    expect(editHint(info({ editable: null, notEditableReason: reason }), true, 'off')).toBe(reason);
+  });
 
   it('waits for a streaming result to complete', () => {
     expect(editHint(info({ complete: false }), false, 'off')).toBe('streaming');
@@ -65,5 +69,18 @@ describe('NotEditableHint', () => {
     ['streaming', 'editable when complete'],
   ])('says why for %s', (reason, text) => {
     expect(sentence(reason).toLowerCase()).toContain(text);
+  });
+
+  // WP 5.5 PR 6 (plan §2.12): an engine that runs updates and deletes later (ClickHouse) names itself, and the tooltip
+  // says what to do instead.
+  it('says the engine edits rows later for asyncMutations, with the way out as its tooltip', () => {
+    const hint = mount(NotEditableHint, {
+      props: { reason: 'asyncMutations', resultId: 'r1', engine: 'ClickHouse' },
+      global: { plugins: [i18n] },
+    }).get('[data-testid="query.result.r1.notEditable"]');
+    expect(hint.text()).toBe('Not editable: ClickHouse changes rows later');
+    expect(hint.attributes('title')).toBe(
+      'Editing is off for ClickHouse: it runs updates and deletes later, as background mutations, so the grid can’t show what an edit did. Change rows with ALTER TABLE … UPDATE or DELETE in a query.',
+    );
   });
 });

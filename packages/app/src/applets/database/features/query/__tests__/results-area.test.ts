@@ -50,7 +50,10 @@ function render(
     running: shallowRef(!run.finished),
     failure: shallowRef(null),
     jumpToMessage: () => undefined,
-    resultViews: { open: shallowRef(options.open ?? []), hostFor: (id: string) => ({ tabId: `host of ${id}` }) },
+    resultViews: {
+      open: shallowRef(options.open ?? []),
+      hostFor: (id: string) => ({ tabId: `host of ${id}` }),
+    },
   } as unknown as QueryTab;
   const i18n = createI18n({ legacy: false, locale: 'en', messages: { en: messages } });
   wrapper = mount(ResultsArea, {
@@ -74,6 +77,35 @@ describe('results area', () => {
     // The progress text is the live region; the spinner's own "Loading" stays out of the accessibility tree.
     expect(spinner.attributes('aria-hidden')).toBe('true');
     expect(text(w.get('[data-testid="query.results.progress"]'))).toBe(catalog.query.results.running);
+  });
+
+  it('shows the running statement’s read progress, with the total when the server knows it', () => {
+    const message = (progress: unknown) => ({
+      index: 0,
+      sql: 'SELECT 1',
+      status: 'running',
+      progress,
+      notices: [],
+    });
+    const progress = {
+      readRows: 12_345_678,
+      readBytes: 96 * 1024 * 1024,
+      totalRows: 100_000_000,
+      elapsedMs: 900,
+    };
+    let w = render({ results: [], messages: [message(progress)], finished: false, startedAt: Date.now() });
+    expect(text(w.get('[data-testid="query.run.progress"]'))).toBe('Read 12.3 M of ~100 M rows · 96 MiB');
+    w.unmount();
+    w = render({
+      results: [],
+      messages: [message({ ...progress, totalRows: null })],
+      finished: false,
+      startedAt: Date.now(),
+    });
+    expect(text(w.get('[data-testid="query.run.progress"]'))).toBe('Read 12.3 M rows · 96 MiB');
+    w.unmount();
+    w = render({ results: [], messages: [message(undefined)], finished: false, startedAt: Date.now() });
+    expect(w.find('[data-testid="query.run.progress"]').exists()).toBe(false);
   });
 
   it('builds the finished summary from query.results.summary, the separator hidden from screen readers', () => {

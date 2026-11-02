@@ -87,6 +87,8 @@
       "unpin": "Unpin result",
       "running": "Running…",
       "runningRows": "Running… {n} row | Running… {n} rows",
+      "readOf": "Read {read} of ~{total} rows · {bytes}",
+      "read": "Read {read} rows · {bytes}",
       "finished": {
         "ok": "Finished",
         "error": "Finished with errors",
@@ -164,7 +166,11 @@
         "computedColumns": "Not editable: computed columns",
         "unknownSource": "Not editable: source unknown",
         "readOnly": "Not editable: read-only connection",
-        "streaming": "Rows still loading: editable when complete"
+        "streaming": "Rows still loading: editable when complete",
+        "asyncMutations": "Editing is off for {engine}: it runs updates and deletes later, as background mutations, so the grid can’t show what an edit did. Change rows with ALTER TABLE … UPDATE or DELETE in a query."
+      },
+      "hintShort": {
+        "asyncMutations": "Not editable: {engine} changes rows later"
       },
       "reviewDialog": {
         "title": "Review changes",
@@ -534,6 +540,16 @@
     "duration": {
       "ms": "{value} ms",
       "seconds": "{value} s"
+    },
+    "units": {
+      "thousand": "{value} K",
+      "million": "{value} M",
+      "billion": "{value} B",
+      "bytes": "{value} B",
+      "kib": "{value} KiB",
+      "mib": "{value} MiB",
+      "gib": "{value} GiB",
+      "tib": "{value} TiB"
     },
     "ai": {
       "suggestion": "AI suggestion",

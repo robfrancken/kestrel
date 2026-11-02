@@ -29,6 +29,7 @@
       "options": "Options"
     },
     "columns": {
+      "partLocked": "This engine can’t change this on an existing column. Make the change with ALTER TABLE in a query.",
       "primaryKey": "Primary key",
       "name": "Name",
       "type": "Type",
