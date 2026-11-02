@@ -41,6 +41,51 @@ const POSTGRES_OUTSIDE: readonly string[] = [
 ];
 
 /**
+ * ClickHouse's (WP 5.5 §2.11): sql-tools' side-effect list (table functions, engines and dictionary sources that reach
+ * outside the server), prefixes for the families that list can't keep up with (`icebergS3Cluster`, `deltaLakeLocal`,
+ * and whatever a release adds), and the functions that load a dictionary's or a join's outside source, or read the
+ * server's configuration.
+ */
+const CLICKHOUSE_OUTSIDE: readonly string[] = [
+  'iceberg*',
+  'deltalake*',
+  'hudi*',
+  'paimon*',
+  'azure*',
+  's3*',
+  'hdfs*',
+  'url*',
+  'file*',
+  'remote*',
+  'mysql*',
+  'postgresql*',
+  'mongo*',
+  'materializedpostgresql',
+  'datalakecatalog',
+  'gcs',
+  'oss',
+  'cosn',
+  'cluster',
+  'clusterallreplicas',
+  'redis',
+  'sqlite',
+  'jdbc',
+  'odbc',
+  'executable',
+  'executablepool',
+  'arrowflight',
+  'kafka',
+  'nats',
+  'rabbitmq',
+  'http',
+  'ytsaurus',
+  'dictget*',
+  'joinget',
+  'getmacro',
+  'getserversetting',
+];
+
+/**
  * The functions that reach outside the connection, by engine; `*` matches by prefix. An engine without a list takes
  * its dialect's (a Postgres-compatible engine, Postgres's). CockroachDB and Redshift have dialects of their own, so
  * they name Postgres's list (WP 5.6); WP 5.3 adds `sqlserver` when that engine lands.
@@ -52,6 +97,7 @@ export const OUTSIDE_FUNCTIONS: Readonly<Record<string, readonly string[]>> = {
   // Aurora MySQL's lambda_sync and lambda_async
   mysql: ['load_file', 'sys_exec', 'sys_eval', 'lambda_sync', 'lambda_async'],
   mariadb: ['load_file', 'sys_exec', 'sys_eval', 'lambda_sync', 'lambda_async'],
+  clickhouse: CLICKHOUSE_OUTSIDE,
 };
 
 /** `table`'s list for `engine`, with its dialect's when they differ. */
@@ -77,6 +123,9 @@ export const meaningfulTokens = (sql: string, dialect: SqlDialect): Token[] =>
 
 /** A name as the server reads it: unquoted, case-folded. A `"…"` string is one on MySQL with ANSI_QUOTES. */
 function nameOf(token: Token, dialect: SqlDialect): string | null {
+  // ClickHouse's `“…”` names take no escapes and no doubled quotes.
+  if (token.type === 'quotedIdentifier' && token.text.startsWith('“'))
+    return token.text.slice(1, -1).toLowerCase();
   if (token.type === 'quotedIdentifier') return unquoteIdentifier(token.text).toLowerCase();
   if (token.type === 'string' && MYSQL_FAMILY.has(dialect) && token.text.startsWith('"'))
     return unquoteIdentifier(token.text).toLowerCase();
@@ -143,6 +192,8 @@ export function ambiguity(sql: string, dialect: SqlDialect): string | null {
   }
   if (MYSQL_FAMILY.has(dialect) && tokens.some((t) => t.type === 'string' && t.text.includes('\\')))
     return 'a backslash in a string on MySQL or MariaDB: the server’s sql_mode decides where the string ends';
+  if (dialect === 'clickhouse' && tokens.some((t) => t.type === 'quotedIdentifier' && t.text.includes('\\')))
+    return 'a backslash in a quoted name on ClickHouse: its escapes can spell any function';
   return null;
 }
 

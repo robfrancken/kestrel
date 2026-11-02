@@ -121,6 +121,28 @@ describe('layer 1: the bridge’s own check', () => {
     expect(reasonOf(() => readStatement(sql, engine as SqlDialect, engine))).toBe('readsOnly');
   });
 
+  // WP 5.5 PR 2 (plan §2.11, Review Focus 2 and 3): ClickHouse's outside calls, by name or prefix, and its mutations.
+  it.each([
+    "SELECT * FROM icebergS3Cluster('c', 'x')",
+    "SELECT * FROM “deltaLakeLocal”('x')",
+    "SELECT dictGet('d', 'a', toUInt64(1))",
+    "SELECT * FROM url\u200b('http://x', CSV)",
+  ])('refuses %s on ClickHouse with functionNotAllowed', (sql) => {
+    expect(reasonOf(() => readStatement(sql, 'clickhouse', 'clickhouse'))).toBe('functionNotAllowed');
+  });
+
+  it.each([
+    'ALTER TABLE t UPDATE x = 1 WHERE 1',
+    'ALTER TABLE t ADD COLUMN c UInt8, DELETE WHERE id = 1',
+    'ALTER TABLE t DELETE WHERE true',
+    'SELECT 1 SETTINGS readonly = 0',
+    'SET readonly = 0',
+    "CREATE TABLE k (a String) ENGINE = Kafka SETTINGS kafka_broker_list = 'h:9092'",
+    'SELECT 1 é',
+  ])('refuses %s on ClickHouse with readsOnly', (sql) => {
+    expect(reasonOf(() => readStatement(sql, 'clickhouse', 'clickhouse'))).toBe('readsOnly');
+  });
+
   it('gives a Postgres-compatible engine Postgres’s list through its dialect', () => {
     expect(OUTSIDE_FUNCTIONS['postgres']).toContain('pg_read_file');
     expect(reasonOf(() => readStatement("SELECT pg_read_file('x')", 'postgres', 'pg-fork'))).toBe(

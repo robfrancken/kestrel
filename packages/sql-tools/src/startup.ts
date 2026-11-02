@@ -100,6 +100,14 @@ function words(tokens: Token[], rules: DialectRules): Word[] {
     });
 }
 
+/**
+ * Whether a SET names a `readOnlySettings` setting, quoted or not, whatever its value: ClickHouse's driver keeps
+ * `readonly` itself (WP 5.5 §2.5), so startup SQL sets it to no level.
+ */
+const setsReadOnly = (list: Word[], rules: DialectRules): boolean =>
+  list[0]?.text === 'SET' &&
+  list.some((token) => rules.readOnlySettings.has(token.word ? token.text : token.text.slice(1, -1)));
+
 /** The engine refusal of one reading's words; see `engineRefusal`. */
 function wordRefusal(list: { text: string }[], rules: DialectRules): StartupProblemReason | null {
   const first = list[0]?.text;
@@ -184,8 +192,8 @@ function charsetRefusal(list: Word[]): StartupProblemReason | null {
 
 /**
  * Refusals on top of the classifier: it calls `USE`, `SET GLOBAL`, `SET autocommit` (which leaves every session
- * inside a transaction), MariaDB's `SET STATEMENT … FOR <any statement>` and a character set that breaks the escaping
- * of quotes (`SET NAMES gbk`) session statements; SQLite's `ATTACH`, `VACUUM INTO` (`opensFiles`) and `load_extension`
+ * inside a transaction), MariaDB's `SET STATEMENT … FOR <any statement>`, ClickHouse's `SET readonly = 2` and a
+ * character set that breaks the escaping of quotes (`SET NAMES gbk`) session statements; SQLite's `ATTACH`, `VACUUM INTO` (`opensFiles`) and `load_extension`
  * aren't reads today, checked again here so a classifier change can't let them through. On MySQL and MariaDB both
  * readings of an executable comment are checked, the riskier winning, so relaxing the outright refusal of executable
  * comments can't let through what one reading hides. Exported for its tests only.
@@ -197,6 +205,7 @@ export function engineRefusal(sql: string, dialect: SqlDialect): StartupProblemR
   for (const statement of statementsIn(sql, dialect)) {
     for (const tokens of readings(statement, rules)) {
       const list = words(tokens, rules);
+      if (setsReadOnly(list, rules)) return 'notAllowed';
       const reason =
         wordRefusal(
           list.filter((token) => token.word),

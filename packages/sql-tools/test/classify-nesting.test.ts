@@ -76,4 +76,10 @@ describe('classifying hostile nesting in linear time (security review of #438)',
       reasons: ['missingWhere', 'deleteAll'],
     });
   });
+
+  it('reads a WHERE condition in more than 32 parentheses as trivially true', () => {
+    const where = (n: number) => `DELETE FROM t WHERE ${nested(n, '(', 'id = 1', ')')}`;
+    expect(classify(where(32), 'postgres').reasons).toEqual([]);
+    expect(classify(where(33), 'postgres').reasons).toEqual(['missingWhere', 'deleteAll']);
+  });
 });

@@ -119,6 +119,11 @@ describe('dialect rules (WP 4.1)', () => {
   it("quotes clickhouse identifiers with backticks, and formats with sql-formatter's clickhouse language", () => {
     expect(quoteIdentifier('a', 'clickhouse')).toBe('`a`');
     expect(quoteIdentifier('a`b', 'clickhouse')).toBe('`a``b`');
+    // A backslash escapes the next character in a quoted name too (PR 2), so it is doubled.
+    expect(quoteIdentifier('a`\\b', 'clickhouse')).toBe('`a``\\\\b`');
+    expect(tokenize(quoteIdentifier('a`\\b', 'clickhouse'), 'clickhouse').map((t) => t.type)).toEqual([
+      'quotedIdentifier',
+    ]);
     expect(splitStatements('SELECT `a;b` FROM t; SELECT 2', 'clickhouse').map((s) => s.text)).toEqual([
       'SELECT `a;b` FROM t',
       'SELECT 2',
@@ -133,5 +138,42 @@ describe('dialect rules (WP 4.1)', () => {
     expect(formatSql('select a from t array join b', 'clickhouse', options)).toBe(
       'SELECT\n  a\nFROM\n  t\n  ARRAY JOIN b',
     );
+  });
+
+  // WP 5.5 PR 2: ClickHouse's own lexing and classification rules are off everywhere else, so no other dialect's
+  // results change.
+  it('turns the clickhouse-only rules off in every other dialect', () => {
+    const off = {
+      slashComments: false,
+      hashCommentNeedsSpace: false,
+      identifierEscapes: false,
+      heredocs: false,
+      dollarNames: false,
+      unicodeQuotes: false,
+      substitutions: false,
+      ternaryColon: false,
+      splitOnVerticalDelimiter: false,
+      asciiWords: false,
+      alterMutations: false,
+      withIsQuery: false,
+      setDefaultRole: false,
+    };
+    const empty = [
+      'readOnlySettings',
+      'unknownStarts',
+      'extraDdl',
+      'outsideWords',
+      'outsidePhrases',
+      'alterDrops',
+      'whereEnds',
+    ] as const;
+    for (const dialect of DIALECTS.filter((one) => one !== 'clickhouse')) {
+      const rules = rulesFor(dialect);
+      expect(rules, dialect).toMatchObject(off);
+      for (const name of empty) expect([...rules[name]], `${dialect} ${name}`).toEqual([]);
+    }
+    const clickhouse = rulesFor('clickhouse');
+    for (const name of Object.keys(off)) expect(clickhouse[name as keyof typeof off], name).toBe(true);
+    for (const name of empty) expect([...clickhouse[name]].length, name).toBeGreaterThan(0);
   });
 });

@@ -4,7 +4,8 @@ import type { SqlDialect } from '@suite/sql-tools';
 
 /**
  * WP 5.5: ClickHouse's SQL as CodeMirror reads it: `#` and `//` line comments, backtick- and double-quoted names,
- * backslash escapes in strings, `$$…$$` heredocs, and its own clauses and types.
+ * backslash escapes in strings, `$$…$$` and `$tag$…$tag$` heredocs, and its own clauses and types. Highlighting only:
+ * CodeMirror also reads `#x` as a comment, where sql-tools (which decides statements and safety) reads an error.
  */
 const ClickHouse = SQLDialect.define({
   keywords: `${StandardSQL.spec.keywords ?? ''} array prewhere final sample settings format engine partition ttl codec materialized alias ilike global any asof semi anti limit offset with totals cube rollup optimize system kill attach detach exchange`,

@@ -1,0 +1,432 @@
+{
+  "U+0085 between url and (": {
+    "sql": "SELECT * FROM url('http://x', CSV)",
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "U+00A0 between url and (": {
+    "sql": "SELECT * FROM url ('http://x', CSV)",
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "U+180E between url and (": {
+    "sql": "SELECT * FROM url᠎('http://x', CSV)",
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "U+2000 between url and (": {
+    "sql": "SELECT * FROM url ('http://x', CSV)",
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "U+2001 between url and (": {
+    "sql": "SELECT * FROM url ('http://x', CSV)",
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "U+2002 between url and (": {
+    "sql": "SELECT * FROM url ('http://x', CSV)",
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "U+2003 between url and (": {
+    "sql": "SELECT * FROM url ('http://x', CSV)",
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "U+2004 between url and (": {
+    "sql": "SELECT * FROM url ('http://x', CSV)",
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "U+2005 between url and (": {
+    "sql": "SELECT * FROM url ('http://x', CSV)",
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "U+2006 between url and (": {
+    "sql": "SELECT * FROM url ('http://x', CSV)",
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "U+2007 between url and (": {
+    "sql": "SELECT * FROM url ('http://x', CSV)",
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "U+2008 between url and (": {
+    "sql": "SELECT * FROM url ('http://x', CSV)",
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "U+2009 between url and (": {
+    "sql": "SELECT * FROM url ('http://x', CSV)",
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "U+200A between url and (": {
+    "sql": "SELECT * FROM url ('http://x', CSV)",
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "U+200B between url and (": {
+    "sql": "SELECT * FROM url​('http://x', CSV)",
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "U+200C between url and (": {
+    "sql": "SELECT * FROM url‌('http://x', CSV)",
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "U+200D between url and (": {
+    "sql": "SELECT * FROM url‍('http://x', CSV)",
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "U+2028 between url and (": {
+    "sql": "SELECT * FROM url ('http://x', CSV)",
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "U+2029 between url and (": {
+    "sql": "SELECT * FROM url ('http://x', CSV)",
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "U+202F between url and (": {
+    "sql": "SELECT * FROM url ('http://x', CSV)",
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "U+205F between url and (": {
+    "sql": "SELECT * FROM url ('http://x', CSV)",
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "U+2060 between url and (": {
+    "sql": "SELECT * FROM url⁠('http://x', CSV)",
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "U+3000 between url and (": {
+    "sql": "SELECT * FROM url　('http://x', CSV)",
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "U+FEFF between url and (": {
+    "sql": "SELECT * FROM url﻿('http://x', CSV)",
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a right single quote inside a Unicode-quoted string": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a quote after a // comment": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a quote inside a heredoc": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a quote inside a nested block comment": {
+    "statements": ["SELECT * FROM remote('h', db.t)"],
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "an escaped backtick in a quoted name": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a closing brace inside a substitution's type": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a hash without a space is no comment": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a hash and a space start a comment": {
+    "statements": ["SELECT 1"],
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "a shebang is a comment": {
+    "statements": ["SELECT 1"],
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "a line comment runs past a carriage return": {
+    "sql": "SELECT 1 -- a\r, url('x')",
+    "statements": ["SELECT 1 -- a\r, url('x')"],
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "a // comment runs past a carriage return": {
+    "sql": "SELECT 1 // a\r, url('x')",
+    "statements": ["SELECT 1 // a\r, url('x')"],
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "a nested block comment": {
+    "statements": ["SELECT 1"],
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "a dash comment needs no space": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "escaped and doubled quotes in strings": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "escaped quotes in quoted names": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "heredocs, tagged and with a digit tag": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "an unclosed heredoc opener is a dollar sign": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "dollar names": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "a word after digits ends before a heredoc": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a non-ASCII letter outside quotes": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "a non-ASCII letter in a name": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a Unicode minus": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "an Ogham space is no space": {
+    "sql": "SELECT * FROM url ('http://x', CSV)",
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "non-ASCII text in strings, names and comments": {
+    "statements": ["SELECT 'é', ‘é’, “é”, `é` -- é"],
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "a lone backslash": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  }
+}

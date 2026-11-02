@@ -276,6 +276,36 @@ const generic: Omit<ParamCase, 'dialect'>[] = [
   { name: 'no question-mark operator', sql: "SELECT x ? 'k'", found: [['?', '1', q]] },
 ];
 
+// ClickHouse (WP 5.5 PR 2): `{name:Type}` is the server's own substitution, `?` between operands the ternary operator,
+// whose `:` is never a parameter, and `$x` a name.
+const clickhouse: Omit<ParamCase, 'dialect'>[] = [
+  { name: 'a substitution', sql: 'SELECT * FROM t WHERE id = {id:UInt32}', found: [] },
+  { name: 'a substitution with spaces', sql: 'SELECT { id : Nullable(UInt32) }', found: [] },
+  {
+    name: "a '}' in a substitution's type, then a parameter",
+    sql: "SELECT {x:Enum8('}' = 1)}, :y",
+    found: [[':y', 'y', c]],
+  },
+  { name: 'a substitution, then ?', sql: 'SELECT {x:UInt8}, ?', found: [['?', '1', q]] },
+  { name: 'a ternary, then ?', sql: 'SELECT a ? 1 : 2, ?', found: [['?', '1', q]] },
+  { name: 'a ternary with a glued colon', sql: 'SELECT a ? b :c', found: [] },
+  { name: 'nested ternaries, then a name', sql: 'SELECT a ? (b ? 1 : 2) : 3, :x', found: [[':x', 'x', c]] },
+  { name: 'a ternary in parentheses', sql: 'SELECT (a ? b :c), :d', found: [[':d', 'd', c]] },
+  {
+    name: 'placeholders after operators',
+    sql: 'SELECT * FROM t WHERE a = ? AND b = ?',
+    found: [
+      ['?', '1', q],
+      ['?', '2', q],
+    ],
+  },
+  { name: 'a cast, then a name', sql: 'SELECT x::UInt8, :n', found: [[':n', 'n', c]] },
+  { name: 'a name', sql: 'SELECT * FROM t WHERE a = :name', found: [[':name', 'name', c]] },
+  { name: 'dollar names', sql: 'SELECT $x, a$b, $1 FROM t', found: [] },
+  { name: 'quotes and heredocs', sql: "SELECT '?', ‘:x’, “?”, `:y`, $$:z ?$$", found: [] },
+  { name: 'comments', sql: 'SELECT 1 // :x ?\n# :y\n', found: [] },
+];
+
 const switches: ParamCase[] = [
   {
     name: 'question marks off',
@@ -331,5 +361,6 @@ export const PARAM_CASES: ParamCase[] = [
   ...inDialect('mariadb', mariadb),
   ...inDialect('sqlite', sqlite),
   ...inDialect('generic', generic),
+  ...inDialect('clickhouse', clickhouse),
   ...switches,
 ];
