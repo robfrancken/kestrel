@@ -21,7 +21,8 @@ import { InstallError } from './errors';
 /** What to download: its URL, the hosts it may be served from, and what the bytes must be. */
 export interface DownloadSource {
   url: string;
-  hosts: readonly string[];
+  /** The hosts its own one-off rules admit, on 443 unless a port is given (a test's loopback server). */
+  hosts: readonly (string | { host: string; port: number })[];
   size: number;
   sha256: string;
   /** Names the download in errors: `php 8.4.23`, `csv-files 0.1.0`. */
@@ -30,7 +31,6 @@ export interface DownloadSource {
 
 export interface DownloadDeps {
   gate: EgressGate;
-  installId: string;
   signal: AbortSignal;
   onProgress(received: number, total: number): void;
   /** No byte for this long gives up (default 60 s). */
@@ -64,7 +64,14 @@ export async function downloadVerified(
   try {
     // Inside the try, so a rule that can't be made still revokes those before it.
     for (const host of entry.hosts)
-      rules.push(deps.gate.allow({ host, port: 443, protocol: 'https', purpose, expiresAt }));
+      rules.push(
+        deps.gate.allow({
+          ...(typeof host === 'string' ? { host, port: 443 } : host),
+          protocol: 'https',
+          purpose,
+          expiresAt,
+        }),
+      );
     touch();
     let response: Response;
     try {

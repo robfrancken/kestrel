@@ -4,14 +4,17 @@
 export const ARCHIVE_KINDS = ['tar.gz', 'tar.xz', 'zip'] as const;
 export type ArchiveKind = (typeof ARCHIVE_KINDS)[number];
 
-/** A relative path inside the folder: forward slashes, no `..`, nothing absolute. */
+/**
+ * A relative path inside the folder: forward slashes, no `..`, nothing absolute, and no colon anywhere (a drive on
+ * Windows, or an NTFS alternate stream: `a:b` writes into `a`; review of #491).
+ */
 export function isInsidePath(relative: string): boolean {
   return (
     relative !== '' &&
     !relative.includes('\\') &&
     !relative.includes('\0') &&
     !relative.startsWith('/') &&
-    !/^[A-Za-z]:/.test(relative) &&
+    !relative.includes(':') &&
     relative.split('/').every((segment) => segment !== '..')
   );
 }

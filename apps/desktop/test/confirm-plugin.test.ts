@@ -89,7 +89,7 @@ describe('createPluginConfirmer', () => {
     expect(s.options()).toMatchObject({
       type: 'warning',
       title: 'Install this driver?',
-      message: 'CSV files 0.2.0 runs on this computer as you.',
+      message: '"CSV files" (csv-files) 0.2.0 runs on this computer as you.',
       buttons: ['Install', 'Cancel'],
       defaultId: 1,
       cancelId: 1,
@@ -104,13 +104,13 @@ describe('createPluginConfirmer', () => {
         "{brand} checks that its files are the ones its listing names. It can't check what the driver does.",
       ),
       '',
-      'Publisher: Acme Data (github.com/acme)',
+      'Publisher: "Acme Data" (github.com/acme)',
       'Repository: https://github.com/acme/csv-driver',
-      'Licence: MIT',
-      'Engines: CSV (csv)',
+      'Licence: "MIT"',
+      'Engines: "CSV" (csv)',
       'Opens: csv:// links, .csv, .tsv files',
       'Reads from the server: query plans, server activity',
-      'Conformance: passed 3 checks, skipped 1.',
+      'Conformance: 3 groups passed, 1 skipped.',
       `SHA-256: ${'a'.repeat(64)}`,
       '',
       withBrand("If you cancel, {brand} won't ask about this driver again until it restarts."),
@@ -139,6 +139,12 @@ describe('createPluginConfirmer', () => {
     expect(detail.join('\n')).not.toContain('its listing');
   });
 
+  // Review of #509 item 1: a file's repository and licence are its own claims, never shown.
+  it('shows no repository or licence line for a file, even when the file names them', async () => {
+    const detail = await detailOf({ source: 'file', publisher: null });
+    expect(detail.some((line) => line.startsWith('Repository:') || line.startsWith('Licence:'))).toBe(false);
+  });
+
   it('asks to trust an update with Update, and says what changed: the publisher, the claims and the source', async () => {
     const s = setup();
     await s.ask({
@@ -162,8 +168,8 @@ describe('createPluginConfirmer', () => {
     const at = detail.indexOf('What changed since you trusted it:');
     expect(at).toBeGreaterThan(0);
     expect(detail.slice(at + 1, at + 7)).toEqual([
-      'The publisher changed from Old Owner (github.com/oldowner) to Acme Data (github.com/acme).',
-      'New engines: CSV (csv)',
+      'The publisher changed from "Old Owner" (github.com/oldowner) to "Acme Data" (github.com/acme).',
+      'New engines: "CSV" (csv)',
       'New links it opens: csvs://',
       'New files it opens: .tsv',
       'New server reads: locks',
@@ -185,7 +191,7 @@ describe('createPluginConfirmer', () => {
       repository: null,
       previous: { publisher: ACME, source: 'registry', claims: plugin().claims },
     });
-    expect(detail).toContain('The publisher changed from Acme Data (github.com/acme) to unknown.');
+    expect(detail).toContain('The publisher changed from "Acme Data" (github.com/acme) to unknown.');
     expect(detail).toContain('It now comes from a file, not the driver registry.');
   });
 
@@ -206,7 +212,7 @@ describe('createPluginConfirmer', () => {
         },
       },
     });
-    expect(detail).toContain('Conformance: failed 3 checks: cancel, streaming.');
+    expect(detail).toContain('Conformance: 3 checks failed, in "cancel", "streaming".');
     expect(await detailOf({ conformance: null })).toContain('Conformance: no results recorded.');
   });
 
@@ -220,10 +226,10 @@ describe('createPluginConfirmer', () => {
         engines: [{ engine: 'csv', displayName: `C${String.fromCodePoint(0x200b)}SV` }],
       },
     });
-    expect(s.options()?.message).toBe('CSV\\u{202E}elif 0.2.0 runs on this computer as you.');
+    expect(s.options()?.message).toBe('"CSV\\u{202E}elif" (csv-files) 0.2.0 runs on this computer as you.');
     const detail = s.options()?.detail ?? '';
-    expect(detail).toContain('Publisher: Acme\\u{000A}Publisher: Trusted Co (github.com/acme)');
-    expect(detail).toContain('Engines: C\\u{200B}SV (csv)');
+    expect(detail).toContain('Publisher: "Acme\\u{000A}Publisher: Trusted Co" (github.com/acme)');
+    expect(detail).toContain('Engines: "C\\u{200B}SV" (csv)');
     expect(detail.split('\n').filter((line) => line.startsWith('Publisher:'))).toHaveLength(1);
   });
 

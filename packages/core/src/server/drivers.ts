@@ -52,7 +52,8 @@ export function addClaims(claims: DriverClaims, info: Claimed): void {
 export function claimClash(claims: DriverClaims, info: Claimed): string | null {
   if (claims.engines.has(info.engine)) return `Two drivers register engine "${info.engine}"`;
   for (const scheme of info.urlSchemes.map((value) => value.toLowerCase())) {
-    if (RESERVED_SCHEMES.has(scheme)) return `The ${info.engine} driver can’t claim the URL scheme "${scheme}"`;
+    if (RESERVED_SCHEMES.has(scheme))
+      return `The ${info.engine} driver can’t claim the URL scheme "${scheme}"`;
     if (claims.schemes.has(scheme)) return `Two drivers claim the URL scheme "${scheme}"`;
   }
   for (const extension of info.fileExtensions.map((value) => value.toLowerCase()))
@@ -65,15 +66,31 @@ export function claimClash(claims: DriverClaims, info: Claimed): string | null {
  * extension, or one claims http, https or file (`claimClash`). External drivers are checked before they get here
  * (`loadExternalDrivers`), so only the built-in ones can make it throw.
  */
-export function createDriverRegistry(descriptors: DriverDescriptor[]): DriverRegistry {
-  const byEngine = new Map<string, DriverDescriptor>();
-  const claims = createClaims();
-  for (const descriptor of descriptors) {
-    const clash = claimClash(claims, descriptor.info);
-    if (clash !== null) throw suiteError('INTERNAL', clash);
-    addClaims(claims, descriptor.info);
-    byEngine.set(descriptor.info.engine, descriptor);
-  }
+export interface RuntimeDriverRegistry extends DriverRegistry {
+  /**
+   * Replaces every external driver's descriptors (WP 5.2 plan §3.5): lookups see the change at once. INTERNAL when one
+   * would take what a built-in claims (loadExternalDrivers skips such a driver first).
+   */
+  setExternal(descriptors: readonly DriverDescriptor[]): void;
+}
+
+export function createDriverRegistry(
+  descriptors: DriverDescriptor[],
+  externals: readonly DriverDescriptor[] = [],
+): RuntimeDriverRegistry {
+  let byEngine = new Map<string, DriverDescriptor>();
+  const register = (external: readonly DriverDescriptor[]): void => {
+    const next = new Map<string, DriverDescriptor>();
+    const claims = createClaims();
+    for (const descriptor of [...descriptors, ...external]) {
+      const clash = claimClash(claims, descriptor.info);
+      if (clash !== null) throw suiteError('INTERNAL', clash);
+      addClaims(claims, descriptor.info);
+      next.set(descriptor.info.engine, descriptor);
+    }
+    byEngine = next;
+  };
+  register(externals);
   return {
     list: () => [...byEngine.values()].map((d) => structuredClone(d.info)),
     get(engine) {
@@ -81,5 +98,6 @@ export function createDriverRegistry(descriptors: DriverDescriptor[]): DriverReg
       if (!descriptor) throw suiteError('UNSUPPORTED', `No driver for engine "${engine}"`);
       return descriptor;
     },
+    setExternal: register,
   };
 }

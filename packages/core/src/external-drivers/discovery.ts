@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';
 import path from 'node:path';
 
@@ -33,6 +34,8 @@ const RESERVED_SCHEMES = new Set(['http', 'https', 'file']);
 
 export interface DiscoveredDriver {
   manifest: DriverManifest;
+  /** The SHA-256 of its manifest's bytes, as read: what an install record pins (WP 5.2). */
+  manifestSha256: string;
   /** The version folder. */
   dir: string;
   /** How to start it; null when it's unavailable. */
@@ -49,6 +52,16 @@ export interface DiscoveryOptions {
   logger: Logger;
   /** The uid that must own the driver's folders and binary; null (Windows) skips the check. */
   uid?: number | null;
+  /**
+   * WP 5.2 (plan §3.4): whether an installed version may run (plugins/trust-check.ts). Of the compatible versions the
+   * highest trusted one is chosen; with none trusted, the highest is listed unavailable with the verdict. Without it
+   * (5.1's conformance runner, pointed at a folder), every version is as 5.1 had it.
+   */
+  trust?: (candidate: {
+    id: string;
+    version: string;
+    manifestSha256: string;
+  }) => { ok: true } | { ok: false; reason: 'untrusted' | 'revoked'; message: string };
 }
 
 /** `${platform}-${arch}` when a manifest can ship a binary for it, else null. */
@@ -76,7 +89,9 @@ function folders(dir: string): string[] {
  * The folder's manifest, or why it was skipped. Opened without following a symlink or blocking on a FIFO, checked to be
  * a regular file within the cap, and read at most one byte past it.
  */
-function readManifest(dir: string): { manifest: DriverManifest } | { reason: string } {
+function readManifest(
+  dir: string,
+): { manifest: DriverManifest; manifestSha256: string } | { reason: string } {
   let fd: number;
   try {
     fd = openSync(
@@ -97,10 +112,12 @@ function readManifest(dir: string): { manifest: DriverManifest } | { reason: str
     for (let read = -1; read !== 0 && size < buffer.length; size += read)
       read = readSync(fd, buffer, size, buffer.length - size, null);
     if (size > MAX_MANIFEST_BYTES) return { reason: `${MANIFEST_FILE_NAME} is over 1 MiB` };
-    const parsed = DriverManifestSchema.safeParse(JSON.parse(buffer.subarray(0, size).toString('utf8')));
+    const bytes = buffer.subarray(0, size);
+    const parsed = DriverManifestSchema.safeParse(JSON.parse(bytes.toString('utf8')));
     if (!parsed.success)
       return { reason: `${MANIFEST_FILE_NAME} is invalid: ${parsed.error.issues[0]?.message ?? 'unknown'}` };
-    return { manifest: parsed.data };
+    // Of the bytes just read: what the install record pins (WP 5.2), with nothing else hashed or run.
+    return { manifest: parsed.data, manifestSha256: createHash('sha256').update(bytes).digest('hex') };
   } catch (error) {
     return { reason: `${MANIFEST_FILE_NAME} can't be read: ${(error as Error).message}` };
   } finally {
@@ -246,7 +263,7 @@ export function discoverExternalDrivers(opts: DiscoveryOptions): DiscoveredDrive
   const label = (file: string): string => path.relative(driversDir, file).split(path.sep).join('/');
 
   if (!trusted(driversDir)) return [];
-  const byId = new Map<string, { manifest: DriverManifest; dir: string }[]>();
+  const byId = new Map<string, { manifest: DriverManifest; manifestSha256: string; dir: string }[]>();
   for (const idFolder of folders(driversDir)) {
     const idDir = path.join(driversDir, idFolder);
     if (!trusted(idDir)) continue;
@@ -258,12 +275,12 @@ export function discoverExternalDrivers(opts: DiscoveryOptions): DiscoveredDrive
         skip(dir, read.reason);
         continue;
       }
-      const { manifest } = read;
+      const { manifest, manifestSha256 } = read;
       if (manifest.id !== idFolder || manifest.version !== versionFolder) {
         skip(dir, `the folder isn't named <id>/<version> (${manifest.id}/${manifest.version})`, manifest.id);
         continue;
       }
-      byId.set(manifest.id, [...(byId.get(manifest.id) ?? []), { manifest, dir }]);
+      byId.set(manifest.id, [...(byId.get(manifest.id) ?? []), { manifest, manifestSha256, dir }]);
     }
   }
 
@@ -273,9 +290,15 @@ export function discoverExternalDrivers(opts: DiscoveryOptions): DiscoveredDrive
     const versions = (byId.get(id) ?? []).sort((a, b) =>
       compareVersions(b.manifest.version, a.manifest.version),
     );
-    const chosen = versions.find((v) => protocolCompatible(v.manifest.protocol)) ?? versions[0];
+    const verdictOf = (v: (typeof versions)[number]) =>
+      opts.trust?.({ id, version: v.manifest.version, manifestSha256: v.manifestSha256 }) ?? {
+        ok: true as const,
+      };
+    const compatible = versions.filter((v) => protocolCompatible(v.manifest.protocol));
+    const chosen = compatible.find((v) => verdictOf(v).ok) ?? compatible[0] ?? versions[0];
     if (!chosen) continue;
-    const { manifest, dir } = chosen;
+    const { manifest, manifestSha256, dir } = chosen;
+    const verdict = verdictOf(chosen);
     const clash = builtinClash(manifest, opts.builtins);
     if (clash !== null) {
       skip(dir, clash, id);
@@ -291,8 +314,20 @@ export function discoverExternalDrivers(opts: DiscoveryOptions): DiscoveredDrive
       for (const scheme of info.urlSchemes) claims.schemes.add(scheme);
       for (const extension of info.fileExtensions) claims.extensions.add(extension);
     }
+    if (!verdict.ok) {
+      logger.warn('An external driver is unavailable', { dir, reason: verdict.reason });
+      found.push({
+        manifest,
+        manifestSha256,
+        dir,
+        launch: null,
+        unavailable: { reason: verdict.reason, message: verdict.message },
+      });
+      continue;
+    }
     found.push({
       manifest,
+      manifestSha256,
       dir,
       ...availability(manifest, dir, { platform: opts.platform, logger, uid, label }),
     });

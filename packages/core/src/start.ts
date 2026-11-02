@@ -22,7 +22,9 @@ import { useManagedRuntimes } from './runtimes';
 import { startCaptureInstall } from './capture/php/install';
 import { cleanPartial } from './runtimes/managed';
 import { startSnapshots } from './snapshots/service';
-import { loadExternalDrivers } from './external-drivers';
+import { loadExternalDrivers, type ExternalDrivers } from './external-drivers';
+import { currentPlatform } from './external-drivers/discovery';
+import { cleanUpPlugins, configurePlugins, createPluginService, trustOf } from './plugins';
 import { createDriverRegistry, loadBuiltinDrivers } from './server/drivers';
 import { createEventBus } from './server/events';
 import { collectHandlers, loadHandlerModules, toRpcHandlers } from './server/handlers';
@@ -36,7 +38,13 @@ import {
   type ParentPortLike,
 } from './server/ports';
 import { startMcpBridge, type McpBridge, type McpBridgeOptions } from './mcp-bridge';
-import { configureRegistry, type RegistryTestOptions } from './plugins/registry';
+import {
+  artifactOriginOf,
+  configureRegistry,
+  registryKeysOf,
+  registryOf,
+  type RegistryTestOptions,
+} from './plugins/registry';
 import type { CorePaths, CoreServices, EventBus, Logger, OriginPort } from './services';
 import { openStore } from './store';
 import type { AppStore, StoreChange } from './store/types';
@@ -124,16 +132,13 @@ export function startCore(options: StartCoreOptions): CoreHandle {
   const store = options.store ?? openStore(paths);
   // WP 5.1: drivers from outside {brand} in <dataDir>/drivers, listed beside the built-in ones (or the test's).
   const builtins = options.drivers ?? loadBuiltinDrivers();
-  const external = loadExternalDrivers({
-    dataDir: paths.dataDir,
-    builtins,
-    logger,
-    tracked: store.trackedProcesses,
-  });
+  // Its external drivers join once the registry service exists, below: discovery then asks the install records.
+  const drivers = createDriverRegistry(builtins);
+  let external: ExternalDrivers | null = null;
   const base = {
     store,
     main,
-    drivers: createDriverRegistry([...builtins, ...external.descriptors]),
+    drivers,
     events: {
       ...bus,
       // WP 5.18: a Project's links decide what an MCP client sees, so the bridge hears when they change. The safety
@@ -237,6 +242,42 @@ export function startCore(options: StartCoreOptions): CoreHandle {
   mcp = startMcpBridge(services, options.mcp);
   // WP 5.2: the driver registry's test-only keys and artifact origin, before any call is served.
   configureRegistry(services, options.plugins);
+  // WP 5.1, WP 5.2: drivers from outside {brand} in <dataDir>/drivers. Only an installed, trusted version runs
+  // (plugins/trust-check.ts); what an interrupted install left is removed first.
+  cleanUpPlugins(paths.dataDir, store);
+  const trust = trustOf({
+    records: store.pluginInstalls,
+    registry: registryOf(services),
+    keys: registryKeysOf(services),
+  });
+  external = loadExternalDrivers({
+    dataDir: paths.dataDir,
+    builtins,
+    logger,
+    tracked: store.trackedProcesses,
+    trust,
+  });
+  drivers.setExternal(external.descriptors);
+  configurePlugins(
+    services,
+    createPluginService({
+      store,
+      events: services.events,
+      main,
+      logger,
+      dataDir: paths.dataDir,
+      gate: runtimeInternals(services).egress,
+      registry: registryOf(services),
+      keys: registryKeysOf(services),
+      external,
+      drivers,
+      builtins: builtins.map((descriptor) => descriptor.info),
+      pathGrants: pathGrantsOf(services),
+      platform: currentPlatform(),
+      trust,
+      artifactOrigin: artifactOriginOf(services),
+    }),
+  );
 
   // Drops links to targets deleted while the app was closed, and watches the Projects open in a window.
   const projects = runtimeInternals(services).projects;
@@ -354,7 +395,7 @@ export function startCore(options: StartCoreOptions): CoreHandle {
       closeHooks(services);
       // The process exits right after this (core-entry.ts), so no driver gets a graceful stop: each one's stdin ends
       // and its process group is killed now (review of #493, H2). Idle stops stay graceful.
-      external.killAll();
+      external?.killAll();
       projects.close();
       themesWatcher.close();
       themes.close();

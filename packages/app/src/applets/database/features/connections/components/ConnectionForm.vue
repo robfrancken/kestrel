@@ -32,6 +32,13 @@ import { importUrl } from '../composables/url-paste';
 import { fieldKeyOf, validateDraft } from '../composables/validation';
 import { sendable, useConnectionDraftStore } from '../stores/draft';
 import { useConnectionsUiStore } from '../stores/ui';
+import CloudTunnelSection from '../cloud/CloudTunnelSection.vue';
+import { useCloudForm } from '../cloud/form';
+import SignInSection from '../cloud/SignInSection.vue';
+import { useCloudFormStore } from '../cloud/store';
+import ToolStatus from '../cloud/ToolStatus.vue';
+import { tunnelAllowed } from '../cloud/rules';
+import { CLOUD_ERRORS_SHOWN_AT_ONCE, cloudFieldKeyOf } from '../cloud/validation';
 import DriverFields from './form/DriverFields.vue';
 import EnginePicker from './form/EnginePicker.vue';
 import IdentitySection from './form/IdentitySection.vue';
@@ -52,6 +59,9 @@ const { t } = useI18n();
 // Typed secrets live here, for this form only (composables/secrets.ts).
 const bag = createSecretBag();
 provideSecretBag(bag);
+// The cloud tunnel and sign-in (WP 5.19): their checks, and the fields the core refused (cloud/form.ts).
+const cloud = useCloudForm(bag);
+const cloudStore = useCloudFormStore();
 
 const loadError = shallowRef<SuiteError | null>(null);
 const warnings = shallowRef<string[]>([]);
@@ -85,6 +95,7 @@ watch(
     }
     try {
       await store.start(ctx.core, request);
+      cloud.start();
       // Quick connect hands over a password; it goes to the bag, never a store.
       for (const [key, value] of Object.entries(ui.takeSecrets() ?? {}) as [SecretKey, string][])
         bag.set(key, value);
@@ -95,20 +106,40 @@ watch(
   { immediate: true },
 );
 
-const errors = computed(() =>
-  store.draft && store.driver ? validateDraft(store.draft, store.driver, store.envRows) : {},
-);
-const shownErrors = computed(() =>
-  Object.fromEntries(Object.entries(errors.value).filter(([key]) => touched.value.has(key))),
-);
+const errors = computed(() => ({
+  ...(store.draft && store.driver ? validateDraft(store.draft, store.driver, store.envRows) : {}),
+  ...cloud.errors.value,
+}));
+// The core's refusals of cloud fields show until the field changes; errors that follow from another choice show at once.
+const shownErrors = computed(() => ({
+  ...Object.fromEntries(
+    Object.entries(errors.value).filter(
+      ([key]) => touched.value.has(key) || CLOUD_ERRORS_SHOWN_AT_ONCE.includes(key),
+    ),
+  ),
+  ...cloudStore.refused,
+}));
 const valid = computed(() => store.draft !== null && Object.keys(errors.value).length === 0);
 const editing = computed(() => store.original !== null);
 const usesTls = computed(() => store.driver?.defaultPort !== null && store.driver !== null);
 
-function touch(event: Event): void {
+/** The validation key of the control an event came from, or null. */
+function keyOf(event: Event): string | null {
   const control = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-testid]') : null;
-  const key = fieldKeyOf(control?.dataset['testid']);
+  const testId = control?.dataset['testid'];
+  return fieldKeyOf(testId) ?? cloudFieldKeyOf(testId);
+}
+
+function touch(event: Event): void {
+  const key = keyOf(event);
   if (key !== null && !touched.value.has(key)) touched.value = new Set([...touched.value, key]);
+}
+
+/** Typing touches the field and clears the core's refusal of it. */
+function edit(event: Event): void {
+  touch(event);
+  const key = keyOf(event);
+  if (key !== null) cloudStore.forget(key);
 }
 
 async function applyUrl(url: string): Promise<void> {
@@ -146,6 +177,7 @@ async function test(): Promise<void> {
   testing.value = true;
   testResult.value = null;
   testError.value = null;
+  cloudStore.forget();
   try {
     const typed = bag.typed();
     const original = store.original;
@@ -157,6 +189,7 @@ async function test(): Promise<void> {
       },
     });
   } catch (error) {
+    cloudStore.refuse(error);
     testError.value = toSuiteError(error);
   } finally {
     testing.value = false;
@@ -173,6 +206,7 @@ async function save(): Promise<string | null> {
   if (!store.draft || !valid.value || saving.value) return null;
   saving.value = true;
   saveError.value = null;
+  cloudStore.forget();
   try {
     const config = await core.connections.save({ draft: outgoing() });
     bag.reset();
@@ -181,6 +215,7 @@ async function save(): Promise<string | null> {
     ui.closeForm();
     return config.id;
   } catch (error) {
+    cloudStore.refuse(error);
     saveError.value = toSuiteError(error);
     return null;
   } finally {
@@ -204,7 +239,7 @@ async function save(): Promise<string | null> {
         class="grid gap-4"
         data-testid="connections.form.body"
         @submit.prevent="save"
-        @input="touch"
+        @input="edit"
         @focusout="touch"
       >
         <div class="flex items-start gap-2">
@@ -253,12 +288,15 @@ async function save(): Promise<string | null> {
         <IdentitySection :errors="shownErrors" />
         <CommonSeparator />
         <DriverFields :errors="shownErrors" @import-url="applyUrl" />
+        <SignInSection :errors="shownErrors" />
         <template v-if="usesTls">
           <CommonSeparator />
           <TlsSection />
           <CommonSeparator />
           <SshSection :errors="shownErrors" />
+          <CloudTunnelSection v-if="tunnelAllowed(store.draft, store.driver)" :errors="shownErrors" />
         </template>
+        <ToolStatus :tools="cloud.tools.value" />
         <CommonSeparator />
         <StartupSection :errors="shownErrors" />
         <TestSteps :result="testResult" :error="testError" />

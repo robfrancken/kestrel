@@ -19,6 +19,17 @@ describe('renameRetrying', () => {
     expect(rename).toHaveBeenCalledTimes(3);
   });
 
+  // Review of #491 item 3: another install that landed first ends the retries at once.
+  it('on Windows, stops retrying as soon as `landed` says another install put it there', async () => {
+    const rename = vi.fn<(from: string, to: string) => Promise<void>>().mockRejectedValue(busy('EPERM'));
+    const sleep = vi.fn(() => Promise.resolve());
+    await expect(
+      renameRetrying('a', 'b', { platform: 'win32', rename, sleep, landed: () => Promise.resolve(true) }),
+    ).rejects.toMatchObject({ code: 'EPERM' });
+    expect(rename).toHaveBeenCalledTimes(1);
+    expect(sleep).not.toHaveBeenCalled();
+  });
+
   it('on Windows, gives up after five tries with the last error, waiting about 2 s in all', async () => {
     const rename = vi.fn<(from: string, to: string) => Promise<void>>().mockRejectedValue(busy('EPERM'));
     const waits: number[] = [];
