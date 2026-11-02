@@ -43,7 +43,9 @@ export const ALLOWED_DEPENDENCIES = /** @type {Readonly<Record<string, readonly 
   grid: ['ui-kit', 'contracts'],
   'sql-editor': ['ui-kit', 'contracts', 'sql-tools'],
   app: ['ui-kit', 'grid', 'sql-editor', 'contracts', 'rpc', 'sql-tools', 'mock-core'],
-  desktop: ['core', 'app', 'contracts', 'rpc', 'egress'],
+  // WP 5.18: scripts/build-mcp.mjs bundles suite-mcp's entry (mcp-server) into the app's resources; main imports none of
+  // it.
+  desktop: ['core', 'app', 'contracts', 'rpc', 'egress', 'mcp-server'],
 });
 
 /**

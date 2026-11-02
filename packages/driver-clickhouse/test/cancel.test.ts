@@ -56,12 +56,14 @@ describe('cancel', () => {
     });
     const session = await connected(fake, { connectTimeoutMs: 50 });
     const running = session.execute('SELECT 42', collect());
+    // The statement rejects as soon as the stop lands, while the kill still hangs: handled from now on.
+    const stopped = expect(running).rejects.toMatchObject({ code: 'CANCELLED' });
     await tick();
     const started = Date.now();
     await cancelClickhouse(session);
     expect(Date.now() - started).toBeGreaterThanOrEqual(45);
     expect(Date.now() - started).toBeLessThan(1000);
-    await expect(running).rejects.toMatchObject({ code: 'CANCELLED' });
+    await stopped;
     expect(fake.calls.find(isKill)?.signal?.aborted).toBe(true);
   });
 

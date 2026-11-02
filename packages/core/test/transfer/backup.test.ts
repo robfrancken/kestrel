@@ -281,10 +281,16 @@ describe('SQLite restore', () => {
 // ROB-138: whether a connection opens a database file decides the grant check; only SQLite takes SQLite's own backup
 // and restore. A file-based engine without one of its own is UNSUPPORTED.
 describe('another engine that opens a database file', () => {
-  /** The core's services with SQLite's driver also registered as engine `duckdb`: its form has a file field. */
+  /**
+   * The core's services with SQLite's driver also registered as engine `duckdb`: its form has a file field. It claims
+   * no URL scheme or file extension, since the registry routes each to one driver only (WP 5.1, review of #482).
+   */
   function withFileEngine(t: TransferSetup): CoreServices {
     const sqlite = t.core.services.drivers.get('sqlite');
-    const duckdb = { ...sqlite, info: { ...sqlite.info, engine: 'duckdb' } };
+    const duckdb = {
+      ...sqlite,
+      info: { ...sqlite.info, engine: 'duckdb', urlSchemes: [], fileExtensions: [] },
+    };
     return { ...t.core.services, drivers: createDriverRegistry([sqlite, duckdb]) };
   }
   const backup = (services: CoreServices, t: TransferSetup) =>

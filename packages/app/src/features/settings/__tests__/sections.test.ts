@@ -55,6 +55,8 @@ describe('owned sections', () => {
       'appearance.reducedMotion',
     ]);
     expect(generalSection.keys).toEqual([
+      // WP 5.22: the interface language, first.
+      'general.language',
       'startup.restoreTabs',
       'query.confirmCloseWithTransaction',
       'updates.autoCheck',
