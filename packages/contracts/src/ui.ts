@@ -39,9 +39,10 @@ export type SaveFileGrant = 'database';
 /**
  * ROB-121: a directory dialog's pick is a folder for a Project or a code run: the core reads it, writes its project
  * file there and runs code in it. Main words the dialog itself; the grant lasts while a Project or a window's code tab
- * holds the folder.
+ * holds the folder. `sync` (WP 5.20): a sync target, a folder or a git work tree the core reads and writes while sync
+ * is set to it.
  */
-export type OpenDirectoryGrant = 'project';
+export type OpenDirectoryGrant = 'project' | 'sync';
 
 export interface PreloadApi {
   platform: 'darwin' | 'win32' | 'linux';

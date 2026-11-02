@@ -52,6 +52,7 @@ export * from './snapshots';
 export * from './snippets';
 export * from './sql-files';
 export * from './structure';
+export * from './sync';
 export * from './themes';
 export * from './timeline';
 export * from './transfer';
