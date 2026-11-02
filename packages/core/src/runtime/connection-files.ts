@@ -5,6 +5,7 @@ import {
   type EngineId,
   type SshAuthMethod,
   type SshHop,
+  type TunnelConfig,
 } from '@suite/contracts';
 
 import { pathOf, realPathOf, remoteLocation } from '../files/paths';
@@ -12,7 +13,7 @@ import type { SavedPathGrants } from '../files/saved-grants';
 import type { DriverRegistry } from '../services';
 
 // ROB-121: a connection opens, tests, tunnels and backs up with only the files the user chose for it in one of main's
-// dialogs: its SQLite file as a `database`, its TLS files and SSH hop keys as `key`s. Records reach the store in many
+// dialogs: its SQLite file as a `database`, its TLS files, SSH hop keys and a Kubernetes tunnel's kubeconfig as `key`s. Records reach the store in many
 // ways (imports, URLs, duplicates), so each path is checked where it is used, once per open or test, and the driver,
 // @suite/ssh and the dump tools get its checked real path: their own `~` expansion then has nothing to do. Only what
 // the connection will use is checked. A leftover path in a field it doesn't use (a `file` on a Postgres record after
@@ -20,7 +21,7 @@ import type { DriverRegistry } from '../services';
 // socket is a destination, not a file: it needs no grant, but it must be local.
 
 /** What requireConnectionFiles reads of a saved connection, or of a draft (connections.test). */
-export type ConnectionFiles = Pick<ConnectionConfig, 'host' | 'socketPath' | 'file' | 'ssl' | 'ssh'>;
+export type ConnectionFiles = Pick<ConnectionConfig, 'host' | 'socketPath' | 'file' | 'ssl' | 'ssh' | 'tunnel'>;
 
 /** SQLite `file` values that name no file: the driver opens a private in-memory database, or refuses an empty one. */
 const NOT_FILES: ReadonlySet<string> = new Set(['', ':memory:']);
@@ -71,7 +72,14 @@ export async function requireConnectionFiles<T extends ConnectionFiles>(
     keyFile: await tlsFile(config.ssl.keyFile),
   };
   const ssh = config.ssh ? { ...config.ssh, hops: await requireHopKeys(config.ssh.hops, grants) } : null;
-  return { ...config, file, ssl, ssh };
+  const tunnel = await requireTunnelFiles(config.tunnel ?? null, grants);
+  return { ...config, file, ssl, ssh, ...(config.tunnel === undefined ? {} : { tunnel }) };
+}
+
+/** A Kubernetes tunnel with its kubeconfig's checked real path (WP 5.19); any other tunnel as it is. */
+async function requireTunnelFiles(tunnel: TunnelConfig | null, grants: SavedPathGrants): Promise<TunnelConfig | null> {
+  if (tunnel?.kind !== 'kubernetes' || tunnel.kubeconfig === null) return tunnel;
+  return { ...tunnel, kubeconfig: await grants.require('key', tunnel.kubeconfig) };
 }
 
 /**

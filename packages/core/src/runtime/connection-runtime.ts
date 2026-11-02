@@ -11,7 +11,10 @@ import {
   type TableStructure,
 } from '@suite/contracts';
 import type { ConnectParams, Dialect, DriverDescriptor, DriverSession } from '@suite/driver-api';
-import type { SshEvent, SshTunnel } from '@suite/ssh';
+import type { SshEvent } from '@suite/ssh';
+
+import type { TokenProvider } from '#core/auth/tokens';
+import type { CloudTunnelEvent, RuntimeTunnel } from '#core/tunnels/supervisor';
 
 import type { EventBus, InternalSessionKey, Logger } from '../services';
 import { createManagedSession, type RuntimeSession } from './managed-session';
@@ -67,8 +70,13 @@ export class ConnectionRuntime {
   error: SuiteError | null = null;
   /** Origin ids (windows) holding the connection open. */
   readonly origins = new Set<string>();
-  tunnel: SshTunnel | null = null;
+  /** SSH's tunnel or a cloud tunnel (WP 5.19): its local end never changes while it's open. */
+  tunnel: RuntimeTunnel | null = null;
   password: Sealed | null = null;
+  /** WP 5.19: the cloud sign-in's tokens for this connection life; forgotten on shutdown. */
+  tokens: TokenProvider | null = null;
+  /** WP 5.19: a cloud tunnel's life, aborted on shutdown, which also stops a start still in flight. */
+  tunnelLife: AbortController | null = null;
   info: ConnectionInfo | null = null;
   capabilities: DriverCapabilities | null = null;
   connector: RuntimeConnector | null = null;
@@ -116,18 +124,27 @@ export class ConnectionRuntime {
     });
   }
 
-  /** Tunnel events after it is up (spec 01 §4.8): drops and reconnects become connection.state. */
-  onTunnelEvent(event: SshEvent): void {
+  /**
+   * Tunnel events after it is up (spec 01 §4.8): drops and reconnects become connection.state. A cloud tunnel's restart
+   * (WP 5.19) has no attempt number; one that closed for good says why.
+   */
+  onTunnelEvent(event: SshEvent | CloudTunnelEvent): void {
     if (this.state !== 'ready' && this.state !== 'reconnecting') return;
+    const cloud = Boolean(this.config.tunnel);
     if (event.type === 'dropped') this.deps.logger.warn('SSH tunnel dropped', { code: event.error.code });
     if (event.type === 'reconnecting')
-      this.setState('reconnecting', `Reconnecting the SSH tunnel (attempt ${event.attempt})`);
+      this.setState(
+        'reconnecting',
+        'attempt' in event ? `Reconnecting the SSH tunnel (attempt ${event.attempt})` : 'Restarting the cloud tunnel',
+      );
     if (event.type === 'reconnected') this.setState('ready');
     if (event.type === 'closed' && !this.closing)
       this.setState(
         'error',
         undefined,
-        this.hostKeyFailure?.() ?? toSuiteError(suiteError('CONNECTION_LOST', 'The SSH tunnel closed')),
+        this.hostKeyFailure?.() ??
+          ('error' in event ? event.error : undefined) ??
+          toSuiteError(suiteError('CONNECTION_LOST', cloud ? 'The cloud tunnel closed' : 'The SSH tunnel closed')),
       );
   }
 
@@ -291,8 +308,9 @@ export class ConnectionRuntime {
    * the same server, whatever database or user they use (WP 5.10, review of #198).
    */
   serverKey(): string {
-    const { engine, host, port, socketPath, file, ssh } = this.config;
-    return JSON.stringify([engine, host, port, socketPath, file, ssh]);
+    // WP 5.19: a cloud tunnel or sign-in names the server and who reaches it too, so editing either reopens.
+    const { engine, host, port, socketPath, file, ssh, tunnel, auth } = this.config;
+    return JSON.stringify([engine, host, port, socketPath, file, ssh, tunnel ?? null, auth ?? null]);
   }
 
   /** The window-visible session with `key`, if open. */
@@ -349,9 +367,13 @@ export class ConnectionRuntime {
     this.structures.clear();
     await Promise.all(sessions.map((s) => s.close().catch(() => undefined)));
     for (const session of sessions) this.broadcastSession(session);
+    this.tunnelLife?.abort();
+    this.tunnelLife = null;
     await this.tunnel?.close().catch(() => undefined);
     this.tunnel = null;
     this.password = null;
+    this.tokens?.forget(this.connectionId);
+    this.tokens = null;
     this.connector = null;
     this.info = null;
   }

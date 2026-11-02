@@ -16,6 +16,7 @@ import {
 import type { DriverDescriptor, DriverSession } from '@suite/driver-api';
 import type { EgressGate } from '@suite/egress';
 
+import { cloudAuthHint } from '../auth/errors';
 import { connectionOwner, EGRESS_REASONS, endpointRules, standingGrant } from '../egress';
 import type {
   ConnectionManager,
@@ -28,8 +29,10 @@ import type {
   SafetyGate,
 } from '../services';
 import type { SavedPathGrants } from '../files/saved-grants';
+import { createCloudTunnels } from '../tunnels/cloud-tunnels';
 import { refuseCloudProblems } from '../tunnels/validate';
 import type { AppStore } from '../store/types';
+import { cloudSignIn, signInRules } from './cloud-session';
 import { requireConnectionFiles } from './connection-files';
 import { ConnectionRuntime, notOpenError, type RuntimeConnector } from './connection-runtime';
 import { registerInternals } from './internals';
@@ -41,6 +44,7 @@ import {
   createPreConnectCredentials,
   maskError,
   preConnectRunDeps,
+  RERUN_GUARD_MS,
   type PreConnectSeams,
 } from './pre-connect';
 import type { PromptManager } from './prompts';
@@ -123,16 +127,20 @@ export function refuseCloudConflict(draft: Parameters<typeof cloudConflict>[0]):
 }
 
 /**
- * Refuses a connection with a cloud tunnel or cloud sign-in (WP 4.1): this core can't honour either, and ignoring them
- * would connect straight to `host` and send the stored password instead. Open and test call it before anything runs.
- * WP 5.19 removes it.
+ * Refuses the cloud sign-ins this core can't honour yet (WP 5.19 §3.8): Google Cloud SQL IAM, and RDS IAM on Redshift,
+ * as UNSUPPORTED with `data: { reason: 'auth' }`. Ignoring them would send the stored password instead. Everything
+ * else is checked by `cloudConflict` and `cloudProblems`. Open and test call it before anything runs.
  */
-export function refuseCloudConnection(config: Pick<ConnectionConfig, 'tunnel' | 'auth'>): void {
-  if (config.tunnel || config.auth)
-    throw suiteError('UNSUPPORTED', 'Cloud tunnels and cloud sign-in are not implemented yet (WP 5.19)', {
-      data: { reason: config.tunnel ? 'tunnel' : 'auth' },
+export function refuseUnsupportedCloud(config: Pick<ConnectionConfig, 'auth' | 'engine'>): void {
+  const kind = config.auth?.kind;
+  if (kind === 'gcpCloudSqlIam' || (kind === 'awsRdsIam' && config.engine === 'redshift'))
+    throw suiteError('UNSUPPORTED', 'This version can’t sign in to this connection this way yet', {
+      data: { reason: 'auth' },
     });
 }
+
+/** MySQL and MariaDB tools would get a token on their command line or in a file: refused in 5.19 (approval change 6). */
+const TOOLS_WITHOUT_TOKENS = new Set(['mysql', 'mariadb']);
 
 export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeConnectionManager {
   const { store, secrets, drivers, events, logger, egress } = deps;
@@ -140,7 +148,8 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
   const runtimes = new Map<string, ConnectionRuntime>();
   const opening = new Map<string, Promise<ConnectionInfo>>();
   const openTunnel = createTunnelOpener(deps);
-  const tester = createConnectionTester({ ...deps, readFile });
+  const cloudTunnels = createCloudTunnels({ store, main: deps.main, logger });
+  const tester = createConnectionTester({ ...deps, readFile, cloudTunnels });
 
   const settings = () => store.settings.get();
   const maxSessions = (): number => settings()['connections.maxSessions'];
@@ -217,13 +226,51 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
       /** The credentials when the command's output signs in (output 'password' or 'credentials'). */
       const signIn = credentials?.signsIn ? credentials : null;
       const hops = config.ssh?.hops ?? [];
-      if (hops.length > 0) {
+      const socketFactory = () => egress.socket(grant.purpose(EGRESS_REASONS.database));
+      const cloudSecret = () => secrets.get(config.id, 'cloudSecret', origin, attempt);
+      // WP 5.19 §3.7: one rule set per open, in one `allow` (each replaces the last): Entra's host joins the endpoint's,
+      // the cloud tunnel's hosts or the first hop's.
+      const alsoAllow = signInRules(config.auth);
+      if (files.tunnel) {
+        runtime.setState('tunnelConnecting');
+        const prepared = await cloudTunnels.prepare({
+          tunnel: files.tunnel,
+          connectionId: config.id,
+          windowId: origin.windowId,
+          signal: attempt,
+          secret: cloudSecret,
+          socket: socketFactory,
+          waitMs: settings()['connections.connectTimeoutSeconds'] * 1000,
+          onEvent: (event) => runtime.onTunnelEvent(event),
+          noteHosts: (hosts) => {
+            for (const host of hosts) egress.noteUse(host, grant.purpose(EGRESS_REASONS.tunnel));
+          },
+        });
+        if (prepared.warning) {
+          logger.warn('An old Session Manager plugin gets the session token in its argv', { connectionId: config.id });
+          runtime.setState('tunnelConnecting', prepared.warning);
+        }
+        grant.allow([...prepared.hosts, ...alsoAllow], EGRESS_REASONS.tunnel);
+        stillWanted();
+        // The tunnel lives as long as the connection; an open cancelled before it's up stops it.
+        const life = new AbortController();
+        const stop = () => life.abort();
+        attempt.addEventListener('abort', stop, { once: true });
+        runtime.tunnelLife = life;
+        try {
+          runtime.tunnel = await prepared.open(life.signal);
+        } finally {
+          attempt.removeEventListener('abort', stop);
+        }
+        stillWanted();
+      } else if (hops.length > 0) {
         const opened = await openTunnel({
           config: files,
           connectionId: config.id,
           descriptor,
           origin,
           grant,
+          alsoAllow,
           signal: attempt,
           getSecret: (hop, kind) => secrets.get(config.id, hopSecret(hop, kind), origin, attempt),
           onEvent: (event) => {
@@ -240,16 +287,35 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
         runtime.hostKeyFailure = () => opened.hostKeyFailure();
         stillWanted();
       }
-      // Captured once: a connection with hops never falls back to connecting directly.
+      // Captured once: a connection with a tunnel never falls back to connecting directly.
       const tunnel = runtime.tunnel;
-      if (hops.length > 0 && !tunnel) throw suiteError('CANCELLED', 'The SSH tunnel is gone');
-      if (!tunnel) grant.allow(endpointRules(files, descriptor.info.defaultPort), EGRESS_REASONS.database);
-      const socketFactory = () => egress.socket(grant.purpose(EGRESS_REASONS.database));
+      if ((hops.length > 0 || files.tunnel) && !tunnel) throw suiteError('CANCELLED', 'The tunnel is gone');
+      if (!tunnel)
+        grant.allow([...endpointRules(files, descriptor.info.defaultPort), ...alsoAllow], EGRESS_REASONS.database);
       const gatedFetch = (url: string, init: RequestInit) =>
         egress.fetch(url, init, grant.purpose(EGRESS_REASONS.database));
+      // WP 5.19 §3.5: a cloud sign-in mints its first token now, and the background refresh keeps the next one ready.
+      const tokens = config.auth
+        ? cloudSignIn(
+            { store, main: deps.main, egress, logger },
+            {
+              secret: cloudSecret,
+              grant,
+              defaultPort: descriptor.info.defaultPort,
+              windowId: origin.windowId,
+            },
+          )
+        : null;
+      runtime.tokens = tokens;
+      if (tokens) {
+        runtime.setState('signingIn');
+        await tokens.token(config, { origin, signal: attempt });
+        tokens.watch(config.id, config);
+        stillWanted();
+      }
       runtime.setState('connecting');
       // §7.1: while the command provides the password, the stored one is kept but never read (so never asked for).
-      if (!signIn) {
+      if (!signIn && !tokens) {
         runtime.password = seal(await secrets.get(config.id, 'dbPassword', origin, attempt));
         stillWanted();
       }
@@ -261,7 +327,14 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
        * Who a connect signs in as now, and the command's values among them (masked in its errors). A credentials user
        * is for this connection life only, never saved (§7.5).
        */
-      const signInNow = (): { user: string | null; password: string | null; output: string[] } => {
+      const signInNow = async (
+        signal: AbortSignal,
+      ): Promise<{ user: string | null; password: string | null; output: string[] }> => {
+        if (tokens) {
+          // Reused, or refreshed already by the watch: a connect rarely waits on the CLI.
+          const token = unseal((await tokens.token(config, { origin: null, signal })).value);
+          return { user: config.user, password: token, output: [token ?? ''] };
+        }
         if (!signIn) return { user: config.user, password: unseal(runtime.password), output: [] };
         const [user, password] = [signIn.user(), signIn.password()];
         return { user: user ?? config.user, password, output: [user ?? '', password ?? ''] };
@@ -278,11 +351,12 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
             readFile,
             socketFactory,
             fetch: gatedFetch,
+            ...(tokens && config.auth ? { cloudToken: config.auth.kind as 'awsRdsIam' | 'azureEntra' } : {}),
           },
         );
       /** One connect; its error never names the command's user or repeats its password (§7.4 row 9). */
       const connectOnce = async (database: string | null, signal: AbortSignal): Promise<DriverSession> => {
-        const as = signInNow();
+        const as = await signInNow(signal);
         let driver: DriverSession;
         try {
           driver = await descriptor.connect(await paramsFor(database, as), signal);
@@ -297,11 +371,28 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
        * §7.1: a token that expired since the last run is renewed once, by another session's re-run if one produced
        * newer values meanwhile, then the connect is retried once.
        */
+      /** §3.8 step 8: when a cloud token was last minted again after a refused sign-in. */
+      let remintedAt: number | null = null;
       const connect = async (database: string | null, signal: AbortSignal): Promise<DriverSession> => {
         const runs = signIn?.runs;
         try {
           return await connectOnce(database, signal);
         } catch (error) {
+          if (tokens && isSuiteError(error) && error.code === 'AUTH_FAILED') {
+            // A refused token is minted again once and retried once, at most once per 30 s; then it's the server.
+            const hint = cloudAuthHint(config.auth, config.engine);
+            const withHint = () => new SuiteErrorException({ ...error, ...(hint ? { hint } : {}) });
+            if (remintedAt !== null && Date.now() - remintedAt < RERUN_GUARD_MS) throw withHint();
+            remintedAt = Date.now();
+            tokens.invalidate(config.id);
+            try {
+              return await connectOnce(database, signal);
+            } catch (retried) {
+              if (isSuiteError(retried) && retried.code === 'AUTH_FAILED')
+                throw new SuiteErrorException({ ...retried, ...(hint ? { hint } : {}) });
+              throw retried;
+            }
+          }
           if (!signIn || !isSuiteError(error) || error.code !== 'AUTH_FAILED') throw error;
           const renewed = signIn.runs !== runs || (await signIn.rerunAfterAuthFailure(runtime.laterRun()));
           if (!renewed) throw error;
@@ -310,7 +401,7 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
       };
       const connector: RuntimeConnector = {
         readOnly: readOnlyNow,
-        params: (database) => paramsFor(database, signInNow()),
+        params: async (database) => paramsFor(database, await signInNow(new AbortController().signal)),
         // §7.3: the startup SQL runs on every session the runtime opens; a failure on meta fails this opening.
         openSession: createSessionOpener({
           config,
@@ -403,7 +494,7 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
         // Rows saved since 2.14.0 never passed these (WP 5.19, approval change 3).
         refuseCloudConflict(config);
         refuseCloudProblems(config);
-        refuseCloudConnection(config);
+        refuseUnsupportedCloud(config);
       } catch (error) {
         return Promise.reject(error instanceof Error ? error : new SuiteErrorException(toSuiteError(error)));
       }
@@ -438,7 +529,7 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
     async test(draft, origin, signal) {
       refuseCloudConflict(draft);
       refuseCloudProblems(draft);
-      refuseCloudConnection(draft);
+      refuseUnsupportedCloud(draft);
       return tester.test(draft, origin, signal);
     },
 
@@ -459,6 +550,12 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
     structure: (ref) => ready(ref.connectionId).structure(ref, maxSessions()),
 
     async toolEndpoint(connectionId, database, origin) {
+      const saved = configOf(connectionId);
+      if (saved.auth && TOOLS_WITHOUT_TOKENS.has(saved.engine))
+        throw suiteError('UNSUPPORTED', 'Backup and restore can’t sign in to MySQL or MariaDB with a cloud token yet', {
+          hint: 'Use a password user for backups, or run them from the cloud console.',
+          data: { reason: 'auth' },
+        });
       const opensHere = !manager.info(connectionId);
       if (opensHere) await manager.open(connectionId, origin);
       const runtime = ready(connectionId);
@@ -476,12 +573,17 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
           { host, port, protocol: 'tcp' },
           { applet: 'database', reason: EGRESS_REASONS.tool, source: connectionOwner(connectionId) },
         );
+      // WP 5.19 approval change 6: a tool can't retry a sign-in either, so it gets a token with life left (Postgres
+      // tools read it from PGPASSWORD, as a password).
+      const token = runtime.tokens
+        ? unseal((await runtime.tokens.token(config, { origin, signal: new AbortController().signal })).value)
+        : null;
       return {
         host,
         port: tunnel ? tunnel.localPort : config.port,
         socketPath: tunnel ? null : config.socketPath,
         user: signIn?.user() ?? config.user,
-        password: signIn ? signIn.password() : unseal(runtime.password),
+        password: runtime.tokens ? token : signIn ? signIn.password() : unseal(runtime.password),
         database: database ?? runtime.defaultDatabase(),
         ssl: { ...config.ssl },
       };
@@ -517,6 +619,6 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
     },
     debugState: () => [...runtimes.values()].map((r) => r.debugState()),
   };
-  registerInternals(manager, deps.prompts, deps.ssh, egress);
+  registerInternals(manager, deps.prompts, deps.ssh, egress, cloudTunnels);
   return manager;
 }

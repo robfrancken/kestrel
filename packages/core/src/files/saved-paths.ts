@@ -24,7 +24,7 @@ function codeFolderTargets(data: unknown): string[] {
 
 /**
  * Every path a saved record holds, by the grant kind it needs: connections' SQLite `file` and branch sites' SQLite
- * database (database); their TLS files and SSH hop keys, and servers' and their jump hosts' keys (key); Projects' and
+ * database (database); their TLS files, SSH hop keys and kubeconfigs, and servers' and their jump hosts' keys (key); Projects' and
  * sites' folders, and the local folders every window's code tabs target (project). Records come back from the store's JSON unvalidated, so anything there
  * but a non-empty string is left out.
  */
@@ -40,6 +40,8 @@ export function savedPaths(
     for (const file of [connection.ssl.caFile, connection.ssl.certFile, connection.ssl.keyFile])
       add('key', file);
     for (const hop of connection.ssh?.hops ?? []) add('key', hop.keyFile);
+    // WP 5.19: a Kubernetes tunnel's kubeconfig is chosen like a key.
+    if (connection.tunnel?.kind === 'kubernetes') add('key', connection.tunnel.kubeconfig);
   }
   for (const server of store.servers.list()) {
     add('key', server.keyPath);
