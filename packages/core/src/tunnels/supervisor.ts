@@ -11,7 +11,7 @@ import type { TrackedProcesses } from '#core/jobs/tracked';
 import type { Logger } from '#core/services';
 import { readLines } from '#core/util/lines';
 import { redactSecretShapes, redactTexts } from '#core/util/redact';
-import { cloudToolFailed } from './errors';
+import { cloudToolFailed, type CloudFailureContext } from './errors';
 import type { CloudToolLaunch } from './tools';
 
 // The cloud tunnel supervisor (WP 5.19 §3.4): a cloud tool (`aws ssm start-session`, `kubectl port-forward`) run as a
@@ -58,6 +58,8 @@ export interface TunnelSpec {
   /** The loopback address that accepts on the inner port (`127.0.0.1` or `::1`). */
   innerHost(port: number): Promise<string>;
   label: string;
+  /** What a failure's hint may name: the connection's profile or namespace (they passed cloudProblems). */
+  failureContext?: CloudFailureContext;
 }
 
 export interface SupervisorDeps {
@@ -254,7 +256,7 @@ export async function startCloudTunnel(spec: TunnelSpec, deps: SupervisorDeps): 
       readLines(proc.stderr, onLine, MAX_LINE);
       proc.once('exit', (code) => {
         if (!settled) {
-          const failure = cloudToolFailed(tool, phase, tail.join('\n'), code);
+          const failure = cloudToolFailed(tool, phase, tail.join('\n'), code, spec.failureContext);
           fail({ ...failure, retryable: !FINAL_REASONS.has(reasonOf(failure) ?? '') });
           return;
         }
