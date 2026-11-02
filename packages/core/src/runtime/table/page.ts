@@ -88,7 +88,8 @@ export async function page(
     if (key) {
       results.setEditable(opened.id, { table: ref, keyColumns: key });
       notEditableReason = null;
-    } else if (rowEdits && (ref.kind === 'table' || ref.kind === 'partition')) notEditableReason = 'noKeyColumns';
+    } else if (rowEdits && (ref.kind === 'table' || ref.kind === 'partition'))
+      notEditableReason = 'noKeyColumns';
     // Cancelled after the statement finished: the client never sees this result's id, so nobody else closes it.
     if (signal?.aborted) throw suiteError('CANCELLED', 'Cancelled');
   } catch (error) {

@@ -40,7 +40,8 @@ function reportedDefault(text: string | null): DefaultValue {
 
 function sameDefault(a: DefaultValue, b: DefaultValue): boolean {
   if (a.kind !== b.kind) return false;
-  if (a.kind === 'literal' && b.kind === 'literal') return JSON.stringify(a.value) === JSON.stringify(b.value);
+  if (a.kind === 'literal' && b.kind === 'literal')
+    return JSON.stringify(a.value) === JSON.stringify(b.value);
   if (a.kind === 'expression' && b.kind === 'expression') return a.sql.trim() === b.sql.trim();
   return true;
 }

@@ -8,7 +8,13 @@ import { column, ddl, peopleTable, setupData } from '../schema/setup';
 // WP 5.5 PR 6 (plan §2.12; review of #484): what the core does for an engine that declares the 2.46.0 capabilities
 // (ClickHouse), checked with the fake driver declaring each, and once more without it, where nothing changes.
 
-const people: ObjectRef = { connectionId: 'conn-1', database: null, schema: 'public', name: 'people', kind: 'table' };
+const people: ObjectRef = {
+  connectionId: 'conn-1',
+  database: null,
+  schema: 'public',
+  name: 'people',
+  kind: 'table',
+};
 
 /** The fake, declaring `extra` both as its info and as each session's capabilities. */
 const declaring =
@@ -25,7 +31,7 @@ async function seeded(extra?: Partial<DriverCapabilities>) {
   return setup;
 }
 
-const page = { ref: people, columns: null, filters: null, sort: [], offset: 0, limit: 100 };
+const page = { ref: people, filters: null, sort: [], offset: 0, limit: 100 };
 const unsupported = (text: RegExp): unknown =>
   expect.objectContaining({ code: 'UNSUPPORTED', message: expect.stringMatching(text) as unknown });
 
@@ -34,7 +40,7 @@ describe('rowEdits: false', () => {
     const setup = await seeded({ rowEdits: false });
     const { result } = await setup.internals.table.page(page, windowA);
     expect(result).toMatchObject({ editable: null, notEditableReason: 'asyncMutations' });
-    const run = await setup.runToEnd(createFakeDialect().select(page));
+    const run = await setup.runToEnd(createFakeDialect().select({ ...page, columns: null }));
     const opened = run.events.find((e) => e.event === 'query.resultOpened')?.payload as {
       result: { notEditableReason: string | null };
     };
@@ -44,8 +50,12 @@ describe('rowEdits: false', () => {
   it('edits.preview and edits.commit refuse with UNSUPPORTED', async () => {
     const setup = await seeded({ rowEdits: false });
     const changes = [{ op: 'insert' as const, values: { name: 'Ada' } }];
-    await expect(setup.internals.edits.preview(people, changes)).rejects.toEqual(unsupported(/background mutations/));
-    await expect(setup.internals.edits.commit(people, changes)).rejects.toEqual(unsupported(/background mutations/));
+    await expect(setup.internals.edits.preview(people, changes)).rejects.toEqual(
+      unsupported(/background mutations/),
+    );
+    await expect(setup.internals.edits.commit(people, changes)).rejects.toEqual(
+      unsupported(/background mutations/),
+    );
   });
 
   it('without the field, a table with a key stays editable', async () => {
@@ -62,7 +72,9 @@ describe('structureOperations, structureChanges and alterColumnParts', () => {
     structureChanges: ['addColumn', 'alterColumn', 'setComment'],
     alterColumnParts: ['comment'],
   } satisfies Partial<DriverCapabilities>;
-  const alter = (...changes: Extract<StructureOperation, { kind: 'alterTable' }>['changes']): StructureOperation => ({
+  const alter = (
+    ...changes: Extract<StructureOperation, { kind: 'alterTable' }>['changes']
+  ): StructureOperation => ({
     kind: 'alterTable',
     ref: people,
     changes,
@@ -137,6 +149,8 @@ describe('live progress', () => {
       index: 0,
       progress: { readRows: 200, readBytes: 1600, totalRows: 200, elapsedMs: 20 },
     });
-    expect(names.lastIndexOf('query.statementProgress')).toBeLessThan(names.indexOf('query.statementFinished'));
+    expect(names.lastIndexOf('query.statementProgress')).toBeLessThan(
+      names.indexOf('query.statementFinished'),
+    );
   });
 });
