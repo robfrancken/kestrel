@@ -1,8 +1,9 @@
 import { suiteError, type EgressProtocol } from '@suite/contracts';
 
-// Local sites design §4.8: the host and port `git fetch` reaches, read from the remote's URL (after git's insteadOf
-// rewriting), so the Network ledger lists it. A local remote (a path, file://) reaches no network. Only host and port
-// are kept: a user name or token in the URL never leaves this function.
+// Local sites design §4.8 and WP 5.20 PR 7 (sync's git target): the host and port `git fetch` or `git push` reaches,
+// read from the remote's URL (after git's insteadOf rewriting), so the Network ledger lists it. A local remote (a path,
+// file://) reaches no network. Only host and port are kept: a user name or token in the URL never leaves this
+// function.
 
 export interface RemoteEndpoint {
   host: string;

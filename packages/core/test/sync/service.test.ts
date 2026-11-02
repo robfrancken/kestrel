@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import {
   chmodSync,
   existsSync,
@@ -9,7 +10,7 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 
-import type { SyncScope, SyncSecretsMode } from '@suite/contracts';
+import { suiteError, type SyncScope, type SyncSecretsMode } from '@suite/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createSavedPathGrants, UNHELD_GRANT_MS } from '#core/files/saved-grants';
@@ -25,6 +26,7 @@ import { endpointOf } from '#core/sync/guards';
 import { fileOptionsOf } from '#core/sync';
 import { createSyncService, kindsOf, SYNC_TIMING, type SyncService } from '#core/sync/service';
 import type { SyncWatcher } from '#core/sync/watch';
+import { GIT } from './git-support';
 import { connection, id, MANIFEST, tempDir } from './harness';
 
 // WP 5.20 PR 6 (plan §3.2, §3.3, §3.6): the sync service behind sync.*. Configure needs main's `sync` grant and an
@@ -71,7 +73,15 @@ afterEach(() => {
 });
 
 function harness(
-  options: { realRuns?: boolean; weak?: boolean; store?: AppStore; now?: () => Date } = {},
+  options: {
+    realRuns?: boolean;
+    weak?: boolean;
+    store?: AppStore;
+    now?: () => Date;
+    findGit?: () => string | null;
+    /** Runs throw these, one each, before they succeed. */
+    failWith?: Error[];
+  } = {},
 ): Harness {
   const dataDir = tempDir();
   const store = options.store ?? createSqliteStore(path.join(dataDir, 'suite.db'));
@@ -108,6 +118,9 @@ function harness(
     fileOptions: () => new Set(),
     validateConnection: () => undefined,
     hostname: () => 'test computer',
+    dataDir,
+    egress: null,
+    ...(options.findGit ? { findGit: options.findGit } : {}),
     ...(options.now ? { now: options.now } : {}),
     watch: (root, onChange) => {
       const entry = { root, onChange, closed: false };
@@ -125,6 +138,8 @@ function harness(
             h.runs++;
             if (h.gate) await h.gate;
             if (h.failing) throw new Error('the folder went away');
+            const next = options.failWith?.shift();
+            if (next) throw next;
             return h.report;
           },
         }),
@@ -736,3 +751,74 @@ async function keyOpens(dir: string, passphrase: string): Promise<boolean> {
   const manifest = JSON.parse(readFileSync(path.join(dir, 'manifest.json'), 'utf8')) as SyncManifest;
   return opensVerifier(await deriveKey(passphrase, manifest.encryption!.salt), manifest.encryption!);
 }
+
+describe('the git target', { timeout: 60_000 }, () => {
+  const rejected = () =>
+    suiteError('TOOL_FAILED', 'git push failed: rejected', { data: { reason: 'pushRejected' } });
+
+  it('a rejected push runs again, at most 3 times in all', async () => {
+    // Only sync.now runs: the run configure schedules waits on a fake clock.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    const h = harness({ failWith: [rejected(), rejected()] });
+    await configure(h, await chosen(h));
+    const before = h.runs;
+    expect(await h.service.now()).toMatchObject({ state: 'idle', error: null });
+    expect(h.runs - before).toBe(3);
+    const again = harness({ failWith: [rejected(), rejected(), rejected(), rejected()] });
+    await configure(again, await chosen(again));
+    const start = again.runs;
+    expect(await again.service.now()).toMatchObject({
+      state: 'error',
+      error: { code: 'TOOL_FAILED', data: { reason: 'pushRejected' } },
+    });
+    expect(again.runs - start).toBe(3);
+  });
+
+  it('without git, configure says gitNotFound', async () => {
+    const h = harness({ findGit: () => null });
+    const dir = await chosen(h);
+    await expect(
+      h.service.configure({
+        target: { kind: 'git', path: dir },
+        scopes: ['connections'],
+        secrets: 'exclude',
+      }),
+    ).rejects.toMatchObject({ code: 'TOOL_NOT_FOUND', data: { reason: 'gitNotFound' } });
+  });
+
+  it.runIf(GIT !== null && process.platform !== 'win32')(
+    'configure takes a repository of its own, writes the manifest and reports the branch',
+    async () => {
+      const h = harness({ realRuns: true });
+      const repo = tempDir('suite-sync-repo-');
+      execFileSync(GIT!, ['init', '-q', '-b', 'main', repo]);
+      writeFileSync(path.join(repo, 'README.md'), '# sync');
+      await h.grants.grant('sync', [repo]);
+      const status = await h.service.configure({
+        target: { kind: 'git', path: repo },
+        scopes: ['connections'],
+        secrets: 'exclude',
+      });
+      expect(status).toMatchObject({
+        state: 'idle',
+        target: { kind: 'git', path: repo },
+        git: { remoteHost: null, branch: 'main', upstream: false },
+      });
+      expect(existsSync(path.join(repo, 'manifest.json'))).toBe(true);
+      h.store.connections.save(connection(id(1)));
+      await h.service.now();
+      expect(execFileSync(GIT!, ['-C', repo, 'ls-files'], { encoding: 'utf8' })).toContain(
+        `connections/${id(1)}.json`,
+      );
+      // A folder that isn't a repository is refused.
+      const plain = await chosen(h);
+      await expect(
+        h.service.configure({
+          target: { kind: 'git', path: plain },
+          scopes: ['connections'],
+          secrets: 'exclude',
+        }),
+      ).rejects.toMatchObject({ data: { reason: 'notRepository' } });
+    },
+  );
+});

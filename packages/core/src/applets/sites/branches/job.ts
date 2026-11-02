@@ -17,7 +17,7 @@ import type { BranchEngine } from './database';
 import type { EnvChange } from './env';
 import { checkoutArgs, fetchArgs, refDeleteArgs, worktreeAddArgs, worktreeRemoveArgs } from './git';
 import { commandLine } from './recipe';
-import type { RemoteEndpoint } from './remote';
+import type { RemoteEndpoint } from '#core/util/git-remote';
 import type { EngineRun } from './snapshots';
 
 // Local sites design §9.2: a branch run's job, what the runner does, made by the plan from the same reads as the plan

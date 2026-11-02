@@ -28,7 +28,7 @@ import { recipeProcessLines } from '../recipe/approval';
 import { COMPOSER_INSTALL, FROZEN_INSTALL } from '../tasks';
 import { readSitesSection } from '../recipe/section';
 import { branchRecipe, commandLine } from './recipe';
-import { remoteEndpoint, type RemoteEndpoint } from './remote';
+import { remoteEndpoint, type RemoteEndpoint } from '#core/util/git-remote';
 import { cloneAction, planEngine, type PlanIds } from './snapshots';
 
 // Local sites design §9.1: the plan to run a branch. The worktree goes beside the repository, detached at the commit
