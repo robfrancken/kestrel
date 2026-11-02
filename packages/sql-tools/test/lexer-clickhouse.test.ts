@@ -137,6 +137,13 @@ describe('the clickhouse lexer', () => {
       expect(types('$t$x')).toEqual([['identifier', '$t$x']]);
     });
 
+    it('reads a $…$ that servers before 25.8 take as a heredoc as one other token, when it comes again', () => {
+      expect(types('$-$ -- $-$')[0]).toEqual(['other', '$-$']);
+      expect(types("$a'$ ' $a'$")[0]).toEqual(['other', "$a'$"]);
+      expect(types('$x, $y')[0]).toEqual(['identifier', '$x']);
+      expect(types('$ - $ 1')[0]).toEqual(['other', '$']);
+    });
+
     it('reads $x and a$b as names, never parameters', () => {
       expect(types('$x, a$b, $1')).toEqual([
         ['identifier', '$x'],

@@ -962,5 +962,303 @@
         "returnsRows": true
       }
     ]
+  },
+  "PARALLEL WITH after a SET": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["drop"]
+      }
+    ]
+  },
+  "PARALLEL WITH after USE": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["drop"]
+      }
+    ]
+  },
+  "PARALLEL WITH after a SELECT": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["drop"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "PARALLEL WITH after SHOW": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["truncate"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "PARALLEL WITH after a CREATE": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["drop"]
+      }
+    ]
+  },
+  "PARALLEL WITH of two writes": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"]
+      }
+    ]
+  },
+  "PARALLEL WITH of two reads": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "PARALLEL WITH turning readonly off": {
+    "classify": [
+      {
+        "kind": "session",
+        "reasons": ["disablesReadOnly"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "a parenthesised DELETE": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"]
+      }
+    ]
+  },
+  "a parenthesised DROP PARTITION": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["alterDrop"]
+      }
+    ]
+  },
+  "a parenthesised MODIFY TTL": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["alterDrop"]
+      }
+    ]
+  },
+  "a parenthesised FREEZE": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a parenthesised FETCH PARTITION": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a parenthesised MOVE PARTITION TO DISK": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "parenthesised actions with a structure change": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["missingWhere", "deleteAll"]
+      }
+    ]
+  },
+  "two parenthesised actions": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["missingWhere", "alterDrop"]
+      }
+    ]
+  },
+  "doubly parenthesised actions on a cluster": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "a parenthesised action of a temporary table": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"]
+      }
+    ]
+  },
+  "icebergS3Cluster": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "deltaLakeLocal": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "paimonS3": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "hudiCluster": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "gcsCluster": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "hive": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a local function under a family prefix fails closed": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a DELETE after WITH": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["missingWhere", "deleteAll", "unknownStatement"]
+      }
+    ]
+  },
+  "an INSERT after WITH": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a DETACH after WITH": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["drop", "unknownStatement"]
+      }
+    ]
+  },
+  "an OPTIMIZE after WITH": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a REPLACE transformer after WITH": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "an S3Queue engine": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "an AzureQueue engine": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a Distributed engine": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a FileLog engine": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a MaterializedPostgreSQL engine": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a ClickHouse dictionary source": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a Cassandra dictionary source": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
   }
 }

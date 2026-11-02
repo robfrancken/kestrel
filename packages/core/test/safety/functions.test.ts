@@ -1,4 +1,4 @@
-import type { SqlDialect } from '@suite/sql-tools';
+import { sideEffectCalls, type SqlDialect } from '@suite/sql-tools';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -113,6 +113,21 @@ describe('ClickHouse', () => {
     expect(called("SELECT * FROM “icebergS3Cluster”('x')")).toBe('icebergs3cluster');
     expect(called("SELECT * FROM url\u200b('x')")).toBe('url');
     expect(called("SELECT * FROM url\u0085('x')")).toBe('url');
+  });
+
+  it('takes the gate’s own list from sql-tools, families included', () => {
+    for (const entry of sideEffectCalls('clickhouse'))
+      expect(OUTSIDE_FUNCTIONS['clickhouse']).toContain(entry);
+    for (const name of [
+      'gcsCluster',
+      'hive',
+      'paimonAzure',
+      'deltaLakeCluster',
+      's3Queue',
+      'distributed',
+      'cassandra',
+    ])
+      expect(called(`SELECT * FROM ${name}('x')`), name).toBe(name.toLowerCase());
   });
 
   it('leaves local table functions alone', () => {

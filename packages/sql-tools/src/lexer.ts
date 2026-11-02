@@ -57,6 +57,12 @@ const enum Long {
   Dollar,
   /** A ClickHouse heredoc: as Dollar, but one the final input never closes was no heredoc. */
   Heredoc,
+  /**
+   * A `$…$` whose tag ClickHouse 25.8 and later refuse but 25.3–25.7 take (anything up to the next `$`): `close` is ''
+   * until the next `$` is found, then the opener. It is an `other` token when the opener comes again (an older server
+   * reads a heredoc there), and otherwise no token at all.
+   */
+  OldHeredoc,
   CopyLine,
 }
 
@@ -701,13 +707,17 @@ export class Lexer {
 
   /**
    * ClickHouse's `$`: a heredoc (`$$`, `$tag$`, the tag ASCII word characters), when the rest of the text closes it;
-   * otherwise a name or a lone `$` (`dollarName`), decided in `resume` once the input is final.
+   * otherwise a name or a lone `$` (`dollarName`), decided in `resume` once the input is final. A `$…$` with any other
+   * tag that comes again later is a heredoc on servers before 25.8, so it is an `other` token (`Long.OldHeredoc`).
    */
   private heredoc(at: number): void {
     let end = at + 1;
     while (isAsciiWordChar(this.code(end))) end++;
-    if (this.code(end) !== 36) return this.dollarName(at);
-    this.long(Long.Heredoc, at, end + 1, 'string', 0, this.slice(at, end + 1), false);
+    const next = this.code(end);
+    if (next === 36) return this.long(Long.Heredoc, at, end + 1, 'string', 0, this.slice(at, end + 1), false);
+    if (next === -1) return this.dollarName(at);
+    // Before 25.8 the tag runs to the next `$` (`$-$`, `$a'$`): resume decides once it knows whether that comes again.
+    this.long(Long.OldHeredoc, at, end, 'other', 0, '', false);
   }
 
   /** A name that starts with `$` (`$x`, `$1`, `$t$x`), or a lone `$` before anything else. */
@@ -802,6 +812,28 @@ export class Lexer {
         if (!this.final) return pause(Math.max(i, limit - partial.close.length + 1));
         if (partial.kind === Long.Dollar) return unclosed();
         // Never closed, so no heredoc: its `$` is read again as a name or a lone `$`.
+        this.partial = null;
+        return this.dollarName(partial.start);
+      }
+      case Long.OldHeredoc: {
+        if (partial.close === '') {
+          const dollar = text.indexOf('$', i);
+          if (dollar === -1 || dollar >= limit) {
+            if (!this.final) return pause(limit);
+            this.partial = null;
+            return this.dollarName(partial.start);
+          }
+          partial.close = text.slice(partial.start - base, dollar + 1);
+          i = dollar + 1;
+        }
+        const again = text.indexOf(partial.close, i);
+        // An older server reads a heredoc to the opener's next copy, which this reading can't hide anything from: the
+        // opener alone is an `other` token, so the statement is `unknown` (review of #497).
+        if (again !== -1 && again + partial.close.length <= limit) {
+          this.partial = null;
+          return this.token('other', partial.start + partial.close.length);
+        }
+        if (!this.final) return pause(Math.max(i, limit - partial.close.length + 1));
         this.partial = null;
         return this.dollarName(partial.start);
       }

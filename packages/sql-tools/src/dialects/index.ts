@@ -175,6 +175,11 @@ export interface DialectRules {
   /** `\G` outside quotes ends a statement, as `;` does (ClickHouse's vertical-output delimiter). */
   readonly splitOnVerticalDelimiter: boolean;
   /**
+   * A top-level `PARALLEL WITH` joins statements the server runs together, as one query (ClickHouse): the splitter keeps
+   * the piece whole, and `classify`, `statementsIn` and `countStatements` take each statement on its own.
+   */
+  readonly parallelWith: boolean;
+  /**
    * The largest piece a stream holds, in UTF-16 bytes (the driver's count); a stream fails as soon as the piece it
    * holds passes it, before reading on. Null for no cap.
    */
@@ -210,9 +215,9 @@ export interface DialectRules {
   /** Word sequences that make any statement `unknown` wherever they appear (ClickHouse's `INTO OUTFILE`). */
   readonly outsidePhrases: readonly (readonly string[])[];
   /**
-   * `ALTER TABLE` takes mutations: a top-level `UPDATE … WHERE` or `DELETE WHERE` action writes rows, with the reasons
-   * its own WHERE gives (`WHERE 1` → `missingWhere`, and `deleteAll` for DELETE). With other actions the ALTER is ddl
-   * too.
+   * `ALTER TABLE` takes ClickHouse's actions: a top-level `UPDATE … WHERE` or `DELETE WHERE` action writes rows, with
+   * the reasons its own WHERE gives (`WHERE 1` → `missingWhere`, and `deleteAll` for DELETE). With other actions the
+   * ALTER is ddl too. Actions may be in parentheses (`ALTER TABLE t (DELETE WHERE 1)`), which are read as if absent.
    */
   readonly alterMutations: boolean;
   /** The leading words of ALTER actions, beyond DROP and TRUNCATE, that can remove rows: `alterDrop`. */
@@ -233,6 +238,11 @@ export interface DialectRules {
   readonly implicitStatements: ImplicitStatements | null;
   /** Built-in functions with side effects, upper-cased: a statement that calls one, anywhere, is `unknown`. */
   readonly sideEffectFunctions: ReadonlySet<string>;
+  /**
+   * Upper-cased prefixes of function families with side effects (ClickHouse's `ICEBERG`, `S3`, `URL` …), matched as
+   * `sideEffectFunctions` are, so a member a release adds is caught too. `sideEffectCalls` gives both to the core.
+   */
+  readonly sideEffectPrefixes: readonly string[];
   /**
    * Schemas whose functions have side effects, upper-cased (`crdb_internal`): a call `schema.f(…)` is `unknown`, and
    * so is a SET or set_config that names one, which could put it on the search path.
@@ -326,6 +336,19 @@ export const RULES: Readonly<Record<SqlDialect, DialectRules>> = {
 };
 
 export const rulesFor = (dialect: SqlDialect): DialectRules => RULES[dialect];
+
+/**
+ * A dialect's functions with side effects as the core's function lists write them (WP 5.5, review of #497): lower
+ * case, a family prefix ending in `*`. The core's MCP and `ai` checks take ClickHouse's from here, so the gate and the
+ * bridge read one list.
+ */
+export function sideEffectCalls(dialect: SqlDialect): string[] {
+  const { sideEffectFunctions, sideEffectPrefixes } = RULES[dialect];
+  return [
+    ...sideEffectPrefixes.map((prefix) => `${prefix.toLowerCase()}*`),
+    ...[...sideEffectFunctions].map((name) => name.toLowerCase()),
+  ];
+}
 
 // The SQL dialect an engine writes (WP 5.7), where no driver is at hand to say: the app's features, the core's
 // fallback and the mock all take it from here. A dialect's own id names its engine; libSQL writes SQLite's SQL.

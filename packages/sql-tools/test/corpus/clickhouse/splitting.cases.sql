@@ -57,3 +57,5 @@ SELECT 1;<U+0085>SELECT 2
 SELECT {x:Enum8(';' = 1)}; SELECT 2
 -- @case: a backslash without G
 SELECT 1 \ 2; SELECT 2
+-- @case: delimiters in a heredoc as servers before 25.8 read it
+SELECT $;$ ; DROP TABLE t; $;$

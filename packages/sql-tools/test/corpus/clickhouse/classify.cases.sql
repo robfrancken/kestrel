@@ -248,3 +248,77 @@ INSERT INTO t FROM INFILE 'data.csv' FORMAT CSV
 SELECT {f:Identifier}('http://x', CSV)
 -- @case: a substitution as a table
 SELECT * FROM {t:Identifier}
+-- @case: PARALLEL WITH after a SET
+SET max_threads = 1 PARALLEL WITH DROP TABLE t
+-- @case: PARALLEL WITH after USE
+USE db PARALLEL WITH DROP TABLE t
+-- @case: PARALLEL WITH after a SELECT
+SELECT 1 PARALLEL WITH DROP DATABASE d
+-- @case: PARALLEL WITH after SHOW
+SHOW TABLES PARALLEL WITH TRUNCATE TABLE t
+-- @case: PARALLEL WITH after a CREATE
+CREATE TABLE a (x UInt8) ENGINE = Memory PARALLEL WITH DROP TABLE b
+-- @case: PARALLEL WITH of two writes
+INSERT INTO t VALUES (1) PARALLEL WITH DELETE FROM u
+-- @case: PARALLEL WITH of two reads
+SELECT 1 PARALLEL WITH SELECT 2
+-- @case: PARALLEL WITH turning readonly off
+SELECT 1 PARALLEL WITH SET readonly = 0
+-- @case: a parenthesised DELETE
+ALTER TABLE t (DELETE WHERE 1)
+-- @case: a parenthesised DROP PARTITION
+ALTER TABLE t (DROP PARTITION 1)
+-- @case: a parenthesised MODIFY TTL
+ALTER TABLE t (MODIFY TTL d + INTERVAL 1 DAY)
+-- @case: a parenthesised FREEZE
+ALTER TABLE t (FREEZE)
+-- @case: a parenthesised FETCH PARTITION
+ALTER TABLE t (FETCH PARTITION 1 FROM '/zk')
+-- @case: a parenthesised MOVE PARTITION TO DISK
+ALTER TABLE t (MOVE PARTITION 1 TO DISK 'd')
+-- @case: parenthesised actions with a structure change
+ALTER TABLE t (ADD COLUMN c UInt8, DELETE WHERE 1)
+-- @case: two parenthesised actions
+ALTER TABLE t (UPDATE a = 1 WHERE true), (DROP COLUMN c)
+-- @case: doubly parenthesised actions on a cluster
+ALTER TABLE db.t ON CLUSTER c ((DELETE WHERE id = 1))
+-- @case: a parenthesised action of a temporary table
+ALTER TEMPORARY TABLE t (DELETE WHERE 1)
+-- @case: icebergS3Cluster
+SELECT * FROM icebergS3Cluster('c', 'https://b/x')
+-- @case: deltaLakeLocal
+SELECT * FROM deltaLakeLocal('/x')
+-- @case: paimonS3
+SELECT * FROM paimonS3('https://b/x')
+-- @case: hudiCluster
+SELECT * FROM hudiCluster('c', 'https://b/x')
+-- @case: gcsCluster
+SELECT * FROM gcsCluster('c', 'https://b/x')
+-- @case: hive
+SELECT * FROM hive('thrift://h:9083', 'db', 't', 'a String', 'a')
+-- @case: a local function under a family prefix fails closed
+SELECT URLHash('http://x')
+-- @case: a DELETE after WITH
+WITH (SELECT 1) AS x DELETE FROM t WHERE 1
+-- @case: an INSERT after WITH
+WITH 1 AS x INSERT INTO t SELECT x
+-- @case: a DETACH after WITH
+WITH 1 AS x DETACH TABLE t
+-- @case: an OPTIMIZE after WITH
+WITH 1 AS x OPTIMIZE TABLE t
+-- @case: a REPLACE transformer after WITH
+WITH 1 AS x SELECT * REPLACE (a + x AS a) FROM t
+-- @case: an S3Queue engine
+CREATE TABLE q (a String) ENGINE = S3Queue('https://b/*', 'CSV')
+-- @case: an AzureQueue engine
+CREATE TABLE q (a String) ENGINE = AzureQueue('c', 'x', '*', 'CSV')
+-- @case: a Distributed engine
+CREATE TABLE d AS t ENGINE = Distributed(c, db, t)
+-- @case: a FileLog engine
+CREATE TABLE f (a String) ENGINE = FileLog('logs', 'JSONEachRow')
+-- @case: a MaterializedPostgreSQL engine
+CREATE TABLE p (a UInt8) ENGINE = MaterializedPostgreSQL('h:5432', 'db', 't', 'u', 'p') PRIMARY KEY a
+-- @case: a ClickHouse dictionary source
+CREATE DICTIONARY d (id UInt64) PRIMARY KEY id SOURCE(CLICKHOUSE(HOST 'h' PORT 9000 TABLE 't')) LAYOUT(FLAT()) LIFETIME(0)
+-- @case: a Cassandra dictionary source
+CREATE DICTIONARY d (id UInt64) PRIMARY KEY id SOURCE(CASSANDRA(host 'h' keyspace 'k')) LAYOUT(FLAT()) LIFETIME(0)

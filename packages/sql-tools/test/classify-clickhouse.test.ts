@@ -90,6 +90,25 @@ describe('clickhouse classification', () => {
     expect(kind('SELECT * FROM (SELECT 1 SETTINGS readonly = 0)').reasons).toEqual(['disablesReadOnly']);
   });
 
+  it('reads ALTER actions in parentheses, but not hostile nesting', () => {
+    const nested = (n: number) => `ALTER TABLE t ${'('.repeat(n)}DELETE WHERE 1${')'.repeat(n)}`;
+    expect(kind(nested(32))).toEqual({ kind: 'write', reasons: ['missingWhere', 'deleteAll'] });
+    expect(kind(nested(33)).kind).toBe('unknown');
+    expect(kind(nested(16_000)).kind).toBe('unknown');
+    // An unclosed pair is left as it is (a syntax error on the server).
+    expect(kind('ALTER TABLE t (DELETE WHERE 1').kind).toBe('ddl');
+  });
+
+  it('classifies each statement PARALLEL WITH joins, and checks each in startup SQL', () => {
+    expect(kind('SELECT 1 PARALLEL WITH ALTER TABLE t DELETE WHERE 1')).toEqual({
+      kind: 'write',
+      reasons: ['missingWhere', 'deleteAll'],
+    });
+    expect(startupProblems('SET max_threads = 1 PARALLEL WITH USE db', 'clickhouse')).toEqual([
+      { statement: 1, reason: 'switchesDatabase', kind: 'session' },
+    ]);
+  });
+
   it('splits at \\G before classifying', () => {
     expect(kind('SELECT 1\\G DELETE FROM t').kind).toBe('write');
   });

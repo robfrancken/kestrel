@@ -428,5 +428,39 @@
         "returnsRows": true
       }
     ]
+  },
+  "a heredoc tag with a dash, as servers before 25.8 read it": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "a heredoc tag with a quote, as servers before 25.8 read it": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a heredoc tag with a comment opener, as servers before 25.8 read it": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "a tag no valid heredoc takes, never repeated": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
   }
 }

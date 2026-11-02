@@ -82,5 +82,27 @@
   },
   "a backslash without G": {
     "statements": ["SELECT 1 \\ 2", "SELECT 2"]
+  },
+  "delimiters in a heredoc as servers before 25.8 read it": {
+    "statements": ["SELECT $;$", "DROP TABLE t", "$", "$"],
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      },
+      {
+        "kind": "ddl",
+        "reasons": ["drop"]
+      },
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      },
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
   }
 }

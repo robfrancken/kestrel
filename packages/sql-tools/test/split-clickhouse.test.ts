@@ -60,6 +60,20 @@ describe('clickhouse statements', () => {
     expect(texts(`${sql}$$`)).toEqual([`${sql}$$`]);
   });
 
+  it('reads a heredoc opener of servers before 25.8 alike however the text arrives', () => {
+    const sql = "SELECT $;$ ; DROP TABLE t; $;$; SELECT $x, 'a;b' FROM t; SELECT $-$ 1";
+    expect(texts(sql)).toEqual([
+      'SELECT $;$',
+      'DROP TABLE t',
+      '$',
+      '$',
+      "SELECT $x, 'a;b' FROM t",
+      'SELECT $-$ 1',
+    ]);
+    for (const size of [1, 2, 5])
+      expect(streamed(sql, size), `${size}`).toEqual(splitStatements(sql, 'clickhouse'));
+  });
+
   it('finds the statement at a cursor after \\G', () => {
     expect(statementAt('SELECT 1\\G SELECT 2', 9, 'clickhouse')?.text).toBe('SELECT 1');
     expect(statementAt('SELECT 1\\G SELECT 2', 12, 'clickhouse')?.text).toBe('SELECT 2');

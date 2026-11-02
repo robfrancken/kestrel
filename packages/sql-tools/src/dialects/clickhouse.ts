@@ -6,59 +6,64 @@ import { rules as generic } from './generic';
 // ClickHouse (WP 5.5): its lexer as src/Parsers/Lexer.cpp reads SQL, and its classification (plan §2.10). The quoting
 // and the backslashes in strings came first (PR 1), because driver-api's LEXER_QUOTING copy of them is part of the
 // contract; PR 2 adds the rest: nested, `//` and `# ` comments, escapes in quoted names, heredocs, Unicode quotes and
-// spaces, ASCII-only names, `{name:Type}` substitutions, the ternary `?`, `\G`, mutations inside ALTER, and the
-// statements and calls that reach outside the server, which are `unknown`.
+// spaces, ASCII-only names, `{name:Type}` substitutions, the ternary `?`, `\G` and `PARALLEL WITH`, mutations inside
+// ALTER, and the statements and calls that reach outside the server, which are `unknown`.
 
 /**
- * Table functions, table engines and dictionary sources that reach outside the server: a call of one anywhere, or one
- * named after `ENGINE =`, makes the statement `unknown`. `numbers`, `zeros`, `generateRandom`, `values`, `format`,
- * `input`, `merge`, `view`, `null`, `loop` and `dictionary` stay local. A name this misses still reads at `readonly =
- * 2`, and the driver and MCP refuse the server's own list and prefixes on read-only sessions (§2.11).
+ * Families of table functions, table engines and dictionary sources that reach outside the server, by prefix, so a
+ * member a release adds (`icebergS3Cluster`, `deltaLakeLocal`, `s3Queue`) is caught too. A local function with one of
+ * these prefixes (`URLHash`, `filesystemAvailable`) is caught as well, which fails closed. The core's MCP and `ai`
+ * checks read this list and `OUTSIDE_CALLS` through `sideEffectCalls` (review of #497).
  */
-const OUTSIDE_CALLS = [
-  'URL',
-  'URLCLUSTER',
+const OUTSIDE_FAMILIES = [
+  'ICEBERG',
+  'DELTALAKE',
+  'HUDI',
+  'PAIMON',
+  'AZURE',
   'S3',
-  'S3CLUSTER',
   'GCS',
-  'OSS',
-  'COSN',
-  'AZUREBLOBSTORAGE',
-  'AZUREBLOBSTORAGECLUSTER',
   'HDFS',
-  'HDFSCLUSTER',
+  'URL',
   'FILE',
-  'FILECLUSTER',
   'REMOTE',
-  'REMOTESECURE',
-  'CLUSTER',
-  'CLUSTERALLREPLICAS',
   'MYSQL',
   'POSTGRESQL',
-  'MONGODB',
+  'MONGO',
+];
+
+/**
+ * The rest of them, by name: a call of one anywhere, or one named after `ENGINE =`, makes the statement `unknown`, as a
+ * family's does. `numbers`, `zeros`, `generateRandom`, `values`, `format`, `input`, `merge`, `view`, `null`, `loop` and
+ * `dictionary` stay local. A name both lists miss still reads at `readonly = 2`, and on read-only sessions the driver
+ * refuses the server's own list too (§2.11).
+ */
+const OUTSIDE_CALLS = [
+  'OSS',
+  'COSN',
+  'CLUSTER',
+  'CLUSTERALLREPLICAS',
   'REDIS',
   'SQLITE',
   'JDBC',
   'ODBC',
   'EXECUTABLE',
   'EXECUTABLEPOOL',
-  'DELTALAKE',
-  'DELTALAKECLUSTER',
-  'HUDI',
-  'HUDICLUSTER',
-  'ICEBERG',
-  'ICEBERGS3',
-  'ICEBERGAZURE',
-  'ICEBERGHDFS',
-  'ICEBERGLOCAL',
-  'ICEBERGCLUSTER',
-  'PAIMON',
   'ARROWFLIGHT',
   'KAFKA',
   'NATS',
   'RABBITMQ',
   'HTTP',
   'YTSAURUS',
+  'HIVE',
+  // Engines and dictionary sources that reach other servers.
+  'DISTRIBUTED',
+  'EXTERNALDISTRIBUTED',
+  'MATERIALIZEDPOSTGRESQL',
+  'MATERIALIZEDMYSQL',
+  'DATALAKECATALOG',
+  'CLICKHOUSE',
+  'CASSANDRA',
 ];
 
 export const rules: DialectRules = {
@@ -86,6 +91,7 @@ export const rules: DialectRules = {
   ternaryColon: true,
   substitutions: true,
   splitOnVerticalDelimiter: true,
+  parallelWith: true,
   // `INTO OUTFILE`; INSERT INTO is not a query.
   selectInto: 'unknown',
   extraQueryStarts: new Set(['EXISTS', 'CHECK']),
@@ -126,6 +132,7 @@ export const rules: DialectRules = {
   ],
   whereEnds: new Set(['SETTINGS']),
   sideEffectFunctions: new Set(OUTSIDE_CALLS),
+  sideEffectPrefixes: OUTSIDE_FAMILIES,
   setDefaultRole: true,
   readOnlySettings: new Set(['READONLY']),
   // Nothing runs in the core's process: no statement opens a file there.

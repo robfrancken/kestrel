@@ -153,6 +153,7 @@ describe('dialect rules (WP 4.1)', () => {
       substitutions: false,
       ternaryColon: false,
       splitOnVerticalDelimiter: false,
+      parallelWith: false,
       asciiWords: false,
       alterMutations: false,
       withIsQuery: false,
@@ -166,6 +167,7 @@ describe('dialect rules (WP 4.1)', () => {
       'outsidePhrases',
       'alterDrops',
       'whereEnds',
+      'sideEffectPrefixes',
     ] as const;
     for (const dialect of DIALECTS.filter((one) => one !== 'clickhouse')) {
       const rules = rulesFor(dialect);

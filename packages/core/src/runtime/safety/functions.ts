@@ -1,4 +1,4 @@
-import { tokenize, unquoteIdentifier, type SqlDialect, type Token } from '@suite/sql-tools';
+import { sideEffectCalls, tokenize, unquoteIdentifier, type SqlDialect, type Token } from '@suite/sql-tools';
 
 // The functions that reach files, the network or SQL held in a string, and the text the tokenizer can't read the way
 // the server will. The MCP bridge refuses both before the gate (WP 5.18 plan §3.2.1); the gate gives SQL from origin
@@ -41,44 +41,13 @@ const POSTGRES_OUTSIDE: readonly string[] = [
 ];
 
 /**
- * ClickHouse's (WP 5.5 §2.11): sql-tools' side-effect list (table functions, engines and dictionary sources that reach
- * outside the server), prefixes for the families that list can't keep up with (`icebergS3Cluster`, `deltaLakeLocal`,
- * and whatever a release adds), and the functions that load a dictionary's or a join's outside source, or read the
- * server's configuration.
+ * ClickHouse's (WP 5.5 §2.11): sql-tools' own list, the one the gate's classification reads (table functions, engines
+ * and dictionary sources that reach outside the server, by name and by family prefix: `icebergS3Cluster`,
+ * `deltaLakeLocal`), so the two can't drift (review of #497); and the functions that load a dictionary's or a join's
+ * outside source, or read the server's configuration, which the app's own reads may call.
  */
 const CLICKHOUSE_OUTSIDE: readonly string[] = [
-  'iceberg*',
-  'deltalake*',
-  'hudi*',
-  'paimon*',
-  'azure*',
-  's3*',
-  'hdfs*',
-  'url*',
-  'file*',
-  'remote*',
-  'mysql*',
-  'postgresql*',
-  'mongo*',
-  'materializedpostgresql',
-  'datalakecatalog',
-  'gcs',
-  'oss',
-  'cosn',
-  'cluster',
-  'clusterallreplicas',
-  'redis',
-  'sqlite',
-  'jdbc',
-  'odbc',
-  'executable',
-  'executablepool',
-  'arrowflight',
-  'kafka',
-  'nats',
-  'rabbitmq',
-  'http',
-  'ytsaurus',
+  ...sideEffectCalls('clickhouse'),
   'dictget*',
   'joinget',
   'getmacro',

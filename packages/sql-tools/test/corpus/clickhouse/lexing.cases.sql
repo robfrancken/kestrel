@@ -103,3 +103,11 @@ SELECT * FROM url<U+1680>('http://x', CSV)
 SELECT 'é', ‘é’, “é”, `é` -- é
 -- @case: a lone backslash
 SELECT 1 \ 2
+-- @case: a heredoc tag with a dash, as servers before 25.8 read it
+SELECT $-$ -- $-$ FROM url('http://x', CSV)
+-- @case: a heredoc tag with a quote, as servers before 25.8 read it
+SELECT $a'$ ' $a'$ FROM url('http://x', CSV)
+-- @case: a heredoc tag with a comment opener, as servers before 25.8 read it
+SELECT $/*$ */ $/*$, 1 FROM url('http://x', CSV)
+-- @case: a tag no valid heredoc takes, never repeated
+SELECT $-$ 1
