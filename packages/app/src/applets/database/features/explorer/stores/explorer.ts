@@ -398,11 +398,15 @@ export const useExplorerStore = defineStore('explorer', () => {
   function bind(context: FeatureContext): () => void {
     ctx = context;
     const unlisten = context.core.on('schema.invalidated', (event) => void invalidated(event));
-    void context.core.drivers.list().then(
-      (list) => (engineNames.value = new Map(list.map((d) => [d.engine, d.displayName]))),
-      // Without the names the header shows the server's own version string.
-      () => undefined,
-    );
+    const loadEngineNames = (): void =>
+      void context.core.drivers.list().then(
+        (list) => (engineNames.value = new Map(list.map((d) => [d.engine, d.displayName]))),
+        // Without the names the header shows the server's own version string.
+        () => undefined,
+      );
+    loadEngineNames();
+    // An installed, updated or removed driver (WP 5.2) changes the engines there are.
+    const unlistenPlugins = context.core.on('plugins.changed', loadEngineNames);
     const stop = watch(
       () => [workspace.activeConnectionId, connections.infos] as const,
       () => void follow(),
@@ -411,6 +415,7 @@ export const useExplorerStore = defineStore('explorer', () => {
     return () => {
       stop();
       unlisten();
+      unlistenPlugins();
       search.dispose();
       ctx = null;
     };

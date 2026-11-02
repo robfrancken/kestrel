@@ -64,7 +64,21 @@ function sslOptions(ssl: ConnectParams['ssl']): SslOptions | undefined {
 
 const truthy = (value: string | undefined): boolean => /^(1|true|yes|on)$/i.test(value ?? '');
 
-function connectionOptions(params: ConnectParams, ssl: SslOptions | undefined): ConnectionOptions {
+/**
+ * WP 5.19 §3.5: a cloud sign-in's token is answered to `mysql_clear_password` (as RDS asks for an IAM user) only when
+ * this connect has TLS options. `prefer`'s retry on plain TCP has none, so it never sends the token; every other
+ * connection keeps mysql2's refusal of the plugin.
+ */
+function cleartextPlugins(params: ConnectParams, ssl: SslOptions | undefined): Record<string, AuthPlugin> {
+  if (!params.cloudToken || !ssl) return {};
+  const factory = (mysql as unknown as { authPlugins: Record<string, (options: object) => AuthPlugin> })
+    .authPlugins['mysql_clear_password'];
+  if (!factory) throw suiteError('INTERNAL', 'mysql2 has no mysql_clear_password plugin');
+  return { mysql_clear_password: factory({}) };
+}
+
+/** mysql2's options for one connect; `ssl` is this attempt's TLS options (none on `prefer`'s plain retry). */
+export function connectionOptions(params: ConnectParams, ssl: SslOptions | undefined): ConnectionOptions {
   const allowRetrieval = truthy(params.options['allowPublicKeyRetrieval']);
   const options: ConnectionOptions = {
     user: params.user ?? '',
@@ -84,6 +98,7 @@ function connectionOptions(params: ConnectParams, ssl: SslOptions | undefined): 
       caching_sha2_password: guardedPlugin('caching_sha2_password', allowRetrieval),
       sha256_password: guardedPlugin('sha256_password', allowRetrieval),
       client_ed25519: ed25519AuthPlugin(),
+      ...cleartextPlugins(params, ssl),
     },
   };
   if (params.socketPath) options.socketPath = params.socketPath;
