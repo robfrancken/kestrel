@@ -489,10 +489,4 @@ describe.skipIf(!posix)('createCloudTunnels', () => {
     registry.killAll();
     await until(() => !alive(spawned[0] ?? 0), 3_000);
   });
-
-  it('refuses hosts and open until WP 5.19 PR 6', async () => {
-    const registry = createCloudTunnels({} as never);
-    await expect(registry.hosts()).rejects.toMatchObject({ code: 'UNSUPPORTED', data: { reason: 'tunnel' } });
-    await expect(registry.open()).rejects.toMatchObject({ code: 'UNSUPPORTED' });
-  });
 });

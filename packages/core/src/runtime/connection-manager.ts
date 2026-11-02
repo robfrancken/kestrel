@@ -127,13 +127,13 @@ export function refuseCloudConflict(draft: Parameters<typeof cloudConflict>[0]):
 }
 
 /**
- * Refuses the cloud sign-ins this core can't honour yet (WP 5.19 §3.8): Google Cloud SQL IAM, and RDS IAM on Redshift,
- * as UNSUPPORTED with `data: { reason: 'auth' }`. Ignoring them would send the stored password instead. Everything
- * else is checked by `cloudConflict` and `cloudProblems`. Open and test call it before anything runs.
+ * Refuses the cloud sign-in this core can't honour yet (WP 5.19 §3.8): Google Cloud SQL IAM, as UNSUPPORTED with
+ * `data: { reason: 'auth' }`. Ignoring it would send the stored password instead. Everything else, RDS IAM on an
+ * engine it doesn't sign in to (Redshift) included, is refused earlier by `cloudConflict` and `cloudProblems`. Open and
+ * test call it before anything runs.
  */
-export function refuseUnsupportedCloud(config: Pick<ConnectionConfig, 'auth' | 'engine'>): void {
-  const kind = config.auth?.kind;
-  if (kind === 'gcpCloudSqlIam' || (kind === 'awsRdsIam' && config.engine === 'redshift'))
+export function refuseUnsupportedCloud(config: Pick<ConnectionConfig, 'auth'>): void {
+  if (config.auth?.kind === 'gcpCloudSqlIam')
     throw suiteError('UNSUPPORTED', 'This version can’t sign in to this connection this way yet', {
       data: { reason: 'auth' },
     });
@@ -247,7 +247,9 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
           },
         });
         if (prepared.warning) {
-          logger.warn('An old Session Manager plugin gets the session token in its argv', { connectionId: config.id });
+          logger.warn('An old Session Manager plugin gets the session token in its argv', {
+            connectionId: config.id,
+          });
           runtime.setState('tunnelConnecting', prepared.warning);
         }
         grant.allow([...prepared.hosts, ...alsoAllow], EGRESS_REASONS.tunnel);
@@ -291,7 +293,10 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
       const tunnel = runtime.tunnel;
       if ((hops.length > 0 || files.tunnel) && !tunnel) throw suiteError('CANCELLED', 'The tunnel is gone');
       if (!tunnel)
-        grant.allow([...endpointRules(files, descriptor.info.defaultPort), ...alsoAllow], EGRESS_REASONS.database);
+        grant.allow(
+          [...endpointRules(files, descriptor.info.defaultPort), ...alsoAllow],
+          EGRESS_REASONS.database,
+        );
       const gatedFetch = (url: string, init: RequestInit) =>
         egress.fetch(url, init, grant.purpose(EGRESS_REASONS.database));
       // WP 5.19 §3.5: a cloud sign-in mints its first token now, and the background refresh keeps the next one ready.
@@ -299,7 +304,8 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
         ? cloudSignIn(
             { store, main: deps.main, egress, logger },
             {
-              secret: cloudSecret,
+              // Read for the whole connection life (a background refresh), not just this open.
+              secret: () => secrets.get(config.id, 'cloudSecret', origin, controller.signal),
               grant,
               defaultPort: descriptor.info.defaultPort,
               windowId: origin.windowId,
@@ -339,7 +345,7 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
         const [user, password] = [signIn.user(), signIn.password()];
         return { user: user ?? config.user, password, output: [user ?? '', password ?? ''] };
       };
-      const paramsFor = (database: string | null, as: ReturnType<typeof signInNow>) =>
+      const paramsFor = (database: string | null, as: Awaited<ReturnType<typeof signInNow>>) =>
         buildConnectParams(
           { ...files, database, user: as.user },
           {
@@ -552,10 +558,14 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
     async toolEndpoint(connectionId, database, origin) {
       const saved = configOf(connectionId);
       if (saved.auth && TOOLS_WITHOUT_TOKENS.has(saved.engine))
-        throw suiteError('UNSUPPORTED', 'Backup and restore can’t sign in to MySQL or MariaDB with a cloud token yet', {
-          hint: 'Use a password user for backups, or run them from the cloud console.',
-          data: { reason: 'auth' },
-        });
+        throw suiteError(
+          'UNSUPPORTED',
+          'Backup and restore can’t sign in to MySQL or MariaDB with a cloud token yet',
+          {
+            hint: 'Use a password user for backups, or run them from the cloud console.',
+            data: { reason: 'auth' },
+          },
+        );
       const opensHere = !manager.info(connectionId);
       if (opensHere) await manager.open(connectionId, origin);
       const runtime = ready(connectionId);

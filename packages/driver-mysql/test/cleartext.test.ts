@@ -88,13 +88,14 @@ describe.skipIf(!hasOpenssl())('against a fake server that switches to mysql_cle
 
   it("sends nothing on prefer's retry over plain TCP, when the server has no TLS", async () => {
     const server = await fake(false);
-    await expect(
-      connectMysql(
-        params({ port: server.port, cloudToken: 'awsRdsIam', ssl: prefer }),
-        new AbortController().signal,
-        'mysql',
-      ),
-    ).rejects.toBeDefined();
+    const error = await connectMysql(
+      params({ port: server.port, cloudToken: 'awsRdsIam', ssl: prefer }),
+      new AbortController().signal,
+      'mysql',
+    ).catch((e: unknown) => e);
+    // The retry reached sign-in (one auth switch) and mysql2 refused the plugin there (review of #514, 6).
+    expect(server.switches()).toBe(1);
+    expect((error as { message: string }).message).toMatch(/mysql_clear_password/);
     expect(server.replies).toEqual([]);
   });
 

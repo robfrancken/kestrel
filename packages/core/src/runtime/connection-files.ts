@@ -21,7 +21,10 @@ import type { DriverRegistry } from '../services';
 // socket is a destination, not a file: it needs no grant, but it must be local.
 
 /** What requireConnectionFiles reads of a saved connection, or of a draft (connections.test). */
-export type ConnectionFiles = Pick<ConnectionConfig, 'host' | 'socketPath' | 'file' | 'ssl' | 'ssh' | 'tunnel'>;
+export type ConnectionFiles = Pick<
+  ConnectionConfig,
+  'host' | 'socketPath' | 'file' | 'ssl' | 'ssh' | 'tunnel'
+>;
 
 /** SQLite `file` values that name no file: the driver opens a private in-memory database, or refuses an empty one. */
 const NOT_FILES: ReadonlySet<string> = new Set(['', ':memory:']);
@@ -77,7 +80,10 @@ export async function requireConnectionFiles<T extends ConnectionFiles>(
 }
 
 /** A Kubernetes tunnel with its kubeconfig's checked real path (WP 5.19); any other tunnel as it is. */
-async function requireTunnelFiles(tunnel: TunnelConfig | null, grants: SavedPathGrants): Promise<TunnelConfig | null> {
+async function requireTunnelFiles(
+  tunnel: TunnelConfig | null,
+  grants: SavedPathGrants,
+): Promise<TunnelConfig | null> {
   if (tunnel?.kind !== 'kubernetes' || tunnel.kubeconfig === null) return tunnel;
   return { ...tunnel, kubeconfig: await grants.require('key', tunnel.kubeconfig) };
 }

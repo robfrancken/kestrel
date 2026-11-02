@@ -1,6 +1,7 @@
 import type { Socket } from 'node:net';
 
 import type { TunnelConfig } from '@suite/contracts';
+import type { Target } from '@suite/egress';
 
 import type { HostRule } from '#core/egress/owners';
 import { programApprover } from '#core/programs/approve';
@@ -8,7 +9,13 @@ import type { Logger, MainClient } from '#core/services';
 import type { AppStore } from '#core/store/types';
 import { awsRegion, ssmHosts, ssmPluginWarning, ssmTunnelSpec } from './aws-ssm';
 import { kubeServer, kubeTunnelSpec } from './kubernetes';
-import { startCloudTunnel, type CloudTunnel, type CloudTunnelEvent, type SupervisorDeps, type TunnelSpec } from './supervisor';
+import {
+  startCloudTunnel,
+  type CloudTunnel,
+  type CloudTunnelEvent,
+  type SupervisorDeps,
+  type TunnelSpec,
+} from './supervisor';
 import { cloudToolSearch, cloudToolStatus, ensureCloudTool } from './tools';
 
 // The core's live cloud tunnels (WP 5.19 §3.4.1, §3.8): the close hook signals every child's process group synchronously,
@@ -43,8 +50,8 @@ export interface CloudTunnelRequest {
   /** How long a socket waits for a (re)starting child: the connection timeout. */
   waitMs: number;
   onEvent(event: CloudTunnelEvent): void;
-  /** Lists `hosts` in the ledger under the connection, reason `tunnel`: called at each start. */
-  noteHosts(hosts: HostRule[]): void;
+  /** Lists the hosts in the ledger under the connection, reason `tunnel`: called at each start. */
+  noteHosts(hosts: Target[]): void;
 }
 
 export interface PreparedCloudTunnel {
@@ -123,7 +130,11 @@ export function createCloudTunnels(deps: CloudTunnelsDeps): CloudTunnels {
         signal: request.signal,
         ...(deps.env ? { env: deps.env } : {}),
       });
-      return { spec, hosts: region === null ? [] : ssmHosts(region), warning: ssmPluginWarning(status.version) };
+      return {
+        spec,
+        hosts: region === null ? [] : ssmHosts(region),
+        warning: ssmPluginWarning(status.version),
+      };
     }
     const kubectl = await tool('kubectl');
     const spec = kubeTunnelSpec(tunnel, {
@@ -143,6 +154,9 @@ export function createCloudTunnels(deps: CloudTunnelsDeps): CloudTunnels {
     start,
     async prepare(request) {
       const { spec, hosts, warning } = await specOf(request);
+      const targets = hosts.flatMap((rule): Target[] =>
+        rule.port === undefined ? [] : [{ host: rule.host, port: rule.port, protocol: rule.protocol }],
+      );
       return {
         hosts,
         label: spec.label,
@@ -153,7 +167,7 @@ export function createCloudTunnels(deps: CloudTunnelsDeps): CloudTunnels {
               ...spec,
               // Called at each start and restart: the ledger lists the hosts the tool is about to reach.
               argsFor: (innerPort) => {
-                request.noteHosts(hosts);
+                request.noteHosts(targets);
                 return spec.argsFor(innerPort);
               },
             },
@@ -162,7 +176,7 @@ export function createCloudTunnels(deps: CloudTunnelsDeps): CloudTunnels {
               logger: deps.logger,
               socket: request.socket,
               waitMs: request.waitMs,
-              onEvent: request.onEvent,
+              onEvent: (event) => request.onEvent(event),
               signal,
             },
           ),

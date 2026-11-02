@@ -36,6 +36,8 @@ export interface CleartextReply {
 export interface FakeMysql {
   port: number;
   replies: CleartextReply[];
+  /** How many auth switches it sent: one per client that got as far as signing in. */
+  switches(): number;
   close(): Promise<void>;
 }
 
@@ -149,6 +151,7 @@ function replaying(raw: net.Socket, rest: Buffer): Duplex {
 /** Starts the fake on 127.0.0.1; with `certificate`, it offers TLS. */
 export async function startFakeMysql(certificate: { cert: string; key: string } | null): Promise<FakeMysql> {
   const replies: CleartextReply[] = [];
+  let switches = 0;
   const sockets = new Set<net.Socket>();
   const server = net.createServer((raw) => {
     sockets.add(raw);
@@ -170,6 +173,7 @@ export async function startFakeMysql(certificate: { cert: string; key: string } 
         }
         if (stage === 'handshake') {
           stage = 'switched';
+          switches++;
           stream.write(packet(seq + 1, AUTH_SWITCH));
         } else if (stage === 'switched') {
           stage = 'done';
@@ -185,6 +189,7 @@ export async function startFakeMysql(certificate: { cert: string; key: string } 
   return {
     port: (server.address() as net.AddressInfo).port,
     replies,
+    switches: () => switches,
     close: () =>
       new Promise<void>((resolve) => {
         for (const socket of sockets) socket.destroy();

@@ -135,7 +135,9 @@ export class ConnectionRuntime {
     if (event.type === 'reconnecting')
       this.setState(
         'reconnecting',
-        'attempt' in event ? `Reconnecting the SSH tunnel (attempt ${event.attempt})` : 'Restarting the cloud tunnel',
+        'attempt' in event
+          ? `Reconnecting the SSH tunnel (attempt ${event.attempt})`
+          : 'Restarting the cloud tunnel',
       );
     if (event.type === 'reconnected') this.setState('ready');
     if (event.type === 'closed' && !this.closing)
@@ -144,7 +146,9 @@ export class ConnectionRuntime {
         undefined,
         this.hostKeyFailure?.() ??
           ('error' in event ? event.error : undefined) ??
-          toSuiteError(suiteError('CONNECTION_LOST', cloud ? 'The cloud tunnel closed' : 'The SSH tunnel closed')),
+          toSuiteError(
+            suiteError('CONNECTION_LOST', cloud ? 'The cloud tunnel closed' : 'The SSH tunnel closed'),
+          ),
       );
   }
 

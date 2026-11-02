@@ -12,6 +12,7 @@ import { describe, expect, it } from 'vitest';
 
 import { createPromptManager } from '#core/runtime/prompts';
 import { createSecretBroker } from '#core/runtime/secrets';
+import { createCloudTunnels } from '#core/tunnels/cloud-tunnels';
 import { createConnectionTester } from '#core/runtime/test-connection';
 import { createDriverRegistry } from '#core/server/drivers';
 import { createMemoryStore } from '#core/store/memory';
@@ -132,6 +133,8 @@ function setup(options: SetupOptions = {}) {
     main,
     events,
     savedGrants: savedGrants(store),
+    cloudTunnels: createCloudTunnels({ store, main, logger }),
+    logger,
     preConnect: { spawn: command.spawn, kill: command.kill, build: buildDeps() },
   });
   return { fake, store, ssh, tester, signIns, sent, readOnlyConnects, events, command, confirmations };

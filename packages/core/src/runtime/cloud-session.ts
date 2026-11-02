@@ -3,7 +3,12 @@ import type { EgressGate } from '@suite/egress';
 
 import { entraEgressRules, mintEntraToken } from '#core/auth/azure-entra';
 import { rdsIamMinter } from '#core/auth/aws-rds-iam';
-import { createTokenProvider, type CloudToken, type MintContext, type TokenProvider } from '#core/auth/tokens';
+import {
+  createTokenProvider,
+  type CloudToken,
+  type MintContext,
+  type TokenProvider,
+} from '#core/auth/tokens';
 import { EGRESS_REASONS, type EgressGrant, type HostRule } from '#core/egress';
 import { programApprover } from '#core/programs/approve';
 import type { Logger, MainClient } from '#core/services';
@@ -38,7 +43,10 @@ export function cloudSignIn(deps: CloudSignInDeps, ctx: CloudSignInContext): Tok
   const tool = (name: CloudTool, mint: MintContext) =>
     ensureCloudTool(name, {
       search: cloudToolSearch(deps.store.settings.get()),
-      approve: programApprover({ windowId: mint.origin?.windowId ?? ctx.windowId, signal: mint.signal }, deps),
+      approve: programApprover(
+        { windowId: mint.origin?.windowId ?? ctx.windowId, signal: mint.signal },
+        deps,
+      ),
       phase: 'token',
     });
   return createTokenProvider({
