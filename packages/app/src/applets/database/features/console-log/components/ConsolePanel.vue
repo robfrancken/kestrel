@@ -221,7 +221,9 @@ function clear(): void {
           <span class="text-muted-foreground w-24 shrink-0 truncate font-sans tabular-nums">{{
             rows(entry)
           }}</span>
-          <span class="min-w-0 flex-1 truncate" :title="entry.sql">{{ oneLine(entry.sql) }}</span>
+          <span class="min-w-0 flex-1 truncate" :title="entry.sql" translate="no">{{
+            oneLine(entry.sql)
+          }}</span>
           <span
             v-if="entry.error"
             class="text-destructive max-w-[40%] shrink truncate font-sans"

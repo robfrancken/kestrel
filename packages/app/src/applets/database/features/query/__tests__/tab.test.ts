@@ -48,6 +48,34 @@ describe('query tab', () => {
     expect(app.shell.tabs.active()?.title).toBe('Monthly orders');
   });
 
+  // WP 5.22: "Query N" is the app's own text, so it follows the interface language; a name the user gave doesn't.
+  it('an untitled tab is titled in the interface language, a renamed one keeps its name', async () => {
+    app = await mountQuery();
+    const first = await newTab(app);
+    const second = await newTab(app);
+    await app.shell.commands.execute('query.renameTab', { tabId: second.id, title: 'Monthly orders' });
+    app.shell.i18n.global.setLocaleMessage('de', {
+      query: { tab: { title: 'Abfrage {n}' } },
+    } as unknown as Record<string, string>);
+    app.shell.i18n.global.locale.value = 'de';
+    const title = (id: string): string | undefined => {
+      const tab = app?.shell.tabs.find((t) => t.id === id);
+      return tab ? app?.shell.registry.tabTypes.get('query')?.title(tab) : undefined;
+    };
+    expect(title(first.id)).toBe('Abfrage 1');
+    expect(title(second.id)).toBe('Monthly orders');
+    // The strip marks a name translate="no"; the app's own "Query N" isn't one.
+    const isName = (id: string): boolean | undefined => {
+      const tab = app?.shell.tabs.find((t) => t.id === id);
+      return tab ? app?.shell.registry.tabTypes.get('query')?.titleIsName?.(tab) : undefined;
+    };
+    expect(isName(first.id)).toBe(false);
+    expect(isName(second.id)).toBe(true);
+    // Numbering carries on across the switch: the renamed tab no longer holds a number.
+    const third = await newTab(app);
+    expect(title(third.id)).toBe('Abfrage 2');
+  });
+
   it('keeps the editor/results split in the tab payload', async () => {
     app = await mountQuery();
     const tab = await newTab(app);

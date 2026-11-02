@@ -102,6 +102,7 @@ function openInEditor(project: Project): void {
           class="border-line bg-surface-3 flex size-[30px] shrink-0 items-center justify-center rounded-sm border font-mono text-xs font-semibold"
           :class="project.missing ? 'text-text-3' : 'text-text'"
           aria-hidden="true"
+          translate="no"
           :data-testid="`home.card.project.${project.id}.monogram`"
           >{{ monogram(project) }}</span
         >
@@ -110,12 +111,14 @@ function openInEditor(project: Project): void {
             class="truncate text-[calc(var(--suite-ui-font-size)*14/13)] font-semibold tracking-[-0.01em]"
             :class="project.missing ? 'text-text-2' : ''"
             :title="project.name"
+            translate="no"
             >{{ project.name }}</span
           >
           <span
             class="text-text-3 truncate font-mono text-[calc(var(--suite-ui-font-size)*11.5/13)]"
             :class="project.missing ? 'line-through' : ''"
             :title="project.rootPath"
+            translate="no"
             >{{ project.rootPath }}</span
           >
         </span>

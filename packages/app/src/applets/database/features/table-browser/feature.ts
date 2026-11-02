@@ -69,6 +69,7 @@ export default defineFeature({
       component: () => import('./components/TableTab.vue'),
       icon: Table2,
       title: (tab: TabOf<TablePayload>) => tab.payload.ref?.name ?? tab.title,
+      titleIsName: (tab: TabOf<TablePayload>) => tab.payload.ref?.name !== undefined,
       canClose: (tab: TabOf<TablePayload>) =>
         useTableBrowserStore().controller(tab.id)?.settlePending() ?? true,
       onClose: (tab: TabOf<TablePayload>) => useTableBrowserStore().dispose(tab.id),

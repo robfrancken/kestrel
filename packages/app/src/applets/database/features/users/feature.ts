@@ -100,7 +100,8 @@ export default defineFeature({
       type: USERS_TAB_TYPE,
       component: () => import('./components/UsersTab.vue'),
       icon: UsersRound,
-      title: (tab: TabOf<UsersPayload>) => tab.title,
+      // The app's own words, so in the interface language (WP 5.22).
+      title: (tab: TabOf<UsersPayload>) => feature?.i18n.t('users.tab.title') ?? tab.title,
       onClose: (tab: TabOf<UsersPayload>) => disposeUsersTab(tab.id),
     },
   ],

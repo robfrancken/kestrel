@@ -113,7 +113,7 @@ function onKeydown(event: KeyboardEvent): void {
           :data-testid="`erDiagram.list.item.${items[row.index] ? testKey(items[row.index]!.table) : ''}`"
           @mousedown.prevent="choose(row.index)"
         >
-          <span class="truncate">{{ items[row.index]?.label }}</span>
+          <span class="truncate" translate="no">{{ items[row.index]?.label }}</span>
         </div>
       </div>
     </div>

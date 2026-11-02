@@ -531,6 +531,10 @@
         }
       }
     },
+    "duration": {
+      "ms": "{value} ms",
+      "seconds": "{value} s"
+    },
     "ai": {
       "suggestion": "AI suggestion",
       "accept": "Accept",

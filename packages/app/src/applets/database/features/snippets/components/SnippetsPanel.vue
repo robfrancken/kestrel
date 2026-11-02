@@ -316,12 +316,14 @@ onMounted(() => handle(takeRequest()));
           >
             <div class="min-w-0 flex-1">
               <div class="flex min-w-0 items-center gap-2">
-                <span class="truncate text-sm">{{ visibleControls(item.data.snippet.name) }}</span>
+                <span class="truncate text-sm" translate="no">{{
+                  visibleControls(item.data.snippet.name)
+                }}</span>
                 <CommonKbd v-if="item.data.snippet.prefix" class="shrink-0">{{
                   item.data.snippet.prefix
                 }}</CommonKbd>
               </div>
-              <div v-if="item.data.snippet.description" class="text-text-2 truncate text-xs">
+              <div v-if="item.data.snippet.description" class="text-text-2 truncate text-xs" translate="no">
                 {{ visibleControls(item.data.snippet.description) }}
               </div>
             </div>

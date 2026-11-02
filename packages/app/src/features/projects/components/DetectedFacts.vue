@@ -24,7 +24,9 @@ const rows = computed(() =>
     <dl v-else class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
       <template v-for="row in rows" :key="row.key">
         <dt class="text-text-2">{{ t(`projects.facts.${row.key}`) }}</dt>
-        <dd class="truncate font-mono" :data-testid="`projects.facts.${row.key}`">{{ row.value }}</dd>
+        <dd class="truncate font-mono" translate="no" :data-testid="`projects.facts.${row.key}`">
+          {{ row.value }}
+        </dd>
       </template>
     </dl>
   </section>

@@ -158,6 +158,7 @@ export default defineFeature({
       icon: TableProperties,
       title: (tab: TabOf<StructurePayload>) =>
         tab.payload.mode === 'edit' ? tab.payload.ref.name : tab.title,
+      titleIsName: (tab: TabOf<StructurePayload>) => tab.payload.mode === 'edit',
       // Staged changes are lost on close: ask first.
       canClose: async (tab: TabOf<StructurePayload>) => {
         if (!feature || !useStagedStore().dirty(tab.id)) return true;

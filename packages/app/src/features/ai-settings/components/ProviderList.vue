@@ -65,7 +65,7 @@ function confirmRemove(): void {
           :data-testid="`ai-settings.provider.${provider.id}`"
         >
           <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span class="truncate font-medium">{{ visibleControls(provider.name) }}</span>
+            <span class="truncate font-medium" translate="no">{{ visibleControls(provider.name) }}</span>
             <span class="text-text-2 text-xs" :data-testid="`ai-settings.provider.${provider.id}.where`">{{
               t('ai-settings.providers.where', { host: visibleControls(whereSent(provider)) })
             }}</span>

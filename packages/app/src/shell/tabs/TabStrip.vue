@@ -22,7 +22,7 @@ import { allowDrop, dragging, endDrag, startDrag } from '../split/drag';
 import { paneById } from '../split/model';
 import type { MenuContext } from '../types';
 import { useShellInternal } from '../use-shell';
-import { titleOf as tabTitle } from './title';
+import { titleOf as tabTitle, titleIsName } from './title';
 
 // One pane's tab strip (WP 0.4 item 10, spec 03 §9: a WAI-ARIA tablist; WP 5.14: one per pane). Drag to reorder, or
 // onto another pane's strip to move (before the tab dropped on, or after the last); middle-click to close. The active pane's front tab has a 2 px selection-bar underline (design-language design §3
@@ -216,7 +216,9 @@ function onKeydown(event: KeyboardEvent, index: number): void {
               class="size-[13px]"
               :class="{ 'text-accent-strong': tab.id === frontId }"
             />
-            <span class="truncate">{{ titleOf(tab) }}</span>
+            <span class="truncate" :translate="titleIsName(shell.registry, tab) ? 'no' : undefined">{{
+              titleOf(tab)
+            }}</span>
             <!-- The modified dot; the tab's aria-label says "modified" to screen readers. -->
             <span
               v-if="modified(tab)"

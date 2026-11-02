@@ -25,6 +25,7 @@ const mark = computed(() => MARKS[props.engine] ?? null);
     :height="size ?? 16"
     viewBox="0 0 16 16"
     role="img"
+    translate="no"
     :aria-label="engine"
     :data-testid="`shared.engineIcon.${mark ? engine : 'generic'}`"
   >

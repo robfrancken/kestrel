@@ -36,7 +36,7 @@ function details(m: StatementMessage): string[] {
   // A statement that opened a result returned its rows; only writes affect them (#73).
   const key = m.resultId !== null ? 'query.messages.rowsReturned' : 'query.messages.rowsAffected';
   if (m.rowsAffected !== null) parts.push(t(key, { n: formatCount(m.rowsAffected) }, m.rowsAffected));
-  if (m.durationMs !== null && m.status !== 'skipped') parts.push(formatDuration(m.durationMs));
+  if (m.durationMs !== null && m.status !== 'skipped') parts.push(formatDuration(m.durationMs, t));
   return parts;
 }
 </script>

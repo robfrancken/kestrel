@@ -3,7 +3,7 @@ import { quoteIdentifier } from '@suite/sql-tools';
 
 import { dialectOf } from '#app/shared/dialect';
 import type { FeatureContext, MenuContext } from '#app/shell/types';
-import type { QueryTab } from './tab-controller';
+import { named, type QueryTab } from './tab-controller';
 
 // The entry points other features call (WP 2.3 items 7, 8 and 11; spec 03 §7.1): saving a tab, opening a saved query
 // or a history entry, and the objectContext "New query" SQL.
@@ -78,7 +78,10 @@ export async function saveTab(
     return saved;
   }
   const follow = (saved: SavedQuery): void =>
-    ctx.tabs.update(tab.id, { title: saved.name, payload: { ...tab.payload(), savedQueryId: saved.id } });
+    ctx.tabs.update(tab.id, {
+      title: saved.name,
+      payload: { ...named(tab.payload()), savedQueryId: saved.id },
+    });
   if (options.name === undefined && ctx.commands.exists('savedQueries.saveDialog')) {
     const saved = (await ctx.commands.execute('savedQueries.saveDialog', {
       sql,
