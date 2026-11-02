@@ -87,7 +87,9 @@ export async function installFakeDriver(
   const record: PluginInstallRecord = {
     driverId: manifest.id,
     version: manifest.version,
-    manifestSha256: createHash('sha256').update(readFileSync(path.join(dir, 'suite-driver.json'))).digest('hex'),
+    manifestSha256: createHash('sha256')
+      .update(readFileSync(path.join(dir, 'suite-driver.json')))
+      .digest('hex'),
     archiveSha256: createHash('sha256').update(bytes).digest('hex'),
     source: 'file',
     keyId: null,

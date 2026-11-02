@@ -172,7 +172,7 @@ export function pluginBox(plugin: Plugin, platform: NodeJS.Platform): ConfirmBox
     title: t(file ? 'plugin.title.file' : plugin.update ? 'plugin.title.update' : 'plugin.title.install'),
     message: t('plugin.message', {
       name: quoted(plugin.name),
-      id: visible(plugin.id),
+      id: visible(String(plugin.id)),
       version: visible(plugin.version),
     }),
     detail: detail.join('\n'),

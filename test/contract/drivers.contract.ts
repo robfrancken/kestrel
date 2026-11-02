@@ -109,7 +109,13 @@ async function withExternalDrivers({ target }: ContractContext): Promise<CoreCli
   // Installed with their records, as Drivers installs them (WP 5.2), so discovery trusts them.
   const store = createMemoryStore();
   await installFakeDriver(dataDir, { id: 'csv-files', engine: 'csv', store });
-  await installFakeDriver(dataDir, { id: 'legacy-x', version: '2.0.0', engine: 'legacy-x', protocol: '2.0', store });
+  await installFakeDriver(dataDir, {
+    id: 'legacy-x',
+    version: '2.0.0',
+    engine: 'legacy-x',
+    protocol: '2.0',
+    store,
+  });
   const core = startCore({
     parentPort: null,
     store,

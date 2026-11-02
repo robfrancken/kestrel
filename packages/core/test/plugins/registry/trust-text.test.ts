@@ -49,7 +49,11 @@ describe('trustPromptBox', () => {
 
   it('counts conformance groups as groups, and names failed groups quoted', () => {
     const passed = conformance({
-      csv: { passed: ['connect', 'errors', 'streaming'], skipped: [{ group: 'transactions', reason: 'x' }], failed: [] },
+      csv: {
+        passed: ['connect', 'errors', 'streaming'],
+        skipped: [{ group: 'transactions', reason: 'x' }],
+        failed: [],
+      },
     });
     expect(box(passed).detail).toContain('Conformance: 3 groups passed, 1 skipped.');
     const failed = conformance({
@@ -67,7 +71,10 @@ describe('trustPromptBox', () => {
   });
 
   it('a file shows the unknown-publisher line and no repository or licence', () => {
-    const { title, detail } = trustPromptBox({ ...listingPrompt(plugin, base), source: 'file', publisher: null }, 'linux');
+    const { title, detail } = trustPromptBox(
+      { ...listingPrompt(plugin, base), source: 'file', publisher: null },
+      'linux',
+    );
     expect(title).toBe('Install a driver from an unknown publisher?');
     expect(detail.some((line) => line.startsWith('Repository:') || line.startsWith('Licence:'))).toBe(false);
   });
@@ -84,7 +91,9 @@ describe('trustPromptPieces and trustPromptProblem', () => {
 
   it('refuses more than 2,048 characters, or more than 40 lines', () => {
     expect(trustPromptProblem(['x'.repeat(1024), 'x'.repeat(1024)])).toBeNull();
-    expect(trustPromptProblem(['x'.repeat(1024), 'x'.repeat(1025)])).toBe('the trust prompt is 2,049 characters, over 2,048');
+    expect(trustPromptProblem(['x'.repeat(1024), 'x'.repeat(1025)])).toBe(
+      'the trust prompt is 2,049 characters, over 2,048',
+    );
     expect(trustPromptProblem(Array.from({ length: TRUST_PROMPT_LIMITS.lines }, () => 'x'))).toBeNull();
     expect(trustPromptProblem(Array.from({ length: TRUST_PROMPT_LIMITS.lines + 1 }, () => 'x'))).toBe(
       'the trust prompt is 41 lines, over 40',

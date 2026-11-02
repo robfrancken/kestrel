@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { trustPromptBox, type TrustPromptPlugin } from '../../../packages/core/src/plugins/registry/trust-text';
+import { trustPromptBox, type TrustPromptPlugin } from '@suite/core';
 import { pluginBox } from '../src/main/confirm-plugin';
 
 // Review of #509 item 3: the core counts the trust prompt against askOnce's limits from its own rendering of the box.

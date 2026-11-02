@@ -36,7 +36,8 @@ async function start(
   // WP 5.2: installed with its record, as Drivers would, so discovery trusts it.
   const store = createMemoryStore();
   await extra.before?.(dir, store);
-  if (install) await installFakeDriver(dir, { id: 'fake-driver', engine: 'fakex', args: extra.args ?? [], store });
+  if (install)
+    await installFakeDriver(dir, { id: 'fake-driver', engine: 'fakex', args: extra.args ?? [], store });
   const core = startCore({
     parentPort: null,
     paths: { dataDir: dir, tempDir: path.join(dir, 'tmp'), logsDir: path.join(dir, 'logs') },
