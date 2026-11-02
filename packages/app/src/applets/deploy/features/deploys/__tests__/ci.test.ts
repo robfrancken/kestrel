@@ -1,6 +1,6 @@
 import { suiteError, toSuiteError, type DeployCiPlan } from '@suite/contracts';
 import { getActivePinia } from 'pinia';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { renderBefore } from '#app/shell/__tests__/harness';
 import CiResult from '../components/CiResult.vue';
@@ -24,17 +24,19 @@ import {
   type TestApp,
 } from './helpers';
 
-// Deploy Phase 4 plan PR 11 (§3.6, DEPLOY-43; Q11, Q12): the target's CI tab against the mock's `deploy` scenario, where
-// staging's Server is reached directly and production's only through a jump host. Set up plans the install; the plan
-// names what goes on the Server, and its Copy deploy key shows the fingerprint and the secret's name, never the key,
-// which main puts on the clipboard. Write workflow file says the path, writes nothing before the press, and sends the
-// hash the user saw. `stale` offers Update. The gate note says CI deploys skip {brand}'s gate and its migration
-// preview, and `copied: false` tells the user to rotate. From #411's review: the plan says the committed workflow
-// names the host, port and login, that a public repository's Actions log shows the deploy's output, and that clipboard
-// history or sync (macOS) may keep the key. Push-to-deploy reaches one Server for now. From #418's review: a Project or
-// environment switch discards the open plan and reads the status again; a plan the core refuses as changed or expired
-// offers Plan again; a workflow that changed since it was read is read again; a status that fails to load offers Retry;
-// and a severalServers refusal toasts the tab's own line.
+// Deploy Phase 4 plan PR 11 (§3.6, DEPLOY-43; Q11, Q12): the target's CI tab against the mock's `deploy` scenario,
+// where staging's Server is reached directly and production's only through a jump host. Set up plans the install; the
+// plan names what goes on the Server, and its Install key and copy it shows the fingerprint and the secret's name,
+// never the key, which main puts on the clipboard. Write workflow file says the path, writes nothing before the press,
+// and sends the hash the user saw. `stale` offers Update. The gate note says CI deploys skip {brand}'s gate and its
+// migration preview, and `copied: false` tells the user to rotate. From #411's review: the plan says the committed
+// workflow names the host, port and login, that a public repository's Actions log shows the deploy's output, and that
+// clipboard history or sync (macOS) may keep the key. Push-to-deploy reaches one Server for now. From #418's review: a
+// Project or environment switch discards the open plan and reads the status again; a plan the core refuses as changed
+// or expired offers Plan again; a workflow that changed since it was read is read again; a status that fails to load
+// offers Retry; and a severalServers refusal toasts the tab's own line. A rotate asks first at every level, naming the
+// Server and the CI secret (UI clarity audit 32). From #533's review: Update installs over the Server's key, so it
+// replaces that key and asks the same way, and a double click on the apply button asks once.
 
 let app: TestApp | null = null;
 afterEach(() => {
@@ -92,7 +94,7 @@ describe('the CI tab', () => {
   });
 });
 
-describe('Copy deploy key', () => {
+describe('Install key and copy it', () => {
   it('shows the fingerprint and the secret’s name, never the key, and sends the hash the plan showed', async () => {
     app = await ciTab();
     const variable = (await otherWindow(app).deploy.ci.status(STAGING)).ciVariable;
@@ -100,7 +102,8 @@ describe('Copy deploy key', () => {
     await waitFor('deploy.ci.plan');
     expect(textOf('deploy.ci.plan.fingerprint')).toMatch(/^SHA256:/);
     expect(textOf('deploy.ci.plan.variable')).toBe(variable);
-    expect(textOf('deploy.ci.plan.apply')).toBe('Copy deploy key');
+    expect(textOf('deploy.ci.plan.apply')).toBe('Install key on shop-staging and copy it');
+    expect(textOf('deploy.ci.plan.applyHint')).toBe('Changes the server now.');
     expect(textOf('deploy.ci.plan.gate')).toContain('migration preview');
     expect(textOf('deploy.ci.plan.exposure')).toContain('host, port and login');
     expect(textOf('deploy.ci.plan.exposure')).toContain('Actions log');
@@ -148,6 +151,44 @@ describe('Copy deploy key', () => {
     if (byTestId('projects.confirm.run')) await click('projects.confirm.run');
     await until(() => textOf('deploy.ci.state') === 'Not set up');
     expect(textOf('deploy.ci.result')).not.toContain('clipboard');
+  });
+});
+
+describe('Rotate', () => {
+  it('names the Server, says CI fails until its secret is updated, and asks first at every level', async () => {
+    app = await ciTab();
+    await install(app);
+    await until(() => byTestId('deploy.ci.rotate') !== null);
+    await click('deploy.ci.rotate');
+    await waitFor('deploy.ci.plan');
+    expect(textOf('deploy.ci.plan.apply')).toBe('Replace key on shop-staging and copy it');
+    expect(textOf('deploy.ci.plan.applyHint')).toContain('CI fails until you update its secret');
+
+    const applied = watchParams(app, 'deploy.ci.apply');
+    const confirm = vi.spyOn(app.shell.featureContext.dialogs, 'confirm').mockResolvedValueOnce(false);
+    await click('deploy.ci.plan.apply');
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Replace the deploy key on shop-staging?',
+        confirmLabel: 'Replace key on shop-staging',
+        destructive: true,
+      }),
+    );
+    const variable = textOf('deploy.ci.plan.variable');
+    expect(confirm.mock.calls[0]?.[0].message).toContain(variable);
+    // Cancel leaves the plan open and the Server as it was.
+    expect(applied).toEqual([]);
+    expect(byTestId('deploy.ci.plan')).not.toBeNull();
+
+    confirm.mockResolvedValueOnce(true);
+    const statuses = watchResults(app, 'deploy.ci.status');
+    await click('deploy.ci.plan.apply');
+    if (byTestId('projects.confirm.run')) await click('projects.confirm.run');
+    await waitFor('deploy.ci.result');
+    expect(applied).toHaveLength(1);
+    // The tab reads the status again after the apply.
+    await until(() => statuses.length > 0);
+    expect(textOf('deploy.ci.state')).toBe('Set up');
   });
 });
 
@@ -215,6 +256,45 @@ describe('stale', () => {
     await click('deploy.ci.update');
     await waitFor('deploy.ci.plan');
     expect(plans).toEqual([{ ...STAGING, action: 'install' }]);
+
+    // The install replaces the key the Server has, so it reads and asks as a rotate does.
+    expect(textOf('deploy.ci.plan.apply')).toBe('Replace key on shop-staging and copy it');
+    expect(textOf('deploy.ci.plan.applyHint')).toContain('CI fails until you update its secret');
+    const applied = watchParams(app, 'deploy.ci.apply');
+    const confirm = vi.spyOn(app.shell.featureContext.dialogs, 'confirm').mockResolvedValueOnce(false);
+    await click('deploy.ci.plan.apply');
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({ confirmLabel: 'Replace key on shop-staging', destructive: true }),
+    );
+    expect(applied).toEqual([]);
+    expect(byTestId('deploy.ci.plan')).not.toBeNull();
+  });
+});
+
+describe('a double click on apply', () => {
+  it('asks once and applies once', async () => {
+    app = await ciTab();
+    await install(app);
+    await until(() => byTestId('deploy.ci.rotate') !== null);
+    await click('deploy.ci.rotate');
+    await waitFor('deploy.ci.plan');
+    const applied = watchParams(app, 'deploy.ci.apply');
+    const statuses = watchResults(app, 'deploy.ci.status');
+    let answer: (yes: boolean) => void = () => undefined;
+    const confirm = vi
+      .spyOn(app.shell.featureContext.dialogs, 'confirm')
+      .mockImplementation(() => new Promise<boolean>((resolve) => (answer = resolve)));
+    byTestId('deploy.ci.plan.apply')?.click();
+    byTestId('deploy.ci.plan.apply')?.click();
+    expect(confirm).toHaveBeenCalledTimes(1);
+    answer(true);
+    await until(() => byTestId('projects.confirm.run') !== null || byTestId('deploy.ci.result') !== null);
+    if (byTestId('projects.confirm.run')) await click('projects.confirm.run');
+    await waitFor('deploy.ci.result');
+    expect(applied).toHaveLength(1);
+    expect(confirm).toHaveBeenCalledTimes(1);
+    // The tab reads the status again after the apply.
+    await until(() => statuses.length > 0);
   });
 });
 

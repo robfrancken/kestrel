@@ -145,7 +145,7 @@ export function age(
   return { unit: 'days', n: Math.floor(minutes / (24 * 60)) };
 }
 
-/** The project file the recipe lives in, as Save to repository names it (suite integration §3.2). */
+/** The project file the recipe lives in, as Save to project file names it (suite integration §3.2). */
 export const PROJECT_FILE = `.${brand.executableName}/project.json`;
 
 /** The project file's absolute path, in the Project folder's own separator. */

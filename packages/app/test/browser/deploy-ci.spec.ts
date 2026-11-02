@@ -5,9 +5,9 @@ import type { Settings } from '@suite/contracts';
 import { openApp, test, type MockApp } from './_harness';
 
 // Deploy Phase 4 plan PR 11 (§3.6; DEPLOY-43, Q11, Q12): the CI tab on the mock's `deploy` scenario, where staging's
-// Server is reached directly and its `deploy` rung confirms. Set up opens a plan to read first; Copy deploy key shows
-// the fingerprint and the CI secret's name, never the key, and applies after the rung's confirmation. Write workflow
-// file names its path and writes nothing before the press. Axe in Graphite and Graphite Light.
+// Server is reached directly and its `deploy` rung confirms. Set up opens a plan to read first; Install key and copy it
+// shows the fingerprint and the CI secret's name, never the key, and applies after the rung's confirmation. Write
+// workflow file names its path and writes nothing before the press. Axe in Graphite and Graphite Light.
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -40,7 +40,7 @@ const serious = async (page: Page): Promise<string[]> => {
     .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
 };
 
-/** Set up, then Copy deploy key and the rung's confirmation. */
+/** Set up, then Install key and copy it, and the rung's confirmation. */
 async function install(page: Page): Promise<void> {
   await page.getByTestId('deploy.ci.install').click();
   await expect(page.getByTestId('deploy.ci.plan')).toBeVisible();
@@ -50,7 +50,7 @@ async function install(page: Page): Promise<void> {
   await expect(page.getByTestId('deploy.ci.result')).toBeVisible();
 }
 
-test('Set up shows a plan; Copy deploy key shows the fingerprint and the secret’s name, never the key', async ({
+test('Set up shows a plan; Install key and copy it shows the fingerprint and the secret’s name, never the key', async ({
   page,
 }) => {
   await openCi(page);
@@ -60,7 +60,9 @@ test('Set up shows a plan; Copy deploy key shows the fingerprint and the secret�
   await expect(plan).toBeVisible();
   await expect(page.getByTestId('deploy.ci.plan.fingerprint')).toHaveText(/^SHA256:/);
   await expect(page.getByTestId('deploy.ci.plan.variable')).toHaveText(/_DEPLOY_KEY$/);
-  await expect(page.getByTestId('deploy.ci.plan.apply')).toHaveText('Copy deploy key');
+  await expect(page.getByTestId('deploy.ci.plan.apply')).toHaveText(
+    'Install key on shop-staging and copy it',
+  );
   await expect(page.getByTestId('deploy.ci.plan.clipboard')).toContainText('macOS');
   await page.getByTestId('deploy.ci.plan.show.workflow').click();
   await expect(page.getByTestId('deploy.ci.plan.workflow')).toContainText('$GITHUB_SHA');

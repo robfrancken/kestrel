@@ -5,7 +5,9 @@ import { CommonBadge, CommonButton } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { useShell } from '#app/shell/use-shell';
 import { useCi } from '../composables/ci';
+import { serverName } from '../composables/env';
 import { useTargetsStore } from '../stores/targets';
 import CiPlanPanel from './CiPlanPanel.vue';
 import CiResult from './CiResult.vue';
@@ -14,9 +16,12 @@ import CiResult from './CiResult.vue';
 // CI. It says what CI deploys skip (Q12), then the environment's state: Set up, or the installed key's fingerprint and
 // the CI secret it goes in with Rotate and Revoke, or Update when the recipe changed since. Each opens a plan to read
 // before anything changes. The workflow file is written only on Write workflow file, which names its path. A Server
-// behind a jump host can't take CI deploys, and push-to-deploy reaches one Server for now.
+// behind a jump host can't take CI deploys, and push-to-deploy reaches one Server for now. A rotate asks first at every
+// level, as the old key stops working at once and CI fails until its secret holds the new one (UI clarity audit 32).
+// Update installs over the key the Server has, so it replaces that key too, and asks the same way (#533's review).
 const props = defineProps<{ target: DeployTarget }>();
 const { t } = useI18n();
+const ctx = useShell();
 const store = useTargetsStore();
 const environment = computed(
   () => store.environment(props.target.environmentKey)?.name ?? props.target.environmentKey,
@@ -28,12 +33,7 @@ const ci = useCi(
 );
 void ci.load();
 const status = computed(() => ci.status.value);
-const server = computed(
-  () =>
-    props.target.servers.find((s) => s.id === status.value?.serverId)?.name ??
-    props.target.server?.name ??
-    '',
-);
+const server = computed(() => serverName(props.target, status.value?.serverId) ?? '');
 const unreachable = computed(() => (status.value?.problems.length ?? 0) > 0);
 const several = computed(() => props.target.servers.length > 1);
 /** Install, Update and Rotate: none behind a jump host or with several Servers. Revoke only needs the Server reached. */
@@ -44,6 +44,42 @@ const workflow = computed(() => status.value?.workflow ?? null);
 const workflowText = computed(() =>
   ci.applied.value !== null && ci.applied.value.hash === workflow.value?.hash ? ci.applied.value.text : null,
 );
+
+/** The plan replaces the Server's key: a rotate, or an install (Update) over the key it has. */
+const replaces = computed(() => {
+  const action = ci.plan.value?.action;
+  return (
+    action === 'rotate' ||
+    (action === 'install' && (status.value?.state !== 'none' || (status.value?.fingerprint ?? null) !== null))
+  );
+});
+/** Set from the press to the end of the apply, so a double click can't queue a second confirm. */
+let applying = false;
+
+/** Applies the plan shown; a replacement first asks, naming the Server and the CI secret to update. */
+async function apply(): Promise<void> {
+  if (applying || ci.busy.value) return;
+  applying = true;
+  try {
+    if (
+      replaces.value &&
+      !(await ctx.dialogs.confirm({
+        title: server.value
+          ? t('deploy.ci.rotateConfirm.title', { server: server.value })
+          : t('deploy.ci.rotateConfirm.titleAny'),
+        message: t('deploy.ci.rotateConfirm.message', { variable: variable.value }),
+        confirmLabel: server.value
+          ? t('deploy.ci.rotateConfirm.confirm', { server: server.value })
+          : t('deploy.ci.rotateConfirm.confirmAny'),
+        destructive: true,
+      }))
+    )
+      return;
+    await ci.apply();
+  } finally {
+    applying = false;
+  }
+}
 const canWrite = computed(
   () => canChange.value && (workflow.value?.state === 'absent' || workflow.value?.state === 'stale'),
 );
@@ -166,8 +202,10 @@ const canWrite = computed(
         :plan="ci.plan.value"
         :variable="variable"
         :environment="environment"
+        :server="server"
         :busy="ci.busy.value"
-        @apply="ci.apply"
+        :replaces="replaces"
+        @apply="apply"
         @cancel="ci.cancel"
       />
 
@@ -187,8 +225,10 @@ const canWrite = computed(
         >
           {{ t('deploy.ci.workflow.foreign') }}
         </p>
+        <!-- Focusable, so the keyboard can scroll a long workflow. -->
         <pre
           v-if="workflowText !== null"
+          tabindex="0"
           class="bg-surface-2 text-text max-h-64 overflow-auto rounded-md px-3 py-2 font-mono text-xs break-all whitespace-pre-wrap"
           data-testid="deploy.ci.workflow.text"
           >{{ workflowText }}</pre>

@@ -15,8 +15,9 @@ import ServerSection from './ServerSection.vue';
 // read-only, what the Server holds, its nginx and PHP-FPM files with their drift, and Review changes, Remove and the
 // certificate. {brand} never holds a private key: certbot runs on the Server. The Let's Encrypt email is optional,
 // stays in this field only until Review changes sends it, and is never stored. Issue says that it accepts Let's
-// Encrypt's Subscriber Agreement (certbot's --agree-tos) and links it, opened through the shell. Sites no linked environment owns are
-// listed after, read-only.
+// Encrypt's Subscriber Agreement (certbot's --agree-tos) and links it, opened through the shell. Removing the
+// certificate asks first: the site serves plain HTTP until a new one is issued (UI clarity audit 40). Sites no linked
+// environment owns are listed after, read-only.
 const { t } = useI18n();
 const page = useServerPageStore();
 const changes = useChangesStore();
@@ -57,9 +58,32 @@ const liveText = (card: Card): string =>
       )
     : t('deploy.server.sites.notLive');
 
+/** Asks before the certificate goes, naming the site's domains. */
+function confirmRemoveCertificate(card: Card): Promise<boolean> {
+  const site = facts(...(card.live?.domains ?? [])) || (card.live?.name ?? '');
+  return servers().dialogs.confirm({
+    title: site
+      ? t('deploy.server.sites.removeCertificateConfirm.title', { site })
+      : t('deploy.server.sites.removeCertificateConfirm.titleAny'),
+    message: t('deploy.server.sites.removeCertificateConfirm.message'),
+    confirmLabel: t('deploy.server.sites.removeCertificate'),
+    destructive: true,
+  });
+}
+
+/** Set from the press to the end of the review, so a double click can't queue a second confirm. */
+let removing = false;
+
 async function tls(card: Card): Promise<void> {
   if (card.certificate) {
-    await changes.reviewHere({ area: 'tls', ...card.target, action: 'remove' });
+    if (removing || changes.busy) return;
+    removing = true;
+    try {
+      if (await confirmRemoveCertificate(card))
+        await changes.reviewHere({ area: 'tls', ...card.target, action: 'remove' });
+    } finally {
+      removing = false;
+    }
     return;
   }
   const email = (emails[card.key] ?? '').trim();

@@ -21,7 +21,7 @@ import StepList from './StepList.vue';
 
 // A run (deploy applet design §4.1 "Run tab"): its kind, environment, branch@sha, state in words and colour, elapsed
 // time and Cancel (⌘.); the step list beside the plan (while it waits for approval) and the log. A failed run names its
-// step, exit code and last lines; a detached one offers Retry. Only step changes are announced. A run on several
+// step, exit code and last lines; a detached one offers Reconnect. Only step changes are announced. A run on several
 // Servers shows each Server's leg, and one that failed after some Servers switched offers Roll back all (deploy Phase 2
 // plan §3.7), which undoes the whole deploy on every Server as one run with one approval. A failed run's tail links its
 // stack frames into the editor, and its Investigate row offers the hand-offs of workflow 9 (Phase 2 plan §3.8). A run

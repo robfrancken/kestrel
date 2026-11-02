@@ -87,7 +87,7 @@ export class DeployApplet {
     return this.page.getByTestId(`deploy.recipe.${field}`);
   }
 
-  /** Save to repository, and waits for its toast. */
+  /** Save to project file, and waits for its toast. */
   async saveRecipe(): Promise<void> {
     await this.page.getByTestId('deploy.recipe.save').click();
     await expect(this.page.getByText(/^Saved to .*project\.json$/)).toBeVisible();

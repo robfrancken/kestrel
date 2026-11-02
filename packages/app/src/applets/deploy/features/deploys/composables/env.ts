@@ -5,8 +5,8 @@ import {
   type DeployTarget,
 } from '@suite/contracts';
 
-// The Environment tab's rules (deploy Phase 2 plan §3.6), as plain functions: which Server a call names, what a pending
-// .env change says (key names only, never a value), and which of the git host's keys Trust names.
+// The Environment tab's rules (deploy Phase 2 plan §3.6), as plain functions: which Server a call names and its name,
+// what a pending .env change says (key names only, never a value), and which of the git host's keys Trust names.
 
 /** The `serverId` a deploy.env.* or deploy.repoKey.* call carries: none for an environment with one Server. */
 export const onServer = (
@@ -24,6 +24,13 @@ export const serverParams = (
   environmentKey: target.environmentKey,
   ...onServer(target, serverId),
 });
+
+/** The name of the Server a tab shows: the one picked, else the environment's only or migrate one; null if unknown. */
+export const serverName = (
+  target: Pick<DeployTarget, 'server' | 'servers'>,
+  serverId: string | null | undefined,
+): string | null =>
+  target.servers.find((server) => server.id === serverId)?.name ?? target.server?.name ?? null;
 
 export const isEnvName = (name: string): boolean => DEPLOY_ENV_NAME_PATTERN.test(name);
 

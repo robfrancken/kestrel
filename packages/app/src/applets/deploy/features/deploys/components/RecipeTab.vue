@@ -19,7 +19,7 @@ import RecipeEnvironment from './RecipeEnvironment.vue';
 import RecipeField from './RecipeField.vue';
 
 // The Recipe tab (deploy applet design §3.2, §4.1 "Recipe"): the project file's `deploy` key as a form, validated inline
-// by the contract's schema, and Save to repository, which names the file it writes. Create recipe starts from the
+// by the contract's schema, and Save to project file, which names the file it writes. Create recipe starts from the
 // core's suggestion (detected facts only). The recipe is the team's: a saved change needs this machine's approval again
 // before it runs (review of #147). Each environment's overrides are kept as the file has them.
 const { t } = useI18n();
@@ -295,6 +295,7 @@ async function save(): Promise<void> {
         field="keepReleases"
         kind="number"
         :label="t('deploy.recipe.keepReleases')"
+        :hint="t('deploy.recipe.keepReleasesHint')"
         :error="shownError('keepReleases')"
       />
       <RecipeField

@@ -45,7 +45,8 @@ window keeps its choice (environment, sub-tab, open run) in `applets.deploy.data
   `composables/ci.ts`: push-to-deploy's status, plan, apply and workflow file (deploy Phase 4 plan §3.6), on the
   environment's one Server. The private key never reaches the window: apply's result says only whether main's
   clipboard took it, and `copied: false` asks for a rotate. A Project or environment switch discards the open plan and
-  reads the status again, dropping any answer for the one before, so Copy deploy key reaches only the Server on screen.
+  reads the status again, dropping any answer for the one before, so Install key and copy it reaches only the Server
+  on screen.
   A `PREVIEW_REQUIRED` apply drops the plan for Plan again; a `PREVIEW_REQUIRED` workflow write reads the status again.
   `composables/frames.ts`: the failed tail's PHP stack frames (`…/releases/<id>/app/X.php:42`, `… line 42`), matched
   by a strict pattern and linked only under the run's own release folder. `composables/logs.ts`: the Logs tab's lines
@@ -63,8 +64,8 @@ window keeps its choice (environment, sub-tab, open run) in `applets.deploy.data
   tail) renders as text, never HTML, and is never logged. `CiTab.vue` is push-to-deploy: the gate note (CI deploys
   skip {brand}'s gate and migration preview), Set up, Update, Rotate and Revoke, each through `CiPlanPanel.vue` (the
   fingerprint and the CI secret's name, never the key, then the script, key line and workflow as they will be, and
-  Copy deploy key), `CiResult.vue` for what applying did, and Write workflow file, which names its path and writes
-  nothing before the press.
+  Install key and copy it), `CiResult.vue` for what applying did, and Write workflow file, which names its path and
+  writes nothing before the press.
 - Hand-offs (workflows 8 and 9): the plan's migrations open in `database.openSqlReview` (not a link: it carries SQL),
   hidden while that command isn't registered or the environment has no linked connection. A failed run's tail links
   its stack frames to `shell.openInEditor` (`remoteRoot` the release folder), and its Investigate row offers

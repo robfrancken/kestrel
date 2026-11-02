@@ -7,13 +7,14 @@ import { useI18n } from 'vue-i18n';
 
 import { useShell } from '#app/shell/use-shell';
 import { tryCore } from '../composables/context';
-import { envSummary, isEnvName, serverParams } from '../composables/env';
+import { envSummary, isEnvName, serverName, serverParams } from '../composables/env';
 import { useTargetsStore } from '../stores/targets';
 
 // The environment's .env (deploy Phase 2 plan §3.6, DEPLOY-18), write-only. The Server sends each key's name and whether
 // it is empty; a value is typed into a password field, lives only in this component until Save sends it (never in a
 // store), and is cleared once sent, whatever the core answers. What Save will do is said by key name only, as the
-// approval's summary is. Values never come back.
+// approval's summary is. Values never come back. Save names the Server it writes to, and asks first, listing them, when
+// it removes keys: their values are gone for good (UI clarity audit 33).
 const props = defineProps<{ target: DeployTarget; serverId: string | null }>();
 const { t } = useI18n();
 const ctx = useShell();
@@ -28,6 +29,7 @@ const removing = reactive(new Set<string>());
 const added = ref<{ name: string; value: string } | null>(null);
 
 const where = () => serverParams(store.projectId ?? '', props.target, props.serverId);
+const server = computed(() => serverName(props.target, props.serverId));
 
 async function load(): Promise<void> {
   if (store.projectId === null) return;
@@ -74,9 +76,32 @@ function clearValues(): void {
   if (added.value) added.value = { ...added.value, value: '' };
 }
 
+/** Asks before a Save that removes keys, naming them; true when nothing is removed. */
+async function confirmRemoval(sending: readonly DeployEnvChange[]): Promise<boolean> {
+  const removed = sending.filter((change) => change.secret === null).map((change) => change.name);
+  if (removed.length === 0) return true;
+  const params = { n: removed.length, names: removed.join(', '), server: server.value ?? '' };
+  return ctx.dialogs.confirm({
+    title: t(
+      server.value ? 'deploy.env.removeConfirm.title' : 'deploy.env.removeConfirm.titleAny',
+      params,
+      removed.length,
+    ),
+    message: t('deploy.env.removeConfirm.message', params, removed.length),
+    confirmLabel: t('deploy.env.removeConfirm.confirm', params, removed.length),
+    destructive: true,
+  });
+}
+
+/** Set from the press until the save starts, so a double click can't queue a second confirm. */
+let asking = false;
+
 async function save(): Promise<void> {
   const sending = changes.value;
-  if (sending.length === 0 || saving.value || newProblem.value !== null) return;
+  if (sending.length === 0 || saving.value || asking || newProblem.value !== null) return;
+  asking = true;
+  const confirmed = await confirmRemoval(sending).finally(() => (asking = false));
+  if (!confirmed) return;
   saving.value = true;
   const request = ctx.core.deploy.env.set({ ...where(), changes: sending });
   clearValues();
@@ -201,7 +226,7 @@ async function save(): Promise<void> {
         :disabled="changes.length === 0 || saving || newProblem !== null"
         data-testid="deploy.env.save"
         @click="save"
-        >{{ t('deploy.env.save') }}</CommonButton
+        >{{ server ? t('deploy.env.save', { server }) : t('deploy.env.saveAny') }}</CommonButton
       >
     </div>
     <p class="text-text-3 text-xs">{{ t('deploy.env.writeOnly') }}</p>

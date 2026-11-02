@@ -410,6 +410,8 @@ test.describe('push-to-deploy on php-app', () => {
               ? ''
               : ((await page.getByTestId('deploy.ci.plan.fingerprint').textContent()) ?? '');
           await page.getByTestId('deploy.ci.plan.apply').click();
+          // A rotate asks first at every level, before the rung's typed confirmation.
+          if (button === 'rotate') await page.getByTestId('shell.dialog.confirm').click();
           await deploy.confirm('production');
           await expect(page.getByTestId('deploy.ci.plan')).toBeHidden({ timeout: 60_000 });
           await noKeyInWindow();

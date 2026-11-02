@@ -119,6 +119,7 @@ describe('Sites', () => {
     app = await staging('sites');
     expect(byTestId('deploy.server.site.staging.terms')).toBeNull();
     await click('deploy.server.site.staging.tls');
+    await click('shell.dialog.confirm');
     await click('deploy.changes.apply');
     await click('projects.confirm.run');
     await until(() => textOf('deploy.job.state') === 'Succeeded', 20_000);
@@ -130,11 +131,26 @@ describe('Sites', () => {
     expect(open).toHaveBeenCalledWith('https://letsencrypt.org/repository/');
   });
 
+  it('asks before turning off HTTPS, saying the site serves plain HTTP, and Cancel plans nothing', async () => {
+    app = await staging('sites');
+    const planned = watchParams(app, 'deploy.changes.plan');
+    await click('deploy.server.site.staging.tls');
+    const dialog = await waitFor('shell.dialog');
+    expect(dialog.textContent).toContain('plain HTTP');
+    expect(dialog.textContent).toContain('can’t be restored');
+    expect(textOf('shell.dialog.confirm')).toBe('Turn off HTTPS and delete certificate');
+    await click('shell.dialog.cancel');
+    await until(() => byTestId('shell.dialog') === null);
+    expect(planned).toEqual([]);
+    expect(byTestId('deploy.changes')).toBeNull();
+  });
+
   it('keeps the TLS email only while the sheet shows it', async () => {
     app = await staging('sites');
     // shop-staging has a certificate: remove it first, as the user would, so the site can be issued one.
-    expect(textOf('deploy.server.site.staging.tls')).toBe('Remove certificate');
+    expect(textOf('deploy.server.site.staging.tls')).toBe('Turn off HTTPS and delete certificate');
     await click('deploy.server.site.staging.tls');
+    await click('shell.dialog.confirm');
     await click('deploy.changes.apply');
     await click('projects.confirm.run');
     await until(() => textOf('deploy.job.state') === 'Succeeded', 20_000);

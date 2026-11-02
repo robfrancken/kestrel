@@ -13,6 +13,7 @@ import {
   until,
   waitFor,
   watchParams,
+  watchToasts,
   type TestApp,
 } from './helpers';
 
@@ -117,15 +118,51 @@ describe('the run', () => {
     expect(guard.seen[0]).toBe('Checking that you can still log in as root and deploy…');
   });
 
-  it('Cancel ends the run through the core', async () => {
+  it('Stop asks first, listing the finished modules that stay, and Cancel changes nothing', async () => {
+    app = await mountServers();
+    const cancelled = watchParams(app, 'deploy.provision.cancel');
+    // half-1's run stands still, detached, with base applied.
+    await showProvision(app, HALF);
+    await click('deploy.provision.unfinished.open');
+    await waitFor(`deploy.provision.run.${SEEDED}`);
+    expect(textOf('deploy.provision.cancel')).toBe('Stop provisioning');
+    await click('deploy.provision.cancel');
+    const dialog = await waitFor('shell.dialog');
+    expect(dialog.textContent).toContain('Base packages');
+    expect(dialog.textContent).toContain('stay on');
+    // Only the current change set is put back: the module's earlier ones stay.
+    expect(dialog.textContent).toContain('change sets it already applied stay');
+    await click('shell.dialog.cancel');
+    await until(() => byTestId('shell.dialog') === null);
+    await settle(100);
+    expect(cancelled).toEqual([]);
+    expect(runState()).toBe('detached');
+  });
+
+  it('Stop ends the run through the core', async () => {
     app = await mountServers();
     const cancelled = watchParams(app, 'deploy.provision.cancel');
     const id = await startRun(app, FRESH);
     await click('deploy.provision.cancel');
+    await click('shell.dialog.confirm');
     await until(() => runState() === 'cancelled', RUN_MS);
     expect(cancelled).toEqual([{ provisionId: id }]);
     expect(textOf('deploy.provision.cancelled')).toContain('stay applied');
     expect(byTestId('deploy.provision.planAgain')).not.toBeNull();
+  });
+
+  it('sends nothing when the run finishes while the Stop confirm is open', async () => {
+    app = await mountServers();
+    const cancelled = watchParams(app, 'deploy.provision.cancel');
+    const toasts = watchToasts(app);
+    await startRun(app, FRESH);
+    await click('deploy.provision.cancel');
+    await waitFor('shell.dialog');
+    await until(() => runState() === 'succeeded', RUN_MS);
+    await click('shell.dialog.confirm');
+    await settle(100);
+    expect(cancelled).toEqual([]);
+    expect(toasts.filter((toast) => toast.kind === 'error')).toEqual([]);
   });
 
   it('stops at a module whose guard reverted, says why, and Plan again plans it again', async () => {

@@ -316,7 +316,7 @@ test(
     await deploy.closeSheet();
     expect(await server.locked('staging')).toBe(true);
 
-    // Its owner is gone, so Checks offers Break lock…, which staging confirms.
+    // Its owner is gone, so Checks offers Clear stale deploy lock, which staging confirms.
     await deploy.runChecks();
     await expect(deploy.check('lock')).toContainText('Held by Bo (going live)', { timeout: 60_000 });
     await deploy.breakLock.click();
