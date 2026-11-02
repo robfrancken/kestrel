@@ -2,7 +2,8 @@ import type { HandlerContext } from '../server/handlers';
 import { savedGrantsOf } from '../files';
 import { programApprover } from '../programs/approve';
 import { defineHandlers } from '../server/handlers';
-import { kubeContexts, kubeNamespaces, kubeTargets, refusePickerProblems } from '../tunnels/kube-config';
+import { kubeContexts, kubeNamespaces, kubeTargets } from '../tunnels/kube-config';
+import { refusePickerProblems } from '../tunnels/validate';
 import { cloudToolSearch, ensureCloudTool, type CloudToolLaunch } from '../tunnels/tools';
 
 // connections.cloud.kube* (WP 5.19 §3.3): a kubeconfig's contexts, a context's namespaces and a namespace's pods and

@@ -8,8 +8,9 @@ import type { CloudToolLaunch } from './tools';
 
 // Kubernetes port-forward (WP 5.19 §3.3) through the user's own kubectl. Every start passes `:<remotePort>`, so kubectl
 // picks a free inner port and its ready line reports it; it binds 127.0.0.1 only. A lost pod (`lost connection to
-// pod`) is a drop: the next socket starts a new port-forward, which for a service picks a live pod again. The
-// kubeconfig's `exec` plugins run as they would in a terminal (Q9).
+// pod`) is a drop: the next socket starts a new port-forward, which for a service picks a live pod again. One stream
+// failing (`an error occurred forwarding … connection refused`, a reset, a broken pipe) only ends that socket, and
+// stays in the log (Review of #503, M1). The kubeconfig's `exec` plugins run as they would in a terminal (Q9).
 
 export type KubeTunnelConfig = Extract<TunnelConfig, { kind: 'kubernetes' }>;
 
@@ -25,7 +26,7 @@ export interface KubeTunnelContext {
 }
 
 const READY = /^Forwarding from 127\.0\.0\.1:(\d+) -> (\d+)$/;
-const DROPPED = /lost connection to pod|error forwarding port|an error occurred forwarding/;
+const DROPPED = /lost connection to pod/;
 
 /** The supervisor's spec for a port-forward to the config's pod or service. */
 export function kubeTunnelSpec(config: KubeTunnelConfig, ctx: KubeTunnelContext): TunnelSpec {
@@ -54,7 +55,8 @@ export function kubeTunnelSpec(config: KubeTunnelConfig, ctx: KubeTunnelContext)
     secrets: [],
     ready: (line) => {
       const match = READY.exec(line.trim());
-      return match ? Number(match[1]) : null;
+      const port = Number(match?.[1]);
+      return match && port >= 1 && port <= 65535 && Number(match[2]) === config.remotePort ? port : null;
     },
     dropped: (line) => DROPPED.test(line),
     innerHost: () => Promise.resolve('127.0.0.1'),
@@ -64,7 +66,8 @@ export function kubeTunnelSpec(config: KubeTunnelConfig, ctx: KubeTunnelContext)
 }
 
 /**
- * The cluster's API server for the ledger (`clusters[].cluster.server`, port 443 by default), from
+ * The cluster's API server for the ledger (`clusters[].cluster.server`: port 443 by default, an `http://` one port 80
+ * and plain `tcp`), from
  * `kubectl config view --minify`; null when it names none. The hosts kubectl is expected to reach, not observed.
  */
 export async function kubeServer(
@@ -79,10 +82,11 @@ export async function kubeServer(
   try {
     const url = new URL(server);
     if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+    const plain = url.protocol === 'http:';
     return {
       host: url.hostname.replace(/^\[|\]$/g, ''),
-      port: url.port === '' ? 443 : Number(url.port),
-      protocol: 'https',
+      port: url.port === '' ? (plain ? 80 : 443) : Number(url.port),
+      protocol: plain ? 'tcp' : 'https',
     };
   } catch {
     return null;

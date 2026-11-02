@@ -14,6 +14,8 @@
 //                                (get, port-forward), with the real messages (plan §3.9); exit 1
 //   FAKE_CLOUD_LOST_AFTER=<n>    once the nth forwarded connection ends, print "lost connection to pod" and keep running
 //                                (as older kubectl does), or with FAKE_CLOUD_LOST_EXIT=1 exit 1
+//   FAKE_CLOUD_STREAM_ERROR_AFTER=<n> once the nth forwarded connection ends, print one stream's "an error occurred
+//                                forwarding … connection refused" line and keep running (the tunnel stays up)
 //   FAKE_CLOUD_PORT_BUSY=1       print the listen error and exit 1 (also when the port really is taken)
 //   --ignore-sigterm             ignore SIGTERM, for the SIGKILL path
 // and those in ../fake-cloud.mjs.
@@ -137,6 +139,7 @@ function portForward(resourceArg, portsArg) {
   if (env.FAKE_CLOUD_PORT_BUSY === '1') busy();
   const target = upstream('127.0.0.1', remote);
   const lostAfter = env.FAKE_CLOUD_LOST_AFTER ? Number(env.FAKE_CLOUD_LOST_AFTER) : null;
+  const streamErrorAfter = env.FAKE_CLOUD_STREAM_ERROR_AFTER ? Number(env.FAKE_CLOUD_STREAM_ERROR_AFTER) : null;
   let accepted = 0;
   let port = local;
   whenReady(() =>
@@ -147,6 +150,12 @@ function portForward(resourceArg, portsArg) {
         const nth = ++accepted;
         process.stdout.write(`Handling connection for ${port}\n`);
         forward(socket, target, () => {
+          if (nth === streamErrorAfter)
+            process.stderr.write(
+              `E1102 12:00:00.000000    4242 portforward.go:413] an error occurred forwarding ${port} -> ${remote}: ` +
+                `error forwarding port ${remote} to pod 0123456789abcdef, uid : exit status 1: 2026/11/02 12:00:00 ` +
+                `socat[7] E connect(5, AF=2 127.0.0.1:${remote}, 16): Connection refused\n`,
+            );
           if (lostAfter === null || nth !== lostAfter) return;
           process.stderr.write(
             `E1102 12:00:00.000000    4242 portforward.go:413] an error occurred forwarding ${port} -> ${remote}: ` +
