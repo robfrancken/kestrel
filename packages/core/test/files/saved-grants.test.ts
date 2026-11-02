@@ -34,6 +34,7 @@ const HINTS: Record<SavedPathKind, string> = {
   database: 'Edit the connection and choose the file with Browse…',
   key: 'Edit the connection or server and choose the key with Browse…',
   project: 'Choose the folder again (Locate… for a Project, Local folder… for a code run)',
+  sync: 'Choose the folder again in Settings → Sync',
 };
 const notChosen = { code: 'INVALID_INPUT', data: { reason: 'notChosen' } };
 const HOUR = 60 * 60 * 1000;

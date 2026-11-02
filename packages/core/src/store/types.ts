@@ -179,7 +179,7 @@ export interface SqlFileGrant {
 }
 
 /** ROB-121: what a saved path is for. */
-export type SavedPathKind = 'database' | 'key' | 'project';
+export type SavedPathKind = 'database' | 'key' | 'project' | 'sync';
 
 /**
  * ROB-121: a database file, key or project folder the user chose in main's native dialog (or that a saved connection
