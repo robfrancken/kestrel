@@ -37,6 +37,7 @@ import { appIcon } from './app-icon';
 import { commandLineTool } from './cli';
 import { cliDirs } from './cli-install';
 import { createCommandConfirmer, type ConfirmerDeps } from './confirm-command';
+import { createPluginConfirmer } from './confirm-plugin';
 import { createProgramConfirmer } from './confirm-program';
 import { createSecretCopier } from './copy-secret';
 import { forkCoreProcess } from './core-process';
@@ -210,6 +211,7 @@ function main(): void {
   };
   const confirmCommand = createCommandConfirmer(confirmerDeps);
   const confirmProgram = createProgramConfirmer(confirmerDeps);
+  const confirmPlugin = createPluginConfirmer(confirmerDeps);
   // Deploy Phase 4 plan §3.6: push-to-deploy's private key, onto the clipboard for 60 s or until the app quits; test
   // builds keep their own.
   const copySecret = createSecretCopier({
@@ -264,6 +266,7 @@ function main(): void {
         confirmProgram,
         reviewWindows,
         copySecret,
+        confirmPlugin,
       );
       fileGrants.attach(currentCore);
     },
