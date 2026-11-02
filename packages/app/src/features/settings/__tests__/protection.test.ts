@@ -80,6 +80,20 @@ describe('Settings → Protected environments', () => {
     expect(ladder()).toEqual(DEFAULT_SAFETY_LADDER);
   });
 
+  it('names the read-only column, and notes it looser than the default when turned off for Production', async () => {
+    app = await mountSettingsApp();
+    await openSettings(app, 'protection');
+    await waitFor('settings.protection');
+    expect(byTestId('settings.protection.ladder')?.textContent).toContain('Database read-only for code runs');
+    expect(byTestId('settings.protection.help')?.textContent).toContain('until you allow writes');
+    expect(byTestId('settings.protection.looser.production.readOnly')).toBeNull();
+    byTestId('settings.protection.readOnly.production')?.click();
+    await until(() => !ladder().production.readOnlyByDefault);
+    await waitFor('settings.protection.looser.production.readOnly');
+    // Off is the default for staging: turning it on there is stricter, and off again is no looser than the default.
+    expect(byTestId('settings.protection.looser.staging.readOnly')).toBeNull();
+  });
+
   it("says SQL follows each connection's safe mode, and that team floors only tighten", async () => {
     app = await mountSettingsApp();
     await openSettings(app, 'protection');
