@@ -117,11 +117,45 @@ export const useProvisionRunsStore = defineStore('deploy.server.provisionRuns', 
       take(resumed);
     });
 
-  /** The current module's job is cancelled (its files restored past `files`); the modules before it stay. */
+  /** Asks before Stop, naming the current module and the finished ones, which stay on the Server. */
+  function confirmStop(shown: ProvisionRun): Promise<boolean> {
+    const { dialogs, i18n } = servers();
+    const name = (id: ProvisionRun['modules'][number]['id']): string =>
+      i18n.t(`deploy.provision.module.${id}`);
+    const done = shown.modules
+      .filter((module) => module.state === 'succeeded')
+      .map((module) => name(module.id));
+    const params = {
+      server: shown.serverName,
+      module:
+        shown.currentModule === null
+          ? i18n.t('deploy.provision.run.stop.current')
+          : name(shown.currentModule),
+      done: done.join(', '),
+    };
+    return dialogs.confirm({
+      title: i18n.t('deploy.provision.run.stop.title', params),
+      message: i18n.t(
+        done.length > 0 ? 'deploy.provision.run.stop.kept' : 'deploy.provision.run.stop.none',
+        params,
+      ),
+      confirmLabel: i18n.t('deploy.provision.run.cancel'),
+      destructive: true,
+    });
+  }
+
+  /**
+   * Stop, once confirmed: the current module's job is cancelled (its files restored past `files`); the modules before
+   * it stay.
+   */
   const cancel = (): Promise<void> =>
-    act((provisionId) =>
-      attempt('deploy.provision.error.cancel', () => servers().core.deploy.provision.cancel({ provisionId })),
-    );
+    act(async (provisionId) => {
+      const shown = run.value;
+      if (!shown || !(await confirmStop(shown))) return;
+      await attempt('deploy.provision.error.cancel', () =>
+        servers().core.deploy.provision.cancel({ provisionId }),
+      );
+    });
 
   /** The deploy user's Server record, from the provisioning login's; the page then finds it on the same machine. */
   const saveDeployServer = (): Promise<void> =>

@@ -16,7 +16,8 @@ import WarningList from './WarningList.vue';
 // check found (the Server's words, as text), each module's change sets on demand, exactly as they will run (the Phase 2
 // operation list, with each file's diff as text), the warnings, the hosts the Server will reach and the rung. Provision
 // approves this plan (its hash) once; each change set then runs only if planning it again gives the same operations.
-// A plan past its 15 minutes, or one the core no longer holds, swaps Provision for Plan again.
+// A plan past its 15 minutes, or one the core no longer holds, swaps Provision for Plan again. Provision says how many
+// change sets it runs on which Server, and that modules which finish stay applied (UI clarity audit 35).
 const { t } = useI18n();
 const provision = useProvisionStore();
 const now = useNow();
@@ -25,6 +26,8 @@ const plan = computed(() => provision.plan!);
 const expired = computed(() => now.value.getTime() >= Date.parse(plan.value.expiresAt));
 const blocked = computed(() => plan.value.rung.rung === 'block');
 const rung = computed(() => rungLine(t, plan.value.rung));
+/** The change sets Provision runs, every module's. */
+const changeSets = computed(() => plan.value.modules.reduce((n, module) => n + module.changeSets.length, 0));
 
 const expanded = shallowRef<ReadonlySet<ProvisionModulePlan['id']>>(new Set());
 function toggle(id: ProvisionModulePlan['id']): void {
@@ -129,6 +132,9 @@ const TONES: Readonly<Record<ProvisionModulePlan['state'], Tone>> = {
     >
       {{ t(expired ? 'deploy.provision.expired' : 'deploy.provision.changed') }}
     </p>
+    <p class="text-text-2 text-xs" data-testid="deploy.provision.applyHint">
+      {{ t('deploy.provision.applyHint', { server: plan.serverName }) }}
+    </p>
     <div class="flex flex-wrap items-center gap-2">
       <span class="text-text-2 mr-auto text-xs" data-testid="deploy.provision.rung">{{ rung }}</span>
       <CommonButton variant="outline" data-testid="deploy.provision.discard" @click="provision.discard()">{{
@@ -146,7 +152,9 @@ const TONES: Readonly<Record<ProvisionModulePlan['state'], Tone>> = {
         :disabled="blocked || provision.busy"
         data-testid="deploy.provision.apply"
         @click="provision.apply()"
-        >{{ t('deploy.provision.apply') }}</CommonButton
+        >{{
+          t('deploy.provision.apply', { n: changeSets, server: plan.serverName }, changeSets)
+        }}</CommonButton
       >
     </div>
   </section>

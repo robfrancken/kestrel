@@ -74,12 +74,17 @@
         "certificateUntil": "Certificate until {date}",
         "remove": "Remove site",
         "issueCertificate": "Issue certificate",
-        "removeCertificate": "Remove certificate",
+        "removeCertificate": "Turn off HTTPS and delete certificate",
         "email": "Let’s Encrypt email",
         "emailOptional": "Optional",
         "terms": "Issuing a certificate accepts the Let’s Encrypt Subscriber Agreement for you.",
         "termsOpen": "Read the agreement",
-        "others": "Other sites on this server"
+        "others": "Other sites on this server",
+        "removeCertificateConfirm": {
+          "title": "Turn off HTTPS for {site}?",
+          "titleAny": "Turn off HTTPS for this site?",
+          "message": "certbot deletes the certificate, and the site serves plain HTTP until you issue a new one. The deleted certificate can’t be restored. The site and its files stay. You review the change before it runs."
+        }
       },
       "services": {
         "notInstalled": "Not installed",
@@ -495,8 +500,8 @@
       "cancelledReverted": "Cancelled. The files were restored.",
       "cancelledClean": "Cancelled before anything changed.",
       "guard": "The firewall reverts at {time} unless a fresh connection reaches {server}.",
-      "detached": "Lost contact with {server} during this job.",
-      "retry": "Retry",
+      "detached": "Lost contact with {server} during this job. Reconnect picks up the job where it is; nothing runs again.",
+      "retry": "Reconnect",
       "steps": "Steps",
       "log": "Output",
       "noOutput": "No output yet.",
@@ -654,11 +659,11 @@
       "changed": "This plan is out of date. Plan again before provisioning.",
       "discard": "Discard",
       "again": "Plan again",
-      "apply": "Provision",
+      "apply": "Apply {n} change set to {server} | Apply {n} change sets to {server}",
       "run": {
         "title": "Provisioning {server}",
         "back": "Back to provisioning",
-        "cancel": "Cancel",
+        "cancel": "Stop provisioning",
         "guard": "Checking that you can still log in as {login} and {deployUser}…",
         "detached": "This machine lost track of this run before it finished. Continue plans each module still to run again, then applies what you approved.",
         "resume": "Continue",
@@ -669,7 +674,13 @@
         "followUps": "Deploys run as {user}, without sudo. Save a server for it, then link it to your environments; server changes keep using {server}.",
         "save": "Save a server for {user}{'@'}{server}",
         "openSaved": "Open {name}",
-        "link": "Link environments"
+        "link": "Link environments",
+        "stop": {
+          "title": "Stop provisioning {server}?",
+          "current": "The current step",
+          "kept": "{module} stops, and the files it changed are put back. The steps that finished stay on {server}: {done}. You can plan again later.",
+          "none": "{module} stops, and the files it changed are put back. No other step has finished yet. You can plan again later."
+        }
       },
       "runState": {
         "running": "Running",
@@ -711,7 +722,8 @@
         "cancel": "Couldn’t cancel provisioning",
         "save": "Couldn’t save the server"
       },
-      "fromAudit": "From the audit: {finding}. {module} fixes it: review the profile, then Plan. Nothing changes on the server until you Provision."
+      "fromAudit": "From the audit: {finding}. {module} fixes it: review the profile, then Plan. Nothing changes on the server until you Provision.",
+      "applyHint": "Changes {server} now, one module at a time. Modules that finish stay applied, even if a later one fails."
     },
     "audit": {
       "intro": "A read-only look at sshd, the firewall, updates, sudo and the listening ports. It changes nothing: a fix opens Provision for you to review.",

@@ -2,7 +2,7 @@
 import type { DeployRelease, DeployTarget } from '@suite/contracts';
 import { RefreshCw, RotateCcw } from '@lucide/vue';
 import { CommonBadge, CommonButton, CommonSpinner } from '@suite/ui-kit';
-import { shallowRef } from 'vue';
+import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import StatusPill from '#app/shared/components/StatusPill.vue';
@@ -12,14 +12,18 @@ import { shortSha } from '../composables/view';
 import { useTargetsStore } from '../stores/targets';
 import { useDeployUiStore } from '../stores/ui';
 
-// Releases (deploy applet design §4.1, §3.7): what the Server keeps, from every machine, with a Current badge and Roll
-// back to this per kept release (its own run and approval); the server's history below. Rolling back the code never
-// undoes a release's migrations, which the rollback's plan says.
+// Releases (deploy applet design §4.1, §3.7): what the Server keeps, from every machine, with a Current badge and
+// Prepare rollback to this release per kept release (its own run and approval); the server's history below. Rolling
+// back the code never undoes a release's migrations, which the rollback's plan says, as does the line under the heading
+// (UI clarity audit 36).
 const props = defineProps<{ target: DeployTarget; releases: Releases }>();
 const { t } = useI18n();
 const store = useTargetsStore();
 const ui = useDeployUiStore();
 const starting = shallowRef<string | null>(null);
+const environment = computed(
+  () => store.environment(props.target.environmentKey)?.name ?? props.target.environmentKey,
+);
 
 const OUTCOME_TONE = { succeeded: 'success', failed: 'danger', cancelled: 'neutral' } as const;
 
@@ -59,6 +63,9 @@ async function rollBack(release: DeployRelease): Promise<void> {
       {{ releases.failure.value }}
     </p>
     <template v-else-if="releases.data.value">
+      <p class="text-text-3 text-xs" data-testid="deploy.releases.rollbackHint">
+        {{ t('deploy.releases.rollbackHint', { environment }) }}
+      </p>
       <p
         v-if="releases.data.value.releases.items.length === 0"
         class="text-text-3 text-sm"

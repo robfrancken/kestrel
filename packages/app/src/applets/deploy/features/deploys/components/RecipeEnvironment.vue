@@ -9,7 +9,8 @@ import RecipeField from './RecipeField.vue';
 // One environment of the Recipe form (deploy applet design §4.1 "Recipe", deploy Phase 2 plan §3.4, §3.7): where it
 // deploys (path and branch), then, under a disclosure, its Servers, site, workers, scheduler and cron, each list one
 // entry per line. The Server page applies the site, workers and cron from here; the worker and cron command lines run
-// on the Server as the recipe's do, so this machine approves them with the recipe.
+// on the Server as the recipe's do, so this machine approves them with the recipe. Deploys never apply them, which the
+// disclosure says first (UI clarity audit 38).
 const props = defineProps<{
   environment: { key: string; name: string };
   errorOf: (field: string) => string | undefined;
@@ -65,6 +66,9 @@ function toggle(field: 'siteOn' | 'tls' | 'schedule', on: boolean): void {
         {{ t('deploy.recipe.serverSettings') }}
       </summary>
       <div class="grid gap-3 pt-2">
+        <p class="text-text-3 text-xs" :data-testid="`deploy.recipe.env.${key}.applyHint`">
+          {{ t('deploy.recipe.serverSettingsHint') }}
+        </p>
         <RecipeField
           v-model="form.servers"
           :field="`servers.${key}`"

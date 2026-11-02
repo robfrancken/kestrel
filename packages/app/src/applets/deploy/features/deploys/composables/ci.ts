@@ -17,8 +17,8 @@ import { serverParams } from './env';
 // reaches the window: main puts it on the clipboard while the plan applies, and the result says only whether the
 // clipboard took it. The workflow is written only on the press, for the hash the status showed. From #418's review: a
 // Project or environment switch discards the open plan and reads the status again, and an answer for the one before is
-// dropped, so Copy deploy key can only reach the Server on screen. The applied plan's workflow text stays, to show
-// while its hash is the one the status names (review of #418): the status carries only the hash.
+// dropped, so Install key and copy it can only reach the Server on screen. The applied plan's workflow text stays, to
+// show while its hash is the one the status names (review of #418): the status carries only the hash.
 
 export type CiOutcome = 'copied' | 'notCopied' | 'revoked';
 

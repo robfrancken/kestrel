@@ -1,5 +1,5 @@
 import { getActivePinia } from 'pinia';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   byTestId,
@@ -76,6 +76,7 @@ describe('the .env keys', () => {
 
     const sent = watchParams(app, 'deploy.env.set');
     await click('deploy.env.save');
+    await click('shell.dialog.confirm');
     expect(textOf('projects.confirm')).not.toContain(SECRET);
     await click('projects.confirm.run');
     await until(() => byTestId('deploy.env.key.OLD_FLAG') === null);
@@ -108,6 +109,38 @@ describe('the .env keys', () => {
     expect(toasts[0]?.description).not.toContain('${HOME}');
     expect(((await waitFor('deploy.env.new.value')) as HTMLInputElement).value).toBe('');
     expect(stores()).not.toContain("it's");
+  });
+
+  it('names the Server Save writes to, and asks before removing keys, listing them', async () => {
+    app = await environmentTab();
+    await waitFor('deploy.env.key.OLD_FLAG');
+    expect(textOf('deploy.env.save')).toBe('Write to .env on shop-staging');
+    await click('deploy.env.key.OLD_FLAG.remove');
+    await click('deploy.env.key.MAIL_HOST.remove');
+
+    const sent = watchParams(app, 'deploy.env.set');
+    await click('deploy.env.save');
+    const dialog = await waitFor('shell.dialog');
+    expect(dialog.textContent).toContain('OLD_FLAG, MAIL_HOST');
+    expect(dialog.textContent).toContain('can’t be recovered');
+    expect(textOf('shell.dialog.confirm')).toBe('Remove 2 keys and save');
+    // Cancel sends nothing and keeps the keys marked.
+    await click('shell.dialog.cancel');
+    await until(() => byTestId('shell.dialog') === null);
+    expect(sent).toEqual([]);
+    expect(textOf('deploy.env.summary')).toBe('remove OLD_FLAG, MAIL_HOST');
+  });
+
+  it('saves a new value without asking when no key is removed', async () => {
+    app = await environmentTab();
+    const confirm = vi.spyOn(app.shell.featureContext.dialogs, 'confirm');
+    await click('deploy.env.key.DB_PASSWORD.set');
+    await type('deploy.env.key.DB_PASSWORD.value', SECRET);
+    const sent = watchParams(app, 'deploy.env.set');
+    await click('deploy.env.save');
+    await click('projects.confirm.run');
+    await until(() => sent.length === 1 && byTestId('deploy.env.key.DB_PASSWORD.value') === null);
+    expect(confirm).not.toHaveBeenCalled();
   });
 
   it('refuses a key name phpdotenv can’t read before sending anything', async () => {

@@ -13,9 +13,9 @@ import { useTargetsStore } from '../stores/targets';
 import { useDeployUiStore } from '../stores/ui';
 
 // Checks (deploy applet design §2.1 step 4, §4.1): read-only checks run on the server (deploy.inspect), each with its
-// status in words and colour, the server's detail and a short fix. Break lock… shows while the lock check reports a
-// breakable lock; it walks the `write` rung with the lock's details as its preview. A check's detail is the server's own
-// text: shown as text, never logged.
+// status in words and colour, the server's detail and a short fix. Clear stale deploy lock shows, with what it does,
+// while the lock check reports a breakable lock; it walks the `write` rung with the lock's details as its preview. A
+// check's detail is the server's own text: shown as text, never logged.
 const props = defineProps<{ target: DeployTarget }>();
 const { t } = useI18n();
 const ctx = useShell();
@@ -85,6 +85,9 @@ watch(
         {{ t('deploy.checks.breakLock') }}
       </CommonButton>
     </div>
+    <p v-if="lock?.breakable" class="text-text-2 text-xs" data-testid="deploy.checks.breakLockHint">
+      {{ t('deploy.checks.breakLockHint') }}
+    </p>
     <p v-if="checks === null && !running" class="text-text-3 text-sm" data-testid="deploy.checks.none">
       {{ t('deploy.checks.none') }}
     </p>

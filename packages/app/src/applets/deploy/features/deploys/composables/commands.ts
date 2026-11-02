@@ -89,7 +89,7 @@ export function deploysCommands(): CommandDefinition<unknown>[] {
       run: () => useRunStore().cancel(),
     },
     {
-      // Roll back: the environment's Releases, where each kept release has Roll back to this.
+      // Roll back: the environment's Releases, where each kept release has Prepare rollback to this release.
       id: 'deploy.rollback',
       title: 'deploy.command.rollback',
       category: 'deploy.category',

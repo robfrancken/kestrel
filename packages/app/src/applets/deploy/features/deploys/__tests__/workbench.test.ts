@@ -22,7 +22,7 @@ import {
 // WP 15.5 (deploy applet design §4): the workbench against the mock's `deploy` scenario. The sidebar's environments,
 // the empty states, the recipe approval (main's box, the coordinator's change to D3), a deploy from the sheet through
 // prepare, its plan and approval to success, Releases with rollback, the Recipe form's validation and save, and Checks
-// with Break lock….
+// with Clear stale deploy lock.
 
 let app: TestApp | null = null;
 afterEach(() => {

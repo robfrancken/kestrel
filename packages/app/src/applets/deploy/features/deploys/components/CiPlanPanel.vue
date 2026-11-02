@@ -14,12 +14,27 @@ import { useI18n } from 'vue-i18n';
 // review): for install and rotate, the new key's fingerprint and the CI secret it goes in, never the key, then the
 // script, the key line and the workflow exactly as they will be. It says what CI deploys skip ({brand}'s gate and its
 // migration preview), what the committed workflow and the Actions log show, and that clipboard history or sync can
-// keep the key. Copy deploy key applies the plan: the deploy rung asks, and main puts the key on the clipboard.
-const props = defineProps<{ plan: DeployCiPlan; variable: string; environment: string; busy: boolean }>();
+// keep the key. Its apply button names the Server it changes (`server`, empty when unknown) and says that a rotate
+// breaks CI until its secret is updated; the deploy rung asks, and main puts the key on the clipboard.
+const props = defineProps<{
+  plan: DeployCiPlan;
+  variable: string;
+  environment: string;
+  server: string;
+  busy: boolean;
+}>();
 const emit = defineEmits<{ apply: []; cancel: [] }>();
 const { t } = useI18n();
 
 const revoke = computed(() => props.plan.action === 'revoke');
+/** "Install key on web-1 and copy it", or on the server when its name isn't known. */
+const applyLabel = computed(() =>
+  revoke.value
+    ? t('deploy.ci.plan.revoke')
+    : props.server === ''
+      ? t(`deploy.ci.plan.copyAny.${props.plan.action}`)
+      : t(`deploy.ci.plan.copy.${props.plan.action}`, { server: props.server }),
+);
 const sections = computed(() =>
   [
     { id: 'script', text: props.plan.script },
@@ -95,12 +110,15 @@ const sections = computed(() =>
         @click="emit('apply')"
       >
         <ClipboardCopy v-if="!revoke" class="size-3.5" aria-hidden="true" />
-        {{ revoke ? t('deploy.ci.plan.revoke') : t('deploy.ci.plan.copy') }}
+        {{ applyLabel }}
       </CommonButton>
       <CommonButton size="sm" variant="outline" data-testid="deploy.ci.plan.cancel" @click="emit('cancel')">{{
         t('deploy.ci.plan.cancel')
       }}</CommonButton>
     </div>
+    <p v-if="!revoke" class="text-text-2" data-testid="deploy.ci.plan.applyHint">
+      {{ t(`deploy.ci.plan.applyHint.${plan.action}`) }}
+    </p>
     <p v-if="!revoke" class="text-text-3" data-testid="deploy.ci.plan.clipboard">
       {{ t('deploy.ci.plan.clipboard') }}
     </p>

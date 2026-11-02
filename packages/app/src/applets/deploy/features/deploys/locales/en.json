@@ -111,7 +111,7 @@
       "severalServers": "{environment} links more than one server; {applet.deploy} deploys to one for now.",
       "showOverview": "Show the Project",
       "noDeploys": "Nothing deployed to {environment} yet.",
-      "detached": "Lost contact with {server} during this deploy.",
+      "detached": "Lost contact with {server} during this deploy. Reconnect picks up the run where it is; nothing runs again.",
       "serverMissing": "The recipe lists a Server for {environment} that isn’t linked to it.",
       "serverNotListed": "A Server linked to {environment} isn’t in the recipe’s list of Servers."
     },
@@ -151,12 +151,13 @@
       "unknown": "unknown",
       "notLive": "never live",
       "migrations": "ran {n} migration | ran {n} migrations",
-      "rollback": "Roll back to this",
+      "rollback": "Prepare rollback to this release",
       "none": "The server keeps no releases yet.",
       "truncated": "The server holds more releases than are listed.",
       "history": "History from every machine",
       "noHistory": "No deploys recorded on the server yet.",
-      "historyMeta": "{by} · {at}"
+      "historyMeta": "{by} · {at}",
+      "rollbackHint": "A rollback rolls back every server in {environment} once you approve its plan. Migrations stay as they are."
     },
     "recipe": {
       "suggested": "Suggested from what {brand} detected in the Project. Nothing is written until you save.",
@@ -200,7 +201,7 @@
       "healthUrlHint": "Requested on the server itself, never through DNS or a CDN.",
       "healthStatus": "Expected status",
       "healthTimeout": "Timeout (seconds)",
-      "keepReleases": "Releases to keep",
+      "keepReleases": "Releases kept on the server",
       "timeoutMinutes": "Timeout per stage (minutes)",
       "steps": "Steps",
       "stepsHint": "One command per line, run in the environment’s path.",
@@ -209,9 +210,9 @@
       "path": "Path on the server",
       "pathPlaceholder": "/var/www/app",
       "branch": "Branch",
-      "save": "Save to repository",
+      "save": "Save to project file",
       "reset": "Discard changes",
-      "writes": "Writes the deploy key of {file}. The team shares it; a changed recipe needs allowing again.",
+      "writes": "Writes the deploy section of {file}; nothing is committed. Commit it to share it, and each machine must allow the changed recipe again.",
       "saved": "Saved to {file}",
       "invalid": {
         "strategy": "Pick a strategy.",
@@ -256,11 +257,13 @@
       "workersHint": "One per line: a name, how many processes, and the command. For example: queue 2 php artisan queue:work",
       "schedule": "Run Laravel’s scheduler every minute",
       "cron": "Cron jobs",
-      "cronHint": "One per line: a name, five schedule fields and the command. For example: report 0 3 * * 1-5 php artisan report:daily"
+      "cronHint": "One per line: a name, five schedule fields and the command. For example: report 0 3 * * 1-5 php artisan report:daily",
+      "keepReleasesHint": "Older releases are deleted after each deploy; you can only roll back to these.",
+      "serverSettingsHint": "Saved in the project file only: deploys don’t change these. Apply them from the server’s Sites, Workers and Cron tabs."
     },
     "checks": {
       "run": "Run checks",
-      "breakLock": "Break lock…",
+      "breakLock": "Clear stale deploy lock",
       "none": "Checks run read-only commands on the server: tools, the repository, the path, shared/.env, disk and the lock.",
       "status": {
         "ok": "OK",
@@ -282,7 +285,8 @@
         "lock": "Lock",
         "current": "Current release"
       },
-      "lockHeld": "Held by {by} ({state}) since {since}"
+      "lockHeld": "Held by {by} ({state}) since {since}",
+      "breakLockHint": "The deploy that held the lock is gone; clearing it lets a new deploy start."
     },
     "logs": {
       "sources": "Logs to show",
@@ -337,7 +341,7 @@
       "back": "Back to {environment}",
       "revision": "{ref}{'@'}{sha}",
       "cancel": "Cancel",
-      "retry": "Retry",
+      "retry": "Reconnect",
       "steps": "Steps",
       "log": "Log",
       "copy": "Copy",
@@ -538,10 +542,17 @@
       "badName": "Use letters, digits and _, not starting with a digit.",
       "exists": "That key exists: use its Set value.",
       "add": "Add key",
-      "save": "Save",
+      "save": "Write to .env on {server}",
       "summarySet": "Set {names}",
       "summaryRemove": "remove {names}",
-      "writeOnly": "Values go straight to the server and never come back here."
+      "writeOnly": "Values go straight to the server and never come back here. Saving changes the live app’s settings at once.",
+      "saveAny": "Write to .env on the server",
+      "removeConfirm": {
+        "title": "Remove {n} key from .env on {server}? | Remove {n} keys from .env on {server}?",
+        "titleAny": "Remove {n} key from .env? | Remove {n} keys from .env?",
+        "message": "{names} and its value are deleted from the live .env and can’t be recovered. The other keys stay. | {names} and their values are deleted from the live .env and can’t be recovered. The other keys stay.",
+        "confirm": "Remove {n} key and save | Remove {n} keys and save"
+      }
     },
     "repoKey": {
       "title": "Deploy key",
@@ -693,10 +704,21 @@
           "keyLine": "Show the key line",
           "workflow": "Show the workflow"
         },
-        "copy": "Copy deploy key",
+        "copy": {
+          "install": "Install key on {server} and copy it",
+          "rotate": "Replace key on {server} and copy it"
+        },
         "revoke": "Revoke key",
         "cancel": "Cancel",
-        "clipboard": "The key stays on the clipboard for 60 seconds, then {brand} clears it. Clipboard history or sync can keep a copy: on macOS, Universal Clipboard and clipboard managers do."
+        "clipboard": "The key stays on the clipboard for 60 seconds, then {brand} clears it. Clipboard history or sync can keep a copy: on macOS, Universal Clipboard and clipboard managers do.",
+        "copyAny": {
+          "install": "Install key on the server and copy it",
+          "rotate": "Replace key on the server and copy it"
+        },
+        "applyHint": {
+          "install": "Changes the server now.",
+          "rotate": "Changes the server now. The old key stops working, so CI fails until you update its secret."
+        }
       },
       "result": {
         "copied": "The private key is on the clipboard for 60 seconds: paste it into the CI secret {variable} now. {brand} keeps no copy. Key fingerprint: {fingerprint}.",
@@ -717,6 +739,13 @@
         "written": "Wrote {path}. Commit it and push to {branch}.",
         "changed": "The workflow changed",
         "changedBody": "It changed since this tab read it, so nothing was written. Press Write workflow file again to write the current one."
+      },
+      "rotateConfirm": {
+        "title": "Replace the deploy key on {server}?",
+        "titleAny": "Replace the deploy key on the server?",
+        "message": "The old key stops working at once and can’t be brought back, so CI deploys fail until you paste the new key into {variable}. The deploy script and the workflow stay as they are.",
+        "confirm": "Replace key on {server}",
+        "confirmAny": "Replace key on the server"
       }
     }
   },
