@@ -57,10 +57,10 @@ export async function packCsvDriver(version: string, stub = 'stub'): Promise<Pac
   writeFileSync(path.join(dir, 'suite-driver.json'), manifestText);
   const file = path.join(stage, `csv-files-${version}.suitedriver`);
   // An ES module with top-level await: imported, not required, from the e2e's CommonJS.
-  const { packDriver } = (await import('../../scripts/driver-pack.mjs')) as {
-    packDriver(folder: string, out: string, platform: string): Promise<{ sha256: string; size: number }>;
+  const pack = (await import('../../scripts/driver-pack.mjs')) as {
+    packDriver: (folder: string, out: string, platform: string) => Promise<{ sha256: string; size: number }>;
   };
-  const { sha256 } = await packDriver(dir, file, PLATFORM);
+  const { sha256 } = await pack.packDriver(dir, file, PLATFORM);
   const sorted = (items: string[]) => [...new Set(items)].sort();
   return {
     file,

@@ -51,7 +51,7 @@ test.beforeAll(async () => {
   registry = await startDriverRegistry();
   for (const version of VERSIONS) {
     packed[version] = await packCsvDriver(version);
-    registry.serve(artifactPath(version), packed[version]!.bytes);
+    registry.serve(artifactPath(version), packed[version].bytes);
   }
   registry.publish(packed);
   dataDir = freshDataDir();

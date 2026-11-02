@@ -45,12 +45,7 @@
           "cancel": true,
           "explain": true,
           "columnReorder": false,
-          "objectKinds": [
-            "database",
-            "schema",
-            "table",
-            "view"
-          ],
+          "objectKinds": ["database", "schema", "table", "view"],
           "backup": null,
           "identifierMaxLength": 63,
           "features": [
@@ -64,9 +59,7 @@
             "privileges"
           ]
         },
-        "urlSchemes": [
-          "csv"
-        ],
+        "urlSchemes": ["csv"],
         "fileExtensions": []
       },
       "profile": {
@@ -133,42 +126,31 @@
             "name": "integer",
             "category": "numeric",
             "params": "none",
-            "aliases": [
-              "int",
-              "int4"
-            ]
+            "aliases": ["int", "int4"]
           },
           {
             "name": "bigint",
             "category": "numeric",
             "params": "none",
-            "aliases": [
-              "int8"
-            ]
+            "aliases": ["int8"]
           },
           {
             "name": "numeric",
             "category": "numeric",
             "params": "precisionScale",
-            "aliases": [
-              "decimal"
-            ]
+            "aliases": ["decimal"]
           },
           {
             "name": "double precision",
             "category": "numeric",
             "params": "none",
-            "aliases": [
-              "float8"
-            ]
+            "aliases": ["float8"]
           },
           {
             "name": "boolean",
             "category": "boolean",
             "params": "none",
-            "aliases": [
-              "bool"
-            ]
+            "aliases": ["bool"]
           },
           {
             "name": "text",
