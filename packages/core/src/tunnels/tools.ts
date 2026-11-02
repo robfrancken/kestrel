@@ -162,17 +162,36 @@ const launch = (tool: CloudTool, program: string, configured: boolean): CloudToo
   configured,
 });
 
-/** The setting's program when it is absolute and there, on Windows an `.exe` (az: or an `az.cmd` with its python). */
-function configured(tool: CloudTool, search: CloudToolSearch): CloudToolLaunch | null {
+/**
+ * The setting's program when it is absolute and there, on Windows an `.exe` (az: or an `az.cmd` with its python); why
+ * not, when it is set and absolute but can't run (review of #490, L4: never a silent fall back to PATH); null when no
+ * absolute path is set.
+ */
+function configured(
+  tool: CloudTool,
+  search: CloudToolSearch,
+): { launch: CloudToolLaunch } | { refused: string; file: string } | null {
   // As configured, links not resolved: the approval holds when an upgrade repoints them.
   const file = configuredProgram(search.settings[TOOLS[tool].setting], search.platform);
   if (file === null) return null;
-  if (search.platform !== 'win32') return search.fs.isFile(file) ? launch(tool, file, true) : null;
+  const refused = (why: string) => ({ refused: `${file} ${why}`, file });
+  if (search.platform !== 'win32')
+    return search.fs.isFile(file) ? { launch: launch(tool, file, true) } : refused("isn't there.");
   if (tool === 'az' && win.basename(file).toLowerCase() === 'az.cmd') {
     const python = azPython(file, search.fs);
-    return python === null ? null : launch(tool, python, true);
+    return python === null
+      ? refused('has no python.exe two folders above it (the CLI2 folder).')
+      : { launch: launch(tool, python, true) };
   }
-  return /\.exe$/i.test(file) && search.fs.isFile(file) ? launch(tool, file, true) : null;
+  if (!/\.exe$/i.test(file))
+    return refused("isn't an .exe: only .exe programs run, never a .cmd, .bat or .ps1.");
+  return search.fs.isFile(file) ? { launch: launch(tool, file, true) } : refused("isn't there.");
+}
+
+/** Why the tool's configured path can't run, or null when it can or none is set (§3.1.2, review of #490, L4). */
+export function configuredRefusal(tool: CloudTool, search: CloudToolSearch): string | null {
+  const found = configured(tool, search);
+  return found !== null && 'refused' in found ? found.refused : null;
 }
 
 /** Windows `az`: an `az.cmd` on PATH through its python.exe, else the install folders' python.exe. */
@@ -190,8 +209,9 @@ function windowsAz(search: CloudToolSearch, pathDirs: string[]): CloudToolLaunch
 
 /** Where `tool` is, or null when it is nowhere to be found (§3.1.2). */
 export function findCloudTool(tool: CloudTool, search: CloudToolSearch): CloudToolLaunch | null {
+  // A configured path is used, or refused; it never falls back to PATH.
   const fromSetting = configured(tool, search);
-  if (fromSetting) return fromSetting;
+  if (fromSetting) return 'launch' in fromSetting ? fromSetting.launch : null;
   const pathEnv = programPath(search.pathEnv, search.platform, search.home);
   if (tool === 'az' && search.platform === 'win32')
     return windowsAz(search, pathEnv.split(';').filter(Boolean));
@@ -257,11 +277,16 @@ export async function ensureCloudTool(
   ctx: EnsureCloudToolContext,
 ): Promise<CloudToolLaunch> {
   const found = findCloudTool(tool, ctx.search);
-  if (!found)
+  if (!found) {
+    const refusal = configuredRefusal(tool, ctx.search);
     throw suiteError('TOOL_NOT_FOUND', `${TOOLS[tool].label} was not found`, {
-      hint: installHint(tool, ctx.search.platform),
+      hint:
+        refusal === null
+          ? installHint(tool, ctx.search.platform)
+          : `${refusal} Fix its path in ${SETTINGS_PAGE}, or clear it to look on PATH.`,
       data: { phase: ctx.phase, tool },
     });
+  }
   if (found.configured) await ctx.approve(programUse(found));
   return found;
 }
@@ -356,7 +381,13 @@ export async function cloudToolStatus(
   deps: CloudToolStatusDeps,
 ): Promise<CloudToolStatus> {
   const found = findCloudTool(tool, search);
-  if (!found) return { tool, path: null, version: null, configured: false, problem: 'missing' };
+  if (!found) {
+    // A configured path that can't run is reported as configured and missing, with its path.
+    const set = configured(tool, search);
+    return set !== null && 'refused' in set
+      ? { tool, path: set.file, version: null, configured: true, problem: 'missing' }
+      : { tool, path: null, version: null, configured: false, problem: 'missing' };
+  }
   const status = { tool, path: found.program, configured: found.configured };
   if (found.configured)
     try {
