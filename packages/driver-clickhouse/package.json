@@ -1,0 +1,23 @@
+{
+  "name": "@suite/driver-clickhouse",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint .",
+    "test": "vitest run --root ../.. --project driver-clickhouse"
+  },
+  "dependencies": {
+    "@clickhouse/client-web": "1.24.0",
+    "@suite/contracts": "workspace:*",
+    "@suite/driver-api": "workspace:*",
+    "@suite/sql-tools": "workspace:*"
+  },
+  "devDependencies": {
+    "@suite/test-env": "workspace:*"
+  }
+}
