@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import type { SyncScope, SyncSecretsMode } from '@suite/contracts';
@@ -9,7 +9,11 @@ import { silentLogger } from '#core/server/logger';
 import { createSqliteStore } from '#core/store/sqlite';
 import type { AppStore } from '#core/store/types';
 import type { RunReport } from '#core/sync/engine';
-import { encodeFile } from '#core/sync/format';
+import { deriveKey, open, opensVerifier, seal, secretAad, type SyncKey } from '#core/sync/crypto';
+import { portableConnection } from '#core/sync/entities/connections';
+import { writeEntity } from '#core/sync/folder';
+import { encodeFile, type SyncEnvelope, type SyncManifest } from '#core/sync/format';
+import { endpointOf } from '#core/sync/guards';
 import { fileOptionsOf, kindsOf, SYNC_TIMING, createSyncService, type SyncService } from '#core/sync/service';
 import type { SyncWatcher } from '#core/sync/watch';
 import { connection, id, MANIFEST, tempDir } from './harness';
@@ -484,5 +488,83 @@ describe('the passphrase', () => {
     const status = await configure(h, await chosen(h), ['connections'], 'encrypt');
     expect(status).toMatchObject({ state: 'needsPassphrase', hasPassphrase: false, passphraseSaved: false });
     expect(existsSync(path.join(status.target!.path, 'manifest.json'))).toBe(true);
+  });
+});
+
+describe('replacing the passphrase', () => {
+  const NEW = 'a brand new passphrase';
+  const manifestOf = (dir: string) =>
+    JSON.parse(readFileSync(path.join(dir, 'manifest.json'), 'utf8')) as SyncManifest;
+  const keyOf = (dir: string, passphrase: string): Promise<SyncKey> =>
+    deriveKey(passphrase, manifestOf(dir).encryption!.salt);
+  const portable = portableConnection({ ...connection(id(1)), storedSecrets: [] }, { fileOptions: () => new Set() });
+  const aad = secretAad(id(1), 'dbPassword', endpointOf(portable));
+  const envelopeFile = (dir: string): SyncEnvelope =>
+    JSON.parse(readFileSync(path.join(dir, 'connections', `${id(1)}.json`), 'utf8')) as SyncEnvelope;
+
+  /** A folder on the old passphrase, holding a password only another computer stores. */
+  async function folderWithOthersSecret(h: Harness): Promise<string> {
+    const dir = await chosen(h);
+    await configure(h, dir, ['connections'], 'encrypt');
+    await h.service.setPassphrase(PASSPHRASE);
+    const old = await keyOf(dir, PASSPHRASE);
+    await writeEntity({ path: dir, realPath: dir }, {
+      version: 1,
+      kind: 'connection',
+      id: id(1),
+      modifiedAt: '2026-11-03T10:00:00.000Z',
+      by: { machine: 'machine-c', label: 'c' },
+      data: portable,
+      secrets: { dbPassword: seal(old, 'only on c', aad) },
+    });
+    return dir;
+  }
+
+  it('needs the current passphrase here', async () => {
+    const h = harness();
+    await configure(h, await chosen(h), ['connections'], 'encrypt');
+    await expect(h.service.setPassphrase(NEW, true)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'passphraseUnknown' },
+    });
+  });
+
+  it('re-seals every value in the folder, including a secret only another computer stores', async () => {
+    const h = harness();
+    const dir = await folderWithOthersSecret(h);
+    const old = await keyOf(dir, PASSPHRASE);
+    expect(await h.service.setPassphrase(NEW, true)).toMatchObject({ hasPassphrase: true, passphraseSaved: true });
+    const next = await keyOf(dir, NEW);
+    expect(opensVerifier(next, manifestOf(dir).encryption!)).toBe(true);
+    const sealed = envelopeFile(dir).secrets!['dbPassword']!;
+    expect(open(next, sealed, aad)).toBe('only on c');
+    expect(open(old, sealed, aad)).toBeNull();
+    expect(h.store.sync.config.get()).toMatchObject({ passphraseCiphertext: h.sealed.at(-1), replacePending: null });
+  });
+
+  it('interrupted after the entity files, resumes at the next start; the manifest is written last', async () => {
+    const dataDir = tempDir();
+    const store = createSqliteStore(path.join(dataDir, 'suite.db'));
+    stores.push(store);
+    const h = harness({ store });
+    const dir = await folderWithOthersSecret(h);
+    const before = readFileSync(path.join(dir, 'manifest.json'), 'utf8');
+    // The root can't take the manifest's temp file; the connections folder still takes the entity's.
+    chmodSync(dir, 0o555);
+    try {
+      await expect(h.service.setPassphrase(NEW, true)).rejects.toBeTruthy();
+    } finally {
+      chmodSync(dir, 0o755);
+    }
+    expect(readFileSync(path.join(dir, 'manifest.json'), 'utf8')).toBe(before);
+    expect(store.sync.config.get()?.replacePending).not.toBeNull();
+    h.service.close();
+    const again = harness({ store });
+    await again.service.start();
+    expect(again.service.status()).toMatchObject({ state: 'idle', hasPassphrase: true });
+    const next = await keyOf(dir, NEW);
+    expect(opensVerifier(next, manifestOf(dir).encryption!)).toBe(true);
+    expect(open(next, envelopeFile(dir).secrets!['dbPassword']!, aad)).toBe('only on c');
+    expect(store.sync.config.get()?.replacePending).toBeNull();
   });
 });

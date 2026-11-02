@@ -9,7 +9,8 @@ import { expect, onTestFinished } from 'vitest';
 import { contract, type ContractContext } from './_harness';
 
 // sync.* (WP 5.20, 2.47.0, 02 §5.ax): the target, scopes and secrets mode, the write-only passphrase, a run and the
-// review list. Owner: WP 5.20; mock-only until its PR 6 (the service, the handlers and the grant).
+// review list. Owner: WP 5.20. The folder cases run on the core since PR 6; the review-list cases need a folder another
+// computer filled, which the core's own sync tests build (test/sync), so they stay on the mock.
 
 const PASSPHRASE = 'a passphrase of the test';
 
@@ -26,7 +27,7 @@ function folder(): string {
  * same on the core from two computers' folders.
  */
 function withHolds({ target }: ContractContext): CoreClient {
-  if (target !== 'mock') throw new Error('The core syncs nothing until WP 5.20 PR 6');
+  if (target !== 'mock') throw new Error('The review-list cases run on the mock: the core’s own sync tests cover it');
   const mock = createMockCore({ scenario: 'sync', validateResults: true });
   onTestFinished(() => mock.close());
   return mock.createClient({ windowId: 'contract', validateResults: true });
@@ -55,7 +56,6 @@ contract('sync', ({ test }) => {
       expect(JSON.stringify(status)).not.toContain(PASSPHRASE);
       expect(JSON.stringify(await core.sync.items())).not.toContain(PASSPHRASE);
     },
-    { mockOnly: '5.20' },
   );
 
   test(
@@ -84,7 +84,6 @@ contract('sync', ({ test }) => {
       await chooseFiles([dir], 'sync');
       expect(await configure()).toMatchObject({ state: 'idle', target: { kind: 'folder', path: dir } });
     },
-    { mockOnly: '5.20' },
   );
 
   test(
@@ -178,6 +177,5 @@ contract('sync', ({ test }) => {
       await core.sync.disable();
       await expect(core.sync.now()).rejects.toMatchObject({ code: 'UNSUPPORTED' });
     },
-    { mockOnly: '5.20' },
   );
 });

@@ -20,10 +20,12 @@ import {
 import type { SavedPathGrants } from '../files/saved-grants';
 import type { EventBus, Logger } from '../services';
 import type { AppStore, SyncConfigRecord } from '../store/types';
-import { deriveKey, newEncryption, newSalt, opensVerifier, type SyncKey } from './crypto';
+import { deriveKey, newEncryption, newSalt, open, opensVerifier, seal, secretAad, type SyncKey } from './crypto';
 import { resolveItems, runSync, type EngineDeps, type ItemData, type RunReport } from './engine';
-import { cleanTemp, readManifest, writeManifest, type SyncRoot } from './folder';
-import { MANIFEST_FILE, SYNC_FORMAT_VERSION, type SyncEncryption } from './format';
+import { PortableConnectionSchema } from './entities/connections';
+import { cleanTemp, readManifest, readTarget, writeEntity, writeManifest, type SyncRoot } from './folder';
+import { EncryptionSchema, MANIFEST_FILE, SYNC_FORMAT_VERSION, type SyncEncryption } from './format';
+import { endpointOf } from './guards';
 import { folderTransport, type Transport } from './transport';
 import { watchSyncFolder, type SyncWatcher } from './watch';
 
@@ -95,7 +97,7 @@ export interface SyncServiceDeps {
   validateConnection: (draft: ConnectionDraft) => void;
   onEndpointChanged?: EngineDeps['onEndpointChanged'];
   onDeleted?: EngineDeps['onDeleted'];
-  /** PR 5's holds and secrets for one run, given the passphrase's key (null without one). */
+  /** PR 5's holds and secrets for one run, given the passphrase's key (null while secrets are excluded). */
   runHooks?: (key: SyncKey | null) => Promise<Partial<EngineDeps>>;
   now?: () => Date;
   hostname?: () => string;
@@ -110,7 +112,8 @@ export interface SyncService {
   disable(): Promise<SyncStatus>;
   /** Runs now (after a run under way, if any); UNSUPPORTED while off. */
   now(): Promise<SyncStatus>;
-  setPassphrase(passphrase: string | null): Promise<SyncStatus>;
+  /** `replace` re-seals every value in the folder under the new passphrase (the current one must be known here). */
+  setPassphrase(passphrase: string | null, replace?: boolean): Promise<SyncStatus>;
   items(): SyncItem[];
   resolve(itemIds: readonly string[], keep: 'local' | 'remote'): Promise<SyncStatus>;
   /** At core start: opens the saved passphrase and starts watching, when sync is on. */
@@ -211,6 +214,10 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
 
   const changed = (): void => deps.events.broadcast('sync.changed', status());
 
+  /** The holds and secrets for a run: the key only while secrets are encrypted. */
+  const hooksFor = (record: SyncConfigRecord) =>
+    deps.runHooks?.(record.secrets === 'encrypt' ? key : null) ?? Promise.resolve({});
+
   const engineBase = (record: SyncConfigRecord) => ({
     store,
     fileOptions: deps.fileOptions,
@@ -246,7 +253,7 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
           return snapshot;
         },
       };
-      const hooks = (await deps.runHooks?.(key)) ?? {};
+      const hooks = (await hooksFor(record)) ?? {};
       const report = await run(
         { ...engineBase(record), ...hooks, events: deps.events, kinds: kindsOf(record.scopes) },
         transport,
@@ -368,6 +375,122 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
     return keyring.available && !keyring.weak ? deps.secrets.encrypt(passphrase) : null;
   }
 
+  /** A replace waiting to finish (plan §3.3): the new encryption block, and the new passphrase sealed by main. */
+  interface Pending {
+    encryption: SyncEncryption;
+    passphraseCiphertext: string | null;
+    passphraseBackend: string | null;
+  }
+  const pendingOf = (record: SyncConfigRecord): Pending | null => {
+    try {
+      const value = JSON.parse(record.replacePending ?? 'null') as Partial<Pending> | null;
+      const encryption = EncryptionSchema.safeParse(value?.encryption);
+      return value && encryption.success
+        ? {
+            encryption: encryption.data,
+            passphraseCiphertext: value.passphraseCiphertext ?? null,
+            passphraseBackend: value.passphraseBackend ?? null,
+          }
+        : null;
+    } catch {
+      return null;
+    }
+  };
+
+  /**
+   * Re-seals every connection value in the folder that opens with `from` under `to`, whichever computer stored it;
+   * values that already open with `to` (a replace resumed) or with neither stay as they are. Entity files first.
+   */
+  async function reseal(root: SyncRoot, record: SyncConfigRecord, from: SyncKey, to: SyncKey): Promise<void> {
+    const snapshot = await readTarget(root, { versionPin: pinOf(record).version || null });
+    for (const envelope of snapshot.entries.values()) {
+      if (envelope.kind !== 'connection' || envelope.secrets === undefined) continue;
+      const portable = PortableConnectionSchema.safeParse(envelope.data);
+      if (!portable.success) continue;
+      const endpoint = endpointOf(portable.data);
+      let touched = false;
+      const secrets = { ...envelope.secrets };
+      for (const [name, sealed] of Object.entries(secrets)) {
+        const aad = secretAad(envelope.id, name, endpoint);
+        const plain = open(from, sealed, aad);
+        if (plain === null) continue;
+        secrets[name] = seal(to, plain, aad);
+        touched = true;
+      }
+      if (touched) await writeEntity(root, { ...envelope, secrets });
+    }
+  }
+
+  /** Finishes a replace: the files, then the manifest last, then the new passphrase here. */
+  async function finishReplace(
+    root: SyncRoot,
+    record: SyncConfigRecord,
+    from: SyncKey,
+    to: SyncKey,
+    pending: Pending,
+  ): Promise<void> {
+    const manifest = await readManifest(root, pinOf(record).version || null);
+    if (from !== to) await reseal(root, record, from, to);
+    await writeManifest(root, { ...manifest, encryption: pending.encryption });
+    key = to;
+    const latest = config() ?? record;
+    store.sync.config.set({
+      ...latest,
+      passphraseCiphertext: pending.passphraseCiphertext,
+      passphraseBackend: pending.passphraseBackend,
+      manifestPin: JSON.stringify({ ...pinOf(latest), encryption: encryptionHash(pending.encryption) }),
+      replacePending: null,
+    });
+  }
+
+  /**
+   * `replace` (plan §3.3): a new salt and verifier, every value in the folder re-sealed, the manifest written last and
+   * the old key kept until then. The new block and the sealed new passphrase wait in the config, so a restart finishes
+   * the step (start).
+   */
+  async function replacePassphrase(record: SyncConfigRecord, current: SyncKey, passphrase: string): Promise<void> {
+    const root = await rootOf(record);
+    const salt = newSalt();
+    const next = await deriveKey(passphrase, salt);
+    const sealed = await sealPassphrase(passphrase);
+    const pending: Pending = {
+      encryption: newEncryption(next, salt),
+      passphraseCiphertext: sealed?.ciphertext ?? null,
+      passphraseBackend: sealed?.backend ?? null,
+    };
+    store.sync.config.set({ ...record, replacePending: JSON.stringify(pending) });
+    await finishReplace(root, { ...record, replacePending: JSON.stringify(pending) }, current, next, pending);
+  }
+
+  /** A passphrase main sealed, as a key for `encryption`, or null when it doesn't open it. */
+  async function keyFor(ciphertext: string, encryption: SyncEncryption): Promise<SyncKey | null> {
+    const opened = await deriveKey(await deps.secrets.decrypt(ciphertext), encryption.salt);
+    return opensVerifier(opened, encryption) ? opened : null;
+  }
+
+  /**
+   * At start: the saved passphrase's key, while the manifest is the one it opened (the pin), and a replace left
+   * unfinished finished: its files and manifest with the old key, or only the config when the manifest was written.
+   */
+  async function openSaved(record: SyncConfigRecord): Promise<void> {
+    const root = await rootOf(record);
+    const manifest = await readManifest(root, pinOf(record).version || null);
+    const encryption = manifest.encryption;
+    const pending = pendingOf(record);
+    if (encryption === null) return;
+    if (pending?.passphraseCiphertext && encryptionHash(encryption) === encryptionHash(pending.encryption)) {
+      const next = await keyFor(pending.passphraseCiphertext, encryption);
+      if (next !== null) await finishReplace(root, record, next, next, pending);
+      return;
+    }
+    if (record.passphraseCiphertext === null || encryptionHash(encryption) !== pinOf(record).encryption) return;
+    key = await keyFor(record.passphraseCiphertext, encryption);
+    if (key !== null && pending?.passphraseCiphertext) {
+      const next = await keyFor(pending.passphraseCiphertext, pending.encryption);
+      if (next !== null) await finishReplace(root, record, key, next, pending);
+    }
+  }
+
   return {
     status,
 
@@ -432,9 +555,17 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
       return status();
     },
 
-    async setPassphrase(passphrase) {
+    async setPassphrase(passphrase, replace = false) {
       const record = config();
       if (record === null) throw suiteError('UNSUPPORTED', 'Sync is off');
+      if (replace) {
+        if (passphrase === null) throw invalid('passphraseUnknown', 'Enter the new passphrase');
+        if (key === null)
+          throw invalid('passphraseUnknown', 'Enter the current passphrase on this computer first');
+        await replacePassphrase(record, key, passphrase);
+        changed();
+        return status();
+      }
       if (passphrase === null) {
         key = null;
         store.sync.config.set({ ...record, passphraseCiphertext: null, passphraseBackend: null });
@@ -489,7 +620,7 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
     async resolve(itemIds, keep) {
       const record = config();
       if (record === null) throw suiteError('UNSUPPORTED', 'Sync is off');
-      await resolveItems(engineBase(record), itemIds, keep);
+      await resolveItems({ ...engineBase(record), ...(await hooksFor(record)) }, itemIds, keep);
       schedule(0);
       changed();
       return status();
@@ -498,20 +629,11 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
     async start() {
       const record = config();
       if (record === null) return;
-      if (record.passphraseCiphertext !== null) {
-        try {
-          const root = await rootOf(record);
-          const manifest = await readManifest(root, pinOf(record).version || null);
-          const passphrase = await deps.secrets.decrypt(record.passphraseCiphertext);
-          const encryption = manifest.encryption;
-          if (encryption !== null && encryptionHash(encryption) === pinOf(record).encryption) {
-            const opened = await deriveKey(passphrase, encryption.salt);
-            if (opensVerifier(opened, encryption)) key = opened;
-          }
-        } catch (cause) {
-          // The folder or the keyring isn't there now: sync asks for the passphrase, or fails its next run.
-          deps.logger.warn('The sync passphrase could not be opened', { code: toSuiteError(cause).code });
-        }
+      try {
+        await openSaved(record);
+      } catch (cause) {
+        // The folder or the keyring isn't there now: sync asks for the passphrase, or fails its next run.
+        deps.logger.warn('The sync passphrase could not be opened', { code: toSuiteError(cause).code });
       }
       await rootOf(record)
         .then(cleanTemp)

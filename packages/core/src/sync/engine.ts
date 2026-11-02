@@ -511,7 +511,7 @@ export async function runSync(
   const unwritten = new Set(failed.map((f) => keyOf(f.kind, f.id)));
   for (const failure of failed) {
     report.skipped++;
-    deps.logger.warn('A sync file was not written', failure);
+    deps.logger.warn('A sync file was not written', { ...failure });
   }
   for (const entity of exporting) {
     if (unwritten.has(keyOf(entity.kind, entity.id))) continue;

@@ -4,8 +4,11 @@ import { savedGrantsOf } from '../files';
 import { removeTargetLinks } from '../projects/service';
 import { egressOf, forgetEndpoint, runtimeInternals } from '../runtime/internals';
 import { validateRunnable } from '../runtime/runnable';
+import type { RuntimeSecretBroker } from '../runtime/secrets';
 import type { CoreServices } from '../services';
 import type { AppStore } from '../store/types';
+import { createSyncGuard } from './guards';
+import { loadSyncSecrets } from './secrets';
 import { createSyncService, fileOptionsOf, type SyncService } from './service';
 
 // The core's one sync service (WP 5.20 PR 6), per store, wired to the core: main's secret store for the passphrase,
@@ -17,8 +20,22 @@ const services = new WeakMap<AppStore, SyncService>();
 
 type SyncServices = Pick<
   CoreServices,
-  'store' | 'events' | 'logger' | 'paths' | 'main' | 'drivers' | 'connections'
+  'store' | 'events' | 'logger' | 'paths' | 'main' | 'drivers' | 'connections' | 'secrets'
 >;
+
+/**
+ * Whether an engine's driver asks for a password (its `password` field), so an endpoint change would send the one the
+ * user types to the new host (review of #515, item 4). An engine with no driver here counts as asking.
+ */
+export function needsPasswordOf(drivers: CoreServices['drivers']): (engine: string) => boolean {
+  return (engine) => {
+    try {
+      return drivers.get(engine).info.fields.some((field) => field.key === 'password');
+    } catch {
+      return true;
+    }
+  };
+}
 
 /** What sync's writes do after them, as the connection handlers do after theirs. */
 export function syncCleanup(core: SyncServices): {
@@ -40,6 +57,9 @@ export function syncOf(core: SyncServices): SyncService {
   let service = services.get(core.store);
   if (service === undefined) {
     const secrets = core.main.main.secrets;
+    // The runtime's broker has the non-prompting read; hand-built test services may not.
+    const broker = core.secrets as CoreServices['secrets'] & Partial<Pick<RuntimeSecretBroker, 'peekStored'>>;
+    const keyring = () => secrets.status();
     service = createSyncService({
       store: core.store,
       events: core.events,
@@ -59,6 +79,29 @@ export function syncOf(core: SyncServices): SyncService {
       fileOptions: fileOptionsOf(core.drivers),
       validateConnection: (draft) => validateRunnable(core, draft),
       ...syncCleanup(core),
+      // PR 5's holds and secrets, loaded once per run (main decrypts what the keyring holds).
+      async runHooks(key) {
+        const sealed = await loadSyncSecrets({
+          store: core.store,
+          broker: {
+            peekStored: (id, secret) => broker.peekStored?.(id, secret) ?? Promise.resolve(null),
+            encrypt: (plaintext) => core.secrets.encrypt(plaintext),
+            status: keyring,
+          },
+          key,
+          logger: core.logger,
+        });
+        return {
+          secretsMac: sealed.secretsMac,
+          sealSecrets: sealed.sealSecrets,
+          importSecrets: sealed.importSecrets,
+          guard: createSyncGuard({
+            store: core.store,
+            replaces: sealed.replaces,
+            needsPassword: needsPasswordOf(core.drivers),
+          }),
+        };
+      },
     });
     services.set(core.store, service);
   }
