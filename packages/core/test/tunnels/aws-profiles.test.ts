@@ -11,7 +11,12 @@ import { ensureCloudTool, type CloudToolSearch } from '#core/tunnels/tools';
 // rule; and the region comes from the connection, the profile, then the environment.
 
 const posix = process.platform !== 'win32';
-const AWS = { tool: 'aws' as const, program: path.join(import.meta.dirname, 'fixtures', 'bin', 'aws'), prefixArgs: [], configured: false };
+const AWS = {
+  tool: 'aws' as const,
+  program: path.join(import.meta.dirname, 'fixtures', 'bin', 'aws'),
+  prefixArgs: [],
+  configured: false,
+};
 
 let temp = '';
 beforeEach(() => {
@@ -27,22 +32,24 @@ const deps = (env: Record<string, string> = {}) => ({
 
 describe.skipIf(!posix)('awsProfiles', () => {
   it('lists the profiles, without names that fail the profile rule', async () => {
-    expect(await awsProfiles(AWS, deps({ FAKE_CLOUD_PROFILES: 'default,dev,-x,prod sso,team@corp' }))).toEqual([
-      'default',
-      'dev',
-      'team@corp',
-    ]);
+    expect(
+      await awsProfiles(AWS, deps({ FAKE_CLOUD_PROFILES: 'default,dev,-x,prod sso,team@corp' })),
+    ).toEqual(['default', 'dev', 'team@corp']);
   });
 });
 
 describe.skipIf(!posix)('awsRegion', () => {
   it("takes the connection's region, else the profile's, else the environment's", async () => {
     expect(await awsRegion({ region: 'us-east-1', profile: null }, AWS, deps())).toBe('us-east-1');
-    expect(await awsRegion({ region: null, profile: 'dev' }, AWS, deps({ FAKE_CLOUD_REGION: 'eu-central-1' }))).toBe(
-      'eu-central-1',
-    );
     expect(
-      await awsRegion({ region: null, profile: null }, AWS, deps({ FAKE_CLOUD_REGION: '', AWS_REGION: 'ap-south-1' })),
+      await awsRegion({ region: null, profile: 'dev' }, AWS, deps({ FAKE_CLOUD_REGION: 'eu-central-1' })),
+    ).toBe('eu-central-1');
+    expect(
+      await awsRegion(
+        { region: null, profile: null },
+        AWS,
+        deps({ FAKE_CLOUD_REGION: '', AWS_REGION: 'ap-south-1' }),
+      ),
     ).toBe('ap-south-1');
     expect(await awsRegion({ region: null, profile: null }, AWS, deps({ FAKE_CLOUD_REGION: '' }))).toBeNull();
   });

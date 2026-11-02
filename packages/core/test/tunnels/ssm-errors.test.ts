@@ -63,7 +63,8 @@ const failure = (config: SsmTunnelConfig, ctx: SsmContext) =>
     () => {
       throw new Error('expected the tunnel to fail');
     },
-    (error: unknown) => error as { code: string; message: string; hint?: string; detail?: string; data?: object },
+    (error: unknown) =>
+      error as { code: string; message: string; hint?: string; detail?: string; data?: object },
   );
 
 describe.skipIf(!posix)('SSM failures through the fake AWS CLI', () => {

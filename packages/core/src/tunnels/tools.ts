@@ -397,6 +397,7 @@ export async function cloudToolStatus(
       return { ...status, version: null, problem: 'notApproved' };
     }
   const version = await versionOf(found, search, deps);
-  const outdated = tool === 'sessionManagerPlugin' && version !== null && olderVersion(version, PLUGIN_ENV_VERSION);
+  const outdated =
+    tool === 'sessionManagerPlugin' && version !== null && olderVersion(version, PLUGIN_ENV_VERSION);
   return { ...status, version, problem: outdated ? 'outdated' : null };
 }

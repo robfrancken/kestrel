@@ -4,7 +4,8 @@ import type { TunnelConfig } from '@suite/contracts';
 import { listenLoopback } from '@suite/egress';
 
 import type { HostRule } from '#core/egress/owners';
-import { runInvocation, type RunDeps, type RunResult, type Invocation } from '#core/runtime/pre-connect/run';
+import type { Invocation } from '#core/runtime/pre-connect/command';
+import { runInvocation, type RunDeps, type RunResult } from '#core/runtime/pre-connect/run';
 import { awsEnvironment, toolCwd } from './env';
 import type { CloudPhase } from './errors';
 import type { TunnelSpec } from './supervisor';
@@ -78,8 +79,13 @@ function environment(config: Pick<SsmTunnelConfig, 'accessKeyId'>, ctx: SsmConte
 }
 
 /** The profile argument: none with typed keys, which replace the profile and its chain. */
-const profileArgs = (config: Pick<SsmTunnelConfig, 'accessKeyId' | 'profile'>, secret: string | null): string[] =>
-  config.profile !== null && !(config.accessKeyId !== null && secret !== null) ? [`--profile=${config.profile}`] : [];
+const profileArgs = (
+  config: Pick<SsmTunnelConfig, 'accessKeyId' | 'profile'>,
+  secret: string | null,
+): string[] =>
+  config.profile !== null && !(config.accessKeyId !== null && secret !== null)
+    ? [`--profile=${config.profile}`]
+    : [];
 
 /** The supervisor's spec for an SSM tunnel (§3.2): a new inner port at each start, ready on the plugin's line. */
 export function ssmTunnelSpec(config: SsmTunnelConfig, ctx: SsmContext): TunnelSpec {
@@ -112,8 +118,7 @@ export function ssmTunnelSpec(config: SsmTunnelConfig, ctx: SsmContext): TunnelS
     },
     // The plugin listens on `localhost`: IPv4 first, then IPv6.
     innerHost: async (port) => {
-      for (const host of ['127.0.0.1', '::1'])
-        if (await accepts(ctx.socket, host, port)) return host;
+      for (const host of ['127.0.0.1', '::1']) if (await accepts(ctx.socket, host, port)) return host;
       throw new Error(`Nothing accepted on localhost:${port}`);
     },
     label: `AWS SSM through ${config.target} to ${config.remoteHost}:${config.remotePort}`,
@@ -162,7 +167,9 @@ async function awsOnce(
     platform,
     ...(deps.home ? { home: deps.home } : {}),
   });
-  const pathName = Object.keys(env).find((name) => (platform === 'win32' ? name.toUpperCase() : name) === 'PATH');
+  const pathName = Object.keys(env).find(
+    (name) => (platform === 'win32' ? name.toUpperCase() : name) === 'PATH',
+  );
   const { stdout } = await (deps.run ?? runInvocation)(
     {
       program: aws.program,
@@ -182,7 +189,12 @@ async function awsOnce(
 /** The profiles `aws configure list-profiles` names, without any that fail the profile rule. */
 export async function awsProfiles(aws: CloudToolLaunch, deps: AwsOneShotDeps): Promise<string[]> {
   const stdout = await awsOnce(aws, ['configure', 'list-profiles'], deps);
-  return filterAwsProfiles(stdout.split(/\r?\n/).map((line) => line.trim()).filter((line) => line !== ''));
+  return filterAwsProfiles(
+    stdout
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line !== ''),
+  );
 }
 
 /**

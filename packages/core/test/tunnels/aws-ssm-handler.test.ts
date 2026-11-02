@@ -33,7 +33,10 @@ function start(confirmProgram: boolean) {
   handles.push(core);
   const [client, server] = createMemoryPair();
   core.connect(server);
-  return { client: createCoreClient(client, { windowId: 'w1', validateResults: true }), programs: main.programs };
+  return {
+    client: createCoreClient(client, { windowId: 'w1', validateResults: true }),
+    programs: main.programs,
+  };
 }
 
 describe.skipIf(process.platform === 'win32')('connections.cloud.awsProfiles', () => {
@@ -46,6 +49,8 @@ describe.skipIf(process.platform === 'win32')('connections.cloud.awsProfiles', (
 
   it('runs nothing when the box is declined', async () => {
     const { client } = start(false);
-    await expect(client.connections.cloud.awsProfiles()).rejects.toMatchObject({ code: expect.any(String) as string });
+    await expect(client.connections.cloud.awsProfiles()).rejects.toMatchObject({
+      code: expect.any(String) as string,
+    });
   });
 });

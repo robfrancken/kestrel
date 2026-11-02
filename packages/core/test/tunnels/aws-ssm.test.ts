@@ -96,7 +96,9 @@ function contextFor(extra: Record<string, string> = {}, secret: string | null = 
     connectionId: 'c1',
     socket: () => new net.Socket(),
     env: {
-      PATH: [path.dirname(process.execPath), '/usr/bin', '/bin', extra['DECOY'] ?? ''].filter(Boolean).join(':'),
+      PATH: [path.dirname(process.execPath), '/usr/bin', '/bin', extra['DECOY'] ?? '']
+        .filter(Boolean)
+        .join(':'),
       HOME: temp,
       FAKE_CLOUD_UPSTREAM: String(echoPort),
       ...extra,
@@ -224,7 +226,8 @@ describe.skipIf(!posix)('an SSM tunnel through the fake AWS CLI', () => {
     expect(await echoed(first, 'one')).toBe('one');
     first.destroy();
     const until = Date.now() + 5_000;
-    while (tunnel.state() !== 'reconnecting' && Date.now() < until) await new Promise((r) => setTimeout(r, 20));
+    while (tunnel.state() !== 'reconnecting' && Date.now() < until)
+      await new Promise((r) => setTimeout(r, 20));
     expect(await echoed(await dial(port), 'two')).toBe('two');
     expect(tunnel.localPort).toBe(port);
     expect(events.map((e) => e.type)).toEqual(['reconnecting', 'reconnected']);
