@@ -1,4 +1,4 @@
-import type { SqlDialect } from '@suite/sql-tools';
+import { sideEffectCalls, type SqlDialect } from '@suite/sql-tools';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -64,5 +64,85 @@ describe('outsideFunction and ambiguity', () => {
     expect(ambiguity("SELECT 'C:\\\\temp' AS path", 'mysql')).toMatch(/backslash/);
     expect(ambiguity("SELECT 'C:\\temp' AS path", 'postgres')).toBeNull();
     expect(ambiguity('SELECT u & "flags" FROM settings', 'postgres')).toBeNull();
+  });
+});
+
+// WP 5.5 PR 2 (plan §2.11, approval change 4): ClickHouse's table functions, engines and dictionary sources that reach
+// outside the server, the dictionary and server-setting functions, and prefix entries for the families the static list
+// can't keep up with (`icebergS3Cluster`, `deltaLakeLocal`, …).
+describe('ClickHouse', () => {
+  const called = (sql: string) => outsideFunction(sql, 'clickhouse', 'clickhouse');
+
+  it.each([
+    ["SELECT * FROM s3('x')", 's3'],
+    ["SELECT * FROM remote('h', db.t)", 'remote'],
+    ["SELECT dictGet('d', 'a', 1)", 'dictget'],
+    ["SELECT dictGetOrDefault('d', 'a', 1, 0)", 'dictgetordefault'],
+    ["SELECT joinGet('j', 'v', 1)", 'joinget'],
+    ["SELECT getMacro('shard')", 'getmacro'],
+    ["SELECT getServerSetting('path')", 'getserversetting'],
+    ["SELECT * FROM url('http://x', CSV)", 'url'],
+    ["SELECT * FROM `URL`('http://x', CSV)", 'url'],
+    ["SELECT * FROM jdbc('x', 't')", 'jdbc'],
+    ["SELECT * FROM gcs('x')", 'gcs'],
+  ])('%s calls %s', (sql, name) => {
+    expect(called(sql)).toBe(name);
+  });
+
+  it.each([
+    'icebergS3Cluster',
+    'deltaLakeLocal',
+    'hudiCluster',
+    'paimonS3',
+    'azureBlobStorageCluster',
+    's3Cluster',
+    'hdfsCluster',
+    'urlCluster',
+    'fileCluster',
+    'remoteSecure',
+    'mysqlx',
+    'postgresqlx',
+    'mongodb',
+    'materializedPostgreSQL',
+    'dataLakeCatalog',
+  ])('refuses %s by its prefix or name', (name) => {
+    expect(called(`SELECT * FROM ${name}('x')`)).toBe(name.toLowerCase());
+  });
+
+  it('reads a name in Unicode quotes, and calls with Unicode spaces before the parenthesis', () => {
+    expect(called("SELECT * FROM “icebergS3Cluster”('x')")).toBe('icebergs3cluster');
+    expect(called("SELECT * FROM url\u200b('x')")).toBe('url');
+    expect(called("SELECT * FROM url\u0085('x')")).toBe('url');
+  });
+
+  it('takes the gate’s own list from sql-tools, families included', () => {
+    for (const entry of sideEffectCalls('clickhouse'))
+      expect(OUTSIDE_FUNCTIONS['clickhouse']).toContain(entry);
+    for (const name of [
+      'gcsCluster',
+      'hive',
+      'paimonAzure',
+      'deltaLakeCluster',
+      's3Queue',
+      'distributed',
+      'cassandra',
+    ])
+      expect(called(`SELECT * FROM ${name}('x')`), name).toBe(name.toLowerCase());
+  });
+
+  it('leaves local table functions alone', () => {
+    for (const sql of [
+      'SELECT count() FROM numbers(5)',
+      'SELECT * FROM numbers_mt(5), zeros(1)',
+      "SELECT * FROM generateRandom('a UInt8') LIMIT 1",
+      "SELECT 's3(x)', url FROM t -- url('x')",
+    ])
+      expect(called(sql), sql).toBeNull();
+  });
+
+  it('says why a backslash in a quoted name can be read two ways', () => {
+    expect(ambiguity("SELECT * FROM `ur\\l`('x')", 'clickhouse')).toMatch(/backslash/);
+    expect(ambiguity("SELECT 'a\\b' AS s", 'clickhouse')).toBeNull();
+    expect(reachesOutside("SELECT * FROM `s\\3`('x')", 'clickhouse', 'clickhouse')).not.toBeNull();
   });
 });

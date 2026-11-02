@@ -1,3 +1,4 @@
+import type { SafetyReason } from '@suite/contracts';
 import type { DialectOptions, ParamTypes } from 'sql-formatter';
 
 import type { SqlDialect } from '../types';
@@ -65,8 +66,40 @@ export interface DialectRules {
   readonly alsoLexedAs: SqlDialect | null;
   /** `$$…$$` and `$tag$…$tag$` strings, and `$1` positional parameters. */
   readonly dollarQuotes: boolean;
+  /**
+   * ClickHouse's heredocs: `$$…$$` and `$tag$…$tag$` strings, the tag ASCII word characters (so `$1$x$1$` is one), and
+   * no `$1` parameters. An opener the rest of the text never closes isn't one: `$$` is then a `$` token and `$t$x` a
+   * name (`dollarNames`), which the lexer can only tell at the end of the input.
+   */
+  readonly heredocs: boolean;
+  /**
+   * `$` may start or continue a bare name (`$x`, `a$b`, `$1`), never a parameter or a money literal. A name that starts
+   * with digits (`1a`) takes no `$`, as ClickHouse reads it: `1a$$…$$` is `1a` and a heredoc.
+   */
+  readonly dollarNames: boolean;
+  /**
+   * A backslash escapes the next character in `"…"` and `` `…` `` names, which also close on a doubled quote;
+   * `quoteIdentifier` then doubles backslashes too.
+   */
+  readonly identifierEscapes: boolean;
+  /** `‘…’` is a string and `“…”` a quoted name, each closed by its first right-hand quote, without escapes. */
+  readonly unicodeQuotes: boolean;
+  /**
+   * Names are ASCII (`[A-Za-z0-9_$]`), and every other non-ASCII character outside strings, quoted names and comments
+   * that isn't one of `extraSpaces` is an `other` token on its own. ClickHouse reads such a character as an error (or
+   * U+2212 as a minus), and a reading that differs could hide a call, so `classify` gives a statement with an `other`
+   * token (but `:`, `$` and `@`, which are tokens there) `unknown`.
+   */
+  readonly asciiWords: boolean;
   /** `#` starts a line comment. */
   readonly hashComments: boolean;
+  /**
+   * `#` starts a comment only when a space or `!` follows it (`# note`, `#!shebang`); otherwise it is an `other` token
+   * on its own, a lexer error the classifier fails closed on (ClickHouse's `#x`).
+   */
+  readonly hashCommentNeedsSpace: boolean;
+  /** `//` starts a line comment. */
+  readonly slashComments: boolean;
   /** `--` starts a comment only when whitespace or a control character follows it. */
   readonly dashCommentNeedsSpace: boolean;
   /** Block comments nest: `/* /* *\/ *\/`. */
@@ -95,11 +128,23 @@ export interface DialectRules {
   readonly namedParameterPrefixes: string;
   /** `?`, `?|` and `?&` are also operators (Postgres jsonb): findParameters reads a `?` between operands as one. */
   readonly questionMarkOperator: boolean;
+  /**
+   * The `?` operator is a ternary (`cond ? a : b`): in `findParameters`, the next `:` at its parenthesis depth closes
+   * it and is never a `:name` prefix, so `a ? b :c` has no parameter.
+   */
+  readonly ternaryColon: boolean;
+  /**
+   * The server's own substitutions, `{name:Type}`, lexed token by token like any SQL (so a `'}'` in the type is a
+   * string). `findParameters` skips the type, up to the `}` that closes the `{` (parentheses counted), so its `:` is
+   * never a `:name` prefix.
+   */
+  readonly substitutions: boolean;
   /** Every non-ASCII character is an identifier character, non-ASCII spaces included (the server's own rule). */
   readonly unicodeIdentifiers: boolean;
   /**
    * Non-ASCII characters that are spaces outside strings, quoted names and comments, even with `unicodeIdentifiers`:
-   * DuckDB's parser replaces these with ASCII spaces before it reads the SQL.
+   * DuckDB's parser replaces these with ASCII spaces before it reads the SQL. When set, they are the only non-ASCII
+   * spaces (ClickHouse's own list, which differs from JavaScript's `\s`).
    */
   readonly extraSpaces: string;
   /** A name `quoteName` may leave bare: one the dialect reads back as the same name. */
@@ -127,6 +172,13 @@ export interface DialectRules {
   readonly batchSeparator: boolean;
   /** `;` ends a piece. False where pieces are batches: `;` then ends a statement inside one, never the batch. */
   readonly semicolonEnds: boolean;
+  /** `\G` outside quotes ends a statement, as `;` does (ClickHouse's vertical-output delimiter). */
+  readonly splitOnVerticalDelimiter: boolean;
+  /**
+   * A top-level `PARALLEL WITH` joins statements the server runs together, as one query (ClickHouse): the splitter keeps
+   * the piece whole, and `classify`, `statementsIn` and `countStatements` take each statement on its own.
+   */
+  readonly parallelWith: boolean;
   /**
    * The largest piece a stream holds, in UTF-16 bytes (the driver's count); a stream fails as soon as the piece it
    * holds passes it, before reading on. Null for no cap.
@@ -146,6 +198,35 @@ export interface DialectRules {
   /** First words, beyond INSERT, MERGE and REPLACE, of statements that write rows (CockroachDB's UPSERT). */
   readonly extraWrites: ReadonlySet<string>;
   /**
+   * First words, beyond CREATE, ALTER, DROP, TRUNCATE, RENAME, GRANT and REVOKE, of statements that change the schema,
+   * with the reasons each always has (ClickHouse's `DETACH`, which hides the object until it is attached again: `drop`).
+   */
+  readonly extraDdl: ReadonlyMap<string, readonly SafetyReason[]>;
+  /**
+   * First words of statements that are `unknown` whatever follows: they reach the server's disks, other sessions or the
+   * whole server (ClickHouse's SYSTEM, KILL, OPTIMIZE, BACKUP, RESTORE and WATCH).
+   */
+  readonly unknownStarts: ReadonlySet<string>;
+  /**
+   * By a statement's first word, words at its top level that make it reach the server's files, disks or Keeper:
+   * `unknown` (ClickHouse's `ALTER … FREEZE`, `… TO DISK`, `ATTACH TABLE … FROM '<path>'`).
+   */
+  readonly outsideWords: ReadonlyMap<string, ReadonlySet<string>>;
+  /** Word sequences that make any statement `unknown` wherever they appear (ClickHouse's `INTO OUTFILE`). */
+  readonly outsidePhrases: readonly (readonly string[])[];
+  /**
+   * `ALTER TABLE` takes ClickHouse's actions: a top-level `UPDATE … WHERE` or `DELETE WHERE` action writes rows, with
+   * the reasons its own WHERE gives (`WHERE 1` → `missingWhere`, and `deleteAll` for DELETE). With other actions the
+   * ALTER is ddl too. Actions may be in parentheses (`ALTER TABLE t (DELETE WHERE 1)`), which are read as if absent.
+   */
+  readonly alterMutations: boolean;
+  /** The leading words of ALTER actions, beyond DROP and TRUNCATE, that can remove rows: `alterDrop`. */
+  readonly alterDrops: readonly (readonly string[])[];
+  /** Top-level words, beyond RETURNING, ORDER and LIMIT, that end an UPDATE's or DELETE's WHERE (`SETTINGS`). */
+  readonly whereEnds: ReadonlySet<string>;
+  /** WITH only ever leads a query (ClickHouse's, which also names expressions: `WITH 1 AS x SELECT x`). */
+  readonly withIsQuery: boolean;
+  /**
    * CockroachDB's statement sources: a `[` that doesn't follow a value (`FROM [DELETE … RETURNING id]`) holds a
    * statement, which is classified with the one around it; `[FUNCTION n]` calls a function by its id.
    */
@@ -157,6 +238,11 @@ export interface DialectRules {
   readonly implicitStatements: ImplicitStatements | null;
   /** Built-in functions with side effects, upper-cased: a statement that calls one, anywhere, is `unknown`. */
   readonly sideEffectFunctions: ReadonlySet<string>;
+  /**
+   * Upper-cased prefixes of function families with side effects (ClickHouse's `ICEBERG`, `S3`, `URL` …), matched as
+   * `sideEffectFunctions` are, so a member a release adds is caught too. `sideEffectCalls` gives both to the core.
+   */
+  readonly sideEffectPrefixes: readonly string[];
   /**
    * Schemas whose functions have side effects, upper-cased (`crdb_internal`): a call `schema.f(…)` is `unknown`, and
    * so is a SET or set_config that names one, which could put it on the search path.
@@ -205,6 +291,13 @@ export interface DialectRules {
   readonly fileStatements: readonly (readonly string[])[];
   /** `SET PASSWORD` changes an account. */
   readonly setPassword: boolean;
+  /** `SET DEFAULT ROLE` changes a user's default roles: ddl, not session. */
+  readonly setDefaultRole: boolean;
+  /**
+   * Settings, upper-cased, that keep read-only on only at 1 or 2 (ClickHouse's `readonly`). Set to anything else in a
+   * SET, or in a SETTINGS clause at any depth, they add `disablesReadOnly`.
+   */
+  readonly readOnlySettings: ReadonlySet<string>;
 
   // Startup SQL (spec 10.5 §7.3).
   /**
@@ -243,6 +336,19 @@ export const RULES: Readonly<Record<SqlDialect, DialectRules>> = {
 };
 
 export const rulesFor = (dialect: SqlDialect): DialectRules => RULES[dialect];
+
+/**
+ * A dialect's functions with side effects as the core's function lists write them (WP 5.5, review of #497): lower
+ * case, a family prefix ending in `*`. The core's MCP and `ai` checks take ClickHouse's from here, so the gate and the
+ * bridge read one list.
+ */
+export function sideEffectCalls(dialect: SqlDialect): string[] {
+  const { sideEffectFunctions, sideEffectPrefixes } = RULES[dialect];
+  return [
+    ...sideEffectPrefixes.map((prefix) => `${prefix.toLowerCase()}*`),
+    ...[...sideEffectFunctions].map((name) => name.toLowerCase()),
+  ];
+}
 
 // The SQL dialect an engine writes (WP 5.7), where no driver is at hand to say: the app's features, the core's
 // fallback and the mock all take it from here. A dialect's own id names its engine; libSQL writes SQLite's SQL.

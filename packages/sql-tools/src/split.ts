@@ -15,6 +15,8 @@ import type { SqlDialect, StatementRange } from './types';
 //   with the active delimiter.
 // - SQLite: `CREATE TRIGGER … BEGIN … END` bodies (with `CASE … END` inside).
 // - SQL Server: pieces are batches, which end at GO lines only (`batchSeparator`); `GO <count>` is a piece of its own.
+// - ClickHouse: `\G` ends a statement as `;` does (the lexer marks it a delimiter), and a heredoc opener nothing closes
+//   is known only at the end of the input, so the stream holds the statement until then.
 // A range starts at the statement's first token that is not whitespace or a comment, and ends after its last token
 // that is not whitespace, before the delimiter. Statements that are only whitespace or comments are dropped.
 

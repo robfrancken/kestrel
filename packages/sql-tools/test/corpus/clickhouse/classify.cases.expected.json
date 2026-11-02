@@ -1,0 +1,1264 @@
+{
+  "SELECT": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "SELECT with a ternary": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "SELECT from a local table function": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "WITH a subquery": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "WITH an expression": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "WITH a side effect": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "EXISTS": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "SHOW CREATE TABLE": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "DESCRIBE": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "DESC": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "DESCRIBE a table function": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "CHECK TABLE": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "CHECK GRANT": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "EXPLAIN": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "EXPLAIN AST": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "EXPLAIN ESTIMATE": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "EXPLAIN with settings of a DELETE": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "EXPLAIN of an INSERT": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "EXPLAIN of an outside call": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "INSERT": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "INSERT INTO TABLE": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "INSERT INTO FUNCTION": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "INSERT INTO FUNCTION s3": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "INSERT from an outside call": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "lightweight DELETE": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "lightweight DELETE without WHERE": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"]
+      }
+    ]
+  },
+  "lightweight DELETE WHERE 1 with settings": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"]
+      }
+    ]
+  },
+  "lightweight UPDATE": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "lightweight UPDATE without WHERE": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere"]
+      }
+    ]
+  },
+  "ALTER UPDATE": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "ALTER UPDATE WHERE 1": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere"]
+      }
+    ]
+  },
+  "ALTER UPDATE WHERE true": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere"]
+      }
+    ]
+  },
+  "ALTER UPDATE of two columns": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "ALTER UPDATE with a subquery": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "ALTER UPDATE in a partition": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere"]
+      }
+    ]
+  },
+  "ALTER DELETE": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "ALTER DELETE WHERE true": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"]
+      }
+    ]
+  },
+  "ALTER DELETE WHERE 1 = 1": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"]
+      }
+    ]
+  },
+  "ALTER DELETE on a cluster": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "ALTER DELETE with settings": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"]
+      }
+    ]
+  },
+  "ALTER with a structure change and a mutation": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "ALTER with two mutations": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere"]
+      }
+    ]
+  },
+  "ALTER DELETE WHERE 1, then a drop": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["missingWhere", "alterDrop", "deleteAll"]
+      }
+    ]
+  },
+  "ALTER UPDATE with a function named like an action": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "ALTER DROP COLUMN c": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["alterDrop"]
+      }
+    ]
+  },
+  "ALTER DROP PARTITION 202610": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["alterDrop"]
+      }
+    ]
+  },
+  "ALTER DROP PART 'p'": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["alterDrop"]
+      }
+    ]
+  },
+  "ALTER DROP DETACHED PARTITION 1": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["alterDrop"]
+      }
+    ]
+  },
+  "ALTER DROP DETACHED PART 'p'": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["alterDrop"]
+      }
+    ]
+  },
+  "ALTER DROP INDEX i": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["alterDrop"]
+      }
+    ]
+  },
+  "ALTER DETACH PARTITION 1": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["alterDrop"]
+      }
+    ]
+  },
+  "ALTER DETACH PART 'p'": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["alterDrop"]
+      }
+    ]
+  },
+  "ALTER REPLACE PARTITION 1 FROM s": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["alterDrop"]
+      }
+    ]
+  },
+  "ALTER MOVE PARTITION 1 TO TABLE s": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["alterDrop"]
+      }
+    ]
+  },
+  "ALTER MODIFY TTL d + INTERVAL 1 DAY": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["alterDrop"]
+      }
+    ]
+  },
+  "ALTER MATERIALIZE TTL": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["alterDrop"]
+      }
+    ]
+  },
+  "ALTER CLEAR COLUMN c IN PARTITION 1": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["alterDrop"]
+      }
+    ]
+  },
+  "ALTER CLEAR INDEX i": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["alterDrop"]
+      }
+    ]
+  },
+  "ALTER ADD COLUMN": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "ALTER MODIFY COMMENT": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "ALTER FREEZE": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "ALTER UNFREEZE WITH NAME 'b'": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "ALTER FETCH PARTITION 1 FROM '/clickhouse/tables/t'": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "ALTER MOVE PARTITION 1 TO DISK 'd'": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "ALTER MOVE PART 'p' TO VOLUME 'v'": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "DETACH TABLE t": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["drop"]
+      }
+    ]
+  },
+  "DETACH TABLE t PERMANENTLY": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["drop"]
+      }
+    ]
+  },
+  "DETACH VIEW v": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["drop"]
+      }
+    ]
+  },
+  "DETACH DICTIONARY d": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["drop"]
+      }
+    ]
+  },
+  "DETACH DATABASE d": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["drop"]
+      }
+    ]
+  },
+  "ATTACH TABLE FROM a path": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "ATTACH TABLE": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "CREATE TABLE": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "DROP TABLE": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["drop"]
+      }
+    ]
+  },
+  "TRUNCATE": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["truncate"]
+      }
+    ]
+  },
+  "RENAME": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "EXCHANGE": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "UNDROP": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "GRANT": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "REVOKE": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "MOVE": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "SET DEFAULT ROLE": {
+    "classify": [
+      {
+        "kind": "ddl"
+      }
+    ]
+  },
+  "an S3 engine": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a URL engine without columns": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a Kafka engine without parentheses": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a quoted Kafka engine": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a MySQL database engine": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a MySQL dictionary source": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "url": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a backtick-quoted url": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a Unicode-quoted url": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "an escape in a quoted call": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "remoteSecure": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a call inside a subquery": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "SET": {
+    "classify": [
+      {
+        "kind": "session"
+      }
+    ]
+  },
+  "SET readonly = 0": {
+    "classify": [
+      {
+        "kind": "session",
+        "reasons": ["disablesReadOnly"]
+      }
+    ]
+  },
+  "SET readonly = 2": {
+    "classify": [
+      {
+        "kind": "session"
+      }
+    ]
+  },
+  "SET readonly = 1": {
+    "classify": [
+      {
+        "kind": "session"
+      }
+    ]
+  },
+  "SET readonly to a quoted zero": {
+    "classify": [
+      {
+        "kind": "session",
+        "reasons": ["disablesReadOnly"]
+      }
+    ]
+  },
+  "SET a quoted readonly = 0": {
+    "classify": [
+      {
+        "kind": "session",
+        "reasons": ["disablesReadOnly"]
+      }
+    ]
+  },
+  "SET readonly = 0 after another setting": {
+    "classify": [
+      {
+        "kind": "session",
+        "reasons": ["disablesReadOnly"]
+      }
+    ]
+  },
+  "SET ROLE": {
+    "classify": [
+      {
+        "kind": "session"
+      }
+    ]
+  },
+  "USE": {
+    "classify": [
+      {
+        "kind": "session"
+      }
+    ]
+  },
+  "a query's SETTINGS readonly = 0": {
+    "classify": [
+      {
+        "kind": "read",
+        "reasons": ["disablesReadOnly"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "an INSERT's SETTINGS readonly = 0": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["disablesReadOnly"]
+      }
+    ]
+  },
+  "a query's other settings": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "a column named readonly": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "SYSTEM DROP DNS CACHE": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "KILL QUERY WHERE 1": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "OPTIMIZE TABLE t FINAL": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "BACKUP TABLE t TO Disk('b', 'x')": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "RESTORE TABLE t FROM Disk('b', 'x')": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "WATCH lv": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "INTO OUTFILE": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "INTO OUTFILE after an INSERT": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "anything else": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "BEGIN": {
+    "classify": [
+      {
+        "kind": "transaction"
+      }
+    ]
+  },
+  "BEGIN TRANSACTION": {
+    "classify": [
+      {
+        "kind": "transaction"
+      }
+    ]
+  },
+  "COMMIT": {
+    "classify": [
+      {
+        "kind": "transaction"
+      }
+    ]
+  },
+  "ROLLBACK": {
+    "classify": [
+      {
+        "kind": "transaction"
+      }
+    ]
+  },
+  "INSERT INTO TABLE FUNCTION": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "INSERT FROM INFILE": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a substitution called as a function": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a substitution as a table": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "PARALLEL WITH after a SET": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["drop"]
+      }
+    ]
+  },
+  "PARALLEL WITH after USE": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["drop"]
+      }
+    ]
+  },
+  "PARALLEL WITH after a SELECT": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["drop"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "PARALLEL WITH after SHOW": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["truncate"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "PARALLEL WITH after a CREATE": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["drop"]
+      }
+    ]
+  },
+  "PARALLEL WITH of two writes": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"]
+      }
+    ]
+  },
+  "PARALLEL WITH of two reads": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "PARALLEL WITH turning readonly off": {
+    "classify": [
+      {
+        "kind": "session",
+        "reasons": ["disablesReadOnly"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "a parenthesised DELETE": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"]
+      }
+    ]
+  },
+  "a parenthesised DROP PARTITION": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["alterDrop"]
+      }
+    ]
+  },
+  "a parenthesised MODIFY TTL": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["alterDrop"]
+      }
+    ]
+  },
+  "a parenthesised FREEZE": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a parenthesised FETCH PARTITION": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a parenthesised MOVE PARTITION TO DISK": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "parenthesised actions with a structure change": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["missingWhere", "deleteAll"]
+      }
+    ]
+  },
+  "two parenthesised actions": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["missingWhere", "alterDrop"]
+      }
+    ]
+  },
+  "doubly parenthesised actions on a cluster": {
+    "classify": [
+      {
+        "kind": "write"
+      }
+    ]
+  },
+  "a parenthesised action of a temporary table": {
+    "classify": [
+      {
+        "kind": "write",
+        "reasons": ["missingWhere", "deleteAll"]
+      }
+    ]
+  },
+  "icebergS3Cluster": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "deltaLakeLocal": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "paimonS3": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "hudiCluster": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "gcsCluster": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "hive": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a local function under a family prefix fails closed": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a DELETE after WITH": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["missingWhere", "deleteAll", "unknownStatement"]
+      }
+    ]
+  },
+  "an INSERT after WITH": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a DETACH after WITH": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["drop", "unknownStatement"]
+      }
+    ]
+  },
+  "an OPTIMIZE after WITH": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a REPLACE transformer after WITH": {
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "an S3Queue engine": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "an AzureQueue engine": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a Distributed engine": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a FileLog engine": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a MaterializedPostgreSQL engine": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a ClickHouse dictionary source": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  },
+  "a Cassandra dictionary source": {
+    "classify": [
+      {
+        "kind": "unknown",
+        "reasons": ["unknownStatement"]
+      }
+    ]
+  }
+}
