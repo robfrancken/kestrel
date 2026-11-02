@@ -5,7 +5,7 @@ import type { NotificationsService } from '../notifications/service';
 import type { ProjectsService } from '../projects/service';
 import type { ServersService } from '../servers/service';
 import type { TimelineService } from '../timeline/service';
-import { createCloudTunnels, type CloudTunnels } from '../tunnels/cloud-tunnels';
+import type { CloudTunnels } from '../tunnels/cloud-tunnels';
 import type { ConnectionManager, OriginPort } from '../services';
 import type { RuntimeConnectionManager } from './connection-manager';
 import type { EditsService } from './edits';
@@ -84,13 +84,14 @@ export function registerInternals(
   prompts: PromptManager,
   ssh: SshApi,
   egress: EgressGate,
+  cloudTunnels: CloudTunnels,
 ): void {
   registry.set(connections, {
     prompts,
     connections,
     ssh,
     egress,
-    cloud: { tunnels: createCloudTunnels() },
+    cloud: { tunnels: cloudTunnels },
     invalidate: (id) => connections.invalidate(id),
     connectionState: (id) => connections.connectionState(id),
     releaseOrigin: (origin) => connections.releaseOrigin(origin),

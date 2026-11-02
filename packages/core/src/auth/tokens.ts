@@ -3,13 +3,16 @@ import { isSuiteError, suiteError, type ConnectionConfig } from '@suite/contract
 import type { Sealed } from '#core/runtime/sealed';
 import type { Logger, OriginPort } from '#core/services';
 import { entraTenant } from './azure-entra';
+import { clampExpiry } from './expiry';
 
 // Cloud sign-in tokens (WP 5.19 §3.5, approval change 4): one provider per runtime, and one per `connections.test`, so
 // testing a draft never reuses or forgets the open connection's token. A token is reused while it has more than its
 // margin left (a third of its life, at most 5 minutes), and only for the connection, host, port, user and identity it
 // was minted for: any edit to them mints anew. Concurrent callers share one mint. `watch` mints the next token before
-// the margin, so a new tab or a reconnect never waits on the CLI; a failed refresh is logged by its reason and left to
-// the next `token()` to retry and surface. Tokens stay sealed: the provider never sees one in the clear.
+// twice the margin, so the token in hand still serves while it runs and a new tab or a reconnect never waits on the CLI.
+// A refresh is never shared with a caller: a failed one is logged by its reason only, and a call that needs a new token
+// mints its own, with its own prompts and errors (review of #514, 5). Tokens stay sealed: the provider never sees one
+// in the clear.
 
 export type TokenKind = 'awsRdsIam' | 'azureEntra';
 
@@ -52,6 +55,8 @@ export interface TokenProvider {
 }
 
 const MARGIN_MAX_MS = 5 * 60 * 1000;
+/** The soonest a refresh runs after it's set, so a short token can't spin the CLI (review of #514, 4). */
+const REFRESH_MIN_MS = 30_000;
 
 interface Cached {
   key: string;
@@ -81,7 +86,15 @@ function keyOf(config: ConnectionConfig): string {
       : auth?.kind === 'azureEntra'
         ? [entraTenant(auth.tenantId), auth.clientId?.trim().toLowerCase() ?? null, auth.method]
         : [];
-  return JSON.stringify([config.id, auth?.kind ?? null, config.host, config.port, config.user, ...identity]);
+  return JSON.stringify([
+    config.id,
+    auth?.kind ?? null,
+    config.engine,
+    config.host,
+    config.port,
+    config.user,
+    ...identity,
+  ]);
 }
 
 const cancelled = () => suiteError('CANCELLED', 'Signing in was cancelled.');
@@ -114,50 +127,73 @@ export function createTokenProvider(deps: TokenDeps): TokenProvider {
   const fresh = (cached: Cached | undefined, key: string): cached is Cached =>
     cached !== undefined && cached.key === key && cached.token.expiresAt - now() > marginOf(cached);
 
-  const mint = (config: ConnectionConfig, origin: OriginPort | null): Promise<CloudToken> => {
+  /** One mint, cached when it lands (unless forgotten meanwhile). Async, so even a synchronous throw rejects. */
+  const mintOnce = async (
+    config: ConnectionConfig,
+    origin: OriginPort | null,
+    controller: AbortController,
+  ) => {
     const kind = kindOf(config);
     const minter = deps.mint[kind];
     if (!minter)
-      return Promise.reject(
-        suiteError('UNSUPPORTED', 'This version can’t sign in this way yet', { data: { reason: 'auth' } }),
-      );
+      throw suiteError('UNSUPPORTED', 'This version can’t sign in this way yet', {
+        data: { reason: 'auth' },
+      });
     const key = keyOf(config);
+    const mintedAt = now();
+    const minted = await minter(config, { origin, signal: controller.signal });
+    // Whatever the minter claims, a token lasts at most 24 hours here (review of #514, 4).
+    const token: CloudToken = { kind, value: minted.value, expiresAt: clampExpiry(minted.expiresAt, now()) };
+    if (!controller.signal.aborted) {
+      cache.set(config.id, { key, token, mintedAt });
+      schedule(config.id);
+    }
+    return token;
+  };
+
+  /** A caller's mint: concurrent callers for one key share it. */
+  const mint = (config: ConnectionConfig, origin: OriginPort | null): Promise<CloudToken> => {
+    let key: string;
+    try {
+      key = keyOf(config);
+    } catch (error) {
+      return Promise.reject(error instanceof Error ? error : new Error(String(error)));
+    }
     const running = flights.get(key);
     if (running) return running.promise;
     const controller = new AbortController();
-    const mintedAt = now();
-    const promise = minter(config, { origin, signal: controller.signal })
-      .then((minted): CloudToken => {
-        const token: CloudToken = { kind, value: minted.value, expiresAt: minted.expiresAt };
-        if (!controller.signal.aborted) {
-          cache.set(config.id, { key, token, mintedAt });
-          schedule(config.id);
-        }
-        return token;
-      })
-      .finally(() => {
-        if (flights.get(key)?.promise === promise) flights.delete(key);
-      });
+    const promise = mintOnce(config, origin, controller).finally(() => {
+      if (flights.get(key)?.promise === promise) flights.delete(key);
+    });
     flights.set(key, { promise, controller, id: config.id });
     return promise;
   };
 
-  /** Sets the watched connection's refresh for its token's expiry minus the margin. */
+  /** Background refreshes in flight, by connection: `forget` aborts them. */
+  const refreshing = new Map<string, AbortController>();
+
+  /** Sets the watched connection's refresh for its token's expiry minus twice the margin, 30 s at the soonest. */
   const schedule = (connectionId: string): void => {
     const watch = watches.get(connectionId);
     const cached = cache.get(connectionId);
     if (!watch || !cached) return;
     if (watch.timer !== null) clearTimer(watch.timer);
-    const delay = Math.max(0, cached.token.expiresAt - marginOf(cached) - now());
+    const delay = Math.max(REFRESH_MIN_MS, cached.token.expiresAt - 2 * marginOf(cached) - now());
     watch.timer = setTimer(() => {
       watch.timer = null;
-      mint(watch.config, null).catch((error: unknown) => {
-        // Its reason only: the message and detail are the tool's words.
-        const data = isSuiteError(error) ? (error.data as { reason?: unknown } | undefined) : undefined;
-        const reason =
-          typeof data?.reason === 'string' ? data.reason : isSuiteError(error) ? error.code : 'unknown';
-        deps.logger.warn('A cloud sign-in token couldn’t be refreshed', { reason });
-      });
+      const controller = new AbortController();
+      refreshing.set(connectionId, controller);
+      mintOnce(watch.config, null, controller)
+        .catch((error: unknown) => {
+          // Its reason only: the message and detail are the tool's words.
+          const data = isSuiteError(error) ? (error.data as { reason?: unknown } | undefined) : undefined;
+          const reason =
+            typeof data?.reason === 'string' ? data.reason : isSuiteError(error) ? error.code : 'unknown';
+          deps.logger.warn('A cloud sign-in token couldn’t be refreshed', { reason });
+        })
+        .finally(() => {
+          if (refreshing.get(connectionId) === controller) refreshing.delete(connectionId);
+        });
     }, delay);
   };
 
@@ -190,6 +226,8 @@ export function createTokenProvider(deps: TokenDeps): TokenProvider {
       if (watch?.timer) clearTimer(watch.timer);
       watches.delete(connectionId);
       cache.delete(connectionId);
+      refreshing.get(connectionId)?.abort();
+      refreshing.delete(connectionId);
       for (const [key, flight] of flights)
         if (flight.id === connectionId) {
           flight.controller.abort();

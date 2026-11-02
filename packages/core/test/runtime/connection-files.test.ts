@@ -266,6 +266,30 @@ describe('connections use only the files the user chose for them', () => {
     expect(ssh.tunnels.map((tunnel) => tunnel.options.hops[0]?.keyFiles)).toEqual([[key]]);
   });
 
+  it("checks a Kubernetes tunnel's kubeconfig as a key and hands on its real path (WP 5.19)", async () => {
+    const kubeconfig = file('kubeconfig');
+    const tunnel = {
+      kind: 'kubernetes' as const,
+      kubeconfig,
+      context: 'staging',
+      namespace: 'data',
+      resource: { kind: 'service' as const, name: 'postgres' },
+      remotePort: 5432,
+    };
+    await expect(
+      requireConnectionFiles(connectionConfig({ tunnel }), grants, POSTGRES),
+    ).rejects.toMatchObject(notChosen);
+    await grants.grant('key', [kubeconfig]);
+    expect((await requireConnectionFiles(connectionConfig({ tunnel }), grants, POSTGRES)).tunnel).toEqual({
+      ...tunnel,
+      kubeconfig: realpathSync(kubeconfig),
+    });
+    const fallback = { ...tunnel, kubeconfig: null };
+    expect(
+      (await requireConnectionFiles(connectionConfig({ tunnel: fallback }), grants, POSTGRES)).tunnel,
+    ).toEqual(fallback);
+  });
+
   it("refuses a key path it can't make absolute before touching anything", async () => {
     await grants.grant('key', [file('id_work')]);
     clearTouched();

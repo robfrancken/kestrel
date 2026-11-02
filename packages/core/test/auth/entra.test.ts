@@ -305,8 +305,9 @@ describe('mintEntraToken, clientSecret', () => {
         const error = await mintEntraToken(CLIENT, setup({}, gate, server.origin).deps).catch(
           (e: unknown) => e,
         );
+        // Entra's own refusals are the identity's, not a tool's (review of #514, 1).
         expect(error, code).toMatchObject({
-          code: 'TOOL_FAILED',
+          code: 'AUTH_FAILED',
           data: { phase: 'token', reason },
           hint: expect.any(String) as string,
         });
@@ -412,7 +413,7 @@ describe('review of #512', () => {
     }
   });
 
-  it('doesn’t name az in a client-secret failure (item 4)', async () => {
+  it('answers AUTH_FAILED, naming no tool, for a client-secret refusal (item 4; review of #514, 1)', async () => {
     const server = await tokenServer(() => ({
       status: 401,
       json: { error: 'invalid_client', error_description: 'AADSTS7000215: Invalid client secret.' },
@@ -424,6 +425,7 @@ describe('review of #512', () => {
       )) as {
         data: Record<string, unknown>;
       };
+      expect(error).toMatchObject({ code: 'AUTH_FAILED', hint: 'The client secret is wrong or expired.' });
       expect(error.data).toMatchObject({ phase: 'token', reason: 'denied' });
       expect(error.data['tool']).toBeUndefined();
     } finally {

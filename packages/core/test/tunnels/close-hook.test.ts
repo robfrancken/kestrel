@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { cloudTunnelsOf, registerInternals } from '#core/runtime/internals';
+import { createCloudTunnels } from '#core/tunnels/cloud-tunnels';
 import { closeHooks } from '#core/runtime/lifecycle';
 import type { CoreServices } from '#core/services';
 
@@ -11,7 +12,7 @@ const logger = { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() };
 describe('the close hook', () => {
   it("kills every live cloud tunnel's tree synchronously", () => {
     const connections = {} as Parameters<typeof registerInternals>[0];
-    registerInternals(connections, {} as never, {} as never, {} as never);
+    registerInternals(connections, {} as never, {} as never, {} as never, createCloudTunnels({} as never));
     const services = { connections, logger } as unknown as CoreServices;
     const tunnels = cloudTunnelsOf(services);
     if (!tunnels) throw new Error('expected the runtime to have cloud tunnels');

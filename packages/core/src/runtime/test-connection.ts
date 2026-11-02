@@ -2,6 +2,7 @@ import { readFile as readFileFromDisk } from 'node:fs/promises';
 
 import {
   toSuiteError,
+  type ConnectionConfig,
   type ConnectionDraft,
   type DriverInfo,
   type SuiteError,
@@ -15,14 +16,18 @@ import type { SshTunnel } from '@suite/ssh';
 
 import { connectionOwner, EGRESS_REASONS, endpointRules, oneOffGrant } from '../egress';
 import type { SavedPathGrants } from '../files/saved-grants';
-import type { DriverRegistry, EventBus, MainClient, OriginPort } from '../services';
+import type { DriverRegistry, EventBus, Logger, MainClient, OriginPort } from '../services';
 import type { AppStore } from '../store/types';
+import type { CloudTunnels } from '../tunnels/cloud-tunnels';
+import type { RuntimeTunnel } from '../tunnels/supervisor';
+import { cloudSignIn, signInRules, tokenMessage } from './cloud-session';
 import { requireConnectionFiles, usesFile } from './connection-files';
 import { secretEndpoint } from './secret-endpoint';
 import { createTunnelOpener } from './tunnel';
 import { effectiveLevel } from './levels';
 import { buildConnectParams } from './params';
 import { maskError, preConnectRunDeps, runPreConnectCommand, type PreConnectSeams } from './pre-connect';
+import { unseal } from './sealed';
 import type { PromptManager } from './prompts';
 import type { RuntimeSecretBroker } from './secrets';
 import type { SshApi } from './ssh-api';
@@ -42,6 +47,9 @@ export interface ConnectionTesterDeps {
   events: EventBus;
   /** ROB-121: the files the user chose for each use; a test touches only those (connection-files.ts). */
   savedGrants: SavedPathGrants;
+  /** WP 5.19: the core's cloud tunnels; a test's tunnel closes with it. */
+  cloudTunnels: CloudTunnels;
+  logger: Logger;
   readFile?: (path: string) => Promise<string>;
   /** Test seams for the pre-connect command. */
   preConnect?: PreConnectSeams;
@@ -50,10 +58,10 @@ export interface ConnectionTesterDeps {
 /** The egress owner of an unsaved draft's test (the Network ledger words it "Testing an unsaved connection"). */
 const UNSAVED_DRAFT = 'draft:unsaved';
 
-type DbStep = 'tcp' | 'tls' | 'auth' | 'startup' | 'ready';
+type DbStep = 'tcp' | 'tls' | 'token' | 'auth' | 'startup' | 'ready';
 
 /** The step a connect failure belongs to (WP 1.6 item 1, acceptance criterion 8). */
-function failedStep(error: SuiteError): Exclude<DbStep, 'startup'> {
+function failedStep(error: SuiteError): Exclude<DbStep, 'startup' | 'token'> {
   switch (error.code) {
     case 'CONNECTION_REFUSED':
     case 'CONNECTION_TIMEOUT':
@@ -90,6 +98,11 @@ const statementCount = (n: number): string => (n === 1 ? '1 statement' : `${n} s
  * unsaved draft's logs nothing (there's no console to log to). A draft without them reports neither step. The draft
  * comes from the renderer, so a saved connection's test is read-only when either the draft's level or the stored one
  * is.
+ *
+ * WP 5.19 §3.8: a cloud tunnel is step `tunnel` (its label and local port), and a cloud sign-in step `token` (whose
+ * token, valid until when), which sits between `tls` and `auth` though it's minted before the driver connects. The
+ * test mints with a provider of its own, so it never reuses or forgets the open connection's token; its tunnel, its
+ * provider and its rules all end with it.
  */
 export function createConnectionTester(deps: ConnectionTesterDeps) {
   const { store, secrets, drivers } = deps;
@@ -124,18 +137,41 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
       const hops = draft.ssh?.hops ?? [];
       const tls = usesTls(descriptor.info, draft);
       const startupSql = draft.startupSql ?? '';
-      const dbSteps: DbStep[] =
-        startupSql.trim() === ''
-          ? ['tcp', 'tls', 'auth', 'ready']
-          : ['tcp', 'tls', 'auth', 'startup', 'ready'];
+      const dbSteps: DbStep[] = [
+        'tcp',
+        'tls',
+        ...(draft.auth ? (['token'] as const) : []),
+        'auth',
+        ...(startupSql.trim() === '' ? [] : (['startup'] as const)),
+        'ready',
+      ];
       const cancel = signal ?? new AbortController().signal;
-      let tunnel: SshTunnel | null = null;
+      let tunnel: SshTunnel | RuntimeTunnel | null = null;
+      /** A cloud tunnel's life: it ends with the test. */
+      const tunnelLife = new AbortController();
+      const owner = draft.id ?? UNSAVED_DRAFT;
+      const cloudSecret = (read: AbortSignal = cancel) =>
+        secretOf(draft, 'cloudSecret', descriptor.info, origin, read);
       let session: DriverSession | null = null;
       /** Who the command's output signs this test in as: local to the test, never in a step, an error or a log. */
       let signIn: { user: string | null; password: string | null } | null = null;
       // A saved connection's test keeps that connection's own rules: these are separate one-offs. Every unsaved draft
       // shares one owner, so testing it again adds to its rows instead of starting new ones.
-      const grant = oneOffGrant(deps.egress, connectionOwner(draft.id ?? UNSAVED_DRAFT), 'database');
+      const grant = oneOffGrant(deps.egress, connectionOwner(owner), 'database');
+      const socketFactory = () => deps.egress.socket(grant.purpose(EGRESS_REASONS.database));
+      const tokens = draft.auth
+        ? cloudSignIn(
+            { store, main: deps.main, egress: deps.egress, logger: deps.logger },
+            {
+              secret: cloudSecret,
+              grant,
+              defaultPort: descriptor.info.defaultPort,
+              windowId: origin.windowId,
+            },
+          )
+        : null;
+      /** The draft as the provider keys a token: under the saved id, or the unsaved owner. */
+      const tokenConfig = { ...files, id: owner } as ConnectionConfig;
 
       const skipRest = (from: number): void => {
         for (const step of dbSteps.slice(from)) steps.push({ step, status: 'skipped', durationMs: 0 });
@@ -181,6 +217,40 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
           }
         }
 
+        if (files.tunnel) {
+          const started = performance.now();
+          try {
+            const prepared = await deps.cloudTunnels.prepare({
+              tunnel: files.tunnel,
+              connectionId: owner,
+              windowId: origin.windowId,
+              signal: cancel,
+              secret: cloudSecret,
+              socket: socketFactory,
+              waitMs: store.settings.get()['connections.connectTimeoutSeconds'] * 1000,
+              onEvent: () => undefined,
+              noteHosts: (rules) => {
+                for (const rule of rules) deps.egress.noteUse(rule, grant.purpose(EGRESS_REASONS.tunnel));
+              },
+            });
+            grant.allow([...prepared.hosts, ...signInRules(draft.auth)], EGRESS_REASONS.tunnel);
+            const opened = await prepared.open(tunnelLife.signal);
+            tunnel = opened;
+            steps.push({
+              step: 'tunnel',
+              status: 'ok',
+              durationMs: elapsed(started),
+              message: [`${prepared.label}, on local port ${opened.localPort}`, prepared.warning]
+                .filter(Boolean)
+                .join('. '),
+            });
+          } catch (error) {
+            fail('tunnel', toSuiteError(error), elapsed(started));
+            skipRest(0);
+            return { ok: false, steps, serverVersion: null };
+          }
+        }
+
         if (hops.length > 0) {
           let current = 0;
           let started = performance.now();
@@ -191,6 +261,7 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
               descriptor,
               origin,
               grant,
+              alsoAllow: signInRules(draft.auth),
               ...(signal ? { signal } : {}),
               getSecret: (hop, kind) =>
                 secretOf(
@@ -228,13 +299,41 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
         const readOnly = [draft, saved].some(
           (config) => config !== null && effectiveLevel(config, settings).level === 'readOnly',
         );
+        if (!tunnel)
+          grant.allow(
+            [...endpointRules(files, descriptor.info.defaultPort), ...signInRules(draft.auth)],
+            EGRESS_REASONS.database,
+          );
+        /** The `token` step, once minted: reported in its place, between `tls` and `auth`. */
+        let tokenStep: TestStep | null = null;
+        let token: string | null = null;
+        if (tokens) {
+          const minting = performance.now();
+          try {
+            const minted = await tokens.token(tokenConfig, { origin, signal: cancel });
+            token = unseal(minted.value);
+            tokenStep = {
+              step: 'token',
+              status: 'ok',
+              durationMs: elapsed(minting),
+              message: tokenMessage(draft, minted),
+            };
+          } catch (error) {
+            steps.push({ step: 'tcp', status: 'skipped', durationMs: 0 });
+            steps.push({ step: 'tls', status: 'skipped', durationMs: 0 });
+            fail('token', toSuiteError(error), elapsed(minting));
+            skipRest(dbSteps.indexOf('token') + 1);
+            return { ok: false, steps, serverVersion: null };
+          }
+        }
         const started = performance.now();
-        if (!tunnel) grant.allow(endpointRules(files, descriptor.info.defaultPort), EGRESS_REASONS.database);
         try {
           // §7.1: while the command provides the password, the draft's and the stored one are never read.
-          const password = signIn
-            ? signIn.password
-            : await secretOf(draft, 'dbPassword', descriptor.info, origin, signal);
+          const password = tokens
+            ? token
+            : signIn
+              ? signIn.password
+              : await secretOf(draft, 'dbPassword', descriptor.info, origin, signal);
           const params = await buildConnectParams(
             { ...files, user: signIn?.user ?? draft.user },
             {
@@ -244,28 +343,36 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
               settings,
               applicationName: deps.applicationName,
               readFile,
-              socketFactory: () => deps.egress.socket(grant.purpose(EGRESS_REASONS.database)),
-              fetch: (url, init) => deps.egress.fetch(url, init, grant.purpose(EGRESS_REASONS.database)),
+              socketFactory,
+              // No redirect is followed: a 307 or 308 would send the statement again, to wherever it points.
+              fetch: (url, init) =>
+                deps.egress.fetch(url, init, grant.purpose(EGRESS_REASONS.database), { redirect: 'error' }),
+              ...(tokens && draft.auth ? { cloudToken: draft.auth.kind as 'awsRdsIam' | 'azureEntra' } : {}),
             },
           );
           session = await descriptor.connect(params, cancel);
         } catch (error) {
-          const failure = masked(error);
+          const failure = toSuiteError(maskError(masked(error), token ? [token] : []));
           const step = failedStep(failure);
           const at = dbSteps.indexOf(step);
           // The startup SQL never ran: it needs the session.
           for (const before of dbSteps.slice(0, at))
-            steps.push({
-              step: before,
-              status: (before === 'tls' && !tls) || before === 'startup' ? 'skipped' : 'ok',
-              durationMs: 0,
-            });
+            steps.push(
+              before === 'token' && tokenStep
+                ? tokenStep
+                : {
+                    step: before,
+                    status: (before === 'tls' && !tls) || before === 'startup' ? 'skipped' : 'ok',
+                    durationMs: 0,
+                  },
+            );
           fail(step, failure, elapsed(started));
           skipRest(at + 1);
           return { ok: false, steps, serverVersion: null };
         }
         steps.push({ step: 'tcp', status: 'ok', durationMs: elapsed(started) });
         steps.push({ step: 'tls', status: tls ? 'ok' : 'skipped', durationMs: 0 });
+        if (tokenStep) steps.push(tokenStep);
         steps.push({ step: 'auth', status: 'ok', durationMs: 0 });
         if (dbSteps.includes('startup')) {
           const startup = performance.now();
@@ -304,6 +411,8 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
       } finally {
         await session?.close().catch(() => undefined);
         await tunnel?.close().catch(() => undefined);
+        tunnelLife.abort();
+        tokens?.forget(owner);
         grant.end();
       }
     },

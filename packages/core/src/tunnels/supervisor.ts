@@ -161,7 +161,8 @@ export async function startCloudTunnel(spec: TunnelSpec, deps: SupervisorDeps): 
     if (started.killed) return;
     started.killed = true;
     kill(started.pid);
-    void started.exited.then(() => deps.tracked.remove(owner, started.pid));
+    // The child may exit after the core closed its store: the row is then left for the next start's killLeftovers.
+    void started.exited.then(() => deps.tracked.remove(owner, started.pid)).catch(() => undefined);
   };
 
   /**

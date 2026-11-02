@@ -119,7 +119,10 @@ export interface ConnectionManager {
     database: string | null,
     origin: OriginPort,
   ): Promise<{
+    /** Where the tool connects: the tunnel's local end when there is one. */
     host: string;
+    /** Through a tunnel, the server's own name for TLS (verify-full); null or absent otherwise. */
+    tlsHost?: string | null;
     port: number | null;
     socketPath: string | null;
     user: string | null;
