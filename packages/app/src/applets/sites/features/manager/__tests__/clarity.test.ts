@@ -8,7 +8,7 @@ import { useManagedStore } from '../stores/managed';
 import { useSystemStore } from '../stores/system';
 
 // UI clarity audit items 43 and 44 (2026-11-03): deleting a downloaded runtime and the ports toggle both ask first,
-// and Cancel leaves everything as it was. The stores run against a fake core here: the mock's ports row is Linux's
+// and Cancel leaves everything as it was. Each sets its guard before it awaits, so a double press runs once. The stores run against a fake core here: the mock's ports row is Linux's
 // manual script, never the toggle.
 
 const php: ManagedRuntime = {
@@ -95,6 +95,19 @@ describe('Delete download… (item 43)', () => {
     await useManagedStore().remove(php);
     expect(core.sites.managed.remove).toHaveBeenCalledWith({ kind: 'php', version: '8.4.23' });
   });
+
+  it('a second press while the confirm is open asks nothing more and deletes once', async () => {
+    let release: (yes: boolean) => void = () => undefined;
+    confirm.mockImplementationOnce(() => new Promise<boolean>((resolve) => (release = resolve)));
+    const store = useManagedStore();
+    const first = store.remove(php);
+    await store.remove(php);
+    release(true);
+    await first;
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(core.sites.managed.remove).toHaveBeenCalledTimes(1);
+    expect(store.removing).toBeNull();
+  });
 });
 
 describe('the ports toggle (item 44)', () => {
@@ -120,5 +133,21 @@ describe('the ports toggle (item 44)', () => {
       kind: 'lowPorts',
       previewHash: noSteps.previewHash,
     });
+  });
+
+  it('a second press while the first is still asking does nothing', async () => {
+    let release: (yes: boolean) => void = () => undefined;
+    confirm.mockImplementationOnce(() => new Promise<boolean>((resolve) => (release = resolve)));
+    const store = useSystemStore();
+    await store.load();
+    const first = store.toggle('lowPorts');
+    expect(store.busy).toBe(true);
+    await store.toggle('lowPorts');
+    await vi.waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
+    release(true);
+    await first;
+    expect(core.sites.system.preview).toHaveBeenCalledTimes(1);
+    expect(core.sites.system.apply).toHaveBeenCalledTimes(1);
+    expect(store.busy).toBe(false);
   });
 });

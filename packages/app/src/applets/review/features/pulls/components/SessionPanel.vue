@@ -21,7 +21,6 @@ import StatusPill from '#app/shared/components/StatusPill.vue';
 import { useHostText } from '../composables/nouns';
 import { baseChanged, canWithdraw, compareLine, emptyState, headMoved, sha7 } from '../composables/model';
 import { useEvidenceStore } from '../stores/evidence';
-import { useStartOver } from '../composables/start-over';
 import { useReviewStore } from '../stores/review';
 import { useSessionStore } from '../stores/session';
 import ChecklistPicker from './ChecklistPicker.vue';
@@ -49,7 +48,6 @@ const ht = useHostText();
 const store = useReviewStore();
 const sessions = useSessionStore();
 const evidence = useEvidenceStore();
-const startOver = useStartOver();
 
 const empty = computed(() =>
   emptyState({
@@ -190,7 +188,7 @@ const finish = (): void => store.runCommand('review.finish');
             variant="outline"
             size="xs"
             data-testid="review.banner.startOver"
-            @click="startOver"
+            @click="sessions.askStartOver()"
             >{{ t('review.startOver.label', { head: sha7(session.headSha) }) }}</CommonButton
           >
         </div>

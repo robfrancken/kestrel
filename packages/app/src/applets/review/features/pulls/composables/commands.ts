@@ -109,7 +109,7 @@ export function pullsCommands(): CommandDefinition<unknown>[] {
         const session = sessions().session;
         return session !== null && headMoved(session);
       },
-      run: () => sessions().startOver(),
+      run: () => sessions().askStartOver(),
     },
     {
       // Review Phase 2 plan §3.4: the session's screenshots and a report, into a folder the user chooses.

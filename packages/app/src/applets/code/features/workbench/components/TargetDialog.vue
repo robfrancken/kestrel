@@ -23,7 +23,8 @@ import { useWorkbenchUiStore } from '../stores/ui';
 // Configure target… (run-code design §3.3): where an environment's runs go, written to the `code` section of the
 // project file (code.environments.save). Without a project file it explains that targets live there and offers to
 // write the file first (projects.writeFile). A `sites` target, which this dialog doesn't edit, shows as itself: Save
-// keeps it as written unless another target is chosen (UI clarity audit item 56).
+// keeps it as written unless another target is chosen (UI clarity audit item 56). When the current target can't be
+// read, Save stays off and says why: the form's Local is then a guess, which must never overwrite the file's target.
 const { t } = useI18n();
 const ui = useWorkbenchUiStore();
 const targets = useTargetsStore();
@@ -41,6 +42,8 @@ const composeFile = shallowRef('');
 const saving = shallowRef(false);
 /** The environment's settings as the project file has them. */
 const current = shallowRef<CodeEnvironmentSettings | undefined>(undefined);
+/** The environments' targets couldn't be read: the form doesn't show what the file has. */
+const unread = shallowRef(false);
 const kinds = computed<Kind[]>(() => (current.value?.target === 'sites' ? [...EDITABLE, 'sites'] : EDITABLE));
 
 const environment = computed(
@@ -62,17 +65,19 @@ watch(
   async (where) => {
     project.value = null;
     services.value = [];
+    unread.value = false;
     if (!where) return;
     const core = workbench().core;
     const [found, infos, detected] = await Promise.all([
       core.projects.get({ projectId: where.projectId }).catch(() => null),
-      targets.environments(where.projectId).catch(() => []),
+      targets.environments(where.projectId).catch(() => null),
       targets.detect({ kind: 'environment', ...where }).catch(() => null),
     ]);
     if (ui.targetDialog !== where) return;
     project.value = found;
     services.value = detected?.dockerServices ?? [];
-    fill(infos.find((info) => info.environmentKey === where.environmentKey)?.settings);
+    unread.value = infos === null;
+    fill(infos?.find((info) => info.environmentKey === where.environmentKey)?.settings);
   },
   { immediate: true },
 );
@@ -111,7 +116,7 @@ async function writeFile(): Promise<void> {
 
 async function save(): Promise<void> {
   const where = place.value;
-  if (!where || !valid.value || !hasFile.value) return;
+  if (!where || !valid.value || !hasFile.value || unread.value) return;
   // Still the target the file has: nothing to write.
   if (kind.value === 'sites') return close();
   saving.value = true;
@@ -230,12 +235,20 @@ async function save(): Promise<void> {
           />
         </div>
       </form>
+      <p
+        v-if="unread"
+        class="text-danger text-xs"
+        role="alert"
+        data-testid="code.targetDialog.unread"
+      >
+        {{ t('code.targetDialog.unread') }}
+      </p>
       <CommonDialogFooter>
         <CommonButton variant="outline" data-testid="code.targetDialog.cancel" @click="close">{{
           t('code.targetDialog.cancel')
         }}</CommonButton>
         <CommonButton
-          :disabled="!hasFile || !valid || saving"
+          :disabled="!hasFile || !valid || saving || unread"
           data-testid="code.targetDialog.save"
           @click="save"
           >{{ t('code.targetDialog.save') }}</CommonButton

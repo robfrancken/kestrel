@@ -32,7 +32,9 @@ import {
   headMoved,
   repoKey,
   sameRepo,
+  sha7,
 } from '../composables/model';
+import { hostKey } from '../composables/nouns';
 import { useReviewStore } from './review';
 
 // The pull request in the session panel (review design §3.5, §4.1): its detail, its base branch's checklists, the
@@ -216,6 +218,26 @@ export const useSessionStore = defineStore('review.session', () => {
     const fresh = session.value;
     if (shown?.target.kind === 'site' && fresh && fresh.id !== shown.id && fresh.target.kind === 'none')
       await setTarget(shown.target);
+  }
+
+  /**
+   * Start over at the head (UI clarity audit items 52–53): the head-moved banner, the branch site's press and the
+   * palette all ask first, as the checklist switch does, naming the commit the new session starts at: the pull
+   * request's head, whatever commit the branch site serves.
+   */
+  async function askStartOver(): Promise<void> {
+    const shown = session.value;
+    if (!shown) return;
+    const { dialogs, i18n } = review.context();
+    const head = sha7(shown.headSha);
+    // The GitLab wording exists for this message, so `te` need not ask.
+    const message = hostKey('review.startOver.message', { kind: review.hostKind }, () => true);
+    const confirmed = await dialogs.confirm({
+      title: i18n.t('review.startOver.title', { head }),
+      message: i18n.t(message, { head }),
+      confirmLabel: i18n.t('review.startOver.confirm'),
+    });
+    if (confirmed) await startOver();
   }
 
   /** Records a result (null clears it) and, when given, the step's note. */
@@ -402,6 +424,7 @@ export const useSessionStore = defineStore('review.session', () => {
     projectFields,
     start,
     startOver,
+    askStartOver,
     setStep,
     setNote,
     setTarget,

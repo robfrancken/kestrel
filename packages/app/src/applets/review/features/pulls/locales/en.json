@@ -170,7 +170,8 @@
       "updateSite": "Update the branch site",
       "reset": "Reset to clean state",
       "openDatabase": "Open database",
-      "openWindow": "Open in review window"
+      "openWindow": "Open in review window",
+      "keepsServing": "The branch site keeps serving {served} until you update it."
     },
     "checklist": {
       "label": "Checklist",
@@ -618,7 +619,7 @@
         },
         "verdictHint": {
           "approve": "Approves, and posts a passing status that can let it merge.",
-          "requestChanges": "Withdraws your approval, and posts a failed status that can block merging.",
+          "requestChanges": "Posts a failed status that can block merging.",
           "comment": "Posts your summary only: no approval and no status."
         }
       },

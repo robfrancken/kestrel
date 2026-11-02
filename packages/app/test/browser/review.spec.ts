@@ -219,6 +219,7 @@ test('says the head moved on #132 and starts over at the new head', async ({ pag
   await page.getByTestId('review.pulls.refresh').click();
   await expect(page.getByTestId('review.banner.headMoved')).toContainText('d4c3b2a');
   await page.getByTestId('review.banner.startOver').click();
+  await page.getByTestId('shell.dialog.confirm').click();
   await expect(page.getByTestId('review.banner.headMoved')).toHaveCount(0);
   await expect(page.getByTestId('review.session.tested')).toContainText('d4c3b2a');
 });

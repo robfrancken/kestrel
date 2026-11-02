@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { useRunsStore } from '../stores/runs';
 import { useScratchpadsStore } from '../stores/scratchpads';
+import { useTargetsStore } from '../stores/targets';
 import { useWorkbenchTabsStore } from '../stores/tabs';
 import {
   byTestId,
@@ -199,6 +200,25 @@ describe('Configure target…', () => {
     expect(byTestId('code.targetDialog.path')).toBeNull();
     await click('code.targetDialog.save');
     await until(() => byTestId('code.targetDialog') === null);
+    const environments = await otherWindow(app).code.environments.list({ projectId: PROJECT_IDS.shop });
+    expect(environments.find((e) => e.environmentKey === 'staging')?.settings).toEqual({ target: 'sites' });
+  });
+
+  it('keeps Save off, saying why, when the current target can’t be read (review of #536, item 5)', async () => {
+    app = await mountCode();
+    await otherWindow(app).code.environments.save({
+      projectId: PROJECT_IDS.shop,
+      environmentKey: 'staging',
+      settings: { target: 'sites' },
+    });
+    await openScratchpad(app, 'users');
+    await choose('code.target.environment.staging');
+    vi.spyOn(useTargetsStore(), 'environments').mockRejectedValue(new Error('offline'));
+    await choose('code.target.configure');
+    expect((await waitFor('code.targetDialog.unread')).textContent).toContain('couldn’t be read');
+    const save = byTestId('code.targetDialog.save') as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    await click('code.targetDialog.save');
     const environments = await otherWindow(app).code.environments.list({ projectId: PROJECT_IDS.shop });
     expect(environments.find((e) => e.environmentKey === 'staging')?.settings).toEqual({ target: 'sites' });
   });

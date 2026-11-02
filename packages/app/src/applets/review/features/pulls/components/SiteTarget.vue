@@ -8,14 +8,16 @@ import { useI18n } from 'vue-i18n';
 import { useHostText } from '../composables/nouns';
 import { sha7, targetAction } from '../composables/model';
 import { CREATE_STEPS, servedCommit, stepKind } from '../composables/site';
-import { useStartOver } from '../composables/start-over';
 import { useReviewStore } from '../stores/review';
+import { useSessionStore } from '../stores/session';
 import { useBranchSiteStore } from '../stores/site';
 
 // The target bar's branch site (review design §3.4, §4.1; WP 14.7): until the user presses Run in sites' dialog, a
 // line saying so; while sites sets the branch up, the step being run with its progress; a failed step's name with
 // Open in {applet.sites}, where its log is; once it serves, the URL with Open site. When the site serves another
-// commit than the tested one, Start over at the pull request's head (it asks first), or (Phase 2 plan §3.4 item 4) Update the branch site to the tested one.
+// commit than the tested one, Start over at the pull request's head (it asks first; the site goes on serving its
+// commit, which the helper says when that isn't the head), or (Phase 2 plan §3.4 item 4) Update the branch site to the
+// tested one.
 // Once the site is there: Reset to clean state and Open database, each while its applet's command exists.
 const props = defineProps<{ session: ReviewSession; branch: string; readOnly: boolean }>();
 const emit = defineEmits<{ change: [] }>();
@@ -23,7 +25,7 @@ const { t } = useI18n();
 const ht = useHostText();
 const store = useReviewStore();
 const sites = useBranchSiteStore();
-const startOver = useStartOver();
+const sessions = useSessionStore();
 
 const view = computed(() => sites.view);
 const url = computed(() => (view.value.kind === 'serving' ? view.value.url : null));
@@ -166,11 +168,17 @@ const stepLabel = (step: string): string => {
         variant="outline"
         size="xs"
         data-testid="review.target.startOver"
-        @click="startOver"
+        @click="sessions.askStartOver()"
       >
         <RotateCcw class="size-3.5" aria-hidden="true" />
         {{ t('review.startOver.label', { head: sha7(session.headSha) }) }}
       </CommonButton>
+      <span
+        v-if="!readOnly && served !== session.headSha"
+        class="text-text-2 w-full"
+        data-testid="review.target.startOver.keeps"
+        >{{ t('review.target.keepsServing', { served: sha7(served) }) }}</span
+      >
     </div>
   </div>
 </template>

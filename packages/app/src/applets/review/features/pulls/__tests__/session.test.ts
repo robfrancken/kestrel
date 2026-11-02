@@ -260,6 +260,24 @@ describe('the banners', () => {
     await until(() => byTestId('review.banner.headMoved') === null);
   });
 
+  it('the palette’s Start over asks first too, and Cancel keeps the session', async () => {
+    app = await mountReview();
+    await startSession(132);
+    await app.shell.commands.execute('review.refresh');
+    await waitFor('review.banner.headMoved');
+    const sessions = useSessionStore();
+    const before = sessions.session?.id;
+    const confirm = vi.spyOn(app.shell.dialogs, 'confirm').mockResolvedValueOnce(false);
+    await app.shell.commands.execute('review.startOver');
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Start over at d4c3b2a?', confirmLabel: 'Start over' }),
+    );
+    expect(sessions.session?.id).toBe(before);
+    confirm.mockResolvedValueOnce(true);
+    await app.shell.commands.execute('review.startOver');
+    await until(() => sessions.session?.testedSha.startsWith('d4c3b2a') ?? false);
+  });
+
   it('says the base branch’s checklist file is invalid and uses the built-in one', async () => {
     app = await mountReview();
     await openPull(134);

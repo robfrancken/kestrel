@@ -188,25 +188,29 @@ export const useSystemStore = defineStore('sites.manager.system', () => {
   async function toggle(kind: SystemChangeKind): Promise<void> {
     const change = changeOf(kind);
     if (change === undefined || busy.value) return;
-    const preview = await previewOf(kind, change.state !== 'off');
-    if (preview === undefined) return;
-    if (preview.steps.length > 0 || preview.manual) {
-      remember([preview]);
-      dialog.value = { previews: [preview], act: true, changed: false };
-      return;
-    }
-    // No step to show, but every site's address changes (UI clarity audit item 44): it still asks first.
-    const { dialogs, i18n } = manager();
-    const to = preview.undo ? 'off' : 'on';
-    const confirmed = await dialogs.confirm({
-      title: i18n.t(`sites.system.ports.confirmTitle.${to}`),
-      message: i18n.t(`sites.system.ports.confirmMessage.${to}`),
-      confirmLabel: i18n.t(`sites.system.ports.confirm.${to}`),
-    });
-    if (!confirmed) return;
+    // Busy before the first await: a second press while the preview loads or the confirm is open does nothing.
     busy.value = true;
-    await run(preview);
-    busy.value = false;
+    try {
+      const preview = await previewOf(kind, change.state !== 'off');
+      if (preview === undefined) return;
+      if (preview.steps.length > 0 || preview.manual) {
+        remember([preview]);
+        dialog.value = { previews: [preview], act: true, changed: false };
+        return;
+      }
+      // No step to show, but every site's address changes (UI clarity audit item 44): it still asks first.
+      const { dialogs, i18n } = manager();
+      const to = preview.undo ? 'off' : 'on';
+      const confirmed = await dialogs.confirm({
+        title: i18n.t(`sites.system.ports.confirmTitle.${to}`),
+        message: i18n.t(`sites.system.ports.confirmMessage.${to}`),
+        confirmLabel: i18n.t(`sites.system.ports.confirm.${to}`),
+      });
+      if (!confirmed) return;
+      await run(preview);
+    } finally {
+      busy.value = false;
+    }
     await load();
   }
 

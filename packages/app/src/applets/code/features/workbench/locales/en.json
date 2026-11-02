@@ -159,7 +159,8 @@
       "composeFile": "Compose file (optional)",
       "composeExample": "compose.yaml",
       "cancel": "Cancel",
-      "save": "Save"
+      "save": "Save",
+      "unread": "The current target couldn’t be read, so Save is off: saving now could overwrite it. Close and open this dialog again to retry."
     },
     "status": {
       "idle": "Run the scratchpad to see what it returns.",
