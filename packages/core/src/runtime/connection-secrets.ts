@@ -1,12 +1,12 @@
 import type { ConnectionConfig } from '@suite/contracts';
 
-import { runtimeInternals } from '../runtime/internals';
-import { unseal } from '../runtime/sealed';
 import type { CoreServices } from '../services';
+import { runtimeInternals } from './internals';
+import { unseal } from './sealed';
 
-// What an error from a connection could echo, to scrub from the error part of an AI context (WP 5.16 plan §3.3.2,
-// approval change 3). The core reads it from the connection's config and secrets; the renderer never sends it, and
-// nothing here keeps or logs it. MCP's own list (mcp-bridge/database/read.ts, `secretsOf`) has no SSH hops yet.
+// What an error from a connection could echo, to scrub from it before it leaves the core: the AI context's error part
+// (WP 5.16 plan §3.3.2, approval change 3) and an agent's error over the MCP bridge (WP 5.18, review of #477). The core
+// reads it from the connection's config and secrets; nothing here keeps or logs it.
 
 /**
  * The connection's user, host and password, each SSH hop's user and host (and alias), and the pre-connect command's

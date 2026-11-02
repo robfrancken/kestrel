@@ -356,6 +356,47 @@ describe('the error part', () => {
   });
 });
 
+describe('what each task sends', () => {
+  // Review of #477, item 3: an error goes only with Fix error, a plan only with Why is this slow?
+  it('drops an error unless the task is fixError, and a plan unless it is explainPlan', async () => {
+    const id = await f.connection();
+    f.tables = [table('orders'), table('plan_only')];
+    const error = { message: 'ERROR_TEXT_HERE', hint: null, engineCode: null, position: null };
+    const root = node('1', [], 'plan_only');
+    root.detail = 'PLAN_DETAIL_HERE';
+    for (const task of ['generate', 'explainQuery', 'fixError', 'explainPlan'] as const) {
+      const preview = await context({
+        connectionId: id,
+        task,
+        prompt: task === 'generate' ? 'Count the orders' : '',
+        sql: 'SELECT * FROM orders',
+        error,
+        plan: plan(root),
+      });
+      const kinds = preview.parts.map((p) => p.kind);
+      expect(kinds.includes('error'), task).toBe(task === 'fixError');
+      expect(kinds.includes('plan'), task).toBe(task === 'explainPlan');
+      expect(preview.user.includes('ERROR_TEXT_HERE'), task).toBe(task === 'fixError');
+      expect(preview.user.includes('PLAN_DETAIL_HERE'), task).toBe(task === 'explainPlan');
+      // A dropped plan's tables aren't named tables either.
+      const sent = JSON.parse(between(preview.user, 'Schema of')) as { tables: { name: string }[] };
+      expect(
+        sent.tables.some((t) => t.name === 'plan_only'),
+        task,
+      ).toBe(task === 'explainPlan');
+    }
+  });
+
+  it('a dropped plan from another connection is no reason to refuse', async () => {
+    const id = await f.connection();
+    const root = node('1', [], 'orders');
+    root.relation!.connectionId = 'conn-other';
+    await expect(
+      context({ connectionId: id, task: 'explainQuery', prompt: '', sql: 'SELECT 1', plan: plan(root) }),
+    ).resolves.toMatchObject({ blocked: null });
+  });
+});
+
 describe('the cap', () => {
   it('only the SQL and the error that don’t fit make a context tooLarge, with nothing else in it', async () => {
     const id = await f.connection();

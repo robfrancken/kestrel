@@ -12,12 +12,12 @@ import {
   type SuiteError,
 } from '@suite/contracts';
 
+import { connectionSecrets } from '../runtime/connection-secrets';
 import { onLifecycle } from '../runtime/lifecycle';
 import { runtimeInternals } from '../runtime/internals';
 import type { CoreServices, OriginPort } from '../services';
 import type { AiProviderRecord } from '../store/types';
 import { listAiAccess, setAiAccess } from './access';
-import { connectionSecrets } from './connection-secrets';
 import { createAiContexts } from './context';
 import type { StoredContext } from './context/store';
 import { allowProvider, providerFetch, revokeProvider } from './egress';
