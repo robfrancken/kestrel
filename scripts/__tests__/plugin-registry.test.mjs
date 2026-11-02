@@ -166,6 +166,24 @@ describe('sign and verify', () => {
     expect(result.stderr).toMatch(/invalid/);
   });
 
+  it('refuses a keys.json the core would refuse, and an index with a lone surrogate (review of #506, 1 and 4)', () => {
+    const { pem, entry } = keygen();
+    const { registry } = signFixture(pem);
+    const verify = (keys) => run(['verify', registry, '--keys', keys]);
+    const typo = verify(keysFile(entry, 'Active'));
+    expect(typo.status).not.toBe(0);
+    expect(typo.stderr).toMatch(/keys/);
+    const wrongId = path.join(dir, 'wrong-id.json');
+    writeFileSync(wrongId, JSON.stringify([{ ...entry, keyId: '0123456789abcdef', status: 'active' }]));
+    expect(verify(wrongId).status).not.toBe(0);
+
+    const outer = JSON.parse(readFileSync(registry, 'utf8'));
+    writeFileSync(registry, JSON.stringify({ ...outer, index: `${outer.index}\ud800` }));
+    const lone = verify(keysFile(entry));
+    expect(lone.status).not.toBe(0);
+    expect(lone.stderr).toMatch(/invalid/);
+  });
+
   it('refuses a wrong passphrase without printing either one', () => {
     const { pem } = keygen();
     const index = path.join(dir, 'index.json');

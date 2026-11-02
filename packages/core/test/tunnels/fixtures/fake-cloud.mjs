@@ -6,7 +6,8 @@
 //   FAKE_CLOUD_FAIL_ON=<command> only fail on this command (start-session, generate-db-auth-token, list-profiles,
 //                                get-region, namespaces, services, pods, port-forward, config-view, get-access-token)
 //   FAKE_CLOUD_EXIT_CODE=<n>     the exit code of a FAKE_CLOUD_FAIL failure instead
-//   FAKE_CLOUD_LOG=<file>        append one JSON line per run: { tool, argv, cwd, env } (AWS_*, KUBECONFIG, PATH)
+//   FAKE_CLOUD_LOG=<file>        append one JSON line per run: { tool, argv, cwd, env } (AWS_*, AZURE_*, KUBECONFIG,
+//                                PATH)
 //   FAKE_CLOUD_IGNORE_SIGTERM=1  (or the argument --ignore-sigterm) ignore SIGTERM, so only SIGKILL stops it
 //   FAKE_CLOUD_READY_DELAY_MS=<n> wait before a tunnel's ready line; FAKE_CLOUD_HANG=1 never prints it
 //   FAKE_CLOUD_UPSTREAM=<port | host:port> where a tunnel forwards each connection (default: what it was asked)
@@ -25,7 +26,8 @@ export function setup(tool) {
   if (env.FAKE_CLOUD_LOG) {
     const picked = Object.fromEntries(
       Object.entries(env).filter(
-        ([name]) => name.startsWith('AWS_') || name === 'KUBECONFIG' || name === 'PATH',
+        ([name]) =>
+          name.startsWith('AWS_') || name.startsWith('AZURE_') || name === 'KUBECONFIG' || name === 'PATH',
       ),
     );
     appendFileSync(

@@ -51,6 +51,11 @@ export async function fetchRegistry(
       await response.body?.cancel().catch(() => undefined);
       throw new RegistryError('network', `The driver registry at ${host} answered ${response.status}.`);
     }
+    const encoding = response.headers.get('content-encoding');
+    if (encoding !== null && encoding.trim().toLowerCase() !== 'identity') {
+      await response.body?.cancel().catch(() => undefined);
+      throw new RegistryError('invalid', `The driver registry at ${host} sent a compressed list.`);
+    }
     return await readCapped(response, host);
   } finally {
     rule.revoke();
