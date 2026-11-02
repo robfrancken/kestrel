@@ -17,6 +17,7 @@ import { DEPLOY_METHODS } from './applets/deploy/methods';
 import { CAPTURE_METHODS } from './capture';
 import { MCP_METHODS } from './mcp';
 import { AI_METHODS } from './ai';
+import { PLUGINS_METHODS } from './plugins';
 import { SYNC_METHODS } from './sync';
 import { method, NoParams, VoidResult, type ParamsOf, type ResultOf } from './catalog';
 import { CloudToolStatusSchema, KubeContextSchema, KubeTargetSchema } from './cloud';
@@ -966,6 +967,8 @@ export const CORE_METHODS = {
   ...AI_METHODS,
   // WP 5.20 (2.47.0): settings and connection sync, its target, passphrase and review list.
   ...SYNC_METHODS,
+  // WP 5.2 (2.48.0): the plugin manager.
+  ...PLUGINS_METHODS,
 } as const;
 
 export type CoreMethodName = keyof typeof CORE_METHODS;

@@ -16,8 +16,8 @@ import { LocalAbsolutePathSchema } from './paths';
 // file grants, pre-connect commands and their approvals, MCP and AI access and switches, Projects, Servers, sites,
 // accounts and tokens, the timeline, notifications, the ledger, custom theme files, window bounds, and WP 5.2's
 // driver and plugin folders (`<dataDir>/drivers/`, `<dataDir>/plugins/`) and tables (`plugin_installs`,
-// `plugin_registry_cache`). Settings sync by allowlist (SYNC_SETTING_KEYS in settings.ts): a key added later, such as
-// 5.2's `plugins.registryUrl`, stays on each computer until it is classed. Sync never deletes a stored secret, so no
+// `plugin_registry_cache`). Settings sync by allowlist (SYNC_SETTING_KEYS in settings.ts): a key added later stays on
+// each computer until it is classed; 5.2's `plugins.registryUrl` is classed non-portable. Sync never deletes a stored secret, so no
 // file carries a "complete" flag that could; the manifest's format version is pinned by the core (plan §3.2.2).
 
 export const SYNC_SCOPES = ['connections', 'savedQueries', 'snippets', 'settings'] as const;

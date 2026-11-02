@@ -1,4 +1,5 @@
 import type { SavedQuery } from '@suite/contracts';
+import { createMockCore } from '@suite/mock-core';
 import { createMockCoreClient } from '@suite/mock-core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -13,7 +14,7 @@ import {
 } from '#app/shell/__tests__/harness';
 import { defineFeature } from '#app/shell/types';
 import { attach } from '../composables/host';
-import { buildTree, createLibrary } from '../composables/library';
+import { buildTree, createLibrary, followChanges } from '../composables/library';
 import feature from '../feature';
 import catalog from '../locales/en.json';
 
@@ -26,6 +27,80 @@ const TOP = '0191f0a0-0000-7000-8000-00000000d001';
 const ORDERS = '0191f0a0-0000-7000-8000-00000000d002';
 
 describe('library', () => {
+  // Review of #496, item 4: a load that started before an optimistic change, or that a newer load superseded, changes
+  // nothing when it ends late.
+  it('a stale load neither undoes an optimistic move nor reports its failure', async () => {
+    const core = createMockCoreClient();
+    const real = core.savedQueries;
+    let release: (() => void) | null = null;
+    let fail = false;
+    const slowList = async () => {
+      const list = await real.list();
+      await new Promise<void>((resolve) => (release = resolve));
+      if (fail) throw new Error('stale failure');
+      return list;
+    };
+    // The client's namespaces are proxies: wrap rather than spread, so every other method stays.
+    const api = new Proxy(real, {
+      get: (target, key, receiver): unknown => (key === 'list' ? slowList : Reflect.get(target, key, receiver)),
+    });
+    const library = createLibrary(api);
+    const first = library.load();
+    await vi.waitFor(() => expect(release).not.toBeNull());
+    release!();
+    await first;
+    const query = library.queries.value.find((q) => q.id === TOP)!;
+    // A load starts, then the user moves the query before it answers.
+    release = null;
+    const stale = library.load();
+    await vi.waitFor(() => expect(release).not.toBeNull());
+    const finishStale = release!;
+    await library.moveQuery(TOP, null, 0);
+    expect(library.queries.value.find((q) => q.id === TOP)?.folderId).toBeNull();
+    finishStale();
+    await stale;
+    expect(library.queries.value.find((q) => q.id === TOP)?.folderId).toBeNull();
+    expect(query.folderId).toBe(REPORTS);
+    // A load superseded by a newer one fails late: no error shows.
+    release = null;
+    fail = true;
+    const superseded = library.load();
+    await vi.waitFor(() => expect(release).not.toBeNull());
+    const failLate = release!;
+    release = null;
+    fail = false;
+    const newer = library.load();
+    await vi.waitFor(() => expect(release).not.toBeNull());
+    release!();
+    await newer;
+    fail = true;
+    failLate();
+    await superseded;
+    expect(library.error.value).toBeNull();
+  });
+
+  // WP 5.20 plan PR 3: another window, an import or sync saves; the library hears savedQueries.changed and reloads.
+  it('the saved-queries library reloads on savedQueries.changed', async () => {
+    const mock = createMockCore({ validateResults: true });
+    const here = mock.createClient({ windowId: 'here' });
+    const elsewhere = mock.createClient({ windowId: 'elsewhere' });
+    const library = createLibrary(here.savedQueries);
+    const stop = followChanges(library, here);
+    await library.load();
+    const before = library.queries.value.length;
+    await elsewhere.savedQueries.save({
+      query: { name: 'From elsewhere', sql: 'SELECT 2', folderId: null, connectionId: null, order: 0 },
+    });
+    await vi.waitFor(() => expect(library.queries.value).toHaveLength(before + 1));
+    stop();
+    await elsewhere.savedQueries.save({
+      query: { name: 'Unheard', sql: 'SELECT 3', folderId: null, connectionId: null, order: 1 },
+    });
+    await settle();
+    expect(library.queries.value).toHaveLength(before + 1);
+    mock.close();
+  });
+
   it('loads folders and queries and builds the tree', async () => {
     const library = createLibrary(createMockCoreClient().savedQueries);
     await library.load();

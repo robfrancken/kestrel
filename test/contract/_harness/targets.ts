@@ -96,6 +96,8 @@ export function testMainClient(confirmCommandCalls: ConfirmCommandCall[]): MainC
       },
       // Every configured program and deploy recipe, as if the user chose Run in main's "Run a program?" box.
       'main.confirmProgram': () => ({ confirmed: true }),
+      // WP 5.2: the trust prompt, approved, except for the driver the contract cases decline.
+      'main.confirmPlugin': ({ plugin }) => ({ confirmed: plugin.id !== 'decline-me' }),
     },
   }).connect(server);
   return createMainClient(client);

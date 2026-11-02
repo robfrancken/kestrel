@@ -15,6 +15,24 @@ import { ReviewRoleSchema } from './applets/review/checklists';
 
 const int = (min: number, max = Number.MAX_SAFE_INTEGER) => z.number().int().min(min).max(max);
 
+/** `plugins.registryUrl`: empty, an https URL, or an http URL to a loopback host; never with a user or password. */
+function isRegistryUrl(value: string): boolean {
+  if (value === '') return true;
+  try {
+    const url = new URL(value);
+    // No credentials in it: the setting is plain text, and a mirror needs none.
+    if (url.username !== '' || url.password !== '') return false;
+    if (url.protocol === 'https:') return true;
+    const host = url.hostname.replace(/^\[|\]$/g, '');
+    return (
+      url.protocol === 'http:' &&
+      (host === 'localhost' || host === '::1' || /^127\.\d+\.\d+\.\d+$/.test(host))
+    );
+  } catch {
+    return false;
+  }
+}
+
 export const SettingsSchema = z.object({
   'appearance.theme': z.enum(['system', 'light', 'dark']).default('system'),
   // Theming design §3 (TH3): the theme each mode uses.
@@ -154,6 +172,13 @@ export const SettingsSchema = z.object({
   // switch, the providers, their keys and each connection's access are held by the core, never here.
   'ai.maxContextTokens': int(1000, 200_000).default(8000),
   'ai.maxOutputTokens': int(256, 32_000).default(2048),
+  // WP 5.2 (2.48.0): a mirror of the plugin registry's signed list; '' = the default. https, or http to a loopback host
+  // (tests and local mirrors). The list's signature is checked against the app's own keys, wherever it comes from.
+  'plugins.registryUrl': z
+    .string()
+    .max(2048)
+    .refine(isRegistryUrl, 'An https URL, or http to this computer')
+    .default(''),
 });
 
 export type Settings = z.output<typeof SettingsSchema>;
@@ -165,7 +190,8 @@ export const SETTING_KEYS = Object.keys(SettingsSchema.shape) as SettingKey[];
  * Settings that name a program to run, a path on this computer or this machine's own diagnostics: an import of
  * settings, and sync (WP 5.20), never carry them (WP 4.1). WP 5.20 (2.47.0) adds this computer's ports and container
  * runtime, `protection.confirmTags` (dead since the migration to protection), `updates.channel` (it picks which builds
- * install), and the limits whose rise would send or allow more with no hold to guard it.
+ * install), and the limits whose rise would send or allow more with no hold to guard it. WP 5.2 (2.48.0) adds
+ * `plugins.registryUrl`: where this computer fetches the driver registry from.
  */
 export const NON_PORTABLE_SETTINGS: readonly SettingKey[] = [
   'transfer.toolPaths',
@@ -187,6 +213,7 @@ export const NON_PORTABLE_SETTINGS: readonly SettingKey[] = [
   'mcp.writeRowsMax',
   'ai.maxContextTokens',
   'ai.maxOutputTokens',
+  'plugins.registryUrl',
 ];
 
 /**

@@ -58,6 +58,27 @@ const AWS_ROWS: Row[] = [
     reason: 'regionMissing',
     hint: 'Enter a region, or set one for the profile.',
   },
+  // Review of #494, L1: a region with no SSM endpoint, and keys that are expired or wrong. None is retried.
+  {
+    patterns: [/Could not connect to the endpoint URL/i],
+    reason: 'regionMissing',
+    hint: "Check the region: aws couldn't reach SSM's endpoint for it. If the region is right, check the network.",
+  },
+  {
+    patterns: [/ExpiredTokenException/i, /security token included in the request is expired/i],
+    reason: 'signInExpired',
+    hint: 'The credentials have expired: sign in again (for example `aws sso login`) or enter new keys, then try again.',
+  },
+  {
+    patterns: [
+      /UnrecognizedClientException/i,
+      /InvalidSignatureException/i,
+      /SignatureDoesNotMatch/i,
+      /security token included in the request is invalid/i,
+    ],
+    reason: 'denied',
+    hint: "AWS didn't accept the access key or its secret: check both in the connection's tunnel settings.",
+  },
   {
     patterns: [/AccessDeniedException/i, /is not authorized to perform/i],
     reason: 'denied',
@@ -99,7 +120,8 @@ const KUBECTL_ROWS: Row[] = [
     hint: 'Choose a context from the kubeconfig.',
   },
   {
-    patterns: [/You must be logged in to the server/i, /Unauthorized/i, /getting credentials: exec/i],
+    // Matched on redacted stderr, where `credentials: …` is masked: so not on the text after it.
+    patterns: [/You must be logged in to the server/i, /Unauthorized/i, /getting credentials\b/i],
     reason: 'signInExpired',
     hint: 'Sign in to the cluster again (for example `aws sso login` or `gcloud auth login`), then try again.',
   },
@@ -155,7 +177,7 @@ const REASON_TEXT: Partial<Record<CloudFailureReason, string>> = {
   signInExpired: 'the sign-in has expired',
   noCredentials: 'no credentials were found',
   profileMissing: 'the profile or context was not found',
-  regionMissing: 'no region is set',
+  regionMissing: 'the region is missing or unknown',
   denied: 'access was denied',
   targetNotFound: 'the target was not found',
   targetUnreachable: "the target isn't reachable",

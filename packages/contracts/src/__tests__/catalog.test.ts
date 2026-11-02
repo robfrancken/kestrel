@@ -418,6 +418,14 @@ const SPEC_METHODS = [
   'sync.setPassphrase',
   'sync.items',
   'sync.resolve',
+  // WP 5.2 (2.48.0).
+  'plugins.index',
+  'plugins.installed',
+  'plugins.install',
+  'plugins.installFile',
+  'plugins.cancelInstall',
+  'plugins.rollback',
+  'plugins.uninstall',
 ];
 
 const BROADCAST = [
@@ -452,6 +460,9 @@ const BROADCAST = [
   'sync.changed',
   'connections.changed',
   'savedQueries.changed',
+  // WP 5.2 (2.48.0).
+  'plugins.changed',
+  'plugins.progress',
 ];
 const ORIGIN_ROUTED = [
   'prompt.request',
@@ -483,7 +494,7 @@ const ORIGIN_ROUTED = [
 describe('RPC catalog (spec 02 §5)', () => {
   it('has exactly the methods in the spec', () => {
     expect(Object.keys(CORE_METHODS).sort()).toEqual([...SPEC_METHODS].sort());
-    expect(Object.keys(CORE_METHODS)).toHaveLength(377);
+    expect(Object.keys(CORE_METHODS)).toHaveLength(384);
   });
 
   it('has exactly the events in the spec, with their routing', () => {
@@ -499,6 +510,7 @@ describe('RPC catalog (spec 02 §5)', () => {
   it('has the main-process methods', () => {
     expect(Object.keys(MAIN_METHODS).sort()).toEqual([
       'main.confirmCommand',
+      'main.confirmPlugin',
       'main.confirmProgram',
       'main.copySecret',
       'main.egress.ledger',
@@ -831,6 +843,8 @@ describe('derived catalog types', () => {
       | 'sync.changed'
       | 'connections.changed'
       | 'savedQueries.changed'
+      | 'plugins.changed'
+      | 'plugins.progress'
     >();
     expectTypeOf<SettingKey>().toEqualTypeOf<keyof Settings>();
   });

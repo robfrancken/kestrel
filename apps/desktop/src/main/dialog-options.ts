@@ -68,6 +68,7 @@ export function purposeText(
   else if (request.grant === 'database') text = t(kind === 'save' ? 'dialog.databaseNew' : 'dialog.database');
   else if (request.grant === 'project') text = t('dialog.project');
   else if (request.grant === 'sync') text = t('dialog.sync');
+  else if (request.grant === 'plugin') text = t('dialog.plugin');
   if (text !== undefined) return { title: text, message: text };
   return request.title === undefined ? {} : { title: request.title };
 }

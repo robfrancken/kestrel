@@ -21,7 +21,9 @@ export function openNoFollow(file: string): Promise<FileHandle> {
 /**
  * A regular file's text through openNoFollow: null when it is missing, a link (POSIX), not a regular file, bigger than
  * `maxBytes` or unreadable. For files of a folder whose contents someone else wrote (a site's project, local sites
- * design §3.1), so a link there can't make the core read a file outside it.
+ * design §3.1), so a link there can't make the core read a file outside it. At most `maxBytes + 1` bytes are read (one past
+ * the size checked), so a file that grows after its size was checked is refused, never read past the cap (review of
+ * #495).
  */
 export async function readTextNoFollow(file: string, maxBytes: number): Promise<string | null> {
   let handle: FileHandle;
@@ -33,7 +35,16 @@ export async function readTextNoFollow(file: string, maxBytes: number): Promise<
   try {
     const info = await handle.stat();
     if (!info.isFile() || info.size > maxBytes) return null;
-    return await handle.readFile('utf8');
+    // One byte past the size checked: if it arrives, the file grew since (or past the cap), and is refused.
+    const expected = Math.min(info.size, maxBytes);
+    const buffer = Buffer.alloc(expected + 1);
+    let total = 0;
+    while (total < buffer.length) {
+      const { bytesRead } = await handle.read(buffer, total, buffer.length - total, total);
+      if (bytesRead === 0) break;
+      total += bytesRead;
+    }
+    return total > expected ? null : buffer.toString('utf8', 0, total);
   } catch {
     return null;
   } finally {

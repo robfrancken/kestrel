@@ -56,7 +56,9 @@ export type OwnerKey =
   // Review Phase 3 plan §3.1.4: a review window's hosts, while it is open.
   | 'reviewWindow'
   // WP 5.20: a git sync target's remote, noted (git's own sockets bypass the gate).
-  | 'sync';
+  | 'sync'
+  // WP 5.2: the driver registry's signed list, by host.
+  | 'registry';
 
 /** The locale key (network.owner.<key>) and name for what configured a row. */
 export function ownerOf(row: LedgerEntry): { key: OwnerKey; name: string | null } {

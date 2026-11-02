@@ -1,6 +1,7 @@
 import { suiteError } from '@suite/contracts';
 import { v7 as uuidv7 } from 'uuid';
 
+import { withChangeHook } from '../change-hook';
 import type { MemoryStoreOptions } from '../memory';
 import type { AppStore } from '../types';
 import type { RepoContext } from './context';
@@ -49,6 +50,7 @@ import {
 } from './sites';
 import { createSnapshotsRepo } from './snapshots';
 import { createSqlFileGrantsRepo } from './sql-file-grants';
+import { createSyncRepo } from './sync';
 import { createTimelineRepo } from './timeline';
 import { createTrackedProcessesRepo } from './tracked-processes';
 import { createUiStateRepo } from './ui-state';
@@ -72,7 +74,7 @@ export function createSqliteStore(file: string, options: SqliteStoreOptions = {}
     },
   };
   const secrets = createSecretsRepo(ctx);
-  return {
+  return withChangeHook({
     connections: createConnectionsRepo(ctx, secrets),
     groups: createGroupsRepo(ctx),
     secrets,
@@ -121,10 +123,11 @@ export function createSqliteStore(file: string, options: SqliteStoreOptions = {}
     reviewBrowseHosts: createReviewBrowseHostsRepo(ctx),
     reviewEvidence: createReviewEvidenceRepo(ctx),
     reviewNotes: createReviewNotesRepo(ctx),
+    sync: createSyncRepo(ctx),
     close() {
       if (closed) return;
       closed = true;
       db.close();
     },
-  };
+  });
 }

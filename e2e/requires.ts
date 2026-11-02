@@ -25,6 +25,8 @@ export const REQUIREMENTS = [
   'php-app',
   'php-local',
   'server-lab',
+  // WP 5.19 (Q15): a kind cluster for the Kubernetes tunnel's spec, detected by `kind version`.
+  'kind',
 ] as const;
 export type Requirement = (typeof REQUIREMENTS)[number];
 
@@ -138,12 +140,19 @@ export async function localPhp(env: NodeJS.ProcessEnv = process.env): Promise<st
  * Probes the machine once per worker: SQLite always, databases, the first bastion, the PHP container and server-lab
  * by a TCP connect, and a local PHP by running it.
  */
+/** Whether `kind version` runs here (WP 5.19's kind cluster). */
+function kindAvailable(): Promise<boolean> {
+  return new Promise((resolve) => {
+    execFile('kind', ['version'], { timeout: 10_000 }, (error) => resolve(error === null));
+  });
+}
+
 export async function detectAvailable(): Promise<Requirement[]> {
   const bastion = await bastionEndpoint();
   const php = await phpAppEndpoint();
   const lab = await serverLabEndpoint();
   const key = existsSync(await sshKeyFile());
-  const [postgres, mysql, mariadb, ssh, phpApp, phpLocal, serverLab] = await Promise.all([
+  const [postgres, mysql, mariadb, ssh, phpApp, phpLocal, serverLab, kind] = await Promise.all([
     engineAvailable('postgres'),
     engineAvailable('mysql'),
     engineAvailable('mariadb'),
@@ -151,6 +160,7 @@ export async function detectAvailable(): Promise<Requirement[]> {
     key ? reachable(php.host, php.port) : Promise.resolve(false),
     localPhp().then((binary) => binary !== null),
     key ? reachable(lab.host, lab.port) : Promise.resolve(false),
+    kindAvailable(),
   ]);
   const flags: Record<Requirement, boolean> = {
     sqlite: true,
@@ -161,6 +171,7 @@ export async function detectAvailable(): Promise<Requirement[]> {
     'php-app': phpApp,
     'php-local': phpLocal,
     'server-lab': serverLab,
+    kind,
   };
   return REQUIREMENTS.filter((requirement) => flags[requirement]);
 }

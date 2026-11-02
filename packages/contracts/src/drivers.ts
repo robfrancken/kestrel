@@ -143,7 +143,15 @@ export const EXTERNAL_ID_PATTERN = /^[a-z][a-z0-9-]{1,31}$/;
  * Why a listed driver can't be used (WP 5.1): it speaks another protocol major, ships no binary for this platform,
  * its files fail the integrity checks (checksum, location, owner or permissions), or its process failed the handshake.
  */
-export const DRIVER_UNAVAILABLE_REASONS = ['protocol', 'platform', 'integrity', 'handshake'] as const;
+/** WP 5.2 (2.48.0): `untrusted` (no install record, or one whose key was revoked) and `revoked` (the registry withdrew it). */
+export const DRIVER_UNAVAILABLE_REASONS = [
+  'protocol',
+  'platform',
+  'integrity',
+  'handshake',
+  'untrusted',
+  'revoked',
+] as const;
 export type DriverUnavailableReason = (typeof DRIVER_UNAVAILABLE_REASONS)[number];
 
 export interface DriverInfo {

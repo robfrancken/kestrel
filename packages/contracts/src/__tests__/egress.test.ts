@@ -17,6 +17,8 @@ describe('egress purposes (§3.2)', () => {
       { kind: 'site', id: 'site-1' },
       // Review Phase 3 plan §3.1.4: a review window's hosts, while it is open.
       { kind: 'reviewWindow', id: 'b1' },
+      // WP 5.2 (2.48.0): the plugin registry's signed list, by host.
+      { kind: 'registry', id: 'raw.githubusercontent.com' },
     ];
     for (const source of sources) expect(EgressSourceSchema.parse(source), source.kind).toEqual(source);
     expect(EgressSourceSchema.safeParse({ kind: 'telemetry' }).success).toBe(false);
