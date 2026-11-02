@@ -64,6 +64,8 @@ describe('migrate', () => {
         'saved_path_seed',
         'saved_path_seed_pending',
         'sql_file_grants',
+        'plugin_installs',
+        'plugin_registry_cache',
         'schema_migrations',
       ]),
     );
