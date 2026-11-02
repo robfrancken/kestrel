@@ -9,6 +9,7 @@ import {
 import { z } from 'zod';
 
 import { endpointChanged } from '#core/runtime/endpoint';
+import { endpointOf } from '../guards';
 import type { AdapterContext, EntityAdapter } from './types';
 
 // Connections (WP 5.20 plan §3.1): everything but what belongs to this computer. Kept here: the SQLite file and
@@ -122,14 +123,17 @@ export const connectionsAdapter: EntityAdapter<PortableConnection> = {
       throw new Error(`At most ${PORTABLE_OPTIONS_MAX} options`);
     return parsed;
   },
-  apply(ctx, id, incoming) {
+  async apply(ctx, id, incoming, secrets) {
     const existing = ctx.store.connections.get(id);
     const merged = mergeConnection(ctx, id, existing, incoming);
     ctx.validateConnection(merged);
     ctx.store.connections.save(merged);
     if (existing && endpointChanged(existing, merged)) ctx.onEndpointChanged?.(id);
+    // Only what opens under this version's endpoint is stored; a missing key or block deletes nothing (change 2).
+    await ctx.importSecrets?.(id, incoming, secrets);
   },
   remove: (ctx, id) => ctx.store.connections.delete(id),
   name: (_id, data) => data.name,
-  keepsSecrets: (local, sealedFor) => !endpointChanged(local, sealedFor),
+  // A block is bound to the endpoint fingerprint (every non-file option included): only an unchanged one keeps it.
+  keepsSecrets: (local, sealedFor) => endpointOf(local) === endpointOf(sealedFor),
 };
