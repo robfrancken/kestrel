@@ -1,13 +1,17 @@
 import { createHash, createPublicKey, type KeyObject } from 'node:crypto';
 
+import { z } from 'zod';
+
 import BUILT_IN from './keys.json';
 
 // The registry's public keys (WP 5.2 §3.2), built into the app. `active` and `next` verify a newly fetched list;
 // `retired` (a routine rotation) still verifies the cached list, and installs recorded under it stay trusted;
 // `revoked` (a compromise) verifies nothing, and installs recorded under it become untrusted. Until the maintainer adds
-// the keys (`pnpm plugins:registry keygen`), the list is empty and the registry is `notSetUp`.
+// the keys (`pnpm plugins:registry keygen`), the list is empty and the registry is `notSetUp`. keys.json is parsed
+// strictly at load (Review of #506, 1): a list with any bad entry is no keys at all, so a typo can't verify a list.
 
-export type RegistryKeyStatus = 'active' | 'next' | 'retired' | 'revoked';
+export const REGISTRY_KEY_STATUSES = ['active', 'next', 'retired', 'revoked'] as const;
+export type RegistryKeyStatus = (typeof REGISTRY_KEY_STATUSES)[number];
 
 export interface RegistryKey {
   keyId: string;
@@ -15,8 +19,6 @@ export interface RegistryKey {
   publicKey: string;
   status: RegistryKeyStatus;
 }
-
-export const REGISTRY_KEYS: readonly RegistryKey[] = BUILT_IN;
 
 /** Ed25519's SPKI DER prefix: the 32 raw key bytes follow it. */
 const SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex');
@@ -47,3 +49,32 @@ export function publicKeyObject(publicKey: string): KeyObject | null {
 /** Whether installs recorded under `keyId` are still vouched for: a built-in active, next or retired key. */
 export const vouches = (keyId: string | null, keys: readonly RegistryKey[]): boolean =>
   keyId !== null && keys.some((key) => key.keyId === keyId && key.status !== 'revoked');
+
+const KeysSchema = z
+  .array(
+    z
+      .strictObject({
+        keyId: z.string().regex(/^[0-9a-f]{16}$/),
+        publicKey: z.string(),
+        status: z.enum(REGISTRY_KEY_STATUSES),
+      })
+      .refine(
+        (key) => keyIdOf(key.publicKey) === key.keyId,
+        'A key id is the first 16 hex of its key’s SHA-256',
+      ),
+  )
+  .refine((keys) => new Set(keys.map((key) => key.keyId)).size === keys.length, 'Each key is listed once');
+
+/** A key list, every entry checked; throws when any is wrong. */
+export const parseRegistryKeys = (raw: unknown): RegistryKey[] => KeysSchema.parse(raw);
+
+/** The built-in list, or none when it fails `parseRegistryKeys` (the registry then answers `notSetUp`). */
+export function builtInKeys(raw: unknown): RegistryKey[] {
+  try {
+    return parseRegistryKeys(raw);
+  } catch {
+    return [];
+  }
+}
+
+export const REGISTRY_KEYS: readonly RegistryKey[] = builtInKeys(BUILT_IN);

@@ -1,4 +1,10 @@
-import type { PluginIndex, PluginListing, PluginVersionListing, RegistryProblem } from '@suite/contracts';
+import {
+  suiteError,
+  type PluginIndex,
+  type PluginListing,
+  type PluginVersionListing,
+  type RegistryProblem,
+} from '@suite/contracts';
 import type { EgressGate } from '@suite/egress';
 import { protocolCompatible, type DriverPlatform } from '@suite/driver-api/protocol';
 
@@ -13,14 +19,18 @@ import { openSignedRegistry, RegistryError } from './signature';
 // The driver registry (WP 5.2 §3.1–§3.2): the signed list, fetched only when `plugins.index` asks with `stale` or
 // `always`, and cached with its high-water mark. The cached row is verified whenever it's read: a `retired` key still
 // verifies it, and a key that is now `revoked` or unknown drops it, mark and all, so a stolen key can't freeze every
-// later honest list out (approval change 2). The mark ignores the URL, so a mirror can't replay an older list. A list
-// that is refused never replaces the cache.
+// later honest list out (approval change 2). A row that fails for any other reason isn't shown, but its sequence stays
+// the mark (Review of #506, 3). The mark ignores the URL, so a mirror can't replay an older list. A list that is
+// refused never replaces the cache.
 
 /** Where the signed list lives (Q1); `plugins.registryUrl` may name a mirror. */
 export const DEFAULT_REGISTRY_URL =
   'https://raw.githubusercontent.com/robfrancken/suite-driver-registry/main/registry.json';
 /** How old a cached list may be before `stale` fetches again. */
 export const STALE_MS = 10 * 60 * 1000;
+/** PluginIndexSchema's bounds. */
+const MAX_MESSAGE = 200;
+const MAX_SOURCE = 253;
 
 export interface VerifiedIndex {
   index: RegistryIndex;
@@ -63,41 +73,48 @@ const above = (a: string, b: string): boolean => compareVersions(a, b) > 0;
 
 export function createRegistryService(deps: RegistryServiceDeps): RegistryService {
   const { store, keys, logger } = deps;
-  let inFlight: Promise<PluginIndex> | null = null;
-
-  const current = (): VerifiedIndex | null => {
+  /** The cached row, verified; `mark` is the sequence and text no new list may go below, verified or not. */
+  const readCache = (): { verified: VerifiedIndex | null; mark: Mark | null } => {
     const row = store.pluginRegistryCache.get();
-    if (!row) return null;
+    if (!row) return { verified: null, mark: null };
     try {
       const { keyId, indexText } = openSignedRegistry(row.registryBytes, keys, { cached: true });
       const index = parseIndex(indexText, { now: new Date(row.fetchedAt), ...artifactOrigin() });
       const expired = Date.parse(index.expiresAt) <= deps.now().getTime();
-      return { index, indexText, keyId, url: row.url, fetchedAt: row.fetchedAt, expired };
+      const verified = { index, indexText, keyId, url: row.url, fetchedAt: row.fetchedAt, expired };
+      return { verified, mark: { sequence: index.sequence, indexText } };
     } catch (error) {
-      // A key revoked by a release, an unknown one, or a row that no longer verifies: drop it with its high-water mark.
       const reason = error instanceof RegistryError ? error.reason : 'invalid';
-      logger.warn('The cached driver registry list was dropped', { reason });
-      store.pluginRegistryCache.clear();
-      return null;
+      if (reason === 'keyRevoked' || reason === 'unknownKey') {
+        // A key a release withdrew, or one it no longer knows: drop the row with its high-water mark.
+        logger.warn('The cached driver registry list was dropped', { reason });
+        store.pluginRegistryCache.clear();
+        return { verified: null, mark: null };
+      }
+      logger.warn('The cached driver registry list no longer verifies; its number stays the floor', {
+        reason,
+      });
+      return {
+        verified: null,
+        mark: { sequence: row.sequence, indexText: storedIndexText(row.registryBytes) },
+      };
     }
   };
+
+  const current = (): VerifiedIndex | null => readCache().verified;
 
   const artifactOrigin = () =>
     deps.artifactOrigin === undefined ? {} : { artifactOrigin: deps.artifactOrigin };
 
   /** Fetches, verifies and caches a new list; RegistryError when it's refused (the cache is then unchanged). */
-  const refresh = async (
-    url: string,
-    cached: VerifiedIndex | null,
-    signal: AbortSignal,
-  ): Promise<VerifiedIndex> => {
+  const refresh = async (url: string, mark: Mark | null, signal: AbortSignal): Promise<VerifiedIndex> => {
     const now = deps.now();
     const bytes = await fetchRegistry(url, { gate: deps.gate, signal });
     const { keyId, indexText } = openSignedRegistry(bytes, keys, { cached: false });
     const index = parseIndex(indexText, { now, ...artifactOrigin() });
-    if (cached && index.sequence < cached.index.sequence)
+    if (mark && index.sequence < mark.sequence)
       throw new RegistryError('rolledBack', 'The driver registry sent a list older than one already seen.');
-    if (cached && index.sequence === cached.index.sequence && indexText !== cached.indexText)
+    if (mark && index.sequence === mark.sequence && indexText !== mark.indexText)
       throw new RegistryError(
         'rolledBack',
         'The driver registry sent a different list under a number already seen.',
@@ -118,10 +135,10 @@ export function createRegistryService(deps: RegistryServiceDeps): RegistryServic
     problem: { reason: RegistryProblem; message: string } | null,
   ): PluginIndex => ({
     state: verified === null ? 'none' : state,
-    source: hostOf(verified?.url ?? url),
+    source: hostOf(verified?.url ?? url).slice(0, MAX_SOURCE),
     fetchedAt: verified?.fetchedAt ?? null,
     expiresAt: verified?.index.expiresAt ?? null,
-    problem,
+    problem: problem && { reason: problem.reason, message: problem.message.slice(0, MAX_MESSAGE) },
     plugins:
       verified === null ? [] : verified.index.plugins.map((plugin) => listingOf(plugin, verified, deps)),
   });
@@ -136,12 +153,12 @@ export function createRegistryService(deps: RegistryServiceDeps): RegistryServic
         reason: 'notSetUp',
         message: 'The driver registry isn’t set up yet.',
       });
-    const cached = current();
+    const { verified: cached, mark } = readCache();
     const stale = cached === null || deps.now().getTime() - Date.parse(cached.fetchedAt) >= STALE_MS;
     if (refreshMode === 'never' || (refreshMode === 'stale' && !stale))
       return answer(cached, 'cached', url, null);
     try {
-      return answer(await refresh(url, cached, signal), 'fresh', url, null);
+      return answer(await refresh(url, mark, signal), 'fresh', url, null);
     } catch (error) {
       if (!(error instanceof RegistryError)) throw error;
       logger.warn('The driver registry list was refused', { reason: error.reason });
@@ -149,17 +166,65 @@ export function createRegistryService(deps: RegistryServiceDeps): RegistryServic
     }
   };
 
+  // One fetch at a time: a later ask joins it. The fetch has its own signal, aborted only once every caller waiting
+  // for it has cancelled; a caller that cancels stops waiting (Review of #506, 4).
+  let flight: { answer: Promise<PluginIndex>; controller: AbortController; waiting: number } | null = null;
+
+  const join = (refreshMode: 'stale' | 'always', signal: AbortSignal): Promise<PluginIndex> => {
+    if (signal.aborted) return Promise.reject(cancelled());
+    if (flight === null) {
+      const controller = new AbortController();
+      const started = {
+        controller,
+        waiting: 0,
+        answer: index(refreshMode, controller.signal).finally(() => {
+          if (flight === started) flight = null;
+        }),
+      };
+      flight = started;
+    }
+    const joined = flight;
+    joined.waiting++;
+    return new Promise<PluginIndex>((resolve, reject) => {
+      const leave = () => {
+        joined.waiting--;
+        if (joined.waiting === 0) {
+          joined.controller.abort();
+          if (flight === joined) flight = null;
+        }
+        reject(cancelled());
+      };
+      signal.addEventListener('abort', leave, { once: true });
+      joined.answer.then(resolve, reject).finally(() => signal.removeEventListener('abort', leave));
+    });
+  };
+
   return {
     current,
     index(refreshMode, signal = new AbortController().signal) {
-      if (refreshMode === 'never') return index('never', signal);
-      // One fetch at a time: a second ask waits for the first.
-      inFlight ??= index(refreshMode, signal).finally(() => {
-        inFlight = null;
-      });
-      return inFlight;
+      return refreshMode === 'never' ? index('never', signal) : join(refreshMode, signal);
     },
   };
+}
+
+const cancelled = () => suiteError('CANCELLED', 'The driver registry fetch was cancelled.');
+
+/** The sequence and index text no new list may go below. */
+interface Mark {
+  sequence: number;
+  /** The row's index text as stored, unverified: only compared with a new list's; null when it can't be read. */
+  indexText: string | null;
+}
+
+/** A stored registry.json's index text, without verifying it; null when it isn't one. */
+function storedIndexText(bytes: Uint8Array): string | null {
+  try {
+    const outer: unknown = JSON.parse(Buffer.from(bytes).toString('utf8'));
+    const text = (outer as { index?: unknown } | null)?.index;
+    return typeof text === 'string' ? text : null;
+  } catch {
+    return null;
+  }
 }
 
 /** A listed driver as the Drivers page shows it, its versions newest first, each saying whether it can install here. */

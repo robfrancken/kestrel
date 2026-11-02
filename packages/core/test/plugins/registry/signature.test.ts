@@ -76,6 +76,13 @@ describe('openSignedRegistry', () => {
     expect(open('retired', true)).toBeNull();
   });
 
+  it('refuses an index with a lone surrogate, which UTF-8 would turn into U+FFFD under a valid signature (review of #506, 4)', () => {
+    const index = JSON.stringify(sampleIndex(registry.origin)).replace('CSV files', 'CSV \ud800files');
+    expect(
+      reasonOf(() => openSignedRegistry(registry.publish(index), registry.keys(), { cached: false })),
+    ).toBe('invalid');
+  });
+
   it('refuses a file over 4 MiB + 1 KiB', () => {
     expect(
       reasonOf(() =>

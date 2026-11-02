@@ -33,8 +33,10 @@ export interface FakeRegistry {
     index: object | string,
     opts?: { signWith?: FakeKeyName; tamper?: 'index' | 'signature' | 'noPrefix'; path?: string },
   ): Uint8Array;
-  /** Serves raw bytes at `path`. */
-  serve(path: string, bytes: Uint8Array | string): void;
+  /** Serves raw bytes at `path`, with extra response headers. */
+  serve(path: string, bytes: Uint8Array | string, headers?: Record<string, string>): void;
+  /** Waits `ms` before answering each request. */
+  delay(ms: number): void;
   /** Answers `path` with a 302 to `to`. */
   redirect(path: string, to: string): void;
   close(): Promise<void>;
@@ -57,10 +59,16 @@ export async function startFakeRegistry(): Promise<FakeRegistry> {
   const files = new Map<string, Uint8Array>();
   const redirects = new Map<string, string>();
   const requests: { method: string; path: string }[] = [];
+  const extraHeaders = new Map<string, Record<string, string>>();
+  let delayMs = 0;
 
   const server = http.createServer((request, response) => {
     const path = new URL(request.url ?? '/', 'http://x').pathname;
     requests.push({ method: request.method ?? 'GET', path });
+    if (delayMs > 0) setTimeout(() => answer(path, response), delayMs);
+    else answer(path, response);
+  });
+  const answer = (path: string, response: http.ServerResponse) => {
     const to = redirects.get(path);
     if (to !== undefined) {
       response.writeHead(302, { location: to }).end();
@@ -72,9 +80,13 @@ export async function startFakeRegistry(): Promise<FakeRegistry> {
       return;
     }
     response
-      .writeHead(200, { 'content-type': 'application/json', 'content-length': body.byteLength })
+      .writeHead(200, {
+        'content-type': 'application/json',
+        'content-length': body.byteLength,
+        ...extraHeaders.get(path),
+      })
       .end(body);
-  });
+  };
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
@@ -108,15 +120,24 @@ export async function startFakeRegistry(): Promise<FakeRegistry> {
         }),
       );
       files.set(opts.path ?? '/registry.json', bytes);
+      extraHeaders.delete(opts.path ?? '/registry.json');
       return bytes;
     },
-    serve(path, bytes) {
+    serve(path, bytes, headers = {}) {
       files.set(path, typeof bytes === 'string' ? Buffer.from(bytes) : bytes);
+      extraHeaders.set(path, headers);
+    },
+    delay(ms) {
+      delayMs = ms;
     },
     redirect(path, to) {
       redirects.set(path, to);
     },
-    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+    close: () =>
+      new Promise<void>((resolve) => {
+        server.close(() => resolve());
+        server.closeAllConnections();
+      }),
   };
 }
 
