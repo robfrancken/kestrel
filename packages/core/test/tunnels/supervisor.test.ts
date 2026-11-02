@@ -421,7 +421,7 @@ describe.skipIf(!posix)('review of #490', () => {
 
   it('M2: killAll reaches a tunnel whose first child is still starting', async () => {
     const spawned: number[] = [];
-    const registry = createCloudTunnels();
+    const registry = createCloudTunnels({} as never);
     const { spec } = forwarder({ FAKE_NO_READY: '1' });
     const { deps } = depsFor({ spawn: counting(spawned, () => ({})), readyTimeoutMs: 5_000 });
     const starting = registry.start(spec, deps).catch((error: unknown) => error);
@@ -480,7 +480,7 @@ describe.skipIf(!posix)('startCloudTunnel with the kubectl fake', () => {
 
 describe.skipIf(!posix)('createCloudTunnels', () => {
   it('signals every live child synchronously on killAll, even one that ignores SIGTERM', async () => {
-    const registry = createCloudTunnels();
+    const registry = createCloudTunnels({} as never);
     const { spec } = forwarder({ FAKE_IGNORE_SIGTERM: '1' });
     const { deps, spawned } = depsFor({ kill: (pid) => killPidTree(pid) });
     const tunnel = await registry.start(spec, deps);
@@ -488,11 +488,5 @@ describe.skipIf(!posix)('createCloudTunnels', () => {
     expect(spawned).toHaveLength(1);
     registry.killAll();
     await until(() => !alive(spawned[0] ?? 0), 3_000);
-  });
-
-  it('refuses hosts and open until WP 5.19 PR 6', async () => {
-    const registry = createCloudTunnels();
-    await expect(registry.hosts()).rejects.toMatchObject({ code: 'UNSUPPORTED', data: { reason: 'tunnel' } });
-    await expect(registry.open()).rejects.toMatchObject({ code: 'UNSUPPORTED' });
   });
 });
