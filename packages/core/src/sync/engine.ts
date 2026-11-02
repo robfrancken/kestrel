@@ -48,6 +48,8 @@ export interface EngineDeps {
   machine: { id: string; label: string };
   now(): Date;
   logger: Pick<Logger, 'warn'>;
+  /** The kinds of the scopes configured; a run neither reads nor writes any other. Default: every kind. */
+  kinds?: ReadonlySet<SyncEntityKind>;
   /** The `options` keys each engine's driver declares as files. */
   fileOptions: (engine: string) => ReadonlySet<string>;
   /** connections.save's checks (runtime/runnable.ts). */
@@ -217,6 +219,7 @@ export async function runSync(
 
   for (const adapter of ADAPTERS) {
     const { kind } = adapter;
+    if (deps.kinds && !deps.kinds.has(kind)) continue;
     const local = adapter.list(ctx);
     localCounts.set(kind, local.size);
     const ids = new Set<string>([...local.keys()]);
@@ -471,9 +474,16 @@ export async function runSync(
       ...(secrets === null ? {} : { secrets }),
     });
   }
-  await transport.write(envelopes, removals, signal);
+  const { failed } = await transport.write(envelopes, removals, signal);
   await transport.publish(signal);
+  // A file that didn't write keeps its base, so the next run exports it again.
+  const unwritten = new Set(failed.map((f) => keyOf(f.kind, f.id)));
+  for (const failure of failed) {
+    report.skipped++;
+    deps.logger.warn('A sync file was not written', failure);
+  }
   for (const entity of exporting) {
+    if (unwritten.has(keyOf(entity.kind, entity.id))) continue;
     const written = envelopes.find((e) => e.kind === entity.kind && e.id === entity.id);
     moveBase(entity, entity.localSide, written?.modifiedAt ?? nowIso, true);
     report.exported++;

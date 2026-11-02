@@ -37,6 +37,7 @@ const HINTS: Record<SavedPathKind, string> = {
   database: 'Edit the connection and choose the file with Browse…',
   key: 'Edit the connection or server and choose the key with Browse…',
   project: 'Choose the folder again (Locate… for a Project, Local folder… for a code run)',
+  sync: 'Choose the folder again in Settings → Sync',
 };
 
 /** INVALID_INPUT `notChosen` for a saved path of `kind`, naming the file only; `hint` says where to choose it again. */
@@ -191,8 +192,9 @@ export function createSavedPathGrants(deps: {
         });
         return grants.snapshotSeed([]);
       }
-      // Projects are trusted from the store, and code folder tabs are window state: those ask again (ROB-121).
-      return grants.snapshotSeed(listed.filter(({ kind }) => kind !== 'project'));
+      // Projects are trusted from the store, and code folder tabs are window state: those ask again (ROB-121). Sync
+      // came after the grants, so its folder was always chosen with one.
+      return grants.snapshotSeed(listed.filter(({ kind }) => kind !== 'project' && kind !== 'sync'));
     },
     async seed() {
       const pending = grants.pendingSeed();

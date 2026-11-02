@@ -86,6 +86,8 @@ export interface RuntimeConnectionManager extends ConnectionManager {
   invalidate(connectionId: string): void;
   connectionState(connectionId: string): { state: ConnectionState; error: SuiteError | null };
   releaseOrigin(origin: OriginPort): Promise<void>;
+  /** Ends a connection's runtime for every window that holds it (WP 5.20: sync deleted it); none open is fine. */
+  closeEverywhere(connectionId: string): Promise<void>;
   /** The open runtime of a connection; NOT_FOUND when it isn't open. */
   ready(connectionId: string): ConnectionRuntime;
   /**
@@ -384,6 +386,11 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
     }
     runtime.origins.delete(origin.id);
     if (runtime.origins.size > 0) return;
+    await shutDown(connectionId, runtime);
+  };
+
+  /** Stops a runtime no window holds any more, and ends the egress grant it worked on. */
+  const shutDown = async (connectionId: string, runtime: ConnectionRuntime): Promise<void> => {
     runtimes.delete(connectionId);
     runtime.abortOpen?.();
     await runtime.shutdown();
@@ -493,6 +500,13 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
       configOf(connectionId);
       const runtime = runtimes.get(connectionId);
       return runtime ? { state: runtime.state, error: runtime.error } : { state: 'closed', error: null };
+    },
+
+    async closeEverywhere(connectionId) {
+      const runtime = runtimes.get(connectionId);
+      if (!runtime) return;
+      runtime.origins.clear();
+      await shutDown(connectionId, runtime);
     },
 
     async releaseOrigin(origin) {

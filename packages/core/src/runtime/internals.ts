@@ -164,3 +164,11 @@ export function projectsOf(services: { connections: ConnectionManager }): Projec
 export function egressOf(services: { connections: ConnectionManager }): EgressGate | null {
   return registry.get(services.connections)?.egress ?? null;
 }
+
+/**
+ * Ends a connection's egress rules once nothing open still works on them: it now reaches another endpoint, or it was
+ * deleted (connections.save, connections.delete, and sync's writes). Hand-built test services have no gate.
+ */
+export function forgetEndpoint(services: { connections: ConnectionManager }, connectionId: string): void {
+  if (egressOf(services)) runtimeInternals(services).connections.forgetEndpoint(connectionId);
+}

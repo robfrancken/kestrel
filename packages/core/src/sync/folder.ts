@@ -93,7 +93,8 @@ async function kindFolder(root: SyncRoot, kind: SyncEntityKind): Promise<'missin
 const capOf = (kind: SyncEntityKind): number =>
   kind === 'savedQuery' ? SYNC_LIMITS.savedQueryBytes : SYNC_LIMITS.entityBytes;
 
-async function readManifest(root: SyncRoot, versionPin: number | null): Promise<SyncManifest> {
+/** The folder's manifest: IO_ERROR with `data.reason` when it is missing, a link, unreadable, too new or invalid. */
+export async function readManifest(root: SyncRoot, versionPin: number | null): Promise<SyncManifest> {
   const file = path.join(root.realPath, MANIFEST_FILE);
   const info = await lstat(file).catch(() => null);
   // A missing manifest is a folder that isn't there (an unmounted drive), never "delete everything".
