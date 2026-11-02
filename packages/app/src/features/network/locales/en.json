@@ -36,7 +36,8 @@
       "api": "Code host API",
       "signIn": "Signing in",
       "git": "Fetching a branch",
-      "update": "Update check"
+      "update": "Update check",
+      "tunnel": "Tunnel"
     },
     "owner": {
       "connection": "Connection {name}",

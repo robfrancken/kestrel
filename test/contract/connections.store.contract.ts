@@ -301,7 +301,7 @@ contract('connections.store', ({ test }) => {
   test('tunnel and auth round-trip', async ({ core }) => {
     const tunnel = {
       kind: 'awsSsm' as const,
-      target: 'i-0abc',
+      target: 'i-0123456789abcdef0',
       remoteHost: 'db.internal',
       remotePort: 5432,
       accessKeyId: 'AKIAIOSFODNN7EXAMPLE',

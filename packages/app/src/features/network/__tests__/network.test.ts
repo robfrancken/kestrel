@@ -15,6 +15,7 @@ import {
 } from '#app/shell/__tests__/harness';
 import { discoverFeatureLocales, discoverFeatures } from '#app/shell/registry';
 import { SHELL_KEY } from '#app/shell/use-shell';
+import NetworkSection from '../components/NetworkSection.vue';
 import { groupLedger, ownerOf } from '../composables/ledger';
 import catalog from '../locales/en.json';
 
@@ -163,6 +164,36 @@ describe('the Network section', () => {
       await settle(10);
     expect(opened.mock.state.files.has('/tmp/network-ledger.json')).toBe(true);
     expect(saved).toEqual([expect.objectContaining({ defaultPath: 'network-ledger.json', grant: true })]);
+  });
+});
+
+// WP 5.19 plan §3.7: a cloud tunnel's expected hosts, and sites' share tunnels, are ledger rows with reason `tunnel`.
+describe('the Network section’s reasons', () => {
+  it('words the tunnel reason', async () => {
+    const tunnelRow = row({
+      host: 'ssm.eu-west-1.amazonaws.com',
+      port: 443,
+      protocol: 'https',
+      reason: 'tunnel',
+    });
+    const i18n = createI18n({ legacy: false, locale: 'en', messages: { en: catalog } });
+    const shell = {
+      core: { client: { egress: { ledger: () => Promise.resolve([tunnelRow]) } } },
+      registry: { settingsSections: [] },
+      featureContext: {
+        commands: { execute: vi.fn(), exists: () => false },
+        platform: { isElectron: false },
+      },
+    };
+    const wrapper = mount(NetworkSection, {
+      global: { plugins: [i18n], provide: { [SHELL_KEY as symbol]: shell } },
+    });
+    await settle();
+    expect(catalog.network.reason.tunnel).toBe('Tunnel');
+    const text = wrapper.findAll('[data-testid="network.row"]').map((el) => el.text());
+    expect(text).toEqual([expect.stringContaining('ssm.eu-west-1.amazonaws.com:443')]);
+    expect(text[0]).toContain(catalog.network.reason.tunnel);
+    wrapper.unmount();
   });
 });
 

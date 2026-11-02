@@ -101,6 +101,40 @@ describe('secret broker', () => {
     ]);
   });
 
+  // WP 5.19 plan §3.6: the one cloud credential a user types, named by what it is for.
+  it('labels the cloud secret by the connection’s sign-in: an AWS secret key, or an Entra client secret', async () => {
+    const { store, secrets, requests } = setup({ answer: () => typed('x') });
+    store.connections.save(connectionConfig());
+    store.connections.save(
+      connectionConfig({
+        id: 'conn-aws',
+        tunnel: {
+          kind: 'awsSsm',
+          accessKeyId: 'AKIAIOSFODNN7EXAMPLE',
+          profile: null,
+          region: 'eu-west-1',
+          target: 'i-0123456789abcdef0',
+          remoteHost: 'db.internal',
+          remotePort: 5432,
+        },
+      }),
+    );
+    store.connections.save(
+      connectionConfig({
+        id: 'conn-entra',
+        auth: { kind: 'azureEntra', tenantId: 'contoso.com', clientId: 'app', method: 'clientSecret' },
+      }),
+    );
+    await secrets.get('conn-1', 'cloudSecret', windowA);
+    await secrets.get('conn-aws', 'cloudSecret', windowA);
+    await secrets.get('conn-entra', 'cloudSecret', windowA);
+    expect(requests.map((r) => (r.kind === 'secret' ? r.label : null))).toEqual([
+      'AWS secret access key',
+      'AWS secret access key',
+      'Entra client secret',
+    ]);
+  });
+
   it('rejects PROMPT_CANCELLED when the user cancels the prompt', async () => {
     const { store, secrets } = setup({ answer: () => typed(null) });
     store.connections.save(connectionConfig());

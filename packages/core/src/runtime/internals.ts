@@ -5,6 +5,7 @@ import type { NotificationsService } from '../notifications/service';
 import type { ProjectsService } from '../projects/service';
 import type { ServersService } from '../servers/service';
 import type { TimelineService } from '../timeline/service';
+import { createCloudTunnels, type CloudTunnels } from '../tunnels/cloud-tunnels';
 import type { ConnectionManager, OriginPort } from '../services';
 import type { RuntimeConnectionManager } from './connection-manager';
 import type { EditsService } from './edits';
@@ -49,6 +50,8 @@ export interface RuntimeInternals {
   timeline: TimelineService;
   /** Notifications for finished long jobs (suite principles §7). */
   notifications: NotificationsService;
+  /** WP 5.19: the core's live cloud tunnels, which the close hook kills. */
+  cloud: { tunnels: CloudTunnels };
   /** Drops cached structure for a connection (after DDL; used by 1.6c and 1.6d). */
   invalidate(connectionId: string): void;
   connectionState(connectionId: string): { state: ConnectionState; error: SuiteError | null };
@@ -87,6 +90,7 @@ export function registerInternals(
     connections,
     ssh,
     egress,
+    cloud: { tunnels: createCloudTunnels() },
     invalidate: (id) => connections.invalidate(id),
     connectionState: (id) => connections.connectionState(id),
     releaseOrigin: (origin) => connections.releaseOrigin(origin),
@@ -97,6 +101,11 @@ export function registerInternals(
 /** Adds the query runner and the data services, which createRuntime builds after the connection manager. */
 export function registerServices(connections: ConnectionManager, services: DataServices): void {
   dataServices.set(connections, services);
+}
+
+/** The core's cloud tunnels, or undefined when no runtime was created (a core built for a test). */
+export function cloudTunnelsOf(services: { connections: ConnectionManager }): CloudTunnels | undefined {
+  return registry.get(services.connections)?.cloud.tunnels;
 }
 
 export function runtimeInternals(services: { connections: ConnectionManager }): RuntimeInternals {

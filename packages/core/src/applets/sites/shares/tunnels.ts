@@ -1,13 +1,13 @@
 import { execFile } from 'node:child_process';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { Readable } from 'node:stream';
 
+import { processIdentity } from '#core/jobs/identity';
 import { spawnInGroup } from '#core/jobs/process-tree';
 import { childEnv } from '#core/runtimes';
 import { installedRuntimes } from '#core/runtimes/managed';
+import { readLines } from '#core/util/lines';
 import type { SiteLogs } from '../logs';
-import { processIdentity } from '../identity';
 import { findProgram } from '../view';
 import type { SharesDeps, TunnelLauncher } from './service';
 import { scrubTokens, TUNNELS } from './tools';
@@ -53,25 +53,12 @@ export function launchTunnel(logs: Pick<SiteLogs, 'open'>, platform: NodeJS.Plat
       Object.values(launch.env).filter((value): value is string => value !== undefined),
     );
     const emit = (line: string) => {
-      const clean = scrub(line.slice(0, MAX_LINE));
+      const clean = scrub(line);
       void log.write(`${clean}\n`).catch(() => undefined);
       onLine(clean);
     };
-    const read = (stream: Readable | null) => {
-      let pending = '';
-      stream?.on('data', (chunk: Buffer) => {
-        pending += chunk.toString('utf8');
-        const lines = pending.split(/\r?\n/);
-        pending = (lines.pop() ?? '').slice(-MAX_LINE);
-        for (const line of lines) emit(line);
-      });
-      stream?.on('end', () => {
-        if (pending !== '') emit(pending);
-        pending = '';
-      });
-    };
-    read(child.stdout);
-    read(child.stderr);
+    readLines(child.stdout, emit, MAX_LINE);
+    readLines(child.stderr, emit, MAX_LINE);
     const exited = new Promise<number | null>((resolve) =>
       child.once('exit', (code) => {
         void log.close().catch(() => undefined);

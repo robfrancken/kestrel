@@ -19,6 +19,11 @@ export const EGRESS_REASONS = {
   tool: 'tool',
   /** An AI provider's API (WP 5.16), under the provider's own `ai:<id>` rule. */
   ai: 'ai',
+  /**
+   * A cloud tunnel's expected hosts (WP 5.19), noted at each start: the tool reaches them on its own. `sites`' share
+   * tunnels use the same reason.
+   */
+  tunnel: 'tunnel',
 } as const;
 
 export type HostRule = Omit<AllowRule, 'purpose'>;
