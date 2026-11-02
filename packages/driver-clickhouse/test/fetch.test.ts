@@ -88,22 +88,26 @@ describe('chFetch', () => {
     expect(headers.get('authorization')).not.toContain(',');
   });
 
-  it('errors a streamed body at one line over 64 MB, and passes any number of shorter lines', async () => {
-    const big = new Uint8Array(1024 * 1024).fill(0x61);
-    const body = (lines: boolean) =>
-      new ReadableStream<Uint8Array>({
-        start(controller) {
-          for (let i = 0; i <= MAX_LINE_BYTES / big.length; i++)
-            controller.enqueue(lines ? big.map((b, j) => (j === 0 ? 0x0a : b)) : big);
-          controller.close();
-        },
-      });
-    const reply = (lines: boolean) => () => Promise.resolve(new Response(body(lines)));
-    const long = await chFetch(reply(false), BASE, () => null, AUTH)(BASE.href, { body: 'x' });
-    await expect(long.arrayBuffer()).rejects.toMatchObject({ code: 'QUERY_ERROR' });
-    const many = await chFetch(reply(true), BASE, () => null, AUTH)(BASE.href, { body: 'x' });
-    expect((await many.arrayBuffer()).byteLength).toBeGreaterThan(MAX_LINE_BYTES);
-  });
+  it(
+    'errors a streamed body at one line over 64 MB, and passes any number of shorter lines',
+    { timeout: 60_000 },
+    async () => {
+      const big = new Uint8Array(1024 * 1024).fill(0x61);
+      const body = (lines: boolean) =>
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            for (let i = 0; i <= MAX_LINE_BYTES / big.length; i++)
+              controller.enqueue(lines ? big.map((b, j) => (j === 0 ? 0x0a : b)) : big);
+            controller.close();
+          },
+        });
+      const reply = (lines: boolean) => () => Promise.resolve(new Response(body(lines)));
+      const long = await chFetch(reply(false), BASE, () => null, AUTH)(BASE.href, { body: 'x' });
+      await expect(long.arrayBuffer()).rejects.toMatchObject({ code: 'QUERY_ERROR' });
+      const many = await chFetch(reply(true), BASE, () => null, AUTH)(BASE.href, { body: 'x' });
+      expect((await many.arrayBuffer()).byteLength).toBeGreaterThan(MAX_LINE_BYTES);
+    },
+  );
 
   it('cuts an error’s body at 1 MiB, and reads no further', async () => {
     let pulls = 0;

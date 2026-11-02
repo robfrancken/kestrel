@@ -5,6 +5,7 @@ import type { ConnectParams } from '@suite/driver-api';
 import { openClient, type ChClient } from './client';
 import { endpointOf, mayBeTunnelled } from './endpoint';
 import { clickhouseError } from './errors';
+import { totalCapped } from './fetch';
 import { ClickhouseSession } from './session';
 import { parseSettings } from './settings';
 import { SessionState } from './state';
@@ -33,24 +34,6 @@ export function versionNumberOf(version: string): number | null {
 /** The most a connect answer may hold: a version row, or the server's list of table functions. */
 const MAX_CONNECT_ANSWER = 4 * 1024 * 1024;
 
-/** A whole answer as text, refused past MAX_CONNECT_ANSWER: chFetch caps lines, not answers. */
-async function boundedText(body: ReadableStream<Uint8Array>): Promise<string> {
-  const reader = body.getReader();
-  const decoder = new TextDecoder();
-  let text = '';
-  let bytes = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) return text + decoder.decode();
-    bytes += value.byteLength;
-    if (bytes > MAX_CONNECT_ANSWER) {
-      await reader.cancel();
-      throw suiteError('QUERY_ERROR', 'The server’s answer couldn’t be read.');
-    }
-    text += decoder.decode(value, { stream: true });
-  }
-}
-
 /** The rows of a JSONCompact answer. */
 async function jsonCompact(
   client: ChClient,
@@ -59,7 +42,8 @@ async function jsonCompact(
   signal: AbortSignal,
 ): Promise<unknown[][]> {
   const { body } = await client.exec(sql, { queryId: crypto.randomUUID(), settings, signal });
-  const text = await boundedText(body);
+  const unreadable = () => suiteError('QUERY_ERROR', 'The server’s answer couldn’t be read.');
+  const text = await new Response(totalCapped(body, MAX_CONNECT_ANSWER, unreadable)).text();
   let data: unknown;
   try {
     data = (JSON.parse(text) as { data?: unknown }).data;

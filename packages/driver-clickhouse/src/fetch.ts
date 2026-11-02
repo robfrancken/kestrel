@@ -95,6 +95,24 @@ async function shaped(response: Response): Promise<Response> {
   return withBody(response, fromServer ? errorCapped(response.body) : lineCapped(response.body));
 }
 
+/** `body`, erroring with `tooLarge()` once more than `maxBytes` have arrived: for answers that are read whole. */
+export function totalCapped(
+  body: ReadableStream<Uint8Array>,
+  maxBytes: number,
+  tooLarge: () => Error,
+): ReadableStream<Uint8Array> {
+  let seen = 0;
+  return body.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        seen += chunk.byteLength;
+        if (seen > maxBytes) controller.error(tooLarge());
+        else controller.enqueue(chunk);
+      },
+    }),
+  );
+}
+
 const signalOf = (
   own: AbortSignal | null | undefined,
   extra: AbortSignal | null,

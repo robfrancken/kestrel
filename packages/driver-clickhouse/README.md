@@ -3,15 +3,10 @@
 The ClickHouse driver (WP 5.5): ClickHouse 25.3 or later, self-hosted or ClickHouse Cloud, over its HTTP interface with [`@clickhouse/client-web`](https://www.npmjs.com/package/@clickhouse/client-web) (Apache-2.0, pure JavaScript, no dependencies, pinned to 1.24.0), the official client's `fetch` flavour. Every request goes through `ConnectParams.fetch`, the core's egress gate, `KILL QUERY` and catalog queries included; the driver refuses to connect without it and never uses the global `fetch`.
 
 ```ts
-import {
-  cancelClickhouse,
-  clickhouseInfo,
-  connectClickhouse,
-  parseClickhouseUrl,
-} from '@suite/driver-clickhouse';
+import { clickhouseDescriptor, clickhouseInfo } from '@suite/driver-clickhouse';
 ```
 
-The dialect, the introspection and the descriptor come in WP 5.5 PR 4; nothing imports the package until PR 7 registers it.
+Nothing imports the package until WP 5.5 PR 7 registers it.
 
 ## Connection fields
 
@@ -38,6 +33,8 @@ HTTPS is always verified against the certificate authorities Node ships, whateve
 | `prefer`, `require`, `verify-ca`, `verify-full` | through an SSH tunnel                                                              | refused, with the hint to use `disable` inside the tunnel: `prefer` never falls back to plain HTTP from the bastion |
 | `prefer`, `require`, `verify-ca`, `verify-full` | any other                                                                          | HTTPS, verified                                                                                                     |
 
+**ClickHouse Cloud** services take HTTPS on 8443 with a public certificate: enter the service's host with the port empty and any TLS mode but `disable`. An idle service wakes on the first request, which can take longer than the connect timeout; try again. **Through an SSH tunnel**, use TLS mode `disable` and enter the server's HTTP port, 8123.
+
 ## Sessions
 
 ClickHouse's HTTP interface keeps no state between requests, and ClickHouse Cloud keeps a `session_id` on one replica only with replica-aware routing. So the driver keeps a session's state itself and sends it with every request: the current database (`USE`), the settings (`SET`), the role (`SET ROLE`) and read-only. It survives a load balancer and a reconnect. Temporary tables need a server session, so `CREATE TEMPORARY TABLE` is refused with a hint to use a regular table, a subquery or `WITH`. There are no transactions: `BEGIN`, `COMMIT` and `ROLLBACK` are refused.
@@ -52,7 +49,7 @@ Every statement asks for `JSONCompactEachRowWithProgress`, which streams rows wi
 - `DateTime` and `DateTime64` are shown in the column's own time zone, else the session's `session_timezone`, else the server's, with the offset at that instant; the fraction is copied as sent. `Date` and `Date32` are dates, `Time` and `Time64` times.
 - `Array` is an array of values, each converted as its own type. `Tuple`, `Map`, `Nested`, `JSON` and the geo types are JSON, with 64-bit values kept as strings inside. `LowCardinality` is unwrapped, `Nullable` is null or the value.
 - **String bytes that aren't UTF-8 show replacement characters (U+FFFD).** Binary `FixedString` values, such as `MD5(…)`'s, are the usual case: read them with `hex(col)` or `base64Encode(col)`.
-- A query whose own `SETTINGS` change how values are sent (`output_format_json_quote_decimals = 0`, `date_time_output_format = 'simple'`) fails with a hint instead of showing a wrong value, and so does a `FORMAT` clause: Export writes other formats.
+- A statement whose own `SETTINGS`, at any depth, name a setting that changes how values are sent (`output_format_json_quote_*`, `output_format_json_named_tuples_as_objects`, `date_time_output_format`) is refused before it is sent, with a hint, instead of showing a wrong value; so is a `FORMAT` clause, when the answer comes back in it: Export writes other formats. Other settings in a query's `SETTINGS` (`max_execution_time = 0`, say) aren't checked.
 - Parameters become ClickHouse's typed substitutions `{p1:Type}`, their values sent as URL parameters. ClickHouse's own `{name:Type}` substitutions in the SQL aren't the editor's parameters: the server fails with "Substitution `name` is not set".
 
 ## Cancel, the statement timeout and progress
@@ -65,7 +62,21 @@ When a profile's settings constraints forbid changing `readonly`, reads run with
 
 A read-only session sends `readonly = 2` with every request, which the server enforces. Before sending, the driver also refuses anything that isn't a read or a session setting, `SET readonly = 0`, and any call of a table function that reaches outside the server: those in sql-tools' list and those the server itself marks `allow_readonly = 0`, loaded at connect. `SET readonly = n` is handled by the driver and never sent. A table that already reaches outside (a `URL` or `S3` engine, a view over `url()`, an HTTP dictionary) still reads outside when selected.
 
+## SQL, structure and the catalog
+
+- **The dialect** quotes names with backticks and always writes a table's database. Literals: text with backslash escapes, bigints and decimals quoted (ClickHouse converts a string to the column's type), timestamps through `parseDateTime64BestEffort`, bytes through `unhex`. Text filters compare `toString(col)` with `ILIKE`. A page without a sort reads with `max_threads = 1`, so pages follow one storage order, though a merge between two pages can still move rows. EXPLAIN is `EXPLAIN indexes = 1`, shown as text.
+- **No row edits** (`rowEdits: false`): ClickHouse runs updates and deletes later, as mutations, so the grid can't show what an edit did. The dialect writes plain `INSERT`s only, and refuses updates and deletes. Change rows with `ALTER TABLE … UPDATE` or `DELETE` in a query.
+- **No transactions** (`transactions: false`): each statement takes effect on its own.
+- **Structure changes** are limited to adding, dropping and renaming columns, column and table comments, creating a table (MergeTree, sorted by its primary key, or by `tuple()` without one), creating a database, and dropping, renaming and truncating objects, each with its warning. An existing column's type, nullability and default change with a mutation that rewrites the table: run `ALTER TABLE … MODIFY COLUMN` in a query. Indexes, foreign keys, unique constraints and primary-key changes are refused.
+- **Introspection** reads `system.tables`, `system.columns` and `system.data_skipping_indices`, three statements for a table or a whole database, with every name as a `{name:String}` parameter. The primary key is reported, and the Info tab says it isn't unique; data-skipping indexes are the indexes; `CONSTRAINT … CHECK` comes from the table's CREATE statement. There are no foreign keys, unique constraints or triggers. Temporary tables aren't listed. SQL user-defined functions belong to the server and are listed under every database.
+- **DDL** is `SHOW CREATE`, which keeps ClickHouse's own masking of secrets in engine arguments (`[HIDDEN]`): the driver never sends `format_display_secrets_in_show_and_select` and refuses it in settings and in `SET`. The database before the created object's name is left out, so the statement runs in any database.
+- A catalog answer is capped at 64 MiB.
+
+## Not supported
+
+Transactions, row edits, the structure changes above, backups, the activity view, the visual plan, CA and client-certificate files, HTTPS through SSH tunnels, temporary tables (no server session), users with `readonly = 1`, and servers older than 25.3. `RowBinary`, which would keep string bytes that aren't UTF-8, is later work.
+
 ## Tests
 
 - `pnpm test:unit packages/driver-clickhouse`: unit tests against a fake ClickHouse HTTP interface (`test/support/fake-clickhouse.ts`), a `fetch` function that records every request and answers from a script.
-- `pnpm test:integration packages/driver-clickhouse`: the `*.integration.test.ts` files against the test environment's ClickHouse 26.8 (`pnpm test:env:up` first).
+- `pnpm test:integration packages/driver-clickhouse`: the shared conformance suite (`clickhouse.conformance.test.ts`) and the `*.integration.test.ts` files against the test environment's ClickHouse 26.8 (`pnpm test:env:up` first). The run skips `rowChanges` and `transactions`, and declares `structure.addForeignKey`, `structure.addIndex`, `introspection.foreignKeys` and `introspection.uniques`: ClickHouse has none of them.

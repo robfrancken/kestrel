@@ -3,6 +3,7 @@ import type { ExecuteOptions } from '@suite/driver-api';
 
 import type { Stop } from './errors';
 import { ProgressThrottle, progressOf } from './progress';
+import { valuesSettingsError } from './settings';
 import type { ColumnSpec, LineHandlers } from './stream';
 import { parseType, type ChType } from './type-name';
 import { cellOf, columnMetaOf, ValueShapeError } from './values';
@@ -16,15 +17,6 @@ const MAX_EXTRA_TEXT = 1024;
 const EXTRAS = { totals: 'Totals', min: 'Minimum', max: 'Maximum' } as const;
 
 const unreadable = () => suiteError('QUERY_ERROR', 'The server’s answer couldn’t be read.');
-
-export const valuesSettingsError = () =>
-  suiteError(
-    'QUERY_ERROR',
-    'This query’s SETTINGS change how ClickHouse sends values, so they can’t be shown exactly.',
-    {
-      hint: 'Remove the output_format_* and date_time_output_format settings.',
-    },
-  );
 
 export class ResultSink implements LineHandlers {
   columns: ColumnMeta[] | null = null;
