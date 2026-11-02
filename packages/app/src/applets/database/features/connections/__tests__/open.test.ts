@@ -241,3 +241,40 @@ describe('a connection with a pre-connect command', () => {
     expect((await waitFor('connections.opening.error')).textContent).toContain('fail failed (exit code 1)');
   });
 });
+
+// WP 5.19 PR 7 (plan §3.10, review of #522): the tunnel and sign-in states, and the tunnel's note (the core sends an
+// old Session Manager plugin's warning there), kept while the next states replace it.
+describe('a connection through a cloud tunnel with cloud sign-in', () => {
+  it('shows the tunnel starting and the sign-in, and keeps the tunnel’s note', async () => {
+    app = await mountConnections();
+    const shop = app.mock.state.connection(stagingShop);
+    shop.tunnel = {
+      kind: 'awsSsm',
+      target: 'i-0123456789abcdef0',
+      remoteHost: 'shop.internal',
+      remotePort: 3306,
+      accessKeyId: null,
+      profile: 'default',
+      region: 'eu-west-1',
+    };
+    shop.auth = { kind: 'awsRdsIam', accessKeyId: null, profile: 'default', region: 'eu-west-1' };
+    const ui = useConnectionsUiStore();
+    const seen: { state: string; note: string | null }[] = [];
+    const stop = watch(
+      () => ui.opening?.state,
+      (state) => {
+        if (state)
+          seen.push({
+            state: byTestId('connections.opening.state')?.textContent ?? state,
+            note: byTestId('connections.opening.tunnelNote')?.textContent ?? null,
+          });
+      },
+      { flush: 'post' },
+    );
+    await app.shell.commands.execute('connections.open', { connectionId: stagingShop });
+    stop();
+    expect(seen.some((s) => s.state.includes('Starting the tunnel…'))).toBe(true);
+    const signingIn = seen.find((s) => s.state.includes('Signing in…'));
+    expect(signingIn?.note).toContain('i-0123456789abcdef0');
+  });
+});

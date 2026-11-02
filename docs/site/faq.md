@@ -16,15 +16,16 @@ No. {brand} has no telemetry and no analytics of any kind. It connects only to e
 - the SSH hosts you connect through, and the Servers you add;
 - your cloud's hosts, for a [cloud tunnel or sign-in](./database/cloud-connections.md): your own AWS CLI, `kubectl` or Azure CLI contacts them itself, so **Settings → Network** lists the hosts each is expected to contact (such as `ssm.<region>.amazonaws.com` or the cluster's API server), not what it actually reached;
 - GitHub, to check for updates, if **Check for updates** is on in **Settings → General**;
+- the driver registry's signed list on GitHub, only when you open **Settings → Drivers** or press **Check now**, and the archive of a driver you install from it (see [community drivers](database/drivers.md));
 - as more of {brand} arrives: services you sign in to, cloud providers whose tokens you add, and downloads you start.
 
-It never connects to a service run by the {brand} project, and it blocks a connection to any host nothing you configured needs. **Settings → Network** lists every host it has connected to, and what configured it.
+It never connects to a service run by the {brand} project, other than that list, a static file in a public repository whose request carries nothing about you, and it blocks a connection to any host nothing you configured needs. **Settings → Network** lists every host it has connected to, and what configured it.
 
 Logs stay on your computer. Nothing is sent anywhere unless you copy it yourself, for example with **Copy diagnostics** for a bug report.
 
 ## Does it work offline?
 
-Yes. {brand} needs no internet connection, only a way to reach your databases. The update check simply fails quietly when you're offline.
+Yes. {brand} needs no internet connection, only a way to reach your databases. The update check simply fails quietly when you're offline. Installed drivers need no network, and a driver can be installed from a `.suitedriver` file.
 
 ## How are my passwords stored?
 

@@ -18,12 +18,21 @@ import {
 } from '@suite/contracts';
 
 import type { SavedPathGrants } from '../files/saved-grants';
+import { findGit as findSystemGit } from '../util/local-git';
 import type { EventBus, Logger } from '../services';
 import type { AppStore, SyncConfigRecord } from '../store/types';
 import { deriveKey, newEncryption, newSalt, opensVerifier, type SyncKey } from './crypto';
 import { resolveItems, runSync, type EngineDeps, type ItemData, type RunReport } from './engine';
 import { cleanTemp, readManifest, writeManifest, type SyncRoot } from './folder';
 import { MANIFEST_FILE, SYNC_FORMAT_VERSION, type SyncEncryption } from './format';
+import {
+  checkGitVersion,
+  checkRepository,
+  gitTransport,
+  type GitInfo,
+  type GitTransport,
+  type GitTransportDeps,
+} from './git';
 import { encryptionHash, pendingOf, pinOf, reseal, type Pending } from './passphrase';
 import { folderTransport, type Transport } from './transport';
 import { watchSyncFolder, type SyncWatcher } from './watch';
@@ -47,6 +56,11 @@ export const SYNC_TIMING = {
   pollMs: 60_000,
   backoffMinutes: [1, 2, 5, 15],
 } as const;
+
+/** Runs a rejected push gets in all (plan §3.7.3). */
+const PUSH_TRIES = 3;
+const pushRejected = (cause: unknown): boolean =>
+  isSuiteError(cause) && (cause.data as { reason?: unknown } | undefined)?.reason === 'pushRejected';
 
 /** The kinds each scope syncs. */
 const SCOPE_KINDS: Readonly<Record<SyncScope, readonly SyncEntityKind[]>> = {
@@ -78,6 +92,12 @@ export interface SyncServiceDeps {
   runHooks?: (key: SyncKey | null) => Promise<Partial<EngineDeps>>;
   now?: () => Date;
   hostname?: () => string;
+  /** The core's data folder: the git target keeps an empty hooks folder and an empty file there. */
+  dataDir: string;
+  /** The egress gate, where a git target notes its remote's host (git's own sockets bypass it). */
+  egress: GitTransportDeps['egress'];
+  /** The user's git; default: on PATH's absolute folders or the usual install folders. */
+  findGit?: () => string | null;
   watch?: (root: string, onChange: () => void) => SyncWatcher;
   /** Test seam: the run itself. */
   run?: (deps: EngineDeps, transport: Transport, signal?: AbortSignal) => Promise<RunReport>;
@@ -133,6 +153,8 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
   let offChanges: (() => void) | null = null;
   /** After close: a run still on its way touches nothing more. */
   let closed = false;
+  /** The git target's remote host, branch and upstream, as last seen. */
+  let gitInfo: GitInfo | null = null;
 
   const config = (): SyncConfigRecord | null => store.sync.config.get();
   const rootOf = async (record: SyncConfigRecord): Promise<SyncRoot> => ({
@@ -176,7 +198,7 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
         conflicts: items.filter((i) => i.type === 'conflict').length,
         held: items.filter((i) => i.type === 'held').length,
       },
-      git: null,
+      git: record.kind === 'git' ? (gitInfo ?? { remoteHost: null, branch: null, upstream: false }) : null,
     };
   }
 
@@ -207,7 +229,7 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
     try {
       const root = await rootOf(record);
       const pin = pinOf(record);
-      const folder = folderTransport(root, () => pin.version || null);
+      const folder = transportOf(record, root, () => pin.version || null);
       // A manifest whose encryption changed since the passphrase opened it drops the key (plan §3.3 "Pinning").
       const transport: Transport = {
         ...folder,
@@ -222,11 +244,17 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
         },
       };
       const hooks = (await hooksFor(record)) ?? {};
-      const report = await run(
-        { ...engineBase(record), ...hooks, events: deps.events, kinds: kindsOf(record.scopes) },
-        transport,
-        abort.signal,
-      );
+      const engine = { ...engineBase(record), ...hooks, events: deps.events, kinds: kindsOf(record.scopes) };
+      // A push the other computer beat: the run starts again from the fetch, at most PUSH_TRIES times in all.
+      let report: RunReport;
+      for (let attempt = 1; ; attempt++)
+        try {
+          report = await run(engine, transport, abort.signal);
+          break;
+        } catch (cause) {
+          if (attempt >= PUSH_TRIES || !pushRejected(cause)) throw cause;
+        }
+      if ('info' in folder) gitInfo = await folder.info().catch(() => gitInfo);
       if (closed) return;
       // A run that wrote nothing it meant to (a full disk, a folder it may no longer write) isn't a healthy one.
       if (report.unwritten > 0 && report.exported === 0)
@@ -363,7 +391,35 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
   }
 
   /** Joins a folder with a manifest, or starts an empty one; refuses anything else. */
-  async function prepareFolder(root: SyncRoot): Promise<void> {
+  /** The user's git: TOOL_NOT_FOUND `gitNotFound` without one. */
+  function gitBinary(): string {
+    const binary = (deps.findGit ?? findSystemGit)();
+    if (binary === null)
+      throw suiteError('TOOL_NOT_FOUND', 'git was not found', {
+        data: { reason: 'gitNotFound' },
+        hint: 'Install git 2.24 or later.',
+      });
+    return binary;
+  }
+
+  /** Where a run reads and writes: the folder, or the git work tree with its fetch and push. */
+  function transportOf(
+    record: SyncConfigRecord,
+    root: SyncRoot,
+    versionPin: () => number | null,
+  ): Transport | GitTransport {
+    if (record.kind === 'folder') return folderTransport(root, versionPin);
+    return gitTransport({
+      binary: gitBinary(),
+      root,
+      dataDir: deps.dataDir,
+      egress: deps.egress,
+      machineLabel: record.machineLabel,
+      versionPin,
+    });
+  }
+
+  async function prepareFolder(root: SyncRoot, kind: SyncTarget['kind'] = 'folder'): Promise<void> {
     const names = await readdir(root.realPath);
     if (names.includes(MANIFEST_FILE)) {
       await readManifest(root, null).catch((cause: unknown) => {
@@ -377,7 +433,8 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
       return;
     }
     // A cloud client's own files (.DS_Store, .dropbox) don't make a folder non-empty.
-    if (names.some((name) => !name.startsWith('.')))
+    // A repository's README.md is its own (checkRepository checked the rest).
+    if (names.some((name) => !name.startsWith('.') && !(kind === 'git' && name === 'README.md')))
       throw invalid('notEmpty', 'Choose an empty folder, or one another computer already syncs with');
     await writeManifest(root, {
       format: 'suite-sync',
@@ -512,10 +569,11 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
 
     configure({ target, scopes, secrets }) {
       return exclusive(async () => {
-        if (target.kind === 'git')
-          throw suiteError('UNSUPPORTED', 'Syncing through a git repository arrives in a later version');
+        const binary = target.kind === 'git' ? gitBinary() : null;
+        if (binary !== null) await checkGitVersion(binary);
         const root = await checkedFolder(target);
-        await prepareFolder(root);
+        if (binary !== null) await checkRepository({ binary, root, dataDir: deps.dataDir });
+        await prepareFolder(root, target.kind);
         const previous = config();
         const same = previous !== null && previous.kind === target.kind && previous.path === target.path;
         if (!same) {
@@ -543,6 +601,8 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
         store.sync.config.set(record);
         // Only now does no saved record hold the old folder, so revoking its grant takes (review of #523, item 3).
         if (!same && previous !== null) deps.grants.revoke('sync', previous.path);
+        const transport = transportOf(record, root, () => null);
+        gitInfo = 'info' in transport ? await transport.info() : null;
         await startWatching(record);
         changed();
         return status();

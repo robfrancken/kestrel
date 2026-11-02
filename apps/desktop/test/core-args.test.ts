@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { McpLauncher } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { appDirsOf, coreArgs, coreForkOptions, parseCoreArgs } from '../src/main/core-args';
+import { appDirsOf, coreArgs, coreForkOptions, parseCoreArgs, testRegistryOf } from '../src/main/core-args';
 
 describe('core arguments', () => {
   it('round-trips the paths and the log level the core is forked with', () => {
@@ -20,6 +20,7 @@ describe('core arguments', () => {
       mainLogFile: path.resolve('/data/x/logs/main.log'),
       appDirs,
       mcpLauncher: null,
+      testRegistry: null,
     });
   });
 
@@ -64,6 +65,7 @@ describe('core arguments', () => {
       mainLogFile: null,
       appDirs: [],
       mcpLauncher: null,
+      testRegistry: null,
     });
   });
 });
@@ -115,5 +117,48 @@ describe('the install folders SQL files stay out of', () => {
         resourcesPath,
         path.resolve('/opt/app'),
       ]);
+  });
+});
+
+// WP 5.2 (review of #506; plan PR 8): the e2e's fake driver registry. Its signing key and artifact origin reach the core
+// only from a test build that isn't packaged: SUITE_TEST=1 alone doesn't do it (a packaged app started with it keeps
+// the built-in keys), and the core reads them only from its arguments, never from the environment it inherits.
+describe('the test registry', () => {
+  const KEY = Buffer.alloc(32, 7).toString('base64');
+  const env = {
+    SUITE_TEST: '1',
+    SUITE_TEST_REGISTRY_KEY: KEY,
+    SUITE_TEST_ARTIFACT_ORIGIN: 'http://127.0.0.1:4321',
+  };
+
+  it('reaches the core only from a test build that isn’t packaged', () => {
+    expect(testRegistryOf(env, { packaged: false })).toEqual({
+      publicKey: KEY,
+      artifactOrigin: 'http://127.0.0.1:4321',
+    });
+    expect(testRegistryOf(env, { packaged: true })).toBeNull();
+    expect(testRegistryOf({ ...env, SUITE_TEST: undefined }, { packaged: false })).toBeNull();
+    expect(testRegistryOf({ SUITE_TEST: '1' }, { packaged: false })).toBeNull();
+  });
+
+  it('round-trips through the core’s arguments, and the core ignores the environment', () => {
+    const testRegistry = testRegistryOf(env, { packaged: false });
+    const argv = coreArgs({ dataDir: '/d', logLevel: 'info', mainLogFile: '/l', appDirs: [], testRegistry });
+    expect(parseCoreArgs(argv, {}).testRegistry).toEqual(testRegistry);
+    const plain = coreArgs({ dataDir: '/d', logLevel: 'info', mainLogFile: '/l', appDirs: [] });
+    expect(parseCoreArgs(plain, env).testRegistry).toBeNull();
+  });
+
+  it('refuses a key that isn’t 32 bytes and an origin that isn’t loopback http', () => {
+    for (const patch of [
+      { SUITE_TEST_REGISTRY_KEY: 'short' },
+      { SUITE_TEST_ARTIFACT_ORIGIN: 'https://github.com' },
+      { SUITE_TEST_ARTIFACT_ORIGIN: 'http://evil.example:80' },
+    ])
+      expect(testRegistryOf({ ...env, ...patch }, { packaged: false }), JSON.stringify(patch)).toBeNull();
+    const forged = [
+      `--test-registry=${Buffer.from(JSON.stringify({ publicKey: 'x', artifactOrigin: 'https://evil' })).toString('base64url')}`,
+    ];
+    expect(parseCoreArgs(forged, {}).testRegistry).toBeNull();
   });
 });

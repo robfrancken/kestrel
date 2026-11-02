@@ -1,7 +1,7 @@
 import { suiteError, type DriverFeature, type MainMethods } from '@suite/contracts';
 
 import { confirmInBox, type ConfirmBox, type ConfirmerDeps } from './confirm-command';
-import { visible } from './dialog-text';
+import { quoted, visible } from './dialog-text';
 import { t, type StringKey } from './strings';
 
 // WP 5.2 PR 5 (plan §3.6): main's own trust prompt before a driver is installed or updated (`main.confirmPlugin`).
@@ -53,13 +53,13 @@ const words = (
     return key === undefined ? [] : [t(key)];
   });
 const engines = (claims: Pick<Claims, 'engines'>): string[] =>
-  claims.engines.map((e) => `${visible(e.displayName)} (${visible(String(e.engine))})`);
+  claims.engines.map((e) => `${quoted(e.displayName)} (${visible(String(e.engine))})`);
 const schemes = (items: readonly string[]): string[] => items.map((scheme) => `${visible(scheme)}://`);
 const extensions = (items: readonly string[]): string[] => items.map((ext) => `.${visible(ext)}`);
 const publisherText = (publisher: Publisher | null): string =>
   publisher === null
     ? t('plugin.publisher.nobody')
-    : t('plugin.publisher.named', { name: visible(publisher.name), login: visible(publisher.github) });
+    : t('plugin.publisher.named', { name: quoted(publisher.name), login: visible(publisher.github) });
 
 /** "Opens: csv:// links, .csv, .tsv files", or nothing when it claims neither. */
 function opens(claims: Claims): string[] {
@@ -84,7 +84,7 @@ function conformance(summary: Plugin['conformance']): string {
       passed: results.reduce((sum, result) => sum + result.passed.length, 0),
       skipped: results.reduce((sum, result) => sum + result.skipped.length, 0),
     });
-  const groups = [...new Set(failed.map((f) => visible(f.group)))];
+  const groups = [...new Set(failed.map((f) => quoted(f.group)))];
   const named =
     groups.length > FAILED_GROUPS_SHOWN
       ? [
@@ -140,7 +140,7 @@ const line = (key: StringKey, name: string, items: string[]): string[] =>
 const publisherName = (publisher: Publisher | null): string =>
   publisher === null
     ? t('plugin.publisher.unknown')
-    : `${visible(publisher.name)} (github.com/${visible(publisher.github)})`;
+    : `${quoted(publisher.name)} (github.com/${visible(publisher.github)})`;
 
 /** The box for `plugin` on `platform`, as plan §3.6 words it. */
 export function pluginBox(plugin: Plugin, platform: NodeJS.Platform): ConfirmBox {
@@ -153,10 +153,11 @@ export function pluginBox(plugin: Plugin, platform: NodeJS.Platform): ConfirmBox
     t(file ? 'plugin.checks.file' : 'plugin.checks.listing'),
     '',
     publisherText(file ? null : plugin.publisher),
-    ...(plugin.repository === null
+    // A file's repository and licence are its own claims, not the registry's: never shown (review of #509).
+    ...(file || plugin.repository === null
       ? []
       : [t('plugin.repository', { repository: visible(plugin.repository) })]),
-    ...(plugin.license === null ? [] : [t('plugin.license', { license: visible(plugin.license) })]),
+    ...(file || plugin.license === null ? [] : [t('plugin.license', { license: quoted(plugin.license) })]),
     t('plugin.engines', { engines: list(engines(plugin.claims)) }),
     ...opens(plugin.claims),
     ...line('plugin.reads', 'features', reads),
@@ -169,7 +170,11 @@ export function pluginBox(plugin: Plugin, platform: NodeJS.Platform): ConfirmBox
   ];
   return {
     title: t(file ? 'plugin.title.file' : plugin.update ? 'plugin.title.update' : 'plugin.title.install'),
-    message: t('plugin.message', { name: visible(plugin.name), version: visible(plugin.version) }),
+    message: t('plugin.message', {
+      name: quoted(plugin.name),
+      id: visible(String(plugin.id)),
+      version: visible(plugin.version),
+    }),
     detail: detail.join('\n'),
     buttons: [t(plugin.update ? 'plugin.update' : 'plugin.install'), t('plugin.cancel')],
   };

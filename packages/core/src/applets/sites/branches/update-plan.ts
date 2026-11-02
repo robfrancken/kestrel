@@ -19,7 +19,7 @@ import type { BranchJob, JobDatabase, JobStep } from './job';
 import { branchUrl, isInside, mainSlugOf } from './names';
 import { afterDatabase, buildCommands, finish, type BuiltPlan, type PlanDeps } from './plan-common';
 import { branchRecipe, commandLine } from './recipe';
-import { remoteEndpoint, type RemoteEndpoint } from './remote';
+import { remoteEndpoint, type RemoteEndpoint } from '#core/util/git-remote';
 import { branchSiteOf, recordedDatabase, repositoryFor, type BranchSite } from './site-plan';
 
 // Local sites design §9.2 and review's Phase 2 plan §1.2 item 1: the plan that moves a running branch site to a new

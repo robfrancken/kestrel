@@ -9,6 +9,7 @@ import {
   CommonDialogTitle,
   CommonSpinner,
 } from '@suite/ui-kit';
+import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
@@ -17,6 +18,7 @@ import { cancelOpening } from '../composables/open';
 import { useOtherDialogOpen } from '../composables/other-dialog';
 import { usePromptsStore } from '../composables/prompts';
 import { useConnectionsUiStore } from '../stores/ui';
+import { cloudGuidance } from '../cloud/validation';
 
 // Progress while a connection opens (from `connection.state`), and the error with retry and edit actions
 // (WP 1.11 scope item 4). Cancel, or closing the dialog, stops the open (database 1.x §7.1).
@@ -27,6 +29,22 @@ const prompts = usePromptsStore();
 const otherDialog = useOtherDialogOpen(() => ui.opening?.background === true);
 const ctx = useShell();
 const { t } = useI18n();
+
+// WP 5.19 (review of #522): the cloud tunnel's detail (the core sends an old Session Manager plugin's warning there)
+// stays under the progress after the next state replaces it, for the rest of this attempt.
+const tunnelNote = shallowRef<{ attempt: number; text: string } | null>(null);
+watch(
+  () => ui.opening,
+  (opening) => {
+    if (!opening || tunnelNote.value?.attempt !== opening.attempt) tunnelNote.value = null;
+    if (opening?.state === 'tunnelConnecting' && opening.detail)
+      tunnelNote.value = { attempt: opening.attempt, text: opening.detail };
+  },
+);
+const shownTunnelNote = computed(() =>
+  ui.opening && ui.opening.state !== 'tunnelConnecting' ? (tunnelNote.value?.text ?? null) : null,
+);
+const guidance = computed(() => cloudGuidance(ui.opening?.error));
 
 function retry(): void {
   const id = ui.opening?.connectionId;
@@ -80,7 +98,17 @@ function edit(): void {
           }}
         </CommonDialogDescription>
       </CommonDialogHeader>
+      <p
+        v-if="shownTunnelNote"
+        class="text-muted-foreground text-xs break-words"
+        data-testid="connections.opening.tunnelNote"
+      >
+        {{ shownTunnelNote }}
+      </p>
       <ErrorBlock v-if="ui.opening.error" :error="ui.opening.error" data-testid="connections.opening.error" />
+      <p v-if="guidance" class="text-muted-foreground text-sm" data-testid="connections.opening.cloudHint">
+        {{ t(guidance) }}
+      </p>
       <div
         v-if="ui.opening.error?.code === 'SSH_HOST_KEY_MISMATCH'"
         class="text-muted-foreground grid gap-2 text-sm"

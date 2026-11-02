@@ -53,7 +53,6 @@ function download(fetchOptions?: { ownRulesOnly: boolean }) {
   const file = path.join(folders.make(), 'driver.tar.gz');
   const run = downloadVerified(source, file, {
     gate,
-    installId: 'job-1',
     signal: new AbortController().signal,
     onProgress: () => undefined,
     purpose,

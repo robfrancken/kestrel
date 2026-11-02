@@ -8,7 +8,7 @@ CI, the performance benchmark (`perf/bench/`), and the manual check (`e2e/manual
 impractical. An applet requirement of a later phase that nothing covers yet is planned. `pnpm e2e:trace:check`
 fails when any other ID has no coverage or this file is out of date.
 
-**250 requirements:** 211 with automated specs, 9 with performance benchmarks, 24 with only a manual check, 0 missing, 6 planned for a later phase.
+**267 requirements:** 225 with automated specs, 9 with performance benchmarks, 27 with only a manual check, 0 missing, 6 planned for a later phase.
 
 | ID        | Requirement                                                                                                                                                                                                                               | Specs                                                                                         | OSes                  | Manual check                                                                                                                                                                                                                                                                                       |
 | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -254,6 +254,23 @@ fails when any other ID has no coverage or this file is out of date.
 | AI-7      | Explain query, Fix error and Why is this slow?                                                                                                                                                                                            | `ai.spec.ts` (1)                                                                              | macOS, Windows, Linux |                                                                                                                                                                                                                                                                                                    |
 | AI-8      | AI text runs with origin ai                                                                                                                                                                                                               | `ai.spec.ts` (1)                                                                              | macOS, Windows, Linux |                                                                                                                                                                                                                                                                                                    |
 | AI-9      | Hidden while AI is off, blocked with a reason                                                                                                                                                                                             | `ai.spec.ts` (1)                                                                              | macOS, Windows, Linux |                                                                                                                                                                                                                                                                                                    |
+| PLUG-1    | The driver registry's signed list                                                                                                                                                                                                         | `plugins.spec.ts` (1)                                                                         | macOS, Windows, Linux | [PLUG-1: Drivers fetches the real registry's signed list, and the ledger lists it](#manual-plug-1)                                                                                                                                                                                                 |
+| PLUG-2    | Installs are checked and land atomically                                                                                                                                                                                                  | `plugins.spec.ts` (2)                                                                         | macOS, Windows, Linux |                                                                                                                                                                                                                                                                                                    |
+| PLUG-3    | The trust prompt                                                                                                                                                                                                                          | `plugins.spec.ts` (2)                                                                         | macOS, Windows, Linux | [PLUG-3: The trust prompt's text on each OS](#manual-plug-3)                                                                                                                                                                                                                                       |
+| PLUG-4    | Updates, rollback and uninstall                                                                                                                                                                                                           | `plugins.spec.ts` (1)                                                                         | macOS, Windows, Linux | [PLUG-4: Uninstalling a running driver on Windows](#manual-plug-4)                                                                                                                                                                                                                                 |
+| PLUG-5    | Revocation                                                                                                                                                                                                                                | `plugins.spec.ts` (1)                                                                         | macOS, Windows, Linux |                                                                                                                                                                                                                                                                                                    |
+| PLUG-6    | Offline installs from a file                                                                                                                                                                                                              | `plugins.spec.ts` (1)                                                                         | macOS, Windows, Linux |                                                                                                                                                                                                                                                                                                    |
+| PLUG-7    | The Drivers page                                                                                                                                                                                                                          | `plugins.spec.ts` (1)                                                                         | macOS, Windows, Linux |                                                                                                                                                                                                                                                                                                    |
+| PLUG-8    | Hand-copied drivers never run                                                                                                                                                                                                             | **missing**                                                                                   | macOS                 | [PLUG-8: A driver folder copied in by hand never runs](#manual-plug-8)                                                                                                                                                                                                                             |
+| SYNC-1    | A folder or a dedicated git repository                                                                                                                                                                                                    | `sync.spec.ts` (1)                                                                            | macOS, Windows, Linux | [SYNC-1: Two real computers sync through iCloud Drive, Dropbox and OneDrive](#manual-sync-1)                                                                                                                                                                                                       |
+| SYNC-2    | Connections, saved queries, snippets and portable settings                                                                                                                                                                                | `sync.spec.ts` (1)                                                                            | macOS, Windows, Linux |                                                                                                                                                                                                                                                                                                    |
+| SYNC-3    | A versioned manifest and one file per entity                                                                                                                                                                                              | `sync.spec.ts` (1)                                                                            | macOS, Windows, Linux |                                                                                                                                                                                                                                                                                                    |
+| SYNC-4    | Secrets excluded by default                                                                                                                                                                                                               | `sync.spec.ts` (1)                                                                            | macOS, Windows, Linux | [SYNC-4: A weak keyring on Linux keeps the passphrase for the session only](#manual-sync-4)                                                                                                                                                                                                        |
+| SYNC-5    | Holds                                                                                                                                                                                                                                     | `sync.spec.ts` (1)                                                                            | macOS, Windows, Linux |                                                                                                                                                                                                                                                                                                    |
+| SYNC-6    | Per-entity three-way                                                                                                                                                                                                                      | **missing**                                                                                   | macOS                 | [SYNC-6: An edit beats a delete across two computers](#manual-sync-6)                                                                                                                                                                                                                              |
+| SYNC-7    | Debounced export, watched and polled import, Sync now                                                                                                                                                                                     | `sync.spec.ts` (1)                                                                            | macOS, Windows, Linux |                                                                                                                                                                                                                                                                                                    |
+| SYNC-8    | System git by absolute path                                                                                                                                                                                                               | **missing**                                                                                   | macOS, Windows, Linux | [SYNC-8: A GitHub remote over SSH and over HTTPS with a credential helper](#manual-sync-8)                                                                                                                                                                                                         |
+| SYNC-9    | Settings → Sync and the status bar item                                                                                                                                                                                                   | `sync.spec.ts` (1)                                                                            | macOS, Windows, Linux |                                                                                                                                                                                                                                                                                                    |
 | CLOUD-1   | AWS SSM port forwarding through an instance, by the user's own tools                                                                                                                                                                      | `cloud-connections.spec.ts` (1)                                                               | macOS, Windows, Linux | [CLOUD-1: An AWS SSM tunnel to RDS PostgreSQL with an SSO profile, through the tools found by absolute path](#manual-cloud-1)                                                                                                                                                                      |
 | CLOUD-2   | Kubernetes port-forward with pickers, and reconnect on drop                                                                                                                                                                               | `cloud-connections.spec.ts` (1)                                                               | macOS, Windows, Linux | [CLOUD-2: An EKS cluster whose kubeconfig user signs in with aws eks get-token, through the pickers and Load namespaces](#manual-cloud-2)                                                                                                                                                          |
 | CLOUD-3   | AWS RDS IAM sign-in over TLS, with tokens refreshed before expiry                                                                                                                                                                         | **missing**                                                                                   | macOS                 | [CLOUD-3: RDS IAM sign-in over verify-full for PostgreSQL and MySQL, a long session, and backups through the tunnel](#manual-cloud-3)                                                                                                                                                              |
@@ -915,6 +932,88 @@ Last verified not yet walked on none (macOS, Windows, Linux).
 3. On Linux without a keyring (a session whose safeStorage backend is basic_text, such as a bare window manager without GNOME Keyring or KWallet), add a key - expect it to save, with the same weak-storage warning connection passwords show.
 
 Last verified not yet walked on none (macOS, Linux).
+
+<a id="manual-plug-1"></a>
+
+### PLUG-1: Drivers fetches the real registry's signed list, and the ledger lists it
+
+1. On Windows and Linux, once the maintainer has landed the registry keys and signed the first list, open Settings → Drivers.
+2. Expect the registry's drivers listed, and the Network ledger to list raw.githubusercontent.com under the registry, and nothing else new.
+
+Last verified not yet walked on none (Windows, Linux).
+
+<a id="manual-plug-3"></a>
+
+### PLUG-3: The trust prompt's text on each OS
+
+1. On macOS, Windows and Linux, install a driver from Settings → Drivers. Read main's box - expect "Install this driver?", the driver's quoted name, its id and version, "Installing a driver means trusting it with your account", the publisher, repository, licence, engines, conformance and SHA-256 lines, and the line saying a decline lasts until restart.
+2. Expect "It can also decrypt every password" on Windows and Linux only, never on macOS. Cancel is the default button.
+3. Install a .suitedriver file - expect "Install a driver from an unknown publisher?" and no repository or licence line.
+
+Last verified not yet walked on none (macOS, Windows, Linux).
+
+<a id="manual-plug-4"></a>
+
+### PLUG-4: Uninstalling a running driver on Windows
+
+1. On Windows, install a driver and open a connection through it, so its process runs (Task Manager lists it).
+2. Uninstall it from Settings → Drivers - expect the connection to drop, the process gone, and <data folder>\drivers\<id> removed.
+
+Last verified not yet walked on none (Windows).
+
+<a id="manual-plug-8"></a>
+
+### PLUG-8: A driver folder copied in by hand never runs
+
+1. Quit the app. Copy an installed driver's version folder to <data folder>/drivers/<another id>/<version> by hand, renaming the id in its suite-driver.json to match.
+2. Start the app and open the connection form's engine picker - expect the copied driver listed unavailable, "copied in by hand, not installed through Drivers", and no process started for it when you try to connect.
+
+Last verified not yet walked on none (macOS).
+
+<a id="manual-sync-1"></a>
+
+### SYNC-1: Two real computers sync through iCloud Drive, Dropbox and OneDrive
+
+1. On computer A, in Settings → Sync, choose an empty folder inside iCloud Drive and keep every scope on. Save two connections, a saved query, a snippet and a changed editor font size.
+2. On computer B (another macOS, Windows or Linux user with the same cloud drive), choose the same folder once the cloud app has brought it down. Expect B to show the two connections, the saved query, the snippet and the font size within a minute, and A's manifest.json to be left as it was.
+3. Rename a connection on B and wait. Expect the new name on A. Edit the same saved query on both computers within a few seconds. Expect one version on both, the other in To review as "Changed on both computers", and Use the other version to bring it back on both.
+4. Let the cloud app make a conflicted copy (edit while one computer is offline, then bring it back). Expect the conflicted copy file to be ignored and nothing deleted.
+5. Repeat with a Dropbox folder and a OneDrive folder, including a OneDrive "Files On-Demand" folder whose files aren't downloaded yet. Expect them skipped for that run, and never deleted.
+6. Unmount or disconnect the drive while sync is on. Expect Couldn't sync, no deletion on either computer, and sync to recover once the folder is back.
+
+Last verified not yet walked on none (macOS, Windows).
+
+<a id="manual-sync-4"></a>
+
+### SYNC-4: A weak keyring on Linux keeps the passphrase for the session only
+
+1. On Linux without GNOME Keyring or KWallet running (a minimal window manager, or kill the keyring daemon before starting Kestrel), turn on sync to a folder and choose Encrypt them with a passphrase. Set a passphrase of at least 12 characters.
+2. [object Object]
+3. Quit and start Kestrel again. Expect Settings → Sync to say Needs the passphrase and nothing to sync until you enter it; a wrong passphrase is refused and changes no file.
+4. [object Object]
+
+Last verified not yet walked on none (Linux).
+
+<a id="manual-sync-6"></a>
+
+### SYNC-6: An edit beats a delete across two computers
+
+1. With two computers syncing through one folder, delete a connection on A and, before A's change arrives, edit the same connection on B.
+2. Expect the connection back on both computers with B's edit, and A's To review to list the deletion as Changed on both computers.
+
+Last verified not yet walked on none (macOS).
+
+<a id="manual-sync-8"></a>
+
+### SYNC-8: A GitHub remote over SSH and over HTTPS with a credential helper
+
+1. Create a private GitHub repository, clone it over SSH on computer A (git clone git@github.com:you/kestrel-sync.git), and choose the clone in Settings → Sync → Choose a git repository…. Expect "git connects to github.com itself…" and Branch main.
+2. Save a connection and wait. Expect a commit on GitHub with connections/<id>.json and manifest.json, by your git user, and github.com listed in Settings → Network under Sync with git.
+3. On computer B, clone over HTTPS with a credential helper (osxkeychain, manager or libsecret) holding a token, and choose it. Expect B to import the connection, and its next change to reach A.
+4. [object Object]
+5. Remove the credential helper's token on B and press Sync now. Expect a failure within a minute naming the push or fetch, no prompt, and no token or user name in the message.
+
+Last verified not yet walked on none (macOS, Windows, Linux).
 
 <a id="manual-cloud-1"></a>
 

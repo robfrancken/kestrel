@@ -18,6 +18,42 @@ export interface CoreArgs {
   appDirs: string[];
   /** How a client starts suite-mcp here (WP 5.18 plan §3.6); null when this build has none. */
   mcpLauncher: McpLauncher | null;
+  /** WP 5.2: the e2e's fake driver registry (`testRegistryOf`); null in every other run. */
+  testRegistry: TestRegistry | null;
+}
+
+/** The fake driver registry's signing key (base64 of 32 raw bytes) and the loopback origin its archives come from. */
+export interface TestRegistry {
+  publicKey: string;
+  artifactOrigin: string | null;
+}
+
+/** A plain-http loopback origin, as the fake registry serves: never a host off this computer. */
+const LOOPBACK_ORIGIN = /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d{1,5}$/;
+
+const validRegistry = (value: { publicKey?: unknown; artifactOrigin?: unknown }): TestRegistry | null => {
+  const { publicKey, artifactOrigin } = value;
+  if (typeof publicKey !== 'string' || Buffer.from(publicKey, 'base64').length !== 32) return null;
+  if (
+    artifactOrigin !== null &&
+    (typeof artifactOrigin !== 'string' || !LOOPBACK_ORIGIN.test(artifactOrigin))
+  )
+    return null;
+  return { publicKey, artifactOrigin };
+};
+
+/**
+ * The e2e's registry (WP 5.2, review of #506): `SUITE_TEST_REGISTRY_KEY` and `SUITE_TEST_ARTIFACT_ORIGIN`, honoured
+ * only in a test build (SUITE_TEST=1) that isn't packaged, so no installed app can be pointed at another signer.
+ */
+export function testRegistryOf(
+  env: Record<string, string | undefined>,
+  app: { packaged: boolean },
+): TestRegistry | null {
+  if (env['SUITE_TEST'] !== '1' || app.packaged) return null;
+  const publicKey = env['SUITE_TEST_REGISTRY_KEY'];
+  if (!publicKey) return null;
+  return validRegistry({ publicKey, artifactOrigin: env['SUITE_TEST_ARTIFACT_ORIGIN'] ?? null });
 }
 
 /**
@@ -40,6 +76,7 @@ export function coreArgs(args: {
   mainLogFile: string;
   appDirs: readonly string[];
   mcpLauncher?: McpLauncher | null;
+  testRegistry?: TestRegistry | null;
 }): string[] {
   return [
     `--data-dir=${args.dataDir}`,
@@ -50,6 +87,9 @@ export function coreArgs(args: {
     ...(args.mcpLauncher
       ? [`--mcp-launcher=${Buffer.from(JSON.stringify(args.mcpLauncher)).toString('base64url')}`]
       : []),
+    ...(args.testRegistry
+      ? [`--test-registry=${Buffer.from(JSON.stringify(args.testRegistry)).toString('base64url')}`]
+      : []),
   ];
 }
 
@@ -59,6 +99,17 @@ function parseLauncher(value: string | undefined): McpLauncher | null {
   try {
     const parsed = McpLauncherSchema.safeParse(JSON.parse(Buffer.from(value, 'base64url').toString('utf8')));
     return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The test registry main passed, checked again; null when there is none or it isn't one. */
+function parseTestRegistry(value: string | undefined): TestRegistry | null {
+  if (!value) return null;
+  try {
+    const parsed: unknown = JSON.parse(Buffer.from(value, 'base64url').toString('utf8'));
+    return typeof parsed === 'object' && parsed !== null ? validRegistry(parsed) : null;
   } catch {
     return null;
   }
@@ -78,6 +129,7 @@ export function parseCoreArgs(argv: readonly string[], env: Record<string, strin
       .map((arg) => arg.slice('--app-dir='.length))
       .filter((dir) => path.isAbsolute(dir)),
     mcpLauncher: parseLauncher(value('mcp-launcher')),
+    testRegistry: parseTestRegistry(value('test-registry')),
   };
 }
 

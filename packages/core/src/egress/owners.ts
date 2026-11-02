@@ -26,6 +26,8 @@ export const EGRESS_REASONS = {
   tunnel: 'tunnel',
   /** Cloud sign-in's own call (WP 5.19): Entra's token endpoint, with a client secret. */
   signIn: 'signIn',
+  /** Sync's git target (WP 5.20): the remote's host, noted for each fetch and push; git's own sockets bypass the gate. */
+  sync: 'sync',
 } as const;
 
 export type HostRule = Omit<AllowRule, 'purpose'>;

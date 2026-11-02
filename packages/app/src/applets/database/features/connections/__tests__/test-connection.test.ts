@@ -116,3 +116,43 @@ describe('testing a connection', () => {
     expect(useConnectionsUiStore().knownHosts).toBe(true);
   });
 });
+
+// WP 5.19 PR 7 (plan §3.8, §3.9): the cloud tunnel and sign-in token steps, and the form's guidance for a cloud
+// tool's failure, by its reason, beside the core's own hint.
+describe('testing a connection through the cloud', () => {
+  const cloudResult: TestResult = {
+    ok: false,
+    serverVersion: null,
+    steps: [
+      { step: 'tunnel', status: 'ok', durationMs: 900, message: 'i-0123456789abcdef0 to db.internal:5432' },
+      { step: 'tcp', status: 'ok', durationMs: 3 },
+      { step: 'tls', status: 'ok', durationMs: 4 },
+      {
+        step: 'token',
+        status: 'error',
+        durationMs: 30,
+        error: suiteError('TOOL_FAILED', 'aws failed', {
+          hint: 'Run aws sso login --profile staging-admin in a terminal, then try again.',
+          data: { phase: 'token', tool: 'aws', reason: 'signInExpired' },
+        }),
+      },
+      { step: 'auth', status: 'skipped', durationMs: 0 },
+      { step: 'ready', status: 'skipped', durationMs: 0 },
+    ],
+  };
+
+  it('labels the tunnel and token steps, and gives the guidance for the failure’s reason', async () => {
+    app = await mountConnections();
+    overrideCore(app, { 'connections.test': () => cloudResult });
+    await editProdEu();
+    await click('connections.form.test');
+    await waitFor('connections.test.result');
+    const step = (n: number): string => byTestId(`connections.test.step.${n}`)?.textContent ?? '';
+    expect(step(0)).toContain('Cloud tunnel');
+    expect(step(0)).toContain('i-0123456789abcdef0 to db.internal:5432');
+    expect(step(3)).toContain('Sign-in token');
+    const hint = byTestId('connections.test.hint')?.textContent ?? '';
+    expect(hint).toContain('sign-in has expired');
+    expect(hint).toContain('aws sso login --profile staging-admin');
+  });
+});
