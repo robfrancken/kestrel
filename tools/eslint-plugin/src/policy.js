@@ -12,6 +12,8 @@ export const ALLOWED_DEPENDENCIES = /** @type {Readonly<Record<string, readonly 
   // WP 5.7: libSQL writes SQLite's SQL, so it builds on the SQLite driver's family entry (and only that).
   'driver-libsql': ['driver-api', 'contracts', 'sql-tools', 'driver-sqlite'],
   'driver-sqlserver': ['driver-api', 'contracts', 'sql-tools'],
+  // WP 5.5: ClickHouse over its HTTP interface, every request through the egress gate's fetch.
+  'driver-clickhouse': ['driver-api', 'contracts', 'sql-tools'],
   // WP 5.1: the Node SDK an external driver serves protocol 1.0 with. Only tests in the core import it.
   'driver-protocol-sdk-node': ['driver-api', 'contracts'],
   // The egress gate (suite principles §3.2): only the processes that open connections import it.
@@ -27,6 +29,7 @@ export const ALLOWED_DEPENDENCIES = /** @type {Readonly<Record<string, readonly 
     'driver-duckdb',
     'driver-libsql',
     'driver-sqlserver',
+    'driver-clickhouse',
     'egress',
     'ssh',
     'sql-tools',
