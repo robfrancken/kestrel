@@ -28,6 +28,7 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.SchemaNodeSchema>>().toEqualTypeOf<c.SchemaNode>();
     expectTypeOf<Out<typeof c.CompletionSchemaSchema>>().toEqualTypeOf<c.CompletionSchema>();
     expectTypeOf<Out<typeof c.ResultInfoSchema>>().toEqualTypeOf<c.ResultInfo>();
+    expectTypeOf<Out<typeof c.QueryProgressSchema>>().toEqualTypeOf<c.QueryProgress>();
     expectTypeOf<Out<typeof c.EditableInfoSchema>>().toEqualTypeOf<c.EditableInfo>();
   });
 

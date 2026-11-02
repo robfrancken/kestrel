@@ -13,7 +13,8 @@ export type SqlDialect =
   | 'duckdb'
   | 'sqlserver'
   | 'cockroachdb'
-  | 'redshift';
+  | 'redshift'
+  | 'clickhouse';
 
 /** A statement's place in the source text. `end` is exclusive and excludes the delimiter. */
 export interface StatementRange {

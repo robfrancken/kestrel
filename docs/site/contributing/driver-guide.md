@@ -107,6 +107,13 @@ export const <engine>Info: DriverInfo = {
     objectKinds: ['database', 'table', 'view'],
     backup: null,
     identifierMaxLength: 63,
+    // Leave these out unless the engine lacks them (ClickHouse sets all five):
+    // transactions: false, // no BEGIN, COMMIT or ROLLBACK; overrides transactionalDdl and savepoints
+    // rowEdits: false, // updates and deletes run later, so the grid never edits rows
+    // structureChanges: ['addColumn', 'dropColumn'], // the TableChange kinds the structure editor may offer
+    // structureOperations: ['createTable', 'dropObject'], // the StructureOperation kinds it may offer
+    // alterColumnParts: ['comment'], // what an alterColumn may change ('type', 'nullable', 'default', 'comment');
+    //   with it, the name, autoIncrement and collation never change
   },
 };
 ```
@@ -171,7 +178,8 @@ async execute(sql, opts) {
   // 3. Send rows in batches of at most opts.batchSize, and await every opts.onRows(batch): that is the
   //    backpressure.
   // 4. Stop and reject with suiteError('CANCELLED', …) when opts.signal aborts.
-  // 5. Pass server notices to opts.onNotice?.(message).
+  // 5. Pass server notices to opts.onNotice?.(message), and the server's progress, if it reports any, to
+  //    opts.onProgress?.(progress): at most 4 calls a second, and once at the end (ClickHouse).
   return { returnedRows: true, rowsAffected: null, command: 'SELECT', lastInsertId: null };
 }
 ```
@@ -256,7 +264,7 @@ The `connect` and `typeSamples` groups need only `quoteIdentifier`, `qualify` an
 - `rowChanges(…)` turns grid edits into `INSERT`, `UPDATE` and `DELETE` statements keyed by `keyColumns`.
 - `structure(op, current)` turns a structure change into statements, with warnings and whether it can run in a transaction.
 - `explain(sql)` and `typeCatalog()` for the type picker.
-- `engine`, `sqlToolsDialect` (`'postgres'`, `'mysql'`, `'mariadb'`, `'sqlite'`, `'duckdb'`, `'sqlserver'`, `'cockroachdb'`, `'redshift'` or `'generic'`) and `formatterLanguage`.
+- `engine`, `sqlToolsDialect` (`'postgres'`, `'mysql'`, `'mariadb'`, `'sqlite'`, `'duckdb'`, `'sqlserver'`, `'cockroachdb'`, `'redshift'`, `'clickhouse'` or `'generic'`) and `formatterLanguage`.
 
 ## 7. The conformance fixture
 
@@ -392,6 +400,9 @@ To skip one test and keep the rest of its group, declare it in `skipCases` inste
 - `structure.addForeignKey`: the engine can't add a foreign key to an existing table.
 - `introspection.foreignKeyCascade`: the engine has no cascading foreign keys. The fixture creates `suite_orders`' key with no delete action, and the suite checks that instead.
 - `errors.unknownDatabase`: the engine accepts any database name at connect, and errors only when a name resolves (CockroachDB).
+- `structure.addIndex`: the engine can't add a plain index (ClickHouse's data-skipping indexes aren't one). The suite checks that the dialect refuses an added plain index with UNSUPPORTED instead, and the `bulkTables` group's extra tables have no index.
+- `introspection.foreignKeys`: the engine has no foreign keys. The fixture creates none, the suite checks that `suite_orders` reports none, and the `bulkTables` group's extra tables have none.
+- `introspection.uniques`: the engine has no unique constraints. The fixture creates none, and the suite checks that `suite_customers` reports none.
 
 ## 9. Run it
 
