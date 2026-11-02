@@ -1,9 +1,8 @@
 import { aiOf } from '../ai/state';
-import { defineHandlers, pendingHandlers } from '../server/handlers';
+import { defineHandlers } from '../server/handlers';
 
 // ai.* (WPs 5.16 and 5.17, 2.42.0): the AI switch, providers and their keys, each connection's opt-in, the context
-// and completions. The switch and the providers are WP 5.16's PR 2, access and the context its PR 3; completions come
-// in its PR 4: until then they answer UNSUPPORTED.
+// and completions: WP 5.16's PRs 2 (the switch, providers and keys), 3 (access and the context) and 4 (completions).
 
 export default defineHandlers({
   'ai.status': (_params, { services }) => aiOf(services).status(),
@@ -18,5 +17,6 @@ export default defineHandlers({
   'ai.access.set': (params, { services }) => aiOf(services).setAccess(params),
   'ai.context': ({ request }, { services, origin, signal }) =>
     aiOf(services).context(request, origin, signal),
-  ...pendingHandlers('5.16', ['ai.complete', 'ai.cancel']),
+  'ai.complete': ({ contextHash }, { services, origin }) => aiOf(services).complete(contextHash, origin),
+  'ai.cancel': ({ runId }, { services, origin }) => aiOf(services).cancel(runId, origin),
 });
