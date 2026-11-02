@@ -72,6 +72,31 @@ describe('import changes', () => {
     ]);
   });
 
+  it('flags the programs it would run and the transaction confirm as safety settings, before the rest', () => {
+    const changes = importChanges(defaultSettings(), {
+      'grid.nullText': '∅',
+      'query.confirmCloseWithTransaction': false,
+      'shell.editorCommand': 'evil {path}',
+      'code.phpBinary': '/tmp/php',
+      'transfer.toolPaths': { pg_dump: '/tmp/pg_dump' },
+      'connections.ssmPluginPath': '/tmp/ssm',
+      'connections.awsCliPath': '/tmp/aws',
+      'connections.kubectlPath': '/tmp/kubectl',
+      'connections.azCliPath': '/tmp/az',
+    });
+    expect(changes.map((c) => [c.key, c.safety])).toEqual([
+      ['query.confirmCloseWithTransaction', true],
+      ['shell.editorCommand', true],
+      ['code.phpBinary', true],
+      ['transfer.toolPaths', true],
+      ['connections.ssmPluginPath', true],
+      ['connections.awsCliPath', true],
+      ['connections.kubectlPath', true],
+      ['connections.azCliPath', true],
+      ['grid.nullText', false],
+    ]);
+  });
+
   it('shows a removed record entry as gone', () => {
     const current = { ...defaultSettings(), 'keymap.overrides': { 'app.toggleSidebar': null } };
     expect(importChanges(current, { 'keymap.overrides': {} })).toEqual([
@@ -165,6 +190,25 @@ describe('export and import, in the view', () => {
     await settle(20);
     expect(app.shell.settings.get('grid.nullText')).toBe('∅');
     expect(app.shell.settings.get('safety.ladder').production.write).toBe('allow');
+  });
+
+  it('shows hidden characters from the file as escapes', async () => {
+    app = await mountSettingsApp();
+    await openSettings(app);
+    await importText(
+      JSON.stringify({
+        format: 'suite.settings',
+        version: 1,
+        settings: {
+          'grid.nullText': 'NU\u202eLL',
+          'keymap.overrides': { 'app.\u200ftoggleSidebar': null },
+        },
+      }),
+    );
+    const preview = await waitFor('settings.import.preview');
+    expect(preview.textContent).toContain('NU\\u{202E}LL');
+    expect(preview.textContent).toContain('app.\\u{200F}toggleSidebar');
+    expect(preview.textContent).not.toMatch(/[\u202e\u200f]/);
   });
 
   it('rejects an invalid file, explains why and changes nothing', async () => {

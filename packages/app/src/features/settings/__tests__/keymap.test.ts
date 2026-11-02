@@ -77,6 +77,12 @@ async function record(id: string, init: KeyboardEventInit & { code?: string }): 
 }
 
 describe('keymap editor', () => {
+  it('says where a changed shortcut applies (UI clarity)', async () => {
+    app = await mountSettingsApp();
+    await openKeymap(app);
+    expect(byTestId('settings.keymap.description')?.textContent).toContain('in every window');
+  });
+
   it('lists every registered command with its category, binding and source', async () => {
     app = await mountSettingsApp();
     await openKeymap(app);

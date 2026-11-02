@@ -15,6 +15,7 @@ import {
   type KeymapRow,
   type Overrides,
 } from '../composables/keymap';
+import { useSettingText } from '../composables/search';
 import KeyRecorder from './KeyRecorder.vue';
 
 // The keymap editor (WP 2.7 item 4): every registered command with its category, binding and its source; search by
@@ -23,6 +24,7 @@ import KeyRecorder from './KeyRecorder.vue';
 const shell = useShellInternal();
 const i18n = useI18n();
 const { t } = i18n;
+const text = useSettingText();
 const platform = shell.platform.platform;
 const query = shallowRef('');
 const recording = shallowRef<string | null>(null);
@@ -92,6 +94,9 @@ const testid = (row: KeymapRow, part: string): string => `settings.keymap.row.${
 
 <template>
   <div class="flex flex-col gap-3" data-testid="settings.keymap" data-setting-key="keymap.overrides">
+    <p class="text-text-2 text-xs" data-testid="settings.keymap.description">
+      {{ text.description('keymap.overrides') }}
+    </p>
     <div class="flex items-center gap-2">
       <CommonInput
         v-model="query"

@@ -63,11 +63,26 @@ export interface ImportChange {
   /** undefined: the field isn't there. */
   before: unknown;
   after: unknown;
-  /** A safety setting (safety.*, protection.*): an import could make actions ask less. */
+  /** A safety setting (isSafetySetting): an import could make actions ask less, or make {brand} start a program. */
   safety: boolean;
 }
 
 const SAFETY_PREFIXES = ['safety.', 'protection.'];
+
+/** Safety settings outside those prefixes: a confirm the import could turn off, and the programs {brand} starts. */
+const SAFETY_KEYS: ReadonlySet<SettingKey> = new Set<SettingKey>([
+  'query.confirmCloseWithTransaction',
+  'shell.editorCommand',
+  'code.phpBinary',
+  'transfer.toolPaths',
+  'connections.ssmPluginPath',
+  'connections.awsCliPath',
+  'connections.kubectlPath',
+  'connections.azCliPath',
+]);
+
+const isSafetySetting = (key: SettingKey): boolean =>
+  SAFETY_KEYS.has(key) || SAFETY_PREFIXES.some((prefix) => key.startsWith(prefix));
 
 function leafChanges(
   path: string,
@@ -87,7 +102,7 @@ export function importChanges(current: Settings, imported: Partial<Settings>): I
     leafChanges('', current[key], imported[key]).map((change) => ({
       key,
       ...change,
-      safety: SAFETY_PREFIXES.some((prefix) => key.startsWith(prefix)),
+      safety: isSafetySetting(key),
     })),
   );
   return [...changes.filter((c) => c.safety), ...changes.filter((c) => !c.safety)];

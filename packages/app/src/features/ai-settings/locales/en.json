@@ -79,7 +79,7 @@
       "replaceKey": "Replace",
       "removeKey": "Delete saved key…",
       "removeKeyTitle": "Delete the saved key for {name}?",
-      "removeKeyMessage": "It's deleted from your system's secret store now. Cancel in this dialog won't bring it back.",
+      "removeKeyMessage": "It's deleted from your system's secret store now. Closing the provider dialog afterwards won't bring it back.",
       "removeKeyConfirm": "Delete key",
       "keyCleared": "Changing the base URL clears the saved key.",
       "keyClearedTitle": "Delete the saved key?",
