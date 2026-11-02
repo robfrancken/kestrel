@@ -98,6 +98,8 @@ export interface ResultEditing {
   /** Commits the reviewed changes and lays the returned rows over the result. */
   commit(): Promise<CommitOutcome>;
   discard(): void;
+  /** The edit bar's Discard: asks, naming how many changes go, then discards (UI clarity audit item 15). */
+  confirmDiscard(): Promise<void>;
   publishActiveRow(): void;
   dispose(): void;
 }
@@ -353,6 +355,16 @@ function createResultEditing(ctx: FeatureContext, tabId: string, view: ResultVie
       edits.discard();
       review.close();
       controller.publishActiveRow();
+    },
+    async confirmDiscard() {
+      const count = edits.pending.value;
+      const ok = await ctx.dialogs.confirm({
+        title: ctx.i18n.t('query.edits.discardTitle', { count }),
+        message: ctx.i18n.t('query.edits.discardMessage'),
+        confirmLabel: ctx.i18n.t('query.edits.discard', { count }),
+        destructive: true,
+      });
+      if (ok) controller.discard();
     },
     publishActiveRow() {
       const service = ctx.services.get('activeRow');

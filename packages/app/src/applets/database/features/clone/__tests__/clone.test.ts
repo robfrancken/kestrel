@@ -105,13 +105,29 @@ describe('database.cloneTables', () => {
       expect((byTestId('clone.apply') as HTMLButtonElement | null)?.disabled).toBe(false),
     );
     const input = byTestId('clone.database') as HTMLInputElement;
+    expect(byTestId('clone.stale')).toBeNull();
     input.value = 'shop_copy';
     input.dispatchEvent(new Event('input'));
     await settle();
     expect((byTestId('clone.apply') as HTMLButtonElement).disabled).toBe(true);
+    expect(byTestId('clone.stale')?.textContent).toContain('Press Preview again');
     byTestId('clone.plan')?.click();
     await vi.waitFor(() => expect(sent.filter((s) => s.method === 'snapshots.plan')).toHaveLength(2));
     expect(sent.at(-1)?.params).toMatchObject({ into: { database: 'shop_copy' } });
+    await vi.waitFor(() =>
+      expect(byTestId('clone.apply')?.textContent?.trim()).toMatch(/^(Replace|Create) shop_copy$/),
+    );
+    expect(byTestId('clone.stale')).toBeNull();
+  });
+
+  it('names the connection the clone writes to', async () => {
+    const { app: mounted } = await mount();
+    await handOver(mounted);
+    await waitFor('clone.dialog');
+    expect(document.querySelector('label[for="clone-database"]')?.textContent).toMatch(
+      /^Database on .+ to replace or create$/,
+    );
+    expect(byTestId('clone.plan')?.textContent?.trim()).toBe('Preview');
   });
 
   it('shows the core’s refusal of a production source, and clones nothing', async () => {

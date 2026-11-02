@@ -144,7 +144,7 @@ function run(command: string, args: unknown): void {
           data-testid="tableBrowser.toolbar.discard"
           @click="emit('discard')"
         >
-          {{ t('tableBrowser.toolbar.discard') }}
+          {{ t('tableBrowser.toolbar.discard', { count: pending }, pending) }}
         </CommonButton>
       </template>
       <div class="flex-1" />

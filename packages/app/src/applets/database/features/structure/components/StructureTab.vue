@@ -145,7 +145,19 @@ function failed(executed: number | null): void {
   void load();
 }
 
-function discardAll(): void {
+async function discardAll(): Promise<void> {
+  // Staged changes go for good: ask first (UI clarity audit item 16). With none, this only reloads a changed table.
+  const count = changes.value.length;
+  if (
+    count > 0 &&
+    !(await feature.dialogs.confirm({
+      title: t('structure.discard.title', { count }),
+      message: t('structure.discard.message'),
+      confirmLabel: t('structure.discard.confirm', { count }),
+      destructive: true,
+    }))
+  )
+    return;
   editor.value?.discardAll();
   if (stale.value && structure.value) editor.value?.reset(structure.value);
   stale.value = false;

@@ -144,6 +144,7 @@ function pick<T extends string>(values: readonly T[], value: unknown, apply: (va
         size="sm"
         class="h-[30px]"
         :disabled="running"
+        :title="t('query.plan.toolbar.analyzeHelp')"
         data-testid="query.plan.toolbar.analyze"
         @click="emit('analyze')"
       >

@@ -149,7 +149,12 @@
     "toolbar": {
       "review": "Review {count} changes",
       "reviewOne": "Review 1 change",
-      "discard": "Discard all"
+      "discard": "Discard all changes to this table"
+    },
+    "discard": {
+      "title": "Discard {count} change? | Discard {count} changes?",
+      "message": "Drops every change you staged for this table. Nothing has run on the server, so the table stays as it is. This can't be undone.",
+      "confirm": "Discard {count} change | Discard {count} changes"
     },
     "pending": {
       "title": "Pending changes",

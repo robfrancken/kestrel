@@ -54,6 +54,12 @@ const busy = shallowRef(false);
 const nameOf = (connectionId: string) => connections.byId(connectionId)?.name ?? connectionId;
 const stale = computed(() => plan.value !== null && plannedFor.value !== database.value.trim());
 const canApply = computed(() => plan.value !== null && !stale.value && !busy.value);
+// Apply says what happens to the target database the plan was made for.
+const applyLabel = computed(() => {
+  const target = plan.value?.target;
+  if (!target) return t('clone.apply');
+  return t(target.replaced ? 'clone.applyReplace' : 'clone.applyCreate', { database: target.database });
+});
 
 async function makePlan(): Promise<void> {
   const current = request.value;
@@ -146,7 +152,9 @@ async function apply(): Promise<void> {
 
         <form class="flex items-end gap-2" @submit.prevent="makePlan">
           <div class="grid flex-1 gap-1">
-            <CommonLabel for="clone-database">{{ t('clone.database') }}</CommonLabel>
+            <CommonLabel for="clone-database">{{
+              t('clone.database', { connection: nameOf(request.into.connectionId) })
+            }}</CommonLabel>
             <CommonInput
               id="clone-database"
               v-model="database"
@@ -158,6 +166,9 @@ async function apply(): Promise<void> {
             {{ t('clone.plan') }}
           </CommonButton>
         </form>
+        <p v-if="stale" id="clone-stale" class="text-muted-foreground text-xs" data-testid="clone.stale">
+          {{ t('clone.stale') }}
+        </p>
 
         <div v-if="busy && plan === null" class="text-muted-foreground flex items-center gap-2 text-sm">
           <CommonSpinner class="size-4" />
@@ -259,10 +270,11 @@ async function apply(): Promise<void> {
         <CommonButton
           :variant="plan?.target?.replaced ? 'destructive' : 'default'"
           :disabled="!canApply"
+          :aria-describedby="stale ? 'clone-stale' : undefined"
           data-testid="clone.apply"
           @click="apply"
         >
-          {{ t('clone.apply') }}
+          {{ applyLabel }}
         </CommonButton>
       </CommonDialogFooter>
     </CommonDialogContent>

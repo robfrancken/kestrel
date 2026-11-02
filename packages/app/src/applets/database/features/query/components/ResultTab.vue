@@ -108,7 +108,7 @@ const reviewLabels = computed<ReviewLabels>(() => ({
     table: props.entry.info.editable?.table.name ?? '',
   }),
   commit: t('query.edits.reviewDialog.commit', { count: formatCount(pending.value) }, pending.value),
-  discard: t('query.edits.reviewDialog.discard'),
+  discard: t('query.edits.reviewDialog.discard', { count: formatCount(pending.value) }, pending.value),
   cancel: t('query.edits.reviewDialog.cancel'),
   warnings: t('query.edits.reviewDialog.warnings'),
   loading: t('query.edits.reviewDialog.loading'),

@@ -1,5 +1,5 @@
 import { getActivePinia } from 'pinia';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { useConnectionsUiStore } from '../stores/ui';
 import {
@@ -78,6 +78,7 @@ describe('stored secrets', () => {
 
   it('chooses "store" or "ask every time" per secret', async () => {
     app = await mountConnections();
+    vi.spyOn(app.shell.dialogs, 'confirm').mockResolvedValue(true);
     await editProdEu();
     const policy = input('connections.form.secret.dbPassword.policy');
     expect(policy.value).toBe('store');
@@ -86,6 +87,36 @@ describe('stored secrets', () => {
     expect(app.mock.state.connections.get(CONNECTION_IDS.prodEu)?.secretPolicy).toEqual({
       dbPassword: 'ask',
     });
+  });
+
+  it('says at once that "ask every time" deletes the saved password, and asks before saving', async () => {
+    app = await mountConnections();
+    const confirm = vi.spyOn(app.shell.dialogs, 'confirm').mockResolvedValueOnce(false);
+    await editProdEu();
+    expect(byTestId('connections.form.secret.dbPassword.askDeletes')).toBeNull();
+    await type(input('connections.form.secret.dbPassword.policy'), 'ask');
+    expect(byTestId('connections.form.secret.dbPassword.askDeletes')?.textContent).toContain(
+      'removes the saved value',
+    );
+    await click('connections.form.save');
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({ confirmLabel: 'Save and delete the saved password', destructive: true }),
+    );
+    // Cancel keeps the form open and the stored password.
+    expect(byTestId('connections.form.body')).not.toBeNull();
+    expect(app.mock.state.connections.get(CONNECTION_IDS.prodEu)?.storedSecrets).toEqual(['dbPassword']);
+
+    confirm.mockResolvedValueOnce(true);
+    await click('connections.form.save');
+    expect(app.mock.state.connections.get(CONNECTION_IDS.prodEu)?.storedSecrets).toEqual([]);
+  });
+
+  it("doesn't ask when saving deletes nothing", async () => {
+    app = await mountConnections();
+    const confirm = vi.spyOn(app.shell.dialogs, 'confirm');
+    await editProdEu();
+    await click('connections.form.save');
+    expect(confirm).not.toHaveBeenCalled();
   });
 });
 

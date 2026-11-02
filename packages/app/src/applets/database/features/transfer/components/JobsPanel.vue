@@ -93,9 +93,10 @@ const hasLog = (job: JobEntry): boolean =>
             size="sm"
             variant="outline"
             :disabled="cancelling.has(job.jobId)"
+            :title="t('transfer.jobs.stopHelp')"
             :data-testid="`transfer.jobs.row.${job.jobId}.cancel`"
             @click="cancel(job)"
-            >{{ t('transfer.cancel') }}</CommonButton
+            >{{ t('transfer.jobs.stop') }}</CommonButton
           >
           <CommonButton
             v-if="job.status === 'ok' && job.outputPath"

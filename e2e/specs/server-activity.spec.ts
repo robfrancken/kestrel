@@ -103,11 +103,13 @@ test.describe('on Postgres', () => {
       const { waiting } = await blockedPair(core, db.connection);
       await reloadApp(page);
       await openSaved(page, db.connection.name);
-      const { activity, reviewSql } = pagesFor(page);
+      const { activity, reviewSql, confirm } = pagesFor(page);
       await activity.open();
 
       await activity.row("SET name = 'waiter'").click();
       await activity.action('cancelQuery').click();
+      // The app asks first at every safety level; on production the gate asks too.
+      await confirm.confirm();
       await expect(page.getByTestId('safety.confirm.processSession')).toContainText('Session');
       await expect(reviewSql.typedName()).toHaveCount(0);
       await page.getByTestId('safety.confirm.confirm').click();
@@ -198,6 +200,7 @@ test.describe('on Postgres', () => {
       await page.keyboard.press('ArrowLeft');
       await expect(activity.detail).toContainText("SET name = 'holder'");
       await page.keyboard.press('ControlOrMeta+.');
+      await page.getByTestId('shell.dialog.confirm').click();
       await expect(page.getByTestId('safety.confirm.dialog')).toBeVisible();
       await page.keyboard.press('Escape');
       await expect(page.getByTestId('safety.confirm.dialog')).toBeHidden();

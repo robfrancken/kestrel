@@ -26,6 +26,8 @@ const props = defineProps<{
   scripting: boolean;
   dialect: SqlDialect;
   canOpenInQuery: boolean;
+  /** The target scope, named on Apply: the database the changes run on. */
+  targetLabel: string;
 }>();
 const emit = defineEmits<{
   format: [ScriptFormat];
@@ -106,10 +108,11 @@ const pickFormat = (value: unknown) => {
         <CommonButton
           size="sm"
           :disabled="empty"
+          :title="t('schemaDiff.script.applyHelp')"
           data-testid="schemaDiff.script.apply"
           @click="emit('apply')"
         >
-          <Play class="size-3.5" />{{ t('schemaDiff.script.apply') }}
+          <Play class="size-3.5" />{{ t('schemaDiff.script.apply', { target: targetLabel }) }}
         </CommonButton>
         <ShortcutHint command-id="schemaDiff.apply" />
       </div>

@@ -30,6 +30,9 @@ const status = computed(() => bag.status[props.secretKey]);
 const saved = computed(() => store.isStored(props.secretKey) && status.value === undefined);
 const policy = computed(() => store.policyOf(props.secretKey));
 const provided = computed(() => props.secretKey === 'dbPassword' && store.passwordFromCommand);
+// Ask every time deletes a stored value on save: said as soon as it's chosen, and the form confirms it on save.
+const stored = computed(() => store.isStored(props.secretKey));
+const askDeletes = computed(() => policy.value === 'ask' && stored.value && !provided.value);
 const placeholder = computed(() =>
   provided.value
     ? t('connections.preConnect.provided')
@@ -104,8 +107,13 @@ function setPolicy(event: Event): void {
         @change="setPolicy"
       >
         <CommonNativeSelectOption value="store">{{ t('connections.secret.store') }}</CommonNativeSelectOption>
-        <CommonNativeSelectOption value="ask">{{ t('connections.secret.ask') }}</CommonNativeSelectOption>
+        <CommonNativeSelectOption value="ask">{{
+          stored ? t('connections.secret.askDeletes') : t('connections.secret.ask')
+        }}</CommonNativeSelectOption>
       </CommonNativeSelect>
     </div>
+    <p v-if="askDeletes" class="text-muted-foreground text-xs" :data-testid="`${testId}.askDeletes`">
+      {{ t('connections.secret.askDeletesHelp') }}
+    </p>
   </div>
 </template>

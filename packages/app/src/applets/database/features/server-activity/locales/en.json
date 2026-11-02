@@ -7,7 +7,7 @@
       "copyQuery": "Copy the selected session's statement",
       "openInQueryTab": "Open the selected session's statement in a query tab",
       "explain": "Explain the selected session's statement",
-      "cancelQuery": "Cancel the selected session's query",
+      "cancelQuery": "Stop the selected session's query",
       "endSession": "End the selected session"
     },
     "keywords": {
@@ -80,7 +80,8 @@
       "copy": "Copy statement",
       "open": "Open in query tab",
       "explain": "Explain",
-      "cancelQuery": "Cancel query",
+      "cancelQuery": "Stop this session's query",
+      "cancelQueryHelp": "Ends the statement with an error for its owner.",
       "endSession": "End session"
     },
     "why": {
@@ -101,7 +102,13 @@
       "own": "That is one of this connection's own sessions.",
       "privilege": "You need {privilege} to stop other accounts' sessions.",
       "readOnly": "This connection is read-only.",
-      "failed": "Couldn't stop the session."
+      "failed": "Couldn't stop the session.",
+      "confirmQuery": {
+        "title": "Stop this session's query?",
+        "message": "The statement of session {id} ({user}) ends with an error. The session stays connected, and if it was inside a transaction its owner has to roll back. This can't be undone.",
+        "someone": "unknown account",
+        "confirm": "Stop query"
+      }
     },
     "explain": {
       "failed": "Couldn't plan the statement.",

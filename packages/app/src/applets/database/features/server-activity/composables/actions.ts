@@ -6,6 +6,7 @@ import {
   type SuiteError,
 } from '@suite/contracts';
 
+import { visibleControls } from '#app/shared/controls';
 import type { FeatureContext } from '#app/shell/types';
 
 // The row actions of the Sessions view (WP 5.10 plan §2.9): copy a session's statement, open it in a query tab, plan
@@ -42,7 +43,7 @@ export function whyNot(
 
 export type ActionContext = Pick<
   FeatureContext,
-  'core' | 'services' | 'toasts' | 'i18n' | 'commands' | 'platform'
+  'core' | 'services' | 'toasts' | 'i18n' | 'commands' | 'platform' | 'dialogs'
 >;
 
 const reasonOf = (error: SuiteError): unknown => error.data?.['reason'];
@@ -106,16 +107,53 @@ export async function explainProcess(
   }
 }
 
+/** The sessions a kill is asking about or running for, by connection and process id. */
+const killing = new Set<string>();
+
 /**
  * Cancels the session's query or ends it. The core decides whether to ask; the safety feature's dialog asks, naming
- * the session, with the button saying what happens. `done` and `failed` both mean the list is out of date.
+ * the session, with the button saying what happens. Stopping another account's statement is asked here first, at
+ * every safety level: the core skips its own question at the lower ones. `done` and `failed` both mean the list is
+ * out of date.
  */
 export async function killSession(
   ctx: ActionContext,
   args: { connectionId: string; process: ServerProcess; mode: KillMode },
 ): Promise<'done' | 'cancelled' | 'failed'> {
+  // One kill per session at a time: a second press while the first is asking would queue another question, and once
+  // confirmed it could stop the session's next statement.
+  const key = `${args.connectionId}\u0000${args.process.id}`;
+  if (killing.has(key)) return 'cancelled';
+  killing.add(key);
+  try {
+    return await kill(ctx, args);
+  } finally {
+    killing.delete(key);
+  }
+}
+
+async function kill(
+  ctx: ActionContext,
+  args: { connectionId: string; process: ServerProcess; mode: KillMode },
+): Promise<'done' | 'cancelled' | 'failed'> {
   const { connectionId, process, mode } = args;
   const params = { connectionId, processId: process.id, mode };
+  if (mode === 'query') {
+    const stop = await ctx.dialogs.confirm({
+      title: ctx.i18n.t('serverActivity.kill.confirmQuery.title'),
+      message: ctx.i18n.t('serverActivity.kill.confirmQuery.message', {
+        // Another session wrote these: bidi and control characters shown as escapes, as in the detail pane.
+        id: visibleControls(process.id),
+        user:
+          process.user === null
+            ? ctx.i18n.t('serverActivity.kill.confirmQuery.someone')
+            : visibleControls(process.user),
+      }),
+      confirmLabel: ctx.i18n.t('serverActivity.kill.confirmQuery.confirm'),
+      destructive: true,
+    });
+    if (!stop) return 'cancelled';
+  }
   try {
     let answer = await ctx.core.activity.kill(params);
     if (answer.status === 'needsConfirmation') {

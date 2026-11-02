@@ -206,8 +206,15 @@
       "clear": "Delete the saved value",
       "undo": "Undo",
       "policy": "When to ask",
-      "store": "Store",
-      "ask": "Ask every time"
+      "store": "Save it",
+      "ask": "Ask every time",
+      "askDeletes": "Ask every time (deletes the saved one)",
+      "askDeletesHelp": "Ask every time removes the saved value when you save this connection.",
+      "askConfirm": {
+        "title": "Delete the saved password? | Delete {count} saved passwords?",
+        "message": "This connection is set to ask every time, so saving deletes its saved password from your system's secret storage. You'll be asked for it when you connect. This can't be undone. | This connection is set to ask every time, so saving deletes its saved passwords from your system's secret storage. You'll be asked for them when you connect. This can't be undone.",
+        "confirm": "Save and delete the saved password | Save and delete {count} saved passwords"
+      }
     },
     "ssh": {
       "title": "SSH tunnel",

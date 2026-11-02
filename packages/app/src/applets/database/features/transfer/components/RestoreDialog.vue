@@ -101,6 +101,28 @@ const FLAGS = computed(() =>
     : (['stopOnError'] as const),
 );
 
+type Flag = (typeof FLAGS.value)[number];
+// Why a flag can't apply, or null: pg_restore drops objects, psql can't, and the SQL-file runner only runs the file.
+function whyOff(flag: Flag): string | null {
+  if (flag === 'clean' && plain.value) return t('transfer.restore.why.customOnly');
+  if (flag === 'createDatabase' && usesRunner.value) return t('transfer.restore.why.runner');
+  return null;
+}
+// What is sent and shown: a flag that can't apply is off, even when it was ticked before it was disabled. The core
+// picks pg_restore by the file's content, not its name, so a ticked drop could still run on a custom archive named .sql.
+const sent = computed<RestoreOptions>(() => ({
+  ...options.value,
+  clean: options.value.clean && whyOff('clean') === null,
+  createDatabase: options.value.createDatabase && whyOff('createDatabase') === null,
+}));
+function flagLabel(flag: Flag): string {
+  const database = target.value?.database;
+  if (flag === 'stopOnError' || !database) return t(`transfer.restore.${flag}`);
+  return t(`transfer.restore.${flag}In`, { database });
+}
+const flagNote = (flag: Flag): string | null =>
+  whyOff(flag) ?? (flag === 'createDatabase' ? t('transfer.restore.createNote') : null);
+
 function openInstead(): void {
   inUse.value = false;
   sqliteMode.value = 'open';
@@ -147,16 +169,16 @@ async function run(): Promise<boolean> {
     confirmationToken ? { confirmationToken } : {};
   const jobId = usesRunner.value
     ? await submitConfirmed(ctx, 'sqlFile', (c) =>
-        ctx.core.transfer.runSqlFile({ ...base, stopOnError: options.value.stopOnError, ...token(c) }),
+        ctx.core.transfer.runSqlFile({ ...base, stopOnError: sent.value.stopOnError, ...token(c) }),
       )
     : sqlite.value
       ? await withConnectionClosed(ctx, current.connectionId, () =>
           submitConfirmed(ctx, 'restore', (c) =>
-            ctx.core.transfer.restore({ ...base, options: options.value, ...token(c) }),
+            ctx.core.transfer.restore({ ...base, options: sent.value, ...token(c) }),
           ),
         )
       : await submitConfirmed(ctx, 'restore', (c) =>
-          ctx.core.transfer.restore({ ...base, options: options.value, ...token(c) }),
+          ctx.core.transfer.restore({ ...base, options: sent.value, ...token(c) }),
         );
   if (jobId === null) return false;
   await jobs.started(ctx.core);
@@ -255,15 +277,30 @@ const toolAlert = computed(() => {
             </CommonNativeSelect>
           </div>
           <div class="grid grid-cols-2 gap-x-4 gap-y-2">
-            <div v-for="flag in FLAGS" :key="flag" class="flex items-center gap-2">
-              <CommonCheckbox
-                :id="`transfer-restore-${flag}`"
-                :model-value="options[flag]"
-                :disabled="usesRunner && flag !== 'stopOnError'"
-                :data-testid="`transfer.restore.${flag}`"
-                @update:model-value="(v) => set(flag, v === true)"
-              />
-              <CommonLabel :for="`transfer-restore-${flag}`">{{ t(`transfer.restore.${flag}`) }}</CommonLabel>
+            <div v-for="flag in FLAGS" :key="flag" class="grid content-start gap-0.5">
+              <div class="flex items-center gap-2">
+                <CommonCheckbox
+                  :id="`transfer-restore-${flag}`"
+                  :model-value="sent[flag]"
+                  :disabled="whyOff(flag) !== null"
+                  :aria-describedby="flagNote(flag) ? `transfer-restore-${flag}-note` : undefined"
+                  :data-testid="`transfer.restore.${flag}`"
+                  @update:model-value="(v) => set(flag, v === true)"
+                />
+                <CommonLabel
+                  :for="`transfer-restore-${flag}`"
+                  :data-testid="`transfer.restore.${flag}.label`"
+                  >{{ flagLabel(flag) }}</CommonLabel
+                >
+              </div>
+              <p
+                v-if="flagNote(flag)"
+                :id="`transfer-restore-${flag}-note`"
+                class="text-muted-foreground pl-6 text-xs"
+                :data-testid="`transfer.restore.${flag}.note`"
+              >
+                {{ flagNote(flag) }}
+              </p>
             </div>
           </div>
           <ToolStatus

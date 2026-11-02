@@ -8,9 +8,10 @@ defineOptions({ inheritAttrs: false });
 
 // A toolbar button with a tooltip that names the action and its shortcut (spec 03 §7.3). `primary` is the toolbar's
 // one `default`-variant button: its icon, label and shortcut keycap sit inside a 30 px fill; the rest are outlined
-// with labels or ghost icons where space is tight.
+// with labels or ghost icons where space is tight. `hint` adds a line to the tooltip on what the action acts on.
 defineProps<{
   label: string;
+  hint?: string;
   icon: Component;
   commandId: string;
   disabled?: boolean;
@@ -37,9 +38,12 @@ defineEmits<{ click: [] }>();
         <ShortcutHint v-if="primary" :command-id="commandId" class="ml-1" aria-hidden="true" />
       </CommonButton>
     </CommonTooltipTrigger>
-    <CommonTooltipContent class="flex items-center gap-2">
-      <span>{{ label }}</span>
-      <ShortcutHint :command-id="commandId" />
+    <CommonTooltipContent class="grid gap-1">
+      <span class="flex items-center gap-2">
+        <span>{{ label }}</span>
+        <ShortcutHint :command-id="commandId" />
+      </span>
+      <span v-if="hint" class="opacity-80">{{ hint }}</span>
     </CommonTooltipContent>
   </CommonTooltip>
 </template>

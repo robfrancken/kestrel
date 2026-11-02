@@ -2,6 +2,7 @@ import type { FilterGroup, ObjectRef } from '@suite/contracts';
 import { Table2 } from '@lucide/vue';
 
 import { defineFeature, type ContextKeys, type FeatureContext, type TabOf } from '#app/shell/types';
+import { confirmDiscard } from './composables/discard';
 import { useTableBrowserStore } from './stores/table-tabs';
 import { DATA_KINDS, normalizePayload, plain, sameRef, type TablePayload } from './types';
 
@@ -99,10 +100,9 @@ export default defineFeature({
       title: 'tableBrowser.command.discard',
       category: 'tableBrowser.category',
       when: inTable,
-      run: () => {
+      run: async () => {
         const controller = activeController();
-        controller?.edits.discard();
-        controller?.editing.publishActiveRow();
+        if (controller) await confirmDiscard(context(), controller);
       },
     },
     {

@@ -41,7 +41,12 @@ const close = () => run(shell.tabs.close(props.tab.id));
       >
         {{ t('query.file.banner.reload') }}
       </CommonButton>
-      <CommonButton size="sm" data-testid="query.file.banner.keep" @click="backing.keepMine()">
+      <CommonButton
+        size="sm"
+        :title="t('query.file.banner.keepHelp')"
+        data-testid="query.file.banner.keep"
+        @click="backing.keepMine()"
+      >
         {{ t('query.file.banner.keep') }}
       </CommonButton>
     </template>

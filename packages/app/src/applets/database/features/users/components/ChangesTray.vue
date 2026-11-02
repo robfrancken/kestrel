@@ -29,7 +29,7 @@ const { t } = useI18n();
         variant="ghost"
         data-testid="users.changes.discard"
         @click="emit('discard')"
-        >{{ t('users.changes.discard') }}</CommonButton
+        >{{ t('users.changes.discard', { count: changes.length }, changes.length) }}</CommonButton
       >
     </div>
     <ul class="grid gap-0.5">

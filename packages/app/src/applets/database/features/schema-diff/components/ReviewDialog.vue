@@ -80,7 +80,7 @@ const { t } = useI18n();
           {{ t('schemaDiff.review.cancel') }}
         </CommonButton>
         <CommonButton :disabled="applying" data-testid="schemaDiff.review.confirm" @click="emit('apply')">
-          {{ t('schemaDiff.review.confirm') }}
+          {{ t('schemaDiff.review.confirm', { target }) }}
         </CommonButton>
       </CommonDialogFooter>
     </CommonDialogContent>

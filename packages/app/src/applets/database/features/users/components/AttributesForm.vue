@@ -69,6 +69,9 @@ function setValue(key: string, value: string | number | boolean | null): void {
 
 const label = (spec: PrincipalAttributeSpec): string =>
   i18n.te(`users.attribute.${spec.key}`) ? t(`users.attribute.${spec.key}`) : spec.label;
+// What a powerful grant lets the account do, for the attributes that need saying (UI clarity audit item 18).
+const help = (spec: PrincipalAttributeSpec): string | null =>
+  i18n.te(`users.attributeHelp.${spec.key}`) ? t(`users.attributeHelp.${spec.key}`) : null;
 
 const text = (value: string | number | boolean | null | undefined): string =>
   value === null || value === undefined ? '' : String(value);
@@ -92,16 +95,28 @@ function onInteger(spec: PrincipalAttributeSpec, raw: string): void {
       <CommonLabel :for="`${prefix}-login`">{{ t('users.attributes.canLogin') }}</CommonLabel>
     </div>
     <template v-for="spec in specs" :key="spec.key">
-      <div v-if="spec.kind === 'boolean'" class="flex items-center gap-2">
-        <CommonCheckbox
-          :id="`${prefix}-${spec.key}`"
-          :model-value="values.attributes[spec.key] === true"
-          :disabled="!canChange"
+      <div v-if="spec.kind === 'boolean'" class="grid gap-0.5">
+        <div class="flex items-center gap-2">
+          <CommonCheckbox
+            :id="`${prefix}-${spec.key}`"
+            :model-value="values.attributes[spec.key] === true"
+            :disabled="!canChange"
+            :aria-describedby="help(spec) ? `${prefix}-${spec.key}-help` : undefined"
+            :data-key="spec.key"
+            data-testid="users.attributes.field"
+            @update:model-value="(value) => setValue(spec.key, value === true)"
+          />
+          <CommonLabel :for="`${prefix}-${spec.key}`">{{ label(spec) }}</CommonLabel>
+        </div>
+        <p
+          v-if="help(spec)"
+          :id="`${prefix}-${spec.key}-help`"
+          class="text-text-2 pl-6 text-xs"
           :data-key="spec.key"
-          data-testid="users.attributes.field"
-          @update:model-value="(value) => setValue(spec.key, value === true)"
-        />
-        <CommonLabel :for="`${prefix}-${spec.key}`">{{ label(spec) }}</CommonLabel>
+          data-testid="users.attributes.help"
+        >
+          {{ help(spec) }}
+        </p>
       </div>
       <div v-else class="grid max-w-sm gap-1">
         <CommonLabel :for="`${prefix}-${spec.key}`">{{ label(spec) }}</CommonLabel>
