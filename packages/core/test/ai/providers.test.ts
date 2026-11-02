@@ -1,4 +1,4 @@
-import { isSuiteError, type SuiteError } from '@suite/contracts';
+import { AI_MODELS_MAX, isSuiteError, type SuiteError } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { providerFetch } from '#core/ai/egress';
@@ -322,6 +322,39 @@ describe('listing models', () => {
       '/v1/models?limit=1000&after_id=claude-3',
     ]);
     expect(mock.requests[0]?.headers).toMatchObject({ 'x-api-key': KEY, 'anthropic-version': '2023-06-01' });
+  });
+
+  it('anthropic reads a page of 700,000 entries without overflowing, and stops at AI_MODELS_MAX', async () => {
+    mock.respond = () => ({
+      headers: { 'content-type': 'application/json' },
+      chunks: [
+        JSON.stringify({
+          data: Array.from({ length: 700_000 }, () => ({ id: 'm' })),
+          has_more: true,
+          last_id: 'm',
+        }),
+      ],
+    });
+    const listed = await ANTHROPIC.listModels(callTo(mock, ''));
+    expect(listed).toHaveLength(AI_MODELS_MAX);
+    // Full after the first page: no second one is asked for.
+    expect(mock.requests).toHaveLength(1);
+  });
+
+  it('anthropic collects AI_MODELS_MAX across pages, and asks for no page after', async () => {
+    mock.respond = (request) => {
+      const after = new URL(request.path, mock.origin).searchParams.get('after_id');
+      const page = after === null ? 0 : Number(after.split('-').at(-1)) + 1;
+      const data = Array.from({ length: 300 }, (_, at) => ({ id: `claude-${page}-${at}` }));
+      return {
+        headers: { 'content-type': 'application/json' },
+        chunks: [JSON.stringify({ data, has_more: true, last_id: `claude-${page}` })],
+      };
+    };
+    const listed = await ANTHROPIC.listModels(callTo(mock, ''));
+    expect(listed).toHaveLength(AI_MODELS_MAX);
+    expect(listed.at(-1)).toBe(`claude-1-${AI_MODELS_MAX - 301}`);
+    expect(mock.requests).toHaveLength(2);
   });
 
   it('openaiCompatible lists data[].id, newest created first when every entry says, and skips what isn’t a name', async () => {

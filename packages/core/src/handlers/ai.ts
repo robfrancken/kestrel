@@ -12,7 +12,7 @@ export default defineHandlers({
   'ai.providers.remove': ({ id }, { services }) => aiOf(services).remove(id),
   'ai.providers.setKey': ({ id, key }, { services }) => aiOf(services).setKey(id, key),
   'ai.providers.setDefault': ({ id }, { services }) => aiOf(services).setDefault(id),
-  'ai.providers.test': ({ id }, { services }) => aiOf(services).test(id),
-  'ai.providers.models': ({ id }, { services }) => aiOf(services).models(id),
+  'ai.providers.test': ({ id }, { services, signal }) => aiOf(services).test(id, signal),
+  'ai.providers.models': ({ id }, { services, signal }) => aiOf(services).models(id, signal),
   ...pendingHandlers('5.16', ['ai.access.list', 'ai.access.set', 'ai.context', 'ai.complete', 'ai.cancel']),
 });

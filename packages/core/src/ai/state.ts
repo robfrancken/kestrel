@@ -31,9 +31,15 @@ export interface AiService {
   remove(id: string): void;
   setKey(id: string, key: string | null): Promise<AiProvider>;
   setDefault(id: string): AiStatus;
-  /** Lists the models; a provider that lists none is `{ ok: true, models: [] }`; its error comes back, not thrown. */
-  test(id: string): Promise<{ ok: true; models: string[] } | { ok: false; error: SuiteError }>;
-  models(id: string): Promise<{ models: string[] }>;
+  /**
+   * Lists the models; a provider that lists none is `{ ok: true, models: [] }`; its error comes back, not thrown.
+   * `signal` is the call's: cancelling it, or closing the window, stops the listing.
+   */
+  test(
+    id: string,
+    signal?: AbortSignal,
+  ): Promise<{ ok: true; models: string[] } | { ok: false; error: SuiteError }>;
+  models(id: string, signal?: AbortSignal): Promise<{ models: string[] }>;
 }
 
 const instances = new WeakMap<CoreServices, AiService>();
@@ -78,9 +84,10 @@ function createAiService(core: CoreServices): AiService {
     return now;
   };
 
-  /** A call to the provider, aborted if AI goes off or the provider changes while it runs. */
+  /** A call to the provider, aborted if AI goes off, the provider changes or `signal` aborts while it runs. */
   async function withProvider<T>(
     id: string,
+    signal: AbortSignal | undefined,
     work: (call: ProviderCall, provider: AiProviderRecord) => Promise<T>,
   ): Promise<T> {
     if (!store.ai.state().enabled) throw aiDisabled();
@@ -88,6 +95,9 @@ function createAiService(core: CoreServices): AiService {
     const controller = new AbortController();
     const running = calls.get(id) ?? new Set();
     calls.set(id, running.add(controller));
+    const stop = (): void => controller.abort();
+    signal?.addEventListener('abort', stop, { once: true });
+    if (signal?.aborted) stop();
     try {
       const key = await keys.read(id);
       if (controller.signal.aborted) throw suiteError('CANCELLED', 'The request was cancelled');
@@ -107,6 +117,7 @@ function createAiService(core: CoreServices): AiService {
         provider,
       );
     } finally {
+      signal?.removeEventListener('abort', stop);
       running.delete(controller);
       if (running.size === 0) calls.delete(id);
     }
@@ -116,8 +127,8 @@ function createAiService(core: CoreServices): AiService {
    * The provider's models; a provider that lists none (404) has none, and a name that echoes the key is dropped, so
    * it can't reach the renderer. A new provider without a model takes one.
    */
-  const listModels = (id: string): Promise<string[]> =>
-    withProvider(id, async (call, provider) => {
+  const listModels = (id: string, signal: AbortSignal | undefined): Promise<string[]> =>
+    withProvider(id, signal, async (call, provider) => {
       const listed = await PROVIDER_CLIENTS[provider.kind].listModels(call).catch((error: unknown) => {
         if (toSuiteError(error).code === 'NOT_FOUND') return [];
         throw error;
@@ -202,16 +213,16 @@ function createAiService(core: CoreServices): AiService {
       store.ai.setDefault(id);
       return changed();
     },
-    async test(id) {
+    async test(id, signal) {
       if (!store.ai.state().enabled) throw aiDisabled();
       record(id);
       try {
-        return { ok: true, models: await listModels(id) };
+        return { ok: true, models: await listModels(id, signal) };
       } catch (error) {
         return { ok: false, error: toSuiteError(error) };
       }
     },
-    models: async (id) => ({ models: await listModels(id) }),
+    models: async (id, signal) => ({ models: await listModels(id, signal) }),
   };
 }
 
