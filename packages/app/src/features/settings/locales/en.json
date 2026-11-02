@@ -96,29 +96,29 @@
       "general": {
         "language": {
           "label": "Language",
-          "description": "Anything not yet translated shows in English. Data from your databases and servers is never translated."
+          "description": "The language of menus, dialogs and messages, in every window, from the moment you pick it. Anything not yet translated shows in English. Data from your databases and servers is never translated."
         }
       },
       "appearance": {
         "theme": {
           "label": "Theme",
-          "description": "System follows your operating system's light or dark mode."
+          "description": "Light or dark, in every window. System follows your operating system's light or dark mode, and switches when it does."
         },
         "density": {
           "label": "Density",
-          "description": "Compact fits more rows and controls on screen."
+          "description": "Spacing of rows, lists and controls in every window. Compact fits more on screen; Comfortable gives each row more room."
         },
         "shape": {
           "label": "Shape",
-          "description": "Crisp has tight corners; Soft rounds controls, menus and dialogs more."
+          "description": "Corners of controls, menus and dialogs in every window. Crisp keeps them tight; Soft rounds them more."
         },
         "uiFontSize": {
           "label": "Interface font size",
-          "description": "Text size of menus, lists and dialogs, in pixels."
+          "description": "Text size of menus, lists and dialogs in every window, in pixels. The SQL editor and the data grid have their own font sizes."
         },
         "reducedMotion": {
           "label": "Reduce motion",
-          "description": "Turn off animations, even when your operating system allows them."
+          "description": "Turns off animations in every window, even when your operating system allows them. Off follows your operating system's reduce-motion setting."
         },
         "lightTheme": {
           "label": "Light theme",
@@ -132,95 +132,95 @@
       "startup": {
         "restoreTabs": {
           "label": "Restore tabs on startup",
-          "description": "Reopen the tabs you had open when {brand} last closed."
+          "description": "When {brand} starts, reopen the tabs each window had open when it last closed. Off starts each window without tabs, except query files with unsaved changes: those always come back."
         }
       },
       "updates": {
         "autoCheck": {
           "label": "Check for updates",
-          "description": "Ask GitHub for a newer version when {brand} starts."
+          "description": "Ask GitHub for a newer version shortly after {brand} starts and every 6 hours, download it in the background and offer a restart. Off means {brand} never checks. Installs a package manager updates (Flatpak, AUR) never check."
         },
         "channel": {
           "label": "Update channel",
-          "description": "Beta gets new features earlier, with more risk of bugs."
+          "description": "Beta gets new versions earlier, with more risk of bugs. Applies to this computer only. Going back to Stable keeps the beta you have until a newer stable version comes out."
         }
       },
       "editor": {
         "fontFamily": {
           "label": "Editor font family",
-          "description": "Leave empty to use Geist Mono, the default."
+          "description": "Font of the SQL editor and the DDL views in {applet.database}: the name of a font installed on this computer. Leave empty to use Geist Mono, the default."
         },
         "fontSize": {
           "label": "Editor font size",
-          "description": "In pixels."
+          "description": "Text size in the SQL editor and the DDL views in {applet.database}, in pixels."
         },
         "tabSize": {
           "label": "Tab size",
-          "description": "Spaces per indentation level."
+          "description": "Spaces per indentation level in the SQL editor, and how far Format SQL indents."
         },
         "lineNumbers": {
           "label": "Line numbers",
-          "description": "Show line numbers in the SQL editor."
+          "description": "Show line numbers in the SQL editor and the DDL views in {applet.database}."
         },
         "wordWrap": {
           "label": "Word wrap",
-          "description": "Wrap long lines instead of scrolling sideways."
+          "description": "Wrap long lines in the SQL editor instead of scrolling sideways."
         },
         "autocomplete": {
           "label": "Autocomplete",
-          "description": "Suggest keywords, tables and columns as you type."
+          "description": "Suggest keywords, and the tables and columns of the connected database, as you type in the SQL editor."
         },
         "keyBindings": {
           "label": "Key bindings",
-          "description": "Vim gives the query editor normal, insert and visual modes. Shortcuts bound to commands keep working."
+          "description": "Vim gives the SQL editor normal, insert and visual modes. Shortcuts bound to commands keep working."
         },
         "formatKeywordCase": {
           "label": "Keyword case when formatting",
-          "description": "How Format SQL writes keywords such as SELECT."
+          "description": "How Format SQL writes keywords such as SELECT. It applies the next time you format; text already in the editor stays as it is."
         }
       },
       "grid": {
         "fontFamily": {
           "label": "Grid font family",
-          "description": "Leave empty to use Geist Mono, the default."
+          "description": "Font of the data grid in query results and table tabs: the name of a font installed on this computer. Leave empty to use Geist Mono, the default."
         },
         "fontSize": {
           "label": "Grid font size",
-          "description": "In pixels."
+          "description": "Text size in the data grid of query results and table tabs, in pixels."
         },
         "nullText": {
           "label": "NULL text",
-          "description": "What a NULL cell shows."
+          "description": "What a NULL cell shows in query results and table tabs. Only the display changes: the value stays NULL."
         },
         "pageSize": {
           "label": "Page size",
-          "description": "Rows loaded per page when browsing a table."
+          "description": "Rows loaded per page when you browse a table. A table tab whose page size you changed keeps its own."
         },
         "rowNumbers": {
           "label": "Row numbers",
-          "description": "Show a row number column."
+          "description": "Show a row number column in query results and table tabs."
         },
         "alternateRows": {
           "label": "Alternate row shading",
-          "description": "Shade every other row."
+          "description": "Shade every other row in query results and table tabs."
         }
       },
       "query": {
         "maxResultRows": {
           "label": "Maximum result rows",
-          "description": "Stop reading a result after this many rows. 0 means no limit."
+          "description": "Stop reading a query result after this many rows, on every connection; the rest stays on the server. 0 means no limit, which can use a lot of memory on a large result."
         },
         "stopOnError": {
           "label": "Stop on error",
-          "description": "When running several statements, stop at the first one that fails."
+          "description": "When you run several statements at once, stop at the first one that fails. Off runs the rest anyway. Applies to every connection."
         },
         "statementTimeoutSeconds": {
           "label": "Statement timeout",
-          "description": "Cancel a statement after this many seconds. 0 means no timeout."
+          "description": "Cancel a statement still running after this many seconds, on every connection, from the next statement you run. 0 means no limit: statements run until they finish or the server stops them."
         },
         "confirmCloseWithTransaction": {
           "label": "Confirm closing a tab with an open transaction",
-          "description": "Ask before closing a tab whose transaction hasn't been committed or rolled back."
+          "description": "Ask before closing a query tab whose transaction hasn't been committed or rolled back. Off closes the tab without asking, and the server rolls the transaction back."
         }
       },
       "history": {
@@ -236,15 +236,15 @@
       "connections": {
         "connectTimeoutSeconds": {
           "label": "Connect timeout",
-          "description": "Seconds to wait for a database or SSH host to answer."
+          "description": "Seconds to wait for a database or SSH host to answer before connecting fails. Applies to every connection, from its next connect or test."
         },
         "sshKeepaliveSeconds": {
           "label": "SSH keepalive",
-          "description": "Seconds between keepalive messages on SSH tunnels."
+          "description": "Seconds between keepalive messages on SSH tunnels, so firewalls don't drop a tunnel that sits idle. Applies to tunnels opened after the change."
         },
         "maxSessions": {
           "label": "Maximum sessions per connection",
-          "description": "Database sessions one connection may open at once."
+          "description": "Database sessions one open connection keeps at once; each query tab uses its own. At the limit, the session of the query tab idle the longest closes, with its temporary tables and session settings. One that is running or in a transaction never closes."
         }
       },
       "safety": {
@@ -270,13 +270,13 @@
       "keymap": {
         "overrides": {
           "label": "Keyboard shortcuts",
-          "description": "Your changes to the default shortcuts."
+          "description": "Your changes to the default shortcuts, in every window, from the moment you make them. A removed shortcut leaves its command without one until you reset it."
         }
       },
       "privacy": {
         "logLevel": {
           "label": "Log level",
-          "description": "How much detail goes into the local log files. Secrets are never logged."
+          "description": "How much detail {brand} writes to the log files on this computer: Errors only writes the least, Debug the most. Secrets are never logged at any level."
         }
       },
       "protection": {
@@ -288,13 +288,13 @@
       "shell": {
         "editorCommand": {
           "label": "Editor command",
-          "description": "Opens files from hand-offs and links in your editor, without a shell: {'{'}path{'}'}, {'{'}line{'}'} and {'{'}column{'}'} are replaced. VS Code: code -g {'{'}path{'}'}:{'{'}line{'}'}:{'{'}column{'}'}. PhpStorm: phpstorm --line {'{'}line{'}'} {'{'}path{'}'}. Sublime Text: subl {'{'}path{'}'}:{'{'}line{'}'}."
+          "description": "Opens files from hand-offs and links in your editor, without a shell: {'{'}path{'}'}, {'{'}line{'}'} and {'{'}column{'}'} are replaced. VS Code: code -g {'{'}path{'}'}:{'{'}line{'}'}:{'{'}column{'}'}. PhpStorm: phpstorm --line {'{'}line{'}'} {'{'}path{'}'}. Sublime Text: subl {'{'}path{'}'}:{'{'}line{'}'}. While it's empty, links that open a file in your editor don't work. Applies to this computer only."
         }
       },
       "notifications": {
         "os": {
           "label": "System notifications",
-          "description": "When a long job such as a backup finishes while no {brand} window is focused, your system shows a notification. They are always listed in the app."
+          "description": "When a long job such as a backup finishes while no {brand} window is focused, your system shows a notification. Off still lists them in the app."
         }
       },
       "timeline": {

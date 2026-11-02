@@ -17,11 +17,13 @@ import {
 } from '@suite/ui-kit';
 import { useI18n } from 'vue-i18n';
 
+import { visibleControls } from '#app/shared/controls';
 import { useSettingText } from '../composables/search';
 import type { ImportChange } from '../composables/export-import';
 
 // The second step of a settings import (UI clarity audit item 22): every value the file would change, old and new,
-// with the safety settings flagged and listed first. Nothing is applied until Apply.
+// with the safety settings flagged and listed first. Nothing is applied until Apply. The file name, the field paths
+// and the values come from the file, so bidi and other control characters show as escapes (visibleControls).
 defineProps<{ file: string; changes: ImportChange[] }>();
 const emit = defineEmits<{ apply: []; cancel: [] }>();
 const { t } = useI18n();
@@ -30,7 +32,7 @@ const text = useSettingText();
 /** A value as text: a plain string as it is, anything else as JSON, a missing field as a dash. */
 const shown = (value: unknown): string => {
   if (value === undefined) return t('settings.import.preview.none');
-  return typeof value === 'string' && value !== '' ? value : JSON.stringify(value);
+  return visibleControls(typeof value === 'string' && value !== '' ? value : JSON.stringify(value));
 };
 const id = (change: ImportChange): string =>
   change.path === '' ? change.key : `${change.key}.${change.path}`;
@@ -44,7 +46,7 @@ const id = (change: ImportChange): string =>
     >
       <CommonDialogHeader>
         <CommonDialogTitle class="text-title">{{
-          t('settings.import.preview.title', { file })
+          t('settings.import.preview.title', { file: visibleControls(file) })
         }}</CommonDialogTitle>
         <CommonDialogDescription class="text-text-2">{{
           t('settings.import.preview.description', { count: changes.length }, changes.length)
@@ -76,7 +78,7 @@ const id = (change: ImportChange): string =>
                 >
               </div>
               <span v-if="change.path" class="text-text-2 font-mono text-xs" translate="no">{{
-                change.path
+                visibleControls(change.path)
               }}</span>
             </CommonTableCell>
             <CommonTableCell class="font-mono text-xs break-all whitespace-pre-wrap" translate="no">{{
