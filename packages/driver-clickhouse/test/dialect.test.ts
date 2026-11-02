@@ -61,6 +61,13 @@ describe('createClickhouseDialect', () => {
     expect(dialect.literal({ $t: 'timestamp', v: '2026-10-28 18:04:56.123456789 +05:30', tz: true })).toBe(
       "parseDateTime64BestEffort('2026-10-28 18:04:56.123456789 +05:30', 9)",
     );
+    // Review of #517, item 3: the scale is the value's own fraction digits, so 2262 to 2299 fit.
+    expect(dialect.literal({ $t: 'timestamp', v: '2290-01-02 03:04:05.123', tz: false })).toBe(
+      "parseDateTime64BestEffort('2290-01-02 03:04:05.123', 3)",
+    );
+    expect(dialect.literal({ $t: 'timestamp', v: '2290-01-02T03:04:05Z', tz: true })).toBe(
+      "parseDateTime64BestEffort('2290-01-02T03:04:05Z', 0)",
+    );
     expect(dialect.literal({ $t: 'bytes', base64: Buffer.from('deadbeef', 'hex').toString('base64') })).toBe(
       "unhex('deadbeef')",
     );

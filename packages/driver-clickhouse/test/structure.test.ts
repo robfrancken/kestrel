@@ -272,4 +272,38 @@ describe('structure', () => {
     expect(refused(() => clickhouseType('Int32; DROP TABLE x', false)).code).toBe('INVALID_INPUT');
     expect(refused(() => clickhouseType('Int32 -- x', false)).code).toBe('INVALID_INPUT');
   });
+
+  // Review of #517, item 1: a type is one type expression, so nothing of a column clause can follow it.
+  it('takes one type expression: words at the top level, anything inside parentheses', () => {
+    for (const type of [
+      'INT UNSIGNED',
+      'BIGINT UNSIGNED',
+      "Enum8('a' = 1, 'b' = 2)",
+      "DateTime64(3, 'UTC')",
+      'Map(String, Array(Nullable(UInt8)))',
+      'Tuple(a UInt8, b String)',
+    ])
+      expect(clickhouseType(type, false), type).toBe(type);
+    for (const type of [
+      'Int32, b Int32',
+      'Int32 DEFAULT 1',
+      'String MATERIALIZED lower(x)',
+      'Int32 ALIAS 1',
+      'Int32 EPHEMERAL',
+      'String CODEC(ZSTD(1))',
+      'DateTime TTL d + INTERVAL 1 DAY',
+      "Int32 COMMENT 'x'",
+      'Int32 SETTINGS max_compress_block_size = 1',
+      'Int32 NULL',
+      'Int32 NOT NULL',
+      'Int32 = 1',
+      'Int32 1',
+      "Int32 'x'",
+      'Int32 `x`',
+      'Array(Int32) x',
+      'Nullable(Int32)(1)',
+      'Array(Int32) DEFAULT []',
+    ])
+      expect(refused(() => clickhouseType(type, false)).code, type).toBe('INVALID_INPUT');
+  });
 });
