@@ -11,7 +11,7 @@ const connectionValue = (value: string): string => `'${value.replace(/[\\']/g, '
 
 /** --host/--port/--username/--dbname for libpq tools. A socket path is a folder, which libpq takes as the host. */
 export function pgConnectionArgs(endpoint: ToolEndpoint, database: string | null): string[] {
-  const args = [`--host=${endpoint.socketPath ?? endpoint.host}`];
+  const args = [`--host=${endpoint.socketPath ?? (endpoint.tlsHost || endpoint.host)}`];
   if (endpoint.port !== null) args.push(`--port=${endpoint.port}`);
   if (endpoint.user !== null) args.push(`--username=${endpoint.user}`);
   // libpq reads a --dbname holding `=` or a postgresql:// prefix as connection settings: a database named

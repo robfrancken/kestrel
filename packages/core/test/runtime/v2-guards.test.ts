@@ -27,7 +27,7 @@ afterEach(() => {
 });
 
 function start(config: Partial<ConnectionConfig> = {}) {
-  const fake = createFakeDriver({ password: PASSWORD });
+  const fake = createFakeDriver({ password: PASSWORD, ...(config.engine ? { engine: config.engine } : {}) });
   const connect = vi.spyOn(fake.descriptor, 'connect');
   const store = createMemoryStore();
   store.connections.save(connectionConfig(config));
@@ -54,28 +54,58 @@ const draftOf = (config: ReturnType<typeof connectionConfig>) => {
 };
 
 describe('v2 guards (WP 4.1)', () => {
-  it('refuses to open a connection with a tunnel until WP 5.19', async () => {
-    const { client, connect } = start({ tunnel: TUNNEL });
-    await expect(client.connections.open({ id: 'conn-1' })).rejects.toMatchObject({
-      code: 'UNSUPPORTED',
-      data: { reason: 'tunnel' },
-    });
-    expect(connect).not.toHaveBeenCalled();
-    expect(await client.connections.state({ id: 'conn-1' })).toMatchObject({ state: 'closed' });
+  it('refuses Cloud SQL IAM as unsupported, and RDS IAM on Redshift as a bad field, at open and test (WP 5.19 §3.8)', async () => {
+    const gcp = { kind: 'gcpCloudSqlIam', instance: 'p:r:i', ipType: 'public' } as const;
+    const cases: [Partial<ConnectionConfig>, object][] = [
+      [
+        { engine: 'postgres', ssl: VERIFIED, auth: gcp },
+        { code: 'UNSUPPORTED', data: { reason: 'auth' } },
+      ],
+      [
+        { engine: 'redshift', ssl: VERIFIED, auth: AUTH },
+        {
+          code: 'INVALID_INPUT',
+          data: { reason: 'cloudField', problems: [{ field: 'auth', reason: 'engine' }] },
+        },
+      ],
+    ];
+    for (const [config, refusal] of cases) {
+      const { client, connect } = start(config);
+      const name = JSON.stringify(config.auth);
+      await expect(client.connections.open({ id: 'conn-1' }), name).rejects.toMatchObject(refusal);
+      await expect(
+        client.connections.test({ draft: draftOf(connectionConfig(config)) }),
+        name,
+      ).rejects.toMatchObject(refusal);
+      expect(connect, name).not.toHaveBeenCalled();
+    }
   });
 
-  it('refuses to test a connection with auth until WP 5.19', async () => {
-    const { client, connect } = start();
-    await expect(
-      // Over TLS, as sign-in needs (2.45.0, authNeedsTls), and on an engine RDS IAM signs in to (WP 5.19,
-      // cloudProblems), so the refusal is the cloud one.
-      client.connections.test({
-        draft: { ...draftOf(connectionConfig({ ssl: VERIFIED, engine: 'postgres' })), auth: AUTH },
-      }),
-    ).rejects.toMatchObject({ code: 'UNSUPPORTED', data: { reason: 'auth' } });
-    await expect(
-      client.connections.test({ draft: { ...draftOf(connectionConfig()), tunnel: TUNNEL } }),
-    ).rejects.toMatchObject({ code: 'UNSUPPORTED', data: { reason: 'tunnel' } });
+  it('refuses a stored Postgres row with sign-in over prefer, whose plain-TCP retry would send the token (review of #514, 7)', async () => {
+    const prefer = { ...VERIFIED, mode: 'prefer' } as const;
+    const { client, connect } = start({ engine: 'postgres', ssl: prefer, auth: AUTH });
+    await expect(client.connections.open({ id: 'conn-1' })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'authNeedsTls', field: 'ssl.mode' },
+    });
+    expect(connect).not.toHaveBeenCalled();
+  });
+
+  it('refuses a stored row whose SSM target reads as an option, before anything runs', async () => {
+    const ssm: TunnelConfig = {
+      kind: 'awsSsm',
+      target: '--endpoint-url=x',
+      remoteHost: 'db.internal',
+      remotePort: 5432,
+      profile: null,
+      region: 'eu-west-1',
+      accessKeyId: null,
+    };
+    const { client, connect } = start({ tunnel: ssm });
+    await expect(client.connections.open({ id: 'conn-1' })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'cloudField', problems: [{ field: 'tunnel.target', reason: 'optionLike' }] },
+    });
     expect(connect).not.toHaveBeenCalled();
   });
 
