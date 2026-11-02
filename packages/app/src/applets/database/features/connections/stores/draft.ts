@@ -196,8 +196,9 @@ export const useConnectionDraftStore = defineStore('connections.draft', () => {
   async function start(core: CoreClient, request: FormRequest): Promise<void> {
     draft.value = null;
     original.value = null;
+    // Listed each time the form opens: a driver installed or removed since (WP 5.2) shows as it is now.
     const [list, info, hosts] = await Promise.all([
-      drivers.value.length === 0 ? core.drivers.list() : Promise.resolve(drivers.value),
+      core.drivers.list(),
       core.app.info(),
       core.ssh.configHosts().catch(() => []),
     ]);

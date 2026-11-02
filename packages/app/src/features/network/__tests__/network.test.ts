@@ -16,7 +16,7 @@ import {
 import { discoverFeatureLocales, discoverFeatures } from '#app/shell/registry';
 import { SHELL_KEY } from '#app/shell/use-shell';
 import NetworkSection from '../components/NetworkSection.vue';
-import { groupLedger, ownerOf } from '../composables/ledger';
+import { groupLedger, ownerLink, ownerOf } from '../composables/ledger';
 import catalog from '../locales/en.json';
 
 // Settings → Network (suite principles §3.4): the ledger grouped by applet, who configured each host, whether it's
@@ -80,6 +80,13 @@ describe('ownerOf', () => {
       [{ source: { kind: 'site', id: 'site-1' }, sourceName: null }, 'siteGone'],
     ];
     for (const [overrides, key] of cases) expect(ownerOf(row(overrides)).key, key).toBe(key);
+  });
+
+  it('words a registry row "Driver registry", and opens Settings → Drivers (WP 5.2)', () => {
+    const registry = row({ source: { kind: 'registry', id: 'raw.githubusercontent.com' }, sourceName: null });
+    expect(ownerOf(registry).key).toBe('registry');
+    expect(catalog.network.owner.registry).toBe('Driver registry');
+    expect(ownerLink(registry)).toEqual({ command: 'settings.open', args: { section: 'drivers' } });
   });
 });
 

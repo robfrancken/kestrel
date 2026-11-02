@@ -5,10 +5,13 @@ import { useI18n } from 'vue-i18n';
 
 import EngineIcon from '#app/shared/components/EngineIcon.vue';
 import { useConnectionDraftStore } from '#app/applets/database/features/connections/stores/draft';
+import { useShell } from '#app/shell/use-shell';
 
 // The engine, from drivers.list (WP 1.11 scope item 2). A radio group: arrows move between engines. An external driver
 // that can't be connected (WP 5.1) stays listed but disabled, with its reason and the core's message as plain text.
+// "Get more drivers…" goes to Settings → Drivers (WP 5.2).
 const store = useConnectionDraftStore();
+const shell = useShell();
 const { t } = useI18n();
 
 /** Engines shipped as a preview, with their note: Amazon Redshift until WP 5.6 PR 7 checks it against a cluster. */
@@ -67,6 +70,14 @@ function onKey(event: KeyboardEvent, index: number): void {
         <EngineIcon :engine="driver.engine" :size="14" /><span translate="no">{{ driver.displayName }}</span>
       </CommonButton>
     </div>
+    <CommonButton
+      type="button"
+      variant="link"
+      class="h-auto self-start p-0 text-xs"
+      data-testid="connections.form.engine.getMore"
+      @click="shell.commands.execute('settings.open', { section: 'drivers' })"
+      >{{ t('connections.form.getMore') }}</CommonButton
+    >
     <p
       v-for="driver in unavailable"
       :id="`connections-engine-unavailable-${driver.engine}`"
