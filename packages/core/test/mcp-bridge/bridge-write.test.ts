@@ -8,6 +8,7 @@ import type { BridgeMethodHandlers } from '#core/mcp-bridge';
 import { writeStatement } from '#core/mcp-bridge/database/statement';
 import type { RuntimeConnectionManager } from '#core/runtime/connection-manager';
 import type { RuntimeSession } from '#core/runtime/managed-session';
+import { runtimeInternals } from '#core/runtime/internals';
 import { allowAll, onJobSession } from '#core/runtime/query/bounded-read';
 import {
   agent,
@@ -572,6 +573,41 @@ describe('a write’s own transaction', () => {
       regardless,
     );
     await expect(call).rejects.toMatchObject({ data: { reason: 'writesOff' } });
+    expect(canary(file)).toEqual([{ note: 'alive' }]);
+  });
+
+  // WP 5.5 PR 6 (plan §2.11): an engine without transactions (ClickHouse) has nothing to cap a write with.
+  it('an engine without transactions refuses run_write with writesOff before connecting', async () => {
+    await f.app.mcp.setEnabled({ enabled: true });
+    const { id, file } = await sqlite(f);
+    const drivers = f.core.services.drivers;
+    const real = drivers.get.bind(drivers);
+    vi.spyOn(drivers, 'get').mockImplementation((engine) => {
+      const descriptor = real(engine);
+      const capabilities = { ...descriptor.info.capabilities, transactions: false };
+      return { ...descriptor, info: { ...descriptor.info, capabilities } };
+    });
+    const a = await agent(f);
+    await expect(a.bridge.bridge.runWrite({ connectionId: id, sql: UPDATE })).rejects.toMatchObject({
+      data: { reason: 'writesOff' },
+      message: 'This engine has no transactions, so agents can’t write to it',
+    });
+    expect(runtimeInternals(f.core.services).connections.connectionState(id).state).not.toBe('open');
+    expect(canary(file)).toEqual([{ note: 'alive' }]);
+  });
+
+  it('never sends BEGIN on a session whose engine has no transactions', async () => {
+    const { id, file } = await opened();
+    runtimeInternals(f.core.services).connections.ready(id).capabilities = {
+      ...runtimeInternals(f.core.services).connections.ready(id).capabilities!,
+      transactions: false,
+    };
+    const entries: ConsoleEntry[] = [];
+    f.app.on('console.entry', (entry) => entries.push(entry));
+    await expect(write(id, new AbortController().signal, () => undefined, regardless)).rejects.toMatchObject({
+      code: 'UNSUPPORTED',
+    });
+    expect(entries.map((e) => e.sql)).not.toContain('BEGIN');
     expect(canary(file)).toEqual([{ note: 'alive' }]);
   });
 

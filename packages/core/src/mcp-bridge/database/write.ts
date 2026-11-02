@@ -3,6 +3,7 @@ import { isSuiteError, suiteError, type ConnectionConfig } from '@suite/contract
 import { reportStatement } from '@suite/driver-api';
 
 import { connectionSecrets } from '#core/runtime/connection-secrets';
+import { transactionsOff } from '#core/runtime/capabilities';
 import { runtimeInternals } from '#core/runtime/internals';
 import { onJobSession, type ReadCheck } from '#core/runtime/query/bounded-read';
 import { engineDialect } from '#core/runtime/safety';
@@ -104,6 +105,13 @@ export const runWrite: BridgeMethodHandler<'bridge.runWrite'> = async (params, c
   const { services, client, signal } = context;
   const config = connectionOf(context);
   writableNow(context, config);
+  // A write needs a transaction to cap it (bounded-read.ts): an engine without one is never written (WP 5.5 §2.11).
+  if (transactionsOff(services.drivers.get(config.engine).info.capabilities))
+    throw refusal(
+      'writesOff',
+      'This engine has no transactions, so agents can’t write to it',
+      `Make the change in ${brand.name}.`,
+    );
   const statement = writeStatement(params.sql, engineDialect(services.drivers, config.engine), config.engine);
   await openForAgent(services, config, client.origin, signal);
   const started = Date.now();

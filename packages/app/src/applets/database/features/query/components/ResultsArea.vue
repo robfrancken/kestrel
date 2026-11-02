@@ -7,7 +7,7 @@ import { I18nT, useI18n } from 'vue-i18n';
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
 import LazyFeatureComponent from '#app/shell/components/LazyFeatureComponent.vue';
 import type { ResultViewDefinition } from '#app/shell/types';
-import { formatCount, formatDuration } from '../composables/display';
+import { formatBinaryBytes, formatCount, formatDuration, formatShortCount } from '../composables/display';
 import { resultViewTab } from '../composables/result-views';
 import type { QueryTab } from '../composables/tab-controller';
 import { PLAN_TAB } from '../plan/flow';
@@ -44,6 +44,17 @@ const liveRows = computed(() => {
   const results = run.value?.results ?? [];
   const last = results[results.length - 1];
   return last ? last.source.rowCount.value : null;
+});
+
+/** The running statement's read progress, when its engine reports one (WP 5.5): "Read 12.3 M of ~100 M rows · 96 MiB". */
+const readProgress = computed(() => {
+  const progress = run.value?.messages.find((m) => m.status === 'running')?.progress;
+  if (!progress) return null;
+  const read = formatShortCount(progress.readRows, t);
+  const bytes = formatBinaryBytes(progress.readBytes, t);
+  return progress.totalRows === null
+    ? t('query.results.read', { read, bytes })
+    : t('query.results.readOf', { read, total: formatShortCount(progress.totalRows, t), bytes });
 });
 
 // The elapsed timer ticks four times a second while the run is going, and not at all otherwise.
@@ -189,6 +200,7 @@ function onKey(event: KeyboardEvent): void {
                 : t('query.results.runningRows', { n: formatCount(liveRows) }, liveRows)
             }}
           </span>
+          <span v-if="readProgress" data-testid="query.run.progress">{{ readProgress }}</span>
           <span class="font-mono" data-testid="query.results.elapsed">{{ elapsed }}</span>
         </template>
         <template v-else-if="run?.finished">

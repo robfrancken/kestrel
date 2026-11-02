@@ -22,10 +22,20 @@ export function keyOf(structure: TableStructure): string[] | null {
 }
 
 /** The relation, its structure and key, for edits; NOT_EDITABLE when rows can't be identified or stored. */
+/** The engine edits rows later, as background mutations (WP 5.5, as the core's `rowEditsOff`). */
+export const rowEditsOff = (mock: MockState, connectionId: string): boolean =>
+  mock.ready(connectionId).info?.capabilities.rowEdits === false;
+
 export function editable(
   mock: MockState,
   ref: ObjectRef,
 ): { relation: MockRelation; structure: TableStructure; key: string[]; rows: CellValue[][] } {
+  if (rowEditsOff(mock, ref.connectionId))
+    throw suiteError(
+      'UNSUPPORTED',
+      'This engine runs updates and deletes later, as background mutations, so the grid can’t edit rows',
+      { hint: 'Change rows with ALTER TABLE … UPDATE or DELETE in a query.' },
+    );
   const relation = mock.relation(ref);
   const structure = structureOf(mock.ready(ref.connectionId).server, relation);
   const key = keyOf(structure);

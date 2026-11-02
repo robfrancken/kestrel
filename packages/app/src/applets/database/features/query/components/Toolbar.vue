@@ -43,6 +43,8 @@ const session = computed(() => props.tab.session.value);
 const running = computed(() => props.tab.running.value);
 const level = computed(() => shell.context.get('safety.level'));
 const transaction = computed(() => session.value?.transaction ?? 'idle');
+// An engine without transactions (WP 5.5: ClickHouse) has no state to show.
+const transactions = computed(() => shell.context.get('connection.capabilities')?.transactions !== false);
 const databases = computed(() => {
   const list = props.tab.sessionHandle.databases.value;
   const current = session.value?.database;
@@ -194,6 +196,7 @@ function onSchema(value: string): void {
           }}
         </CommonBadge>
         <CommonBadge
+          v-if="transactions"
           :variant="transaction === 'idle' ? 'outline' : transaction === 'failed' ? 'destructive' : 'default'"
           :data-state="transaction"
           data-testid="query.toolbar.transaction"

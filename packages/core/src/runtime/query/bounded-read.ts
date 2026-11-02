@@ -5,6 +5,7 @@ import { reportStatement, type DriverSession } from '@suite/driver-api';
 import type { SqlDialect } from '@suite/sql-tools';
 
 import { runtimeInternals } from '#core/runtime/internals';
+import { transactionsOff } from '../capabilities';
 import { asSuiteError, type RuntimeSession, type SlotTools } from '#core/runtime/managed-session';
 import type { CoreServices, InternalSessionKey } from '#core/services';
 import { stopCall } from './cancel';
@@ -117,6 +118,9 @@ export async function onJobSession<R>(
           for (const sql of options.readOnly) await tools.exec(sql, options.signal);
           const { commitIf } = options;
           if (commitIf === undefined) return run(driver, tools, stop);
+          // Callers refuse writes on such an engine first (WP 5.5 plan §2.11): BEGIN is never sent to one.
+          if (transactionsOff(connections.ready(options.connectionId).capabilities))
+            throw suiteError('UNSUPPORTED', 'This engine has no transactions, so a write can’t run in one');
           await tools.exec('BEGIN', stop.signal);
           const result = await run(driver, tools, stop);
           // Stopped while it ran, though the driver may have run it to the end: the closing rollback undoes it.

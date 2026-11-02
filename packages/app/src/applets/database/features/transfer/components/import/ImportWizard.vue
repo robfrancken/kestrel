@@ -79,6 +79,9 @@ watch(
   { immediate: true },
 );
 
+// An engine without transactions (WP 5.5: ClickHouse) is never offered one: the core would refuse it.
+const transactions = computed(() => requestInfo.value?.capabilities.transactions !== false);
+
 const step = computed(() => wizard.value?.step.value ?? 'file');
 const stepNumber = computed(() => IMPORT_STEPS.indexOf(step.value) + 1);
 const error = computed(() => wizard.value?.error.value ?? null);
@@ -141,7 +144,7 @@ async function commit(): Promise<void> {
         <PreviewStep v-else-if="step === 'preview'" :wizard="wizard" />
         <TargetStep v-else-if="step === 'target'" :wizard="wizard" />
         <MappingStep v-else-if="step === 'mapping'" :wizard="wizard" />
-        <OptionsStep v-else :wizard="wizard" :no-savepoints="noSavepoints" />
+        <OptionsStep v-else :wizard="wizard" :no-savepoints="noSavepoints" :transactions="transactions" />
         <SafetyError
           v-if="error"
           :error="error"

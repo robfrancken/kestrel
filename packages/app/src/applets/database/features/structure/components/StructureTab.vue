@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type {
+  TableChange,
   DataTypeSpec,
   EventPayload,
   SuiteError,
@@ -24,6 +25,7 @@ import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
 import type { TabOf } from '#app/shell/types';
 import { useFeature, useT } from '../composables/context';
 import { describeChange } from '../composables/describe';
+import { structureLimits } from '../composables/limits';
 import { createStagedEditor, useStagedStore, type StagedEditor } from '../stores/staged';
 import { isRelation, plain, type StructurePayload } from '../types';
 import CreateTable from './CreateTable.vue';
@@ -55,9 +57,24 @@ const editor = shallowRef<StagedEditor | null>(null);
 const stale = shallowRef(false);
 
 const editable = computed(() => ref.value !== null && isRelation(ref.value));
+// WP 5.5: an engine that takes only some changes (ClickHouse) lists them; a section none of whose changes it lists,
+// and Triggers on an engine without triggers, isn't shown.
+const capabilities = computed(() => feature.context.get('connection.capabilities'));
+const limits = computed(() => structureLimits(capabilities.value));
+const SECTION_CHANGES = {
+  indexes: ['addIndex', 'dropIndex'],
+  foreignKeys: ['addForeignKey', 'dropForeignKey'],
+  constraints: ['addCheck', 'dropCheck', 'addUnique', 'dropUnique'],
+} as const satisfies Record<string, readonly TableChange['kind'][]>;
+const shown = (id: string): boolean => {
+  if (id === 'triggers') return capabilities.value?.objectKinds.includes('trigger') ?? true;
+  const kinds = SECTION_CHANGES[id as keyof typeof SECTION_CHANGES] as
+    readonly TableChange['kind'][] | undefined;
+  return !kinds || kinds.some((kind) => limits.value.change(kind));
+};
 const sections = computed(() =>
   editable.value
-    ? ['columns', 'indexes', 'foreignKeys', 'constraints', 'triggers', 'ddl', 'info']
+    ? ['columns', 'indexes', 'foreignKeys', 'constraints', 'triggers', 'ddl', 'info'].filter(shown)
     : ['columns', 'ddl', 'info'],
 );
 const changes = computed(() => editor.value?.changes.value ?? []);
@@ -227,7 +244,7 @@ watch(
         </CommonAlert>
         <div class="min-h-0 flex-1 overflow-auto p-2">
           <CommonTabsContent value="columns">
-            <ColumnsSection :structure="structure" :editor="editor" :types="types" />
+            <ColumnsSection :structure="structure" :editor="editor" :types="types" :limits="limits" />
           </CommonTabsContent>
           <CommonTabsContent value="indexes">
             <IndexesSection :structure="structure" :editor="editor" />

@@ -12,6 +12,7 @@ import {
 import { editableDefinition, rewriteDefinition } from './composables/definition';
 import { closeDialog, openDialog } from './composables/dialog-host';
 import { serverEngine } from './composables/engine-options';
+import { structureLimits } from './composables/limits';
 import { connectionLabel, type ConnectionLabel } from './composables/labels';
 import { useStagedStore } from './stores/staged';
 import { hasStructure, plain, sameObject, type StructurePayload } from './types';
@@ -193,7 +194,8 @@ export default defineFeature({
       title: 'structure.command.createTable',
       category: 'structure.category',
       icon: Grid2x2Plus,
-      when: connected,
+      when: (ctx) =>
+        connected(ctx) && structureLimits(ctx['connection.capabilities']).operation('createTable'),
       run: (args: { database?: string | null; schema?: string | null } | undefined) =>
         feature ? openCreateTable(feature, args ?? {}) : undefined,
     },
@@ -201,7 +203,8 @@ export default defineFeature({
       id: 'structure.drop',
       title: 'structure.command.drop',
       category: 'structure.category',
-      when: connected,
+      when: (ctx) =>
+        connected(ctx) && structureLimits(ctx['connection.capabilities']).operation('dropObject'),
       run: async (args: { ref?: ObjectRef } | undefined) => {
         const ctx = feature;
         if (!ctx) return;
@@ -218,7 +221,8 @@ export default defineFeature({
       id: 'structure.truncate',
       title: 'structure.command.truncate',
       category: 'structure.category',
-      when: connected,
+      when: (ctx) =>
+        connected(ctx) && structureLimits(ctx['connection.capabilities']).operation('truncateTable'),
       run: async (args: { ref?: ObjectRef } | undefined) => {
         const ctx = feature;
         if (!ctx) return;
@@ -235,7 +239,8 @@ export default defineFeature({
       id: 'structure.rename',
       title: 'structure.command.rename',
       category: 'structure.category',
-      when: connected,
+      when: (ctx) =>
+        connected(ctx) && structureLimits(ctx['connection.capabilities']).operation('renameObject'),
       run: async (args: { ref?: ObjectRef } | undefined) => {
         const ctx = feature;
         if (!ctx) return;
@@ -251,7 +256,10 @@ export default defineFeature({
       id: 'structure.createSchema',
       title: 'structure.command.createSchema',
       category: 'structure.category',
-      when: (ctx) => connected(ctx) && ctx['connection.capabilities']?.schemas === true,
+      when: (ctx) =>
+        connected(ctx) &&
+        ctx['connection.capabilities']?.schemas === true &&
+        structureLimits(ctx['connection.capabilities']).operation('createSchema'),
       run: async (args: { database?: string | null } | undefined) => {
         const ctx = feature;
         const here = activeLocation();
@@ -267,7 +275,10 @@ export default defineFeature({
       id: 'structure.createDatabase',
       title: 'structure.command.createDatabase',
       category: 'structure.category',
-      when: (ctx) => connected(ctx) && ctx['connection.capabilities']?.multipleDatabases === true,
+      when: (ctx) =>
+        connected(ctx) &&
+        ctx['connection.capabilities']?.multipleDatabases === true &&
+        structureLimits(ctx['connection.capabilities']).operation('createDatabase'),
       run: async () => {
         const ctx = feature;
         const here = activeLocation();

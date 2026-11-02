@@ -631,6 +631,39 @@ describe('startImportCsv', () => {
     });
   });
 
+  // WP 5.5 PR 6 (plan §2.12): an engine without transactions (ClickHouse) can't undo an import as a whole.
+  it('refuses one transaction on an engine without transactions, before reading the file', async () => {
+    const t = setupTransfer({ init: PEOPLE_TABLE });
+    const { drivers } = t.core.services;
+    const real = drivers.get.bind(drivers);
+    vi.spyOn(drivers, 'get').mockImplementation((engine) => {
+      const descriptor = real(engine);
+      const capabilities = { ...descriptor.info.capabilities, transactions: false };
+      return { ...descriptor, info: { ...descriptor.info, capabilities } };
+    });
+    const params = (useTransaction: boolean, file: string) => ({
+      filePath: file,
+      target: { kind: 'existing' as const, ref: peopleRef },
+      mapping: [
+        { source: 0, target: 'id' },
+        { source: 1, target: 'name' },
+      ],
+      options: { ...OPTIONS, useTransaction },
+    });
+    await expect(
+      startImportCsv(t.core.services, params(true, path.join(t.dir, 'missing.csv')), t.origin),
+    ).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      message:
+        "SQLite has no transactions, so an import can't be undone as a whole. Import without a transaction.",
+    });
+    const file = path.join(t.dir, 'in.csv');
+    writeFileSync(file, 'id,name\n1,Ada\n');
+    const started = await startImportCsv(t.core.services, params(false, file), t.origin);
+    if (!('jobId' in started)) throw new Error('expected a job');
+    expect(await t.finished(started.jobId)).toMatchObject({ status: 'ok' });
+  });
+
   it('rejects a mapping to a column the table does not have', async () => {
     const t = setupTransfer({ init: PEOPLE_TABLE });
     const file = path.join(t.dir, 'in.csv');
