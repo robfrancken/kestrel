@@ -1,0 +1,68 @@
+import {
+  byTestId,
+  click,
+  settle,
+  type,
+  waitFor,
+  type TestApp,
+} from '#app/applets/database/features/connections/__tests__/helpers';
+
+// Shared steps for the cloud section tests (WP 5.19 PR 7): a new Postgres connection, and core answers for the
+// nested `connections.cloud.*` methods, which the feature's overrideCore can't reach (it wraps one level only).
+
+export const input = (id: string): HTMLInputElement => {
+  const el = byTestId(id);
+  if (!el) throw new Error(`No ${id}`);
+  return el as HTMLInputElement;
+};
+
+/** Opens the form for a new Postgres connection with a name, a host and a user. */
+export async function newPostgres(name = 'cloud-db'): Promise<void> {
+  await click('connections.welcome.new');
+  await waitFor('connections.form.body');
+  await type(input('connections.form.name'), name);
+  await type(input('connections.form.field.host'), 'db.internal');
+  await type(input('connections.form.field.user'), 'app');
+}
+
+/** Chooses a cloud tunnel kind in the form. */
+export async function chooseTunnel(kind: 'none' | 'awsSsm' | 'kubernetes'): Promise<void> {
+  await type(await waitFor('connections.cloud.tunnel.kind'), kind);
+  await settle(20);
+}
+
+/** The values of a select's options. */
+export const optionValues = (id: string): string[] =>
+  [...(byTestId(id)?.querySelectorAll('option') ?? [])].map((option) => option.value);
+
+/** The saved connection with this name, from the mock core. */
+export const savedNamed = (app: TestApp, name: string) =>
+  [...app.mock.state.connections.values()].find((connection) => connection.name === name);
+
+/**
+ * Answers core methods by their full name (`connections.cloud.kubeContexts`) in the feature's own client
+ * (FeatureContext.core). Only the objects on the way to an answered method are wrapped. Returns the undo.
+ */
+export function answerCore(app: TestApp, answers: Record<string, (params: unknown) => unknown>): () => void {
+  const ctx = app.shell.featureContext;
+  const real = ctx.core;
+  const names = Object.keys(answers);
+  const wrap = (target: object, path: string): unknown =>
+    new Proxy(target, {
+      get(obj, prop) {
+        const value: unknown = Reflect.get(obj, prop);
+        if (typeof prop !== 'string') return value;
+        const name = path === '' ? prop : `${path}.${prop}`;
+        const answer = answers[name];
+        if (answer) return (params: unknown) => Promise.resolve().then(() => answer(params));
+        const onTheWay = names.some((answered) => answered.startsWith(`${name}.`));
+        return onTheWay && value !== null && (typeof value === 'object' || typeof value === 'function')
+          ? wrap(value, name)
+          : value;
+      },
+    });
+  ctx.core = wrap(real, '') as typeof real;
+  return () => {
+    ctx.core = real;
+  };
+}

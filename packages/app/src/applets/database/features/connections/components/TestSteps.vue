@@ -7,11 +7,14 @@ import { useI18n } from 'vue-i18n';
 
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
 import { useShell } from '#app/shell/use-shell';
+import { cloudGuidance } from '../cloud/validation';
 import { formatDuration } from '../composables/format';
 
 // The steps of connections.test (WP 1.11 scope item 3): every SSH hop, TCP, TLS, auth and ready, each with its
 // status, duration and error, and a hint for the errors people can fix themselves. Database 1.x §7.1 adds the
 // pre-connect command first (its message: the program it found) and the startup SQL after auth (the statement count).
+// WP 5.19 adds the cloud tunnel (after the SSH hops) and the sign-in token (before auth); a cloud tool's failure gets
+// the form's guidance for its reason, with the core's hint, which names the exact command, after it.
 const props = defineProps<{ result: TestResult | null; error: SuiteError | null }>();
 const ctx = useShell();
 const { t } = useI18n();
@@ -27,7 +30,8 @@ const label = (step: TestStep): string =>
     ? t('connections.test.steps.sshHop', { n: (step.hop ?? 0) + 1 })
     : t(`connections.test.steps.${step.step}`);
 const failure = computed(() => props.result?.steps.find((s) => s.status === 'error')?.error ?? null);
-const hint = computed(() => (failure.value ? (HINTS[failure.value.code] ?? null) : null));
+const cloud = computed(() => cloudGuidance(failure.value));
+const hint = computed(() => cloud.value ?? (failure.value ? (HINTS[failure.value.code] ?? null) : null));
 </script>
 
 <template>
@@ -86,6 +90,9 @@ const hint = computed(() => (failure.value ? (HINTS[failure.value.code] ?? null)
       data-testid="connections.test.hint"
     >
       {{ t(hint) }}
+      <span v-if="cloud && failure?.hint" class="basis-full" data-testid="connections.test.hint.core">{{
+        failure.hint
+      }}</span>
       <CommonButton
         v-if="failure?.code === 'SSH_HOST_KEY_MISMATCH'"
         type="button"
