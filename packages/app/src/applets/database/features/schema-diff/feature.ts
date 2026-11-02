@@ -117,7 +117,8 @@ export default defineFeature({
       type: SCHEMA_DIFF_TAB,
       component: () => import('./components/SchemaDiffTab.vue'),
       icon: GitCompareArrows,
-      title: (tab) => tab.title,
+      // The app's own words, so in the interface language (WP 5.22).
+      title: (tab) => feature?.i18n.t('schemaDiff.tab.title') ?? tab.title,
       onClose: (tab) => useSchemaDiffStore().dispose(tab.id),
     },
   ],

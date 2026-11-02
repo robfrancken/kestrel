@@ -47,7 +47,7 @@ const facts = computed(() => {
     { key: 'client', value: shown(p.clientAddress) },
     { key: 'application', value: shown(p.applicationName) },
     { key: 'started', value: p.backendStartedAt === null ? '—' : formatDateTime(p.backendStartedAt) },
-    { key: 'since', value: p.durationMs === null ? '—' : formatDuration(p.durationMs) },
+    { key: 'since', value: p.durationMs === null ? '—' : formatDuration(p.durationMs, t) },
     { key: 'wait', value: shown(p.wait) },
   ];
 });
@@ -107,7 +107,12 @@ defineExpose({ focus });
       <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
         <template v-for="fact in facts" :key="fact.key">
           <dt class="text-text-3">{{ t(`serverActivity.detail.${fact.key}`) }}</dt>
-          <dd class="min-w-0 truncate" :data-testid="`serverActivity.detail.fact.${fact.key}`">
+          <!-- The server's own values; how long it has run is the app's. -->
+          <dd
+            class="min-w-0 truncate"
+            :translate="fact.key === 'since' ? undefined : 'no'"
+            :data-testid="`serverActivity.detail.fact.${fact.key}`"
+          >
             {{ fact.value }}
           </dd>
         </template>

@@ -17,6 +17,7 @@ const SIZES = {
     class="border-line-strong bg-surface-2 text-text-2 flex shrink-0 items-center justify-center border font-mono font-semibold tracking-[0.02em]"
     :class="SIZES[size]"
     aria-hidden="true"
+    translate="no"
     >{{ engineBadge(engine) }}</span
   >
 </template>

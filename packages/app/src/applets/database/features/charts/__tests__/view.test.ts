@@ -55,7 +55,8 @@ const select = async (id: string, value: string) => {
   el.dispatchEvent(new Event('change', { bubbles: true }));
   await settle(20);
 };
-const options = (id: string) => [...((byTestId(id) as HTMLSelectElement | null)?.options ?? [])].map((o) => o.value);
+const options = (id: string) =>
+  [...((byTestId(id) as HTMLSelectElement | null)?.options ?? [])].map((o) => o.value);
 
 describe('the states', () => {
   it('asks for a run before there is a result, and says when nothing can be charted', async () => {
@@ -64,7 +65,9 @@ describe('the states', () => {
     expect(byTestId('charts.empty')?.textContent).toContain('Run the query to chart its result.');
     const { host, core } = mounted;
     const result = await run(core, 'SELECT * FROM orders');
-    host.results.value = [{ ...result, columns: [{ name: 'doc', typeName: 'json', kind: 'json', nullable: true, source: null }] }];
+    host.results.value = [
+      { ...result, columns: [{ name: 'doc', typeName: 'json', kind: 'json', nullable: true, source: null }] },
+    ];
     await until(() => byTestId('charts.nothing') !== null);
     host.results.value = [{ ...result, rowCount: 0 }];
     await until(() => byTestId('charts.noRows') !== null);
@@ -117,7 +120,11 @@ describe('the settings', () => {
     await until(() => chart.spec.value?.series.length === 5);
     expect(byTestId('charts.config.addSeries')?.hasAttribute('disabled')).toBe(true);
     await click('charts.config.suggest');
-    expect(chart.spec.value).toEqual({ type: 'line', x: 'ordered_at', series: [{ column: 'total', aggregate: 'none' }] });
+    expect(chart.spec.value).toEqual({
+      type: 'line',
+      x: 'ordered_at',
+      series: [{ column: 'total', aggregate: 'none' }],
+    });
   });
 });
 
@@ -131,7 +138,8 @@ describe('the plot', () => {
         { column: 'customer_id', aggregate: 'none' },
       ],
     });
-    const lines = (i: number) => byTestId(`charts.plot.series.${i}`)?.querySelectorAll('path[fill="none"]') ?? [];
+    const lines = (i: number) =>
+      byTestId(`charts.plot.series.${i}`)?.querySelectorAll('path[fill="none"]') ?? [];
     expect(lines(0)).toHaveLength(1);
     expect(lines(1)[0]?.getAttribute('class')).toContain('stroke-chart-2');
     expect(lines(1)[0]?.getAttribute('stroke-dasharray')).toBe('6 3');
@@ -151,7 +159,11 @@ describe('the plot', () => {
   });
 
   it('names its type, series and points for assistive technology, as one tab stop', async () => {
-    await chartOf('SELECT * FROM orders', { type: 'bar', x: 'status', series: [{ column: 'total', aggregate: 'sum' }] });
+    await chartOf('SELECT * FROM orders', {
+      type: 'bar',
+      x: 'status',
+      series: [{ column: 'total', aggregate: 'sum' }],
+    });
     expect(plot().getAttribute('role')).toBe('application');
     expect(plot().getAttribute('tabindex')).toBe('0');
     expect(plot().getAttribute('aria-label')).toMatch(/^Bar chart of sum of total by status, \d+ points?$/);
@@ -183,13 +195,30 @@ describe('the keyboard', () => {
     plot().focus();
     await press('ArrowRight');
     expect(byTestId('charts.plot.tooltip')?.textContent).toContain(categories[0] ?? '');
-    expect(byTestId('charts.plot.announce')?.textContent).toMatch(new RegExp(`^${categories[0] ?? ''}: sum of total `));
+    expect(byTestId('charts.plot.announce')?.textContent).toMatch(
+      new RegExp(`^${categories[0] ?? ''}: sum of total `),
+    );
     await press('End');
     expect(byTestId('charts.plot.tooltip')?.textContent).toContain(categories.at(-1) ?? '');
     await press('Home');
     expect(byTestId('charts.plot.tooltip')?.textContent).toContain(categories[0] ?? '');
     await press('Escape');
     expect(byTestId('charts.plot.tooltip')).toBeNull();
+  });
+
+  // WP 5.22: what the live region said is in the language it was said in, so a switch clears it.
+  it('a language switch clears what the live region last said', async () => {
+    const { app } = await chartOf('SELECT * FROM orders', {
+      type: 'bar',
+      x: 'status',
+      series: [{ column: 'total', aggregate: 'sum' }],
+    });
+    plot().focus();
+    await press('ArrowRight');
+    expect(byTestId('charts.plot.announce')?.textContent).not.toBe('');
+    app.shell.i18n.global.locale.value = 'de';
+    await settle();
+    expect(byTestId('charts.plot.announce')?.textContent).toBe('');
   });
 
   it('changes series with ↑ and ↓ on a chart of several', async () => {
@@ -203,7 +232,8 @@ describe('the keyboard', () => {
     });
     plot().focus();
     await press('ArrowRight');
-    const focused = () => byTestId('charts.plot.tooltip')?.querySelector('.font-medium:not(:first-child)')?.textContent ?? '';
+    const focused = () =>
+      byTestId('charts.plot.tooltip')?.querySelector('.font-medium:not(:first-child)')?.textContent ?? '';
     expect(focused()).toContain('sum of total');
     await press('ArrowDown');
     expect(focused()).toContain('sum of id');

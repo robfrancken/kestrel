@@ -89,10 +89,10 @@ const rows = computed(() =>
             ><component :is="row.icon" class="size-[13px]"
           /></span>
           <span class="flex min-w-0 flex-col gap-1 pt-[3px]">
-            <span class="truncate" :title="row.event.summary">{{ row.event.summary }}</span>
+            <span class="truncate" :title="row.event.summary" translate="no">{{ row.event.summary }}</span>
             <span class="sr-only">{{ row.what }}</span>
             <span class="text-text-3 flex min-w-0 items-center gap-[7px] text-xs">
-              <span class="truncate">{{ row.project }}</span>
+              <span class="truncate" translate="no">{{ row.project }}</span>
               <EnvironmentBadge
                 v-if="row.environment"
                 class="h-[18px] px-1.5 text-[calc(var(--suite-ui-font-size)*11/13)]"

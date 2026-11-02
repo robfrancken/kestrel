@@ -18,7 +18,10 @@ import ResultTab from './ResultTab.vue';
 // open result views other features contribute (WP 5.15), the visual plan once there is one (WP 5.9), and Messages; a
 // live row count and elapsed time while the run streams, and why a run couldn't start.
 const props = withDefaults(
-  defineProps<{ tab: QueryTab; /** The registered result views; only the open ones show. */ views?: readonly ResultViewDefinition[] }>(),
+  defineProps<{
+    tab: QueryTab;
+    /** The registered result views; only the open ones show. */ views?: readonly ResultViewDefinition[];
+  }>(),
   { views: () => [] },
 );
 const { t } = useI18n();
@@ -59,7 +62,7 @@ onBeforeUnmount(() => {
   if (timer !== null) clearInterval(timer);
 });
 const elapsed = computed(() =>
-  run.value ? formatDuration(Math.max(0, now.value - run.value.startedAt)) : '',
+  run.value ? formatDuration(Math.max(0, now.value - run.value.startedAt), t) : '',
 );
 
 /** The underline tabs' look (CommonTabs' own, on the keyboard-driven buttons this list keeps): no hover fill, in light
@@ -119,7 +122,8 @@ function onKey(event: KeyboardEvent): void {
           @click="select(entry.info.resultId)"
         >
           <Pin v-if="entry.pinned" class="size-3" aria-hidden="true" />
-          {{ entry.title }}
+          <!-- The statement's keyword and relation (resultTitle): SQL. -->
+          <span translate="no">{{ entry.title }}</span>
         </CommonButton>
         <CommonButton
           v-for="view in openViews"
@@ -204,7 +208,7 @@ function onKey(event: KeyboardEvent): void {
               <span class="text-text-3" aria-hidden="true">{{ t('query.results.separator') }}</span>
             </template>
             <template #duration>
-              <span class="font-mono">{{ formatDuration(run.durationMs ?? 0) }}</span>
+              <span class="font-mono">{{ formatDuration(run.durationMs ?? 0, t) }}</span>
             </template>
           </I18nT>
         </template>

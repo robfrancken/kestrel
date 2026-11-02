@@ -134,7 +134,7 @@ function onKeydown(event: KeyboardEvent): void {
           rx="2"
           :class="[fill(rect), index === cursorIndex ? 'stroke-ring [stroke-width:2]' : '']"
         />
-        <text x="4" y="14" class="fill-text pointer-events-none">{{ text(rect) }}</text>
+        <text x="4" y="14" class="fill-text pointer-events-none" translate="no">{{ text(rect) }}</text>
       </g>
     </svg>
   </div>

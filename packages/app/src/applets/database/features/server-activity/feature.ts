@@ -77,7 +77,8 @@ export default defineFeature({
       type: ACTIVITY_TAB_TYPE,
       component: () => import('./components/ServerActivityTab.vue'),
       icon: Activity,
-      title: (tab: TabOf<ServerActivityPayload>) => tab.title,
+      // The app's own words, so in the interface language (WP 5.22).
+      title: (tab: TabOf<ServerActivityPayload>) => feature?.i18n.t('serverActivity.tab.title') ?? tab.title,
       onClose: (tab: TabOf<ServerActivityPayload>) => disposeActivityTab(tab.id),
     },
   ],
