@@ -24,6 +24,7 @@ import { compareVersions } from '#core/runtimes/constraints';
 import type { RuntimeDriverRegistry } from '#core/server/drivers';
 import type { EventBus, Logger, MainClient } from '#core/services';
 import type { AppStore, PluginInstallRecord } from '#core/store/types';
+import { addClaims, claimClash, createClaims } from '#core/server/drivers';
 import { downloadVerified, extractArchive, InstallError, renameRetrying } from '#core/util/install';
 import { claimsOf, trustHash } from './claims';
 import { verifyUnpacked } from './install/verify';
@@ -103,6 +104,20 @@ export function cleanUpPlugins(dataDir: string, store: Pick<AppStore, 'pluginIns
       store.pluginInstalls.delete(record.driverId, record.version);
 }
 
+/** Hidden and control characters, which a message mustn't carry into the renderer as they are. */
+const HIDDEN = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu;
+
+/**
+ * A failed install's detail for the page: an unsafe archive in one fixed sentence, so no entry name in it reaches the
+ * renderer (review of #525, L1); other install errors' own fixed words, cut to 200 characters.
+ */
+function failureDetail(error: unknown): string {
+  if (!(error instanceof InstallError)) return 'The driver couldn’t be installed';
+  if (error.problem === 'unsafeArchive')
+    return 'The archive holds something that could land outside its folder, a link or a device, or is too large, so nothing was installed';
+  return error.message.replace(HIDDEN, '?').slice(0, 200);
+}
+
 const partialDir = (dataDir: string): string => path.join(dataDir, 'plugins', 'partial');
 const byVersionDesc = (a: { version: string }, b: { version: string }): number =>
   compareVersions(b.version, a.version);
@@ -144,25 +159,57 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     return out;
   }
 
-  /** Why `claims` can't be installed beside the built-ins and the other installed drivers, or null. */
+  /**
+   * Why `claims` can't be installed: an engine, URL scheme or file extension a built-in, another recorded driver or
+   * another driver on disk (recorded or not) already claims (the registry's own `claimClash`; review of #525, L4).
+   */
   function engineTaken(id: string, claims: PluginClaims): string | null {
-    const others = store.pluginInstalls.list().filter((r) => r.driverId !== id);
-    for (const { engine } of claims.engines)
-      if (
-        deps.builtins.some((d) => d.engine === engine) ||
-        others.some((r) => r.claims.engines.some((e) => e.engine === engine))
-      )
-        return `Another driver already serves the engine ${engine}`;
+    const taken = createClaims(deps.builtins);
+    for (const record of store.pluginInstalls.list().filter((r) => r.driverId !== id))
+      record.claims.engines.forEach((engine, i) =>
+        addClaims(taken, {
+          engine: engine.engine,
+          urlSchemes: i === 0 ? record.claims.urlSchemes : [],
+          fileExtensions: i === 0 ? record.claims.fileExtensions : [],
+        }),
+      );
+    for (const descriptor of deps.external.descriptors)
+      if (descriptor.info.external?.driverId !== id) addClaims(taken, descriptor.info);
+    for (const [i, engine] of claims.engines.entries()) {
+      const clash = claimClash(taken, {
+        engine: engine.engine,
+        urlSchemes: i === 0 ? claims.urlSchemes : [],
+        fileExtensions: i === 0 ? claims.fileExtensions : [],
+      });
+      if (clash !== null) return clash;
+    }
     return null;
   }
 
-  /** Takes `id` (refusing `busy` when an operation on it runs) and at most INSTALLS_MAX installs. */
-  function claim(id: string | null): void {
-    if ((id !== null && busy.has(id)) || installs.size >= INSTALLS_MAX)
-      throw suiteError('INVALID_INPUT', 'Another operation on drivers is running; try again when it ends', {
-        data: { reason: 'busy' },
-      });
-    if (id !== null) busy.add(id);
+  const busyError = () =>
+    suiteError('INVALID_INPUT', 'Another operation on drivers is running; try again when it ends', {
+      data: { reason: 'busy' },
+    });
+
+  /** Takes `id`, refusing `busy` when an operation on it runs. */
+  function claim(id: string): void {
+    if (busy.has(id)) throw busyError();
+    busy.add(id);
+  }
+
+  /** At most INSTALLS_MAX installs at once; uninstall and rollback aren't held back by them (review of #525). */
+  function installSlot(): void {
+    if (installs.size >= INSTALLS_MAX) throw busyError();
+  }
+
+  /**
+   * The publisher's GitHub account must stay the same across updates: a changed one (a renamed or re-registered
+   * login) is refused until the driver is uninstalled (review of #525, L2, the coordinator's decision).
+   */
+  function refusePublisherChange(id: string, githubId: number): void {
+    const previous = recordsOf(id).find((r) => r.source === 'registry' && r.publisherGithubId != null);
+    if (previous && previous.publisherGithubId !== githubId)
+      throw suiteError('INVALID_INPUT', 'This driver’s publisher changed: uninstall it first');
   }
 
   /** A running install's progress: each new step at once, the rest at most 4 a second. */
@@ -247,29 +294,44 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
     installId: string,
     id: string | null,
     abort: AbortController,
-    job: (progress: ReturnType<typeof progressOf>, work: string) => Promise<string>,
+    job: (
+      progress: ReturnType<typeof progressOf>,
+      work: string,
+      take: (id: string) => void,
+    ) => Promise<string>,
   ): void {
     const progress = progressOf(installId);
     const work = path.join(partialDir(dataDir), installId);
+    // The driver id this install holds, however it ends: a file install takes it once its manifest is read (M1).
+    let owner = id;
+    const take = (taken: string): void => {
+      if (busy.has(taken))
+        throw new InstallError<PluginInstallProblem>('busy', 'Another operation on this driver is running');
+      busy.add(taken);
+      owner = taken;
+    };
     const done = (async () => {
-      let owner = id;
       try {
-        owner = await job(progress, work);
+        const landed = await job(progress, work, take);
         progress.update({ state: 'done', problem: null }, true);
-        changed([owner]);
+        changed([landed]);
       } catch (error) {
-        const cancelled = abort.signal.aborted || (error as { code?: string }).code === 'PROMPT_CANCELLED';
+        // A cancel ends it `cancelled` only when the cancel is what stopped it; any other failure is reported as it is.
+        const code = (error as { code?: string; name?: string } | null)?.code;
+        const stoppedByCancel =
+          code === 'PROMPT_CANCELLED' ||
+          (abort.signal.aborted &&
+            (code === 'CANCELLED' ||
+              code === 'ABORT_ERR' ||
+              (error as { name?: string }).name === 'AbortError'));
+        const cancelled = stoppedByCancel;
         if (!cancelled)
           deps.logger.warn('A driver install failed', { installId, problem: problemOf(error) ?? 'other' });
         progress.update(
           {
             state: cancelled ? 'cancelled' : 'failed',
             problem: cancelled ? null : problemOf(error),
-            detail: cancelled
-              ? null
-              : error instanceof InstallError
-                ? error.message
-                : 'The driver couldn’t be installed',
+            detail: cancelled ? null : failureDetail(error),
           },
           true,
         );
@@ -357,7 +419,13 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
         const running = listed.find((d) => d.external?.driverId === id);
         const record = records.find((r) => r.version === running?.external?.version) ?? records[0];
         if (!record) return [];
-        const previous = records.find((r) => compareVersions(r.version, record.version) < 0);
+        // Only a version Roll back would accept: present, recorded and trusted (review of #525).
+        const previous = records.find(
+          (r) =>
+            compareVersions(r.version, record.version) < 0 &&
+            existsSync(path.join(driversDir, id, r.version)) &&
+            deps.trust({ id, version: r.version, manifestSha256: r.manifestSha256 }).ok,
+        );
         const listing = index?.index.plugins.find((p) => p.id === id);
         const update =
           !index || index.expired
@@ -399,12 +467,15 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       const shown = (await deps.registry.index('never')).plugins
         .find((p) => p.id === id)
         ?.versions.find((v) => v.version === version);
-      if (shown && !shown.installable.ok) throw suiteError('UNSUPPORTED', shown.installable.message);
+      if (!shown) throw suiteError('UNSUPPORTED', 'This driver version isn’t installable here');
+      if (!shown.installable.ok) throw suiteError('UNSUPPORTED', shown.installable.message);
       const artifact = entry.artifacts.find((a) => a.platform === deps.platform);
       if (!artifact) throw suiteError('UNSUPPORTED', 'This driver has no download for this computer');
       await refuseNotNewer(id, version);
       const taken = engineTaken(id, entry.claims);
       if (taken) throw suiteError('UNSUPPORTED', taken, { data: { reason: 'engineTaken' } });
+      refusePublisherChange(id, listing.publisher.githubId);
+      installSlot();
       claim(id);
       try {
         const publisher = {
@@ -468,6 +539,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
               github: listing.publisher.github,
               url: `https://github.com/${listing.publisher.github}`,
             },
+            publisherGithubId: listing.publisher.githubId,
             claims: entry.claims,
           }),
           abort.signal,
@@ -481,10 +553,10 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       const file = await deps.pathGrants.require(input, 'plugin');
       if ((await stat(file)).size > PACKED_MAX)
         throw invalid('tooLarge', 'A .suitedriver file is at most 256 MiB');
-      claim(null);
+      installSlot();
       const installId = randomUUID();
       const abort = new AbortController();
-      start(installId, null, abort, async (progress, work) => {
+      start(installId, null, abort, async (progress, work, take) => {
         await mkdir(partialDir(dataDir), { recursive: true, mode: 0o700 });
         // A copy, hashed as it is written: later changes to the original can't matter.
         progress.update({ step: 'copy' }, true);
@@ -510,9 +582,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
         const result = await unpackAndVerify(progress, work, {}, abort.signal);
         const { manifest } = result;
         const id = manifest.id;
-        if (busy.has(id))
-          throw new InstallError<PluginInstallProblem>('busy', 'Another operation on this driver is running');
-        busy.add(id);
+        take(id);
         progress.update({ id, version: manifest.version });
         const claims = claimsOf(manifest);
         // The registry's, when its cached list names this exact artifact and manifest.
@@ -525,6 +595,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
             v.artifacts.some((a) => a.platform === deps.platform && a.sha256 === archiveSha256),
         );
         const fromRegistry = verified && listing && entry ? { verified, listing, entry } : null;
+        if (fromRegistry) refusePublisherChange(id, fromRegistry.listing.publisher.githubId);
         const verdict = deps.trust({ id, version: manifest.version, manifestSha256: result.manifestSha256 });
         if (!verdict.ok && verdict.reason === 'revoked')
           throw new InstallError<PluginInstallProblem>('revoked', verdict.message);
@@ -590,6 +661,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
             source: fromRegistry ? 'registry' : 'file',
             keyId: fromRegistry?.verified.keyId ?? null,
             publisher,
+            publisherGithubId: fromRegistry?.listing.publisher.githubId ?? null,
             claims,
           }),
           abort.signal,

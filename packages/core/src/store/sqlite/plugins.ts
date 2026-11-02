@@ -43,8 +43,10 @@ const parsedJson = (text: string): unknown => {
 /** The record a row holds, or null when its publisher or claims don't parse. */
 function fromInstallRow(row: InstallRow): PluginInstallRecord | null {
   const claims = PluginClaimsSchema.safeParse(parsedJson(row.claims));
-  const publisher =
-    row.publisher === null ? null : PluginPublisherSchema.safeParse(parsedJson(row.publisher));
+  const rawPublisher = row.publisher === null ? null : parsedJson(row.publisher);
+  const publisher = rawPublisher === null ? null : PluginPublisherSchema.safeParse(rawPublisher);
+  // Kept beside the publisher in its JSON (review of #525, L2): no column of its own.
+  const githubId = (rawPublisher as { githubId?: unknown } | null)?.githubId;
   if (!claims.success || (publisher !== null && !publisher.success)) return null;
   return {
     driverId: row.driver_id,
@@ -54,6 +56,7 @@ function fromInstallRow(row: InstallRow): PluginInstallRecord | null {
     source: row.source,
     keyId: row.key_id,
     publisher: publisher === null ? null : publisher.data,
+    ...(typeof githubId === 'number' ? { publisherGithubId: githubId } : {}),
     claims: claims.data,
     installedAt: row.installed_at,
   };
@@ -107,7 +110,12 @@ export function createPluginInstallsRepo({ db, open }: RepoContext): PluginInsta
         record.archiveSha256,
         record.source,
         record.keyId,
-        record.publisher === null ? null : toJson(record.publisher),
+        record.publisher === null
+          ? null
+          : toJson({
+              ...record.publisher,
+              ...(record.publisherGithubId == null ? {} : { githubId: record.publisherGithubId }),
+            }),
         toJson(record.claims),
         record.installedAt,
       );

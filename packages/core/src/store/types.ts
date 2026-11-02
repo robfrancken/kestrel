@@ -124,6 +124,8 @@ export interface PluginInstallRecord {
   source: 'registry' | 'file';
   keyId: string | null;
   publisher: PluginPublisher | null;
+  /** The publisher's GitHub account id, from the registry's list (review of #525, L2): an update must keep it. */
+  publisherGithubId?: number | null;
   claims: PluginClaims;
   /** ISO. */
   installedAt: string;

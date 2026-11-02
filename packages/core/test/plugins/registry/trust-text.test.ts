@@ -4,6 +4,7 @@ import { parseIndex, type RegistryPlugin, type RegistryVersion } from '#core/plu
 import {
   listingPrompt,
   TRUST_PROMPT_LIMITS,
+  worstUpdatePrompt,
   trustPromptBox,
   trustPromptPieces,
   trustPromptProblem,
@@ -106,5 +107,15 @@ describe('trustPromptPieces and trustPromptProblem', () => {
       fileExtensions: Array.from({ length: 40 }, (_, i) => `e${String(i).padStart(2, '0')}`.padEnd(16, 'x')),
     });
     expect(trustPromptProblem(trustPromptPieces(listingPrompt(plugin, huge), 'linux'))).toMatch(/characters/);
+  });
+});
+
+describe('worstUpdatePrompt', () => {
+  it('is the longest box a version can show: an update from another publisher’s file, every claim new', () => {
+    const first = trustPromptPieces(listingPrompt(plugin, base), 'linux');
+    const update = trustPromptPieces(worstUpdatePrompt(plugin, base), 'linux');
+    expect(update.join('').length).toBeGreaterThan(first.join('').length);
+    expect(update.join('')).toContain('What changed since you trusted it:');
+    expect(update.join('')).toContain('It now comes from the driver registry, not a file.');
   });
 });
