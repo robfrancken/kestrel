@@ -335,11 +335,13 @@ describe('listing models', () => {
         }),
       ],
     });
-    const listed = await ANTHROPIC.listModels(callTo(mock, ''));
+    // About 8 MB: the 1 s timeouts of the other cases are too short for it on a busy machine.
+    const roomy = { headersMs: 30_000, idleMs: 30_000, totalMs: 60_000 };
+    const listed = await ANTHROPIC.listModels(callTo(mock, '', { timeouts: roomy }));
     expect(listed).toHaveLength(AI_MODELS_MAX);
     // Full after the first page: no second one is asked for.
     expect(mock.requests).toHaveLength(1);
-  });
+  }, 60_000);
 
   it('anthropic collects AI_MODELS_MAX across pages, and asks for no page after', async () => {
     mock.respond = (request) => {
