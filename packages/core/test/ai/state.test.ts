@@ -1,7 +1,8 @@
+import { AI_BASE_URL_MAX_BYTES } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { useAiCore } from './harness';
-import { useMockProvider } from './mock-provider';
+import { eventually, useMockProvider } from './mock-provider';
 
 // The AI switch and providers (WP 5.16 PR 2, plan §3.1, AI-1, AI-2): off by default and held by the core; while off,
 // nothing that calls a provider runs. Base URLs are https or loopback http; the first provider saved is the default,
@@ -60,6 +61,17 @@ describe('the switch and providers', () => {
     ).resolves.toMatchObject({ baseUrl: 'http://[::1]:11434/v1', local: true });
   });
 
+  it('checks the base URL’s length once it is normalised, as it is saved', async () => {
+    // 2,010 bytes as typed; percent-encoded, each é is six.
+    const baseUrl = `https://h/${'é'.repeat(1000)}`;
+    expect(Buffer.byteLength(baseUrl)).toBeLessThanOrEqual(AI_BASE_URL_MAX_BYTES);
+    await expect(f.app.ai.providers.save({ provider: { ...ollamaAt('x'), baseUrl } })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'insecureUrl' },
+    });
+    await expect(f.app.ai.status()).resolves.toMatchObject({ providers: [] });
+  });
+
   it('makes the first provider saved the default; removing the default leaves none', async () => {
     const first = await f.app.ai.providers.save({ provider: ollamaAt(mock.origin) });
     const second = await f.app.ai.providers.save({ provider: { ...ollamaAt(mock.origin), name: 'Two' } });
@@ -105,6 +117,24 @@ describe('the switch and providers', () => {
     mock.respond = () => ({ status: 404, chunks: ['not here'] });
     await expect(f.app.ai.providers.test({ id })).resolves.toEqual({ ok: true, models: [] });
     await expect(f.app.ai.providers.models({ id })).resolves.toEqual({ models: [] });
+  });
+
+  it('cancelling the call, or closing the window, stops a model listing', async () => {
+    await f.app.ai.setEnabled({ enabled: true });
+    const { id } = await f.app.ai.providers.save({ provider: ollamaAt(mock.origin) });
+    mock.respond = () => ({ headersDelayMs: 5_000 });
+    const controller = new AbortController();
+    const listed = f.app.ai.providers.models({ id }, { signal: controller.signal });
+    await eventually(() => mock.requests.length === 1);
+    controller.abort();
+    await expect(listed).rejects.toMatchObject({ code: 'CANCELLED' });
+    await eventually(() => mock.requests[0]?.aborted === true);
+
+    const tested = f.app.ai.providers.test({ id }).catch((error: unknown) => error);
+    await eventually(() => mock.requests.length === 2);
+    f.app.close();
+    await tested;
+    await eventually(() => mock.requests[1]?.aborted === true);
   });
 
   it('turning AI off aborts a call in flight', async () => {
