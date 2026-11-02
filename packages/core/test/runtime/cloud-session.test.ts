@@ -7,7 +7,18 @@ import { createFakeDriver } from '@suite/driver-api';
 import { createCoreClient, createMemoryPair } from '@suite/rpc';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createMemoryStore, silentLogger, startCore, type CoreHandle } from '#core/index';
+import {
+  createMemoryStore,
+  silentLogger,
+  startCore,
+  type AppStore,
+  type CoreHandle,
+  type Logger,
+} from '#core/index';
+import { cloudSignIn } from '#core/runtime/cloud-session';
+import { createSqliteStore } from '#core/store/sqlite';
+import { pgConnectionArgs } from '#core/transfer/backup/postgres';
+import { pgEnvironment } from '#core/transfer/tools/secrets';
 import { entraEgressRules } from '#core/auth/azure-entra';
 import { ConnectionRuntime } from '#core/runtime/connection-runtime';
 import { firstHopSockets } from '#core/runtime/tunnel';
@@ -77,10 +88,14 @@ function runs(command: string): number {
     .filter((line) => (JSON.parse(line) as { argv: string[] }).argv.includes(command)).length;
 }
 
-function start(config: Partial<ConnectionConfig>, password: string | null = TOKEN) {
+function start(
+  config: Partial<ConnectionConfig>,
+  password: string | null = TOKEN,
+  store: AppStore = createMemoryStore(),
+  logger: Logger = silentLogger,
+) {
   const fake = createFakeDriver({ engine: 'postgres', password });
   const connect = vi.spyOn(fake.descriptor, 'connect');
-  const store = createMemoryStore();
   store.connections.save(connectionConfig({ engine: 'postgres', ssl: VERIFIED, ...config }));
   store.secrets.set('conn-1', 'cloudSecret', { ciphertext: 'enc:entra-secret', backend: 'keychain' });
   store.settings.set('connections.awsCliPath', path.join(BIN, 'aws'));
@@ -91,7 +106,7 @@ function start(config: Partial<ConnectionConfig>, password: string | null = TOKE
     parentPort: null,
     paths: { dataDir: '/nowhere/data', tempDir: '/nowhere/tmp', logsDir: '/nowhere/logs' },
     store,
-    logger: silentLogger,
+    logger,
     validateResults: true,
     drivers: [fake.descriptor],
     main,
@@ -101,9 +116,13 @@ function start(config: Partial<ConnectionConfig>, password: string | null = TOKE
   const origin = core.connect(server);
   const states: ConnectionState[] = [];
   const rpc = createCoreClient(client, { windowId: 'w1', validateResults: true });
-  rpc.on('connection.state', (event) => void states.push(event.state));
+  const stateEvents: unknown[] = [];
+  rpc.on('connection.state', (event) => {
+    states.push(event.state);
+    stateEvents.push(event);
+  });
   const internals = runtimeInternals(core.services);
-  return { client: rpc, connect, store, states, internals, origin, core };
+  return { client: rpc, connect, store, states, stateEvents, internals, origin, core };
 }
 
 describe.skipIf(!posix)('a connection through a cloud tunnel and with cloud sign-in', () => {
@@ -141,10 +160,12 @@ describe.skipIf(!posix)('a connection through a cloud tunnel and with cloud sign
 
   it('mints once more and retries once after a refused token, then surfaces it with the hint', async () => {
     const { client, connect } = start({ auth: RDS }, 'not-the-token');
-    await expect(client.connections.open({ id: 'conn-1' })).rejects.toMatchObject({
-      code: 'AUTH_FAILED',
-      hint: expect.stringContaining('rds_iam') as string,
-    });
+    const error = (await client.connections.open({ id: 'conn-1' }).catch((e: unknown) => e)) as {
+      message: string;
+    };
+    expect(error).toMatchObject({ code: 'AUTH_FAILED', hint: expect.stringContaining('rds_iam') as string });
+    // The driver's own message survives the hint (review of #522, 2).
+    expect(error.message).toMatch(/password authentication failed/);
     expect(connect).toHaveBeenCalledTimes(2);
     expect(runs('generate-db-auth-token')).toBe(2);
   });
@@ -230,9 +251,107 @@ describe.skipIf(!posix)('a connection through a cloud tunnel and with cloud sign
         other.internals.connections.toolEndpoint('conn-1', null, other.origin),
       ).rejects.toMatchObject({
         code: 'UNSUPPORTED',
+        message: expect.stringMatching(/^Backup, restore, snapshots and copies/) as string,
         data: { reason: 'auth' },
       });
     }
+  });
+});
+
+describe.skipIf(!posix)('review of #522', () => {
+  it('keeps a sign-in’s own refusal and its hint on a later session, asking Entra once (item 3)', async () => {
+    const jwt = 'eyJhbGciOiJub25lIn0.eyJzdWIiOiJ4In0.c2ln';
+    const { client, internals } = start({ auth: ENTRA }, jwt);
+    let answers = 0;
+    const fetch = vi.spyOn(internals.egress, 'fetch').mockImplementation(() => {
+      answers++;
+      return Promise.resolve(
+        answers === 1
+          ? new Response(JSON.stringify({ access_token: jwt, expires_in: 3600 }), { status: 200 })
+          : new Response(JSON.stringify({ error_description: 'AADSTS7000215: Invalid client secret.' }), {
+              status: 401,
+            }),
+      );
+    });
+    await client.connections.open({ id: 'conn-1' });
+    internals.connections.ready('conn-1').tokens?.invalidate('conn-1');
+    await expect(internals.connections.session('conn-1', 'tab:2')).rejects.toMatchObject({
+      code: 'AUTH_FAILED',
+      hint: 'The client secret is wrong or expired.',
+    });
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('gives Postgres tools the server’s name for TLS and the tunnel’s address to connect to (item 5)', async () => {
+    const { client, internals, origin } = start({ tunnel: SSM, auth: RDS });
+    await client.connections.open({ id: 'conn-1' });
+    const endpoint = await internals.connections.toolEndpoint('conn-1', null, origin);
+    expect(endpoint).toMatchObject({ host: '127.0.0.1', tlsHost: 'db.internal' });
+    expect(pgEnvironment(endpoint, 'j1')).toMatchObject({ PGHOSTADDR: '127.0.0.1' });
+    expect(pgConnectionArgs(endpoint, null)[0]).toBe('--host=db.internal');
+    const direct = start({ auth: RDS });
+    await direct.client.connections.open({ id: 'conn-1' });
+    const plain = await direct.internals.connections.toolEndpoint('conn-1', null, direct.origin);
+    expect(plain.tlsHost ?? null).toBeNull();
+    expect(pgEnvironment(plain, 'j1')['PGHOSTADDR']).toBeUndefined();
+  });
+
+  it('leaks the token nowhere: steps, state events, logs, debug state, the store’s bytes or argv (item 6)', async () => {
+    const file = path.join(temp, 'suite.db');
+    const lines: unknown[] = [];
+    const log = (...args: unknown[]) => void lines.push(args);
+    const store = createSqliteStore(file);
+    const { client, internals, stateEvents } = start({ tunnel: SSM, auth: RDS }, TOKEN, store, {
+      error: log,
+      warn: log,
+      info: log,
+      debug: log,
+    });
+    await client.connections.open({ id: 'conn-1' });
+    const debug = JSON.stringify(internals.debugState());
+    const saved = connectionConfig({ engine: 'postgres', ssl: VERIFIED, tunnel: SSM, auth: RDS });
+    const { id: _id, order: _o, createdAt: _c, updatedAt: _u, lastUsedAt: _l, ...draft } = saved;
+    void [_id, _o, _c, _u, _l];
+    const tested = await client.connections.test({ draft: { ...draft, id: 'conn-1' } });
+    await client.connections.close({ id: 'conn-1' });
+    const signature = 'X-Amz-Signature=feed';
+    expect(tested.ok).toBe(true);
+    for (const [where, text] of [
+      ['steps', JSON.stringify(tested.steps)],
+      ['state events', JSON.stringify(stateEvents)],
+      ['logs', JSON.stringify(lines)],
+      ['debug state', debug],
+      ['argv', readFileSync(path.join(temp, 'runs.jsonl'), 'utf8')],
+    ] as const)
+      expect(text, where).not.toContain(signature);
+    store.close();
+    expect(readFileSync(file).includes(Buffer.from(signature)), 'the store’s bytes').toBe(false);
+  });
+
+  it('reads the secret for a mint with that mint’s signal, which forget aborts (item 7)', async () => {
+    const signals: AbortSignal[] = [];
+    const tokens = cloudSignIn(
+      { store: createMemoryStore(), main: fakeMain().main, egress: {} as never, logger: silentLogger },
+      {
+        secret: (signal) => {
+          signals.push(signal);
+          return new Promise(() => undefined);
+        },
+        grant: { purpose: () => ({}) as never, allow: () => undefined, end: () => undefined },
+        defaultPort: 5432,
+        windowId: null,
+      },
+    );
+    const keyed = connectionConfig({
+      engine: 'postgres',
+      ssl: VERIFIED,
+      auth: { ...RDS, accessKeyId: 'AKIAIOSFODNN7EXAMPLE' },
+    }) as ConnectionConfig;
+    void tokens.token(keyed, { origin: null, signal: new AbortController().signal }).catch(() => undefined);
+    await vi.waitFor(() => expect(signals).toHaveLength(1));
+    expect(signals[0]?.aborted).toBe(false);
+    tokens.forget('conn-1');
+    expect(signals[0]?.aborted).toBe(true);
   });
 });
 

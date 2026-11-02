@@ -28,8 +28,11 @@ export interface CloudSignInDeps {
 }
 
 export interface CloudSignInContext {
-  /** The connection's `cloudSecret` (a typed AWS key's secret, an Entra client secret). */
-  secret(): Promise<string | null>;
+  /**
+   * The connection's `cloudSecret` (a typed AWS key's secret, an Entra client secret), read under the mint's signal, so
+   * a background refresh's read ends when the token is forgotten (review of #522, 7).
+   */
+  secret(signal: AbortSignal): Promise<string | null>;
   /** The connection's grant: Entra's call is recorded under its sign-in purpose. */
   grant: EgressGrant;
   /** The engine's default port, for a connection that names none. */
@@ -52,17 +55,18 @@ export function cloudSignIn(deps: CloudSignInDeps, ctx: CloudSignInContext): Tok
   return createTokenProvider({
     logger: deps.logger,
     mint: {
-      awsRdsIam: rdsIamMinter({
-        aws: (mint) => tool('aws', mint),
-        secret: () => ctx.secret(),
-        defaultPort: () => ctx.defaultPort,
-      }),
+      awsRdsIam: (config, mint) =>
+        rdsIamMinter({
+          aws: () => tool('aws', mint),
+          secret: () => ctx.secret(mint.signal),
+          defaultPort: () => ctx.defaultPort,
+        })(config, mint),
       azureEntra: (config, mint) => {
         const auth = config.auth as Extract<AuthConfig, { kind: 'azureEntra' }>;
         return mintEntraToken(auth, {
           signal: mint.signal,
           az: () => tool('az', mint),
-          secret: () => ctx.secret(),
+          secret: () => ctx.secret(mint.signal),
           gate: deps.egress,
           purpose: ctx.grant.purpose(EGRESS_REASONS.signIn),
         });

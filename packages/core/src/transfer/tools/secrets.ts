@@ -18,10 +18,14 @@ export type ToolEndpoint = Awaited<ReturnType<CoreServices['connections']['toolE
  */
 export const jobApplicationName = (jobId: string): string => cutUtf8(`${brand.name} job ${jobId}`, 63);
 
-/** libpq environment variables: the password, the TLS settings, and the job's application name. */
+/**
+ * libpq environment variables: the password, the TLS settings, and the job's application name. Through a tunnel,
+ * PGHOSTADDR is its local end, so `--host` can name the server for TLS (pgConnectionArgs).
+ */
 export function pgEnvironment(endpoint: ToolEndpoint, jobId: string): Record<string, string> {
   const env: Record<string, string> = {};
   if (endpoint.password !== null) env['PGPASSWORD'] = endpoint.password;
+  if (endpoint.tlsHost && endpoint.socketPath === null) env['PGHOSTADDR'] = endpoint.host;
   env['PGSSLMODE'] = endpoint.ssl.mode;
   if (endpoint.ssl.caFile) env['PGSSLROOTCERT'] = endpoint.ssl.caFile;
   if (endpoint.ssl.certFile) env['PGSSLCERT'] = endpoint.ssl.certFile;

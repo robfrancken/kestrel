@@ -150,7 +150,8 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
       /** A cloud tunnel's life: it ends with the test. */
       const tunnelLife = new AbortController();
       const owner = draft.id ?? UNSAVED_DRAFT;
-      const cloudSecret = () => secretOf(draft, 'cloudSecret', descriptor.info, origin, signal);
+      const cloudSecret = (read: AbortSignal = cancel) =>
+        secretOf(draft, 'cloudSecret', descriptor.info, origin, read);
       let session: DriverSession | null = null;
       /** Who the command's output signs this test in as: local to the test, never in a step, an error or a log. */
       let signIn: { user: string | null; password: string | null } | null = null;
@@ -260,6 +261,7 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
               descriptor,
               origin,
               grant,
+              alsoAllow: signInRules(draft.auth),
               ...(signal ? { signal } : {}),
               getSecret: (hop, kind) =>
                 secretOf(
@@ -342,7 +344,9 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
               applicationName: deps.applicationName,
               readFile,
               socketFactory,
-              fetch: (url, init) => deps.egress.fetch(url, init, grant.purpose(EGRESS_REASONS.database)),
+              // No redirect is followed: a 307 or 308 would send the statement again, to wherever it points.
+              fetch: (url, init) =>
+                deps.egress.fetch(url, init, grant.purpose(EGRESS_REASONS.database), { redirect: 'error' }),
               ...(tokens && draft.auth ? { cloudToken: draft.auth.kind as 'awsRdsIam' | 'azureEntra' } : {}),
             },
           );

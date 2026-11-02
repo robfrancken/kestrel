@@ -305,8 +305,8 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
         ? cloudSignIn(
             { store, main: deps.main, egress, logger },
             {
-              // Read for the whole connection life (a background refresh), not just this open.
-              secret: () => secrets.get(config.id, 'cloudSecret', origin, controller.signal),
+              // Under the mint's own signal: a background refresh's read ends when the token is forgotten.
+              secret: (signal) => secrets.get(config.id, 'cloudSecret', origin, signal),
               grant,
               defaultPort: descriptor.info.defaultPort,
               windowId: origin.windowId,
@@ -361,6 +361,8 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
             ...(tokens && config.auth ? { cloudToken: config.auth.kind as 'awsRdsIam' | 'azureEntra' } : {}),
           },
         );
+      /** The errors the driver itself raised: only its AUTH_FAILED is the server refusing a token (review of #522, 3). */
+      const fromDriver = new WeakSet<object>();
       /** One connect; its error never names the command's user or repeats its password (§7.4 row 9). */
       const connectOnce = async (database: string | null, signal: AbortSignal): Promise<DriverSession> => {
         const as = await signInNow(signal);
@@ -368,36 +370,47 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
         try {
           driver = await descriptor.connect(await paramsFor(database, as), signal);
         } catch (error) {
-          throw maskError(error, as.output);
+          const masked = maskError(error, as.output);
+          if (typeof masked === 'object' && masked !== null) fromDriver.add(masked);
+          throw masked;
         }
         // One of the app's own from here on, its startup SQL still to run (WP 5.10, review of #198).
         runtime.track(driver);
         return driver;
       };
+      /** A refused token's error, its message kept, with §3.9's hint (review of #522, 2). */
+      const hinted = (error: unknown): SuiteErrorException => {
+        const hint = cloudAuthHint(config.auth, config.engine);
+        return new SuiteErrorException({ ...toSuiteError(error), ...(hint ? { hint } : {}) });
+      };
+      const refusedByServer = (error: unknown): boolean =>
+        typeof error === 'object' &&
+        error !== null &&
+        fromDriver.has(error) &&
+        isSuiteError(error) &&
+        error.code === 'AUTH_FAILED';
+      /** §3.8 step 8: when a cloud token was last minted again after the server refused one. */
+      let remintedAt: number | null = null;
       /**
        * §7.1: a token that expired since the last run is renewed once, by another session's re-run if one produced
-       * newer values meanwhile, then the connect is retried once.
+       * newer values meanwhile, then the connect is retried once. §3.8 step 8: a cloud token the server refused is
+       * minted again once and retried once, at most once per 30 s; then it's the server's. A sign-in's own refusal
+       * (Entra's) keeps its own hint and isn't retried.
        */
-      /** §3.8 step 8: when a cloud token was last minted again after a refused sign-in. */
-      let remintedAt: number | null = null;
       const connect = async (database: string | null, signal: AbortSignal): Promise<DriverSession> => {
         const runs = signIn?.runs;
         try {
           return await connectOnce(database, signal);
         } catch (error) {
-          if (tokens && isSuiteError(error) && error.code === 'AUTH_FAILED') {
-            // A refused token is minted again once and retried once, at most once per 30 s; then it's the server.
-            const hint = cloudAuthHint(config.auth, config.engine);
-            const withHint = () => new SuiteErrorException({ ...error, ...(hint ? { hint } : {}) });
-            if (remintedAt !== null && Date.now() - remintedAt < RERUN_GUARD_MS) throw withHint();
+          if (tokens) {
+            if (!refusedByServer(error)) throw error;
+            if (remintedAt !== null && Date.now() - remintedAt < RERUN_GUARD_MS) throw hinted(error);
             remintedAt = Date.now();
             tokens.invalidate(config.id);
             try {
               return await connectOnce(database, signal);
             } catch (retried) {
-              if (isSuiteError(retried) && retried.code === 'AUTH_FAILED')
-                throw new SuiteErrorException({ ...retried, ...(hint ? { hint } : {}) });
-              throw retried;
+              throw refusedByServer(retried) ? hinted(retried) : retried;
             }
           }
           if (!signIn || !isSuiteError(error) || error.code !== 'AUTH_FAILED') throw error;
@@ -561,7 +574,7 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
       if (saved.auth && TOOLS_WITHOUT_TOKENS.has(saved.engine))
         throw suiteError(
           'UNSUPPORTED',
-          'Backup and restore can’t sign in to MySQL or MariaDB with a cloud token yet',
+          'Backup, restore, snapshots and copies can’t sign in to MySQL or MariaDB with a cloud token yet',
           {
             hint: 'Use a password user for backups, or run them from the cloud console.',
             data: { reason: 'auth' },
@@ -591,6 +604,9 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
         : null;
       return {
         host,
+        // Through a tunnel the tool connects to its local end but checks TLS against the server's own name (review of
+        // #522, 5): libpq takes that as PGHOST with PGHOSTADDR set to the local end.
+        tlsHost: tunnel && config.host !== null && !config.host.startsWith('/') ? config.host : null,
         port: tunnel ? tunnel.localPort : config.port,
         socketPath: tunnel ? null : config.socketPath,
         user: signIn?.user() ?? config.user,
