@@ -276,7 +276,7 @@
       "privacy": {
         "logLevel": {
           "label": "Log level",
-          "description": "How much detail {brand} writes to the log files on this computer: Errors only writes the least, Debug the most. Secrets are never logged at any level."
+          "description": "How much detail {brand} writes to the log files on this computer: Errors only writes the least, Debug the most. Secrets are never logged at any level. A change applies the next time {brand} starts."
         }
       },
       "protection": {
@@ -355,6 +355,7 @@
       "done": "Settings imported",
       "doneCount": "{count} settings changed",
       "nothing": "The file matches your settings. Nothing was changed.",
+      "skippedCount": "{count} setting specific to this computer wasn't imported. | {count} settings specific to this computer weren't imported.",
       "preview": {
         "title": "Import settings from {file}?",
         "description": "This file changes {count} value. Nothing changes until you apply it. | This file changes {count} values. Nothing changes until you apply them.",
@@ -364,7 +365,9 @@
         "safety": "Safety",
         "none": "—",
         "cancel": "Cancel",
-        "apply": "Apply {count} change | Apply {count} changes"
+        "apply": "Apply {count} change | Apply {count} changes",
+        "skippedTitle": "Not imported: specific to each computer",
+        "skippedHint": "They keep their values on this computer: program paths, ports, the log level, the update channel and other settings tied to one computer."
       },
       "error": {
         "title": "Settings weren't imported",

@@ -108,7 +108,7 @@ The window and the background process are different versions, usually just after
 {brand} writes logs on your computer only. Secrets are never logged.
 
 - **Settings → Privacy and diagnostics → Open logs folder** shows them. They're in the `logs` folder of [{brand}'s data folder](./faq.md#where-is-my-data-stored).
-- **Log level** adds more detail. Set it to **Debug (verbose)** while you reproduce a problem, then set it back.
+- **Log level** adds more detail. Set it to **Debug (verbose)**, restart {brand} (the level applies from the next start), reproduce the problem, then set it back.
 - **Copy diagnostics** copies text for a bug report: versions, your operating system, the secret storage in use and the last log lines, with passwords and other secrets removed. Read it before you share it.
 
 ## Reporting a bug

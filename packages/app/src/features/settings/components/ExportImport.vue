@@ -5,9 +5,10 @@ import { CommonButton } from '@suite/ui-kit';
 import { shallowRef, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import type { Settings } from '@suite/contracts';
+import type { SettingKey, Settings } from '@suite/contracts';
 import { useShell, useShellInternal } from '#app/shell/use-shell';
 import {
+  changedKeys,
   exportSettings,
   importChanges,
   parseSettingsFile,
@@ -17,15 +18,18 @@ import ImportPreviewDialog from './ImportPreviewDialog.vue';
 
 // Settings export and import (WP 2.7 item 5). Export is a download (under Electron the save dialog asks where);
 // import reads a chosen file and validates all of it, then previews every value that differs (UI clarity audit item
-// 22), and applies them only on Apply.
+// 22), and applies them only on Apply. The settings specific to each computer that differ are listed, never applied.
 const internal = useShellInternal();
 const shell = useShell();
 const { t } = useI18n();
 const input = useTemplateRef<HTMLInputElement>('input');
 const error = shallowRef<string | null>(null);
-const pending = shallowRef<{ file: string; settings: Partial<Settings>; changes: ImportChange[] } | null>(
-  null,
-);
+const pending = shallowRef<{
+  file: string;
+  settings: Partial<Settings>;
+  changes: ImportChange[];
+  skipped: SettingKey[];
+} | null>(null);
 
 function download(): void {
   const blob = new Blob([exportSettings(internal.settings.settings)], { type: 'application/json' });
@@ -51,11 +55,19 @@ async function imported(event: Event): Promise<void> {
   }
   error.value = null;
   const changes = importChanges(internal.settings.settings, result.settings);
+  // Only the ones that differ: the rest would have changed nothing anyway.
+  const skipped = changedKeys(internal.settings.settings, result.skipped);
   if (changes.length === 0) {
-    shell.toasts.show({ kind: 'info', title: t('settings.import.nothing') });
+    shell.toasts.show({
+      kind: 'info',
+      title: t('settings.import.nothing'),
+      ...(skipped.length > 0
+        ? { description: t('settings.import.skippedCount', { count: skipped.length }, skipped.length) }
+        : {}),
+    });
     return;
   }
-  pending.value = { file: file.name, settings: result.settings, changes };
+  pending.value = { file: file.name, settings: result.settings, changes, skipped };
 }
 
 /** Applies the previewed values, and only those. */
@@ -110,6 +122,7 @@ async function apply(): Promise<void> {
       v-if="pending"
       :file="pending.file"
       :changes="pending.changes"
+      :skipped="pending.skipped"
       @apply="apply().catch(() => undefined)"
       @cancel="pending = null"
     />

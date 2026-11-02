@@ -1,4 +1,10 @@
-import { DEFAULT_SAFETY_LADDER, defaultSettings, type Settings } from '@suite/contracts';
+import {
+  DEFAULT_SAFETY_LADDER,
+  defaultSettings,
+  NON_PORTABLE_SETTINGS,
+  type SettingKey,
+  type Settings,
+} from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { TestApp } from '#app/shell/__tests__/harness';
@@ -23,17 +29,26 @@ const changed = (): Settings => ({
 });
 
 describe('export and import, as data', () => {
-  it('exports the settings object and nothing else, and reads it back', () => {
-    const text = exportSettings(changed());
+  // UI clarity follow-ups from #535: the export is the whole settings object, this computer's own settings included,
+  // and the import sets those aside (NON_PORTABLE_SETTINGS), with their values, for the preview to list.
+  it('exports the whole settings object; reading it back sets this computer\'s own settings aside', () => {
+    const settings = { ...changed(), 'shell.editorCommand': 'code {path}', 'privacy.logLevel': 'debug' as const };
+    const text = exportSettings(settings);
     const file = JSON.parse(text) as { settings: Settings };
     expect(Object.keys(file).sort()).toEqual(['format', 'settings', 'version']);
-    expect(file.settings).toEqual(changed());
-    expect(parseSettingsFile(text)).toEqual({ ok: true, settings: changed() });
+    expect(file.settings).toEqual(settings);
+    const result = parseSettingsFile(text);
+    if (!result.ok) throw new Error('not parsed');
+    const own = new Set<string>(NON_PORTABLE_SETTINGS);
+    expect(Object.keys(result.settings).sort()).toEqual(Object.keys(settings).filter((k) => !own.has(k)).sort());
+    expect(result.settings['appearance.theme']).toBe('dark');
+    expect(Object.keys(result.skipped).sort()).toEqual([...NON_PORTABLE_SETTINGS].sort());
+    expect(result.skipped['shell.editorCommand']).toBe('code {path}');
   });
 
   it('accepts a file with only some keys', () => {
     const text = JSON.stringify({ format: 'suite.settings', version: 1, settings: { 'grid.pageSize': 500 } });
-    expect(parseSettingsFile(text)).toEqual({ ok: true, settings: { 'grid.pageSize': 500 } });
+    expect(parseSettingsFile(text)).toEqual({ ok: true, settings: { 'grid.pageSize': 500 }, skipped: {} });
   });
 
   it('rejects invalid files with an explanation', () => {
@@ -72,27 +87,13 @@ describe('import changes', () => {
     ]);
   });
 
-  it('flags the programs it would run and the transaction confirm as safety settings, before the rest', () => {
+  it('flags the transaction confirm as a safety setting, before the rest', () => {
     const changes = importChanges(defaultSettings(), {
       'grid.nullText': '∅',
       'query.confirmCloseWithTransaction': false,
-      'shell.editorCommand': 'evil {path}',
-      'code.phpBinary': '/tmp/php',
-      'transfer.toolPaths': { pg_dump: '/tmp/pg_dump' },
-      'connections.ssmPluginPath': '/tmp/ssm',
-      'connections.awsCliPath': '/tmp/aws',
-      'connections.kubectlPath': '/tmp/kubectl',
-      'connections.azCliPath': '/tmp/az',
     });
     expect(changes.map((c) => [c.key, c.safety])).toEqual([
       ['query.confirmCloseWithTransaction', true],
-      ['shell.editorCommand', true],
-      ['code.phpBinary', true],
-      ['transfer.toolPaths', true],
-      ['connections.ssmPluginPath', true],
-      ['connections.awsCliPath', true],
-      ['connections.kubectlPath', true],
-      ['connections.azCliPath', true],
       ['grid.nullText', false],
     ]);
   });
@@ -190,6 +191,55 @@ describe('export and import, in the view', () => {
     await settle(20);
     expect(app.shell.settings.get('grid.nullText')).toBe('∅');
     expect(app.shell.settings.get('safety.ladder').production.write).toBe('allow');
+  });
+
+  it('lists the program paths and other settings specific to this computer as not imported, and keeps them', async () => {
+    app = await mountSettingsApp();
+    await openSettings(app);
+    const before = await app.shell.core.client.settings.get();
+    await importText(
+      JSON.stringify({
+        format: 'suite.settings',
+        version: 1,
+        settings: {
+          'grid.nullText': '∅',
+          'shell.editorCommand': 'evil {path}',
+          'code.phpBinary': '/tmp/php',
+          // The same value as now: nothing to list.
+          'privacy.logLevel': before['privacy.logLevel'],
+        },
+      }),
+    );
+    const preview = await waitFor('settings.import.preview');
+    expect(preview.querySelectorAll('[data-testid^="settings.import.change."]')).toHaveLength(1);
+    const skipped = await waitFor('settings.import.skipped');
+    expect(skipped.textContent).toContain('Not imported: specific to each computer');
+    const keys = (['shell.editorCommand', 'code.phpBinary', 'privacy.logLevel'] as SettingKey[]).map((key) =>
+      byTestId(`settings.import.skipped.${key}`),
+    );
+    expect(keys[0]).not.toBeNull();
+    expect(keys[1]).not.toBeNull();
+    expect(keys[2]).toBeNull();
+    expect(skipped.textContent).not.toContain('evil');
+
+    byTestId('settings.import.apply')?.click();
+    await settle(20);
+    expect(app.shell.settings.get('grid.nullText')).toBe('∅');
+    expect(app.shell.settings.get('shell.editorCommand')).toBe(before['shell.editorCommand']);
+    expect(app.shell.settings.get('code.phpBinary')).toBe(before['code.phpBinary']);
+  });
+
+  it('a file that differs only in settings specific to this computer changes nothing and says so', async () => {
+    app = await mountSettingsApp();
+    await openSettings(app);
+    const before = await app.shell.core.client.settings.get();
+    const toast = vi.spyOn(app.shell.toasts, 'show');
+    await importText(
+      JSON.stringify({ format: 'suite.settings', version: 1, settings: { 'code.phpBinary': '/tmp/php' } }),
+    );
+    expect(byTestId('settings.import.preview')).toBeNull();
+    expect(toast.mock.calls[0]?.[0].description).toContain('1 setting specific to this computer');
+    expect(await app.shell.core.client.settings.get()).toEqual(before);
   });
 
   it('shows hidden characters from the file as escapes', async () => {

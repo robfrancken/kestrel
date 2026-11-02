@@ -7,6 +7,7 @@ import { isSecretKeyName } from '@suite/contracts';
 // 5 files kept, redacted with the same rules as the core's logger. The core gets the path for diagnostics.
 
 export type LogLevel = 'error' | 'warn' | 'info' | 'debug';
+export const LOG_LEVELS: readonly LogLevel[] = ['error', 'warn', 'info', 'debug'];
 const RANK: Record<LogLevel, number> = { error: 0, warn: 1, info: 2, debug: 3 };
 const SECRET_KEY = /pass(word|phrase)?|secret|token|private.?key|ciphertext|plaintext|credential/i;
 const URL_CREDENTIALS = /(\/\/[^/\s:@]+):[^@\s/]*@/g;

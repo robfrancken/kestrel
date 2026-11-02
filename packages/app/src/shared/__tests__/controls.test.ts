@@ -17,6 +17,13 @@ describe('visibleControls', () => {
     expect(visibleControls('SELECT 1\n\tFROM x\r\n')).toBe('SELECT 1\n\tFROM x\r\n');
   });
 
+  // UI clarity follow-ups from #535: zero-width characters hide inside a name that looks the same as another.
+  it('shows zero-width spaces, joiners, the word joiner and the byte order mark as escapes', () => {
+    expect(visibleControls('a\u200Bb\u200Cc\u200Dd\u2060e\uFEFF')).toBe(
+      'a\\u{200B}b\\u{200C}c\\u{200D}d\\u{2060}e\\u{FEFF}',
+    );
+  });
+
   it('leaves ordinary text, emoji and other scripts as they are', () => {
     const text = 'SELECT \'é表🦄\' FROM "Weird name"';
     expect(visibleControls(text)).toBe(text);

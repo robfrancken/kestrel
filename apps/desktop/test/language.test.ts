@@ -1,47 +1,16 @@
-import { defaultSettings, type Settings } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 import { describe, expect, it, vi } from 'vitest';
 
 import { createLanguageFollower, type LanguageFollowerDeps } from '../src/main/language';
+import { fakeSettingsClient } from './fake-core-client';
 
 // WP 5.22 §3.4: the main process follows general.language through its own long-lived core client, resolved with the
 // same contract helper as the renderer; before the core answers, and while it is down, the last language stays.
 
-type Handler = (payload: unknown) => void;
-
-/** A core client with just what the follower uses: events, settings.get and close. */
+/** A core client whose stored general.language is `language`. */
 function fakeClient(language: string) {
-  const handlers = new Map<string, Handler[]>();
-  let answer: (settings: Settings) => void = () => undefined;
-  let closed = false;
-  const answered = new Promise<Settings>((resolve) => (answer = resolve));
-  const client = {
-    on(event: string, handler: Handler) {
-      handlers.set(event, [...(handlers.get(event) ?? []), handler]);
-      return () =>
-        handlers.set(
-          event,
-          (handlers.get(event) ?? []).filter((h) => h !== handler),
-        );
-    },
-    settings: { get: () => answered },
-    close() {
-      closed = true;
-    },
-  };
-  const settings = (tag: string): Settings => ({ ...defaultSettings(), 'general.language': tag });
-  return {
-    client: client as unknown as CoreClient,
-    answer: async () => {
-      answer(settings(language));
-      await answered;
-      await Promise.resolve();
-    },
-    change: (tag: string) => {
-      for (const handler of handlers.get('settings.changed') ?? []) handler({ settings: settings(tag) });
-    },
-    closed: () => closed,
-  };
+  const core = fakeSettingsClient({ 'general.language': language });
+  return { ...core, change: (tag: string) => core.change({ 'general.language': tag }) };
 }
 
 function follower(clients: (CoreClient | null)[], preferred: string[] = ['en-US']) {
