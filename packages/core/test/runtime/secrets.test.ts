@@ -30,7 +30,7 @@ function setup(
     createFakeDriver().descriptor,
     {
       ...createFakeDriver({ engine: 'filedb' }).descriptor,
-      info: { ...createFakeDriver({ engine: 'filedb' }).descriptor.info, fields: [] },
+      info: { ...createFakeDriver({ engine: 'filedb' }).descriptor.info, fields: [], urlSchemes: [] },
     },
   ]);
   const requests: PromptRequest[] = [];

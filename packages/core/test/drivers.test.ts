@@ -34,6 +34,35 @@ describe('driver registry', () => {
     expect(() => createDriverRegistry([fake, fake])).toThrow(/Two drivers register engine "fake"/);
   });
 
+  // Review of #482, item 5 (WP 5.1 PR 6), the routing side: a URL's scheme or a file's extension picks one driver, so no
+  // two drivers may claim one, and none may claim http, https or file. Discovery already drops an external driver
+  // that would; the registry refuses it too, so routing never depends on order.
+  it('rejects two drivers claiming one URL scheme or file extension', () => {
+    const one = createFakeDriver({ engine: 'one' }).descriptor;
+    const two = createFakeDriver({ engine: 'two' }).descriptor;
+    expect(() => createDriverRegistry([one, two])).toThrow(/Two drivers claim the URL scheme "fake"/);
+    const files = (engine: string, fileExtensions: string[]) => {
+      const descriptor = createFakeDriver({ engine }).descriptor;
+      return { ...descriptor, info: { ...descriptor.info, urlSchemes: [engine], fileExtensions } };
+    };
+    expect(() => createDriverRegistry([files('one', ['db']), files('two', ['DB'])])).toThrow(
+      /Two drivers claim the file extension "db"/,
+    );
+  });
+
+  it('rejects a driver claiming http, https or file', () => {
+    for (const scheme of ['http', 'https', 'file', 'HTTPS']) {
+      const descriptor = createFakeDriver().descriptor;
+      expect(() =>
+        createDriverRegistry([{ ...descriptor, info: { ...descriptor.info, urlSchemes: [scheme] } }]),
+      ).toThrow(/can’t claim the URL scheme/);
+    }
+  });
+
+  it('accepts the built-in drivers’ schemes and extensions together', () => {
+    expect(() => createDriverRegistry(loadBuiltinDrivers())).not.toThrow();
+  });
+
   it('reports an unknown engine as UNSUPPORTED', () => {
     expect(() => createDriverRegistry([]).get('oracle')).toThrow(
       expect.objectContaining({ code: 'UNSUPPORTED' }),

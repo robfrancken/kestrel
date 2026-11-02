@@ -162,9 +162,13 @@ function parseUrl(services: CoreServices, url: string): ReturnType<DriverDescrip
         ? 'That is not a connection URL or a database file'
         : `${scheme}:// URLs are not supported`,
     );
-  // None is ever set from a URL, whatever a driver returns (database 1.x §7.3, E16; tunnel and auth: WP 4.1).
+  // None is ever set from a URL, whatever a driver returns (database 1.x §7.3, E16; tunnel and auth: WP 4.1). The
+  // draft names the engine the URL routed to, whatever the driver set (WP 5.1: an external driver sets none).
   const parsed = services.drivers.get(info.engine).parseUrl(text);
-  return { ...parsed, draft: omit(parsed.draft, 'startupSql', 'preConnect', 'tunnel', 'auth') };
+  return {
+    ...parsed,
+    draft: { ...omit(parsed.draft, 'startupSql', 'preConnect', 'tunnel', 'auth'), engine: info.engine },
+  };
 }
 
 interface ExportFile {

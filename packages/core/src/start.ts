@@ -21,6 +21,7 @@ import { useManagedRuntimes } from './runtimes';
 import { startCaptureInstall } from './capture/php/install';
 import { cleanPartial } from './runtimes/managed';
 import { startSnapshots } from './snapshots/service';
+import { loadExternalDrivers } from './external-drivers';
 import { createDriverRegistry, loadBuiltinDrivers } from './server/drivers';
 import { createEventBus } from './server/events';
 import { collectHandlers, loadHandlerModules, toRpcHandlers } from './server/handlers';
@@ -111,10 +112,13 @@ export function startCore(options: StartCoreOptions): CoreHandle {
     mcp?.changed();
     return saved;
   };
+  // WP 5.1: drivers from outside {brand} in <dataDir>/drivers, listed beside the built-in ones (or the test's).
+  const builtins = options.drivers ?? loadBuiltinDrivers();
+  const external = loadExternalDrivers({ dataDir: paths.dataDir, builtins, logger });
   const base = {
     store,
     main,
-    drivers: createDriverRegistry(options.drivers ?? loadBuiltinDrivers()),
+    drivers: createDriverRegistry([...builtins, ...external.descriptors]),
     events: {
       ...bus,
       // WP 5.18: a Project's links decide what an MCP client sees, and the safety ladder which connections are
@@ -297,6 +301,9 @@ export function startCore(options: StartCoreOptions): CoreHandle {
     close() {
       parentPort?.off('message', onParentMessage);
       closeHooks(services);
+      // Each running driver gets shutdown and exit, and its tree is killed 2 s later; a core that dies instead
+      // ends their stdin, which protocol 1.0 makes them exit on.
+      void external.stop();
       projects.close();
       themesWatcher.close();
       themes.close();

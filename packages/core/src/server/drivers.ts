@@ -21,13 +21,32 @@ export function collectDrivers(modules: Record<string, DriverModule>): DriverDes
     });
 }
 
-/** The driver registry (spec 02 §6.3). Throws at startup when two drivers claim the same engine id. */
+/** URL schemes no driver claims: a pasted web or file link is never a connection (review of #482, item 5). */
+const RESERVED_SCHEMES = new Set(['http', 'https', 'file']);
+
+/**
+ * The driver registry (spec 02 §6.3). Throws at startup when two drivers claim the same engine id, URL scheme or file
+ * extension, or one claims http, https or file: a URL or a file routes to exactly one driver (WP 5.1, review of #482).
+ */
 export function createDriverRegistry(descriptors: DriverDescriptor[]): DriverRegistry {
   const byEngine = new Map<string, DriverDescriptor>();
+  const schemes = new Set<string>();
+  const extensions = new Set<string>();
   for (const descriptor of descriptors) {
-    const { engine } = descriptor.info;
+    const { engine, urlSchemes, fileExtensions } = descriptor.info;
     if (byEngine.has(engine)) throw suiteError('INTERNAL', `Two drivers register engine "${engine}"`);
     byEngine.set(engine, descriptor);
+    for (const scheme of urlSchemes.map((value) => value.toLowerCase())) {
+      if (RESERVED_SCHEMES.has(scheme))
+        throw suiteError('INTERNAL', `The ${engine} driver can’t claim the URL scheme "${scheme}"`);
+      if (schemes.has(scheme)) throw suiteError('INTERNAL', `Two drivers claim the URL scheme "${scheme}"`);
+      schemes.add(scheme);
+    }
+    for (const extension of fileExtensions.map((value) => value.toLowerCase())) {
+      if (extensions.has(extension))
+        throw suiteError('INTERNAL', `Two drivers claim the file extension "${extension}"`);
+      extensions.add(extension);
+    }
   }
   return {
     list: () => [...byEngine.values()].map((d) => structuredClone(d.info)),
