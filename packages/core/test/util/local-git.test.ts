@@ -55,7 +55,11 @@ describe('gitEnv', () => {
       GIT_SSH_COMMAND: 'ssh -i key',
       git_dir: '/also/elsewhere',
     });
-    expect(Object.keys(env).filter((key) => key.toUpperCase().startsWith('GIT_')).sort()).toEqual([
+    expect(
+      Object.keys(env)
+        .filter((key) => key.toUpperCase().startsWith('GIT_'))
+        .sort(),
+    ).toEqual([
       'GIT_ATTR_NOSYSTEM',
       'GIT_LFS_SKIP_SMUDGE',
       'GIT_SSH',

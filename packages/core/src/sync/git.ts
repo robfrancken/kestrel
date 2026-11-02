@@ -1,5 +1,5 @@
 import { lstat, mkdir, readdir, realpath, stat, writeFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { withBrand } from '@suite/brand';
@@ -46,7 +46,8 @@ type Code = 'INVALID_INPUT' | 'IO_ERROR' | 'TOOL_NOT_FOUND' | 'TOOL_FAILED';
 const failure = (code: Code, reason: SyncReason, message: string, hint?: string) =>
   suiteError(code, message, { data: { reason }, ...(hint ? { hint } : {}) });
 
-const notFound = () => failure('TOOL_NOT_FOUND', 'gitNotFound', 'git was not found', 'Install git 2.24 or later.');
+const notFound = () =>
+  failure('TOOL_NOT_FOUND', 'gitNotFound', 'git was not found', 'Install git 2.24 or later.');
 const DUBIOUS_HINT =
   'git refuses a repository another user owns. Make your user the owner of the folder (git calls this "dubious ownership").';
 
@@ -71,7 +72,7 @@ function gitFailure(output: GitOutput, what: string, reason: SyncReason = 'gitFa
 
 /** TOOL_FAILED gitTooOld below git 2.24. */
 export async function checkGitVersion(binary: string): Promise<void> {
-  const output = await runGit(binary, ['--version'], homedir(), {
+  const output = await runGit(binary, ['--version'], tmpdir(), {
     timeoutMs: LOCAL_MS,
     maxBuffer: OUTPUT_MAX,
     missing: notFound,
@@ -81,14 +82,23 @@ export async function checkGitVersion(binary: string): Promise<void> {
   if (output.code !== 0 || !match) throw gitFailure(output, '--version');
   const [major, minor] = [Number(match[1]), Number(match[2])];
   if (major < MIN_VERSION[0] || (major === MIN_VERSION[0] && minor < MIN_VERSION[1]))
-    throw failure('TOOL_FAILED', 'gitTooOld', `git ${major}.${minor} is too old for sync`, 'Install git 2.24 or later.');
+    throw failure(
+      'TOOL_FAILED',
+      'gitTooOld',
+      `git ${major}.${minor} is too old for sync`,
+      'Install git 2.24 or later.',
+    );
 }
 
 /** `.git` must be a real folder: a gitfile or a link could point anywhere. */
 async function checkDotGit(root: SyncRoot, code: Code): Promise<void> {
   const info = await lstat(path.join(root.realPath, '.git')).catch(() => null);
   if (!info?.isDirectory())
-    throw failure(code, 'notRepository', 'The folder isn’t the top of a git repository with its own .git folder');
+    throw failure(
+      code,
+      'notRepository',
+      'The folder isn’t the top of a git repository with its own .git folder',
+    );
 }
 
 /** A non-empty .git/info/attributes could name a filter: refused. */
@@ -103,7 +113,12 @@ async function checkRootNames(root: SyncRoot, code: Code, tracked: readonly stri
   const names = [...(await readdir(root.realPath)), ...tracked.map((file) => file.split('/')[0] ?? '')];
   const foreign = names.find((name) => name !== '.git' && !ROOT_NAMES.has(name));
   if (foreign !== undefined)
-    throw failure(code, 'foreignFiles', 'The repository holds files sync doesn’t manage', 'Use a repository of its own.');
+    throw failure(
+      code,
+      'foreignFiles',
+      'The repository holds files sync doesn’t manage',
+      'Use a repository of its own.',
+    );
 }
 
 /**
@@ -227,7 +242,12 @@ export function gitTransport(deps: GitTransportDeps): GitTransport {
     });
   }
 
-  async function must(args: string[], what: string, signal?: AbortSignal, timeoutMs = LOCAL_MS): Promise<string> {
+  async function must(
+    args: string[],
+    what: string,
+    signal?: AbortSignal,
+    timeoutMs = LOCAL_MS,
+  ): Promise<string> {
     const output = await git(args, signal, timeoutMs);
     if (output.code !== 0) throw gitFailure(output, what);
     return output.stdout;
@@ -256,8 +276,16 @@ export function gitTransport(deps: GitTransportDeps): GitTransport {
   }
 
   /** The endpoint a fetch or push reaches (null for a local remote); ext:: and fd:: are refused. */
-  async function endpointOf(remote: string, push: boolean, signal?: AbortSignal): Promise<RemoteEndpoint | null> {
-    const url = await must(['remote', 'get-url', ...(push ? ['--push'] : []), remote], 'remote get-url', signal);
+  async function endpointOf(
+    remote: string,
+    push: boolean,
+    signal?: AbortSignal,
+  ): Promise<RemoteEndpoint | null> {
+    const url = await must(
+      ['remote', 'get-url', ...(push ? ['--push'] : []), remote],
+      'remote get-url',
+      signal,
+    );
     return remoteEndpoint(url.trim());
   }
 
@@ -277,7 +305,11 @@ export function gitTransport(deps: GitTransportDeps): GitTransport {
    * blob within its cap and the whole within the run's.
    */
   async function checkTree(commit: string, signal?: AbortSignal): Promise<void> {
-    const listing = await must(['ls-tree', '-r', '-l', '-z', '--full-tree', '--end-of-options', commit], 'ls-tree', signal);
+    const listing = await must(
+      ['ls-tree', '-r', '-l', '-z', '--full-tree', '--end-of-options', commit],
+      'ls-tree',
+      signal,
+    );
     let total = 0;
     for (const entry of listing.split('\0').filter(Boolean)) {
       const tab = entry.indexOf('\t');
@@ -291,7 +323,11 @@ export function gitTransport(deps: GitTransportDeps): GitTransport {
             : parts.length === 2 && parseEntityName(parts[0]!, parts[1]!) !== null
           : false;
       if (!allowed)
-        throw failure('IO_ERROR', 'foreignFiles', 'The repository’s upstream holds files sync doesn’t accept');
+        throw failure(
+          'IO_ERROR',
+          'foreignFiles',
+          'The repository’s upstream holds files sync doesn’t accept',
+        );
       const bytes = Number(size);
       const kind = parts.length === 2 ? parseEntityName(parts[0]!, parts[1]!)?.kind : undefined;
       if (bytes > capOf(parts[0] === MANIFEST_FILE ? 'manifest' : kind))
@@ -306,7 +342,11 @@ export function gitTransport(deps: GitTransportDeps): GitTransport {
     await checkDotGit(root, 'IO_ERROR');
     for (const name of BUSY)
       if (await lstat(path.join(root.realPath, '.git', name)).catch(() => null))
-        throw failure('IO_ERROR', 'repoBusy', 'A merge, rebase or cherry-pick is under way in the repository');
+        throw failure(
+          'IO_ERROR',
+          'repoBusy',
+          'A merge, rebase or cherry-pick is under way in the repository',
+        );
     await checkInfoAttributes(root, 'IO_ERROR');
     committed = false;
     upstreamRef = false;
@@ -321,13 +361,17 @@ export function gitTransport(deps: GitTransportDeps): GitTransport {
           NETWORK_MS,
         ),
       );
-      const tracking = await git(['rev-parse', '--verify', '--quiet', '--end-of-options', '@{u}^{commit}'], signal);
+      const tracking = await git(
+        ['rev-parse', '--verify', '--quiet', '--end-of-options', '@{u}^{commit}'],
+        signal,
+      );
       const commit = tracking.code === 0 ? tracking.stdout.trim() : '';
       if (/^[0-9a-f]{40,64}$/.test(commit)) {
         upstreamRef = true;
         await checkTree(commit, signal);
         // The database holds every unpushed change: the work tree is only its export.
-        await must(['reset', '--hard', '--quiet', '--end-of-options', commit], 'reset', signal);
+        // `commit` is a checked object id: reset takes no --end-of-options before git 2.43.
+        await must(['reset', '--hard', '--quiet', commit], 'reset', signal);
         await must(['clean', '-ffdqx', '--', ...KIND_DIRS], 'clean', signal);
       }
     }
@@ -348,7 +392,8 @@ export function gitTransport(deps: GitTransportDeps): GitTransport {
         failed.push({ kind, id, reason: (cause as { code?: string }).code ?? 'unknown' });
       }
     };
-    for (const envelope of exports) await attempt(envelope.kind, envelope.id, () => writeEntity(root, envelope));
+    for (const envelope of exports)
+      await attempt(envelope.kind, envelope.id, () => writeEntity(root, envelope));
     for (const { kind, id } of removals) await attempt(kind, id, () => removeEntity(root, kind, id));
     return { failed };
   }
@@ -364,11 +409,20 @@ export function gitTransport(deps: GitTransportDeps): GitTransport {
     const staged = await git(['diff', '--cached', '--quiet'], signal);
     if (staged.code === 1) {
       const identity = [
-        ...((await configValue('user.name', signal)) === null ? ['-c', `user.name=${withBrand('{brand}')}`] : []),
+        ...((await configValue('user.name', signal)) === null
+          ? ['-c', `user.name=${withBrand('{brand}')}`]
+          : []),
         ...((await configValue('user.email', signal)) === null ? ['-c', 'user.email=sync@localhost'] : []),
       ];
       await must(
-        [...identity, 'commit', '--no-verify', '--quiet', '-m', withBrand(`{brand} sync from ${deps.machineLabel}`)],
+        [
+          ...identity,
+          'commit',
+          '--no-verify',
+          '--quiet',
+          '-m',
+          withBrand(`{brand} sync from ${deps.machineLabel}`),
+        ],
         'commit',
         signal,
       );

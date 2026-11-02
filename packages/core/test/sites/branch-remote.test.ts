@@ -8,7 +8,10 @@ import { remoteEndpoint } from '#core/util/git-remote';
 describe('remote endpoints', () => {
   it.each([
     ['https://github.com/acme/shop.git', { host: 'github.com', port: 443, protocol: 'https' }],
-    ['https://ana:ghp_secret@GitHub.com:8443/acme/shop', { host: 'github.com', port: 8443, protocol: 'https' }],
+    [
+      'https://ana:ghp_secret@GitHub.com:8443/acme/shop',
+      { host: 'github.com', port: 8443, protocol: 'https' },
+    ],
     ['http://git.internal/shop.git', { host: 'git.internal', port: 80, protocol: 'tcp' }],
     ['ssh://git@github.com/acme/shop.git', { host: 'github.com', port: 22, protocol: 'ssh' }],
     ['ssh://git@git.internal:2222/shop.git', { host: 'git.internal', port: 2222, protocol: 'ssh' }],

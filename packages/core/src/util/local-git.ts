@@ -95,8 +95,11 @@ export function runGit(
         ...(options.signal ? { signal: options.signal } : {}),
       },
       (error, stdout, stderr) => {
-        if (error?.name === 'AbortError') reject(error);
-        else if (error && (error as NodeJS.ErrnoException).code === 'ENOENT') reject(options.missing());
+        if (error && error.name === 'AbortError') {
+          const aborted = new Error('The git command was aborted');
+          aborted.name = 'AbortError';
+          reject(aborted);
+        } else if (error && (error as NodeJS.ErrnoException).code === 'ENOENT') reject(options.missing());
         else
           resolve({
             code: error ? (typeof error.code === 'number' ? error.code : null) : 0,
@@ -140,7 +143,8 @@ export async function rawBlobOptions(
       throw suiteError('INVALID_INPUT', 'git’s config has a filter driver whose name can’t be switched off', {
         hint: 'Rename the filter driver in your git config.',
       });
-    for (const key of ['clean=', 'smudge=', 'process=', 'required=false']) out.push('-c', `filter.${driver}.${key}`);
+    for (const key of ['clean=', 'smudge=', 'process=', 'required=false'])
+      out.push('-c', `filter.${driver}.${key}`);
   }
   return out;
 }

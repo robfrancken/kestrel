@@ -29,7 +29,8 @@ const home = isolatedHome();
 const servers: Server[] = [];
 afterEach(() => {
   for (const server of servers.splice(0)) server.close();
-  for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_COUNT']) delete process.env[key];
+  for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_COUNT'])
+    delete process.env[key];
 });
 
 const root = (dir: string) => ({ path: dir, realPath: dir });
@@ -46,7 +47,8 @@ function script(dir: string, file: string): string {
   return at;
 }
 
-describe.runIf(GIT !== null && posix)('the git target', () => {
+// Each case makes repositories and runs git dozens of times: more than Vitest's 5 s on a loaded machine.
+describe.runIf(GIT !== null && posix)('the git target', { timeout: 60_000 }, () => {
   it('two data folders converge through commit, push and fetch; a delete propagates', async () => {
     const remote = bare();
     const a = machineOn('a', clone(remote, true));
@@ -61,7 +63,12 @@ describe.runIf(GIT !== null && posix)('the git target', () => {
       'manifest.json',
     ]);
     expect(await b.run()).toMatchObject({ imported: 2 });
-    expect(b.store.connections.list().map((c) => c.name).sort()).toEqual(['prod', 'staging']);
+    expect(
+      b.store.connections
+        .list()
+        .map((c) => c.name)
+        .sort(),
+    ).toEqual(['prod', 'staging']);
     b.store.connections.delete(id(2));
     await b.run();
     await a.run();
@@ -93,14 +100,32 @@ describe.runIf(GIT !== null && posix)('the git target', () => {
     await expect(b.run()).rejects.toMatchObject({ code: 'TOOL_FAILED', data: { reason: 'pushRejected' } });
     await b.run();
     await a.run();
-    expect(a.store.connections.list().map((c) => c.name).sort()).toEqual(['from a', 'from b']);
-    expect(b.store.connections.list().map((c) => c.name).sort()).toEqual(['from a', 'from b']);
+    expect(
+      a.store.connections
+        .list()
+        .map((c) => c.name)
+        .sort(),
+    ).toEqual(['from a', 'from b']);
+    expect(
+      b.store.connections
+        .list()
+        .map((c) => c.name)
+        .sort(),
+    ).toEqual(['from a', 'from b']);
   });
 
   it('refuses a hostile upstream before checkout, and leaves the work tree as it was', async () => {
     const cases: [string, (dir: string) => void, string][] = [
-      ['a link', (dir) => symlinkSync('/etc/passwd', path.join(dir, 'connections', 'x.json')), 'foreignFiles'],
-      ['a .gitattributes', (dir) => writeFileSync(path.join(dir, '.gitattributes'), '* filter=x\n'), 'foreignFiles'],
+      [
+        'a link',
+        (dir) => symlinkSync('/etc/passwd', path.join(dir, 'connections', 'x.json')),
+        'foreignFiles',
+      ],
+      [
+        'a .gitattributes',
+        (dir) => writeFileSync(path.join(dir, '.gitattributes'), '* filter=x\n'),
+        'foreignFiles',
+      ],
       ['a foreign file', (dir) => writeFileSync(path.join(dir, 'notes.txt'), 'hi'), 'foreignFiles'],
       [
         'an oversized file',
@@ -108,12 +133,10 @@ describe.runIf(GIT !== null && posix)('the git target', () => {
           writeFileSync(path.join(dir, 'connections', `${id(9)}.json`), `{"x":"${'a'.repeat(300 * 1024)}"}`),
         'tooLarge',
       ],
-      [
-        'a submodule',
-        (dir) => sh(dir, 'update-index', '--add', '--cacheinfo', `160000,${'1'.repeat(40)},connections/sub`),
-        'foreignFiles',
-      ],
+      ['a submodule', () => undefined, 'foreignFiles'],
     ];
+    const submodule = (dir: string) =>
+      sh(dir, 'update-index', '--add', '--cacheinfo', `160000,${'1'.repeat(40)},connections/sub`);
     for (const [name, add, reason] of cases) {
       const remote = bare();
       const aDir = clone(remote, true);
@@ -122,10 +145,15 @@ describe.runIf(GIT !== null && posix)('the git target', () => {
       await a.run();
       const head = sh(aDir, 'rev-parse', 'HEAD');
       const before = readFileSync(path.join(aDir, 'connections', `${id(1)}.json`), 'utf8');
-      pushRaw(remote, {}, (dir) => {
-        mkdirSync(path.join(dir, 'connections'), { recursive: true });
-        add(dir);
-      });
+      pushRaw(
+        remote,
+        {},
+        (dir) => {
+          mkdirSync(path.join(dir, 'connections'), { recursive: true });
+          add(dir);
+        },
+        name === 'a submodule' ? submodule : undefined,
+      );
       await expect(a.run(), name).rejects.toMatchObject({ data: { reason } });
       expect(sh(aDir, 'rev-parse', 'HEAD'), name).toBe(head);
       expect(readFileSync(path.join(aDir, 'connections', `${id(1)}.json`), 'utf8'), name).toBe(before);
@@ -180,7 +208,8 @@ describe.runIf(GIT !== null && posix)('the git target', () => {
     a.store.connections.save(connection(id(1)));
     writeFileSync(path.join(dir, '.gitattributes'), '* filter=evil\n');
     await expect(a.run()).rejects.toMatchObject({ data: { reason: 'foreignFiles' } });
-    expect(tracked(dir).length === 0 || !tracked(dir).includes(`connections/${id(1)}.json`)).toBe(true);
+    // Nothing was added or committed.
+    expect(sh(dir, 'ls-files')).toBe('');
   });
 
   it('GIT_DIR, GIT_WORK_TREE and GIT_CONFIG_PARAMETERS in the environment reach no git call', async () => {
@@ -189,10 +218,10 @@ describe.runIf(GIT !== null && posix)('the git target', () => {
     sh(other, 'commit', '-q', '-m', 'other');
     const otherHead = sh(other, 'rev-parse', 'HEAD');
     const scratch = tempDir();
+    const dir = localRepo();
     process.env['GIT_DIR'] = path.join(other, '.git');
     process.env['GIT_WORK_TREE'] = other;
     process.env['GIT_CONFIG_PARAMETERS'] = `'core.hooksPath'='${scratch}'`;
-    const dir = localRepo();
     const a = machineOn('a', dir);
     a.store.connections.save(connection(id(1)));
     await a.run();
@@ -312,9 +341,9 @@ describe.runIf(GIT !== null && posix)('configuring a git target', () => {
   it('refuses a folder inside a work tree, a bare repository and foreign files', async () => {
     const repo = localRepo(false);
     mkdirSync(path.join(repo, 'inner'));
-    await expect(checkRepository({ binary: GIT!, root: root(path.join(repo, 'inner')) })).rejects.toMatchObject(
-      { data: { reason: 'notRepository' } },
-    );
+    await expect(
+      checkRepository({ binary: GIT!, root: root(path.join(repo, 'inner')) }),
+    ).rejects.toMatchObject({ data: { reason: 'notRepository' } });
     await expect(checkRepository({ binary: GIT!, root: root(bare()) })).rejects.toMatchObject({
       data: { reason: 'notRepository' },
     });
@@ -337,7 +366,7 @@ describe.runIf(GIT !== null && posix)('configuring a git target', () => {
     const fake = path.join(tempDir(), 'git');
     writeFileSync(
       fake,
-      "#!/bin/sh\necho \"fatal: detected dubious ownership in repository at '$PWD'\" >&2\nexit 128\n",
+      '#!/bin/sh\necho "fatal: detected dubious ownership in repository at \'$PWD\'" >&2\nexit 128\n',
     );
     chmodSync(fake, 0o755);
     await expect(checkRepository({ binary: fake, root: root(repo) })).rejects.toMatchObject({

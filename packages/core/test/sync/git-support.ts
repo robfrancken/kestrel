@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import type { EgressPurpose } from '@suite/contracts';
@@ -21,11 +22,13 @@ export function isolatedHome(): { dir: string } {
   const home = { dir: '' };
   const saved = { HOME: process.env['HOME'], XDG_CONFIG_HOME: process.env['XDG_CONFIG_HOME'] };
   beforeAll(() => {
-    home.dir = tempDir('suite-git-home-');
+    // Not tempDir: the harness removes those after each test, and HOME must last the file.
+    home.dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'suite-git-home-')));
     process.env['HOME'] = home.dir;
     process.env['XDG_CONFIG_HOME'] = path.join(home.dir, '.config');
   });
   afterAll(() => {
+    rmSync(home.dir, { recursive: true, force: true });
     for (const [key, value] of Object.entries(saved))
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
@@ -75,7 +78,13 @@ export function localRepo(withManifest = true): string {
 }
 
 /** Commits `files` straight to the remote's main from a scratch clone, as another git user would. */
-export function pushRaw(remote: string, files: Record<string, string>, extra?: (dir: string) => void): void {
+export function pushRaw(
+  remote: string,
+  files: Record<string, string>,
+  extra?: (dir: string) => void,
+  /** Runs after `add -A`, for index entries the work tree can't hold (a submodule). */
+  staged?: (dir: string) => void,
+): void {
   const dir = tempDir('suite-git-raw-');
   sh(dir, 'clone', '-q', remote, '.');
   sh(dir, 'checkout', '-q', '-B', 'main');
@@ -85,6 +94,7 @@ export function pushRaw(remote: string, files: Record<string, string>, extra?: (
   }
   extra?.(dir);
   sh(dir, 'add', '-A');
+  staged?.(dir);
   sh(dir, 'commit', '-q', '--no-verify', '-m', 'raw');
   sh(dir, 'push', '-q', 'origin', 'HEAD:refs/heads/main');
 }

@@ -98,6 +98,9 @@ export function syncOf(core: SyncServices): SyncService {
         },
         decrypt: async (ciphertext) => (await secrets.decrypt({ ciphertext })).plaintext,
       },
+      dataDir: core.paths.dataDir,
+      // A git target's fetch and push: git connects itself, so the gate lists the host it can't enforce.
+      egress: egressOf(core),
       fileOptions: fileOptionsOf(core.drivers),
       validateConnection: (draft) => validateRunnable(core, draft),
       ...syncCleanup(core),
