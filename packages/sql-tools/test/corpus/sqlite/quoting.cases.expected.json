@@ -1,5 +1,35 @@
 {
   "semicolon in a bracket identifier": {
     "statements": ["SELECT [a;b] FROM t", "SELECT 2"]
+  },
+  "a doubled ] inside a bracket name hides no string": {
+    "statements": ["SELECT [a]]'] FROM t", "DROP TABLE t", "SELECT 'x'"],
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      },
+      {
+        "kind": "ddl",
+        "reasons": ["drop"]
+      },
+      {
+        "kind": "read",
+        "returnsRows": true
+      }
+    ]
+  },
+  "a doubled ] inside a bracket name hides no comment": {
+    "statements": ["SELECT [a]]--] FROM t", "DROP TABLE t"],
+    "classify": [
+      {
+        "kind": "read",
+        "returnsRows": true
+      },
+      {
+        "kind": "ddl",
+        "reasons": ["drop"]
+      }
+    ]
   }
 }

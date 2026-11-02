@@ -1371,5 +1371,23 @@
         "reasons": ["unknownStatement"]
       }
     ]
+  },
+  "a doubled ] inside a bracket name hides no string": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["drop"],
+        "returnsRows": true
+      }
+    ]
+  },
+  "a doubled ] inside a bracket name hides no comment": {
+    "classify": [
+      {
+        "kind": "ddl",
+        "reasons": ["drop"],
+        "returnsRows": true
+      }
+    ]
   }
 }
