@@ -132,7 +132,7 @@ export function startCore(options: StartCoreOptions): CoreHandle {
   const base = {
     store,
     main,
-    drivers: createDriverRegistry([...builtins, ...external.descriptors]),
+    drivers: createDriverRegistry(builtins, external.descriptors),
     events: {
       ...bus,
       // WP 5.18: a Project's links decide what an MCP client sees, so the bridge hears when they change. The safety
