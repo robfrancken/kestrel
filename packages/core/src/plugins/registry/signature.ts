@@ -38,6 +38,8 @@ const OuterSchema = z.strictObject({
     .refine((text) => Buffer.from(text, 'base64').length === SIGNATURE_BYTES, 'A signature is 64 bytes'),
   index: z
     .string()
+    // A lone surrogate becomes U+FFFD in the signed bytes, so the text verified wouldn't be the text parsed.
+    .refine((text) => !/\p{Cs}/u.test(text), 'The index is well-formed UTF-16')
     .refine((text) => Buffer.byteLength(text, 'utf8') <= MAX_INDEX_BYTES, 'The index is over 4 MiB'),
 });
 
