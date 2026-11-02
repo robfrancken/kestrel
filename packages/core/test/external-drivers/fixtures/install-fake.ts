@@ -8,6 +8,8 @@ import type { DriverManifest } from '@suite/driver-api/protocol';
 import { build } from 'esbuild';
 
 import { currentPlatform } from '#core/external-drivers/discovery';
+import { claimsOf } from '#core/plugins/claims';
+import type { AppStore, PluginInstallRecord } from '#core/store/types';
 import { manifestFor } from '../memory-host';
 
 // The fake driver installed as an external driver (WP 5.1 PR 6): fake-driver.ts bundled with esbuild into one script
@@ -45,13 +47,18 @@ export interface InstallFakeOptions {
   protocol?: string;
   /** Manifest fields to change last. */
   manifest?: Partial<DriverManifest>;
+  /**
+   * WP 5.2: the store to write its install record into (as a file install), so a core's discovery trusts it. Without
+   * one, the folder is a hand-copied driver, which a core lists `untrusted`.
+   */
+  store?: Pick<AppStore, 'pluginInstalls'>;
 }
 
 /** Installs the fake driver in `dataDir`'s drivers folder, and answers its version folder and manifest. */
 export async function installFakeDriver(
   dataDir: string,
   opts: InstallFakeOptions = {},
-): Promise<{ dir: string; binary: string; manifest: DriverManifest }> {
+): Promise<{ dir: string; binary: string; manifest: DriverManifest; record: PluginInstallRecord }> {
   const platform = currentPlatform();
   if (!platform) throw new Error('No driver binary can ship for this platform');
   const bytes = await bundle();
@@ -77,5 +84,19 @@ export async function installFakeDriver(
   writeFileSync(binary, bytes);
   chmodSync(binary, 0o755);
   writeFileSync(path.join(dir, 'suite-driver.json'), JSON.stringify(manifest));
-  return { dir, binary, manifest };
+  const record: PluginInstallRecord = {
+    driverId: manifest.id,
+    version: manifest.version,
+    manifestSha256: createHash('sha256')
+      .update(readFileSync(path.join(dir, 'suite-driver.json')))
+      .digest('hex'),
+    archiveSha256: createHash('sha256').update(bytes).digest('hex'),
+    source: 'file',
+    keyId: null,
+    publisher: null,
+    claims: claimsOf(manifest),
+    installedAt: new Date().toISOString(),
+  };
+  opts.store?.pluginInstalls.put(record);
+  return { dir, binary, manifest, record };
 }

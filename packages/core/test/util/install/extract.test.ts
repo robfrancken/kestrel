@@ -272,6 +272,10 @@ describe('case collisions', () => {
     ['bin/Driver', 'bin/driver'],
     ['A/x', 'a/y'],
     ['caf\u00e9/x', 'cafe\u0301/y'],
+    // Review of #491 item 2: folded through upper case too, as file systems fold (ſ is S, ı is I, ς is Σ).
+    ['bin/\u017ftate', 'bin/state'],
+    ['bin/\u0131d', 'bin/id'],
+    ['bin/\u03c3\u03c2', 'bin/\u03c3\u03c3'],
   ])('with refuseCaseCollisions, %s with %s is refused, and nothing is left', async (first, second) => {
     for (const archive of ['zip', 'tar.gz'] as const) {
       const dir = folders.make();
@@ -287,6 +291,20 @@ describe('case collisions', () => {
       );
       expect(error, archive).toBeInstanceOf(InstallError);
       expect((error as InstallError).problem).toBe('unsafeArchive');
+      expect(existsSync(dest) ? readdirSync(dest) : [], archive).toEqual([]);
+    }
+  });
+
+  // Review of #491 item 2: `a:b` is an NTFS alternate stream of `a` on Windows; refused on every platform.
+  it('refuses a colon in an entry name, for every archive and platform', async () => {
+    for (const archive of ['zip', 'tar.gz'] as const) {
+      const dir = folders.make();
+      const file = path.join(dir, `driver.${archive}`);
+      const entries = [{ name: 'bin/driver:stream', body: 'x' }];
+      writeFileSync(file, archive === 'zip' ? await zipOf(entries) : tarGzOf(entries));
+      const dest = path.join(dir, 'out');
+      const error = await extractArchive(file, dest, options(archive)).catch((caught: unknown) => caught);
+      expect((error as InstallError).problem, archive).toBe('unsafeArchive');
       expect(existsSync(dest) ? readdirSync(dest) : [], archive).toEqual([]);
     }
   });

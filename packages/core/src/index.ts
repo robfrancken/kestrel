@@ -21,3 +21,5 @@ export type { MemoryStoreOptions } from './store/memory';
 export type { AppStore } from './store/types';
 export { notImplemented } from './services';
 export type * from './services';
+// WP 5.2 (review of #509): the trust prompt's text, as the core counts it; main's box is tested against it.
+export { trustPromptBox, type TrustPromptPlugin } from './plugins/registry/trust-text';
