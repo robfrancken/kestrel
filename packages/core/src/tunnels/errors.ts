@@ -99,7 +99,8 @@ const KUBECTL_ROWS: Row[] = [
     hint: 'Choose a context from the kubeconfig.',
   },
   {
-    patterns: [/You must be logged in to the server/i, /Unauthorized/i, /getting credentials: exec/i],
+    // Matched on redacted stderr, where `credentials: …` is masked: so not on the text after it.
+    patterns: [/You must be logged in to the server/i, /Unauthorized/i, /getting credentials\b/i],
     reason: 'signInExpired',
     hint: 'Sign in to the cluster again (for example `aws sso login` or `gcloud auth login`), then try again.',
   },
