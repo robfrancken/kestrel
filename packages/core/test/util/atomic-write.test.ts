@@ -165,6 +165,20 @@ describe('writeAtomically', () => {
     expect(readdirSync(root)).toEqual(['taken']);
   });
 
+  // WP 5.20 (review of #495, item 5): sync's files are 0600 after every write, whatever mode they had.
+  it.runIf(process.platform !== 'win32')(
+    'with keepMode false, the new file gets mode, not the old one',
+    async () => {
+      const file = path.join(root, 'sync.json');
+      writeFileSync(file, 'old');
+      chmodSync(file, 0o644);
+      await writeAtomically(file, 'new', { mode: 0o600, keepMode: false });
+      expect(statSync(file).mode & 0o777).toBe(0o600);
+      await writeAtomically(file, 'again', { mode: 0o600 });
+      expect(statSync(file).mode & 0o777).toBe(0o600);
+    },
+  );
+
   it('names the file as asked, and says "The file" otherwise', async () => {
     const missing = path.join(root, 'no-such-folder', 'a.txt');
     await expect(writeAtomically(missing, 'x')).rejects.toMatchObject({
