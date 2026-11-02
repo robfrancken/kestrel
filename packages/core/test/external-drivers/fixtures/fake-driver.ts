@@ -23,6 +23,7 @@ import { serveDriver } from '@suite/driver-protocol-sdk-node';
 //   --report-heap            sample its heap every 100 ms, and print the peak since the mark (the first batch
 //                            after a statement holding `heap-mark`) to stderr at exit
 //   --report-env             print its environment's variable names to stderr at start
+//   --report-pid             print its pid to stderr at start
 
 const args = process.argv.slice(2);
 const flag = (name: string): boolean => args.includes(`--${name}`);
@@ -34,6 +35,7 @@ console.info = console.error;
 console.debug = console.error;
 
 if (flag('report-env')) console.error(`env: ${JSON.stringify(Object.keys(process.env).sort())}`);
+if (flag('report-pid')) console.error(`pid: ${process.pid}`);
 if (flag('stderr-flood')) for (let i = 0; i < 5000; i++) console.error(`flood line ${i}`);
 /**
  * The heap at the last mark, and the highest seen since. A statement holding `heap-mark` marks the next statement's

@@ -3,7 +3,7 @@ import type { ChildProcess } from 'node:child_process';
 import { suiteError, type SuiteError, type SuiteErrorException } from '@suite/contracts';
 import { createStreamTransport, type ProtocolTransport } from '@suite/driver-api/protocol';
 
-import { killProcessTree, spawnInGroup } from '#core/jobs/process-tree';
+import { killPidTreeNow, killProcessTree, spawnInGroup } from '#core/jobs/process-tree';
 import type { Logger } from '#core/services';
 import type { DriverHostHandle } from './adapter/descriptor';
 import { createProtocolClient, type ProtocolClient } from './client';
@@ -61,6 +61,11 @@ export interface DriverHost extends DriverHostHandle {
   stop(): Promise<void>;
   /** The running process's pid, for tests. */
   pid(): number | null;
+  /**
+   * Kills every process now, without waiting: stdin ends and the process group gets SIGKILL (taskkill on Windows). For
+   * a core about to exit, where no timer or answer would arrive (review of #493, H2).
+   */
+  killAll(): void;
 }
 
 type EndReason = 'crashed' | 'exited' | 'protocol';
@@ -76,6 +81,8 @@ interface Running {
   gone: boolean;
   /** `end` has run. */
   ended: boolean;
+  /** This process's sessions and calls, for its idle stop: its own, so an old process's late calls can't count. */
+  activity: ReturnType<typeof createActivity>;
 }
 
 const lost = (reason: EndReason, message: string): SuiteErrorException =>
@@ -92,7 +99,8 @@ export function createDriverHost(spec: DriverHostSpec, deps: HostDeps): DriverHo
   let unavailable: Unavailable | null = spec.unavailable;
   let current: Running | null = null;
   const backoff = createCrashBackoff(now);
-  const activity = createActivity(idleMs, () => void stop());
+  /** Every process spawned and not yet exited, the one stopping included. */
+  const live = new Set<Running>();
 
   const refused = (why: Unavailable): SuiteErrorException =>
     suiteError('UNSUPPORTED', why.message, { data: { reason: why.reason } });
@@ -105,7 +113,7 @@ export function createDriverHost(spec: DriverHostSpec, deps: HostDeps): DriverHo
     running.client?.close(lost(reason, message));
     if (!running.gone && running.child) killProcessTree(running.child, STOP_GRACE_MS);
     if (!expected) backoff.crashed(running.startedAt);
-    activity.reset();
+    running.activity.reset();
   }
 
   let stopping: Running | null = null;
@@ -120,6 +128,9 @@ export function createDriverHost(spec: DriverHostSpec, deps: HostDeps): DriverHo
       exited: new Promise<void>((resolve) => (settleExit = resolve)),
       gone: false,
       ended: false,
+      activity: createActivity(idleMs, () => {
+        if (current === running) void stop();
+      }),
     };
     running.ready = (async () => {
       try {
@@ -145,10 +156,12 @@ export function createDriverHost(spec: DriverHostSpec, deps: HostDeps): DriverHo
         throw lost('crashed', `The ${spec.displayName} driver couldn’t start`);
       }
       running.child = child;
+      live.add(running);
       const stderr = createStderrLog({
         driverId: spec.driverId,
         logger: deps.logger,
         redact: secrets.redact,
+        longestSecret: secrets.longest,
       });
       child.stderr?.on('data', (chunk: Buffer) => stderr.push(chunk));
       child.stderr?.on('error', () => undefined);
@@ -163,6 +176,7 @@ export function createDriverHost(spec: DriverHostSpec, deps: HostDeps): DriverHo
         });
         if (child.pid === undefined) {
           running.gone = true;
+          live.delete(running);
           settleExit();
         }
         end(running, 'crashed', `The ${spec.displayName} driver couldn’t start`, false);
@@ -172,6 +186,7 @@ export function createDriverHost(spec: DriverHostSpec, deps: HostDeps): DriverHo
         end(running, 'crashed', `The ${spec.displayName} driver stopped unexpectedly`, false);
       });
       child.on('close', (code, signal) => {
+        live.delete(running);
         stderr.end();
         running.gone = true;
         settleExit();
@@ -249,8 +264,8 @@ export function createDriverHost(spec: DriverHostSpec, deps: HostDeps): DriverHo
       } finally {
         clearTimeout(timer);
       }
-      activity.touch();
-      return activity.track(client);
+      running.activity.touch();
+      return running.activity.track(client);
     })();
     // A start that failed is gone: the next call tries again.
     running.ready.catch(() => {
@@ -264,7 +279,7 @@ export function createDriverHost(spec: DriverHostSpec, deps: HostDeps): DriverHo
     if (!running) return;
     stopping = running;
     current = null;
-    activity.reset();
+    running.activity.reset();
     const client = await running.ready.catch(() => null);
     const { child } = running;
     if (!child || running.gone) return;
@@ -306,5 +321,15 @@ export function createDriverHost(spec: DriverHostSpec, deps: HostDeps): DriverHo
     },
     stop,
     pid: () => current?.child?.pid ?? null,
+    killAll() {
+      for (const running of live) {
+        stopping = running;
+        running.activity.reset();
+        running.child?.stdin?.end();
+        const pid = running.child?.pid;
+        if (pid !== undefined) killPidTreeNow(pid);
+      }
+      current = null;
+    },
   };
 }

@@ -192,6 +192,24 @@ describe('what the driver builds', () => {
     await expect(holding({ select: 'SELECT * FROM t' }).select(select)).resolves.toBe('SELECT * FROM t');
   });
 
+  // Review of #493, M2: a secret that is also in what the core sent (a database or column named like the password) is
+  // the core's own text coming back, not the driver smuggling it in.
+  it('built SQL holding a secret the core itself sent in the request is fine', async () => {
+    const secrets = createSecretSet();
+    secrets.add(['postgres-shared']);
+    const dialect = createProfileDialect(
+      'fake',
+      FAKE_DIALECT_PROFILE,
+      remote({ select: 'SELECT "postgres-shared" FROM t' }),
+      secrets.redact,
+      secrets.holds,
+    );
+    await expect(dialect.select({ ...select, columns: ['postgres-shared'] })).resolves.toBe(
+      'SELECT "postgres-shared" FROM t',
+    );
+    await expect(dialect.select(select)).rejects.toEqual(internal);
+  });
+
   it('a read keeps its comments', async () => {
     const sql = 'SELECT * FROM t -- fake:{"op":"select;"}';
     await expect(

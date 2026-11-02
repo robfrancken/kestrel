@@ -7,6 +7,9 @@ import { createCoreClient, createMemoryPair } from '@suite/rpc';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { createMemoryStore, silentLogger, startCore, type CoreHandle } from '#core/index';
+import type { Logger } from '#core/services';
+import { recordingLogger } from './fixtures';
+import { alive, until } from './harness';
 import { installFakeDriver } from './fixtures/install-fake';
 
 // WP 5.1 PR 6: a driver installed in <dataDir>/drivers is listed by drivers.list beside the built-in ones, a URL with
@@ -21,14 +24,18 @@ afterEach(() => {
   }
 });
 
-async function start(install: boolean) {
+async function start(
+  install: boolean,
+  extra: { args?: string[]; before?: (dir: string) => Promise<void>; logger?: Logger } = {},
+) {
   const dir = mkdtempSync(path.join(tmpdir(), 'suite-registration-'));
-  if (install) await installFakeDriver(dir, { id: 'fake-driver', engine: 'fakex' });
+  await extra.before?.(dir);
+  if (install) await installFakeDriver(dir, { id: 'fake-driver', engine: 'fakex', args: extra.args ?? [] });
   const core = startCore({
     parentPort: null,
     paths: { dataDir: dir, tempDir: path.join(dir, 'tmp'), logsDir: path.join(dir, 'logs') },
     store: createMemoryStore(),
-    logger: silentLogger,
+    logger: extra.logger ?? silentLogger,
     validateResults: true,
   });
   handles.push({ core, dir });
@@ -84,6 +91,42 @@ describe.runIf(process.platform !== 'win32')('external drivers in the core', () 
     });
     expect(result).toMatchObject({ ok: false });
     expect(JSON.stringify(result)).toMatch(/network gate/);
+  });
+
+  // Review of #493, H1: a manifest whose two engines claim one URL scheme can't stop the core starting.
+  it('starts, without it, when a driver’s own engines claim one URL scheme twice', async () => {
+    const core = await start(true, {
+      before: async (dir) => {
+        const { manifest } = await installFakeDriver(dir, { id: 'twice-driver', engine: 'twice-a' });
+        const [engine] = manifest.engines;
+        const second = { ...engine!, info: { ...engine!.info, engine: 'twice-b', urlSchemes: ['twice-a'] } };
+        await installFakeDriver(dir, {
+          id: 'twice-driver',
+          engine: 'twice-a',
+          manifest: { engines: [engine!, second] },
+        });
+      },
+    });
+    const engines = (await core.drivers.list()).map((driver) => driver.engine);
+    expect(engines).toContain('fakex');
+    expect(engines).not.toContain('twice-a');
+  });
+
+  // Review of #493, H2: the core's close kills every driver at once, without waiting, so none outlives a core that
+  // exits right after (core-entry.ts), even one that ignores its stdin's end.
+  it('kills a running driver on close, without awaiting, even one that ignores stdin’s end', async () => {
+    const logger = recordingLogger();
+    const handle = handles.length;
+    const core = await start(true, { args: ['--ignore-stdin-end', '--report-pid'], logger });
+    await core.connections.test({ draft: draft('fakex') });
+    await until(() => logger.lines.some((line) => JSON.stringify(line).includes('pid: ')));
+    const line = JSON.stringify(logger.lines.find((entry) => JSON.stringify(entry).includes('pid: ')));
+    const pid = Number(/pid: (\d+)/.exec(line)?.[1]);
+    expect(alive(pid)).toBe(true);
+    const { core: started, dir } = handles.splice(handle, 1)[0]!;
+    started.close();
+    rmSync(dir, { recursive: true, force: true });
+    await until(() => !alive(pid), 1000);
   });
 
   it('lists only the built-in drivers without a drivers folder', async () => {

@@ -21,8 +21,14 @@ export interface SecretSet {
   add: (values: readonly (string | null | undefined)[]) => () => void;
   /** `text` with every secret held, then anything shaped like a secret, replaced by [redacted]. */
   redact: (text: string) => string;
-  /** Whether `text` holds a secret held now, of a length redaction replaces (review of #480: built SQL never does). */
-  holds: (text: string) => boolean;
+  /**
+   * Whether `text` holds a secret held now (of a length redaction replaces) that `sent`, what the core itself sent,
+   * doesn't: built SQL never may (review of #480), but a database or value named like the password comes back as the
+   * core's own text (review of #493, M2).
+   */
+  holds: (text: string, sent?: string) => boolean;
+  /** The longest secret held now, in characters: how far past a cut a secret can reach. */
+  longest: () => number;
 }
 
 export function createSecretSet(lingerMs = SECRET_LINGER_MS): SecretSet {
@@ -47,7 +53,11 @@ export function createSecretSet(lingerMs = SECRET_LINGER_MS): SecretSet {
       };
     },
     redact: (text) => redactSecretShapes(redactTexts(text, [...held.keys()])),
-    holds: (text) => redactTexts(text, [...held.keys()]) !== text,
+    longest: () => Math.max(0, ...[...held.keys()].map((value) => value.length)),
+    holds(text, sent = '') {
+      const smuggled = [...held.keys()].filter((value) => !sent.includes(value));
+      return redactTexts(text, smuggled) !== text;
+    },
   };
 }
 

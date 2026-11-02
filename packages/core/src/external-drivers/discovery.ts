@@ -132,14 +132,27 @@ interface Claims {
   extensions: Set<string>;
 }
 
-/** What an earlier driver already claims of this manifest's, or null. */
-function claimedByEarlier(manifest: DriverManifest, claims: Claims): string | null {
+/**
+ * Why this manifest's claims can't join the ones so far: an engine, URL scheme or file extension an earlier driver
+ * claims, or one two of its own engines claim (review of #493, H1: the registry would throw at start). Null when none.
+ */
+function claimClash(manifest: DriverManifest, claims: Claims): string | null {
+  const own: Claims = { engines: new Set(), schemes: new Set(), extensions: new Set() };
+  const sources = [
+    [claims, 'belongs to a driver whose id sorts first'],
+    [own, 'is claimed by more than one of its engines'],
+  ] as const;
   for (const { info } of manifest.engines) {
-    if (claims.engines.has(info.engine)) return `engine ${info.engine}`;
-    const scheme = info.urlSchemes.find((s) => claims.schemes.has(s));
-    if (scheme !== undefined) return `URL scheme ${scheme}`;
-    const extension = info.fileExtensions.find((e) => claims.extensions.has(e));
-    if (extension !== undefined) return `file extension ${extension}`;
+    for (const [taken, why] of sources) {
+      if (taken.engines.has(info.engine)) return `engine ${info.engine} ${why}`;
+      const scheme = info.urlSchemes.find((s) => taken.schemes.has(s));
+      if (scheme !== undefined) return `URL scheme ${scheme} ${why}`;
+      const extension = info.fileExtensions.find((e) => taken.extensions.has(e));
+      if (extension !== undefined) return `file extension ${extension} ${why}`;
+    }
+    own.engines.add(info.engine);
+    for (const scheme of info.urlSchemes) own.schemes.add(scheme);
+    for (const extension of info.fileExtensions) own.extensions.add(extension);
   }
   return null;
 }
@@ -217,7 +230,7 @@ function availability(
  * POSIX, from the drivers folder down, before its manifest is read); a folder whose name isn't its manifest's id and
  * version; a manifest that isn't a regular file, is over 1 MiB or is invalid; an engine, URL scheme or file extension a
  * built-in claims, or the schemes http, https and file; and an engine, scheme or extension an earlier driver id (by
- * sort order) claims.
+ * sort order) claims, or two of its own engines claim (review of #493, H1).
  */
 export function discoverExternalDrivers(opts: DiscoveryOptions): DiscoveredDriver[] {
   const { driversDir, logger } = opts;
@@ -268,9 +281,9 @@ export function discoverExternalDrivers(opts: DiscoveryOptions): DiscoveredDrive
       skip(dir, clash, id);
       continue;
     }
-    const taken = claimedByEarlier(manifest, claims);
+    const taken = claimClash(manifest, claims);
     if (taken !== null) {
-      skip(dir, `${taken} belongs to a driver whose id sorts first`, id);
+      skip(dir, taken, id);
       continue;
     }
     for (const { info } of manifest.engines) {

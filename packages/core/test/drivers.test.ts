@@ -1,7 +1,13 @@
 import { createFakeDriver } from '@suite/driver-api';
 import { describe, expect, it } from 'vitest';
 
-import { collectDrivers, createDriverRegistry, loadBuiltinDrivers } from '../src/server/drivers';
+import {
+  claimClash,
+  collectDrivers,
+  createClaims,
+  createDriverRegistry,
+  loadBuiltinDrivers,
+} from '../src/server/drivers';
 
 describe('driver registry', () => {
   it('discovers the eight built-in engines from src/drivers', () => {
@@ -57,6 +63,21 @@ describe('driver registry', () => {
         createDriverRegistry([{ ...descriptor, info: { ...descriptor.info, urlSchemes: [scheme] } }]),
       ).toThrow(/can’t claim the URL scheme/);
     }
+  });
+
+  // Review of #493, H1: the registry's rule, shared with loadExternalDrivers, which drops an external driver that would
+  // break it instead of letting the core fail to start.
+  it('names what a driver would claim twice, against the claims so far', () => {
+    const claims = createClaims([createFakeDriver({ engine: 'one' }).descriptor.info]);
+    const info = (engine: string, urlSchemes: string[], fileExtensions: string[] = []) => ({
+      ...createFakeDriver({ engine }).descriptor.info,
+      urlSchemes,
+      fileExtensions,
+    });
+    expect(claimClash(claims, info('one', ['other']))).toMatch(/engine "one"/);
+    expect(claimClash(claims, info('two', ['fake']))).toMatch(/URL scheme "fake"/);
+    expect(claimClash(claims, info('two', ['https']))).toMatch(/can’t claim the URL scheme "https"/);
+    expect(claimClash(claims, info('two', ['two'], ['db']))).toBeNull();
   });
 
   it('accepts the built-in drivers’ schemes and extensions together', () => {

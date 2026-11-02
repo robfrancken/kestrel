@@ -301,9 +301,9 @@ export function startCore(options: StartCoreOptions): CoreHandle {
     close() {
       parentPort?.off('message', onParentMessage);
       closeHooks(services);
-      // Each running driver gets shutdown and exit, and its tree is killed 2 s later; a core that dies instead
-      // ends their stdin, which protocol 1.0 makes them exit on.
-      void external.stop();
+      // The process exits right after this (core-entry.ts), so no driver gets a graceful stop: each one's stdin ends
+      // and its process group is killed now (review of #493, H2). Idle stops stay graceful.
+      external.killAll();
       projects.close();
       themesWatcher.close();
       themes.close();

@@ -40,8 +40,8 @@ export function createProfileDialect(
   remote: RemoteBuilders,
   /** The driver's redaction: its structure warnings are text it wrote. */
   redact: (text: string) => string,
-  /** Whether a text holds a secret the driver's sessions hold: built SQL never may (review of #480). */
-  holdsSecret: (text: string) => boolean = () => false,
+  /** Whether a text holds a secret the driver's sessions hold that `sent` doesn't (review of #480, #493 M2). */
+  holdsSecret: (text: string, sent: string) => boolean = () => false,
 ): Dialect {
   const { open, close } = profile.identifier;
   const quote = (name: string): string => `${open}${name.replaceAll(close, close + close)}${close}`;
@@ -104,10 +104,13 @@ export function createProfileDialect(
   };
 
   const dialect = profile.sqlToolsDialect;
-  /** One statement as the lexer reads it, of `kind` when given, within the size cap, and holding no secret. */
-  const checked = (sql: string, kind: 'read' | 'write' | null): string => {
+  /**
+   * One statement as the lexer reads it, of `kind` when given, within the size cap, and holding no secret the request
+   * (`sent`, as the core serialized it) didn't hold already.
+   */
+  const checked = (sql: string, kind: 'read' | 'write' | null, sent: string): string => {
     if (Buffer.byteLength(sql) > BUILT_STATEMENT_MAX_BYTES) throw refused('is too long');
-    if (holdsSecret(sql)) throw refused('holds a password or key a session was given');
+    if (holdsSecret(sql, sent)) throw refused('holds a password or key a session was given');
     if (countStatements(sql, dialect) !== 1) throw refused('holds more than one statement');
     if (kind !== null && classify(sql, dialect).kind !== kind)
       throw refused(
@@ -123,18 +126,20 @@ export function createProfileDialect(
     quoteIdentifier: quote,
     qualify,
     literal: (value) => literal(value),
-    select: async (q) => checked(await remote.select(q), 'read'),
-    count: async (q) => checked(await remote.count(q), 'read'),
+    select: async (q) => checked(await remote.select(q), 'read', JSON.stringify(q)),
+    count: async (q) => checked(await remote.count(q), 'read', JSON.stringify(q)),
     async rowChanges(input) {
       const statements = await remote.rowChanges(input);
       if (statements.length > 4 * input.changes.length + 2) throw refused('holds too many statements');
-      return statements.map((sql) => checked(sql, 'write'));
+      const sent = JSON.stringify(input);
+      return statements.map((sql) => checked(sql, 'write', sent));
     },
     async structure(op, current): Promise<StructureStatements> {
       const built = await remote.structure(op, current);
+      const sent = JSON.stringify([op, current]);
       if (built.statements.length > STRUCTURE_STATEMENTS_MAX) throw refused('holds too many statements');
       return {
-        statements: built.statements.map((sql) => checked(sql, null)),
+        statements: built.statements.map((sql) => checked(sql, null, sent)),
         // Text the driver wrote, shown in the structure preview: redacted and cut as notices are (review of #480).
         warnings: built.warnings
           .slice(0, STRUCTURE_WARNINGS_MAX)

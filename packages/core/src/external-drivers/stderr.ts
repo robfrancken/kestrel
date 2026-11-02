@@ -1,13 +1,15 @@
 import type { Logger } from '#core/services';
 import { cutUtf8 } from '../util/utf8';
 
-// A driver's stderr (WP 5.1 §3.2.4): a log, never protocol. Each line is cut at 8 KiB, redacted with the secrets the
-// driver was given, and logged at info with the driver's id. At most 200 lines are kept per 10 s; then one line says
-// how many were dropped, so a driver that floods stderr costs a bounded log.
+// A driver's stderr (WP 5.1 §3.2.4): a log, never protocol. Each line is redacted with the secrets the driver was
+// given, then cut at 8 KiB (redacting first, so a secret across the cut never shows in part: review of #493, L1), and
+// logged at info with the driver's id. At most 200 lines and 256 KiB are kept per 10 s (L2); then one line says how
+// many were dropped, so a driver that floods stderr costs a bounded log.
 
 export const STDERR_LINE_MAX_BYTES = 8 * 1024;
 export const STDERR_LINES_PER_WINDOW = 200;
 export const STDERR_WINDOW_MS = 10_000;
+export const STDERR_BYTES_PER_WINDOW = 256 * 1024;
 
 export interface StderrLog {
   push(chunk: Uint8Array | string): void;
@@ -19,6 +21,8 @@ export function createStderrLog(opts: {
   driverId: string;
   logger: Logger;
   redact: (text: string) => string;
+  /** The longest secret held, in characters: a line is kept that far past the cut, so redaction sees it whole. */
+  longestSecret?: () => number;
   now?: () => number;
 }): StderrLog {
   const now = opts.now ?? Date.now;
@@ -27,6 +31,7 @@ export function createStderrLog(opts: {
   let partial = '';
   let windowStart = now();
   let kept = 0;
+  let keptBytes = 0;
   let dropped = 0;
 
   const write = (line: string): void =>
@@ -43,19 +48,23 @@ export function createStderrLog(opts: {
       reportDropped();
       windowStart = now();
       kept = 0;
+      keptBytes = 0;
     }
-    if (kept >= STDERR_LINES_PER_WINDOW) {
+    const cut = cutUtf8(opts.redact(text.endsWith('\r') ? text.slice(0, -1) : text), STDERR_LINE_MAX_BYTES);
+    const bytes = Buffer.byteLength(cut);
+    if (kept >= STDERR_LINES_PER_WINDOW || keptBytes + bytes > STDERR_BYTES_PER_WINDOW) {
       dropped++;
       return;
     }
     kept++;
-    write(cutUtf8(opts.redact(text.endsWith('\r') ? text.slice(0, -1) : text), STDERR_LINE_MAX_BYTES));
+    keptBytes += bytes;
+    write(cut);
   }
 
-  /** Adds text to the current line, keeping no more than the cap (and a little for a cut character). */
+  /** Adds text to the current line: the cap, a secret's length past it, and a little for a cut character. */
   const append = (text: string): void => {
-    if (partial.length <= STDERR_LINE_MAX_BYTES)
-      partial += text.slice(0, STDERR_LINE_MAX_BYTES + 4 - partial.length);
+    const room = STDERR_LINE_MAX_BYTES + (opts.longestSecret?.() ?? 0) + 4;
+    if (partial.length < room) partial += text.slice(0, room - partial.length);
   };
 
   return {

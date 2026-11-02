@@ -104,6 +104,31 @@ describe.runIf(posix)('the external driver host', () => {
     expect(Date.now() - started).toBeLessThan(4500);
   });
 
+  // Review of #493, H2: killAll() is synchronous, for a core about to exit: no driver outlives it.
+  it('killAll() kills a driver that ignores stdin’s end, without awaiting anything', async () => {
+    const hosted = await hostedFake({ args: ['--ignore-stdin-end'] });
+    await connect(hosted);
+    const pid = hosted.host.pid()!;
+    hosted.host.killAll();
+    await until(() => !alive(pid), 1000);
+  });
+
+  // Review of #493, M1: each process keeps its own count of sessions and calls, so a crashed process's calls ending
+  // late can't make the next process look idle.
+  it('a crashed process’s calls ending late don’t stop the next process as idle', async () => {
+    const hosted = await hostedFake({}, { idleMs: 300 });
+    const first = await connect(hosted);
+    const sleeping = run(first, fakeSql.sleep(30)).catch(() => undefined);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    process.kill(hosted.host.pid()!, 'SIGKILL');
+    await sleeping;
+    const second = await connect(hosted);
+    const pid = hosted.host.pid()!;
+    await run(second, fakeSql.sleep(1));
+    expect(alive(pid)).toBe(true);
+    expect(hosted.host.pid()).toBe(pid);
+  });
+
   describe('robustness (approval change 9)', () => {
     it('a binary deleted, or made non-executable, after the check fails the start, and the core goes on', async () => {
       for (const spoil of [(file: string) => rmSync(file), (file: string) => chmodSync(file, 0o644)]) {
