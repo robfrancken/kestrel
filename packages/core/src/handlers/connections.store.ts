@@ -11,18 +11,15 @@ import {
   type SecretKey,
 } from '@suite/contracts';
 import type { DriverDescriptor } from '@suite/driver-api';
-import { startupProblems } from '@suite/sql-tools';
 import { v7 as uuidv7 } from 'uuid';
 
 import { pathGrantsOf } from '../files';
 import { uniqueName } from '../importers/common';
 import { readSourceFile } from '../importers/source-file';
 import { removeTargetLinks } from '../projects/service';
-import { preConnectProblems } from '../runtime/pre-connect';
+import { endpointChanged } from '../runtime/endpoint';
 import { egressOf, runtimeInternals } from '../runtime/internals';
-import { engineDialect } from '../runtime/safety';
-import { refuseCloudConflict } from '../runtime/connection-manager';
-import { refuseCloudProblems } from '../tunnels/validate';
+import { validateRunnable } from '../runtime/runnable';
 import { defineHandlers, type HandlerContext } from '../server/handlers';
 import type { CoreServices } from '../services';
 import type { AppStore } from '../store/types';
@@ -63,44 +60,6 @@ async function secretStorageWeak(services: CoreServices): Promise<boolean> {
 /** Ends a connection's egress rules once nothing open still works on them (hand-built test services have none). */
 function forgetEndpoint(services: CoreServices, id: string): void {
   if (egressOf(services)) runtimeInternals(services).connections.forgetEndpoint(id);
-}
-
-/** Whether a saved connection now reaches a different host: its egress rule no longer fits. */
-const endpointChanged = (
-  before: Pick<ConnectionConfig, 'host' | 'port' | 'socketPath' | 'ssh'>,
-  after: Pick<ConnectionConfig, 'host' | 'port' | 'socketPath' | 'ssh'>,
-): boolean =>
-  before.host !== after.host ||
-  before.port !== after.port ||
-  before.socketPath !== after.socketPath ||
-  JSON.stringify(before.ssh) !== JSON.stringify(after.ssh);
-
-/**
- * Refuses startup SQL that does more than change session settings or read, and a pre-connect command that breaks the
- * rules (database 1.x §7.3), before anything is encrypted or stored.
- */
-function validateRunnable(services: CoreServices, draft: ConnectionDraft): void {
-  refuseCloudConflict(draft);
-  refuseCloudProblems(draft);
-  if (draft.startupSql?.trim()) {
-    const problems = startupProblems(draft.startupSql, engineDialect(services.drivers, draft.engine));
-    if (problems.length > 0)
-      throw suiteError('INVALID_INPUT', 'Startup SQL may only change session settings or read', {
-        data: { field: 'startupSql', problems },
-      });
-  }
-  if (draft.preConnect) {
-    const problems = preConnectProblems(draft.preConnect, process.platform);
-    const first = problems[0];
-    if (first)
-      throw suiteError(
-        'INVALID_INPUT',
-        `The pre-connect command isn't valid (${first.field}: ${first.reason})`,
-        {
-          data: { field: first.field, problems },
-        },
-      );
-  }
 }
 
 /** Creates or updates a connection from a draft (`connections.save`). Nothing is written until encryption succeeded. */
