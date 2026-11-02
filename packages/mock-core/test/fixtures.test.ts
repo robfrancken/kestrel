@@ -66,6 +66,8 @@ describe('fixture connections and drivers', () => {
       'cloudToolsMissing',
       // WP 5.20 (2.47.0).
       'sync',
+      // WP 5.2 (2.48.0).
+      'plugins',
     ]);
     expect(Object.keys(SCENARIOS).sort()).toEqual([...SCENARIO_NAMES].sort());
   });

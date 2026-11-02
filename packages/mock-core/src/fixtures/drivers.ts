@@ -385,7 +385,7 @@ export const DRIVERS: readonly DriverInfo[] = [
  * Drivers from outside {brand} (WP 5.1), listed in the `externalDrivers` scenario: CSV files, served by the mock's
  * SQLite engine, and one that speaks a newer protocol, so it is listed but can't be connected.
  */
-const EXTERNAL_DRIVERS: readonly DriverInfo[] = [
+export const EXTERNAL_DRIVERS: readonly DriverInfo[] = [
   {
     engine: 'csv',
     displayName: 'CSV files',

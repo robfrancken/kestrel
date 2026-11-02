@@ -45,6 +45,7 @@ export const NAMESPACE_OWNERS: Readonly<Record<string, 'shared' | 'database'>> =
   servers: 'shared',
   themes: 'shared', // theming design §5
   egress: 'shared', // suite principles and shell §3–§7
+  plugins: 'shared', // WP 5.2 (2.48.0): the plugin manager
   timeline: 'shared',
   notifications: 'shared',
   notification: 'shared',
