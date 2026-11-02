@@ -16,7 +16,7 @@ import type { AppStore, SyncEntityRecord, SyncItemRecord } from '../store/types'
 import { canonicalJson } from '../util/canonical';
 import { decide, type Base, type Decision, type Side } from './decide';
 import { ADAPTERS, adapterOf, type AdapterContext, type EntityAdapter } from './entities';
-import type { SealedSecrets } from './entities/types';
+import { SyncHold, type SealedSecrets } from './entities/types';
 import { entityPath, SYNC_FORMAT_VERSION, type SyncEnvelope } from './format';
 import type { Transport } from './transport';
 
@@ -54,7 +54,10 @@ export interface EngineDeps {
   fileOptions: (engine: string) => ReadonlySet<string>;
   /** connections.save's checks (runtime/runnable.ts). */
   validateConnection: (draft: ConnectionDraft) => void;
-  /** PR 5: the MAC of an entity's secrets (crypto.ts secretsMac), part of its hash; null without the key. */
+  /**
+   * PR 5: the MAC of an entity's secrets (crypto.ts secretsMac), part of its hash; null without the key. `envelope` is
+   * the folder's version, null for this computer's.
+   */
   secretsMac?(kind: SyncEntityKind, id: string, envelope: SyncEnvelope | null): string | null;
   /** PR 5: why the folder's version of an entity must wait for the user here; [] applies it. */
   guard?(input: GuardInput): SyncHoldReason[];
@@ -68,6 +71,10 @@ export interface EngineDeps {
     local: unknown,
     carried: SealedSecrets | null,
   ): SealedSecrets | null;
+  /**
+   * PR 5: stores the secrets of a connection's sealed block that open (secrets.ts importSecrets); it never deletes one.
+   */
+  importSecrets?: AdapterContext['importSecrets'];
   /** PR 6: a synced version changed a connection's endpoint (connections.save's forgetEndpoint). */
   onEndpointChanged?: (id: string) => void;
   /** PR 6: a synced deletion removed an entity here (the delete handler's cleanup: close, forgetEndpoint, links). */
@@ -113,6 +120,11 @@ export interface ItemData {
   changes: { field: string; local: string | null; remote: string | null }[];
   /** A conflict's losing version (Use the other version), or the held version (Apply). */
   other: KeptVersion & { side: 'local' | 'remote' };
+  /**
+   * `conflict`: a hold Use the other version made from a conflict's loser. The folder holds this computer's winning
+   * version, the base, so it is never taken for "the folder went back to the base" (review of #515, item 1).
+   */
+  origin?: 'conflict';
 }
 
 /** The leaves of a value as `path → text`, for the review list's field changes. */
@@ -171,7 +183,15 @@ interface Entity {
 
 type ContextDeps = Pick<
   EngineDeps,
-  'store' | 'now' | 'fileOptions' | 'validateConnection' | 'onEndpointChanged' | 'onDeleted' | 'logger'
+  | 'store'
+  | 'now'
+  | 'fileOptions'
+  | 'validateConnection'
+  | 'onEndpointChanged'
+  | 'onDeleted'
+  | 'logger'
+  | 'guard'
+  | 'importSecrets'
 >;
 
 const contextOf = (deps: ContextDeps): AdapterContext => ({
@@ -180,6 +200,7 @@ const contextOf = (deps: ContextDeps): AdapterContext => ({
   validateConnection: deps.validateConnection,
   now: () => deps.now().toISOString(),
   ...(deps.onEndpointChanged ? { onEndpointChanged: deps.onEndpointChanged } : {}),
+  ...(deps.importSecrets ? { importSecrets: deps.importSecrets } : {}),
 });
 
 /** The delete handler's cleanup after a synced removal; a failure is logged, the removal stands. */
@@ -369,7 +390,13 @@ export async function runSync(
         remember(entity, 'conflict', 'remote', []);
         entity.decision = { action: 'conflict', winner: 'local' };
       }
-    } else if (entity.decision.action === 'import' || entity.decision.action === 'conflict') {
+    } else if (
+      entity.decision.action === 'import' ||
+      entity.decision.action === 'conflict' ||
+      // The folder's version went back to the base both agreed on: nothing is waiting any more (review of #508).
+      ((entity.remoteSide?.hash ?? null) === (entity.base?.baseHash ?? null) &&
+        (JSON.parse(held.data) as ItemData).origin !== 'conflict')
+    ) {
       // Still waiting for the user: the folder's version stays held, re-evaluated below with the newest one.
       store.sync.items.remove([held.id]);
       items.delete(held.id);
@@ -409,8 +436,12 @@ export async function runSync(
     }
     try {
       if (entity.remote === null) entity.adapter.remove(ctx, entity.id);
-      else entity.adapter.apply(ctx, entity.id, entity.remoteData, secrets);
+      else await entity.adapter.apply(ctx, entity.id, entity.remoteData, secrets);
     } catch (cause) {
+      if (cause instanceof SyncHold) {
+        remember(entity, 'held', 'remote', cause.reasons);
+        continue;
+      }
       report.skipped++;
       deps.logger.warn('A synced version was not applied', {
         kind: entity.kind,
@@ -511,12 +542,38 @@ export async function resolveItems(
     const { other } = JSON.parse(item.data) as ItemData;
     const adapter = adapterOf(item.kind);
     const base = store.sync.entities.get(item.kind, item.entityId);
+    if (keep === 'remote' && item.type === 'conflict' && other.side === 'remote' && deps.guard) {
+      // The other version is the folder's: it is guarded as an import would be, and held instead of applied.
+      const local = adapter.list(ctx).get(item.entityId) ?? null;
+      const incoming = other.hash === null ? null : adapter.parse(item.entityId, other.data);
+      const reasons = deps.guard({
+        kind: item.kind,
+        id: item.entityId,
+        local,
+        incoming,
+        secrets: other.envelope?.secrets ?? null,
+        deletions: { count: incoming === null ? 1 : 0, of: adapter.list(ctx).size },
+      });
+      if (reasons.length > 0) {
+        const record = JSON.parse(item.data) as ItemData;
+        const heldId = itemId(item.kind, item.entityId, 'held');
+        store.sync.items.remove([id]);
+        store.sync.items.add({
+          ...item,
+          id: heldId,
+          type: 'held',
+          data: JSON.stringify({ ...record, reasons, origin: 'conflict' }),
+          at: deps.now().toISOString(),
+        });
+        continue;
+      }
+    }
     if (keep === 'remote') {
       if (other.hash === null) {
         adapter.remove(ctx, item.entityId);
         await deleted(deps, item.kind, item.entityId);
       } else
-        adapter.apply(
+        await adapter.apply(
           ctx,
           item.entityId,
           adapter.parse(item.entityId, other.data),

@@ -287,8 +287,9 @@ describe('mintEntraToken, clientSecret', () => {
       ['AADSTS7000222', 'denied'],
       ['AADSTS700016', 'targetNotFound'],
       ['AADSTS90002', 'targetNotFound'],
-      ['AADSTS700082', 'signInExpired'],
-      ['AADSTS50173', 'signInExpired'],
+      // Under a client secret these aren't an `az login` to redo (review of #512, 4).
+      ['AADSTS700082', 'denied'],
+      ['AADSTS50173', 'denied'],
     ];
     for (const [code, reason] of rows) {
       const server = await tokenServer(() => ({
@@ -329,5 +330,113 @@ describe('mintEntraToken, clientSecret', () => {
     await expect(mintEntraToken({ ...CLIENT, clientId: null }, deps)).rejects.toMatchObject({
       code: 'INVALID_INPUT',
     });
+  });
+});
+
+describe('review of #512', () => {
+  const JWT_VALUE = 'eyJhbGciOiJub25lIn0.eyJzdWIiOiJ4In0.c2ln';
+  /** `az` stood in for by a runner that answers `answer` and records the invocation's timeout. */
+  const azAnswering = (answer: object) => {
+    const timeouts: number[] = [];
+    const { deps } = setup();
+    const withRun: EntraDeps = {
+      ...deps,
+      oneShot: {
+        ...deps.oneShot,
+        run: (invocation) => {
+          timeouts.push(invocation.timeoutMs ?? -1);
+          return Promise.resolve({ stdout: JSON.stringify(answer), exitCode: 0, durationMs: 1 });
+        },
+      },
+    };
+    return { deps: withRun, timeouts };
+  };
+
+  it('gives az 60 s (item 1)', async () => {
+    const { deps, timeouts } = azAnswering({
+      accessToken: JWT_VALUE,
+      expires_on: Math.floor(Date.now() / 1000) + 3600,
+    });
+    await mintEntraToken(DEFAULT, deps);
+    expect(timeouts).toEqual([60_000]);
+  });
+
+  it('takes 15 minutes for an expiry in the past or more than 24 h ahead, on every path (item 2)', async () => {
+    const nowS = Math.floor(Date.now() / 1000);
+    for (const answer of [
+      { accessToken: JWT_VALUE, expires_on: nowS - 60 },
+      { accessToken: JWT_VALUE, expires_on: nowS + 3 * 24 * 3600 },
+      { accessToken: JWT_VALUE, expiresOn: '2099-01-01 00:00:00.000000' },
+      { accessToken: JWT_VALUE, expiresOn: '2000-01-01 00:00:00.000000' },
+    ]) {
+      const before = Date.now();
+      const token = await mintEntraToken(DEFAULT, azAnswering(answer).deps);
+      expect(token.expiresAt - before, JSON.stringify(answer)).toBeGreaterThanOrEqual(15 * 60_000);
+      expect(token.expiresAt - Date.now(), JSON.stringify(answer)).toBeLessThanOrEqual(15 * 60_000);
+    }
+  });
+
+  it('gives the Entra POST its own deadline, answering TIMEOUT (item 3)', async () => {
+    const server = http.createServer(() => undefined);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as AddressInfo;
+    try {
+      const { gate } = gateFor([port]);
+      const { deps } = setup({}, gate, `http://127.0.0.1:${port}`);
+      await expect(mintEntraToken(CLIENT, { ...deps, timeoutMs: 200 })).rejects.toMatchObject({
+        code: 'TIMEOUT',
+      });
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
+  });
+
+  it('answers CANCELLED when the caller cancels while Entra’s answer is read (item 6)', async () => {
+    const server = http.createServer((_req, res) => {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.write('{"access_token":');
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as AddressInfo;
+    try {
+      const { gate } = gateFor([port]);
+      const { deps } = setup({}, gate, `http://127.0.0.1:${port}`);
+      const controller = new AbortController();
+      const minting = mintEntraToken(CLIENT, { ...deps, signal: controller.signal });
+      setTimeout(() => controller.abort(), 150);
+      await expect(minting).rejects.toMatchObject({ code: 'CANCELLED' });
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
+  });
+
+  it('doesn’t name az in a client-secret failure (item 4)', async () => {
+    const server = await tokenServer(() => ({
+      status: 401,
+      json: { error: 'invalid_client', error_description: 'AADSTS7000215: Invalid client secret.' },
+    }));
+    try {
+      const { gate } = gateFor([server.port]);
+      const error = (await mintEntraToken(CLIENT, setup({}, gate, server.origin).deps).catch(
+        (e: unknown) => e,
+      )) as {
+        data: Record<string, unknown>;
+      };
+      expect(error.data).toMatchObject({ phase: 'token', reason: 'denied' });
+      expect(error.data['tool']).toBeUndefined();
+    } finally {
+      server.close();
+    }
+  });
+
+  it('refuses a client id that isn’t a GUID before anything is sent (item 6)', async () => {
+    const { deps } = setup();
+    for (const clientId of ['my-app', '99999999-8888-7777-6666', '../token'])
+      await expect(mintEntraToken({ ...CLIENT, clientId }, deps), clientId).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+        data: { reason: 'cloudField', problems: [{ field: 'auth.clientId', reason: 'format' }] },
+      });
   });
 });

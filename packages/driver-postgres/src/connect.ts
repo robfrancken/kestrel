@@ -140,6 +140,15 @@ export async function connectPostgres(
     // profile lets plain text go there.
     if (params.ssl.mode !== 'prefer' || !plaintext || (error as Error).message !== NO_SSL_MESSAGE)
       throw hinted(error);
+    // A cloud sign-in's token goes over TLS only (WP 5.19 §3.5), as MySQL's cleartext guard does.
+    if (params.cloudToken)
+      throw suiteError(
+        'TLS_ERROR',
+        'The server has no TLS, and a cloud sign-in’s token is sent only over TLS.',
+        {
+          hint: 'Turn on TLS on the server, or sign in with a password.',
+        },
+      );
     try {
       opened = await open(pgClientConfig(params, { plain: true, profile: own }), signal);
     } catch (plain) {

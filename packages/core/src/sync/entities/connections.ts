@@ -9,7 +9,8 @@ import {
 import { z } from 'zod';
 
 import { endpointChanged } from '#core/runtime/endpoint';
-import type { AdapterContext, EntityAdapter } from './types';
+import { endpointOf } from '../guards';
+import { SyncHold, type AdapterContext, type EntityAdapter } from './types';
 
 // Connections (WP 5.20 plan §3.1): everything but what belongs to this computer. Kept here: the SQLite file and
 // socket, TLS files, each hop's key file, options of kind `file`, the kubeconfig, the pre-connect command, the secret
@@ -122,14 +123,28 @@ export const connectionsAdapter: EntityAdapter<PortableConnection> = {
       throw new Error(`At most ${PORTABLE_OPTIONS_MAX} options`);
     return parsed;
   },
-  apply(ctx, id, incoming) {
+  async apply(ctx, id, incoming, secrets) {
     const existing = ctx.store.connections.get(id);
     const merged = mergeConnection(ctx, id, existing, incoming);
     ctx.validateConnection(merged);
     ctx.store.connections.save(merged);
+    // Only what opens under this version's endpoint is stored; a missing key or block deletes nothing (change 2).
+    try {
+      await ctx.importSecrets?.(id, incoming, secrets);
+    } catch {
+      // The guard let a moved endpoint through on these replacements: without them stored, the connection goes back
+      // to where it was, and the version waits for the user (review of #515, item 3).
+      if (existing && endpointOf(portableConnection(existing, ctx)) !== endpointOf(incoming)) {
+        const restored: Partial<ConnectionConfig> = { ...existing };
+        delete restored.storedSecrets;
+        ctx.store.connections.save(restored as Stored);
+        throw new SyncHold(['endpointWithSecret']);
+      }
+    }
     if (existing && endpointChanged(existing, merged)) ctx.onEndpointChanged?.(id);
   },
   remove: (ctx, id) => ctx.store.connections.delete(id),
   name: (_id, data) => data.name,
-  keepsSecrets: (local, sealedFor) => !endpointChanged(local, sealedFor),
+  // A block is bound to the endpoint fingerprint (every non-file option included): only an unchanged one keeps it.
+  keepsSecrets: (local, sealedFor) => endpointOf(local) === endpointOf(sealedFor),
 };

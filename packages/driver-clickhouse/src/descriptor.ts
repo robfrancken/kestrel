@@ -1,4 +1,10 @@
 import type { DriverInfo } from '@suite/contracts';
+import type { DriverDescriptor } from '@suite/driver-api';
+
+import { cancelClickhouse } from './cancel';
+import { connectClickhouse } from './connect';
+import { createClickhouseDialect } from './dialect';
+import { parseClickhouseUrl } from './url';
 
 // The ClickHouse driver's info (WP 5.5 plan §2.2, §2.12): ClickHouse 25.3 or later over its HTTP interface, through the
 // core's egress gate. No transactions and no row edits: ClickHouse runs updates and deletes later, as mutations. The
@@ -75,4 +81,17 @@ export const clickhouseInfo: DriverInfo = {
   },
   urlSchemes: ['clickhouse', 'ch'],
   fileExtensions: [],
+};
+
+/**
+ * The ClickHouse descriptor (spec 02 §7.1). The capabilities don't depend on the version: 25.3, the oldest server
+ * connect accepts, has everything the driver uses. No optional feature: plans, activity and principals are later work.
+ */
+export const clickhouseDescriptor: DriverDescriptor = {
+  info: clickhouseInfo,
+  parseUrl: parseClickhouseUrl,
+  createDialect: () => createClickhouseDialect(),
+  connect: connectClickhouse,
+  cancel: (target) => cancelClickhouse(target),
+  capabilitiesFor: () => clickhouseInfo.capabilities,
 };

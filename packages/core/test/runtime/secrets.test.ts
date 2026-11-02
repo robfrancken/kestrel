@@ -207,6 +207,35 @@ describe('secret broker', () => {
   });
 });
 
+// WP 5.20 PR 5 (plan §3.3): sync seals only what is stored under policy `store`, read without ever prompting.
+describe('secret broker: peekStored', () => {
+  it('reads a stored secret under policy store, and never prompts', async () => {
+    const { store, secrets, requests } = setup({ answer: () => typed('typed') });
+    store.connections.save(connectionConfig());
+    store.secrets.set('conn-1', 'dbPassword', { ciphertext: `enc:${PASSWORD}`, backend: 'keychain' });
+    await expect(secrets.peekStored('conn-1', 'dbPassword')).resolves.toBe(PASSWORD);
+    await expect(secrets.peekStored('conn-1', 'sshPassword:0')).resolves.toBeNull();
+    await expect(secrets.peekStored('nope', 'dbPassword')).resolves.toBeNull();
+    expect(requests).toEqual([]);
+  });
+
+  it('answers null under policy ask, on a weak keyring by default, and when decrypting fails', async () => {
+    const ask = setup();
+    ask.store.connections.save(connectionConfig({ secretPolicy: { dbPassword: 'ask' } }));
+    ask.store.secrets.set('conn-1', 'dbPassword', { ciphertext: `enc:${PASSWORD}`, backend: 'keychain' });
+    await expect(ask.secrets.peekStored('conn-1', 'dbPassword')).resolves.toBeNull();
+    const weak = setup({ status: { available: true, backend: 'basic_text', weak: true } });
+    weak.store.connections.save(connectionConfig());
+    weak.store.secrets.set('conn-1', 'dbPassword', { ciphertext: `enc:${PASSWORD}`, backend: 'basic_text' });
+    await expect(weak.secrets.peekStored('conn-1', 'dbPassword')).resolves.toBeNull();
+    const broken = setup({ decryptFails: true });
+    broken.store.connections.save(connectionConfig());
+    broken.store.secrets.set('conn-1', 'dbPassword', { ciphertext: `enc:${PASSWORD}`, backend: 'keychain' });
+    await expect(broken.secrets.peekStored('conn-1', 'dbPassword')).resolves.toBeNull();
+    expect(JSON.stringify(broken.logger)).not.toContain(PASSWORD);
+  });
+});
+
 describe('secret broker: Server secrets', () => {
   const draft = {
     name: 'web-1',
