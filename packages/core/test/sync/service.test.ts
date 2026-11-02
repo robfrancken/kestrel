@@ -1,4 +1,12 @@
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import path from 'node:path';
 
 import type { SyncScope, SyncSecretsMode } from '@suite/contracts';
@@ -26,7 +34,15 @@ import { connection, id, MANIFEST, tempDir } from './harness';
 
 const PASSPHRASE = 'a long enough passphrase';
 // Each passphrase derives a key with scrypt at 128 MiB: slow on a loaded machine, so those cases get more time.
-const REPORT: RunReport = { imported: 0, exported: 0, held: 0, conflicts: 0, skipped: 0, manifestVersion: 1 };
+const REPORT: RunReport = {
+  imported: 0,
+  exported: 0,
+  held: 0,
+  conflicts: 0,
+  skipped: 0,
+  unwritten: 0,
+  manifestVersion: 1,
+};
 
 interface Harness {
   store: AppStore;
@@ -41,6 +57,8 @@ interface Harness {
   failing: boolean;
   /** While set, a run waits for it. */
   gate: Promise<void> | null;
+  /** What the next runs report. */
+  report: RunReport;
 }
 
 let current: Harness | null = null;
@@ -69,6 +87,7 @@ function harness(
     sealed: [],
     failing: false,
     gate: null,
+    report: REPORT,
     service: null as unknown as SyncService,
   };
   h.service = createSyncService({
@@ -106,7 +125,7 @@ function harness(
             h.runs++;
             if (h.gate) await h.gate;
             if (h.failing) throw new Error('the folder went away');
-            return REPORT;
+            return h.report;
           },
         }),
   });
@@ -586,3 +605,134 @@ describe('replacing the passphrase', { timeout: 30_000 }, () => {
     expect(store.sync.config.get()?.replacePending).toBeNull();
   });
 });
+
+describe('review of #523', { timeout: 30_000 }, () => {
+  const NEW = 'a brand new passphrase';
+
+  /** A run held until the returned function lets it end. */
+  function holdRuns(h: Harness): () => void {
+    let release: () => void = () => undefined;
+    h.gate = new Promise((resolve) => (release = resolve));
+    return () => {
+      h.gate = null;
+      release();
+    };
+  }
+  /** Whether `promise` settled within a few real ticks. */
+  async function settledSoon(promise: Promise<unknown>): Promise<boolean> {
+    let done = false;
+    void promise.then(
+      () => (done = true),
+      () => (done = true),
+    );
+    for (let i = 0; i < 20; i++) await new Promise((resolve) => setTimeout(resolve, 5));
+    return done;
+  }
+
+  it('a passphrase change, a first passphrase and resolve wait for the run under way, and no run starts meanwhile', async () => {
+    const h = harness();
+    const dir = await chosen(h);
+    // Secrets excluded, so runs go on before any passphrase is set.
+    await configure(h, dir);
+    for (const step of [
+      () => h.service.setPassphrase(PASSPHRASE),
+      () => h.service.setPassphrase(NEW, true),
+      () => h.service.resolve([], 'local'),
+    ]) {
+      await h.service.now().catch(() => undefined);
+      const release = holdRuns(h);
+      const held = h.service.now();
+      await settledSoon(Promise.resolve());
+      const runs = h.runs;
+      const change = step();
+      expect(await settledSoon(change)).toBe(false);
+      release();
+      await held;
+      await change;
+      // The run under way ended before the change; none started during it.
+      expect(h.runs).toBe(runs);
+    }
+    expect(await keyOpens(dir, NEW)).toBe(true);
+  });
+
+  it('a new target waits for the old run, and its grant goes once the new one is saved', async () => {
+    const h = harness();
+    const first = await chosen(h);
+    await configure(h, first);
+    await h.service.now();
+    const release = holdRuns(h);
+    const held = h.service.now();
+    await settledSoon(Promise.resolve());
+    const second = await chosen(h);
+    const retarget = configure(h, second);
+    expect(await settledSoon(retarget)).toBe(false);
+    release();
+    await held;
+    expect(await retarget).toMatchObject({ target: { path: second } });
+    const grants = h.store.savedPathGrants.all().filter((g) => g.kind === 'sync');
+    expect(grants.map((g) => g.path)).toEqual([second]);
+  });
+
+  it('watches the folder by its realpath', async () => {
+    const h = harness();
+    const dir = await chosen(h);
+    const link = path.join(tempDir(), 'link');
+    symlinkSync(dir, link);
+    await h.grants.grant('sync', [link]);
+    await configure(h, link);
+    expect(h.watchers.filter((w) => !w.closed).map((w) => w.root)).toEqual([dir]);
+  });
+
+  it('a run whose every export failed is an error, not a healthy run', async () => {
+    const h = harness();
+    await configure(h, await chosen(h));
+    h.report = { ...REPORT, exported: 0, unwritten: 2 };
+    expect(await h.service.now()).toMatchObject({ state: 'error', error: { code: 'IO_ERROR' } });
+    h.report = { ...REPORT, exported: 1, unwritten: 1 };
+    expect(await h.service.now()).toMatchObject({ state: 'idle', error: null, skipped: 0 });
+  });
+
+  it('a replace interrupted on a weak keyring asks for the passphrases to finish it, and syncs nothing meanwhile', async () => {
+    const dataDir = tempDir();
+    const store = createSqliteStore(path.join(dataDir, 'suite.db'));
+    stores.push(store);
+    const h = harness({ store, weak: true });
+    const dir = await chosen(h);
+    await configure(h, dir, ['connections'], 'encrypt');
+    await h.service.setPassphrase(PASSPHRASE);
+    chmodSync(dir, 0o555);
+    try {
+      await expect(h.service.setPassphrase(NEW, true)).rejects.toBeTruthy();
+    } finally {
+      chmodSync(dir, 0o755);
+    }
+    h.service.close();
+    const again = harness({ store, weak: true });
+    await again.service.start();
+    expect(again.service.status()).toMatchObject({
+      state: 'needsPassphrase',
+      error: { data: { reason: 'passphraseUnknown' } },
+    });
+    // The new passphrase alone can't finish: the values still sealed with the old one need it.
+    await expect(again.service.setPassphrase(NEW)).rejects.toMatchObject({
+      data: { reason: 'passphraseUnknown' },
+    });
+    expect(await again.service.setPassphrase(PASSPHRASE)).toMatchObject({ state: 'needsPassphrase' });
+    const runs = again.runs;
+    await again.service.now();
+    expect(again.runs).toBe(runs);
+    expect(await again.service.setPassphrase(NEW)).toMatchObject({
+      state: 'idle',
+      hasPassphrase: true,
+      error: null,
+    });
+    expect(await keyOpens(dir, NEW)).toBe(true);
+    expect(store.sync.config.get()?.replacePending).toBeNull();
+  });
+});
+
+/** Whether `passphrase` opens the folder's verifier now. */
+async function keyOpens(dir: string, passphrase: string): Promise<boolean> {
+  const manifest = JSON.parse(readFileSync(path.join(dir, 'manifest.json'), 'utf8')) as SyncManifest;
+  return opensVerifier(await deriveKey(passphrase, manifest.encryption!.salt), manifest.encryption!);
+}

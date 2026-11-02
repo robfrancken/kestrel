@@ -87,6 +87,8 @@ export interface RunReport {
   held: number;
   conflicts: number;
   skipped: number;
+  /** Exports whose file couldn't be written or removed (counted in `skipped` too); they export again next run. */
+  unwritten: number;
   /** The manifest's version, for the pin (plan §3.2.2). */
   manifestVersion: number;
 }
@@ -228,6 +230,7 @@ export async function runSync(
     held: 0,
     conflicts: 0,
     skipped: snapshot.skipped,
+    unwritten: 0,
     manifestVersion: snapshot.manifest.version,
   };
   const bases = new Map(store.sync.entities.all().map((base) => [keyOf(base.kind, base.id), base]));
@@ -511,6 +514,7 @@ export async function runSync(
   const unwritten = new Set(failed.map((f) => keyOf(f.kind, f.id)));
   for (const failure of failed) {
     report.skipped++;
+    report.unwritten++;
     deps.logger.warn('A sync file was not written', { ...failure });
   }
   for (const entity of exporting) {
