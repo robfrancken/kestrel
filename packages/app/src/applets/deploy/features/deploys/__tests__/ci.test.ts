@@ -35,7 +35,8 @@ import {
 // Project or environment switch discards the open plan and reads the status again; a plan the core refuses as changed
 // or expired offers Plan again; a workflow that changed since it was read is read again; a status that fails to load
 // offers Retry; and a severalServers refusal toasts the tab's own line. A rotate asks first at every level, naming the
-// Server and the CI secret (UI clarity audit 32).
+// Server and the CI secret (UI clarity audit 32). From #533's review: Update installs over the Server's key, so it
+// replaces that key and asks the same way, and a double click on the apply button asks once.
 
 let app: TestApp | null = null;
 afterEach(() => {
@@ -180,11 +181,14 @@ describe('Rotate', () => {
     expect(byTestId('deploy.ci.plan')).not.toBeNull();
 
     confirm.mockResolvedValueOnce(true);
+    const statuses = watchResults(app, 'deploy.ci.status');
     await click('deploy.ci.plan.apply');
     if (byTestId('projects.confirm.run')) await click('projects.confirm.run');
     await waitFor('deploy.ci.result');
     expect(applied).toHaveLength(1);
-    await until(() => textOf('deploy.ci.state') === 'Set up');
+    // The tab reads the status again after the apply.
+    await until(() => statuses.length > 0);
+    expect(textOf('deploy.ci.state')).toBe('Set up');
   });
 });
 
@@ -252,6 +256,45 @@ describe('stale', () => {
     await click('deploy.ci.update');
     await waitFor('deploy.ci.plan');
     expect(plans).toEqual([{ ...STAGING, action: 'install' }]);
+
+    // The install replaces the key the Server has, so it reads and asks as a rotate does.
+    expect(textOf('deploy.ci.plan.apply')).toBe('Replace key on shop-staging and copy it');
+    expect(textOf('deploy.ci.plan.applyHint')).toContain('CI fails until you update its secret');
+    const applied = watchParams(app, 'deploy.ci.apply');
+    const confirm = vi.spyOn(app.shell.featureContext.dialogs, 'confirm').mockResolvedValueOnce(false);
+    await click('deploy.ci.plan.apply');
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({ confirmLabel: 'Replace key on shop-staging', destructive: true }),
+    );
+    expect(applied).toEqual([]);
+    expect(byTestId('deploy.ci.plan')).not.toBeNull();
+  });
+});
+
+describe('a double click on apply', () => {
+  it('asks once and applies once', async () => {
+    app = await ciTab();
+    await install(app);
+    await until(() => byTestId('deploy.ci.rotate') !== null);
+    await click('deploy.ci.rotate');
+    await waitFor('deploy.ci.plan');
+    const applied = watchParams(app, 'deploy.ci.apply');
+    const statuses = watchResults(app, 'deploy.ci.status');
+    let answer: (yes: boolean) => void = () => undefined;
+    const confirm = vi
+      .spyOn(app.shell.featureContext.dialogs, 'confirm')
+      .mockImplementation(() => new Promise<boolean>((resolve) => (answer = resolve)));
+    byTestId('deploy.ci.plan.apply')?.click();
+    byTestId('deploy.ci.plan.apply')?.click();
+    expect(confirm).toHaveBeenCalledTimes(1);
+    answer(true);
+    await until(() => byTestId('projects.confirm.run') !== null || byTestId('deploy.ci.result') !== null);
+    if (byTestId('projects.confirm.run')) await click('projects.confirm.run');
+    await waitFor('deploy.ci.result');
+    expect(applied).toHaveLength(1);
+    expect(confirm).toHaveBeenCalledTimes(1);
+    // The tab reads the status again after the apply.
+    await until(() => statuses.length > 0);
   });
 });
 

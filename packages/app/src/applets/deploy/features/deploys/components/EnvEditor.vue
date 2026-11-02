@@ -93,10 +93,15 @@ async function confirmRemoval(sending: readonly DeployEnvChange[]): Promise<bool
   });
 }
 
+/** Set from the press until the save starts, so a double click can't queue a second confirm. */
+let asking = false;
+
 async function save(): Promise<void> {
   const sending = changes.value;
-  if (sending.length === 0 || saving.value || newProblem.value !== null) return;
-  if (!(await confirmRemoval(sending))) return;
+  if (sending.length === 0 || saving.value || asking || newProblem.value !== null) return;
+  asking = true;
+  const confirmed = await confirmRemoval(sending).finally(() => (asking = false));
+  if (!confirmed) return;
   saving.value = true;
   const request = ctx.core.deploy.env.set({ ...where(), changes: sending });
   clearValues();

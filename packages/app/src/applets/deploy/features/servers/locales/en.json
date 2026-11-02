@@ -678,8 +678,8 @@
         "stop": {
           "title": "Stop provisioning {server}?",
           "current": "The current step",
-          "kept": "{module} stops, and the files it changed are put back. The steps that finished stay on {server}: {done}. You can plan again later.",
-          "none": "{module} stops, and the files it changed are put back. No other step has finished yet. You can plan again later."
+          "kept": "{module} stops, and the files its current change set changed are put back. The change sets it already applied stay on {server}, and so do the steps that finished: {done}. You can plan again later.",
+          "none": "{module} stops, and the files its current change set changed are put back. The change sets it already applied stay on {server}. No other step has finished yet. You can plan again later."
         }
       },
       "runState": {

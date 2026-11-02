@@ -4,7 +4,7 @@ import { shallowRef } from 'vue';
 
 import type { FeatureContext } from '#app/shell/types';
 import { attempt, servers } from '../composables/context';
-import { deployServerDraft } from '../composables/run';
+import { deployServerDraft, isFinalRun } from '../composables/run';
 import { useServerPageStore } from './page';
 
 // The Server's provisioning runs (deploy Phase 3 plan §3.3, §3.6, §3.8): its runs from this machine, newest first, kept
@@ -117,7 +117,10 @@ export const useProvisionRunsStore = defineStore('deploy.server.provisionRuns', 
       take(resumed);
     });
 
-  /** Asks before Stop, naming the current module and the finished ones, which stay on the Server. */
+  /**
+   * Asks before Stop, naming the current module and the finished ones, which stay on the Server. Only the current
+   * module's started change set is cancelled and put back: the change sets it applied before stay (#533's review).
+   */
   function confirmStop(shown: ProvisionRun): Promise<boolean> {
     const { dialogs, i18n } = servers();
     const name = (id: ProvisionRun['modules'][number]['id']): string =>
@@ -146,12 +149,14 @@ export const useProvisionRunsStore = defineStore('deploy.server.provisionRuns', 
 
   /**
    * Stop, once confirmed: the current module's job is cancelled (its files restored past `files`); the modules before
-   * it stay.
+   * it stay. A run that finished while the confirm was open has nothing left to stop.
    */
   const cancel = (): Promise<void> =>
     act(async (provisionId) => {
       const shown = run.value;
       if (!shown || !(await confirmStop(shown))) return;
+      const now = run.value;
+      if (now?.provisionId !== provisionId || isFinalRun(now.state)) return;
       await attempt('deploy.provision.error.cancel', () =>
         servers().core.deploy.provision.cancel({ provisionId }),
       );

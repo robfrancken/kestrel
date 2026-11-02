@@ -71,10 +71,19 @@ function confirmRemoveCertificate(card: Card): Promise<boolean> {
   });
 }
 
+/** Set from the press to the end of the review, so a double click can't queue a second confirm. */
+let removing = false;
+
 async function tls(card: Card): Promise<void> {
   if (card.certificate) {
-    if (await confirmRemoveCertificate(card))
-      await changes.reviewHere({ area: 'tls', ...card.target, action: 'remove' });
+    if (removing || changes.busy) return;
+    removing = true;
+    try {
+      if (await confirmRemoveCertificate(card))
+        await changes.reviewHere({ area: 'tls', ...card.target, action: 'remove' });
+    } finally {
+      removing = false;
+    }
     return;
   }
   const email = (emails[card.key] ?? '').trim();

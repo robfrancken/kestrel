@@ -10,9 +10,10 @@ import { stubMessageBoxes } from './helpers';
 
 // Deploy Phase 4 plan PR 11 (§3.6; DEPLOY-43, Q11, Q12), against the test environment's php-app container over SSH: set
 // up push-to-deploy for staging from the CI tab. The plan shows the new key's fingerprint and the CI secret's name;
-// Copy deploy key applies it after the rung's confirmation, and main puts the private key on its clipboard, which the
-// window never shows. Write workflow file writes the workflow into the Project folder only on the press, with
-// {brand}'s header and the Server pinned. Main's "Run a program?" box, which lists the recipe, is answered Run.
+// "Install key on <server> and copy it" applies it after the rung's confirmation, and main puts the private key on its
+// clipboard, which the window never shows. Write workflow file writes the workflow into the Project folder only on the
+// press, with {brand}'s header and the Server pinned. Main's "Run a program?" box, which lists the recipe, is answered
+// Run.
 
 const test = base.extend<{ server: DeployServer }>({
   server: async ({ app }, use) => {

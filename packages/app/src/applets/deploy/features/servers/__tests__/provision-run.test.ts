@@ -13,6 +13,7 @@ import {
   until,
   waitFor,
   watchParams,
+  watchToasts,
   type TestApp,
 } from './helpers';
 
@@ -129,6 +130,8 @@ describe('the run', () => {
     const dialog = await waitFor('shell.dialog');
     expect(dialog.textContent).toContain('Base packages');
     expect(dialog.textContent).toContain('stay on');
+    // Only the current change set is put back: the module's earlier ones stay.
+    expect(dialog.textContent).toContain('change sets it already applied stay');
     await click('shell.dialog.cancel');
     await until(() => byTestId('shell.dialog') === null);
     await settle(100);
@@ -146,6 +149,20 @@ describe('the run', () => {
     expect(cancelled).toEqual([{ provisionId: id }]);
     expect(textOf('deploy.provision.cancelled')).toContain('stay applied');
     expect(byTestId('deploy.provision.planAgain')).not.toBeNull();
+  });
+
+  it('sends nothing when the run finishes while the Stop confirm is open', async () => {
+    app = await mountServers();
+    const cancelled = watchParams(app, 'deploy.provision.cancel');
+    const toasts = watchToasts(app);
+    await startRun(app, FRESH);
+    await click('deploy.provision.cancel');
+    await waitFor('shell.dialog');
+    await until(() => runState() === 'succeeded', RUN_MS);
+    await click('shell.dialog.confirm');
+    await settle(100);
+    expect(cancelled).toEqual([]);
+    expect(toasts.filter((toast) => toast.kind === 'error')).toEqual([]);
   });
 
   it('stops at a module whose guard reverted, says why, and Plan again plans it again', async () => {
