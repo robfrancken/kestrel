@@ -3,7 +3,7 @@ import type { Readable } from 'node:stream';
 
 import { DEPLOY_PLAN_COMMITS_MAX, suiteError, type DeployCommit } from '@suite/contracts';
 
-import { findGit, gitEnv, runGit } from '#core/util/local-git';
+import { findGit, gitEnv, rawBlobOptions, runGit } from '#core/util/local-git';
 import { TarCheck, type TarSummary } from './tar-check';
 
 // The upload source (deploy Phase 2 plan PR 18, DEPLOY-29; Q7: off unless the recipe says `source: 'upload'`): the
@@ -32,9 +32,6 @@ export const ARCHIVE_PATHSPEC: readonly string[] = [
 
 /** gitEnv(), and the objects themselves: `git replace` can't swap the tree or the commits listed. */
 const deployGitEnv = (): NodeJS.ProcessEnv => ({ ...gitEnv(), GIT_NO_REPLACE_OBJECTS: '1' });
-
-/** A filter driver's name, as `-c filter.<name>.smudge=` can name it: `-c` splits at the first `=`. */
-const DRIVER = /^[^=\n]+$/;
 
 const QUERY_TIMEOUT_MS = 30_000;
 const SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
@@ -96,41 +93,6 @@ export function localSource(root: string, binary: string | null = findGit()): Lo
     const id = await git(['show-ref', '--verify', '--hash', '--', refname]);
     return id !== null && SHA.test(id) ? commit(id) : null;
   };
-  /**
-   * The `-c` options that make git archive write each blob as committed: no line-ending conversion, and no filter
-   * driver from this machine's config run (an unlocked git-crypt's smudge would upload plaintext, a required process
-   * filter would fail the archive). A driver whose name `-c` can't name is refused.
-   */
-  const rawBlobs = async (): Promise<string[]> => {
-    const names = (await git(['config', '--name-only', '--get-regexp', '^filter\\.'])) ?? '';
-    const drivers = new Set(
-      names
-        .split('\n')
-        .map((name) => /^filter\.(.+)\.[^.]+$/.exec(name)?.[1])
-        .filter((driver): driver is string => driver !== undefined),
-    );
-    const options = ['-c', 'core.autocrlf=false', '-c', 'core.eol=lf'];
-    for (const driver of drivers) {
-      if (!DRIVER.test(driver))
-        throw suiteError(
-          'INVALID_INPUT',
-          'git’s config has a filter driver whose name can’t be switched off',
-          {
-            hint: 'Rename the filter driver in your git config, or deploy with a fetch on the Server.',
-          },
-        );
-      options.push(
-        '-c',
-        `filter.${driver}.smudge=`,
-        '-c',
-        `filter.${driver}.process=`,
-        '-c',
-        `filter.${driver}.required=false`,
-      );
-    }
-    return options;
-  };
-
   return {
     root,
 
@@ -184,7 +146,9 @@ export function localSource(root: string, binary: string | null = findGit()): Lo
 
     async send(sha, send) {
       if (!SHA.test(sha)) throw new Error('An upload archives a full SHA');
-      const raw = await rawBlobs();
+      // Each blob as committed: no line-ending conversion and no filter driver from this machine's config (an unlocked
+      // git-crypt's smudge would upload plaintext, a required process filter would fail the archive).
+      const raw = await rawBlobOptions(binary, root, { env: deployGitEnv() });
       const child = spawn(binary, [...raw, 'archive', '--format=tar', sha, '--', ...ARCHIVE_PATHSPEC], {
         cwd: root,
         env: deployGitEnv(),

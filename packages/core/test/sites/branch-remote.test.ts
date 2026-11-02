@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { remoteEndpoint } from '#core/applets/sites/branches/remote';
+import { remoteEndpoint } from '#core/util/git-remote';
 
 // Local sites design §4.8: the host `git fetch` reaches, from the remote's URL, for the Network ledger. Host and port
 // only; a user name or password in the URL is never kept.
