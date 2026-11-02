@@ -123,6 +123,60 @@ describe('Project overview', () => {
     expect(byTestId('projects.overview.environment.staging')).toBeNull();
   });
 
+  it('names the select Protection level and warns, then asks on Save, when a tag gets looser', async () => {
+    await overviewOf(PROJECT_IDS.shop);
+    await click('projects.overview.editEnvironments');
+    const select = (await waitFor('projects.environments.tag.production')) as HTMLSelectElement;
+    expect(select.getAttribute('aria-label')).toBe('Protection level');
+    expect(byTestId('projects.environments.tagHelp')?.textContent).toContain('Protection level');
+    expect(byTestId('projects.environments.looser.production')).toBeNull();
+
+    // Local → Staging is stricter: no warning.
+    const local = byTestId('projects.environments.tag.local') as HTMLSelectElement;
+    local.value = 'staging';
+    local.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle(20);
+    expect(byTestId('projects.environments.looser.local')).toBeNull();
+
+    select.value = 'development';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    await waitFor('projects.environments.looser.production');
+    void click('projects.environments.save');
+    const dialog = await waitFor('shell.dialog');
+    expect(dialog.textContent).toContain('Production');
+    await click('shell.dialog.cancel');
+    await settle(20);
+    expect(
+      useProjectsStore()
+        .byId(PROJECT_IDS.shop)
+        ?.environments.find((e) => e.key === 'production')?.tag,
+    ).toBe('production');
+
+    void click('projects.environments.save');
+    await waitFor('shell.dialog');
+    await click('shell.dialog.confirm');
+    await until(
+      () =>
+        useProjectsStore()
+          .byId(PROJECT_IDS.shop)
+          ?.environments.find((e) => e.key === 'production')?.tag === 'development',
+    );
+  });
+
+  it('asks before removing a Project, saying what it deletes, and keeps it on Cancel', async () => {
+    await overviewOf(PROJECT_IDS.shop);
+    expect(byTestId('projects.overview.remove')?.textContent).toContain('Remove Project…');
+    void click('projects.overview.remove');
+    const dialog = await waitFor('shell.dialog');
+    expect(dialog.textContent).toContain('timeline');
+    expect(dialog.textContent).toContain('deploy history');
+    expect(dialog.textContent).toContain('code runs');
+    expect(dialog.textContent).toContain("can't be undone");
+    await click('shell.dialog.cancel');
+    await settle(20);
+    expect(useProjectsStore().byId(PROJECT_IDS.shop)).not.toBeUndefined();
+  });
+
   it('runs a hand-off for a linked connection: switches to it and opens it', async () => {
     await overviewOf(PROJECT_IDS.shop);
     await click(`projects.overview.open.${CONNECTION_IDS.localSqlite}`);

@@ -225,12 +225,12 @@
       },
       "history": {
         "maxEntries": {
-          "label": "Maximum entries",
-          "description": "Oldest entries are removed beyond this. 0 means no limit."
+          "label": "Query history: maximum entries",
+          "description": "Applies to every connection. Lowering it deletes the oldest entries for good, at the next start or within a day. 0 means no limit."
         },
         "retentionDays": {
-          "label": "Keep history for",
-          "description": "Days to keep entries. 0 keeps them forever."
+          "label": "Query history: keep for",
+          "description": "Days to keep entries, for every connection. Lowering it deletes older entries for good, at the next start or within a day. 0 keeps them forever."
         }
       },
       "connections": {
@@ -300,7 +300,7 @@
       "timeline": {
         "retention": {
           "label": "Project timeline",
-          "description": "Each Project keeps its timeline of approvals and changes for this many days, and at most this many entries. It stays on this computer."
+          "description": "Each Project keeps its timeline of approvals and changes for this many days, and at most this many entries. It stays on this computer. Lowering either deletes older entries for good."
         }
       },
       "explain": {
@@ -350,9 +350,22 @@
       "done": "Settings exported"
     },
     "import": {
-      "button": "Import settings",
+      "button": "Import settings from a file…",
+      "hint": "You'll see every value it changes, safety settings included, before anything is applied.",
       "done": "Settings imported",
       "doneCount": "{count} settings changed",
+      "nothing": "The file matches your settings. Nothing was changed.",
+      "preview": {
+        "title": "Import settings from {file}?",
+        "description": "This file changes {count} value. Nothing changes until you apply it. | This file changes {count} values. Nothing changes until you apply them.",
+        "setting": "Setting",
+        "before": "Now",
+        "after": "After import",
+        "safety": "Safety",
+        "none": "—",
+        "cancel": "Cancel",
+        "apply": "Apply {count} change | Apply {count} changes"
+      },
       "error": {
         "title": "Settings weren't imported",
         "notJson": "The file isn't valid JSON. Nothing was changed.",
@@ -471,8 +484,9 @@
       "intro": "How careful {brand} is before a risky action, for each environment tag and kind of action. A team’s project file can make these stricter for its environments, never looser.",
       "environment": "Environment",
       "cellLabel": "{environment}: {riskClass}",
-      "readOnly": "Code runs start read-only",
-      "readOnlyLabel": "{environment}: code runs start read-only",
+      "readOnly": "Database read-only for code runs",
+      "readOnlyLabel": "{environment}: database read-only for code runs",
+      "readOnlyHelp": "Code runs start read-only until you allow writes. On by default for Production.",
       "rung": {
         "allow": "Allow",
         "confirm": "Confirm",

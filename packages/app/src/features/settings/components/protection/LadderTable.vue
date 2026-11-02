@@ -24,8 +24,9 @@ import {
 import { useI18n } from 'vue-i18n';
 
 // The user's own safety ladder (suite principles §4.2): one rung per environment tag and risk class, and the
-// read-only-by-default flag. Personal rungs may go either way; a rung looser than the default says so. The selects
-// keep their natural width, so a rung's name is never cut: the table scrolls sideways when the window is too narrow.
+// read-only-by-default flag. Personal rungs may go either way; a rung or flag looser than the default says so. The
+// selects keep their natural width, so a rung's name is never cut: the table scrolls sideways when the window is too
+// narrow.
 const props = defineProps<{ ladder: SafetyLadder }>();
 const emit = defineEmits<{ change: [ladder: SafetyLadder] }>();
 const { t } = useI18n();
@@ -34,6 +35,8 @@ const TAGS = EnvironmentTagSchema.options;
 
 const looser = (tag: EnvironmentTag, riskClass: RiskClass): boolean =>
   rungRank(props.ladder[tag][riskClass]) < rungRank(DEFAULT_SAFETY_LADDER[tag][riskClass]);
+const looserReadOnly = (tag: EnvironmentTag): boolean =>
+  DEFAULT_SAFETY_LADDER[tag].readOnlyByDefault && !props.ladder[tag].readOnlyByDefault;
 
 function set(tag: EnvironmentTag, change: Partial<SafetyLadder[EnvironmentTag]>): void {
   emit('change', { ...structuredClone(props.ladder), [tag]: { ...props.ladder[tag], ...change } });
@@ -94,6 +97,13 @@ const onRung = (tag: EnvironmentTag, riskClass: RiskClass, event: Event): void =
               :data-testid="`settings.protection.readOnly.${tag}`"
               @update:model-value="(value: boolean) => set(tag, { readOnlyByDefault: value })"
             />
+            <p
+              v-if="looserReadOnly(tag)"
+              class="text-warning mt-1 text-xs"
+              :data-testid="`settings.protection.looser.${tag}.readOnly`"
+            >
+              {{ t('settings.protection.looser') }}
+            </p>
           </CommonTableCell>
         </CommonTableRow>
       </CommonTableBody>
@@ -106,6 +116,8 @@ const onRung = (tag: EnvironmentTag, riskClass: RiskClass, event: Event): void =
         <dt class="text-text font-medium">{{ t(`settings.protection.rung.${rung}`) }}</dt>
         <dd>{{ t(`settings.protection.rungHelp.${rung}`) }}</dd>
       </template>
+      <dt class="text-text font-medium">{{ t('settings.protection.readOnly') }}</dt>
+      <dd>{{ t('settings.protection.readOnlyHelp') }}</dd>
     </dl>
   </div>
 </template>

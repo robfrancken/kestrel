@@ -63,6 +63,7 @@ test.describe('on SQLite', () => {
       await page.getByTestId('mcp.optIn.confirm').click();
       await expect(page.getByTestId('mcp.optIn.dialog')).toBeHidden();
       await row(page, local.id, 'writes').click();
+      await page.getByTestId('shell.dialog.confirm').click();
       await expect(row(page, local.id, 'writes')).toHaveAttribute('data-state', 'checked');
       expect((await core.mcp.access.list()).find((a) => a.connectionId === local.id)).toMatchObject({
         read: true,

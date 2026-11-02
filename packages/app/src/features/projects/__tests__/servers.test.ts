@@ -123,6 +123,33 @@ describe('Settings → Servers', () => {
     await until(() => useServersStore().servers[0]?.port === 2222);
   });
 
+  it('warns, then asks on Save, when a Server’s protection level gets looser', async () => {
+    await openServers();
+    await click(`projects.servers.edit.${SAVED_SERVER_IDS.shopProd}`);
+    expect(byTestId('projects.servers.form')?.textContent).toContain('Protection level');
+    expect(byTestId('projects.servers.form.looser')).toBeNull();
+    const select = (await waitFor('projects.servers.form.environment')) as HTMLSelectElement;
+    select.value = 'local';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    await waitFor('projects.servers.form.looser');
+    void click('projects.servers.form.save');
+    await waitFor('shell.dialog');
+    await click('shell.dialog.cancel');
+    await settle(20);
+    expect(byTestId('projects.servers.form')).not.toBeNull();
+    expect(useServersStore().servers.find((s) => s.id === SAVED_SERVER_IDS.shopProd)?.environment).toBe(
+      'production',
+    );
+
+    void click('projects.servers.form.save');
+    await waitFor('shell.dialog');
+    await click('shell.dialog.confirm');
+    await until(
+      () =>
+        useServersStore().servers.find((s) => s.id === SAVED_SERVER_IDS.shopProd)?.environment === 'local',
+    );
+  });
+
   it('tests a Server and shows the round trip', async () => {
     await openServers();
     await click(`projects.servers.test.${SAVED_SERVER_IDS.shopProd}`);

@@ -1,0 +1,101 @@
+<script setup lang="ts">
+import {
+  CommonBadge,
+  CommonButton,
+  CommonDialog,
+  CommonDialogContent,
+  CommonDialogDescription,
+  CommonDialogFooter,
+  CommonDialogHeader,
+  CommonDialogTitle,
+  CommonTable,
+  CommonTableBody,
+  CommonTableCell,
+  CommonTableHead,
+  CommonTableHeader,
+  CommonTableRow,
+} from '@suite/ui-kit';
+import { useI18n } from 'vue-i18n';
+
+import { useSettingText } from '../composables/search';
+import type { ImportChange } from '../composables/export-import';
+
+// The second step of a settings import (UI clarity audit item 22): every value the file would change, old and new,
+// with the safety settings flagged and listed first. Nothing is applied until Apply.
+defineProps<{ file: string; changes: ImportChange[] }>();
+const emit = defineEmits<{ apply: []; cancel: [] }>();
+const { t } = useI18n();
+const text = useSettingText();
+
+/** A value as text: a plain string as it is, anything else as JSON, a missing field as a dash. */
+const shown = (value: unknown): string => {
+  if (value === undefined) return t('settings.import.preview.none');
+  return typeof value === 'string' && value !== '' ? value : JSON.stringify(value);
+};
+const id = (change: ImportChange): string =>
+  change.path === '' ? change.key : `${change.key}.${change.path}`;
+</script>
+
+<template>
+  <CommonDialog :open="true" @update:open="(open: boolean) => !open && emit('cancel')">
+    <CommonDialogContent
+      class="max-h-[85vh] overflow-auto sm:max-w-2xl"
+      data-testid="settings.import.preview"
+    >
+      <CommonDialogHeader>
+        <CommonDialogTitle class="text-title">{{
+          t('settings.import.preview.title', { file })
+        }}</CommonDialogTitle>
+        <CommonDialogDescription class="text-text-2">{{
+          t('settings.import.preview.description', { count: changes.length }, changes.length)
+        }}</CommonDialogDescription>
+      </CommonDialogHeader>
+      <CommonTable>
+        <CommonTableHeader>
+          <CommonTableRow>
+            <CommonTableHead>{{ t('settings.import.preview.setting') }}</CommonTableHead>
+            <CommonTableHead>{{ t('settings.import.preview.before') }}</CommonTableHead>
+            <CommonTableHead>{{ t('settings.import.preview.after') }}</CommonTableHead>
+          </CommonTableRow>
+        </CommonTableHeader>
+        <CommonTableBody>
+          <CommonTableRow
+            v-for="change in changes"
+            :key="id(change)"
+            class="align-top"
+            :data-testid="`settings.import.change.${id(change)}`"
+          >
+            <CommonTableCell class="whitespace-normal">
+              <div class="flex flex-wrap items-center gap-2">
+                <span>{{ text.label(change.key) }}</span>
+                <CommonBadge
+                  v-if="change.safety"
+                  variant="destructive"
+                  :data-testid="`settings.import.safety.${id(change)}`"
+                  >{{ t('settings.import.preview.safety') }}</CommonBadge
+                >
+              </div>
+              <span v-if="change.path" class="text-text-2 font-mono text-xs" translate="no">{{
+                change.path
+              }}</span>
+            </CommonTableCell>
+            <CommonTableCell class="font-mono text-xs break-all whitespace-pre-wrap" translate="no">{{
+              shown(change.before)
+            }}</CommonTableCell>
+            <CommonTableCell class="font-mono text-xs break-all whitespace-pre-wrap" translate="no">{{
+              shown(change.after)
+            }}</CommonTableCell>
+          </CommonTableRow>
+        </CommonTableBody>
+      </CommonTable>
+      <CommonDialogFooter>
+        <CommonButton variant="outline" data-testid="settings.import.cancel" @click="emit('cancel')">{{
+          t('settings.import.preview.cancel')
+        }}</CommonButton>
+        <CommonButton data-testid="settings.import.apply" @click="emit('apply')">{{
+          t('settings.import.preview.apply', { count: changes.length }, changes.length)
+        }}</CommonButton>
+      </CommonDialogFooter>
+    </CommonDialogContent>
+  </CommonDialog>
+</template>

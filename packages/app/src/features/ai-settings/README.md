@@ -18,9 +18,10 @@ shows and changes them.
    - The dialog has the name, the base URL (the core refuses anything but `https`, or `http` to loopback, and the
      reason shows), the model (free text, with the models the provider lists offered) and the key.
    - **Keys are write-only.** The key field is a password field that is never filled in. A typed key goes to the core
-     once, on Save or Test connection, and the field is emptied; the renderer only ever sees `hasKey`. A saved key
-     shows as "A key is saved." with **Replace** and **Remove key**. Changing the base URL clears it in the core.
-   - **Test connection** saves the provider first (the core tests what it holds), then lists its models, or shows
+     once, on Save or Save and test, and the field is emptied; the renderer only ever sees `hasKey`. A saved key
+     shows as "A key is saved." with **Replace** and **Delete saved key…**, which asks first. Changing the base URL
+     clears it in the core, so saving a changed base URL without a new key asks first.
+   - **Save and test** saves the provider first (the core tests what it holds), then lists its models, or shows
      the error. An empty model takes the suggested one: the first listed id containing `sonnet`, else the first
      listed (Q2). It needs AI on.
 3. **Connections,** grouped by Project, then No Project (`#app/shared/composables/connection-groups`, shared with
@@ -49,7 +50,7 @@ visible (`visibleControls`). The context dialog ("View context") belongs to the 
 | `components/PolicyText.vue`     | the data policy                                                 |
 | `components/PolicyDialog.vue`   | the turn-on dialog                                              |
 | `components/ProviderList.vue`   | the providers, Default, Add and Remove                          |
-| `components/ProviderDialog.vue` | adding and editing a provider, its key and Test connection      |
+| `components/ProviderDialog.vue` | adding and editing a provider, its key and Save and test        |
 | `components/AiConnections.vue`  | each connection's opt-in                                        |
 | `components/AccessDialog.vue`   | the typed opt-in and Confirm again dialog                       |
 | `sections/ai.ts`                | the section's definition                                        |

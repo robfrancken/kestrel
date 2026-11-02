@@ -1,6 +1,7 @@
-import { toSuiteError, type Project, type ProjectEnvironment } from '@suite/contracts';
+import { toSuiteError, type Project, type ProjectEnvironment, type SafetyLadder } from '@suite/contracts';
 
 import type { FeatureContext } from '#app/shell/types';
+import { looserEnvironments } from './environments';
 import { useProjectsStore } from '../stores/projects';
 import { useProjectsUiStore } from '../stores/ui';
 
@@ -55,13 +56,27 @@ export async function manageProjects(ctx: FeatureContext): Promise<void> {
   else await openFolderAsProject(ctx);
 }
 
-/** Saves a Project's environments; removing one that has links asks first, naming them. Resolves whether it saved. */
+/**
+ * Saves a Project's environments; re-tagging one to a looser level, or removing one that has links, asks first, naming
+ * them. Resolves whether it saved.
+ */
 export async function saveEnvironments(
   ctx: FeatureContext,
   project: Project,
   next: ProjectEnvironment[],
+  ladder: SafetyLadder,
 ): Promise<boolean> {
   const t = (key: string, params?: Record<string, unknown>): string => ctx.i18n.t(key, params);
+  const looser = looserEnvironments(ladder, project.environments, next);
+  if (
+    looser.length > 0 &&
+    !(await ctx.dialogs.confirm({
+      title: t('projects.looser.title'),
+      message: t('projects.looser.environments', { names: looser.map((e) => e.name).join(', ') }),
+      confirmLabel: t('projects.looser.confirm'),
+    }))
+  )
+    return false;
   const removed = project.environments.filter((e) => !next.some((n) => n.key === e.key));
   if (removed.length > 0) {
     const linked = (
@@ -99,7 +114,7 @@ export async function removeProject(ctx: FeatureContext, project: Project): Prom
   const confirmed = await ctx.dialogs.confirm({
     title: t('projects.overview.removeTitle', { name: project.name }),
     message: t('projects.overview.removeMessage'),
-    confirmLabel: t('projects.overview.remove'),
+    confirmLabel: t('projects.overview.removeConfirm'),
     destructive: true,
   });
   if (!confirmed) return;

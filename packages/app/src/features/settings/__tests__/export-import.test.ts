@@ -1,8 +1,8 @@
-import { defaultSettings, type Settings } from '@suite/contracts';
+import { DEFAULT_SAFETY_LADDER, defaultSettings, type Settings } from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { TestApp } from '#app/shell/__tests__/harness';
-import { exportSettings, parseSettingsFile } from '../composables/export-import';
+import { exportSettings, importChanges, parseSettingsFile } from '../composables/export-import';
 import { byTestId, mountSettingsApp, openSettings, resetDocument, settle, waitFor } from './helpers';
 
 // WP 2.7 item 5 and acceptance criterion 5: settings export and import as JSON.
@@ -57,6 +57,29 @@ describe('export and import, as data', () => {
   });
 });
 
+describe('import changes', () => {
+  it('lists each changed value, old and new, down to the field, with safety settings first and flagged', () => {
+    const ladder = structuredClone(DEFAULT_SAFETY_LADDER);
+    ladder.production.write = 'allow';
+    const changes = importChanges(defaultSettings(), {
+      'grid.nullText': '∅',
+      'grid.pageSize': 1000,
+      'safety.ladder': ladder,
+    });
+    expect(changes).toEqual([
+      { key: 'safety.ladder', path: 'production.write', before: 'preview', after: 'allow', safety: true },
+      { key: 'grid.nullText', path: '', before: 'NULL', after: '∅', safety: false },
+    ]);
+  });
+
+  it('shows a removed record entry as gone', () => {
+    const current = { ...defaultSettings(), 'keymap.overrides': { 'app.toggleSidebar': null } };
+    expect(importChanges(current, { 'keymap.overrides': {} })).toEqual([
+      { key: 'keymap.overrides', path: 'app.toggleSidebar', before: null, after: undefined, safety: false },
+    ]);
+  });
+});
+
 /** Stubs the download and returns what was saved. */
 function captureDownload(): { text(): Promise<string>; name(): string } {
   let blob: Blob | null = null;
@@ -98,9 +121,50 @@ describe('export and import, in the view', () => {
     await settle();
     expect(app.shell.settings.get('grid.nullText')).toBe('NULL');
     await importText(text);
+    await waitFor('settings.import.preview');
+    byTestId('settings.import.apply')?.click();
+    await settle(20);
     expect(app.shell.settings.get('grid.nullText')).toBe('∅');
     expect(app.shell.settings.get('appearance.theme')).toBe('dark');
     expect(byTestId('settings.import.error')).toBeNull();
+  });
+
+  it('previews every change, safety settings first, and applies nothing until Apply', async () => {
+    app = await mountSettingsApp();
+    await openSettings(app);
+    expect(byTestId('settings.import')?.textContent).toContain('Import settings from a file…');
+    const before = await app.shell.core.client.settings.get();
+    const ladder = structuredClone(DEFAULT_SAFETY_LADDER);
+    ladder.production.write = 'allow';
+    const text = JSON.stringify({
+      format: 'suite.settings',
+      version: 1,
+      settings: { 'grid.nullText': '∅', 'safety.ladder': ladder },
+    });
+    await importText(text);
+    const preview = await waitFor('settings.import.preview');
+    const rows = [...preview.querySelectorAll('[data-testid^="settings.import.change."]')];
+    expect(rows.map((row) => row.getAttribute('data-testid'))).toEqual([
+      'settings.import.change.safety.ladder.production.write',
+      'settings.import.change.grid.nullText',
+    ]);
+    expect(rows[0]?.textContent).toContain('preview');
+    expect(rows[0]?.textContent).toContain('allow');
+    expect(byTestId('settings.import.safety.safety.ladder.production.write')).not.toBeNull();
+    expect(byTestId('settings.import.safety.grid.nullText')).toBeNull();
+    expect(await app.shell.core.client.settings.get()).toEqual(before);
+
+    byTestId('settings.import.cancel')?.click();
+    await settle(20);
+    expect(byTestId('settings.import.preview')).toBeNull();
+    expect(await app.shell.core.client.settings.get()).toEqual(before);
+
+    await importText(text);
+    await waitFor('settings.import.preview');
+    byTestId('settings.import.apply')?.click();
+    await settle(20);
+    expect(app.shell.settings.get('grid.nullText')).toBe('∅');
+    expect(app.shell.settings.get('safety.ladder').production.write).toBe('allow');
   });
 
   it('rejects an invalid file, explains why and changes nothing', async () => {

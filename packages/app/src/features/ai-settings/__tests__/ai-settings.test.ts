@@ -243,8 +243,53 @@ describe('Settings → AI: providers', () => {
     await click(`ai-settings.provider.${saved.id}.edit`);
     await waitFor('ai-settings.provider.dialog', WAIT_MS);
     await click('ai-settings.provider.key.remove');
+    await waitFor('shell.dialog', WAIT_MS);
+    await click('shell.dialog.confirm');
     await until(() => byTestId('ai-settings.provider.key') !== null, 'the key field is back');
     expect((await providerNamed('OpenRouter'))?.hasKey).toBe(false);
+  });
+
+  it('asks before deleting a saved key, saying Cancel won’t bring it back, and keeps it on Cancel', async () => {
+    await openAi();
+    const anthropic = (await providerNamed('Anthropic'))!;
+    await until(() => byTestId(`ai-settings.provider.${anthropic.id}.edit`) !== null, 'the providers show');
+    await click(`ai-settings.provider.${anthropic.id}.edit`);
+    await waitFor('ai-settings.provider.dialog', WAIT_MS);
+    expect(text('ai-settings.provider.key.remove')).toBe(t.dialog.removeKey);
+    await click('ai-settings.provider.key.remove');
+    const dialog = await waitFor('shell.dialog', WAIT_MS);
+    expect(dialog.textContent).toContain('Cancel');
+    await click('shell.dialog.cancel');
+    expect(byTestId('ai-settings.provider.key.saved')).not.toBeNull();
+    expect((await providerNamed('Anthropic'))?.hasKey).toBe(true);
+  });
+
+  it('says Save and test saves first, and asks before a changed base URL deletes the saved key', async () => {
+    await openAi();
+    const anthropic = (await providerNamed('Anthropic'))!;
+    await until(() => byTestId(`ai-settings.provider.${anthropic.id}.edit`) !== null, 'the providers show');
+    await click(`ai-settings.provider.${anthropic.id}.edit`);
+    await waitFor('ai-settings.provider.dialog', WAIT_MS);
+    expect(text('ai-settings.provider.test')).toBe(t.dialog.test);
+    expect(text('ai-settings.provider.test.hint')).toBe(t.dialog.testHint);
+    await type('ai-settings.provider.baseUrl', 'https://proxy.example.com');
+    await click('ai-settings.provider.test');
+    const dialog = await waitFor('shell.dialog', WAIT_MS);
+    expect(dialog.textContent).toContain('key');
+    await click('shell.dialog.cancel');
+    expect(await providerNamed('Anthropic')).toMatchObject({
+      baseUrl: 'https://api.anthropic.com',
+      hasKey: true,
+    });
+
+    await click('ai-settings.provider.save');
+    await waitFor('shell.dialog', WAIT_MS);
+    await click('shell.dialog.confirm');
+    await until(() => byTestId('ai-settings.provider.dialog') === null, 'the dialog closes');
+    expect(await providerNamed('Anthropic')).toMatchObject({
+      baseUrl: 'https://proxy.example.com',
+      hasKey: false,
+    });
   });
 
   it('tests a provider: lists its models and suggests one, or shows the error', async () => {

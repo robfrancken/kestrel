@@ -6,6 +6,7 @@ import { useI18n } from 'vue-i18n';
 
 import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
 import { visibleControls } from '#app/shared/controls';
+import { useShell } from '#app/shell/use-shell';
 import type { Agents } from '../composables/agents';
 import type {
   McpConnectionGroup as ConnectionGroup,
@@ -16,9 +17,11 @@ import { useFailedToast } from '../composables/failed';
 import OptInDialog from './OptInDialog.vue';
 
 // Each connection's access (plan §3.8 item 3), grouped by Project, then No Project. Read opens the opt-in dialog;
-// turning it off needs nothing. Writes is never offered on staging or production, and needs Read. A row that became
-// protected after it was opted in shows Confirm again in place of its switches.
+// turning it off needs nothing. Writes is never offered on staging or production, and needs Read; turning it on asks
+// first (UI clarity audit item 24). A row that became protected after it was opted in shows Confirm again in place of
+// its switches.
 const props = defineProps<{ groups: ConnectionGroup[]; setAccess: Agents['setAccess'] }>();
+const shell = useShell();
 const failed = useFailedToast();
 const { t } = useI18n();
 
@@ -47,8 +50,18 @@ function setRead(row: ConnectionRow, read: boolean): void {
   else props.setAccess({ connectionId: row.id, read: false, writes: false }).catch(failed);
 }
 
-function setWrites(row: ConnectionRow, writes: boolean): void {
-  props.setAccess({ connectionId: row.id, read: true, writes }).catch(failed);
+async function setWrites(row: ConnectionRow, writes: boolean): Promise<void> {
+  const name = visibleControls(row.name);
+  if (
+    writes &&
+    !(await shell.dialogs.confirm({
+      title: t('mcp.connections.writesTitle', { name }),
+      message: t('mcp.connections.writesMessage', { name }),
+      confirmLabel: t('mcp.connections.writes'),
+    }))
+  )
+    return;
+  await props.setAccess({ connectionId: row.id, read: true, writes }).catch(failed);
 }
 
 async function confirm(typedName: string): Promise<void> {
@@ -141,7 +154,7 @@ const groupId = (group: ConnectionGroup): string => group.project?.id ?? 'none';
                 :disabled="row.protected || !row.access?.read"
                 :aria-label="t('mcp.connections.writesLabel', { name: visibleControls(row.name) })"
                 :data-testid="`mcp.connection.${row.id}.writes`"
-                @update:model-value="(writes: boolean) => setWrites(row, writes)"
+                @update:model-value="(writes: boolean) => void setWrites(row, writes)"
               />
               <span aria-hidden="true">{{ t('mcp.connections.writes') }}</span>
             </label>
