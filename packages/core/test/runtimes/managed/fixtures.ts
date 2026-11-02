@@ -60,7 +60,8 @@ export const tarGzOf = (entries: readonly TarEntry[]): Buffer => gzipSync(tarOf(
 
 export interface ZipEntry {
   name: string;
-  body?: string;
+  /** Text, or bytes as they are (a driver's binary). */
+  body?: string | Buffer;
   mode?: number;
 }
 
