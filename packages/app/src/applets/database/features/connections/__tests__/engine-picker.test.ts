@@ -1,5 +1,5 @@
 import type { DriverInfo } from '@suite/contracts';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   byTestId,
@@ -9,6 +9,7 @@ import {
   overrideCore,
   settle,
   waitFor,
+  watchRequests,
   type TestApp,
 } from './helpers';
 
@@ -82,5 +83,41 @@ describe('unavailable drivers in the engine picker', () => {
     key(first, 'ArrowLeft');
     await settle();
     expect(engine('csv').getAttribute('aria-checked')).toBe('true');
+  });
+});
+
+// WP 5.2 PR 6 (PLUG-7): the picker links to Settings → Drivers, and neither it nor the form contacts the registry.
+describe('Get more drivers', () => {
+  it('opens Settings → Drivers', async () => {
+    app = await mountConnections();
+    const requests = watchRequests(app);
+    await click('connections.welcome.new');
+    await waitFor('connections.form.body');
+    const execute = vi.spyOn(app.shell.featureContext.commands, 'execute').mockResolvedValue(undefined);
+    await click('connections.form.engine.getMore');
+    expect(execute).toHaveBeenCalledWith('settings.open', { section: 'drivers' });
+    expect(requests.filter((r) => r.method.startsWith('plugins.'))).toEqual([]);
+  });
+
+  it('words the untrusted and revoked reasons', async () => {
+    app = await mountConnections({ scenario: 'externalDrivers' });
+    const listed = await app.shell.featureContext.core.drivers.list();
+    let reason: 'untrusted' | 'revoked' = 'untrusted';
+    overrideCore(app, {
+      'drivers.list': () =>
+        listed.map((driver): DriverInfo =>
+          driver.unavailable ? { ...driver, unavailable: { reason, message: 'Core words.' } } : driver,
+        ),
+    });
+    await click('connections.welcome.new');
+    await waitFor('connections.form.body');
+    expect(byTestId('connections.form.engine.legacy-x.unavailable')?.textContent).toContain(
+      'Not installed through',
+    );
+    await click('connections.form.cancel');
+    reason = 'revoked';
+    await click('connections.welcome.new');
+    await waitFor('connections.form.body');
+    expect(byTestId('connections.form.engine.legacy-x.unavailable')?.textContent).toContain('Revoked');
   });
 });

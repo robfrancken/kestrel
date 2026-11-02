@@ -89,6 +89,7 @@ export function ownerLink(row: LedgerEntry): { command: string; args: unknown } 
   if (source.kind === 'server' && sourceName !== null)
     return { command: 'settings.open', args: { section: 'servers' } };
   if (source.kind === 'update') return { command: 'settings.open', args: { section: 'general' } };
+  if (source.kind === 'registry') return { command: 'settings.open', args: { section: 'drivers' } };
   return null;
 }
 
