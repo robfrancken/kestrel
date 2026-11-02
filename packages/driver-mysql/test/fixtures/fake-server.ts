@@ -56,14 +56,17 @@ export function selfSigned(): { cert: string; key: string } {
     const [cert, key] = [path.join(dir, 'cert.pem'), path.join(dir, 'key.pem')];
     execFileSync(
       'openssl',
-      ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-days', '1'].concat([
-        '-subj',
-        '/CN=127.0.0.1',
-        '-keyout',
-        key,
-        '-out',
-        cert,
-      ]),
+      [
+        'req',
+        '-x509',
+        '-newkey',
+        'ec',
+        '-pkeyopt',
+        'ec_paramgen_curve:prime256v1',
+        '-nodes',
+        '-days',
+        '1',
+      ].concat(['-subj', '/CN=127.0.0.1', '-keyout', key, '-out', cert]),
       { stdio: 'ignore' },
     );
     return { cert: readFileSync(cert, 'utf8'), key: readFileSync(key, 'utf8') };
@@ -156,7 +159,7 @@ export async function startFakeMysql(certificate: { cert: string; key: string } 
       const stop = readPackets(stream, (payload, seq) => {
         if (stage === 'handshake' && certificate && !secure && payload.length === SSL_REQUEST_LENGTH) {
           const rest = stop();
-          const upgraded = new tls.TLSSocket(replaying(raw, rest) as net.Socket, {
+          const upgraded = new tls.TLSSocket(replaying(raw, rest), {
             isServer: true,
             cert: certificate.cert,
             key: certificate.key,

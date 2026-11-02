@@ -61,7 +61,9 @@ const cleartext = (options: mysql.ConnectionOptions) =>
 describe('connectionOptions and mysql_clear_password', () => {
   it('sets the cleartext plugin only for a cloud token with TLS options', () => {
     expect(cleartext(connectionOptions(params({ cloudToken: 'awsRdsIam' }), TLS))).toBeTypeOf('function');
-    expect(cleartext(connectionOptions(params({ cloudToken: 'awsRdsIam', ssl: disable }), undefined))).toBeUndefined();
+    expect(
+      cleartext(connectionOptions(params({ cloudToken: 'awsRdsIam', ssl: disable }), undefined)),
+    ).toBeUndefined();
     expect(cleartext(connectionOptions(params(), TLS))).toBeUndefined();
   });
 });
@@ -76,7 +78,10 @@ describe.skipIf(!hasOpenssl())('against a fake server that switches to mysql_cle
 
   it("sends nothing with ssl disabled: mysql2's refusal stays", async () => {
     const server = await fake(false);
-    const options = connectionOptions(params({ port: server.port, cloudToken: 'awsRdsIam', ssl: disable }), undefined);
+    const options = connectionOptions(
+      params({ port: server.port, cloudToken: 'awsRdsIam', ssl: disable }),
+      undefined,
+    );
     expect(await signIn(options)).toBe(false);
     expect(server.replies).toEqual([]);
   });
@@ -84,7 +89,11 @@ describe.skipIf(!hasOpenssl())('against a fake server that switches to mysql_cle
   it("sends nothing on prefer's retry over plain TCP, when the server has no TLS", async () => {
     const server = await fake(false);
     await expect(
-      connectMysql(params({ port: server.port, cloudToken: 'awsRdsIam', ssl: prefer }), new AbortController().signal, 'mysql'),
+      connectMysql(
+        params({ port: server.port, cloudToken: 'awsRdsIam', ssl: prefer }),
+        new AbortController().signal,
+        'mysql',
+      ),
     ).rejects.toBeDefined();
     expect(server.replies).toEqual([]);
   });

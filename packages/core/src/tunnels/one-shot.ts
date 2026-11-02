@@ -1,6 +1,6 @@
 import type { Invocation } from '#core/runtime/pre-connect/command';
 import { runInvocation, type RunDeps, type RunResult } from '#core/runtime/pre-connect/run';
-import { cloudToolEnvironment, toolCwd } from './env';
+import { awsEnvironment, cloudToolEnvironment, toolCwd } from './env';
 import type { CloudPhase } from './errors';
 import type { CloudToolLaunch } from './tools';
 
@@ -21,19 +21,28 @@ export interface CloudOneShotDeps {
   run?: (invocation: Invocation, deps: RunDeps) => Promise<RunResult>;
 }
 
-/** Runs `<tool> <args>` once and answers its stdout; a failure is `runInvocation`'s, in `phase`. */
+/**
+ * Runs `<tool> <args>` once and answers its stdout; a failure is `runInvocation`'s, in `phase`. `keys`: `aws` signs in
+ * with a typed access key, in its environment only, and the secret is scrubbed from anything it prints.
+ */
 export async function cloudToolOnce(
   launch: CloudToolLaunch,
   args: readonly string[],
   deps: CloudOneShotDeps,
-  opts: { phase?: CloudPhase; timeoutMs?: number } = {},
+  opts: {
+    phase?: CloudPhase;
+    timeoutMs?: number;
+    keys?: { accessKeyId: string; secretAccessKey: string } | null;
+  } = {},
 ): Promise<string> {
   const platform = deps.platform ?? process.platform;
-  const env = cloudToolEnvironment(launch.tool, {
+  const base = {
     ...(deps.env ? { env: deps.env } : {}),
     platform,
     ...(deps.home ? { home: deps.home } : {}),
-  });
+  };
+  const keys = launch.tool === 'aws' ? (opts.keys ?? null) : null;
+  const env = keys ? awsEnvironment({ ...base, keys }) : cloudToolEnvironment(launch.tool, base);
   const pathName = Object.keys(env).find(
     (name) => (platform === 'win32' ? name.toUpperCase() : name) === 'PATH',
   );
@@ -50,7 +59,7 @@ export async function cloudToolOnce(
     },
     {
       signal: deps.signal,
-      scrubValues: [],
+      scrubValues: keys ? [keys.secretAccessKey] : [],
       baseEnv: env,
       phase: opts.phase ?? 'tunnel',
       outputCap: ONE_SHOT_OUTPUT_CAP,
