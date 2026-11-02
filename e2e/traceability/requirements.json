@@ -1614,5 +1614,53 @@
     "area": "Sync",
     "title": "Settings → Sync and the status bar item",
     "text": "Settings → Sync and the status bar item, with status, review and Sync now; keyboard access; strings in the locale file; screenshots. (v2, [WP 5.20](wp/5.20-sync.md))"
+  },
+  {
+    "id": "CLOUD-1",
+    "area": "Cloud connections",
+    "title": "AWS SSM port forwarding through an instance, by the user's own tools",
+    "text": "AWS SSM port forwarding to a remote host through an instance, by the user's AWS CLI and Session Manager plugin, found by absolute path, with guidance when either is missing. (v2, [WP 5.19](wp/5.19-cloud-tunnels.md))"
+  },
+  {
+    "id": "CLOUD-2",
+    "area": "Cloud connections",
+    "title": "Kubernetes port-forward with pickers, and reconnect on drop",
+    "text": "Kubernetes port-forward to a pod or service, with context, namespace and target pickers, and reconnect on drop. (v2, [WP 5.19](wp/5.19-cloud-tunnels.md))"
+  },
+  {
+    "id": "CLOUD-3",
+    "area": "Cloud connections",
+    "title": "AWS RDS IAM sign-in over TLS, with tokens refreshed before expiry",
+    "text": "AWS RDS IAM sign-in for PostgreSQL, MySQL and MariaDB over TLS, with tokens refreshed before expiry. (v2, [WP 5.19](wp/5.19-cloud-tunnels.md))"
+  },
+  {
+    "id": "CLOUD-4",
+    "area": "Cloud connections",
+    "title": "Azure Entra ID sign-in for flexible servers",
+    "text": "Azure Entra ID sign-in for PostgreSQL and MySQL flexible servers. (v2, [WP 5.19](wp/5.19-cloud-tunnels.md))"
+  },
+  {
+    "id": "CLOUD-5",
+    "area": "Cloud connections",
+    "title": "Credentials stay with the user's tools; tokens stay sealed in memory",
+    "text": "Credentials stay with the user's tools; only typed secrets are stored, as `cloudSecret`; tokens stay sealed in memory; none reach the renderer, a log, an error or any argument {brand} passes. (v2, [WP 5.19](wp/5.19-cloud-tunnels.md))"
+  },
+  {
+    "id": "CLOUD-6",
+    "area": "Cloud connections",
+    "title": "Tunnel processes run without a shell, on loopback, and never outlive their connection",
+    "text": "Tunnel processes run without a shell, by absolute path, on loopback only; none outlive their connection, the app or a crash. (v2, [WP 5.19](wp/5.19-cloud-tunnels.md))"
+  },
+  {
+    "id": "CLOUD-7",
+    "area": "Cloud connections",
+    "title": "The Network ledger lists each tunnel's known hosts under the connection",
+    "text": "The Network ledger lists the hosts each tunnel's tools are known to contact, under the connection; Entra's client-secret call goes through the gate. (v2, [WP 5.19](wp/5.19-cloud-tunnels.md))"
+  },
+  {
+    "id": "CLOUD-8",
+    "area": "Cloud connections",
+    "title": "Test connection shows the tunnel and token steps, with each failure's hint",
+    "text": "Test connection shows the tunnel and token steps, with each cloud failure's reason and hint. (v2, [WP 5.19](wp/5.19-cloud-tunnels.md))"
   }
 ]

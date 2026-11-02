@@ -197,6 +197,8 @@ Every request goes to the connection's own host and shows in the **Network** led
 
 Turn on **Connect through SSH**, below TLS. {brand} then reaches the database through one or more SSH servers, often called bastions or jump hosts. The route shows beside the switch, such as "via bastion-a.example.com → bastion-eu".
 
+To reach a database through AWS Systems Manager or Kubernetes instead, or to sign in with AWS IAM or Azure Entra ID, see [Cloud tunnels and sign-in](./cloud-connections.md). A connection uses an SSH tunnel or a cloud tunnel, not both.
+
 <DocsScreenshot name="connection-ssh" alt="The SSH tunnel part of the connection form with two hops: the first by host and user, the second by an SSH config alias" caption="The connection form: SSH tunnel" />
 
 For each hop, enter the **Host**, **Port** and **User**, or an **SSH config alias**: a `Host` entry from your `~/.ssh/config`, which the field suggests as you type. Its settings, including `ProxyJump`, apply, and anything you type in the other fields wins over them.

@@ -76,6 +76,7 @@ export default defineConfig({
           items: [
             { text: 'Overview', link: '/database/' },
             { text: 'Connections and SSH', link: '/database/connections' },
+            { text: 'Cloud tunnels and sign-in', link: '/database/cloud-connections' },
             { text: 'Navigation', link: '/database/navigation' },
             { text: 'Data grid and editing', link: '/database/data-grid' },
             { text: 'SQL editor', link: '/database/sql-editor' },

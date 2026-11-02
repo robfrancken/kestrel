@@ -8,7 +8,7 @@ CI, the performance benchmark (`perf/bench/`), and the manual check (`e2e/manual
 impractical. An applet requirement of a later phase that nothing covers yet is planned. `pnpm e2e:trace:check`
 fails when any other ID has no coverage or this file is out of date.
 
-**259 requirements:** 220 with automated specs, 9 with performance benchmarks, 24 with only a manual check, 0 missing, 6 planned for a later phase.
+**267 requirements:** 225 with automated specs, 9 with performance benchmarks, 27 with only a manual check, 0 missing, 6 planned for a later phase.
 
 | ID        | Requirement                                                                                                                                                                                                                               | Specs                                                                                         | OSes                  | Manual check                                                                                                                                                                                                                                                                                       |
 | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -271,6 +271,14 @@ fails when any other ID has no coverage or this file is out of date.
 | SYNC-7    | Debounced export, watched and polled import, Sync now                                                                                                                                                                                     | `sync.spec.ts` (1)                                                                            | macOS, Windows, Linux |                                                                                                                                                                                                                                                                                                    |
 | SYNC-8    | System git by absolute path                                                                                                                                                                                                               | **missing**                                                                                   | macOS, Windows, Linux | [SYNC-8: A GitHub remote over SSH and over HTTPS with a credential helper](#manual-sync-8)                                                                                                                                                                                                         |
 | SYNC-9    | Settings → Sync and the status bar item                                                                                                                                                                                                   | `sync.spec.ts` (1)                                                                            | macOS, Windows, Linux |                                                                                                                                                                                                                                                                                                    |
+| CLOUD-1   | AWS SSM port forwarding through an instance, by the user's own tools                                                                                                                                                                      | `cloud-connections.spec.ts` (1)                                                               | macOS, Windows, Linux | [CLOUD-1: An AWS SSM tunnel to RDS PostgreSQL with an SSO profile, through the tools found by absolute path](#manual-cloud-1)                                                                                                                                                                      |
+| CLOUD-2   | Kubernetes port-forward with pickers, and reconnect on drop                                                                                                                                                                               | `cloud-connections.spec.ts` (1)                                                               | macOS, Windows, Linux | [CLOUD-2: An EKS cluster whose kubeconfig user signs in with aws eks get-token, through the pickers and Load namespaces](#manual-cloud-2)                                                                                                                                                          |
+| CLOUD-3   | AWS RDS IAM sign-in over TLS, with tokens refreshed before expiry                                                                                                                                                                         | **missing**                                                                                   | macOS                 | [CLOUD-3: RDS IAM sign-in over verify-full for PostgreSQL and MySQL, a long session, and backups through the tunnel](#manual-cloud-3)                                                                                                                                                              |
+| CLOUD-4   | Azure Entra ID sign-in for flexible servers                                                                                                                                                                                               | **missing**                                                                                   | macOS                 | [CLOUD-4: Optional, needs Azure - Entra ID sign-in to a PostgreSQL flexible server, with az login and with a client secret](#manual-cloud-4)                                                                                                                                                       |
+| CLOUD-5   | Credentials stay with the user's tools; tokens stay sealed in memory                                                                                                                                                                      | **missing**                                                                                   | macOS                 | [CLOUD-5: No sign-in token or typed cloud secret is stored, logged or put on a command line](#manual-cloud-5)                                                                                                                                                                                      |
+| CLOUD-6   | Tunnel processes run without a shell, on loopback, and never outlive their connection                                                                                                                                                     | `cloud-connections.spec.ts` (2)                                                               | macOS, Windows, Linux | [CLOUD-6: No tunnel process outlives its connection, the app or a crash of the core](#manual-cloud-6)                                                                                                                                                                                              |
+| CLOUD-7   | The Network ledger lists each tunnel's known hosts under the connection                                                                                                                                                                   | `cloud-connections.spec.ts` (1)                                                               | macOS, Windows, Linux | [CLOUD-7: The Network ledger lists each tunnel's expected hosts under its connection](#manual-cloud-7)                                                                                                                                                                                             |
+| CLOUD-8   | Test connection shows the tunnel and token steps, with each failure's hint                                                                                                                                                                | `cloud-connections.spec.ts` (1)                                                               | macOS, Windows, Linux |                                                                                                                                                                                                                                                                                                    |
 
 ## Manual checks
 
@@ -1006,3 +1014,86 @@ Last verified not yet walked on none (macOS).
 5. Remove the credential helper's token on B and press Sync now. Expect a failure within a minute naming the push or fetch, no prompt, and no token or user name in the message.
 
 Last verified not yet walked on none (macOS, Windows, Linux).
+
+<a id="manual-cloud-1"></a>
+
+### CLOUD-1: An AWS SSM tunnel to RDS PostgreSQL with an SSO profile, through the tools found by absolute path
+
+1. Needs an AWS account with an EC2 instance whose SSM agent is online and can reach an RDS PostgreSQL instance, an SSO profile in ~/.aws/config that may start sessions on it (ssm:StartSession on the instance and the AWS-StartPortForwardingSessionToRemoteHost document), and the AWS CLI v2 and the Session Manager plugin installed. Record aws --version and session-manager-plugin --version here and in the PR.
+2. Run aws sso login --profile <profile>. Build and start Kestrel (pnpm build, then pnpm dev), with Settings → Connections leaving every cloud tool path empty.
+3. In Nebula, choose New connection, PostgreSQL. Host is the RDS endpoint, Port 5432, a database user with a password. TLS is Require and verify the CA and host name, with the RDS bundle (global-bundle.pem, from AWS's "Using SSL/TLS" page) as the CA certificate. Tunnel is AWS SSM, with the instance id as the target, the profile and the region.
+4. Expect the tool rows to show aws and session-manager-plugin each with its absolute path (such as /usr/local/bin/aws and /usr/local/sessionmanagerplugin/bin/session-manager-plugin) and the versions recorded above, and no warning.
+5. Click Test. Expect Cloud tunnel to read "AWS SSM through i-… to <endpoint>:5432, on local port <n>", then TCP connection, TLS, Authentication and Ready, all succeeded.
+6. Save, open the connection and run SELECT 1. While it's open, run ps -axww -o pid,args | grep session-manager-plugin. Expect the plugin's arguments to start with AWS_SSM_START_SESSION_RESPONSE, and no TokenValue or StreamUrl in them (a current plugin takes the response from its environment).
+7. Windows, with nothing set in Settings - expect aws.exe in Program Files\Amazon\AWSCLIV2 and session-manager-plugin.exe in Program Files\Amazon\SessionManagerPlugin\bin found and shown with their versions, and the same connection to work.
+
+Last verified not yet walked on none (macOS, Windows, Linux).
+
+<a id="manual-cloud-2"></a>
+
+### CLOUD-2: An EKS cluster whose kubeconfig user signs in with aws eks get-token, through the pickers and Load namespaces
+
+1. Needs an EKS cluster in ~/.kube/config (aws eks update-kubeconfig), whose user is an exec plugin running aws eks get-token, and a Postgres service in a namespace. Record kubectl version --client and the cluster's version here and in the PR.
+2. In a new PostgreSQL connection, choose Tunnel Kubernetes and the EKS context. Expect the form to show "Signs in by running aws eks get-token …" with its arguments, and the namespace and target lists empty until Load namespaces is pressed. Check with ps that no aws eks get-token ran before the press.
+3. Press Load namespaces. Expect the namespaces, then the namespace's services and running pods with their ports. Pick the Postgres service and its port. Test - expect Cloud tunnel "kubectl port-forward service/<name> in <namespace> (<context>), on local port <n>" and Ready. Save, open and run SELECT 1.
+4. Delete the service's pod (kubectl delete pod …) and wait for the new one. Run SELECT 1 again - expect the result, through a new port-forward to the new pod.
+5. With a user that lacks create on pods/portforward in that namespace, Test - expect Cloud tunnel to fail with "Your Kubernetes user needs `create` on `pods/portforward` in `<namespace>`.". With a user that can't list pods or services, expect the lists to fail with the get and list hint.
+6. Windows - expect kubectl.exe found on PATH, or in Docker Desktop's resources\bin, with no path set.
+
+Last verified not yet walked on none (macOS, Windows).
+
+<a id="manual-cloud-3"></a>
+
+### CLOUD-3: RDS IAM sign-in over verify-full for PostgreSQL and MySQL, a long session, and backups through the tunnel
+
+1. Needs RDS PostgreSQL and RDS MySQL instances with IAM database authentication on, reached through the SSM tunnel of CLOUD-1, a PostgreSQL user granted rds_iam, a MySQL user created IDENTIFIED WITH AWSAuthenticationPlugin AS 'RDS', and an IAM policy that allows rds-db:connect for both.
+2. For each, choose Sign in with AWS IAM. Expect the password field to be replaced and TLS to move off Off or Prefer. Set TLS to Require and verify the CA and host name with the RDS bundle. Test - expect Sign-in token to read "AWS IAM token for <user>, valid until HH:MM UTC", about 15 minutes ahead, then Authentication and Ready.
+3. Set TLS to Prefer and save - expect it refused with "Cloud sign-in sends a token as the password, so it needs TLS: choose require or stronger." Set it back.
+4. Keep the PostgreSQL connection open for 20 minutes, running a query now and then. Then open a new query tab and run a query, and cancel a long one (SELECT pg_sleep(30)). Expect both at once, with no wait for the AWS CLI and no Authentication error.
+5. On the PostgreSQL connection, run a backup (pg_dump) and restore it into a scratch database. Expect both to succeed through the tunnel at Require and verify the CA and host name.
+6. On the MySQL connection, start a backup. Expect it refused with "Backup, restore, snapshots and copies can’t sign in to MySQL or MariaDB with a cloud token yet".
+7. Sign in as a PostgreSQL user without rds_iam. Expect Authentication to fail with the hint "Check that the user has the `rds_iam` role and that your IAM policy allows `rds-db:connect`."
+
+Last verified not yet walked on none (macOS).
+
+<a id="manual-cloud-4"></a>
+
+### CLOUD-4: Optional, needs Azure - Entra ID sign-in to a PostgreSQL flexible server, with az login and with a client secret
+
+1. Optional - walk it only with an Azure subscription. Needs an Azure Database for PostgreSQL flexible server with Microsoft Entra authentication on, a database user for your Entra identity and one for an app registration with a client secret, and the Azure CLI. Record az version.
+2. Run az login. In a new PostgreSQL connection, choose Sign in with Azure Entra ID, method az login, the user for your identity. Expect TLS to move to Require and verify the CA and host name, with no CA file needed. Test - expect Sign-in token "Entra token, valid until HH:MM UTC" and Ready. Save, open and run SELECT 1.
+3. Set TLS to Require and save - expect it refused with "Azure Entra ID sign-in needs TLS mode verify-full."
+4. Run az logout, then reopen the connection - expect the hint "Run `az login` in a terminal, then try again."
+5. Make a second connection with the client secret method, the tenant id, the client id and the secret. Expect it to work with no az call (ps shows none), and Settings → Network to list login.microsoftonline.com under the connection with the reason Signing in. Enter a wrong secret - expect "The client secret is wrong or expired."
+
+Last verified not yet walked on none (macOS).
+
+<a id="manual-cloud-5"></a>
+
+### CLOUD-5: No sign-in token or typed cloud secret is stored, logged or put on a command line
+
+1. After CLOUD-3 (and CLOUD-4, if walked), quit Kestrel. Search its data folder (pnpm dev - .suite-dev in the checkout; the built app - ~/Library/Application Support/kestrel) and its logs for token text, without printing it - grep -rlE 'X-Amz-Signature=|Action=connect|eyJ0eXAi' <data folder>. Expect no match.
+2. Make a connection whose SSM tunnel uses an access key instead of a profile, type its secret, save and open it. While it's open, check ps -axww -o args for the secret key (grep -cF with the key, not printing it). Expect no match - the key reaches aws only through its environment.
+3. Search the data folder and the logs for the same secret key (grep -rlF). Expect no match; the key lives only in the macOS Keychain, encrypted. Export the connection - expect the file to hold no secret.
+
+Last verified not yet walked on none (macOS).
+
+<a id="manual-cloud-6"></a>
+
+### CLOUD-6: No tunnel process outlives its connection, the app or a crash of the core
+
+1. Open the SSM connection of CLOUD-1 and the EKS connection of CLOUD-2, and run a query on each. Note the session-manager-plugin and kubectl port-forward pids (pgrep -fl 'session-manager-plugin|kubectl port-forward').
+2. Close the SSM connection. Expect its aws and session-manager-plugin gone within a few seconds, and kubectl still there.
+3. Open the SSM connection again, then kill -9 the core mid-session (its pid - in Activity Monitor the process named suite-core, or ps -axww -o pid,args | grep -- --type=utility). Expect the app to restart its core, and within a few seconds no session-manager-plugin or kubectl port-forward left (pgrep), and nothing listening on the old local ports (lsof -nP -iTCP -sTCP:LISTEN).
+4. Open both connections again and quit Kestrel with Cmd+Q. Expect no session-manager-plugin, aws or kubectl port-forward left.
+
+Last verified not yet walked on none (macOS, Windows, Linux).
+
+<a id="manual-cloud-7"></a>
+
+### CLOUD-7: The Network ledger lists each tunnel's expected hosts under its connection
+
+1. After CLOUD-1 and CLOUD-2, open Settings → Network. Expect ssm.<region>.amazonaws.com and ssmmessages.<region>.amazonaws.com on port 443 under the SSM connection, and the EKS cluster's API server (host and port of the context's server URL) under the Kubernetes connection, each with the reason Tunnel.
+2. Expect no row for the database's own endpoint under either, since the database connection goes to the tunnel's local end. These rows are the hosts the tools are expected to contact, not observed traffic - the docs page says so.
+
+Last verified not yet walked on none (macOS).
