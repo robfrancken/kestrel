@@ -83,6 +83,27 @@ export function loadMockApplets(): MockAppletSetup[] {
     .map((path) => modules[path]!.default);
 }
 
+/**
+ * WP 5.20 (2.47.0): the writers of connections, groups and their secrets, and of saved queries and their folders. Each
+ * broadcasts its change event once it succeeds, as the core's writers do, so every window reloads its lists.
+ */
+const CHANGE_EVENTS: Partial<Record<CoreMethodName, 'connections.changed' | 'savedQueries.changed'>> = {
+  'connections.save': 'connections.changed',
+  'connections.delete': 'connections.changed',
+  'connections.duplicate': 'connections.changed',
+  'connections.move': 'connections.changed',
+  'connections.importFile': 'connections.changed',
+  'connections.external.import': 'connections.changed',
+  'groups.save': 'connections.changed',
+  'groups.delete': 'connections.changed',
+  'groups.reorder': 'connections.changed',
+  'savedQueries.save': 'savedQueries.changed',
+  'savedQueries.delete': 'savedQueries.changed',
+  'savedQueries.move': 'savedQueries.changed',
+  'savedQueries.saveFolder': 'savedQueries.changed',
+  'savedQueries.deleteFolder': 'savedQueries.changed',
+};
+
 /** An in-memory core that implements the whole RPC API (spec 02 §5) and runs in a browser (spec 01 §5.3). */
 export function createMockCore(options: MockCoreOptions = {}): MockCore {
   const scenario = SCENARIOS[options.scenario ?? 'default'];
@@ -96,10 +117,16 @@ export function createMockCore(options: MockCoreOptions = {}): MockCore {
   const rpc: Record<string, unknown> = {};
   for (const [method, handler] of handlers) {
     if (!handler) continue;
+    const changes = CHANGE_EVENTS[method];
     rpc[method] = async (params: never, ctx: Pick<MockContext, 'signal' | 'origin' | 'emit'>) => {
       const latency = scenario.latency(state.rng);
       if (latency > 0) await sleep(latency, ctx.signal);
-      return (handler as (p: never, c: MockContext) => unknown)(params, { ...ctx, mock: state });
+      const result = await (handler as (p: never, c: MockContext) => unknown)(params, {
+        ...ctx,
+        mock: state,
+      });
+      if (changes) state.events.broadcast(changes, {});
+      return result;
     };
   }
   const server = createCoreServer({

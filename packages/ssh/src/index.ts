@@ -34,6 +34,12 @@ export type {
   SshTunnelOptions,
 } from './types';
 
+/**
+ * The reconnect backoff (spec 01 §4.8: 1 s up to 30 s, 20 % jitter), shared with the core's cloud tunnel supervisor
+ * (WP 5.19 plan §3.4).
+ */
+export { backoffDelay, retryWithBackoff, type RetryOptions } from './tunnel/reconnect';
+
 /** Opens a chain of 1–5 hops and a local forward on 127.0.0.1 shared by every socket (spec 01 §4.8). */
 export const openTunnel: (options: SshTunnelOptions) => Promise<SshTunnel> = open;
 

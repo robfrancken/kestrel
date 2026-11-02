@@ -36,7 +36,8 @@
       "api": "Code host API",
       "signIn": "Signing in",
       "git": "Fetching a branch",
-      "update": "Update check"
+      "update": "Update check",
+      "tunnel": "Tunnel"
     },
     "owner": {
       "connection": "Connection {name}",
@@ -53,7 +54,8 @@
       "tunnel": "A tunnel",
       "site": "Site {name}",
       "siteGone": "A site that no longer exists",
-      "reviewWindow": "A review window"
+      "reviewWindow": "A review window",
+      "sync": "Sync with git"
     }
   }
 }

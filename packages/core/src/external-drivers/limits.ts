@@ -41,5 +41,8 @@ export const BUILT_STATEMENT_MAX_BYTES = 1024 * 1024;
 /** `structure`'s statements. `rowChanges` may return at most 4 per change, and 2 more. */
 export const STRUCTURE_STATEMENTS_MAX = 1000;
 
+/** Sockets a session's driver may have open through its relay at once; one more is closed. */
+export const RELAY_SOCKETS_MAX = 8;
+
 /** How long a closed session's secrets stay redacted: a late stderr line or error may still echo them. */
 export const SECRET_LINGER_MS = 60_000;

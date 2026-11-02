@@ -1,4 +1,5 @@
 import type { CoreServices, OriginPort } from '../services';
+import { cloudTunnelsOf } from './internals';
 
 // Applet-agnostic lifecycle hooks (run-code design §10): start.ts tells every registered applet when a window goes
 // away and when the core closes, so an applet's core code can stop what that window (or anything) still runs. Shared
@@ -37,8 +38,16 @@ export async function releaseOriginHooks(services: CoreServices, origin: OriginP
   }
 }
 
-/** The core is closing: every hook runs, even when one throws. */
+/**
+ * The core is closing: every hook runs, even when one throws. Every cloud tunnel's child is signalled first, without
+ * waiting (WP 5.19 §3.4.1); the next start's killLeftovers checks what remains.
+ */
 export function closeHooks(services: CoreServices): void {
+  try {
+    cloudTunnelsOf(services)?.killAll();
+  } catch (error) {
+    services.logger.warn('Cloud tunnels failed to stop on close', { error: errorName(error) });
+  }
   for (const hooks of [...(registered.get(services) ?? [])]) {
     try {
       hooks.close?.();

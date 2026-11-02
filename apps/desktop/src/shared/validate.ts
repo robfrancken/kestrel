@@ -148,7 +148,7 @@ export function openDirectoryOptions(value: unknown): OpenDirectoryOptions {
   const o = options(value, ['title', 'grant'], 'openDirectory options');
   return defined({
     title: optionalText(o['title'], 'title'),
-    grant: grantOption(o['grant'], ['project'] as const),
+    grant: grantOption(o['grant'], ['project', 'sync'] as const),
   });
 }
 

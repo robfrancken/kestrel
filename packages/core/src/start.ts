@@ -13,6 +13,7 @@ import {
 } from '@suite/rpc';
 
 import { createJobManager } from './jobs';
+import { killLeftovers } from './jobs/tracked';
 import { createRuntime } from './runtime';
 import { runtimeInternals } from './runtime/internals';
 import { closeHooks, releaseOriginHooks } from './runtime/lifecycle';
@@ -21,6 +22,7 @@ import { useManagedRuntimes } from './runtimes';
 import { startCaptureInstall } from './capture/php/install';
 import { cleanPartial } from './runtimes/managed';
 import { startSnapshots } from './snapshots/service';
+import { loadExternalDrivers } from './external-drivers';
 import { createDriverRegistry, loadBuiltinDrivers } from './server/drivers';
 import { createEventBus } from './server/events';
 import { collectHandlers, loadHandlerModules, toRpcHandlers } from './server/handlers';
@@ -111,10 +113,18 @@ export function startCore(options: StartCoreOptions): CoreHandle {
     mcp?.changed();
     return saved;
   };
+  // WP 5.1: drivers from outside {brand} in <dataDir>/drivers, listed beside the built-in ones (or the test's).
+  const builtins = options.drivers ?? loadBuiltinDrivers();
+  const external = loadExternalDrivers({
+    dataDir: paths.dataDir,
+    builtins,
+    logger,
+    tracked: store.trackedProcesses,
+  });
   const base = {
     store,
     main,
-    drivers: createDriverRegistry(options.drivers ?? loadBuiltinDrivers()),
+    drivers: createDriverRegistry([...builtins, ...external.descriptors]),
     events: {
       ...bus,
       // WP 5.18: a Project's links decide what an MCP client sees, and the safety ladder which connections are
@@ -182,6 +192,15 @@ export function startCore(options: StartCoreOptions): CoreHandle {
     logger.warn('Removing half-finished runtime installs failed', {
       code: (error as NodeJS.ErrnoException | null)?.code,
     }),
+  );
+  // WP 5.19 plan §3.4.1: the children a killed core left running (cloud tunnels' tools, external driver hosts), each
+  // only while it is still that process. In the background: on Windows each identity is a PowerShell call. The rows
+  // are read now, before any call can start a new child.
+  void killLeftovers({ tracked: store.trackedProcesses, platform: process.platform, logger }).catch(
+    (error: unknown) =>
+      logger.warn('Killing the processes a previous run left behind failed', {
+        code: isSuiteError(error) ? error.code : (error as NodeJS.ErrnoException | null)?.code,
+      }),
   );
   // Capture and snapshot design §4.3 (WP 13.20c): the capture hook's PHP files, written afresh from the bundle at every
   // start, since a site's code runs as the user and could have changed them; sites checks them again before each use.
@@ -274,7 +293,9 @@ export function startCore(options: StartCoreOptions): CoreHandle {
           ? sqlFilesOf(services).grant(paths)
           : access === 'database' || access === 'key' || access === 'project'
             ? savedGrants.grant(access, paths)
-            : pathGrantsOf(services).grant(access, paths);
+            : access === 'sync'
+              ? Promise.resolve() // WP 5.20 PR 6 records it; until then sync.configure answers UNSUPPORTED.
+              : pathGrantsOf(services).grant(access, paths);
       recorded
         .catch((error: unknown) =>
           logger.warn('Recording chosen files failed', {
@@ -297,6 +318,9 @@ export function startCore(options: StartCoreOptions): CoreHandle {
     close() {
       parentPort?.off('message', onParentMessage);
       closeHooks(services);
+      // The process exits right after this (core-entry.ts), so no driver gets a graceful stop: each one's stdin ends
+      // and its process group is killed now (review of #493, H2). Idle stops stay graceful.
+      external.killAll();
       projects.close();
       themesWatcher.close();
       themes.close();

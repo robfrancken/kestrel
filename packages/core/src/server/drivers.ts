@@ -21,13 +21,58 @@ export function collectDrivers(modules: Record<string, DriverModule>): DriverDes
     });
 }
 
-/** The driver registry (spec 02 §6.3). Throws at startup when two drivers claim the same engine id. */
+/** URL schemes no driver claims: a pasted web or file link is never a connection (review of #482, item 5). */
+const RESERVED_SCHEMES = new Set(['http', 'https', 'file']);
+
+/** The engines, URL schemes and file extensions registered drivers claim, lower case. */
+export interface DriverClaims {
+  engines: Set<string>;
+  schemes: Set<string>;
+  extensions: Set<string>;
+}
+
+type Claimed = Pick<DriverDescriptor['info'], 'engine' | 'urlSchemes' | 'fileExtensions'>;
+
+export function createClaims(infos: readonly Claimed[] = []): DriverClaims {
+  const claims: DriverClaims = { engines: new Set(), schemes: new Set(), extensions: new Set() };
+  for (const info of infos) addClaims(claims, info);
+  return claims;
+}
+
+export function addClaims(claims: DriverClaims, info: Claimed): void {
+  claims.engines.add(info.engine);
+  for (const scheme of info.urlSchemes) claims.schemes.add(scheme.toLowerCase());
+  for (const extension of info.fileExtensions) claims.extensions.add(extension.toLowerCase());
+}
+
+/**
+ * Why `info` can't join drivers with these claims: an engine id, URL scheme or file extension one already claims, or
+ * http, https or file. Null when it can. A URL or a file then routes to exactly one driver (WP 5.1, review of #482).
+ */
+export function claimClash(claims: DriverClaims, info: Claimed): string | null {
+  if (claims.engines.has(info.engine)) return `Two drivers register engine "${info.engine}"`;
+  for (const scheme of info.urlSchemes.map((value) => value.toLowerCase())) {
+    if (RESERVED_SCHEMES.has(scheme)) return `The ${info.engine} driver can’t claim the URL scheme "${scheme}"`;
+    if (claims.schemes.has(scheme)) return `Two drivers claim the URL scheme "${scheme}"`;
+  }
+  for (const extension of info.fileExtensions.map((value) => value.toLowerCase()))
+    if (claims.extensions.has(extension)) return `Two drivers claim the file extension "${extension}"`;
+  return null;
+}
+
+/**
+ * The driver registry (spec 02 §6.3). Throws at startup when two drivers claim the same engine id, URL scheme or file
+ * extension, or one claims http, https or file (`claimClash`). External drivers are checked before they get here
+ * (`loadExternalDrivers`), so only the built-in ones can make it throw.
+ */
 export function createDriverRegistry(descriptors: DriverDescriptor[]): DriverRegistry {
   const byEngine = new Map<string, DriverDescriptor>();
+  const claims = createClaims();
   for (const descriptor of descriptors) {
-    const { engine } = descriptor.info;
-    if (byEngine.has(engine)) throw suiteError('INTERNAL', `Two drivers register engine "${engine}"`);
-    byEngine.set(engine, descriptor);
+    const clash = claimClash(claims, descriptor.info);
+    if (clash !== null) throw suiteError('INTERNAL', clash);
+    addClaims(claims, descriptor.info);
+    byEngine.set(descriptor.info.engine, descriptor);
   }
   return {
     list: () => [...byEngine.values()].map((d) => structuredClone(d.info)),

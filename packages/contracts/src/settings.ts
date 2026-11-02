@@ -163,7 +163,9 @@ export const SETTING_KEYS = Object.keys(SettingsSchema.shape) as SettingKey[];
 
 /**
  * Settings that name a program to run, a path on this computer or this machine's own diagnostics: an import of
- * settings, and sync (WP 5.20), never carry them (WP 4.1).
+ * settings, and sync (WP 5.20), never carry them (WP 4.1). WP 5.20 (2.47.0) adds this computer's ports and container
+ * runtime, `protection.confirmTags` (dead since the migration to protection), `updates.channel` (it picks which builds
+ * install), and the limits whose rise would send or allow more with no hold to guard it.
  */
 export const NON_PORTABLE_SETTINGS: readonly SettingKey[] = [
   'transfer.toolPaths',
@@ -175,6 +177,88 @@ export const NON_PORTABLE_SETTINGS: readonly SettingKey[] = [
   'connections.azCliPath',
   'privacy.logLevel',
   'sites.worktreesFolder',
+  'sites.basePort',
+  'sites.routerPort',
+  'sites.httpsPort',
+  'sites.dnsPort',
+  'sites.containerRuntime',
+  'protection.confirmTags',
+  'updates.channel',
+  'mcp.writeRowsMax',
+  'ai.maxContextTokens',
+  'ai.maxOutputTokens',
+];
+
+/**
+ * The settings sync carries (WP 5.20, plan §3.1): an allowlist, so a key added later stays on each computer until it
+ * is classed here or in NON_PORTABLE_SETTINGS. `snippets.library` is neither: it syncs in the snippets scope, one file
+ * per snippet. A synced value that lowers protection (`safety.*` loosened, `mcp.maxRows` or `mcp.timeoutSeconds`
+ * raised, `code.history.keepOutput` keeping more) is held for the user on each computer (plan §3.4).
+ */
+export const SYNC_SETTING_KEYS: readonly SettingKey[] = [
+  'appearance.theme',
+  'appearance.lightTheme',
+  'appearance.darkTheme',
+  'appearance.density',
+  'appearance.uiFontSize',
+  'appearance.shape',
+  'appearance.reducedMotion',
+  'startup.restoreTabs',
+  'updates.autoCheck',
+  'editor.fontFamily',
+  'editor.fontSize',
+  'editor.tabSize',
+  'editor.lineNumbers',
+  'editor.wordWrap',
+  'editor.autocomplete',
+  'editor.keyBindings',
+  'editor.formatKeywordCase',
+  'grid.fontFamily',
+  'grid.fontSize',
+  'grid.nullText',
+  'grid.pageSize',
+  'grid.rowNumbers',
+  'grid.alternateRows',
+  'query.maxResultRows',
+  'query.stopOnError',
+  'query.statementTimeoutSeconds',
+  'query.confirmCloseWithTransaction',
+  'query.parameterStyles',
+  'history.maxEntries',
+  'history.retentionDays',
+  'connections.connectTimeoutSeconds',
+  'connections.sshKeepaliveSeconds',
+  'connections.maxSessions',
+  'safety.defaultLevels',
+  'safety.typedConfirmationForProduction',
+  'safety.ladder',
+  'keymap.overrides',
+  'labs.projects',
+  'code.timeoutSeconds',
+  'code.lens.slowQueryMs',
+  'code.history.maxRuns',
+  'code.history.keepOutput',
+  'timeline.retention',
+  'notifications.os',
+  'explain.layout',
+  'explain.widthBy',
+  'explain.estimateMissFactor',
+  'sites.stopOnQuit',
+  'sites.autoRestart',
+  'sites.simpleMode',
+  'sites.idleMinutes',
+  'general.language',
+  'review.refreshMinutes',
+  'review.evidence.retentionDays',
+  'review.mode',
+  'deploy.historyLimit',
+  'capture.retentionHours',
+  'capture.siteMiB',
+  'capture.bodyKiB',
+  'snapshots.maxGiB',
+  'snapshots.autoKeep',
+  'mcp.maxRows',
+  'mcp.timeoutSeconds',
 ];
 
 export const SettingKeySchema = z.enum(SETTING_KEYS as [SettingKey, ...SettingKey[]]);
