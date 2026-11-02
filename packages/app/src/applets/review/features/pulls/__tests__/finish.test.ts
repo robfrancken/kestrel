@@ -48,7 +48,12 @@ describe('the finish dialog', () => {
     const review = await waitFor('review.finish.text.review');
     expect(review.textContent).toContain('3f2a1c0');
     expect(byTestId('review.finish.warnings')).toBeNull();
-    expect(byTestId('review.finish.post')?.textContent?.trim()).toBe('Post');
+    // UI clarity audit items 50–51: Post names the host and the account, and each verdict says what it posts.
+    expect(byTestId('review.finish.post')?.textContent?.trim()).toBe('Post to github.com as @ana');
+    expect(byTestId('review.finish.verdict.approve.hint')?.textContent).toContain('passing check');
+    expect(byTestId('review.finish.verdict.requestChanges.hint')?.textContent).toContain('failing check');
+    expect(byTestId('review.finish.verdict.comment.hint')?.textContent).toContain('no approval and no check');
+    expect((await waitFor('review.finish.postHint')).textContent).toContain('Visible to everyone');
     await until(() => !disabled('review.finish.post'));
     await click('review.finish.post');
     expect((await waitFor('review.finish.result')).textContent).toContain('Approve');

@@ -26,7 +26,8 @@ import { useManagedStore } from '../stores/managed';
 // The runtimes panel (local sites Phase 3 plan §3.1): what {brand} can download for this computer, and what it has,
 // grouped by kind. An available build shows its exact size, its host and its licence before anything downloads; an
 // install shows its progress and can be cancelled; an installed runtime shows its disk use, an update when the
-// manifest has a newer build of its line, and Remove, which waits while a site or a native service uses it.
+// manifest has a newer build of its line, and Delete download…, which asks first and waits while a site or a native
+// service uses it.
 const { t, locale } = useI18n();
 const store = useManagedStore();
 const groups = computed(() => runtimeGroups(store.runtimes));

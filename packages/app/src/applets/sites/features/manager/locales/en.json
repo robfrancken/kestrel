@@ -248,7 +248,10 @@
       "view": "Log of {key}",
       "follow": "Follow",
       "copy": "Copy",
-      "clear": "Clear",
+      "clear": "Delete log…",
+      "clearTitle": "Delete the log of {process}?",
+      "clearMessage": "{brand} empties {process}’s log file on this computer and deletes its rotated copy. This can’t be undone.",
+      "clearConfirm": "Delete log",
       "reveal": "Reveal file",
       "copied": "Copied {n} line | Copied {n} lines",
       "runLog": "Run log",
@@ -260,6 +263,7 @@
     },
     "siteSettings": {
       "name": "Name",
+      "nameHint": "Also sets the site’s address, now {slug}.localhost.",
       "environment": "Environment",
       "php": "PHP",
       "automatic": "Automatic",
@@ -627,7 +631,10 @@
       "inUseHint": "A running site, service or code run uses it: stop that first",
       "install": "Install",
       "update": "Update to {version}",
-      "remove": "Remove",
+      "remove": "Delete download…",
+      "removeTitle": "Delete {name}?",
+      "removeMessage": "{brand} deletes the downloaded {name} from this computer. Sites set to {name} can’t start until you install it again.",
+      "removeConfirm": "Delete download",
       "cancel": "Cancel",
       "step": {
         "download": "Downloading {percent}%",
@@ -724,7 +731,20 @@
       "undoAll": "Undo everything",
       "undoAllHint": "Undoes each change in reverse order. Use it before uninstalling {brand}.",
       "ports": {
-        "toggle": "Use ports 80 and 443"
+        "toggle": "Use ports 80 and 443",
+        "hint": "Changes every site’s address. Off goes back to ports 8180 and 8443, not to the ports you had before.",
+        "confirmTitle": {
+          "on": "Use ports 80 and 443?",
+          "off": "Stop using ports 80 and 443?"
+        },
+        "confirmMessage": {
+          "on": "Every site’s address changes to use ports 80 and 443.",
+          "off": "Every site’s address changes to ports 8180 and 8443, not to the ports you had before."
+        },
+        "confirm": {
+          "on": "Use ports 80 and 443",
+          "off": "Use ports 8180 and 8443"
+        }
       },
       "dialog": {
         "look": "Preview: {name}",
@@ -865,7 +885,11 @@
       "usedBy": "Used by {sites}",
       "install": "Install",
       "start": "Start",
-      "stop": "Stop",
+      "stop": "Stop for all sites",
+      "stopTitle": "Stop {name} for all sites?",
+      "stopMessage": "It stops for every site that uses it: {sites}. They lose it until it starts again. Its data stays.",
+      "stopMessageNone": "It stops for every site that uses it, until it starts again. Its data stays.",
+      "stopConfirm": "Stop {name}",
       "openDatabase": "Open in database",
       "openMail": "Open mail",
       "unread": "No unread mail | {n} unread | {n} unread",
@@ -1053,14 +1077,17 @@
         "full": "Recording requests, queries, logs and mail"
       },
       "appRecorded": "App side on",
-      "stopApp": "Stop recording the app",
+      "stopApp": "Stop recording the app (restarts PHP)",
       "unsupported": {
         "notLaravel": "Queries, logs and mail are recorded for Laravel sites only.",
         "laravelVersion": "Queries, logs and mail need Laravel 10 or later.",
         "longRunning": "Queries, logs and mail aren’t recorded under Octane.",
         "notRunHere": "Queries, logs and mail need the site’s PHP to run in a process {brand} starts."
       },
-      "clear": "Clear",
+      "clear": "Delete all requests…",
+      "clearTitle": "Delete all recorded requests of {name}?",
+      "clearMessage": "Every request recorded for {name} goes, not only the ones shown. This can’t be undone.",
+      "clearConfirm": "Delete all requests",
       "filter": {
         "text": "Filter by path or route",
         "status": "Status",

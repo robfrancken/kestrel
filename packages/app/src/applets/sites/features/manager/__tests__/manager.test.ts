@@ -223,6 +223,20 @@ describe('the Logs tab', () => {
     const before = texts().length;
     await until(() => texts().length > before);
     expect(texts()[0]).toMatch(/^— started/);
+    // UI clarity audit item 46: it asks first, naming the process, and Cancel keeps the log.
+    expect(textOf('sites.logs.clear')).toBe('Delete log…');
+    const confirm = vi.spyOn(app.shell.dialogs, 'confirm').mockResolvedValueOnce(false);
+    await click('sites.logs.clear');
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Delete the log of web?',
+        confirmLabel: 'Delete log',
+        destructive: true,
+      }),
+    );
+    await settle(50);
+    expect(texts()[0]).toMatch(/^— started/);
+    confirm.mockResolvedValueOnce(true);
     await click('sites.logs.clear');
     await until(() => logs.ready && !texts().some((text) => text.startsWith('— started')));
     await showTab('overview');

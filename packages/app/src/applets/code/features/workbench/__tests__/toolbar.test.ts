@@ -183,6 +183,26 @@ describe('Configure target…', () => {
     });
   });
 
+  it('shows a sites target as itself, and Save leaves it as written (UI clarity audit item 56)', async () => {
+    app = await mountCode();
+    await otherWindow(app).code.environments.save({
+      projectId: PROJECT_IDS.shop,
+      environmentKey: 'staging',
+      settings: { target: 'sites' },
+    });
+    await openScratchpad(app, 'users');
+    await choose('code.target.environment.staging');
+    await choose('code.target.configure');
+    const kind = (await waitFor('code.targetDialog.kind')) as HTMLSelectElement;
+    await until(() => kind.value === 'sites');
+    expect(byTestId('code.targetDialog.sitesHint')?.textContent).toContain('replaces it for everyone');
+    expect(byTestId('code.targetDialog.path')).toBeNull();
+    await click('code.targetDialog.save');
+    await until(() => byTestId('code.targetDialog') === null);
+    const environments = await otherWindow(app).code.environments.list({ projectId: PROJECT_IDS.shop });
+    expect(environments.find((e) => e.environmentKey === 'staging')?.settings).toEqual({ target: 'sites' });
+  });
+
   it('offers to write the project file first for a Project without one', async () => {
     app = await mountCode();
     const blog = await otherWindow(app).projects.create({ rootPath: '/Users/dev/Code/blog' });

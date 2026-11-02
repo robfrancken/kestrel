@@ -31,10 +31,11 @@ import ToolbarButton from './ToolbarButton.vue';
 defineOptions({ name: 'ScratchpadToolbar' });
 
 // The scratchpad toolbar (run-code design §6 "Toolbar", query-lens design §8): the target chip, Run (the one primary
-// action), which Cancel replaces while a run is going, the safety level, and the lint's findings (⚠ n, listed on
-// click); an edited shared scratchpad adds Save and Save as personal copy. It stays on one line: as it narrows
-// (container queries on the toolbar's own width) the keycap goes, then the levels' labels, then Run's label and some
-// spacing; the chip truncates down to its minimum.
+// action, named for the level: Run read-only, Dry run, Run and commit), which Cancel replaces while a run is going,
+// the safety level, and the lint's findings (⚠ n, listed on click); an edited shared scratchpad adds Save shared file
+// (it writes the Project folder's file) and Save as personal copy. It stays on one line: as it narrows (container
+// queries on the toolbar's own width) the keycap goes, then the levels' labels, then Run's label and some spacing;
+// the chip truncates down to its minimum.
 const props = defineProps<{
   tab: WorkbenchTab;
   target: TargetChoice;
@@ -108,7 +109,7 @@ async function saveCopy(): Promise<void> {
       />
       <ToolbarButton
         v-if="!running"
-        :label="t('code.toolbar.run')"
+        :label="t(`code.toolbar.runAt.${level}`)"
         :icon="Play"
         command-id="code.run"
         primary
@@ -180,6 +181,7 @@ async function saveCopy(): Promise<void> {
           variant="outline"
           size="sm"
           class="h-[30px] shrink-0"
+          :title="t('code.toolbar.saveHint')"
           data-testid="code.toolbar.save"
           @click="save"
         >

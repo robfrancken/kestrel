@@ -156,10 +156,14 @@ async function remove(): Promise<void> {
         v-model="name"
         maxlength="200"
         :aria-invalid="!validName(name) || undefined"
+        aria-describedby="sites-settings-name-hint"
         data-testid="sites.settings.name"
         @change="saveName"
         @keydown.enter.prevent="saveName"
       />
+      <p id="sites-settings-name-hint" class="text-text-3 text-xs" data-testid="sites.settings.name.hint">
+        {{ t('sites.siteSettings.nameHint', { slug: site.slug }) }}
+      </p>
     </div>
     <div v-if="site.projectId !== null && environments.length > 0" class="grid gap-1">
       <CommonLabel for="sites-settings-environment">{{ t('sites.siteSettings.environment') }}</CommonLabel>

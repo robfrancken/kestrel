@@ -13,10 +13,10 @@ import { userFolder } from './helpers';
 
 // Capture and snapshot design §8.4 (WP 13.20e, SITES-20): the request inspector against the real core. A plain PHP
 // site started and opened through the router is recorded: its request shows in the Requests tab with its status, the
-// app side isn't offered (not Laravel), and Clear empties the list. §18's e2e row adds: a Laravel branch site (the
-// code runner's Laravel fixture, as a git repository with a branch) recording its app side, whose request shows its
-// query and the file and line it came from; Explain on that query opening it in {applet.database} (pending: the
-// inspector has no Explain action yet); and a share without Record visitors recording nothing its visitors do. Needs a
+// app side isn't offered (not Laravel), and Delete all requests… (after its confirm) empties the list. §18's e2e row
+// adds: a Laravel branch site (the code runner's Laravel fixture, as a git repository with a branch) recording its app
+// side, whose request shows its query and the file and line it came from; Explain on that query opening it in
+// {applet.database} (pending: the inspector has no Explain action yet); and a share without Record visitors recording nothing its visitors do. Needs a
 // real PHP (`php-local`) and the router listening; the core's capture.* (WP 13.20d); the Laravel case needs git and
 // the fixture's vendor/ (composer install in packages/core/test/code/fixtures/laravel), the share case a private IPv4
 // address. Written by the capture docs and e2e package; run by the daily dev run only.
@@ -57,7 +57,7 @@ async function runningSite(
 }
 
 test(
-  'a request through the router shows in the Requests tab, and Clear empties it',
+  'a request through the router shows in the Requests tab, and Delete all requests empties it',
   { tag: ['@SITES-20'] },
   async ({ page, core, pick }) => {
     const { siteId, url } = await runningSite(page, core, pick);
@@ -72,6 +72,7 @@ test(
     await expect(page.getByTestId('sites.requests.recordApp')).toHaveCount(0);
 
     await page.getByTestId('sites.requests.clear').click();
+    await page.getByTestId('shell.dialog.confirm').click();
     await expect(home).toHaveCount(0);
     expect((await core.capture.requests.list({ siteId })).items).toEqual([]);
   },

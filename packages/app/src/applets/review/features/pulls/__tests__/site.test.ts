@@ -371,7 +371,11 @@ describe('Run locally', () => {
       `serves ${served.slice(0, 7)}, not the tested commit 3f2a1c0`,
     );
     const before = useSessionStore().session!.id;
+    // UI clarity audit item 53: it names the commit it really starts at, the pull request's head, and asks first.
+    expect(text('review.target.startOver')).toBe('Start over at 3f2a1c0, clear results…');
+    const confirm = vi.spyOn(app.shell.dialogs, 'confirm').mockResolvedValueOnce(true);
     await click('review.target.startOver');
+    expect(confirm).toHaveBeenCalledOnce();
     await until(() => useSessionStore().session?.id !== before);
     await until(() => useSessionStore().session?.target.kind === 'site');
     expect(useSessionStore().session?.target).toEqual({ kind: 'site', branch: 'pr-128', siteId });

@@ -41,8 +41,10 @@ import { PREVIEW_TEXT } from './preview';
 import RecordText from './RecordText.vue';
 
 // The finish dialog (review design §3.5, §4.1): a verdict (choices that can't be made say why), the tester's summary,
-// the preview's warnings, and exactly what will be posted as text (review, check run or status, comment). Post sends
-// that preview by its hash; when the head moved it reads "Post for <tested> anyway" and acknowledges it. After
+// the preview's warnings, and exactly what will be posted as text (review, check run or status, comment). Each verdict
+// says what it posts, and Post names the host and the account it posts as, who sees it, and that it replaces the
+// earlier summary comment or withdraws an approval when it does (UI clarity audit items 50–51). Post sends that
+// preview by its hash; when the head moved it reads "Post for <tested> anyway" and acknowledges it. After
 // posting: links to what was posted, or Retry the rest for a partial sign-off.
 const { t } = useI18n();
 const ht = useHostText();
@@ -111,6 +113,19 @@ watch(summary, () => {
 });
 
 const stale = computed(() => preview.value?.warnings.includes('headMoved') ?? false);
+/** Post names where it posts and as whom, while the account is known (UI clarity audit item 50). */
+const postLabel = computed(() => {
+  const account = store.account;
+  if (stale.value && session.value)
+    return t('review.finish.postAnyway', { sha: sha7(session.value.testedSha) });
+  return account
+    ? t('review.finish.postAs', { host: account.host, login: account.login })
+    : t('review.finish.post');
+});
+const describedBy = (value: Verdict): string =>
+  [`review-verdict-${value}-hint`, ...(blocks.value?.[value] ? [`review-verdict-${value}-why`] : [])].join(
+    ' ',
+  );
 const recordLabel = computed(() =>
   preview.value?.record.kind === 'status' ? t('review.finish.tab.status') : t('review.finish.tab.checkRun'),
 );
@@ -223,7 +238,7 @@ const links = computed(() => {
               :id="`review-verdict-${value}`"
               :value="value"
               :disabled="blocks[value] !== null"
-              :aria-describedby="blocks[value] ? `review-verdict-${value}-why` : undefined"
+              :aria-describedby="describedBy(value)"
               class="mt-0.5"
               :data-testid="`review.finish.verdict.${value}`"
             />
@@ -231,6 +246,12 @@ const links = computed(() => {
               <CommonLabel :for="`review-verdict-${value}`" class="font-normal">{{
                 t(`review.verdict.${value}`)
               }}</CommonLabel>
+              <span
+                :id="`review-verdict-${value}-hint`"
+                class="text-text-3 text-xs"
+                :data-testid="`review.finish.verdict.${value}.hint`"
+                >{{ ht(`review.finish.verdictHint.${value}`) }}</span
+              >
               <span
                 v-if="blocks[value]"
                 :id="`review-verdict-${value}-why`"
@@ -311,6 +332,10 @@ const links = computed(() => {
             </CommonTabsContent>
           </template>
         </CommonTabs>
+        <p v-if="preview" class="text-text-3 text-xs" data-testid="review.finish.postHint">
+          {{ ht(`review.finish.postHint.${preview.comment.mode}`) }}
+          <template v-if="preview.unapprove">{{ t('review.finish.unapprove') }}</template>
+        </p>
       </div>
 
       <CommonDialogFooter>
@@ -337,11 +362,7 @@ const links = computed(() => {
           :disabled="!preview || previewing || posting"
           data-testid="review.finish.post"
           @click="post"
-          >{{
-            stale && session
-              ? t('review.finish.postAnyway', { sha: sha7(session.testedSha) })
-              : t('review.finish.post')
-          }}</CommonButton
+          >{{ postLabel }}</CommonButton
         >
       </CommonDialogFooter>
     </CommonDialogContent>

@@ -39,7 +39,7 @@ window's selected site, its tab and the process its Logs tab shows are kept in t
   is one lookup per core lifetime, so the last ladder that said tells Open in browser to use the direct URL.
 - `stores/managed.ts`: managed runtimes (local sites Phase 3 plan §3.1): the runtimes panel's list
   (`sites.managed.list`), each install in flight from `sites.managed.progress`, the last failure of each, Cancel and
-  Remove, and the confirmation every download waits for (size, host and licence; nothing downloads before Download).
+  Delete download (which asks first), and the confirmation every download waits for (size, host and licence; nothing downloads before Download).
   A health rung's install (`installPhp`, `installNode`) goes through the same confirmation, then installs exactly the
   build it named (`sites.managed.install`); the ladder reads itself again once the install ends.
 - `stores/system.ts`: System integration (local sites Phase 3 plan §3.2): `.test` names, HTTPS through the local CA,
@@ -121,7 +121,7 @@ window's selected site, its tab and the process its Logs tab shows are kept in t
   or typed in a browser.
 - `components/`: the sidebar (`SitesSidebar`, `SiteItem`), the site (`SiteView`, `SiteHeader`, `BranchLine` for a
   branch site, `SiteOverview` with `ProcessRow` and `SiteHealth`, `SiteLogs` with its virtualised view (the Laravel log
-  and fix tasks beside the processes; no Clear for the Laravel log), `SiteServices` with `AddServicesDialog`,
+  and fix tasks beside the processes; no Delete log… for the Laravel log), `SiteServices` with `AddServicesDialog`,
   `SiteSettings`,
   `SiteRecipe` with `RecipeProcessRow` and `RecipeInput`; `AddProcessForm` is shared by Recipe and Settings),
   `home/HomeSites` (Home's Sites section, order 35: a row card per serving site, with Open in browser and Stop),

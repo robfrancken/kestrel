@@ -92,6 +92,19 @@ describe('the native services panel', () => {
     await click('sites.native.mysql-8.4.start');
     expect(started).toEqual([{ id: 'mysql-8.4' }]);
     await until(() => state('mysql-8.4') === 'running');
+    // Stop is for every site that uses it (UI clarity audit item 45): it asks first, naming them, and Cancel keeps it.
+    expect(textOf('sites.native.mysql-8.4.stop')).toBe('Stop for all sites');
+    const confirm = vi.spyOn(app.shell.dialogs, 'confirm').mockResolvedValueOnce(false);
+    await click('sites.native.mysql-8.4.stop');
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Stop MySQL 8.4 for all sites?',
+        message: expect.stringContaining('shop') as string,
+        confirmLabel: 'Stop MySQL 8.4',
+      }),
+    );
+    expect(state('mysql-8.4')).toBe('running');
+    confirm.mockResolvedValueOnce(true);
     await click('sites.native.mysql-8.4.stop');
     await until(() => state('mysql-8.4') === 'stopped');
   });

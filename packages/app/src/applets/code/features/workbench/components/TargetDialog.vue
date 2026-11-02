@@ -22,13 +22,14 @@ import { useWorkbenchUiStore } from '../stores/ui';
 
 // Configure target… (run-code design §3.3): where an environment's runs go, written to the `code` section of the
 // project file (code.environments.save). Without a project file it explains that targets live there and offers to
-// write the file first (projects.writeFile).
+// write the file first (projects.writeFile). A `sites` target, which this dialog doesn't edit, shows as itself: Save
+// keeps it as written unless another target is chosen (UI clarity audit item 56).
 const { t } = useI18n();
 const ui = useWorkbenchUiStore();
 const targets = useTargetsStore();
 
-type Kind = 'local' | 'server' | 'docker';
-const KINDS: Kind[] = ['local', 'server', 'docker'];
+type Kind = CodeEnvironmentSettings['target'];
+const EDITABLE: Kind[] = ['local', 'server', 'docker'];
 
 const place = computed(() => ui.targetDialog);
 const project = shallowRef<Project | null>(null);
@@ -38,6 +39,9 @@ const path = shallowRef('');
 const service = shallowRef('');
 const composeFile = shallowRef('');
 const saving = shallowRef(false);
+/** The environment's settings as the project file has them. */
+const current = shallowRef<CodeEnvironmentSettings | undefined>(undefined);
+const kinds = computed<Kind[]>(() => (current.value?.target === 'sites' ? [...EDITABLE, 'sites'] : EDITABLE));
 
 const environment = computed(
   () => project.value?.environments.find((e) => e.key === place.value?.environmentKey) ?? null,
@@ -46,8 +50,8 @@ const hasFile = computed(() => project.value?.fileState === 'ok');
 
 /** Fills the form from the environment's current settings. */
 function fill(settings: CodeEnvironmentSettings | undefined): void {
-  kind.value =
-    settings && (KINDS as string[]).includes(settings.target) ? (settings.target as Kind) : 'local';
+  current.value = settings;
+  kind.value = settings?.target ?? 'local';
   path.value = settings && 'path' in settings && typeof settings.path === 'string' ? settings.path : '';
   service.value = settings?.target === 'docker' ? settings.service : '';
   composeFile.value = settings?.target === 'docker' ? (settings.composeFile ?? '') : '';
@@ -75,7 +79,7 @@ watch(
 
 const absolute = (value: string): boolean => value.trim().startsWith('/');
 const valid = computed(() => {
-  if (kind.value === 'local') return true;
+  if (kind.value === 'local' || kind.value === 'sites') return true;
   if (!absolute(path.value)) return false;
   return kind.value === 'server' || service.value.trim() !== '';
 });
@@ -108,6 +112,8 @@ async function writeFile(): Promise<void> {
 async function save(): Promise<void> {
   const where = place.value;
   if (!where || !valid.value || !hasFile.value) return;
+  // Still the target the file has: nothing to write.
+  if (kind.value === 'sites') return close();
   saving.value = true;
   const saved = await attempt('code.error.saveTarget', async () => {
     await workbench().core.code.environments.save({ ...where, settings: settings() });
@@ -161,11 +167,18 @@ async function save(): Promise<void> {
             data-testid="code.targetDialog.kind"
             @change="kind = ($event.target as HTMLSelectElement).value as Kind"
           >
-            <CommonNativeSelectOption v-for="option in KINDS" :key="option" :value="option">{{
+            <CommonNativeSelectOption v-for="option in kinds" :key="option" :value="option">{{
               t(`code.targetDialog.kinds.${option}`)
             }}</CommonNativeSelectOption>
           </CommonNativeSelect>
           <p v-if="kind === 'server'" class="text-text-3 text-xs">{{ t('code.targetDialog.serverHint') }}</p>
+          <p
+            v-else-if="kind === 'sites'"
+            class="text-text-3 text-xs"
+            data-testid="code.targetDialog.sitesHint"
+          >
+            {{ t('code.targetDialog.sitesHint') }}
+          </p>
           <p v-else-if="kind === 'local'" class="text-text-3 text-xs">
             {{ t('code.targetDialog.localHint') }}
           </p>
@@ -195,7 +208,7 @@ async function save(): Promise<void> {
             data-testid="code.targetDialog.service"
           />
         </div>
-        <div v-if="kind !== 'local'" class="grid gap-1">
+        <div v-if="kind === 'server' || kind === 'docker'" class="grid gap-1">
           <CommonLabel for="code-target-path">{{ t(`code.targetDialog.path.${kind}`) }}</CommonLabel>
           <CommonInput
             id="code-target-path"

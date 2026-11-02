@@ -68,8 +68,12 @@ describe('the level control', () => {
     await openScratchpad(app, 'users');
     await waitFor('code.level.group');
     await until(() => shownLevel() === 'write');
+    // UI clarity audit item 58: Run is named for the level.
+    const runLabel = (): string => byTestId('code.toolbar.run')?.getAttribute('aria-label') ?? '';
+    expect(runLabel()).toBe('Run and commit');
     await choose('code.target.environment.production');
     await until(() => shownLevel() === 'readOnly');
+    expect(runLabel()).toBe('Run read-only');
     // Chosen by hand, it holds for production only.
     await click('code.level.write');
     await until(() => shownLevel() === 'write');
@@ -77,6 +81,7 @@ describe('the level control', () => {
     await until(() => shownLevel() === 'write');
     await click('code.level.dryRun');
     await until(() => shownLevel() === 'dryRun');
+    expect(runLabel()).toBe('Dry run');
     // Never carried to another environment: production starts Read-only again.
     await choose('code.target.environment.production');
     await until(() => shownLevel() === 'readOnly');
