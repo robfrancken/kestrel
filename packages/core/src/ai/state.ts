@@ -19,6 +19,7 @@ import type { CoreServices, OriginPort } from '../services';
 import type { AiProviderRecord } from '../store/types';
 import { listAiAccess, setAiAccess } from './access';
 import { createAiContexts } from './context';
+import { createAiRuns } from './runs';
 import type { StoredContext } from './context/store';
 import { allowProvider, providerFetch, revokeProvider } from './egress';
 import type { ProviderCall } from './http';
@@ -30,7 +31,8 @@ import { checkBaseUrl, pickModel, PROVIDER_CLIENTS, providerView } from './provi
 // off revokes them all and aborts every call in flight. Changing a provider's kind or base URL clears its key, since a
 // key is bound to where it was meant to go; editing, removing or re-keying a provider aborts its calls and forgets the
 // contexts shown for it (plan §3.3.4). A key is read only inside the call that sends it, and the renderer only ever
-// learns `hasKey`. Each connection's opt-in and the context are WP 5.16's PR 3 (access.ts, context/).
+// learns `hasKey`. Each connection's opt-in and the context are WP 5.16's PR 3 (access.ts, context/), and
+// completions its PR 4 (runs.ts).
 
 export interface AiService {
   status(): AiStatus;
@@ -58,6 +60,13 @@ export interface AiService {
   context(request: AiRequest, origin: OriginPort, signal: AbortSignal): Promise<AiContextPreview>;
   /** The stored context for ai.complete, once (INVALID_INPUT `staleContext` otherwise). */
   takeContext(hash: string, origin: OriginPort): StoredContext;
+  /**
+   * Sends the stored context, once: UNSUPPORTED `aiDisabled` while off, INVALID_INPUT `busy` (the context is kept) or
+   * `staleContext`. The answer comes as ai.delta events to `origin`, then one ai.finished.
+   */
+  complete(hash: string, origin: OriginPort): { runId: string };
+  /** NOT_FOUND for a run another window owns. */
+  cancel(runId: string, origin: OriginPort): void;
 }
 
 const instances = new WeakMap<CoreServices, AiService>();
@@ -177,9 +186,29 @@ function createAiService(core: CoreServices): AiService {
 
   // Rules exist only while AI is on; this core's first AI call finds them registered.
   if (store.ai.state().enabled) for (const provider of store.ai.providers()) allowProvider(gate, provider);
+  const runs = createAiRuns({
+    events,
+    send: (context, onText, signal) =>
+      withProvider(context.providerId, signal, (call, provider) =>
+        PROVIDER_CLIENTS[provider.kind].complete(
+          call,
+          {
+            model: context.model,
+            system: context.system,
+            user: context.user,
+            maxTokens: store.settings.get()['ai.maxOutputTokens'],
+          },
+          onText,
+        ),
+      ),
+  });
   onLifecycle(core, {
-    releaseOrigin: (origin) => contexts.forgetOrigin(origin),
+    releaseOrigin(origin) {
+      runs.releaseOrigin(origin);
+      contexts.forgetOrigin(origin);
+    },
     close() {
+      runs.abortAll();
       abortAll();
       contexts.forgetAll();
     },
@@ -266,11 +295,19 @@ function createAiService(core: CoreServices): AiService {
     accessList: () => listAiAccess(core),
     setAccess(params) {
       const access = setAiAccess(core, params);
+      if (!params.enabled) contexts.forgetConnection(params.connectionId);
       changed();
       return access;
     },
     context: (request, origin, signal) => contexts.preview(request, origin, signal),
     takeContext: (hash, origin) => contexts.take(hash, origin),
+    complete(hash, origin) {
+      if (!store.ai.state().enabled) throw aiDisabled();
+      // Before the context is taken: a busy window keeps it for its next try.
+      runs.ensureRoom(origin);
+      return runs.start(contexts.take(hash, origin), origin);
+    },
+    cancel: (runId, origin) => runs.cancel(runId, origin),
   };
 }
 

@@ -4,7 +4,14 @@ import { aiOf } from '#core/ai/state';
 import { runtimeInternals } from '#core/runtime/internals';
 import { column, request, table, useContextCore } from './context-fixtures';
 import type { AiCore } from './harness';
-import { anthropicEvent, useMockProvider, type Script } from './mock-provider';
+import {
+  anthropicEvent,
+  anthropicStream,
+  eventually,
+  openaiStream,
+  useMockProvider,
+  type Script,
+} from './mock-provider';
 
 // AI-3, review focus 1 (WP 5.16 PR 2): a canary key goes into main's secret storage and to the provider, and nowhere
 // else, even when the provider echoes it back in an error body, a rate-limit answer or a model's name. No log line, no
@@ -86,6 +93,59 @@ describe('the key in every sink', () => {
     await expectNowhere(f);
   });
 
+  // WP 5.16 PR 4: the same through completions: a success, a 401 and a 400 that echo it, a network error, a cancel.
+  it('completions that echo the key, fail or are cancelled leave it only in the secret store', async () => {
+    const { id } = await f.app.ai.providers.save({
+      provider: { kind: 'anthropic', name: 'Echo', baseUrl: mock.origin, model: 'claude-sonnet-x' },
+    });
+    await f.app.ai.providers.setKey({ id, key: CANARY });
+    const unreachable = await f.app.ai.providers.save({
+      provider: { kind: 'anthropic', name: 'Gone', baseUrl: 'http://127.0.0.1:9', model: 'claude-sonnet-x' },
+    });
+    await f.app.ai.providers.setKey({ id: unreachable.id, key: CANARY });
+    const finished: unknown[] = [];
+    f.app.on('ai.finished', (done) => finished.push(done));
+    const answers: Script[] = [
+      {
+        headers: { 'content-type': 'text/event-stream' },
+        chunks: anthropicStream([`echo ${CANARY}`.slice(0, 4)]),
+      },
+      {
+        status: 401,
+        chunks: [JSON.stringify({ error: { type: 'authentication_error', message: `bad ${CANARY}` } })],
+      },
+      {
+        status: 400,
+        chunks: [JSON.stringify({ error: { type: 'invalid_request_error', message: CANARY } })],
+      },
+    ];
+    mock.respond = () =>
+      answers.shift() ?? { headers: { 'content-type': 'text/event-stream' }, chunks: [], hang: true };
+    const send = async (providerId: string) => {
+      const { hash } = await f.app.ai.context({ request: request({ connectionId: null, providerId }) });
+      return (await f.app.ai.complete({ contextHash: hash })).runId;
+    };
+    for (let at = 0; at < 3; at++) {
+      await send(id);
+      await eventually(() => finished.length === at + 1);
+    }
+    await send(unreachable.id);
+    await eventually(() => finished.length === 4);
+    const runId = await send(id);
+    await eventually(() => mock.requests.length === 4);
+    await f.app.ai.cancel({ runId });
+    await eventually(() => finished.length === 5);
+    expect(finished).toMatchObject([
+      { status: 'ok' },
+      { status: 'error', error: { code: 'AUTH_FAILED' } },
+      { status: 'error', error: { code: 'INVALID_INPUT' } },
+      { status: 'error' },
+      { status: 'cancelled' },
+    ]);
+    expect(mock.requests.every((r) => r.headers['x-api-key'] === CANARY)).toBe(true);
+    await expectNowhere(f);
+  });
+
   it('a key removed, replaced or cleared by a move leaves nothing behind in the store', async () => {
     const { id } = await f.app.ai.providers.save({
       provider: { kind: 'anthropic', name: 'Anthropic', baseUrl: mock.origin, model: '' },
@@ -124,6 +184,27 @@ describe('a row value and a column comment in every sink', () => {
     aiOf(f.core.services).takeContext(kept.hash, origin);
     expect(() => aiOf(f.core.services).takeContext(kept.hash, origin)).toThrow();
     for (const canary of [ROW_CANARY, COMMENT_CANARY]) expect(f.wire.join('\n')).toContain(canary);
+    await expectNowhere(f, [ROW_CANARY, COMMENT_CANARY], false);
+  });
+});
+
+describe('a row value and a column comment through a send', () => {
+  it('reach the provider, and no other sink', async () => {
+    const local = await f.app.ai.providers.save({
+      provider: { kind: 'openaiCompatible', name: 'Local', baseUrl: `${mock.origin}/v1`, model: 'm1' },
+    });
+    mock.respond = () => ({ headers: { 'content-type': 'text/event-stream' }, chunks: openaiStream(['ok']) });
+    f.tables = [table('orders', [column('note', { comment: COMMENT_CANARY })])];
+    const id = await f.connection();
+    f.result('r1', id, ['note'], [[ROW_CANARY]]);
+    const finished = new Promise((resolve) => f.app.on('ai.finished', resolve));
+    const { hash } = await f.app.ai.context({
+      request: request({ connectionId: id, providerId: local.id, rows: { resultId: 'r1', count: 1 } }),
+    });
+    await f.app.ai.complete({ contextHash: hash });
+    await expect(finished).resolves.toMatchObject({ status: 'ok' });
+    expect(mock.requests[0]!.body).toContain(ROW_CANARY);
+    expect(mock.requests[0]!.body).toContain(COMMENT_CANARY);
     await expectNowhere(f, [ROW_CANARY, COMMENT_CANARY], false);
   });
 });
