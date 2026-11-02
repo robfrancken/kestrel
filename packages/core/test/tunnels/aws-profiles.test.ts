@@ -55,6 +55,21 @@ describe.skipIf(!posix)('awsRegion', () => {
   });
 });
 
+// Review of #494, L4: the pickers' one-shot calls read up to 4 MiB of output (Q11), not the pre-connect default.
+describe('the one-shot calls', () => {
+  it('pass outputCap 4 MiB to the runner', async () => {
+    const caps: (number | undefined)[] = [];
+    const run: NonNullable<Parameters<typeof awsProfiles>[1]['run']> = (_invocation, deps) => {
+      caps.push(deps.outputCap);
+      return Promise.resolve({ stdout: 'default\neu-west-1\n', exitCode: 0, durationMs: 1 });
+    };
+    const signal = new AbortController().signal;
+    await awsProfiles(AWS, { signal, run });
+    await awsRegion({ region: null, profile: 'dev' }, AWS, { signal, run, env: {} });
+    expect(caps).toEqual([4 * 1024 * 1024, 4 * 1024 * 1024]);
+  });
+});
+
 describe('a missing aws', () => {
   it('is TOOL_NOT_FOUND with its phase and tool', async () => {
     const search: CloudToolSearch = {

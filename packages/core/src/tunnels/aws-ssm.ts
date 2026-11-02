@@ -1,6 +1,6 @@
 import type { Socket } from 'node:net';
 
-import type { TunnelConfig } from '@suite/contracts';
+import { suiteError, type TunnelConfig } from '@suite/contracts';
 import { listenLoopback } from '@suite/egress';
 
 import type { HostRule } from '#core/egress/owners';
@@ -38,6 +38,8 @@ const DOCUMENT = 'AWS-StartPortForwardingSessionToRemoteHost';
 const READY = /^Port (\d+) opened for sessionId (\S+?)\.?$/;
 const PROBE_MS = 2_000;
 const ONE_SHOT_MS = 15_000;
+/** The most a one-shot call reads (Q11): a long profile list is more than pre-connect's default. */
+const ONE_SHOT_OUTPUT_CAP = 4 * 1024 * 1024;
 
 /** A port no one is listening on now, for the plugin's `localPortNumber`: bound on 127.0.0.1, read, released. */
 export async function freeLoopbackPort(): Promise<number> {
@@ -63,7 +65,7 @@ function accepts(socket: () => Socket, host: string, port: number): Promise<bool
   });
 }
 
-/** `aws`'s environment for this connection: typed keys when the connection has one and its secret. */
+/** `aws`'s environment for this connection: typed keys when it has an access key (whose secret ssmTunnelSpec checked). */
 function environment(config: Pick<SsmTunnelConfig, 'accessKeyId'>, ctx: SsmContext): NodeJS.ProcessEnv {
   const keys =
     config.accessKeyId !== null && ctx.secret !== null
@@ -87,34 +89,52 @@ const profileArgs = (
     ? [`--profile=${config.profile}`]
     : [];
 
-/** The supervisor's spec for an SSM tunnel (§3.2): a new inner port at each start, ready on the plugin's line. */
+/**
+ * The supervisor's spec for an SSM tunnel (§3.2): a new inner port at each start, ready on the plugin's line for that
+ * port only. A typed access key without its secret is SECRET_UNAVAILABLE: falling back to the profile or the default
+ * identity would sign in as someone the connection doesn't name (review of #494).
+ */
 export function ssmTunnelSpec(config: SsmTunnelConfig, ctx: SsmContext): TunnelSpec {
+  if (config.accessKeyId !== null && ctx.secret === null)
+    throw suiteError(
+      'SECRET_UNAVAILABLE',
+      'This connection’s AWS access key needs its secret, which isn’t saved',
+      {
+        hint: 'Enter the secret access key in the connection’s tunnel settings.',
+      },
+    );
   const platform = ctx.platform ?? process.platform;
   const { aws } = ctx.launch;
+  /** The inner port this start asked the plugin for: the ready line must name exactly it. */
+  let asked: number | null = null;
+  const argsOf = (innerPort: number | null | undefined): string[] => [
+    'ssm',
+    'start-session',
+    `--target=${config.target}`,
+    `--document-name=${DOCUMENT}`,
+    `--parameters=${JSON.stringify({
+      host: [config.remoteHost],
+      portNumber: [String(config.remotePort)],
+      localPortNumber: [String(innerPort ?? 0)],
+    })}`,
+    ...profileArgs(config, ctx.secret),
+    ...(ctx.region === null ? [] : [`--region=${ctx.region}`]),
+  ];
   return {
     connectionId: ctx.connectionId,
     provider: 'awsSsm',
     launch: aws,
     innerPort: freeLoopbackPort,
-    argsFor: (innerPort) => [
-      'ssm',
-      'start-session',
-      `--target=${config.target}`,
-      `--document-name=${DOCUMENT}`,
-      `--parameters=${JSON.stringify({
-        host: [config.remoteHost],
-        portNumber: [String(config.remotePort)],
-        localPortNumber: [String(innerPort ?? 0)],
-      })}`,
-      ...profileArgs(config, ctx.secret),
-      ...(ctx.region === null ? [] : [`--region=${ctx.region}`]),
-    ],
+    argsFor: (innerPort) => {
+      asked = innerPort ?? null;
+      return argsOf(innerPort);
+    },
     env: environment(config, ctx),
     cwd: toolCwd(aws, platform),
     secrets: ctx.secret === null ? [] : [ctx.secret],
     ready: (line) => {
       const match = READY.exec(line.trim());
-      return match ? Number(match[1]) : null;
+      return match && asked !== null && asked <= 65_535 && match[1] === String(asked) ? asked : null;
     },
     // The plugin listens on `localhost`: IPv4 first, then IPv6.
     innerHost: async (port) => {
@@ -181,7 +201,7 @@ async function awsOnce(
       output: 'none',
       timeoutMs: ONE_SHOT_MS,
     },
-    { signal: deps.signal, scrubValues: [], baseEnv: env, phase },
+    { signal: deps.signal, scrubValues: [], baseEnv: env, phase, outputCap: ONE_SHOT_OUTPUT_CAP },
   );
   return stdout;
 }

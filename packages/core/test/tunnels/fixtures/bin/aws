@@ -39,6 +39,20 @@ const MESSAGES = {
   targetUnreachable: `\nAn error occurred (TargetNotConnected) when calling the StartSession operation: ${TARGET} is not connected.`,
   targetNotFound:
     '\nAn error occurred (InvalidTarget) when calling the StartSession operation: Invalid target',
+  // Review of #494, L1: a region with no endpoint, and keys that are wrong or expired.
+  unknownRegion: '\nCould not connect to the endpoint URL: "https://ssm.eu-west-9.amazonaws.com/"',
+  badKey:
+    '\nAn error occurred (UnrecognizedClientException) when calling the StartSession operation: ' +
+    'The security token included in the request is invalid.',
+  badSignature:
+    '\nAn error occurred (InvalidSignatureException) when calling the StartSession operation: ' +
+    'The request signature we calculated does not match the signature you provided.',
+  signatureMismatch:
+    '\nAn error occurred (SignatureDoesNotMatch) when calling the StartSession operation: ' +
+    'The request signature we calculated does not match the signature you provided.',
+  expiredToken:
+    '\nAn error occurred (ExpiredTokenException) when calling the StartSession operation: ' +
+    'The security token included in the request is expired',
   toolMissing:
     '\nSessionManagerPlugin is not found. Please refer to SessionManager Documentation here: ' +
     'http://docs.aws.amazon.com/console/systems-manager/session-manager-plugin-not-found\n',

@@ -67,5 +67,6 @@
   "dialog.databaseNew": "Choose where {brand} creates the database file",
   "dialog.project": "Choose a folder for {brand} to work in",
   "dialog.sync": "Choose a folder for {brand} to sync your settings and connections through",
+  "dialog.plugin": "Choose a driver file (.suitedriver) for {brand} to install",
   "reviewWindow.title": "{title} · Review window"
 }

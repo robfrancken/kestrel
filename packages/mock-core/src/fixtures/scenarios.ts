@@ -28,6 +28,7 @@ export const SCENARIO_NAMES = [
   'externalDrivers',
   'cloudToolsMissing',
   'sync',
+  'plugins',
 ] as const;
 export type ScenarioName = (typeof SCENARIO_NAMES)[number];
 
@@ -76,6 +77,11 @@ export interface Scenario {
   externalDrivers?: boolean;
   /** WP 5.19 (plan §5.2): connections.cloud.tools finds no Session Manager plugin. */
   cloudToolsMissing?: boolean;
+  /**
+   * WP 5.2 (plan §5.4): a driver registry of five drivers, csv-files installed at 0.1.0 with 0.2.0 listed, evil installed
+   * and revoked, and decline-me declined in the trust prompt.
+   */
+  plugins?: boolean;
   /**
    * WP 5.20 (plan §5.1): sync on to a folder with secrets encrypted and the passphrase set, one conflict, one
    * `endpointWithSecret` hold and one `runsCode` hold.
@@ -523,6 +529,26 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     erDiagram: false,
     ai: false,
     cloudToolsMissing: true,
+    latency: none,
+    stepMs: 20,
+    connectFailures: {},
+    queryFailure: null,
+  },
+  plugins: {
+    name: 'plugins',
+    fixtures: true,
+    huge: false,
+    projects: false,
+    code: false,
+    deploy: false,
+    customThemes: false,
+    files: false,
+    sites: false,
+    accounts: false,
+    bigPlan: false,
+    erDiagram: false,
+    ai: false,
+    plugins: true,
     latency: none,
     stepMs: 20,
     connectFailures: {},

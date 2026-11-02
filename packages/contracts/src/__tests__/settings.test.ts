@@ -102,8 +102,9 @@ describe('settings (spec 02 §11)', () => {
       'mcp.writeRowsMax': 1000,
       'ai.maxContextTokens': 8000,
       'ai.maxOutputTokens': 2048,
+      'plugins.registryUrl': '',
     });
-    expect(SETTING_KEYS).toHaveLength(83);
+    expect(SETTING_KEYS).toHaveLength(84);
   });
 
   it('names the settings an import or sync never carries, all of them real keys (WP 4.1)', () => {
@@ -419,5 +420,26 @@ describe('settings (spec 02 §11)', () => {
       expect(() => parseSettingValue(key, max + 1), key).toThrow(SuiteErrorException);
       expect(() => parseSettingValue(key, min + 0.5), key).toThrow(SuiteErrorException);
     }
+  });
+
+  it('takes an https registry mirror, or http to this computer, and nothing else (WP 5.2)', () => {
+    for (const value of [
+      '',
+      'https://mirror.example.com/registry.json',
+      'http://127.0.0.1:9/x',
+      'http://localhost:8/r',
+    ])
+      expect(parseSettingValue('plugins.registryUrl', value), value).toBe(value);
+    for (const value of [
+      'http://example.com/x',
+      'file:///x',
+      'ftp://example.com/x',
+      'not a url',
+      // Review of #498: no credentials in the URL.
+      'https://user:pass@mirror.example.com/registry.json',
+      'https://user@mirror.example.com/registry.json',
+    ])
+      expect(() => parseSettingValue('plugins.registryUrl', value), value).toThrow();
+    expect(NON_PORTABLE_SETTINGS).toContain('plugins.registryUrl');
   });
 });

@@ -177,6 +177,8 @@ describe('typed helpers', () => {
         | 'ai.delta'
         | 'ai.finished'
         | 'sync.changed'
+        | 'plugins.changed'
+        | 'plugins.progress'
         | 'connections.changed'
         | 'savedQueries.changed'
       >();

@@ -179,8 +179,30 @@ describe('ssmTunnelSpec', () => {
 
   it('is ready on the plugin line, with the port it names', () => {
     const spec = ssmTunnelSpec(CONFIG, contextFor());
+    spec.argsFor(40123);
     expect(spec.ready('Port 40123 opened for sessionId dev-0abc123.')).toBe(40123);
     expect(spec.ready('Starting session with SessionId: dev-0abc123')).toBeNull();
+  });
+
+  // Review of #494, M1: only the inner port the core asked for, never another the line names.
+  it('is ready only for the inner port it was given, and never past 65535', () => {
+    const spec = ssmTunnelSpec(CONFIG, contextFor());
+    expect(spec.ready('Port 40123 opened for sessionId dev-0abc123.')).toBeNull();
+    spec.argsFor(40123);
+    expect(spec.ready('Port 40124 opened for sessionId dev-0abc123.')).toBeNull();
+    expect(spec.ready('Port 99999 opened for sessionId dev-0abc123.')).toBeNull();
+    expect(spec.ready('Port 040123 opened for sessionId dev-0abc123.')).toBeNull();
+    // Each start gets a new inner port: the next line must name that one.
+    spec.argsFor(40200);
+    expect(spec.ready('Port 40123 opened for sessionId dev-0abc123.')).toBeNull();
+    expect(spec.ready('Port 40200 opened for sessionId dev-0abc456.')).toBe(40200);
+  });
+
+  // Review of #494, M2: a typed access key without its secret never falls back to the default identity.
+  it('refuses a typed access key whose secret is missing', () => {
+    expect(() =>
+      ssmTunnelSpec({ ...CONFIG, accessKeyId: 'AKIAIOSFODNN7EXAMPLE' }, contextFor({}, null)),
+    ).toThrow(expect.objectContaining({ code: 'SECRET_UNAVAILABLE' }));
   });
 
   it("probes the plugin's localhost listener on 127.0.0.1, then ::1", async () => {
