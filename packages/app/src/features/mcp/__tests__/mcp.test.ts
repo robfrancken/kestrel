@@ -23,6 +23,7 @@ import {
   type TestApp,
 } from '#app/shell/__tests__/harness';
 import { discoverFeatureLocales, discoverFeatures } from '#app/shell/registry';
+import { inert, reasonOf } from '#app/shell/__tests__/tooltip';
 import ConnectionAccess from '../components/ConnectionAccess.vue';
 import { addActivity, ACTIVITY_SHOWN } from '../composables/activity';
 import { useAgents } from '../composables/agents';
@@ -176,11 +177,12 @@ describe('Settings → Agents', () => {
 
   it('offers Rotate token only while the bridge listens, and says why when it does not', async () => {
     await openAgents();
-    expect(disabled('mcp.rotate')).toBe(true);
+    expect(inert('mcp.rotate')).toBe(true);
+    expect(reasonOf('mcp.rotate')).toBe(t.token.rotateOff);
     expect(text('mcp.rotateBlocked').trim()).toBe(t.token.rotateOff);
     await click('mcp.bridge.switch');
     await until(() => text('mcp.bridge.status').includes(t.bridge.listening), 'listening');
-    expect(disabled('mcp.rotate')).toBe(false);
+    expect(inert('mcp.rotate')).toBe(false);
     expect(byTestId('mcp.rotateBlocked')).toBeNull();
   });
 
@@ -476,7 +478,7 @@ describe('Settings → Agents', () => {
   it('rotates the token and edits the limits', async () => {
     const opened = await openAgents();
     await click('mcp.bridge.switch');
-    await until(() => !disabled('mcp.rotate'), 'Rotate token while listening');
+    await until(() => !inert('mcp.rotate'), 'Rotate token while listening');
     await click('mcp.rotate');
     await until(() => document.body.textContent?.includes(t.rotated) === true, 'the toast');
     const rows = byTestId('mcp.limits.maxRows') as HTMLInputElement;

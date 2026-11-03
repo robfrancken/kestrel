@@ -296,7 +296,7 @@ const addJumpBlocked = computed((): string | null =>
           variant="outline"
           size="sm"
           class="justify-self-start"
-          :disabled="addJumpBlocked !== null"
+          :disabled-reason="addJumpBlocked"
           data-testid="projects.servers.form.addJump"
           @click="addHop"
         >
@@ -324,7 +324,7 @@ const addJumpBlocked = computed((): string | null =>
           v-if="savedId !== null"
           variant="outline"
           class="mr-auto"
-          :disabled="busy !== null"
+          :disabled-reason="busyReason()"
           data-testid="projects.servers.form.test"
           @click="test"
           >{{ t('projects.servers.test') }}</CommonButton
@@ -332,12 +332,9 @@ const addJumpBlocked = computed((): string | null =>
         <CommonButton variant="outline" data-testid="projects.servers.form.cancel" @click="close">{{
           t('projects.action.cancel')
         }}</CommonButton>
-        <CommonButton
-          :disabled="saveBlocked !== null"
-          data-testid="projects.servers.form.save"
-          @click="save"
-          >{{ t('projects.action.save') }}</CommonButton
-        >
+        <CommonButton :disabled-reason="saveBlocked" data-testid="projects.servers.form.save" @click="save">{{
+          t('projects.action.save')
+        }}</CommonButton>
       </CommonDialogFooter>
     </CommonDialogContent>
   </CommonDialog>

@@ -78,13 +78,20 @@ const showKey = computed(() => current.value?.hasKey !== true || replacing.value
 const keyCleared = computed(
   () => current.value?.hasKey === true && baseUrl.value.trim().replace(/\/$/, '') !== current.value.baseUrl,
 );
-/** Save's reason when it's off (UI clarity, pass 2), the first that applies; null while it's on. Test waits for it too. */
+/** What runs now, as the reason the buttons that wait for it are off; null while nothing runs. */
+const busyReason = computed((): string | null =>
+  busy.value === null ? null : t(`ai-settings.dialog.busy.${busy.value}`),
+);
+/** Save's reason when it's off (UI clarity, pass 2), the first that applies; null while it's on. */
 const saveBlocked = computed((): string | null => {
-  if (busy.value !== null) return t(`ai-settings.dialog.busy.${busy.value}`);
+  if (busyReason.value !== null) return busyReason.value;
   if (name.value.trim() === '') return t('ai-settings.dialog.nameNeeded');
   return baseUrl.value.trim() === '' ? t('ai-settings.dialog.baseUrlNeeded') : null;
 });
-const canSave = computed(() => saveBlocked.value === null);
+/** Test's reason: AI must be on, then Save's reasons, since Test saves first. */
+const testBlocked = computed((): string | null =>
+  props.enabled ? saveBlocked.value : t('ai-settings.dialog.testOff'),
+);
 
 function draft(): AiProviderDraft {
   return {
@@ -273,7 +280,7 @@ const id = `ai-provider-${useId()}`;
                 size="sm"
                 variant="outline"
                 type="button"
-                :disabled="busy !== null"
+                :disabled-reason="busyReason"
                 data-testid="ai-settings.provider.key.remove"
                 @click="removeKey()"
                 >{{ t('ai-settings.dialog.removeKey') }}</CommonButton
@@ -293,7 +300,7 @@ const id = `ai-provider-${useId()}`;
           <CommonButton
             variant="outline"
             type="button"
-            :disabled="!enabled || !canSave"
+            :disabled-reason="testBlocked"
             :aria-describedby="`${id}-test-hint`"
             data-testid="ai-settings.provider.test"
             @click="test()"
@@ -345,9 +352,12 @@ const id = `ai-provider-${useId()}`;
             @click="emit('close')"
             >{{ t('ai-settings.dialog.cancel') }}</CommonButton
           >
-          <CommonButton type="submit" :disabled="!canSave" data-testid="ai-settings.provider.save">{{
-            t('ai-settings.dialog.save')
-          }}</CommonButton>
+          <CommonButton
+            type="submit"
+            :disabled-reason="saveBlocked"
+            data-testid="ai-settings.provider.save"
+            >{{ t('ai-settings.dialog.save') }}</CommonButton
+          >
         </CommonDialogFooter>
       </form>
     </CommonDialogContent>

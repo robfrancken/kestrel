@@ -16,6 +16,10 @@ const ctx = useShell();
 const { t } = useI18n();
 const setting = useSetting('safety.ladder');
 const ladder = computed(() => setting.value.value as SafetyLadder);
+/** Reset's reason when it's off (UI clarity, pass 2); null while it's on. */
+const resetBlocked = computed((): string | null =>
+  setting.isDefault.value ? t('settings.protection.resetNone') : null,
+);
 const activeProject = computed(() =>
   shell.settings.settings['labs.projects'] ? shell.workspace.activeProject : null,
 );
@@ -41,17 +45,13 @@ const openSafety = (): void => void ctx.commands.execute('settings.open', { sect
     <div class="flex flex-wrap items-center gap-3">
       <CommonButton
         variant="outline"
-        :disabled="setting.isDefault.value"
+        :disabled-reason="resetBlocked"
         data-testid="settings.protection.reset"
         @click="setting.reset()"
         >{{ t('settings.protection.reset') }}</CommonButton
       >
-      <span
-        v-if="setting.isDefault.value"
-        class="text-text-2 text-xs"
-        data-testid="settings.protection.resetBlocked"
-      >
-        {{ t('settings.protection.resetNone') }}
+      <span v-if="resetBlocked" class="text-text-2 text-xs" data-testid="settings.protection.resetBlocked">
+        {{ resetBlocked }}
       </span>
     </div>
     <p class="text-text-2 text-xs" data-testid="settings.protection.sqlNote">

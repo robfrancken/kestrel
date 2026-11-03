@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { CommonButton } from '@suite/ui-kit';
 import { RotateCw } from '@lucide/vue';
-import { onMounted } from 'vue';
+import { computed, onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
@@ -23,6 +23,10 @@ const shell = useShell();
 const { t } = useI18n();
 const agents = useAgents(useCore());
 onMounted(() => void agents.load());
+/** Rotate token's reason when it's off (UI clarity, pass 2); null while the bridge listens. */
+const rotateBlocked = computed((): string | null =>
+  agents.status.value?.listening ? null : t('mcp.token.rotateOff'),
+);
 
 const LIMITS = [
   { key: 'mcp.maxRows', field: 'maxRows', min: 1, max: 5000 },
@@ -64,14 +68,14 @@ const rotate = (): Promise<void> =>
       <p class="text-text-2 text-sm">{{ t('mcp.token.description') }}</p>
       <CommonButton
         variant="outline"
-        :disabled="!agents.status.value?.listening"
+        :disabled-reason="rotateBlocked"
         data-testid="mcp.rotate"
         @click="rotate()"
       >
         <RotateCw />{{ t('mcp.token.rotate') }}
       </CommonButton>
-      <p v-if="!agents.status.value?.listening" class="text-text-2 text-xs" data-testid="mcp.rotateBlocked">
-        {{ t('mcp.token.rotateOff') }}
+      <p v-if="rotateBlocked" class="text-text-2 text-xs" data-testid="mcp.rotateBlocked">
+        {{ rotateBlocked }}
       </p>
     </section>
 
