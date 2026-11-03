@@ -59,13 +59,13 @@ Edits are staged first. Nothing changes in the database until you review the SQL
 
 Changed cells are highlighted, rows marked for deletion are struck through, and the toolbar shows how many changes are waiting, with **Review and commit** and **Discard 3 changes** (it asks first, and the discard can't be undone). {brand} warns you about problems it can see in advance, such as a new row that leaves a required column empty.
 
-<DocsScreenshot name="table-edit" alt="The orders table with two changed cells highlighted, row 6 struck through for deletion, and 3 changes, Review and commit and Discard 3 changes in the toolbar" caption="The table browser, with changes waiting" />
+<DocsScreenshot name="table-edit" alt="The orders table with two changed cells highlighted, row 6 struck through for deletion, and 3 changes, Review and commit and Discard 3 changes in the toolbar" caption="The table browser, with changes waiting" light-only />
 
 ### Review and commit
 
 Click **Review and commit**, or press <kbd>⌘S</kbd> on macOS or <kbd>Ctrl+S</kbd> on Windows and Linux. **Review changes** shows every statement that will run, exactly as it will run. **Commit 3 changes** runs them all in one transaction: either every change is saved or none is. **Keep editing** goes back to the grid with the changes still staged, and **Discard 3 changes** throws them away.
 
-<DocsScreenshot name="table-review" alt="Review changes, listing a DELETE and two UPDATE statements on orders, with Keep editing, Discard 3 changes and Commit 3 changes" caption="Review changes" />
+<DocsScreenshot name="table-review" alt="Review changes, listing a DELETE and two UPDATE statements on orders, with Keep editing, Discard 3 changes and Commit 3 changes" caption="Review changes" light-only />
 
 On a production connection, or when safe mode asks for it, you confirm before the changes run. See [Safe mode](./safety.md).
 
@@ -75,7 +75,7 @@ If you close the tab, or change the page, sort or filters, with changes still wa
 
 Select two or more rows, then open the row detail panel: right-click and choose **Edit 12 rows…**, or press <kbd>Space</kbd>. The panel says how many rows it edits ("Editing 3 rows") and edits them all together.
 
-<DocsScreenshot name="bulk-edit" alt="Three rows of orders selected, and the row detail panel editing 3 rows: shipped_on set to 2026-10-14 on all of them, the other fields showing (multiple values), and id marked unique: one value per row" caption="Row detail: editing 3 rows" />
+<DocsScreenshot name="bulk-edit" alt="Three rows of orders selected, and the row detail panel editing 3 rows: shipped_on set to 2026-10-14 on all of them, the other fields showing (multiple values), and id marked unique: one value per row" caption="Row detail: editing 3 rows" light-only />
 
 - A field shows the value when every selected row has the same one, and **(multiple values)** when they differ, with its NULL box half-checked.
 - Change a field, and that one value is staged on every selected row. Fields you leave alone don't change. One undo puts all the rows back.
@@ -90,7 +90,7 @@ If the rows you selected change while you're typing in a field, that edit is dro
 
 To add rows copied from a spreadsheet or another tool, press <kbd>⇧⌘V</kbd> on macOS or <kbd>Ctrl+Shift+V</kbd> on Windows and Linux while the grid has focus, or right-click (also below the last row) and choose **Paste as new rows…**. A preview opens before anything is staged:
 
-<DocsScreenshot name="paste-rows" alt="Paste 6 rows into customers: First row is a header ticked, three clipboard columns mapped to full_name, email and loyalty_points, a preview of the first rows, and one row skipped because loyalty_points is not a number" caption="Paste as new rows" />
+<DocsScreenshot name="paste-rows" alt="Paste 6 rows into customers: First row is a header ticked, three clipboard columns mapped to full_name, email and loyalty_points, a preview of the first rows, and one row skipped because loyalty_points is not a number" caption="Paste as new rows" light-only />
 
 - **First row is a header** is ticked when the first copied line names the grid's columns. Untick it if that line is data.
 - Each copied column goes into a column of the table. With a header, columns match by name; without one, they go in order, left to right. When you copied fewer columns than the grid shows, the columns the database fills in itself (such as an auto-increment `id`) are skipped first.
@@ -115,7 +115,7 @@ A cell that holds a foreign key has an arrow, **Open referenced row**. Click it 
 
 Editing a foreign-key cell (<kbd>Enter</kbd>, <kbd>F2</kbd> or typing) opens a picker instead of a plain text box. It searches the table the key points to:
 
-<DocsScreenshot name="fk-picker" alt="The foreign-key picker open on a customer_id cell of orders: mar typed, a list of customers named Margaret with their ids, and the footer customers · shown by full_name with Shown by" caption="The foreign-key picker" />
+<DocsScreenshot name="fk-picker" alt="The foreign-key picker open on a customer_id cell of orders: mar typed, a list of customers named Margaret with their ids, and the footer customers · shown by full_name with Shown by" caption="The foreign-key picker" light-only />
 
 - Type a key value, or part of the row's name. A moment after you stop typing, the list shows up to 50 matching rows: the row whose key is exactly what you typed first, then the rows whose name contains it.
 - <kbd>↑</kbd> and <kbd>↓</kbd> move through the list, <kbd>Enter</kbd> picks the highlighted row, <kbd>Tab</kbd> and <kbd>⇧Tab</kbd> pick it and move to the next or previous cell, and <kbd>Esc</kbd> cancels. With nothing highlighted, <kbd>Enter</kbd> takes what you typed, checked like any other edit.
@@ -136,7 +136,7 @@ With one row selected, the row detail panel lists the same keys under **Referenc
 
 Press <kbd>Space</kbd> in the grid to open the row detail panel, or <kbd>⇧⌘D</kbd> on macOS and <kbd>Ctrl+Shift+D</kbd> on Windows and Linux to show or hide it. It shows the active row as a form, one field per column, with its type and a NULL box.
 
-<DocsScreenshot name="row-detail" alt="The row detail panel beside the customers table: fields for phone, country_code with Pick…, is_active as a switch, loyalty_points, preferences as formatted JSON, and Referenced by with Count and Open for each foreign key, addresses counted at 2 rows" caption="Row detail" />
+<DocsScreenshot name="row-detail" alt="The row detail panel beside the customers table: fields for phone, country_code with Pick…, is_active as a switch, loyalty_points, preferences as formatted JSON, and Referenced by with Count and Open for each foreign key, addresses counted at 2 rows" caption="Row detail" light-only />
 
 - Long text gets a multi-line editor, JSON is formatted and checked as you type, and true or false is a switch.
 - Binary values show their size and the first bytes in hex. **Save to file…** saves the whole value.

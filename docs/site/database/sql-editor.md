@@ -49,7 +49,7 @@ You can change every shortcut in [Settings → Keyboard shortcuts](../guide/sett
 
 To edit with Vim's keys, choose **Vim** for **Key bindings** in [Settings → Editor](../guide/settings.md#editor). Open query tabs switch at once, and your text, cursor and undo history stay as they were. Choose **Default** to switch back. Other places that show SQL, such as dialogs and the connection form, keep the default keys, so <kbd>Esc</kbd> and <kbd>Enter</kbd> still answer the dialog.
 
-<DocsScreenshot name="vim-mode" alt="A query tab in Vim mode with four lines selected in visual line mode, and the status line under the editor reading --VISUAL LINE--" caption="A query tab in Vim mode" />
+<DocsScreenshot name="vim-mode" alt="A query tab in Vim mode with four lines selected in visual line mode, and the status line under the editor reading --VISUAL LINE--" caption="A query tab in Vim mode" light-only />
 
 - **Modes.** Normal, insert and visual modes, with motions, operators, counts, registers, marks, macros, `/` and `?` search, `.` to repeat, and `u` and <kbd>Ctrl+R</kbd> to undo and redo. A status line under the editor shows the mode and the keys typed so far, and screen readers announce it.
 - **Commands.** `:w` saves the tab, as <kbd>⌘S</kbd> or <kbd>Ctrl+S</kbd> does: a tab opened from a [SQL file](./sql-files.md) writes the file, a tab opened from a saved query updates it, and a new tab asks for a name. `:q` closes the tab, asking first when it needs to (an open transaction, for example). `:wq` and `:x` save, then close the tab once the save went through. No command runs a program or opens a file.
@@ -81,7 +81,7 @@ Two settings in [Settings → Editor](../guide/settings.md#editor) change how st
 
 Every statement that returns rows gets its own result tab, named after the statement, such as "SELECT … customers". A **Messages** tab lists every statement that ran, with its status, rows affected, duration and any notices from the server. The summary on the right says how the run finished and how long it took.
 
-<DocsScreenshot name="query-results" alt="A query tab on prod-eu with two SELECT statements, run with Run all: result tabs SELECT … customers and SELECT … orders, and Messages, with the customers result showing 100 rows" caption="A query tab with results" />
+<DocsScreenshot name="query-results" alt="A query tab on prod-eu with two SELECT statements, run with Run all: result tabs SELECT … customers and SELECT … orders, and Messages, with the customers result showing 100 rows" caption="A query tab with results" light-only />
 
 - **Results stream in.** You see the first rows straight away, with a live row count and timer. Cancel at any time.
 - **Each new run replaces the previous results.** To keep a result, click **Pin result** on its tab.
@@ -93,7 +93,7 @@ Every statement that returns rows gets its own result tab, named after the state
 
 When a statement fails, the run finishes with errors and the Messages tab shows the database's own error message and code. If the database reports where the error is, the editor marks the line and underlines that spot; click **Jump to error** to go there. The mark disappears when you edit that part of the query.
 
-<DocsScreenshot name="query-error" alt="A query tab where the second statement failed: FROM custmers underlined in the editor, and the Messages tab showing Succeeded for the first statement, Failed for the second with relation &quot;custmers&quot; does not exist, and Jump to error" caption="A query tab: the Messages tab after an error" />
+<DocsScreenshot name="query-error" alt="A query tab where the second statement failed: FROM custmers underlined in the editor, and the Messages tab showing Succeeded for the first statement, Failed for the second with relation &quot;custmers&quot; does not exist, and Jump to error" caption="A query tab: the Messages tab after an error" light-only />
 
 ## Database, schema and transactions
 

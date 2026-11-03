@@ -20,12 +20,12 @@ Projects are personal: they live on your computer. A team can share a Project's 
 
 The title bar shows the window's Project and environment, and lets you change them. Each window has its own, so you can work on production in one window and on your local copy in another.
 
-<DocsScreenshot name="project-picker" alt="The Project picker open, with No project, the Projects shop, broken and old-shop (Folder missing), Open folder as Project… and Manage Projects…" caption="The Project picker" />
+<DocsScreenshot name="project-picker" alt="The Project picker open, with No project, the Projects shop, broken and old-shop (Folder missing), Open folder as Project… and Manage Projects…" caption="The Project picker" light-only />
 
 - **The Project picker** lists **No project** and your Projects, then **Open folder as Project…** and **Manage Projects…**. A Project whose folder has gone shows **Folder missing** and can't be chosen until you [locate it](#when-a-folder-moves). Press <kbd>⌥⌘P</kbd> / <kbd>Ctrl+Alt+P</kbd> to **Switch Project…** from the keyboard.
 - **The environment picker**, next to it, shows once a Project is chosen. It lists the Project's environments, each with its tag, and **Edit environments…**. Press <kbd>⌥⌘N</kbd> / <kbd>Ctrl+Alt+N</kbd> to **Switch environment…**.
 
-<DocsScreenshot name="environment-picker" alt="The environment picker open on shop, listing Local, Staging and Production with their tags, and Edit environments…" caption="The environment picker" />
+<DocsScreenshot name="environment-picker" alt="The environment picker open on shop, listing Local, Staging and Production with their tags, and Edit environments…" caption="The environment picker" light-only />
 
 The environment you choose decides:
 
@@ -38,7 +38,7 @@ The environment you choose decides:
 
 Open it with **Manage Projects…** in the Project picker, **Show Project overview** in the command palette, or **All projects** on Home. Your Projects are listed on the left; the one you pick shows on the right, with its folder, **Remove Project…**, and two tabs: **Overview** and **Timeline**.
 
-<DocsScreenshot name="projects-overview" alt="The Projects overview on shop, scrolled to its environments: what was detected in its folder, the database in .env, and Local, Staging and Production with their linked connections and the server shop-prod, each with New scratchpad, Show the Project timeline, Link existing… and Create new…" caption="The Projects overview" />
+<DocsScreenshot name="projects-overview" alt="The Projects overview on shop, scrolled to its environments: what was detected in its folder, the database in .env, and Local, Staging and Production with their linked connections and the server shop-prod, each with New scratchpad, Show the Project timeline, Link existing… and Create new…" caption="The Projects overview" light-only />
 
 The **Overview** tab shows, from the top:
 
@@ -75,7 +75,7 @@ If a Project's folder is moved or deleted, Home and the overview say **Folder no
 
 Click **Edit environments…** in the overview or in the environment picker. Each environment has a name and a tag; change them, **Add environment**, or remove one with its bin button. Then click **Save**.
 
-<DocsScreenshot name="projects-environments" alt="The Environments editor in the Projects overview, with Local, Staging and Production rows, each with a name, a tag and a remove button, and Add environment" caption="Editing environments" />
+<DocsScreenshot name="projects-environments" alt="The Environments editor in the Projects overview, with Local, Staging and Production rows, each with a name, a tag and a remove button, and Add environment" caption="Editing environments" light-only />
 
 - The tag, shown as **Protection level**, decides the environment's colour and how careful {brand} is before risky actions on everything linked to the environment. Production is the strictest. It's saved with the Project, and in its project file when it has one.
 - A tag that makes {brand} less careful than before shows **Looser than before**, and **Save** asks first (**Lower protection**). You can raise it again later.
@@ -113,7 +113,7 @@ Each Project keeps a timeline of what happened on its protected environments: ev
 
 Open it from the overview's **Timeline** tab, from **Recent activity** on Home, or with `timeline` or **Show the Project timeline** in the command palette.
 
-<DocsScreenshot name="projects-timeline" alt="The Timeline tab of shop, with filters for environment, applet, actor and kind, and entries for a deploy, a DROP TABLE, an UPDATE and a structure change" caption="The Project timeline" />
+<DocsScreenshot name="projects-timeline" alt="The Timeline tab of shop, with filters for environment, applet, actor and kind, and entries for a deploy, a DROP TABLE, an UPDATE and a structure change" caption="The Project timeline" light-only />
 
 - Filter it by **Environment**, **Applet**, **Actor** (**Everyone**, **You** or **Agents**) and **Kind** (such as **Approval**, **Code run** or **Structure change**). **Load more** shows older entries.
 - An entry that points at something opens it.

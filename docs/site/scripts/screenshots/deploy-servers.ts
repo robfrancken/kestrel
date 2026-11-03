@@ -1,6 +1,6 @@
 import type { Page } from 'playwright';
 
-import { blur, chooseShop, rest, type Scene } from './harness.ts';
+import { chooseShop, settle, type Scene } from './harness.ts';
 
 // The deploy applet's Server page and its tabs (the deploy/ pages), on the mock's `deploy` scenario: shop-staging,
 // shop · staging's Server, with a site and its certificate, a queue worker, MySQL and Redis, ufw with three rules, a
@@ -21,12 +21,6 @@ async function showServer(page: Page, tab?: string): Promise<void> {
   await page.getByTestId(`deploy.sidebar.server.${SHOP_STAGING_SERVER}`).click();
   await page.getByTestId('deploy.server.overview.os').waitFor();
   if (tab) await page.getByTestId(`deploy.server.tabs.${tab}`).click();
-}
-
-/** Rests the pointer and drops the focus: the last step of every scene. */
-async function settle(page: Page): Promise<void> {
-  await blur(page);
-  await rest(page);
 }
 
 /** One scene per Server tab, named deploy-<tab> and clipped to the page's top `height` px, taken once `ready` shows. */

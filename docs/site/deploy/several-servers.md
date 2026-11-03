@@ -27,7 +27,7 @@ A [deploy](./deploying.md) to several Servers runs the same steps on each, with 
 4. **The switch** starts on every Server at once, only when every one has finished **Before switch**. A slow Server holds the others back, at **At the barrier**, until it's ready: the run says **Waiting for web-2 to finish before the switch**.
 5. **After switch**, the health check and the rest run on each.
 
-<DocsScreenshot name="deploy-several" alt="A deploy to shop · Fleet running on web-1 and web-2: Servers with web-1, which migrates, Before switch and web-2 At the barrier, and Waiting for web-1 to finish before the switch" caption="A deploy on several Servers" light-only />
+<!-- screenshot: deploy-several: a deploy to shop · Production on web-1 and web-2: Servers with web-1 At the barrier and web-2 Before switch, and Waiting for web-2 to finish before the switch -->
 
 The run's **Servers** list shows each one's state: **Waiting**, **Preparing**, **Prepared**, **Before switch**, **At the barrier**, **Switching**, **Succeeded**, **Failed**, **Cancelled**, or **Switched back** when its health check failed.
 

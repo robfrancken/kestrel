@@ -33,7 +33,7 @@ To act on a scratchpad, point at it in the sidebar and click its **⋯** button:
 - **Share in the Project folder** writes it to the Project folder as a `.php` file (scratchpads of a Project only; see [Shared scratchpads](#shared-scratchpads)). Commit it to share it: {brand} doesn't commit.
 - **Delete…** asks first, then deletes it. A deleted scratchpad can't be restored.
 
-<DocsScreenshot name="code-scratchpad-menu" alt="The Scratchpads sidebar with the menu of the users scratchpad open: Open, Rename…, Share in the Project folder and Delete…" caption="Actions for a scratchpad" />
+<DocsScreenshot name="code-scratchpad-menu" alt="The Scratchpads sidebar with the menu of the users scratchpad open: Open, Rename…, Share in the Project folder and Delete…" caption="Actions for a scratchpad" light-only />
 
 **Rename scratchpad…**, **Delete scratchpad…** and **Share in the Project folder** are also in the command palette, where they act on the scratchpad you have open.
 
@@ -55,7 +55,7 @@ Everyone who opens the Project sees the files there under **Shared**, including 
 - **Save shared file** writes your changes to the file in the Project folder. Teammates get them once you commit it.
 - **Save as personal copy** leaves the file as it was and turns your version into a scratchpad of your own, under **This project**, in the same tab.
 
-<DocsScreenshot name="code-shared" alt="The shared top-customers.php scratchpad with one line edited, the banner saying edits are saved only when you choose Save, and Save shared file and Save as personal copy in the toolbar" caption="A shared scratchpad, edited" />
+<DocsScreenshot name="code-shared" alt="The shared top-customers.php scratchpad with one line edited, the banner saying edits are saved only when you choose Save, and Save shared file and Save as personal copy in the toolbar" caption="A shared scratchpad, edited" light-only />
 
 Closing the tab without saving asks whether to discard your changes; the file in the Project folder stays as it is.
 
@@ -65,7 +65,7 @@ The editor highlights PHP, and uses the font, size, tab size, line numbers, word
 
 As you type, it completes PHP's keywords and built-in functions, and the classes of the Project. A class completes to its short name, with its namespace beside it: you can write `Order` instead of `App\Models\Order` without a `use` statement, as in Laravel's `php artisan tinker`.
 
-<DocsScreenshot name="code-completion" alt="The editor completing Ord with the Order model, OrderController and the ord function" caption="Completion in the editor" />
+<DocsScreenshot name="code-completion" alt="The editor completing Ord with the Order model, OrderController and the ord function" caption="Completion in the editor" light-only />
 
 After a run throws an exception in your code, the line it came from is marked in the editor until the next run (see [Exceptions](./runs.md#exceptions)).
 

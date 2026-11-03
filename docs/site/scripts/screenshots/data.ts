@@ -1,8 +1,10 @@
 import type { Page } from 'playwright';
 
 import {
+  blur,
   clickInGrid,
   LOCAL_SQLITE,
+  nudgeClock,
   openProdEu,
   openTable,
   press,
@@ -188,6 +190,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'table-edit',
+    lightOnly: true,
     async run(page) {
       await openLocalTable(page, 'orders');
       await stageEdits(page);
@@ -196,6 +199,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'table-review',
+    lightOnly: true,
     async run(page) {
       await openLocalTable(page, 'orders');
       await stageEdits(page);
@@ -206,6 +210,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'fk-picker',
+    lightOnly: true,
     async run(page) {
       await openLocalTable(page, 'orders');
       await clickInGrid(cell(page, 2, 'customer_id'));
@@ -219,6 +224,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'bulk-edit',
+    lightOnly: true,
     async run(page) {
       await openLocalTable(page, 'orders');
       await selectRows(page, 0, 2);
@@ -234,6 +240,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'paste-rows',
+    lightOnly: true,
     async run(page) {
       await openLocalTable(page, 'customers');
       const lines = [
@@ -245,6 +252,9 @@ export const SCENES: Scene[] = [
         'Finn Murphy\tfinn@example.com\t75',
       ];
       await copyToClipboard(page, ['full_name\temail\tloyalty_points', ...lines].join('\n') + '\n');
+      // Into the grid afresh, so the table tab hears the focus come in and ⇧⌘V applies.
+      await blur(page);
+      await nudgeClock(page);
       await page.getByTestId('grid.viewport').focus();
       await page.keyboard.press('ControlOrMeta+Shift+V');
       await page.getByTestId('edits.pasteRows.add').waitFor();
@@ -252,6 +262,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'row-detail',
+    lightOnly: true,
     async run(page) {
       await openLocalTable(page, 'customers');
       await clickInGrid(cell(page, 0, 'full_name'));
@@ -270,6 +281,7 @@ export const SCENES: Scene[] = [
   // database/sql-editor.md
   {
     name: 'query-results',
+    lightOnly: true,
     async run(page) {
       await openProdEu(page);
       await newQuery(
@@ -286,6 +298,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'query-error',
+    lightOnly: true,
     async run(page) {
       await openProdEu(page);
       await newQuery(
@@ -311,6 +324,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'vim-mode',
+    lightOnly: true,
     settings: { 'editor.keyBindings': 'vim' },
     async run(page) {
       await openProdEu(page);
@@ -347,6 +361,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'sql-file-changed',
+    lightOnly: true,
     scenario: 'files',
     async run(page) {
       await openLocal(page);
@@ -389,6 +404,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'save-query',
+    lightOnly: true,
     async run(page) {
       await openProdEu(page);
       await saveQueryDialog(page);
@@ -396,6 +412,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'saved-queries',
+    lightOnly: true,
     async run(page) {
       await openProdEu(page);
       await saveQueryDialog(page);
@@ -408,6 +425,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'console-log',
+    lightOnly: true,
     async run(page) {
       await openProdEu(page);
       await openTable(page, 'public', 'orders');
@@ -432,6 +450,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'structure-review',
+    lightOnly: true,
     async run(page) {
       await openStructure(page);
       await stageStructureChanges(page);
@@ -443,6 +462,7 @@ export const SCENES: Scene[] = [
   // database/import-export-backup.md
   {
     name: 'export',
+    lightOnly: true,
     async run(page) {
       await openProdEu(page);
       await openTable(page, 'public', 'orders');
@@ -453,6 +473,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'import-csv',
+    lightOnly: true,
     async run(page) {
       await openProdEu(page);
       await runCommand(page, 'Import CSV');
@@ -464,6 +485,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'backup',
+    lightOnly: true,
     async run(page) {
       await openProdEu(page);
       await runCommand(page, 'Back up');

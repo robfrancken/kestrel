@@ -29,7 +29,7 @@ With the keyboard: the arrow keys move through the list, <kbd>→</kbd> and <kbd
 
 With no connections yet, the start page helps you make the first one.
 
-<DocsScreenshot name="database-first-run" alt="The start page before any connection: a tile for each database engine, a box to paste a connection URL, and the apps to import connections from" caption="The start page: Connect your first database" />
+<DocsScreenshot name="database-first-run" alt="The start page before any connection: a tile for each database engine, a box to paste a connection URL, and the apps to import connections from" caption="The start page: Connect your first database" light-only />
 
 - **Pick an engine:** click a tile (**MySQL**, **MariaDB**, **PostgreSQL** or **SQLite**) to open the connection form with that engine chosen.
 - **Or paste a connection URL** and click **Continue** to open the form filled in. A password in the URL is set to **Ask every time**, so it is only saved if you choose **Save it**.
@@ -39,7 +39,7 @@ With no connections yet, the start page helps you make the first one.
 
 **New connection** and **Edit…** open the connection form. From top to bottom it has the engine, the connection's name, environment and colour, where the database is, then **TLS**, **SSH tunnel** and **Startup**. A SQLite file has no TLS or SSH tunnel.
 
-<DocsScreenshot name="connection-form" alt="The New connection form for a PostgreSQL connection named shop-eu, in production, with its host, port, database, user and a password to store" caption="The connection form" />
+<DocsScreenshot name="connection-form" alt="The New connection form for a PostgreSQL connection named shop-eu, in production, with its host, port, database, user and a password to store" caption="The connection form" light-only />
 
 - **Database engine:** ClickHouse, CockroachDB, DuckDB, libSQL / Turso, MySQL, MariaDB, PostgreSQL, Amazon Redshift (a preview) or SQLite. The fields below change with the engine: a host, port, database and user for a server, a **Database file** for SQLite, a **Database or data file** for DuckDB (see [DuckDB and data files](#duckdb-and-data-files)), a host and an **Auth token** for libSQL (see [libSQL and Turso](#libsql-and-turso)), and ClickHouse **Settings** (see [ClickHouse](#clickhouse)). Less common options sit under **Advanced**. CockroachDB and Amazon Redshift take PostgreSQL's fields (see [CockroachDB and Amazon Redshift](#cockroachdb-and-amazon-redshift)).
 - **Name** and **Group:** how the connection appears on the start page.
@@ -69,7 +69,7 @@ If no keyring is running, {brand} can't protect saved passwords well, and the fo
 
 Under **TLS** in the form, choose a **Mode**:
 
-<DocsScreenshot name="connection-tls" alt="The TLS part of the connection form, set to Require and verify the CA and host name, with a CA certificate file chosen" caption="The connection form: TLS" />
+<DocsScreenshot name="connection-tls" alt="The TLS part of the connection form, set to Require and verify the CA and host name, with a CA certificate file chosen" caption="The connection form: TLS" light-only />
 
 | Mode                                        | What it does                                                             |
 | ------------------------------------------- | ------------------------------------------------------------------------ |
@@ -199,7 +199,7 @@ Turn on **Connect through SSH**, below TLS. {brand} then reaches the database th
 
 To reach a database through AWS Systems Manager or Kubernetes instead, or to sign in with AWS IAM or Azure Entra ID, see [Cloud tunnels and sign-in](./cloud-connections.md). A connection uses an SSH tunnel or a cloud tunnel, not both.
 
-<DocsScreenshot name="connection-ssh" alt="The SSH tunnel part of the connection form with two hops: the first by host and user, the second by an SSH config alias" caption="The connection form: SSH tunnel" />
+<DocsScreenshot name="connection-ssh" alt="The SSH tunnel part of the connection form with two hops: the first by host and user, the second by an SSH config alias" caption="The connection form: SSH tunnel" light-only />
 
 For each hop, enter the **Host**, **Port** and **User**, or an **SSH config alias**: a `Host` entry from your `~/.ssh/config`, which the field suggests as you type. Its settings, including `ProxyJump`, apply, and anything you type in the other fields wins over them.
 
@@ -226,17 +226,17 @@ In the main fields, enter the database host as the last hop sees it, such as `lo
 - **A new server:** {brand} asks **Trust this SSH server?** and shows the host, port, key type and fingerprint. Check the fingerprint with the server's administrator, then choose **Accept and save**, or **Accept once** to trust it only for now. If you can't check it, cancel.
 - **A changed key:** {brand} refuses to connect, every time. A changed key can mean someone is intercepting the connection. If the administrator confirms the key really changed, remove the old key (below), connect again and check the new fingerprint.
 
-<DocsScreenshot name="ssh-host-key" alt="The Trust this SSH server? dialog showing a bastion's host, port, key type and fingerprint, with Cancel, Accept once and Accept and save" caption="Trust this SSH server?" />
+<DocsScreenshot name="ssh-host-key" alt="The Trust this SSH server? dialog showing a bastion's host, port, key type and fingerprint, with Cancel, Accept once and Accept and save" caption="Trust this SSH server?" light-only />
 
 To see the keys {brand} trusts, choose **Connection → Manage known SSH hosts…**, or **Manage known SSH hosts…** in the start page's **More actions** menu. Keys you saved in {brand} can be removed there: the next connection to that server asks you to check its key again. Keys from your own `~/.ssh/known_hosts` are trusted too, and shown read-only: {brand} never changes that file.
 
-<DocsScreenshot name="known-hosts" alt="The Known SSH hosts dialog: one key from ~/.ssh/known_hosts marked read-only, and one saved in the app with a button to remove it" caption="Known SSH hosts" />
+<DocsScreenshot name="known-hosts" alt="The Known SSH hosts dialog: one key from ~/.ssh/known_hosts marked read-only, and one saved in the app with a button to remove it" caption="Known SSH hosts" light-only />
 
 ## Startup SQL
 
 Click **Startup**, at the bottom of the form, to give a connection **Startup SQL**: statements {brand} runs on every new database session right after it connects. Use it for session settings such as a schema search path, a time zone, a statement timeout or a role. The same section has the [pre-connect command](#pre-connect-command). While it's closed, a line beside it says what's set, such as "Startup SQL: 2 statements · Pre-connect: aws".
 
-<DocsScreenshot name="connection-startup" alt="The Startup section of the connection form: two SET statements marked as allowed, and Run a command before connecting turned on with the aws command and its arguments" caption="The connection form: Startup" />
+<DocsScreenshot name="connection-startup" alt="The Startup section of the connection form: two SET statements marked as allowed, and Run a command before connecting turned on with the aws command and its arguments" caption="The connection form: Startup" light-only />
 
 ```sql
 SET search_path = app, public;

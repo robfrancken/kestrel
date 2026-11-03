@@ -1,6 +1,6 @@
 import type { Locator, Page } from 'playwright';
 
-import { blur, chooseShop, framed, rest, SHOP_PROJECT, type Scene } from './harness.ts';
+import { chooseShop, framed, settle, SHOP_PROJECT, type Scene } from './harness.ts';
 
 // The deploy applet's targets, deploys, releases, recipe and logs (the deploy/ pages). Every scene starts on the mock's
 // `deploy` scenario, as packages/app/test/browser/deploy.spec.ts does. There, shop's Staging deploys develop to
@@ -40,21 +40,6 @@ async function prepare(page: Page): Promise<void> {
   await page.getByTestId('deploy.sheet.start').click();
   await runState(page, 'Waiting for approval').waitFor({ timeout: 30_000 });
   await page.getByTestId('deploy.plan').waitFor();
-}
-
-/** Nothing hovered, nothing focused. */
-async function settle(page: Page): Promise<void> {
-  await blur(page);
-  await rest(page);
-}
-
-/**
- * Steps the paused clock 10 ms at a time until `target` shows (at most a minute of the page's time). The clock stays
- * paused, so the run waits there for the picture.
- */
-async function stepUntil(page: Page, target: Locator): Promise<void> {
-  for (let step = 0; step < 6000 && !(await target.isVisible()); step++) await page.clock.runFor(10);
-  await target.waitFor({ timeout: 5_000 });
 }
 
 /** A deploy to Staging waiting for approval: its steps so far, the plan and the log. */
@@ -193,29 +178,6 @@ export const SCENES: Scene[] = [
       await page.getByTestId('projects.confirm.run').click();
       await page.getByTestId('projects.confirm').waitFor({ state: 'detached' });
       await page.getByTestId('deploy.repoKey.host').waitFor();
-      await settle(page);
-    },
-  },
-  {
-    // Fleet's deploy at the barrier: web-1 migrates while web-2 waits to switch with it. The clock pauses before the
-    // deploy starts and steps from there, so the run's times read the same on every take, and it stays paused at the
-    // barrier for the picture.
-    name: 'deploy-several',
-    scenario: 'deploy',
-    lightOnly: true,
-    liveClock: true,
-    async run(page) {
-      await openDeploy(page, 'fleet');
-      await page.getByTestId('deploy.toolbar.deploy').click();
-      await page.getByTestId('deploy.sheet.start').waitFor();
-      await page.clock.pauseAt(new Date('2026-10-14T11:00:00Z'));
-      await page.getByTestId('deploy.sheet.start').click();
-      await stepUntil(page, runState(page, 'Waiting for approval'));
-      await page.getByTestId('deploy.plan.approve').click();
-      await stepUntil(page, page.getByTestId('projects.confirm.typed'));
-      await page.getByTestId('projects.confirm.typed').fill('fleet');
-      await page.getByTestId('projects.confirm.run').click();
-      await stepUntil(page, page.getByTestId('deploy.run.barrier'));
       await settle(page);
     },
   },

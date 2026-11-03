@@ -37,6 +37,8 @@ const SCENES: Scene[] = [
 ];
 const NOW = new Date('2026-10-14T09:30:00Z');
 const THEMES = ['light', 'dark'] as const;
+/** How long a scene's own steps may take, after the app has loaded (whose first load can take minutes on its own). */
+const SCENE_LIMIT_MS = 180_000;
 const themes = (scene: Scene): readonly (typeof THEMES)[number][] => (scene.lightOnly ? ['light'] : THEMES);
 
 async function openApp(page: Page, url: string, scene: Scene): Promise<void> {
@@ -84,6 +86,27 @@ async function openApp(page: Page, url: string, scene: Scene): Promise<void> {
   if (!scene.home) await leaveHome(page);
 }
 
+/**
+ * A scene's steps, failing once they've taken SCENE_LIMIT_MS: a step loop that never ends (a paused clock stepped
+ * towards a screen that doesn't come) fails its scene instead of holding up the run. Closing the page then ends the
+ * steps.
+ */
+async function withinLimit<T>(scene: Scene, steps: Promise<T>): Promise<T> {
+  steps.catch(() => {}); // after the limit, the closed page's error has no one waiting for it
+  let timer: NodeJS.Timeout | undefined;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(`${scene.name} took over ${SCENE_LIMIT_MS / 1000} s to set up.`)),
+      SCENE_LIMIT_MS,
+    );
+  });
+  try {
+    return await Promise.race([steps, limit]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** Sets up a scene in a new page and writes its pictures; a failure leaves <name>-failed.png beside the folder. */
 async function capture(browser: Browser, url: string, scene: Scene): Promise<void> {
   const page = await browser.newPage({
@@ -96,10 +119,16 @@ async function capture(browser: Browser, url: string, scene: Scene): Promise<voi
   let clip: Clip | undefined;
   try {
     await openApp(page, url, scene);
-    await scene.run(page);
-    clip = scene.frame ? await frameClip(page, scene.frame) : scene.clip;
+    clip = await withinLimit(
+      scene,
+      (async () => {
+        await scene.run(page);
+        return scene.frame ? await frameClip(page, scene.frame) : scene.clip;
+      })(),
+    );
   } catch (error) {
-    await page.screenshot({ path: `${outDir}/../${scene.name}-failed.png` });
+    // A page stuck in a step may not take a picture either: the failure is what counts.
+    await page.screenshot({ path: `${outDir}/../${scene.name}-failed.png`, timeout: 10_000 }).catch(() => {});
     await page.close();
     throw error;
   }

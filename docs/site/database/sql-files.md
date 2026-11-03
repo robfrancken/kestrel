@@ -45,7 +45,7 @@ Closing a tab with unsaved changes asks **Save changes to orders.sql?**, with **
 - **A save that finds a newer version on disk** writes nothing, and the bar offers **Overwrite the file on disk**, **Reload from disk** or **Cancel save**.
 - **A file that's gone** (deleted or moved) leaves the tab with your text, unsaved, and the bar offers **Save**, **Save as file…** or **Close tab**.
 
-<DocsScreenshot name="sql-file-changed" alt="The orders.sql tab with unsaved changes and a bar reading orders.sql changed on disk, with Reload from disk and Keep mine, overwrite on save" caption="A SQL file that changed on disk" />
+<DocsScreenshot name="sql-file-changed" alt="The orders.sql tab with unsaved changes and a bar reading orders.sql changed on disk, with Reload from disk and Keep mine, overwrite on save" caption="A SQL file that changed on disk" light-only />
 
 ## Encodings and limits
 

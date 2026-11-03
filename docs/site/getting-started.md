@@ -14,7 +14,7 @@ You can come back to Home any time with the {brand} mark at the top of the apple
 
 Click **{applet.database}** in the applet rail (or press <kbd>⌥⌘1</kbd> / <kbd>Ctrl+Alt+1</kbd>) for its start page, where your saved connections live. The first time, it helps you make your first connection:
 
-<DocsScreenshot name="database-first-run" alt="The start page before any connection: a tile for each database engine, a box to paste a connection URL, and the apps to import connections from" caption="The start page: Connect your first database" />
+<DocsScreenshot name="database-first-run" alt="The start page before any connection: a tile for each database engine, a box to paste a connection URL, and the apps to import connections from" caption="The start page: Connect your first database" light-only />
 
 - click an engine's tile (**ClickHouse**, **CockroachDB**, **DuckDB**, **libSQL / Turso**, **MySQL**, **MariaDB**, **PostgreSQL**, **Amazon Redshift** or **SQLite**) to open the connection form for it;
 - paste a connection URL into **Or paste a connection URL** and click **Continue** to open the form filled in;
@@ -30,7 +30,7 @@ Click **{applet.database}** in the applet rail (or press <kbd>⌥⌘1</kbd> / <k
 4. Click **Test**. {brand} tries each step of the connection and shows which one worked and which one failed.
 5. Click **Save**, then open the connection from the start page: click its name, or select it and press <kbd>Enter</kbd>.
 
-<DocsScreenshot name="connection-form" alt="The New connection form for a PostgreSQL connection, with its name, environment, host, port, database, user and password" caption="The connection form" />
+<DocsScreenshot name="connection-form" alt="The New connection form for a PostgreSQL connection, with its name, environment, host, port, database, user and password" caption="The connection form" light-only />
 
 ::: tip Have a connection URL?
 Paste it into the **Host** field, or open **Import from URL**, paste it and click **Fill in**. {brand} fills the form from URLs such as `postgresql://user@db.example.com:5432/shop?sslmode=require`, including options like `sslmode`.
@@ -68,7 +68,7 @@ You can also give a connection a **Colour**. On local, development and testing, 
 4. Need to go through more than one bastion? Click **Add hop** (up to five). {brand} connects through each hop in order.
 5. In the main fields, enter the database **Host** as the bastion sees it, for example `10.0.0.5` or `db.internal`.
 
-<DocsScreenshot name="connection-ssh" alt="The SSH tunnel section of the connection form with two hops" caption="The connection form: SSH tunnel" />
+<DocsScreenshot name="connection-ssh" alt="The SSH tunnel section of the connection form with two hops" caption="The connection form: SSH tunnel" light-only />
 
 ### 3. Test it and check the host key
 

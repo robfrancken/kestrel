@@ -1,6 +1,6 @@
-import type { Locator, Page } from 'playwright';
+import type { Page } from 'playwright';
 
-import { blur, chooseShop, framed, rest, type Scene } from './harness.ts';
+import { chooseShop, framed, settle, stepUntil, type Scene } from './harness.ts';
 
 // The sites applet (the sites/ pages). Every scene starts on the mock's `sites` scenario, as
 // packages/app/test/browser/sites*.spec.ts do: shop is shop's running Laravel site (a web, vite and queue process),
@@ -45,21 +45,6 @@ async function showShop(page: Page): Promise<void> {
 async function showTab(page: Page, tab: string, ready: string): Promise<void> {
   await page.getByTestId(`sites.tabs.${tab}`).click();
   await page.getByTestId(ready).first().waitFor();
-}
-
-/** Rests the pointer and drops the focus before the picture. */
-async function settle(page: Page): Promise<void> {
-  await blur(page);
-  await rest(page);
-}
-
-/** Moves a paused clock on 20 ms at a time until the element shows, as the mock's timers and the app's frames need. */
-async function stepUntil(page: Page, target: Locator): Promise<void> {
-  for (let step = 0; step < 500; step++) {
-    if (await target.isVisible()) return;
-    await page.clock.runFor(20);
-  }
-  await target.waitFor({ timeout: 1 });
 }
 
 export const SCENES: Scene[] = [
@@ -132,13 +117,13 @@ export const SCENES: Scene[] = [
         await page.getByTestId('sites.tabs.logs').click();
         const view = page.getByTestId('sites.logs.view');
         const lines = view.locator('[data-log-line]');
-        await stepUntil(page, lines.filter({ hasText: 'GET /' }).first());
+        await stepUntil(lines.filter({ hasText: 'GET /' }).first());
         await page.getByTestId('sites.logs.clear').click();
-        await stepUntil(page, page.getByTestId('shell.dialog.confirm'));
+        await stepUntil(page.getByTestId('shell.dialog.confirm'));
         await page.getByTestId('shell.dialog.confirm').click();
-        await stepUntil(page, page.getByTestId('sites.logs.empty'));
+        await stepUntil(page.getByTestId('sites.logs.empty'));
         await page.getByTestId('sites.header.restart').click();
-        await stepUntil(page, lines.filter({ hasText: '127.0.0.1:' }).nth(LOG_REQUESTS - 1));
+        await stepUntil(lines.filter({ hasText: '127.0.0.1:' }).nth(LOG_REQUESTS - 1));
         await settle(page);
       },
     },
@@ -178,7 +163,7 @@ export const SCENES: Scene[] = [
         await page.clock.pauseAt(PAUSE_AT);
         await page.getByTestId('sites.runtimes.confirm').click();
         await page.clock.runFor(50);
-        await stepUntil(page, page.getByTestId('sites.runtimes.row.node-24.11.0.progress'));
+        await stepUntil(page.getByTestId('sites.runtimes.row.node-24.11.0.progress'));
         await page.getByTestId('sites.runtimes.confirm.dialog').waitFor({ state: 'detached' });
         await settle(page);
       },

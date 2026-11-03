@@ -1,6 +1,6 @@
 import type { Page } from 'playwright';
 
-import { blur, framed, rest, runCommand, SHOP_PROJECT, type Scene } from './harness.ts';
+import { framed, rest, runCommand, settle, SHOP_PROJECT, stepUntil, type Scene } from './harness.ts';
 
 // The review applet (the review/ pages), on the mock's `review` scenario (ana signed in to github.com; the shop
 // Project's repository acme/shop with #128, #131, #132 and #134) and `review-empty` (signed out). The browser specs
@@ -90,11 +90,6 @@ async function openWindow(page: Page): Promise<void> {
   await page.getByTestId('review.window.strip').waitFor();
 }
 
-/** Moves a paused clock on 20 ms at a time while `pending` holds (1 s at most), so the core's answers arrive. */
-async function stepWhile(page: Page, pending: () => Promise<boolean>): Promise<void> {
-  for (let i = 0; i < 50 && (await pending()); i++) await page.clock.runFor(20);
-}
-
 /** Moves a paused clock on to `at`, firing the timers due on the way. */
 async function moveTo(page: Page, at: number): Promise<void> {
   await page.clock.fastForward(at - (await page.evaluate(() => Date.now())));
@@ -112,8 +107,7 @@ export const SCENES: Scene[] = [
       await page.getByTestId(`review.step.${SIGN_IN}.pass`).click();
       await page.getByTestId(`review.step.${REFUNDS}.pass`).click();
       await page.getByTestId('review.checklist.progress').filter({ hasText: '2/' }).waitFor();
-      await blur(page);
-      await rest(page);
+      await settle(page);
     },
   },
 
@@ -134,8 +128,7 @@ export const SCENES: Scene[] = [
         await page.getByTestId('review.pulls.item.128').filter({ hasText: 'Tested · Approved' }).waitFor();
         await startSession(page, 134);
         await page.getByTestId('review.pulls.item.134').filter({ hasText: 'Testing' }).waitFor();
-        await blur(page);
-        await rest(page);
+        await settle(page);
       },
     },
     0,
@@ -150,29 +143,27 @@ export const SCENES: Scene[] = [
       await openReview(page, false);
       await runCommand(page, 'Sign in to GitHub');
       await page.getByTestId('accounts.signIn.start').waitFor();
-      await blur(page);
-      await rest(page);
+      await settle(page);
     },
   }),
   framed(['accounts.signIn.dialog'], {
     name: 'review-device-code',
     scenario: 'review-empty',
     lightOnly: true,
-    // The mock approves the code 2 s after it's shown. The clock stops at 14:20 before Sign in with a code, so the
-    // code stays on screen, and works until 14:35.
+    // The mock approves the code 2 s after it's shown. The clock stops at 09:42 before Sign in with a code, so the
+    // code stays on screen, and works until 09:57. (A pause far past the 09:30 start would fire hours of the app's timers.)
     liveClock: true,
     async run(page) {
       await openReview(page, false);
       await runCommand(page, 'Sign in to GitHub');
       await page.getByTestId('accounts.signIn.start').waitFor();
-      await page.clock.pauseAt(new Date('2026-10-14T14:20:00Z'));
+      await page.clock.pauseAt(new Date('2026-10-14T09:42:00Z'));
       await page.getByTestId('accounts.signIn.start').click();
       const waiting = page.getByTestId('accounts.signIn.waiting');
-      await stepWhile(page, async () => !(await waiting.isVisible()));
+      await stepUntil(waiting);
       await waiting.waitFor();
       await page.getByTestId('accounts.signIn.code').filter({ hasText: 'WDJB-MJHT' }).waitFor();
-      await blur(page);
-      await rest(page);
+      await settle(page);
     },
   }),
   framed(['accounts.signIn.dialog'], {
@@ -184,8 +175,7 @@ export const SCENES: Scene[] = [
       await runCommand(page, 'Sign in to GitHub or GitLab');
       await page.getByTestId('accounts.signIn.hostKind.gitlab').click();
       await page.getByTestId('accounts.signIn.scopeNote').waitFor();
-      await blur(page);
-      await rest(page);
+      await settle(page);
     },
   }),
 
@@ -215,8 +205,7 @@ export const SCENES: Scene[] = [
         await startSession(page);
         await setTarget(page, 'http://127.0.0.1:8200');
         await page.getByTestId('review.target.open').waitFor();
-        await blur(page);
-        await rest(page);
+        await settle(page);
       },
     },
     8,
@@ -234,8 +223,7 @@ export const SCENES: Scene[] = [
       await page.getByTestId(`review.step.${REFUNDS}.fail`).click();
       await page.getByTestId(`review.step.${REFUNDS}.note`).fill('The second order stays paid');
       await page.getByTestId('review.step.add').scrollIntoViewIfNeeded();
-      await blur(page);
-      await rest(page);
+      await settle(page);
     },
   }),
 
@@ -264,8 +252,7 @@ export const SCENES: Scene[] = [
       await image.waitFor();
       await image.evaluate((img: HTMLImageElement) => img.decode());
       await page.getByTestId('review.evidence.caption').filter({ hasText: '1 of 2' }).waitFor();
-      await blur(page);
-      await rest(page);
+      await settle(page);
     },
   },
 
@@ -278,8 +265,7 @@ export const SCENES: Scene[] = [
       await openReview(page);
       await startSession(page);
       await finishApproved(page, 'Refunds work for me: two orders at once, and the same order twice.');
-      await blur(page);
-      await rest(page);
+      await settle(page);
     },
   }),
 
@@ -288,7 +274,7 @@ export const SCENES: Scene[] = [
     name: 'review-explore',
     scenario: 'review',
     lightOnly: true,
-    // The clock stops at 10:00 as the timer starts, then moves on by hand to each note (4:12 and 9:05) and to 12:40.
+    // The clock stops at 09:42 as the timer starts, then moves on by hand to each note (4:12 and 9:05) and to 12:40.
     liveClock: true,
     async run(page) {
       await openReview(page);
@@ -303,12 +289,12 @@ export const SCENES: Scene[] = [
       await page.getByTestId('review.session.start').click();
       await page.getByTestId('review.explore').waitFor();
 
-      const start = Date.parse('2026-10-14T10:00:00Z');
+      const start = Date.parse('2026-10-14T09:42:00Z');
       await page.clock.pauseAt(start);
       const toggle = page.getByTestId('review.explore.timer.toggle');
       await toggle.click();
       const pause = toggle.filter({ hasText: 'Pause' });
-      await stepWhile(page, async () => !(await pause.isVisible()));
+      await stepUntil(pause);
       await pause.waitFor();
 
       const composer = page.getByTestId('review.explore.note.text');
@@ -319,7 +305,7 @@ export const SCENES: Scene[] = [
         await page.getByTestId(`review.explore.note.kind.${kind}`).click();
         await composer.fill(text);
         await page.getByTestId('review.explore.note.save').click();
-        await stepWhile(page, async () => (await notes.count()) < count);
+        await stepUntil(notes.nth(count - 1));
         await composer.waitFor({ state: 'detached' });
       };
       await note(252, 'bug', 'Refunding 0.10 twice leaves 0.01 behind', 1);
@@ -327,8 +313,7 @@ export const SCENES: Scene[] = [
       // Half a second past 12:40, so the shown second doesn't depend on how long the timer took to start.
       await moveTo(page, start + 760_500);
       await page.getByTestId('review.explore.timer').filter({ hasText: '12:40 of 30 min' }).waitFor();
-      await blur(page);
-      await rest(page);
+      await settle(page);
     },
   }),
 
@@ -358,8 +343,7 @@ export const SCENES: Scene[] = [
       await badge.getByRole('button').first().click();
       await page.getByTestId('review.capture.tab.network').click();
       await page.getByTestId('review.capture.viewer').getByText('googletagmanager').first().waitFor();
-      await blur(page);
-      await rest(page);
+      await settle(page);
     },
   }),
 ];

@@ -65,8 +65,14 @@ export async function frameClip(page: Page, { testIds, pad }: NonNullable<Scene[
   const boxes = [];
   for (const id of testIds) {
     const element = page.getByTestId(id).first();
+    // Opening animations only: a spinner's never ends.
     await element.evaluate((node) =>
-      Promise.all(node.getAnimations({ subtree: true }).map((animation) => animation.finished)),
+      Promise.all(
+        node
+          .getAnimations({ subtree: true })
+          .filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity)
+          .map((animation) => animation.finished),
+      ),
     );
     const box = await element.boundingBox();
     if (!box) throw new Error(`${id} isn't on screen`);
@@ -99,14 +105,35 @@ export async function typeInto(page: Page, testId: string, text: string): Promis
 }
 
 /**
- * Clicks a grid cell or row number, in a scene whose Date stands still. Vue ignores an event an inner handler has
- * already timed when Date hasn't moved since the outer handler was attached, which is always while Date stands still;
- * so Date moves on 1 ms first. Not for a liveClock scene, whose Date this would stop.
+ * Moves a still Date on 1 ms, before an event that an inner and an outer handler both take (a click on a grid cell, the
+ * focus coming into the grid). Vue ignores an event an inner handler has already timed when Date hasn't moved since the
+ * outer handler was attached, which is always while Date stands still. Not for a liveClock scene, whose Date this would
+ * stop.
  */
-export async function clickInGrid(target: Locator, options?: Parameters<Locator['click']>[0]): Promise<void> {
-  const page = target.page();
+export async function nudgeClock(page: Page): Promise<void> {
   await page.clock.setFixedTime(await page.evaluate(() => Date.now() + 1));
+}
+
+/** Clicks a grid cell or row number, in a scene whose Date stands still (see nudgeClock). */
+export async function clickInGrid(target: Locator, options?: Parameters<Locator['click']>[0]): Promise<void> {
+  await nudgeClock(target.page());
   await target.click(options);
+}
+
+/**
+ * Moves a paused clock on 20 ms at a time until `target` shows (10 s of the page's time at most), so the core's
+ * answers and the app's frames arrive while the clock stays paused for the picture.
+ */
+export async function stepUntil(target: Locator): Promise<void> {
+  const page = target.page();
+  for (let step = 0; step < 500 && !(await target.isVisible()); step++) await page.clock.runFor(20);
+  await target.waitFor({ timeout: 1_000 });
+}
+
+/** Nothing hovered, nothing focused: the last step before the picture. */
+export async function settle(page: Page): Promise<void> {
+  await blur(page);
+  await rest(page);
 }
 
 /** Moves the pointer to the window's corner, so nothing in the frame shows a hover state. */

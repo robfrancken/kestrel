@@ -105,6 +105,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'status-bar',
+    lightOnly: true,
     scenario: 'projects',
     // A narrow window, so the bar's items stay legible at the docs' width.
     clip: { x: 0, y: 540, width: 720, height: 260 },
@@ -130,6 +131,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'link-sheet',
+    lightOnly: true,
     scenario: 'projects',
     clip: { x: 352, y: 288, width: 576, height: 224 },
     async run(page) {
@@ -145,6 +147,7 @@ export const SCENES: Scene[] = [
   // Projects and environments (guide/projects.md).
   {
     name: 'project-picker',
+    lightOnly: true,
     scenario: 'projects',
     clip: PICKER_MENU,
     async run(page) {
@@ -155,6 +158,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'environment-picker',
+    lightOnly: true,
     scenario: 'projects',
     clip: PICKER_MENU,
     async run(page) {
@@ -180,6 +184,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'projects-overview',
+    lightOnly: true,
     scenario: 'projects',
     // A taller window, so the overview shows all three environments.
     clip: { x: 192, y: 96, width: 896, height: 768 },
@@ -195,6 +200,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'projects-environments',
+    lightOnly: true,
     scenario: 'projects',
     clip: PROJECTS_OVERVIEW,
     async run(page) {
@@ -206,6 +212,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'projects-timeline',
+    lightOnly: true,
     scenario: 'projects',
     clip: PROJECTS_OVERVIEW,
     async run(page) {
@@ -219,6 +226,7 @@ export const SCENES: Scene[] = [
   // Servers (guide/servers.md).
   {
     name: 'server-form',
+    lightOnly: true,
     scenario: 'projects',
     clip: { x: 336, y: 80, width: 608, height: 640 },
     async run(page) {
@@ -259,13 +267,14 @@ export const SCENES: Scene[] = [
   settingsScene('appearance', { scenario: 'themes' }, async (page) => {
     await page.getByTestId('settings.themes.dark').evaluate((el) => el.scrollIntoView({ block: 'start' }));
   }),
-  settingsScene('editor'),
-  settingsScene('grid'),
-  settingsScene('connections'),
-  settingsScene('safety'),
+  settingsScene('editor', { lightOnly: true }),
+  settingsScene('grid', { lightOnly: true }),
+  settingsScene('connections', { lightOnly: true }),
+  settingsScene('safety', { lightOnly: true }),
   {
     // With shop active, so the section lists the team floors its project file sets.
     name: 'settings-protection',
+    lightOnly: true,
     scenario: 'projects',
     clip: SETTINGS_DIALOG,
     async run(page) {
@@ -274,18 +283,18 @@ export const SCENES: Scene[] = [
       await rest(page);
     },
   },
-  settingsScene('history'),
+  settingsScene('history', { lightOnly: true }),
   settingsScene('servers', { scenario: 'projects' }, async (page) => {
     await page.getByTestId(`projects.servers.test.${SHOP_PROD_SERVER}`).click();
     await page.getByTestId(`projects.servers.testOk.${SHOP_PROD_SERVER}`).waitFor();
   }),
-  settingsScene('transfer'),
-  settingsScene('keymap'),
-  settingsScene('code'),
-  settingsScene('privacy', {}, async (page) => {
+  settingsScene('transfer', { lightOnly: true }),
+  settingsScene('keymap', { lightOnly: true }),
+  settingsScene('code', { lightOnly: true }),
+  settingsScene('privacy', { lightOnly: true }, async (page) => {
     await page.getByTestId('settings.privacy.secretStorage').waitFor();
   }),
-  settingsScene('network', {}, async (page) => {
+  settingsScene('network', { lightOnly: true }, async (page) => {
     await page.getByTestId('network.row').or(page.getByTestId('network.empty')).first().waitFor();
   }),
 ];
