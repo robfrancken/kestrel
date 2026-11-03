@@ -7,7 +7,11 @@ import { createServer } from 'vite';
 import { SCENES as CODE } from './screenshots/code.ts';
 import { SCENES as CONNECT } from './screenshots/connect.ts';
 import { SCENES as DATA } from './screenshots/data.ts';
-import { leaveHome, type Scene } from './screenshots/harness.ts';
+import { SCENES as DEPLOY_SERVERS } from './screenshots/deploy-servers.ts';
+import { SCENES as DEPLOY } from './screenshots/deploy.ts';
+import { frameClip, leaveHome, type Clip, type Scene } from './screenshots/harness.ts';
+import { SCENES as REVIEW } from './screenshots/review.ts';
+import { SCENES as SITES } from './screenshots/sites.ts';
 import { SCENES as SUITE } from './screenshots/suite.ts';
 
 // The docs site's screenshots (WP 3.5): the app in a browser against the mock core (`pnpm dev:web`'s setup), each
@@ -21,9 +25,19 @@ const styles = fileURLToPath(new URL('../../../packages/ui-kit/src/styles.css', 
 const outDir = fileURLToPath(new URL('../public/screenshots', import.meta.url));
 const only = process.argv.slice(2);
 
-const SCENES: Scene[] = [...SUITE, ...CONNECT, ...DATA, ...CODE];
+const SCENES: Scene[] = [
+  ...SUITE,
+  ...CONNECT,
+  ...DATA,
+  ...CODE,
+  ...SITES,
+  ...DEPLOY,
+  ...DEPLOY_SERVERS,
+  ...REVIEW,
+];
 const NOW = new Date('2026-10-14T09:30:00Z');
 const THEMES = ['light', 'dark'] as const;
+const themes = (scene: Scene): readonly (typeof THEMES)[number][] => (scene.lightOnly ? ['light'] : THEMES);
 
 async function openApp(page: Page, url: string, scene: Scene): Promise<void> {
   // Mount the app the way main.ts does, keeping a handle on it so a scene can show the safety dialog that a query
@@ -79,22 +93,24 @@ async function capture(browser: Browser, url: string, scene: Scene): Promise<voi
     timezoneId: 'UTC',
   });
   page.setDefaultTimeout(60_000);
+  let clip: Clip | undefined;
   try {
     await openApp(page, url, scene);
     await scene.run(page);
+    clip = scene.frame ? await frameClip(page, scene.frame) : scene.clip;
   } catch (error) {
     await page.screenshot({ path: `${outDir}/../${scene.name}-failed.png` });
     await page.close();
     throw error;
   }
-  for (const theme of THEMES) {
+  for (const theme of themes(scene)) {
     await page.emulateMedia({ colorScheme: theme });
     await page.evaluate((dark) => document.documentElement.classList.toggle('dark', dark), theme === 'dark');
     await page.waitForTimeout(300); // let transitions settle
     // Without animations: the editor's caret doesn't blink, and transitions end before the picture.
     await page.screenshot({
       path: `${outDir}/${scene.name}-${theme}.png`,
-      clip: scene.clip,
+      clip,
       animations: 'disabled',
     });
   }
@@ -119,22 +135,34 @@ async function main(): Promise<void> {
   const url = server.resolvedUrls?.local[0];
   if (!url) throw new Error('The app dev server did not report a URL.');
   const browser = await chromium.launch();
+  // A scene that fails twice is reported and the run goes on, so one run finds every failing scene.
+  const failed: string[] = [];
   try {
     for (const scene of SCENES) {
       if (only.length > 0 && !only.includes(scene.name)) continue;
-      await capture(browser, url, scene).catch(async (error: unknown) => {
-        // On a busy machine a load can miss its timeout (a slow first load, Vite reloading the page): try once more.
-        console.log(`↻ ${scene.name}: ${String(error).split('\n')[0]}`);
-        await capture(browser, url, scene);
-      });
-      console.log(`✓ ${scene.name}`);
+      try {
+        await capture(browser, url, scene).catch(async (error: unknown) => {
+          // On a busy machine a load can miss its timeout (a slow first load, Vite reloading the page): try once more.
+          console.log(`↻ ${scene.name}: ${String(error).split('\n')[0]}`);
+          await capture(browser, url, scene);
+        });
+        console.log(`✓ ${scene.name}`);
+      } catch (error) {
+        console.log(`✗ ${scene.name}: ${String(error).split('\n')[0]}`);
+        failed.push(scene.name);
+      }
     }
   } finally {
     await browser.close();
     await server.close();
   }
+  // Keep the old pictures of a failed scene: a full run deletes only after every scene has made its pictures.
+  if (failed.length > 0)
+    throw new Error(`These scenes failed (see public/<name>-failed.png): ${failed.join(', ')}.`);
   if (only.length === 0) {
-    const made = new Set(SCENES.flatMap((scene) => THEMES.map((theme) => `${scene.name}-${theme}.png`)));
+    const made = new Set(
+      SCENES.flatMap((scene) => themes(scene).map((theme) => `${scene.name}-${theme}.png`)),
+    );
     for (const file of readdirSync(outDir)) {
       if (file.endsWith('.png') && !made.has(file)) rmSync(`${outDir}/${file}`);
     }

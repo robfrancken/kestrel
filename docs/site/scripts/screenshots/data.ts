@@ -1,6 +1,7 @@
 import type { Page } from 'playwright';
 
 import {
+  clickInGrid,
   LOCAL_SQLITE,
   openProdEu,
   openTable,
@@ -44,7 +45,7 @@ const cell = (page: Page, row: number, column: string) =>
 
 /** Types a new value into a cell: select it, Enter, select all, type, Enter. */
 async function editCell(page: Page, row: number, column: string, text: string): Promise<void> {
-  await cell(page, row, column).click();
+  await clickInGrid(cell(page, row, column));
   await page.keyboard.press('Enter');
   await page.getByTestId('grid.editor.input').waitFor();
   await page.keyboard.press('ControlOrMeta+A');
@@ -54,9 +55,11 @@ async function editCell(page: Page, row: number, column: string, text: string): 
 
 /** Selects whole rows with the row numbers: a click on the first, a Shift-click on the last. */
 async function selectRows(page: Page, first: number, last: number): Promise<void> {
-  await page.locator(`[data-row="${first}"] [data-testid="grid.gutter"]`).click();
+  await clickInGrid(page.locator(`[data-row="${first}"] [data-testid="grid.gutter"]`));
   if (last !== first)
-    await page.locator(`[data-row="${last}"] [data-testid="grid.gutter"]`).click({ modifiers: ['Shift'] });
+    await clickInGrid(page.locator(`[data-row="${last}"] [data-testid="grid.gutter"]`), {
+      modifiers: ['Shift'],
+    });
 }
 
 /** Stages two edits and a delete in the open table: three changes waiting for review. */
@@ -188,7 +191,7 @@ export const SCENES: Scene[] = [
     async run(page) {
       await openLocalTable(page, 'orders');
       await stageEdits(page);
-      await cell(page, 8, 'status').click();
+      await clickInGrid(cell(page, 8, 'status'));
     },
   },
   {
@@ -205,7 +208,7 @@ export const SCENES: Scene[] = [
     name: 'fk-picker',
     async run(page) {
       await openLocalTable(page, 'orders');
-      await cell(page, 2, 'customer_id').click();
+      await clickInGrid(cell(page, 2, 'customer_id'));
       await page.keyboard.press('Enter');
       await page.getByTestId('foreignKeys.picker.input').waitFor();
       await page.keyboard.press('ControlOrMeta+A');
@@ -251,7 +254,7 @@ export const SCENES: Scene[] = [
     name: 'row-detail',
     async run(page) {
       await openLocalTable(page, 'customers');
-      await cell(page, 0, 'full_name').click();
+      await clickInGrid(cell(page, 0, 'full_name'));
       await page.keyboard.press(' ');
       await page.getByTestId('rowDetail.panel').waitFor();
       const count = page.locator('[data-testid^="rowDetail.referencedBy."][data-testid$=".count"]').first();
@@ -260,7 +263,7 @@ export const SCENES: Scene[] = [
         .locator('[data-testid^="rowDetail.referencedBy."][data-testid$=".result"]')
         .first()
         .waitFor();
-      await cell(page, 0, 'full_name').click();
+      await clickInGrid(cell(page, 0, 'full_name'));
     },
   },
 

@@ -6,7 +6,7 @@ A zero-downtime deploy leaves each release in its own folder on the server, so g
 
 The **Releases** tab lists **Releases on the server**, as the server reports them (**Refresh** reads them again). Each shows what it was deployed from, such as **main a1b2c3d**, who deployed it and when, and **ran 2 migrations** when it ran some. The live one is marked **Current**; one that was prepared but never went live says **never live**.
 
-<!-- screenshot: deploy-releases: the Releases tab of shop · Production, with the Current release, two earlier ones with Prepare rollback to this release, and History from every machine -->
+<DocsScreenshot name="deploy-releases" alt="The Releases tab of shop · Staging: Releases on the server with the Current one, deployed from develop by dev, two earlier ones by sam with Prepare rollback to this release, and History from every machine" caption="The Releases tab" light-only />
 
 The server keeps the number of releases the recipe's **Releases kept on the server** says, and never removes the live one or the one before it. Older releases are deleted after each deploy, so you can only roll back to the ones kept.
 

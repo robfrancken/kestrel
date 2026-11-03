@@ -28,7 +28,7 @@ If a step fails, or you cancel, the new release folder is removed, and the live 
 
 Once the release is prepared, the deploy is **Waiting for approval**, and shows its plan: **Ready to deploy to Production · nothing is live yet**.
 
-<!-- screenshot: deploy-plan-detail: a plan with the commit, Commits, Migrations · 2 pending · 1 destructive with their SQL, two warnings, Then: Migrate · 1 before switch · Switch · 1 after switch · Health check · Prune releases · Unlock, and Discard and Deploy to Production -->
+<DocsScreenshot name="deploy-plan-detail" alt="The plan of a deploy to Staging: the commit, 2 commits since the live release with Commits open on them and their authors, Migrations · 1 pending · 1 destructive with its SQL, the destructive-migrations warning, Then: the steps still to run, Deploys here: confirm (default), and Discard and Deploy to Staging" caption="The plan" light-only />
 
 - **The commit**: the branch or tag, the commit and its subject, and how many commits it adds to the live release. **Commits** lists them, with their authors.
 - **Migrations**: see below.
@@ -60,7 +60,7 @@ Click **Deploy to** the environment, such as **Deploy to Production**. {brand} t
 | Staging                     | **Confirm**       | **Confirm: Deploy**, in the environment's colour, with a summary of the plan, then **Run**.      |
 | Production                  | **Type the name** | The same, and **Run** stays disabled until you type the environment's key, such as `production`. |
 
-<!-- screenshot: deploy-confirm: Confirm: Deploy for shop · Production on shop-prod:/var/www/shop, with the plan's summary, Type production to confirm., the Name to type field, Cancel and Run -->
+<DocsScreenshot name="deploy-confirm" alt="Confirm: Deploy for shop · Fleet, with the plan’s summary, the team’s project file requiring it, Type fleet to confirm., the Name to type field, Cancel and Run" caption="Confirm: Deploy" light-only />
 
 Change the rungs in **Settings → Protected environments**; a team can set a minimum in the project file (see [Team floors](../guide/safety.md#team-floors)). The approval and the deploy go on the Project's [timeline](../guide/projects.md#the-project-timeline).
 

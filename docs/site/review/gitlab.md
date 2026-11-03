@@ -6,7 +6,7 @@
 
 Open **Settings → Accounts** and click **Sign in to GitLab**, or run **Sign in to GitHub or GitLab…** from the command palette. Choose **GitLab.com**, or **GitLab self-managed…** and type your host, such as `gitlab.acme.dev`. {brand} connects to it over HTTPS only.
 
-<!-- screenshot: review-gitlab-sign-in: the Sign in to GitLab dialog, with GitLab.com chosen, the Application ID field, Sign in with a code and Use a token instead -->
+<DocsScreenshot name="review-gitlab-sign-in" alt="The Sign in to GitLab dialog with GitLab.com chosen, the note on the api scope, Sign in with a code and Use a token instead" caption="Sign in to GitLab" light-only />
 
 ### With a code
 

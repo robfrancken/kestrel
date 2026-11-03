@@ -30,7 +30,7 @@ Or run the branch yourself, such as with `php artisan serve`, a staging server o
 
 The address must start with `http://` or `https://`, and can't contain a user name or password. **Open** opens it in your browser, for an `https://` address or one on your own computer with a port, such as `http://127.0.0.1:8200`; any other address gets **Copy**. **Change…** sets another.
 
-<!-- screenshot: review-target: the target bar showing http://127.0.0.1:8200 with Open and Change… -->
+<DocsScreenshot name="review-target" alt="The target bar showing http://127.0.0.1:8200, with Open and Change…" caption="The target bar" light-only />
 
 The address goes with your sign-off, on its **Tested by** line, without anything after a `?` or `#`.
 
@@ -47,7 +47,7 @@ For each step, choose its result:
 | **Blocked** | You couldn't test it, such as when something else is broken. |
 | **N/A**     | It doesn't apply to this pull request.                       |
 
-<!-- screenshot: review-checklist: a checklist with Pass, Fail, Blocked and N/A on each step, one step failed with its note open, and Add a step -->
+<DocsScreenshot name="review-checklist" alt="The Smoke test checklist with Pass, Fail, Blocked and N/A on each step: Sign in as the seeded admin passed, Refund two orders at once failed with the note The second order stays paid, and Add a step below" caption="The checklist" light-only />
 
 - **Show details** opens a step's detail, when the checklist gives one.
 - **Notes**: a note field (**What did you see?**) opens when you choose **Fail** or **Blocked**; **Add a note** opens one on any step. Notes save as you type.

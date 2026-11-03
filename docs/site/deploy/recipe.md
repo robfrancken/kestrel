@@ -33,7 +33,7 @@ Point your web server at `current/public` (for Laravel).
 
 The **Recipe** tab edits the recipe in a form. When the Project has no recipe yet, click **Create recipe**: the form starts from what {brand} detected in the folder, such as Laravel's build, migration and cache commands, and a path such as `/var/www/shop` for each environment. Nothing is written until you save.
 
-<!-- screenshot: deploy-recipe: the Recipe tab with Zero downtime chosen, the repository, PHP version 8.3, shared paths, build lines, migrations, the health check, and the Production and Staging paths -->
+<DocsScreenshot name="deploy-recipe" alt="The Recipe tab of shop with Zero downtime chosen, the repository git@github.com:example/shop.git, PHP version 8.3, the shared paths, the build lines, migrations, the health check, and each environment’s path" caption="The Recipe tab" light-only />
 
 Change what you need, then click **Save to project file**. It writes the project file's `deploy` key and leaves the rest of the file as it was; it never commits. Commit it to share it: each machine then has to allow the changed recipe again. **Discard changes** goes back to what's saved. A Project without a project file asks to write one first, with its environments: **Write and save**.
 

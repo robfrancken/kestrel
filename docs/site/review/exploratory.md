@@ -11,7 +11,7 @@ An exploratory session tests with a charter and a time box instead of a checklis
 
 The session pins the pull request's commit, as any session does. Instead of steps, it shows the charter, the timer, the session's screenshots and captures, and your notes.
 
-<!-- screenshot: review-explore: an exploratory session with its charter, the timer at 12:40 of 30 min, two notes, and Wrap up… -->
+<DocsScreenshot name="review-explore" alt="An exploratory session on #128: the charter Explore refunds with partial payments to find rounding errors, the timer at 12:40 of 30 min with Pause, a bug at 4:12 and a question at 9:05, and Wrap up…" caption="An exploratory session" light-only />
 
 ## The timer
 

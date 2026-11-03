@@ -2,7 +2,7 @@
 
 Each step of a session can keep screenshots of what you saw, as evidence for a pass or a failure. They stay on your computer: {applet.review} never uploads them. What you post says how many each step has.
 
-<!-- screenshot: review-evidence: a step with two screenshot thumbnails and Add screenshot…, and the viewer open on one with Copy image and Delete -->
+<DocsScreenshot name="review-evidence" alt="Two screenshots on the step Refund two orders at once, and the viewer open on the first, 1 of 2, 1440 × 900, with Copy image and Delete" caption="A step's screenshots, and the viewer" light-only />
 
 ## Add a screenshot
 

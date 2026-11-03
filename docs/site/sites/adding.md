@@ -12,7 +12,7 @@ A site is a folder on your computer that {applet.sites} knows how to serve, with
 6. Under **Processes**, switch on the ones that should start with the site. Each shows the command it runs.
 7. Click **Add site**, or **Add and start** to start it straight away.
 
-<!-- screenshot: sites-add: the Add site dialog for a Laravel folder, with what was found, the name, PHP Automatic, and the web, vite, queue and schedule processes -->
+<DocsScreenshot name="sites-add" alt="The Add site dialog for the Laravel folder /Users/dev/Code/shop: what was found, the name shop, PHP Automatic, and the web, vite and queue processes" caption="Add site" light-only />
 
 A folder can be one site only: adding it again says **A site already serves** and the folder. If {brand} can't tell how to serve the folder, it says **{brand} can't tell how to serve this folder yet.** You can still add it, but it has nothing to run.
 
@@ -67,7 +67,7 @@ Sites are kept on your computer, not in the [project file](../guide/projects.md#
 
 The **Settings** tab of a site changes it. Each change applies as you make it.
 
-<!-- screenshot: sites-settings: a site's Settings tab, with Name, Environment, PHP with Choose a PHP binary…, its processes with their switches and preferred ports, and Remove site… -->
+<DocsScreenshot name="sites-settings" alt="shop’s Settings tab: Name, Environment, PHP with Automatic (PHP 8.4.3), its processes with their switches and preferred ports, and Remove site…" caption="A site’s Settings tab" light-only />
 
 - **Name**. It also sets the site's address, such as `shop.localhost`.
 - **Environment**, for a site in a Project: one of its local, development or testing environments.

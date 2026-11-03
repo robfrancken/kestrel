@@ -10,7 +10,7 @@ The header shows the Server's name, its environment, `user@host:port`, when it w
 
 Opening the page changes nothing: it only reads the server. **Apply** in a change set is the only button that changes a server.
 
-<!-- screenshot: deploy-server: the Server page of web-1: the header with Refresh, and the Overview with Ubuntu 24.04, uptime, load, memory, disk, Passwordless sudo, PHP 8.3 (CLI default, FPM running), Redis running, and nginx, Supervisor and certbot -->
+<DocsScreenshot name="deploy-server" alt="The Server page of shop-staging: the header with its address and Refresh, and the Overview with Ubuntu 24.04.1 LTS, uptime, load, memory, disk, Passwordless sudo, PHP 8.3 (CLI default, FPM running), MySQL and Redis running, and the nginx, Supervisor, certbot and ufw versions" caption="The Server page: Overview" light-only />
 
 ## Overview
 
@@ -42,7 +42,7 @@ What your app runs on the server (its PHP-FPM pool, its workers and its cron job
 
 Each section's **Review changes** reads the server again, works out what has to change, and shows it in **Review changes to** the Server. Nothing has run yet.
 
-<!-- screenshot: deploy-changes: Review changes to web-1 for shop · Production's site: the warning, the nginx file with its diff, the PHP-FPM pool, Link, Validate and Reload commands, and Changes here: confirm -->
+<DocsScreenshot name="deploy-changes" alt="Review changes to shop-staging for shop · staging's site: the warning that a file was edited on the server, the nginx file with its diff open, the rest of the change set, and Changes here: confirm (default), with Discard and Apply" caption="Review changes" light-only />
 
 - **Warnings**, such as **A file was edited on the server. Applying replaces the edit, as its diff shows.**
 - **Changes**, in the order they run:
@@ -81,7 +81,7 @@ Then a job runs on the server. Its steps:
 
 If a check, a command or a reload fails, the job puts every file back, checks again and reloads: **Reverted**, with **The files were restored and the services reloaded.** It never uninstalls a package it installed: the change set warns **If the job fails, its revert restores files but never uninstalls packages.**
 
-<!-- screenshot: deploy-job: a site job on web-1 that Succeeded: Steps with each step's time, and its Output -->
+<DocsScreenshot name="deploy-job" alt="A site job on shop-staging that Succeeded: Steps with each step's time, and its Output" caption="The Server page: Activity, at a job" light-only />
 
 A job ends as **Succeeded**, **Failed** (with **Failed at** the step and its exit code), **Reverted** or **Cancelled**. **Output** shows what each step printed. **Cancel** stops it: **Cancelled before anything changed.**, or, once it has written files, **Cancelled. The files were restored.**
 
