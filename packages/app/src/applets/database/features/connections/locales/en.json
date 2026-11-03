@@ -27,7 +27,8 @@
       "exportNone": "No connections to export",
       "importExternal": "Import from other apps…",
       "search": "Search connections by name, host or database",
-      "noMatches": "No connections match your search.",
+      "noMatches": "No connections match the search or the environment filter.",
+      "clearFilters": "Clear filters",
       "project": {
         "title": "This project",
         "link": "Link a connection…",
@@ -370,7 +371,8 @@
     "knownHosts": {
       "title": "Known SSH hosts",
       "description": "Host keys {brand} trusts. Entries from ~/.ssh/known_hosts are read-only here.",
-      "empty": "No known hosts yet.",
+      "empty": "No known hosts yet. A host is added here the first time you connect to it over SSH and trust its key.",
+      "retry": "Retry",
       "port": "port {port}",
       "openssh": "~/.ssh/known_hosts",
       "suite": "{brand}",

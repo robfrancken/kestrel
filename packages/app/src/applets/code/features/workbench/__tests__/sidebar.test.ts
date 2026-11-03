@@ -127,7 +127,10 @@ describe('the scratchpads sidebar', () => {
 describe('the workbench with nothing open', () => {
   it('offers New scratchpad and the recent scratchpads', async () => {
     app = await ready();
-    expect(await waitFor('code.welcome')).not.toBeNull();
+    expect((await waitFor('code.welcome')).textContent).toContain(
+      'The scratchpad you open shows here, with what its code returns.',
+    );
+    expect(byTestId('shared.emptyState.action')?.textContent?.trim()).toBe('New scratchpad');
     expect(
       [...document.querySelectorAll('[data-testid^="code.welcome.recent."]')].map((el) =>
         el.textContent?.trim(),

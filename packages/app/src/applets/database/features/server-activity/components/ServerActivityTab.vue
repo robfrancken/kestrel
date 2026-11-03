@@ -290,6 +290,13 @@ onMounted(() => {
               @click="activity.search.value = ''"
               >{{ t('serverActivity.empty.clearSearch') }}</CommonButton
             >
+            <CommonButton
+              v-else
+              size="sm"
+              data-testid="serverActivity.empty.action"
+              @click="activity.update({ hideBackground: false, hideOwn: false })"
+              >{{ t('serverActivity.empty.clearFilters') }}</CommonButton
+            >
           </EmptyState>
           <SessionTree
             v-else-if="activity.sessions.value"

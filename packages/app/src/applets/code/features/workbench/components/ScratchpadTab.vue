@@ -45,14 +45,11 @@ const targets = useTargetsStore();
 const runs = useRunsStore();
 const failure = shallowRef<SuiteError | null>(null);
 
-watch(
-  () => refKey(props.tab.ref),
-  () => {
-    failure.value = null;
-    scratchpads.load(props.tab.ref).catch((error: unknown) => (failure.value = toSuiteError(error)));
-  },
-  { immediate: true },
-);
+function load(): void {
+  failure.value = null;
+  scratchpads.load(props.tab.ref).catch((error: unknown) => (failure.value = toSuiteError(error)));
+}
+watch(() => refKey(props.tab.ref), load, { immediate: true });
 
 const facts = useTargetFacts(() => props.tab);
 const text = computed(() => scratchpads.text(props.tab.ref));
@@ -160,14 +157,19 @@ function close(): void {
     </div>
     <div v-if="failure" class="grid gap-2 p-3" data-testid="code.scratchpad.loadFailed">
       <ErrorBlock :error="failure" :title="t('code.error.load')" />
-      <CommonButton
-        variant="outline"
-        size="sm"
-        class="justify-self-start"
-        data-testid="code.scratchpad.loadFailed.close"
-        @click="close"
-        >{{ t('code.tabs.close') }}</CommonButton
-      >
+      <span class="flex gap-2">
+        <CommonButton size="sm" data-testid="code.scratchpad.loadFailed.retry" @click="load">{{
+          t('code.scratchpad.retry')
+        }}</CommonButton>
+        <CommonButton
+          variant="outline"
+          size="sm"
+          class="justify-self-start"
+          data-testid="code.scratchpad.loadFailed.close"
+          @click="close"
+          >{{ t('code.tabs.close') }}</CommonButton
+        >
+      </span>
     </div>
     <template v-else>
       <Toolbar

@@ -283,6 +283,7 @@ onMounted(() => handle(takeRequest()));
       <EmptyState
         v-if="search.trim()"
         :title="t('snippets.empty.noMatch', { query: visibleControls(search.trim()) })"
+        :clear="() => (search = '')"
       />
       <EmptyState
         v-else

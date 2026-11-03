@@ -253,6 +253,8 @@
     "jobs": {
       "title": "Jobs",
       "empty": "No imports, exports or backups yet.",
+      "emptyHelp": "Imports, exports and backups you start appear here, with their progress and log.",
+      "backup": "Back up this database…",
       "running": "{count} job running | {count} jobs running",
       "reveal": "Reveal in folder",
       "showLog": "Show log",

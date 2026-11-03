@@ -4,6 +4,7 @@ import { CommonButton, CommonSpinner } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import EmptyState from '#app/shared/components/EmptyState.vue';
 import { answerSections } from '../composables/answer';
 import { useAssistant } from '../composables/assistant';
 import AnswerText from './AnswerText.vue';
@@ -30,9 +31,12 @@ const failure = computed(() =>
 
 <template>
   <div class="flex h-full min-h-0 flex-col" data-testid="aiAssistant.panel">
-    <p v-if="!state" class="text-text-2 p-3 text-sm" data-testid="aiAssistant.panel.empty">
-      {{ t('aiAssistant.panel.empty') }}
-    </p>
+    <EmptyState
+      v-if="!state"
+      :title="t('aiAssistant.panel.empty')"
+      :action="{ label: t('aiAssistant.command.explainQuery'), commandId: 'ai.explainQuery' }"
+      data-testid="aiAssistant.panel.empty"
+    />
     <template v-else>
       <div class="border-line flex flex-wrap items-center gap-2 border-b px-3 py-2">
         <h2 class="text-sm font-medium" data-testid="aiAssistant.panel.heading">
@@ -40,11 +44,7 @@ const failure = computed(() =>
             t(state.task === 'explainPlan' ? 'aiAssistant.panel.planTitle' : 'aiAssistant.panel.explainTitle')
           }}
         </h2>
-        <ContextChip
-          :preview="state.preview"
-          :blocked="chipBlocked"
-          testid="aiAssistant.panel.context"
-        />
+        <ContextChip :preview="state.preview" :blocked="chipBlocked" testid="aiAssistant.panel.context" />
         <CommonButton
           v-if="busy"
           variant="outline"

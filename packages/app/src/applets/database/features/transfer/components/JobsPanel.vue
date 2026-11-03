@@ -73,6 +73,8 @@ const hasLog = (job: JobEntry): boolean =>
     <EmptyState
       v-if="jobs.jobs.length === 0"
       :title="t('transfer.jobs.empty')"
+      :description="t('transfer.jobs.emptyHelp')"
+      :action="{ label: t('transfer.jobs.backup'), commandId: 'transfer.backup' }"
       data-testid="transfer.jobs.empty"
     />
     <ul v-else class="divide-y">

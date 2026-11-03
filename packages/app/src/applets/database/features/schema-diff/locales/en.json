@@ -88,7 +88,9 @@
       "filter": "Filter differences",
       "selectAll": "Select all",
       "selectNone": "Select none",
-      "noMatch": "No difference matches the filter."
+      "noMatch": "No difference matches the filter.",
+      "clearFilter": "Clear filter",
+      "same": "The source and the target have the same schema: there is nothing to apply."
     },
     "ddl": {
       "label": "Definitions",

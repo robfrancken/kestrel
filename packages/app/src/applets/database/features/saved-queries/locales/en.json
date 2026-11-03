@@ -49,7 +49,7 @@
     "empty": {
       "title": "No saved queries",
       "description": "Save a query from a query tab to keep it here.",
-      "noMatch": "No saved queries match."
+      "noMatch": "No saved queries match “{query}”."
     },
     "error": "Couldn't update saved queries: {message}",
     "save": {

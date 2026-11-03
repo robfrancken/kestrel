@@ -67,8 +67,10 @@
       "title": "No history yet",
       "description": "Statements you run appear here.",
       "noMatch": "No statements match these filters.",
-      "noMatchTitle": "No matches"
+      "noMatchTitle": "No matches",
+      "newQuery": "New query"
     },
-    "error": "Couldn't load history"
+    "error": "Couldn't load history",
+    "retry": "Retry"
   }
 }

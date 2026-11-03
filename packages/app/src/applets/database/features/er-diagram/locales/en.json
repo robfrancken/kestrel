@@ -120,6 +120,7 @@
       "hide": "Hide the minimap",
       "show": "Show the minimap"
     },
+    "clearSearch": "Clear search",
     "list": {
       "label": "Tables",
       "search": "Find a table",

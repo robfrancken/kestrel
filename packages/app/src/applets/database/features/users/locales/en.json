@@ -239,6 +239,8 @@
       "filtered": "No accounts match “{query}”.",
       "none": "No accounts to show with these filters.",
       "clearSearch": "Clear search",
+      "showAll": "Show every account",
+      "nothing": "This server has no accounts you can see.",
       "noObjects": "This schema has no tables, views or sequences.",
       "noAccounts": "No accounts to show."
     },

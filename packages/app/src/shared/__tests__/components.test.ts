@@ -172,6 +172,40 @@ describe('EmptyState', () => {
     wrapper.unmount();
   });
 
+  it('offers Clear filters on a filtered-out list', async () => {
+    app = await mountTestApp();
+    const clear = vi.fn();
+    const wrapper = mount(EmptyState, {
+      props: { title: 'No matches.', clear },
+      global: { plugins: [app.shell.i18n], provide: { [SHELL_KEY as symbol]: app.shell } },
+    });
+    const button = wrapper.get('[data-testid="shared.emptyState.clearFilters"]');
+    expect(button.text()).toBe('Clear filters');
+    await button.trigger('click');
+    expect(clear).toHaveBeenCalledOnce();
+    wrapper.unmount();
+  });
+
+  it('shows the error and a Retry when the list could not load', async () => {
+    app = await mountTestApp();
+    const retry = vi.fn();
+    const wrapper = mount(EmptyState, {
+      props: {
+        title: "Couldn't load the list.",
+        error: { code: 'INTERNAL', message: 'The core stopped.', retryable: true },
+        retry,
+        action: { label: 'Say hello', commandId: 'fixture.hello' },
+      },
+      global: { plugins: [app.shell.i18n], provide: { [SHELL_KEY as symbol]: app.shell } },
+    });
+    expect(wrapper.get('[data-testid="shared.errorBlock.message"]').text()).toBe('The core stopped.');
+    // Retry is the one next step: the action that makes sense for an empty list stays hidden.
+    expect(wrapper.find('[data-testid="shared.emptyState.action"]').exists()).toBe(false);
+    await wrapper.get('[data-testid="shared.emptyState.retry"]').trigger('click');
+    expect(retry).toHaveBeenCalledOnce();
+    wrapper.unmount();
+  });
+
   it("shows the user's own shortcut for the action", async () => {
     const wrapper = await empty({ label: 'Say hello', commandId: 'fixture.hello' });
     await app?.shell.settings.set('keymap.overrides', { 'fixture.hello': { key: 'Mod+Alt+Y' } });

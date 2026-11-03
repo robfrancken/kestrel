@@ -61,7 +61,13 @@ const relationName = (ref: ObjectRef): string =>
       <CommonLabel :for="onlyWaitingId">{{ t('serverActivity.locks.onlyWaiting') }}</CommonLabel>
     </div>
     <EmptyState
-      v-if="shown.length === 0"
+      v-if="shown.length === 0 && onlyWaiting"
+      :title="t('serverActivity.empty.noWaiting')"
+      :clear="() => emit('update:onlyWaiting', false)"
+      data-testid="serverActivity.locks.noWaiting"
+    />
+    <EmptyState
+      v-else-if="shown.length === 0"
       :title="t('serverActivity.empty.locks')"
       :action="{ label: t('serverActivity.toolbar.refresh'), commandId: 'serverActivity.refresh' }"
     />

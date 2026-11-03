@@ -72,7 +72,17 @@ const added = (iso: string): string => new Date(iso).toLocaleDateString();
         <CommonDialogTitle>{{ t('connections.knownHosts.title') }}</CommonDialogTitle>
         <CommonDialogDescription>{{ t('connections.knownHosts.description') }}</CommonDialogDescription>
       </CommonDialogHeader>
-      <ErrorBlock v-if="error" :error="error" />
+      <template v-if="error">
+        <ErrorBlock :error="error" />
+        <CommonButton
+          size="sm"
+          variant="outline"
+          class="justify-self-start"
+          data-testid="connections.knownHosts.retry"
+          @click="load"
+          >{{ t('connections.knownHosts.retry') }}</CommonButton
+        >
+      </template>
       <p
         v-else-if="hosts.length === 0"
         class="text-muted-foreground text-sm"

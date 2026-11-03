@@ -74,7 +74,11 @@ const tab = computed<Tab>(
   () => chosen.value ?? (drivers.installed.value.length > 0 ? 'installed' : 'available'),
 );
 const emptyText = (which: Tab): string =>
-  query.value.trim() ? t('plugins.empty.search', { query: query.value.trim() }) : t(`plugins.empty.${which}`);
+  query.value.trim()
+    ? t('plugins.empty.search', { query: query.value.trim() })
+    : which === 'available' && drivers.error.value
+      ? t('plugins.empty.unavailable')
+      : t(`plugins.empty.${which}`);
 
 // Progress: what each install is doing, or how it ended.
 const nameOf = (report: PluginProgress): string => {
@@ -207,7 +211,17 @@ async function saveRegistryUrl(): Promise<void> {
         <ul v-if="lists[which].length > 0" class="flex flex-col">
           <DriverRow v-for="row in lists[which]" :key="row.id" :row="row" :actions="actions" />
         </ul>
-        <p v-else class="text-text-2 py-3 text-sm" data-testid="plugins.empty">{{ emptyText(which) }}</p>
+        <p v-else class="text-text-2 flex items-center gap-2 py-3 text-sm" data-testid="plugins.empty">
+          {{ emptyText(which) }}
+          <CommonButton
+            v-if="query.trim()"
+            size="xs"
+            variant="outline"
+            data-testid="plugins.empty.clearSearch"
+            @click="query = ''"
+            >{{ t('plugins.empty.clearSearch') }}</CommonButton
+          >
+        </p>
       </CommonTabsContent>
     </CommonTabs>
 

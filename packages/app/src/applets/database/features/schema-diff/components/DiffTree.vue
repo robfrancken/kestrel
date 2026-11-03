@@ -105,7 +105,23 @@ const selectAll = () => emit('check', new Set(props.items.map((i) => i.id)));
         {{ t('schemaDiff.tree.selectNone') }}
       </CommonButton>
     </div>
-    <p v-if="rows.length === 0" class="text-text-2 p-3 text-sm">{{ t('schemaDiff.tree.noMatch') }}</p>
+    <p
+      v-if="rows.length === 0 && filter.trim() !== ''"
+      class="text-text-2 flex flex-wrap items-center gap-2 p-3 text-sm"
+      data-testid="schemaDiff.tree.noMatch"
+    >
+      {{ t('schemaDiff.tree.noMatch') }}
+      <CommonButton
+        size="xs"
+        variant="outline"
+        data-testid="schemaDiff.tree.clearFilter"
+        @click="emit('update:filter', '')"
+        >{{ t('schemaDiff.tree.clearFilter') }}</CommonButton
+      >
+    </p>
+    <p v-else-if="rows.length === 0" class="text-text-2 p-3 text-sm" data-testid="schemaDiff.tree.same">
+      {{ t('schemaDiff.tree.same') }}
+    </p>
     <div
       ref="scroller"
       role="tree"

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CommonInput } from '@suite/ui-kit';
+import { CommonButton, CommonInput } from '@suite/ui-kit';
 import { useVirtualizer } from '@tanstack/vue-virtual';
 import { computed, onBeforeUnmount, onMounted, shallowRef, useId, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -87,8 +87,19 @@ function onKeydown(event: KeyboardEvent): void {
         @keydown="onKeydown"
       />
     </div>
-    <p v-if="items.length === 0" class="text-text-2 p-3 text-xs" data-testid="erDiagram.list.none">
+    <p
+      v-if="items.length === 0"
+      class="text-text-2 flex flex-wrap items-center gap-2 p-3 text-xs"
+      data-testid="erDiagram.list.none"
+    >
       {{ t('erDiagram.list.none') }}
+      <CommonButton
+        size="xs"
+        variant="outline"
+        data-testid="erDiagram.list.clearSearch"
+        @click="filter = ''"
+        >{{ t('erDiagram.clearSearch') }}</CommonButton
+      >
     </p>
     <div ref="scroller" class="min-h-0 flex-1 overflow-auto">
       <div

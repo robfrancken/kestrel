@@ -91,6 +91,10 @@ describe('the lists', () => {
     await type('nothing like it');
     expect(rowIds()).toEqual([]);
     expect(textOf('plugins.empty')).toContain('nothing like it');
+    (document.querySelector('[data-testid="plugins.empty.clearSearch"]') as HTMLElement).click();
+    await settle();
+    expect(search.value).toBe('');
+    expect(rowIds().length).toBeGreaterThan(0);
     await type('csv');
     await showTab('installed');
     expect(rowIds()).toEqual(['csv-files']);
