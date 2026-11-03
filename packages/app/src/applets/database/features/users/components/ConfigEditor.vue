@@ -43,6 +43,11 @@ const rows = computed(() => {
 const parameter = shallowRef('');
 const value = shallowRef('');
 const valid = computed(() => CONFIG_PARAMETER_PATTERN.test(parameter.value.trim()));
+// UI clarity: why Add setting is disabled, or null when it isn't.
+const addBlocked = computed(() => {
+  if (parameter.value.trim() === '') return t('users.blocked.settingName');
+  return valid.value ? null : t('users.blocked.settingPattern');
+});
 
 function add(): void {
   if (!valid.value) return;
@@ -106,9 +111,15 @@ function add(): void {
           data-testid="users.settings.newValue"
         />
       </div>
-      <CommonButton size="sm" :disabled="!valid" data-testid="users.settings.add" @click="add">{{
+      <CommonButton size="sm" :disabled="addBlocked !== null" data-testid="users.settings.add" @click="add">{{
         t('users.settings.add')
       }}</CommonButton>
+      <span
+        v-if="addBlocked"
+        class="text-text-2 self-center text-xs"
+        data-testid="users.settings.add.reason"
+        >{{ addBlocked }}</span
+      >
     </div>
   </div>
 </template>

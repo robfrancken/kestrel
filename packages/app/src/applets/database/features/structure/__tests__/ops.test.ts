@@ -184,8 +184,14 @@ describe('object operations', () => {
     await app.shell.featureContext.commands.execute('structure.rename', { ref });
     await waitFor('structure.review', 20_000);
     expect(byTestId('structure.review.apply')?.hasAttribute('disabled')).toBe(true);
+    const reason = (): string | null =>
+      byTestId('structure.review.disabledReason')?.textContent?.trim() ?? null;
+    expect(reason()).toBe('Type a name that differs from the current one');
+    await type('structure.rename.name', ' ');
+    expect(reason()).toBe('Type a new name');
     await type('structure.rename.name', 'vouchers');
     expect(await waitForEditorText('structure.review.statements')).toContain('vouchers');
+    await eventually(() => expect(reason()).toBeNull());
     await click('structure.review.apply');
     await eventually(() => expect(byTestId('structure.review')).toBeNull());
     const names = await objects(CONNECTION_IDS.localSqlite, ref.database, ref.schema);

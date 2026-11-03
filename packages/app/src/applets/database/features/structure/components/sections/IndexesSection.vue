@@ -201,6 +201,7 @@ function remove(index: IndexDraft): void {
                     size="icon-xs"
                     variant="ghost"
                     :aria-label="t('structure.indexes.removeColumn')"
+                    :title="t('structure.indexes.removeColumn')"
                     :data-testid="`structure.index.${rowId(index)}.col.${j}.remove`"
                     @click="index.columns.splice(j, 1)"
                     ><X class="size-3.5"
@@ -255,6 +256,7 @@ function remove(index: IndexDraft): void {
                 size="icon-xs"
                 variant="ghost"
                 :aria-label="index.dropped ? t('structure.indexes.restore') : t('structure.indexes.drop')"
+                :title="index.dropped ? t('structure.indexes.restore') : t('structure.indexes.drop')"
                 :data-testid="`structure.index.${rowId(index)}.drop`"
                 @click="remove(index)"
               >

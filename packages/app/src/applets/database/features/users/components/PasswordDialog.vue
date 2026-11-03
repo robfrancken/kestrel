@@ -39,6 +39,13 @@ watch(
 );
 const mismatch = computed(() => confirm.value !== '' && confirm.value !== value.value);
 const ready = computed(() => value.value !== '' && value.value === confirm.value);
+// UI clarity: why Copy and Set password are disabled, or null when they aren't (a mismatch already says so above).
+const copyBlocked = computed(() => (value.value === '' ? t('users.blocked.noPassword') : null));
+const saveBlocked = computed(() => {
+  if (value.value === '') return t('users.blocked.noPassword');
+  if (confirm.value === '') return t('users.blocked.confirmPassword');
+  return null;
+});
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
 function generate(): void {
@@ -115,16 +122,27 @@ function save(): void {
             @click="generate"
             >{{ t('users.password.generate') }}</CommonButton
           >
-          <CommonButton
-            type="button"
-            size="sm"
-            variant="ghost"
-            :disabled="value === ''"
-            data-testid="users.password.copy"
-            @click="copy"
-            >{{ t('users.password.copy') }}</CommonButton
+          <!-- A disabled button gets no pointer events: the wrapper carries the reason's tooltip. -->
+          <span
+            class="inline-flex"
+            :title="copyBlocked ?? undefined"
+            :tabindex="copyBlocked ? 0 : undefined"
+            data-testid="users.password.copy.reason"
           >
+            <CommonButton
+              type="button"
+              size="sm"
+              variant="ghost"
+              :disabled="copyBlocked !== null"
+              data-testid="users.password.copy"
+              @click="copy"
+              >{{ t('users.password.copy') }}</CommonButton
+            >
+          </span>
         </div>
+        <p v-if="saveBlocked" class="text-text-2 text-xs" data-testid="users.password.disabledReason">
+          {{ saveBlocked }}
+        </p>
         <CommonDialogFooter>
           <CommonButton
             type="button"
