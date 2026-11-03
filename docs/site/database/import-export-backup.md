@@ -6,7 +6,7 @@ Move data in and out of your databases. Every transfer runs in the background as
 
 ## Jobs
 
-The **Jobs** tab of the bottom panel lists running and finished imports, exports, SQL files, backups and restores. While a job runs, the status bar shows how many are running; click it to open the panel. For each job the panel shows its progress, with **Cancel** while it runs, **Reveal in folder** for the file it wrote, and **Show log** when it failed. **Clear finished** empties the list.
+The **Jobs** tab of the bottom panel lists running and finished imports, exports, SQL files, backups and restores. While a job runs, the status bar shows how many are running; click it to open the panel. For each job the panel shows its progress, with **Stop job** while it runs (what the job has already written to the database stays), **Reveal in folder** for the file it wrote, and **Show log** when it failed. **Clear finished** empties the list.
 
 <DocsScreenshot name="jobs" alt="The Jobs tab of the bottom panel under the orders table: a backup to /Users/me/backups/shop.sql and an export to /Users/me/exports/orders.csv, both Succeeded, with Reveal in folder and Clear finished" caption="The Jobs panel" />
 
@@ -45,7 +45,7 @@ Choose **Import CSV…** from a table's right-click menu to import into that tab
 4. **Columns.** Match each column in the file to a column in the table, or **Skip** it. Columns with the same name match on their own.
 5. **Options.**
    - **In one transaction:** if anything fails, nothing is imported. ClickHouse has no transactions, so it isn't offered there: an import can't be undone as a whole.
-   - **On a bad row:** **Stop and roll back**, or **Skip the row**. Skipped rows are written to an `.errors.csv` file next to your CSV.
+   - **On a bad row:** **Stop and undo the whole import** (with **In one transaction** on; with it off, **Stop (rows already imported stay)**), or **Skip the row**. Skipped rows are written to an `.errors.csv` file next to your CSV.
    - **Rows per batch**, what to read as NULL (**NULL as**), **Empty as NULL** and **Trim spaces**.
 
 <DocsScreenshot name="import-csv" alt="Import CSV, step 2 of 5: Preview, with Encoding, Delimiter and First row set to Detect, the line Detected UTF-8, Comma (,), first row: Column names · about 1,200 rows, and the first rows of the file, with Cancel, Back and Next" caption="Import CSV: the preview" />
@@ -80,7 +80,7 @@ Choose **File → Back up…** or **File → Restore…**, or right-click a data
 
 <DocsScreenshot name="backup" alt="Back up database on prod-eu, database shop: pg_dump, pg_restore and psql found at version 17.2 with pg_dump marked Used and Set path… for each, Format Custom archive (pg_restore), the schema, data, owner and privileges options, the table lists, and Save to /Users/me/backups/shop.dump" caption="Back up database" />
 
-To restore, **Restore backup** asks for the **Backup file** and sums up what will happen ("Restores shop.dump into prod-eu, database shop."). A plain SQL backup can **Run with** the database's client tool or {brand}'s own SQL file runner. You can **Drop objects first**, **Create the database**, and **Stop at the first error**.
+To restore, **Restore backup** asks for the **Backup file** and sums up what will happen ("Restores shop.dump into prod-eu, database shop."). A plain SQL backup can **Run with** the database's client tool (**With _tool_**, which needs it installed) or {brand}'s own SQL file runner (**With {brand}**). You can **Delete existing tables and data in _database_ first** (custom-format `.dump` backups only), **Create database _database_ first** (only when it doesn't exist yet: the restore fails if it does), and **Stop at the first error**. The delete and create options don't apply to {brand}'s own runner.
 
 **SQLite** needs no extra tools: {brand} uses SQLite's online backup, which is safe while the database is in use. A restore either opens the backup as a new connection, which changes nothing, or replaces the database file after you confirm. If the connection is open, {brand} closes it while the file is replaced (open transactions are rolled back) and opens it again afterwards; if the file is still in use, it says so and offers to open the backup as a new connection instead.
 

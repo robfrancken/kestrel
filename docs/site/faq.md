@@ -37,7 +37,7 @@ Passwords, SSH key passphrases and SSH passwords are encrypted with your operati
 
 Only the encrypted form is saved. A saved password is **write-only**: you can replace or delete it, but {brand} never shows it again, and it is never sent to the app's window, written to a log or included in an error message. It's decrypted only for the moment it takes to connect.
 
-If you'd rather not save a password at all, set it to **Ask every time** in the connection form, and {brand} asks when you connect.
+If you'd rather not save a password at all, set it to **Ask every time** in the connection form, and {brand} asks when you connect. If one is already saved, the choice reads **Ask every time (deletes the saved one)**: saving the connection deletes the saved password, after asking.
 
 On Linux without a keyring, secrets could only be obfuscated, not truly encrypted. {brand} detects this, warns you, and asks for passwords each time unless you choose to store them. See [secret storage on Linux](./troubleshooting.md#secret-storage-on-linux).
 
@@ -80,7 +80,7 @@ Large query results may be written temporarily to your system's temp folder whil
 
 ## Can I move my settings to another computer?
 
-Yes. Use **Export settings** and **Import settings** in [Settings](./guide/settings.md), and export your connections from {applet.database}'s start page (**More actions → Export connections…**). Saved passwords don't travel; you'll be asked for them the first time you connect. A Project's environments travel with its repository if you [save its project file](./guide/projects.md#the-project-file); open the folder as a Project on the other computer and link your connections again.
+Yes. Use **Export settings** and **Import settings from a file…** in [Settings](./guide/settings.md), and export your connections from {applet.database}'s start page (**More actions → Export connections…**). The import shows every value it would change before anything is applied, and leaves settings specific to each computer, such as program paths, as they are. Saved passwords don't travel; you'll be asked for them the first time you connect. A Project's environments travel with its repository if you [save its project file](./guide/projects.md#the-project-file); open the folder as a Project on the other computer and link your connections again.
 
 ## Does {brand} change my other apps' files when I import from them?
 

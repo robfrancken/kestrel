@@ -4,7 +4,7 @@
 
 Open it from the applet rail on the left of the window, or with <kbd>⌥⌘2</kbd> / <kbd>Ctrl+Alt+2</kbd>. It works best with a [Project](../guide/projects.md) open: the Project gives it its scratchpads, its environments and where each environment runs code.
 
-<DocsScreenshot name="code-run" alt="{applet.code} with the shop Project's users scratchpad open: the scratchpads sidebar, the toolbar with the Local target, Run and the run levels Read-only, Dry run and Write, PHP code in the editor with 3 queries marked on line 1, and the returned User #42 model as a tree, with its posts opened" caption="A run, on the Result tab" />
+<DocsScreenshot name="code-run" alt="{applet.code} with the shop Project's users scratchpad open: the scratchpads sidebar, the toolbar with the Local target, Run and commit and the run levels Read-only, Dry run and Write, PHP code in the editor with 3 queries marked on line 1, and the returned User #42 model as a tree, with its posts opened" caption="A run, on the Result tab" />
 
 ## Scratchpads
 
@@ -12,7 +12,7 @@ Open it from the applet rail on the left of the window, or with <kbd>⌥⌘2</kb
 - [The sidebar](./scratchpads.md#the-sidebar): the scratchpads of the Project you're in, the ones shared in its folder, and global ones.
 - [New, rename and delete](./scratchpads.md#new-rename-and-delete) scratchpads from the sidebar or the command palette.
 - [Saved as you type](./scratchpads.md#saved-as-you-type), with your open tabs kept with the window.
-- [Shared scratchpads](./scratchpads.md#shared-scratchpads): save one to the repository for your team, and **Save** or **Save as personal copy** when you edit one.
+- [Shared scratchpads](./scratchpads.md#shared-scratchpads): share one in the Project folder for your team, and **Save shared file** or **Save as personal copy** when you edit one.
 - [The editor](./scratchpads.md#the-editor): PHP highlighting, and completion of keywords, functions and your Project's classes.
 
 ## Runs and their output

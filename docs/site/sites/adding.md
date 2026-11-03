@@ -69,7 +69,7 @@ The **Settings** tab of a site changes it. Each change applies as you make it.
 
 <!-- screenshot: sites-settings: a site's Settings tab, with Name, Environment, PHP with Choose a PHP binary…, its processes with their switches and preferred ports, and Remove site… -->
 
-- **Name**.
+- **Name**. It also sets the site's address, such as `shop.localhost`.
 - **Environment**, for a site in a Project: one of its local, development or testing environments.
 - **PHP**, for a Laravel or PHP site: **Automatic**, one {brand} found, or **Choose a PHP binary…**. See [Choose a PHP binary](./php-and-node.md#choose-a-php-binary). **Get PHP…** opens [Runtimes](./php-and-node.md#managed-runtimes).
 - **Processes**: for each, **Start** _process_ **with the site**, and its **Preferred port**, a whole number from 1024 to 65,535. Switching a running process off doesn't stop it; it just won't start next time. **Add a process** adds [one of your own](./recipe.md#your-own-processes).

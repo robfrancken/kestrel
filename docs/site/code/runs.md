@@ -4,7 +4,7 @@ A run sends the whole scratchpad to PHP where its [target](./targets.md) says, a
 
 ## Run and cancel
 
-Click **Run**, or press <kbd>⌘↩</kbd> on macOS or <kbd>Ctrl+Enter</kbd> on Windows and Linux, wherever the focus is in the scratchpad. The output appears on the right of the editor; drag the divider between them to resize them.
+Click the run button, or press <kbd>⌘↩</kbd> on macOS or <kbd>Ctrl+Enter</kbd> on Windows and Linux, wherever the focus is in the scratchpad. The button names the [run level](./query-lens.md#run-levels): **Run read-only**, **Dry run** or **Run and commit**. The output appears on the right of the editor; drag the divider between them to resize them.
 
 <DocsScreenshot name="code-run" alt="A run of the users scratchpad on the Local environment at Write: the code on the left, with 3 queries marked on line 1, the returned User #42 model on the Result tab with its attributes and its three posts, and Done, Write, 301 ms, PHP 8.3.12, Local and 3 queries in the status line" caption="A run, on the Result tab" />
 
@@ -111,13 +111,13 @@ Runs are stored on your computer, for each scratchpad, so they're still there af
 
 **Run log**, under **This project** in the sidebar, opens the Project's [timeline](../guide/projects.md#the-project-timeline) with only {applet.code}'s entries: its runs in protected environments, and its Dry runs and Applies.
 
-<DocsScreenshot name="code-history-panel" alt="The History panel beside the output of the users scratchpad: Clear history… at the top, then five runs, newest first, each with its date and time, its outcome, Local, Write, its duration and its query count, and the newest run's menu open with View, Compare…, Restore code, Copy as Markdown, Save as Markdown… and Delete…" caption="The History panel, with a run's menu" />
+<DocsScreenshot name="code-history-panel" alt="The History panel beside the output of the users scratchpad: Clear history… at the top, then five runs, newest first, each with its date and time, its outcome, Local, Write, its duration and its query count, and the newest run's menu open with View, Compare…, Replace the scratchpad’s code with this run’s, Copy as Markdown, Save as Markdown… and Delete…" caption="The History panel, with a run's menu" />
 
 Click a run to view it, or choose from its **⋯** menu:
 
 - **View** shows the run's output again, read-only. A line above the output tabs says which run it is, such as "Showing the run from 14 Oct 2026, 09:41:00, read-only."; the editor keeps your current code. **Back to the latest run**, or the next run, returns to the latest one.
 - **Compare…** compares the run with the one before it (see [Compare two runs](#compare-two-runs)).
-- **Restore code** puts the run's code in the editor, in place of what's there. One undo, <kbd>⌘Z</kbd> / <kbd>Ctrl+Z</kbd>, takes it back.
+- **Replace the scratchpad’s code with this run’s** puts the run's code in the editor, in place of what's there. One undo, <kbd>⌘Z</kbd> / <kbd>Ctrl+Z</kbd>, takes it back.
 - **Copy as Markdown** copies the run as a Markdown document, and **Save as Markdown…** saves it as a `.md` file (see [Copy or save as Markdown](#copy-or-save-as-markdown)).
 - **Delete…** deletes the run, after asking.
 

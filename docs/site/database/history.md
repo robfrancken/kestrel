@@ -20,11 +20,11 @@ New statements appear at the top while the panel is open. The list loads more as
 
 Queries you want to keep live in the **Saved queries** panel: choose **View → Show saved queries**.
 
-To save a query, press <kbd>⌘S</kbd> on macOS or <kbd>Ctrl+S</kbd> on Windows and Linux in its query tab, or click **Save query** on the tab's toolbar. Give it a **Name**, a **Folder** (or **Top level**), and choose where it's **Available in**: **All connections**, or **This connection only**.
+To save a query, press <kbd>⌘S</kbd> on macOS or <kbd>Ctrl+S</kbd> on Windows and Linux in its query tab, or click **Save query** on the tab's toolbar. Give it a **Name**, a **Folder** (or **Top level**), and choose where it's **Available in**: **All connections**, or **Only _connection_** (the tab's connection, by name).
 
 <DocsScreenshot name="save-query" alt="The Save query dialog over a query tab: Name Paid orders, newest first, Folder Reports, Available in All connections, Cancel and Save" caption="Save query" />
 
-A tab you open from a saved query has **Save** on its toolbar to update the query, and **Save as…** to save a copy under a new name. To keep a query in a `.sql` file instead, see [SQL files](./sql-files.md).
+A tab you open from a saved query has **Save** on its toolbar to update the query, and **Save as…** to save a copy under a new name. When the dialog updates a saved query (**Update saved query**), its button reads **Replace saved query**: it overwrites the saved SQL with the editor's, and saves it to the folder and connection you choose. To keep a query in a `.sql` file instead, see [SQL files](./sql-files.md).
 
 <DocsScreenshot name="saved-queries" alt="The Saved queries panel beside a query tab: the folder Reports with the subfolder Monthly, three saved queries with where each is available (All connections or prod-eu), and buttons to open, move, rename and delete each one" caption="The Saved queries panel" />
 

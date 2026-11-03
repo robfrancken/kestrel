@@ -88,7 +88,7 @@ On Linux, Firefox, and Chrome on Linux, keep their own certificate databases (`~
 
 With ports 80 and 443, the router answers on the standard web ports, so addresses need no port: `http://shop.test` and `https://shop.test`.
 
-- **macOS and Windows:** a switch, **Use ports 80 and 443**, with no system change and no prompt. It moves the **Router port** to 80 and the HTTPS port to 443, if both are free; if not, it says **Port 80 or 443 is used by another program, often Herd, Valet or a web server.** Off moves them back to 8180 and 8443.
+- **macOS and Windows:** a switch, **Use ports 80 and 443**, with no system change. It changes every site's address, so it asks first. It moves the **Router port** to 80 and the HTTPS port to 443, if both are free; if not, it says **Port 80 or 443 is used by another program, often Herd, Valet or a web server.** Off moves them back to 8180 and 8443, not to the ports you had before.
 - **Linux:** programs other than the administrator's can't use ports below 1024, so this is a system setting: `/etc/sysctl.d/60-<command>-sites-ports.conf`, which sets `net.ipv4.ip_unprivileged_port_start` to 80. It's system-wide: while it's on, every program on the computer can use ports from 80, not only {brand}. **Undo** removes the file and puts back the value it had before, usually 1024.
 
 ## Limits

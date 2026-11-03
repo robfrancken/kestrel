@@ -13,7 +13,7 @@ With no scratchpad open, {applet.code} shows its start page: **New scratchpad**,
 The **Scratchpads** sidebar lists your scratchpads in three groups:
 
 - **This project**: the scratchpads of the Project chosen in the title bar. Choose another Project and the list follows.
-- **Shared**: the scratchpads saved as files in the Project's folder, for everyone on the Project. They're marked **read-only**: see [Shared scratchpads](#shared-scratchpads).
+- **Shared**: the scratchpads saved as files in the Project's folder, for everyone on the Project. They're marked **shared**: a file in the Project folder, whose edits stay in {brand} until you choose **Save shared file**. See [Shared scratchpads](#shared-scratchpads).
 - **Global**: scratchpads that belong to no Project. They're there whichever Project you're in.
 
 With **No project** chosen, only **Global** shows. Show or hide the sidebar with <kbd>⌘B</kbd> / <kbd>Ctrl+B</kbd>, and drag its edge to make it wider.
@@ -30,12 +30,12 @@ To act on a scratchpad, point at it in the sidebar and click its **⋯** button:
 
 - **Open** opens it.
 - **Rename…** asks for a new name.
-- **Save to repository** shares it with the Project (scratchpads of a Project only; see [Shared scratchpads](#shared-scratchpads)).
+- **Share in the Project folder** writes it to the Project folder as a `.php` file (scratchpads of a Project only; see [Shared scratchpads](#shared-scratchpads)). Commit it to share it: {brand} doesn't commit.
 - **Delete…** asks first, then deletes it. A deleted scratchpad can't be restored.
 
-<DocsScreenshot name="code-scratchpad-menu" alt="The Scratchpads sidebar with the menu of the users scratchpad open: Open, Rename…, Save to repository and Delete…" caption="Actions for a scratchpad" />
+<DocsScreenshot name="code-scratchpad-menu" alt="The Scratchpads sidebar with the menu of the users scratchpad open: Open, Rename…, Share in the Project folder and Delete…" caption="Actions for a scratchpad" />
 
-**Rename scratchpad…**, **Delete scratchpad…** and **Save to repository** are also in the command palette, where they act on the scratchpad you have open.
+**Rename scratchpad…**, **Delete scratchpad…** and **Share in the Project folder** are also in the command palette, where they act on the scratchpad you have open.
 
 ## Saved as you type
 
@@ -46,16 +46,16 @@ Your scratchpads are kept in {brand}'s own storage, not in your project. Each ch
 A scratchpad that's useful to your whole team can live in the repository:
 
 1. In the sidebar, open the **⋯** menu of a scratchpad under **This project**.
-2. Choose **Save to repository**.
+2. Choose **Share in the Project folder**.
 
 {brand} writes it as a `.php` file named after the scratchpad, in a `code` folder next to the Project's [project file](../guide/projects.md#the-project-file), and says "Saved to the Project folder". If a file of that name is already there, it asks before replacing it. {brand} never stages or commits the file: that's up to you, as with any other change to your project.
 
 Everyone who opens the Project sees the files there under **Shared**, including the ones a teammate committed. Opening one shows "Shared from the Project folder: edits are saved only when you choose Save." You can edit it and run it as it is. Once you've changed it, the toolbar offers:
 
-- **Save** writes your changes to the file.
+- **Save shared file** writes your changes to the file in the Project folder. Teammates get them once you commit it.
 - **Save as personal copy** leaves the file as it was and turns your version into a scratchpad of your own, under **This project**, in the same tab.
 
-<DocsScreenshot name="code-shared" alt="The shared top-customers.php scratchpad with one line edited, the banner saying edits are saved only when you choose Save, and Save and Save as personal copy in the toolbar" caption="A shared scratchpad, edited" />
+<DocsScreenshot name="code-shared" alt="The shared top-customers.php scratchpad with one line edited, the banner saying edits are saved only when you choose Save, and Save shared file and Save as personal copy in the toolbar" caption="A shared scratchpad, edited" />
 
 Closing the tab without saving asks whether to discard your changes; the file in the Project folder stays as it is.
 

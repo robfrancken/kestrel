@@ -32,7 +32,7 @@ With no connections yet, the start page helps you make the first one.
 <DocsScreenshot name="database-first-run" alt="The start page before any connection: a tile for each database engine, a box to paste a connection URL, and the apps to import connections from" caption="The start page: Connect your first database" />
 
 - **Pick an engine:** click a tile (**MySQL**, **MariaDB**, **PostgreSQL** or **SQLite**) to open the connection form with that engine chosen.
-- **Or paste a connection URL** and click **Continue** to open the form filled in. A password in the URL is set to **Ask every time**, so it is only saved if you choose **Store**.
+- **Or paste a connection URL** and click **Continue** to open the form filled in. A password in the URL is set to **Ask every time**, so it is only saved if you choose **Save it**.
 - **Import from other apps** lists the apps {brand} found connections in, with **Import** for each, and **Import a file…** for a {brand} connection file. See [Export and import connection files](#export-and-import-connection-files).
 
 ## The connection form
@@ -58,7 +58,7 @@ Paste a URL into the **Host** field, or click **Import from URL**, paste it and 
 Passwords, SSH passwords and key passphrases are encrypted with your operating system's secret storage: the Keychain on macOS, the Data Protection API on Windows, and the keyring (such as GNOME Keyring or KWallet) on Linux. {brand} never stores them in plain text and never shows a saved one again:
 
 - A saved password appears as **Saved — type to replace**. Type to replace it, or click **Delete the saved value** to remove it when you save.
-- Beside each one, choose **Store** to save it, or **Ask every time** to be asked each time you connect. When {brand} asks, you can tick **Remember it** to save it from then on.
+- Beside each one, choose **Save it** to save it, or **Ask every time** to be asked each time you connect. When a value is already saved, the choice reads **Ask every time (deletes the saved one)**: saving the connection then deletes the saved value, and {brand} asks first, with **Save and delete the saved password**. When {brand} asks, you can tick **Remember it** to save it from then on.
 - Exported connection files never contain passwords or passphrases.
 
 ::: warning Linux without a keyring
@@ -94,7 +94,7 @@ Every request goes to the connection's own host and shows in the **Network** led
 
 - A libSQL server keeps a session only while it's in use. An open transaction stays open while you work; a session left idle for a few seconds reconnects on its next statement and runs the connection's startup SQL again, so temporary tables don't survive a pause.
 - A statement's result comes back whole, and a libSQL server returns at most 10 MB per statement unless it's configured otherwise. For more, add a `LIMIT`, or open the table, which pages.
-- **Cancel** stops the wait at once, but the server may still finish the statement.
+- **Cancel run** stops the wait at once, but the server may still finish the statement.
 - Vector columns (`F32_BLOB(3)` and libSQL's other vector types) show as binary, with their declared type; `SELECT vector_extract(col)` shows a vector as text.
 - `ATTACH` and `VACUUM INTO` are refused, as for SQLite, and there's no backup.
 - A local libSQL file opens as a SQLite connection: choose **SQLite** and pick the file.
@@ -123,7 +123,7 @@ Quick connect and the command line take these files' paths too, and so does doub
 - DuckDB can add, change, rename and drop columns, add a primary key to a table without one, add and drop indexes, and set comments. It can't add or drop a foreign key, check or unique constraint on an existing table, or drop a primary key: create a new table with it and copy the rows across. A table with an index can only gain columns and defaults until you drop the index.
 - Foreign keys can't use `ON DELETE CASCADE`, `SET NULL` or `SET DEFAULT`.
 - A `PIVOT` needs its values listed (`PIVOT t ON city IN ('Amsterdam', 'Brussels')`).
-- Plans and analysed plans show in **Explain**. **Cancel** stops a query within a second.
+- Plans and analysed plans show in **Explain**. **Cancel run** stops a query within a second.
 - There's no backup: copy the file while no connection has it open.
 
 ## CockroachDB and Amazon Redshift
@@ -139,8 +139,8 @@ What differs from PostgreSQL:
 - **Keys.** A table created without a primary key gets a hidden `rowid` key from CockroachDB. {brand} keeps it hidden, so such a table isn't editable, as a PostgreSQL table without a key isn't. A key filled by `unique_rowid()` counts as generated: leave it empty when you add a row.
 - **Schema changes run one statement at a time.** CockroachDB commits an open transaction before a schema change, so the structure editor's changes and generated scripts run statement by statement, as on MySQL, and the review says so. The same goes for SQL you type: a `CREATE`, `ALTER` or `DROP` inside your own `BEGIN` commits the transaction first, and a `ROLLBACK` after it can't undo it.
 - **Retries.** CockroachDB may ask for a transaction to be retried (error `40001`). Its hint says "CockroachDB asked for this transaction to be retried. Run it again."
-- **Plans** show as a tree, with estimated and actual rows and full scans marked. **Analyze** runs the statement and rolls it back, so it isn't offered for a schema change: CockroachDB commits schema changes at once.
-- **Cancel** and the statement timeout stop a query within a second.
+- **Plans** show as a tree, with estimated and actual rows and full scans marked. **Run and time it (ANALYZE)** runs the statement and rolls it back, so it isn't offered for a schema change: CockroachDB commits schema changes at once.
+- **Cancel run** and the statement timeout stop a query within a second.
 - **Server activity** lists running queries and sessions and cancels them, and its **Server** view lists the session's settings. **Locks**, the server's status and users are hidden, and there are no partitions or foreign tables.
 - **Backup** isn't offered: `pg_dump` can't read CockroachDB. Use CockroachDB's own `BACKUP`.
 - **The safety gate** reads CockroachDB's own SQL on every PostgreSQL-family connection: a `DELETE` inside `SELECT * FROM [DELETE … RETURNING id]`, `UPSERT`, `SET CLUSTER SETTING`, `crdb_internal` function calls and `EXPLAIN ANALYZE` of a write all count as writes. `EXPORT`, `IMPORT`, `BACKUP`, `RESTORE`, `CANCEL` and job control count as possible writes, and a read-only connection refuses them: CockroachDB's own read-only mode doesn't stop them.
@@ -160,7 +160,7 @@ What differs from PostgreSQL:
 - **Edits** commit and reload the page, since Redshift has no `RETURNING`.
 - **Structure changes** that Redshift can't make are refused in the review, before anything runs, with the reason: an index, a `CHECK` constraint, a `NOT NULL` or default change, `IDENTITY` on an existing column, and any type change but a longer `VARCHAR`. Each runs statement by statement.
 - **Importing a CSV file** can't skip bad rows inside one transaction, since Redshift has no savepoints: import without a transaction, or stop at the first bad row. The import wizard turns the transaction off when you choose to skip bad rows.
-- **Plans** show the estimated tree. **Analyze** is hidden: Redshift has none. Server activity and users are hidden too.
+- **Plans** show the estimated tree. **Run and time it (ANALYZE)** is hidden: Redshift has none. Server activity and users are hidden too.
 - **Read-only.** Redshift has no read-only session setting {brand} can rely on, so a read-only connection's only guard is {brand}'s safety gate, which refuses every statement that isn't a read. For that reason agents (see [MCP](../guide/mcp.md)) read a Redshift connection only when its safe mode is **Read-only**, and {applet.deploy}'s smoke checks don't run against it.
 - **Reads that reach the network.** A Lambda UDF or a query on a federated schema reaches another service from what looks like a read. Read-only stops writes, not those calls: give the connection a database user that can't run them.
 - **The safety gate** reads Redshift's strings as Redshift does, where a backslash escapes the next character. A batch that reads differently with and without that rule counts as destructive. `UNLOAD` and `COPY` count as writes, and `UNLOAD … CLEANPATH` or `ALLOWOVERWRITE`, which delete files in S3, as destructive.
@@ -186,9 +186,9 @@ Every request goes to the connection's own host and shows in the **Network** led
 - **No transactions.** Each statement takes effect on its own. `BEGIN`, `COMMIT` and `ROLLBACK` are refused, the query tab has no transaction controls, and a CSV import doesn't offer **In one transaction**.
 - **Editing is off.** ClickHouse runs updates and deletes later, as background mutations, so the grid can't show what an edit did. Tables open read-only, with the reason above the grid, and without **Add row** or **Delete**. Change rows with `ALTER TABLE … UPDATE` or `DELETE` in a query; the safety gate counts them as writes, and one that changes every row as destructive.
 - **Structure changes** are limited to adding, renaming and dropping columns, column and table comments, creating a table (sorted by its primary key), creating a database, and dropping, renaming and truncating tables. The structure editor hides the rest: there are no index, constraint, foreign key or trigger sections, and no primary-key toggle. An existing column's type, nullability and default change with a mutation that rewrites the table, so those fields are disabled: run `ALTER TABLE … MODIFY COLUMN` in a query. The review shows a warning for each change.
-- **Edit definition** opens a view as `CREATE OR REPLACE VIEW`. A materialized view can't be replaced, so it opens as reported, after a comment that says to change its query with `ALTER TABLE … MODIFY QUERY`.
+- **Edit definition in a query tab** opens a view as `CREATE OR REPLACE VIEW`. A materialized view can't be replaced, so it opens as reported, after a comment that says to change its query with `ALTER TABLE … MODIFY QUERY`.
 - **Results** stream as they arrive, and a running statement shows how many rows it has read ("Read 12.3 M of ~100 M rows · 96 MiB"). Big integers and decimals are exact, and `DateTime` values show in the column's time zone. Text that isn't valid UTF-8 shows replacement characters: read binary values with `hex(col)`.
-- **Cancel** and the statement timeout stop a running statement within 2 seconds. A write that's stopped keeps what it already wrote.
+- **Cancel run** and the statement timeout stop a running statement within 2 seconds. A write that's stopped keeps what it already wrote.
 - **Read-only.** A read-only connection asks the server to refuse every write (ClickHouse's `readonly = 2`), and {brand} refuses non-reads before sending them, along with calls such as `url()`, `s3()` or `remote()` that reach outside the server. So agents (see [MCP](../guide/mcp.md)) and {applet.deploy}'s smoke checks read ClickHouse at any safe mode, with the server enforcing it, but agents can't write to it: it has no transactions to cap their writes. A user whose profile sets `readonly = 1` is refused when you connect, since it can change no setting: use a user with `readonly = 2`, which is read-only too. A table that already reaches outside, such as one with the `URL` or `S3` engine, still does when you select from it.
 - **The safety gate** reads ClickHouse's SQL as the server does. `ALTER TABLE … UPDATE` and `DELETE` count as writes; `SYSTEM`, `KILL`, `OPTIMIZE`, `BACKUP`, `RESTORE` and calls that reach outside the server count as possible writes, which a read-only connection refuses.
 - **Plans** show as text, from `EXPLAIN indexes = 1`. There's no backup, server activity view or user management yet.

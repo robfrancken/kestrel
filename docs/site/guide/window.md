@@ -44,11 +44,11 @@ In {applet.database}, what you open opens in a tab: a table, a query, a SQL file
 | Close other tabs, or those to the right | Right-click a tab: **Close other tabs**, **Close tabs to the right**                 |
 | Keep a tab at the front                 | Right-click it and choose **Pin tab**; **Unpin tab** undoes it                       |
 
-A tab with unsaved changes shows a dot in place of its **×** until you point at it, and a pinned tab has no **×**. When there are more tabs than fit, **More tabs** at the end of the strip lists them all. With **Restore tabs on startup** on (**Settings → General**), your tabs are still there the next time you start {brand}.
+A tab with unsaved changes shows a dot in place of its **×** until you point at it, and a pinned tab has no **×**. When there are more tabs than fit, **More tabs** at the end of the strip lists them all, and lets you split or close the pane. With **Restore tabs on startup** on (**Settings → General**), your tabs are still there the next time you start {brand}.
 
 ## The sidebar and panels
 
-Around its tabs, {applet.database} has a sidebar on the left, a right panel and a bottom panel. The sidebar holds the object tree; the right panel holds the query history, saved queries and the row detail; the bottom panel holds the console log and the jobs list. A panel with several parts shows them as tabs along its top, and **Close panel** hides it.
+Around its tabs, {applet.database} has a sidebar on the left, a right panel and a bottom panel. The sidebar holds the object tree; the right panel holds the query history, saved queries and the row detail; the bottom panel holds the console log and the jobs list. A panel with several parts shows them as tabs along its top, and its close button (**Close the right panel** or **Close the bottom panel**) hides it.
 
 | Panel        | Show or hide it                        |
 | ------------ | -------------------------------------- |

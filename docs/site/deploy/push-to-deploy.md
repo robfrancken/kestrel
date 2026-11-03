@@ -21,7 +21,7 @@ The deploy runs detached from the CI's SSH session. A workflow that's cancelled,
    - **CI secret**: the name of the GitHub secret the key goes in, `<COMMAND>_DEPLOY_KEY` (the command's name in capitals);
    - **Key line in**: **The deploy user's ~/.ssh/authorized_keys**;
    - **Show the deploy script**, **Show the key line** and **Show the workflow**, to read each in full.
-3. Click **Copy deploy key** and confirm. It asks at the deploy rung, as a deploy there does: production asks you to type to confirm. {brand} writes the script and the key's line on the server, and puts the private key on the clipboard. The window never shows the key: it shows the fingerprint.
+3. Click **Install key on _server_ and copy it** and confirm. It changes the server now, and asks at the deploy rung, as a deploy there does: production asks you to type to confirm. {brand} writes the script and the key's line on the server, and puts the private key on the clipboard. The window never shows the key: it shows the fingerprint.
 4. Paste the key into a GitHub **environment secret** named `<COMMAND>_DEPLOY_KEY`, on a GitHub environment named like the {brand} one (`production`), limited to the branch by a deployment-branch rule. Then only workflow runs on that branch can read it.
 5. Under **Workflow file**, click **Write workflow file**. It writes `.github/workflows/<command>-deploy-<environment>.yml` into the Project folder. Nothing is written before you press it.
 6. Commit the file and push to the branch.
@@ -39,7 +39,7 @@ The file's first line says {brand} wrote it. {brand} never writes over a file it
 The tab shows **Set up**, or **Out of date** when the recipe changed since the script went on the server, or the key's line was changed there. Each of these plans first, shows what it does, and asks at the deploy rung:
 
 - **Update…** puts the current script on the server, with a new key.
-- **Rotate key…** replaces the key's line with a new key's, and copies the new private key. The old key stops working at once: paste the new one into the CI secret.
+- **Rotate key…** replaces the key's line with a new key's, and copies the new private key: its plan's button is **Replace key on _server_ and copy it**. It asks first, in every environment: the old key stops working at once and can't be brought back, so CI deploys fail until you paste the new one into the CI secret. The deploy script and the workflow stay as they are.
 - **Revoke…** takes the key's line and the deploy script off the server. The CI can't deploy any more: remove the secret from GitHub too. The deploy user's other keys stay.
 
 If the plan changed or expired before you applied it, nothing changes on the server: press **Plan again**.

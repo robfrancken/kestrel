@@ -13,7 +13,7 @@ The **Requests** tab of a site lists the requests your browser and other clients
 - each request then also shows the **queries** it ran, with their values, timings and the file and line in your code each came from;
 - its **log** lines, **exceptions**, **mail** and **queued jobs**.
 
-Nothing in the project changes: the recorder is {brand}'s own file, loaded only into the processes {brand} runs. **Stop recording the app** restarts them without it. The choice is remembered for the site, and a branch site takes its main site's.
+Nothing in the project changes: the recorder is {brand}'s own file, loaded only into the processes {brand} runs. **Stop recording the app (restarts PHP)** restarts them without it. The choice is remembered for the site, and a branch site takes its main site's.
 
 The tab says why the app side isn't offered for a site that isn't Laravel, an older Laravel, a site under Octane, or one whose PHP {brand} doesn't start.
 
@@ -57,7 +57,7 @@ Personal data such as names and email addresses is kept, as a screenshot would k
 
 - **A day**, then they go (**Settings → Recorded requests → Keep requests for**, 1 to 168 hours).
 - **256 MB a site** (**Space for each site’s requests**), 1 GiB in all: past it, the oldest requests go first. A body keeps its first 64 KiB (**Body kept of each request and response**).
-- **Clear** deletes a site's requests at once, and removing a site deletes them too.
+- **Delete all requests…** deletes every request recorded for the site, not only the ones shown, after asking. This can't be undone. Removing a site deletes them too.
 - Requests are kept unencrypted, in a folder only you can read, as {applet.sites}' logs are.
 
 When the router is too busy to record without slowing your site down, it records nothing for a moment, and the tab says how many requests weren't recorded.

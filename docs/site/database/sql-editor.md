@@ -69,7 +69,7 @@ To edit with Vim's keys, choose **Vim** for **Key bindings** in [Settings → Ed
 | Cancel the running query                          | <kbd>⌘.</kbd>  | <kbd>Ctrl+.</kbd>           |
 | Explain the statement at the cursor               | <kbd>⌥⌘E</kbd> | <kbd>Ctrl+Alt+E</kbd>       |
 
-The same actions are on the toolbar above the editor: **Run**, **Run all**, **Cancel**, **Explain**, **Format** and **Save query**, and in the **Query** menu.
+The same actions are on the toolbar above the editor: **Run statement** (the selection, or the statement at the cursor), **Run all** (every statement in the editor, in order), **Cancel run**, **Explain**, **Format** and **Save query**, and in the **Query** menu.
 
 {brand} finds the statement at the cursor for you, so you don't need to select it. If the connection's safe mode asks for confirmation, a dialog lists the statements before they run. See [Safe mode](./safety.md).
 

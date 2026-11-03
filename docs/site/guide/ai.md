@@ -19,15 +19,16 @@ Add one in **Settings → AI → Add provider**:
 | Other OpenAI-compatible      | OpenAI-compatible | the one you type (OpenRouter: `https://openrouter.ai/api/v1`) | optional |
 
 - **The address must be `https`,** or plain `http` to this computer (`localhost`, `127.0.0.1`, `::1`). {brand} refuses any other.
-- **The model** is the provider's list, from **Test connection**, or any name you type. A new provider starts with the newest model named "sonnet" in the list, else the first. Nothing is sent while the model is empty.
+- **The model** is the provider's list, from **Save and test**, or any name you type. **Save and test** saves the provider's details first, then asks the provider for its models. A new provider starts with the newest model named "sonnet" in the list, else the first. Nothing is sent while the model is empty.
 - **The first provider you add is the default.** Each action uses it unless you pick another.
-- **Changing a provider's kind or address removes its key,** because a key belongs to the place it was meant for. Add it again.
+- **Changing a provider's kind or address removes its key,** because a key belongs to the place it was meant for. Add it again. Saving a changed address without a new key asks first (**Save and delete key**).
 
 ### Keys
 
 - **The key goes in once,** in the provider's key field, and is encrypted with your operating system's secret storage, as connection passwords are: the Keychain on macOS, the Data Protection API on Windows, and the keyring (such as GNOME Keyring or KWallet) on Linux. {brand} never shows it again; the provider only says whether it has one.
 - **{brand} reads it only to send a request,** to that provider and nowhere else. It never goes in a log, an error, the diagnostics or a file of yours. If the provider echoes it back in an error or an answer, {brand} replaces it with `[redacted]`.
 - **{brand} doesn't read keys from your environment** (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`): add them in Settings only.
+- **Delete saved key…** deletes the key from your operating system's secret storage at once, after asking. Closing the provider dialog afterwards won't bring it back.
 - On Linux without a keyring, {brand} still saves the key, and warns that it is stored weakly, as it does for connection passwords.
 
 ### On this computer: Ollama and LM Studio

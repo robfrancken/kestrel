@@ -2,7 +2,7 @@
 
 A masked clone copies tables from another environment's database, such as staging, into a local one, with personal data and secrets replaced on the way. You get realistic data to develop against, without anyone's email address, password or token on your computer.
 
-A clone starts from a hand-off that names two environments of a [Project](../guide/projects.md) and the tables to copy. The clone dialog opens in {applet.database} with the plan, and nothing runs until you click **Clone**.
+A clone starts from a hand-off that names two environments of a [Project](../guide/projects.md) and the tables to copy. The clone dialog opens in {applet.database}. Check the **Database on _connection_ to replace or create**, press **Preview** to plan the clone (press it again after changing the name), and nothing runs until you click **Replace _database_** or **Create _database_**.
 
 ## What can be cloned
 

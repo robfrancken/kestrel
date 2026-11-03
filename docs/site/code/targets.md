@@ -33,7 +33,7 @@ An environment that hasn't been set up runs locally, in the Project folder.
 
 Choose **Configure target…** on the chip's menu, or run it from the [command palette](../guide/command-palette.md), to change where the chip's environment runs code. The dialog, **Target for** and the environment's name, asks:
 
-- **Runs**: **Locally, in the Project folder**, **In a Docker Compose service** or **On the linked Server, over SSH**.
+- **Runs**: **Locally, in the Project folder**, **In a Docker Compose service** or **On the linked Server, over SSH**. An environment whose code runs in its local site shows **In the environment’s local site ({applet.sites})**: the site's folder and PHP. Choosing another and saving replaces it for everyone on the Project; saving without choosing another keeps it.
 - For Docker: the **Service** (a list of the Compose file's services, when {brand} can read it), the **Folder in the container** where the app is, such as `/var/www/html`, and the **Compose file (optional)**, when it isn't the folder's default one.
 - For a Server: the **Folder on the Server** where the app is, such as `/var/www/shop/current`. The Server and how to reach it come from the environment's [link to a Server](../guide/servers.md#link-a-server-to-a-project).
 

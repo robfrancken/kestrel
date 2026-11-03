@@ -26,7 +26,7 @@ Open it from the applet rail on the left of the window, or with <kbd>⌥⌘4</kb
 - [Sessions](./testing.md#sessions): a session pins the commit you test, so every result is about that commit.
 - [Run locally](./testing.md#run-locally) as a branch site in [{applet.sites}](../sites/index.md), or [test at a URL](./testing.md#test-at-a-url), such as a preview.
 - [Work through the checklist](./testing.md#work-through-the-checklist): **Pass**, **Fail**, **Blocked** or **N/A** for each step, with notes, from the mouse or the keyboard.
-- [New commits](./testing.md#new-commits): **Update** keeps what still holds and marks the steps to test again.
+- [New commits](./testing.md#new-commits): **Move to** _head_**, keep results** keeps what still holds and marks the steps to test again.
 - [A new base](./testing.md#a-new-base): test it again, and withdraw an approval made for the old base.
 - [Screenshots](./evidence.md): paste or drop them on a step, view them, and export them with a report. They stay on your computer.
 - [The review window](./review-window.md): the site inside {brand}, reaching only what you allow, with a capture of its console and network for each step.

@@ -9,7 +9,7 @@ Projects are personal: they live on your computer. A team can share a Project's 
 1. Click the Project picker at the left of the title bar (it reads **No project** until you choose one) and choose **Open folder as Project…**. You can also click **New project** on [Home](./home.md), or run **Open folder as Project…** from the command palette.
 2. Choose the codebase's folder.
 3. {brand} looks at the folder and shows what it found. Check the **Name**.
-4. Set up its **Environments**: give each a name and an environment tag (local, development, testing, staging or production). A new Project starts with one, **Local**; **Add environment** adds another. If the folder already has a project file, it brings its own environments and these are ignored.
+4. Set up its **Environments**: give each a name and a **Protection level**, its environment tag (local, development, testing, staging or production). A new Project starts with one, **Local**; **Add environment** adds another. If the folder already has a project file, it brings its own environments and these are ignored.
 5. Click **Create Project**.
 
 <DocsScreenshot name="open-folder" alt="The Open folder as Project dialog for /Users/dev/Code/blog, with its name, what was detected in the folder and one Local environment" caption="Open folder as Project" />
@@ -36,7 +36,7 @@ The environment you choose decides:
 
 ## The Projects overview
 
-Open it with **Manage Projects…** in the Project picker, **Show Project overview** in the command palette, or **All projects** on Home. Your Projects are listed on the left; the one you pick shows on the right, with its folder, **Remove Project**, and two tabs: **Overview** and **Timeline**.
+Open it with **Manage Projects…** in the Project picker, **Show Project overview** in the command palette, or **All projects** on Home. Your Projects are listed on the left; the one you pick shows on the right, with its folder, **Remove Project…**, and two tabs: **Overview** and **Timeline**.
 
 <DocsScreenshot name="projects-overview" alt="The Projects overview on shop, scrolled to its environments: what was detected in its folder, the database in .env, and Local, Staging and Production with their linked connections and the server shop-prod, each with New scratchpad, Show the Project timeline, Link existing… and Create new…" caption="The Projects overview" />
 
@@ -69,7 +69,7 @@ If a Project's folder is moved or deleted, Home and the overview say **Folder no
 
 ### Removing a Project
 
-**Remove Project** removes the Project and its links from {brand}, after asking. The folder and its project file are left as they are. Its timeline goes too.
+**Remove Project…** removes the Project from {brand}, after asking. It deletes the Project's links, its timeline (approvals and blocks), its deploy history and its code runs on this computer, and it can't be undone. The folder and its project file are left as they are.
 
 ## Editing environments
 
@@ -77,7 +77,8 @@ Click **Edit environments…** in the overview or in the environment picker. Eac
 
 <DocsScreenshot name="projects-environments" alt="The Environments editor in the Projects overview, with Local, Staging and Production rows, each with a name, a tag and a remove button, and Add environment" caption="Editing environments" />
 
-- The tag decides the environment's colour and how careful {brand} is there. Production is the strictest.
+- The tag, shown as **Protection level**, decides the environment's colour and how careful {brand} is before risky actions on everything linked to the environment. Production is the strictest. It's saved with the Project, and in its project file when it has one.
+- A tag that makes {brand} less careful than before shows **Looser than before**, and **Save** asks first (**Lower protection**). You can raise it again later.
 - Each environment also has a **key**, made from its first name, such as `staging`. Links, the project file and [links you share](./command-palette.md#links) use the key, so renaming an environment later keeps everything pointing at it.
 - Removing an environment that has links asks first and names them: **What is linked to it goes too**.
 

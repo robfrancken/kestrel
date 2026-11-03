@@ -2,7 +2,7 @@
 
 A target's **Environment** tab holds what the app needs on its server besides the code: its `.env` file and the server's deploy key for your repository. With [several Servers](./several-servers.md), pick one in **Server**: each has its own.
 
-<!-- screenshot: deploy-environment: the Environment tab of shop · Production: the .env keys with Set value and Remove, Add key and Save, and the Deploy key with its public key, Fingerprint, Copy public key, and Git host: github.com, Trusted on this server -->
+<!-- screenshot: deploy-environment: the Environment tab of shop · Production: the .env keys with Set value and Remove, Add key and Write to .env on shop-prod, and the Deploy key with its public key, Fingerprint, Copy public key, and Git host: github.com, Trusted on this server -->
 
 ## The .env file
 
@@ -12,7 +12,7 @@ The app's `.env` is `shared/.env` in the deploy path, or the clone's own `.env` 
 - **Remove** marks a key **Removed on save**. Click it again to keep it.
 - **Add key** adds one: a **Key name** (**Use letters, digits and \_, not starting with a digit.**) and its **New value**. A key that's there already says **That key exists: use its Set value.**
 
-**Save** writes them, and says what it does by name, such as **Set APP_KEY, MAIL_PASSWORD; remove OLD_KEY**. Saving is a **Write** on [the safety ladder](../guide/safety.md), so on staging and production it asks first, naming the keys and the file, never a value. With no `.env` yet, the tab says **No .env yet at** its path, and **Save** creates it.
+**Write to .env on _server_** writes them, and says what it does by name, such as **Set APP_KEY, MAIL_PASSWORD; remove OLD_KEY**. Saving is a **Write** on [the safety ladder](../guide/safety.md), so on staging and production it asks first, naming the keys and the file, never a value. Saving changes the live app's settings at once. When you removed keys, it asks first in any environment, naming them: their values can't be recovered, the other keys stay, and the button says **Remove 2 keys and save**. With no `.env` yet, the tab says **No .env yet at** its path, and **Write to .env on _server_** creates it.
 
 The values go to the server over the SSH connection's input, never on a command line, so no process list on the server shows them, and nothing logs them. The server rewrites the file in place: each key you set takes the place of its line, keys you remove go, new ones go at the end, and comments and every other line stay as they were. The file keeps its permissions and its group, so your app can still read it. Each value is written in double quotes, so Laravel reads back exactly what you typed, `$`, `#`, quotes and spaces included. A value must be one line.
 

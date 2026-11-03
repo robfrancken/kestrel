@@ -36,7 +36,7 @@ A saved query or snippet for a connection this computer doesn't have yet stays a
 Passwords are **not synced** unless you choose **Encrypt them with a passphrase**. With that on:
 
 - **The passphrase** must be at least 12 characters, and the same on every computer. The first computer to set one writes a check value to the folder; the others must enter a passphrase that opens it. A wrong passphrase changes nothing: no file, no stored password.
-- **{brand} keeps the passphrase** in your operating system's secret storage, as it keeps connection passwords. On Linux without a keyring it can't keep it safely, so it asks for it each time {brand} starts ("Enter it each time {brand} starts").
+- **{brand} keeps the passphrase** in your operating system's secret storage, as it keeps connection passwords. On Linux without a keyring it can't keep it safely, so it asks for it each time {brand} starts ("Enter it each time {brand} starts"). **Forget passphrase on this computer…** removes the saved one, after asking; sync pauses on this computer until you enter it again.
 - **Each password is encrypted for one connection, one password field and one address.** A password copied to another connection, or to the same connection after its host, port, user, TLS mode or SSH hops changed, doesn't open.
 - **Sync never deletes a saved password.** A file without a password, or a computer that keeps passwords out of sync, leaves the passwords saved here as they are. Delete a password on each computer.
 - **Change passphrase…** asks for the new one twice, then encrypts every password in the folder again, including those only another computer saved. The other computers then ask for the new passphrase. If the change stops halfway (you quit, the disk fills up), {brand} finishes it the next time it starts; on a computer that can't keep the passphrase, it asks for the old one and then the new one.
@@ -57,14 +57,14 @@ Passwords are **not synced** unless you choose **Encrypt them with a passphrase*
 
 The status bar shows sync's state, with the number of items waiting for you; click it to open Settings → Sync. After an error, {brand} tries again after 1, 2 and 5 minutes, then every 15 minutes; **Sync now** always tries at once.
 
-**Turn off sync** stops syncing on this computer and leaves the files in the folder as they are.
+**Turn off sync on this computer…** stops syncing on this computer, after asking, and leaves the files in the folder as they are. The items waiting in **To review** are dropped, and the passphrase saved here is forgotten.
 
 ## When both computers changed the same thing
 
 Each connection, group, saved query, snippet and setting syncs on its own. When two computers changed the same one since they last agreed, the one changed last wins on both, and the other version goes to **To review** in Settings → Sync as "Changed on both computers":
 
 - **Use the other version** puts it back here, and it syncs to the others.
-- **Dismiss** keeps the winner.
+- **Keep this computer's version** keeps the winner, which this computer already has. The other computer's change is overwritten at the next sync.
 
 An edit beats a delete: a connection deleted on one computer and edited on the other comes back, and the deletion is listed.
 
