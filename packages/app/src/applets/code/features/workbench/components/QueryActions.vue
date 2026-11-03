@@ -47,6 +47,7 @@ async function copy(text: string, title: string): Promise<void> {
         variant="ghost"
         class="text-text-3 shrink-0"
         :aria-label="t('code.queries.actions', { n: query.index + 1 })"
+        :title="t('code.queries.actions', { n: query.index + 1 })"
         :data-testid="`${testId}.menu`"
       >
         <Ellipsis class="size-3.5" aria-hidden="true" />
