@@ -21,9 +21,10 @@
     },
     "welcome": {
       "new": "New connection",
-      "newGroup": "New group",
+      "newGroup": "New connection group",
       "import": "Import",
       "export": "Export connections…",
+      "exportNone": "No connections to export",
       "importExternal": "Import from other apps…",
       "search": "Search connections by name, host or database",
       "noMatches": "No connections match your search.",
@@ -36,8 +37,8 @@
       "summary": "{applet.database.descriptor} · {connections}",
       "summaryGroups": "{applet.database.descriptor} · {connections} in {groups}",
       "importFile": "Import a file…",
-      "more": "More actions",
-      "clearSearch": "Clear search",
+      "more": "More connection actions",
+      "clearSearch": "Clear the connection search",
       "environments": "Filter by environment",
       "allEnvironments": "All",
       "aside": "This project, imports and shortcuts"
@@ -59,6 +60,7 @@
       "edit": "Edit…",
       "duplicate": "Duplicate",
       "moveTo": "Move to group",
+      "alreadyInGroup": "Already in this group",
       "export": "Export…",
       "delete": "Delete…",
       "newConnectionHere": "New connection in this group",
@@ -150,6 +152,10 @@
       "weakSecrets": "This computer has no keyring, so {brand} can't protect saved passwords well. New passwords are asked for every time unless you choose to store them.",
       "test": "Test",
       "testing": "Testing…",
+      "blocked": {
+        "notLoaded": "The connection didn't load",
+        "invalid": "Fill in or correct {count} field first | Fill in or correct {count} fields first"
+      },
       "saveAndConnect": "Save and connect"
     },
     "field": {
@@ -204,7 +210,7 @@
       "cleared": "Will be deleted when you save",
       "asked": "Asked when connecting",
       "clear": "Delete the saved value",
-      "undo": "Undo",
+      "undo": "Undo the change to this value",
       "policy": "When to ask",
       "store": "Save it",
       "ask": "Ask every time",
@@ -222,9 +228,12 @@
       "summary": "via {route}",
       "hop": "Hop {n}",
       "add": "Add hop",
+      "maxHops": "A connection can go through at most {max} hops",
       "up": "Move hop up",
       "down": "Move hop down",
       "remove": "Remove hop",
+      "firstHop": "This is already the first hop",
+      "lastHop": "This is already the last hop",
       "alias": "SSH config alias",
       "host": "Host",
       "port": "Port",
@@ -277,6 +286,7 @@
       "argument": "Argument {n}",
       "removeArgument": "Remove argument {n}",
       "addArgument": "Add argument",
+      "maxArguments": "A command can take at most {max} arguments",
       "paste": "Paste a command line…",
       "pasteTitle": "Paste a command line",
       "pasteLabel": "The first word becomes the command and the rest its arguments. Quotes group words; nothing is expanded.",
@@ -301,6 +311,7 @@
       "variableValue": "Value of variable {n}",
       "removeVariable": "Remove variable {n}",
       "addVariable": "Add variable",
+      "maxVariables": "A command can take at most {max} variables",
       "provided": "Provided by the pre-connect command"
     },
     "test": {
@@ -365,7 +376,7 @@
       "suite": "{brand}",
       "added": "Added {date}",
       "readOnly": "Read-only",
-      "remove": "Remove {host}",
+      "remove": "Remove the saved key for {host}",
       "removeTitle": "Remove host key?",
       "removeMessage": "Remove the key for {host} (port {port})? The next connection asks you to check the key again.",
       "removeConfirm": "Remove key",
@@ -542,6 +553,7 @@
       "tools": {
         "title": "Cloud tools",
         "recheck": "Check again",
+        "rechecking": "Checking…",
         "failed": "Couldn't check the cloud tools: {message}",
         "checking": "Looking for {name}…",
         "names": {

@@ -49,6 +49,7 @@ function setColumn(index: number, patch: Partial<NewColumn>): void {
           id="transfer-import-target-existing"
           value="existing"
           :disabled="tables.length === 0"
+          :aria-describedby="tables.length === 0 ? 'transfer-import-no-tables' : undefined"
           data-testid="transfer.import.target.existing"
         />
         <CommonLabel for="transfer-import-target-existing">{{
@@ -56,6 +57,15 @@ function setColumn(index: number, patch: Partial<NewColumn>): void {
         }}</CommonLabel>
       </div>
     </CommonRadioGroup>
+    <!-- UI clarity: why "Existing table" is disabled. -->
+    <p
+      v-if="tables.length === 0"
+      id="transfer-import-no-tables"
+      class="text-xs text-muted-foreground"
+      data-testid="transfer.import.target.existing.reason"
+    >
+      {{ t('transfer.import.noTables') }}
+    </p>
     <div v-if="kind === 'existing'" class="grid gap-1">
       <CommonLabel for="transfer-import-table">{{ t('transfer.import.table') }}</CommonLabel>
       <CommonNativeSelect

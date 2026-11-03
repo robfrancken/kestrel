@@ -144,6 +144,22 @@ describe('import wizard', () => {
     expect(byTestId('import-connections.wizard')).toBeNull();
   });
 
+  it('says why Next is disabled while no connection is selected', async () => {
+    await openWizard();
+    await click('import-connections.source.tableplus');
+    await waitFor('import-connections.candidate.tp-1');
+    const reason = (): string | null =>
+      byTestId('import-connections.next.reason')?.textContent?.trim() ?? null;
+    expect(reason()).toBeNull();
+    await click('import-connections.candidate.tp-1.check');
+    await click('import-connections.candidate.tp-2.check');
+    expect(byTestId('import-connections.next')?.hasAttribute('disabled')).toBe(true);
+    expect(reason()).toBe('Select at least one connection to import');
+    await click('import-connections.candidate.tp-1.check');
+    expect(reason()).toBeNull();
+    expect(byTestId('import-connections.next')?.hasAttribute('disabled')).toBe(false);
+  });
+
   it('chooses a file through a path prompt in the browser, and shows a read error', async () => {
     await openWizard();
     byTestId('import-connections.chooseFile.dbeaver')?.click();

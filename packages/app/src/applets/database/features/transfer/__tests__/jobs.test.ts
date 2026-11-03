@@ -9,6 +9,7 @@ import {
   click,
   CONNECTION_IDS,
   mountTransfer,
+  overrideCore,
   paramsOf,
   settle,
   text,
@@ -113,6 +114,27 @@ describe('jobs panel', () => {
     await until(() => useJobsStore().jobs.find((j) => j.jobId === jobId)?.status === 'cancelled');
     expect(paramsOf(calls, 'jobs.cancel')).toEqual([{ jobId }]);
     expect(byTestId(`transfer.jobs.row.${jobId}.cancel`)).toBeNull();
+  });
+
+  it('says why Stop job is disabled while the job is stopping', async () => {
+    const a = (app = await mountTransfer(CONNECTION_IDS.prodEu));
+    const jobId = await startExport(a);
+    await openPanel(a);
+    const reason = (): string | null =>
+      byTestId(`transfer.jobs.row.${jobId}.cancel.reason`)?.getAttribute('title') ?? null;
+    expect(reason()).toBeNull();
+    let release = (): void => undefined;
+    overrideCore(a, {
+      'jobs.cancel': () =>
+        new Promise<void>((resolve) => {
+          release = resolve;
+        }),
+    });
+    await click(`transfer.jobs.row.${jobId}.cancel`);
+    expect(reason()).toBe('The job is already stopping');
+    expect((byTestId(`transfer.jobs.row.${jobId}.cancel`) as HTMLButtonElement).disabled).toBe(true);
+    release();
+    await until(() => reason() === null);
   });
 
   it('offers "Reveal in folder" for a finished job with an output', async () => {

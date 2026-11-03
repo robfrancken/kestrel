@@ -43,6 +43,11 @@ const summary = computed(() =>
       }),
 );
 
+// UI clarity: why Export is disabled, or null when it isn't.
+const exportBlocked = computed(() =>
+  store.connections.length === 0 ? t('connections.welcome.exportNone') : null,
+);
+
 const run = (id: string, args?: unknown): void => void ctx.commands.execute(id, args).catch(() => undefined);
 </script>
 
@@ -109,10 +114,16 @@ const run = (id: string, args?: unknown): void => void ctx.commands.execute(id, 
       </CommonDropdownMenuTrigger>
       <CommonDropdownMenuContent align="end">
         <CommonDropdownMenuItem
-          :disabled="store.connections.length === 0"
+          :disabled="exportBlocked !== null"
           data-testid="connections.welcome.export"
           @select="actions.exportFile(store.connections.map((c) => c.id))"
-          >{{ t('connections.welcome.export') }}</CommonDropdownMenuItem
+          >{{ t('connections.welcome.export')
+          }}<span
+            v-if="exportBlocked"
+            class="text-text-3 ml-auto text-xs"
+            data-testid="connections.welcome.export.reason"
+            >{{ exportBlocked }}</span
+          ></CommonDropdownMenuItem
         >
         <template v-for="(entry, i) in welcomeEntries" :key="entry.key">
           <CommonDropdownMenuSeparator v-if="i === 0 || entry.group !== welcomeEntries[i - 1]?.group" />

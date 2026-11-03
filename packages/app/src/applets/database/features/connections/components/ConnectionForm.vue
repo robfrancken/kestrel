@@ -120,6 +120,13 @@ const shownErrors = computed(() => ({
   ...cloudStore.refused,
 }));
 const valid = computed(() => store.draft !== null && Object.keys(errors.value).length === 0);
+// UI clarity: why Test and Save are disabled, or null when they aren't (or the form is still loading). Untouched fields
+// don't show their errors yet, so the reason counts them all.
+const formBlocked = computed(() => {
+  if (store.draft === null) return loadError.value ? t('connections.form.blocked.notLoaded') : null;
+  const count = Object.keys(errors.value).length;
+  return count > 0 ? t('connections.form.blocked.invalid', { count }, count) : null;
+});
 const editing = computed(() => store.original !== null);
 const usesTls = computed(() => store.driver?.defaultPort !== null && store.driver !== null);
 
@@ -320,6 +327,13 @@ async function save(): Promise<string | null> {
         <ErrorBlock v-if="saveError" :error="saveError" data-testid="connections.form.saveError" />
       </form>
       <CommonDialogFooter>
+        <p
+          v-if="formBlocked"
+          class="text-muted-foreground self-center text-xs"
+          data-testid="connections.form.disabledReason"
+        >
+          {{ formBlocked }}
+        </p>
         <CommonButton
           variant="outline"
           class="mr-auto"

@@ -17,6 +17,11 @@
       "exportSeveral": "Export selected tables…"
     },
     "cancel": "Cancel",
+    "blocked": {
+      "starting": "Wait for the job to start",
+      "checkingTools": "Wait for the tool check to finish",
+      "toolNotReady": "Install {name} or set its path first"
+    },
     "path": {
       "browse": "Browse…",
       "placeholder": "/path/to/file"
@@ -49,6 +54,8 @@
       "file": "Save to",
       "directory": "Save into folder",
       "start": "Export",
+      "noFile": "Choose where to save the export first",
+      "noDirectory": "Choose a folder to export into first",
       "ndjson": "NDJSON has no options: one JSON object per line.",
       "committed": "This exports the rows as they were when the query ran, without the changes you saved since. Run the query again to include them.",
       "csv": {
@@ -107,6 +114,7 @@
       "estimate": "· about {rows} rows",
       "targetNew": "New table",
       "targetExisting": "Existing table",
+      "noTables": "This database has no tables to import into yet",
       "table": "Table",
       "newName": "Table name",
       "columns": "Columns of the new table",
@@ -127,6 +135,16 @@
       "emptyAsNull": "Empty as NULL",
       "trim": "Trim spaces",
       "start": "Import",
+      "blocked": {
+        "busy": "Wait for this step to finish loading",
+        "file": "Choose a CSV file first",
+        "preview": "Wait for the preview to load",
+        "table": "Choose a table first",
+        "newName": "Name the new table first",
+        "newColumns": "Give every column a name and a type first",
+        "mapping": "Map at least one CSV column to a table column first",
+        "batchRows": "Set rows per batch to 1 or more"
+      },
       "review": {
         "title": "Review the import",
         "description": "The import runs these statements; rows go in batches of {rows}."
@@ -152,7 +170,8 @@
       "title": "Run SQL file",
       "file": "SQL file",
       "stopOnError": "Stop at the first error",
-      "start": "Run"
+      "start": "Run",
+      "noFile": "Choose a SQL file first"
     },
     "settings": {
       "title": "Import and export"
@@ -187,7 +206,8 @@
       "exclude": "Leave out these tables",
       "tablesPlaceholder": "orders, customers",
       "file": "Save to",
-      "start": "Back up"
+      "start": "Back up",
+      "noFile": "Choose where to save the backup first"
     },
     "restore": {
       "title": "Restore backup",
@@ -216,6 +236,7 @@
       "reconnect": "Reconnect",
       "replaceConfirm": "Replace",
       "start": "Restore",
+      "noFile": "Choose a backup file first",
       "openStart": "Open",
       "sqliteInUse": "This database file is open, so it can't be replaced now. Close the connection first, or open the backup as a new connection."
     },
@@ -239,6 +260,7 @@
       "clear": "Clear finished",
       "stop": "Stop job",
       "stopHelp": "Stops the job. What it has already written to the database stays.",
+      "stopping": "The job is already stopping",
       "cancelFailed": "Couldn't cancel the job",
       "progress": "{processed} of {total} {unit}",
       "progressOpen": "{processed} {unit}",

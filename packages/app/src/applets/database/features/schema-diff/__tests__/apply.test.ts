@@ -80,6 +80,26 @@ describe('applying', () => {
     expect(toasts).toEqual([expect.objectContaining({ kind: 'success' })]);
   });
 
+  it('says why the review’s buttons are disabled while the changes run, and drops it after', async () => {
+    const opened = await reviewed(CONNECTION_IDS.prodEu);
+    expect(byTestId('schemaDiff.review.disabledReason')).toBeNull();
+    let answer: (value: boolean) => void = () => undefined;
+    vi.spyOn(opened.shell.featureContext.services.get('executionConfirm'), 'confirm').mockImplementation(
+      () =>
+        new Promise<boolean>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    await confirm();
+    expect(byTestId('schemaDiff.review.disabledReason')?.textContent?.trim()).toBe(
+      'Wait for the changes to finish running',
+    );
+    expect((byTestId('schemaDiff.review.confirm') as HTMLButtonElement).disabled).toBe(true);
+    answer(false);
+    await settle(50);
+    expect(byTestId('schemaDiff.review.disabledReason')).toBeNull();
+  });
+
   it('runs nothing when the confirmation is declined', async () => {
     const opened = await reviewed(CONNECTION_IDS.prodEu);
     vi.spyOn(opened.shell.featureContext.services.get('executionConfirm'), 'confirm').mockResolvedValue(

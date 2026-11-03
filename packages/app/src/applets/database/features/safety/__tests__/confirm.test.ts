@@ -165,6 +165,17 @@ describe('safety executionConfirm', () => {
     expect(answer.value).toBe(true);
   });
 
+  it('says why the confirm button is disabled until the typed name matches', async () => {
+    const a = await mountSafety();
+    void confirmService(a).confirm(destructiveOnProduction());
+    await waitFor('safety.confirm.typedName');
+    expect(text('safety.confirm.disabledReason')).toBe('Type prod-eu above first');
+    await type('safety.confirm.typedName', 'prod-e');
+    expect(text('safety.confirm.disabledReason')).toBe("What you typed doesn't match prod-eu");
+    await type('safety.confirm.typedName', 'prod-eu');
+    expect(byTestId('safety.confirm.disabledReason')).toBeNull();
+  });
+
   it('focuses Cancel by default', async () => {
     const a = await mountSafety();
     void confirmService(a).confirm(destructiveOnProduction());

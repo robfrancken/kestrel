@@ -269,6 +269,33 @@ describe('the pre-connect command', () => {
     expect(args()).toHaveLength(6);
   });
 
+  it('says why Add argument and Add variable are disabled at their limits, and drops it below them', async () => {
+    app = await mountConnections();
+    await newPostgres();
+    await enable();
+    const reason = (id: string): string | null => byTestId(id)?.textContent?.trim() ?? null;
+    const argsReason = 'connections.form.preConnect.args.add.reason';
+    const envReason = 'connections.form.preConnect.env.add.reason';
+    expect(reason(argsReason)).toBeNull();
+    await click('connections.form.preConnect.args.paste');
+    const many = Array.from({ length: 64 }, (_, n) => `a${n}`).join(' ');
+    await type(await waitFor('shell.dialog.input'), `aws ${many}`);
+    await click('shell.dialog.confirm');
+    await settle();
+    expect(args()).toHaveLength(64);
+    expect(input('connections.form.preConnect.args.add').disabled).toBe(true);
+    expect(reason(argsReason)).toBe('A command can take at most 64 arguments');
+    await click('connections.form.preConnect.args.0.remove');
+    expect(reason(argsReason)).toBeNull();
+
+    expect(reason(envReason)).toBeNull();
+    for (let n = 0; n < 32; n++) await click('connections.form.preConnect.env.add');
+    expect(input('connections.form.preConnect.env.add').disabled).toBe(true);
+    expect(reason(envReason)).toBe('A command can take at most 32 variables');
+    await click('connections.form.preConnect.env.0.remove');
+    expect(reason(envReason)).toBeNull();
+  });
+
   it('chooses the program and the folder through the platform dialogs', async () => {
     app = await mountConnections();
     const openFile = vi.spyOn(app.shell.platform, 'openFile').mockResolvedValue(['/usr/local/bin/vault']);

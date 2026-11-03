@@ -138,4 +138,20 @@ describe('database.cloneTables', () => {
     expect((byTestId('clone.apply') as HTMLButtonElement).disabled).toBe(true);
     expect(sent.map((s) => s.method)).toEqual(['snapshots.plan']);
   });
+
+  it('says why Clone is disabled: a failed preview, then no target name', async () => {
+    const { app: mounted } = await mount();
+    await handOver(mounted, 'production');
+    await waitFor('clone.dialog');
+    const reason = (): string | null => byTestId('clone.disabledReason')?.textContent?.trim() ?? null;
+    await vi.waitFor(() =>
+      expect(reason()).toBe('The preview failed: fix the problem above, then press Preview again'),
+    );
+    const input = byTestId('clone.database') as HTMLInputElement;
+    input.value = '  ';
+    input.dispatchEvent(new Event('input'));
+    await settle();
+    expect(reason()).toBe('Enter the database to clone into');
+    expect((byTestId('clone.apply') as HTMLButtonElement).disabled).toBe(true);
+  });
 });

@@ -94,6 +94,7 @@ function setPolicy(event: Event): void {
         variant="ghost"
         size="icon-sm"
         :aria-label="saved ? t('connections.secret.clear') : t('connections.secret.undo')"
+        :title="saved ? t('connections.secret.clear') : t('connections.secret.undo')"
         :data-testid="`${testId}.clear`"
         @click="saved ? bag.clear(secretKey) : bag.forget(secretKey)"
       >

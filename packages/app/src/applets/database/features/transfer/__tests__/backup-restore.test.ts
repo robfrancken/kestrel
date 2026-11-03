@@ -113,7 +113,9 @@ describe('tool status', () => {
     void run(a, 'transfer.backup', {});
     await waitFor('transfer.backup.dialog');
     await settle(20);
+    expect(text('transfer.backup.disabledReason')).toBe('Choose where to save the backup first');
     await type('transfer.backup.path', '/tmp/shop.sql');
+    expect(text('transfer.backup.disabledReason')).toBe('Install pg_dump or set its path first');
     expect(byTestId('transfer.backup.toolMissing')).not.toBeNull();
     expect(byTestId('transfer.tools.pg_dump.setPath')).not.toBeNull();
     expect((byTestId('transfer.backup.start') as HTMLButtonElement).disabled).toBe(true);
@@ -270,6 +272,15 @@ describe('restore', () => {
     expect(summary).toContain('prod-eu');
     expect(summary).toContain('shop');
     expect(summary).toContain('/backups/shop.dump');
+  });
+
+  it('says why Restore is disabled, and drops the reason once a file is chosen', async () => {
+    await openRestore(CONNECTION_IDS.localSqlite);
+    await settle(20);
+    expect(text('transfer.restore.disabledReason')).toBe('Choose a backup file first');
+    await type('transfer.restore.path', '/backups/app.db');
+    expect(byTestId('transfer.restore.disabledReason')).toBeNull();
+    expect((byTestId('transfer.restore.start') as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('offers clean, create and stop-on-error for Postgres', async () => {

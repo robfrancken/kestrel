@@ -20,6 +20,10 @@ const { t } = useI18n();
 const hops = computed(() => store.draft?.ssh?.hops ?? []);
 const route = computed(() => hops.value.map((h) => h.alias ?? h.host ?? '?').join(' → '));
 const cloudTunnel = computed(() => Boolean(store.draft?.tunnel));
+// UI clarity: why Add hop is disabled, or null when it isn't.
+const addBlocked = computed(() =>
+  hops.value.length >= MAX_HOPS ? t('connections.ssh.maxHops', { max: MAX_HOPS }) : null,
+);
 </script>
 
 <template>
@@ -63,16 +67,23 @@ const cloudTunnel = computed(() => Boolean(store.draft?.tunnel));
       @move="(delta) => bag.remap(store.moveHop(index, delta))"
       @remove="bag.remap(store.removeHop(index))"
     />
-    <CommonButton
-      v-if="hops.length > 0"
-      type="button"
-      variant="outline"
-      class="justify-self-start"
-      :disabled="hops.length >= MAX_HOPS"
-      data-testid="connections.form.ssh.add"
-      @click="bag.remap(store.addHop())"
-    >
-      <Plus class="size-3.5" />{{ t('connections.ssh.add') }}
-    </CommonButton>
+    <div v-if="hops.length > 0" class="flex items-center gap-2">
+      <CommonButton
+        type="button"
+        variant="outline"
+        :disabled="addBlocked !== null"
+        data-testid="connections.form.ssh.add"
+        @click="bag.remap(store.addHop())"
+      >
+        <Plus class="size-3.5" />{{ t('connections.ssh.add') }}
+      </CommonButton>
+      <p
+        v-if="addBlocked"
+        class="text-muted-foreground text-xs"
+        data-testid="connections.form.ssh.add.reason"
+      >
+        {{ addBlocked }}
+      </p>
+    </div>
   </fieldset>
 </template>

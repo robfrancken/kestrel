@@ -35,7 +35,8 @@
       "connection": "{side} connection",
       "database": "{side} database",
       "schema": "{side} schema",
-      "default": "Default"
+      "default": "Default",
+      "fixed": "The target is this tab’s connection: use Swap to compare the other way"
     },
     "options": {
       "title": "Compare options",
@@ -110,7 +111,10 @@
       "openInQuery": "Open in query tab",
       "apply": "Run changes on {target}…",
       "applyHelp": "Runs the SQL for the checked differences. Laravel mode only changes what you copy.",
-      "failed": "Couldn’t write the script"
+      "failed": "Couldn’t write the script",
+      "nothingChecked": "Check at least one difference first",
+      "writing": "Wait for the script to be written",
+      "sqlOnly": "Switch the script format to SQL first"
     },
     "save": {
       "title": "Save the script",
@@ -131,7 +135,8 @@
       "destructive": "Destructive changes",
       "nonTransactional": "{target} can’t run these changes in one transaction: each one stays applied even if a later one fails.",
       "cancel": "Cancel",
-      "confirm": "Run on {target}"
+      "confirm": "Run on {target}",
+      "applying": "Wait for the changes to finish running"
     },
     "applied": "Applied {count} statement | Applied {count} statements",
     "banner": {

@@ -243,6 +243,7 @@ const setMenu = (id: string, open: boolean): void => {
               tabindex="-1"
               class="text-text-3"
               :aria-label="row.expanded ? t('connections.tree.collapse') : t('connections.tree.expand')"
+              :title="row.expanded ? t('connections.tree.collapse') : t('connections.tree.expand')"
               :data-testid="`connections.tree.toggle.${row.id}`"
               @click.stop="emit('toggle', row.id)"
             >

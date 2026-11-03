@@ -82,9 +82,15 @@ const needed = computed(() =>
   sqlite.value || usesRunner.value ? [] : restoreTools(engine.value, plain.value),
 );
 const ready = computed(() => !tools.loading.value && toolReady(tools.tools.value, needed.value));
-const canStart = computed(
-  () => target.value !== null && path.value.trim() !== '' && ready.value && !busy.value,
-);
+// UI clarity: why Restore is disabled, or null when it isn't (the dialog only shows with a target).
+const startBlocked = computed(() => {
+  if (path.value.trim() === '') return t('transfer.restore.noFile');
+  if (tools.loading.value) return t('transfer.blocked.checkingTools');
+  if (!ready.value) return t('transfer.blocked.toolNotReady', { name: needed.value.join(' / ') });
+  if (busy.value) return t('transfer.blocked.starting');
+  return null;
+});
+const canStart = computed(() => target.value !== null && startBlocked.value === null);
 
 const methodChoice = computed({
   get: () => method.value,
@@ -346,6 +352,13 @@ const toolAlert = computed(() => {
           :read-only-text="t('transfer.readOnly.restore')"
         />
         <CommonDialogFooter>
+          <p
+            v-if="startBlocked"
+            class="text-muted-foreground self-center text-xs sm:mr-auto"
+            data-testid="transfer.restore.disabledReason"
+          >
+            {{ startBlocked }}
+          </p>
           <CommonButton
             type="button"
             variant="outline"
