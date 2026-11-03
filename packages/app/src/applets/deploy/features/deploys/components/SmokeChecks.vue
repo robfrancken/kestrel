@@ -44,6 +44,8 @@ const running = computed(() => shown.value?.state === 'running');
 const canRun = computed(
   () => props.deployId !== null && checks.value.length > 0 && !running.value && !smoke.starting.value,
 );
+/** Why Run smoke checks is off while the checks run; no checks and no live release say so below. */
+const runOff = computed(() => (running.value || smoke.starting.value ? t('deploy.off.smoke') : null));
 const offersRollback = computed(() => shown.value?.state === 'failed' || shown.value?.state === 'error');
 
 /** The run's results in its order, then the recipe's checks it didn't reach (or that are new since). */
@@ -121,6 +123,9 @@ watch(
         {{ t('deploy.smoke.run') }}
       </CommonButton>
     </div>
+    <p v-if="runOff" class="text-text-3 text-xs" data-testid="deploy.smoke.run.disabledReason">
+      {{ runOff }}
+    </p>
     <p class="text-text-3 text-xs">{{ t('deploy.smoke.intro') }}</p>
     <p v-if="checks.length === 0" class="text-text-2 text-sm" data-testid="deploy.smoke.noChecks">
       {{ t('deploy.smoke.noChecks') }}

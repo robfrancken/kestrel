@@ -28,6 +28,14 @@ const environment = computed(
 const OUTCOME_TONE = { succeeded: 'success', failed: 'danger', cancelled: 'neutral' } as const;
 
 const canRollBack = (release: DeployRelease): boolean => !release.current && release.activatedAt !== null;
+/** Why Refresh or Prepare rollback is off: a read, or another rollback being prepared. */
+const off = computed(() =>
+  props.releases.loading.value
+    ? t('deploy.off.releases.loading')
+    : starting.value !== null
+      ? t('deploy.off.releases.starting', { release: starting.value })
+      : null,
+);
 
 async function rollBack(release: DeployRelease): Promise<void> {
   starting.value = release.releaseId;
@@ -54,6 +62,7 @@ async function rollBack(release: DeployRelease): Promise<void> {
         {{ t('deploy.releases.refresh') }}
       </CommonButton>
     </div>
+    <p v-if="off" class="text-text-3 text-xs" data-testid="deploy.releases.disabledReason">{{ off }}</p>
     <p
       v-if="releases.failure.value"
       class="text-text-2 text-sm"

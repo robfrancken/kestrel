@@ -73,6 +73,9 @@ watch(
         {{ t('deploy.checks.run') }}
       </CommonButton>
       <CommonSpinner v-if="running" class="text-text-3 size-3.5" aria-hidden="true" />
+      <span v-if="running" class="text-text-3 text-xs" data-testid="deploy.checks.run.disabledReason">{{
+        t('deploy.off.checks')
+      }}</span>
       <CommonButton
         v-if="lock?.breakable"
         size="sm"

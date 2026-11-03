@@ -69,6 +69,13 @@ async function copy(): Promise<void> {
         {{ t('deploy.run.copy') }}
       </CommonButton>
     </div>
+    <p
+      v-if="rows.length === 0"
+      class="text-text-3 shrink-0 text-xs"
+      data-testid="deploy.run.copy.disabledReason"
+    >
+      {{ t('deploy.off.runLog') }}
+    </p>
     <div
       ref="scroller"
       role="log"

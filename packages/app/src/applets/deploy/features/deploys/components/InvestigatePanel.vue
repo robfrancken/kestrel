@@ -90,6 +90,9 @@ const lists = computed(() => {
         {{ t('deploy.run.investigate.envKeys') }}
       </CommonButton>
     </div>
+    <p v-if="busy" class="text-text-3 text-xs" data-testid="deploy.run.investigate.envKeys.disabledReason">
+      {{ t('deploy.off.investigate') }}
+    </p>
     <div
       v-if="changed"
       class="text-text-2 grid gap-0.5 text-xs"

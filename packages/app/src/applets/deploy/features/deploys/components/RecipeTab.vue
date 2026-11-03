@@ -70,6 +70,12 @@ const section = (): DeployProjectSection => base.value ?? { recipe: emptyRecipe(
 const errors = computed(() => formErrors(form, section()));
 const valid = computed(() => Object.keys(errors.value).length === 0);
 const shownError = (field: string): string | undefined => (touched.value ? errors.value[field] : undefined);
+/** Why Save is off: a save on its way, or fields to fix. */
+const saveOff = computed(() => {
+  if (saving.value) return t('deploy.off.recipe.saving', { file: PROJECT_FILE });
+  const n = Object.keys(errors.value).length;
+  return touched.value && n > 0 ? t('deploy.off.recipe.invalid', { n }, n) : null;
+});
 const releases = computed(() => form.strategy === 'releases');
 const detectedRemote = computed(() => store.project?.detected.gitRemote ?? '');
 
@@ -323,13 +329,9 @@ async function save(): Promise<void> {
     </fieldset>
 
     <div class="flex flex-wrap items-center gap-2">
-      <CommonButton
-        type="submit"
-        size="sm"
-        :disabled="saving || (touched && !valid)"
-        data-testid="deploy.recipe.save"
-        >{{ t('deploy.recipe.save') }}</CommonButton
-      >
+      <CommonButton type="submit" size="sm" :disabled="saveOff !== null" data-testid="deploy.recipe.save">{{
+        t('deploy.recipe.save')
+      }}</CommonButton>
       <CommonButton
         v-if="touched"
         type="button"
@@ -343,5 +345,8 @@ async function save(): Promise<void> {
         t('deploy.recipe.writes', { file: PROJECT_FILE })
       }}</span>
     </div>
+    <p v-if="saveOff" class="text-text-3 text-xs" data-testid="deploy.recipe.save.disabledReason">
+      {{ saveOff }}
+    </p>
   </form>
 </template>

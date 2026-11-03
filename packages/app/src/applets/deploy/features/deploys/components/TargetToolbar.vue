@@ -9,13 +9,14 @@ import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
 import ShortcutHint from '#app/shared/components/ShortcutHint.vue';
 import { useShell } from '#app/shell/use-shell';
 import { liveRelease, type ServerReleases } from '../composables/releases';
-import { age, shortSha } from '../composables/view';
+import { age, deployOff, shortSha } from '../composables/view';
 import { useTargetsStore } from '../stores/targets';
 import { useDeployUiStore } from '../stores/ui';
 
 // The target's toolbar (deploy applet design §4.1): the environment pill, Server · path, the live release (short SHA,
 // branch, age) and the effective deploy rung (the design puts it in the status bar, which the shell shows only for the
-// database workspace); Deploy is the one primary button, Rollback… and Checks are outlined.
+// database workspace); Deploy is the one primary button, Rollback… and Checks are outlined. While they're off, a line
+// beside them says why (UI clarity, pass 2).
 const props = defineProps<{ target: DeployTarget; releases: ServerReleases | null }>();
 const { t } = useI18n();
 const ctx = useShell();
@@ -23,9 +24,16 @@ const store = useTargetsStore();
 const ui = useDeployUiStore();
 
 const environment = computed(() => store.environment(props.target.environmentKey));
-const deployable = computed(
-  () => props.target.problem === null || props.target.problem === 'recipeNotApproved',
-);
+const off = computed(() => {
+  const key = deployOff(props.target);
+  return key === null
+    ? null
+    : t(key, {
+        environment: environment.value?.name ?? props.target.environmentKey,
+        project: store.project?.name ?? '',
+      });
+});
+const deployable = computed(() => off.value === null);
 const live = computed(() => liveRelease(props.releases));
 const liveAge = computed(() => age(live.value?.activatedAt ?? null, Date.now()));
 
@@ -67,6 +75,9 @@ const run = (id: string): void =>
       t('deploy.toolbar.rung', { rung: t(`deploy.rung.${target.rung.rung}`) })
     }}</span>
     <div class="ml-auto flex shrink-0 items-center gap-1.5">
+      <span v-if="off" class="text-text-3 text-xs" data-testid="deploy.toolbar.disabledReason">{{
+        off
+      }}</span>
       <CommonButton
         size="sm"
         variant="outline"

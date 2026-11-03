@@ -28,6 +28,8 @@ const ctx = servers();
 
 const run = computed(() => runs.run!);
 const final = computed(() => isFinalRun(run.value.state));
+/** Why Stop, Continue, Plan again or Save wait: an answer on its way, or the Server record not read yet. */
+const off = computed(() => (runs.busy || provision.busy ? t('deploy.server.off.busy') : null));
 const stoppedAt = computed(() => {
   const id = run.value.failedModule;
   return id === null ? null : t(`deploy.provision.module.${id}`);
@@ -103,6 +105,12 @@ const linkEnvironments = (): void =>
         <Square class="size-3.5" aria-hidden="true" />
         {{ t('deploy.provision.run.cancel') }}
       </CommonButton>
+      <span
+        v-if="off"
+        class="text-text-3 basis-full text-xs"
+        data-testid="deploy.provision.run.disabledReason"
+        >{{ off }}</span
+      >
     </header>
     <p
       v-if="run.state === 'waitingGuard'"
@@ -195,6 +203,12 @@ const linkEnvironments = (): void =>
           >{{
             t('deploy.provision.run.save', { user: run.profile.deployUser, server: run.serverName })
           }}</CommonButton
+        >
+        <span
+          v-if="!deployServer && page.server === null"
+          class="text-text-3 self-center text-xs"
+          data-testid="deploy.provision.saveDeployServer.disabledReason"
+          >{{ t('deploy.server.off.noServer') }}</span
         >
         <CommonButton
           v-if="canLink"

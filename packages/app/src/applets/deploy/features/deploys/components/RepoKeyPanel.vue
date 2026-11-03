@@ -63,6 +63,9 @@ async function copy(): Promise<void> {
 <template>
   <section class="grid gap-2" data-testid="deploy.repoKey">
     <h3 class="text-text text-sm font-semibold">{{ t('deploy.repoKey.title') }}</h3>
+    <p v-if="busy" class="text-text-3 text-xs" data-testid="deploy.repoKey.disabledReason">
+      {{ t('deploy.off.repoKey') }}
+    </p>
     <template v-if="state">
       <template v-if="state.key">
         <code

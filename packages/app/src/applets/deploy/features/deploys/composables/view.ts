@@ -10,6 +10,7 @@ import {
   type DeployRunState,
   type DeployStatement,
   type DeployStep,
+  type DeployTarget,
   type DeployWarning,
 } from '@suite/contracts';
 
@@ -33,6 +34,15 @@ const TONES: Readonly<Record<DeployRunState, Tone>> = {
 export const runTone = (state: DeployRunState): Tone => TONES[state];
 
 export const isFinal = (state: DeployRunState): boolean => DEPLOY_FINAL_STATES.includes(state);
+
+/**
+ * Why Deploy, Rollback and Checks are off for the target, as the i18n key of a sentence (`{environment}`, `{project}`);
+ * null when they're on. A recipe waiting for approval still deploys: the deploy asks for it.
+ */
+export const deployOff = (target: Pick<DeployTarget, 'problem'>): string | null =>
+  target.problem === null || target.problem === 'recipeNotApproved'
+    ? null
+    : `deploy.off.target.${target.problem}`;
 
 const LEG_TONES: Readonly<Record<DeployRunServerState, Tone>> = {
   pending: 'neutral',

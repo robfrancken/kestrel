@@ -5,7 +5,15 @@ import EmptyState from '#app/shared/components/EmptyState.vue';
 import ShortcutHint from '#app/shared/components/ShortcutHint.vue';
 
 // One of the applet's empty states (deploy applet design §4.2): one sentence, at most one primary action and its keycap.
-defineProps<{ state: string; title: string; action?: string; commandId?: string; disabled?: boolean }>();
+// A disabled action says why under it (`reason`; UI clarity, pass 2).
+defineProps<{
+  state: string;
+  title: string;
+  action?: string;
+  commandId?: string;
+  disabled?: boolean;
+  reason?: string | null;
+}>();
 defineEmits<{ action: [] }>();
 </script>
 
@@ -21,6 +29,13 @@ defineEmits<{ action: [] }>();
         >
         <ShortcutHint v-if="commandId" :command-id="commandId" />
       </div>
+      <p
+        v-if="action && disabled && reason"
+        class="text-text-3 mt-2 text-xs"
+        :data-testid="`deploy.empty.${state}.disabledReason`"
+      >
+        {{ reason }}
+      </p>
     </EmptyState>
   </div>
 </template>

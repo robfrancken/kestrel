@@ -67,6 +67,24 @@ export async function showTab(tab: string): Promise<void> {
 /** The text of an element, trimmed; '' when it isn't there. */
 export const textOf = (testId: string): string => byTestId(testId)?.textContent?.trim() ?? '';
 
+/** Holds the app's requests for a core method until `release`, so a test sees the window while it waits. */
+export function hold(app: TestApp, method: string): { release: () => void } {
+  const transport = app.transport();
+  const send = transport.send.bind(transport);
+  const held: Parameters<typeof send>[0][] = [];
+  let holding = true;
+  transport.send = (message) => {
+    if (holding && message.t === 'req' && message.method === method) held.push(message);
+    else send(message);
+  };
+  return {
+    release: () => {
+      holding = false;
+      for (const message of held.splice(0)) send(message);
+    },
+  };
+}
+
 /** The params of each request the app sent for a core method (the typed client is a proxy, so the transport is watched). */
 export function watchParams(app: TestApp, method: string): unknown[] {
   const sent: unknown[] = [];

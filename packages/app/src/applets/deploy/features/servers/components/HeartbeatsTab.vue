@@ -39,6 +39,14 @@ watch(
 
 const list = computed(() => store.heartbeats);
 const slugs = computed(() => (list.value ?? []).map((heartbeat) => heartbeat.slug));
+/** Why Add is off: the list isn't read yet, or the Server holds the most it takes. */
+const addOff = computed(() =>
+  list.value === null
+    ? t('deploy.server.off.reading')
+    : slugs.value.length >= HEARTBEATS_MAX
+      ? t('deploy.server.off.heartbeatsMax', { n: HEARTBEATS_MAX })
+      : null,
+);
 const backupSlugs = computed(() => (backups.backups ?? []).map((backup) => backup.slug));
 /** The form on screen: a new heartbeat (null), or the one it edits, to type a new URL when `replace`. */
 const form = shallowRef<{ heartbeat: ServerHeartbeat | null; replace: boolean } | null>(null);
@@ -73,7 +81,7 @@ const actionsOf = (slug: string): { id: string; request: ServerChangeRequest }[]
         v-if="form === null"
         size="sm"
         variant="outline"
-        :disabled="list === null || slugs.length >= HEARTBEATS_MAX"
+        :disabled="addOff !== null"
         data-testid="deploy.server.heartbeats.add"
         @click="form = { heartbeat: null, replace: false }"
       >
@@ -81,6 +89,13 @@ const actionsOf = (slug: string): { id: string; request: ServerChangeRequest }[]
         {{ t('deploy.server.heartbeats.add') }}
       </CommonButton>
     </div>
+    <p
+      v-if="addOff && form === null"
+      class="text-text-3 text-xs"
+      data-testid="deploy.server.heartbeats.add.disabledReason"
+    >
+      {{ addOff }}
+    </p>
     <HeartbeatForm
       v-if="form && page.serverId"
       :key="`${form.heartbeat?.slug ?? ''}:${form.replace}`"

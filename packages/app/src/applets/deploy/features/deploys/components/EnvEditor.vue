@@ -61,6 +61,16 @@ const changes = computed((): DeployEnvChange[] => {
   return [...set, ...extra, ...removed];
 });
 const summary = computed(() => envSummary(changes.value, t));
+/** Why Save is off: a save on its way, or nothing to save. A bad new key says so beside it. */
+const saveOff = computed(() =>
+  saving.value
+    ? server.value
+      ? t('deploy.off.env.saving', { server: server.value })
+      : t('deploy.off.env.savingAny')
+    : changes.value.length === 0
+      ? t('deploy.off.env.none')
+      : null,
+);
 
 function openValue(name: string): void {
   values[name] ??= '';
@@ -229,6 +239,9 @@ async function save(): Promise<void> {
         >{{ server ? t('deploy.env.save', { server }) : t('deploy.env.saveAny') }}</CommonButton
       >
     </div>
+    <p v-if="saveOff" class="text-text-3 text-xs" data-testid="deploy.env.save.disabledReason">
+      {{ saveOff }}
+    </p>
     <p class="text-text-3 text-xs">{{ t('deploy.env.writeOnly') }}</p>
   </section>
 </template>

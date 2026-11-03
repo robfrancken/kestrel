@@ -31,6 +31,23 @@ watch(() => JSON.stringify(props.rules), reset, { immediate: true });
 const parsed = computed(() => drafts.value.map(ruleOf));
 const valid = computed(() => parsed.value.every((result) => 'rule' in result));
 const dirty = computed(() => JSON.stringify(drafts.value) !== JSON.stringify(props.rules.map(draftOf)));
+/** Why Add rule or Review is off: the rule limit, then nothing changed, rules to fix, or a change on its way. */
+const off = computed(() =>
+  [
+    drafts.value.length >= FIREWALL_RULES_MAX
+      ? t('deploy.server.off.rulesMax', { n: FIREWALL_RULES_MAX })
+      : null,
+    !dirty.value
+      ? t('deploy.server.off.rulesSame')
+      : !valid.value
+        ? t('deploy.server.off.rulesInvalid')
+        : changes.busy
+          ? t('deploy.server.off.busy')
+          : null,
+  ]
+    .filter((reason) => reason !== null)
+    .join(' '),
+);
 const problem = (n: number): keyof RuleDraft | null => {
   const result = parsed.value[n];
   return result && 'field' in result ? result.field : null;
@@ -162,5 +179,8 @@ const FIELD = 'h-8 w-full text-xs';
         >{{ t('deploy.server.review') }}</CommonButton
       >
     </div>
+    <p v-if="off" class="text-text-3 text-xs" data-testid="deploy.server.firewall.disabledReason">
+      {{ off }}
+    </p>
   </div>
 </template>
