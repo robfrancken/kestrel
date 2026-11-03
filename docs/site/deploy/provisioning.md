@@ -52,7 +52,7 @@ The profile holds no secret: names, sizes and public keys only. The last step re
 - **off:** the profile leaves it out;
 - **apply:** the exact changes it would make, as on the Server page: each file with its diff, each command, each package.
 
-**Provision** asks once, on [the safety ladder](../guide/safety.md)'s **Provision** rung, raised to the highest rung of any change in the plan. That one approval covers the whole plan.
+**Apply _n_ change sets to _server_** changes the server now, one part at a time. It asks once, on [the safety ladder](../guide/safety.md)'s **Provision** rung, raised to the highest rung of any change in the plan. That one approval covers the whole plan.
 
 The run then applies one part at a time. Just before each one, {brand} plans it again. If anything changed on the server since you approved, the run stops before that part, with nothing of it or after it applied. A part that is now in place is skipped.
 
@@ -64,7 +64,7 @@ A run goes on, on the server, part by part, whatever happens to your computer. I
 
 Opening it again (from its notification, say) only follows the part that was running. Nothing more starts until you click **Continue**, which plans each remaining part again first and never asks for a new approval.
 
-Cancel stops the running part, putting back its files, and ends the run. The parts before it stay: each left the server working.
+**Stop provisioning** asks first, naming the running part and the parts already finished. It stops the running part, putting back its files, and ends the run. The parts before it stay applied: each left the server working.
 
 Each run is in the tab's **Provisioning** history. A run started from a Project's environment is on that Project's timeline too.
 

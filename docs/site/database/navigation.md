@@ -52,9 +52,9 @@ The menu also has the actions of the rest of {applet.database} that apply to the
 
 ### Show DDL
 
-**Show DDL** works for tables, partitions, views, materialized views, foreign tables, functions, procedures, triggers, sequences and types. The definition opens in a read-only tab named after the object, with **Copy**, **Open in new query tab** to edit the definition as SQL, and **Refresh**.
+**Show DDL** works for tables, partitions, views, materialized views, foreign tables, functions, procedures, triggers, sequences and types. The definition opens in a read-only tab named after the object, with **Copy DDL**, **Open DDL in a new query tab** to edit the definition as SQL, and **Reload DDL**.
 
-<DocsScreenshot name="show-ddl" alt="A DDL tab for the orders table: its CREATE TABLE statement, an index and a foreign key, with Copy, Open in new query tab and Refresh above it" caption="The DDL tab" />
+<DocsScreenshot name="show-ddl" alt="A DDL tab for the orders table: its CREATE TABLE statement, an index and a foreign key, with Copy DDL, Open DDL in a new query tab and Reload DDL above it" caption="The DDL tab" />
 
 ## Open Anything
 

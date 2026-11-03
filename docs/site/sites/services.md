@@ -56,7 +56,7 @@ The Linux builds need glibc: they don't run on Alpine. Where there's no build (â
 ### Using one
 
 - **Install** downloads its runtime, after a confirmation that names its size, where it comes from and its licence. MariaDB's Linux build is large: about 1.4 GB once unpacked.
-- **Start** and **Stop**. Starting follows the **Run code** rung, which allows it on local. Each service takes its usual port (3306, 5432, 6379, and 1025 for Mailpit's mail with 8025 for its page) when it's free, else the next free one, and keeps it.
+- **Start** and **Stop for all sites**. Stopping asks first, and names the sites that use the service: they lose it until it starts again, and its data stays. Starting follows the **Run code** rung, which allows it on local. Each service takes its usual port (3306, 5432, 6379, and 1025 for Mailpit's mail with 8025 for its page) when it's free, else the next free one, and keeps it.
 - **Copy .env lines** copies what the site's `.env` needs, such as `DB_CONNECTION=pgsql`, `DB_HOST=127.0.0.1`, `DB_PORT=5432`, `DB_USERNAME=postgres` and an empty `DB_PASSWORD=`. {brand} never writes them for you.
 - **Open in database** opens {applet.database}'s quick connect on the service, such as `postgres://postgres@127.0.0.1:5432`. Create the site's database there.
 - **Open mail**, for Mailpit, opens its own page in your browser; the row shows how many messages are unread.

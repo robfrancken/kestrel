@@ -81,16 +81,16 @@ The checks update as the site starts and stops.
 
 The **Logs** tab shows what each process writes, its output and its errors together. Choose the process at the top.
 
-<!-- screenshot: sites-logs: the Logs tab of a Laravel site, showing the web process's requests, with Follow, Copy, Clear and Reveal file -->
+<!-- screenshot: sites-logs: the Logs tab of a Laravel site, showing the web process's requests, with Follow, Copy, Delete log… and Reveal file -->
 
 - **Follow** keeps the newest lines in view. Scroll up to read, and older lines load as you go; scroll back to the end and it follows again.
 - **Copy** copies the lines shown.
-- **Clear** empties the process's log, straight away.
+- **Delete log…** empties the process's log file on this computer and deletes its rotated copy, after asking. This can't be undone.
 - **Reveal file** shows the log file in your file manager.
 
 Besides the processes, the list at the top offers:
 
-- **Laravel log**, for a Laravel site: the newest of `storage/logs/laravel.log` and its daily files, followed as the app writes it. {brand} only reads it, so it has no **Clear**.
+- **Laravel log**, for a Laravel site: the newest of `storage/logs/laravel.log` and its daily files, followed as the app writes it. {brand} only reads it, so it has no **Delete log…**.
 - The tasks the checks run, such as **composer install**, a branch site's **Run log**, and a shared site's `share` log.
 
 Each start adds a line such as `— started 14:03:11 · PHP 8.4.3 · port 8201 —`, so you can tell runs apart, and says when the preferred port was busy. Logs are kept on your computer, in {brand}'s data folder, never in the project: up to about 10 MB for each process, the oldest lines dropped first.

@@ -9,17 +9,17 @@ Click **Finish…** at the bottom of the session, or press <kbd>⌘↩</kbd> / <
 <!-- screenshot: review-finish: the Finish testing dialog with the verdict Approve, a summary, and the Review tab of What will be posted -->
 
 1. Choose the **Verdict**:
-   - **Approve** needs a result for every step (**N/A** counts) and no failed step.
-   - **Request changes** says the pull request needs work.
-   - **Comment only** posts your results without approving or asking for changes.
+   - **Approve** needs a result for every step (**N/A** counts) and no failed step. It approves, and posts a passing check that can let the pull request merge.
+   - **Request changes** says the pull request needs work, and posts a failing check that can block merging.
+   - **Comment only** posts your results without approving or asking for changes: no approval and no check.
 
    You can't approve or request changes on your own pull request: only **Comment only** is offered. A verdict you can't choose says why, such as **A step failed.**
 
 2. Write a **Summary**, if you like: anything the author should know. It's posted as you write it, `@` mentions included.
 3. Read **What will be posted**: one tab for each thing that goes to GitHub, showing the exact text (see [What is posted](#what-is-posted)).
-4. Click **Post**.
+4. Click **Post to github.com as @**_your login_. Everyone who can see the pull request sees what's posted, and it replaces your earlier summary comment if you posted one.
 
-The dialog warns about anything worth knowing first: steps with no result or blocked, new commits since you started, results [carried from an earlier commit](./testing.md#new-commits), a pull request that [now targets another base](./testing.md#a-new-base) (**Approve** waits for **Update** then), or that GitHub won't count your review because you can't push to the repository.
+The dialog warns about anything worth knowing first: steps with no result or blocked, new commits since you started, results [carried from an earlier commit](./testing.md#new-commits), a pull request that [now targets another base](./testing.md#a-new-base) (**Approve** waits for **Update for** _base_**, keep results** then), or that GitHub won't count your review because you can't push to the repository.
 
 The preview holds for 15 minutes. If what will be posted has changed since you read it, or someone has pushed, **Post** stops and the dialog says **Check it again before posting.** with the new preview. When the pull request has moved on since you started, the button reads **Post for 3f2a1c0 anyway**: your sign-off is about the commit you tested, and GitHub shows it as outdated.
 

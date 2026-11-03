@@ -84,14 +84,14 @@ Staging and production connections are **protected**: a connection is protected 
 
 ### Writes
 
-Writes are off for every connection until you turn on **Writes** for it, and only local, development and testing connections can have them. **Writes** is disabled on protected connections.
+Writes are off for every connection until you turn on **Let agents change data** for it, and only local, development and testing connections can have them. **Let agents change data** is disabled on protected connections. Turning it on asks first: agents can then insert, update and delete rows without asking you, up to the row limit. Turning it off doesn't ask.
 
-With Writes on, `run_write` runs one statement at a time:
+With **Let agents change data** on, `run_write` runs one statement at a time:
 
 - Only `INSERT`, `UPDATE`, `DELETE`, `MERGE` or `REPLACE`, or a `WITH` around one. Never DDL (`CREATE`, `ALTER`, `DROP`), `COPY`, `LOAD`, `INTO OUTFILE`, a transaction statement or a grant.
 - Never a destructive one, such as `DELETE` or `UPDATE` without a `WHERE`, even when the connection's safe mode is off.
 - Never one {brand} would ask you to confirm: an agent can't confirm, so such a statement is refused.
-- Turning Writes off stops a write that's running.
+- Turning **Let agents change data** off stops a write that's running.
 
 A write still runs whatever the database itself does with it: triggers, functions it calls, and foreign tables (postgres_fdw, FEDERATED).
 

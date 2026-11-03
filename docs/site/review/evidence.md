@@ -52,4 +52,4 @@ Nothing of the screenshots themselves. When you [sign off](./signing-off.md#what
 
 ## How long they're kept
 
-Screenshots move to the new session when you [Update or start over](./testing.md#new-commits). Once the pull request is closed or merged, they're deleted after **Keep screenshots of closed pull requests (days)**: 90 days by default, from 7 to 365, in [Settings](../guide/settings.md#review).
+Screenshots move to the new session when you [move to new commits or start over](./testing.md#new-commits). Once the pull request is closed or merged, they're deleted after **Keep screenshots of closed pull requests (days)**: 90 days by default, from 7 to 365, in [Settings](../guide/settings.md#review).

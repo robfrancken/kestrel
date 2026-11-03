@@ -85,7 +85,7 @@ If a check, a command or a reload fails, the job puts every file back, checks ag
 
 A job ends as **Succeeded**, **Failed** (with **Failed at** the step and its exit code), **Reverted** or **Cancelled**. **Output** shows what each step printed. **Cancel** stops it: **Cancelled before anything changed.**, or, once it has written files, **Cancelled. The files were restored.**
 
-The job runs on the server, not in {brand}: closing {brand}, or losing the connection, doesn't stop it. If the connection drops, the job says **Lost contact with** the server, with **Retry**.
+The job runs on the server, not in {brand}: closing {brand}, or losing the connection, doesn't stop it. If the connection drops, the job says **Lost contact with** the server, with **Reconnect**: it picks up the job where it is, and nothing runs again.
 
 ## Activity
 

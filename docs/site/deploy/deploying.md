@@ -71,14 +71,14 @@ Going live runs, on the server:
 3. **Switch**: points `current` at the new release, in one step. This is the moment it's live.
 4. **After switch**: its **After switch** commands.
 5. **Health check**, when the recipe has one: if it fails, the server switches back to the release before. See [Health check](./recipe.md#health-check).
-6. **Prune releases**: removes the oldest releases beyond **Releases to keep**.
+6. **Prune releases**: removes the oldest releases beyond **Releases kept on the server**.
 7. **Unlock**.
 
 A deploy ends as **Succeeded**, **Failed** (with **Failed at** the step and its exit code), **Cancelled** or **Discarded**. {brand} notifies you when a deploy finishes, fails, or waits for your approval.
 
 A deploy that failed shows **Investigate**, to find out why: **Open database** and **New scratchpad** for the environment, each file and line of a stack trace in the step's last lines as a link that opens it in your editor, and **Changed .env keys**: the `.env` keys added, removed or changed since the release that was live before this deploy, by name (see [Keys changed since the last good deploy](./environment.md#keys-changed-since-the-last-good-deploy)).
 
-The deploy runs on the server, not in {brand}: closing {brand}, or losing the connection, doesn't stop it. If the connection drops, {brand} reconnects for about a minute; after that, the deploy says **Lost contact with** the server, with **Retry**.
+The deploy runs on the server, not in {brand}: closing {brand}, or losing the connection, doesn't stop it. If the connection drops, {brand} reconnects for about a minute; after that, the deploy says **Lost contact with** the server, with **Reconnect**: it picks up the run where it is, and nothing runs again.
 
 ## Cancel
 
@@ -100,4 +100,4 @@ Only one deploy runs on a server path at a time, from any computer. While one ho
 
 That holds across the two [strategies](./recipe.md#zero-downtime-or-a-script) too, if someone changes the recipe's strategy while a deploy runs: a deploy waits while a deploy with the other strategy, or a script deploy from an earlier version, holds the path. It never breaks or removes that lock. The **Lock** check shows it, with where it is on the server.
 
-A deploy left waiting for approval for 30 minutes gives way to the next one. If a deploy was abandoned, because it no longer runs on the server (such as after the server restarted) or it waited for approval for 30 minutes, the **Lock** check offers **Break lock…**. It removes the lock and that deploy's unfinished release, never the live one. Breaking a lock is a **Write** on the safety ladder, so on staging and production it asks first. {brand} then reads the lock again, and breaks it only if it's still that deploy's, unchanged and still abandoned; otherwise it says **The lock is still in use, so it can't be broken.**
+A deploy left waiting for approval for 30 minutes gives way to the next one. If a deploy was abandoned, because it no longer runs on the server (such as after the server restarted) or it waited for approval for 30 minutes, the **Lock** check offers **Clear stale deploy lock**: the deploy that held the lock is gone, and clearing it lets a new deploy start. It removes the lock and that deploy's unfinished release, never the live one. Breaking a lock is a **Write** on the safety ladder, so on staging and production it asks first. {brand} then reads the lock again, and breaks it only if it's still that deploy's, unchanged and still abandoned; otherwise it says **The lock is still in use, so it can't be broken.**

@@ -35,7 +35,7 @@ The **Recipe** tab edits the recipe in a form. When the Project has no recipe ye
 
 <!-- screenshot: deploy-recipe: the Recipe tab with Zero downtime chosen, the repository, PHP version 8.3, shared paths, build lines, migrations, the health check, and the Production and Staging paths -->
 
-Change what you need, then click **Save to repository**. It writes the project file's `deploy` key and leaves the rest of the file as it was; it never commits. **Discard changes** goes back to what's saved. A Project without a project file asks to write one first, with its environments: **Write and save**.
+Change what you need, then click **Save to project file**. It writes the project file's `deploy` key and leaves the rest of the file as it was; it never commits. Commit it to share it: each machine then has to allow the changed recipe again. **Discard changes** goes back to what's saved. A Project without a project file asks to write one first, with its environments: **Write and save**.
 
 You can also edit the project file yourself: {brand} notices the change.
 
@@ -70,7 +70,7 @@ You can also edit the project file yourself: {brand} notices the change.
 | --------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `repository`                | **Repository**                  | Where the server fetches the code: `user@host:path`, `ssh://…`, `https://…` without a password, or a path on the server. Left out, it's the Project's Git remote.                                                         |
 | `php`                       | **PHP version**                 | Such as `8.3`: the server's `php8.3` runs as `php` in every command. Left out, the server's own `php` runs.                                                                                                               |
-| `keepReleases`              | **Releases to keep**            | How many releases stay on the server, from 2 to 50: 5 by default. The live one and the one before it are always kept.                                                                                                     |
+| `keepReleases`              | **Releases kept on the server** | How many releases stay on the server, from 2 to 50: 5 by default. The live one and the one before it are always kept.                                                                                                     |
 | `shared`                    | **Shared paths**                | Files and folders that live in `shared/` and are linked into every release, so they outlast it: `.env` and `storage` by default.                                                                                          |
 | `build`                     | **Build**                       | Commands that build the release, in its folder, before anything goes live.                                                                                                                                                |
 | `migrate`                   | **Migrations**                  | The migration command, run before the switch, and whether the plan previews its SQL (`"preview": "laravel"`). A Laravel app runs `php artisan migrate --force` with a preview unless you say otherwise; `null` runs none. |
@@ -83,7 +83,7 @@ You can also edit the project file yourself: {brand} notices the change.
 
 The keys under `environments` are the Project's [environment keys](../guide/projects.md#editing-environments). Each command line runs on its own, with bash, in the release's folder, and stops the deploy if it fails. It sees where it is in `DEPLOY_PATH`, `DEPLOY_RELEASE`, `DEPLOY_SHARED`, `DEPLOY_CURRENT`, `DEPLOY_PREVIOUS`, `DEPLOY_COMMIT`, `DEPLOY_BRANCH`, `DEPLOY_ENVIRONMENT` and `DEPLOY_ID`.
 
-An environment can also list its [Servers](./several-servers.md) (`servers`), and say what the [Server page](./servers.md) sets up for it: its [site](./sites.md#a-site) (`site`), and its [workers and cron](./workers-and-cron.md) (`workers`, `schedule` and `cron`). The form has them under **Servers, site, workers and cron**.
+An environment can also list its [Servers](./several-servers.md) (`servers`), and say what the [Server page](./servers.md) sets up for it: its [site](./sites.md#a-site) (`site`), and its [workers and cron](./workers-and-cron.md) (`workers`, `schedule` and `cron`). The form has them under **Servers, site, workers and cron**. They're saved in the project file only: a deploy doesn't change them. Apply them from the Server's **Sites**, **Workers** and **Cron** tabs.
 
 An environment can replace the recipe's `build`, `beforeSwitch`, `afterSwitch` or `healthCheck` with its own, under `environments.<key>.overrides`, such as `"overrides": { "healthCheck": null }` for one with no health check. The form doesn't show them, and keeps them as the file has them.
 

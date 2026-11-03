@@ -56,7 +56,7 @@ Keys from your own `~/.ssh/known_hosts` file are shown as read-only. {brand} nev
 
 If {brand} finds no keyring:
 
-- the connection form warns you, and new passwords are set to **Ask every time** unless you choose **Store**;
+- the connection form warns you, and new passwords are set to **Ask every time** unless you choose **Save it**;
 - **Settings → Privacy and diagnostics** says the storage is weak.
 
 To fix it, install and unlock a keyring, then restart {brand}:

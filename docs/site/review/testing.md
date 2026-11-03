@@ -16,7 +16,7 @@ With the pull request's repository open as a [Project](../guide/projects.md) and
 
 1. **Run locally** opens {applet.sites}'s **Run branch** dialog, filled in with the pull request: a branch such as `pr-128`, fetched from GitHub's `refs/pull/128/head`. The dialog shows what it will do, and warns first when the pull request comes from a fork, whose code you haven't seen.
 2. Nothing runs until you press **Run** there. While {applet.sites} sets the branch up, the target bar shows the step it's on, such as **Installing Composer packages…**, with its progress.
-3. When the site is ready, the target bar shows its address, **Open site**, and a menu with **Open in {applet.sites}**, **Reset to clean state** (a fresh copy of the branch's database), **Open database**, and **Update the branch site** when the site serves an older commit than the one you test.
+3. When the site is ready, the target bar shows its address, **Open site**, and a menu with **Open in {applet.sites}**, **Reset to clean state** (a fresh copy of the branch's database), **Open database**, and **Update the branch site** when the site serves an older commit than the one you test. **Start over at** _head_**, clear results…** there starts a new session at the pull request's head; when the branch site serves another commit, a note says it keeps serving that one until you update it.
 
 If a step fails, the target bar names it, with **Open in {applet.sites}**, where its log is. Without a Project for the repository, **Run locally** offers **Open folder as Project…** instead.
 
@@ -68,17 +68,17 @@ Choosing another checklist during a session starts over: {applet.review} asks fi
 
 When someone pushes to the pull request after you tested it, a banner says what changed since, such as **3 new commits since you tested 3f2a1c0, now at 9b8e7d1 · 2 steps to re-test**. You also get a [notification](./links.md#notifications), even while {applet.review} isn't on screen. Then choose:
 
-- **Update** starts a new session at the new commit, and keeps what still holds:
+- **Move to 9b8e7d1, keep results** starts a new session at the new commit, and keeps the results of the steps the changes don't affect:
   - a step whose [`paths`](./checklists.md#the-team-s-checklists) match a file the new commits changed, or whose title changed on the base branch, is marked **To re-test**, with what it was, such as **Was Pass at 3f2a1c0**;
   - every other step keeps its result and note, marked **Carried from 3f2a1c0**;
   - the steps you added, and your [screenshots](./evidence.md), come along; a screenshot says which commit it was taken on.
 
   Test the steps marked **To re-test**: giving a step a result clears its marks. With [Run locally](#run-locally), **Update the branch site** in the target bar moves the branch site to the new commit; with an address, make sure it serves the new commit.
 
-- **Start over at 9b8e7d1** (also **Start over at the new head** in the command palette) tests the new commit from the beginning.
+- **Start over at 9b8e7d1, clear results…** (also **Start over at the new head** in the command palette) tests the new commit from the beginning, after asking. The session you leave stays in your history, but its results don't carry over.
 - Or [sign off](./signing-off.md) what you tested. GitHub shows that review as outdated.
 
-**Update** re-tests every step when it can't tell what changed: when the pull request's history was rewritten, such as by a force-push (the banner says **its history changed since you tested**), when the new commits change more than 300 files, or when the base changed (below).
+**Move to … keep results** re-tests every step when it can't tell what changed: when the pull request's history was rewritten, such as by a force-push (the banner says **its history changed since you tested**), when the new commits change more than 300 files, or when the base changed (below).
 
 When you sign off an updated session, what's posted says which results were carried, such as `Passed (carried from 3f2a1c0)`.
 
@@ -86,7 +86,7 @@ When you sign off an updated session, what's posted says which results were carr
 
 When the pull request's base branch changes after you tested it, such as from `release` to `main`, a banner says **This pull request now targets main. You tested it against release.** Your results were about the other base, so:
 
-- **Approve** waits until you **Update**, which tests the pull request against the new base with that base's checklist, every step again. **Request changes** and **Comment only** stay available.
+- **Approve** waits until you choose **Update for main, keep results**, which tests the pull request against the new base with that base's checklist, every step again. **Request changes** and **Comment only** stay available.
 - If you approved it, **Withdraw the QA check…** (named after your check) takes the approval back. A check belongs to a commit, so your success would otherwise still count on the new base. The dialog shows exactly what it posts, a failing check run titled **Base changed: test again** (or a failing commit status, with a token), and nothing is posted until you press **Withdraw**. A branch that requires the check then waits for a new sign-off.
 
 {applet.review} never withdraws anything by itself.

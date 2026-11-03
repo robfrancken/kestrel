@@ -10,7 +10,7 @@ The data grid shows table data and query results. It stays smooth with a million
 
 Double-click a table, view or materialized view in the sidebar, or right-click it and choose **Open data**. You can also find it with Open Anything (<kbd>⌘P</kbd> on macOS, <kbd>Ctrl+P</kbd> on Windows and Linux).
 
-The table opens in its own tab, the table browser. The toolbar at the top has refresh, filters, the columns menu, add row, duplicate and delete on the left, and **Export…** and **Structure** on the right. The status line at the bottom shows which rows you're looking at, the total count, how long the query took and the exact SQL that fetched the page (hover over it to read it all, click it to copy it), with the page controls beside it.
+The table opens in its own tab, the table browser. The toolbar at the top has refresh, filters, the columns menu, add row, duplicate and delete on the left, and **Export…** and **Open table structure** on the right. The status line at the bottom shows which rows you're looking at, the total count, how long the query took and the exact SQL that fetched the page (hover over it to read it all, click it to copy it), with the page controls beside it.
 
 <DocsScreenshot name="table-browser" alt="The orders table in the table browser, filtered to total ≥ 1000 and sorted by total from the highest, with page 1 of 20 in the status line" caption="The table browser" />
 
@@ -28,13 +28,13 @@ Click a column header to sort by it, and click again to reverse. Hold <kbd>⇧</
 
 ## Filter
 
-Open the filter bar with **Filters** in the toolbar, or with <kbd>⌘F</kbd> on macOS or <kbd>Ctrl+F</kbd> on Windows and Linux.
+Open the filter bar with **Filter rows** in the toolbar, or with <kbd>⌘F</kbd> on macOS or <kbd>Ctrl+F</kbd> on Windows and Linux.
 
 - **Add condition** adds a column, an operator and a value. The operators fit the column's type: text gets "contains" and "starts with", numbers and dates get ranges, and every column gets "is NULL".
 - **Add group** nests conditions, and each group matches **All of** them (AND) or **Any of** them (OR).
 - Tick or untick a condition to switch it on or off without deleting it.
 - **Add SQL condition** takes a piece of SQL for anything the builder can't express, such as `price * quantity > 100`.
-- Press <kbd>Enter</kbd> or click **Apply all**. A condition's own **Apply** applies just that one, and **Clear** removes them all. **Show SQL** shows the exact query the filters produce.
+- Press <kbd>Enter</kbd> or click **Apply all**. A condition's own **Apply** applies just that one, and **Clear filters** removes them all. **Show SQL** shows the exact query the filters produce.
 
 For a quick filter, right-click a cell and choose **Filter where … = this value**, **≠ this value** or **is NULL**. A column header's filter button opens the filter bar on that column.
 
@@ -50,22 +50,22 @@ Edits are staged first. Nothing changes in the database until you review the SQL
 
 - **Edit a cell:** select it and press <kbd>Enter</kbd> or <kbd>F2</kbd>, or just start typing.
 - **Add a row:** <kbd>⌘I</kbd> on macOS, <kbd>Ctrl+I</kbd> on Windows and Linux. New rows appear at the end.
-- **Duplicate or delete rows:** select them and use the toolbar or the right-click menu. Click a row's number to select the whole row, and Shift-click another to select the rows between.
+- **Duplicate or delete rows:** select them and use **Duplicate selected rows** or **Mark selected rows for deletion** in the toolbar, or the right-click menu. Both only stage the change until you commit. Click a row's number to select the whole row, and Shift-click another to select the rows between.
 - **Set NULL or DEFAULT:** right-click the cell.
 - **Paste** a block of cells copied from a spreadsheet or another grid. It fills existing rows first, and any extra rows become new rows.
 - **Paste as new rows:** <kbd>⇧⌘V</kbd> on macOS, <kbd>Ctrl+Shift+V</kbd> on Windows and Linux, or **Paste as new rows…** in the right-click menu. See [Paste as new rows](#paste-as-new-rows).
 - **Edit several rows at once:** select them and use the row detail panel. See [Edit several rows](#edit-several-rows).
 - **Undo and redo** staged changes with <kbd>⌘Z</kbd> and <kbd>⇧⌘Z</kbd> on macOS, or <kbd>Ctrl+Z</kbd> and <kbd>Ctrl+Shift+Z</kbd> (or <kbd>Ctrl+Y</kbd>) on Windows and Linux.
 
-Changed cells are highlighted, rows marked for deletion are struck through, and the toolbar shows how many changes are waiting, with **Review and commit** and **Discard**. {brand} warns you about problems it can see in advance, such as a new row that leaves a required column empty.
+Changed cells are highlighted, rows marked for deletion are struck through, and the toolbar shows how many changes are waiting, with **Review and commit** and **Discard 3 changes** (it asks first, and the discard can't be undone). {brand} warns you about problems it can see in advance, such as a new row that leaves a required column empty.
 
-<DocsScreenshot name="table-edit" alt="The orders table with two changed cells highlighted, row 6 struck through for deletion, and 3 changes, Review and commit and Discard in the toolbar" caption="The table browser, with changes waiting" />
+<DocsScreenshot name="table-edit" alt="The orders table with two changed cells highlighted, row 6 struck through for deletion, and 3 changes, Review and commit and Discard 3 changes in the toolbar" caption="The table browser, with changes waiting" />
 
 ### Review and commit
 
-Click **Review and commit**, or press <kbd>⌘S</kbd> on macOS or <kbd>Ctrl+S</kbd> on Windows and Linux. **Review changes** shows every statement that will run, exactly as it will run. **Commit 3 changes** runs them all in one transaction: either every change is saved or none is. **Keep editing** goes back to the grid with the changes still staged, and **Discard changes** throws them away.
+Click **Review and commit**, or press <kbd>⌘S</kbd> on macOS or <kbd>Ctrl+S</kbd> on Windows and Linux. **Review changes** shows every statement that will run, exactly as it will run. **Commit 3 changes** runs them all in one transaction: either every change is saved or none is. **Keep editing** goes back to the grid with the changes still staged, and **Discard 3 changes** throws them away.
 
-<DocsScreenshot name="table-review" alt="Review changes, listing a DELETE and two UPDATE statements on orders, with Keep editing, Discard changes and Commit 3 changes" caption="Review changes" />
+<DocsScreenshot name="table-review" alt="Review changes, listing a DELETE and two UPDATE statements on orders, with Keep editing, Discard 3 changes and Commit 3 changes" caption="Review changes" />
 
 On a production connection, or when safe mode asks for it, you confirm before the changes run. See [Safe mode](./safety.md).
 
@@ -163,6 +163,6 @@ Select cells and press <kbd>⌘C</kbd> on macOS or <kbd>Ctrl+C</kbd> on Windows 
 Results in the [SQL editor](./sql-editor.md#results) use the same grid.
 
 - **Sort and filter locally.** Click a header to sort, or type in **Filter rows** to show only matching rows. Both work once every row has arrived.
-- **Edit results.** A result is editable when it comes from a single table and includes that table's key columns, for example `SELECT * FROM orders WHERE status = 'open'`. Renamed columns (`SELECT name AS n`) still count. Editing works as it does in a table: the result's bar has **Add row**, **Delete rows**, and once you've changed something **Review and commit** and **Discard**. <kbd>⌘S</kbd> or <kbd>Ctrl+S</kbd> commits when there are changes waiting, and saves the query otherwise.
+- **Edit results.** A result is editable when it comes from a single table and includes that table's key columns, for example `SELECT * FROM orders WHERE status = 'open'`. Renamed columns (`SELECT name AS n`) still count. Editing works as it does in a table: the result's bar has **Add row**, **Delete selected rows**, and once you've changed something **Review and commit** and **Discard _N_ changes**, which asks first. <kbd>⌘S</kbd> or <kbd>Ctrl+S</kbd> commits when there are changes waiting, and saves the query otherwise.
 - **Edit several rows and paste as new rows** work in an editable result as in a table: select rows and use the row detail panel, or press <kbd>⇧⌘V</kbd> or <kbd>Ctrl+Shift+V</kbd>. Both are in the result's right-click menu.
 - **When a result can't be edited**, the bar says why: its columns come from more than one table, its key columns are missing, some columns are computed, or the connection is read-only. While rows are still arriving it says the result is editable when complete.
