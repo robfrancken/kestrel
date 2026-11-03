@@ -4,9 +4,9 @@ This page takes you from a fresh install to your first open connection, then sho
 
 ## Home
 
-When {brand} opens, it shows [Home](./guide/home.md): your Projects, databases, servers and recent activity in one place. The first time, it welcomes you with three ways to start: **Connect a database**, **Import connections** from another app, or **Create a project**.
+When {brand} opens, it shows [Home](./guide/home.md): your Projects, databases, servers and recent activity in one place. The first time, it welcomes you with three ways to start: **Connect a database**, **Import connections** from another app, or **Open a folder as a Project**.
 
-<DocsScreenshot name="home-first-run" alt="Welcome to {brand}, with three cards: Connect a database, Import connections and Create a project" caption="Home, the first time" />
+<DocsScreenshot name="home-first-run" alt="Welcome to {brand}, with three cards: Connect a database, Import connections and Open a folder as a Project" caption="Home, the first time" />
 
 You can come back to Home any time with the {brand} mark at the top of the applet rail on the left, or <kbd>⌥⌘0</kbd> on macOS and <kbd>Ctrl+Alt+0</kbd> on Windows and Linux. [The window](./guide/window.md) explains the rest of the window: the title bar, the rail, tabs and the status bar.
 

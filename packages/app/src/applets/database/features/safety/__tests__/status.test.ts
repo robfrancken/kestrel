@@ -94,6 +94,18 @@ describe('safe-mode status item', () => {
     expect(await savedSafeMode(a, CONNECTION_IDS.stagingShop)).toBe('confirmAll');
   });
 
+  // UI clarity audit 2, item 16: the menu names the connection the level is saved with.
+  it('names the connection in the menu and says the level is saved with it', async () => {
+    const a = await mountOn(CONNECTION_IDS.stagingShop);
+    key(await waitFor('safety.status.trigger'), 'Enter');
+    await waitFor('safety.status.menu');
+    const name = a.shell.connections.active?.name ?? '';
+    expect(text('safety.status.menuTitle')).toBe(`Safe mode for ${name}`);
+    expect(text('safety.status.menuHelp')).toBe(
+      "Saved with the connection, so it applies every time it opens. Environment default follows the connection's environment, not the Project's.",
+    );
+  });
+
   it('goes back to the environment default', async () => {
     const a = await mountOn(CONNECTION_IDS.stagingShop);
     await changeLevel(a, 'readOnly').result;

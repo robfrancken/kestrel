@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Project } from '@suite/contracts';
 import { CommonButton } from '@suite/ui-kit';
-import { Code, Database, History, Server, TriangleAlert } from '@lucide/vue';
+import { Code, Database, History, MonitorCheck, Server, TriangleAlert } from '@lucide/vue';
 import { shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -18,8 +18,9 @@ import { useProjectsUiStore } from '#app/features/projects/stores/ui';
 
 // Home's Projects section (home design §3 item 1, approved canvas): a card per Project with its monogram, folder and
 // environments, how many databases and Servers they link, and when it last had activity. A card opens the Project
-// overview over Home; the window's Project is marked Active. Hovered or focused, a card offers Open in editor and the
-// Timeline. A Project whose folder is gone says so, and its card locates the folder.
+// overview over Home; the window's Project is marked Active. Hovered or focused, a card offers Use in this window (the
+// switch, which the card itself isn't; UI clarity audit 2, item 20), Open in editor and the Timeline. A Project whose
+// folder is gone says so, and its card locates the folder.
 defineProps<{ navigateAway: () => void }>();
 const ctx = useShell();
 const { t } = useI18n();
@@ -81,6 +82,10 @@ function open(project: Project): void {
   if (project.missing) void locateFolder(ctx, project.id);
   else ui.showOverview(project.id);
 }
+/** Makes it this window's Project, as the Project picker does. */
+function use(project: Project): void {
+  void ctx.commands.execute('projects.switch', { projectId: project.id }).catch(() => undefined);
+}
 function openInEditor(project: Project): void {
   void ctx.commands
     .execute('shell.openInEditor', { projectId: project.id, payload: { path: project.rootPath } })
@@ -95,6 +100,11 @@ function openInEditor(project: Project): void {
       :key="project.id"
       :testid="`home.card.project.${project.id}`"
       :active="isActive(project)"
+      :title="
+        t(project.missing ? 'projects.home.projects.locateTip' : 'projects.home.projects.overviewTip', {
+          name: project.name,
+        })
+      "
       @click="open(project)"
     >
       <span class="flex min-w-0 items-center gap-[11px]">
@@ -177,6 +187,17 @@ function openInEditor(project: Project): void {
         >
       </span>
       <template #actions>
+        <CommonButton
+          v-if="!project.missing && !isActive(project)"
+          variant="outline"
+          size="icon-sm"
+          class="bg-surface-2 dark:bg-surface-2 size-[26px]"
+          :aria-label="t('projects.home.projects.use')"
+          :title="t('projects.home.projects.useTip', { name: project.name })"
+          :data-testid="`home.card.project.${project.id}.use`"
+          @click="use(project)"
+          ><MonitorCheck class="size-[13px]" aria-hidden="true"
+        /></CommonButton>
         <CommonButton
           v-if="!project.missing"
           variant="outline"

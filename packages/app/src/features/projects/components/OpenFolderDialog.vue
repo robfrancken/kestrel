@@ -23,7 +23,8 @@ import DetectedFacts from './DetectedFacts.vue';
 import EnvironmentsEditor from './EnvironmentsEditor.vue';
 
 // "Open folder as Project…" (suite integration §5.1): what the folder looks like (projects.detect), then a name and
-// environments, then projects.create. A folder with a project file brings its own environments.
+// environments, then projects.create. A folder with a project file brings its own environments: detect doesn't say
+// whether there is one, so the hint covers both cases and a toast says when the file's won (UI clarity audit 2, item 36).
 const props = defineProps<{ rootPath: string }>();
 const ctx = useShell();
 const { t } = useI18n();
@@ -78,6 +79,20 @@ async function create(): Promise<void> {
         projectId: project.id,
         patch: { environments: environments.value },
       });
+    else if (project.fileState === 'ok')
+      ctx.toasts.show({
+        kind: 'info',
+        title: t('projects.openFolder.fromFile'),
+        description: t('projects.openFolder.fromFileHelp', {
+          names: project.environments.map((e) => e.name).join(', '),
+        }),
+      });
+    else
+      ctx.toasts.show({
+        kind: 'warning',
+        title: t('projects.file.invalid'),
+        description: t('projects.openFolder.invalidFileHelp'),
+      });
     await store.refresh(ctx.core);
     store.select(project.id);
     close();
@@ -111,7 +126,9 @@ async function create(): Promise<void> {
         <DetectedFacts v-if="facts" :facts="facts" />
         <div class="grid gap-1.5">
           <span class="text-text text-sm font-semibold">{{ t('projects.environments.title') }}</span>
-          <p class="text-text-2 text-xs">{{ t('projects.openFolder.environmentsHint') }}</p>
+          <p class="text-text-2 text-xs" data-testid="projects.openFolder.environmentsHint">
+            {{ t('projects.openFolder.environmentsHint') }}
+          </p>
           <EnvironmentsEditor v-model="environments" />
         </div>
         <ErrorBlock v-if="error" :error="error" :title="t('projects.error.create')" />

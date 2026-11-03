@@ -14,7 +14,7 @@ import { useServersStore } from '../stores/servers';
 import { useProjectsUiStore } from '../stores/ui';
 import ServerTestOutcome from './ServerTestOutcome.vue';
 
-// Settings → Servers (suite integration §5.4): list, create, edit, test and remove. Removing a Server something still
+// Settings → Servers (suite integration §5.4): list, create, edit, test and delete. Deleting a Server something still
 // uses shows what uses it (SERVER_IN_USE).
 const ctx = useShell();
 const { t } = useI18n();
@@ -44,7 +44,7 @@ async function remove(server: Server): Promise<void> {
     const confirmed = await ctx.dialogs.confirm({
       title: t('projects.servers.removeTitle', { name: server.name }),
       message: t('projects.servers.removeMessage'),
-      confirmLabel: t('projects.servers.remove'),
+      confirmLabel: t('projects.servers.removeConfirm'),
       destructive: true,
     });
     if (!confirmed) return;

@@ -45,6 +45,7 @@ describe('environmentCue', () => {
     expect(cue).toEqual<EnvironmentCue>({
       tag: 'production',
       label: 'shop-prod · Production',
+      fromConnection: true,
       loud: true,
       color: 'var(--env-production)',
     });
@@ -89,7 +90,13 @@ describe('environmentCue', () => {
         },
         t,
       );
-      expect(cue).toEqual<EnvironmentCue>({ tag, loud: false, label: `db · ${NAMES[tag]}`, color: null });
+      expect(cue).toEqual<EnvironmentCue>({
+        tag,
+        loud: false,
+        label: `db · ${NAMES[tag]}`,
+        fromConnection: true,
+        color: null,
+      });
     },
   );
 
@@ -98,6 +105,7 @@ describe('environmentCue', () => {
     expect(environmentCue(project, t)).toEqual<EnvironmentCue>({
       tag: 'staging',
       label: 'shop · Staging',
+      fromConnection: false,
       loud: true,
       color: 'var(--env-staging)',
     });
@@ -105,6 +113,7 @@ describe('environmentCue', () => {
     expect(environmentCue({ ...project, connection: local }, t)).toMatchObject({
       tag: 'local',
       label: 'local.sqlite · Local',
+      fromConnection: true,
       loud: false,
       color: null,
     });

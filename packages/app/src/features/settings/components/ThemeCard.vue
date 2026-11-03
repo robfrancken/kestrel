@@ -15,7 +15,7 @@ import ThemeProblems from './ThemeProblems.vue';
 
 // One theme as a card (theming design §3, §5; design-language D5): its mini window, drawn from the theme's own values
 // in the current shape, its name and the radio that picks it; a custom theme also has a badge, its problems and
-// Remove….
+// Delete theme….
 const props = defineProps<{ option: ThemeOption }>();
 const emit = defineEmits<{ remove: [option: ThemeOption] }>();
 const i18n = useI18n();

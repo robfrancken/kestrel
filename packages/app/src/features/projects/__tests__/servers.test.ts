@@ -125,10 +125,10 @@ describe('Settings → Servers', () => {
     await until(() => useServersStore().servers[0]?.port === 2222);
   });
 
-  it('warns, then asks on Save, when a Server’s protection level gets looser', async () => {
+  it('warns, then asks on Save, when a Server’s environment gets looser', async () => {
     await openServers();
     await click(`projects.servers.edit.${SAVED_SERVER_IDS.shopProd}`);
-    expect(byTestId('projects.servers.form')?.textContent).toContain('Protection level');
+    expect(byTestId('projects.servers.form')?.textContent).toContain('How careful');
     expect(byTestId('projects.servers.form.looser')).toBeNull();
     const select = (await waitFor('projects.servers.form.environment')) as HTMLSelectElement;
     select.value = 'local';
@@ -160,7 +160,7 @@ describe('Settings → Servers', () => {
     );
   });
 
-  it('refuses to remove a Server in use and shows its uses', async () => {
+  it('refuses to delete a Server in use and shows its uses', async () => {
     await openServers();
     void click(`projects.servers.remove.${SAVED_SERVER_IDS.shopProd}`);
     await waitFor('shell.dialog');
@@ -170,11 +170,14 @@ describe('Settings → Servers', () => {
     expect(useServersStore().servers).toHaveLength(1);
   });
 
-  it('removes a Server nothing uses', async () => {
+  it('deletes a Server nothing uses, after a confirm that names it', async () => {
     await openServers();
     app?.mock.state.projectLinks.splice(0);
+    const button = byTestId(`projects.servers.remove.${SAVED_SERVER_IDS.shopProd}`);
+    expect(button?.textContent?.trim()).toBe('Delete server…');
     void click(`projects.servers.remove.${SAVED_SERVER_IDS.shopProd}`);
-    await waitFor('shell.dialog');
+    expect((await waitFor('shell.dialog')).textContent).toContain("can't be undone");
+    expect(byTestId('shell.dialog.confirm')?.textContent?.trim()).toBe('Delete server');
     await click('shell.dialog.confirm');
     await until(() => useServersStore().servers.length === 0);
     expect(byTestId('projects.servers.empty')).not.toBeNull();

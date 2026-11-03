@@ -22,7 +22,8 @@ import { effectiveLevel, LEVELS, levelKey } from '../composables/levels';
 import { statusMenuOpen } from '../composables/safety';
 import SafeModeHelp from './SafeModeHelp.vue';
 
-// The safe-mode status item (WP 2.6 items 2 and 4): a lock and the level; its menu changes the level.
+// The safe-mode status item (WP 2.6 items 2 and 4): a lock and the level; its menu changes the level. The menu names the
+// connection the level is saved with, and says the Project environment doesn't set it (UI clarity audit 2, item 16).
 const shell = useShell();
 const { t } = useI18n();
 const connections = useConnectionsStore();
@@ -77,7 +78,16 @@ function showHelp(): void {
         </CommonButton>
       </CommonDropdownMenuTrigger>
       <CommonDropdownMenuContent side="top" align="start" data-testid="safety.status.menu">
-        <CommonDropdownMenuLabel>{{ t('safety.status.menuTitle') }}</CommonDropdownMenuLabel>
+        <CommonDropdownMenuLabel class="grid max-w-72 gap-0.5" data-testid="safety.status.menuHeader">
+          <span class="truncate" data-testid="safety.status.menuTitle">{{
+            config
+              ? t('safety.status.menuTitle', { connection: config.name })
+              : t('safety.status.menuTitleNone')
+          }}</span>
+          <span class="text-text-3 text-xs font-normal" data-testid="safety.status.menuHelp">{{
+            t('safety.status.menuHelp')
+          }}</span>
+        </CommonDropdownMenuLabel>
         <CommonDropdownMenuRadioGroup :model-value="config?.safeMode ?? ''" @update:model-value="choose">
           <CommonDropdownMenuRadioItem value="default" data-testid="safety.status.level.default">{{
             t('safety.status.environmentDefault', {

@@ -8,9 +8,9 @@ SQL in {applet.database} has its own, finer controls: each connection's **safe m
 
 Everything you can act on has an environment, and every environment has a **tag**: **local**, **development**, **testing**, **staging** or **production**.
 
-- A [Project's environments](./projects.md#editing-environments) each have a tag, shown as their **Protection level**. With a Project chosen in the title bar, its environment is what the ladder looks at.
+- A [Project's environments](./projects.md#editing-environments) each have a tag, shown as their **Environment**. With a Project chosen in the title bar, its environment is what the ladder looks at.
 - A database connection has an environment, set in the connection form. See [Connections and SSH](../database/connections.md).
-- A [server](./servers.md) has one too, its **Protection level**, used when it's reached outside a Project.
+- A [server](./servers.md) has one too, its **Environment**, used when it's reached outside a Project.
 
 The tag decides how careful {brand} is there, and how it looks: each tag has its colour, and production is always red. On staging and production the whole title bar is tinted in that colour, with a solid line along the top of the window, and in {applet.database} the status bar shows the connection's environment. See [The window](./window.md#the-title-bar).
 

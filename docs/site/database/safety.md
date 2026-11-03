@@ -40,9 +40,9 @@ Change them in **Settings → Safety → Default safe mode per environment** (se
 ### Changing a connection's level
 
 - In the connection form, set **Safe mode** to a level or to **Use environment default**.
-- While connected, click the safe mode item in the status bar, next to the environment badge, and pick a level, or **Environment default** to go back to the environment's. Or run **Change safe mode level** from the command palette.
+- While connected, click the safe mode item in the status bar, next to the environment badge, and pick a level, or **Environment default** to go back to the environment's. The menu, **Safe mode for** and the connection's name, saves the level with the connection, so it applies every time it opens; the Project environment doesn't change it. Or run **Change safe mode level** from the command palette.
 
-<DocsScreenshot name="safe-mode-menu" alt="The status bar of a production connection with the Safe mode menu open: Environment default, the five levels, and How safe mode works" caption="The status bar: Safe mode" />
+<DocsScreenshot name="safe-mode-menu" alt="The status bar of a production connection with the Safe mode for menu open: Environment default, the five levels, and How safe mode works" caption="The status bar: Safe mode" />
 
 **How safe mode works**, at the bottom of the menu or behind the **?** beside the item, explains each level.
 

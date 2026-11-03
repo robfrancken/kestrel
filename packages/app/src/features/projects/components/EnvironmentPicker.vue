@@ -7,6 +7,7 @@ import {
   CommonDropdownMenuTrigger,
 } from '@suite/ui-kit';
 import { Check } from '@lucide/vue';
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ConnectionColorDot from '#app/shared/components/ConnectionColorDot.vue';
@@ -18,11 +19,14 @@ import PickerTrigger from './PickerTrigger.vue';
 
 // The environment picker (suite integration §5.1): only with an active Project; its environments in their tag
 // colours, and Edit environments…. Its trigger is the environment pill (design-language design §3 item 5); like the
-// Project picker it shows only with labs.projects on.
+// Project picker it shows only with labs.projects on. Its tooltip says it is the Project's environment, with the tag in
+// words, since the status bar's pill is the connection's and the two can differ (UI clarity audit 2, item 6).
 const { t } = useI18n();
 const flag = useProjectsFlag();
 const store = useProjectsStore();
 const ui = useProjectsUiStore();
+/** The active environment's tag, in words: the pill shows it only as a colour. */
+const tagName = computed(() => (store.active ? t(`shell.environment.${store.active.environment.tag}`) : ''));
 </script>
 
 <template>
@@ -31,8 +35,12 @@ const ui = useProjectsUiStore();
       <PickerTrigger
         bare
         :label="store.active.environment.name"
-        :tooltip="t('projects.picker.environmentTooltip', { name: store.active.environment.name })"
-        :aria-label="t('projects.picker.environmentLabel', { name: store.active.environment.name })"
+        :tooltip="
+          t('projects.picker.environmentTooltip', { name: store.active.environment.name, tag: tagName })
+        "
+        :aria-label="
+          t('projects.picker.environmentLabel', { name: store.active.environment.name, tag: tagName })
+        "
         data-testid="projects.environment.trigger"
       >
         <EnvironmentBadge

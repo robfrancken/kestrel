@@ -4,8 +4,11 @@ import { shallowRef } from 'vue';
 
 // What the projects feature's dialogs and menus show. Commands set it; ProjectsOverlay renders it.
 
+/** The overview's Project when there is none to show: it opens on its empty state. */
+export const NO_PROJECT = '';
+
 export const useProjectsUiStore = defineStore('projects.ui', () => {
-  /** The Project the overview shows; null: the overview is closed. */
+  /** The Project the overview shows; NO_PROJECT: its empty state; null: the overview is closed. */
   const overview = shallowRef<string | null>(null);
   /** The overview opens on its environment editor. */
   const editingEnvironments = shallowRef(false);

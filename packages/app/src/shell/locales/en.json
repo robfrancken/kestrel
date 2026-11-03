@@ -177,6 +177,9 @@
       "staging": "Staging",
       "production": "Production"
     },
+    "envCue": {
+      "tooltip": "{label}: this window has a connection open in that environment. Its colour shows in every applet."
+    },
     "riskClass": {
       "write": "Write",
       "destructive": "Destructive",
@@ -199,7 +202,7 @@
     "home": {
       "title": "Home",
       "search": "Jump to a project, database, table or server",
-      "newProject": "New project",
+      "newProject": "Open folder as Project…",
       "newConnection": "New connection",
       "age": {
         "now": "Just now",
@@ -223,9 +226,9 @@
           "action": "Import…"
         },
         "project": {
-          "title": "Create a project",
-          "body": "Group a codebase's databases, servers and environments, with safety rules for production.",
-          "action": "New project"
+          "title": "Open a folder as a Project",
+          "body": "Pick a codebase's folder to group its databases, servers and environments, with safety rules for production.",
+          "action": "Open folder as Project…"
         },
         "palette": "Search or run any command",
         "home": "Come back Home"

@@ -347,7 +347,7 @@ describe('the Home view', () => {
     expect(byTestId('home.section.activity')?.parentElement?.getAttribute('data-columns')).toBe('1');
   });
 
-  it('leads with the search field, New project and New connection, the one primary button', async () => {
+  it('leads with the search field, Open folder as Project… and New connection, the one primary button', async () => {
     const ran: string[] = [];
     const withCommands = (commands: { id: string; title: string; run(): void }[]) =>
       mountTestApp({
@@ -376,7 +376,7 @@ describe('the Home view', () => {
     ]);
     const project = byTestId('home.action.newProject');
     const connection = byTestId('home.action.newConnection');
-    expect(project?.textContent?.trim()).toBe('New project');
+    expect(project?.textContent?.trim()).toBe('Open folder as Project…');
     expect(project?.getAttribute('data-variant')).toBe('outline');
     expect(connection?.textContent?.trim()).toBe('New connection');
     expect(connection?.getAttribute('data-variant')).toBe('default');
@@ -420,7 +420,11 @@ describe('the Home view', () => {
     expect(paths()).toEqual(['home.empty.path.connect', 'home.empty.path.import', 'home.empty.path.project']);
     const actions = ['connect', 'import', 'project'].map((key) => byTestId(`home.empty.action.${key}`));
     expect(actions.map((a) => a?.getAttribute('data-variant'))).toEqual(['default', 'outline', 'outline']);
-    expect(actions.map((a) => a?.textContent?.trim())).toEqual(['New connection', 'Import…', 'New project']);
+    expect(actions.map((a) => a?.textContent?.trim())).toEqual([
+      'New connection',
+      'Import…',
+      'Open folder as Project…',
+    ]);
     for (const action of actions) action?.click();
     await settle();
     expect(ran).toEqual(['connect', 'import', 'project']);

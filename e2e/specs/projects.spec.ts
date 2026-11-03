@@ -83,7 +83,7 @@ test('a Project: environments, links, the accent, the project file and a missing
   // A window restored on a Project whose folder is gone shows No project.
   rmSync(root, { recursive: true, force: true });
   await reloadApp(page);
-  await expect(page.getByTestId('projects.picker.trigger')).toContainText('No project');
+  await expect(page.getByTestId('projects.picker.trigger')).toContainText('No Project');
   await expect(page.getByTestId('projects.environment.trigger')).toHaveCount(0);
   await expect.poll(() => accent(page)).toBe('');
 });

@@ -16,13 +16,13 @@ The **Scratchpads** sidebar lists your scratchpads in three groups:
 - **Shared**: the scratchpads saved as files in the Project's folder, for everyone on the Project. They're marked **shared**: a file in the Project folder, whose edits stay in {brand} until you choose **Save shared file**. See [Shared scratchpads](#shared-scratchpads).
 - **Global**: scratchpads that belong to no Project. They're there whichever Project you're in.
 
-With **No project** chosen, only **Global** shows. Show or hide the sidebar with <kbd>⌘B</kbd> / <kbd>Ctrl+B</kbd>, and drag its edge to make it wider.
+With **No Project** chosen, only **Global** shows. Show or hide the sidebar with <kbd>⌘B</kbd> / <kbd>Ctrl+B</kbd>, and drag its edge to make it wider.
 
 Click a scratchpad to open it in a tab; one that's already open comes to the front. Close a tab with its **×**, a middle click, or <kbd>⌘W</kbd> / <kbd>Ctrl+W</kbd>. The left and right arrow keys move between tabs. Your open tabs belong to the window, and come back with it.
 
 ## New, rename and delete
 
-**New scratchpad** is the button at the top of the sidebar, the button on the start page, and a command in the [command palette](../guide/command-palette.md). The new scratchpad is called "Scratchpad 1" (or the next free number), opens in a tab, and belongs to the Project and environment you're in, or to no Project when **No project** is chosen.
+**New scratchpad** is the button at the top of the sidebar, the button on the start page, and a command in the [command palette](../guide/command-palette.md). The new scratchpad is called "Scratchpad 1" (or the next free number), opens in a tab, and belongs to the Project and environment you're in, or to no Project when **No Project** is chosen.
 
 You can also start one from elsewhere: the **New scratchpad** hand-off in an environment of the [Projects overview](../guide/projects.md#the-projects-overview) starts it in that environment, and so does the `tinker here` verb in the [command palette](../guide/command-palette.md#verbs).
 

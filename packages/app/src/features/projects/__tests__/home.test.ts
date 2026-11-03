@@ -138,7 +138,7 @@ describe('the Projects section', () => {
     expect(useProjectsUiStore().tab).toBe('timeline');
   });
 
-  it('runs Manage projects from All projects', async () => {
+  it('runs Manage Projects from All Projects', async () => {
     app = await mountProjects();
     const execute = vi.spyOn(app.shell.featureContext.commands, 'execute');
     (await waitFor('home.link.projects')).click();
@@ -164,15 +164,32 @@ describe('the Projects section', () => {
     ctx.core = real;
   });
 
-  it('opens the Project overview from its card', async () => {
+  // UI clarity audit 2, item 20: the card says it opens the overview, and Use in this window is the switch.
+  it('opens the Project overview from its card, which says so', async () => {
     app = await mountProjects();
-    (await waitFor(`home.card.project.${PROJECT_IDS.shop}`)).click();
+    const card = await waitFor(`home.card.project.${PROJECT_IDS.shop}`);
+    expect(card.getAttribute('title')).toBe("Show shop's overview");
+    card.click();
     await waitFor('projects.overview');
     expect(useProjectsUiStore().overview).toBe(PROJECT_IDS.shop);
     expect(app.shell.workspace.home).toBe(true);
   });
 
-  it('runs Open folder as Project from New project', async () => {
+  it('makes a Project the window’s from Use in this window, which the active card leaves out', async () => {
+    app = await mountProjects();
+    const use = await waitFor(`home.card.project.${PROJECT_IDS.shop}.use`);
+    expect(use.getAttribute('aria-label')).toBe('Use in this window');
+    expect(use.getAttribute('title')).toBe(
+      'Use shop in this window: every applet shows its sites, deploy targets and links',
+    );
+    use.click();
+    await until(() => app?.shell.workspace.activeProject?.projectId === PROJECT_IDS.shop);
+    expect(useProjectsUiStore().overview).toBeNull();
+    await until(() => byTestId(`home.card.project.${PROJECT_IDS.shop}.use`) === null);
+    expect(byTestId(`home.card.project.${PROJECT_IDS.oldShop}.use`)).toBeNull();
+  });
+
+  it('runs Open folder as Project from the hero button', async () => {
     app = await mountProjects();
     // The hero row is the shell's, so it runs the command through the shell's command service.
     const execute = vi.spyOn(app.shell.commands, 'execute');

@@ -52,12 +52,25 @@ describe('the sidebar', () => {
 });
 
 describe('the empty states', () => {
-  it('says deploys belong to a Project without one', async () => {
+  it('says deploys belong to a Project without one, and offers to open a folder when there are none', async () => {
     app = await mountDeploy({ project: null });
+    app.mock.state.projectRecords.clear();
     await showDeploy(app, 'deploy.empty.noProject');
     expect(textOf('deploy.empty.noProject')).toContain('Deploys belong to a Project.');
     expect(textOf('deploy.empty.noProject')).toContain('each of its environments appears here');
     expect(byTestId('deploy.empty.noProject.action')?.textContent).toContain('Open folder as Project…');
+  });
+
+  // UI clarity audit 2, item 21: with Projects there, the way in is choosing one, not making another.
+  it('offers Choose a Project… when Projects exist but the window has none', async () => {
+    app = await mountDeploy({ project: null });
+    await showDeploy(app, 'deploy.empty.noProject');
+    await until(
+      () => byTestId('deploy.empty.noProject.action')?.textContent?.includes('Choose a Project…') === true,
+    );
+    expect(textOf('deploy.empty.noProject')).toContain('Pick which Project this window works on');
+    await click('deploy.empty.noProject.action');
+    await waitFor('projects.picker.menu');
   });
 
   it('offers to add an environment the recipe has no entry for, in the Recipe tab', async () => {

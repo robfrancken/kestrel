@@ -260,7 +260,7 @@
         },
         "ladder": {
           "label": "Safety ladder",
-          "description": "How careful each applet is before a risky action, per environment tag and risk class."
+          "description": "How careful each applet is before a risky action, per environment and risk class."
         }
       },
       "transfer": {
@@ -482,15 +482,15 @@
         "failed": "Couldn’t open the themes folder"
       },
       "remove": {
-        "button": "Remove…",
-        "title": "Remove theme?",
-        "message": "“{name}” will be deleted from your themes folder.",
-        "confirm": "Remove",
-        "failed": "Couldn’t remove the theme"
+        "button": "Delete theme…",
+        "title": "Delete theme?",
+        "message": "“{name}” is deleted from your themes folder. It can't be undone.",
+        "confirm": "Delete theme",
+        "failed": "Couldn’t delete the theme"
       }
     },
     "protection": {
-      "intro": "How careful {brand} is before a risky action, for each environment tag and kind of action. A team’s project file can make these stricter for its environments, never looser.",
+      "intro": "How careful {brand} is before a risky action, for each environment and kind of action. A team’s project file can make these stricter for its environments, never looser.",
       "environment": "Environment",
       "cellLabel": "{environment}: {riskClass}",
       "readOnly": "Database read-only for code runs",
