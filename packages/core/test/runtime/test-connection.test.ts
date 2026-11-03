@@ -245,6 +245,23 @@ describe('connections.test', () => {
     });
   });
 
+  // 02 §5.az: the draft's own host and port, not the tunnel's local end; a TLS error names neither.
+  it.each([
+    ['CONNECTION_REFUSED', { host: 'db.internal', port: 5432 }],
+    ['CONNECTION_TIMEOUT', { host: 'db.internal', port: 5432 }],
+    ['TLS_ERROR', undefined],
+  ] as const)('names where %s was going', async (code, data) => {
+    const { tester } = setup({ failWith: { code, message: 'nope', retryable: false } });
+    const result = await tester.test(draftOf(), windowA);
+    expect(result.steps.find((s) => s.status === 'error')?.error?.data).toEqual(data);
+  });
+
+  it('names no host and port for a refused socket (review of #561)', async () => {
+    const { tester } = setup({ failWith: { code: 'CONNECTION_REFUSED', message: 'nope', retryable: false } });
+    const result = await tester.test(draftOf({ socketPath: '/tmp/.s.PGSQL.5432' }), windowA);
+    expect(result.steps.find((s) => s.status === 'error')?.error).not.toHaveProperty('data.host');
+  });
+
   it('maps an SSH failure to its hop, skips the rest and closes nothing left open', async () => {
     const tunnelFail = {
       code: 'SSH_TUNNEL_FAILED' as const,

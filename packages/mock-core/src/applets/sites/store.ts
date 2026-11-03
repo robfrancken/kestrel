@@ -121,8 +121,14 @@ export function sitesOf(mock: MockState): SitesStore {
   return store;
 }
 
-export function sitesError(code: SuiteErrorCode, message: string, reason: SitesReason, hint?: string): Error {
-  return suiteError(code, message, { data: { reason }, ...(hint === undefined ? {} : { hint }) });
+export function sitesError(
+  code: SuiteErrorCode,
+  message: string,
+  reason: SitesReason,
+  hint?: string,
+  data: object = {},
+): Error {
+  return suiteError(code, message, { data: { ...data, reason }, ...(hint === undefined ? {} : { hint }) });
 }
 
 export function siteRecord(mock: MockState, siteId: string): SiteRecord {

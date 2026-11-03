@@ -41,7 +41,7 @@ describe('detectCode', () => {
   it('rejects TOOL_NOT_FOUND for a code.phpBinary that does not run', async () => {
     await expect(
       detectCode(null, { ...defaultSettings(), 'code.phpBinary': '/no/such/php' }, notAsked),
-    ).rejects.toMatchObject({ code: 'TOOL_NOT_FOUND' });
+    ).rejects.toMatchObject({ code: 'TOOL_NOT_FOUND', data: { tool: 'php' } });
   });
 
   // ROB-121: the code.phpBinary setting is a program the user configured, so it runs only once they approved it.

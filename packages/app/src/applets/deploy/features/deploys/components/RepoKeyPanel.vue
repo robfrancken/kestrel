@@ -21,6 +21,8 @@ const store = useTargetsStore();
 
 const state = shallowRef<DeployRepoKeyState | null>(null);
 const busy = shallowRef(false);
+/** Why Create deploy key and Trust wait: an answer on its way. */
+const busyOff = computed(() => (busy.value ? t('deploy.off.repoKey') : null));
 
 const where = () => serverParams(store.projectId ?? '', props.target, props.serverId);
 
@@ -63,8 +65,8 @@ async function copy(): Promise<void> {
 <template>
   <section class="grid gap-2" data-testid="deploy.repoKey">
     <h3 class="text-text text-sm font-semibold">{{ t('deploy.repoKey.title') }}</h3>
-    <p v-if="busy" class="text-text-3 text-xs" data-testid="deploy.repoKey.disabledReason">
-      {{ t('deploy.off.repoKey') }}
+    <p v-if="busyOff" class="text-text-3 text-xs" data-testid="deploy.repoKey.disabledReason">
+      {{ busyOff }}
     </p>
     <template v-if="state">
       <template v-if="state.key">
@@ -89,9 +91,13 @@ async function copy(): Promise<void> {
       </template>
       <div v-else class="flex flex-wrap items-center gap-2">
         <span class="text-text-2 text-xs">{{ t('deploy.repoKey.none') }}</span>
-        <CommonButton size="sm" :disabled="busy" data-testid="deploy.repoKey.create" @click="create">{{
-          t('deploy.repoKey.create')
-        }}</CommonButton>
+        <CommonButton
+          size="sm"
+          :disabled-reason="busyOff"
+          data-testid="deploy.repoKey.create"
+          @click="create"
+          >{{ t('deploy.repoKey.create') }}</CommonButton
+        >
       </div>
       <div
         class="border-line grid gap-1.5 rounded-md border px-3 py-2 text-xs"
@@ -122,7 +128,7 @@ async function copy(): Promise<void> {
               size="sm"
               variant="outline"
               class="justify-self-start"
-              :disabled="busy"
+              :disabled-reason="busyOff"
               data-testid="deploy.repoKey.trustHost"
               @click="trust"
               >{{ t('deploy.repoKey.trust', { type: hostKey.type }) }}</CommonButton

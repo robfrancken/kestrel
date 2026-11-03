@@ -233,7 +233,8 @@ async function save(): Promise<void> {
       <CommonButton
         size="sm"
         class="ml-auto"
-        :disabled="changes.length === 0 || saving || newProblem !== null"
+        :disabled="newProblem !== null"
+        :disabled-reason="saveOff"
         data-testid="deploy.env.save"
         @click="save"
         >{{ server ? t('deploy.env.save', { server }) : t('deploy.env.saveAny') }}</CommonButton

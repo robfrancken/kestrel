@@ -158,14 +158,14 @@ SQL in {applet.database} follows each connection's safe mode instead; team floor
 
 ## History
 
-<DocsScreenshot name="settings-history" alt="Settings, History section: Query history: keep for, Query history: maximum entries, and Clear all history" caption="Settings: History" light-only />
+<DocsScreenshot name="settings-history" alt="Settings, History section: Query history: keep for, Query history: maximum entries, and Clear query history…" caption="Settings: History" light-only />
 
 | Setting                            | What it does                                                                                                                                           |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Query history: keep for**        | Days to keep query history, for every connection. Lowering it deletes older entries for good, at the next start or within a day. 0 keeps them forever. |
 | **Query history: maximum entries** | Applies to every connection. Lowering it deletes the oldest entries for good, at the next start or within a day. 0 means no limit.                     |
 
-**Clear all history** deletes the query history of every connection. It asks first, and it can't be undone. [History and saved queries](../database/history.md) explains the history.
+**Clear query history…** deletes the query history of every connection. {applet.code} runs, Project timelines and recorded requests stay. It asks first, and it can't be undone. [History and saved queries](../database/history.md) explains the history.
 
 ## Servers
 
@@ -204,7 +204,7 @@ Every action in {brand} is a command, and every command can have a shortcut. Thi
 
 - **Search by command or shortcut** filters the list.
 - **Change** records a new shortcut: press the keys, or Escape to cancel.
-- If the keys already belong to another command, {brand} says so. Choose **Use it for …** to move the shortcut, or **Keep it for …** to leave it where it was.
+- If the keys already belong to another command that can run at the same moment, {brand} says so. Choose **Use it for …** to move the shortcut, or **Keep it for …** to leave it where it was. A shortcut that commands of different applets share, or that {brand} gives to different commands for different times, such as <kbd>⌘.</kbd> for **Cancel deploy** and **Discard plan**, doesn't clash: the row says **They don't clash**. A shortcut you set yourself clashes with every command of the same applet, and every suite-wide one, that already has it.
 - **Remove shortcut** removes a command's shortcut. **Reset** puts back its default.
 - **Reset all shortcuts** puts every shortcut back to its default.
 

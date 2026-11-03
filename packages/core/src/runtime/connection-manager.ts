@@ -36,6 +36,7 @@ import { cloudSignIn, signInRules } from './cloud-session';
 import { requireConnectionFiles } from './connection-files';
 import { ConnectionRuntime, notOpenError, type RuntimeConnector } from './connection-runtime';
 import { registerInternals } from './internals';
+import { withEndpoint } from './endpoint';
 import { effectiveLevel } from './levels';
 import { createManagedSession, type RuntimeSession } from './managed-session';
 import { readOnlyStatements } from './session-read-only';
@@ -372,7 +373,14 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
         try {
           driver = await descriptor.connect(await paramsFor(database, as), signal);
         } catch (error) {
-          const masked = maskError(error, as.output);
+          const masked = maskError(
+            withEndpoint(
+              error,
+              { ...config, port: config.port ?? descriptor.info.defaultPort },
+              tunnel !== null,
+            ),
+            as.output,
+          );
           if (typeof masked === 'object' && masked !== null) fromDriver.add(masked);
           throw masked;
         }

@@ -102,7 +102,7 @@ async function guarded<T>(call: ProviderCall, work: (watch: Watch) => Promise<T>
     if (timedOut) throw suiteError('TIMEOUT', `${call.host} didn't answer in time`, { retryable: true });
     if (call.signal.aborted) throw suiteError('CANCELLED', 'The request was cancelled');
     if (isSuiteError(error)) throw error;
-    throw networkError(error, call.host);
+    throw networkError(error, call.host, call.baseUrl);
   } finally {
     clearTimeout(total);
     clearTimeout(phase);

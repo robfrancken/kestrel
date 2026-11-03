@@ -149,6 +149,21 @@ describe('with a second applet', () => {
     expect(app.shell.workspace.activeApplet).toBe('database');
   });
 
+  // UI clarity audit 2, item 33: the palette names the applet another applet's matching command belongs to.
+  it("says which applet a matching command of another applet runs in, and doesn't run it", async () => {
+    app = await withLabs();
+    app.shell.palette.value = true;
+    await settle();
+    const input = byTestId('shell.palette.input') as HTMLInputElement;
+    input.value = 'run the bench';
+    input.dispatchEvent(new Event('input'));
+    await settle();
+    expect(byTestId('shell.palette.hidden.labsBench.run')?.textContent).toContain('Only in Labs');
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    await settle();
+    expect(labsRuns).toEqual([]);
+  });
+
   it("scopes an applet's commands, panels and welcome view to it", async () => {
     app = await withLabs();
     await openConnection(app, CONNECTION_IDS.localSqlite);

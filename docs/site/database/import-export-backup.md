@@ -6,7 +6,7 @@ Move data in and out of your databases. Every transfer runs in the background as
 
 ## Jobs
 
-The **Jobs** tab of the bottom panel lists running and finished imports, exports, SQL files, backups and restores. While a job runs, the status bar shows how many are running; click it to open the panel. For each job the panel shows its progress, with **Stop job** while it runs (what the job has already written to the database stays), **Reveal in folder** for the file it wrote, and **Show log** when it failed. **Clear finished** empties the list.
+The **Jobs** tab of the bottom panel lists running and finished imports, exports, SQL files, backups and restores. While a job runs, the status bar shows how many are running; click it to open the panel. For each job the panel shows its progress, with **Stop job** while it runs (an import in one transaction is rolled back, so nothing it wrote stays; otherwise what the job has already written stays), **Reveal in folder** for the file it wrote, and **Show log** when it failed. **Clear finished** empties the list.
 
 <DocsScreenshot name="jobs" alt="The Jobs tab of the bottom panel under the orders table: a backup to /Users/me/backups/shop.sql and an export to /Users/me/exports/orders.csv, both Succeeded, with Reveal in folder and Clear finished" caption="The Jobs panel" />
 

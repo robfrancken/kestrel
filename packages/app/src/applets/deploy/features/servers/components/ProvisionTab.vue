@@ -24,6 +24,8 @@ import WarningList from './WarningList.vue';
 const { t } = useI18n();
 const page = useServerPageStore();
 const provision = useProvisionStore();
+/** Why Check again is off: a check on its way. */
+const checkingOff = computed(() => (provision.checking ? t('deploy.server.off.checking') : null));
 const runs = useProvisionRunsStore();
 if (page.serverId !== null) void provision.show(page.serverId);
 
@@ -112,16 +114,16 @@ const failed = computed(() => check.value?.preconditions.some((p) => p.status ==
         <CommonButton
           size="sm"
           variant="outline"
-          :disabled="provision.checking"
+          :disabled-reason="checkingOff"
           data-testid="deploy.provision.recheck"
           @click="provision.recheck()"
           >{{ t('deploy.provision.recheck') }}</CommonButton
         >
         <span
-          v-if="provision.checking"
+          v-if="checkingOff"
           class="text-text-3 text-xs"
           data-testid="deploy.provision.recheck.disabledReason"
-          >{{ t('deploy.server.off.checking') }}</span
+          >{{ checkingOff }}</span
         >
       </div>
       <template v-else-if="check">

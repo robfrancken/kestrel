@@ -253,6 +253,13 @@ const testid = (row: KeymapRow, part: string): string => `settings.keymap.row.${
             {{ t('settings.keymap.keep', { command: label(row.title) }) }}
           </CommonButton>
         </div>
+        <p
+          v-if="row.shared.length > 0 && row.binding"
+          class="text-text-3 col-span-2 text-xs"
+          :data-testid="testid(row, 'shared')"
+        >
+          {{ t('settings.keymap.shared', { key: row.binding, others: names(row.shared) }) }}
+        </p>
       </li>
     </ul>
   </div>

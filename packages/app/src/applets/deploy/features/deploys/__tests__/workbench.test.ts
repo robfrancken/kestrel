@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { inert } from '#app/shell/__tests__/tooltip';
 import { useRunStore } from '../stores/run';
 import { useDeployUiStore } from '../stores/ui';
 import {
@@ -57,6 +58,9 @@ describe('the empty states', () => {
     expect(textOf('deploy.empty.noProject')).toContain('Deploys belong to a Project.');
     expect(textOf('deploy.empty.noProject')).toContain('each of its environments appears here');
     expect(byTestId('deploy.empty.noProject.action')?.textContent).toContain('Open folder as Project…');
+    // UI clarity audit 2, item 30: with no environment to deploy to, Deploy… is off, as Roll back is.
+    expect(app.shell.commands.enabled('deploy.deploy')).toBe(false);
+    expect(app.shell.commands.enabled('deploy.rollback')).toBe(false);
   });
 
   it('offers to add an environment the recipe has no entry for, in the Recipe tab', async () => {
@@ -167,13 +171,12 @@ describe('a deploy', () => {
     expect(textOf('deploy.plan.gate.other')).toContain('Approved');
     expect(textOf('deploy.plan.warning.gateNotMet')).toContain('A required release gate isn’t met');
     expect(textOf('deploy.plan.rung')).toBe('Deploys here: type to confirm (release gate)');
-    const approve = byTestId('deploy.plan.approve') as HTMLButtonElement;
-    expect(approve.disabled).toBe(true);
+    expect(inert('deploy.plan.approve')).toBe(true);
     await type('deploy.plan.overrideReason', '   ');
-    expect(approve.disabled).toBe(true);
+    expect(inert('deploy.plan.approve')).toBe(true);
     const approved = watchParams(app, 'deploy.approve');
     await type('deploy.plan.overrideReason', 'Hotfix for the outage');
-    expect(approve.disabled).toBe(false);
+    expect(inert('deploy.plan.approve')).toBe(false);
     await click('deploy.plan.approve');
     await click('projects.confirm.run');
     await until(() => approved.length === 1);
@@ -201,6 +204,12 @@ describe('a deploy', () => {
     ).deployId;
     useDeployUiStore().openRun(id);
     await until(() => state() === 'Waiting for approval', 15_000);
+    // UI clarity audit 2, item 30: the header's button and the palette both say Discard plan while it waits.
+    expect(textOf('deploy.plan.discard')).toBe('Discard plan');
+    expect(textOf('deploy.run.cancel')).toBe('Discard plan');
+    expect(app.shell.commands.enabled('deploy.discardPlan')).toBe(true);
+    expect(app.shell.commands.enabled('deploy.cancel')).toBe(false);
+    expect(app.shell.commands.enabled('deploy.deploy')).toBe(true);
     await click('deploy.plan.discard');
     await until(() => state() === 'Discarded');
   });
@@ -233,7 +242,7 @@ describe('the recipe', () => {
     await showTab('recipe');
     await type('deploy.recipe.php', 'eight');
     expect(textOf('deploy.recipe.php.error')).toBe('A PHP version such as 8.3.');
-    expect((byTestId('deploy.recipe.save') as HTMLButtonElement).disabled).toBe(true);
+    expect(inert('deploy.recipe.save')).toBe(true);
     await type('deploy.recipe.php', '8.4');
     expect(byTestId('deploy.recipe.php.error')).toBeNull();
     const saved = watchParams(app, 'deploy.recipe.save');

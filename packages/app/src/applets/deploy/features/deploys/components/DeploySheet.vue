@@ -25,6 +25,8 @@ const store = useTargetsStore();
 const ui = useDeployUiStore();
 const ref = shallowRef('');
 const starting = shallowRef(false);
+/** Why Start waits: the deploy is starting. Fields to fix say so beside them. */
+const startOff = computed(() => (starting.value ? t('deploy.off.sheet') : null));
 
 watch(
   () => ui.sheet,
@@ -88,16 +90,20 @@ async function start(): Promise<void> {
         >
           {{ t('deploy.sheet.invalidRef') }}
         </p>
-        <p v-if="starting" class="text-text-3 text-xs" data-testid="deploy.sheet.start.disabledReason">
-          {{ t('deploy.off.sheet') }}
+        <p v-if="startOff" class="text-text-3 text-xs" data-testid="deploy.sheet.start.disabledReason">
+          {{ startOff }}
         </p>
         <CommonDialogFooter class="pt-3">
           <CommonButton type="button" variant="outline" data-testid="deploy.sheet.cancel" @click="close">{{
             t('deploy.sheet.cancel')
           }}</CommonButton>
-          <CommonButton type="submit" :disabled="!valid || starting" data-testid="deploy.sheet.start">{{
-            t('deploy.sheet.start')
-          }}</CommonButton>
+          <CommonButton
+            type="submit"
+            :disabled="!valid"
+            :disabled-reason="startOff"
+            data-testid="deploy.sheet.start"
+            >{{ t('deploy.sheet.start') }}</CommonButton
+          >
         </CommonDialogFooter>
       </form>
     </CommonDialogContent>

@@ -1,5 +1,6 @@
 import {
   cloudConflict,
+  endpointData,
   suiteError,
   SuiteErrorException,
   isSuiteError,
@@ -553,6 +554,13 @@ export async function testConnection(
           code: 'CONNECTION_REFUSED' as const,
           message: `connect ECONNREFUSED ${draft.host}:${draft.port ?? ''}`,
           retryable: true,
+          // As the core: the engine's default port when the draft has none.
+          data: {
+            ...endpointData(
+              draft.host,
+              draft.port ?? driverInfo(draft.engine, driversFor(mock.scenario))?.defaultPort,
+            ),
+          },
         }
       : null;
   let ok = true;

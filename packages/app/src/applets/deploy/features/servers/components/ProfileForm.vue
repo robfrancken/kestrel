@@ -30,6 +30,8 @@ import AuthorizedKeys from './AuthorizedKeys.vue';
 const { t } = useI18n();
 const page = useServerPageStore();
 const provision = useProvisionStore();
+/** Why Plan waits: an answer on its way. */
+const busyOff = computed(() => (provision.busy ? t('deploy.server.off.busy') : null));
 
 const draft = computed(() => provision.draft!);
 const facts = computed(() => provision.check?.facts ?? null);
@@ -220,15 +222,12 @@ const SWITCHES = ['redis', 'unattendedUpgrades', 'fail2ban'] as const;
       {{ t(`deploy.provision.invalid.${provision.invalid}`) }}
     </p>
     <div class="flex flex-wrap items-center gap-2">
-      <CommonButton type="submit" :disabled="provision.busy" data-testid="deploy.provision.plan">{{
+      <CommonButton type="submit" :disabled-reason="busyOff" data-testid="deploy.provision.plan">{{
         t('deploy.provision.planAction')
       }}</CommonButton>
-      <span
-        v-if="provision.busy"
-        class="text-text-3 text-xs"
-        data-testid="deploy.provision.plan.disabledReason"
-        >{{ t('deploy.server.off.busy') }}</span
-      >
+      <span v-if="busyOff" class="text-text-3 text-xs" data-testid="deploy.provision.plan.disabledReason">{{
+        busyOff
+      }}</span>
     </div>
   </form>
 </template>

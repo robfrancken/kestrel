@@ -16,7 +16,7 @@ With the pull request's repository open as a [Project](../guide/projects.md) and
 
 1. **Run locally** opens {applet.sites}'s **Run branch** dialog, filled in with the pull request: a branch such as `pr-128`, fetched from GitHub's `refs/pull/128/head`. The dialog shows what it will do, and warns first when the pull request comes from a fork, whose code you haven't seen.
 2. Nothing runs until you press **Run** there. While {applet.sites} sets the branch up, the target bar shows the step it's on, such as **Installing Composer packages…**, with its progress.
-3. When the site is ready, the target bar shows its address, **Open site**, and a menu with **Open in {applet.sites}**, **Reset to clean state** (a fresh copy of the branch's database), **Open database**, and **Update the branch site** when the site serves an older commit than the one you test. **Start over at** _head_**, clear results…** there starts a new session at the pull request's head; when the branch site serves another commit, a note says it keeps serving that one until you update it.
+3. When the site is ready, the target bar shows its address, **Open site**, and a menu with **Open in {applet.sites}**, **Reset to clean state** (a fresh copy of the branch's database), **Open database**, and **Update the branch site** when the site serves an older commit than the one you test. **Start over at** _head_ **without results…** there starts a new session at the pull request's head; when the branch site serves another commit, a note says it keeps serving that one until you update it.
 
 If a step fails, the target bar names it, with **Open in {applet.sites}**, where its log is. Without a Project for the repository, **Run locally** offers **Open folder as Project…** instead.
 
@@ -75,10 +75,10 @@ When someone pushes to the pull request after you tested it, a banner says what 
 
   Test the steps marked **To re-test**: giving a step a result clears its marks. With [Run locally](#run-locally), **Update the branch site** in the target bar moves the branch site to the new commit; with an address, make sure it serves the new commit.
 
-- **Start over at 9b8e7d1, clear results…** (also **Start over at the new head** in the command palette) tests the new commit from the beginning, after asking. The session you leave stays in your history, but its results don't carry over.
+- **Start over at 9b8e7d1 without results…** (also **Start over at the new head** in the command palette) tests the new commit from the beginning, after asking. The session you leave stays in your history, but its results don't carry over.
 - Or [sign off](./signing-off.md) what you tested. GitHub shows that review as outdated.
 
-**Move to … keep results** re-tests every step when it can't tell what changed: when the pull request's history was rewritten, such as by a force-push (the banner says **its history changed since you tested**), when the new commits change more than 300 files, or when the base changed (below).
+**Move to … keep results** re-tests every step when it can't tell what changed: when the new commits change more than 300 files, or when the base changed (below). When the pull request's history was rewritten, such as by a force-push, the banner says **its history changed since you tested**, and the button is **Move to** _head_**, show earlier results**: every step is tested again, and each shows its earlier result.
 
 When you sign off an updated session, what's posted says which results were carried, such as `Passed (carried from 3f2a1c0)`.
 

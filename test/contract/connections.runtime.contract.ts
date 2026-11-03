@@ -209,6 +209,42 @@ contract('connections.runtime', ({ test }) => {
     expect(asked).toEqual(['dbPassword']);
   });
 
+  // 2.49.0 (02 §5.az): a refused connection names the host and port it was going to, and never the password; a draft
+  // without a port names the engine's default (review of #561).
+  const unreachable = (port: number | null) => ({
+    name: 'unreachable',
+    engine: 'postgres' as const,
+    groupId: null,
+    color: null,
+    environment: 'development' as const,
+    safeMode: 'default' as const,
+    host: 'refused.invalid',
+    port,
+    socketPath: null,
+    database: 'postgres',
+    user: 'nobody',
+    file: null,
+    ssl: { mode: 'disable' as const, caFile: null, certFile: null, keyFile: null },
+    ssh: null,
+    options: {},
+    secretPolicy: {},
+    secrets: { dbPassword: 'pw-contract-7' },
+  });
+
+  for (const [port, named] of [
+    [6543, 6543],
+    [null, 5432],
+  ] as const)
+    test(`names the host and port of a server it cannot reach (port ${String(port)})`, async ({ core }) => {
+      const result = await core.connections.test({ draft: unreachable(port) });
+      expect(result.ok).toBe(false);
+      expect(result.steps.find((s) => s.step === 'tcp')).toMatchObject({
+        status: 'error',
+        error: { code: 'CONNECTION_REFUSED', data: { host: 'refused.invalid', port: named } },
+      });
+      expect(JSON.stringify(result)).not.toContain('pw-contract-7');
+    });
+
   test('stops at a failing pre-connect command and skips the rest', async ({ core, target }) => {
     const result = await withSteps(core, target, { preConnect: command(target, 1) });
     expect(result.ok).toBe(false);

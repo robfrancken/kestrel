@@ -3,6 +3,7 @@ import { parseDeepLink, PREFLIGHT_WARNINGS, type PullPreflight } from '@suite/co
 import { PROJECT_IDS } from '@suite/mock-core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { inert } from '#app/shell/__tests__/tooltip';
 import { useReviewStore } from '../stores/review';
 import { useSessionStore } from '../stores/session';
 import {
@@ -182,7 +183,7 @@ describe('Deploy this…', () => {
     await app!.shell.commands.execute('review.finish');
     await waitFor('review.finish.dialog');
     if (verdict === 'comment') await click('review.finish.verdict.comment');
-    await until(() => byTestId('review.finish.post')?.hasAttribute('disabled') === false);
+    await until(() => byTestId('review.finish.post') !== null && !inert('review.finish.post'));
     await click('review.finish.post');
     await waitFor('review.finish.result');
   }

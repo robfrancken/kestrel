@@ -1,5 +1,7 @@
 import path from 'node:path';
 
+import { toolData } from '@suite/contracts';
+
 import { findGit, runGit, type GitOutput } from '#core/util/local-git';
 import { sitesError } from '../view';
 
@@ -14,7 +16,8 @@ const QUERY_TIMEOUT_MS = 15_000;
 /** The git binary on PATH or the usual install folders; TOOL_NOT_FOUND (gitNotFound) without one. */
 export function gitBinary(platform: NodeJS.Platform = process.platform): string {
   const found = findGit(platform);
-  if (found === null) throw sitesError('TOOL_NOT_FOUND', 'git was not found', 'gitNotFound', 'Install git.');
+  if (found === null)
+    throw sitesError('TOOL_NOT_FOUND', 'git was not found', 'gitNotFound', 'Install git.', toolData('git'));
   return found;
 }
 
@@ -61,7 +64,8 @@ const run = (binary: string, args: readonly string[], cwd: string): Promise<GitO
   runGit(binary, args, cwd, {
     timeoutMs: QUERY_TIMEOUT_MS,
     maxBuffer: 4 * 1024 * 1024,
-    missing: () => sitesError('TOOL_NOT_FOUND', 'git was not found', 'gitNotFound', 'Install git.'),
+    missing: () =>
+      sitesError('TOOL_NOT_FOUND', 'git was not found', 'gitNotFound', 'Install git.', toolData('git')),
   });
 
 /** A commit's full id, as git names one (SHA-1 or SHA-256). */

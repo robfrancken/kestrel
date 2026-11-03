@@ -15,6 +15,7 @@ import {
   type SyncSecretsMode,
   type SyncStatus,
   type SyncTarget,
+  toolData,
 } from '@suite/contracts';
 
 import type { SavedPathGrants } from '../files/saved-grants';
@@ -396,7 +397,7 @@ export function createSyncService(deps: SyncServiceDeps): SyncService {
     const binary = (deps.findGit ?? findSystemGit)();
     if (binary === null)
       throw suiteError('TOOL_NOT_FOUND', 'git was not found', {
-        data: { reason: 'gitNotFound' },
+        data: { reason: 'gitNotFound', ...toolData('git') },
         hint: 'Install git 2.24 or later.',
       });
     return binary;

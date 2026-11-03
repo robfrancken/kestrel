@@ -74,7 +74,7 @@ const age = (iso: string): string =>
         variant="ghost"
         size="sm"
         class="justify-self-start"
-        :disabled="runs.loading"
+        :disabled-reason="runs.loading ? t('deploy.server.off.loading') : null"
         data-testid="deploy.provision.history.more"
         @click="runs.more()"
         >{{ t('deploy.server.activity.more') }}</CommonButton
@@ -115,7 +115,7 @@ const age = (iso: string): string =>
       variant="ghost"
       size="sm"
       class="justify-self-start"
-      :disabled="jobs.loading"
+      :disabled-reason="jobs.loading ? t('deploy.server.off.loading') : null"
       data-testid="deploy.server.activity.more"
       @click="jobs.more()"
       >{{ t('deploy.server.activity.more') }}</CommonButton

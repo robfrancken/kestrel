@@ -12,6 +12,8 @@ import { useProvisionStore } from '../stores/provision';
 // every key and comment renders as text.
 const { t } = useI18n();
 const provision = useProvisionStore();
+/** Why Add is off: nothing pasted yet. */
+const pasteOff = computed(() => (provision.paste.trim() === '' ? t('deploy.server.off.paste') : null));
 const keys = computed(() => provision.draft?.keys ?? []);
 const user = computed(() => provision.draft?.deployUser.trim() ?? '');
 const invalid = computed(() => provision.invalid === 'authorizedKeys');
@@ -69,18 +71,14 @@ const invalid = computed(() => provision.invalid === 'authorizedKeys');
         type="button"
         size="sm"
         variant="outline"
-        :disabled="provision.paste.trim() === ''"
+        :disabled-reason="pasteOff"
         data-testid="deploy.provision.key.add"
         @click="provision.addKey()"
         >{{ t('deploy.provision.keys.addAction') }}</CommonButton
       >
     </div>
-    <p
-      v-if="provision.paste.trim() === ''"
-      class="text-text-3 text-xs"
-      data-testid="deploy.provision.key.add.disabledReason"
-    >
-      {{ t('deploy.server.off.paste') }}
+    <p v-if="pasteOff" class="text-text-3 text-xs" data-testid="deploy.provision.key.add.disabledReason">
+      {{ pasteOff }}
     </p>
     <p
       v-if="provision.keyIssue"

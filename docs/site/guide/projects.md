@@ -80,7 +80,7 @@ Click **Edit environments…** in the overview or in the environment picker. Eac
 - The tag, shown as **Protection level**, decides the environment's colour and how careful {brand} is before risky actions on everything linked to the environment. Production is the strictest. It's saved with the Project, and in its project file when it has one.
 - A tag that makes {brand} less careful than before shows **Looser than before**, and **Save** asks first (**Lower protection**). You can raise it again later.
 - Each environment also has a **key**, made from its first name, such as `staging`. Links, the project file and [links you share](./command-palette.md#links) use the key, so renaming an environment later keeps everything pointing at it.
-- Removing an environment that has links asks first and names them: **What is linked to it goes too**.
+- Removing an environment that has links asks first and names them: **These are unlinked**. The connections and servers themselves stay.
 
 When the Project has a project file, saving writes the new environments to it.
 

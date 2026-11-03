@@ -46,4 +46,4 @@ On GitLab, the wrap-up is a note on the merge request.
 
 ## Start over
 
-**Start over at** _head_**, clear results…** starts a new exploratory session, after asking, at the pull request's current commit, with the same charter and time box. Your notes, screenshots and captures move to the new session, each labelled with the commit it was taken on. Keeping results doesn't apply: there are no steps to carry.
+**Start over at** _head_ **without results…** starts a new exploratory session, after asking, at the pull request's current commit, with the same charter and time box. Your notes, screenshots and captures move to the new session, each labelled with the commit it was taken on. Keeping results doesn't apply: there are no steps to carry.

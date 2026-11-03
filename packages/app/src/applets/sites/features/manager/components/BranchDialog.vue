@@ -52,7 +52,7 @@ const runWhy = computed(() => {
   if (branch.planning) return t('sites.branch.why.planning');
   if (branch.applying) return t('sites.why.busy');
   const plan = branch.plan;
-  if (plan === null) return branch.problem ?? t('sites.branch.why.noPlan');
+  if (plan === null) return branch.problem || t('sites.branch.why.noPlan');
   const text = plan.approval.typedText;
   return text !== null && branch.typed !== text ? t('sites.branch.typed', { text }) : undefined;
 });

@@ -1,3 +1,4 @@
+import type { SuiteError } from '@suite/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { harness, signIn, type Harness } from './helpers';
@@ -89,7 +90,9 @@ describe('redaction', () => {
         AbortSignal.timeout(5_000),
       ),
     );
-    expect(error).toMatchObject({ code: 'CONNECTION_REFUSED', retryable: true });
+    // 02 §5.az: the host and port it was going to (the harness's API runs locally), never the path.
+    expect(error).toMatchObject({ code: 'CONNECTION_REFUSED', retryable: true, data: { host: '127.0.0.1' } });
+    expect(Object.keys((error as SuiteError).data ?? {}).sort()).toEqual(['host', 'port']);
     expect(JSON.stringify([error, (error as Error).message])).not.toMatch(/\/user|ghp_/);
   });
 });

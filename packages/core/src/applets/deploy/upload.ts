@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import type { Readable } from 'node:stream';
 
-import { DEPLOY_PLAN_COMMITS_MAX, suiteError, type DeployCommit } from '@suite/contracts';
+import { DEPLOY_PLAN_COMMITS_MAX, suiteError, toolData, type DeployCommit } from '@suite/contracts';
 
 import { findGit, gitEnv, rawBlobOptions, runGit } from '#core/util/local-git';
 import { TarCheck, type TarSummary } from './tar-check';
@@ -73,8 +73,9 @@ function commitOf(line: string): DeployCommit | null {
 
 /** The upload source of the Project folder `root`, with the git on this machine (TOOL_NOT_FOUND without one). */
 export function localSource(root: string, binary: string | null = findGit()): LocalSource {
-  if (binary === null) throw suiteError('TOOL_NOT_FOUND', 'git was not found', { hint: 'Install git.' });
-  const missing = () => suiteError('TOOL_NOT_FOUND', 'git was not found', { hint: 'Install git.' });
+  const missing = () =>
+    suiteError('TOOL_NOT_FOUND', 'git was not found', { hint: 'Install git.', data: { ...toolData('git') } });
+  if (binary === null) throw missing();
   const git = async (args: string[]): Promise<string | null> => {
     const { code, stdout } = await runGit(binary, args, root, {
       timeoutMs: QUERY_TIMEOUT_MS,

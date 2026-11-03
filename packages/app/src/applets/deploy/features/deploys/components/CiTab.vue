@@ -32,6 +32,8 @@ const ci = useCi(
   () => environment.value,
 );
 void ci.load();
+/** Why the CI buttons wait: an answer on its way. */
+const busyOff = computed(() => (ci.busy.value ? t('deploy.off.ci') : null));
 const status = computed(() => ci.status.value);
 const server = computed(() => serverName(props.target, status.value?.serverId) ?? '');
 const unreachable = computed(() => (status.value?.problems.length ?? 0) > 0);
@@ -145,7 +147,7 @@ const canWrite = computed(
           <CommonButton
             v-if="status.state === 'none' && canChange"
             size="sm"
-            :disabled="ci.busy.value"
+            :disabled-reason="busyOff"
             data-testid="deploy.ci.install"
             @click="ci.propose('install')"
             >{{ t('deploy.ci.install') }}</CommonButton
@@ -153,7 +155,7 @@ const canWrite = computed(
           <CommonButton
             v-if="status.state === 'stale' && canChange"
             size="sm"
-            :disabled="ci.busy.value"
+            :disabled-reason="busyOff"
             data-testid="deploy.ci.update"
             @click="ci.propose('install')"
             >{{ t('deploy.ci.update') }}</CommonButton
@@ -162,7 +164,7 @@ const canWrite = computed(
             v-if="status.state !== 'none' && canChange"
             size="sm"
             variant="outline"
-            :disabled="ci.busy.value"
+            :disabled-reason="busyOff"
             data-testid="deploy.ci.rotate"
             @click="ci.propose('rotate')"
             >{{ t('deploy.ci.rotate') }}</CommonButton
@@ -171,14 +173,14 @@ const canWrite = computed(
             v-if="status.state !== 'none' && !unreachable && ci.plan.value === null"
             size="sm"
             variant="outline"
-            :disabled="ci.busy.value"
+            :disabled-reason="busyOff"
             data-testid="deploy.ci.revoke"
             @click="ci.propose('revoke')"
             >{{ t('deploy.ci.revoke') }}</CommonButton
           >
         </div>
-        <p v-if="ci.busy.value" class="text-text-3 text-xs" data-testid="deploy.ci.disabledReason">
-          {{ t('deploy.off.ci') }}
+        <p v-if="busyOff" class="text-text-3 text-xs" data-testid="deploy.ci.disabledReason">
+          {{ busyOff }}
         </p>
       </section>
 
@@ -194,7 +196,7 @@ const canWrite = computed(
         <CommonButton
           size="sm"
           class="justify-self-start"
-          :disabled="ci.busy.value"
+          :disabled-reason="busyOff"
           data-testid="deploy.ci.planAgain"
           @click="ci.planAgain"
           >{{ t('deploy.ci.planAgain') }}</CommonButton
@@ -241,7 +243,7 @@ const canWrite = computed(
             size="sm"
             variant="outline"
             class="justify-self-start"
-            :disabled="ci.busy.value"
+            :disabled-reason="busyOff"
             data-testid="deploy.ci.workflow.write"
             @click="ci.writeWorkflow"
             >{{ t('deploy.ci.workflow.write') }}</CommonButton

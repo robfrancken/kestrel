@@ -161,8 +161,7 @@ function newConnection(): void {
         }}</CommonButton>
         <CommonButton
           v-if="request && request.options.length > 0"
-          :disabled="chosen === ''"
-          :title="chosen === '' ? t('code.why.chooseConnection') : undefined"
+          :disabled-reason="chosen === '' ? t('code.why.chooseConnection') : undefined"
           data-testid="code.picker.continue"
           @click="choose"
           >{{ t('code.picker.continue') }}</CommonButton

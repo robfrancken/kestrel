@@ -198,7 +198,7 @@ function onAddKeydown(event: KeyboardEvent): void {
         <CommonButton
           size="xs"
           :disabled="!titleValid"
-          :title="addWhy"
+          :disabled-reason="addWhy"
           data-testid="review.step.addConfirm"
           @click="add"
           >{{ t('review.step.addConfirm') }}</CommonButton

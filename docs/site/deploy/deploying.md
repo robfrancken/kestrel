@@ -38,7 +38,7 @@ Once the release is prepared, the deploy is **Waiting for approval**, and shows 
 - **The server will reach**: the hosts the server itself contacts, such as your Git host, Packagist and npm.
 - **Deploys here:** how careful the approval is, and where that comes from.
 
-**Discard** throws the prepared release away. The plan holds for 15 minutes: after that, or if something it shows has changed, it says so, and **Refresh plan** checks it again before you can approve.
+**Discard plan** throws the prepared release away. The plan holds for 15 minutes: after that, or if something it shows has changed, it says so, and **Refresh plan** checks it again before you can approve.
 
 ### Migrations
 
@@ -82,7 +82,7 @@ The deploy runs on the server, not in {brand}: closing {brand}, or losing the co
 
 ## Cancel
 
-Click **Cancel**, or press <kbd>⌘.</kbd> / <kbd>Ctrl+.</kbd> (**Cancel deploy**):
+Click **Cancel**, or press <kbd>⌘.</kbd> / <kbd>Ctrl+.</kbd> (**Cancel deploy**). While the deploy waits for approval, the button and the shortcut are **Discard plan**:
 
 - **While preparing**, or **waiting for approval**: the deploy stops and the prepared release is removed. Nothing live changed.
 - **While migrating**: {brand} asks first. Cancelling stops the deploy before the switch, but migrations that already ran stay.

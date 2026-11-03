@@ -343,6 +343,8 @@ describe('the local source', () => {
   });
 
   it('needs git', () => {
-    expect(() => localSource(root, null)).toThrow(expect.objectContaining({ code: 'TOOL_NOT_FOUND' }));
+    expect(() => localSource(root, null)).toThrow(
+      expect.objectContaining({ code: 'TOOL_NOT_FOUND', data: { tool: 'git' } }),
+    );
   });
 });

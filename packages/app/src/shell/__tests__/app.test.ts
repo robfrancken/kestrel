@@ -381,6 +381,20 @@ describe('inset panel and tabs', () => {
     expect(inset?.querySelector('[data-testid="shell.welcome"]')).not.toBeNull();
   });
 
+  // UI clarity audit 2, item 32: the panel toggles are on only where the applet on screen shows that panel.
+  it('offers the right and bottom panel toggles only in a connection workspace', async () => {
+    app = await mountTestApp();
+    const on = (id: string): boolean | undefined =>
+      app!.shell.registry.commands.get(id)?.when?.(app!.shell.context.view);
+    const toggles = ['app.toggleRightPanel', 'app.toggleBottomPanel'];
+    for (const id of toggles) expect(on(id), id).toBe(false);
+    await openConnection(app, CONNECTION_IDS.localSqlite);
+    for (const id of toggles) expect(on(id), id).toBe(true);
+    app.shell.workspace.setActiveApplet('sites');
+    await settle();
+    for (const id of toggles) expect(on(id), id).toBe(false);
+  });
+
   it('puts the tabs and panels on the inset panel, the sidebar on the frame', async () => {
     app = await mountTestApp();
     await openConnection(app, CONNECTION_IDS.localSqlite);

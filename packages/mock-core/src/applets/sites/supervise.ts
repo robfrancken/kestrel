@@ -1,4 +1,4 @@
-import { suiteError, type SiteProcess, type SiteRuntime } from '@suite/contracts';
+import { suiteError, toolData, type SiteProcess, type SiteRuntime } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
 
 import { requireApproval } from '#mock-core/runtime/protection';
@@ -188,6 +188,7 @@ export async function start(
       'No PHP that can serve this site was found',
       'phpNotFound',
       'Install PHP, or pick a PHP binary in the site’s settings.',
+      toolData('php'),
     );
   targets(mock, record, key);
   // §10.1: the recipe's and the user's own commands need main's "Run a program?" box once per exact list. The mock has

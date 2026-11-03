@@ -6,6 +6,7 @@ import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import EmptyState from '#app/shared/components/EmptyState.vue';
+import { useChangesOff } from '../composables/changes-off';
 import { canChange } from '../composables/view';
 import { useBackupsStore } from '../stores/backups';
 import { useChangesStore } from '../stores/changes';
@@ -24,6 +25,7 @@ const page = useServerPageStore();
 const store = useHeartbeatsStore();
 const backups = useBackupsStore();
 const changes = useChangesStore();
+const changesOff = useChangesOff();
 
 const locked = computed(() => page.probe !== null && !canChange(page.probe.privilege));
 watch(
@@ -81,7 +83,7 @@ const actionsOf = (slug: string): { id: string; request: ServerChangeRequest }[]
         v-if="form === null"
         size="sm"
         variant="outline"
-        :disabled="addOff !== null"
+        :disabled-reason="addOff"
         data-testid="deploy.server.heartbeats.add"
         @click="form = { heartbeat: null, replace: false }"
       >
@@ -153,7 +155,7 @@ const actionsOf = (slug: string): { id: string; request: ServerChangeRequest }[]
           <CommonButton
             size="sm"
             variant="outline"
-            :disabled="changes.busy"
+            :disabled-reason="changesOff"
             :data-testid="`deploy.server.heartbeats.${heartbeat.slug}.edit`"
             @click="form = { heartbeat, replace: false }"
             >{{
@@ -164,7 +166,7 @@ const actionsOf = (slug: string): { id: string; request: ServerChangeRequest }[]
             v-if="heartbeat.urlSet"
             size="sm"
             variant="outline"
-            :disabled="changes.busy"
+            :disabled-reason="changesOff"
             :data-testid="`deploy.server.heartbeats.${heartbeat.slug}.replace`"
             @click="form = { heartbeat, replace: true }"
             >{{ t('deploy.server.heartbeats.replace') }}</CommonButton
@@ -175,7 +177,7 @@ const actionsOf = (slug: string): { id: string; request: ServerChangeRequest }[]
               :key="action.id"
               size="sm"
               variant="outline"
-              :disabled="changes.busy"
+              :disabled-reason="changesOff"
               :data-testid="`deploy.server.heartbeats.${heartbeat.slug}.${action.id}`"
               @click="changes.reviewHere(action.request)"
               >{{ t(`deploy.server.heartbeats.action.${action.id}`) }}</CommonButton

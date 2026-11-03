@@ -7,6 +7,7 @@ import {
   type CodeRunOutcome,
   type CodeScratchpadRef,
   type EnvironmentTag,
+  toolData,
 } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
 
@@ -53,6 +54,7 @@ export function configuredPhp(mock: MockState): FakePhp | null {
     if (!found)
       throw suiteError('TOOL_NOT_FOUND', `No PHP at ${binary}`, {
         hint: 'Check the PHP binary in Settings.',
+        data: { ...toolData('php') },
       });
     return found;
   }

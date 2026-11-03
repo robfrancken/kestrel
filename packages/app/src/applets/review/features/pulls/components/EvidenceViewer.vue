@@ -34,6 +34,8 @@ const open = computed({
   },
 });
 const siblings = computed(() => (shown.value ? evidence.forStep(shown.value.stepId) : []));
+// Why Previous and Next are off (UI clarity, pass 2): their tooltip says so.
+const stepWhy = computed(() => (siblings.value.length < 2 ? t('review.why.oneScreenshot') : undefined));
 const index = computed(() => siblings.value.findIndex((e) => e.id === shown.value?.id));
 const readOnly = computed(() => props.session.state === 'superseded');
 const stepTitle = computed(
@@ -90,9 +92,9 @@ function onKeydown(event: KeyboardEvent): void {
           <CommonButton
             variant="outline"
             size="icon-sm"
-            :disabled="siblings.length < 2"
+            :disabled-reason="stepWhy"
             :aria-label="t('review.evidence.prev')"
-            :title="siblings.length < 2 ? t('review.why.oneScreenshot') : t('review.evidence.prev')"
+            :title="stepWhy ? undefined : t('review.evidence.prev')"
             data-testid="review.evidence.prev"
             @click="evidence.step(-1)"
           >
@@ -101,9 +103,9 @@ function onKeydown(event: KeyboardEvent): void {
           <CommonButton
             variant="outline"
             size="icon-sm"
-            :disabled="siblings.length < 2"
+            :disabled-reason="stepWhy"
             :aria-label="t('review.evidence.next')"
-            :title="siblings.length < 2 ? t('review.why.oneScreenshot') : t('review.evidence.next')"
+            :title="stepWhy ? undefined : t('review.evidence.next')"
             data-testid="review.evidence.next"
             @click="evidence.step(1)"
           >
