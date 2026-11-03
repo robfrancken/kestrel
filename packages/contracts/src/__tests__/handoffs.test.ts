@@ -182,7 +182,9 @@ describe('the hand-off catalogue (§5.3)', () => {
       expect(run.safeParse({ branch: 'pr-1', pullRequest }).success, JSON.stringify(pullRequest)).toBe(false);
   });
 
-  it('opens sites.openSite at a named site and one of its view tabs, both optional (2.51.0)', () => {
+  it('opens sites.openSite at a named site, which skips the target step, and a view tab, both optional (2.51.0)', () => {
+    expect(handoffSpec('sites.openSite')?.payloadTarget).toBe('siteId');
+    for (const [id, spec] of specs) if (id !== 'sites.openSite') expect(spec.payloadTarget, id).toBeNull();
     const open = handoffSpec('sites.openSite')!.payload;
     expect(open.safeParse({}).success).toBe(true);
     expect(open.safeParse({ tab: 'logs' }).success).toBe(true);

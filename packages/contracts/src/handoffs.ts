@@ -34,6 +34,9 @@ export interface HandoffSpec {
   workflows: readonly number[]; // §5.3 rows; [] for shell-only commands
   link: boolean; // on the link allowlist (§5.2)
   target: { applet: string; kind: string } | null; // the Project link kind the receiver resolves targetId from
+  // 2.51.0: the payload key that names the target itself; a link whose payload has it skips the target step, and the
+  // receiver checks that what it names is in the envelope's Project environment.
+  payloadTarget: string | null;
   payload: z.ZodType; // always strict
   provisional: boolean; // its applet's own spec may still change it (in its contract PR)
 }
@@ -63,6 +66,7 @@ function handoff(
   options: Pick<HandoffSpec, 'workflows' | 'link'> & {
     payload: z.ZodType;
     target?: HandoffSpec['target'];
+    payloadTarget?: string;
     provisional?: boolean;
   },
 ): HandoffSpec {
@@ -72,6 +76,7 @@ function handoff(
     workflows: Object.freeze([...options.workflows]),
     link: options.link,
     target: options.target ?? null,
+    payloadTarget: options.payloadTarget ?? null,
     payload: options.payload,
     provisional: options.provisional ?? false,
   });
@@ -169,12 +174,14 @@ const ENTRIES: readonly HandoffSpec[] = [
     }),
   }),
   // The site's view; targetId is a site id: a main site's sites/site link, or the branch site a run returned. 2.51.0:
-  // `siteId` names a site of the envelope's Project environment instead (a branch site, which no link names), and
-  // `tab` the view's tab. A site outside that environment is refused, like an unknown one.
+  // `siteId` names a site of the envelope's Project environment instead (a branch site, which no link names), so a
+  // link with it skips the sites/site step; `tab` is the view's tab. A site outside that environment is refused, like
+  // an unknown one.
   handoff('sites.openSite', {
     workflows: [7],
     link: true,
     target: siteTarget,
+    payloadTarget: 'siteId',
     payload: z.strictObject({ siteId: siteId.optional(), tab: z.enum(SITE_VIEW_TABS).optional() }),
   }),
   // The reset dialog for the branch site a run returned (Phase 2); sites asks its own confirmation. Destructive, so

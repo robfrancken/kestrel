@@ -198,6 +198,19 @@ describe('hand-offs', () => {
     expect(useManagerUiStore().tab).toBe('logs');
   });
 
+  it('sites.openSite tells the link sheet which site and tab it opens', async () => {
+    app = await mountSites();
+    const handoff = app.shell.registry.commands.get('sites.openSite')?.handoff;
+    const t = (key: string, params?: Record<string, unknown>) =>
+      app?.shell.i18n.global.t(key, params ?? {}) ?? '';
+    expect(handoff?.describe?.({}, t)).toBe('the site');
+    expect(handoff?.describe?.({ tab: 'logs' }, t)).toBe('the site’s Logs tab');
+    expect(handoff?.describe?.({ siteId: SITE_IDS.featureX }, t)).toBe('a specific site in this environment');
+    expect(handoff?.describe?.({ siteId: SITE_IDS.featureX, tab: 'logs' }, t)).toBe(
+      'the Logs tab of a specific site in this environment',
+    );
+  });
+
   it('sites.openSite refuses a site outside the envelope’s environment, like an unknown one', async () => {
     app = await mountSites();
     const toast = vi.spyOn(app.shell.toasts, 'show');

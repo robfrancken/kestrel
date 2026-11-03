@@ -101,6 +101,22 @@ describe('resolveLink', () => {
     });
   });
 
+  it('skips the target step when the payload names its own target (02 §5.bb)', async () => {
+    const core = createMockCoreClient({ scenario: 'projects' });
+    const blog = await core.projects.create({ rootPath: '/Users/dev/Code/blog' });
+    expect(await resolveLink(core, link('sites.openSite', 'blog', 'local', { tab: 'logs' }))).toMatchObject({
+      kind: 'noTarget',
+      target: { applet: 'sites', kind: 'site' },
+    });
+    const named = { siteId: 'site-1', tab: 'logs' };
+    const ready = await resolveLink(core, link('sites.openSite', 'blog', 'local', named));
+    expect(ready.kind === 'ready' ? ready.envelope : ready).toEqual({
+      projectId: blog.id,
+      environmentKey: 'local',
+      payload: named,
+    });
+  });
+
   it('leaves the target to the receiving command when the link names no environment', async () => {
     const core = createMockCoreClient({ scenario: 'projects' });
     expect(await resolveLink(core, link('database.openSqlAtError', null, null, sql))).toEqual({

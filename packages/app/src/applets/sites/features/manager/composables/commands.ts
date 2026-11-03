@@ -45,6 +45,17 @@ const running = (): boolean => {
 
 type OpenSitePayload = { siteId?: string; tab?: SiteViewTab };
 
+/** The link sheet's line for sites.openSite: which site, and which tab when the payload names one. */
+function describeOpenSite(
+  { siteId, tab }: OpenSitePayload,
+  t: (key: string, params?: Record<string, unknown>) => string,
+) {
+  if (tab === undefined)
+    return t(siteId === undefined ? 'sites.handoff.openSite' : 'sites.handoff.openNamedSite');
+  const params = { tab: t(`sites.tabs.${tab}`) };
+  return t(siteId === undefined ? 'sites.handoff.openSiteTab' : 'sites.handoff.openNamedSiteTab', params);
+}
+
 /**
  * sites.openSite's named site, when it is in the envelope's Project environment; otherwise "not found", whether it
  * exists or not, and undefined.
@@ -269,7 +280,7 @@ export function managerCommands(): CommandDefinition<unknown>[] {
       palette: false,
       handoff: {
         kinds: [{ applet: 'sites', kind: 'site' }],
-        describe: (_payload, t) => t('sites.handoff.openSite'),
+        describe: (payload, t) => describeOpenSite(payload as OpenSitePayload, t),
       },
       run: async (args) => {
         const envelope = args as HandoffArgs<OpenSitePayload>;
