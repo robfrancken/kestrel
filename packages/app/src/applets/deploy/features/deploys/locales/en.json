@@ -577,7 +577,7 @@
     },
     "home": {
       "title": "Recent deploys",
-      "all": "All deploys",
+      "all": "Open {applet.deploy}",
       "where": "{project} · {environment}"
     },
     "smoke": {

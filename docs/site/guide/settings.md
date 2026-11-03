@@ -49,7 +49,7 @@ How {brand} looks: its light and dark themes, the shape of its controls, and how
 | **Interface font size** | Text size of menus, lists and dialogs in every window, in pixels. The SQL editor and the data grid have their own font sizes.                   |
 | **Reduce motion**       | Turn off animations in every window, even when your operating system allows them. Off follows your operating system's reduce-motion setting.    |
 
-To switch between light and dark quickly, run **Toggle light and dark theme** from the command palette.
+To switch between light and dark quickly, run **Toggle light and dark theme (stops following the system)** from the command palette. It sets Theme to Light or Dark, so the app no longer follows the system until you set Theme back to System.
 
 ### Themes
 

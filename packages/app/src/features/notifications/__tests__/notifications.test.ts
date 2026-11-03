@@ -85,6 +85,19 @@ describe('the notifications bell', () => {
     expect(items).toEqual(['notifications.item.ntf_seed_30', 'notifications.item.ntf_seed_120']);
   });
 
+  it('says what shows in an empty list, and how many it keeps', async () => {
+    const mounted = await mount();
+    app = mounted.app;
+    await waitFor('notifications.bell', 10_000);
+    app.mock.state.notifications = [];
+    window.dispatchEvent(new Event('focus'));
+    await settle(20);
+    await openList();
+    expect(byTestId('notifications.list')?.textContent).toContain(
+      'No notifications yet. Finished backups, restores and other long jobs show here: the newest 50 are kept.',
+    );
+  });
+
   it("opens an entry's link in-app and marks it read", async () => {
     const mounted = await mount();
     app = mounted.app;

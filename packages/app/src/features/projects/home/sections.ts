@@ -14,6 +14,13 @@ export function registerHomeSections(ctx: FeatureContext): () => void {
   const servers = useServersStore();
   const activity = useActivityStore();
   const ui = useProjectsUiStore();
+  /** The Project the Timeline link opens: the window's, else the one the newest event is about. */
+  const timelineProject = (): { id: string; name: string } | null => {
+    const active = projects.active?.project;
+    if (active) return active;
+    const projectId = activity.events[0]?.projectId;
+    return projectId ? { id: projectId, name: projects.byId(projectId)?.name ?? '' } : null;
+  };
   const addServer = (): void => {
     ui.serverForm = { serverId: null, linkTo: null };
   };
@@ -43,12 +50,13 @@ export function registerHomeSections(ctx: FeatureContext): () => void {
       component: () => import('../components/home/HomeActivity.vue'),
       when: () => flag.value && projects.projects.length > 0 && activity.events.length > 0,
       link: {
-        label: 'projects.home.activity.timeline',
+        label: () =>
+          timelineProject()?.name ? 'projects.home.activity.timelineOf' : 'projects.home.activity.timeline',
+        params: () => ({ name: timelineProject()?.name }),
         icon: 'arrow',
-        // The window's Project, else the one the newest event is about.
         run: () => {
-          const projectId = projects.active?.project.id ?? activity.events[0]?.projectId;
-          if (projectId) ui.showTimeline(projectId, {});
+          const project = timelineProject();
+          if (project) ui.showTimeline(project.id, {});
         },
       },
     }),

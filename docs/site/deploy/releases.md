@@ -32,4 +32,4 @@ Under the releases, **History from every machine** lists every deploy and rollba
 
 ## Recent deploys
 
-**Recent deploys** on [Home](../guide/home.md) lists the five newest deploys and rollbacks from this computer, across your Projects: each with its environment, Project, what it deployed, such as `main@a1b2c3d`, how it went, and when. Click one to open it in {applet.deploy}; **All deploys** opens the applet. With no deploys yet, the section isn't there.
+**Recent deploys** on [Home](../guide/home.md) lists the five newest deploys and rollbacks from this computer, across your Projects: each with its environment, Project, what it deployed, such as `main@a1b2c3d`, how it went, and when. Click one to open it in {applet.deploy}; **Open {applet.deploy}** opens the applet. With no deploys yet, the section isn't there.

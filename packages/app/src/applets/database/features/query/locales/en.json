@@ -356,7 +356,8 @@
         "replaced": "{name} had characters that can't be saved (line {line}); they were saved as �",
         "copied": "File path copied",
         "kept": "Unsaved changes in SQL files of {connection}",
-        "open": "Open"
+        "open": "Open",
+        "openConnection": "Open {connection}"
       }
     },
     "handoff": {

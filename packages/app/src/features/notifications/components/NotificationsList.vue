@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { SuiteNotification } from '@suite/contracts';
+import { NOTIFICATIONS_KEPT, type SuiteNotification } from '@suite/contracts';
 import {
   CommonButton,
   CommonTooltip,
@@ -70,7 +70,7 @@ const markAllTip = computed(() =>
       </CommonTooltipProvider>
     </header>
     <p v-if="store.items.length === 0" class="text-text-2 p-4 text-center text-sm">
-      {{ t('notifications.empty') }}
+      {{ t('notifications.empty', { count: NOTIFICATIONS_KEPT }) }}
     </p>
     <ol v-else class="max-h-96 overflow-y-auto">
       <li

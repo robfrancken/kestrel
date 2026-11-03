@@ -25,6 +25,12 @@ describe('help commands', () => {
     expect(opened).toEqual([brand.website, `${brand.website}/issues/new`]);
   });
 
+  it('says the documentation opens on GitHub when the website is a GitHub repository', async () => {
+    app = await mountTestApp();
+    expect(brand.website).toMatch(/^https:\/\/github\.com\//);
+    expect(app.shell.registry.commands.get('app.openDocs')?.title).toBe('shell.command.openDocsOnGitHub');
+  });
+
   it('shows the keyboard shortcuts in settings', async () => {
     const open = vi.fn();
     const settings = defineFeature({

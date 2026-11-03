@@ -8,7 +8,7 @@
     "title": "Notifications",
     "bell": "Notifications",
     "bellUnread": "Notifications: {count} unread",
-    "empty": "Finished backups, restores and other long jobs show here.",
+    "empty": "No notifications yet. Finished backups, restores and other long jobs show here: the newest {count} are kept.",
     "markAllRead": "Mark all read",
     "markAllTip": "Mark the {count} unread notification as read, in every window | Mark the {count} unread notifications as read, in every window",
     "markAllNone": "Every notification is already read",

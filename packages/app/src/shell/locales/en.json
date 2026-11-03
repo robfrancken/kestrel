@@ -25,16 +25,17 @@
       "closeAllTabs": "Close all tabs",
       "togglePinTab": "Pin or unpin tab",
       "openDocs": "Documentation",
+      "openDocsOnGitHub": "Documentation on GitHub",
       "showShortcuts": "Keyboard shortcuts",
       "reportIssue": "Report an issue",
       "toggleSidebar": "Toggle sidebar",
       "toggleRightPanel": "Show or hide the right panel",
       "toggleBottomPanel": "Show or hide the bottom panel",
-      "toggleTheme": "Toggle light and dark theme",
+      "toggleTheme": "Toggle light and dark theme (stops following the system)",
       "switchApplet": "Switch applet",
       "home": "Go to Home",
-      "splitRight": "Split right",
-      "splitDown": "Split down",
+      "splitRight": "Split right (moves the tab into a new pane)",
+      "splitDown": "Split down (moves the tab into a new pane)",
       "focusPane1": "Focus pane 1",
       "focusPane2": "Focus pane 2",
       "focusPane3": "Focus pane 3",
@@ -43,7 +44,7 @@
       "focusPreviousPane": "Focus previous pane",
       "moveTabToNextPane": "Move tab to next pane",
       "moveTabToPreviousPane": "Move tab to previous pane",
-      "closePane": "Close pane"
+      "closePane": "Close pane (its tabs move to the pane beside it)"
     },
     "menu": {
       "file": "File",
@@ -243,7 +244,7 @@
       },
       "welcome": {
         "title": "Welcome to {brand}",
-        "body": "Connect your first database to get started. Projects and servers can come later, and everything stays on this machine.",
+        "body": "Connect your first database to get started. Projects and servers can come later. {brand} needs no account, and keeps your connections and settings on this computer.",
         "connect": {
           "title": "Connect a database",
           "body": "PostgreSQL, MySQL, MariaDB or SQLite. Paste a connection URL or fill in the details.",
@@ -265,11 +266,13 @@
     },
     "split": {
       "pane": "Pane {n} of {count}",
+      "close": "Close pane",
       "tabsIn": "Tabs in pane {n}",
       "resize": "Resize panes",
       "empty": "Nothing open in this pane.",
       "limit": "A window shows at most {max} panes.",
       "panes": "Pane {n} of {count}",
+      "panesTip": "This window is too small to show its panes side by side. Choose the pane to show.",
       "paneItem": "Pane {n}: {title}",
       "paneEmpty": "Pane {n}, empty",
       "announce": {

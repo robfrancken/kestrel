@@ -30,12 +30,11 @@ export interface AppFeatureDeps {
   panes: PaneCommandDeps;
 }
 
+/** Whether the website is a GitHub repository, where the documentation and the issue tracker live. */
+const ON_GITHUB = /^https:\/\/github\.com\/[^/]+\/[^/]+\/?$/.test(brand.website);
+
 /** Where a bug report goes: the repository's new-issue page when the website is a GitHub repository. */
-function issueUrl(website: string): string {
-  return /^https:\/\/github\.com\/[^/]+\/[^/]+\/?$/.test(website)
-    ? `${website.replace(/\/$/, '')}/issues/new`
-    : website;
-}
+const ISSUE_URL = ON_GITHUB ? `${brand.website.replace(/\/$/, '')}/issues/new` : brand.website;
 
 /**
  * Switching commands (spec 03 §7.1–7.2): by id, by position (⌥⌘1–9 / Ctrl+Alt+1–9) and "Go to" palette entries, and
@@ -206,7 +205,7 @@ export function appFeature(deps: AppFeatureDeps): FeatureDefinition {
       },
       {
         id: 'app.openDocs',
-        title: 'shell.command.openDocs',
+        title: ON_GITHUB ? 'shell.command.openDocsOnGitHub' : 'shell.command.openDocs',
         category: 'shell.category.help',
         run: () => deps.openExternal(brand.website),
       },
@@ -221,7 +220,7 @@ export function appFeature(deps: AppFeatureDeps): FeatureDefinition {
         id: 'app.reportIssue',
         title: 'shell.command.reportIssue',
         category: 'shell.category.help',
-        run: () => deps.openExternal(issueUrl(brand.website)),
+        run: () => deps.openExternal(ISSUE_URL),
       },
       ...appletCommands(deps),
       ...paneCommands(deps.panes),
