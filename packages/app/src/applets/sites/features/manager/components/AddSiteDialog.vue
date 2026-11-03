@@ -278,15 +278,13 @@ async function submit(andStart: boolean): Promise<void> {
         }}</CommonButton>
         <CommonButton
           variant="outline"
-          :disabled="!valid || detection?.processes.length === 0"
-          :title="why.start"
+          :disabled-reason="why.start"
           data-testid="sites.add.submitAndStart"
           @click="submit(true)"
           >{{ t('sites.add.submitAndStart') }}</CommonButton
         >
         <CommonButton
-          :disabled="!valid"
-          :title="why.submit"
+          :disabled-reason="why.submit"
           data-testid="sites.add.submit"
           @click="submit(false)"
           >{{ t('sites.add.submit') }}</CommonButton

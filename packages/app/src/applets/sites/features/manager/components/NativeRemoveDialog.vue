@@ -91,8 +91,7 @@ function submit(): void {
         >
         <CommonButton
           :variant="data ? 'destructive' : 'default'"
-          :disabled="!ready || busy"
-          :title="why"
+          :disabled-reason="why"
           data-testid="sites.native.remove.confirm"
           @click="submit"
           >{{

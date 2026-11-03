@@ -119,8 +119,7 @@ async function copy(): Promise<void> {
             t('sites.services.add.cancel')
           }}</CommonButton>
           <CommonButton
-            :disabled="ordered.length === 0 || store.busy"
-            :title="why"
+            :disabled-reason="why"
             data-testid="sites.services.add.submit"
             @click="submit"
             >{{ t('sites.services.add.submit') }}</CommonButton

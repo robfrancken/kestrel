@@ -54,8 +54,7 @@ async function save(token: string | null): Promise<void> {
         type="submit"
         size="sm"
         variant="outline"
-        :disabled="saving || value.trim() === ''"
-        :title="why.save"
+        :disabled-reason="why.save"
         :data-testid="`sites.share.token.${kind}.save`"
         >{{ t('sites.share.token.save') }}</CommonButton
       >
@@ -64,8 +63,7 @@ async function save(token: string | null): Promise<void> {
         type="button"
         size="sm"
         variant="ghost"
-        :disabled="saving"
-        :title="why.clear"
+        :disabled-reason="why.clear"
         :data-testid="`sites.share.token.${kind}.clear`"
         @click="save(null)"
         >{{ t('sites.share.token.clear') }}</CommonButton

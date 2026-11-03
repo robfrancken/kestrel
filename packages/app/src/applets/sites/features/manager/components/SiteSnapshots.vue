@@ -84,8 +84,7 @@ const id = (snapshot: Snapshot, part?: string): string =>
           <CommonButton
             size="sm"
             variant="ghost"
-            :disabled="store.busy"
-            :title="busyWhy"
+            :disabled-reason="busyWhy"
             :aria-label="t('sites.snapshots.removeNamed', { name: nameOf(snapshot) })"
             :data-testid="id(snapshot, 'remove')"
             @click="store.ask(snapshot, 'remove')"

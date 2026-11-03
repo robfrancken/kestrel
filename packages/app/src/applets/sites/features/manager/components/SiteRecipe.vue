@@ -250,8 +250,7 @@ async function save(): Promise<void> {
         <CommonButton
           type="submit"
           size="sm"
-          :disabled="saving || (touched && !valid)"
-          :title="saveWhy"
+          :disabled-reason="saveWhy"
           data-testid="sites.recipe.save"
           >{{ t('sites.recipe.save') }}</CommonButton
         >

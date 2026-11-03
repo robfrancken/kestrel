@@ -86,8 +86,7 @@ const FIRST_CLASS = { ok: '', warning: 'bg-warning-soft', problem: 'bg-danger-so
           size="sm"
           variant="outline"
           class="h-6 shrink-0"
-          :disabled="health.busy !== null"
-          :title="busyWhy"
+          :disabled-reason="busyWhy"
           :data-testid="`${checkTestId(check)}.action`"
           @click="act(check)"
         >
@@ -103,8 +102,7 @@ const FIRST_CLASS = { ok: '', warning: 'bg-warning-soft', problem: 'bg-danger-so
           size="sm"
           variant="ghost"
           class="h-6 shrink-0"
-          :disabled="health.busy !== null"
-          :title="busyWhy"
+          :disabled-reason="busyWhy"
           data-testid="sites.health.migrations.action"
           @click="health.checkMigrations(site.id)"
         >

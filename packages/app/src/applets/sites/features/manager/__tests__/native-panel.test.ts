@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   byTestId,
   click,
+  inert,
   mountSites,
   showSites,
   showTab,
@@ -148,7 +149,7 @@ describe('the native services panel', () => {
     expect(byTestId('sites.native.remove.typed')).toBeNull();
     await click('sites.native.remove.data');
     await waitFor('sites.native.remove.typed');
-    const confirm = () => (byTestId('sites.native.remove.confirm') as HTMLButtonElement).disabled;
+    const confirm = () => inert('sites.native.remove.confirm');
     expect(confirm()).toBe(true);
     await type('sites.native.remove.typed', 'postgres');
     expect(confirm()).toBe(true);
