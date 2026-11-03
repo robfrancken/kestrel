@@ -12,6 +12,7 @@ import { computed, nextTick, shallowRef, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { clockText } from '../composables/explore';
+import { textWhy } from '../composables/why';
 import { useExploreStore } from '../stores/explore';
 
 // An exploratory session's notes (review Phase 3 plan §3.2.1, PR 11): New note (N in the panel), its kind (Bug,
@@ -27,6 +28,10 @@ const text = shallowRef('');
 const saving = shallowRef(false);
 const textEl = useTemplateRef<InstanceType<typeof CommonTextarea>>('textEl');
 const valid = computed(() => NoteTextSchema.safeParse(text.value).success);
+// Why Add note is off (UI clarity, pass 2), the first reason that holds: its tooltip says so.
+const saveWhy = computed(() =>
+  valid.value ? (saving.value ? t('review.why.saving') : undefined) : textWhy(t, text.value, NOTE_TEXT_MAX),
+);
 
 async function compose(): Promise<void> {
   composing.value = true;
@@ -148,6 +153,7 @@ defineExpose({ compose });
         <CommonButton
           size="xs"
           :disabled="!valid || saving"
+          :title="saveWhy"
           data-testid="review.explore.note.save"
           @click="save"
           >{{ t('review.explore.note.save') }}</CommonButton

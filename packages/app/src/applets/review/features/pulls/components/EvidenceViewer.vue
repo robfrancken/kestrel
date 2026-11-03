@@ -92,7 +92,7 @@ function onKeydown(event: KeyboardEvent): void {
             size="icon-sm"
             :disabled="siblings.length < 2"
             :aria-label="t('review.evidence.prev')"
-            :title="t('review.evidence.prev')"
+            :title="siblings.length < 2 ? t('review.why.oneScreenshot') : t('review.evidence.prev')"
             data-testid="review.evidence.prev"
             @click="evidence.step(-1)"
           >
@@ -103,7 +103,7 @@ function onKeydown(event: KeyboardEvent): void {
             size="icon-sm"
             :disabled="siblings.length < 2"
             :aria-label="t('review.evidence.next')"
-            :title="t('review.evidence.next')"
+            :title="siblings.length < 2 ? t('review.why.oneScreenshot') : t('review.evidence.next')"
             data-testid="review.evidence.next"
             @click="evidence.step(1)"
           >

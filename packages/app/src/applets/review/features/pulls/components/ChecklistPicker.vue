@@ -32,6 +32,7 @@ import {
 import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { textWhy } from '../composables/why';
 import { useSessionStore } from '../stores/session';
 
 // The checklist picker (review design §4.1): the base branch's checklists, the built-in smoke test, and Custom…, a
@@ -72,6 +73,13 @@ const exploreOpen = shallowRef(false);
 const charter = shallowRef('');
 const minutes = shallowRef<ExploreMinutes>(60);
 const charterValid = computed(() => CharterSchema.safeParse(charter.value).success);
+// Why Use is off in each dialog (UI clarity, pass 2): its tooltip says so.
+const exploreWhy = computed(() => (charterValid.value ? undefined : textWhy(t, charter.value, CHARTER_MAX)));
+const customWhy = computed(() =>
+  valid.value
+    ? undefined
+    : t('review.why.custom', { steps: REVIEW_LIMITS.steps, max: REVIEW_LIMITS.stepTitle }),
+);
 
 function openExplore(): void {
   charter.value = '';
@@ -106,6 +114,7 @@ function useCustom(): void {
         size="xs"
         class="max-w-64 min-w-0"
         :aria-label="t('review.checklist.pickerLabel', { name: label })"
+        :title="props.disabled ? t('review.why.superseded') : undefined"
         data-testid="review.checklist.picker"
       >
         <span class="truncate">{{ label }}</span>
@@ -171,9 +180,13 @@ function useCustom(): void {
         <CommonButton variant="outline" data-testid="review.explore.cancel" @click="exploreOpen = false">{{
           t('review.explore.cancel')
         }}</CommonButton>
-        <CommonButton :disabled="!charterValid" data-testid="review.explore.use" @click="useExplore">{{
-          t('review.explore.use')
-        }}</CommonButton>
+        <CommonButton
+          :disabled="!charterValid"
+          :title="exploreWhy"
+          data-testid="review.explore.use"
+          @click="useExplore"
+          >{{ t('review.explore.use') }}</CommonButton
+        >
       </CommonDialogFooter>
     </CommonDialogContent>
   </CommonDialog>
@@ -211,9 +224,13 @@ function useCustom(): void {
           @click="customOpen = false"
           >{{ t('review.checklist.customCancel') }}</CommonButton
         >
-        <CommonButton :disabled="!valid" data-testid="review.checklist.customUse" @click="useCustom">{{
-          t('review.checklist.customUse')
-        }}</CommonButton>
+        <CommonButton
+          :disabled="!valid"
+          :title="customWhy"
+          data-testid="review.checklist.customUse"
+          @click="useCustom"
+          >{{ t('review.checklist.customUse') }}</CommonButton
+        >
       </CommonDialogFooter>
     </CommonDialogContent>
   </CommonDialog>

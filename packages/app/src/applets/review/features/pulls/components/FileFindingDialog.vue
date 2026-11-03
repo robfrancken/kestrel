@@ -20,6 +20,7 @@ import {
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { textWhy } from '../composables/why';
 import { useEvidenceStore } from '../stores/evidence';
 import { useFindingsStore } from '../stores/findings';
 import { useReviewWindowStore } from '../stores/window';
@@ -53,6 +54,10 @@ const stepTitle = computed(
   () => props.session.steps.find((each) => each.id === stepId.value)?.title ?? stepId.value,
 );
 const valid = computed(() => FindingTitleSchema.safeParse(title.value).success);
+// Why File is off (UI clarity, pass 2), the first reason that holds: its tooltip says so.
+const submitWhy = computed(() =>
+  valid.value ? (findings.busy ? t('review.why.busy') : undefined) : textWhy(t, title.value, FINDING_TITLE_MAX),
+);
 
 /** What the database part of it will be: the step's diff once its snapshot is ready, else why there is none. */
 const database = computed(() => {
@@ -143,6 +148,7 @@ async function file(): Promise<void> {
           <CommonButton
             type="submit"
             :disabled="!valid || findings.busy"
+            :title="submitWhy"
             data-testid="review.finding.file.submit"
             >{{ t('review.finding.file.submit') }}</CommonButton
           >

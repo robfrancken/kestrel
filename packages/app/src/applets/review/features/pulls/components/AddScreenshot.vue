@@ -27,7 +27,7 @@ function picked(): void {
     size="icon-xs"
     v-bind="$attrs"
     :aria-label="t('review.evidence.addLabel', { title })"
-    :title="t('review.evidence.add')"
+    :title="t('review.evidence.addLabel', { title })"
     :data-testid="`review.step.${stepId}.evidence.add`"
     @click="input?.click()"
   >

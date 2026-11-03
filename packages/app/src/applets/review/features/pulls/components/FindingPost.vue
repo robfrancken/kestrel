@@ -121,6 +121,7 @@ const postLabel = computed(() => {
       <CommonButton
         class="justify-self-start"
         :disabled="findings.busy"
+        :title="findings.busy ? t('review.why.posting') : undefined"
         data-testid="review.finding.postConfirm"
         @click="findings.post()"
       >

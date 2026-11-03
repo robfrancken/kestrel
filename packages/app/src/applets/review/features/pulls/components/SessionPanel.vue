@@ -147,7 +147,7 @@ const finish = (): void => store.runCommand('review.finish');
           <CommonButton
             size="xs"
             :disabled="updating"
-            :title="t('review.banner.updateHint')"
+            :title="updating ? t('review.why.updating') : t('review.banner.updateHint')"
             data-testid="review.banner.update"
             @click="update"
             >{{
@@ -175,7 +175,7 @@ const finish = (): void => store.runCommand('review.finish');
           <CommonButton
             size="xs"
             :disabled="updating"
-            :title="t('review.banner.updateHint')"
+            :title="updating ? t('review.why.updating') : t('review.banner.updateHint')"
             data-testid="review.banner.update"
             @click="update"
             >{{
@@ -303,8 +303,8 @@ const finish = (): void => store.runCommand('review.finish');
             <CommonButton
               variant="ghost"
               size="icon-sm"
-              :aria-label="t('review.session.menu')"
-              :title="t('review.session.menu')"
+              :aria-label="t('review.session.menuOf')"
+              :title="t('review.session.menuOf')"
               data-testid="review.session.menu"
             >
               <Ellipsis class="size-4" aria-hidden="true" />
@@ -313,6 +313,7 @@ const finish = (): void => store.runCommand('review.finish');
           <CommonDropdownMenuContent align="end">
             <CommonDropdownMenuItem
               :disabled="evidence.items.length === 0"
+              :title="evidence.items.length === 0 ? t('review.why.noScreenshots') : undefined"
               data-testid="review.evidence.export"
               @select="store.runCommand('review.exportEvidence')"
             >
@@ -321,7 +322,12 @@ const finish = (): void => store.runCommand('review.finish');
             </CommonDropdownMenuItem>
           </CommonDropdownMenuContent>
         </CommonDropdownMenu>
-        <CommonButton :disabled="session.state === 'superseded'" data-testid="review.finish" @click="finish">
+        <CommonButton
+          :disabled="session.state === 'superseded'"
+          :title="session.state === 'superseded' ? t('review.why.superseded') : undefined"
+          data-testid="review.finish"
+          @click="finish"
+        >
           <Send class="size-3.5" aria-hidden="true" />
           {{ session.explore ? t('review.explore.wrapUpOpen') : t('review.finish.open') }}
           <ShortcutHint command-id="review.finish" />

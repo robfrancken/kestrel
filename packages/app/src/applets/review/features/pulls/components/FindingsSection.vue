@@ -39,6 +39,7 @@ const stepTitle = (stepId: string): string =>
           id="review-findings-track"
           :model-value="tracking.on"
           :disabled="readOnly"
+          :title="readOnly ? t('review.why.superseded') : undefined"
           data-testid="review.findings.track"
           @update:model-value="(on: boolean) => findings.track(on)"
         />
