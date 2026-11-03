@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { FINDING_ID_PATTERN } from './applets/review/findings';
 import { GitRefNameSchema, GitShaSchema } from './applets/review/repos';
 import { BranchNameSchema, BranchPullRequestSchema } from './applets/sites/branches';
+import { SITE_VIEW_TABS } from './applets/sites/sites';
 import { DeployRefSchema } from './applets/deploy/recipe';
 import { DeployIdSchema } from './applets/deploy/runs';
 import { EnvironmentKeySchema } from './projects';
@@ -33,6 +34,9 @@ export interface HandoffSpec {
   workflows: readonly number[]; // §5.3 rows; [] for shell-only commands
   link: boolean; // on the link allowlist (§5.2)
   target: { applet: string; kind: string } | null; // the Project link kind the receiver resolves targetId from
+  // 2.51.0: the payload key that names the target itself; a link whose payload has it skips the target step, and the
+  // receiver checks that what it names is in the envelope's Project environment.
+  payloadTarget: string | null;
   payload: z.ZodType; // always strict
   provisional: boolean; // its applet's own spec may still change it (in its contract PR)
 }
@@ -54,6 +58,7 @@ const table = z.strictObject(ObjectRefSchema.shape);
 const cells = z.record(z.string(), CellValueSchema);
 const connectionTarget = { applet: 'database', kind: 'connection' };
 const siteTarget = { applet: 'sites', kind: 'site' };
+const siteId = z.string().min(1).max(64);
 
 /** One catalogue entry; the receiving applet is the command id's namespace. */
 function handoff(
@@ -61,6 +66,7 @@ function handoff(
   options: Pick<HandoffSpec, 'workflows' | 'link'> & {
     payload: z.ZodType;
     target?: HandoffSpec['target'];
+    payloadTarget?: string;
     provisional?: boolean;
   },
 ): HandoffSpec {
@@ -70,6 +76,7 @@ function handoff(
     workflows: Object.freeze([...options.workflows]),
     link: options.link,
     target: options.target ?? null,
+    payloadTarget: options.payloadTarget ?? null,
     payload: options.payload,
     provisional: options.provisional ?? false,
   });
@@ -117,7 +124,7 @@ const ENTRIES: readonly HandoffSpec[] = [
       level: z.enum(['readOnly', 'dryRun', 'write']).optional(),
       name: z.string().min(1).max(200).optional(),
       // Local sites design §6.3 (2.28.0): "Tinker here" on a branch site runs in that site's folder with its PHP.
-      siteId: z.string().min(1).max(64).optional(),
+      siteId: siteId.optional(),
     }),
   }),
   handoff('database.inspectRowAsModel', {
@@ -166,12 +173,16 @@ const ENTRIES: readonly HandoffSpec[] = [
       pullRequest: BranchPullRequestSchema.optional(),
     }),
   }),
-  // The site's view; targetId is a site id: a main site's sites/site link, or the branch site a run returned.
+  // The site's view; targetId is a site id: a main site's sites/site link, or the branch site a run returned. 2.51.0:
+  // `siteId` names a site of the envelope's Project environment instead (a branch site, which no link names), so a
+  // link with it skips the sites/site step; `tab` is the view's tab. A site outside that environment is refused, like
+  // an unknown one.
   handoff('sites.openSite', {
     workflows: [7],
     link: true,
     target: siteTarget,
-    payload: z.strictObject({}),
+    payloadTarget: 'siteId',
+    payload: z.strictObject({ siteId: siteId.optional(), tab: z.enum(SITE_VIEW_TABS).optional() }),
   }),
   // The reset dialog for the branch site a run returned (Phase 2); sites asks its own confirmation. Destructive, so
   // never from a link.

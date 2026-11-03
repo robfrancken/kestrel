@@ -22,7 +22,7 @@ export const HANDOFF_SAMPLES: Record<string, unknown> = {
     remoteRef: 'refs/pull/42/head',
     pullRequest: { number: 42, author: 'bob', fork: true },
   },
-  'sites.openSite': {},
+  'sites.openSite': { siteId: 's1', tab: 'logs' },
   'sites.resetBranchDatabase': { siteId: 's1' },
   'review.openFinding': { findingId: '0192f3a4-7b2c-7d4e-8f90-1a2b3c4d5e6f' },
   'deploy.previewMigrations': { deployId: 'd1' },

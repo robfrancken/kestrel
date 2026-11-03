@@ -32,9 +32,14 @@
     },
     "handoff": {
       "openSite": "the site",
+      "openSiteTab": "the site’s {tab} tab",
+      "openNamedSite": "a specific site in this environment",
+      "openNamedSiteTab": "the {tab} tab of a specific site in this environment",
       "runBranch": "the Run branch dialog for {branch}",
       "openRequest": "the recorded request, in its site’s Requests tab",
-      "compareEnvironment": "a comparison of the site with this environment’s server"
+      "compareEnvironment": "a comparison of the site with this environment’s server",
+      "siteNotFound": "Site not found",
+      "siteNotFoundHint": "The link names a site that isn’t in its project’s environment on this computer. It may have been removed."
     },
     "settings": {
       "title": "{applet.sites}",
