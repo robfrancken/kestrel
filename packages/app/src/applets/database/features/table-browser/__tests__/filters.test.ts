@@ -1,5 +1,5 @@
-import type { CellKind, FilterGroup } from '@suite/contracts';
-import { afterEach, describe, expect, it } from 'vitest';
+import { suiteError, type CellKind, type FilterGroup } from '@suite/contracts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   addQuickFilter,
@@ -29,6 +29,7 @@ let app: TestApp | null = null;
 afterEach(() => {
   app?.unmount();
   app = null;
+  vi.restoreAllMocks();
 });
 
 const KINDS: CellKind[] = [
@@ -281,6 +282,28 @@ describe('the filter bar', () => {
     await click('tableBrowser.filters.applyAll');
     await eventually(() => expect(controller.result.value?.rowCount).toBe(5));
     expect(controller.sql.value).toBe(shown);
+  });
+
+  it('says the filter SQL couldn’t be prepared when table.sql fails, instead of waiting for it', async () => {
+    const query = defineFeature({
+      id: 'query',
+      commands: [{ id: 'query.newTab', title: 'fixture.hello', run: () => undefined }],
+    });
+    app = await mountTable({ features: [{ feature: query, applet: 'database' }] });
+    const controller = await openTable(app, sqliteRef('customers'));
+    controller.setFiltersOpen(true);
+    await settle();
+    vi.spyOn(controller, 'previewSql').mockRejectedValueOnce(
+      suiteError('CONNECTION_REFUSED', 'the core went away'),
+    );
+    await click('tableBrowser.filters.showSql');
+    await eventually(() =>
+      expect(text('tableBrowser.filters.openInQuery.reason')).toBe(
+        "The SQL for these filters couldn't be prepared: see the error above",
+      ),
+    );
+    expect(byTestId('tableBrowser.filters.sqlError')?.textContent).toContain('the core went away');
+    expect(byTestId('tableBrowser.filters.openInQuery')?.hasAttribute('disabled')).toBe(true);
   });
 
   // WP 3.6, UI-A and UI-B: the preview names no RPC method, sits inside its box, and opens in a query tab.

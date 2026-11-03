@@ -113,6 +113,7 @@
       "applyHelp": "Runs the SQL for the checked differences. Laravel mode only changes what you copy.",
       "failed": "Couldn’t write the script",
       "nothingChecked": "Check at least one difference first",
+      "noStatements": "The checked differences need no statements",
       "writing": "Wait for the script to be written",
       "sqlOnly": "Switch the script format to SQL first"
     },

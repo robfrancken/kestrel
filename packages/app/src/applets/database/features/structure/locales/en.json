@@ -54,7 +54,7 @@
       "moveDown": "Move column down",
       "firstAlready": "Already the first column",
       "lastAlready": "Already the last column",
-      "keepFirst": "Keep the column first",
+      "keepFirst": "Keep (restore) the column first",
       "drop": "Drop",
       "dropOf": "Drop column {name}",
       "restoreOf": "Keep column {name}",
@@ -238,6 +238,7 @@
       "applied": "Applied {count} statements to {name}",
       "appliedOne": "Applied 1 statement to {name}",
       "blocked": {
+        "previewFailed": "These changes couldn't be prepared: see the error above",
         "busy": "Wait for the statements to finish running",
         "empty": "No statements to apply",
         "stale": "Wait for the SQL to update"

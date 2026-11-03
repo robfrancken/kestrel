@@ -339,7 +339,14 @@ onMounted(() => handle(takeRequest()));
                 {{ visibleControls(item.data.snippet.description) }}
               </div>
             </div>
-            <span class="inline-flex shrink-0" :title="insertBlocked ?? undefined">
+            <!-- A disabled button gets no pointer events: the wrapper carries the reason's tooltip, and takes focus
+                 with the row's roving tab stop. -->
+            <span
+              class="inline-flex shrink-0"
+              :title="insertBlocked ?? undefined"
+              :tabindex="insertBlocked ? (item.data.snippet.id === tabStop ? 0 : -1) : undefined"
+              :data-testid="`snippets.item.${item.data.snippet.id}.insert.reason`"
+            >
               <CommonButton
                 size="icon"
                 variant="ghost"

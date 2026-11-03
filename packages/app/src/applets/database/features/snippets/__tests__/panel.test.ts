@@ -50,7 +50,7 @@ describe('snippets panel', () => {
       ...document.querySelectorAll('[data-testid^="snippets.group."], [data-testid^="snippets.item."]'),
     ]
       .map((el) => el.getAttribute('data-testid'))
-      .filter((id) => !/\.(insert|edit|delete)$/.test(id ?? ''));
+      .filter((id) => !/\.(insert(\.reason)?|edit|delete)$/.test(id ?? ''));
     expect(order).toEqual([
       'snippets.group.connection',
       'snippets.item.mine',
@@ -121,13 +121,32 @@ describe('snippets panel', () => {
     app = await mountSnippets([snippet('a')]);
     await openPanel(app);
     await waitFor('snippets.item.a');
-    const reason = (): string | null => byTestId('snippets.panel.export.reason')?.getAttribute('title') ?? null;
+    const reason = (): string | null =>
+      byTestId('snippets.panel.export.reason')?.getAttribute('title') ?? null;
     expect(byTestId('snippets.panel.export')?.hasAttribute('disabled')).toBe(false);
     expect(reason()).toBeNull();
     vi.spyOn(app.shell.featureContext.dialogs, 'confirm').mockResolvedValueOnce(true);
     await click('snippets.item.a.delete');
     await until(() => reason() === 'No snippets to export');
     expect(byTestId('snippets.panel.export')?.hasAttribute('disabled')).toBe(true);
+  });
+
+  it('says why Insert is disabled without the query editor, on a wrapper the row’s tab stop reaches', async () => {
+    app = await mountSnippets([snippet('a'), snippet('b')], { queryEditor: false });
+    await openPanel(app);
+    await waitFor('snippets.item.a');
+    const reason = (id: string) => byTestId(`snippets.item.${id}.insert.reason`);
+    expect(byTestId('snippets.item.a.insert')?.hasAttribute('disabled')).toBe(true);
+    expect(reason('a')?.getAttribute('title')).toBe("Inserting needs the query editor, which isn't loaded");
+    expect(reason('a')?.getAttribute('tabindex')).toBe('0');
+    expect(reason('b')?.getAttribute('tabindex')).toBe('-1');
+    app.unmount();
+
+    app = await mountSnippets([snippet('a')]);
+    await openPanel(app);
+    await waitFor('snippets.item.a');
+    expect(reason('a')?.hasAttribute('title')).toBe(false);
+    expect(reason('a')?.hasAttribute('tabindex')).toBe(false);
   });
 
   it('shows control and bidi characters in library text as escapes', async () => {

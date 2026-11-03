@@ -91,7 +91,9 @@
       "sqlDescription": "The query these filters run.",
       "openInQuery": "Open in new query tab",
       "openUnavailable": "Opening needs the query editor, which isn't loaded",
-      "sqlLoading": "Wait for the SQL to load"
+      "sqlLoading": "Wait for the SQL to load",
+      "sqlFailed": "The SQL for these filters couldn't be prepared: see the error above",
+      "sqlFailedTitle": "Couldn't prepare the filter SQL."
     },
     "operator": {
       "eq": "=",
