@@ -30,12 +30,12 @@ To act on a scratchpad, point at it in the sidebar and click its **⋯** button:
 
 - **Open** opens it.
 - **Rename…** asks for a new name.
-- **Share in the Project folder** writes it to the Project folder as a `.php` file (scratchpads of a Project only; see [Shared scratchpads](#shared-scratchpads)). Commit it to share it: {brand} doesn't commit.
+- **Save to the Project folder as a file** writes it to the Project folder as a `.php` file (scratchpads of a Project only; see [Shared scratchpads](#shared-scratchpads)). Commit it to share it: {brand} doesn't commit.
 - **Delete…** asks first, then deletes it. A deleted scratchpad can't be restored.
 
-<DocsScreenshot name="code-scratchpad-menu" alt="The Scratchpads sidebar with the menu of the users scratchpad open: Open, Rename…, Share in the Project folder and Delete…" caption="Actions for a scratchpad" />
+<DocsScreenshot name="code-scratchpad-menu" alt="The Scratchpads sidebar with the menu of the users scratchpad open: Open, Rename…, Save to the Project folder as a file and Delete…" caption="Actions for a scratchpad" />
 
-**Rename scratchpad…**, **Delete scratchpad…** and **Share in the Project folder** are also in the command palette, where they act on the scratchpad you have open.
+**Rename scratchpad…**, **Delete scratchpad…** and **Save to the Project folder as a file** are also in the command palette, where they act on the scratchpad you have open.
 
 ## Saved as you type
 
@@ -46,7 +46,7 @@ Your scratchpads are kept in {brand}'s own storage, not in your project. Each ch
 A scratchpad that's useful to your whole team can live in the repository:
 
 1. In the sidebar, open the **⋯** menu of a scratchpad under **This project**.
-2. Choose **Share in the Project folder**.
+2. Choose **Save to the Project folder as a file**.
 
 {brand} writes it as a `.php` file named after the scratchpad, in a `code` folder next to the Project's [project file](../guide/projects.md#the-project-file), and says "Saved to the Project folder". If a file of that name is already there, it asks before replacing it. {brand} never stages or commits the file: that's up to you, as with any other change to your project.
 

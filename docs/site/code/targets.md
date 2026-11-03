@@ -8,12 +8,12 @@ The chip on the left of the scratchpad's toolbar shows where **Run** will run th
 
 - **The Project's environments**, each with where it runs code.
 - **Local folder…** picks a folder on this computer (see [A local folder](#a-local-folder)).
-- **No folder** runs the code as plain PHP, with this computer's PHP, in a folder of {brand}'s own.
+- **Plain PHP** runs the code as plain PHP, with this computer's PHP, in a folder of {brand}'s own.
 - **Configure target…** changes where the environment shown on the chip runs code (see [Configure a target](#configure-a-target)).
 
-<DocsScreenshot name="code-target-menu" alt="The target chip's menu for the shop Project: Local runs in docker laravel.test, Staging locally and Production on server shop-prod, then Local folder…, No folder and Configure target…" caption="The target chip's menu" />
+<DocsScreenshot name="code-target-menu" alt="The target chip's menu for the shop Project: Local runs in docker laravel.test, Staging locally and Production on server shop-prod, then Local folder…, Plain PHP and Configure target…" caption="The target chip's menu" />
 
-A scratchpad of the Project you're in starts on the environment chosen in the title bar; change the environment there and the chip follows, until you choose a target on the chip. A scratchpad of another Project starts on the environment it was created in, and a global one on **No folder**. What you choose holds for that tab.
+A scratchpad of the Project you're in starts on the environment chosen in the title bar; change the environment there and the chip follows, until you choose a target on the chip. A scratchpad of another Project starts on the environment it was created in, and a global one on **Plain PHP**. What you choose holds for that tab.
 
 A warning sign on the chip means the environment can't run code as it's set up. Point at the chip to see why, such as "Link a Server to this environment to run on it."
 

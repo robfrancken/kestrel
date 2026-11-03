@@ -83,6 +83,7 @@ const importApp = (source: string): void =>
       <CommonButton
         variant="ghost"
         :class="LINK"
+        :title="t('connections.file.importHint')"
         data-testid="connections.import.file"
         @click="actions.importFile()"
       >
@@ -150,6 +151,7 @@ const importApp = (source: string): void =>
       <CommonButton
         variant="ghost"
         :class="LINK"
+        :title="t('connections.file.importHint')"
         data-testid="connections.import.file"
         @click="actions.importFile()"
       >

@@ -42,7 +42,7 @@ Open it with **Manage Projects…** in the Project picker, **Show Project overvi
 
 The **Overview** tab shows, from the top:
 
-- **The project file's state:** **Environments come from the project file in the repository.**, or **Local only: environments are stored on this computer.** with **Save to repository**, or **The project file is invalid** with the line and the problem. See [The project file](#the-project-file).
+- **The project file's state:** **Environments come from the project file in the repository.**, or **Local only: environments are stored on this computer.** with **Write project file**, or **The project file is invalid** with the line and the problem. See [The project file](#the-project-file).
 - **Detected:** what {brand} found in the folder.
 - **Database in .env:** when the project's `.env` names a database, its driver, host, port, database and user (never the password), with a button to copy them. {brand} never creates a connection from it on its own; use the details in **New connection**.
 - **Environments:** one card per environment, with its tag.
@@ -101,7 +101,7 @@ A Project's environments can live in a file committed to the repository, so the 
 }
 ```
 
-- **Save to repository**, in the overview, writes the file from the environments you set up. It never commits or stages anything; that's up to you.
+- **Write project file**, in the overview, writes the file from the environments you set up. It never commits or stages anything; that's up to you.
 - Once the file exists, it's where the environments come from. Edit them in {brand} or in the file: {brand} notices changes to the file and keeps the parts it doesn't know as they are.
 - Each applet keeps its own settings for the Project in its own key: `safety` holds the [team floors](./safety.md#team-floors), `code` says where {applet.code} runs scratchpads in each environment (see [Targets](../code/targets.md)), `review` holds the team's [checklists](../review/checklists.md), and `deploy` holds the [deploy recipe](../deploy/recipe.md).
 - **No secrets.** The file must not contain passwords, tokens, passphrases, private keys, user names, or connection and server ids, at any depth: a file that does is invalid. Host names are fine. Each person links their own connections and servers.

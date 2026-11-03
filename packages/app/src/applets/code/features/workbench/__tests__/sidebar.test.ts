@@ -93,7 +93,7 @@ describe('the scratchpads sidebar', () => {
     await until(() => !itemNames('project').includes('orders'));
   });
 
-  it('offers Save to repository for Project scratchpads only', async () => {
+  it('offers Save to the Project folder as a file for Project scratchpads only', async () => {
     app = await ready();
     await openMenu(`code.sidebar.item.${idOf('users')}.menu`);
     expect(await waitFor(`code.sidebar.item.${idOf('users')}.saveToRepository`)).not.toBeNull();

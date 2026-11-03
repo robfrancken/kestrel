@@ -420,7 +420,11 @@ describe('the Home view', () => {
     expect(paths()).toEqual(['home.empty.path.connect', 'home.empty.path.import', 'home.empty.path.project']);
     const actions = ['connect', 'import', 'project'].map((key) => byTestId(`home.empty.action.${key}`));
     expect(actions.map((a) => a?.getAttribute('data-variant'))).toEqual(['default', 'outline', 'outline']);
-    expect(actions.map((a) => a?.textContent?.trim())).toEqual(['New connection', 'Import…', 'New project']);
+    expect(actions.map((a) => a?.textContent?.trim())).toEqual([
+      'New connection',
+      'Import from other apps…',
+      'New project',
+    ]);
     for (const action of actions) action?.click();
     await settle();
     expect(ran).toEqual(['connect', 'import', 'project']);

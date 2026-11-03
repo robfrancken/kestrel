@@ -24,7 +24,7 @@ import { useSessionStore } from './session';
 
 /** sites registers it with its Run branch dialog (its Phase 2 UI); until then the target bar offers only a URL. */
 const RUN_BRANCH = 'sites.runBranch';
-/** The target bar's Reset to clean state and Open database (Phase 2 plan §3.4 item 4), each shown while it exists. */
+/** The target bar's Reset database… and Open database (Phase 2 plan §3.4 item 4), each shown while it exists. */
 const RESET_DATABASE = 'sites.resetBranchDatabase';
 const OPEN_DATABASE = 'database.openConnection';
 
@@ -117,7 +117,7 @@ export const useBranchSiteStore = defineStore('review.site', () => {
   /** Without a Project for the repository, Run locally offers to open one. */
   const openProject = (): void => review.runCommand('projects.open');
 
-  /** Reset to clean state: sites' dialog with the reset's plan, which asks before anything is dropped. */
+  /** Reset database…: sites' dialog with the reset's plan, which asks before anything is dropped. */
   const canReset = (): boolean => (site.value?.branch ?? null) !== null && review.hasCommand(RESET_DATABASE);
   function resetDatabase(): void {
     const id = site.value?.id;
