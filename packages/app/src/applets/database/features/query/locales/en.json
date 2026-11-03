@@ -37,6 +37,12 @@
       "openSqlWithPlan": "Open SQL with its plan",
       "openSqlAtError": "Open SQL at its error"
     },
+    "whyNot": {
+      "noConnection": "Connect to a database first",
+      "noQueryTab": "Only on a query tab",
+      "notRunning": "No query is running",
+      "noEdits": "No edited rows to commit"
+    },
     "rename": {
       "title": "Rename query tab",
       "label": "Name"

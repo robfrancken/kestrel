@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { whyNot } from '#app/shell/__tests__/harness';
 import { inert } from '#app/shell/__tests__/tooltip';
 import { useRunStore } from '../stores/run';
 import { useDeployUiStore } from '../stores/ui';
@@ -210,8 +211,13 @@ describe('a deploy', () => {
     expect(app.shell.commands.enabled('deploy.discardPlan')).toBe(true);
     expect(app.shell.commands.enabled('deploy.cancel')).toBe(false);
     expect(app.shell.commands.enabled('deploy.deploy')).toBe(true);
+    // The palette says why ⌘. isn't Cancel deploy here, and later why neither runs.
+    expect(whyNot(app, 'deploy.cancel')).toBe('deploy.whyNot.awaitingApproval');
+    expect(whyNot(app, 'deploy.discardPlan')).toBeNull();
     await click('deploy.plan.discard');
     await until(() => state() === 'Discarded');
+    expect(whyNot(app, 'deploy.cancel')).toBe('deploy.whyNot.finished');
+    expect(whyNot(app, 'deploy.discardPlan')).toBe('deploy.whyNot.noPlan');
   });
 });
 

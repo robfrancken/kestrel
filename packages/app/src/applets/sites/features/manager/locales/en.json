@@ -22,6 +22,11 @@
       "openRequest": "Open a recorded request",
       "compareEnvironment": "Compare a site with its server"
     },
+    "whyNot": {
+      "noSite": "Pick a site first",
+      "noUrl": "This site has no web address",
+      "notBranch": "Only for a branch site"
+    },
     "handoff": {
       "openSite": "The site in {applet.sites}",
       "runBranch": "The Run branch dialog for {branch}",

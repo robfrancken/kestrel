@@ -118,6 +118,10 @@ export async function settle(ms = 0): Promise<void> {
 
 export const byTestId = (id: string): HTMLElement | null => document.querySelector(`[data-testid="${id}"]`);
 
+/** The `whyNot` key the palette shows for a command that is off here right now; null while it can run. */
+export const whyNot = (app: MountedApp, id: string): string | null =>
+  app.shell.commands.unavailableCommands().find((off) => off.command.id === id)?.reason ?? null;
+
 /** Resolves with the element once it appears (lazy components load asynchronously). */
 export async function waitFor(id: string, timeoutMs = 2000): Promise<HTMLElement> {
   const started = Date.now();

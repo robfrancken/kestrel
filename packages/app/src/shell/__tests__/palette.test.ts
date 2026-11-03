@@ -124,11 +124,12 @@ describe('command palette', () => {
     expect(calls).toEqual([]);
     expect(app.shell.palette.value).toBe(true);
 
+    // A command with a reason gives it instead (the follow-up to item 33).
     app.shell.palette.value = false;
     await open(app, 'reopen closed tab');
-    expect(byTestId('shell.palette.hidden.app.reopenClosedTab')?.textContent).toContain(
-      'Not available right now',
-    );
+    const reopen = byTestId('shell.palette.hidden.app.reopenClosedTab')?.textContent;
+    expect(reopen).toContain('No closed tab to reopen here');
+    expect(reopen).not.toContain('Not available right now');
   });
 
   it("names the window's environment in the scope pill, and has none without one", async () => {

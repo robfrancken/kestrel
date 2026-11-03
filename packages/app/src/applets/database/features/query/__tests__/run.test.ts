@@ -2,7 +2,7 @@ import type { ConfirmationRequired, SafetyOrigin } from '@suite/contracts';
 import { formatSql } from '@suite/sql-tools';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { byTestId, type TestApp } from '#app/shell/__tests__/harness';
+import { byTestId, whyNot, type TestApp } from '#app/shell/__tests__/harness';
 import {
   CONNECTION_IDS,
   controller,
@@ -104,9 +104,13 @@ describe('run flow', () => {
   it('query.cancel cancels the running run', async () => {
     app = await mountQuery();
     const tab = await newTab(app, { sql: '-- mock:delay=5000\nSELECT 1 AS a;\nSELECT 2 AS b;' });
+    // The palette says why Cancel run is off until something runs (the follow-up to UI clarity audit 2, item 33).
+    expect(whyNot(app, 'query.cancel')).toBe('query.whyNot.notRunning');
     await app.shell.commands.execute('query.runAll', { tabId: tab.id });
     await until(() => tab.running.value && tab.run.value?.runId !== null);
     expect(app.shell.context.get('query.running')).toBe(true);
+    expect(app.shell.commands.enabled('query.cancel')).toBe(true);
+    expect(whyNot(app, 'query.cancel')).toBeNull();
     await app.shell.commands.execute('query.cancel', { tabId: tab.id });
     await until(() => tab.run.value?.finished === true);
     expect(tab.run.value?.status).toBe('cancelled');

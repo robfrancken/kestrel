@@ -3,6 +3,7 @@ import { suiteError } from '@suite/contracts';
 import { House } from '@lucide/vue';
 
 import { paneCommands, paneMenus, type PaneCommandDeps } from './split/commands';
+import { gate } from './gate';
 import type { ShellTabs } from './tabs/service';
 import type { AppletDefinition, CommandDefinition, FeatureDefinition } from './types';
 
@@ -115,7 +116,7 @@ export function appFeature(deps: AppFeatureDeps): FeatureDefinition {
         title: 'shell.command.closeTab',
         category: 'shell.category.tabs',
         keybinding: { key: 'Mod+W' },
-        when: (c) => c['tab.id'] !== null,
+        ...gate([hasTab, 'shell.whyNot.noTab']),
         run: () => deps.tabs.close(active()),
       },
       {
@@ -156,7 +157,7 @@ export function appFeature(deps: AppFeatureDeps): FeatureDefinition {
         category: 'shell.category.tabs',
         keybinding: { key: 'Mod+Shift+T' },
         // Only in the database applet, with a closed tab to reopen (UI clarity audit 2, item 2).
-        when: () => deps.tabs.canReopen(),
+        ...gate([() => deps.tabs.canReopen(), 'shell.whyNot.noClosedTab']),
         run: () => deps.tabs.reopenClosed(),
       },
       {

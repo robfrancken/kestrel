@@ -1,6 +1,7 @@
 import { CONNECTION_IDS } from '@suite/mock-core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { whyNot } from '#app/shell/__tests__/harness';
 import { RUN_LOG } from '../composables/branch';
 import { PLAN_DELAY_MS, useBranchStore } from '../stores/branch';
 import { useSiteLogsStore } from '../stores/logs';
@@ -332,7 +333,11 @@ describe('a branch site', () => {
   it('removes the shown branch site from the palette command', async () => {
     app = await mountSites();
     await showSites(app);
+    // On a site that isn't a branch's, the palette says why it's off (the follow-up to UI clarity audit 2, item 33).
+    await click(`sites.sidebar.site.${SITE_IDS.shop}`);
+    expect(whyNot(app, 'sites.removeBranch')).toBe('sites.whyNot.notBranch');
     await click(`sites.sidebar.site.${SITE_IDS.featureX}`);
+    expect(whyNot(app, 'sites.removeBranch')).toBeNull();
     await app.shell.commands.execute('sites.removeBranch');
     await waitFor('sites.branch.plan.step.removeWorktree');
     expect(useBranchStore().subject).toEqual({ kind: 'remove', siteId: SITE_IDS.featureX });

@@ -11,6 +11,12 @@
       "exportEvidence": "Export evidence…",
       "openFinding": "Open a finding"
     },
+    "whyNot": {
+      "noRepository": "Choose a repository first",
+      "noSession": "Start testing a pull request first",
+      "superseded": "A newer session replaced this one",
+      "headSame": "No new commits since you started"
+    },
     "handoff": {
       "describe": "Pull request {pr}, ready to test",
       "openFinding": "Open a finding of a review session"
