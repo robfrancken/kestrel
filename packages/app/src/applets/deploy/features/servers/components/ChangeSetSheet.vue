@@ -33,6 +33,8 @@ const expired = computed(
   () => changeSet.value !== null && now.value.getTime() >= Date.parse(changeSet.value.expiresAt),
 );
 const blocked = computed(() => changeSet.value?.rung.rung === 'block');
+/** Why Plan again and Apply wait: an answer on its way. A block says so in the plan. */
+const busyOff = computed(() => (changes.busy ? t('deploy.server.off.busy') : null));
 
 const request = computed(() =>
   changeSet.value ? requestLabel(t, changeSet.value.request, page.state?.environments) : '',
@@ -107,8 +109,8 @@ const onOpen = (open: boolean): void => {
         >
           {{ t(expired ? 'deploy.changes.expired' : 'deploy.changes.changed') }}
         </p>
-        <p v-if="changes.busy" class="text-text-3 text-xs" data-testid="deploy.changes.disabledReason">
-          {{ t('deploy.server.off.busy') }}
+        <p v-if="busyOff" class="text-text-3 text-xs" data-testid="deploy.changes.disabledReason">
+          {{ busyOff }}
         </p>
         <CommonDialogFooter class="items-center gap-2 sm:justify-start">
           <span class="text-text-2 mr-auto text-xs" data-testid="deploy.changes.rung">{{ rung }}</span>
@@ -117,14 +119,15 @@ const onOpen = (open: boolean): void => {
           }}</CommonButton>
           <CommonButton
             v-if="changes.stale || expired"
-            :disabled="changes.busy"
+            :disabled-reason="busyOff"
             data-testid="deploy.changes.again"
             @click="changes.again()"
             >{{ t('deploy.changes.again') }}</CommonButton
           >
           <CommonButton
             v-else
-            :disabled="blocked || changes.busy"
+            :disabled="blocked"
+            :disabled-reason="busyOff"
             data-testid="deploy.changes.apply"
             @click="changes.apply()"
             >{{ t('deploy.changes.apply') }}</CommonButton

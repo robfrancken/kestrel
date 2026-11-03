@@ -22,6 +22,8 @@ const scratchpad = computed(() => available(scratchpadHandoff(props.run), exists
 
 const changed = shallowRef<DeployEnvChangedSince | null>(null);
 const busy = shallowRef(false);
+/** Why the comparison is off: one on its way. */
+const busyOff = computed(() => (busy.value ? t('deploy.off.investigate') : null));
 // Another run on screen: its own answer, once asked.
 watch(
   () => props.run.deployId,
@@ -82,7 +84,7 @@ const lists = computed(() => {
       <CommonButton
         size="xs"
         variant="outline"
-        :disabled="busy"
+        :disabled-reason="busyOff"
         data-testid="deploy.run.investigate.envKeys"
         @click="compareEnv"
       >
@@ -90,8 +92,8 @@ const lists = computed(() => {
         {{ t('deploy.run.investigate.envKeys') }}
       </CommonButton>
     </div>
-    <p v-if="busy" class="text-text-3 text-xs" data-testid="deploy.run.investigate.envKeys.disabledReason">
-      {{ t('deploy.off.investigate') }}
+    <p v-if="busyOff" class="text-text-3 text-xs" data-testid="deploy.run.investigate.envKeys.disabledReason">
+      {{ busyOff }}
     </p>
     <div
       v-if="changed"

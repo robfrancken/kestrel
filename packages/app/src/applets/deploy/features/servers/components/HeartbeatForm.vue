@@ -18,6 +18,7 @@ import {
   heartbeatRequest,
   type HeartbeatField,
 } from '../composables/heartbeats';
+import { useChangesOff } from '../composables/changes-off';
 import { useChangesStore } from '../stores/changes';
 import { useHeartbeatsStore } from '../stores/heartbeats';
 
@@ -38,6 +39,7 @@ const props = defineProps<{
 const emit = defineEmits<{ close: [] }>();
 const { t } = useI18n();
 const changes = useChangesStore();
+const changesOff = useChangesOff();
 const store = useHeartbeatsStore();
 
 const draft = ref(props.heartbeat ? draftOfHeartbeat(props.heartbeat) : blankHeartbeat());
@@ -275,7 +277,7 @@ const ROW = 'grid gap-1.5 sm:grid-cols-[9rem_minmax(0,24rem)] sm:items-start sm:
       <CommonButton
         type="submit"
         size="sm"
-        :disabled="changes.busy"
+        :disabled-reason="changesOff"
         data-testid="deploy.server.heartbeats.form.review"
         >{{ t('deploy.server.review') }}</CommonButton
       >

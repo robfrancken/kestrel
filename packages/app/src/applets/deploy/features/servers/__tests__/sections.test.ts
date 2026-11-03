@@ -1,6 +1,7 @@
 import { brand } from '@suite/brand';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { inert } from '#app/shell/__tests__/tooltip';
 import { useChangesStore } from '../stores/changes';
 import {
   byTestId,
@@ -251,7 +252,7 @@ describe('Firewall', () => {
     await type('deploy.server.firewall.rule.3.port', '8080');
     await type('deploy.server.firewall.rule.3.from', 'nope');
     expect(textOf('deploy.server.firewall.rule.3.error')).toContain('IP address');
-    expect((byTestId('deploy.server.firewall.apply') as HTMLButtonElement).disabled).toBe(true);
+    expect(inert('deploy.server.firewall.apply')).toBe(true);
     await type('deploy.server.firewall.rule.3.from', '10.0.0.0/8');
     await type('deploy.server.firewall.rule.3.comment', 'admin');
     expect(byTestId('deploy.server.firewall.rule.3.error')).toBeNull();

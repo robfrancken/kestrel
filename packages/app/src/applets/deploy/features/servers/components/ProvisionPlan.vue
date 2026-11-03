@@ -25,6 +25,8 @@ const now = useNow();
 const plan = computed(() => provision.plan!);
 const expired = computed(() => now.value.getTime() >= Date.parse(plan.value.expiresAt));
 const blocked = computed(() => plan.value.rung.rung === 'block');
+/** Why Plan again and Apply wait: an answer on its way. A block says so in the plan. */
+const busyOff = computed(() => (provision.busy ? t('deploy.server.off.busy') : null));
 const rung = computed(() => rungLine(t, plan.value.rung));
 /** The change sets Provision runs, every module's. */
 const changeSets = computed(() => plan.value.modules.reduce((n, module) => n + module.changeSets.length, 0));
@@ -135,8 +137,8 @@ const TONES: Readonly<Record<ProvisionModulePlan['state'], Tone>> = {
     <p class="text-text-2 text-xs" data-testid="deploy.provision.applyHint">
       {{ t('deploy.provision.applyHint', { server: plan.serverName }) }}
     </p>
-    <p v-if="provision.busy" class="text-text-3 text-xs" data-testid="deploy.provision.apply.disabledReason">
-      {{ t('deploy.server.off.busy') }}
+    <p v-if="busyOff" class="text-text-3 text-xs" data-testid="deploy.provision.apply.disabledReason">
+      {{ busyOff }}
     </p>
     <div class="flex flex-wrap items-center gap-2">
       <span class="text-text-2 mr-auto text-xs" data-testid="deploy.provision.rung">{{ rung }}</span>
@@ -145,14 +147,15 @@ const TONES: Readonly<Record<ProvisionModulePlan['state'], Tone>> = {
       }}</CommonButton>
       <CommonButton
         v-if="provision.stale || expired"
-        :disabled="provision.busy"
+        :disabled-reason="busyOff"
         data-testid="deploy.provision.again"
         @click="provision.again()"
         >{{ t('deploy.provision.again') }}</CommonButton
       >
       <CommonButton
         v-else
-        :disabled="blocked || provision.busy"
+        :disabled="blocked"
+        :disabled-reason="busyOff"
         data-testid="deploy.provision.apply"
         @click="provision.apply()"
         >{{

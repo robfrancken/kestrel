@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { inert } from '#app/shell/__tests__/tooltip';
 import { useRunStore } from '../stores/run';
 import { useDeployUiStore } from '../stores/ui';
 import {
@@ -166,13 +167,12 @@ describe('a deploy', () => {
     expect(textOf('deploy.plan.gate.other')).toContain('Approved');
     expect(textOf('deploy.plan.warning.gateNotMet')).toContain('A required release gate isn’t met');
     expect(textOf('deploy.plan.rung')).toBe('Deploys here: type to confirm (release gate)');
-    const approve = byTestId('deploy.plan.approve') as HTMLButtonElement;
-    expect(approve.disabled).toBe(true);
+    expect(inert('deploy.plan.approve')).toBe(true);
     await type('deploy.plan.overrideReason', '   ');
-    expect(approve.disabled).toBe(true);
+    expect(inert('deploy.plan.approve')).toBe(true);
     const approved = watchParams(app, 'deploy.approve');
     await type('deploy.plan.overrideReason', 'Hotfix for the outage');
-    expect(approve.disabled).toBe(false);
+    expect(inert('deploy.plan.approve')).toBe(false);
     await click('deploy.plan.approve');
     await click('projects.confirm.run');
     await until(() => approved.length === 1);
@@ -232,7 +232,7 @@ describe('the recipe', () => {
     await showTab('recipe');
     await type('deploy.recipe.php', 'eight');
     expect(textOf('deploy.recipe.php.error')).toBe('A PHP version such as 8.3.');
-    expect((byTestId('deploy.recipe.save') as HTMLButtonElement).disabled).toBe(true);
+    expect(inert('deploy.recipe.save')).toBe(true);
     await type('deploy.recipe.php', '8.4');
     expect(byTestId('deploy.recipe.php.error')).toBeNull();
     const saved = watchParams(app, 'deploy.recipe.save');

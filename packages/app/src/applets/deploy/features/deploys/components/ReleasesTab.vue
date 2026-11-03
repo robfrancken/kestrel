@@ -28,14 +28,14 @@ const environment = computed(
 const OUTCOME_TONE = { succeeded: 'success', failed: 'danger', cancelled: 'neutral' } as const;
 
 const canRollBack = (release: DeployRelease): boolean => !release.current && release.activatedAt !== null;
-/** Why Refresh or Prepare rollback is off: a read, or another rollback being prepared. */
-const off = computed(() =>
-  props.releases.loading.value
-    ? t('deploy.off.releases.loading')
-    : starting.value !== null
-      ? t('deploy.off.releases.starting', { release: starting.value })
-      : null,
+/** Why Refresh is off: a read. */
+const loadingOff = computed(() => (props.releases.loading.value ? t('deploy.off.releases.loading') : null));
+/** Why Prepare rollback is off: another rollback being prepared. */
+const startingOff = computed(() =>
+  starting.value !== null ? t('deploy.off.releases.starting', { release: starting.value }) : null,
 );
+/** The first of the two, said once under the list's header. */
+const off = computed(() => loadingOff.value ?? startingOff.value);
 
 async function rollBack(release: DeployRelease): Promise<void> {
   starting.value = release.releaseId;
@@ -54,7 +54,7 @@ async function rollBack(release: DeployRelease): Promise<void> {
         size="sm"
         variant="ghost"
         class="ml-auto"
-        :disabled="releases.loading.value"
+        :disabled-reason="loadingOff"
         data-testid="deploy.releases.refresh"
         @click="releases.load()"
       >
@@ -110,7 +110,7 @@ async function rollBack(release: DeployRelease): Promise<void> {
             v-if="canRollBack(release)"
             size="sm"
             variant="outline"
-            :disabled="starting !== null"
+            :disabled-reason="startingOff"
             :data-testid="`deploy.releases.rollback.${release.releaseId}`"
             @click="rollBack(release)"
           >

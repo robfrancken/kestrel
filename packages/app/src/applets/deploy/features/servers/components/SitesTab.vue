@@ -3,6 +3,7 @@ import { CommonButton, CommonInput, CommonLabel } from '@suite/ui-kit';
 import { computed, reactive } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { useChangesOff } from '../composables/changes-off';
 import { servers } from '../composables/context';
 import { facts, LETS_ENCRYPT_TERMS, type SectionRow } from '../composables/view';
 import { useChangesStore } from '../stores/changes';
@@ -21,6 +22,7 @@ import ServerSection from './ServerSection.vue';
 const { t } = useI18n();
 const page = useServerPageStore();
 const changes = useChangesStore();
+const changesOff = useChangesOff();
 /** Each environment's email field, by card key: this component's state, never a store's. */
 const emails = reactive<Record<string, string>>({});
 
@@ -147,7 +149,7 @@ const others = computed((): SectionRow[] =>
       <template v-if="card.site" #actions>
         <CommonButton
           size="sm"
-          :disabled="changes.busy"
+          :disabled-reason="changesOff"
           :data-testid="`deploy.server.site.${card.env.environmentKey}.apply`"
           @click="changes.reviewHere({ area: 'site', ...card.target, action: 'apply' })"
           >{{ t('deploy.server.review') }}</CommonButton
@@ -156,7 +158,7 @@ const others = computed((): SectionRow[] =>
           v-if="card.live"
           size="sm"
           variant="outline"
-          :disabled="changes.busy"
+          :disabled-reason="changesOff"
           :data-testid="`deploy.server.site.${card.env.environmentKey}.remove`"
           @click="changes.reviewHere({ area: 'site', ...card.target, action: 'remove' })"
           >{{ t('deploy.server.sites.remove') }}</CommonButton
@@ -179,7 +181,7 @@ const others = computed((): SectionRow[] =>
           <CommonButton
             size="sm"
             variant="outline"
-            :disabled="changes.busy"
+            :disabled-reason="changesOff"
             :data-testid="`deploy.server.site.${card.env.environmentKey}.tls`"
             @click="tls(card)"
             >{{
