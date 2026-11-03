@@ -21,6 +21,7 @@ import {
   type,
   until,
   waitFor,
+  watchParams,
   watchResults,
   type TestApp,
 } from './helpers';
@@ -110,18 +111,18 @@ describe('a button that is off (disabledReason rollout)', () => {
 describe('an empty state', () => {
   it('says why its action is off, and nothing while it is on', async () => {
     app = await mountDeploy();
-    const props = reactive({
+    const props = reactive<{ state: string; title: string; action: string; reason: string | null }>({
       state: 'demo',
       title: 'Nothing here.',
       action: 'Do it',
-      disabled: true,
       reason: 'Why not.',
     });
     renderLive(app, DeployEmpty, () => ({ ...props }));
     expect(reason('deploy.empty.demo.disabledReason')).toBe('Why not.');
     expect(reasonOf('deploy.empty.demo.action')).toBe('Why not.');
-    props.disabled = false;
+    props.reason = null;
     await until(() => byTestId('deploy.empty.demo.disabledReason') === null);
+    expect(disabled('deploy.empty.demo.action')).toBe(false);
   });
 });
 
@@ -256,6 +257,29 @@ describe('the Deploy sheet', () => {
     expect(reasonOf('deploy.sheet.start')).toBe('Starting the deploy…');
     held.release();
     await until(() => byTestId('deploy.sheet.start.disabledReason') === null);
+  });
+
+  it('starts nothing more when Enter is pressed in the field while Start is off', async () => {
+    app = await mountDeploy();
+    await showDeploy(app, 'deploy.target.staging');
+    await click('deploy.toolbar.deploy');
+    const field = (await waitFor('deploy.sheet.ref')) as HTMLInputElement;
+    const held = hold(app, 'deploy.start');
+    const starts = watchParams(app, 'deploy.start');
+    await click('deploy.sheet.start');
+    expect(inert('deploy.sheet.start')).toBe(true);
+    // A browser submits a form on Enter in its field by clicking its default button, unless that button is disabled
+    // (HTML "implicit submission"). happy-dom doesn't, so this does what the browser would.
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    field.dispatchEvent(enter);
+    const start = field.form?.querySelector<HTMLButtonElement>('[type="submit"]');
+    expect(start?.dataset['testid']).toBe('deploy.sheet.start');
+    if (!enter.defaultPrevented && !start!.disabled) start!.click();
+    await flushPromises();
+    expect(starts).toHaveLength(1);
+    held.release();
+    await until(() => byTestId('deploy.sheet.ref') === null);
+    expect(starts).toHaveLength(1);
   });
 });
 

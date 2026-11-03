@@ -21,6 +21,10 @@ if (page.serverId !== null) void audit.show(page.serverId);
 
 const shown = computed(() => audit.audit);
 const busy = computed(() => audit.loading || audit.running);
+/** Why Run audit waits: the line under it says the same while the audit loads or runs. */
+const busyOff = computed(() =>
+  audit.running ? t('deploy.audit.running') : audit.loading ? t('deploy.audit.loading') : null,
+);
 const needsSudo = computed(() =>
   new Intl.ListFormat(undefined, { type: 'conjunction' }).format(
     (shown.value?.needsSudo ?? []).map((check) => t(`deploy.audit.check.${check}`)),
@@ -34,7 +38,7 @@ const unprompted = (value: boolean | null): string =>
   <section class="grid content-start gap-4 p-4" data-testid="deploy.server.audit">
     <div class="flex flex-wrap items-center gap-2">
       <p class="text-text-2 min-w-0 flex-1 text-sm">{{ t('deploy.audit.intro') }}</p>
-      <CommonButton size="sm" :disabled="busy" data-testid="deploy.audit.run" @click="audit.run()">
+      <CommonButton size="sm" :disabled-reason="busyOff" data-testid="deploy.audit.run" @click="audit.run()">
         {{ shown ? t('deploy.audit.again') : t('deploy.audit.run') }}
       </CommonButton>
     </div>
