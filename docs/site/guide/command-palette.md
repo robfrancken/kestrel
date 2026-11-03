@@ -37,7 +37,7 @@ A link names the Project by the `name` in its project file and the environment b
 
 Opening a link from outside {brand} (from a chat, a ticket, or your system's notifications) always asks first. **Open this link?** names the applet, the Project and the environment and what will open, such as **Open in {applet.database} · shop · Staging: a query tab with this SQL?**, and shows what the link carries as plain text.
 
-<DocsScreenshot name="link-sheet" alt="The Open this link? dialog asking to open the Project timeline of shop · Production, with Cancel and Open" caption="Open this link?" />
+<DocsScreenshot name="link-sheet" alt="The Open this link? dialog asking to open the Project timeline of shop · Production, with Cancel and Open" caption="Open this link?" light-only />
 
 - Nothing opens until you press **Open**, and what opens never runs on its own: you check it, then press its own button.
 - If you have several Projects with that name, or the environment has several connections that fit, it asks which one. If it has none, it says so and offers **Link one…**.

@@ -11,7 +11,7 @@ When a session has somewhere to test, the target bar shows **Open in review wind
 
 The window opens beside the app window, titled after the pull request, such as **acme/shop #128 · Review window**. It shows the site and nothing else. Each session has one review window; closing the app window that opened it closes it too.
 
-<!-- screenshot: review-window-strip: the strip under the target bar, with the address, Go, Back, Forward, Reload, Capture, Blocked (3) open, and Close -->
+<DocsScreenshot name="review-window-strip" alt="The strip under the target bar, with the address https://staging.acme.test/orders?page=…, Go, Back, Forward, Reload, Capture, Blocked (3) open on its hosts, and Close" caption="The review window's strip" light-only />
 
 ## The strip
 
@@ -63,7 +63,7 @@ Each capture shows as a badge on its step, such as **console 2 · network 3**, i
 - **Network**: each request's method, address, status, type, size and time. Failed and blocked requests are marked.
 - **Copy** puts the open tab on the clipboard as text. **Delete** removes the capture; its screenshot stays with the step.
 
-<!-- screenshot: review-capture: the capture viewer's Network tab, with a failed POST and a request blocked by the review window -->
+<DocsScreenshot name="review-capture" alt="The capture viewer's Network tab, with a POST to https://staging.acme.test/refunds that failed with 500 and a googletagmanager request blocked by the review window" caption="A capture: Network" light-only />
 
 ### What a capture keeps
 

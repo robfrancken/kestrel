@@ -8,7 +8,7 @@ The tab says whether ufw is on: **ufw is on. Incoming traffic is denied unless a
 
 **Rules** lists them in ufw's order, such as **Allow 22 from anywhere**: the first rule that matches a connection decides. Edit each rule's **Action** (**Allow**, **Deny** or **Limit**, which allows, but refuses an address that connects too often), **Port** and **To port** for a range, **Protocol** (**tcp**, **udp** or **any**), **From** (`any`, an IP address, or a range such as `10.0.0.0/8`) and **Comment**. **Add rule** adds one, each rule's remove button takes it out, and **Undo edits** goes back to the server's rules. A rule that can't be right says why, such as **Rule 2: the port is a number from 1 to 65535.**
 
-<!-- screenshot: deploy-firewall: the Firewall tab of web-1 with ufw on, three rules (Allow 22 from anywhere, Allow 80, Allow 443), Add rule, Undo edits, Review changes and Turn off -->
+<DocsScreenshot name="deploy-firewall" alt="The Firewall tab of shop-staging with ufw on, three rules (Allow 22, 80 and 443 from anywhere, for ssh, http and https), Add rule, Undo edits, Review changes and Turn off" caption="The Server page: Firewall" light-only />
 
 **Review changes** shows the `ufw` commands that turn the server's rules into yours. **Turn on** and **Turn off** switch ufw itself. Firewall changes are **Provision** on [the safety ladder](../guide/safety.md), for the Server's own environment.
 

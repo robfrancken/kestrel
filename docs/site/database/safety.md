@@ -65,7 +65,7 @@ A statement {brand} doesn't recognise is treated as a write, to be safe.
 
 When a statement needs your OK, {brand} shows a dialog before anything runs.
 
-<DocsScreenshot name="safety-confirm" alt="The confirmation dialog on prod-eu (production): an UPDATE, and a DELETE without a WHERE clause marked destructive, with a box to type the connection name before Run 2 statements is enabled" caption="The confirmation dialog" />
+<DocsScreenshot name="safety-confirm" alt="The confirmation dialog on prod-eu (production): an UPDATE, and a DELETE without a WHERE clause marked destructive, with a box to type the connection name before Run 2 statements is enabled" caption="The confirmation dialog" light-only />
 
 - The heading names the connection and its environment, such as "Run 3 statements on prod-eu (production)?". For grid edits it reads "Commit changes to …", for structure changes "Apply structure changes to …", and so on.
 - It lists every statement exactly as it will run, with its kind, and marks destructive ones with the reason in plain words.

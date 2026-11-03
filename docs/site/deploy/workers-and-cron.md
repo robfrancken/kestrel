@@ -39,7 +39,7 @@ Worker and cron lines run on your server for as long as they're there, so they'r
 
 The **Workers** tab shows a card for each linked environment, each worker as **queue · runs 2 at once**, and how many of its processes are running, such as **2 of 2 processes running**.
 
-<!-- screenshot: deploy-workers: the Workers tab of web-1 with shop · production's card: queue · runs 2 at once, 2 of 2 processes running, Review changes and Restart, and its managed file Up to date -->
+<DocsScreenshot name="deploy-workers" alt="The Workers tab of shop-staging with shop · staging's card: queue · runs 2 at once, how many of its processes are running, Review changes and Restart, and its managed file Differs from the project file" caption="The Server page: Workers" light-only />
 
 **Review changes** writes a Supervisor program for each worker, `/etc/supervisor/conf.d/<command>-var-www-shop-queue.conf`, named after the deploy path's folders and the worker's name. Supervisor restarts a process that stops, and stops a whole worker, its children included, when it goes. Its output goes to `/var/log/<command>/var-www-shop/queue.log`, in a folder only root can write, and the [Logs](./logs.md) tab shows it. The job checks the files with `supervisorctl avail`, then `supervisorctl update` starts, changes or stops the programs. A worker you take out of the project file is removed.
 

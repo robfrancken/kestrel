@@ -22,7 +22,7 @@ For a [script](./recipe.md#script), the app log is in the environment's path rat
 
 With [several Servers](./several-servers.md), **Server** chooses whose logs to show.
 
-<!-- screenshot: deploy-logs: the Logs tab of shop · Production with App log and nginx errors ticked, Follow on, log lines from both merged by time, and a Deploy started marker between them -->
+<DocsScreenshot name="deploy-logs" alt="The Logs tab of shop · Staging with App log and nginx errors ticked and Follow on: the app log’s lines and nginx’s upstream timed out merged by time, a deploy marker among them, and the followed Order 1044 paid line" caption="The Logs tab" light-only />
 
 ## Read and follow
 

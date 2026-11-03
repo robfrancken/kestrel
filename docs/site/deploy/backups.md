@@ -19,7 +19,7 @@ The [Server page](./servers.md)'s **Backups** tab sets up timers on the server t
 
 The tab lists each backup, such as **MySQL · shop · Daily at 03:00 · Keeps 7 dumps**, with its **Next run**, its last run (**Succeeded** or **Failed**, or **Not run yet**), and its dumps, newest first, each with its name, size and time. A backup that a [heartbeat](./heartbeats.md) follows says so, such as **Pings heartbeat nightly-hb after each run**.
 
-<!-- screenshot: deploy-backups: the Backups tab of web-1 with one backup, shop-db: MySQL · shop · Daily at 03:00 · Keeps 7 dumps, its next and last run, Edit, Run now, Remove and Remove with dumps, and three dumps with their sizes -->
+<DocsScreenshot name="deploy-backups" alt="The Backups tab of shop-staging with one backup, shop: MySQL · shop · Daily at 03:15 · Keeps 7 dumps, its next and last run, Pings heartbeat shop after each run, Edit, Run now, Remove and Remove with dumps, and three dumps with their sizes" caption="The Server page: Backups" light-only />
 
 **Edit** opens the same form. Applying it rewrites the backup's files, and a timer that was running takes its new schedule.
 

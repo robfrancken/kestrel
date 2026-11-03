@@ -2,7 +2,7 @@
 
 A target's **Environment** tab holds what the app needs on its server besides the code: its `.env` file and the server's deploy key for your repository. With [several Servers](./several-servers.md), pick one in **Server**: each has its own.
 
-<!-- screenshot: deploy-environment: the Environment tab of shop · Production: the .env keys with Set value and Remove, Add key and Write to .env on shop-prod, and the Deploy key with its public key, Fingerprint, Copy public key, and Git host: github.com, Trusted on this server -->
+<DocsScreenshot name="deploy-environment" alt="The Environment tab of shop · Staging: the .env keys on shop-staging with Set value and Remove, Add key and Write to .env on shop-staging, and the new Deploy key with its public key, Fingerprint, Copy public key and its git host, github.com" caption="The Environment tab" light-only />
 
 ## The .env file
 

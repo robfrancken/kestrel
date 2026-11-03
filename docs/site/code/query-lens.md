@@ -35,7 +35,7 @@ Plain PHP, without Laravel's database layer, makes no queries {applet.code} can 
 
 The toolbar's run levels decide what a run may do to the database: **Read-only**, **Dry run** or **Write**. The help button beside them says what each one does and doesn't cover.
 
-<DocsScreenshot name="code-levels" alt="The users scratchpad on shop · Production, with Read-only chosen among Read-only, Dry run and Write, and the help for the levels open: what the database does at each level, and what isn't covered" caption="The run levels and their help, on production" />
+<DocsScreenshot name="code-levels" alt="The users scratchpad on shop · Production, with Read-only chosen among Read-only, Dry run and Write, and the help for the levels open: what the database does at each level, and what isn't covered" caption="The run levels and their help, on production" light-only />
 
 | Level         | What the database does                                                                                                | Not covered                                                                                        |
 | ------------- | --------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
@@ -80,7 +80,7 @@ A Dry run makes its changes inside transactions, lists them, and rolls them back
 
 After a Write or an Apply, the same tab says what happened: "deleted 1 row in users".
 
-<DocsScreenshot name="code-writes" alt="A Dry run of a delete on Production: the Writes tab says Dry run, rolled back and would delete 1 row in users, 1 statement on pgsql, warns that Apply runs the code again, and offers Apply to Production…, dry run this minute" caption="The Writes tab after a dry run, with Apply" />
+<DocsScreenshot name="code-writes" alt="A Dry run of a delete on Production: the Writes tab says Dry run, rolled back and would delete 1 row in users, 1 statement on pgsql, warns that Apply runs the code again, and offers Apply to Production…, dry run this minute" caption="The Writes tab after a dry run, with Apply" light-only />
 
 A dry run holds the row locks of its writes until it ends, so other work on those rows waits for it. The run's [time limit](./runs.md#the-time-limit) bounds that.
 
@@ -140,7 +140,7 @@ The connection comes from the environment the run ran in, not the one chosen in 
 | No linked connection                                 | The connection picker, with **Link to** the Project and environment, such as **Link to shop · Local**. |
 | No environment (the run was outside a Project)       | The connection picker, without **Link to**.                                                            |
 
-<DocsScreenshot name="code-picker" alt="Choose a connection: Local has no database connection linked yet, the saved local.sqlite connection with its Local tag, Link to shop · Local ticked, Cancel and Continue" caption="The connection picker" />
+<DocsScreenshot name="code-picker" alt="Choose a connection: Local has no database connection linked yet, the saved local.sqlite connection with its Local tag, Link to shop · Local ticked, Cancel and Continue" caption="The connection picker" light-only />
 
 The **connection picker** lists your saved connections of the query's engine: those on the run's database first, then those of the environment's tag. Each one shows its environment tag. If none fits, it says so and offers **New connection…**.
 

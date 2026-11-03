@@ -71,7 +71,7 @@ The bar along the bottom of the applet, to the right of the rail, shows the stat
 
 The environment badge and the safe mode level belong to {applet.database} and show while a connection is open there.
 
-<DocsScreenshot name="status-bar" alt="The bottom of the window: the status bar with the PRODUCTION badge and Confirm writes on the left, and the notifications list open above the bell on the right" caption="The status bar, with the notifications list open" />
+<DocsScreenshot name="status-bar" alt="The bottom of the window: the status bar with the PRODUCTION badge and Confirm writes on the left, and the notifications list open above the bell on the right" caption="The status bar, with the notifications list open" light-only />
 
 ## Notifications
 

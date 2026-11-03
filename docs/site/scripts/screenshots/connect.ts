@@ -119,6 +119,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'database-first-run',
+    lightOnly: true,
     scenario: 'empty',
     async run(page) {
       await page.getByTestId('connections.firstRun.title').waitFor();
@@ -126,6 +127,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'connection-form',
+    lightOnly: true,
     clip: FORM,
     async run(page) {
       await newConnectionForm(page);
@@ -134,6 +136,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'connection-tls',
+    lightOnly: true,
     clip: FORM,
     async run(page) {
       await newConnectionForm(page);
@@ -145,6 +148,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'connection-ssh',
+    lightOnly: true,
     clip: FORM,
     async run(page) {
       await newConnectionForm(page);
@@ -155,6 +159,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'connection-startup',
+    lightOnly: true,
     clip: FORM,
     async run(page) {
       await newConnectionForm(page);
@@ -190,6 +195,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'ssh-host-key',
+    lightOnly: true,
     clip: { x: 368, y: 248, width: 544, height: 304 },
     async run(page) {
       await showOpenAnything(page);
@@ -200,6 +206,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'known-hosts',
+    lightOnly: true,
     clip: { x: 240, y: 260, width: 800, height: 280 },
     async run(page) {
       await runCommand(page, 'manage known SSH hosts');
@@ -218,9 +225,10 @@ export const SCENES: Scene[] = [
       await page.mouse.move(800, 600);
     },
   },
-  { name: 'explorer-menu', liveClock: true, run: ordersMenu },
+  { name: 'explorer-menu', liveClock: true, lightOnly: true, run: ordersMenu },
   {
     name: 'show-ddl',
+    lightOnly: true,
     liveClock: true,
     async run(page) {
       await ordersMenu(page);
@@ -236,6 +244,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'open-anything',
+    lightOnly: true,
     async run(page) {
       await openProdEu(page);
       await showOpenAnything(page);
@@ -253,6 +262,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'safety-confirm',
+    lightOnly: true,
     async run(page) {
       await openProdEu(page);
       showConfirmation(page);

@@ -9,7 +9,7 @@ A site that works on your computer can still fail on the server: a `.env` key th
 3. Choose the **Environment**. It starts on production, else the first one that isn't local.
 4. Click **Compare**.
 
-<!-- screenshot: sites-parity: Compare shop with production, PHP 8.4.3 here and 8.3.14 there, a minor version apart, two extensions that differ, and the .env keys table with STRIPE_KEY set here and missing there -->
+<DocsScreenshot name="sites-parity" alt="Compare shop with production: PHP 8.4.3 here and 8.3.14 there, a minor version apart, the intl and redis extensions that differ, and the .env keys table with STRIPE_KEY and STRIPE_SECRET set here and missing there" caption="Compare with server" light-only />
 
 Opening the dialog reads nothing. **Compare** connects to the environment's server over SSH, through the server saved in [{applet.deploy}](../deploy/index.md), so its host key is checked as for every connection, and the server may ask about its host key or for a password. Comparing only reads, so it doesn't ask on the safety ladder. **Compare again** reads both sides again.
 

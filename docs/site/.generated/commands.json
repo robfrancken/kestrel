@@ -189,7 +189,7 @@
     },
     {
       "id": "app.toggleRightPanel",
-      "title": "Toggle right panel",
+      "title": "Show or hide the right panel",
       "category": "View",
       "applet": null,
       "keys": {
@@ -206,7 +206,7 @@
     },
     {
       "id": "app.toggleBottomPanel",
-      "title": "Toggle bottom panel",
+      "title": "Show or hide the bottom panel",
       "category": "View",
       "applet": null,
       "keys": {
@@ -3032,8 +3032,20 @@
       "menus": []
     },
     {
+      "id": "deploy.discardPlan",
+      "title": "Discard plan",
+      "category": "{applet.deploy}",
+      "applet": "deploy",
+      "keys": {
+        "mac": "⌘.",
+        "win": "Ctrl+.",
+        "linux": "Ctrl+."
+      },
+      "menus": []
+    },
+    {
       "id": "deploy.rollback",
-      "title": "Roll back…",
+      "title": "Show releases to roll back to",
       "category": "{applet.deploy}",
       "applet": "deploy",
       "keys": {
