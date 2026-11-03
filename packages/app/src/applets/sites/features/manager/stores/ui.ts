@@ -1,4 +1,4 @@
-import { PROCESS_KEY_PATTERN } from '@suite/contracts';
+import { PROCESS_KEY_PATTERN, SITE_VIEW_TABS, type SiteViewTab } from '@suite/contracts';
 import { defineStore } from 'pinia';
 import { computed, shallowRef, watch } from 'vue';
 
@@ -10,17 +10,9 @@ import { useSitesStore } from './sites';
 // Logs tab follows, saved in the window's `applets.sites.data`; the Add site dialog; and a request to open Settings'
 // Add a process form (the unknown kind's empty state, §11.2).
 
-/** `snapshots` shows for branch sites only (WP 13.19d). */
-export const SITE_TABS = [
-  'overview',
-  'logs',
-  'requests',
-  'settings',
-  'recipe',
-  'services',
-  'snapshots',
-] as const;
-export type SiteTab = (typeof SITE_TABS)[number];
+/** The contract's list (02 §5.bb), which a sites.openSite link may name; `snapshots` shows for branch sites only. */
+export const SITE_TABS = SITE_VIEW_TABS;
+export type SiteTab = SiteViewTab;
 
 interface Saved {
   siteId: string | null;

@@ -1,5 +1,5 @@
 import { brand } from '@suite/brand';
-import { formatDeepLink, isSuiteError, TEST_NAME_PATTERN } from '@suite/contracts';
+import { formatDeepLink, isSuiteError, TEST_NAME_PATTERN, type SiteViewTab } from '@suite/contracts';
 import type {
   CaptureBatch,
   CaptureSite,
@@ -86,10 +86,15 @@ const MAX_RESTART_MS = 30_000;
 const RENEW_MS = 24 * 60 * 60 * 1000;
 
 /**
- * The link a site's page offers: `sites.openSite` for its Project environment, which resolves the site through the
- * environment's link (the command takes no site id); null for a site without one.
+ * The link to a site's view, which its page offers: `sites.openSite` for its Project environment. A main site resolves
+ * through the environment's link; a branch site, which no link names, is named by id (02 §5.bb). `tab` opens that tab
+ * of the view. Null for a site without a Project environment.
  */
-export function openSiteLink(record: SiteRecord, store: Pick<AppStore, 'projects'>): string | null {
+export function openSiteLink(
+  record: SiteRecord,
+  store: Pick<AppStore, 'projects'>,
+  tab?: SiteViewTab,
+): string | null {
   const project = record.projectId === null ? null : store.projects.get(record.projectId);
   if (!project || record.environmentKey === null) return null;
   return formatDeepLink(
@@ -97,7 +102,10 @@ export function openSiteLink(record: SiteRecord, store: Pick<AppStore, 'projects
       commandId: 'sites.openSite',
       project: project.data.lastGoodFile?.name ?? project.data.name,
       env: record.environmentKey,
-      payload: {},
+      payload: {
+        ...(record.branch === null ? {} : { siteId: record.id }),
+        ...(tab === undefined ? {} : { tab }),
+      },
     },
     brand.executableName,
   );

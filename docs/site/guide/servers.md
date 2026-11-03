@@ -22,13 +22,13 @@ Each server shows its name, its address (with **via 1 jump host** and so on when
 2. Give it a **Name**, and fill in its **Host**, **Port** (22 unless you change it) and **User**.
 3. Choose its **Authentication**: **Automatic** tries your SSH agent, then your keys, as OpenSSH does; or choose **SSH agent**, **Key file**, **Password** or **Keyboard-interactive**. With **Automatic** or **Key file**, you can name the **Key file** to use.
 4. Choose its **Environment**: local, development, testing, staging or production. It decides how careful {brand} is before risky actions on the server when it's used outside a Project. A level less careful than before shows **Looser than before**, and **Save** asks first.
-5. Choose what happens to its **Secrets**, its passwords and key passphrases: **Store secrets in the keychain** (the default), or **Ask every time**.
+5. Choose what happens to its **Secrets**, its passwords and key passphrases: **Store secrets in your system's secret storage** (the default), or **Ask every time**.
 6. If you reach the server through other hosts, click **Add jump host** for each one, in the order you pass through them (up to four). A jump host takes an **SSH config alias** from your `~/.ssh/config`, or its own host, port, user and authentication. **Move up** and **Move down** change the order.
 7. Click **Save**.
 
 <DocsScreenshot name="server-form" alt="The New server form with name shop-staging, host staging.shop.example.com, port 22, user deploy, SSH agent authentication, the Staging environment, and one jump host using the SSH config alias bastion-eu" caption="New server" light-only />
 
-You never type a password in the form. When a server needs one, {brand} asks for it at the moment it connects, and offers **Remember in the system keychain** if the server stores its secrets. Saved secrets are encrypted with your system's keychain, like a connection's, and never shown again.
+You never type a password in the form. When a server needs one, {brand} asks for it at the moment it connects, and offers **Remember in your system's secret storage** if the server stores its secrets. Saved secrets are encrypted with your system's keychain, like a connection's, and never shown again.
 
 Once a server is saved, its form also has **Test**.
 

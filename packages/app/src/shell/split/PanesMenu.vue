@@ -37,7 +37,13 @@ const pick = (n: number): void =>
 <template>
   <CommonDropdownMenu>
     <CommonDropdownMenuTrigger as-child>
-      <CommonButton size="sm" variant="ghost" class="text-text-2 mb-[5px]" data-testid="shell.split.panes">
+      <CommonButton
+        size="sm"
+        variant="ghost"
+        class="text-text-2 mb-[5px]"
+        :title="t('shell.split.panesTip')"
+        data-testid="shell.split.panes"
+      >
         {{ t('shell.split.panes', { n: number, count }) }}
       </CommonButton>
     </CommonDropdownMenuTrigger>

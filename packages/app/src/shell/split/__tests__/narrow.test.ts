@@ -74,6 +74,10 @@ describe('narrow windows', () => {
     expect(shown()).toEqual(['shell.pane.2']);
     expect(mounted.shell.workspace.narrow).toBe(true);
     expect(byTestId('shell.split.panes')?.textContent?.trim()).toBe('Pane 2 of 2');
+    // It says why only one pane shows.
+    expect(byTestId('shell.split.panes')?.getAttribute('title')).toContain(
+      'too small to show its panes side by side',
+    );
     width.value = 450;
     await settle();
     const narrowSaid = announce.mock.calls.filter(([text]) => text.startsWith('Showing one pane'));

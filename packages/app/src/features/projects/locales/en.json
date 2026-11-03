@@ -120,7 +120,13 @@
     "confirm": {
       "title": "Confirm: {action}",
       "message": "{applet} asks before it acts on {target} in this environment.",
-      "run": "Run",
+      "button": {
+        "write": "Write changes",
+        "destructive": "Run destructive change",
+        "execute": "Run code",
+        "deploy": "Deploy",
+        "provision": "Provision"
+      },
       "cancel": "Cancel",
       "source": {
         "default": "Default for {environment}",
@@ -134,7 +140,7 @@
       "typedLabel": "Name to type"
     },
     "prompt": {
-      "remember": "Remember in the system keychain",
+      "remember": "Remember in your system's secret storage",
       "cancel": "Cancel",
       "continue": "Continue"
     },
@@ -164,7 +170,7 @@
         "keyboardInteractive": "Keyboard-interactive"
       },
       "policy": {
-        "store": "Store secrets in the keychain",
+        "store": "Store secrets in your system's secret storage",
         "ask": "Ask every time"
       },
       "form": {
@@ -304,11 +310,13 @@
       "servers": {
         "title": "Servers",
         "empty": "No servers yet. Add one so every applet can reach it over SSH.",
-        "add": "Add server"
+        "add": "Add server",
+        "editTip": "Edit {name} in Settings → Servers"
       },
       "activity": {
         "title": "Recent activity",
-        "timeline": "Timeline"
+        "timeline": "Timeline",
+        "timelineOf": "{name}'s timeline"
       }
     }
   }

@@ -135,7 +135,7 @@ export function formatChord(c: Chord, platform: Platform): string {
   }
   const parts: string[] = [];
   if (c.ctrl) parts.push('Ctrl');
-  if (c.meta) parts.push('Win');
+  if (c.meta) parts.push(platform === 'win32' ? 'Win' : 'Super');
   if (c.alt) parts.push('Alt');
   if (c.shift) parts.push('Shift');
   parts.push(keyName(c.key));

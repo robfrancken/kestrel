@@ -179,6 +179,7 @@ export function createCommands(
       [...registry.commands.values()].filter(
         (c) => c.verb !== undefined && appletPresent(c) && (c.when?.(context) ?? true),
       ),
+    titleOf: (id) => registry.commands.get(id)?.title,
     handoffsFor: (target) =>
       [...registry.commands.values()].filter((c) => {
         const kinds = c.handoff?.kinds;

@@ -16,3 +16,9 @@ export function connectionLabel(t: Translate, name: string, environment: Environ
 export function objectTitle(t: Translate, ref: ObjectRef): { kind: string; name: string } {
   return { kind: t(`structure.kind.${ref.kind}`), name: ref.name };
 }
+
+/** The name behind its schema, else its database ("archive.orders"): two same-named objects never read alike. */
+export function qualifiedName(ref: ObjectRef): string {
+  const owner = ref.schema ?? ref.database;
+  return owner ? `${owner}.${ref.name}` : ref.name;
+}

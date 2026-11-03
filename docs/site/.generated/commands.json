@@ -223,7 +223,7 @@
     },
     {
       "id": "app.toggleTheme",
-      "title": "Toggle light and dark theme",
+      "title": "Toggle light and dark theme (stops following the system)",
       "category": "View",
       "applet": null,
       "keys": {
@@ -240,7 +240,7 @@
     },
     {
       "id": "app.openDocs",
-      "title": "Documentation",
+      "title": "Documentation on GitHub",
       "category": "Help",
       "applet": null,
       "keys": {
@@ -488,7 +488,7 @@
     },
     {
       "id": "app.splitRight",
-      "title": "Split right",
+      "title": "Split right (moves the tab into a new pane)",
       "category": "Window",
       "applet": null,
       "keys": {
@@ -505,7 +505,7 @@
     },
     {
       "id": "app.splitDown",
-      "title": "Split down",
+      "title": "Split down (moves the tab into a new pane)",
       "category": "Window",
       "applet": null,
       "keys": {
@@ -628,7 +628,7 @@
     },
     {
       "id": "app.closePane",
-      "title": "Close pane",
+      "title": "Close pane (its tabs move to the pane beside it)",
       "category": "Window",
       "applet": null,
       "keys": {

@@ -10,17 +10,19 @@
       "fromNotification": "From a {brand} notification.",
       "refusedTitle": "This link can't be opened",
       "where": {
-        "applet": "Open in {applet}: {what}?",
-        "project": "Open in {applet} · {project}: {what}?",
-        "environment": "Open in {applet} · {project} · {environment}: {what}?"
+        "applet": "In {applet}: {what}.",
+        "project": "In {applet} · {project}: {what}.",
+        "environment": "In {applet} · {project} · {environment}: {what}."
       },
       "thisLink": "what this link points at",
-      "nothingRuns": "Opening runs nothing: you check what opens, then press its own button.",
+      "carries": "What the link carries",
+      "nothingRuns": "Open only shows {what}. Nothing runs until you press its button there.",
       "more": "… {count} more lines",
-      "open": "Open",
+      "open": "Open in {applet}",
       "cancel": "Cancel",
       "close": "Close",
-      "linkOne": "Link one…",
+      "linkOne": "Link a {kind} in {project}…",
+      "linkOneHint": "Opens the Project overview. Open the link again once it’s linked.",
       "missing": "This link needs {applet}, which this version doesn't have.",
       "pickProject": "Several of your Projects are named {name}. Which one?",
       "pickTarget": "Several of {project} · {environment}'s {kind} links fit. Which one?",
@@ -47,7 +49,7 @@
       "notSet": "No editor command is set",
       "notSetHint": "Choose how to open files in your editor in Settings → General.",
       "set": "Set editor command",
-      "failed": "The file couldn't be opened in your editor"
+      "failed": "{file} couldn't be opened in your editor"
     }
   }
 }

@@ -67,6 +67,9 @@ export function createJobManager(deps: JobManagerDeps, options: JobManagerOption
     if (!ALWAYS_NOTIFY.has(job.info.kind) && now() - job.startedMs < NOTIFY_AFTER_MS) return;
     const ok = outcome.status === 'ok';
     try {
+      // The renderer takes a database notification with no link to be one of these (notifications.ts,
+      // `jobNotification`) and skips its toast, since the jobs feature already shows one. A change to `applet` or
+      // `link` here needs that check changed too.
       notifications.post({
         applet: 'database',
         level: ok ? 'success' : 'error',

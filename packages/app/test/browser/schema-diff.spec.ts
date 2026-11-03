@@ -18,7 +18,7 @@ const STAGING_SHOP = '0191f0a0-0000-7000-8000-000000000002';
 
 /** Opens the Schema diff tab from the palette and compares, waiting for the tree. */
 async function compare(page: Page): Promise<void> {
-  await runFromPalette(page, 'Compare schemas…');
+  await runFromPalette(page, 'New schema comparison…');
   await expect(page.getByTestId('schemaDiff.tab')).toBeVisible();
   await page.getByTestId('schemaDiff.compare').click();
   await expect(page.getByTestId('schemaDiff.tree')).toBeVisible();

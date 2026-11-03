@@ -84,6 +84,9 @@ describe('keybindings', () => {
     expect(formatChord(chord, 'darwin')).toBe('⇧⌘P');
     expect(formatChord(parseChord('Mod+Shift+P', 'linux')!, 'linux')).toBe('Ctrl+Shift+P');
     expect(formatChord(parseChord('Mod+Enter', 'darwin')!, 'darwin')).toBe('⌘↩');
+    // The Meta key is labelled the way each system's keyboard is: Win on Windows, Super on Linux.
+    expect(formatChord(parseChord('Meta+K', 'win32')!, 'win32')).toBe('Win+K');
+    expect(formatChord(parseChord('Meta+K', 'linux')!, 'linux')).toBe('Super+K');
     expect(toAccelerator(chord, 'darwin')).toBe('CmdOrCtrl+Shift+P');
     expect(toAccelerator(parseChord('Ctrl+Tab', 'darwin')!, 'darwin')).toBe('Ctrl+Tab');
     expect(toAccelerator(parseChord('Mod+Enter', 'linux')!, 'linux')).toBe('CmdOrCtrl+Return');
@@ -137,7 +140,10 @@ describe('keybindings', () => {
     // Another applet's chord is still shared.
     expect(keymap.clashing('deploy.cancel')).toEqual([]);
     // A chord the command would get, as the keymap editor asks before it records one: a user binding.
-    expect(keymap.clashing('code.run', parseChord('Mod+J', 'linux')!)).toEqual(['app.everywhere', 'app.close']);
+    expect(keymap.clashing('code.run', parseChord('Mod+J', 'linux')!)).toEqual([
+      'app.everywhere',
+      'app.close',
+    ]);
     // Recording the command's own default chord again is its default binding.
     expect(keymap.clashing('db.run', parseChord('Mod+R', 'linux')!)).toEqual(['db.cancel']);
     expect(keymap.conflicts()).toEqual([

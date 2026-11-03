@@ -117,6 +117,7 @@ async function renameScratchpad(id: string): Promise<void> {
       title: ctx.i18n.t('code.rename.title'),
       label: ctx.i18n.t('code.rename.label'),
       initial: current,
+      confirmLabel: ctx.i18n.t('code.rename.confirm'),
     })
   )?.trim();
   if (!name || name === current) return;

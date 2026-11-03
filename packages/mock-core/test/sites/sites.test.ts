@@ -1,8 +1,9 @@
-import type { CoreEvents } from '@suite/contracts';
+import { brand } from '@suite/brand';
+import { parseDeepLink, type CoreEvents } from '@suite/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { SITE_IDS } from '#mock-core/applets/sites/fixtures';
-import { crashLoopNotice } from '#mock-core/applets/sites/notices';
+import { crashLoopNotice, openSiteLink } from '#mock-core/applets/sites/notices';
 import { siteRecord } from '#mock-core/applets/sites/store';
 import { memoryStorage, record, setup, until } from '../helpers';
 
@@ -68,6 +69,17 @@ describe('the sites scenario', () => {
       /\/sites\/openSite\?project=shop&env=local$/,
     );
     expect(crashLoopNotice(mock.state, siteRecord(mock.state, SITE_IDS.featureX), 'web').link).toBeNull();
+  });
+
+  it("links to a site's view by its Project environment, naming a branch site and the tab asked for (02 §5.bb)", () => {
+    const { mock } = sites();
+    const payload = (siteId: string, tab?: 'logs') =>
+      parseDeepLink(openSiteLink(mock.state, siteRecord(mock.state, siteId), tab) ?? '', brand.executableName)
+        .payload;
+    expect(payload(SITE_IDS.shop)).toEqual({});
+    expect(payload(SITE_IDS.shop, 'logs')).toEqual({ tab: 'logs' });
+    expect(payload(SITE_IDS.featureX, 'logs')).toEqual({ siteId: SITE_IDS.featureX, tab: 'logs' });
+    expect(openSiteLink(mock.state, siteRecord(mock.state, SITE_IDS.api))).toBeNull();
   });
 
   it('lists a wrapper PHP that is never usable, and links the main site to the Project', async () => {

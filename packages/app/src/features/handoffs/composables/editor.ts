@@ -15,7 +15,7 @@ export interface EditorPayload {
 
 export async function openInEditor(ctx: FeatureContext, args: HandoffArgs<EditorPayload>): Promise<void> {
   const { path, line, column, remoteRoot } = args.payload;
-  const t = (key: string): string => ctx.i18n.t(key);
+  const t = (key: string, params?: Record<string, unknown>): string => ctx.i18n.t(key, params);
   try {
     await ctx.core.app.openInEditor({
       path,
@@ -40,7 +40,8 @@ export async function openInEditor(ctx: FeatureContext, args: HandoffArgs<Editor
     }
     ctx.toasts.show({
       kind: 'error',
-      title: t('handoffs.editor.failed'),
+      // Named by its file name: the toast has no room for a long path.
+      title: t('handoffs.editor.failed', { file: path.split(/[\\/]/).pop() || path }),
       ...(error instanceof Error ? { description: errorText(error, ctx.i18n) } : {}),
     });
   }

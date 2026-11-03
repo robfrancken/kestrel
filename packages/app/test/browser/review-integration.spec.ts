@@ -105,7 +105,7 @@ test('"test feature/refunds" and "test pr 131" in the palette open those pull re
 
 test('a review.testPullRequest link opens the panel after the sheet, and posts nothing', async ({ page }) => {
   await openWithLink(page, link('review.testPullRequest', { pr: '128' }, 'shop'));
-  await expect(page.getByTestId('handoffs.sheet.message')).toContainText('Pull request 128, ready to test');
+  await expect(page.getByTestId('handoffs.sheet.message')).toContainText('pull request 128, ready to test');
   await expect(page.getByTestId('review.session.header')).toHaveCount(0);
   await page.getByTestId('handoffs.sheet.open').click();
   await expect(page.getByTestId('review.session.header')).toContainText('Add bulk refunds');
@@ -118,7 +118,7 @@ test('a review.approvalFor link shows the sign-off for the deployed commit, and 
   page,
 }, testInfo) => {
   await openWithLink(page, link('review.approvalFor', { sha: sha('e1e2e3f') }, 'shop', 'production'));
-  await expect(page.getByTestId('handoffs.sheet.message')).toContainText('Whether e1e2e3f was signed off');
+  await expect(page.getByTestId('handoffs.sheet.message')).toContainText('whether e1e2e3f was signed off');
   await expect(page.getByTestId('review.approval.dialog')).toHaveCount(0);
   await page.getByTestId('handoffs.sheet.open').click();
   const dialog = page.getByTestId('review.approval.dialog');

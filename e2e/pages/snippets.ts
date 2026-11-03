@@ -39,7 +39,7 @@ export class Snippets {
 
   /** Deletes the snippet named `name`, confirming. */
   async remove(name: string): Promise<void> {
-    await this.item(name).getByRole('button', { name: 'Delete' }).click();
+    await this.item(name).locator('[data-testid^="snippets.item."][data-testid$=".delete"]').click();
     await this.page.getByTestId('shell.dialog.confirm').click();
     await expect(this.item(name)).toHaveCount(0);
   }

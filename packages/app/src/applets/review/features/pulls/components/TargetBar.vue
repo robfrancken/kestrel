@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { TargetUrlSchema, type ReviewSession } from '@suite/contracts';
+import { repoSlug, TargetUrlSchema, type ReviewSession } from '@suite/contracts';
 import { AppWindow, Copy, ExternalLink, Globe } from '@lucide/vue';
 import { CommonButton, CommonInput } from '@suite/ui-kit';
 import { computed, nextTick, shallowRef, useTemplateRef } from 'vue';
@@ -31,6 +31,12 @@ const invalid = shallowRef(false);
 const input = useTemplateRef<InstanceType<typeof CommonInput>>('input');
 const url = computed(() => (props.session.target.kind === 'url' ? props.session.target.url : null));
 const readOnly = computed(() => props.session.state === 'superseded');
+/** Open folder as Project…'s tooltip names the repository whose folder it wants. */
+const openProjectTip = computed(() =>
+  store.repository
+    ? t('review.target.openProjectTip', { repository: repoSlug(store.repository) })
+    : t('review.target.openProjectTipAny'),
+);
 const canOpenWindow = computed(
   () =>
     !editing.value && windows.browser === null && opensInWindow(props.session, sites.view.kind === 'serving'),
@@ -151,6 +157,7 @@ function onKeydown(event: KeyboardEvent): void {
           v-else-if="sites.available()"
           variant="outline"
           size="xs"
+          :title="openProjectTip"
           data-testid="review.target.openProject"
           @click="sites.openProject()"
           >{{ t('review.target.openProject') }}</CommonButton

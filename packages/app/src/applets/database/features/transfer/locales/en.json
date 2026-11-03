@@ -246,9 +246,9 @@
       "bytes": "bytes"
     },
     "toast": {
-      "ok": "{title}: done",
-      "error": "{title}: failed",
-      "cancelled": "{title}: cancelled"
+      "ok": "{title} finished",
+      "error": "{title} failed",
+      "cancelled": "{title} cancelled"
     },
     "jobs": {
       "title": "Jobs",
