@@ -291,7 +291,7 @@ async function remove(): Promise<void> {
                     >
                     <CommonButton
                       size="sm"
-                      :disabled="saveBlocked !== null"
+                      :disabled-reason="saveBlocked"
                       data-testid="projects.environments.save"
                       @click="save"
                       >{{ t('projects.action.save') }}</CommonButton

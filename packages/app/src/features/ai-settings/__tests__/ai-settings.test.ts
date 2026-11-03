@@ -10,6 +10,7 @@ import {
   type TestApp,
 } from '#app/shell/__tests__/harness';
 import { discoverFeatureLocales, discoverFeatures } from '#app/shell/registry';
+import { inert, reasonOf } from '#app/shell/__tests__/tooltip';
 import { blockersOf, PRESETS, suggestedModel, whereSent } from '../composables/providers';
 import catalog from '../locales/en.json';
 
@@ -198,11 +199,12 @@ describe('Settings → AI: providers', () => {
     await type('ai-settings.provider.name', '');
     await type('ai-settings.provider.baseUrl', '');
     expect(text('ai-settings.provider.saveBlocked').trim()).toBe(t.dialog.nameNeeded);
+    expect(reasonOf('ai-settings.provider.save')).toBe(t.dialog.nameNeeded);
     await type('ai-settings.provider.name', 'LAN box');
     expect(text('ai-settings.provider.saveBlocked').trim()).toBe(t.dialog.baseUrlNeeded);
     await type('ai-settings.provider.baseUrl', 'https://models.example.com/v1');
     expect(byTestId('ai-settings.provider.saveBlocked')).toBeNull();
-    expect((byTestId('ai-settings.provider.save') as HTMLButtonElement).disabled).toBe(false);
+    expect(inert('ai-settings.provider.save')).toBe(false);
   });
 
   it('adds a preset with its base URL filled in, and refuses http to a remote host with the reason', async () => {
@@ -328,7 +330,8 @@ describe('Settings → AI: providers', () => {
     await openAi('default');
     await click('ai-settings.add.ollama');
     await waitFor('ai-settings.provider.dialog', WAIT_MS);
-    expect(disabled('ai-settings.provider.test')).toBe(true);
+    expect(inert('ai-settings.provider.test')).toBe(true);
+    expect(reasonOf('ai-settings.provider.test')).toBe(t.dialog.testOff);
     expect(text('ai-settings.provider.test.off')).toBe(t.dialog.testOff);
   });
 

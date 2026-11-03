@@ -13,7 +13,7 @@ import {
   CommonNativeSelect,
   CommonNativeSelectOption,
 } from '@suite/ui-kit';
-import { ref, shallowRef, watch } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { useShell, useShellInternal } from '#app/shell/use-shell';
@@ -37,6 +37,9 @@ const existing = ref<string | null>(null);
 const error = ref<string | null>(null);
 /** What runs now; the dialog's controls wait for it, and the footer says what it is (UI clarity, pass 2). */
 const busy = ref<'converting' | 'saving' | null>(null);
+const busyReason = computed((): string | null =>
+  busy.value === null ? null : t(`settings.themes.importDialog.${busy.value}`),
+);
 
 watch([name, fileName], () => (existing.value = null));
 
@@ -156,8 +159,12 @@ async function save(overwrite: boolean): Promise<void> {
       </p>
       <p v-if="error" role="alert" class="bg-danger-soft text-danger rounded-md p-2 text-sm">{{ error }}</p>
       <CommonDialogFooter class="items-center">
-        <p v-if="busy" class="text-text-2 me-auto text-xs" data-testid="settings.themes.importDialog.busy">
-          {{ t(`settings.themes.importDialog.${busy}`) }}
+        <p
+          v-if="busyReason"
+          class="text-text-2 me-auto text-xs"
+          data-testid="settings.themes.importDialog.busy"
+        >
+          {{ busyReason }}
         </p>
         <CommonButton
           variant="outline"
@@ -169,7 +176,7 @@ async function save(overwrite: boolean): Promise<void> {
         <CommonButton
           v-if="existing"
           variant="destructive"
-          :disabled="busy !== null"
+          :disabled-reason="busyReason"
           data-testid="settings.themes.importDialog.replace"
           @click="save(true)"
         >
@@ -178,7 +185,7 @@ async function save(overwrite: boolean): Promise<void> {
         <CommonButton
           v-else
           variant="default"
-          :disabled="busy !== null"
+          :disabled-reason="busyReason"
           data-testid="settings.themes.importDialog.save"
           @click="save(false)"
         >

@@ -13,3 +13,18 @@ export async function tooltipOf(testId: string): Promise<string> {
   content.querySelectorAll('[role="tooltip"]').forEach((copy) => copy.remove());
   return content.textContent?.trim() ?? '';
 }
+
+const byTestId = (testId: string): HTMLElement | null => document.querySelector(`[data-testid="${testId}"]`);
+
+/** Whether a `CommonButton` is off through its `disabledReason`: aria-disabled, so it still takes focus. */
+export const inert = (testId: string): boolean => byTestId(testId)?.getAttribute('aria-disabled') === 'true';
+
+/**
+ * The reason such a button announces, or null while it is on. `CommonButton` adds the reason's id last to any
+ * aria-describedby the call site passes, so that is the one read.
+ */
+export function reasonOf(testId: string): string | null {
+  const ids = inert(testId) ? (byTestId(testId)?.getAttribute('aria-describedby')?.split(' ') ?? []) : [];
+  const id = ids.at(-1);
+  return id ? (document.getElementById(id)?.textContent?.trim() ?? null) : null;
+}
