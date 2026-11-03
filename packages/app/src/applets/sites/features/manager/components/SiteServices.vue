@@ -40,6 +40,8 @@ const listed = computed(() => (store.siteId === props.site.id ? store.services :
 const ready = computed(() => listed.value?.runtime.state === 'ready');
 const toStart = computed(() => (listed.value ? startable(listed.value) : []));
 const adding = shallowRef(false);
+// Why the buttons are off (UI clarity, pass 2): their tooltip says so.
+const why = computed(() => (store.busy ? t('sites.why.busy') : undefined));
 
 const runtimeText = computed(() => {
   const runtime = listed.value?.runtime;
@@ -100,6 +102,7 @@ const portText = (port: SiteServicePort): string =>
           v-if="toStart.length > 0"
           size="sm"
           :disabled="store.busy"
+          :title="why"
           data-testid="sites.services.startAll"
           @click="store.start()"
         >
@@ -111,6 +114,7 @@ const portText = (port: SiteServicePort): string =>
           size="sm"
           variant="outline"
           :disabled="store.busy"
+          :title="why"
           data-testid="sites.services.add"
           @click="adding = true"
         >
@@ -150,6 +154,7 @@ const portText = (port: SiteServicePort): string =>
               variant="ghost"
               class="h-6 shrink-0"
               :disabled="store.busy"
+              :title="why"
               :aria-label="
                 t(isUp(service) ? 'sites.services.stopOne' : 'sites.services.startOne', {
                   name: service.name,
@@ -236,7 +241,8 @@ const portText = (port: SiteServicePort): string =>
             size="sm"
             variant="ghost"
             class="ml-auto h-6"
-            :aria-label="t('sites.services.closeLogs')"
+            :aria-label="t('sites.services.closeLogsOf', { name: store.log.service })"
+            :title="t('sites.services.closeLogsOf', { name: store.log.service })"
             data-testid="sites.services.log.close"
             @click="store.log = null"
           >

@@ -33,6 +33,11 @@ const state = computed(() => props.site.runtime.state);
 const running = computed(() => isActive(state.value));
 const issue = computed(() => (health.siteId === props.site.id ? firstIssue(health.checks) : null));
 const action = computed(() => (issue.value === null ? null : rungAction(issue.value)));
+// Why Start and the fix are off (UI clarity, pass 2), the first reason that holds: their tooltip says so.
+const busyWhy = computed(() => (busy.value ? t('sites.simple.why.starting') : undefined));
+const startWhy = computed(
+  () => busyWhy.value ?? (props.site.missing ? t('sites.header.missing', { path: props.site.rootPath }) : undefined),
+);
 
 async function start(): Promise<void> {
   busy.value = true;
@@ -69,7 +74,13 @@ async function start(): Promise<void> {
           {{ t('sites.header.stop') }}
         </CommonButton>
       </template>
-      <CommonButton v-else :disabled="busy || site.missing" data-testid="sites.simple.start" @click="start">
+      <CommonButton
+        v-else
+        :disabled="busy || site.missing"
+        :title="startWhy"
+        data-testid="sites.simple.start"
+        @click="start"
+      >
         <CommonSpinner v-if="busy" class="size-4" aria-hidden="true" />
         <Play v-else class="size-4" aria-hidden="true" />
         {{ t('sites.simple.start') }}
@@ -90,6 +101,7 @@ async function start(): Promise<void> {
         size="sm"
         variant="outline"
         :disabled="busy"
+        :title="busyWhy"
         data-testid="sites.simple.fix"
         @click="actOnRung(site.id, issue)"
         >{{

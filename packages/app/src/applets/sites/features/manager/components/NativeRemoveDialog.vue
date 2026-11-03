@@ -35,6 +35,13 @@ watch(
 const service = computed(() => store.removing);
 const ready = computed(() => service.value !== null && (!data.value || typed.value === service.value.id));
 const busy = computed(() => service.value !== null && store.busy.has(service.value.id));
+// Why Remove is off (UI clarity, pass 2), the first reason that holds: its tooltip says so.
+const why = computed(() => {
+  const shown = service.value;
+  if (shown === null) return undefined;
+  if (data.value && typed.value !== shown.id) return t('sites.native.removeDialog.why.typed', { id: shown.id });
+  return busy.value ? t('sites.native.why.busy') : undefined;
+});
 
 function submit(): void {
   if (ready.value && !busy.value) void store.remove(data.value, typed.value);
@@ -85,6 +92,7 @@ function submit(): void {
         <CommonButton
           :variant="data ? 'destructive' : 'default'"
           :disabled="!ready || busy"
+          :title="why"
           data-testid="sites.native.remove.confirm"
           @click="submit"
           >{{

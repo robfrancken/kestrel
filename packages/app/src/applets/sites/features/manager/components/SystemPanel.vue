@@ -37,6 +37,8 @@ const rows = computed(() =>
   ),
 );
 const undoable = computed(() => undoOrder(store.changes).length > 0);
+// Why the buttons are off (UI clarity, pass 2): their tooltip says so.
+const busyWhy = computed(() => (store.busy ? t('sites.why.busy') : undefined));
 
 const TONES = { off: 'neutral', on: 'success', onProblem: 'warning', drifted: 'warning' } as const;
 
@@ -104,6 +106,7 @@ const id = (change: SystemChange, part?: string): string =>
                 :id="`sites-system-${change.kind}`"
                 :model-value="change.state !== 'off'"
                 :disabled="store.busy"
+                :title="busyWhy"
                 aria-describedby="sites-system-ports-hint"
                 data-testid="sites.system.ports.toggle"
                 @update:model-value="store.toggle(change.kind)"
@@ -124,6 +127,7 @@ const id = (change: SystemChange, part?: string): string =>
                 size="sm"
                 variant="ghost"
                 :disabled="store.busy"
+                :title="busyWhy"
                 :data-testid="id(change, 'preview')"
                 @click="store.look(change.kind)"
                 >{{ t('sites.system.preview') }}</CommonButton
@@ -132,6 +136,7 @@ const id = (change: SystemChange, part?: string): string =>
                 v-if="rowAction(change) === 'apply'"
                 size="sm"
                 :disabled="store.busy || !change.available"
+                :title="busyWhy ?? (change.available ? undefined : t('sites.system.why.unavailable'))"
                 :data-testid="id(change, 'apply')"
                 @click="store.ask(change.kind, false)"
                 >{{ t('sites.system.applyAsk') }}</CommonButton
@@ -141,6 +146,7 @@ const id = (change: SystemChange, part?: string): string =>
                 size="sm"
                 variant="outline"
                 :disabled="store.busy"
+                :title="busyWhy"
                 :data-testid="id(change, 'undo')"
                 @click="store.ask(change.kind, true)"
                 >{{ t('sites.system.undoAsk') }}</CommonButton
@@ -150,7 +156,7 @@ const id = (change: SystemChange, part?: string): string =>
                 size="sm"
                 variant="outline"
                 :disabled="store.busy"
-                :title="t('sites.system.checkHint')"
+                :title="busyWhy ?? t('sites.system.checkHint')"
                 :data-testid="id(change, 'check')"
                 @click="store.check(change.kind)"
                 >{{ t('sites.system.check') }}</CommonButton
@@ -165,6 +171,7 @@ const id = (change: SystemChange, part?: string): string =>
           size="sm"
           variant="outline"
           :disabled="store.busy"
+          :title="busyWhy"
           data-testid="sites.system.undoAll"
           @click="store.askUndoAll()"
           >{{ t('sites.system.undoAllAsk') }}</CommonButton

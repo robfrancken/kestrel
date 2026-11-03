@@ -41,14 +41,22 @@
       "start": "Start {name}",
       "stop": "Stop {name}",
       "branch": "Branch site of {name}",
-      "shared": "Shared"
+      "shared": "Shared",
+      "open": {
+        "runtimes": "Open Runtimes: the PHP and database builds {brand} downloads",
+        "native": "Open Native services: databases and mail that run without containers",
+        "system": "Open System integration: .test names, HTTPS and low ports"
+      }
     },
     "empty": {
       "none": "Run a project’s site from {brand}.",
       "project": "{name} has no site yet.",
       "addProject": "Add {name} as a site",
       "unknown": "{brand} can’t tell how to serve this folder yet.",
-      "logs": "No output yet. Start the site to see its logs."
+      "logs": "No output yet. Start the site to see its logs.",
+      "why": {
+        "loading": "Wait while the Project loads."
+      }
     },
     "state": {
       "stopped": "Stopped",
@@ -96,7 +104,10 @@
       "updateHosts": "Update hosts file",
       "share": "Share…",
       "compare": "Compare with server…",
-      "suspended": "Suspended while idle: the next visit to its address starts it again."
+      "suspended": "Suspended while idle: the next visit to its address starts it again.",
+      "why": {
+        "stopping": "The site is already stopping."
+      }
     },
     "tabs": {
       "overview": "Overview",
@@ -259,6 +270,12 @@
       "task": {
         "task-vendor": "composer install",
         "task-packages": "Package install"
+      },
+      "why": {
+        "empty": "Nothing to copy: this log is empty.",
+        "none": "This site has no process with a log.",
+        "runLog": "The Run log can’t be deleted: it holds the output of each step that set up this branch site.",
+        "noFile": "This process hasn’t run yet, so it has no log file."
       }
     },
     "siteSettings": {
@@ -305,7 +322,13 @@
       "noProcesses": "{brand} can’t tell how to serve this folder yet.",
       "cancel": "Cancel",
       "submit": "Add site",
-      "submitAndStart": "Add and start"
+      "submitAndStart": "Add and start",
+      "why": {
+        "detecting": "Wait while {brand} looks at the folder.",
+        "noName": "Give the site a name of 1 to 200 characters.",
+        "saving": "Wait while the site is added.",
+        "noProcesses": "Nothing to start: no process was found for this folder. Add the site, then add its processes."
+      }
     },
     "error": {
       "load": "Sites couldn’t be loaded",
@@ -461,13 +484,20 @@
         "showRun": "Show progress",
         "reset": "Reset to clean state…",
         "remove": "Remove…",
-        "timeline": "Runs"
+        "timeline": "Runs",
+        "why": {
+          "running": "Wait for the branch site’s setup to finish."
+        }
       },
       "error": {
         "cancel": "The run couldn’t be cancelled",
         "noProject": "Open a Project to run one of its branches"
       },
-      "userWorktree": "This branch runs in your own worktree, so {brand} won’t update it: change it there with git."
+      "userWorktree": "This branch runs in your own worktree, so {brand} won’t update it: change it there with git.",
+      "why": {
+        "planning": "Wait while {brand} works out the plan.",
+        "noPlan": "There is no plan to run yet: name a branch, a commit or a pull request."
+      }
     },
     "process": {
       "addTitle": "Add a process",
@@ -578,6 +608,10 @@
         "database": "Not a database choice.",
         "envKey": "Capital letters, digits and underscores: not a secret, and not a key the branch run sets itself.",
         "section": "The sites section can’t be saved as it is: it is too large, or it holds a key that can’t go in the project file."
+      },
+      "why": {
+        "saving": "Wait while the recipe is saved.",
+        "invalid": "Fix the fields marked in red first."
       }
     },
     "verb": {
@@ -607,6 +641,9 @@
         "installPhp": "Get PHP {install}",
         "installNode": "Get Node {install}",
         "prepareEnv": "Create .env and its key"
+      },
+      "why": {
+        "busy": "Wait for the fix or check in progress to finish."
       }
     },
     "runtimes": {
@@ -664,6 +701,9 @@
         "install": "The install couldn’t start",
         "cancel": "The install couldn’t be cancelled",
         "remove": "The runtime couldn’t be removed"
+      },
+      "why": {
+        "removing": "It is being deleted."
       }
     },
     "system": {
@@ -773,7 +813,10 @@
         "text": "{brand} can’t ask for administrator rights here. Run this script in a terminal with sudo, then press Check.",
         "script": "The script to run",
         "copy": "Copy script",
-        "copied": "Script copied"
+        "copied": "Script copied",
+        "why": {
+          "noScript": "This change has no script to copy: follow the steps above."
+        }
       },
       "error": {
         "list": "System integration couldn’t be read",
@@ -781,6 +824,9 @@
         "apply": "The change couldn’t be turned on",
         "undo": "The change couldn’t be undone",
         "check": "The change couldn’t be checked"
+      },
+      "why": {
+        "unavailable": "This change isn’t available on this computer."
       }
     },
     "services": {
@@ -825,7 +871,6 @@
       "stopOne": "Stop {name}",
       "logs": "Logs",
       "logsOf": "Logs of {name}",
-      "closeLogs": "Close the logs",
       "truncated": "Last lines only",
       "noLogs": "No output yet.",
       "none": "This site has no compose file. Add services runs MySQL, Postgres, Redis or Mailpit from {brand}’s own compose file, with no passwords and ports on this computer only.",
@@ -849,7 +894,10 @@
         "submit": "Add services",
         "done": "Done",
         "native": "Native services",
-        "nativeHint": "Or run them natively, shared by every site, with no container."
+        "nativeHint": "Or run them natively, shared by every site, with no container.",
+        "why": {
+          "none": "Choose at least one service."
+        }
       },
       "env": {
         "title": "Add these lines to .env",
@@ -861,7 +909,8 @@
       "native": {
         "title": "Native services",
         "open": "Native services"
-      }
+      },
+      "closeLogsOf": "Close the logs of {name}"
     },
     "native": {
       "title": "Native services",
@@ -895,7 +944,7 @@
       "unread": "No unread mail | {n} unread | {n} unread",
       "logs": "Logs",
       "logsOf": "Logs of {name}",
-      "closeLogs": "Close the logs",
+      "closeLogs": "Close the logs of {name}",
       "noLogs": "Nothing logged yet.",
       "truncated": "The last lines only",
       "env": {
@@ -912,7 +961,10 @@
         "typed": "Type {id} to delete every database in it. This can’t be undone.",
         "cancel": "Cancel",
         "confirm": "Remove",
-        "deleteData": "Remove and delete data"
+        "deleteData": "Remove and delete data",
+        "why": {
+          "typed": "Type {id} above first."
+        }
       },
       "error": {
         "list": "Couldn’t read the native services",
@@ -920,6 +972,10 @@
         "stop": "Couldn’t stop the service",
         "logs": "Couldn’t read the service’s logs",
         "remove": "Couldn’t remove the service"
+      },
+      "why": {
+        "busy": "Wait for this service’s change in progress to finish.",
+        "installing": "Wait for its runtime to finish downloading."
       }
     },
     "share": {
@@ -958,7 +1014,11 @@
         "save": "Save",
         "clear": "Clear",
         "saved": "A token is saved. It is never shown again.",
-        "none": "No token saved."
+        "none": "No token saved.",
+        "why": {
+          "saving": "Wait while the token is saved.",
+          "empty": "Paste a token first."
+        }
       },
       "minutes": "For",
       "duration": {
@@ -1006,6 +1066,10 @@
         "start": "Couldn’t share the site",
         "stop": "Couldn’t stop sharing",
         "token": "Couldn’t save the token"
+      },
+      "why": {
+        "loading": "Wait while {brand} looks for the ways to share.",
+        "starting": "The share is starting."
       }
     },
     "requests": {
@@ -1150,7 +1214,10 @@
         "missing": "missing",
         "unknown": "not read"
       },
-      "truncated": "Only the first 1,000 keys are listed."
+      "truncated": "Only the first 1,000 keys are listed.",
+      "why": {
+        "comparing": "Wait for the comparison in progress to finish."
+      }
     },
     "simple": {
       "start": "Start",
@@ -1164,13 +1231,19 @@
         "installPhp": "Install PHP",
         "installNode": "Install Node",
         "prepareEnv": "Create .env and its key"
+      },
+      "why": {
+        "starting": "Wait while the site starts."
       }
     },
     "worktrees": {
       "title": "Worktrees not running here",
       "adopt": "Adopt",
       "adoptNamed": "Run {name} here as your own worktree",
-      "error": "Couldn’t adopt the worktree"
+      "error": "Couldn’t adopt the worktree",
+      "why": {
+        "adopting": "Wait until the worktree being added has its site."
+      }
     },
     "snapshots": {
       "description": "Snapshots of this branch’s own database. One is taken after each seeding, and Reset to clean state restores it while the migrations haven’t changed.",
@@ -1202,6 +1275,9 @@
         "confirm": {
           "restore": "Restore",
           "remove": "Remove"
+        },
+        "why": {
+          "typed": "Type {name} above first."
         }
       },
       "error": {
@@ -1210,7 +1286,13 @@
         "restore": "The snapshot couldn’t be restored",
         "remove": "The snapshot couldn’t be removed",
         "unreachable": "That snapshot can’t be reached: its connection is gone or isn’t local"
+      },
+      "why": {
+        "interrupted": "An interrupted snapshot left this copy: it can only be removed."
       }
+    },
+    "why": {
+      "busy": "Wait for the change in progress to finish."
     }
   },
   "settings": {
@@ -1250,11 +1332,11 @@
         },
         "httpsPort": {
           "label": "HTTPS port",
-          "description": "Running sites answer at https://<name>.test on this port, on this computer only, with certificates from {brand}’s own local authority."
+          "description": "Running sites answer at https://<name>.test on this port, on this computer only, with certificates from {brand}’s own local authority. Used only while HTTPS is on in System integration. A change restarts the router."
         },
         "dnsPort": {
           "label": ".test DNS port",
-          "description": "The loopback port {brand}’s resolver answers .test names on, so they reach the router."
+          "description": "The loopback port {brand}’s own resolver answers .test names on (macOS, and Linux with systemd-resolved; elsewhere .test names go in the hosts file and this port isn’t used). A change restarts nothing. .test names keep the old port until you Undo .test names in System integration and turn it on again, which points the system and {brand} at the new one. Until then, .test names stop working once {brand} restarts."
         }
       },
       "capture": {

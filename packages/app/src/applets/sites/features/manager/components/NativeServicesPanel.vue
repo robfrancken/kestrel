@@ -50,7 +50,8 @@ const logOf = computed(() => {
             size="sm"
             variant="ghost"
             class="ml-auto h-6"
-            :aria-label="t('sites.native.closeLogs')"
+            :aria-label="t('sites.native.closeLogs', { name: logOf })"
+            :title="t('sites.native.closeLogs', { name: logOf })"
             data-testid="sites.native.log.close"
             @click="store.log = null"
           >

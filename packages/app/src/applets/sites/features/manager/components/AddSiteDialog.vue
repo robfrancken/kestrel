@@ -59,6 +59,16 @@ const inProject = computed(
 );
 const usesPhp = computed(() => detection.value?.kind === 'laravel' || detection.value?.kind === 'php');
 const valid = computed(() => detection.value !== null && validName(name.value) && !saving.value);
+// Why Add site and Add and start are off (UI clarity, pass 2), the first reason that holds: their tooltip says so.
+const why = computed(() => {
+  let submit: string | undefined;
+  if (detection.value === null)
+    submit = detecting.value ? t('sites.add.why.detecting') : t('sites.add.noFolder');
+  else if (!validName(name.value)) submit = t('sites.add.why.noName');
+  else if (saving.value) submit = t('sites.add.why.saving');
+  const none = detection.value?.processes.length === 0 ? t('sites.add.why.noProcesses') : undefined;
+  return { submit, start: submit ?? none };
+});
 
 /** What detection found, in one line: "Laravel · serves public · PHP ^8.3 · npm". */
 const found = computed(() => {
@@ -269,13 +279,18 @@ async function submit(andStart: boolean): Promise<void> {
         <CommonButton
           variant="outline"
           :disabled="!valid || detection?.processes.length === 0"
+          :title="why.start"
           data-testid="sites.add.submitAndStart"
           @click="submit(true)"
           >{{ t('sites.add.submitAndStart') }}</CommonButton
         >
-        <CommonButton :disabled="!valid" data-testid="sites.add.submit" @click="submit(false)">{{
-          t('sites.add.submit')
-        }}</CommonButton>
+        <CommonButton
+          :disabled="!valid"
+          :title="why.submit"
+          data-testid="sites.add.submit"
+          @click="submit(false)"
+          >{{ t('sites.add.submit') }}</CommonButton
+        >
       </CommonDialogFooter>
     </CommonDialogContent>
   </CommonDialog>

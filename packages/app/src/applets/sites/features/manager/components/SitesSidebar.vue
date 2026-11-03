@@ -48,8 +48,8 @@ const EMPTY = 'text-text-3 px-3 py-1 text-xs';
         size="icon-xs"
         variant="ghost"
         class="text-text-2"
-        :aria-label="t('sites.runtimes.title')"
-        :title="t('sites.runtimes.title')"
+        :aria-label="t('sites.sidebar.open.runtimes')"
+        :title="t('sites.sidebar.open.runtimes')"
         data-testid="sites.runtimes.open"
         @click="managed.show()"
       >
@@ -59,8 +59,8 @@ const EMPTY = 'text-text-3 px-3 py-1 text-xs';
         size="icon-xs"
         variant="ghost"
         class="text-text-2"
-        :aria-label="t('sites.native.title')"
-        :title="t('sites.native.title')"
+        :aria-label="t('sites.sidebar.open.native')"
+        :title="t('sites.sidebar.open.native')"
         data-testid="sites.native.open"
         @click="native.show()"
       >
@@ -70,8 +70,8 @@ const EMPTY = 'text-text-3 px-3 py-1 text-xs';
         size="icon-xs"
         variant="ghost"
         class="text-text-2"
-        :aria-label="t('sites.system.title')"
-        :title="t('sites.system.title')"
+        :aria-label="t('sites.sidebar.open.system')"
+        :title="t('sites.sidebar.open.system')"
         data-testid="sites.system.open"
         @click="system.show()"
       >
@@ -120,6 +120,7 @@ const EMPTY = 'text-text-3 px-3 py-1 text-xs';
               size="xs"
               variant="ghost"
               :disabled="worktrees.adopting !== null"
+              :title="worktrees.adopting !== null ? t('sites.worktrees.why.adopting') : undefined"
               :aria-label="
                 t('sites.worktrees.adoptNamed', { name: worktree.branch ?? folderOf(worktree.path) })
               "

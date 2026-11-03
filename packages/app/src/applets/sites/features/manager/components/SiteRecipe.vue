@@ -54,6 +54,11 @@ watch(
 
 const errors = computed(() => formErrors(form, base.value));
 const valid = computed(() => Object.keys(errors.value).length === 0);
+// Why Save is off (UI clarity, pass 2), the first reason that holds: its tooltip says so.
+const saveWhy = computed(() => {
+  if (saving.value) return t('sites.recipe.why.saving');
+  return touched.value && !valid.value ? t('sites.recipe.why.invalid') : undefined;
+});
 const shownError = (field: string): string | undefined => (touched.value ? errors.value[field] : undefined);
 
 /** Processes detection found that the form doesn't name: they run as detected, and Remove turns one off. */
@@ -246,6 +251,7 @@ async function save(): Promise<void> {
           type="submit"
           size="sm"
           :disabled="saving || (touched && !valid)"
+          :title="saveWhy"
           data-testid="sites.recipe.save"
           >{{ t('sites.recipe.save') }}</CommonButton
         >

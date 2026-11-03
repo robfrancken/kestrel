@@ -30,6 +30,13 @@ const whenOf = (snapshot: Snapshot): string =>
   new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'short' }).format(
     new Date(snapshot.createdAt),
   );
+// Why Restore and Remove are off (UI clarity, pass 2), the first reason that holds: their tooltip says so.
+const busyWhy = computed(() => (store.busy ? t('sites.why.busy') : undefined));
+const restoreWhy = (snapshot: Snapshot): string | undefined => {
+  if (running.value) return t('sites.snapshots.stopFirst');
+  if (store.busy) return busyWhy.value;
+  return snapshot.bytes === null ? t('sites.snapshots.why.interrupted') : undefined;
+};
 const id = (snapshot: Snapshot, part?: string): string =>
   `sites.snapshots.${snapshot.id}${part === undefined ? '' : `.${part}`}`;
 </script>
@@ -68,6 +75,7 @@ const id = (snapshot: Snapshot, part?: string): string =>
             size="sm"
             variant="outline"
             :disabled="running || store.busy || snapshot.bytes === null"
+            :title="restoreWhy(snapshot)"
             :aria-label="t('sites.snapshots.restoreNamed', { name: nameOf(snapshot) })"
             :data-testid="id(snapshot, 'restore')"
             @click="store.ask(snapshot, 'restore')"
@@ -77,6 +85,7 @@ const id = (snapshot: Snapshot, part?: string): string =>
             size="sm"
             variant="ghost"
             :disabled="store.busy"
+            :title="busyWhy"
             :aria-label="t('sites.snapshots.removeNamed', { name: nameOf(snapshot) })"
             :data-testid="id(snapshot, 'remove')"
             @click="store.ask(snapshot, 'remove')"

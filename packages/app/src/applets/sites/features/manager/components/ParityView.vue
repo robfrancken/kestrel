@@ -70,7 +70,12 @@ const side = (state: string) => t(`sites.parity.state.${state}`);
             }}</CommonNativeSelectOption>
           </CommonNativeSelect>
         </div>
-        <CommonButton :disabled="store.comparing" data-testid="sites.parity.refresh" @click="store.compare()">
+        <CommonButton
+          :disabled="store.comparing"
+          :title="store.comparing ? t('sites.parity.why.comparing') : undefined"
+          data-testid="sites.parity.refresh"
+          @click="store.compare()"
+        >
           <CommonSpinner v-if="store.comparing" class="size-3.5" aria-hidden="true" />
           {{ t(result ? 'sites.parity.compareAgain' : 'sites.parity.compare') }}
         </CommonButton>

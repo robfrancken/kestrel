@@ -47,6 +47,15 @@ const ownWorktree = computed(() => form.value !== null && userWorktreeSite(form.
 const invalid = computed(
   () => form.value !== null && form.value.text.trim() !== '' && branch.request === null && !ownWorktree.value,
 );
+// Why Run is off (UI clarity, pass 2), the first reason that holds: its tooltip says so.
+const runWhy = computed(() => {
+  if (branch.planning) return t('sites.branch.why.planning');
+  if (branch.applying) return t('sites.why.busy');
+  const plan = branch.plan;
+  if (plan === null) return branch.problem ?? t('sites.branch.why.noPlan');
+  const text = plan.approval.typedText;
+  return text !== null && branch.typed !== text ? t('sites.branch.typed', { text }) : undefined;
+});
 // A run of someone else's code is never offered a copy of the main database (the core refuses it too).
 const modes = computed(() =>
   databaseModes(
@@ -172,6 +181,7 @@ function showSite(): void {
           <CommonButton
             :variant="kind === 'create' || kind === 'update' ? 'default' : 'destructive'"
             :disabled="!branch.ready"
+            :title="runWhy"
             data-testid="sites.branch.run"
             @click="branch.apply()"
           >

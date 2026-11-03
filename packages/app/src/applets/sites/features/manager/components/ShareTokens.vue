@@ -17,6 +17,11 @@ const hasToken = computed(
   () => store.tools?.tools.find((tool) => tool.kind === props.kind)?.hasToken === true,
 );
 const id = computed(() => `sites-share-token-${props.kind}`);
+// Why Save and Clear are off (UI clarity, pass 2), the first reason that holds: their tooltip says so.
+const why = computed(() => {
+  const busy = saving.value ? t('sites.share.token.why.saving') : undefined;
+  return { save: busy ?? (value.value.trim() === '' ? t('sites.share.token.why.empty') : undefined), clear: busy };
+});
 
 async function save(token: string | null): Promise<void> {
   saving.value = true;
@@ -50,6 +55,7 @@ async function save(token: string | null): Promise<void> {
         size="sm"
         variant="outline"
         :disabled="saving || value.trim() === ''"
+        :title="why.save"
         :data-testid="`sites.share.token.${kind}.save`"
         >{{ t('sites.share.token.save') }}</CommonButton
       >
@@ -59,6 +65,7 @@ async function save(token: string | null): Promise<void> {
         size="sm"
         variant="ghost"
         :disabled="saving"
+        :title="why.clear"
         :data-testid="`sites.share.token.${kind}.clear`"
         @click="save(null)"
         >{{ t('sites.share.token.clear') }}</CommonButton

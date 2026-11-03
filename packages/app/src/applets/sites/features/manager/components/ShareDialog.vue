@@ -88,6 +88,13 @@ const ready = computed(
     site.value !== null &&
     !store.starting.has(site.value.id),
 );
+// Why Start sharing is off (UI clarity, pass 2), the first reason that holds: its tooltip says so.
+const startWhy = computed(() => {
+  if (store.tools === null) return t('sites.share.why.loading');
+  const reason = blocked(kind.value);
+  if (reason !== null) return reason;
+  return site.value !== null && store.starting.has(site.value.id) ? t('sites.share.why.starting') : undefined;
+});
 
 const now = useShareClock();
 const url = computed(() => {
@@ -267,7 +274,7 @@ async function copy(): Promise<void> {
           <CommonButton variant="ghost" data-testid="sites.share.cancel" @click="store.close()">{{
             t('sites.share.cancel')
           }}</CommonButton>
-          <CommonButton :disabled="!ready" data-testid="sites.share.start" @click="start">{{
+          <CommonButton :disabled="!ready" :title="startWhy" data-testid="sites.share.start" @click="start">{{
             t('sites.share.start')
           }}</CommonButton>
         </template>
