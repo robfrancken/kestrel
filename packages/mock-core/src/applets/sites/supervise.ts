@@ -1,11 +1,13 @@
 import { suiteError, toolData, type SiteProcess, type SiteRuntime } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
 
+import { postNotification } from '#mock-core/runtime/notifications';
 import { requireApproval } from '#mock-core/runtime/protection';
 import type { MockState } from '#mock-core/runtime/state';
 import { CRASH_LINES, REQUEST_PATHS } from './fixtures';
 import { appendLog } from './logs';
 import { endShare } from './phase3-state';
+import { crashLoopNotice } from './notices';
 import {
   approvalContextOf,
   broadcastState,
@@ -139,6 +141,7 @@ function crash(mock: MockState, record: SiteRecord, process: SiteProcess, php: s
     runtime.state = 'crashed';
     runtime.problem = 'crashLoop';
     broadcastState(mock, record.id);
+    postNotification(mock, crashLoopNotice(mock, record, process.key));
     return;
   }
   runtime.state = 'restarting';

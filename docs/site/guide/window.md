@@ -75,7 +75,7 @@ The environment badge and the safe mode level belong to {applet.database} and sh
 
 ## Notifications
 
-When a long job such as a backup or a restore finishes, {brand} lists it under the bell in the status bar, with the number you haven't read. Click the bell to see the list, newest first. Click a notification to mark it read and, when it points at something, to open it; **Mark all read** clears the count. Run **Show notifications** from the command palette to see the list from anywhere.
+When a long job such as a backup or a restore finishes, {brand} lists it under the bell in the status bar, with the number you haven't read. Click the bell to see the list, newest first. Click a notification to mark it read and, when it points at something (it shows a chevron), to open it; **Mark all read** clears the count. Run **Show notifications** from the command palette to see the list from anywhere.
 
 While the window has the focus, a new notification also shows for a moment in the corner, with **Open** when it points at something. While no {brand} window is focused, your operating system shows it instead; turn that off with **System notifications** in **Settings → General**. Notifications never contain passwords.
 
