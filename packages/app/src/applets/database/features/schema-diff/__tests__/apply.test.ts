@@ -101,6 +101,26 @@ describe('applying', () => {
     expect(byTestId('schemaDiff.review.disabledReason')).toBeNull();
   });
 
+  it('starts no second apply while one runs: Confirm ignores click and Enter', async () => {
+    const opened = await reviewed(CONNECTION_IDS.prodEu);
+    const asked = vi
+      .spyOn(opened.shell.featureContext.services.get('executionConfirm'), 'confirm')
+      .mockImplementation(() => new Promise<boolean>(() => undefined));
+    const applied = watchRequests(opened, 'diff.apply');
+    await confirm();
+    expect(applied).toHaveLength(1);
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(inert('schemaDiff.review.confirm')).toBe(true);
+    const button = byTestId('schemaDiff.review.confirm') as HTMLElement;
+    button.focus();
+    expect(document.activeElement).toBe(button);
+    button.click();
+    button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    await settle(300);
+    expect(applied).toHaveLength(1);
+    expect(asked).toHaveBeenCalledTimes(1);
+  });
+
   it('runs nothing when the confirmation is declined', async () => {
     const opened = await reviewed(CONNECTION_IDS.prodEu);
     vi.spyOn(opened.shell.featureContext.services.get('executionConfirm'), 'confirm').mockResolvedValue(
