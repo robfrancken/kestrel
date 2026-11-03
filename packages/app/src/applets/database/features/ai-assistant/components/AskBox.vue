@@ -29,6 +29,16 @@ const cancelButton = useTemplateRef<{ $el: HTMLButtonElement }>('cancelButton');
 const busy = computed(() => props.state.phase === 'preparing' || props.state.phase === 'writing');
 const generating = computed(() => props.state.task === 'generate');
 const canSend = computed(() => generating.value && !busy.value && props.state.prompt.trim() !== '');
+// UI clarity: why Send and the context chip are disabled, or null when they aren't. While the AI works, the status
+// line with its spinner says so, so Send gives no reason of its own then.
+const sendBlocked = computed(() =>
+  generating.value && !busy.value && props.state.prompt.trim() === '' ? t('aiAssistant.ask.typeFirst') : null,
+);
+const chipBlocked = computed(() =>
+  generating.value && props.state.prompt.trim() === '' && props.state.preview === null
+    ? t('aiAssistant.chip.typeFirst')
+    : null,
+);
 const failure = computed(() => {
   const value = props.state.failure;
   if (value === null) return null;
@@ -152,7 +162,7 @@ function onRows(value: string | number): void {
     <div class="flex items-center gap-2">
       <ContextChip
         :preview="state.preview"
-        :disabled="generating && state.prompt.trim() === '' && state.preview === null"
+        :blocked="chipBlocked"
         testid="aiAssistant.ask.context"
       />
       <CommonButton
@@ -165,15 +175,23 @@ function onRows(value: string | number): void {
       >
         {{ t('aiAssistant.ask.cancel') }}
       </CommonButton>
-      <CommonButton
+      <!-- A disabled button gets no pointer events: the wrapper carries the reason's tooltip. -->
+      <span
         v-if="generating || state.phase === 'failed'"
-        size="sm"
-        :disabled="generating ? !canSend : busy"
-        data-testid="aiAssistant.ask.send"
-        @click="assistant?.sendAsk()"
+        class="inline-flex"
+        :title="sendBlocked ?? undefined"
+        :tabindex="sendBlocked ? 0 : undefined"
+        data-testid="aiAssistant.ask.send.reason"
       >
-        {{ state.phase === 'failed' ? t('aiAssistant.ask.tryAgain') : t('aiAssistant.ask.send') }}
-      </CommonButton>
+        <CommonButton
+          size="sm"
+          :disabled="generating ? !canSend : busy"
+          data-testid="aiAssistant.ask.send"
+          @click="assistant?.sendAsk()"
+        >
+          {{ state.phase === 'failed' ? t('aiAssistant.ask.tryAgain') : t('aiAssistant.ask.send') }}
+        </CommonButton>
+      </span>
     </div>
   </div>
 </template>

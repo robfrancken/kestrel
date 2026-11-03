@@ -117,6 +117,19 @@ describe('snippets panel', () => {
     await until(() => byTestId('snippets.item.a') === null);
   });
 
+  it('says why Export is disabled, and drops the reason once there is a snippet to export', async () => {
+    app = await mountSnippets([snippet('a')]);
+    await openPanel(app);
+    await waitFor('snippets.item.a');
+    const reason = (): string | null => byTestId('snippets.panel.export.reason')?.getAttribute('title') ?? null;
+    expect(byTestId('snippets.panel.export')?.hasAttribute('disabled')).toBe(false);
+    expect(reason()).toBeNull();
+    vi.spyOn(app.shell.featureContext.dialogs, 'confirm').mockResolvedValueOnce(true);
+    await click('snippets.item.a.delete');
+    await until(() => reason() === 'No snippets to export');
+    expect(byTestId('snippets.panel.export')?.hasAttribute('disabled')).toBe(true);
+  });
+
   it('shows control and bidi characters in library text as escapes', async () => {
     app = await mountSnippets([snippet('x', { name: 'evil\u202Etxt.exe', description: 'a\u0007b' })]);
     await openPanel(app);

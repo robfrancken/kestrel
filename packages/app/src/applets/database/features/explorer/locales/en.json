@@ -64,10 +64,11 @@
     },
     "ddl": {
       "title": "{kind} {name}",
-      "copy": "Copy",
+      "copy": "Copy DDL",
       "copied": "DDL copied",
-      "openInQuery": "Open in new query tab",
-      "refresh": "Refresh"
+      "openInQuery": "Open DDL in a new query tab",
+      "refresh": "Reload DDL",
+      "wait": "Wait for the DDL to load"
     },
     "kindOne": {
       "database": "Database",

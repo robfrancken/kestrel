@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { byTestId, waitFor, type TestApp } from '#app/shell/__tests__/harness';
+import { useSettingsStore } from '#app/shell/stores/settings';
 import { choose, click, CONNECTION, key, libraryOf, mountSnippets, snippet, type, until } from './helpers';
 
 // The new and edit dialog (WP 5.13, SNIP-1): the contract's limits per field, one prefix per scope, the scope, and
@@ -10,6 +11,7 @@ let app: TestApp | null = null;
 afterEach(() => {
   app?.unmount();
   app = null;
+  vi.restoreAllMocks();
 });
 
 async function openNew(): Promise<void> {
@@ -83,6 +85,30 @@ describe('snippet dialog', () => {
     await click('snippets.dialog.save');
     await until(async () => (await libraryOf(app!))[0]?.name === 'New');
     expect((await libraryOf(app)).map((s) => s.id)).toEqual(['keep']);
+  });
+
+  it('says why Save is disabled while the snippet is being saved, and drops the reason after', async () => {
+    app = await mountSnippets();
+    await openNew();
+    await type('snippets.dialog.name', 'Slow');
+    await type('snippets.dialog.body', 'SELECT 1');
+    const settings = useSettingsStore();
+    const write = settings.set.bind(settings);
+    let release = (): void => undefined;
+    vi.spyOn(settings, 'set').mockImplementationOnce(
+      (...args: Parameters<typeof settings.set>) =>
+        new Promise<void>((resolve) => (release = () => void write(...args).then(resolve))),
+    );
+    expect(byTestId('snippets.dialog.disabledReason')).toBeNull();
+    await click('snippets.dialog.save');
+    await until(() => byTestId('snippets.dialog.disabledReason') !== null);
+    expect(byTestId('snippets.dialog.disabledReason')?.textContent?.trim()).toBe(
+      'Wait for the snippet to be saved',
+    );
+    expect(byTestId('snippets.dialog.save')?.hasAttribute('disabled')).toBe(true);
+    release();
+    await until(async () => (await libraryOf(app!)).length === 1);
+    await until(() => byTestId('snippets.dialog') === null);
   });
 
   it('Cancel closes without saving', async () => {

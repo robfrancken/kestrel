@@ -26,9 +26,9 @@
     "menu": {
       "showDiagram": "Show diagram",
       "showRelated": "Show related tables",
-      "openData": "Open data",
-      "openStructure": "Open structure",
-      "copyName": "Copy name"
+      "openData": "Open table data",
+      "openStructure": "Open table structure",
+      "copyName": "Copy table name"
     },
     "relayout": {
       "done": "Laid the diagram out again",
@@ -42,13 +42,19 @@
       "depth": "Depth",
       "depthOption": "{n} key away | {n} keys away",
       "compact": "Keys only",
-      "zoomIn": "Zoom in",
-      "zoomOut": "Zoom out",
+      "zoomIn": "Zoom in on the diagram",
+      "zoomOut": "Zoom out of the diagram",
       "zoomLevel": "{n} %",
-      "fit": "Fit",
+      "fit": "Fit the whole diagram in view",
       "relayout": "Re-layout",
       "export": "Export",
-      "copy": "Copy"
+      "copy": "Copy",
+      "blocked": {
+        "loading": "Wait for the diagram to load",
+        "empty": "This schema has no tables to draw",
+        "tooMany": "Pick a table to draw first",
+        "notLoaded": "Load the diagram first"
+      }
     },
     "notice": {
       "truncated": "Showing {shown} of {total} tables",

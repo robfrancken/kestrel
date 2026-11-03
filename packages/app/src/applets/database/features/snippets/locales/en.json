@@ -13,8 +13,9 @@
         "label": "Search snippets"
       },
       "new": "New snippet",
-      "import": "Import…",
-      "export": "Export…",
+      "import": "Import snippets…",
+      "export": "Export snippets…",
+      "exportNone": "No snippets to export",
       "thisConnection": "This connection",
       "allConnections": "All connections"
     },
@@ -24,9 +25,10 @@
       "noMatch": "No snippet matches \"{query}\"."
     },
     "item": {
-      "insert": "Insert",
-      "edit": "Edit",
-      "delete": "Delete"
+      "insert": "Insert snippet into the query",
+      "insertUnavailable": "Inserting needs the query editor, which isn't loaded",
+      "edit": "Edit snippet",
+      "delete": "Delete snippet"
     },
     "delete": {
       "title": "Delete snippet?",
@@ -47,6 +49,7 @@
       "body": "Body",
       "bodyHelp": "Tab stops: {stop} or {named}. Write {open} and {close} for literal braces, so a {param} parameter is {escaped}.",
       "save": "Save",
+      "saving": "Wait for the snippet to be saved",
       "cancel": "Cancel",
       "failed": "The snippet could not be saved: {message}",
       "error": {

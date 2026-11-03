@@ -67,11 +67,21 @@ const ACTION_LABELS: Record<RowAction, string> = {
   open: 'serverActivity.action.open',
   explain: 'serverActivity.action.explain',
   cancelQuery: 'serverActivity.action.cancelQuery',
-  endSession: 'serverActivity.action.endSession',
+  endSession: 'serverActivity.action.endSessionOnServer',
 };
 
 const indexById = computed(() => new Map(props.rows.map((row, index) => [row.process.id, index])));
 const current = computed(() => props.rows[indexById.value.get(props.selectedId ?? '') ?? -1] ?? null);
+// UI clarity: why each menu item is disabled, or null when it isn't.
+const menuBlocked = computed(
+  () =>
+    Object.fromEntries(
+      ACTIONS.map((action) => [
+        action,
+        current.value ? props.why(action, current.value.process) : t('serverActivity.why.noSelection'),
+      ]),
+    ) as Record<RowAction, string | null>,
+);
 
 const scroller = useTemplateRef<HTMLElement>('scroller');
 const virtualizer = useVirtualizer<HTMLElement, HTMLElement>(
@@ -340,11 +350,19 @@ function blockedNote(row: SessionRow): string {
       <template v-for="action in ACTIONS" :key="action">
         <CommonContextMenuSeparator v-if="action === 'cancelQuery'" />
         <CommonContextMenuItem
-          :disabled="!current || why(action, current.process) !== null"
+          :disabled="menuBlocked[action] !== null"
           :data-testid="`serverActivity.menu.${action}`"
           @select="run(action)"
         >
-          {{ t(ACTION_LABELS[action]) }}
+          <span class="flex flex-col">
+            <span>{{ t(ACTION_LABELS[action]) }}</span>
+            <span
+              v-if="menuBlocked[action]"
+              class="text-text-3 text-xs"
+              :data-testid="`serverActivity.menu.${action}.reason`"
+              >{{ menuBlocked[action] }}</span
+            >
+          </span>
         </CommonContextMenuItem>
       </template>
     </CommonContextMenuContent>

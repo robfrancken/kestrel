@@ -32,7 +32,12 @@ const connection = computed(() =>
 const dialect = computed(() => dialectOf(connection.value?.engine));
 const statements = computed(() => reviewStatements(payload.value.sql, payload.value.flags, dialect.value));
 const flagged = computed(() => statements.value.filter((s) => s.reasons.length > 0).length);
-const canOpen = computed(() => payload.value.connectionId !== null && shell.commands.exists('query.newTab'));
+// UI clarity: why "Open as a query" is disabled, or null when it isn't.
+const openBlocked = computed(() => {
+  if (payload.value.connectionId === null) return t('sqlReview.openAsQueryOff');
+  return shell.commands.exists('query.newTab') ? null : t('sqlReview.openAsQueryUnavailable');
+});
+const canOpen = computed(() => openBlocked.value === null);
 
 async function copy(): Promise<void> {
   await shell.platform.clipboard.writeText(payload.value.sql);
@@ -64,16 +69,23 @@ async function openAsQuery(): Promise<void> {
           <ClipboardCopy class="size-4" aria-hidden="true" />
           {{ t('sqlReview.copy') }}
         </CommonButton>
-        <CommonButton
-          variant="outline"
-          :disabled="!canOpen"
-          :title="canOpen ? undefined : t('sqlReview.openAsQueryOff')"
-          data-testid="sqlReview.openAsQuery"
-          @click="openAsQuery"
+        <!-- A disabled button gets no pointer events: the wrapper carries the reason's tooltip. -->
+        <span
+          class="inline-flex"
+          :title="openBlocked ?? undefined"
+          :tabindex="openBlocked ? 0 : undefined"
+          data-testid="sqlReview.openAsQuery.reason"
         >
-          <SquareTerminal class="size-4" aria-hidden="true" />
-          {{ t('sqlReview.openAsQuery') }}
-        </CommonButton>
+          <CommonButton
+            variant="outline"
+            :disabled="!canOpen"
+            data-testid="sqlReview.openAsQuery"
+            @click="openAsQuery"
+          >
+            <SquareTerminal class="size-4" aria-hidden="true" />
+            {{ t('sqlReview.openAsQuery') }}
+          </CommonButton>
+        </span>
       </div>
     </header>
 
