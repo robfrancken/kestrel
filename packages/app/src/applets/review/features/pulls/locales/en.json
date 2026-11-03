@@ -233,7 +233,7 @@
       "invalidLine": "Line {line}: {message}",
       "commits": "{n} new commit since you tested {tested}, now at {head} | {n} new commits since you tested {tested}, now at {head}",
       "retest": "nothing to re-test | {n} step to re-test | {n} steps to re-test",
-      "rewritten": "The head is now {head}, and its history changed since you tested {tested}: Update tests every step again.",
+      "rewritten": "The head is now {head}, and its history changed since you tested {tested}, so nothing tells which results still hold: Move to {head}, keep results tests every step again.",
       "update": "Move to {head}, keep results",
       "updateBase": "Update for {now}, keep results",
       "updateHint": "Starts a new session and keeps the results of steps the changes don’t affect.",
@@ -255,7 +255,7 @@
     "finish": {
       "open": "Finish…",
       "title": "Finish testing",
-      "description": "Sign off #{number} at {sha} on GitHub. Nothing is posted until you press Post.",
+      "description": "Sign off #{number} at {sha} on GitHub. Nothing is posted until you press {post}.",
       "verdictLabel": "Verdict",
       "verdictHint": {
         "approve": "Approves, and posts a passing check that can let it merge.",
@@ -601,7 +601,7 @@
         "message": "A new session starts at the merge request’s current head, {head}. This session stays in your history, but its results don’t carry over."
       },
       "finish": {
-        "description": "Sign off !{number} at {sha} on GitLab. Nothing is posted until you press Post.",
+        "description": "Sign off !{number} at {sha} on GitLab. Nothing is posted until you press {post}.",
         "block": {
           "ownPullRequest": "You opened this merge request.",
           "baseChanged": "The merge request now targets another base: update the session first."

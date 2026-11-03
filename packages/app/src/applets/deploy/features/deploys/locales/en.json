@@ -578,7 +578,7 @@
       "run": "Run smoke checks",
       "rollback": "Roll back…",
       "rollbackHint": "Nothing rolls back by itself. Roll back… opens Releases, where you choose the release.",
-      "intro": "Read-only checks of the live release: SQL through the linked database, code at the readOnly level. Nothing runs until you press Run.",
+      "intro": "Read-only checks of the live release: SQL through the linked database, code at the readOnly level. Nothing runs until you press Run smoke checks.",
       "none": "No smoke checks have run in {environment} yet.",
       "noChecks": "The deploy recipe lists no smoke checks. Add them under deploy.recipe.smoke in the project file.",
       "noLive": "Nothing is live in {environment} to check.",

@@ -738,7 +738,7 @@
         "cancel": "Couldn’t cancel provisioning",
         "save": "Couldn’t save the server"
       },
-      "fromAudit": "From the audit: {finding}. {module} fixes it: review the profile, then Plan. Nothing changes on the server until you Provision.",
+      "fromAudit": "From the audit: {finding}. {module} fixes it: review the profile, then Plan. Nothing changes on the server until you apply the plan’s change sets.",
       "applyHint": "Changes {server} now, one module at a time. Modules that finish stay applied, even if a later one fails."
     },
     "audit": {

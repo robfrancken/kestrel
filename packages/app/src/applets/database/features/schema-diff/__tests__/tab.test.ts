@@ -147,7 +147,7 @@ describe('the script pane', () => {
   it('says why the target connection can’t be changed, and lets the source change', async () => {
     await ready();
     expect(byTestId('schemaDiff.target.connection.reason')?.getAttribute('title')).toBe(
-      'The target is this tab’s connection: use Swap to compare the other way',
+      'The target is this tab’s connection: use Swap source and target to compare the other way',
     );
     expect(byTestId('schemaDiff.source.connection.reason')?.hasAttribute('title')).toBe(false);
     expect((byTestId('schemaDiff.source.connection') as HTMLSelectElement).disabled).toBe(false);
