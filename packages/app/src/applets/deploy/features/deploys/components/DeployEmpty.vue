@@ -5,14 +5,14 @@ import EmptyState from '#app/shared/components/EmptyState.vue';
 import ShortcutHint from '#app/shared/components/ShortcutHint.vue';
 
 // One of the applet's empty states (deploy applet design §4.2): one sentence, at most one primary action and its keycap.
-// A disabled action says why under it (`reason`; UI clarity, pass 2).
+// An action that is off says why under it and on itself (`reason`; UI clarity, pass 2, and the disabledReason rollout).
 defineProps<{
   state: string;
   title: string;
   description?: string;
   action?: string;
   commandId?: string;
-  disabled?: boolean;
+  /** Why the action is off; null or unset while it's on. */
   reason?: string | null;
 }>();
 defineEmits<{ action: [] }>();
@@ -23,8 +23,7 @@ defineEmits<{ action: [] }>();
     <EmptyState :title="title" :description="description" :data-testid="`deploy.empty.${state}`">
       <div v-if="action" class="flex items-center justify-center gap-2.5">
         <CommonButton
-          :disabled="disabled"
-          :disabled-reason="disabled ? reason : null"
+          :disabled-reason="reason"
           :data-testid="`deploy.empty.${state}.action`"
           @click="$emit('action')"
           >{{ action }}</CommonButton
@@ -32,7 +31,7 @@ defineEmits<{ action: [] }>();
         <ShortcutHint v-if="commandId" :command-id="commandId" />
       </div>
       <p
-        v-if="action && disabled && reason"
+        v-if="action && reason"
         class="text-text-3 mt-2 text-xs"
         :data-testid="`deploy.empty.${state}.disabledReason`"
       >
