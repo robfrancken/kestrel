@@ -76,8 +76,7 @@ async function start(): Promise<void> {
       </template>
       <CommonButton
         v-else
-        :disabled="busy || site.missing"
-        :title="startWhy"
+        :disabled-reason="startWhy"
         data-testid="sites.simple.start"
         @click="start"
       >
@@ -100,8 +99,7 @@ async function start(): Promise<void> {
         v-if="action"
         size="sm"
         variant="outline"
-        :disabled="busy"
-        :title="busyWhy"
+        :disabled-reason="busyWhy"
         data-testid="sites.simple.fix"
         @click="actOnRung(site.id, issue)"
         >{{

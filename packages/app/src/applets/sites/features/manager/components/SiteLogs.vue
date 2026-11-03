@@ -159,8 +159,7 @@ function pick(event: Event): void {
         <CommonButton
           size="sm"
           variant="ghost"
-          :disabled="lines.length === 0"
-          :title="why.copy"
+          :disabled-reason="why.copy"
           data-testid="sites.logs.copy"
           @click="copy"
         >
@@ -171,8 +170,7 @@ function pick(event: Event): void {
           v-if="process !== APP_LOG"
           size="sm"
           variant="ghost"
-          :disabled="process === null || process === RUN_LOG"
-          :title="why.clear"
+          :disabled-reason="why.clear"
           data-testid="sites.logs.clear"
           @click="clear"
         >
@@ -182,8 +180,7 @@ function pick(event: Event): void {
         <CommonButton
           size="sm"
           variant="ghost"
-          :disabled="logPath === null"
-          :title="why.reveal"
+          :disabled-reason="why.reveal"
           data-testid="sites.logs.reveal"
           @click="logPath && ctx.platform.showItemInFolder(logPath)"
         >

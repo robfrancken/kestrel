@@ -126,8 +126,7 @@ const id = (change: SystemChange, part?: string): string =>
               <CommonButton
                 size="sm"
                 variant="ghost"
-                :disabled="store.busy"
-                :title="busyWhy"
+                :disabled-reason="busyWhy"
                 :data-testid="id(change, 'preview')"
                 @click="store.look(change.kind)"
                 >{{ t('sites.system.preview') }}</CommonButton
@@ -135,8 +134,7 @@ const id = (change: SystemChange, part?: string): string =>
               <CommonButton
                 v-if="rowAction(change) === 'apply'"
                 size="sm"
-                :disabled="store.busy || !change.available"
-                :title="busyWhy ?? (change.available ? undefined : t('sites.system.why.unavailable'))"
+                :disabled-reason="busyWhy ?? (change.available ? undefined : t('sites.system.why.unavailable'))"
                 :data-testid="id(change, 'apply')"
                 @click="store.ask(change.kind, false)"
                 >{{ t('sites.system.applyAsk') }}</CommonButton
@@ -145,8 +143,7 @@ const id = (change: SystemChange, part?: string): string =>
                 v-else
                 size="sm"
                 variant="outline"
-                :disabled="store.busy"
-                :title="busyWhy"
+                :disabled-reason="busyWhy"
                 :data-testid="id(change, 'undo')"
                 @click="store.ask(change.kind, true)"
                 >{{ t('sites.system.undoAsk') }}</CommonButton
@@ -155,8 +152,8 @@ const id = (change: SystemChange, part?: string): string =>
                 v-if="store.pending.has(change.kind)"
                 size="sm"
                 variant="outline"
-                :disabled="store.busy"
-                :title="busyWhy ?? t('sites.system.checkHint')"
+                :disabled-reason="busyWhy"
+                :title="busyWhy ? undefined : t('sites.system.checkHint')"
                 :data-testid="id(change, 'check')"
                 @click="store.check(change.kind)"
                 >{{ t('sites.system.check') }}</CommonButton
@@ -170,8 +167,7 @@ const id = (change: SystemChange, part?: string): string =>
         <CommonButton
           size="sm"
           variant="outline"
-          :disabled="store.busy"
-          :title="busyWhy"
+          :disabled-reason="busyWhy"
           data-testid="sites.system.undoAll"
           @click="store.askUndoAll()"
           >{{ t('sites.system.undoAllAsk') }}</CommonButton

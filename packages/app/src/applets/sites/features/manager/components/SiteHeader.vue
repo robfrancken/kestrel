@@ -104,8 +104,7 @@ async function copyUrl(url: string): Promise<void> {
         <CommonButton
           v-else-if="primary === 'start'"
           size="sm"
-          :disabled="site.missing"
-          :title="site.missing ? t('sites.header.missing', { path: site.rootPath }) : undefined"
+          :disabled-reason="site.missing ? t('sites.header.missing', { path: site.rootPath }) : undefined"
           data-testid="sites.header.start"
           @click="store.start(site.id)"
         >
@@ -126,8 +125,7 @@ async function copyUrl(url: string): Promise<void> {
           v-if="isActive(state)"
           size="sm"
           variant="ghost"
-          :disabled="state === 'stopping'"
-          :title="state === 'stopping' ? t('sites.header.why.stopping') : undefined"
+          :disabled-reason="state === 'stopping' ? t('sites.header.why.stopping') : undefined"
           data-testid="sites.header.stop"
           @click="store.stop(site.id)"
         >

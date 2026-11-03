@@ -180,8 +180,7 @@ function showSite(): void {
           }}</CommonButton>
           <CommonButton
             :variant="kind === 'create' || kind === 'update' ? 'default' : 'destructive'"
-            :disabled="!branch.ready"
-            :title="runWhy"
+            :disabled-reason="runWhy"
             data-testid="sites.branch.run"
             @click="branch.apply()"
           >

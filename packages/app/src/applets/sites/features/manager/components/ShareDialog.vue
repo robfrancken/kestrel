@@ -274,7 +274,7 @@ async function copy(): Promise<void> {
           <CommonButton variant="ghost" data-testid="sites.share.cancel" @click="store.close()">{{
             t('sites.share.cancel')
           }}</CommonButton>
-          <CommonButton :disabled="!ready" :title="startWhy" data-testid="sites.share.start" @click="start">{{
+          <CommonButton :disabled-reason="startWhy" data-testid="sites.share.start" @click="start">{{
             t('sites.share.start')
           }}</CommonButton>
         </template>

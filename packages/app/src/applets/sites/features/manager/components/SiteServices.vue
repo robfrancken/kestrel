@@ -101,8 +101,7 @@ const portText = (port: SiteServicePort): string =>
         <CommonButton
           v-if="toStart.length > 0"
           size="sm"
-          :disabled="store.busy"
-          :title="why"
+          :disabled-reason="why"
           data-testid="sites.services.startAll"
           @click="store.start()"
         >
@@ -113,8 +112,7 @@ const portText = (port: SiteServicePort): string =>
           v-if="canAddServices(listed)"
           size="sm"
           variant="outline"
-          :disabled="store.busy"
-          :title="why"
+          :disabled-reason="why"
           data-testid="sites.services.add"
           @click="adding = true"
         >
@@ -153,8 +151,7 @@ const portText = (port: SiteServicePort): string =>
               size="sm"
               variant="ghost"
               class="h-6 shrink-0"
-              :disabled="store.busy"
-              :title="why"
+              :disabled-reason="why"
               :aria-label="
                 t(isUp(service) ? 'sites.services.stopOne' : 'sites.services.startOne', {
                   name: service.name,

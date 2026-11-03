@@ -171,8 +171,7 @@ async function copy(script: string): Promise<void> {
               size="sm"
               variant="outline"
               class="justify-self-start"
-              :disabled="preview.script === null"
-              :title="preview.script === null ? t('sites.system.manual.why.noScript') : undefined"
+              :disabled-reason="preview.script === null ? t('sites.system.manual.why.noScript') : undefined"
               data-testid="sites.system.manual.copy"
               @click="copy(preview.script ?? '')"
             >
@@ -188,8 +187,7 @@ async function copy(script: string): Promise<void> {
         }}</CommonButton>
         <CommonButton
           v-if="runnable"
-          :disabled="store.busy"
-          :title="store.busy ? t('sites.why.busy') : undefined"
+          :disabled-reason="store.busy ? t('sites.why.busy') : undefined"
           data-testid="sites.system.dialog.confirm"
           @click="store.confirm()"
           >{{ confirmLabel }}</CommonButton

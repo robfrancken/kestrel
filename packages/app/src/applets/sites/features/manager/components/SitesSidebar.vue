@@ -119,8 +119,7 @@ const EMPTY = 'text-text-3 px-3 py-1 text-xs';
             <CommonButton
               size="xs"
               variant="ghost"
-              :disabled="worktrees.adopting !== null"
-              :title="worktrees.adopting !== null ? t('sites.worktrees.why.adopting') : undefined"
+              :disabled-reason="worktrees.adopting !== null ? t('sites.worktrees.why.adopting') : undefined"
               :aria-label="
                 t('sites.worktrees.adoptNamed', { name: worktree.branch ?? folderOf(worktree.path) })
               "

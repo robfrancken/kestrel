@@ -27,8 +27,7 @@ const projectName = computed(() => project.value?.name ?? '');
     >
       <div class="flex items-center justify-center gap-2.5">
         <CommonButton
-          :disabled="project === null"
-          :title="project === null ? t('sites.empty.why.loading') : undefined"
+          :disabled-reason="project === null ? t('sites.empty.why.loading') : undefined"
           data-testid="sites.empty.addProject"
           @click="ui.openAdd(project?.rootPath ?? null)"
           >{{ t('sites.empty.addProject', { name: projectName }) }}</CommonButton

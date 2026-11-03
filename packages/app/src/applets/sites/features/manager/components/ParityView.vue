@@ -71,8 +71,7 @@ const side = (state: string) => t(`sites.parity.state.${state}`);
           </CommonNativeSelect>
         </div>
         <CommonButton
-          :disabled="store.comparing"
-          :title="store.comparing ? t('sites.parity.why.comparing') : undefined"
+          :disabled-reason="store.comparing ? t('sites.parity.why.comparing') : undefined"
           data-testid="sites.parity.refresh"
           @click="store.compare()"
         >

@@ -112,8 +112,7 @@ const ours = computed(() => run.value !== null && runs.run?.runId === run.value.
         v-if="branch.database"
         size="xs"
         variant="ghost"
-        :disabled="run?.state === 'running'"
-        :title="runningWhy"
+        :disabled-reason="runningWhy"
         data-testid="sites.branch.line.reset"
         @click="runs.openSite('resetDatabase', site.id)"
       >
@@ -123,8 +122,7 @@ const ours = computed(() => run.value !== null && runs.run?.runId === run.value.
       <CommonButton
         size="xs"
         variant="ghost"
-        :disabled="run?.state === 'running'"
-        :title="runningWhy"
+        :disabled-reason="runningWhy"
         data-testid="sites.branch.line.remove"
         @click="runs.openSite('remove', site.id)"
       >
