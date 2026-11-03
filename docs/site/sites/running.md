@@ -4,7 +4,7 @@ A site runs as one or more processes on your computer, each a development server
 
 The sidebar lists your sites, with a dot for each one's state: green for running, red for crashed, grey for stopped, amber in between. Click a site to show it, with its tabs: **Overview**, **Logs**, **Requests** (see [The request inspector](./requests.md)), **Settings**, **Recipe** (see [The recipe](./recipe.md)) and **Services** (see [Services](./services.md)). <kbd>⌘B</kbd> / <kbd>Ctrl+B</kbd> hides and shows the sidebar.
 
-<!-- screenshot: sites-running: a running Laravel site's header with its URL, PHP version and kind, Open in browser, Restart and Stop, and the Overview tab -->
+<DocsScreenshot name="sites-running" alt="The header of shop, running at http://shop.localhost:8180 with PHP 8.4.3 and Laravel, with Open in browser, Restart and Stop, and the Overview tab under it" caption="A site’s header" light-only />
 
 ## Start, stop and restart
 
@@ -81,7 +81,7 @@ The checks update as the site starts and stops.
 
 The **Logs** tab shows what each process writes, its output and its errors together. Choose the process at the top.
 
-<!-- screenshot: sites-logs: the Logs tab of a Laravel site, showing the web process's requests, with Follow, Copy, Delete log… and Reveal file -->
+<DocsScreenshot name="sites-logs" alt="shop’s Logs tab on its web process: the started line and six GET requests, with Follow, Copy, Delete log… and Reveal file" caption="A site’s Logs tab" light-only />
 
 - **Follow** keeps the newest lines in view. Scroll up to read, and older lines load as you go; scroll back to the end and it follows again.
 - **Copy** copies the lines shown.

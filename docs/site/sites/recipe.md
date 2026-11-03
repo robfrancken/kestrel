@@ -10,7 +10,7 @@ A site's **Recipe** tab shows the recipe and edits it. Its first line says where
 - **No recipe yet. This one is suggested from the folder's files; nothing is written until you save it.**
 - When the section isn't valid, which part and why. The site then runs with what was detected.
 
-<!-- screenshot: sites-recipe: a Laravel site's Recipe tab: the recipe from the project file, its processes web, vite and horizon, Runtimes, Services and Run branch, and Save to repository -->
+<DocsScreenshot name="sites-recipe" alt="shop’s Recipe tab: the recipe from its project.json waiting for approval, its processes web, vite and horizon, and its Runtimes, Services and Run branch, with Save to repository" caption="A site’s Recipe tab" light-only />
 
 The form has four parts:
 

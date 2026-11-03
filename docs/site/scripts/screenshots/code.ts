@@ -155,6 +155,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'code-scratchpad-menu',
+    lightOnly: true,
     scenario: 'code',
     liveClock: true,
     clip: { x: 0, y: 0, width: 480, height: 300 },
@@ -167,6 +168,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'code-shared',
+    lightOnly: true,
     scenario: 'code',
     liveClock: true,
     async run(page) {
@@ -184,6 +186,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'code-completion',
+    lightOnly: true,
     scenario: 'code',
     liveClock: true,
     clip: { ...TOOLBAR, height: 220 },
@@ -207,6 +210,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'code-result-table',
+    lightOnly: true,
     scenario: 'code',
     liveClock: true,
     clip: { ...WIDE_OUTPUT, height: 340 },
@@ -219,6 +223,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'code-dumps',
+    lightOnly: true,
     scenario: 'code',
     liveClock: true,
     clip: { ...OUTPUT, height: 150 },
@@ -231,6 +236,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'code-output',
+    lightOnly: true,
     scenario: 'code',
     liveClock: true,
     clip: { ...OUTPUT, height: 110 },
@@ -243,6 +249,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'code-queries',
+    lightOnly: true,
     scenario: 'code',
     liveClock: true,
     clip: { ...WIDE_OUTPUT, height: 250 },
@@ -256,6 +263,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'code-exception',
+    lightOnly: true,
     scenario: 'code',
     liveClock: true,
     async run(page) {
@@ -269,6 +277,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'code-history-panel',
+    lightOnly: true,
     scenario: 'code',
     liveClock: true,
     clip: { x: 318, y: 44, width: 962, height: 360 },
@@ -280,6 +289,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'code-history',
+    lightOnly: true,
     scenario: 'code',
     liveClock: true,
     clip: { x: 318, y: 44, width: 962, height: 360 },
@@ -293,6 +303,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'code-diff',
+    lightOnly: true,
     scenario: 'code',
     liveClock: true,
     // Clear of the split's handle, which sits beside the output halfway down.
@@ -324,6 +335,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'code-levels',
+    lightOnly: true,
     scenario: 'code',
     liveClock: true,
     clip: { ...TOOLBAR, width: 850, height: 460 },
@@ -337,6 +349,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'code-writes',
+    lightOnly: true,
     scenario: 'code',
     liveClock: true,
     // Without the status line: the run's duration differs from one take to the next.
@@ -357,6 +370,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'code-picker',
+    lightOnly: true,
     scenario: 'code',
     liveClock: true,
     clip: { x: 400, y: 280, width: 480, height: 240 },
@@ -386,6 +400,7 @@ export const SCENES: Scene[] = [
   },
   {
     name: 'code-target-dialog',
+    lightOnly: true,
     scenario: 'code',
     liveClock: true,
     clip: { x: 397, y: 193, width: 486, height: 414 },

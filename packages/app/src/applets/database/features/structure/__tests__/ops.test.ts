@@ -19,6 +19,7 @@ import {
   waitForEditorText,
   type TestApp,
 } from './helpers';
+import { off } from '#app/shell/__tests__/tooltip';
 
 // WP 2.4 item 5 (acceptance criterion 4): drop, truncate, rename, create schema and create database, each a dialog
 // with a preview and confirmation; dropping on prod-eu needs the typed connection name.
@@ -183,7 +184,7 @@ describe('object operations', () => {
     await openStructure(app, ref);
     await app.shell.featureContext.commands.execute('structure.rename', { ref });
     await waitFor('structure.review', 20_000);
-    expect(byTestId('structure.review.apply')?.hasAttribute('disabled')).toBe(true);
+    expect(off('structure.review.apply')).toBe(true);
     const reason = (): string | null =>
       byTestId('structure.review.disabledReason')?.textContent?.trim() ?? null;
     expect(reason()).toBe('Type a name that differs from the current one');

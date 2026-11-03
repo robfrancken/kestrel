@@ -83,14 +83,14 @@ const applyBlocked = computed(() => (props.applying ? t('schemaDiff.review.apply
         </p>
         <CommonButton
           variant="outline"
-          :disabled="applyBlocked !== null"
+          :disabled-reason="applyBlocked"
           data-testid="schemaDiff.review.cancel"
           @click="emit('close')"
         >
           {{ t('schemaDiff.review.cancel') }}
         </CommonButton>
         <CommonButton
-          :disabled="applyBlocked !== null"
+          :disabled-reason="applyBlocked"
           data-testid="schemaDiff.review.confirm"
           @click="emit('apply')"
         >

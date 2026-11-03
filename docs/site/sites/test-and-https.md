@@ -4,7 +4,7 @@ Out of the box, a site answers at `http://shop.localhost:8180`, through {brand}'
 
 They live in **System integration**, a button at the top of the sidebar.
 
-<!-- screenshot: sites-system: the System integration panel with .test names on, HTTPS off and Ports 80 and 443 off, each with Preview and its main button -->
+<DocsScreenshot name="sites-system" alt="The System integration panel with .test names, HTTPS and Ports 80 and 443 all off, each with Preview and Turn on" caption="System integration" light-only />
 
 ## The System integration panel
 

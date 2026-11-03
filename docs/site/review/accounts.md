@@ -6,7 +6,7 @@
 
 Open **Settings** (<kbd>⌘,</kbd> / <kbd>Ctrl+,</kbd>) and choose **Accounts**, or run **Manage accounts** from the [command palette](../guide/command-palette.md). Click **Sign in to GitHub**, or run **Sign in to GitHub…**, to open the sign-in dialog.
 
-<!-- screenshot: review-sign-in: the Sign in to GitHub dialog, with GitHub.com chosen, and Sign in with a code and Use a token instead -->
+<DocsScreenshot name="review-sign-in" alt="The Sign in to GitHub dialog with GitHub.com chosen, Sign in with a code and Use a token instead" caption="Sign in to GitHub" light-only />
 
 First, choose **Where your repositories are**: **GitHub.com**, or **GitHub Enterprise…** for your own host (see [GitHub Enterprise](#github-enterprise)). Then sign in with a code or with a token.
 
@@ -22,7 +22,7 @@ A code sign-in goes through a GitHub App: you approve it on GitHub, in your brow
 
 This version of {brand} has no GitHub App of its own yet. So on GitHub.com, as on [GitHub Enterprise](#github-enterprise), it asks for the **Client ID of your organisation's GitHub App**: your GitHub administrator finds it on the App's settings page, and it isn't a secret. Fill it in and click **Sign in with a code** again. Without one, [sign in with a token](#sign-in-with-a-token).
 
-<!-- screenshot: review-device-code: the sign-in dialog showing a code, with Copy, Open GitHub, Waiting for you to approve the sign-in on GitHub… and The code works until 14:35 -->
+<DocsScreenshot name="review-device-code" alt="The sign-in dialog showing the code WDJB-MJHT with Copy and Open GitHub, Waiting for you to approve the sign-in on GitHub…, and the time the code works until, 09:57" caption="Sign in to GitHub, waiting for the code" light-only />
 
 The code works for about 15 minutes, until the time the dialog shows. **Cancel**, or closing the dialog, stops waiting. If you decline on GitHub, or the code runs out, the dialog says so, with **Try again**.
 

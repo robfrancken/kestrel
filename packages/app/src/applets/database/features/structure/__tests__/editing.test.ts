@@ -15,6 +15,7 @@ import {
   type,
   type TestApp,
 } from './helpers';
+import { inert, reasonOf } from '#app/shell/__tests__/tooltip';
 
 // WP 2.4 item 2: form edits become staged changes, highlighted with a non-colour marker, each with its own undo,
 // plus "discard all"; the type picker, the default editor, the key toggle and column reordering.
@@ -43,7 +44,7 @@ describe('editing', () => {
   it('starts with no changes and a disabled review button', async () => {
     await openTable(CONNECTION_IDS.localSqlite, 'customers');
     expect(pending()).toEqual([]);
-    expect(byTestId('structure.toolbar.review')?.hasAttribute('disabled')).toBe(true);
+    expect(inert('structure.toolbar.review')).toBe(true);
     // Re-rendering a section doesn't stage anything.
     await showSection('indexes');
     await showSection('columns');
@@ -52,28 +53,26 @@ describe('editing', () => {
 
   it('says why Review and Discard all are disabled, and drops the reasons once a change is staged', async () => {
     await openTable(CONNECTION_IDS.localSqlite, 'customers');
-    const reason = (id: string): string | null =>
-      byTestId(`structure.toolbar.${id}.reason`)?.getAttribute('title') ?? null;
+    const reason = (id: string): string | null => reasonOf(`structure.toolbar.${id}`);
     expect(reason('review')).toBe('No changes to review');
     expect(reason('discard')).toBe('No changes to discard');
     await type('structure.column.phone.comment', 'Mobile number');
     expect(reason('review')).toBeNull();
     expect(reason('discard')).toBeNull();
-    expect(byTestId('structure.toolbar.review')?.hasAttribute('disabled')).toBe(false);
+    expect(inert('structure.toolbar.review')).toBe(false);
   });
 
   it('says why a new column can’t move further, and drops the reason once it can', async () => {
     await openTable(CONNECTION_IDS.stagingShop, 'customers');
     await click('structure.columns.add');
-    const reason = (id: string): string | null =>
-      byTestId(`structure.column.new1.${id}.reason`)?.getAttribute('title') ?? null;
+    const reason = (id: string): string | null => reasonOf(`structure.column.new1.${id}`);
     expect(reason('down')).toBe('Already the last column');
-    expect(byTestId('structure.column.new1.down')?.hasAttribute('disabled')).toBe(true);
+    expect(inert('structure.column.new1.down')).toBe(true);
     expect(reason('up')).toBeNull();
     expect(byTestId('structure.column.new1.up')?.getAttribute('title')).toBe('Move column up');
     await click('structure.column.new1.up');
     expect(reason('down')).toBeNull();
-    expect(byTestId('structure.column.new1.down')?.hasAttribute('disabled')).toBe(false);
+    expect(inert('structure.column.new1.down')).toBe(false);
   });
 
   it('stages a rename and an alter, marks the row, and undoes one without the other', async () => {
@@ -85,7 +84,7 @@ describe('editing', () => {
     expect(row?.getAttribute('data-change')).toBe('changed');
     expect(byTestId('structure.column.phone.marker')?.textContent?.trim()).toBe('Changed');
     expect(byTestId('structure.toolbar.review')?.textContent).toContain('Review 2 changes');
-    expect(byTestId('structure.toolbar.review')?.hasAttribute('disabled')).toBe(false);
+    expect(inert('structure.toolbar.review')).toBe(false);
 
     await click('structure.pending.undo.0');
     expect(pending()).toEqual(['alterColumn']);

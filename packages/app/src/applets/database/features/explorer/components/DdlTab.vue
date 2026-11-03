@@ -70,40 +70,25 @@ onMounted(load);
         {{ t('explorer.ddl.title', { name: ref.name, kind: t(`explorer.kindOne.${ref.kind}`) }) }}
       </span>
       <div class="ml-auto flex items-center gap-1">
-        <!-- A disabled button gets no pointer events: the wrapper carries the reason's tooltip. -->
-        <span
-          class="inline-flex"
-          :title="loadingBlocked ?? undefined"
-          :tabindex="loadingBlocked ? 0 : undefined"
-          data-testid="explorer.ddl.copy.reason"
+        <CommonButton
+          variant="ghost"
+          size="sm"
+          :disabled-reason="loadingBlocked"
+          data-testid="explorer.ddl.copy"
+          @click="copy"
         >
-          <CommonButton
-            variant="ghost"
-            size="sm"
-            :disabled="loadingBlocked !== null"
-            data-testid="explorer.ddl.copy"
-            @click="copy"
-          >
-            <Copy class="size-3.5" />{{ t('explorer.ddl.copy') }}
-          </CommonButton>
-        </span>
-        <span
+          <Copy class="size-3.5" />{{ t('explorer.ddl.copy') }}
+        </CommonButton>
+        <CommonButton
           v-if="canOpenInQuery"
-          class="inline-flex"
-          :title="loadingBlocked ?? undefined"
-          :tabindex="loadingBlocked ? 0 : undefined"
-          data-testid="explorer.ddl.openInQuery.reason"
+          variant="ghost"
+          size="sm"
+          :disabled-reason="loadingBlocked"
+          data-testid="explorer.ddl.openInQuery"
+          @click="openInQuery"
         >
-          <CommonButton
-            variant="ghost"
-            size="sm"
-            :disabled="loadingBlocked !== null"
-            data-testid="explorer.ddl.openInQuery"
-            @click="openInQuery"
-          >
-            <SquareTerminal class="size-3.5" />{{ t('explorer.ddl.openInQuery') }}
-          </CommonButton>
-        </span>
+          <SquareTerminal class="size-3.5" />{{ t('explorer.ddl.openInQuery') }}
+        </CommonButton>
         <CommonButton variant="ghost" size="sm" data-testid="explorer.ddl.refresh" @click="load">
           <RefreshCw class="size-3.5" />{{ t('explorer.ddl.refresh') }}
         </CommonButton>

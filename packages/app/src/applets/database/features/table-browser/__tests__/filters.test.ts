@@ -22,6 +22,7 @@ import {
   type TestApp,
 } from './helpers';
 import { defineFeature } from '#app/shell/types';
+import { inert, reasonOf } from '#app/shell/__tests__/tooltip';
 
 // The filter builder (WP 2.2 item 4, DATA-4, acceptance criteria 1 and 2).
 
@@ -135,14 +136,13 @@ describe('the filter bar', () => {
     const controller = await openTable(app, sqliteRef('customers'));
     controller.setFiltersOpen(true);
     await waitFor('tableBrowser.filters');
-    const reason = (): string | null =>
-      byTestId('tableBrowser.filters.clear.reason')?.getAttribute('title') ?? null;
+    const reason = (): string | null => reasonOf('tableBrowser.filters.clear');
     expect(reason()).toBe('No filters to clear');
-    expect(byTestId('tableBrowser.filters.clear')?.hasAttribute('disabled')).toBe(true);
+    expect(inert('tableBrowser.filters.clear')).toBe(true);
     controller.addCondition('id');
     await settle();
     expect(reason()).toBeNull();
-    expect(byTestId('tableBrowser.filters.clear')?.hasAttribute('disabled')).toBe(false);
+    expect(inert('tableBrowser.filters.clear')).toBe(false);
   });
 
   it('says why "Open in new query tab" is disabled without the query editor', async () => {
@@ -152,7 +152,7 @@ describe('the filter bar', () => {
     await settle();
     await click('tableBrowser.filters.showSql');
     await eventually(() => expect(controller.sqlPreview.value).not.toBe(''));
-    expect(byTestId('tableBrowser.filters.openInQuery')?.hasAttribute('disabled')).toBe(true);
+    expect(inert('tableBrowser.filters.openInQuery')).toBe(true);
     expect(text('tableBrowser.filters.openInQuery.reason')).toBe(
       "Opening needs the query editor, which isn't loaded",
     );
@@ -303,7 +303,7 @@ describe('the filter bar', () => {
       ),
     );
     expect(byTestId('tableBrowser.filters.sqlError')?.textContent).toContain('the core went away');
-    expect(byTestId('tableBrowser.filters.openInQuery')?.hasAttribute('disabled')).toBe(true);
+    expect(inert('tableBrowser.filters.openInQuery')).toBe(true);
   });
 
   // WP 3.6, UI-A and UI-B: the preview names no RPC method, sits inside its box, and opens in a query tab.

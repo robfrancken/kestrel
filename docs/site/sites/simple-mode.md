@@ -4,7 +4,7 @@
 
 **Simple mode**, in [Settings](../guide/settings.md#sites), is for someone who wants a site running without reading its processes and checks: a designer, a writer, a tester. Each site then shows one **Start** button, its address once it runs, and one sentence about the first thing to fix, with one button for it, such as **Run composer install**. With nothing to fix, it says **Ready to start.**
 
-<!-- screenshot: sites-simple: a site in simple mode: its name and state, Start, and the sentence for vendor/ missing with Run composer install -->
+<DocsScreenshot name="sites-simple" alt="api in simple mode: its name, Crashed, Start, and the sentence for vendor/ missing with Run composer install" caption="A site in simple mode" light-only />
 
 **Start** does what the site needs first, in order, then starts it:
 

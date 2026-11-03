@@ -140,27 +140,19 @@ function pick<T extends string>(values: readonly T[], value: unknown, apply: (va
           >{{ t(`query.plan.widthBy.${value}`) }}</CommonToggleGroupItem
         >
       </CommonToggleGroup>
-      <!-- A disabled button gets no pointer events: the wrapper carries the reason's tooltip. -->
-      <span
+      <CommonButton
         v-if="canAnalyze"
-        class="inline-flex"
-        :title="analyzeBlocked ?? undefined"
-        :tabindex="analyzeBlocked ? 0 : undefined"
-        data-testid="query.plan.toolbar.analyze.reason"
+        variant="outline"
+        size="sm"
+        class="h-[30px]"
+        :disabled-reason="analyzeBlocked"
+        :title="analyzeBlocked ? undefined : t('query.plan.toolbar.analyzeHelp')"
+        data-testid="query.plan.toolbar.analyze"
+        @click="emit('analyze')"
       >
-        <CommonButton
-          variant="outline"
-          size="sm"
-          class="h-[30px]"
-          :disabled="analyzeBlocked !== null"
-          :title="t('query.plan.toolbar.analyzeHelp')"
-          data-testid="query.plan.toolbar.analyze"
-          @click="emit('analyze')"
-        >
-          <Gauge class="size-4" aria-hidden="true" />
-          {{ t('query.plan.toolbar.analyze') }}
-        </CommonButton>
-      </span>
+        <Gauge class="size-4" aria-hidden="true" />
+        {{ t('query.plan.toolbar.analyze') }}
+      </CommonButton>
       <CommonButton
         v-if="canAskAi"
         variant="outline"

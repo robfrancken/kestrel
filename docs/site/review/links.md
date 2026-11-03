@@ -14,7 +14,7 @@ Each card shows the pull request's title, why it's there, its repository and num
 
 The section shows once you've [signed in to GitHub](./accounts.md), and says **Nothing waiting for you to test.** when nothing is. It refreshes when your sessions or accounts change, at most once a minute, since GitHub limits how often it can be searched. If a GitHub host can't be reached, a line says so: the list may miss some of its pull requests.
 
-<!-- screenshot: review-home: Home's Pull requests to test with acme/shop #131 (New commits), acme/docs #12 (New base) and acme/shop #128 (Review requested) -->
+<DocsScreenshot name="review-home" alt="Home's Pull requests to test, listing acme/shop #131 (New commits), acme/docs #12 (New base) and acme/shop #128" caption="Home: Pull requests to test" light-only />
 
 ## The command palette
 

@@ -14,6 +14,7 @@ import {
   waitFor,
   type TestApp,
 } from './helpers';
+import { inert } from '#app/shell/__tests__/tooltip';
 
 // Editing the table (WP 2.2 items 6, 7, 11, 12; acceptance criteria 3 and 4): grid events into staged edits, review
 // and commit, editability, closing with pending changes, commands, keys, menus and the active row.
@@ -182,7 +183,7 @@ describe('editability', () => {
     const c = await openTable(app, sqliteRef('event_log'));
     await eventually(() => expect(c.notEditable.value).toBe('noKey'));
     await waitFor('tableBrowser.banner.noKey');
-    expect(byTestId('tableBrowser.toolbar.addRow')?.hasAttribute('disabled')).toBe(true);
+    expect(inert('tableBrowser.toolbar.addRow')).toBe(true);
     c.editing.onEdit({ row: 0, column: 'id', value: 1 });
     expect(c.edits.pending.value).toBe(0);
   });
@@ -195,7 +196,7 @@ describe('editability', () => {
     const c = await openTable(app, sqliteRef('countries'));
     await eventually(() => expect(c.notEditable.value).toBe('readOnly'));
     await settle();
-    expect(byTestId('tableBrowser.toolbar.addRow')?.hasAttribute('disabled')).toBe(true);
+    expect(inert('tableBrowser.toolbar.addRow')).toBe(true);
     expect(byTestId('tableBrowser.readOnly')?.getAttribute('title')).toBe(
       "Safe mode is read-only for this connection, so rows can't be edited.",
     );

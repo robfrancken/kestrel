@@ -1,7 +1,15 @@
-import type { Page } from 'playwright';
+import type { Locator, Page } from 'playwright';
 
 // What every screenshot scene shares: the Scene shape and the steps several scenes take. A section's scenes live in
-// their own file beside this one (suite.ts, connect.ts, data.ts, code.ts); ../screenshots.ts runs them.
+// their own file beside this one (suite.ts, connect.ts, data.ts, code.ts, sites.ts, deploy.ts, deploy-servers.ts,
+// review.ts); ../screenshots.ts runs them.
+
+export interface Clip {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
 
 export interface Scene {
   /** The files written: public/screenshots/<name>-light.png and <name>-dark.png. */
@@ -18,8 +26,18 @@ export interface Scene {
    * out of the frame, or pin them as code.ts does.
    */
   liveClock?: boolean;
+  /**
+   * Take the light picture only: a secondary shot, to keep the site small. Its page marks the DocsScreenshot
+   * `light-only`, so dark readers see the light one (__tests__/screenshots.test.ts checks the two agree).
+   */
+  lightOnly?: boolean;
   /** Keep only this part of the 1280 × 800 window. */
-  clip?: { x: number; y: number; width: number; height: number };
+  clip?: Clip;
+  /**
+   * Keep only the box round these elements, `pad` px wider on each side and inside the window, instead of `clip`: for a
+   * dialog or panel as tall as its content, measured once the scene is set up and its animations have ended.
+   */
+  frame?: { testIds: string[]; pad: number };
   /** Sets up the screen from the app as it opens. */
   run(page: Page): Promise<void>;
 }
@@ -37,6 +55,37 @@ export type DocsWindow = Window & {
   };
 };
 
+/** The scene, its picture framed to the elements `testIds` name (Scene.frame). */
+export function framed(testIds: string[], scene: Scene, pad = 16): Scene {
+  return { ...scene, frame: { testIds, pad } };
+}
+
+/** Measures a Scene.frame's clip. */
+export async function frameClip(page: Page, { testIds, pad }: NonNullable<Scene['frame']>): Promise<Clip> {
+  const boxes = [];
+  for (const id of testIds) {
+    const element = page.getByTestId(id).first();
+    // Opening animations only: a spinner's never ends.
+    await element.evaluate((node) =>
+      Promise.all(
+        node
+          .getAnimations({ subtree: true })
+          .filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity)
+          .map((animation) => animation.finished),
+      ),
+    );
+    const box = await element.boundingBox();
+    if (!box) throw new Error(`${id} isn't on screen`);
+    boxes.push(box);
+  }
+  const size = page.viewportSize() ?? { width: 1280, height: 800 };
+  const left = Math.max(0, Math.floor(Math.min(...boxes.map((b) => b.x)) - pad));
+  const top = Math.max(0, Math.floor(Math.min(...boxes.map((b) => b.y)) - pad));
+  const right = Math.min(size.width, Math.ceil(Math.max(...boxes.map((b) => b.x + b.width)) + pad));
+  const bottom = Math.min(size.height, Math.ceil(Math.max(...boxes.map((b) => b.y + b.height)) + pad));
+  return { x: left, y: top, width: right - left, height: bottom - top };
+}
+
 /** Leaves Home for the database applet (⌥⌘1 / Ctrl+Alt+1). */
 export async function leaveHome(page: Page): Promise<void> {
   await page.getByTestId('shell.home').waitFor();
@@ -53,6 +102,38 @@ export async function typeInto(page: Page, testId: string, text: string): Promis
   await page.getByTestId(testId).focus();
   await page.keyboard.press('ControlOrMeta+A');
   await page.keyboard.type(text);
+}
+
+/**
+ * Moves a still Date on 1 ms, before an event that an inner and an outer handler both take (a click on a grid cell, the
+ * focus coming into the grid). Vue ignores an event an inner handler has already timed when Date hasn't moved since the
+ * outer handler was attached, which is always while Date stands still. Not for a liveClock scene, whose Date this would
+ * stop.
+ */
+export async function nudgeClock(page: Page): Promise<void> {
+  await page.clock.setFixedTime(await page.evaluate(() => Date.now() + 1));
+}
+
+/** Clicks a grid cell or row number, in a scene whose Date stands still (see nudgeClock). */
+export async function clickInGrid(target: Locator, options?: Parameters<Locator['click']>[0]): Promise<void> {
+  await nudgeClock(target.page());
+  await target.click(options);
+}
+
+/**
+ * Moves a paused clock on 20 ms at a time until `target` shows (10 s of the page's time at most), so the core's
+ * answers and the app's frames arrive while the clock stays paused for the picture.
+ */
+export async function stepUntil(target: Locator): Promise<void> {
+  const page = target.page();
+  for (let step = 0; step < 500 && !(await target.isVisible()); step++) await page.clock.runFor(20);
+  await target.waitFor({ timeout: 1_000 });
+}
+
+/** Nothing hovered, nothing focused: the last step before the picture. */
+export async function settle(page: Page): Promise<void> {
+  await blur(page);
+  await rest(page);
 }
 
 /** Moves the pointer to the window's corner, so nothing in the frame shows a hover state. */
