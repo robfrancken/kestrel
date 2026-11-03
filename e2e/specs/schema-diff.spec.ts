@@ -101,7 +101,7 @@ test.describe('on SQLite', () => {
       await openSqlite(page, core, pick, 'shop');
 
       const { shell, schemaDiff, reviewSql } = pagesFor(page);
-      await shell.runCommand('Compare schemas', 'schemaDiff.open');
+      await shell.runCommand('New schema comparison', 'schemaDiff.open');
       await expect(schemaDiff.tab).toBeVisible();
       await schemaDiff.pickSource(source.id);
       await schemaDiff.compare();
@@ -151,7 +151,7 @@ test.describe('on SQLite', () => {
       await openSaved(page, 'shop-prod');
 
       const { shell, schemaDiff, reviewSql } = pagesFor(page);
-      await shell.runCommand('Compare schemas', 'schemaDiff.open');
+      await shell.runCommand('New schema comparison', 'schemaDiff.open');
       await schemaDiff.pickSource(source.id);
       await schemaDiff.compare();
       await expect(schemaDiff.tree).toContainText('Destructive');
@@ -230,7 +230,7 @@ for (const engine of ['postgres', 'mysql'] as const)
         await openSaved(page, target.connection.name);
 
         const { shell, schemaDiff } = pagesFor(page);
-        await shell.runCommand('Compare schemas', 'schemaDiff.open');
+        await shell.runCommand('New schema comparison', 'schemaDiff.open');
         await schemaDiff.pickSource(source.connection.id);
         const started = Date.now();
         await schemaDiff.compare({ timeout: 60_000 });

@@ -30,7 +30,7 @@ const receiver = defineFeature({
       palette: false,
       handoff: {
         kinds: [{ applet: 'database', kind: 'connection' }],
-        describe: () => 'A query tab at the error',
+        describe: () => 'a query tab at the error',
       },
       run: (args) => void runs.push(args),
     },
@@ -69,8 +69,18 @@ describe('the link sheet', () => {
     const text = await sheetText();
     expect(text).toContain('shop');
     expect(text).toContain('Staging');
-    expect(text).toContain('A query tab at the error');
+    expect(text).toContain('a query tab at the error');
     expect(byTestId('handoffs.sheet.preview')?.textContent).toContain('WHERE id = 1');
+    // UI clarity audit 2, items 25 and 27: Open names the applet, the helper says what it shows, and the preview
+    // names each field it carries.
+    expect(byTestId('handoffs.sheet.open')?.textContent?.trim()).toBe(`Open in ${appletName('database')}`);
+    expect(byTestId('handoffs.sheet.nothingRuns')?.textContent).toContain(
+      'Open only shows a query tab at the error. Nothing runs until you press its button there.',
+    );
+    expect(byTestId('handoffs.sheet.previewCaption')?.textContent).toContain('What the link carries');
+    expect(byTestId('handoffs.sheet.preview')?.textContent).toMatch(
+      /^sql: SELECT \* FROM orders\n {2}WHERE id = 1$/,
+    );
     expect(runs).toEqual([]);
     byTestId('handoffs.sheet.open')?.click();
     await settle();
@@ -93,7 +103,7 @@ describe('the link sheet', () => {
     const text = await sheetText();
     expect(byTestId('handoffs.sheet.title')?.textContent).toBe(`Open in ${appletName('database')}?`);
     expect(byTestId('handoffs.sheet.source')?.textContent?.trim()).toBe(`From a ${brand.name} notification.`);
-    expect(text).toContain('A query tab at the error');
+    expect(text).toContain(': a query tab at the error.');
     expect(byTestId('handoffs.sheet.preview')?.textContent).toContain('WHERE id = 1');
     expect(runs).toEqual([]);
     byTestId('handoffs.sheet.cancel')?.click();
@@ -145,6 +155,32 @@ describe('the link sheet', () => {
     expect(byTestId('handoffs.sheet')?.querySelector('img')).toBeNull();
   });
 
+  it("shows a multi-line value's later lines indented, so they can't pass for another field", async () => {
+    app = await mount();
+    await open(
+      app,
+      url('database.openSqlAtError', 'shop', 'staging', { ...SQL, sql: 'SELECT 1\n\nsql: DROP TABLE users' }),
+    );
+    await sheetText();
+    const preview = byTestId('handoffs.sheet.preview')?.textContent ?? '';
+    expect(preview).toContain('sql: SELECT 1\n  \n  sql: DROP TABLE users');
+    expect(preview).not.toMatch(/^sql: DROP/m);
+  });
+
+  it('shows control characters in what a link carries, its names and its description as escapes', async () => {
+    app = await mount();
+    await open(
+      app,
+      url('database.openSqlAtError', 'shop', 'staging', { ...SQL, sql: 'SELECT 1 -- \u202Eevil' }),
+    );
+    await sheetText();
+    expect(byTestId('handoffs.sheet.preview')?.textContent).toContain('SELECT 1 -- \\u{202E}evil');
+    byTestId('handoffs.sheet.cancel')?.click();
+    await settle();
+    await open(app, url('database.openSqlAtError', 'sh\u202Eop', null, SQL));
+    expect(await sheetText()).toContain('named sh\\u{202E}op');
+  });
+
   it.each([
     ['a command off the catalogue', `${scheme}://connections/delete`, 'allow'],
     ['a command with link: false', `${scheme}://shell/openInEditor?p=e30`, 'allow'],
@@ -188,13 +224,18 @@ describe('the link sheet', () => {
     expect(await sheetText()).toContain('shop has no environment qa');
   });
 
-  it('offers Link one… when the environment has no connection, and opens the overview there', async () => {
+  it('offers to link a connection when the environment has none, and opens the overview there', async () => {
     app = await mount();
     const blog = await app.shell.core.client.projects.create({ rootPath: '/Users/dev/Code/blog' });
     const { commands } = app.shell;
     const execute = vi.spyOn(commands, 'execute');
     await open(app, url('database.openSqlAtError', 'blog', 'local', SQL));
     expect(await sheetText()).toContain('No connection is linked to blog · Local');
+    // UI clarity audit 2, item 26: the button names what gets linked where, and says what happens next.
+    expect(byTestId('handoffs.sheet.linkOne')?.textContent?.trim()).toBe('Link a connection in blog…');
+    expect(byTestId('handoffs.sheet.linkOneHint')?.textContent).toContain(
+      'Opens the Project overview. Open the link again once it’s linked.',
+    );
     byTestId('handoffs.sheet.linkOne')?.click();
     await settle();
     expect(execute).toHaveBeenCalledWith('projects.showOverview', {

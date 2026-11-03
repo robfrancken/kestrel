@@ -94,6 +94,8 @@
     "group": {
       "newTitle": "New group",
       "renameTitle": "Rename group",
+      "newConfirm": "Create group",
+      "renameConfirm": "Rename",
       "name": "Group name",
       "saveFailed": "Couldn't save the group",
       "deleteTitle": "Delete group?",
@@ -102,6 +104,7 @@
       "deleteFailed": "Couldn't delete the group",
       "moveTitle": "Move to group",
       "moveLabel": "Group name ({names})",
+      "moveConfirm": "Move",
       "notFound": "No group is named {name}"
     },
     "file": {
@@ -480,8 +483,8 @@
       "urlHint": "Opens the connection form filled in. The password is never saved from the URL unless you choose to."
     },
     "handoff": {
-      "open": "Open the connection",
-      "openDatabase": "Open the connection on the {database} database"
+      "open": "the connection",
+      "openDatabase": "the connection, on the {database} database"
     },
     "cloud": {
       "httpPort": "Through a tunnel, {engine} uses plain HTTP: enter the server's HTTP port ({port}).",

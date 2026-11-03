@@ -52,7 +52,7 @@ describe('object operations', () => {
     const sql = await run('structure.drop', { ref });
     expect(sql).toContain('DROP TABLE');
     expect(byTestId('structure.review')?.textContent).toContain(
-      'Drop table store_hours on local.sqlite (local)?',
+      'Drop table main.store_hours on local.sqlite (local)?',
     );
     expect(byTestId('structure.drop.cascade')).toBeNull();
     // One confirming button, and it is the soft destructive one (never a primary beside it).

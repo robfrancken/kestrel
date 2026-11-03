@@ -136,7 +136,7 @@ describe('the notifications bell', () => {
     expect(app.mock.state.notifications.every((n) => n.read)).toBe(true);
   });
 
-  it('toasts a new one while the window has focus, with Open for a link', async () => {
+  it('toasts a new one while the window has focus, with its link’s command as the action', async () => {
     const mounted = await mount();
     app = mounted.app;
     const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(true);
@@ -150,16 +150,32 @@ describe('the notifications bell', () => {
     });
     await settle();
     expect(mounted.toasts).toEqual([expect.objectContaining({ kind: 'error', title: 'Restore failed' })]);
+    // UI clarity audit 2, item 23: the action says where it goes, not just "Open".
+    expect(mounted.toasts[0]?.action?.label).toBe('Show the Project timeline');
     mounted.toasts[0]?.action?.run();
     expect(open).toHaveBeenCalledWith(`${brand.executableName}://shell/openTimeline?project=shop`, {
       external: false,
     });
     hasFocus.mockReturnValue(false);
-    post(app, { title: 'Quietly' });
+    post(app, { title: 'Quietly', applet: 'deploy' });
     await settle();
     expect(mounted.toasts).toHaveLength(1);
     // The seeded unread one and "Quietly": opening from the toast marked the first new one read.
     expect(count()).toBe('2');
+  });
+
+  it('leaves a finished job to its own toast (UI clarity audit 2, item 29)', async () => {
+    const mounted = await mount();
+    app = mounted.app;
+    const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    // A long job's notification: the database applet's, with no link. The jobs feature toasts the job itself.
+    post(app);
+    // Another link-less one still toasts.
+    post(app, { applet: 'sites', title: 'shop keeps crashing' });
+    await settle();
+    expect(mounted.toasts.map((t) => t.title)).toEqual(['shop keeps crashing']);
+    expect(mounted.toasts[0]?.action).toBeUndefined();
+    hasFocus.mockRestore();
   });
 
   it('refreshes when the window regains focus', async () => {

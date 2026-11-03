@@ -37,6 +37,11 @@ import { isActive, linkedSite } from './view';
 
 const shown = (): Site | null => useManagerUiStore().shown;
 const hasSite = (): boolean => shown() !== null;
+/** The shown site runs, wholly or in part. */
+const running = (): boolean => {
+  const state = shown()?.runtime.state;
+  return state === 'running' || state === 'partial';
+};
 
 /** Start site when nothing of it runs, else Stop. */
 export async function toggleSite(site: Site): Promise<void> {
@@ -148,7 +153,13 @@ export function managerCommands(): CommandDefinition<unknown>[] {
     },
     {
       id: 'sites.toggle',
-      title: 'sites.command.toggle',
+      // UI clarity audit 2, item 40: a getter, read whenever the palette or keymap shows it, so it says which one
+      // happens now; with no site shown, both.
+      get title() {
+        const site = shown();
+        if (site === null) return 'sites.command.toggle';
+        return isActive(site.runtime.state) ? 'sites.command.stop' : 'sites.command.start';
+      },
       category: 'sites.category',
       icon: Play,
       keybinding: { key: 'Mod+Enter' },
@@ -164,7 +175,8 @@ export function managerCommands(): CommandDefinition<unknown>[] {
       category: 'sites.category',
       icon: RotateCw,
       keybinding: { key: 'Mod+R' },
-      ...gate([hasSite, 'sites.whyNot.noSite']),
+      // Only while it runs, as the header's Restart.
+      ...gate([hasSite, 'sites.whyNot.noSite'], [running, 'sites.whyNot.notRunning']),
       run: async () => {
         const site = shown();
         if (site) await useSitesStore().restart(site.id);
