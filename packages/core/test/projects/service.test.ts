@@ -129,6 +129,17 @@ describe('projects.create and projects.detect', () => {
     expect((await service.detect(root)).laravel).toBe(false);
   });
 
+  it("projects.detect says whether the folder's project file is absent, valid or invalid, writing nothing", async () => {
+    const root = folder();
+    expect((await service.detect(root)).fileState).toBe('absent');
+    putFile(root, JSON.stringify({ version: 1, environments: [LOCAL] }));
+    expect((await service.detect(root)).fileState).toBe('ok');
+    putFile(root, '{ broken');
+    expect((await service.detect(root)).fileState).toBe('invalid');
+    expect(readFileSync(projectFilePath(root), 'utf8')).toBe('{ broken');
+    expect(store.projects.list()).toEqual([]);
+  });
+
   it('projects.create and update(rootPath) need a project grant', async () => {
     const loose = folder('loose', false);
     await expect(service.create({ rootPath: loose })).rejects.toMatchObject(notChosen);
