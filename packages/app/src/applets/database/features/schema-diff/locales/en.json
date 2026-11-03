@@ -36,7 +36,7 @@
       "database": "{side} database",
       "schema": "{side} schema",
       "default": "Default",
-      "fixed": "The target is this tab’s connection: use Swap to compare the other way"
+      "fixed": "The target is this tab’s connection: use Swap source and target to compare the other way"
     },
     "options": {
       "title": "Compare options",

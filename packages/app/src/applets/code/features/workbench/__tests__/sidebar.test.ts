@@ -51,7 +51,7 @@ describe('the scratchpads sidebar', () => {
     // UI clarity audit item 59: a shared scratchpad is editable, so its badge says shared, not read-only.
     const badge = byTestId('code.sidebar.shared.top-customers.php.readOnly');
     expect(badge?.textContent?.trim()).toBe('shared');
-    expect(badge?.getAttribute('title')).toContain('until you choose Save');
+    expect(badge?.getAttribute('title')).toContain('until you choose Save shared file');
   });
 
   it('shows only Global without a Project', async () => {
