@@ -4,9 +4,9 @@
     "command": {
       "open": "Open structure",
       "createTable": "Create table…",
-      "drop": "Drop…",
-      "truncate": "Truncate…",
-      "rename": "Rename…",
+      "drop": "Drop table or other object…",
+      "truncate": "Truncate table…",
+      "rename": "Rename table or other object…",
       "createSchema": "Create schema…",
       "createDatabase": "Create database…",
       "editDefinition": "Edit definition in a query tab",
@@ -265,10 +265,23 @@
         "none": "This engine has no table options here."
       }
     },
+    "menu": {
+      "drop": "Drop…",
+      "truncate": "Truncate…",
+      "rename": "Rename…"
+    },
     "pick": {
-      "title": "Which object?",
-      "label": "Object name",
-      "notFound": "No object named {name} was found."
+      "title": {
+        "open": "Open the structure of which object?",
+        "drop": "Drop which object?",
+        "truncate": "Truncate which table?",
+        "rename": "Rename which object?",
+        "editDefinition": "Edit the definition of which view or routine?"
+      },
+      "label": "Exact object name",
+      "confirm": "Find object",
+      "notFound": "No object named {name} was found.",
+      "notFoundNear": "No object is named exactly {name}. Close matches: {near}."
     },
     "kind": {
       "table": "table",

@@ -27,11 +27,15 @@ export function appletLabel(applet: string): string {
   return Object.hasOwn(brand.applets, applet) ? appletName(applet as BrandAppletId) : applet;
 }
 
-/** The text fields of a payload (SQL, code, names…), for the read-only preview. */
+/**
+ * The text fields of a payload (SQL, code, names…), for the read-only preview: one `name: value` per field, so a
+ * branch, a ref and SQL never look alike (UI clarity audit 2, item 27).
+ */
 export function previewText(payload: unknown): string {
   if (typeof payload !== 'object' || payload === null) return '';
-  return Object.values(payload)
-    .filter((value): value is string => typeof value === 'string' && value !== '')
+  return Object.entries(payload)
+    .filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1] !== '')
+    .map(([name, value]) => `${name}: ${value}`)
     .join('\n\n');
 }
 

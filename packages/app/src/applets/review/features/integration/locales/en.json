@@ -26,8 +26,8 @@
     },
     "approval": {
       "describe": {
-        "sha": "Whether {sha} was signed off",
-        "branch": "Whether the head of {branch} was signed off"
+        "sha": "whether {sha} was signed off",
+        "branch": "whether the head of {branch} was signed off"
       },
       "title": {
         "sha": "Sign-off for {sha}",

@@ -15,11 +15,19 @@ import { useFindingsStore } from '../stores/findings';
 import { useReviewStore } from '../stores/review';
 import { useSessionStore } from '../stores/session';
 import { headMoved } from './model';
+import { hostKey } from './nouns';
 
 // The applet's commands (review design §4.1). Sign-in is the accounts feature's (`accounts.signIn`, `accounts.manage`).
 
 const store = (): ReturnType<typeof useReviewStore> => useReviewStore();
 const sessions = (): ReturnType<typeof useSessionStore> => useSessionStore();
+
+/**
+ * A title key in the code host's words (UI clarity audit 2, item 31), for a key that has a GitLab wording at
+ * review.gitlab.*. Commands read it from a `title` getter, so the palette and keymap, which read the title whenever
+ * they show it, say GitLab once a GitLab repository is chosen.
+ */
+const hostTitle = (key: string): string => hostKey(key, { kind: store().hostKind }, () => true);
 
 /** A session that can still be signed off: open, or submitted and signed off again. */
 const signable = (): boolean => {
@@ -31,7 +39,9 @@ export function pullsCommands(): CommandDefinition<unknown>[] {
   return [
     {
       id: 'review.testPullRequest',
-      title: 'review.command.testPullRequest',
+      get title() {
+        return hostTitle('review.command.testPullRequest');
+      },
       category: 'review.category',
       icon: ClipboardCheck,
       palette: false,
@@ -60,7 +70,9 @@ export function pullsCommands(): CommandDefinition<unknown>[] {
     },
     {
       id: 'review.refresh',
-      title: 'review.command.refresh',
+      get title() {
+        return hostTitle('review.command.refresh');
+      },
       category: 'review.category',
       icon: RefreshCw,
       when: () => store().repository !== null,
@@ -91,7 +103,9 @@ export function pullsCommands(): CommandDefinition<unknown>[] {
     },
     {
       id: 'review.openOnGitHub',
-      title: 'review.command.openOnGitHub',
+      get title() {
+        return hostTitle('review.command.openOnGitHub');
+      },
       category: 'review.category',
       icon: ExternalLink,
       when: () => sessions().detail !== null,

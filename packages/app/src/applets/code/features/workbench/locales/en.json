@@ -39,8 +39,8 @@
       "tinker": "tinker here"
     },
     "handoff": {
-      "describe": "A new scratchpad",
-      "describeWithCode": "A new scratchpad with this code"
+      "describe": "a new scratchpad",
+      "describeWithCode": "a new scratchpad with this code"
     },
     "sidebar": {
       "label": "Scratchpads",
@@ -70,7 +70,8 @@
     },
     "rename": {
       "title": "Rename scratchpad",
-      "label": "Name"
+      "label": "Name",
+      "confirm": "Rename"
     },
     "delete": {
       "title": "Delete scratchpad “{name}”?",

@@ -20,13 +20,13 @@
       "open": "open deploys"
     },
     "handoff": {
-      "deploy": "The Deploy sheet, with the environment’s branch",
-      "deployRef": "The Deploy sheet, with {ref}",
-      "openDeploy": "The deploy in {applet.deploy}",
-      "openFailedDeploy": "The failed deploy, at its failing step",
-      "previewMigrations": "The deploy’s plan, at its migrations",
-      "openServer": "The server’s page in {applet.deploy}",
-      "runSmokeChecks": "The deploy’s smoke checks, with Run"
+      "deploy": "the Deploy sheet, with the environment’s branch",
+      "deployRef": "the Deploy sheet, with {ref}",
+      "openDeploy": "the deploy",
+      "openFailedDeploy": "the failed deploy, at its failing step",
+      "previewMigrations": "the deploy’s plan, at its migrations",
+      "openServer": "the server’s page",
+      "runSmokeChecks": "the deploy’s smoke checks, ready to run"
     },
     "settings": {
       "title": "{applet.deploy}"

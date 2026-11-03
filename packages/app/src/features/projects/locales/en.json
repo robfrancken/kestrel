@@ -112,7 +112,13 @@
     "confirm": {
       "title": "Confirm: {action}",
       "message": "{applet} asks before it acts on {target} in this environment.",
-      "run": "Run",
+      "button": {
+        "write": "Write changes",
+        "destructive": "Run destructive change",
+        "execute": "Run code",
+        "deploy": "Deploy",
+        "provision": "Provision"
+      },
       "cancel": "Cancel",
       "source": {
         "default": "Default for {environment}",

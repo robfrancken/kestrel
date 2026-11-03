@@ -381,6 +381,8 @@ export interface TabService {
 export interface CommandService {
   execute<A>(id: string, args?: A): Promise<unknown>;
   exists(id: string): boolean;
+  /** The command's title, an i18n key; undefined when no command has that id. */
+  titleOf(id: string): string | undefined;
   /**
    * Hand-off commands for a link kind, or for a whole environment, whose applet is present (suite integration §5.5).
    */
@@ -394,7 +396,14 @@ export interface DialogService {
     confirmLabel: string;
     destructive?: boolean;
   }): Promise<boolean>;
-  prompt(opts: { title: string; label: string; initial?: string; secret?: boolean }): Promise<string | null>;
+  /** `confirmLabel` names what the button does ("Rename", "Create folder"); without it the button says OK. */
+  prompt(opts: {
+    title: string;
+    label: string;
+    initial?: string;
+    secret?: boolean;
+    confirmLabel?: string;
+  }): Promise<string | null>;
   alert(opts: { title: string; message: string }): Promise<void>;
 }
 

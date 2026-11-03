@@ -102,6 +102,7 @@ async function moveToGroup(
         label: ctx.i18n.t('connections.group.moveLabel', {
           names: store.groups.map((g) => g.name).join(', '),
         }),
+        confirmLabel: ctx.i18n.t('connections.group.moveConfirm'),
         ...(current ? { initial: current.name } : {}),
       })
     )?.trim();

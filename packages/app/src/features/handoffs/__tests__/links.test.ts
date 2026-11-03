@@ -1,4 +1,4 @@
-import { brand } from '@suite/brand';
+import { appletName, brand } from '@suite/brand';
 import { formatDeepLink } from '@suite/contracts';
 import { CONNECTION_IDS, PROJECT_IDS } from '@suite/mock-core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -30,7 +30,7 @@ const receiver = defineFeature({
       palette: false,
       handoff: {
         kinds: [{ applet: 'database', kind: 'connection' }],
-        describe: () => 'A query tab at the error',
+        describe: () => 'a query tab at the error',
       },
       run: (args) => void runs.push(args),
     },
@@ -69,8 +69,18 @@ describe('the link sheet', () => {
     const text = await sheetText();
     expect(text).toContain('shop');
     expect(text).toContain('Staging');
-    expect(text).toContain('A query tab at the error');
+    expect(text).toContain('a query tab at the error');
     expect(byTestId('handoffs.sheet.preview')?.textContent).toContain('WHERE id = 1');
+    // UI clarity audit 2, items 25 and 27: Open names the applet, the helper says what it shows, and the preview
+    // names each field it carries.
+    expect(byTestId('handoffs.sheet.open')?.textContent?.trim()).toBe(`Open in ${appletName('database')}`);
+    expect(byTestId('handoffs.sheet.nothingRuns')?.textContent).toContain(
+      'Open only shows a query tab at the error. Nothing runs until you press its button there.',
+    );
+    expect(byTestId('handoffs.sheet.previewCaption')?.textContent).toContain('What the link carries');
+    expect(byTestId('handoffs.sheet.preview')?.textContent).toMatch(
+      /^sql: SELECT \* FROM orders\nWHERE id = 1$/,
+    );
     expect(runs).toEqual([]);
     byTestId('handoffs.sheet.open')?.click();
     await settle();
@@ -154,13 +164,18 @@ describe('the link sheet', () => {
     expect(await sheetText()).toContain('shop has no environment qa');
   });
 
-  it('offers Link one… when the environment has no connection, and opens the overview there', async () => {
+  it('offers to link a connection when the environment has none, and opens the overview there', async () => {
     app = await mount();
     const blog = await app.shell.core.client.projects.create({ rootPath: '/Users/dev/Code/blog' });
     const { commands } = app.shell;
     const execute = vi.spyOn(commands, 'execute');
     await open(app, url('database.openSqlAtError', 'blog', 'local', SQL));
     expect(await sheetText()).toContain('No connection is linked to blog · Local');
+    // UI clarity audit 2, item 26: the button names what gets linked where, and says what happens next.
+    expect(byTestId('handoffs.sheet.linkOne')?.textContent?.trim()).toBe('Link a connection in blog…');
+    expect(byTestId('handoffs.sheet.linkOneHint')?.textContent).toContain(
+      'Opens the Project overview. Open the link again once it’s linked.',
+    );
     byTestId('handoffs.sheet.linkOne')?.click();
     await settle();
     expect(execute).toHaveBeenCalledWith('projects.showOverview', {

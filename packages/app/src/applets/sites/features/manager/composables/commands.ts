@@ -146,7 +146,13 @@ export function managerCommands(): CommandDefinition<unknown>[] {
     },
     {
       id: 'sites.toggle',
-      title: 'sites.command.toggle',
+      // UI clarity audit 2, item 40: a getter, read whenever the palette or keymap shows it, so it says which one
+      // happens now; with no site shown, both.
+      get title() {
+        const site = shown();
+        if (site === null) return 'sites.command.toggle';
+        return isActive(site.runtime.state) ? 'sites.command.stop' : 'sites.command.start';
+      },
       category: 'sites.category',
       icon: Play,
       keybinding: { key: 'Mod+Enter' },
@@ -162,7 +168,11 @@ export function managerCommands(): CommandDefinition<unknown>[] {
       category: 'sites.category',
       icon: RotateCw,
       keybinding: { key: 'Mod+R' },
-      when: () => shown() !== null,
+      // Only while it runs, as the header's Restart.
+      when: () => {
+        const state = shown()?.runtime.state;
+        return state === 'running' || state === 'partial';
+      },
       run: async () => {
         const site = shown();
         if (site) await useSitesStore().restart(site.id);

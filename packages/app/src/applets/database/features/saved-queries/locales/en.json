@@ -16,7 +16,8 @@
     "newFolder": "New saved-query folder",
     "newFolderPrompt": {
       "title": "New folder",
-      "label": "Folder name"
+      "label": "Folder name",
+      "confirm": "Create folder"
     },
     "global": "All connections",
     "query": {
@@ -37,7 +38,8 @@
     "rename": {
       "queryTitle": "Rename saved query",
       "folderTitle": "Rename folder",
-      "label": "Name"
+      "label": "Name",
+      "confirm": "Rename"
     },
     "delete": {
       "queryTitle": "Delete saved query",

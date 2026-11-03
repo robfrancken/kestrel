@@ -13,9 +13,9 @@ import { useI18n } from 'vue-i18n';
 
 import { appletLabel, previewText, useLinkSheet } from '../composables/sheet';
 
-// The link confirmation sheet (suite principles §5.2): "Open in {applet} · {project} · {environment}: {what}?", what the
-// link carries as plain text, then Open or Cancel. Refusals and resolution problems say what's wrong and offer only
-// the action that helps. Everything a link carries is shown as text, never as markup.
+// The link confirmation sheet (suite principles §5.2): "In {applet} · {project} · {environment}: {what}.", what the
+// link carries as plain text, one field a line, then Open in {applet} or Cancel. Refusals and resolution problems say
+// what's wrong and offer only the action that helps. Everything a link carries is shown as text, never as markup.
 const sheet = useLinkSheet();
 const i18n = useI18n();
 const { t } = i18n;
@@ -32,22 +32,23 @@ const title = computed(() => {
     : t('handoffs.sheet.refusedTitle');
 });
 
+/** The applet the link opens in, and what it shows there (a `handoff.describe` noun phrase). */
+const applet = computed(() => appletLabel(sheet.pending?.link.spec.applet ?? ''));
+const what = computed(() => sheet.pending?.description ?? t('handoffs.sheet.thisLink'));
+
 const message = computed((): string => {
   const view = sheet.view;
   if (!view) return '';
   switch (view.kind) {
     case 'ready': {
-      const link = sheet.pending?.link;
-      const applet = appletLabel(link?.spec.applet ?? '');
-      const what = sheet.pending?.description ?? t('handoffs.sheet.thisLink');
-      if (view.project === null) return t('handoffs.sheet.where.applet', { applet, what });
+      const where = { applet: applet.value, what: what.value };
+      if (view.project === null) return t('handoffs.sheet.where.applet', where);
       if (view.environment === null)
-        return t('handoffs.sheet.where.project', { applet, project: view.project.name, what });
+        return t('handoffs.sheet.where.project', { ...where, project: view.project.name });
       return t('handoffs.sheet.where.environment', {
-        applet,
+        ...where,
         project: view.project.name,
         environment: view.environment.name,
-        what,
       });
     }
     case 'refused':
@@ -95,13 +96,28 @@ const preview = computed(() => {
           message
         }}</CommonAlertDialogDescription>
       </CommonAlertDialogHeader>
-      <pre
-        v-if="preview !== null"
-        class="bg-surface-1 border-line max-h-64 overflow-auto rounded-xl border p-2 font-mono text-xs whitespace-pre-wrap"
-        data-testid="handoffs.sheet.preview"
-        >{{ preview }}</pre>
-      <p v-if="sheet.view.kind === 'ready'" class="text-text-2 text-xs">
-        {{ t('handoffs.sheet.nothingRuns') }}
+      <div v-if="preview !== null" class="grid gap-1">
+        <p class="text-text-2 text-xs font-medium" data-testid="handoffs.sheet.previewCaption">
+          {{ t('handoffs.sheet.carries') }}
+        </p>
+        <pre
+          class="bg-surface-1 border-line max-h-64 overflow-auto rounded-xl border p-2 font-mono text-xs whitespace-pre-wrap"
+          data-testid="handoffs.sheet.preview"
+          >{{ preview }}</pre>
+      </div>
+      <p
+        v-if="sheet.view.kind === 'ready'"
+        class="text-text-2 text-xs"
+        data-testid="handoffs.sheet.nothingRuns"
+      >
+        {{ t('handoffs.sheet.nothingRuns', { what }) }}
+      </p>
+      <p
+        v-if="sheet.view.kind === 'noTarget'"
+        class="text-text-2 text-xs"
+        data-testid="handoffs.sheet.linkOneHint"
+      >
+        {{ t('handoffs.sheet.linkOneHint') }}
       </p>
       <div
         v-if="sheet.view.kind === 'pickProject'"
@@ -139,7 +155,7 @@ const preview = computed(() => {
             t('handoffs.sheet.cancel')
           }}</CommonButton>
           <CommonButton data-testid="handoffs.sheet.open" @click="sheet.confirm()">{{
-            t('handoffs.sheet.open')
+            t('handoffs.sheet.open', { applet })
           }}</CommonButton>
         </template>
         <CommonButton
@@ -160,7 +176,12 @@ const preview = computed(() => {
             v-if="sheet.view.kind === 'noTarget'"
             data-testid="handoffs.sheet.linkOne"
             @click="sheet.linkOne()"
-            >{{ t('handoffs.sheet.linkOne') }}</CommonButton
+            >{{
+              t('handoffs.sheet.linkOne', {
+                kind: kindLabel(sheet.view.target.kind),
+                project: sheet.view.project.name,
+              })
+            }}</CommonButton
           >
         </template>
       </CommonAlertDialogFooter>

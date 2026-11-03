@@ -29,6 +29,18 @@ describe('a GitLab project', () => {
     expect(text('review.session.openOnGitHub')).toContain('Open on GitLab');
   });
 
+  it('titles its palette commands in GitLab’s words too (UI clarity audit 2, item 31)', async () => {
+    app = await mountReview({ project: false });
+    const title = (id: string): string =>
+      app?.shell.i18n.global.t(app.shell.commands.get(id)?.title ?? id) ?? '';
+    expect(title('review.openOnGitHub')).toBe('Open on GitHub');
+    useReviewStore().chooseRepository(storefront);
+    await waitFor('review.pulls.item.12');
+    expect(title('review.openOnGitHub')).toBe('Open on GitLab');
+    expect(title('review.refresh')).toBe('Refresh merge requests');
+    expect(title('review.chooseRepository')).toBe('Choose repository…');
+  });
+
   it('keeps GitHub’s words for a GitHub repository', async () => {
     app = await mountReview();
     await waitFor('review.pulls.item.128');

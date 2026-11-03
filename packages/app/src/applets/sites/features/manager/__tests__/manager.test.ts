@@ -255,4 +255,27 @@ describe('commands', () => {
     await app.shell.commands.execute('sites.toggle');
     await until(() => textOf('sites.header.state') === 'Running');
   });
+
+  it('titles the toggle by what it does now, offers Restart only while the site runs, and shows the shortcuts (UI clarity audit 2, item 40)', async () => {
+    app = await mountSites();
+    await showSites(app);
+    await until(() => textOf('sites.header.state') === 'Running');
+    const shell = app.shell;
+    const title = (id: string): string => shell.i18n.global.t(shell.commands.get(id)?.title ?? id);
+    expect(title('sites.toggle')).toBe('Stop site');
+    expect(shell.commands.enabled('sites.restart')).toBe(true);
+    expect(
+      byTestId('sites.header.stop')?.querySelector('[data-testid="shared.shortcut.sites.toggle"]'),
+    ).not.toBeNull();
+    expect(
+      byTestId('sites.header.restart')?.querySelector('[data-testid="shared.shortcut.sites.restart"]'),
+    ).not.toBeNull();
+    await shell.commands.execute('sites.toggle');
+    await until(() => textOf('sites.header.state') === 'Stopped');
+    expect(title('sites.toggle')).toBe('Start site');
+    expect(shell.commands.enabled('sites.restart')).toBe(false);
+    expect(
+      byTestId('sites.header.start')?.querySelector('[data-testid="shared.shortcut.sites.toggle"]'),
+    ).not.toBeNull();
+  });
 });
