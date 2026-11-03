@@ -26,8 +26,8 @@ export type ImportResult =
       ok: true;
       /** The values an import may apply. */
       settings: Partial<Settings>;
-      /** The file's settings specific to each computer, which an import never applies. */
-      skipped: Partial<Settings>;
+      /** The file's settings specific to each computer, as the file has them: an import never checks or applies them. */
+      skipped: Partial<Record<SettingKey, unknown>>;
     }
   | { ok: false; reason: ImportReason };
 
@@ -58,9 +58,13 @@ export function parseSettingsFile(text: string): ImportResult {
   const skipped: Record<string, unknown> = {};
   const invalid: string[] = [];
   for (const [key, value] of entries) {
+    // Skipped before it's checked: a value an older version wrote can't fail an import that never applies it.
+    if (NON_PORTABLE.has(key)) {
+      skipped[key] = value;
+      continue;
+    }
     const result = SettingsSchema.shape[key as SettingKey].unwrap().safeParse(value);
     if (!result.success) invalid.push(key);
-    else if (NON_PORTABLE.has(key)) skipped[key] = result.data;
     else settings[key] = result.data;
   }
   if (invalid.length > 0) return { ok: false, reason: { code: 'invalidValue', detail: invalid.join(', ') } };
@@ -68,7 +72,7 @@ export function parseSettingsFile(text: string): ImportResult {
 }
 
 /** The keys whose imported value differs from the current one. */
-export function changedKeys(current: Settings, imported: Partial<Settings>): SettingKey[] {
+export function changedKeys(current: Settings, imported: Partial<Record<SettingKey, unknown>>): SettingKey[] {
   return (Object.keys(imported) as SettingKey[]).filter(
     (key) => JSON.stringify(imported[key]) !== JSON.stringify(current[key]),
   );

@@ -263,6 +263,19 @@ describe.skipIf(!posix)('startCloudTunnel', () => {
     expect(logger.lines.join('\n')).not.toContain('s3cret-key-value');
   });
 
+  // Review of #537: the user can now turn on debug, the level that logs the tool's output, so a credential the core
+  // never typed (a token the tool or its sign-in plugin prints) is redacted by its shape.
+  it('logs the tool\'s output redacted by shape too, for secrets the core never typed', async () => {
+    const token = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1c2VyIn0.c2lnbmF0dXJlLXBhcnQ';
+    const { spec } = forwarder({ FAKE_SECRET: `Authorization: Bearer AbC123xyz789tokenvalue ${token}` });
+    const { deps, logger } = depsFor();
+    await start(spec, deps);
+    await until(() => logger.lines.some((line) => line.includes('signing in with')));
+    const logged = logger.lines.join('\n');
+    expect(logged).not.toContain('AbC123xyz789tokenvalue');
+    expect(logged).not.toContain(token);
+  });
+
   it('retries on a new inner port when the tool reports the port in use', async () => {
     const { spec, ports } = forwarder({ FAKE_BUSY_ONCE: path.join(tempDir, 'busy') });
     const tunnel = await start(spec, depsFor().deps);

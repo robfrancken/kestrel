@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 
 import { LOG_LEVELS, type LogLevel } from './logging';
 
@@ -10,7 +10,7 @@ import { LOG_LEVELS, type LogLevel } from './logging';
 export interface LogLevelFile {
   /** The saved level; 'info', the setting's default, when there is none or it isn't one. */
   read(): LogLevel;
-  /** Saves a level the setting changed to; the same level again writes nothing. */
+  /** Saves a level the setting changed to (temp file, then rename); the same level again writes nothing. */
   save(level: LogLevel): void;
 }
 
@@ -33,7 +33,9 @@ export function createLogLevelFile(
     save(level) {
       if (level === saved) return;
       try {
-        writeFileSync(file, `${level}\n`);
+        const temp = `${file}.${process.pid}.tmp`;
+        writeFileSync(temp, `${level}\n`);
+        renameSync(temp, file);
         saved = level;
       } catch (error) {
         log.warn('Could not save the log level', { error: String(error) });

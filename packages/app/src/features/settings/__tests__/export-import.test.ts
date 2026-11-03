@@ -51,6 +51,20 @@ describe('export and import, as data', () => {
     expect(parseSettingsFile(text)).toEqual({ ok: true, settings: { 'grid.pageSize': 500 }, skipped: {} });
   });
 
+  // Review of #537: a setting the import skips anyway can't fail it, even with a value the schema no longer takes.
+  it('skips a setting specific to this computer without checking its value', () => {
+    const text = JSON.stringify({
+      format: 'suite.settings',
+      version: 1,
+      settings: { 'grid.pageSize': 500, 'privacy.logLevel': 'chatty', 'code.phpBinary': 42 },
+    });
+    expect(parseSettingsFile(text)).toEqual({
+      ok: true,
+      settings: { 'grid.pageSize': 500 },
+      skipped: { 'privacy.logLevel': 'chatty', 'code.phpBinary': 42 },
+    });
+  });
+
   it('rejects invalid files with an explanation', () => {
     const reason = (text: string): string => {
       const result = parseSettingsFile(text);
