@@ -16,6 +16,7 @@ import type {
   MenuId,
   Settings,
   ObjectRef,
+  OpenRequestSource,
   PreloadApi,
   SafeModeLevel,
   QueryParams,
@@ -156,8 +157,11 @@ export type HandoffArgs<P = unknown> = HandoffEnvelope<P>;
 
 /** Opens, builds and copies links (suite principles §5.2). */
 export interface LinkService {
-  /** Validates and opens a link. external: from an OpenRequest or an OS notification (always shows the sheet). */
-  open(url: string, options: { external: boolean }): Promise<void>;
+  /**
+   * Validates and opens a link. external: from an OpenRequest or an OS notification (always shows the sheet).
+   * source: where the main process says an external link came from (02 §5.ba); it changes the sheet's wording only.
+   */
+  open(url: string, options: { external: boolean; source?: OpenRequestSource }): Promise<void>;
   /** The link for a catalogue command: the Project's file name (else its local name), the environment key and the
    *  payload; never the target id. INVALID_INPUT for a command that isn't on the link allowlist. */
   format(commandId: string, envelope: HandoffEnvelope): Promise<string>;
@@ -170,8 +174,20 @@ export interface LinkService {
  * `handoff.describe` line; null when nobody registered the command (its applet isn't in this version).
  */
 export type LinkRequest =
-  | { external: boolean; link: DeepLink; problem: null; description: string | null }
-  | { external: boolean; link: null; problem: DeepLinkProblem; description: null };
+  | {
+      external: boolean;
+      source?: OpenRequestSource;
+      link: DeepLink;
+      problem: null;
+      description: string | null;
+    }
+  | {
+      external: boolean;
+      source?: OpenRequestSource;
+      link: null;
+      problem: DeepLinkProblem;
+      description: null;
+    };
 
 /**
  * Resolves a link against this machine's Projects, confirms it and runs its command (the handoffs feature registers

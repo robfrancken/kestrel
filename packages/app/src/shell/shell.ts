@@ -410,7 +410,8 @@ export function createShell(options: ShellOptions): Shell {
       platform.onOpenRequest((request) => {
         // The app's own links (suite principles §5.2) always show the confirmation sheet; anything else is quick connect.
         if (request.kind === 'url' && isAppLink(request.url, brand.executableName)) {
-          void links.open(request.url, { external: true }).catch(() => undefined);
+          const source = request.source;
+          void links.open(request.url, { external: true, ...(source && { source }) }).catch(() => undefined);
           return;
         }
         if (!commands.exists('connections.quickConnect')) return;

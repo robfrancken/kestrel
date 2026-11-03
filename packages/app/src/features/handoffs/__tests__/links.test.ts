@@ -1,4 +1,4 @@
-import { brand } from '@suite/brand';
+import { appletName, brand } from '@suite/brand';
 import { formatDeepLink } from '@suite/contracts';
 import { CONNECTION_IDS, PROJECT_IDS } from '@suite/mock-core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -55,8 +55,8 @@ async function mount(): Promise<TestApp> {
   return mounted;
 }
 
-const open = async (target: TestApp, link: string, external = true) => {
-  await target.shell.featureContext.links.open(link, { external });
+const open = async (target: TestApp, link: string, external = true, source?: 'external' | 'notification') => {
+  await target.shell.featureContext.links.open(link, { external, ...(source && { source }) });
   await settle();
 };
 
@@ -83,6 +83,38 @@ describe('the link sheet', () => {
       },
     ]);
     expect(byTestId('handoffs.sheet')).toBeNull();
+  });
+
+  // UI clarity audit 2, item 28: a link from the app's own OS notification says so, and gets every check an external
+  // link gets. Only the wording changes.
+  it('says a link came from a notification, and still runs it only on Open', async () => {
+    app = await mount();
+    await open(app, url('database.openSqlAtError', 'shop', 'staging', SQL), true, 'notification');
+    const text = await sheetText();
+    expect(byTestId('handoffs.sheet.title')?.textContent).toBe(`Open in ${appletName('database')}?`);
+    expect(byTestId('handoffs.sheet.source')?.textContent?.trim()).toBe(`From a ${brand.name} notification.`);
+    expect(text).toContain('A query tab at the error');
+    expect(byTestId('handoffs.sheet.preview')?.textContent).toContain('WHERE id = 1');
+    expect(runs).toEqual([]);
+    byTestId('handoffs.sheet.cancel')?.click();
+    await settle();
+    expect(runs).toEqual([]);
+  });
+
+  it('keeps the external wording for a link from outside the app', async () => {
+    app = await mount();
+    await open(app, url('database.openSqlAtError', 'shop', 'staging', SQL), true, 'external');
+    await sheetText();
+    expect(byTestId('handoffs.sheet.title')?.textContent).toBe('Open this link?');
+    expect(byTestId('handoffs.sheet.source')).toBeNull();
+  });
+
+  it('refuses a bad link from a notification exactly as it refuses any other', async () => {
+    app = await mount();
+    await open(app, `${scheme}://connections/delete`, true, 'notification');
+    expect((await sheetText()).toLowerCase()).toContain('allow');
+    expect(byTestId('handoffs.sheet.title')?.textContent).toBe("This link can't be opened");
+    expect(byTestId('handoffs.sheet.open')).toBeNull();
   });
 
   it("has Open as the sheet's only default button, on a surface-1 preview", async () => {
@@ -128,7 +160,9 @@ describe('the link sheet', () => {
     expect(byTestId('handoffs.sheet.open')).toBeNull();
     byTestId('handoffs.sheet.close')?.click();
     await settle();
-    expect(execute).not.toHaveBeenCalled();
+    // The start page behind the sheet looks for importable connections when it mounts, which can land after the spy.
+    const ran = execute.mock.calls.map(([id]) => id).filter((id) => id !== 'importConnections.detect');
+    expect(ran).toEqual([]);
     expect(byTestId('handoffs.sheet')).toBeNull();
   });
 
