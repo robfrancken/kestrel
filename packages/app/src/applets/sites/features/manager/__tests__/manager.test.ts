@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { useSiteLogsStore } from '../stores/logs';
+import { useManagerUiStore } from '../stores/ui';
 import {
   byTestId,
   click,
@@ -183,6 +184,37 @@ describe('hand-offs', () => {
     });
     await until(() => textOf('sites.header.name') === 'blog');
     expect(app.shell.workspace.activeApplet).toBe('sites');
+  });
+
+  it("sites.openSite opens the payload's site of the envelope's environment at its tab (02 §5.bb)", async () => {
+    app = await mountSites();
+    await app.shell.commands.execute('sites.openSite', {
+      projectId: PROJECT_IDS.shop,
+      environmentKey: 'local',
+      targetId: SITE_IDS.shop,
+      payload: { siteId: SITE_IDS.featureX, tab: 'logs' },
+    });
+    await until(() => textOf('sites.header.name') === 'feature-x');
+    expect(useManagerUiStore().tab).toBe('logs');
+  });
+
+  it('sites.openSite refuses a site outside the envelope’s environment, like an unknown one', async () => {
+    app = await mountSites();
+    const toast = vi.spyOn(app.shell.toasts, 'show');
+    const envelope = { projectId: PROJECT_IDS.shop, environmentKey: 'local', targetId: SITE_IDS.shop };
+    for (const payload of [
+      { siteId: SITE_IDS.blog },
+      { siteId: 'no-such-site' },
+      { siteId: SITE_IDS.featureX, tab: 'logs' as const },
+    ]) {
+      const other = payload.siteId === SITE_IDS.featureX ? { environmentKey: 'production' } : {};
+      await app.shell.commands.execute('sites.openSite', { ...envelope, ...other, payload });
+    }
+    await app.shell.commands.execute('sites.openSite', { payload: { siteId: SITE_IDS.blog } });
+    expect(toast).toHaveBeenCalledTimes(4);
+    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Site not found' }));
+    expect(useManagerUiStore().tab).toBe('overview');
+    expect(textOf('sites.header.name')).not.toBe('blog');
   });
 
   it('sites.openProject opens Add site with the folder', async () => {

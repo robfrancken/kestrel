@@ -1,4 +1,4 @@
-import type { HandoffEnvelope, Site } from '@suite/contracts';
+import type { HandoffEnvelope, Site, SiteViewTab } from '@suite/contracts';
 import {
   Database,
   DatabaseBackup,
@@ -37,6 +37,40 @@ import { isActive, linkedSite } from './view';
 
 const shown = (): Site | null => useManagerUiStore().shown;
 const hasSite = (): boolean => shown() !== null;
+
+type OpenSitePayload = { siteId?: string; tab?: SiteViewTab };
+
+/**
+ * sites.openSite's named site, when it is in the envelope's Project environment; otherwise "not found", whether it
+ * exists or not, and undefined.
+ */
+async function environmentSite(siteId: string, { projectId, environmentKey }: HandoffArgs<OpenSitePayload>) {
+  const ctx = manager();
+  const notFound = () =>
+    ctx.toasts.show({
+      kind: 'info',
+      title: ctx.i18n.t('sites.handoff.siteNotFound'),
+      description: ctx.i18n.t('sites.handoff.siteNotFoundHint'),
+    });
+  const site = await tryCore(
+    'sites.error.load',
+    () => ctx.core.sites.get({ siteId }),
+    (failure) => {
+      if (failure.code !== 'NOT_FOUND') return false;
+      notFound();
+      return true;
+    },
+  );
+  if (site === undefined) return undefined;
+  const inEnvironment =
+    projectId !== undefined &&
+    environmentKey !== undefined &&
+    site.projectId === projectId &&
+    site.environmentKey === environmentKey;
+  if (inEnvironment) return site.id;
+  notFound();
+  return undefined;
+}
 
 /** Start site when nothing of it runs, else Stop. */
 export async function toggleSite(site: Site): Promise<void> {
@@ -213,7 +247,9 @@ export function managerCommands(): CommandDefinition<unknown>[] {
       },
     },
     {
-      // A Project overview's sites/site link, or the branch site a run returned (§4.6): its view.
+      // A Project overview's sites/site link, or the branch site a run returned (§4.6): its view, at the tab the
+      // payload names. A payload's siteId (02 §5.bb) opens that site instead, only when it is in the envelope's
+      // Project environment.
       id: 'sites.openSite',
       title: 'sites.command.openSite',
       category: 'sites.category',
@@ -223,9 +259,11 @@ export function managerCommands(): CommandDefinition<unknown>[] {
         kinds: [{ applet: 'sites', kind: 'site' }],
         describe: (_payload, t) => t('sites.handoff.openSite'),
       },
-      run: (args) => {
-        const { targetId } = args as HandoffArgs;
-        if (targetId !== undefined) useManagerUiStore().select(targetId);
+      run: async (args) => {
+        const envelope = args as HandoffArgs<OpenSitePayload>;
+        const named = envelope.payload.siteId;
+        const siteId = named === undefined ? envelope.targetId : await environmentSite(named, envelope);
+        if (siteId !== undefined) useManagerUiStore().select(siteId, envelope.payload.tab);
       },
     },
     {

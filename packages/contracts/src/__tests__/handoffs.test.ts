@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
-import { APPLET_ID_PATTERN, HANDOFF_CATALOGUE, HandoffEnvelopeSchema, handoffSpec } from '../index';
+import {
+  APPLET_ID_PATTERN,
+  HANDOFF_CATALOGUE,
+  HandoffEnvelopeSchema,
+  handoffSpec,
+  SITE_VIEW_TABS,
+} from '../index';
 import { HANDOFF_SAMPLES } from './handoff-samples';
 
 // Suite principles and shell design §5.1 and §5.3: the hand-off commands and their payloads.
@@ -174,6 +180,17 @@ describe('the hand-off catalogue (§5.3)', () => {
       { number: 1, author: 'bob', fork: true, headSha: 'HEAD' },
     ])
       expect(run.safeParse({ branch: 'pr-1', pullRequest }).success, JSON.stringify(pullRequest)).toBe(false);
+  });
+
+  it('opens sites.openSite at a named site and one of its view tabs, both optional (2.51.0)', () => {
+    const open = handoffSpec('sites.openSite')!.payload;
+    expect(open.safeParse({}).success).toBe(true);
+    expect(open.safeParse({ tab: 'logs' }).success).toBe(true);
+    for (const tab of SITE_VIEW_TABS) expect(open.safeParse({ siteId: 's1', tab }).success, tab).toBe(true);
+    for (const tab of ['', 'Logs', 'shell', 'logs '])
+      expect(open.safeParse({ tab }).success, tab).toBe(false);
+    for (const siteId of ['', 'x'.repeat(65), 7, null])
+      expect(open.safeParse({ siteId }).success).toBe(false);
   });
 
   it('bounds SQL, code and bindings', () => {
