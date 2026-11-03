@@ -16,6 +16,7 @@ import {
   until,
   waitFor,
 } from '#app/applets/database/features/query/__tests__/helpers';
+import { inert, reasonOf } from '#app/shell/__tests__/tooltip';
 
 // WP 5.9 plan Task F1b: the Plan sub-tab on the mock core. Its summary, the ANALYZE button, copy and export, the
 // layout settings, the details of the selected step, the raw text and the truncation notice.
@@ -80,8 +81,7 @@ describe('the Plan sub-tab', () => {
 
   it('says why ANALYZE is disabled while the tab runs a query, and drops the reason after', async () => {
     const tab = await planned(CONNECTION_IDS.prodEu);
-    const reason = (): string | null =>
-      byTestId('query.plan.toolbar.analyze.reason')?.getAttribute('title') ?? null;
+    const reason = (): string | null => reasonOf('query.plan.toolbar.analyze');
     await waitFor('query.plan.toolbar.analyze');
     expect(reason()).toBeNull();
     tab.setText('-- mock:delay=5000\nSELECT 1 AS a;');
@@ -89,13 +89,13 @@ describe('the Plan sub-tab', () => {
     await until(() => tab.running.value);
     tab.flow.select('plan');
     await until(() => reason() === 'Wait for the query to finish');
-    expect(byTestId('query.plan.toolbar.analyze')?.hasAttribute('disabled')).toBe(true);
+    expect(inert('query.plan.toolbar.analyze')).toBe(true);
     await mounted().shell.commands.execute('query.cancel', { tabId: tab.id });
     await until(() => !tab.running.value);
     tab.flow.select('plan');
     await waitFor('query.plan.toolbar.analyze');
     expect(reason()).toBeNull();
-    expect(byTestId('query.plan.toolbar.analyze')?.hasAttribute('disabled')).toBe(false);
+    expect(inert('query.plan.toolbar.analyze')).toBe(false);
   });
 
   it('copies the plan as JSON', async () => {

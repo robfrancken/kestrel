@@ -13,6 +13,7 @@ import {
   watchRequests,
   type TestApp,
 } from './helpers';
+import { inert, reasonOf } from '#app/shell/__tests__/tooltip';
 
 // The diff tree, the DDL view and the script pane (WP 5.12 Task 7.2), on the mock's fixed diff of local.sqlite:
 // audit_log added, orders changed (a column, a foreign key and a comment), order_totals changed, legacy_orders removed
@@ -110,7 +111,7 @@ describe('the script pane', () => {
       stubs: [{ id: 'query.newTab', title: 'stub', run: (args) => void opened.push(args) }],
     });
     const open = () => byTestId('schemaDiff.script.openInQuery') as HTMLButtonElement;
-    expect(open().disabled).toBe(false);
+    expect(inert('schemaDiff.script.openInQuery')).toBe(false);
     open().click();
     await settle();
     expect(opened).toEqual([
@@ -119,22 +120,21 @@ describe('the script pane', () => {
     (byTestId('schemaDiff.script.format.laravel') as HTMLElement).click();
     await settle(300);
     expect(byTestId('schemaDiff.script')?.textContent).toMatch(/DB::unprepared/);
-    expect(open().disabled).toBe(true);
+    expect(inert('schemaDiff.script.openInQuery')).toBe(true);
   });
 
   it('says why the script’s actions are disabled, and that Open in query tab needs SQL', async () => {
     await ready(CONNECTION_IDS.localSqlite, {
       stubs: [{ id: 'query.newTab', title: 'stub', run: () => undefined }],
     });
-    const reason = (action: string): string | null =>
-      byTestId(`schemaDiff.script.${action}.reason`)?.getAttribute('title') ?? null;
+    const reason = (action: string): string | null => reasonOf(`schemaDiff.script.${action}`);
     expect(reason('copy')).toBeNull();
     expect(reason('openInQuery')).toBeNull();
     (byTestId('schemaDiff.tree.selectNone') as HTMLElement).click();
     await settle(400);
     for (const action of ['copy', 'save', 'openInQuery', 'apply'])
       expect(reason(action)).toBe('Check at least one difference first');
-    expect((byTestId('schemaDiff.script.apply') as HTMLButtonElement).disabled).toBe(true);
+    expect(inert('schemaDiff.script.apply')).toBe(true);
     (byTestId('schemaDiff.tree.selectAll') as HTMLElement).click();
     await settle(400);
     expect(reason('apply')).toBeNull();

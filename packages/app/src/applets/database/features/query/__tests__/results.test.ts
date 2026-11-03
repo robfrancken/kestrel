@@ -9,6 +9,7 @@ import feature from '../feature';
 import catalog from '../locales/en.json';
 import { mountTestApp } from '#app/shell/__tests__/harness';
 import { CONNECTION_IDS, mountQuery, newTab, openAccepting, settle, until, waitFor } from './helpers';
+import { inert } from '#app/shell/__tests__/tooltip';
 
 // WP 2.3 item 4 (SQL-4, SQL-5, SQL-14), acceptance criteria 1, 2 and 10: result sub-tabs, Messages, streaming
 // progress, copy, row detail, local sort and filter, the resultToolbar slot, pinning and truncation.
@@ -205,7 +206,7 @@ describe('results area', () => {
     const filter = (await waitFor(`query.result.${resultId}.filter`)) as HTMLInputElement;
     expect(filter.disabled).toBe(true);
     expect(byTestId(`query.result.${resultId}.streamingHint`)).not.toBeNull();
-    expect(byTestId('query.toolbar.cancel')?.hasAttribute('disabled')).toBe(false);
+    expect(inert('query.toolbar.cancel')).toBe(false);
     await until(() => tab.run.value?.finished === true, 5000);
     await until(() => !(byTestId(`query.result.${resultId}.filter`) as HTMLInputElement).disabled);
     expect(text(`query.result.${resultId}.count`)).toContain('200,000 rows');

@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { primaryButtons } from '#app/shared/components/__tests__/buttons';
 import type { TestApp } from '#app/shell/__tests__/harness';
-import { byTestId } from '#app/shell/__tests__/harness';
 import { mountQuery, newTab, until, waitFor } from './helpers';
+import { inert, reasonOf } from '#app/shell/__tests__/tooltip';
 
 // D4: the query toolbar has exactly one primary (`default`-variant) action, Run, with its shortcut as a keycap.
 
@@ -39,10 +39,10 @@ describe('query toolbar', () => {
     app = await mountQuery();
     const tab = await newTab(app, { sql: '-- mock:delay=5000\nSELECT 1 AS a;' });
     await waitFor('query.toolbar');
-    const reason = (id: string): string | null => byTestId(`query.toolbar.${id}.reason`)?.textContent ?? null;
+    const reason = (id: string): string | null => reasonOf(`query.toolbar.${id}`);
     expect(reason('run')).toBeNull();
     expect(reason('cancel')).toBe('Nothing is running');
-    expect(byTestId('query.toolbar.cancel')?.hasAttribute('disabled')).toBe(true);
+    expect(inert('query.toolbar.cancel')).toBe(true);
     await app.shell.commands.execute('query.runAll', { tabId: tab.id });
     await until(() => reason('run') === 'Wait for the run to finish, or cancel it');
     expect(reason('explain')).toBe('Wait for the run to finish, or cancel it');
