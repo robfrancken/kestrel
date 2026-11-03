@@ -97,7 +97,7 @@ async function exportLedger(): Promise<void> {
 
     <div class="flex gap-2">
       <CommonButton variant="outline" :disabled="loading" data-testid="network.refresh" @click="refresh()">
-        <RefreshCw />{{ t('network.refresh') }}
+        <RefreshCw />{{ loading ? t('network.refreshing') : t('network.refresh') }}
       </CommonButton>
       <CommonButton variant="outline" data-testid="network.export" @click="exportLedger()">
         <Download />{{ t('network.export') }}

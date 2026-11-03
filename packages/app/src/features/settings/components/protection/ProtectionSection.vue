@@ -46,6 +46,13 @@ const openSafety = (): void => void ctx.commands.execute('settings.open', { sect
         @click="setting.reset()"
         >{{ t('settings.protection.reset') }}</CommonButton
       >
+      <span
+        v-if="setting.isDefault.value"
+        class="text-text-2 text-xs"
+        data-testid="settings.protection.resetBlocked"
+      >
+        {{ t('settings.protection.resetNone') }}
+      </span>
     </div>
     <p class="text-text-2 text-xs" data-testid="settings.protection.sqlNote">
       {{ t('settings.protection.sqlNote') }}

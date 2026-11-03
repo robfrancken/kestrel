@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { CommonButton, CommonInput, CommonKbd } from '@suite/ui-kit';
+import {
+  CommonButton,
+  CommonInput,
+  CommonKbd,
+  CommonTooltip,
+  CommonTooltipContent,
+  CommonTooltipProvider,
+  CommonTooltipTrigger,
+} from '@suite/ui-kit';
 import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -78,15 +86,30 @@ async function reassign(): Promise<void> {
   await save(rebind(overrides.value, change.id, change.spec, change.others));
 }
 
+// Set before the confirm, so a double press asks, and resets, once.
+let resetting = false;
+
 async function resetAll(): Promise<void> {
-  const ok = await shell.dialogs.confirm({
-    title: t('settings.keymap.resetAllTitle'),
-    message: t('settings.keymap.resetAllMessage'),
-    confirmLabel: t('settings.keymap.resetAllConfirm'),
-    destructive: true,
-  });
-  if (ok) await save({});
+  if (resetting) return;
+  resetting = true;
+  try {
+    const ok = await shell.dialogs.confirm({
+      title: t('settings.keymap.resetAllTitle'),
+      message: t('settings.keymap.resetAllMessage'),
+      confirmLabel: t('settings.keymap.resetAllConfirm'),
+      destructive: true,
+    });
+    if (ok) await save({});
+  } finally {
+    resetting = false;
+  }
 }
+
+/** Reset all's tooltip (UI clarity, pass 2): how many it resets, or why it's off. */
+const resetAllTip = computed(() => {
+  const count = Object.keys(overrides.value).length;
+  return count === 0 ? t('settings.keymap.resetAllNone') : t('settings.keymap.resetAllTip', { count }, count);
+});
 
 const names = (ids: string[]): string => ids.map(titleOf).join(', ');
 const testid = (row: KeymapRow, part: string): string => `settings.keymap.row.${row.id}.${part}`;
@@ -105,14 +128,24 @@ const testid = (row: KeymapRow, part: string): string => `settings.keymap.row.${
         :aria-label="t('settings.keymap.search')"
         data-testid="settings.keymap.search"
       />
-      <CommonButton
-        variant="outline"
-        :disabled="Object.keys(overrides).length === 0"
-        data-testid="settings.keymap.resetAll"
-        @click="resetAll().catch(() => undefined)"
-      >
-        {{ t('settings.keymap.resetAll') }}
-      </CommonButton>
+      <CommonTooltipProvider :delay-duration="400">
+        <CommonTooltip>
+          <CommonTooltipTrigger as-child>
+            <CommonButton
+              variant="outline"
+              class="disabled:pointer-events-auto"
+              :disabled="Object.keys(overrides).length === 0"
+              data-testid="settings.keymap.resetAll"
+              @click="resetAll().catch(() => undefined)"
+            >
+              {{ t('settings.keymap.resetAll') }}
+            </CommonButton>
+          </CommonTooltipTrigger>
+          <CommonTooltipContent data-testid="settings.keymap.resetAll.tooltip">{{
+            resetAllTip
+          }}</CommonTooltipContent>
+        </CommonTooltip>
+      </CommonTooltipProvider>
     </div>
     <p v-if="error" role="alert" class="text-danger text-xs" data-testid="settings.keymap.error">
       {{ error }}

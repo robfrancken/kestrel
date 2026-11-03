@@ -15,6 +15,7 @@
     "sectionsLabel": "Sections",
     "reset": "Reset to default",
     "resetLabel": "Reset {name} to its default",
+    "resetNone": "{name} is already its default",
     "error": {
       "invalid": "This value isn't allowed. {detail}",
       "range": "Enter a whole number from {min} to {max}.",
@@ -83,6 +84,7 @@
       "value": "Value",
       "add": "Add entry",
       "remove": "Remove {name}",
+      "removeTip": "Remove the entry {name}; the setting saves at once",
       "empty": "No entries yet."
     },
     "history": {
@@ -324,6 +326,8 @@
       "resetAllTitle": "Reset all keyboard shortcuts?",
       "resetAllMessage": "Every shortcut goes back to its default. Your changes are removed.",
       "resetAllConfirm": "Reset all shortcuts",
+      "resetAllTip": "Put your {count} changed shortcut back to its default | Put your {count} changed shortcuts back to their defaults",
+      "resetAllNone": "Every shortcut is already its default",
       "notBound": "Not bound",
       "source": {
         "default": "Default",
@@ -462,6 +466,8 @@
         "cancel": "Cancel",
         "save": "Save",
         "replace": "Replace",
+        "converting": "Converting the theme you picked…",
+        "saving": "Saving the theme…",
         "saved": "Theme “{name}” saved"
       },
       "newFromCurrent": {
@@ -506,6 +512,7 @@
       },
       "looser": "Looser than the default",
       "reset": "Reset to defaults",
+      "resetNone": "Every level is already its default.",
       "sqlNote": "SQL in {applet.database} follows each connection’s safe mode instead; team floors only make it stricter.",
       "openSafety": "Safety settings",
       "team": {

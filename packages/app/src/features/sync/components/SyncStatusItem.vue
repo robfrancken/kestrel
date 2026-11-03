@@ -36,7 +36,7 @@ const open = (): void =>
     variant="ghost"
     class="h-6 gap-1.5 px-2 text-xs"
     :aria-label="label"
-    :title="label"
+    :title="t('sync.statusItem.tooltip', { label })"
     data-testid="sync.statusItem"
     @click="open"
   >

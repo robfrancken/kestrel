@@ -32,17 +32,22 @@ async function test(server: Server): Promise<void> {
   tests.value = { ...tests.value, [server.id]: outcome };
 }
 
+// Set before the confirm, so a double press asks, and removes, once.
+let removing = false;
+
 async function remove(server: Server): Promise<void> {
+  if (removing) return;
+  removing = true;
   blocked.value = null;
   removeError.value = null;
-  const confirmed = await ctx.dialogs.confirm({
-    title: t('projects.servers.removeTitle', { name: server.name }),
-    message: t('projects.servers.removeMessage'),
-    confirmLabel: t('projects.servers.remove'),
-    destructive: true,
-  });
-  if (!confirmed) return;
   try {
+    const confirmed = await ctx.dialogs.confirm({
+      title: t('projects.servers.removeTitle', { name: server.name }),
+      message: t('projects.servers.removeMessage'),
+      confirmLabel: t('projects.servers.remove'),
+      destructive: true,
+    });
+    if (!confirmed) return;
     await ctx.core.servers.remove({ id: server.id });
     await servers.refresh(ctx.core);
   } catch (cause) {
@@ -50,6 +55,8 @@ async function remove(server: Server): Promise<void> {
     const uses = serverUses(error);
     if (uses) blocked.value = { serverId: server.id, uses };
     else removeError.value = error;
+  } finally {
+    removing = false;
   }
 }
 
@@ -98,7 +105,9 @@ const outcomeOf = (serverId: string): TestOutcome | null => {
             :disabled="tests[server.id] === 'running'"
             :data-testid="`projects.servers.test.${server.id}`"
             @click="test(server)"
-            >{{ t('projects.servers.test') }}</CommonButton
+            >{{
+              tests[server.id] === 'running' ? t('projects.servers.testing') : t('projects.servers.test')
+            }}</CommonButton
           >
           <CommonButton
             size="sm"

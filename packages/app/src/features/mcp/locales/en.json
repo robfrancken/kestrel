@@ -50,6 +50,7 @@
       "writesTitle": "Let agents change data in {name}?",
       "writesMessage": "Agents can insert, update and delete rows in {name} without asking you, up to the row limit. Turn it off here to stop them.",
       "writesProtected": "Not on protected connections",
+      "writesNeedRead": "Turn on Read for {name} first",
       "confirmAgain": "Confirm again",
       "confirmAgainLabel": "Confirm again that agents may read {name}",
       "becameProtected": "Now protected: agents can't read it until you confirm again."
@@ -87,7 +88,8 @@
     "token": {
       "heading": "Token",
       "description": "Agents prove they hold the token in the server's token file. A new token disconnects every agent; each reconnects with the new one.",
-      "rotate": "Rotate token"
+      "rotate": "Rotate token",
+      "rotateOff": "The bridge isn't listening: turn it on above to rotate its token."
     },
     "rotated": "Token rotated",
     "limits": {
@@ -135,15 +137,15 @@
       "mcp": {
         "maxRows": {
           "label": "Rows per agent query",
-          "description": "An agent's query returns at most this many rows (1–5,000)."
+          "description": "The most rows an agent's query through the MCP bridge returns, on every connection the agent can read. A low limit gives the agent less to work with (1–5,000)."
         },
         "timeoutSeconds": {
           "label": "Agent query timeout (seconds)",
-          "description": "An agent's statement is cancelled after this long (1–300)."
+          "description": "How long an agent's statement may run, on every connection, before {brand} cancels it. A short timeout stops slow queries sooner (1–300)."
         },
         "writeRowsMax": {
           "label": "Rows per agent write",
-          "description": "A write that changes more rows than this is rolled back (1–100,000)."
+          "description": "The most rows one agent write may change, on the connections where writes are allowed. A write that changes more is rolled back (1–100,000)."
         }
       }
     }

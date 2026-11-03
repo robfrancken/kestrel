@@ -50,19 +50,36 @@ function setRead(row: ConnectionRow, read: boolean): void {
   else props.setAccess({ connectionId: row.id, read: false, writes: false }).catch(failed);
 }
 
+// Set before the confirm, so a double press asks, and turns writes on, once.
+let settingWrites = false;
+
 async function setWrites(row: ConnectionRow, writes: boolean): Promise<void> {
+  if (settingWrites) return;
+  settingWrites = true;
   const name = visibleControls(row.name);
-  if (
-    writes &&
-    !(await shell.dialogs.confirm({
-      title: t('mcp.connections.writesTitle', { name }),
-      message: t('mcp.connections.writesMessage', { name }),
-      confirmLabel: t('mcp.connections.writes'),
-    }))
-  )
-    return;
-  await props.setAccess({ connectionId: row.id, read: true, writes }).catch(failed);
+  try {
+    if (
+      writes &&
+      !(await shell.dialogs.confirm({
+        title: t('mcp.connections.writesTitle', { name }),
+        message: t('mcp.connections.writesMessage', { name }),
+        confirmLabel: t('mcp.connections.writes'),
+      }))
+    )
+      return;
+    await props.setAccess({ connectionId: row.id, read: true, writes }).catch(failed);
+  } finally {
+    settingWrites = false;
+  }
 }
+
+/** Why a connection's Writes switch is off (UI clarity, pass 2); null while it can be used. */
+const writesBlocked = (row: ConnectionRow): string | null =>
+  row.protected
+    ? t('mcp.connections.writesProtected')
+    : row.access?.read
+      ? null
+      : t('mcp.connections.writesNeedRead', { name: visibleControls(row.name) });
 
 async function confirm(typedName: string): Promise<void> {
   const current = pending.value;
@@ -151,7 +168,7 @@ const groupId = (group: ConnectionGroup): string => group.project?.id ?? 'none';
             <label class="flex items-center gap-2">
               <CommonSwitch
                 :model-value="row.access?.writes ?? false"
-                :disabled="row.protected || !row.access?.read"
+                :disabled="writesBlocked(row) !== null"
                 :aria-label="t('mcp.connections.writesLabel', { name: visibleControls(row.name) })"
                 :data-testid="`mcp.connection.${row.id}.writes`"
                 @update:model-value="(writes: boolean) => void setWrites(row, writes)"
@@ -159,10 +176,10 @@ const groupId = (group: ConnectionGroup): string => group.project?.id ?? 'none';
               <span aria-hidden="true">{{ t('mcp.connections.writes') }}</span>
             </label>
             <span
-              v-if="row.protected"
+              v-if="writesBlocked(row)"
               class="text-text-2 text-xs"
               :data-testid="`mcp.connection.${row.id}.writesReason`"
-              >{{ t('mcp.connections.writesProtected') }}</span
+              >{{ writesBlocked(row) }}</span
             >
           </template>
         </li>

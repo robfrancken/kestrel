@@ -133,15 +133,22 @@ export function createSignIn(deps: SignInDeps) {
       follow(current.flow, event);
   });
 
-  /** True when nothing of `kind` is signed in to `host` yet, or the user agreed to replace it. */
+  /**
+   * True when nothing of `kind` is signed in to `host` yet, or the user agreed to replace it. The step is busy from
+   * before the confirm, so a double press asks, and signs in, once; Cancel puts the form back as it was.
+   */
   async function confirmReplace(kind: AccountKind, host: string): Promise<boolean> {
+    if (step.value.kind === 'busy') return false;
     const existing = deps.accounts().find((a) => a.kind === kind && a.host === host);
     if (!existing) return true;
-    return dialogs.confirm({
+    step.value = { kind: 'busy' };
+    const ok = await dialogs.confirm({
       title: t('accounts.replace.title', { host }),
       message: t('accounts.replace.message', { host, login: existing.login }),
       confirmLabel: t('accounts.replace.confirm'),
     });
+    if (!ok) step.value = { kind: 'form' };
+    return ok;
   }
 
   function refused(cause: unknown): void {

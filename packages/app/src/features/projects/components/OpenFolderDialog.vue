@@ -47,6 +47,13 @@ const environments = shallowRef<ProjectEnvironment[]>([
   { key: 'local', name: t('shell.environment.local'), tag: 'local' },
 ]);
 const valid = computed(() => name.value.trim() !== '' && environmentsValid(environments.value));
+/** Create's reason when it's off (UI clarity, pass 2): the first thing missing; null while it's on. */
+const createBlocked = computed((): string | null => {
+  if (busy.value) return t('projects.openFolder.creating');
+  if (name.value.trim() === '') return t('projects.openFolder.nameNeeded');
+  if (environments.value.length === 0) return t('projects.environments.saveNone');
+  return environmentsValid(environments.value) ? null : t('projects.environments.saveUnnamed');
+});
 
 onMounted(async () => {
   try {
@@ -109,13 +116,23 @@ async function create(): Promise<void> {
         </div>
         <ErrorBlock v-if="error" :error="error" :title="t('projects.error.create')" />
       </form>
-      <CommonDialogFooter>
+      <CommonDialogFooter class="items-center">
+        <p
+          v-if="createBlocked"
+          class="text-text-2 me-auto text-xs"
+          data-testid="projects.openFolder.createBlocked"
+        >
+          {{ createBlocked }}
+        </p>
         <CommonButton variant="outline" data-testid="projects.openFolder.cancel" @click="close">{{
           t('projects.action.cancel')
         }}</CommonButton>
-        <CommonButton :disabled="!valid || busy" data-testid="projects.openFolder.create" @click="create">{{
-          t('projects.openFolder.create')
-        }}</CommonButton>
+        <CommonButton
+          :disabled="createBlocked !== null"
+          data-testid="projects.openFolder.create"
+          @click="create"
+          >{{ t('projects.openFolder.create') }}</CommonButton
+        >
       </CommonDialogFooter>
     </CommonDialogContent>
   </CommonDialog>
