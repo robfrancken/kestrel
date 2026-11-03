@@ -9,6 +9,7 @@ import ShortcutHint from '#app/shared/components/ShortcutHint.vue';
 defineProps<{
   state: string;
   title: string;
+  description?: string;
   action?: string;
   commandId?: string;
   disabled?: boolean;
@@ -19,7 +20,7 @@ defineEmits<{ action: [] }>();
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col">
-    <EmptyState :title="title" :data-testid="`deploy.empty.${state}`">
+    <EmptyState :title="title" :description="description" :data-testid="`deploy.empty.${state}`">
       <div v-if="action" class="flex items-center justify-center gap-2.5">
         <CommonButton
           :disabled="disabled"

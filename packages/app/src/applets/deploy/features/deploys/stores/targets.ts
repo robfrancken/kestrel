@@ -31,6 +31,8 @@ export const useTargetsStore = defineStore('deploy.targets', () => {
   const recipe = shallowRef<RecipeState | null>(null);
   const targets = shallowRef<DeployTarget[]>([]);
   const loaded = shallowRef(false);
+  /** Why the last load failed, until one succeeds: the workbench shows it with Retry instead of a blank pane. */
+  const loadError = shallowRef<SuiteError | null>(null);
 
   /** The window's Project, while Projects are on (as the code and sites applets read it). */
   const projectId = computed(() =>
@@ -55,15 +57,24 @@ export const useTargetsStore = defineStore('deploy.targets', () => {
       return;
     }
     const { core } = deploys();
-    const loadedAll = await tryCore('deploy.error.load', () =>
-      Promise.all([
-        core.projects.get({ projectId: id }),
-        core.deploy.recipe.get({ projectId: id }),
-        core.deploy.targets.list({ projectId: id }),
-      ]),
+    const loadedAll = await tryCore(
+      'deploy.error.load',
+      () =>
+        Promise.all([
+          core.projects.get({ projectId: id }),
+          core.deploy.recipe.get({ projectId: id }),
+          core.deploy.targets.list({ projectId: id }),
+        ]),
+      (error) => {
+        if (mine === asked) loadError.value = error;
+        return false;
+      },
     );
     if (mine !== asked) return;
-    if (loadedAll) [project.value, recipe.value, targets.value] = loadedAll;
+    if (loadedAll) {
+      [project.value, recipe.value, targets.value] = loadedAll;
+      loadError.value = null;
+    }
     loaded.value = true;
   }
 
@@ -203,6 +214,7 @@ export const useTargetsStore = defineStore('deploy.targets', () => {
     recipe,
     targets,
     loaded,
+    loadError,
     target,
     environment,
     refresh,

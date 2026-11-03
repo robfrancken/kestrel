@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import type { DeployRunSummary, DeployTarget } from '@suite/contracts';
+import type { DeployRunSummary, DeployTarget, SuiteError } from '@suite/contracts';
 import { History } from '@lucide/vue';
 import { CommonButton } from '@suite/ui-kit';
 import { computed, onScopeDispose, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import EmptyState from '#app/shared/components/EmptyState.vue';
 import { useShell } from '#app/shell/use-shell';
 import { tryCore } from '../composables/context';
 import { deployOff } from '../composables/view';
@@ -24,6 +25,8 @@ const ui = useDeployUiStore();
 const runs = shallowRef<DeployRunSummary[]>([]);
 const next = shallowRef<string | null>(null);
 const loaded = shallowRef(false);
+/** The first page couldn't be read: say so, with Retry, rather than leave the tab blank. */
+const loadError = shallowRef<SuiteError | null>(null);
 
 const environment = computed(
   () => store.environment(props.target.environmentKey)?.name ?? props.target.environmentKey,
@@ -37,14 +40,21 @@ const off = computed(() => {
 async function load(cursor?: string): Promise<void> {
   const projectId = store.projectId;
   if (projectId === null) return;
-  const page = await tryCore('deploy.error.loadRuns', () =>
-    ctx.core.deploy.runs.list({
-      projectId,
-      environmentKey: props.target.environmentKey,
-      ...(cursor === undefined ? {} : { cursor }),
-    }),
+  const page = await tryCore(
+    'deploy.error.loadRuns',
+    () =>
+      ctx.core.deploy.runs.list({
+        projectId,
+        environmentKey: props.target.environmentKey,
+        ...(cursor === undefined ? {} : { cursor }),
+      }),
+    (error) => {
+      if (cursor === undefined) loadError.value = error;
+      return false;
+    },
   );
   if (!page) return;
+  loadError.value = null;
   runs.value = cursor === undefined ? page.runs : [...runs.value, ...page.runs];
   next.value = page.nextCursor;
   loaded.value = true;
@@ -93,8 +103,15 @@ const deploy = (): void =>
         {{ t('deploy.activity.timeline') }}
       </CommonButton>
     </div>
+    <EmptyState
+      v-if="loadError && runs.length === 0"
+      :title="t('deploy.activity.loadFailed')"
+      :error="loadError"
+      :retry="() => load()"
+      data-testid="deploy.activity.loadFailed"
+    />
     <DeployEmpty
-      v-if="loaded && runs.length === 0"
+      v-else-if="loaded && runs.length === 0"
       state="noDeploys"
       :title="t('deploy.empty.noDeploys', { environment })"
       :action="t('deploy.toolbar.deploy')"

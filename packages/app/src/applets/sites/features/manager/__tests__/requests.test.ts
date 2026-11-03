@@ -11,7 +11,18 @@ import type { FeatureContext } from '#app/shell/types';
 import { attachManager } from '../composables/context';
 import { curlOf, editorPath, multipartParts } from '../composables/requests';
 import { useRequestsStore } from '../stores/requests';
-import { byTestId, mountSites, settle, showSites, showTab, SITE_IDS, waitFor, type TestApp } from './helpers';
+import {
+  byTestId,
+  mountSites,
+  settle,
+  showSites,
+  showTab,
+  SITE_IDS,
+  textOf,
+  until,
+  waitFor,
+  type TestApp,
+} from './helpers';
 
 // The request inspector (capture and snapshot design §8.4, WP 13.20e): a site's Requests tab on the mock. Only its
 // press sends `explained: true`; bodies, mail and logs are text, HTML as its source; Copy as cURL leaves out every
@@ -167,6 +178,18 @@ describe('the Requests tab', () => {
     byTestId('sites.requests.recordApp')!.click();
     (await waitFor('sites.requests.recordApp.confirm')).click();
     await waitFor('sites.requests.modeFull', 5_000);
+  });
+
+  it('tells requests the filters hide apart from none recorded yet, and Clear filters shows them again', async () => {
+    await openRequests();
+    const search = byTestId('sites.requests.filter.text') as HTMLInputElement;
+    search.value = 'no-such-path';
+    search.dispatchEvent(new Event('input'));
+    await waitFor('sites.requests.noMatch');
+    expect(byTestId('sites.requests.empty')).toBeNull();
+    expect(textOf('sites.requests.noMatch')).toContain('No request matches these filters.');
+    (await waitFor('shared.emptyState.clearFilters')).click();
+    await until(() => rows().some((text) => text?.includes('/orders')));
   });
 
   it('Delete all requests asks first and says the filters don’t limit it; Cancel keeps them (audit item 47)', async () => {

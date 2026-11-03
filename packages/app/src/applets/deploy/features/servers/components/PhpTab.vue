@@ -62,5 +62,5 @@ const rows = computed((): SectionRow[] => {
 </script>
 
 <template>
-  <ServerSection section="php" :rows="rows" />
+  <ServerSection section="php" :rows="rows" :empty="page.probe ? '' : t('deploy.server.notRead')" />
 </template>

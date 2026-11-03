@@ -12,6 +12,7 @@ import {
 import { computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import EmptyState from '#app/shared/components/EmptyState.vue';
 import { useShell } from '#app/shell/use-shell';
 import { useRequestsStore, type RequestFilter } from '../stores/requests';
 import RecordAppPress from './RecordAppPress.vue';
@@ -35,6 +36,11 @@ watch(
 const mode = computed(() => store.mode);
 const filter = computed(() => store.filter);
 const set = (patch: Partial<RequestFilter>) => store.setFilter(patch);
+// Hiding assets is the default, so only the other filters make an empty list "filtered out".
+const filtered = computed(
+  () => filter.value.text !== '' || filter.value.status !== 'all' || filter.value.hasErrors,
+);
+const clearFilters = (): void => set({ text: '', status: 'all', hasErrors: false, hideAssets: true });
 /** Deletes every recorded request of the site, whatever the filters show, once the user confirms (audit item 47). */
 async function clear(): Promise<void> {
   const confirmed = await ctx.dialogs.confirm({
@@ -160,8 +166,14 @@ const tone = (status: number | null) =>
         class="border-line min-h-0 w-[26rem] shrink-0 overflow-auto border-r"
         data-testid="sites.requests.list"
       >
-        <li v-if="store.loaded && store.items.length === 0" class="text-text-3 p-4 text-xs">
-          {{ t('sites.requests.empty') }}
+        <li v-if="store.loaded && store.items.length === 0 && filtered" data-testid="sites.requests.noMatch">
+          <EmptyState :title="t('sites.requests.noMatch')" :clear="clearFilters" />
+        </li>
+        <li v-else-if="store.loaded && store.items.length === 0" data-testid="sites.requests.empty">
+          <EmptyState
+            :title="t('sites.requests.empty')"
+            :action="{ label: t('sites.command.openInBrowser'), commandId: 'sites.openInBrowser' }"
+          />
         </li>
         <li v-for="item in store.items" :key="item.requestId">
           <button

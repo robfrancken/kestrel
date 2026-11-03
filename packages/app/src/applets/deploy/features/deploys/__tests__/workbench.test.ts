@@ -55,6 +55,7 @@ describe('the empty states', () => {
     app = await mountDeploy({ project: null });
     await showDeploy(app, 'deploy.empty.noProject');
     expect(textOf('deploy.empty.noProject')).toContain('Deploys belong to a Project.');
+    expect(textOf('deploy.empty.noProject')).toContain('each of its environments appears here');
     expect(byTestId('deploy.empty.noProject.action')?.textContent).toContain('Open folder as Project…');
   });
 

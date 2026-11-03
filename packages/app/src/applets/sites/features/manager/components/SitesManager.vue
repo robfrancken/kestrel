@@ -3,6 +3,7 @@ import { CommonResizableHandle, CommonResizablePanel, CommonResizablePanelGroup 
 import { computed, onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import EmptyState from '#app/shared/components/EmptyState.vue';
 import { useWorkspaceStore } from '#app/shell/stores/workspace';
 import { useSitesStore } from '../stores/sites';
 import { useSystemStore } from '../stores/system';
@@ -62,6 +63,13 @@ function onResize(size: number): void {
       <CommonResizablePanel id="sites-main" :order="2">
         <div class="flex h-full min-h-0 flex-col">
           <SiteView v-if="ui.shown" :key="ui.shown.id" :site="ui.shown" />
+          <EmptyState
+            v-else-if="store.loadError"
+            :title="t('sites.empty.loadFailed')"
+            :error="store.loadError"
+            :retry="store.refresh"
+            data-testid="sites.empty.loadFailed"
+          />
           <SitesEmpty v-else-if="store.loaded" />
         </div>
       </CommonResizablePanel>

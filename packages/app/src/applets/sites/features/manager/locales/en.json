@@ -50,7 +50,10 @@
     },
     "empty": {
       "none": "Run a project’s site from {brand}.",
+      "noneHelp": "Sites you add are listed in the sidebar. Pick one to see it here, with its logs and requests.",
       "project": "{name} has no site yet.",
+      "projectHelp": "Add it to run it from {brand}, then see it here with its logs and requests.",
+      "loadFailed": "The sites couldn’t be listed.",
       "addProject": "Add {name} as a site",
       "unknown": "{brand} can’t tell how to serve this folder yet.",
       "logs": "No output yet. Start the site to see its logs.",
@@ -1165,6 +1168,7 @@
       },
       "dropped": "{n} request wasn’t recorded: the router was busy. | {n} requests weren’t recorded: the router was busy.",
       "empty": "No requests recorded yet. Open the site to record some.",
+      "noMatch": "No request matches these filters.",
       "queryCount": "{n} query | {n} queries",
       "errorCount": "{n} error | {n} errors",
       "mailCount": "{n} mail | {n} mails",
