@@ -370,6 +370,7 @@ const toolAlert = computed(() => {
             type="submit"
             variant="default"
             :disabled="!canStart"
+            :disabled-reason="startBlocked"
             data-testid="transfer.restore.start"
             >{{
               sqlite && sqliteChoice === 'open'

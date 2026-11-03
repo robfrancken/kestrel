@@ -7,6 +7,7 @@ import { byTestId, mountTestApp, settle, waitFor, type TestApp } from '#app/shel
 import type { FeatureEntry } from '#app/shell/registry';
 import feature from '../feature';
 import catalog from '../locales/en.json';
+import { off } from '#app/shell/__tests__/tooltip';
 
 // database.cloneTables (capture and snapshot design §10.2, §13 and §16.4, WP 13.19c, workflow 11, XFER-5): a Project
 // hands over two environments and the tables to clone. The dialog opens with the plan, and nothing runs on arrival:
@@ -86,9 +87,7 @@ describe('database.cloneTables', () => {
     const { app: mounted, sent, asked } = await mount();
     await handOver(mounted);
     await waitFor('clone.dialog');
-    await vi.waitFor(() =>
-      expect((byTestId('clone.apply') as HTMLButtonElement | null)?.disabled).toBe(false),
-    );
+    await vi.waitFor(() => expect(off('clone.apply')).toBe(false));
     byTestId('clone.apply')?.click();
     await vi.waitFor(() => expect(sent.map((s) => s.method)).toContain('snapshots.apply'));
     const applied = sent.find((s) => s.method === 'snapshots.apply')?.params as { planId: string };
@@ -101,15 +100,13 @@ describe('database.cloneTables', () => {
     const { app: mounted, sent } = await mount();
     await handOver(mounted);
     await waitFor('clone.dialog');
-    await vi.waitFor(() =>
-      expect((byTestId('clone.apply') as HTMLButtonElement | null)?.disabled).toBe(false),
-    );
+    await vi.waitFor(() => expect(off('clone.apply')).toBe(false));
     const input = byTestId('clone.database') as HTMLInputElement;
     expect(byTestId('clone.stale')).toBeNull();
     input.value = 'shop_copy';
     input.dispatchEvent(new Event('input'));
     await settle();
-    expect((byTestId('clone.apply') as HTMLButtonElement).disabled).toBe(true);
+    expect(off('clone.apply')).toBe(true);
     expect(byTestId('clone.stale')?.textContent).toContain('Press Preview again');
     byTestId('clone.plan')?.click();
     await vi.waitFor(() => expect(sent.filter((s) => s.method === 'snapshots.plan')).toHaveLength(2));
@@ -135,7 +132,7 @@ describe('database.cloneTables', () => {
     await handOver(mounted, 'production');
     await waitFor('clone.dialog');
     await vi.waitFor(() => expect(byTestId('shared.errorBlock')).not.toBeNull());
-    expect((byTestId('clone.apply') as HTMLButtonElement).disabled).toBe(true);
+    expect(off('clone.apply')).toBe(true);
     expect(sent.map((s) => s.method)).toEqual(['snapshots.plan']);
   });
 
@@ -152,6 +149,6 @@ describe('database.cloneTables', () => {
     input.dispatchEvent(new Event('input'));
     await settle();
     expect(reason()).toBe('Enter the database to clone into');
-    expect((byTestId('clone.apply') as HTMLButtonElement).disabled).toBe(true);
+    expect(off('clone.apply')).toBe(true);
   });
 });

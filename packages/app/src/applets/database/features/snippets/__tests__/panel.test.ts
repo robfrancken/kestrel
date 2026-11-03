@@ -14,6 +14,7 @@ import {
   type,
   until,
 } from './helpers';
+import { inert, reasonOf } from '#app/shell/__tests__/tooltip';
 
 // The snippets panel (WP 5.13, SNIP-1): grouping, search, insert through query.insertSnippet, edit, delete, the empty
 // state, and library text shown with its control characters escaped.
@@ -121,32 +122,31 @@ describe('snippets panel', () => {
     app = await mountSnippets([snippet('a')]);
     await openPanel(app);
     await waitFor('snippets.item.a');
-    const reason = (): string | null =>
-      byTestId('snippets.panel.export.reason')?.getAttribute('title') ?? null;
-    expect(byTestId('snippets.panel.export')?.hasAttribute('disabled')).toBe(false);
+    const reason = (): string | null => reasonOf('snippets.panel.export');
+    expect(inert('snippets.panel.export')).toBe(false);
     expect(reason()).toBeNull();
     vi.spyOn(app.shell.featureContext.dialogs, 'confirm').mockResolvedValueOnce(true);
     await click('snippets.item.a.delete');
     await until(() => reason() === 'No snippets to export');
-    expect(byTestId('snippets.panel.export')?.hasAttribute('disabled')).toBe(true);
+    expect(inert('snippets.panel.export')).toBe(true);
   });
 
-  it('says why Insert is disabled without the query editor, on a wrapper the row’s tab stop reaches', async () => {
+  it('says why Insert is disabled without the query editor, and the row’s tab stop reaches it', async () => {
     app = await mountSnippets([snippet('a'), snippet('b')], { queryEditor: false });
     await openPanel(app);
     await waitFor('snippets.item.a');
-    const reason = (id: string) => byTestId(`snippets.item.${id}.insert.reason`);
-    expect(byTestId('snippets.item.a.insert')?.hasAttribute('disabled')).toBe(true);
-    expect(reason('a')?.getAttribute('title')).toBe("Inserting needs the query editor, which isn't loaded");
-    expect(reason('a')?.getAttribute('tabindex')).toBe('0');
-    expect(reason('b')?.getAttribute('tabindex')).toBe('-1');
+    const insert = (id: string) => byTestId(`snippets.item.${id}.insert`);
+    expect(inert('snippets.item.a.insert')).toBe(true);
+    expect(reasonOf('snippets.item.a.insert')).toBe("Inserting needs the query editor, which isn't loaded");
+    expect(insert('a')?.getAttribute('tabindex')).toBe('0');
+    expect(insert('b')?.getAttribute('tabindex')).toBe('-1');
     app.unmount();
 
     app = await mountSnippets([snippet('a')]);
     await openPanel(app);
     await waitFor('snippets.item.a');
-    expect(reason('a')?.hasAttribute('title')).toBe(false);
-    expect(reason('a')?.hasAttribute('tabindex')).toBe(false);
+    expect(reasonOf('snippets.item.a.insert')).toBeNull();
+    expect(insert('a')?.getAttribute('tabindex')).toBe('-1');
   });
 
   it('shows control and bidi characters in library text as escapes', async () => {

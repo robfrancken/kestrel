@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { TestApp } from '#app/shell/__tests__/harness';
 import { disposeUsersTabs } from '../stores/users';
 import { byTestId, CONNECTION_IDS, mountUsers, one, openUsers, rowOf, settle, until } from './helpers';
+import { inert, off, reasonOf } from '#app/shell/__tests__/tooltip';
 
 // The list and the attributes (WP 5.11 plan §2.9): the connection's own account marked, the filter and search, the
 // line naming what limits the list, server names as inert text, and an attribute edit staged as one change.
@@ -157,27 +158,27 @@ describe('the attributes', () => {
     const tab = await openUsers(app);
     tab.select({ name: 'shop_ro' });
     await settle(10);
-    expect(one('users.attributes.drop').hasAttribute('disabled')).toBe(true);
-    expect(one('users.attributes.rename').hasAttribute('disabled')).toBe(true);
+    expect(inert('users.attributes.drop')).toBe(true);
+    expect(inert('users.attributes.rename')).toBe(true);
     expect(one('users.attributes.disabledReason').textContent?.trim()).toBe(
       "This is the account this connection signs in as, so it can't be renamed or dropped",
     );
     tab.select({ name: 'shop_app' });
     await settle(10);
     expect(byTestId('users.attributes.disabledReason')).toEqual([]);
-    expect(one('users.attributes.drop').hasAttribute('disabled')).toBe(false);
+    expect(inert('users.attributes.drop')).toBe(false);
   });
 
   it('says why Review changes is disabled, and drops the reason once a change is staged', async () => {
     app = await mountUsers();
     const tab = await openUsers(app);
-    expect(one('users.toolbar.review.reason').getAttribute('title')).toBe('No changes to review');
+    expect(reasonOf('users.toolbar.review')).toBe('No changes to review');
     tab.select({ name: 'shop_app' });
     await settle(10);
     one('users.attributes.canLogin').click();
     await flushPromises();
-    expect(one('users.toolbar.review.reason').hasAttribute('title')).toBe(false);
-    expect(one('users.toolbar.review').hasAttribute('disabled')).toBe(false);
+    expect(reasonOf('users.toolbar.review')).toBeNull();
+    expect(inert('users.toolbar.review')).toBe(false);
   });
 
   it('says why Add role and Add setting are disabled until there is something to add', async () => {
@@ -191,7 +192,7 @@ describe('the attributes', () => {
     role.dispatchEvent(new Event('change'));
     await flushPromises();
     expect(byTestId('users.membership.add.reason')).toEqual([]);
-    expect(one('users.membership.add').hasAttribute('disabled')).toBe(false);
+    expect(inert('users.membership.add')).toBe(false);
 
     tab.update({ view: 'settings' });
     await until(() => byTestId('users.settings.newParameter').length > 0);
@@ -225,6 +226,6 @@ describe('the attributes', () => {
     name.dispatchEvent(new Event('input'));
     await flushPromises();
     expect(byTestId('users.new.disabledReason')).toEqual([]);
-    expect(one('users.new.create').hasAttribute('disabled')).toBe(false);
+    expect(off('users.new.create')).toBe(false);
   });
 });

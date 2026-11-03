@@ -233,7 +233,7 @@ const addVariableBlocked = computed(() =>
           <CommonButton
             type="button"
             variant="outline"
-            :disabled="addVariableBlocked !== null"
+            :disabled-reason="addVariableBlocked"
             :data-testid="`${base}.env.add`"
             @click="store.addEnv()"
           >

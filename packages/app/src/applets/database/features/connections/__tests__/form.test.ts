@@ -13,6 +13,7 @@ import {
   waitFor,
   type TestApp,
 } from './helpers';
+import { off } from '#app/shell/__tests__/tooltip';
 
 // WP 1.11 scope item 2: the engine picker, driver fields, identity, TLS, validation, create and edit.
 
@@ -170,11 +171,11 @@ describe('validation and saving', () => {
   it('keeps save disabled until the form is valid, with inline errors', async () => {
     app = await mountConnections();
     await openNew();
-    expect(input('connections.form.save').disabled).toBe(true);
+    expect(off('connections.form.save')).toBe(true);
     await fillPostgres();
-    expect(input('connections.form.save').disabled).toBe(false);
+    expect(off('connections.form.save')).toBe(false);
     await type(input('connections.form.field.port'), '70000');
-    expect(input('connections.form.save').disabled).toBe(true);
+    expect(off('connections.form.save')).toBe(true);
     expect(byTestId('connections.form.error.port')?.textContent).toContain('1 and 65535');
   });
 
@@ -188,7 +189,7 @@ describe('validation and saving', () => {
     expect(reason()).toBeNull();
     await type(input('connections.form.field.port'), '70000');
     expect(reason()).toBe('Fill in or correct 1 field first');
-    expect(input('connections.form.test').disabled).toBe(true);
+    expect(off('connections.form.test')).toBe(true);
   });
 
   it("opens without errors and shows a field's error once the user leaves it", async () => {

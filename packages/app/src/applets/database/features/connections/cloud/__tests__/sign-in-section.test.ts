@@ -9,6 +9,7 @@ import {
   type TestApp,
 } from '#app/applets/database/features/connections/__tests__/helpers';
 import { chooseTunnel, input, newPostgres, optionValues, savedNamed } from './helpers';
+import { off } from '#app/shell/__tests__/tooltip';
 
 // WP 5.19 PR 7 (plan §3.10): "Sign in with" a cloud identity instead of a password, and the field errors the core
 // (and the mock) send back for a cloud field as INVALID_INPUT with `reason: 'cloudField'`.
@@ -19,7 +20,7 @@ afterEach(() => {
   app = null;
 });
 
-const saveDisabled = (): boolean => (byTestId('connections.form.save') as HTMLButtonElement).disabled;
+const saveDisabled = (): boolean => off('connections.form.save');
 
 async function chooseSignIn(kind: 'password' | 'awsRdsIam' | 'azureEntra'): Promise<void> {
   await type(input('connections.cloud.signIn.kind'), kind);

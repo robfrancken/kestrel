@@ -6,6 +6,7 @@ import ErDiagramTab from '../components/ErDiagramTab.vue';
 import { tableKey } from '../model/model';
 import { useErDiagramStore } from '../stores/diagram';
 import { byTestId, mountDiagram, ref, run, settle, waitFor, type TestApp } from './helpers';
+import { inert, reasonOf } from '#app/shell/__tests__/tooltip';
 
 // The tab on the mock core (WP 5.8 plan §2.5, §2.7, §2.10): the canvas draws what is in view, less of it zoomed out,
 // server text as text; the keyboard moves between tables, follows keys, moves a table and opens it; the list and the
@@ -215,9 +216,7 @@ describe('the states', () => {
     await opened(stubs, 'scratch');
     await waitFor('erDiagram.empty');
     // The toolbar says why its buttons are disabled.
-    expect(byTestId('erDiagram.toolbar.relayout.reason')?.getAttribute('title')).toBe(
-      'This schema has no tables to draw',
-    );
+    expect(reasonOf('erDiagram.toolbar.relayout')).toBe('This schema has no tables to draw');
     (byTestId('erDiagram.empty.create') as HTMLElement).click();
     await settle(20);
     expect(calls).toEqual([['structure.createTable', { database: 'shop', schema: 'scratch' }]]);
@@ -228,9 +227,9 @@ describe('the states', () => {
     await run(app, 'erDiagram.open', { ref: ref.schema('bulk') });
     await waitFor('erDiagram.picker');
     expect(byTestId('erDiagram.picker')?.textContent).toContain('10,000');
-    const reason = (): string | null => byTestId('erDiagram.toolbar.zoomIn.reason')?.getAttribute('title') ?? null;
+    const reason = (): string | null => reasonOf('erDiagram.toolbar.zoomIn');
     expect(reason()).toBe('Pick a table to draw first');
-    expect(byTestId('erDiagram.toolbar.zoomIn')?.hasAttribute('disabled')).toBe(true);
+    expect(inert('erDiagram.toolbar.zoomIn')).toBe(true);
     const search = byTestId('erDiagram.picker.search') as HTMLInputElement;
     search.value = 'table_00042';
     search.dispatchEvent(new Event('input'));
@@ -242,7 +241,7 @@ describe('the states', () => {
     for (let i = 0; i < 100 && session?.status.value !== 'ready'; i++) await settle(20);
     await settle(20);
     expect(reason()).toBeNull();
-    expect(byTestId('erDiagram.toolbar.zoomIn')?.hasAttribute('disabled')).toBe(false);
+    expect(inert('erDiagram.toolbar.zoomIn')).toBe(false);
   });
 });
 

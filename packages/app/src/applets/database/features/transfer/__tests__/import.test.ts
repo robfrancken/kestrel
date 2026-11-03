@@ -20,6 +20,7 @@ import {
   watchRequests,
   type TestApp,
 } from './helpers';
+import { off } from '#app/shell/__tests__/tooltip';
 
 // WP 2.5 item 6: the CSV import wizard: file → preview → target → mapping → options → confirm → job (acceptance
 // criterion 7: prod-eu asks, readOnly explains the rejection).
@@ -73,9 +74,9 @@ describe('import wizard: file and preview', () => {
   it('starts on the file step and needs a path to continue', async () => {
     await openWizard(CONNECTION_IDS.prodEu);
     expect(text('transfer.import.step')).toContain('File');
-    expect((byTestId('transfer.import.next') as HTMLButtonElement).disabled).toBe(true);
+    expect(off('transfer.import.next')).toBe(true);
     await type('transfer.import.file', '/data/people.csv');
-    expect((byTestId('transfer.import.next') as HTMLButtonElement).disabled).toBe(false);
+    expect(off('transfer.import.next')).toBe(false);
   });
 
   it('says why Next is disabled, and drops the reason once a file is chosen', async () => {
@@ -143,7 +144,7 @@ describe('import wizard: target and mapping', () => {
     expect(byTestId('transfer.import.disabledReason')).toBeNull();
     await type('transfer.import.new.name', '');
     expect(text('transfer.import.disabledReason')).toBe('Name the new table first');
-    expect((byTestId('transfer.import.next') as HTMLButtonElement).disabled).toBe(true);
+    expect(off('transfer.import.next')).toBe(true);
   });
 
   it('says why Existing table is disabled when there are no tables, and not once there are', async () => {

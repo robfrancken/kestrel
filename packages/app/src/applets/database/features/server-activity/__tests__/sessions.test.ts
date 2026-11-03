@@ -13,6 +13,7 @@ import {
   waitFor,
   type ActivityApp,
 } from './helpers';
+import { inert, reasonOf } from '#app/shell/__tests__/tooltip';
 
 // The Sessions view on the mock's prod-eu (WP 5.10 plan §2.9, ACT-1): session 4102 waits for 4101's open
 // transaction; 4103 is idle; 17 is a server worker; the connection's own sessions are idle.
@@ -92,20 +93,19 @@ describe('the Sessions view', () => {
     tab.selectedId.value = own?.id ?? null;
     await settle();
     expect(rowOf(own?.id ?? '')?.querySelector('[data-testid="serverActivity.sessions.own"]')).not.toBeNull();
-    // A disabled button gets no pointer events: its wrapper carries the reason, and drops it for another session.
+    // Off, each button announces the reason, and drops it for another session.
     for (const id of ['serverActivity.detail.cancelQuery', 'serverActivity.detail.endSession']) {
-      const button = byTestId(id) as HTMLButtonElement;
-      expect(button.disabled).toBe(true);
-      expect(byTestId(`${id}.reason`)?.getAttribute('title')).toContain("this connection's own sessions");
+      expect(inert(id)).toBe(true);
+      expect(reasonOf(id)).toContain("this connection's own sessions");
     }
     await until(() => rowOf('4102') !== null);
     tab.selectedId.value = '4102';
     await settle();
-    expect((byTestId('serverActivity.detail.endSession') as HTMLButtonElement).disabled).toBe(false);
-    expect(byTestId('serverActivity.detail.endSession.reason')?.hasAttribute('title')).toBe(false);
+    expect(inert('serverActivity.detail.endSession')).toBe(false);
+    expect(reasonOf('serverActivity.detail.endSession')).toBeNull();
   });
 
-  it("says in the row menu why an action is disabled, and drops the reason for a session it can act on", async () => {
+  it('says in the row menu why an action is disabled, and drops the reason for a session it can act on', async () => {
     app = await mountActivity();
     const tab = await openActivity(app);
     await check('serverActivity.toolbar.hideIdle');
@@ -122,7 +122,9 @@ describe('the Sessions view', () => {
     expect(byTestId('serverActivity.menu.endSession.reason')?.textContent).toContain(
       "this connection's own sessions",
     );
-    byTestId('serverActivity.menu')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    byTestId('serverActivity.menu')?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
     await until(() => byTestId('serverActivity.menu') === null);
     await openMenu('4102');
     expect(byTestId('serverActivity.menu.endSession')).not.toBeNull();

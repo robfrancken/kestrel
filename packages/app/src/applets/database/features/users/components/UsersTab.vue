@@ -189,22 +189,15 @@ onMounted(() => {
         />
         {{ t('users.toolbar.refresh') }}
       </CommonButton>
-      <!-- A disabled button gets no pointer events: the wrapper carries the reason's tooltip. -->
-      <span
+      <CommonButton
         v-if="canChange"
-        class="ml-auto inline-flex"
-        :title="reviewBlocked ?? undefined"
-        :tabindex="reviewBlocked ? 0 : undefined"
-        data-testid="users.toolbar.review.reason"
+        size="sm"
+        class="ml-auto"
+        :disabled-reason="reviewBlocked"
+        data-testid="users.toolbar.review"
+        @click="users.dialog.value = 'review'"
+        >{{ t('users.toolbar.review', { count: users.changes.value.length }) }}</CommonButton
       >
-        <CommonButton
-          size="sm"
-          :disabled="reviewBlocked !== null"
-          data-testid="users.toolbar.review"
-          @click="users.dialog.value = 'review'"
-          >{{ t('users.toolbar.review', { count: users.changes.value.length }) }}</CommonButton
-        >
-      </span>
     </div>
 
     <p

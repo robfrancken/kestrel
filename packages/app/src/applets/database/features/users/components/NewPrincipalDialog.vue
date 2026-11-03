@@ -124,9 +124,13 @@ function create(): void {
             @click="emit('close')"
             >{{ t('users.cancel') }}</CommonButton
           >
-          <CommonButton type="submit" :disabled="!ready" data-testid="users.new.create">{{
-            t('users.new.create')
-          }}</CommonButton>
+          <CommonButton
+            type="submit"
+            :disabled="!ready"
+            :disabled-reason="createBlocked"
+            data-testid="users.new.create"
+            >{{ t('users.new.create') }}</CommonButton
+          >
         </CommonDialogFooter>
       </form>
     </CommonDialogContent>

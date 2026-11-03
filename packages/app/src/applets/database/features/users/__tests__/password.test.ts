@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { TestApp } from '#app/shell/__tests__/harness';
 import { disposeUsersTabs } from '../stores/users';
 import { byTestId, mountUsers, one, openUsers, settle, until } from './helpers';
+import { off, reasonOf } from '#app/shell/__tests__/tooltip';
 
 // The password dialog (WP 5.11 plan §2.6): the two fields must match, Generate fills both with 24 characters, and
 // the fields are empty each time it opens.
@@ -37,11 +38,11 @@ describe('the password dialog', () => {
     type('users.password.value', 'first-try');
     type('users.password.confirm', 'first-tri');
     await flushPromises();
-    expect(one('users.password.save').hasAttribute('disabled')).toBe(true);
+    expect(off('users.password.save')).toBe(true);
     expect(document.body.textContent).toContain("The passwords don't match.");
     type('users.password.confirm', 'first-try');
     await flushPromises();
-    expect(one('users.password.save').hasAttribute('disabled')).toBe(false);
+    expect(off('users.password.save')).toBe(false);
   });
 
   it('says why Copy and Set password are disabled, and what is missing next', async () => {
@@ -53,11 +54,11 @@ describe('the password dialog', () => {
     const reason = (): string | undefined =>
       byTestId('users.password.disabledReason')[0]?.textContent?.trim();
     expect(reason()).toBe('Type or generate a password first');
-    expect(one('users.password.copy.reason').getAttribute('title')).toBe('Type or generate a password first');
+    expect(reasonOf('users.password.copy')).toBe('Type or generate a password first');
     type('users.password.value', 'first-try');
     await flushPromises();
     expect(reason()).toBe('Type the password again to confirm it');
-    expect(one('users.password.copy.reason').hasAttribute('title')).toBe(false);
+    expect(reasonOf('users.password.copy')).toBeNull();
     type('users.password.confirm', 'first-try');
     await flushPromises();
     expect(reason()).toBeUndefined();

@@ -5,6 +5,7 @@ import { confirmingVariants } from '#app/shared/components/__tests__/buttons';
 import feature from '../feature';
 import catalog from '../locales/en.json';
 import { confirmation, destructiveOnProduction, endingSession, ORIGINS, statement } from './fixtures/origins';
+import { off } from '#app/shell/__tests__/tooltip';
 
 // WP 2.6 item 1: the rich executionConfirm dialog (acceptance criteria 1, 2 and 7).
 
@@ -148,19 +149,20 @@ describe('safety executionConfirm', () => {
     const answer = track(confirmService(a).confirm(destructiveOnProduction()));
     await waitFor('safety.confirm.typedName');
     expect(text('safety.confirm.typedExplanation')).toContain('prod-eu');
-    const button = byTestId('safety.confirm.confirm') as HTMLButtonElement;
-    expect(button.disabled).toBe(true);
+    // The element changes when its reason comes or goes (CommonButton's disabledReason), so look it up each time.
+    const button = () => byTestId('safety.confirm.confirm') as HTMLButtonElement;
+    expect(off('safety.confirm.confirm')).toBe(true);
     for (const near of ['prod-e', 'prod-eu ', 'PROD-EU', ' prod-eu', 'prod_eu']) {
       await type('safety.confirm.typedName', near);
-      expect(button.disabled).toBe(true);
-      button.click();
-      button.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+      expect(off('safety.confirm.confirm')).toBe(true);
+      button().click();
+      button().dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
       await settle(10);
       expect(answer.value).toBeUndefined();
     }
     await type('safety.confirm.typedName', 'prod-eu');
-    expect(button.disabled).toBe(false);
-    button.click();
+    expect(off('safety.confirm.confirm')).toBe(false);
+    button().click();
     await settle(10);
     expect(answer.value).toBe(true);
   });
@@ -330,7 +332,7 @@ describe('safety executionConfirm: team floors (suite principles §4.3)', () => 
       'The team’s project file for shop asks you to type the connection name in staging.',
     );
     expect(text('safety.confirm.typedExplanation')).toBe('Type staging-shop to confirm.');
-    expect((byTestId('safety.confirm.confirm') as HTMLButtonElement).disabled).toBe(true);
+    expect(off('safety.confirm.confirm')).toBe(true);
     await type('safety.confirm.typedName', 'staging-shop');
     byTestId('safety.confirm.confirm')?.click();
     await settle();
@@ -406,10 +408,10 @@ describe('safety executionConfirm: ending or stopping a session (WP 5.10)', () =
   it('still asks for the typed connection name before ending a session on production', async () => {
     const a = await mountSafety();
     const answer = track(confirmService(a).confirm(endingSession({ action: 'End session' })));
-    const confirm = (await waitFor('safety.confirm.confirm')) as HTMLButtonElement;
-    expect(confirm.disabled).toBe(true);
+    await waitFor('safety.confirm.confirm');
+    expect(off('safety.confirm.confirm')).toBe(true);
     await type('safety.confirm.typedName', 'prod-eu');
-    confirm.click();
+    (byTestId('safety.confirm.confirm') as HTMLButtonElement).click();
     await settle();
     expect(answer.value).toBe(true);
   });

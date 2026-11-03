@@ -21,6 +21,7 @@ import {
   type TestApp,
 } from './helpers';
 import { mountTestApp } from '#app/shell/__tests__/harness';
+import { off } from '#app/shell/__tests__/tooltip';
 
 // WP 2.5 item 6: backup and restore dialogs with tool status ("set path…" writes transfer.toolPaths), options per
 // engine, the restore summary and confirmation, SQLite's "open as a new connection", and the settings section.
@@ -118,7 +119,7 @@ describe('tool status', () => {
     expect(text('transfer.backup.disabledReason')).toBe('Install pg_dump or set its path first');
     expect(byTestId('transfer.backup.toolMissing')).not.toBeNull();
     expect(byTestId('transfer.tools.pg_dump.setPath')).not.toBeNull();
-    expect((byTestId('transfer.backup.start') as HTMLButtonElement).disabled).toBe(true);
+    expect(off('transfer.backup.start')).toBe(true);
   });
 
   // #76: a pg_dump that is found but too old isn't "not found".
@@ -145,7 +146,7 @@ describe('tool status', () => {
     expect(alert).toContain("doesn't suit this server");
     expect(alert).toContain(note);
     expect(text('transfer.tools.pg_dump')).toContain("Doesn't suit this server");
-    expect((byTestId('transfer.backup.start') as HTMLButtonElement).disabled).toBe(true);
+    expect(off('transfer.backup.start')).toBe(true);
   });
 });
 
@@ -280,7 +281,7 @@ describe('restore', () => {
     expect(text('transfer.restore.disabledReason')).toBe('Choose a backup file first');
     await type('transfer.restore.path', '/backups/app.db');
     expect(byTestId('transfer.restore.disabledReason')).toBeNull();
-    expect((byTestId('transfer.restore.start') as HTMLButtonElement).disabled).toBe(false);
+    expect(off('transfer.restore.start')).toBe(false);
   });
 
   it('offers clean, create and stop-on-error for Postgres', async () => {

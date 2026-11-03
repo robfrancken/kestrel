@@ -14,6 +14,7 @@ import {
 } from '#app/applets/database/features/connections/__tests__/helpers';
 import { useConnectionsUiStore } from '#app/applets/database/features/connections/stores/ui';
 import { chooseTunnel, input, newPostgres, savedNamed } from './helpers';
+import { off } from '#app/shell/__tests__/tooltip';
 
 // WP 5.19 PR 7 (plan §3.10): the cloud tunnel section of the connection form, and its AWS SSM fields.
 
@@ -116,7 +117,7 @@ describe('the cloud tunnel section', () => {
     await type(input('connections.cloud.ssm.target'), 'i-0123456789abcdef0');
     await click('connections.cloud.ssm.useAccessKey');
     expect(byTestId('connections.cloud.ssm.profile')).toBeNull();
-    expect((byTestId('connections.form.save') as HTMLButtonElement).disabled).toBe(true);
+    expect(off('connections.form.save')).toBe(true);
     await type(input('connections.cloud.ssm.accessKeyId'), 'AKIAIOSFODNN7EXAMPLE');
     await type(input('connections.form.secret.cloudSecret'), 'wJalrXUtnFEMI/K7MDENG');
     await click('connections.form.save');

@@ -122,23 +122,15 @@ function save(): void {
             @click="generate"
             >{{ t('users.password.generate') }}</CommonButton
           >
-          <!-- A disabled button gets no pointer events: the wrapper carries the reason's tooltip. -->
-          <span
-            class="inline-flex"
-            :title="copyBlocked ?? undefined"
-            :tabindex="copyBlocked ? 0 : undefined"
-            data-testid="users.password.copy.reason"
+          <CommonButton
+            type="button"
+            size="sm"
+            variant="ghost"
+            :disabled-reason="copyBlocked"
+            data-testid="users.password.copy"
+            @click="copy"
+            >{{ t('users.password.copy') }}</CommonButton
           >
-            <CommonButton
-              type="button"
-              size="sm"
-              variant="ghost"
-              :disabled="copyBlocked !== null"
-              data-testid="users.password.copy"
-              @click="copy"
-              >{{ t('users.password.copy') }}</CommonButton
-            >
-          </span>
         </div>
         <p v-if="saveBlocked" class="text-text-2 text-xs" data-testid="users.password.disabledReason">
           {{ saveBlocked }}
@@ -151,9 +143,13 @@ function save(): void {
             @click="emit('close')"
             >{{ t('users.cancel') }}</CommonButton
           >
-          <CommonButton type="submit" :disabled="!ready" data-testid="users.password.save">{{
-            t('users.password.save')
-          }}</CommonButton>
+          <CommonButton
+            type="submit"
+            :disabled="!ready"
+            :disabled-reason="saveBlocked"
+            data-testid="users.password.save"
+            >{{ t('users.password.save') }}</CommonButton
+          >
         </CommonDialogFooter>
       </form>
     </CommonDialogContent>

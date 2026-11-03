@@ -258,26 +258,18 @@ onMounted(() => handle(takeRequest()));
       >
         <FileUp class="size-3.5" />
       </CommonButton>
-      <!-- A disabled button gets no pointer events: the wrapper carries the reason's tooltip. -->
-      <span
-        class="inline-flex"
-        :title="exportBlocked ?? undefined"
-        :tabindex="exportBlocked ? 0 : undefined"
-        data-testid="snippets.panel.export.reason"
+      <CommonButton
+        size="icon"
+        variant="ghost"
+        class="size-7"
+        :aria-label="t('snippets.panel.export')"
+        :title="exportBlocked ? undefined : t('snippets.panel.export')"
+        :disabled-reason="exportBlocked"
+        data-testid="snippets.panel.export"
+        @click="exportSnippets(shell, listed)"
       >
-        <CommonButton
-          size="icon"
-          variant="ghost"
-          class="size-7"
-          :aria-label="t('snippets.panel.export')"
-          :title="t('snippets.panel.export')"
-          :disabled="exportBlocked !== null"
-          data-testid="snippets.panel.export"
-          @click="exportSnippets(shell, listed)"
-        >
-          <FileDown class="size-3.5" />
-        </CommonButton>
-      </span>
+        <FileDown class="size-3.5" />
+      </CommonButton>
     </div>
     <div v-if="rows.length === 0" class="min-h-0 flex-1" data-testid="snippets.empty">
       <EmptyState
@@ -340,28 +332,20 @@ onMounted(() => handle(takeRequest()));
                 {{ visibleControls(item.data.snippet.description) }}
               </div>
             </div>
-            <!-- A disabled button gets no pointer events: the wrapper carries the reason's tooltip, and takes focus
-                 with the row's roving tab stop. -->
-            <span
-              class="inline-flex shrink-0"
-              :title="insertBlocked ?? undefined"
-              :tabindex="insertBlocked ? (item.data.snippet.id === tabStop ? 0 : -1) : undefined"
-              :data-testid="`snippets.item.${item.data.snippet.id}.insert.reason`"
+            <!-- Off, Insert takes the row's roving tab stop, so keyboards reach its reason. -->
+            <CommonButton
+              size="icon"
+              variant="ghost"
+              class="size-7 shrink-0"
+              :tabindex="insertBlocked !== null && item.data.snippet.id === tabStop ? 0 : -1"
+              :disabled-reason="insertBlocked"
+              :aria-label="t('snippets.item.insert')"
+              :title="insertBlocked ? undefined : t('snippets.item.insert')"
+              :data-testid="`snippets.item.${item.data.snippet.id}.insert`"
+              @click="insert(item.data.snippet)"
             >
-              <CommonButton
-                size="icon"
-                variant="ghost"
-                class="size-7"
-                tabindex="-1"
-                :disabled="insertBlocked !== null"
-                :aria-label="t('snippets.item.insert')"
-                :title="t('snippets.item.insert')"
-                :data-testid="`snippets.item.${item.data.snippet.id}.insert`"
-                @click="insert(item.data.snippet)"
-              >
-                <CornerDownLeft class="size-3.5" />
-              </CommonButton>
-            </span>
+              <CornerDownLeft class="size-3.5" />
+            </CommonButton>
             <CommonButton
               size="icon"
               variant="ghost"

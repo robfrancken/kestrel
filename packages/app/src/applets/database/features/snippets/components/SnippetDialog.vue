@@ -275,7 +275,7 @@ const describedBy = (field: Field, hint?: string): string | undefined =>
           >
             {{ t('snippets.dialog.cancel') }}
           </CommonButton>
-          <CommonButton type="submit" :disabled="saveBlocked !== null" data-testid="snippets.dialog.save">
+          <CommonButton type="submit" :disabled-reason="saveBlocked" data-testid="snippets.dialog.save">
             {{ t('snippets.dialog.save') }}
           </CommonButton>
         </CommonDialogFooter>

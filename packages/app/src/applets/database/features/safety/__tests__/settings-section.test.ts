@@ -15,6 +15,7 @@ import { SHELL_KEY } from '#app/shell/use-shell';
 import feature from '../feature';
 import catalog from '../locales/en.json';
 import { openAccepting } from './fixtures/open';
+import { off } from '#app/shell/__tests__/tooltip';
 
 // WP 2.6 item 5: the "Safety" settings section (acceptance criterion 5).
 
@@ -110,11 +111,12 @@ describe('Safety settings section', () => {
     const { a, section } = await mountSection();
     await section.find('[data-testid="safety.settings.level.production"]').setValue('off');
     await waitFor('safety.lower.typedName');
-    const button = byTestId('safety.lower.confirm') as HTMLButtonElement;
+    // The element changes when its reason comes or goes (CommonButton's disabledReason), so look it up each time.
+    const button = () => byTestId('safety.lower.confirm') as HTMLButtonElement;
     await type('safety.lower.typedName', 'Production');
-    expect(button.disabled).toBe(true);
+    expect(off('safety.lower.confirm')).toBe(true);
     await type('safety.lower.typedName', 'production');
-    button.click();
+    button().click();
     await settle(20);
     expect(a.shell.settings.get('safety.defaultLevels').production).toBe('off');
   });

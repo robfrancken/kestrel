@@ -12,6 +12,7 @@ import {
 import feature from '../feature';
 import catalog from '../locales/en.json';
 import { openAccepting } from './fixtures/open';
+import { off } from '#app/shell/__tests__/tooltip';
 
 // WP 2.6 items 2, 4 and 6: the safe-mode status control, the read-only state and the help popover
 // (acceptance criteria 3 and 4).
@@ -141,18 +142,19 @@ describe('safe-mode status item', () => {
     const a = await mountOn(CONNECTION_IDS.prodEu);
     const run = changeLevel(a, 'off');
     await waitFor('safety.lower.typedName');
-    const button = byTestId('safety.lower.confirm') as HTMLButtonElement;
+    // The element changes when its reason comes or goes (CommonButton's disabledReason), so look it up each time.
+    const button = () => byTestId('safety.lower.confirm') as HTMLButtonElement;
     for (const near of ['prod-eu ', 'Prod-eu', 'prod']) {
       await type('safety.lower.typedName', near);
-      expect(button.disabled).toBe(true);
-      button.click();
+      expect(off('safety.lower.confirm')).toBe(true);
+      button().click();
       key(byTestId('safety.lower.typedName')!, 'Enter');
       await settle(10);
       expect(run.done).toBe(false);
     }
     await type('safety.lower.typedName', 'prod-eu');
-    expect(button.disabled).toBe(false);
-    button.click();
+    expect(off('safety.lower.confirm')).toBe(false);
+    button().click();
     await run.result;
     expect(await savedSafeMode(a, CONNECTION_IDS.prodEu)).toBe('off');
   });
@@ -166,7 +168,7 @@ describe('safe-mode status item', () => {
     expect(text('safety.lower.disabledReason')).toBe("What you typed doesn't match prod-eu");
     await type('safety.lower.typedName', 'prod-eu');
     expect(byTestId('safety.lower.disabledReason')).toBeNull();
-    expect((byTestId('safety.lower.confirm') as HTMLButtonElement).disabled).toBe(false);
+    expect(off('safety.lower.confirm')).toBe(false);
   });
 
   it('focuses Cancel in the lowering dialog', async () => {
