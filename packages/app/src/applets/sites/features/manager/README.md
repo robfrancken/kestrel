@@ -164,7 +164,9 @@ Every key is the applet's own (spec 03 §7.1): they don't clash with the databas
 
 Settings → {applet.sites}: `sites.basePort`, `sites.stopOnQuit`, `sites.autoRestart`, `sites.routerPort`,
 `sites.worktreesFolder`, `sites.containerRuntime`, `sites.simpleMode` and `sites.idleMinutes`. The System integration
-panel reads `sites.dnsPort` and moves `sites.routerPort` and `sites.httpsPort` for ports 80 and 443.
+panel reads `sites.dnsPort` and moves `sites.routerPort` and `sites.httpsPort` for ports 80 and 443. The core refuses
+a new `sites.dnsPort` while .test names is on (`testNamesOn`), and the setting's row says to turn .test names off
+first.
 
 ## Uses
 
