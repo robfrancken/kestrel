@@ -118,8 +118,7 @@ const service = (host: BrowserHost): boolean => SERVICE_PORTS.includes(host.port
       <CommonButton
         variant="outline"
         size="xs"
-        :disabled="browser.blocked.length === 0"
-        :title="browser.blocked.length === 0 ? t('review.why.nothingBlocked') : undefined"
+        :disabled-reason="browser.blocked.length === 0 ? t('review.why.nothingBlocked') : undefined"
         :aria-expanded="showBlocked"
         aria-controls="review-window-blocked"
         data-testid="review.window.blocked"

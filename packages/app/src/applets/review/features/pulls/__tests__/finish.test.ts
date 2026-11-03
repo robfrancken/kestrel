@@ -24,7 +24,11 @@ afterEach(() => {
 
 const disabled = (id: string): boolean => {
   const el = byTestId(id);
-  return el?.hasAttribute('disabled') === true || el?.getAttribute('data-disabled') !== null;
+  return (
+    el?.hasAttribute('disabled') === true ||
+    el?.getAttribute('aria-disabled') === 'true' ||
+    el?.getAttribute('data-disabled') !== null
+  );
 };
 
 async function passEverything(): Promise<void> {

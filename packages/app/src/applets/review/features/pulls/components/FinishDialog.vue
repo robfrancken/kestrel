@@ -363,16 +363,14 @@ const links = computed(() => {
         </CommonButton>
         <CommonButton
           v-if="submission?.state === 'partial'"
-          :disabled="posting"
-          :title="posting ? t('review.why.posting') : undefined"
+          :disabled-reason="posting ? t('review.why.posting') : undefined"
           data-testid="review.finish.retry"
           @click="retry"
           >{{ t('review.finish.retry') }}</CommonButton
         >
         <CommonButton
           v-else-if="!submission"
-          :disabled="!preview || previewing || posting"
-          :title="postWhy"
+          :disabled-reason="postWhy"
           data-testid="review.finish.post"
           @click="post"
           >{{ postLabel }}</CommonButton

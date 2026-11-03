@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { inert } from '#app/shell/__tests__/tooltip';
 import { useRunsStore } from '../stores/runs';
 import { useScratchpadsStore } from '../stores/scratchpads';
 import { useTargetsStore } from '../stores/targets';
@@ -216,8 +217,7 @@ describe('Configure target…', () => {
     vi.spyOn(useTargetsStore(), 'environments').mockRejectedValue(new Error('offline'));
     await choose('code.target.configure');
     expect((await waitFor('code.targetDialog.unread')).textContent).toContain('couldn’t be read');
-    const save = byTestId('code.targetDialog.save') as HTMLButtonElement;
-    expect(save.disabled).toBe(true);
+    expect(inert('code.targetDialog.save')).toBe(true);
     await click('code.targetDialog.save');
     const environments = await otherWindow(app).code.environments.list({ projectId: PROJECT_IDS.shop });
     expect(environments.find((e) => e.environmentKey === 'staging')?.settings).toEqual({ target: 'sites' });
@@ -232,7 +232,7 @@ describe('Configure target…', () => {
     await waitFor('code.toolbar');
     await choose('code.target.configure');
     expect((await waitFor('code.targetDialog.noFile')).textContent).toContain('project file');
-    expect((byTestId('code.targetDialog.save') as HTMLButtonElement).disabled).toBe(true);
+    expect(inert('code.targetDialog.save')).toBe(true);
     await click('code.targetDialog.writeFile');
     await until(() => byTestId('code.targetDialog.noFile') === null);
     const kind = (await waitFor('code.targetDialog.kind')) as HTMLSelectElement;

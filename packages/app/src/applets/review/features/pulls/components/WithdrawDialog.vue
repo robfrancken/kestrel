@@ -137,8 +137,7 @@ const url = computed(() => posted.value?.record.url ?? null);
         }}</CommonButton>
         <CommonButton
           v-if="!posted"
-          :disabled="!preview || posting"
-          :title="postWhy"
+          :disabled-reason="postWhy"
           data-testid="review.withdraw.post"
           @click="post"
           >{{ t('review.withdraw.post') }}</CommonButton

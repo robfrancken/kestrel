@@ -147,8 +147,8 @@ async function file(): Promise<void> {
           >
           <CommonButton
             type="submit"
-            :disabled="!valid || findings.busy"
-            :title="submitWhy"
+            :disabled="!valid"
+            :disabled-reason="submitWhy"
             data-testid="review.finding.file.submit"
             >{{ t('review.finding.file.submit') }}</CommonButton
           >
