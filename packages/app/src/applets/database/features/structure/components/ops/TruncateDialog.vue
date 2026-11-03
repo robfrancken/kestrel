@@ -38,7 +38,9 @@ function applied(): void {
   <ReviewDialog
     :op="op"
     :target="{ connectionId: target.connectionId, database: target.database }"
-    :title="t('structure.truncate.title', { ...objectTitle(t, target), name: qualifiedName(target), ...connection })"
+    :title="
+      t('structure.truncate.title', { ...objectTitle(t, target), name: qualifiedName(target), ...connection })
+    "
     :confirm-label="t('structure.truncate.confirm')"
     destructive
     @close="emit('close')"

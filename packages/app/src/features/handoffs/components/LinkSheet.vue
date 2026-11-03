@@ -11,11 +11,13 @@ import {
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { visibleControls } from '#app/shared/controls';
 import { appletLabel, previewText, useLinkSheet } from '../composables/sheet';
 
 // The link confirmation sheet (suite principles §5.2): "In {applet} · {project} · {environment}: {what}.", what the
 // link carries as plain text, one field a line, then Open in {applet} or Cancel. Refusals and resolution problems say
-// what's wrong and offer only the action that helps. Everything a link carries is shown as text, never as markup.
+// what's wrong and offer only the action that helps. Everything a link carries is shown as text, never as markup, and
+// with its control characters as escapes: its payload, its description, and the names it brings in.
 const sheet = useLinkSheet();
 const i18n = useI18n();
 const { t } = i18n;
@@ -27,7 +29,7 @@ const kindLabel = (kind: string): string =>
 
 /** The applet the link opens in, and what it shows there (a `handoff.describe` noun phrase). */
 const applet = computed(() => appletLabel(sheet.pending?.link.spec.applet ?? ''));
-const what = computed(() => sheet.pending?.description ?? t('handoffs.sheet.thisLink'));
+const what = computed(() => visibleControls(sheet.pending?.description ?? t('handoffs.sheet.thisLink')));
 
 // A link from one of the app's own OS notifications (02 §5.ba) names its applet and says where it came from; the
 // sheet makes the same checks either way.
@@ -42,7 +44,8 @@ const title = computed(() => {
     : t('handoffs.sheet.title');
 });
 
-const message = computed((): string => {
+/** The sheet's sentence; `message` shows it with the names in it made visible. */
+const messageText = (): string => {
   const view = sheet.view;
   if (!view) return '';
   switch (view.kind) {
@@ -81,7 +84,8 @@ const message = computed((): string => {
       });
   }
   return '';
-});
+};
+const message = computed(() => visibleControls(messageText()));
 
 const preview = computed(() => {
   if (sheet.view?.kind !== 'ready') return null;
@@ -142,8 +146,8 @@ const preview = computed(() => {
           @click="sheet.choose({ projectId: project.id })"
         >
           <span class="grid min-w-0">
-            <span class="truncate font-medium">{{ project.name }}</span>
-            <span class="text-text-2 truncate text-xs">{{ project.rootPath }}</span>
+            <span class="truncate font-medium">{{ visibleControls(project.name) }}</span>
+            <span class="text-text-2 truncate text-xs">{{ visibleControls(project.rootPath) }}</span>
           </span>
         </CommonButton>
       </div>
@@ -155,7 +159,7 @@ const preview = computed(() => {
           class="justify-start truncate"
           :data-testid="`handoffs.sheet.target.${target.targetId}`"
           @click="sheet.choose({ targetId: target.targetId })"
-          >{{ target.name }}</CommonButton
+          >{{ visibleControls(target.name) }}</CommonButton
         >
       </div>
       <CommonAlertDialogFooter>
@@ -186,10 +190,12 @@ const preview = computed(() => {
             data-testid="handoffs.sheet.linkOne"
             @click="sheet.linkOne()"
             >{{
-              t('handoffs.sheet.linkOne', {
-                kind: kindLabel(sheet.view.target.kind),
-                project: sheet.view.project.name,
-              })
+              visibleControls(
+                t('handoffs.sheet.linkOne', {
+                  kind: kindLabel(sheet.view.target.kind),
+                  project: sheet.view.project.name,
+                }),
+              )
             }}</CommonButton
           >
         </template>

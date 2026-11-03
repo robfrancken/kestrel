@@ -47,7 +47,9 @@ async function applied(): Promise<void> {
   <ReviewDialog
     :op="op"
     :target="where"
-    :title="t('structure.drop.title', { ...objectTitle(t, target), name: qualifiedName(target), ...connection })"
+    :title="
+      t('structure.drop.title', { ...objectTitle(t, target), name: qualifiedName(target), ...connection })
+    "
     :confirm-label="t('structure.drop.confirm', objectTitle(t, target))"
     destructive
     @close="emit('close')"

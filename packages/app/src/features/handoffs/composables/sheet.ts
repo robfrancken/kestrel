@@ -3,6 +3,7 @@ import type { DeepLink, DeepLinkProblem, HandoffEnvelope, OpenRequestSource } fr
 import { defineStore } from 'pinia';
 import { shallowRef } from 'vue';
 
+import { visibleControls } from '#app/shared/controls';
 import { errorText } from '#app/shared/error-text';
 import type { FeatureContext, LinkPresenter, LinkRequest } from '#app/shell/types';
 import { resolveLink, type Choices, type Resolution } from './resolve';
@@ -29,15 +30,19 @@ export function appletLabel(applet: string): string {
   return Object.hasOwn(brand.applets, applet) ? appletName(applet as BrandAppletId) : applet;
 }
 
+/** Every line break, including the ones a `<pre>` may show as one. */
+const LINE_BREAK = /\r\n|[\n\r\u2028\u2029]/g;
+
 /**
  * The text fields of a payload (SQL, code, names…), for the read-only preview: one `name: value` per field, so a
- * branch, a ref and SQL never look alike (UI clarity audit 2, item 27).
+ * branch, a ref and SQL never look alike (UI clarity audit 2, item 27). Control characters show as escapes, and a
+ * value's later lines are indented, so a value can't pass for another `name: value` field (review of #571).
  */
 export function previewText(payload: unknown): string {
   if (typeof payload !== 'object' || payload === null) return '';
   return Object.entries(payload)
     .filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1] !== '')
-    .map(([name, value]) => `${name}: ${value}`)
+    .map(([name, value]) => `${visibleControls(name)}: ${visibleControls(value).replace(LINE_BREAK, '\n  ')}`)
     .join('\n\n');
 }
 

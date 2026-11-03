@@ -61,10 +61,13 @@ describe('picking an object by name', () => {
     const items = [at('archive'), at('sales')].map((ref) => ({ ref, score: 1, highlights: [] }));
     const real = ctx.core;
     const schema = new Proxy(real.schema, {
-      get: (target, key) => (key === 'search' ? () => Promise.resolve({ items }) : Reflect.get(target, key)),
+      get: (target, key) =>
+        key === 'search' ? () => Promise.resolve({ items }) : (Reflect.get(target, key) as unknown),
     });
     Object.assign(ctx, {
-      core: new Proxy(real, { get: (target, key) => (key === 'schema' ? schema : Reflect.get(target, key)) }),
+      core: new Proxy(real, {
+        get: (target, key) => (key === 'schema' ? schema : (Reflect.get(target, key) as unknown)),
+      }),
     });
     const toast = vi.spyOn(ctx.toasts, 'show');
     await pick('structure.drop', 'orders');

@@ -79,7 +79,7 @@ describe('the link sheet', () => {
     );
     expect(byTestId('handoffs.sheet.previewCaption')?.textContent).toContain('What the link carries');
     expect(byTestId('handoffs.sheet.preview')?.textContent).toMatch(
-      /^sql: SELECT \* FROM orders\nWHERE id = 1$/,
+      /^sql: SELECT \* FROM orders\n {2}WHERE id = 1$/,
     );
     expect(runs).toEqual([]);
     byTestId('handoffs.sheet.open')?.click();
@@ -153,6 +153,32 @@ describe('the link sheet', () => {
     await sheetText();
     expect(byTestId('handoffs.sheet.preview')?.textContent).toContain(sql);
     expect(byTestId('handoffs.sheet')?.querySelector('img')).toBeNull();
+  });
+
+  it("shows a multi-line value's later lines indented, so they can't pass for another field", async () => {
+    app = await mount();
+    await open(
+      app,
+      url('database.openSqlAtError', 'shop', 'staging', { ...SQL, sql: 'SELECT 1\n\nsql: DROP TABLE users' }),
+    );
+    await sheetText();
+    const preview = byTestId('handoffs.sheet.preview')?.textContent ?? '';
+    expect(preview).toContain('sql: SELECT 1\n  \n  sql: DROP TABLE users');
+    expect(preview).not.toMatch(/^sql: DROP/m);
+  });
+
+  it('shows control characters in what a link carries, its names and its description as escapes', async () => {
+    app = await mount();
+    await open(
+      app,
+      url('database.openSqlAtError', 'shop', 'staging', { ...SQL, sql: 'SELECT 1 -- \u202Eevil' }),
+    );
+    await sheetText();
+    expect(byTestId('handoffs.sheet.preview')?.textContent).toContain('SELECT 1 -- \\u{202E}evil');
+    byTestId('handoffs.sheet.cancel')?.click();
+    await settle();
+    await open(app, url('database.openSqlAtError', 'sh\u202Eop', null, SQL));
+    expect(await sheetText()).toContain('named sh\\u{202E}op');
   });
 
   it.each([
