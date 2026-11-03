@@ -10,6 +10,8 @@
     "bellUnread": "Notifications: {count} unread",
     "empty": "Finished backups, restores and other long jobs show here.",
     "markAllRead": "Mark all read",
+    "markAllTip": "Mark the {count} unread notification as read, in every window | Mark the {count} unread notifications as read, in every window",
+    "markAllNone": "Every notification is already read",
     "open": "Open",
     "justNow": "just now",
     "minutesAgo": "{count} min ago",

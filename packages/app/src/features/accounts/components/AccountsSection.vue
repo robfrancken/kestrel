@@ -48,16 +48,23 @@ const outcomeOf = (accountId: string): TestOutcome | null => {
   return outcome === undefined || outcome === 'running' ? null : outcome;
 };
 
+// Set before the confirm, so a double press asks, and signs out, once.
+let asking = false;
+
 async function signOut(account: Account): Promise<void> {
+  if (asking || signingOut.value !== null) return;
+  asking = true;
   signOutError.value = null;
-  const confirmed = await ctx.dialogs.confirm({
-    title: t('accounts.signOutTitle', { host: account.host }),
-    message: t(account.kind === 'gitlab' ? 'accounts.signOutMessageGitLab' : 'accounts.signOutMessage', {
-      host: account.host,
-    }),
-    confirmLabel: t('accounts.signOut'),
-    destructive: true,
-  });
+  const confirmed = await ctx.dialogs
+    .confirm({
+      title: t('accounts.signOutTitle', { host: account.host }),
+      message: t(account.kind === 'gitlab' ? 'accounts.signOutMessageGitLab' : 'accounts.signOutMessage', {
+        host: account.host,
+      }),
+      confirmLabel: t('accounts.signOut'),
+      destructive: true,
+    })
+    .finally(() => (asking = false));
   if (!confirmed) return;
   signingOut.value = account.id;
   try {
@@ -141,7 +148,7 @@ function expiryText(account: Account): string {
             :disabled="tests[account.id] === 'running'"
             :data-testid="`accounts.list.test.${account.id}`"
             @click="test(account)"
-            >{{ t('accounts.test') }}</CommonButton
+            >{{ tests[account.id] === 'running' ? t('accounts.testing') : t('accounts.test') }}</CommonButton
           >
           <CommonButton
             size="sm"

@@ -60,6 +60,13 @@
       }
     },
     "dialog": {
+      "nameNeeded": "Give the provider a name to save or test it.",
+      "baseUrlNeeded": "Enter the base URL to save or test.",
+      "busy": {
+        "saving": "Saving the provider…",
+        "testing": "Testing the provider…",
+        "removingKey": "Removing the key…"
+      },
       "addTitle": "Add a provider",
       "editTitle": "Edit {name}",
       "kind": {
@@ -134,11 +141,11 @@
       "ai": {
         "maxContextTokens": {
           "label": "Context limit (tokens)",
-          "description": "The most one request sends, estimated in tokens. Rows, then schema, then the plan are cut to fit (1,000–200,000)."
+          "description": "The most one AI request sends to the provider, estimated in tokens. Rows, then schema, then the plan are cut to fit, so a low limit gives the model less to go on (1,000–200,000)."
         },
         "maxOutputTokens": {
           "label": "Answer limit (tokens)",
-          "description": "The longest answer a provider may give (256–32,000)."
+          "description": "The longest answer an AI provider may give to one request, for every AI feature in {brand}. A low limit can cut an answer off before it ends (256–32,000)."
         }
       }
     }

@@ -174,12 +174,14 @@ describe('Settings → Agents', () => {
     await until(() => text('mcp.bridge.status').includes(t.bridge.notRunning), 'Not running');
   });
 
-  it('offers Rotate token only while the bridge listens', async () => {
+  it('offers Rotate token only while the bridge listens, and says why when it does not', async () => {
     await openAgents();
     expect(disabled('mcp.rotate')).toBe(true);
+    expect(text('mcp.rotateBlocked').trim()).toBe(t.token.rotateOff);
     await click('mcp.bridge.switch');
     await until(() => text('mcp.bridge.status').includes(t.bridge.listening), 'listening');
     expect(disabled('mcp.rotate')).toBe(false);
+    expect(byTestId('mcp.rotateBlocked')).toBeNull();
   });
 
   it('protects a connection whose own policy is protected, as the core does', async () => {
@@ -214,7 +216,7 @@ describe('Settings → Agents', () => {
   });
 
   it('groups connections by Project, and disables Writes on staging and production with the reason', async () => {
-    await openAgents();
+    const opened = await openAgents();
     const groups = [...document.querySelectorAll<HTMLElement>('[data-testid^="mcp.connections.group."]')];
     expect(groups.map((g) => g.querySelector('h5')?.textContent?.trim())).toEqual(
       expect.arrayContaining(['shop', t.connections.noProject]),
@@ -223,9 +225,12 @@ describe('Settings → Agents', () => {
       expect(disabled(`mcp.connection.${id}.writes`), id).toBe(true);
       expect(text(`mcp.connection.${id}.writesReason`)).toBe(t.connections.writesProtected);
     }
-    // Writes need Read first; no reason beside it.
+    // Writes need Read first, and say so (UI clarity, pass 2).
     expect(disabled(`mcp.connection.${LOCAL}.writes`)).toBe(true);
-    expect(byTestId(`mcp.connection.${LOCAL}.writesReason`)).toBeNull();
+    const name = opened.mock.state.connections.get(LOCAL)!.name;
+    expect(text(`mcp.connection.${LOCAL}.writesReason`)).toBe(
+      t.connections.writesNeedRead.replace('{name}', name),
+    );
   });
 
   it('opts in a local connection through the dialog, which says where the data goes, then allows changes after asking', async () => {

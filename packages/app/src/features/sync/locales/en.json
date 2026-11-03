@@ -67,6 +67,7 @@
       "failed": "Sync couldn't finish"
     },
     "now": "Sync now",
+    "nowRunning": "Syncing…",
     "turnOff": {
       "button": "Turn off sync on this computer…",
       "title": "Turn off sync on this computer?",
@@ -110,7 +111,8 @@
       }
     },
     "statusItem": {
-      "label": "Sync: {state} | Sync: {state}, {count} to review | Sync: {state}, {count} to review"
+      "label": "Sync: {state} | Sync: {state}, {count} to review | Sync: {state}, {count} to review",
+      "tooltip": "{label}. Open Sync settings"
     },
     "failed": "Sync didn't accept that"
   }

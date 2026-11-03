@@ -22,6 +22,7 @@ let app: TestApp | null = null;
 afterEach(() => {
   app?.unmount();
   app = null;
+  vi.restoreAllMocks();
 });
 
 async function type(testId: string, value: string): Promise<void> {
@@ -176,6 +177,40 @@ describe('Settings → Servers', () => {
     await click('shell.dialog.confirm');
     await until(() => useServersStore().servers.length === 0);
     expect(byTestId('projects.servers.empty')).not.toBeNull();
+  });
+
+  // UI clarity, pass 2: Save and Add jump host say why they're off, and Remove asks once when pressed twice.
+  it('says why Save and Add jump host are off, and the reason goes once it no longer applies', async () => {
+    await openServers();
+    await click('projects.servers.new');
+    await waitFor('projects.servers.form');
+    expect(byTestId('projects.servers.form.saveBlocked')?.textContent).toContain('Check this field');
+    await type('projects.servers.form.name', 'staging-box');
+    await type('projects.servers.form.host', 'staging.example.com');
+    await type('projects.servers.form.user', 'deploy');
+    expect(byTestId('projects.servers.form.saveBlocked')).toBeNull();
+
+    expect(byTestId('projects.servers.form.addJumpBlocked')).toBeNull();
+    for (let i = 0; i < 4; i++) await click('projects.servers.form.addJump');
+    expect((byTestId('projects.servers.form.addJump') as HTMLButtonElement).disabled).toBe(true);
+    expect(byTestId('projects.servers.form.addJumpBlocked')?.textContent?.trim()).toBe(
+      'A server goes through at most 4 jump hosts.',
+    );
+    await click('projects.servers.form.jump.3.remove');
+    expect(byTestId('projects.servers.form.addJumpBlocked')).toBeNull();
+  });
+
+  it('asks once when Remove is pressed twice, and Cancel keeps the Server', async () => {
+    await openServers();
+    const confirm = vi.spyOn(app!.shell.dialogs, 'confirm');
+    const remove = await waitFor(`projects.servers.remove.${SAVED_SERVER_IDS.shopProd}`);
+    remove.click();
+    remove.click();
+    await waitFor('shell.dialog');
+    expect(confirm).toHaveBeenCalledTimes(1);
+    await click('shell.dialog.cancel');
+    await settle(10);
+    expect(useServersStore().servers.some((s) => s.id === SAVED_SERVER_IDS.shopProd)).toBe(true);
   });
 
   it("the overview's Create new… → Server opens the same form and links the new Server", async () => {

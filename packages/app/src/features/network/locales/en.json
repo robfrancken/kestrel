@@ -5,6 +5,7 @@
     },
     "intro": "Every host {brand} has connected to or tried to reach, and what configured it. {brand} connects only to what you configured or explicitly started, and blocks anything else. This list stays on this computer.",
     "refresh": "Refresh",
+    "refreshing": "Refreshing…",
     "export": "Export…",
     "exportTitle": "Export the Network ledger",
     "exportPath": "File path",

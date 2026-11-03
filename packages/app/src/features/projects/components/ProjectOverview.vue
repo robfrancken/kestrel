@@ -11,6 +11,10 @@ import {
   CommonTabsContent,
   CommonTabsList,
   CommonTabsTrigger,
+  CommonTooltip,
+  CommonTooltipContent,
+  CommonTooltipProvider,
+  CommonTooltipTrigger,
 } from '@suite/ui-kit';
 import { Copy, FolderSearch, Pencil, Trash2 } from '@lucide/vue';
 import { computed, onMounted, shallowRef, watch } from 'vue';
@@ -92,17 +96,36 @@ function cancelEdit(): void {
   draft.value = null;
 }
 
+/** Save's reason when it's off (UI clarity, pass 2); null while it's on. */
+const saveBlocked = computed((): string | null => {
+  if (draft.value === null) return null;
+  if (draft.value.length === 0) return t('projects.environments.saveNone');
+  return environmentsValid(draft.value) ? null : t('projects.environments.saveUnnamed');
+});
+
+// Set before the first await: Save and Remove ask first, so a double press would otherwise ask, and act, twice.
+let saving = false;
+let removing = false;
+
 async function save(): Promise<void> {
-  if (
-    project.value &&
-    draft.value &&
-    (await saveEnvironments(ctx, project.value, draft.value, settings.settings['safety.ladder']))
-  )
-    cancelEdit();
+  if (saving || !project.value || !draft.value) return;
+  saving = true;
+  try {
+    if (await saveEnvironments(ctx, project.value, draft.value, settings.settings['safety.ladder']))
+      cancelEdit();
+  } finally {
+    saving = false;
+  }
 }
 
 async function remove(): Promise<void> {
-  if (project.value) await removeProject(ctx, project.value);
+  if (removing || !project.value) return;
+  removing = true;
+  try {
+    await removeProject(ctx, project.value);
+  } finally {
+    removing = false;
+  }
 }
 </script>
 
@@ -210,15 +233,24 @@ async function remove(): Promise<void> {
               >
                 <span class="text-text-2">{{ t('projects.overview.envSuggestion') }}</span>
                 <code class="min-w-0 truncate">{{ envSuggestion }}</code>
-                <CommonButton
-                  size="icon-xs"
-                  variant="ghost"
-                  :aria-label="t('projects.overview.copySuggestion')"
-                  data-testid="projects.overview.copySuggestion"
-                  @click="copySuggestion"
-                >
-                  <Copy class="size-3" />
-                </CommonButton>
+                <CommonTooltipProvider :delay-duration="400">
+                  <CommonTooltip>
+                    <CommonTooltipTrigger as-child>
+                      <CommonButton
+                        size="icon-xs"
+                        variant="ghost"
+                        :aria-label="t('projects.overview.copySuggestion')"
+                        data-testid="projects.overview.copySuggestion"
+                        @click="copySuggestion"
+                      >
+                        <Copy class="size-3" />
+                      </CommonButton>
+                    </CommonTooltipTrigger>
+                    <CommonTooltipContent data-testid="projects.overview.copySuggestion.tooltip">{{
+                      t('projects.overview.copySuggestionTip')
+                    }}</CommonTooltipContent>
+                  </CommonTooltip>
+                </CommonTooltipProvider>
               </div>
 
               <section class="grid gap-2">
@@ -242,7 +274,14 @@ async function remove(): Promise<void> {
                     :saved="project.environments"
                     :ladder="settings.settings['safety.ladder']"
                   />
-                  <div class="flex justify-end gap-2">
+                  <div class="flex items-center justify-end gap-2">
+                    <p
+                      v-if="saveBlocked"
+                      class="text-text-2 me-auto text-xs"
+                      data-testid="projects.environments.saveBlocked"
+                    >
+                      {{ saveBlocked }}
+                    </p>
                     <CommonButton
                       size="sm"
                       variant="outline"
@@ -252,7 +291,7 @@ async function remove(): Promise<void> {
                     >
                     <CommonButton
                       size="sm"
-                      :disabled="!environmentsValid(draft)"
+                      :disabled="saveBlocked !== null"
                       data-testid="projects.environments.save"
                       @click="save"
                       >{{ t('projects.action.save') }}</CommonButton

@@ -24,7 +24,7 @@ onBeforeUnmount(() => store.bells--);
         :aria-label="
           store.unread > 0 ? t('notifications.bellUnread', { count: store.unread }) : t('notifications.bell')
         "
-        :title="t('notifications.bell')"
+        :title="t('notifications.command.show')"
         data-testid="notifications.bell"
       >
         <Bell class="size-3.5" />

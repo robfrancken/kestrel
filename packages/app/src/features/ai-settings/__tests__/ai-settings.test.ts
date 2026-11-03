@@ -190,6 +190,21 @@ describe('Settings → AI: providers', () => {
     expect((await opened.mock.createClient().ai.status()).defaultProviderId).toBe(ollama.id);
   });
 
+  // UI clarity, pass 2: Save and Test say why they're off, the first missing field first.
+  it('says why Save is off, and the reason follows the fields', async () => {
+    await openAi();
+    await click('ai-settings.add.other');
+    await waitFor('ai-settings.provider.dialog', WAIT_MS);
+    await type('ai-settings.provider.name', '');
+    await type('ai-settings.provider.baseUrl', '');
+    expect(text('ai-settings.provider.saveBlocked').trim()).toBe(t.dialog.nameNeeded);
+    await type('ai-settings.provider.name', 'LAN box');
+    expect(text('ai-settings.provider.saveBlocked').trim()).toBe(t.dialog.baseUrlNeeded);
+    await type('ai-settings.provider.baseUrl', 'https://models.example.com/v1');
+    expect(byTestId('ai-settings.provider.saveBlocked')).toBeNull();
+    expect((byTestId('ai-settings.provider.save') as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it('adds a preset with its base URL filled in, and refuses http to a remote host with the reason', async () => {
     await openAi();
     await click('ai-settings.add.ollama');

@@ -6,8 +6,13 @@ import {
   CommonLabel,
   CommonNativeSelect,
   CommonNativeSelectOption,
+  CommonTooltip,
+  CommonTooltipContent,
+  CommonTooltipProvider,
+  CommonTooltipTrigger,
 } from '@suite/ui-kit';
 import { ArrowDown, ArrowUp, Trash2 } from '@lucide/vue';
+import { computed, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import FileInput from '#app/shared/components/FileInput.vue';
@@ -24,6 +29,47 @@ const id = (field: string): string => `projects-server-jump-${props.index}-${fie
 const text = (value: string | number): string | null => (String(value).trim() === '' ? null : String(value));
 const set = <K extends keyof SshHop>(key: K, value: SshHop[K]): void =>
   emit('update', { ...props.hop, [key]: value });
+
+// UI clarity, pass 2: each icon button's tooltip names the jump host it acts on, and says why when it's off.
+interface HopAction {
+  key: 'up' | 'down' | 'remove';
+  icon: Component;
+  label: string;
+  tooltip: string;
+  disabled: boolean;
+  run(): void;
+}
+const actions = computed((): HopAction[] => {
+  const n = props.index + 1;
+  const first = props.index === 0;
+  const last = props.index === props.count - 1;
+  return [
+    {
+      key: 'up',
+      icon: ArrowUp,
+      label: t('projects.servers.form.up'),
+      tooltip: first ? t('projects.servers.form.upFirst', { n }) : t('projects.servers.form.upTip', { n }),
+      disabled: first,
+      run: () => emit('move', -1),
+    },
+    {
+      key: 'down',
+      icon: ArrowDown,
+      label: t('projects.servers.form.down'),
+      tooltip: last ? t('projects.servers.form.downLast', { n }) : t('projects.servers.form.downTip', { n }),
+      disabled: last,
+      run: () => emit('move', 1),
+    },
+    {
+      key: 'remove',
+      icon: Trash2,
+      label: t('projects.servers.form.removeJump'),
+      tooltip: t('projects.servers.form.removeJumpTip', { n }),
+      disabled: false,
+      run: () => emit('remove'),
+    },
+  ];
+});
 </script>
 
 <template>
@@ -31,37 +77,29 @@ const set = <K extends keyof SshHop>(key: K, value: SshHop[K]): void =>
     <legend class="px-1 text-xs font-medium">
       {{ t('projects.servers.form.jumpHost', { n: index + 1 }) }}
     </legend>
-    <div class="flex justify-end gap-1">
-      <CommonButton
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        :disabled="index === 0"
-        :aria-label="t('projects.servers.form.up')"
-        :data-testid="`${base}.up`"
-        @click="emit('move', -1)"
-        ><ArrowUp class="size-3.5"
-      /></CommonButton>
-      <CommonButton
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        :disabled="index === count - 1"
-        :aria-label="t('projects.servers.form.down')"
-        :data-testid="`${base}.down`"
-        @click="emit('move', 1)"
-        ><ArrowDown class="size-3.5"
-      /></CommonButton>
-      <CommonButton
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        :aria-label="t('projects.servers.form.removeJump')"
-        :data-testid="`${base}.remove`"
-        @click="emit('remove')"
-        ><Trash2 class="size-3.5"
-      /></CommonButton>
-    </div>
+    <CommonTooltipProvider :delay-duration="400">
+      <div class="flex justify-end gap-1">
+        <CommonTooltip v-for="action in actions" :key="action.key">
+          <CommonTooltipTrigger as-child>
+            <!-- pointer-events stay on while it's off, so hovering still shows why. -->
+            <CommonButton
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              class="disabled:pointer-events-auto"
+              :disabled="action.disabled"
+              :aria-label="action.label"
+              :data-testid="`${base}.${action.key}`"
+              @click="action.run()"
+              ><component :is="action.icon" class="size-3.5"
+            /></CommonButton>
+          </CommonTooltipTrigger>
+          <CommonTooltipContent :data-testid="`${base}.${action.key}.tooltip`">{{
+            action.tooltip
+          }}</CommonTooltipContent>
+        </CommonTooltip>
+      </div>
+    </CommonTooltipProvider>
     <div class="grid grid-cols-2 gap-2">
       <div class="grid gap-1">
         <CommonLabel :for="id('alias')">{{ t('projects.servers.form.alias') }}</CommonLabel>

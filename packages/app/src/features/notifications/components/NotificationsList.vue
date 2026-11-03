@@ -1,7 +1,14 @@
 <script setup lang="ts">
 import type { SuiteNotification } from '@suite/contracts';
-import { CommonButton } from '@suite/ui-kit';
+import {
+  CommonButton,
+  CommonTooltip,
+  CommonTooltipContent,
+  CommonTooltipProvider,
+  CommonTooltipTrigger,
+} from '@suite/ui-kit';
 import { CircleAlert, CircleCheck, Info } from '@lucide/vue';
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { useShell } from '#app/shell/use-shell';
@@ -30,20 +37,37 @@ function choose(notification: SuiteNotification): void {
   if (notification.link !== null) openNotification(ctx, notification);
   else void store.markRead(ctx.core, [notification.id]).catch(() => undefined);
 }
+
+/** Mark all read's tooltip (UI clarity, pass 2): how many it marks, or why it's off. */
+const markAllTip = computed(() =>
+  store.unread === 0
+    ? t('notifications.markAllNone')
+    : t('notifications.markAllTip', { count: store.unread }, store.unread),
+);
 </script>
 
 <template>
   <section class="grid" data-testid="notifications.list">
     <header class="border-line-faint flex items-center gap-2 border-b px-3 py-2">
       <h2 class="text-text flex-1 text-lg font-semibold">{{ t('notifications.title') }}</h2>
-      <CommonButton
-        size="xs"
-        variant="ghost"
-        :disabled="store.unread === 0"
-        data-testid="notifications.markAllRead"
-        @click="store.markRead(ctx.core)"
-        >{{ t('notifications.markAllRead') }}</CommonButton
-      >
+      <CommonTooltipProvider :delay-duration="400">
+        <CommonTooltip>
+          <CommonTooltipTrigger as-child>
+            <CommonButton
+              size="xs"
+              variant="ghost"
+              class="disabled:pointer-events-auto"
+              :disabled="store.unread === 0"
+              data-testid="notifications.markAllRead"
+              @click="store.markRead(ctx.core)"
+              >{{ t('notifications.markAllRead') }}</CommonButton
+            >
+          </CommonTooltipTrigger>
+          <CommonTooltipContent data-testid="notifications.markAllRead.tooltip">{{
+            markAllTip
+          }}</CommonTooltipContent>
+        </CommonTooltip>
+      </CommonTooltipProvider>
     </header>
     <p v-if="store.items.length === 0" class="text-text-2 p-4 text-center text-sm">
       {{ t('notifications.empty') }}

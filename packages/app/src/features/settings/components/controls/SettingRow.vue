@@ -1,7 +1,14 @@
 <script setup lang="ts">
 import { RotateCcw } from '@lucide/vue';
 import type { SettingKey } from '@suite/contracts';
-import { CommonButton, CommonLabel } from '@suite/ui-kit';
+import {
+  CommonButton,
+  CommonLabel,
+  CommonTooltip,
+  CommonTooltipContent,
+  CommonTooltipProvider,
+  CommonTooltipTrigger,
+} from '@suite/ui-kit';
 import { computed, useId } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -21,6 +28,12 @@ const label = computed(() => text.label(props.settingKey));
 const description = computed(() => text.description(props.settingKey));
 // A record, object or list of checkboxes has no single control a label can point at.
 const single = !['record', 'object', 'enumList'].includes(setting.descriptor.kind);
+// UI clarity, pass 2: Reset's tooltip says what it resets, or that there is nothing to reset.
+const resetTip = computed(() =>
+  setting.isDefault.value
+    ? t('settings.resetNone', { name: label.value })
+    : t('settings.resetLabel', { name: label.value }),
+);
 </script>
 
 <template>
@@ -40,15 +53,23 @@ const single = !['record', 'object', 'enumList'].includes(setting.descriptor.kin
         {{ description }}
       </p>
     </div>
-    <CommonButton
-      variant="ghost"
-      :disabled="setting.isDefault.value"
-      :aria-label="t('settings.resetLabel', { name: label })"
-      :data-testid="`${base}.reset`"
-      @click="setting.reset()"
-    >
-      <RotateCcw />{{ t('settings.reset') }}
-    </CommonButton>
+    <CommonTooltipProvider :delay-duration="400">
+      <CommonTooltip>
+        <CommonTooltipTrigger as-child>
+          <CommonButton
+            variant="ghost"
+            class="disabled:pointer-events-auto"
+            :disabled="setting.isDefault.value"
+            :aria-label="t('settings.resetLabel', { name: label })"
+            :data-testid="`${base}.reset`"
+            @click="setting.reset()"
+          >
+            <RotateCcw />{{ t('settings.reset') }}
+          </CommonButton>
+        </CommonTooltipTrigger>
+        <CommonTooltipContent :data-testid="`${base}.reset.tooltip`">{{ resetTip }}</CommonTooltipContent>
+      </CommonTooltip>
+    </CommonTooltipProvider>
     <div class="col-span-2" :aria-describedby="description ? `${id}-description` : undefined">
       <SettingControl
         :id="id"
