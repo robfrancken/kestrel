@@ -65,9 +65,13 @@ describe('hot exit', () => {
         element.textContent?.includes('Unsaved changes in SQL files of'),
       );
     await until(() => toast() !== undefined);
-    const action = [...(toast()?.querySelectorAll('button') ?? [])].find(
-      (button) => button.textContent?.trim() === 'Open',
+    const action = [...(toast()?.querySelectorAll('button') ?? [])].find((button) =>
+      button.textContent?.trim().startsWith('Open '),
     );
+    // The action names the connection it opens, as the title does.
+    const name = action?.textContent?.trim().slice('Open '.length) ?? '';
+    expect(name).not.toBe('');
+    expect(toast()?.textContent).toContain(`Unsaved changes in SQL files of ${name}`);
     expect(action).toBeDefined();
     action?.click();
     await until(() => app!.shell.workspace.activeConnectionId === CONNECTION_IDS.localSqlite);

@@ -318,8 +318,10 @@ export interface SettingsSectionDefinition {
 
 /** A section header's link (Home's approved design): "All projects →", "Show all 14 →", "+ Add server". */
 export interface HomeSectionLink {
-  /** i18n key, or a reactive function returning one; it gets `{ count }` from the section's `count()`. */
+  /** i18n key, or a reactive function returning one; it gets `{ count }` from the section's `count()`, plus `params()`. */
   label: string | (() => string);
+  /** Reactive. More values for the label ("{name}'s timeline"). */
+  params?(): Record<string, unknown>;
   /** `arrow` after the label goes somewhere or shows more; `add` before it creates something. */
   icon: 'arrow' | 'add';
   run(): unknown;

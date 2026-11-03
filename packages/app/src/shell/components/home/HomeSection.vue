@@ -17,7 +17,7 @@ const link = computed(() => {
   const link = props.section.link;
   if (!link || !(link.when?.() ?? true)) return null;
   const label = typeof link.label === 'function' ? link.label() : link.label;
-  return { icon: link.icon, text: t(label, { count: count.value }) };
+  return { icon: link.icon, text: t(label, { ...link.params?.(), count: count.value }) };
 });
 
 /** Runs a section's action or link; a failure is the feature's to show, so Home stays as it is. */

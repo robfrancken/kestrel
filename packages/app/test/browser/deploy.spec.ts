@@ -294,7 +294,7 @@ test('a run on several Servers that fails after the switch offers Roll back all'
   await expect(page.getByTestId('deploy.run.kind')).toHaveText('Rollback', { timeout: 30_000 });
 });
 
-test('Home’s Recent deploys opens a run, and All deploys opens the applet', async ({ page }) => {
+test('Home’s Recent deploys opens a run, and its header link opens the applet', async ({ page }) => {
   await openDeploy(page);
   await page.getByTestId('shell.rail.home').click();
   const section = page.getByTestId('home.section.deploys');

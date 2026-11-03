@@ -123,7 +123,7 @@ describe('import wizard', () => {
     // Step 3: TablePlus can't import passwords; say why instead of offering it.
     await waitFor('import-connections.passwords');
     expect(byTestId('import-connections.passwords.toggle')).toBeNull();
-    expect(byTestId('import-connections.passwords')?.textContent).toContain('keychain');
+    expect(byTestId('import-connections.passwords')?.textContent).toContain("your system's secret storage");
     await click('import-connections.next');
 
     // Step 4: the target group.

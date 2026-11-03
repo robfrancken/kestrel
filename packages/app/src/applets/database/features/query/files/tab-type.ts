@@ -53,11 +53,14 @@ export function offerKeptFiles(ctx: FeatureContext, open: (connectionId: string)
   for (const bucket of workspace.connections) {
     if (!bucket.tabs.some((tab) => fileOf(tab)?.modified === true)) continue;
     const connectionId = bucket.connectionId;
+    const name = connections.byId(connectionId)?.name ?? '';
     ctx.toasts.show({
       kind: 'info',
-      title: ctx.i18n.t('query.file.toast.kept', { connection: connections.byId(connectionId)?.name ?? '' }),
+      title: ctx.i18n.t('query.file.toast.kept', { connection: name }),
       action: {
-        label: ctx.i18n.t('query.file.toast.open'),
+        label: name
+          ? ctx.i18n.t('query.file.toast.openConnection', { connection: name })
+          : ctx.i18n.t('query.file.toast.open'),
         run: () => void open(connectionId).catch(() => undefined),
       },
     });
