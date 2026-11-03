@@ -122,7 +122,9 @@ describe('the OS notifier', () => {
     t.clients[0]?.emit('notification.posted', { notification: notification(null) });
     for (const shown of t.shown) shown.click();
     expect(t.state.focusCalls).toBe(3);
-    expect(t.requests).toEqual([{ kind: 'url', url: 'acme://shell/openTimeline?project=shop' }]);
+    expect(t.requests).toEqual([
+      { kind: 'url', url: 'acme://shell/openTimeline?project=shop', source: 'notification' },
+    ]);
   });
 
   it('subscribes again after a core restart, letting the old client go', async () => {

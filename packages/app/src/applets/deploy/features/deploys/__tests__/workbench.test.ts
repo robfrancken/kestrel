@@ -52,8 +52,9 @@ describe('the sidebar', () => {
 });
 
 describe('the empty states', () => {
-  it('says deploys belong to a Project without one', async () => {
+  it('says deploys belong to a Project without one, and offers to open a folder when there are none', async () => {
     app = await mountDeploy({ project: null });
+    app.mock.state.projectRecords.clear();
     await showDeploy(app, 'deploy.empty.noProject');
     expect(textOf('deploy.empty.noProject')).toContain('Deploys belong to a Project.');
     expect(textOf('deploy.empty.noProject')).toContain('each of its environments appears here');
@@ -61,6 +62,27 @@ describe('the empty states', () => {
     // UI clarity audit 2, item 30: with no environment to deploy to, Deploy… is off, as Roll back is.
     expect(app.shell.commands.enabled('deploy.deploy')).toBe(false);
     expect(app.shell.commands.enabled('deploy.rollback')).toBe(false);
+  });
+
+  // UI clarity audit 2, item 21: with Projects there, the way in is choosing one, not making another.
+  it('offers Choose a Project… when Projects exist but the window has none', async () => {
+    app = await mountDeploy({ project: null });
+    await showDeploy(app, 'deploy.empty.noProject');
+    await until(
+      () => byTestId('deploy.empty.noProject.action')?.textContent?.includes('Choose a Project…') === true,
+    );
+    expect(textOf('deploy.empty.noProject')).toContain('Pick which Project this window works on');
+    await click('deploy.empty.noProject.action');
+    await waitFor('projects.picker.menu');
+  });
+
+  // Review of #568: a Project whose folder is missing can't be chosen, so it doesn't count.
+  it('offers to open a folder when the only Project left has a missing folder', async () => {
+    app = await mountDeploy({ project: null });
+    app.mock.state.projectRecords.delete(PROJECT_IDS.shop);
+    app.mock.state.projectRecords.delete(PROJECT_IDS.broken);
+    await showDeploy(app, 'deploy.empty.noProject');
+    expect(byTestId('deploy.empty.noProject.action')?.textContent).toContain('Open folder as Project…');
   });
 
   it('offers to add an environment the recipe has no entry for, in the Recipe tab', async () => {

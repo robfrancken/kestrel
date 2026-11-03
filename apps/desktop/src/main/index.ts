@@ -624,7 +624,7 @@ if (!app.requestSingleInstanceLock()) {
   // a confirmation sheet first.
   app.on('open-url', (event, url) => {
     event.preventDefault();
-    openRequest({ kind: 'url', url });
+    openRequest({ kind: 'url', url, source: 'external' });
   });
   const registration = protocolRegistration({
     scheme: brand.executableName,

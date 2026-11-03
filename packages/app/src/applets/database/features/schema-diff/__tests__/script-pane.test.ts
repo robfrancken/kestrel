@@ -55,4 +55,16 @@ describe('the script pane', () => {
       expect(reason(action)).toBe('The checked differences need no statements');
     expect(wrapper?.text()).toContain('The checked differences need no statements');
   });
+
+  it('runs nothing when Apply is off: click, Enter and Space are ignored', async () => {
+    render(null);
+    const apply = wrapper!.get('[data-testid="schemaDiff.script.apply"]');
+    expect(apply.attributes('disabled')).toBeUndefined();
+    expect(apply.attributes('aria-disabled')).toBe('true');
+    await apply.trigger('click');
+    await apply.trigger('keydown', { key: 'Enter' });
+    await apply.trigger('keydown', { key: ' ' });
+    expect(wrapper!.emitted('apply')).toBeUndefined();
+    expect(reason('apply')).toBe('Check at least one difference first');
+  });
 });

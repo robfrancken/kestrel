@@ -25,16 +25,22 @@ const PREVIEW_LINES = 20;
 const kindLabel = (kind: string): string =>
   i18n.te(`handoffs.kind.${kind}`) ? t(`handoffs.kind.${kind}`) : kind;
 
-const title = computed(() => {
-  const kind = sheet.view?.kind;
-  return kind === 'ready' || kind === 'pickProject' || kind === 'pickTarget'
-    ? t('handoffs.sheet.title')
-    : t('handoffs.sheet.refusedTitle');
-});
-
 /** The applet the link opens in, and what it shows there (a `handoff.describe` noun phrase). */
 const applet = computed(() => appletLabel(sheet.pending?.link.spec.applet ?? ''));
 const what = computed(() => sheet.pending?.description ?? t('handoffs.sheet.thisLink'));
+
+// A link from one of the app's own OS notifications (02 §5.ba) names its applet and says where it came from; the
+// sheet makes the same checks either way.
+const fromNotification = computed(() => sheet.pending?.source === 'notification');
+
+const title = computed(() => {
+  const kind = sheet.view?.kind;
+  if (kind !== 'ready' && kind !== 'pickProject' && kind !== 'pickTarget')
+    return t('handoffs.sheet.refusedTitle');
+  return fromNotification.value
+    ? t('handoffs.sheet.notificationTitle', { applet: applet.value })
+    : t('handoffs.sheet.title');
+});
 
 const message = computed((): string => {
   const view = sheet.view;
@@ -96,6 +102,9 @@ const preview = computed(() => {
           message
         }}</CommonAlertDialogDescription>
       </CommonAlertDialogHeader>
+      <p v-if="fromNotification" class="text-text-2 text-xs" data-testid="handoffs.sheet.source">
+        {{ t('handoffs.sheet.fromNotification') }}
+      </p>
       <div v-if="preview !== null" class="grid gap-1">
         <p class="text-text-2 text-xs font-medium" data-testid="handoffs.sheet.previewCaption">
           {{ t('handoffs.sheet.carries') }}

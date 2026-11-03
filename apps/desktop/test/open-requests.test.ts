@@ -48,7 +48,15 @@ describe('parseOpenRequests', () => {
   it('reads a URL', () => {
     expect(
       parseOpenRequests(packaged('postgres://me@db.example.com:5432/app'), { cwd, isPackaged: true }),
-    ).toEqual([{ kind: 'url', url: 'postgres://me@db.example.com:5432/app' }]);
+    ).toEqual([{ kind: 'url', url: 'postgres://me@db.example.com:5432/app', source: 'external' }]);
+  });
+
+  // UI clarity audit 2, item 28: a link from outside the app is external, whatever it says about itself.
+  it('marks every URL external, even one that claims to come from a notification', () => {
+    const url = 'acme://shell/openTimeline?project=shop&source=notification';
+    expect(parseOpenRequests(packaged(url), { cwd, isPackaged: true })).toEqual([
+      { kind: 'url', url, source: 'external' },
+    ]);
   });
 
   it('turns a file:// URL into a path', () => {
@@ -136,10 +144,9 @@ describe('createOpenRequestRouter', () => {
 describe('app links (suite principles §5.2)', () => {
   it("turns the app's own scheme in argv into a url request", () => {
     const link = 'acme://shell/openTimeline?project=shop&env=production';
-    expect(parseOpenRequests(packaged(link), { cwd, isPackaged: true })).toEqual([
-      { kind: 'url', url: link },
-    ]);
-    expect(parseOpenRequests(dev(link), { cwd, isPackaged: false })).toEqual([{ kind: 'url', url: link }]);
+    const request = { kind: 'url', url: link, source: 'external' };
+    expect(parseOpenRequests(packaged(link), { cwd, isPackaged: true })).toEqual([request]);
+    expect(parseOpenRequests(dev(link), { cwd, isPackaged: false })).toEqual([request]);
   });
 });
 

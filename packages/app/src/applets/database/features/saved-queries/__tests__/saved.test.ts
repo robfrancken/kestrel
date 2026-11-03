@@ -17,6 +17,7 @@ import { attach } from '../composables/host';
 import { buildTree, createLibrary, followChanges } from '../composables/library';
 import feature from '../feature';
 import catalog from '../locales/en.json';
+import { inert, reasonOf } from '#app/shell/__tests__/tooltip';
 
 // Saved queries (WP 2.3 item 8, acceptance criterion 8). The fixtures: folder Reports with a subfolder Monthly;
 // "Top customers" (prod-eu) in Reports and "Orders this month" (global) in Monthly.
@@ -402,8 +403,9 @@ describe('savedQueries.saveDialog', () => {
       sql: 'SELECT 1',
       connectionId: CONNECTION_IDS.localSqlite,
     });
-    const confirm = await waitFor('saved-queries.save.confirm');
-    expect(confirm.hasAttribute('disabled')).toBe(true);
+    await waitFor('saved-queries.save.confirm');
+    expect(inert('saved-queries.save.confirm')).toBe(true);
+    expect(reasonOf('saved-queries.save.confirm')).toBe('Give the query a name first');
     // The footer says why Save is disabled, and the reason goes once there is a name.
     expect(byTestId('saved-queries.save.disabledReason')?.textContent?.trim()).toBe(
       'Give the query a name first',

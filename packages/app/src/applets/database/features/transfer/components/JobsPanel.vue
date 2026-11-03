@@ -94,24 +94,16 @@ const hasLog = (job: JobEntry): boolean =>
             :label="t(`transfer.jobs.status.${job.status}`)"
             :data-testid="`transfer.jobs.row.${job.jobId}.status`"
           />
-          <!-- A disabled button gets no pointer events: the wrapper carries the reason's tooltip. -->
-          <span
+          <CommonButton
             v-if="job.status === 'running'"
-            class="inline-flex"
-            :title="stopBlocked(job) ?? undefined"
-            :tabindex="stopBlocked(job) ? 0 : undefined"
-            :data-testid="`transfer.jobs.row.${job.jobId}.cancel.reason`"
+            size="sm"
+            variant="outline"
+            :disabled-reason="stopBlocked(job)"
+            :title="stopBlocked(job) ? undefined : t('transfer.jobs.stopHelp')"
+            :data-testid="`transfer.jobs.row.${job.jobId}.cancel`"
+            @click="cancel(job)"
+            >{{ t('transfer.jobs.stop') }}</CommonButton
           >
-            <CommonButton
-              size="sm"
-              variant="outline"
-              :disabled="stopBlocked(job) !== null"
-              :title="t('transfer.jobs.stopHelp')"
-              :data-testid="`transfer.jobs.row.${job.jobId}.cancel`"
-              @click="cancel(job)"
-              >{{ t('transfer.jobs.stop') }}</CommonButton
-            >
-          </span>
           <CommonButton
             v-if="job.status === 'ok' && job.outputPath"
             size="sm"

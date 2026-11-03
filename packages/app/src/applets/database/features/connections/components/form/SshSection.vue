@@ -71,7 +71,7 @@ const addBlocked = computed(() =>
       <CommonButton
         type="button"
         variant="outline"
-        :disabled="addBlocked !== null"
+        :disabled-reason="addBlocked"
         data-testid="connections.form.ssh.add"
         @click="bag.remap(store.addHop())"
       >

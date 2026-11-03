@@ -20,6 +20,7 @@ import AnswerText from '../components/AnswerText.vue';
 import { useAssistant } from '../composables/assistant';
 import feature from '../feature';
 import catalog from '../locales/en.json';
+import { inert, off, reasonOf } from '#app/shell/__tests__/tooltip';
 
 // WP 5.17 PR 7 (AI-5 to AI-9) on the mock's `ai` scenario, against a stand-in for the query tab (features never
 // import each other, so the query feature isn't here; the browser spec drives a real one): Ask shows the context
@@ -227,15 +228,14 @@ describe('the AI assistant (WP 5.17)', () => {
     standIn(app);
     await app.shell.commands.execute('ai.ask', { tabId: 'tab-1' });
     await waitFor('aiAssistant.ask');
-    const title = (id: string): string | null => byTestId(id)?.getAttribute('title') ?? null;
-    expect(title('aiAssistant.ask.send.reason')).toBe('Type what the SQL should do first');
-    expect(title('aiAssistant.ask.context.reason')).toBe('Type a request to see what is sent');
-    expect(byTestId('aiAssistant.ask.send')?.hasAttribute('disabled')).toBe(true);
+    expect(reasonOf('aiAssistant.ask.send')).toBe('Type what the SQL should do first');
+    expect(reasonOf('aiAssistant.ask.context')).toBe('Type a request to see what is sent');
+    expect(off('aiAssistant.ask.send')).toBe(true);
     assistant().setPrompt('customers with two orders');
     await settle();
-    expect(title('aiAssistant.ask.send.reason')).toBeNull();
-    expect(title('aiAssistant.ask.context.reason')).toBeNull();
-    expect(byTestId('aiAssistant.ask.send')?.hasAttribute('disabled')).toBe(false);
+    expect(reasonOf('aiAssistant.ask.send')).toBeNull();
+    expect(reasonOf('aiAssistant.ask.context')).toBeNull();
+    expect(off('aiAssistant.ask.send')).toBe(false);
   });
 
   it('a declined context sends nothing and leaves the box as it was', async () => {
@@ -280,13 +280,12 @@ describe('the AI assistant (WP 5.17)', () => {
     expect(byTestId('aiAssistant.panel.section.1.title')?.textContent?.trim()).toBe('Performance');
     expect(byTestId('aiAssistant.panel.section.2.title')?.textContent?.trim()).toBe('Risks');
     // The context chip is live once something was prepared, and says why it's disabled before then.
-    const reason = (): string | null =>
-      byTestId('aiAssistant.panel.context.reason')?.getAttribute('title') ?? null;
+    const reason = (): string | null => reasonOf('aiAssistant.panel.context');
     expect(reason()).toBeNull();
     assistant().explain.value = { ...assistant().explain.value!, phase: 'preparing', preview: null };
     await settle();
     expect(reason()).toBe('Wait for the request to be prepared');
-    expect(byTestId('aiAssistant.panel.context')?.hasAttribute('disabled')).toBe(true);
+    expect(inert('aiAssistant.panel.context')).toBe(true);
   });
 
   // WP 5.17 PR 8 (AI-7): Why is this slow?, from the plan alone.

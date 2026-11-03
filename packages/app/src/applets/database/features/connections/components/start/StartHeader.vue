@@ -79,9 +79,12 @@ const run = (id: string, args?: unknown): void => void ctx.commands.execute(id, 
         </CommonButton>
       </CommonDropdownMenuTrigger>
       <CommonDropdownMenuContent align="end">
-        <CommonDropdownMenuItem data-testid="connections.welcome.importFile" @select="actions.importFile()">{{
-          t('connections.welcome.importFile')
-        }}</CommonDropdownMenuItem>
+        <CommonDropdownMenuItem
+          :title="t('connections.file.importHint')"
+          data-testid="connections.welcome.importFile"
+          @select="actions.importFile()"
+          >{{ t('connections.welcome.importFile') }}</CommonDropdownMenuItem
+        >
         <CommonDropdownMenuItem
           v-if="ctx.commands.exists('connections.importExternal')"
           data-testid="connections.welcome.importExternal"

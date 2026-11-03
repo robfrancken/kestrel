@@ -10,7 +10,7 @@ A site's **Recipe** tab shows the recipe and edits it. Its first line says where
 - **No recipe yet. This one is suggested from the folder's files; nothing is written until you save it.**
 - When the section isn't valid, which part and why. The site then runs with what was detected.
 
-<DocsScreenshot name="sites-recipe" alt="shop’s Recipe tab: the recipe from its project.json waiting for approval, its processes web, vite and horizon, and its Runtimes, Services and Run branch, with Save to repository" caption="A site’s Recipe tab" light-only />
+<DocsScreenshot name="sites-recipe" alt="shop’s Recipe tab: the recipe from its project.json waiting for approval, its processes web, vite and horizon, and its Runtimes, Services and Run branch, with Write project file" caption="A site’s Recipe tab" light-only />
 
 The form has four parts:
 
@@ -19,7 +19,7 @@ The form has four parts:
 - **Services:** the compose file, and which of its services **Start all** starts. See [Services](./services.md).
 - **Run branch:** a branch's database, its setup and build commands, and `.env` values for [branch sites](./branches.md). A `.env` key that looks like a secret, such as `MAIL_PASSWORD`, is refused.
 
-**Save to repository** writes the project file, keeping anything in it this version of {brand} doesn't know. {brand} never stages or commits it: that's yours to do. In a Project with no project file yet, it asks first: **Write the project file?** **Discard changes** puts the form back.
+**Write project file** writes the project file, keeping anything in it this version of {brand} doesn't know. {brand} never stages or commits it: that's yours to do. In a Project with no project file yet, it asks first: **Write the project file?** **Discard changes** puts the form back.
 
 A command is a list of words, never a shell line: `&&`, pipes and redirections don't work in it.
 

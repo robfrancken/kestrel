@@ -193,6 +193,7 @@ async function start(): Promise<void> {
             type="submit"
             variant="default"
             :disabled="!canStart"
+            :disabled-reason="startBlocked"
             data-testid="transfer.export.start"
             >{{ t('transfer.export.start') }}</CommonButton
           >

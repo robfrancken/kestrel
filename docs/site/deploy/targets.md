@@ -4,7 +4,7 @@ A **target** is somewhere {applet.deploy} deploys to: one environment of the [Pr
 
 ## Targets
 
-The sidebar lists the Project's environments under **This project**, each with its tag, the server and folder it deploys to (such as **shop-prod · /var/www/shop**), or **No server linked**, and a dot for how its last deploy went. Without a Project, {applet.deploy} says **Deploys belong to a Project.**, with **Open folder as Project…**.
+The sidebar lists the Project's environments under **This project**, each with its tag, the server and folder it deploys to (such as **shop-prod · /var/www/shop**), or **No server linked**, and a dot for how its last deploy went. Without a Project in the window, {applet.deploy} says **Deploys belong to a Project.**, with **Choose a Project…** when you have Projects, or **Open folder as Project…** when you have none.
 
 Click an environment to show its target. The toolbar shows the release that's live, such as **main a1b2c3d · 2d**, and how careful a deploy there is, such as **Deploys: type to confirm** (see [Approve and go live](./deploying.md#approve-and-go-live)), with **Rollback…**, **Checks** and **Deploy**. Below are eight tabs:
 

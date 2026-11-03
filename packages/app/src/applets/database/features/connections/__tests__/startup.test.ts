@@ -15,6 +15,7 @@ import {
   waitFor,
   type TestApp,
 } from './helpers';
+import { off } from '#app/shell/__tests__/tooltip';
 
 // Database 1.x §7.1 (CONN-11): the form's collapsed Startup section, its summary and the startup SQL's inline
 // problems.
@@ -112,18 +113,18 @@ describe('the Startup section', () => {
       "Statement 4: USE switches databases; choose the connection's database instead.",
       "Statement 5: executable comments (/*! … */ or /*M! … */) aren't allowed in startup SQL.",
     ]);
-    expect(input('connections.form.save').disabled).toBe(true);
+    expect(off('connections.form.save')).toBe(true);
 
     store.draft!.startupSql = "SET NAMES utf8mb4; SET @x = '\\', GLOBAL max_connections = 1 -- '";
     expect(await problems()).toEqual([
       "Startup SQL can't contain a backslash on this engine: the server's settings decide whether it escapes a quote.",
     ]);
-    expect(input('connections.form.save').disabled).toBe(true);
+    expect(off('connections.form.save')).toBe(true);
 
     store.draft!.startupSql = 'SET NAMES utf8mb4; SELECT 1';
     expect(await problems()).toEqual([]);
     expect(byTestId('connections.form.startup.allowed')?.textContent).toContain('2 statements, all allowed');
-    expect(input('connections.form.save').disabled).toBe(false);
+    expect(off('connections.form.save')).toBe(false);
   });
 
   it('round-trips both fields when another field is edited, and stores blank SQL as null', async () => {

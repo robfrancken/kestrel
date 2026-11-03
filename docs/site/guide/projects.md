@@ -6,11 +6,11 @@ Projects are personal: they live on your computer. A team can share a Project's 
 
 ## Open a folder as a Project
 
-1. Click the Project picker at the left of the title bar (it reads **No project** until you choose one) and choose **Open folder as Project…**. You can also click **New project** on [Home](./home.md), or run **Open folder as Project…** from the command palette.
+1. Click the Project picker at the left of the title bar (it reads **No Project** until you choose one) and choose **Open folder as Project…**. You can also click **Open folder as Project…** on [Home](./home.md), or run **Open folder as Project…** from the command palette.
 2. Choose the codebase's folder.
 3. {brand} looks at the folder and shows what it found. Check the **Name**.
-4. Set up its **Environments**: give each a name and a **Protection level**, its environment tag (local, development, testing, staging or production). A new Project starts with one, **Local**; **Add environment** adds another. If the folder already has a project file, it brings its own environments and these are ignored.
-5. Click **Create Project**.
+4. Set up its **Environments**: give each a name and an **Environment** (local, development, testing, staging or production), which says how careful {brand} is there. A new Project starts with one, **Local**; **Add environment** adds another. If the folder already has a project file, it brings its own environments and these are left out: {brand} says so once the Project is open.
+5. Click **Open as Project**.
 
 <DocsScreenshot name="open-folder" alt="The Open folder as Project dialog for /Users/dev/Code/blog, with its name, what was detected in the folder and one Local environment" caption="Open folder as Project" />
 
@@ -20,10 +20,10 @@ Projects are personal: they live on your computer. A team can share a Project's 
 
 The title bar shows the window's Project and environment, and lets you change them. Each window has its own, so you can work on production in one window and on your local copy in another.
 
-<DocsScreenshot name="project-picker" alt="The Project picker open, with No project, the Projects shop, broken and old-shop (Folder missing), Open folder as Project… and Manage Projects…" caption="The Project picker" light-only />
+<DocsScreenshot name="project-picker" alt="The Project picker open, with No Project, the Projects shop, broken and old-shop (Folder missing), Open folder as Project… and Manage Projects…" caption="The Project picker" light-only />
 
-- **The Project picker** lists **No project** and your Projects, then **Open folder as Project…** and **Manage Projects…**. A Project whose folder has gone shows **Folder missing** and can't be chosen until you [locate it](#when-a-folder-moves). Press <kbd>⌥⌘P</kbd> / <kbd>Ctrl+Alt+P</kbd> to **Switch Project…** from the keyboard.
-- **The environment picker**, next to it, shows once a Project is chosen. It lists the Project's environments, each with its tag, and **Edit environments…**. Press <kbd>⌥⌘N</kbd> / <kbd>Ctrl+Alt+N</kbd> to **Switch environment…**.
+- **The Project picker** lists **No Project** and your Projects, then **Open folder as Project…** and **Manage Projects…**. A Project whose folder has gone shows **Folder missing** and can't be chosen until you [locate it](#when-a-folder-moves). Press <kbd>⌥⌘P</kbd> / <kbd>Ctrl+Alt+P</kbd> to **Switch Project…** from the keyboard.
+- **The environment picker**, next to it, shows once a Project is chosen. Its pill is the Project environment; the status bar's pill in {applet.database} is the open connection's, and the window colour follows the connection while one is open. It lists the Project's environments, each with its tag, and **Edit environments…**. Press <kbd>⌥⌘N</kbd> / <kbd>Ctrl+Alt+N</kbd> to **Switch environment…**.
 
 <DocsScreenshot name="environment-picker" alt="The environment picker open on shop, listing Local, Staging and Production with their tags, and Edit environments…" caption="The environment picker" light-only />
 
@@ -36,13 +36,13 @@ The environment you choose decides:
 
 ## The Projects overview
 
-Open it with **Manage Projects…** in the Project picker, **Show Project overview** in the command palette, or **All projects** on Home. Your Projects are listed on the left; the one you pick shows on the right, with its folder, **Remove Project…**, and two tabs: **Overview** and **Timeline**.
+Open it with **Manage Projects…** in the Project picker, **Show Project overview** in the command palette, or **All Projects** on Home; with no Projects yet, it opens on **Open folder as Project…**. Your Projects are listed on the left; the one you pick shows on the right, with its folder, **Delete Project…**, and two tabs: **Overview** and **Timeline**.
 
 <DocsScreenshot name="projects-overview" alt="The Projects overview on shop, scrolled to its environments: what was detected in its folder, the database in .env, and Local, Staging and Production with their linked connections and the server shop-prod, each with New scratchpad, Show the Project timeline, Link existing… and Create new…" caption="The Projects overview" light-only />
 
 The **Overview** tab shows, from the top:
 
-- **The project file's state:** **Environments come from the project file in the repository.**, or **Local only: environments are stored on this computer.** with **Save to repository**, or **The project file is invalid** with the line and the problem. See [The project file](#the-project-file).
+- **The project file's state:** **Environments come from the project file in the repository.**, or **Local only: environments are stored on this computer.** with **Write project file**, or **The project file is invalid** with the line and the problem. See [The project file](#the-project-file).
 - **Detected:** what {brand} found in the folder.
 - **Database in .env:** when the project's `.env` names a database, its driver, host, port, database and user (never the password), with a button to copy them. {brand} never creates a connection from it on its own; use the details in **New connection**.
 - **Environments:** one card per environment, with its tag.
@@ -67,9 +67,9 @@ When you delete a connection or a server, its links go too.
 
 If a Project's folder is moved or deleted, Home and the overview say **Folder not found**. Click **Locate…** (or **Locate folder…** on Home) and choose where the folder is now. The Project keeps its environments and links.
 
-### Removing a Project
+### Deleting a Project
 
-**Remove Project…** removes the Project from {brand}, after asking. It deletes the Project's links, its timeline (approvals and blocks), its deploy history and its code runs on this computer, and it can't be undone. The folder and its project file are left as they are.
+**Delete Project…** deletes the Project from {brand}, after asking. It deletes the Project's links, its timeline (approvals and blocks), its deploy history and its code runs on this computer, and it can't be undone. The folder and its project file are left as they are.
 
 ## Editing environments
 
@@ -77,7 +77,7 @@ Click **Edit environments…** in the overview or in the environment picker. Eac
 
 <DocsScreenshot name="projects-environments" alt="The Environments editor in the Projects overview, with Local, Staging and Production rows, each with a name, a tag and a remove button, and Add environment" caption="Editing environments" light-only />
 
-- The tag, shown as **Protection level**, decides the environment's colour and how careful {brand} is before risky actions on everything linked to the environment. Production is the strictest. It's saved with the Project, and in its project file when it has one.
+- The tag, shown as **Environment**, decides the environment's colour and how careful {brand} is before risky actions on everything linked to the environment. Production is the strictest. It's saved with the Project, and in its project file when it has one.
 - A tag that makes {brand} less careful than before shows **Looser than before**, and **Save** asks first (**Lower protection**). You can raise it again later.
 - Each environment also has a **key**, made from its first name, such as `staging`. Links, the project file and [links you share](./command-palette.md#links) use the key, so renaming an environment later keeps everything pointing at it.
 - Removing an environment that has links asks first and names them: **These are unlinked**. The connections and servers themselves stay.
@@ -101,7 +101,7 @@ A Project's environments can live in a file committed to the repository, so the 
 }
 ```
 
-- **Save to repository**, in the overview, writes the file from the environments you set up. It never commits or stages anything; that's up to you.
+- **Write project file**, in the overview, writes the file from the environments you set up. It never commits or stages anything; that's up to you.
 - Once the file exists, it's where the environments come from. Edit them in {brand} or in the file: {brand} notices changes to the file and keeps the parts it doesn't know as they are.
 - Each applet keeps its own settings for the Project in its own key: `safety` holds the [team floors](./safety.md#team-floors), `code` says where {applet.code} runs scratchpads in each environment (see [Targets](../code/targets.md)), `review` holds the team's [checklists](../review/checklists.md), and `deploy` holds the [deploy recipe](../deploy/recipe.md).
 - **No secrets.** The file must not contain passwords, tokens, passphrases, private keys, user names, or connection and server ids, at any depth: a file that does is invalid. Host names are fine. Each person links their own connections and servers.

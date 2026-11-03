@@ -81,7 +81,7 @@ Under the cards:
 - **Import VS Code theme…** reads a VS Code colour theme (a `.json` file, or a `.vsix` extension) and converts it. A preview shows the converted theme and any problems; choose its **Name** and **File name**, then **Save**. Nothing in the file is run. This needs the desktop app.
 - **New from current…** writes the theme you're using as a new file in the themes folder, to start from.
 - **Open themes folder** shows the folder in your file manager.
-- **Remove…**, on a custom theme's card, deletes its file.
+- **Delete theme…**, on a custom theme's card, deletes its file, after asking.
 
 {brand} picks up changes to the files as you save them. It checks each custom theme and lists any problems on its card: text without enough contrast to read, a colour it can't read, a setting it doesn't know, or a production colour that isn't red. A theme with problems still works, but environment colours that break the rules are replaced by the base theme's. If a file stops being valid JSON, {brand} keeps using its last good version.
 
@@ -143,16 +143,16 @@ Lowering the production default asks you first, and turning it off asks you to t
 
 ## Protected environments
 
-How careful {brand} is before a risky action outside SQL, such as running code, deploying or creating a server: a rung of [the safety ladder](./safety.md) for each environment tag and kind of action.
+How careful {brand} is before a risky action outside SQL, such as running code, deploying or creating a server: a rung of [the safety ladder](./safety.md) for each environment and kind of action.
 
-<DocsScreenshot name="settings-protection" alt="Settings, Protected environments: a grid of rungs for each environment tag and kind of action, a Database read-only for code runs switch per tag, what each rung means, and Reset to defaults" caption="Settings: Protected environments" light-only />
+<DocsScreenshot name="settings-protection" alt="Settings, Protected environments: a grid of rungs for each environment and kind of action, a Database read-only for code runs switch per environment, what each rung means, and Reset to defaults" caption="Settings: Protected environments" light-only />
 
-| Setting or action                    | What it does                                                                                                                                                                                                                                                        |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Rung per environment**             | For each environment tag and kind of action (**Write**, **Destructive**, **Run code**, **Deploy**, **Provision**): **Allow**, **Confirm**, **Preview first**, **Type the name** or **Block**. A rung looser than the default says so.                               |
-| **Database read-only for code runs** | Per environment tag: {applet.code}'s runs start at the **Read-only** [run level](../code/query-lens.md#run-levels), where the database refuses writes, until you allow writes. On by default for production; turned off there, it says **Looser than the default**. |
-| **Reset to defaults**                | Puts the whole ladder back to its defaults.                                                                                                                                                                                                                         |
-| **Team floors**                      | With a Project chosen, the rungs its project file sets for each of its environments, and where each rung in force comes from. Read-only: edit the project file to change them.                                                                                      |
+| Setting or action                    | What it does                                                                                                                                                                                                                                                    |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Rung per environment**             | For each environment and kind of action (**Write**, **Destructive**, **Run code**, **Deploy**, **Provision**): **Allow**, **Confirm**, **Preview first**, **Type the name** or **Block**. A rung looser than the default says so.                               |
+| **Database read-only for code runs** | Per environment: {applet.code}'s runs start at the **Read-only** [run level](../code/query-lens.md#run-levels), where the database refuses writes, until you allow writes. On by default for production; turned off there, it says **Looser than the default**. |
+| **Reset to defaults**                | Puts the whole ladder back to its defaults.                                                                                                                                                                                                                     |
+| **Team floors**                      | With a Project chosen, the rungs its project file sets for each of its environments, and where each rung in force comes from. Read-only: edit the project file to change them.                                                                                  |
 
 SQL in {applet.database} follows each connection's safe mode instead; team floors only make it stricter. **Safety settings** goes to the [Safety](#safety) section.
 
@@ -169,7 +169,7 @@ SQL in {applet.database} follows each connection's safe mode instead; team floor
 
 ## Servers
 
-The SSH servers every applet can use: **New server**, and for each server **Test**, **Edit** and **Remove**. [Servers](./servers.md) explains them.
+The SSH servers every applet can use: **New server**, and for each server **Test**, **Edit** and **Delete server…**. [Servers](./servers.md) explains them.
 
 <DocsScreenshot name="settings-servers" alt="Settings, Servers section: New server, and the server shop-prod with its address, Production tag, Test, Edit and Remove, after a successful test" caption="Settings: Servers" />
 

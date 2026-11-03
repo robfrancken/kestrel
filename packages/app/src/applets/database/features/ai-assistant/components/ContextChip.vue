@@ -15,27 +15,19 @@ const view = (): void => void shell.commands.execute('ai.viewContext').catch(() 
 </script>
 
 <template>
-  <!-- A disabled button gets no pointer events: the wrapper carries the reason's tooltip. -->
-  <span
-    class="inline-flex"
-    :title="blocked ?? undefined"
-    :tabindex="blocked ? 0 : undefined"
-    :data-testid="`${testid}.reason`"
+  <CommonButton
+    variant="outline"
+    size="xs"
+    :disabled-reason="blocked"
+    :title="blocked ? undefined : t('aiAssistant.chip.view')"
+    :data-testid="testid"
+    @click="view"
   >
-    <CommonButton
-      variant="outline"
-      size="xs"
-      :disabled="!!blocked"
-      :title="t('aiAssistant.chip.view')"
-      :data-testid="testid"
-      @click="view"
-    >
-      <Eye aria-hidden="true" />
-      {{
-        preview && preview.blocked === null
-          ? t('aiAssistant.chip.tokens', { count: preview.estimatedTokens }, preview.estimatedTokens)
-          : t('aiAssistant.chip.label')
-      }}
-    </CommonButton>
-  </span>
+    <Eye aria-hidden="true" />
+    {{
+      preview && preview.blocked === null
+        ? t('aiAssistant.chip.tokens', { count: preview.estimatedTokens }, preview.estimatedTokens)
+        : t('aiAssistant.chip.label')
+    }}
+  </CommonButton>
 </template>

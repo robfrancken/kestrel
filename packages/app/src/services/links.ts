@@ -52,16 +52,17 @@ export function createLinkService(deps: LinkDeps): LinkService {
   };
 
   return {
-    async open(url, { external }) {
+    async open(url, { external, source }) {
+      const from = { external, ...(source && { source }) };
       let request: Parameters<LinkPresenter['present']>[0];
       try {
         const parsed = parseDeepLink(url, deps.scheme);
         const link = { ...parsed, payload: linkPayload(parsed.commandId, parsed.payload) };
-        request = { external, link, problem: null, description: deps.describe(link.commandId, link.payload) };
+        request = { ...from, link, problem: null, description: deps.describe(link.commandId, link.payload) };
       } catch (error) {
         const problem = problemOf(error);
         if (problem === null) throw error;
-        request = { external, link: null, problem, description: null };
+        request = { ...from, link: null, problem, description: null };
       }
       await deps.presenter().present(request);
     },

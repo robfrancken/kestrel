@@ -285,6 +285,7 @@ async function apply(): Promise<void> {
         <CommonButton
           :variant="plan?.target?.replaced ? 'destructive' : 'default'"
           :disabled="!canApply"
+          :disabled-reason="applyBlocked"
           :aria-describedby="stale ? 'clone-stale' : undefined"
           data-testid="clone.apply"
           @click="apply"

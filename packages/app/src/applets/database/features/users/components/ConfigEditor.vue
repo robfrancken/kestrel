@@ -111,7 +111,7 @@ function add(): void {
           data-testid="users.settings.newValue"
         />
       </div>
-      <CommonButton size="sm" :disabled="addBlocked !== null" data-testid="users.settings.add" @click="add">{{
+      <CommonButton size="sm" :disabled-reason="addBlocked" data-testid="users.settings.add" @click="add">{{
         t('users.settings.add')
       }}</CommonButton>
       <span

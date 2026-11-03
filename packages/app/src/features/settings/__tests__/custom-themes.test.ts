@@ -16,7 +16,7 @@ import {
 } from './helpers';
 
 // Theming design §5 (Settings UI): custom themes among the cards with a badge and their problems, Import VS Code
-// theme… with its preview dialog, New from current…, Open themes folder and Remove…, on the mock core.
+// theme… with its preview dialog, New from current…, Open themes folder and Delete theme…, on the mock core.
 
 type App = MountedApp & { mock: MockCore };
 let app: App | null = null;
@@ -121,12 +121,17 @@ describe('custom theme cards', () => {
   });
 });
 
-describe('Remove…', () => {
-  it('asks, then removes the theme file and its card', async () => {
+describe('Delete theme…', () => {
+  it('asks, then deletes the theme file and its card', async () => {
     app = await openAppearance('themes');
     await until(() => card('custom:midnight') !== null);
+    expect(byTestId('settings.themes.card.custom:midnight.remove')?.textContent?.trim()).toBe(
+      'Delete theme…',
+    );
     byTestId('settings.themes.card.custom:midnight.remove')?.click();
-    (await waitFor('shell.dialog.confirm')).click();
+    const confirm = await waitFor('shell.dialog.confirm');
+    expect(confirm.textContent?.trim()).toBe('Delete theme');
+    confirm.click();
     await until(() => card('custom:midnight') === null);
     expect(app.mock.state.customThemes.has('midnight')).toBe(false);
   });

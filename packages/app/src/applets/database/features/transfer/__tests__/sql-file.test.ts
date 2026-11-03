@@ -17,6 +17,7 @@ import {
   watchRequests,
   type TestApp,
 } from './helpers';
+import { off } from '#app/shell/__tests__/tooltip';
 
 // WP 2.5 item 6: the run-SQL-file dialog. The core's summary (statement kinds, destructive reasons) is confirmed
 // through executionConfirm; stopOnError is the user's; the job runs on in the jobs panel.
@@ -57,10 +58,10 @@ describe('run SQL file', () => {
   it('says why Run is disabled, and drops the reason once a file is chosen', async () => {
     await openDialog(CONNECTION_IDS.localSqlite);
     expect(text('transfer.sqlFile.disabledReason')).toBe('Choose a SQL file first');
-    expect((byTestId('transfer.sqlFile.start') as HTMLButtonElement).disabled).toBe(true);
+    expect(off('transfer.sqlFile.start')).toBe(true);
     await type('transfer.sqlFile.path', '/sql/seed.sql');
     expect(byTestId('transfer.sqlFile.disabledReason')).toBeNull();
-    expect((byTestId('transfer.sqlFile.start') as HTMLButtonElement).disabled).toBe(false);
+    expect(off('transfer.sqlFile.start')).toBe(false);
   });
 
   it('stops on the first error by default; the user can turn that off', async () => {

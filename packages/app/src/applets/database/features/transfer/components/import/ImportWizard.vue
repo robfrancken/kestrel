@@ -184,12 +184,18 @@ async function commit(): Promise<void> {
             v-if="step !== 'options'"
             type="submit"
             :disabled="!canContinue"
+            :disabled-reason="continueBlocked"
             data-testid="transfer.import.next"
             >{{ t('transfer.next') }}</CommonButton
           >
-          <CommonButton v-else type="submit" :disabled="!canContinue" data-testid="transfer.import.start">{{
-            t('transfer.import.start')
-          }}</CommonButton>
+          <CommonButton
+            v-else
+            type="submit"
+            :disabled="!canContinue"
+            :disabled-reason="continueBlocked"
+            data-testid="transfer.import.start"
+            >{{ t('transfer.import.start') }}</CommonButton
+          >
         </CommonDialogFooter>
       </form>
       <!-- Nested in the wizard's content, so the dialog layers stack and the review on top takes the clicks (#85). -->

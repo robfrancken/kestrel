@@ -5,6 +5,7 @@ import { byTestId } from '#app/shell/__tests__/harness';
 import type { ChartSession } from '../composables/session';
 import { useChartsStore } from '../stores/charts';
 import { mountChart, run, settle, until, type MountedChart } from './host';
+import { inert, reasonOf } from '#app/shell/__tests__/tooltip';
 
 // The Chart sub-tab on the mock core (WP 5.15 plan §2.5–§2.7, Task 5.2): its states, the settings, the plot drawn as
 // SVG with text as text, the keyboard's cursor and its live region, and the data table.
@@ -119,7 +120,7 @@ describe('the settings', () => {
     expect(byTestId('charts.config.addSeries.reason')).toBeNull();
     for (let i = 0; i < 5; i++) await click('charts.config.addSeries');
     await until(() => chart.spec.value?.series.length === 5);
-    expect(byTestId('charts.config.addSeries')?.hasAttribute('disabled')).toBe(true);
+    expect(inert('charts.config.addSeries')).toBe(true);
     expect(byTestId('charts.config.addSeries.reason')?.textContent?.trim()).toBe(
       'This chart type takes at most 5 series',
     );
@@ -139,20 +140,18 @@ describe('disabled reasons', () => {
       x: 'ordered_at',
       series: [{ column: 'total', aggregate: 'none' }],
     });
-    const reason = (): string | null =>
-      byTestId('charts.config.series.0.remove.reason')?.getAttribute('title') ?? null;
+    const reason = (): string | null => reasonOf('charts.config.series.0.remove');
     expect(reason()).toBe('A chart needs at least one series');
-    expect(byTestId('charts.config.series.0.remove')?.hasAttribute('disabled')).toBe(true);
+    expect(inert('charts.config.series.0.remove')).toBe(true);
     await click('charts.config.addSeries');
     await until(() => chart.spec.value?.series.length === 2);
     await until(() => reason() === null);
-    expect(byTestId('charts.config.series.0.remove')?.hasAttribute('disabled')).toBe(false);
+    expect(inert('charts.config.series.0.remove')).toBe(false);
   });
 
   it('says why Export and Copy are disabled before a chart is drawn, and drops the reason once it is', async () => {
     mounted = await mountChart();
-    const reason = (id: string): string | null =>
-      byTestId(`charts.toolbar.${id}.reason`)?.getAttribute('title') ?? null;
+    const reason = (id: string): string | null => reasonOf(`charts.toolbar.${id}`);
     await until(() => byTestId('charts.empty') !== null);
     expect(reason('export')).toBe('No chart is drawn yet');
     expect(reason('copy')).toBe('No chart is drawn yet');
@@ -162,7 +161,7 @@ describe('disabled reasons', () => {
     host.openedFrom.value = result.id;
     await until(() => reason('export') === null);
     expect(reason('copy')).toBeNull();
-    expect(byTestId('charts.toolbar.export')?.hasAttribute('disabled')).toBe(false);
+    expect(inert('charts.toolbar.export')).toBe(false);
   });
 });
 

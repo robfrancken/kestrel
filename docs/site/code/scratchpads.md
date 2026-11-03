@@ -16,13 +16,13 @@ The **Scratchpads** sidebar lists your scratchpads in three groups:
 - **Shared**: the scratchpads saved as files in the Project's folder, for everyone on the Project. They're marked **shared**: a file in the Project folder, whose edits stay in {brand} until you choose **Save shared file**. See [Shared scratchpads](#shared-scratchpads).
 - **Global**: scratchpads that belong to no Project. They're there whichever Project you're in.
 
-With **No project** chosen, only **Global** shows. Show or hide the sidebar with <kbd>⌘B</kbd> / <kbd>Ctrl+B</kbd>, and drag its edge to make it wider.
+With **No Project** chosen, only **Global** shows. Show or hide the sidebar with <kbd>⌘B</kbd> / <kbd>Ctrl+B</kbd>, and drag its edge to make it wider.
 
 Click a scratchpad to open it in a tab; one that's already open comes to the front. Close a tab with its **×**, a middle click, or <kbd>⌘W</kbd> / <kbd>Ctrl+W</kbd>. The left and right arrow keys move between tabs. Your open tabs belong to the window, and come back with it.
 
 ## New, rename and delete
 
-**New scratchpad** is the button at the top of the sidebar, the button on the start page, and a command in the [command palette](../guide/command-palette.md). The new scratchpad is called "Scratchpad 1" (or the next free number), opens in a tab, and belongs to the Project and environment you're in, or to no Project when **No project** is chosen.
+**New scratchpad** is the button at the top of the sidebar, the button on the start page, and a command in the [command palette](../guide/command-palette.md). The new scratchpad is called "Scratchpad 1" (or the next free number), opens in a tab, and belongs to the Project and environment you're in, or to no Project when **No Project** is chosen.
 
 You can also start one from elsewhere: the **New scratchpad** hand-off in an environment of the [Projects overview](../guide/projects.md#the-projects-overview) starts it in that environment, and so does the `tinker here` verb in the [command palette](../guide/command-palette.md#verbs).
 
@@ -30,12 +30,12 @@ To act on a scratchpad, point at it in the sidebar and click its **⋯** button:
 
 - **Open** opens it.
 - **Rename…** asks for a new name.
-- **Share in the Project folder** writes it to the Project folder as a `.php` file (scratchpads of a Project only; see [Shared scratchpads](#shared-scratchpads)). Commit it to share it: {brand} doesn't commit.
+- **Save to the Project folder as a file** writes it to the Project folder as a `.php` file (scratchpads of a Project only; see [Shared scratchpads](#shared-scratchpads)). Commit it to share it: {brand} doesn't commit.
 - **Delete…** asks first, then deletes it. A deleted scratchpad can't be restored.
 
-<DocsScreenshot name="code-scratchpad-menu" alt="The Scratchpads sidebar with the menu of the users scratchpad open: Open, Rename…, Share in the Project folder and Delete…" caption="Actions for a scratchpad" light-only />
+<DocsScreenshot name="code-scratchpad-menu" alt="The Scratchpads sidebar with the menu of the users scratchpad open: Open, Rename…, Save to the Project folder as a file and Delete…" caption="Actions for a scratchpad" light-only />
 
-**Rename scratchpad…**, **Delete scratchpad…** and **Share in the Project folder** are also in the command palette, where they act on the scratchpad you have open.
+**Rename scratchpad…**, **Delete scratchpad…** and **Save to the Project folder as a file** are also in the command palette, where they act on the scratchpad you have open.
 
 ## Saved as you type
 
@@ -46,7 +46,7 @@ Your scratchpads are kept in {brand}'s own storage, not in your project. Each ch
 A scratchpad that's useful to your whole team can live in the repository:
 
 1. In the sidebar, open the **⋯** menu of a scratchpad under **This project**.
-2. Choose **Share in the Project folder**.
+2. Choose **Save to the Project folder as a file**.
 
 {brand} writes it as a `.php` file named after the scratchpad, in a `code` folder next to the Project's [project file](../guide/projects.md#the-project-file), and says "Saved to the Project folder". If a file of that name is already there, it asks before replacing it. {brand} never stages or commits the file: that's up to you, as with any other change to your project.
 

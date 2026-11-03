@@ -16,12 +16,18 @@ import {
   CommonTooltipProvider,
   CommonTooltipTrigger,
 } from '@suite/ui-kit';
-import { Copy, FolderSearch, Pencil, Trash2 } from '@lucide/vue';
+import { Copy, FolderOpen, FolderSearch, Pencil, Trash2 } from '@lucide/vue';
 import { computed, onMounted, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { useShell, useShellInternal } from '#app/shell/use-shell';
-import { attempt, locateFolder, removeProject, saveEnvironments } from '../composables/actions';
+import {
+  attempt,
+  locateFolder,
+  openFolderAsProject,
+  removeProject,
+  saveEnvironments,
+} from '../composables/actions';
 import { environmentsValid } from '../composables/environments';
 import { useProjectsStore } from '../stores/projects';
 import { useServersStore } from '../stores/servers';
@@ -116,6 +122,12 @@ async function save(): Promise<void> {
   } finally {
     saving = false;
   }
+}
+
+/** The empty state's way in: the overview closes, so the folder picker and its dialog aren't behind it. */
+function openFolder(): void {
+  close();
+  void openFolderAsProject(ctx);
 }
 
 async function remove(): Promise<void> {
@@ -313,9 +325,16 @@ async function remove(): Promise<void> {
             </CommonTabsContent>
           </CommonTabs>
         </div>
-        <p v-else class="text-text-2 text-sm" data-testid="projects.overview.empty">
-          {{ t('projects.overview.empty') }}
-        </p>
+        <div
+          v-else
+          class="grid content-start justify-items-start gap-3"
+          data-testid="projects.overview.empty"
+        >
+          <p class="text-text-2 text-sm">{{ t('projects.overview.empty') }}</p>
+          <CommonButton size="sm" data-testid="projects.overview.empty.open" @click="openFolder">
+            <FolderOpen class="size-3.5" aria-hidden="true" />{{ t('projects.command.open') }}
+          </CommonButton>
+        </div>
       </div>
     </CommonDialogContent>
   </CommonDialog>

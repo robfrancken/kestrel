@@ -17,6 +17,7 @@ import {
   watchRequests,
   type TestApp,
 } from './helpers';
+import { inert, reasonOf } from '#app/shell/__tests__/tooltip';
 
 // WP 2.5 item 6: the jobs bottom panel (progress, cancel, reveal, error log), the running-jobs status item and a
 // toast when a job finishes. Mock jobs report progress four times a second and finish after about two seconds.
@@ -120,8 +121,7 @@ describe('jobs panel', () => {
     const a = (app = await mountTransfer(CONNECTION_IDS.prodEu));
     const jobId = await startExport(a);
     await openPanel(a);
-    const reason = (): string | null =>
-      byTestId(`transfer.jobs.row.${jobId}.cancel.reason`)?.getAttribute('title') ?? null;
+    const reason = (): string | null => reasonOf(`transfer.jobs.row.${jobId}.cancel`);
     expect(reason()).toBeNull();
     let release = (): void => undefined;
     overrideCore(a, {
@@ -132,7 +132,7 @@ describe('jobs panel', () => {
     });
     await click(`transfer.jobs.row.${jobId}.cancel`);
     expect(reason()).toBe('The job is already stopping');
-    expect((byTestId(`transfer.jobs.row.${jobId}.cancel`) as HTMLButtonElement).disabled).toBe(true);
+    expect(inert(`transfer.jobs.row.${jobId}.cancel`)).toBe(true);
     release();
     await until(() => reason() === null);
   });

@@ -183,31 +183,23 @@ const seriesModels = computed(() =>
             {{ visibleControls(name) }}
           </CommonNativeSelectOption>
         </CommonNativeSelect>
-        <!-- A disabled button gets no pointer events: the wrapper carries the reason's tooltip. -->
-        <span
-          class="inline-flex"
-          :title="removeBlocked ?? undefined"
-          :tabindex="removeBlocked ? 0 : undefined"
-          :data-testid="`charts.config.series.${i}.remove.reason`"
+        <CommonButton
+          variant="ghost"
+          size="icon-sm"
+          :disabled-reason="removeBlocked"
+          :aria-label="t('charts.config.removeSeries', { n: i + 1 })"
+          :title="removeBlocked ? undefined : t('charts.config.removeSeries', { n: i + 1 })"
+          :data-testid="`charts.config.series.${i}.remove`"
+          @click="removeSeries(i)"
         >
-          <CommonButton
-            variant="ghost"
-            size="icon-sm"
-            :disabled="removeBlocked !== null"
-            :aria-label="t('charts.config.removeSeries', { n: i + 1 })"
-            :title="t('charts.config.removeSeries', { n: i + 1 })"
-            :data-testid="`charts.config.series.${i}.remove`"
-            @click="removeSeries(i)"
-          >
-            <Trash2 class="size-3.5" />
-          </CommonButton>
-        </span>
+          <Trash2 class="size-3.5" />
+        </CommonButton>
       </div>
       <CommonButton
         variant="outline"
         size="sm"
         class="self-start"
-        :disabled="addBlocked !== null"
+        :disabled-reason="addBlocked"
         data-testid="charts.config.addSeries"
         @click="addSeries"
       >

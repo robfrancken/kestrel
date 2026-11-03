@@ -7,8 +7,8 @@ import { useShell } from '#app/shell/use-shell';
 import { attempt } from '../composables/actions';
 import { useProjectsStore } from '../stores/projects';
 
-// The project file's state (suite integration §3.2, §5.3): in the repository, local only (with Save to repository),
-// or invalid (the error and its line; the Project keeps its last good environments).
+// The project file's state (suite integration §3.2, §5.3): in the repository, local only (with Write project file,
+// which never commits), or invalid (the error and its line; the Project keeps its last good environments).
 const props = defineProps<{ project: Project }>();
 const ctx = useShell();
 const { t } = useI18n();
@@ -52,7 +52,12 @@ const save = (): Promise<unknown> =>
     data-tone="warning"
     data-testid="projects.file.absent"
   >
-    <span class="flex-1">{{ t('projects.file.localOnly') }}</span>
+    <div class="grid flex-1 gap-0.5">
+      <span>{{ t('projects.file.localOnly') }}</span>
+      <span v-if="!project.missing" class="text-xs" data-testid="projects.file.saveHint">{{
+        t('projects.file.saveHint')
+      }}</span>
+    </div>
     <CommonButton
       v-if="!project.missing"
       size="sm"

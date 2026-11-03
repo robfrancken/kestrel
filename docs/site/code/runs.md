@@ -26,7 +26,7 @@ Under the output, the status line says how the last run went:
 - its [run level](./query-lens.md#run-levels): **Read-only**, **Dry run**, **Write** or **Apply**;
 - how long it took;
 - the PHP version it ran on;
-- where it ran: the environment, the folder, or **No folder**;
+- where it ran: the environment, the folder, or **Plain PHP**;
 - the [query lens](./query-lens.md#badges-and-the-summary)'s summary, such as `3 queries · 2.94 ms`, when it made queries;
 - **rolled back** when its database changes were undone, and **applied** or **not applied** after an [Apply](./query-lens.md#apply).
 
@@ -64,18 +64,18 @@ When the code throws, **Result** shows the exception: its class in red, its mess
 
 If PHP couldn't run your code at all, the run ends as **Failed** and **Result** says why:
 
-| Message                                                                                                   | What to do                                                                                                              |
-| --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| PHP wasn't found. Install it, or set its path in Settings.                                                | Install PHP, or set **PHP binary** in **Settings → {applet.code}** (see [Which PHP runs](./targets.md#which-php-runs)). |
-| This PHP is too old: {applet.code} needs PHP 8.1 or later.                                                | Install a newer PHP, or point **PHP binary** at one.                                                                    |
-| The Project has no vendor folder. Run composer install.                                                   | Run `composer install` in the Project folder.                                                                           |
-| Docker isn't running. Start it, then run again.                                                           | Start Docker.                                                                                                           |
-| The Compose service isn't running. Start it, then run again.                                              | Start the service, for example with `docker compose up -d` or `sail up -d`.                                             |
-| The SSH connection to the Server failed.                                                                  | Check the Server in [Settings → Servers](../guide/servers.md).                                                          |
-| The app failed to boot.                                                                                   | The app threw while starting; the details under the message say why.                                                    |
-| This environment's target can't run. Check it with Configure target…                                      | See [Targets](./targets.md#configure-a-target).                                                                         |
-| Nothing ran: Read-only needs Laravel's database layer, and this is plain PHP (or no folder).              | Plain PHP runs only at **Write** (see [Run levels](./query-lens.md#run-levels)).                                        |
-| Nothing ran: a dry run needs Laravel's database layer to roll back, and this is plain PHP (or no folder). | The same: choose **Write**.                                                                                             |
+| Message                                                                                    | What to do                                                                                                              |
+| ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| PHP wasn't found. Install it, or set its path in Settings.                                 | Install PHP, or set **PHP binary** in **Settings → {applet.code}** (see [Which PHP runs](./targets.md#which-php-runs)). |
+| This PHP is too old: {applet.code} needs PHP 8.1 or later.                                 | Install a newer PHP, or point **PHP binary** at one.                                                                    |
+| The Project has no vendor folder. Run composer install.                                    | Run `composer install` in the Project folder.                                                                           |
+| Docker isn't running. Start it, then run again.                                            | Start Docker.                                                                                                           |
+| The Compose service isn't running. Start it, then run again.                               | Start the service, for example with `docker compose up -d` or `sail up -d`.                                             |
+| The SSH connection to the Server failed.                                                   | Check the Server in [Settings → Servers](../guide/servers.md).                                                          |
+| The app failed to boot.                                                                    | The app threw while starting; the details under the message say why.                                                    |
+| This environment's target can't run. Check it with Configure target…                       | See [Targets](./targets.md#configure-a-target).                                                                         |
+| Nothing ran: Read-only needs Laravel's database layer, and this is plain PHP.              | Plain PHP runs only at **Write** (see [Run levels](./query-lens.md#run-levels)).                                        |
+| Nothing ran: a dry run needs Laravel's database layer to roll back, and this is plain PHP. | The same: choose **Write**.                                                                                             |
 
 ## Dumps
 

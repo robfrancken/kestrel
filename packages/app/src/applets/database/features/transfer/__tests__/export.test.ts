@@ -20,6 +20,7 @@ import {
   watchRequests,
   type TestApp,
 } from './helpers';
+import { off } from '#app/shell/__tests__/tooltip';
 
 // WP 2.5 item 6: the export dialog (source summary, format, options per format, save-to picker, start → job).
 
@@ -118,7 +119,7 @@ describe('export dialog: disabled reason', () => {
     expect(text('transfer.export.disabledReason')).toBe('Choose where to save the export first');
     await type('transfer.export.path', '/tmp/orders.csv');
     expect(byTestId('transfer.export.disabledReason')).toBeNull();
-    expect((byTestId('transfer.export.start') as HTMLButtonElement).disabled).toBe(false);
+    expect(off('transfer.export.start')).toBe(false);
   });
 });
 
@@ -193,9 +194,9 @@ describe('export dialog: save to', () => {
 
   it('keeps Export disabled until there is a path', async () => {
     await openExport(tableSource);
-    expect((byTestId('transfer.export.start') as HTMLButtonElement).disabled).toBe(true);
+    expect(off('transfer.export.start')).toBe(true);
     await type('transfer.export.path', '/tmp/orders.csv');
-    expect((byTestId('transfer.export.start') as HTMLButtonElement).disabled).toBe(false);
+    expect(off('transfer.export.start')).toBe(false);
   });
 });
 

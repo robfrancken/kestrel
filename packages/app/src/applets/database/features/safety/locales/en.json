@@ -98,7 +98,9 @@
     },
     "status": {
       "label": "Safe mode: {level}. Change safe mode",
-      "menuTitle": "Safe mode",
+      "menuTitle": "Safe mode for {connection}",
+      "menuTitleNone": "Safe mode",
+      "menuHelp": "Saved with the connection, so it applies every time it opens. Environment default follows the connection's environment, not the Project's.",
       "environmentDefault": "Environment default ({level})"
     },
     "help": {
@@ -130,7 +132,7 @@
     },
     "environment": {
       "production": "PRODUCTION",
-      "tooltip": "Environment: {environment}"
+      "tooltip": "Connection environment: {environment}. Safe mode's default and the window colour follow it."
     },
     "title": {
       "suite": "{brand}",

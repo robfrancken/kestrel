@@ -9,6 +9,7 @@ import { stageCreate, stageMembership, stagePassword } from '../composables/edit
 import type { UsersTab } from '../composables/tab';
 import { disposeUsersTabs } from '../stores/users';
 import { byTestId, CONNECTION_IDS, mountUsers, one, openUsers, settle, stubConfirm, until } from './helpers';
+import { inert } from '#app/shell/__tests__/tooltip';
 
 // Passwords and review (WP 5.11 plan §2.6 and §2.9): a password lives only in the tab's secret box, never in the saved
 // payload, the store, the tray or the page; the review shows the exact statements with the password as <password>;
@@ -142,11 +143,11 @@ describe('review and apply', () => {
     app.shell.context.set('safety.level', 'readOnly');
     tab.dialog.value = 'review';
     await until(() => (byTestId('users.review.statements')[0]?.textContent ?? '') !== '');
-    expect(one('users.review.apply').hasAttribute('disabled')).toBe(true);
+    expect(inert('users.review.apply')).toBe(true);
     expect(one('users.review.disabledReason').textContent?.trim()).toBe('This connection is read-only');
     app.shell.context.set('safety.level', null);
     await until(() => byTestId('users.review.disabledReason').length === 0);
-    expect(one('users.review.apply').hasAttribute('disabled')).toBe(false);
+    expect(inert('users.review.apply')).toBe(false);
   });
 
   it('says there are no statements to apply when nothing staged makes one, instead of waiting', async () => {
@@ -156,7 +157,7 @@ describe('review and apply', () => {
     await until(() => byTestId('users.review.dialog').length > 0);
     await settle(10);
     expect(one('users.review.disabledReason').textContent?.trim()).toBe('No statements to apply');
-    expect(one('users.review.apply').hasAttribute('disabled')).toBe(true);
+    expect(inert('users.review.apply')).toBe(true);
   });
 
   it('applies nothing when the confirmation is cancelled', async () => {

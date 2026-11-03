@@ -95,61 +95,46 @@ function pickShow(value: unknown): void {
       </CommonToggleGroupItem>
     </CommonToggleGroup>
     <div class="ml-auto flex items-center gap-2">
-      <!-- A disabled button gets no pointer events: the wrapper carries the reason's tooltip. -->
-      <span
-        class="inline-flex"
-        :title="exportBlocked ?? undefined"
-        :tabindex="exportBlocked ? 0 : undefined"
-        data-testid="charts.toolbar.export.reason"
-      >
-        <CommonDropdownMenu>
-          <CommonDropdownMenuTrigger as-child>
-            <CommonButton
-              variant="outline"
-              size="sm"
-              :disabled="exportBlocked !== null"
-              data-testid="charts.toolbar.export"
-            >
-              <FileDown class="size-3.5" />{{ t('charts.toolbar.export') }}<ChevronDown class="size-3" />
-            </CommonButton>
-          </CommonDropdownMenuTrigger>
-          <CommonDropdownMenuContent align="end">
-            <CommonDropdownMenuItem data-testid="charts.export.svg" @select="run('charts.exportSvg')">
-              {{ t('charts.export.svg') }}
-            </CommonDropdownMenuItem>
-            <CommonDropdownMenuItem data-testid="charts.export.png" @select="run('charts.exportPng')">
-              {{ t('charts.export.png') }}
-            </CommonDropdownMenuItem>
-          </CommonDropdownMenuContent>
-        </CommonDropdownMenu>
-      </span>
-      <span
-        class="inline-flex"
-        :title="exportBlocked ?? undefined"
-        :tabindex="exportBlocked ? 0 : undefined"
-        data-testid="charts.toolbar.copy.reason"
-      >
-        <CommonDropdownMenu>
-          <CommonDropdownMenuTrigger as-child>
-            <CommonButton
-              variant="outline"
-              size="sm"
-              :disabled="exportBlocked !== null"
-              data-testid="charts.toolbar.copy"
-            >
-              <ClipboardCopy class="size-3.5" />{{ t('charts.toolbar.copy') }}<ChevronDown class="size-3" />
-            </CommonButton>
-          </CommonDropdownMenuTrigger>
-          <CommonDropdownMenuContent align="end">
-            <CommonDropdownMenuItem data-testid="charts.copy.image" @select="run('charts.copyImage')">
-              {{ t('charts.copy.image') }}
-            </CommonDropdownMenuItem>
-            <CommonDropdownMenuItem data-testid="charts.copy.data" @select="run('charts.copyData')">
-              {{ t('charts.copy.data') }}
-            </CommonDropdownMenuItem>
-          </CommonDropdownMenuContent>
-        </CommonDropdownMenu>
-      </span>
+      <CommonDropdownMenu>
+        <CommonDropdownMenuTrigger as-child>
+          <CommonButton
+            variant="outline"
+            size="sm"
+            :disabled-reason="exportBlocked"
+            data-testid="charts.toolbar.export"
+          >
+            <FileDown class="size-3.5" />{{ t('charts.toolbar.export') }}<ChevronDown class="size-3" />
+          </CommonButton>
+        </CommonDropdownMenuTrigger>
+        <CommonDropdownMenuContent align="end">
+          <CommonDropdownMenuItem data-testid="charts.export.svg" @select="run('charts.exportSvg')">
+            {{ t('charts.export.svg') }}
+          </CommonDropdownMenuItem>
+          <CommonDropdownMenuItem data-testid="charts.export.png" @select="run('charts.exportPng')">
+            {{ t('charts.export.png') }}
+          </CommonDropdownMenuItem>
+        </CommonDropdownMenuContent>
+      </CommonDropdownMenu>
+      <CommonDropdownMenu>
+        <CommonDropdownMenuTrigger as-child>
+          <CommonButton
+            variant="outline"
+            size="sm"
+            :disabled-reason="exportBlocked"
+            data-testid="charts.toolbar.copy"
+          >
+            <ClipboardCopy class="size-3.5" />{{ t('charts.toolbar.copy') }}<ChevronDown class="size-3" />
+          </CommonButton>
+        </CommonDropdownMenuTrigger>
+        <CommonDropdownMenuContent align="end">
+          <CommonDropdownMenuItem data-testid="charts.copy.image" @select="run('charts.copyImage')">
+            {{ t('charts.copy.image') }}
+          </CommonDropdownMenuItem>
+          <CommonDropdownMenuItem data-testid="charts.copy.data" @select="run('charts.copyData')">
+            {{ t('charts.copy.data') }}
+          </CommonDropdownMenuItem>
+        </CommonDropdownMenuContent>
+      </CommonDropdownMenu>
       <CommonButton
         v-if="canSave"
         variant="outline"

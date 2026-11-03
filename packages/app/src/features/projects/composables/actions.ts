@@ -4,7 +4,7 @@ import { errorText } from '#app/shared/error-text';
 import type { FeatureContext } from '#app/shell/types';
 import { looserEnvironments } from './environments';
 import { useProjectsStore } from '../stores/projects';
-import { useProjectsUiStore } from '../stores/ui';
+import { NO_PROJECT, useProjectsUiStore } from '../stores/ui';
 
 // What the pickers, the overview and the commands do. Every core call that can fail shows why in a toast and
 // resolves; nothing here throws at the caller.
@@ -48,13 +48,14 @@ export async function locateFolder(ctx: FeatureContext, projectId: string): Prom
   });
 }
 
-/** Opens the overview on the active Project, else the first one, else starts "Open folder as Project…". */
+/**
+ * Opens the overview on the active Project, else the first one, else on its empty state, which offers "Open folder as
+ * Project…" (UI clarity audit 2, item 18: Manage never opens a folder picker by surprise).
+ */
 export async function manageProjects(ctx: FeatureContext): Promise<void> {
   const store = useProjectsStore();
   await attempt(ctx, 'projects.error.load', () => store.refresh(ctx.core));
-  const projectId = store.active?.project.id ?? store.projects[0]?.id;
-  if (projectId) useProjectsUiStore().showOverview(projectId);
-  else await openFolderAsProject(ctx);
+  useProjectsUiStore().showOverview(store.active?.project.id ?? store.projects[0]?.id ?? NO_PROJECT);
 }
 
 /**

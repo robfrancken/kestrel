@@ -230,6 +230,7 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.RestoreOptionsSchema>>().toEqualTypeOf<c.RestoreOptions>();
     expectTypeOf<Out<typeof c.KeybindingSpecSchema>>().toEqualTypeOf<c.KeybindingSpec>();
     expectTypeOf<Out<typeof c.MenuIdSchema>>().toEqualTypeOf<c.MenuId>();
+    expectTypeOf<Out<typeof c.OpenRequestSourceSchema>>().toEqualTypeOf<c.OpenRequestSource>();
     expectTypeOf<Out<typeof c.OpenRequestSchema>>().toEqualTypeOf<c.OpenRequest>();
     expectTypeOf<Out<typeof c.MenuModelSchema>>().toEqualTypeOf<c.MenuModel>();
   });

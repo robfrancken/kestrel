@@ -145,7 +145,7 @@ test(
 );
 
 test.fixme(
-  'Reset to clean state restores the seeded snapshot of a branch site whose migrations haven’t changed',
+  'Reset database restores the seeded snapshot of a branch site whose migrations haven’t changed',
   { tag: ['@SITES-19'] },
   async ({ page, core }) => {
     // Pending a Laravel branch site on Postgres (as sites-requests.spec.ts makes one on SQLite, with DB_CONNECTION=pgsql

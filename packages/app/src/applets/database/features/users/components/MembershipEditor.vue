@@ -155,7 +155,7 @@ function add(): void {
         </CommonNativeSelect>
         <CommonButton
           size="sm"
-          :disabled="addBlocked !== null"
+          :disabled-reason="addBlocked"
           data-testid="users.membership.add"
           @click="add"
           >{{ t('users.membership.add') }}</CommonButton

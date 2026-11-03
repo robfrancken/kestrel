@@ -118,6 +118,7 @@ function focusCancel(event: Event): void {
         <CommonButton
           variant="destructive"
           :disabled="!canConfirm"
+          :disabled-reason="confirmBlocked"
           data-testid="safety.lower.confirm"
           @click="confirm()"
           >{{ t('safety.lower.confirm', { level: t(levelKey(request.to)) }) }}</CommonButton
