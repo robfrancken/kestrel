@@ -80,8 +80,7 @@ function where(run: CodeRunSummary): string {
         variant="ghost"
         size="xs"
         class="text-text-2"
-        :disabled="page.runs.length === 0"
-        :title="page.runs.length === 0 ? t('code.why.noRuns') : undefined"
+        :disabled-reason="page.runs.length === 0 ? t('code.why.noRuns') : undefined"
         data-testid="code.history.clear"
         @click="clearHistory(scratchpad, name)"
         >{{ t('code.history.clear.action') }}</CommonButton
@@ -210,8 +209,7 @@ function where(run: CodeRunSummary): string {
         variant="ghost"
         size="sm"
         class="m-2"
-        :disabled="page.loading"
-        :title="page.loading ? t('code.why.loadingRuns') : undefined"
+        :disabled-reason="page.loading ? t('code.why.loadingRuns') : undefined"
         data-testid="code.history.more"
         @click="attempt('code.history.error.list', () => history.more(scratchpad))"
         >{{ t('code.history.more') }}</CommonButton

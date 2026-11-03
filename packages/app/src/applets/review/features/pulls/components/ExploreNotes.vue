@@ -152,8 +152,7 @@ defineExpose({ compose });
         >
         <CommonButton
           size="xs"
-          :disabled="!valid || saving"
-          :title="saveWhy"
+          :disabled-reason="saveWhy"
           data-testid="review.explore.note.save"
           @click="save"
           >{{ t('review.explore.note.save') }}</CommonButton

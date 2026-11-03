@@ -127,8 +127,7 @@ function apply(): void {
         <CommonButton
           v-if="!expired"
           size="sm"
-          :disabled="running"
-          :title="runningWhy"
+          :disabled-reason="runningWhy"
           data-testid="code.apply"
           @click="apply"
           >{{ place ? t('code.apply.to', { environment: place }) : t('code.apply.here') }}</CommonButton
@@ -137,8 +136,7 @@ function apply(): void {
           v-else-if="here"
           variant="outline"
           size="sm"
-          :disabled="running"
-          :title="runningWhy"
+          :disabled-reason="runningWhy"
           data-testid="code.apply.again"
           @click="actions?.dryRun()"
           >{{ t('code.apply.again') }}</CommonButton
