@@ -240,6 +240,10 @@ describe('history panel', () => {
     const empty = await waitFor('history.empty');
     expect(empty.textContent).toContain('No matches');
     expect(empty.textContent).not.toContain('yet');
+    await click('shared.emptyState.clearFilters');
+    await settle(150);
+    expect(search.value).toBe('');
+    expect(byTestId(`history.entry.${FIRST}`)).not.toBeNull();
   });
 
   it('opens an entry in a new tab through query.openHistoryEntry', async () => {
@@ -385,6 +389,19 @@ describe('history panel errors and loading', () => {
     expect(byTestId('history.error')?.contains(block)).toBe(true);
     expect(block.textContent).toContain('database is locked');
     expect(byTestId('history.empty')).toBeNull();
+  });
+
+  it('retries a failed load', async () => {
+    let fail = true;
+    const search = vi.fn(() =>
+      fail ? Promise.reject(suiteError('INTERNAL', 'database is locked')) : Promise.resolve([]),
+    );
+    await mountWith(search);
+    await waitFor('shared.errorBlock');
+    fail = false;
+    await click('history.error.retry');
+    await waitFor('history.empty');
+    expect(byTestId('history.error')).toBeNull();
   });
 
   it('shows a loading indicator until the first page arrives', async () => {

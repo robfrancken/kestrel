@@ -245,9 +245,11 @@ onMounted(() => {
         <EmptyState
           v-if="list && users.visible.value.length === 0"
           :title="
-            users.search.value.trim() === ''
-              ? t('users.empty.none')
-              : t('users.empty.filtered', { query: users.search.value })
+            users.search.value.trim() !== ''
+              ? t('users.empty.filtered', { query: users.search.value })
+              : payload.filter === 'all' && payload.showBuiltIn
+                ? t('users.empty.nothing')
+                : t('users.empty.none')
           "
         >
           <CommonButton
@@ -256,6 +258,13 @@ onMounted(() => {
             data-testid="users.empty.action"
             @click="users.search.value = ''"
             >{{ t('users.empty.clearSearch') }}</CommonButton
+          >
+          <CommonButton
+            v-else-if="payload.filter !== 'all' || !payload.showBuiltIn"
+            size="sm"
+            data-testid="users.empty.action"
+            @click="users.update({ filter: 'all', showBuiltIn: true })"
+            >{{ t('users.empty.showAll') }}</CommonButton
           >
         </EmptyState>
         <PrincipalList

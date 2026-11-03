@@ -125,7 +125,9 @@
       "locks": "No locks are held right now.",
       "variables": "No variables match “{query}”.",
       "showIdle": "Show idle sessions",
-      "clearSearch": "Clear search"
+      "clearSearch": "Clear search",
+      "clearFilters": "Show every session",
+      "noWaiting": "No session is waiting for a lock."
     },
     "error": {
       "sessions": "Couldn't read the server's sessions.",

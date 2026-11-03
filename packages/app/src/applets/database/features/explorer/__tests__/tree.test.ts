@@ -307,6 +307,18 @@ describe('filter box', () => {
     await waitFor('explorer.node.table.public.addresses');
   });
 
+  it('says when nothing matches the filter, and Clear filters brings the tree back', async () => {
+    app = await mountExplorer();
+    await openInExplorer(app, CONNECTION_IDS.prodEu);
+    await waitFor('explorer.node.table.public.orders');
+    await typeInto('explorer.filter', 'nothing_is_called_this');
+    const empty = await waitFor('explorer.tree.noMatch');
+    expect(empty.textContent).toContain('No objects match “nothing_is_called_this”.');
+    (await waitFor('shared.emptyState.clearFilters')).click();
+    await waitFor('explorer.node.table.public.orders');
+    expect(byTestId('explorer.tree.noMatch')).toBeNull();
+  });
+
   // #72: the filter found nothing in a schema until it had been expanded once.
   it('finds objects in schemas not loaded yet', async () => {
     app = await mountExplorer();

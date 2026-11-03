@@ -122,6 +122,21 @@ describe('the tree', () => {
     await type(search, 'nothing-like-this');
     expect(visibleRows()).toEqual([]);
     expect(byTestId('connections.tree.noMatches')).not.toBeNull();
+    // Filtered out, not nothing yet: the first run stays away, and Clear filters brings the connections back.
+    expect(byTestId('connections.firstRun')).toBeNull();
+    expect(byTestId('connections.tree.noMatches')?.textContent).toContain(
+      'No connections match the search or the environment filter.',
+    );
+    await click('connections.tree.noMatches.clear');
+    expect((search as HTMLInputElement).value).toBe('');
+    expect(visibleRows()).toEqual([
+      GROUP_IDS.shop,
+      prodEu,
+      stagingShop,
+      GROUP_IDS.local,
+      devMaria,
+      localSqlite,
+    ]);
   });
 
   it('has a search box whose height follows the density', async () => {

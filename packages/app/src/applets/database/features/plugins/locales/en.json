@@ -43,9 +43,11 @@
       "available": "Available"
     },
     "empty": {
-      "installed": "No drivers installed.",
+      "installed": "No drivers installed. Install one from the Available tab.",
       "available": "The driver list is empty.",
-      "search": "No drivers match “{query}”."
+      "unavailable": "The driver list couldn't be loaded. Check now tries again.",
+      "search": "No drivers match “{query}”.",
+      "clearSearch": "Clear search"
     },
     "row": {
       "version": "Version {version}",

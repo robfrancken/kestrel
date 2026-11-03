@@ -2,7 +2,8 @@
   "code": {
     "scratchpad": {
       "defaultName": "Scratchpad {n}",
-      "sharedBanner": "Shared from the Project folder: edits are saved only when you choose Save."
+      "sharedBanner": "Shared from the Project folder: edits are saved only when you choose Save.",
+      "retry": "Retry"
     },
     "saveToRepository": {
       "existsTitle": "Replace the shared file?",
@@ -64,6 +65,7 @@
     },
     "welcome": {
       "title": "Write PHP and run it against your app.",
+      "description": "The scratchpad you open shows here, with what its code returns.",
       "recent": "Recent"
     },
     "rename": {
@@ -323,7 +325,9 @@
       "notKept": "values not kept",
       "notKeptLong": "Its values weren’t kept.",
       "close": "Close history",
-      "empty": "No runs stored yet.",
+      "empty": "No runs stored yet. Each run of this scratchpad appears here.",
+      "failed": "The history couldn’t be loaded.",
+      "retry": "Retry",
       "actions": "Actions for the run from {time}",
       "view": "View",
       "compare": "Compare…",
@@ -432,7 +436,8 @@
         "order": "In order",
         "slowest": "Slowest first"
       },
-      "filteredOut": "No query matches these filters."
+      "filteredOut": "No query matches these filters.",
+      "clearFilters": "Clear filters"
     },
     "origin": {
       "line": "line {line}",

@@ -11,6 +11,7 @@ import { useVirtualizer } from '@tanstack/vue-virtual';
 import { computed, nextTick, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import EmptyState from '#app/shared/components/EmptyState.vue';
 import { useSidebarRowHeight } from '#app/shared/row-height';
 import { useShell, useShellInternal } from '#app/shell/use-shell';
 import { objectMenu } from '../composables/menu';
@@ -42,6 +43,12 @@ const rows = computed<TreeRow[]>(() =>
     match: substringMatcher(store.filter),
     extra: store.searchHits,
   }),
+);
+// A filter that matches nothing leaves at most the rows of scopes it hasn't loaded: say so, and offer to clear it.
+const noMatch = computed(
+  () =>
+    store.filter.trim() !== '' &&
+    !rows.value.some((row) => row.type === 'object' || row.type === 'loading' || row.type === 'error'),
 );
 const indexById = computed(() => new Map(rows.value.map((row, index) => [row.id, index])));
 const current = computed(() => (store.selected === null ? -1 : (indexById.value.get(store.selected) ?? -1)));
@@ -320,6 +327,12 @@ function runEntry(command: string, args: unknown): void {
         data-testid="explorer.tree"
         @keydown="onKeydown"
       >
+        <EmptyState
+          v-if="noMatch"
+          :title="t('explorer.tree.noMatch', { filter: store.filter.trim() })"
+          :clear="() => store.setFilter('')"
+          data-testid="explorer.tree.noMatch"
+        />
         <div class="relative w-full" :style="{ height: `${virtualizer.getTotalSize()}px` }">
           <div
             v-for="item in virtualizer.getVirtualItems()"

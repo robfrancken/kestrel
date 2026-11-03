@@ -284,6 +284,10 @@ describe('console panel', () => {
     const empty = await waitFor('console-log.empty');
     expect(empty.textContent).toContain('No matches');
     expect(empty.textContent).not.toContain('yet');
+    (await waitFor('shared.emptyState.clearFilters')).click();
+    await settle();
+    expect(byTestId('console-log.empty')).toBeNull();
+    expect((byTestId('console-log.filter.origin') as HTMLSelectElement).value).toBe('');
   });
 
   it('copies the SQL of an entry', async () => {

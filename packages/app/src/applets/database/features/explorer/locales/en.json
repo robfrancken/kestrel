@@ -36,6 +36,7 @@
     "tree": {
       "loading": "Loading…",
       "empty": "No objects.",
+      "noMatch": "No objects match “{filter}”.",
       "failed": "Couldn't load: {message}",
       "retry": "Retry"
     },

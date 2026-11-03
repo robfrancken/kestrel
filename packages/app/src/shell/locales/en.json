@@ -114,6 +114,10 @@
       "copied": "Copied",
       "codeWithEngine": "{code} · {engineCode}"
     },
+    "emptyState": {
+      "clearFilters": "Clear filters",
+      "retry": "Retry"
+    },
     "environment": {
       "local": "Local",
       "development": "Development",

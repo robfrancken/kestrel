@@ -174,8 +174,14 @@ onMounted(() => void library.load());
       data-testid="saved-queries.empty"
     >
       <EmptyState
+        v-if="text.trim()"
+        :title="t('saved-queries.empty.noMatch', { query: text.trim() })"
+        :clear="() => (search = '')"
+      />
+      <EmptyState
+        v-else
         :title="t('saved-queries.empty.title')"
-        :description="text.trim() ? t('saved-queries.empty.noMatch') : t('saved-queries.empty.description')"
+        :description="t('saved-queries.empty.description')"
       />
     </div>
     <FolderTree

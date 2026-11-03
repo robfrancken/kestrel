@@ -1,4 +1,5 @@
 import { undo } from '@codemirror/commands';
+import { suiteError } from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { useHistoryStore } from '../stores/history';
@@ -151,6 +152,18 @@ describe('the History panel', () => {
     await expect(app.mock.createClient().code.history.get({ runId: OLDER })).rejects.toMatchObject({
       code: 'NOT_FOUND',
     });
+  });
+
+  it("says when the history couldn't be loaded, and Retry loads it", async () => {
+    app = await mountCode();
+    vi.spyOn(useHistoryStore(), 'refresh').mockRejectedValueOnce(suiteError('INTERNAL', 'The disk is full.'));
+    await openScratchpad(app, 'users');
+    await click('code.output.history');
+    await waitFor('code.history.failed');
+    expect(byTestId('code.history.empty')).toBeNull();
+    await click('code.history.retry');
+    await waitFor(`code.history.run.${NEWER}`);
+    expect(byTestId('code.history.failed')).toBeNull();
   });
 
   it('clears the history after a destructive confirm that names the timeline excerpt', async () => {

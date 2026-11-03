@@ -66,6 +66,10 @@ const open = (connectionId: string): void => {
   void ctx.commands.execute('connections.open', { connectionId }).catch(() => undefined);
 };
 const edit = (connectionId: string): void => void ctx.commands.execute('connections.edit', { connectionId });
+const clearFilters = (): void => {
+  tree.query = '';
+  tree.environment = null;
+};
 const create = (groupId?: string): void =>
   void ctx.commands.execute('connections.new', groupId === undefined ? {} : { groupId });
 
@@ -135,6 +139,13 @@ function drop(target: TreeRow, position: DropPosition): void {
           >
             <p class="text-text-3 m-0 px-4 py-7 text-center text-sm" data-testid="connections.tree.noMatches">
               {{ t('connections.welcome.noMatches') }}
+              <CommonButton
+                variant="ghost"
+                :class="LINK"
+                data-testid="connections.tree.noMatches.clear"
+                @click="clearFilters"
+                >{{ t('connections.welcome.clearFilters') }}</CommonButton
+              >
               <CommonButton
                 variant="ghost"
                 :class="LINK"

@@ -9,7 +9,7 @@ import {
   CommonDropdownMenuSeparator,
   CommonDropdownMenuTrigger,
 } from '@suite/ui-kit';
-import { computed, onMounted, watch } from 'vue';
+import { computed, onMounted, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { attempt } from '../composables/context';
@@ -39,8 +39,18 @@ const { t } = useI18n();
 const history = useHistoryStore();
 const page = computed(() => history.page(props.scratchpad));
 
+// A list that couldn't be read says so in the panel, with Retry, rather than looking like a history with no runs.
+const failed = shallowRef(false);
 const refresh = (): Promise<unknown> =>
-  attempt('code.history.error.list', () => history.refresh(props.scratchpad));
+  attempt('code.history.error.list', async () => {
+    failed.value = false;
+    try {
+      await history.refresh(props.scratchpad);
+    } catch (error) {
+      failed.value = true;
+      throw error;
+    }
+  });
 onMounted(refresh);
 watch(
   () => props.finishedRunId,
@@ -89,8 +99,19 @@ function where(run: CodeRunSummary): string {
       </CommonButton>
     </div>
     <div class="min-h-0 flex-1 overflow-auto">
+      <div
+        v-if="failed && page.runs.length === 0 && !page.loading"
+        class="text-text-3 grid justify-items-start gap-2 p-3 text-xs"
+        role="alert"
+        data-testid="code.history.failed"
+      >
+        {{ t('code.history.failed') }}
+        <CommonButton size="xs" variant="outline" data-testid="code.history.retry" @click="refresh">{{
+          t('code.history.retry')
+        }}</CommonButton>
+      </div>
       <p
-        v-if="page.runs.length === 0 && !page.loading"
+        v-else-if="page.runs.length === 0 && !page.loading"
         class="text-text-3 p-3 text-xs"
         data-testid="code.history.empty"
       >

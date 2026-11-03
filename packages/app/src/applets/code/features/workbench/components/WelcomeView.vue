@@ -25,6 +25,7 @@ function open(id: string): void {
   <div class="flex min-h-0 flex-1 flex-col" data-testid="code.welcome">
     <EmptyState
       :title="t('code.welcome.title')"
+      :description="t('code.welcome.description')"
       :action="{ label: t('code.command.newScratchpad'), commandId: 'code.newScratchpad' }"
     >
       <section v-if="recent.length > 0" class="mt-4 grid w-full max-w-xs gap-1">

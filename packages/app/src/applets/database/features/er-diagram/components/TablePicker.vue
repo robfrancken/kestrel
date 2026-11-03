@@ -51,8 +51,19 @@ function input(value: string | number): void {
       data-testid="erDiagram.picker.search"
       @update:model-value="input"
     />
-    <p v-if="found && found.length === 0" class="text-text-2 text-xs" data-testid="erDiagram.picker.none">
+    <p
+      v-if="found && found.length === 0"
+      class="text-text-2 flex flex-wrap items-center gap-2 text-xs"
+      data-testid="erDiagram.picker.none"
+    >
       {{ t('erDiagram.picker.none') }}
+      <CommonButton
+        size="xs"
+        variant="outline"
+        data-testid="erDiagram.picker.clearSearch"
+        @click="input('')"
+        >{{ t('erDiagram.clearSearch') }}</CommonButton
+      >
     </p>
     <ul v-if="found" class="flex flex-col">
       <li v-for="name in found" :key="name">

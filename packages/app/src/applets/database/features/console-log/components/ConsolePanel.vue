@@ -42,6 +42,11 @@ const STATUS_CLASSES = {
 
 const origin = ref<SafetyOrigin | ''>('');
 const status = ref<ConsoleEntry['status'] | ''>('');
+
+function clearFilters(): void {
+  origin.value = '';
+  status.value = '';
+}
 const connectionId = computed(() => shell.context.get('connection.id'));
 
 const forConnection = computed(() => store.entries.filter((e) => e.connectionId === connectionId.value));
@@ -179,6 +184,12 @@ function clear(): void {
         :description="
           forConnection.length > 0 ? t('console-log.empty.noMatch') : t('console-log.empty.description')
         "
+        :action="
+          forConnection.length > 0
+            ? undefined
+            : { label: t('console-log.empty.newQuery'), commandId: 'query.newTab' }
+        "
+        :clear="forConnection.length > 0 ? clearFilters : undefined"
       />
     </div>
     <div
