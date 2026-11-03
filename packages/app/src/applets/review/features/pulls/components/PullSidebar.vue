@@ -156,8 +156,8 @@ const initials = computed(() =>
         size="icon-xs"
         class="text-text-2 shrink-0"
         :disabled-reason="refreshWhy"
-        :aria-label="t('review.command.refresh')"
-        :title="refreshWhy ? undefined : t('review.command.refresh')"
+        :aria-label="ht('review.command.refresh')"
+        :title="refreshWhy ? undefined : ht('review.command.refresh')"
         data-testid="review.pulls.refresh"
         @click="store.runCommand('review.refresh')"
       >

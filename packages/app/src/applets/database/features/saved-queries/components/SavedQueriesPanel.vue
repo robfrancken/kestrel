@@ -74,6 +74,7 @@ async function rename(kind: 'query' | 'folder', id: string): Promise<void> {
     title: t(kind === 'query' ? 'saved-queries.rename.queryTitle' : 'saved-queries.rename.folderTitle'),
     label: t('saved-queries.rename.label'),
     initial: current,
+    confirmLabel: t('saved-queries.rename.confirm'),
   });
   if (!name?.trim() || name.trim() === current) return;
   try {
@@ -114,6 +115,7 @@ async function newFolder(): Promise<void> {
   const name = await shell.dialogs.prompt({
     title: t('saved-queries.newFolderPrompt.title'),
     label: t('saved-queries.newFolderPrompt.label'),
+    confirmLabel: t('saved-queries.newFolderPrompt.confirm'),
   });
   if (!name?.trim()) return;
   try {

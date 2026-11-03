@@ -72,6 +72,7 @@ export function connectionActions(ctx: FeatureContext) {
         await ctx.dialogs.prompt({
           title: t('connections.group.newTitle'),
           label: t('connections.group.name'),
+          confirmLabel: t('connections.group.newConfirm'),
         })
       )?.trim();
       if (!name) return;
@@ -89,6 +90,7 @@ export function connectionActions(ctx: FeatureContext) {
           title: t('connections.group.renameTitle'),
           label: t('connections.group.name'),
           initial: group.name,
+          confirmLabel: t('connections.group.renameConfirm'),
         })
       )?.trim();
       if (!name || name === group.name) return;

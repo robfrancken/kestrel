@@ -223,6 +223,7 @@ export function createShell(options: ShellOptions): Shell {
     commands: {
       execute: (id, args) => commands.execute(id, args),
       exists: (id) => commands.exists(id),
+      titleOf: (id) => commands.titleOf(id),
       handoffsFor: (target) => commands.handoffsFor(target),
     },
     tabs,

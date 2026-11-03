@@ -16,7 +16,7 @@ test.beforeAll(({ mockApp }) => {
 test('keyboard only: compare two schemas, check differences and apply them', async ({ page }) => {
   await openApp(page, app);
   await openByKeyboard(page, 'local.sqlite');
-  await palette(page, 'Compare schemas…');
+  await palette(page, 'New schema comparison…');
   await expect(page.getByTestId('schemaDiff.tab')).toBeVisible();
 
   await tabTo(page, 'schemaDiff.source.connection', { max: 120 });

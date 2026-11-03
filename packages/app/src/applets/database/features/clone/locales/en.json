@@ -5,7 +5,7 @@
       "open": "Clone tables from another environment, masked"
     },
     "handoff": {
-      "describe": "Clone {count} tables from {source} into {target}, masked"
+      "describe": "the Clone dialog, set to copy {count} tables from {source} into {target}, masked"
     },
     "title": "Clone tables, masked",
     "source": "From {connection} ({environment}), database {database}",

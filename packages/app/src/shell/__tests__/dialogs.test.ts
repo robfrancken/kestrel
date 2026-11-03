@@ -75,4 +75,17 @@ describe('DialogHost', () => {
     await click('shell.dialog.confirm');
     await expect(value).resolves.toBe('orders');
   });
+
+  it("names a prompt's action on its button, and falls back to OK", async () => {
+    app = await mountTestApp();
+    const renamed = app.shell.dialogs.prompt({ title: 'Rename', label: 'Name', confirmLabel: 'Rename' });
+    expect((await waitFor('shell.dialog.confirm')).textContent?.trim()).toBe('Rename');
+    await click('shell.dialog.confirm');
+    await expect(renamed).resolves.toBe('');
+    await settle(10);
+    const plain = app.shell.dialogs.prompt({ title: 'Name', label: 'Name' });
+    expect((await waitFor('shell.dialog.confirm')).textContent?.trim()).toBe('OK');
+    await click('shell.dialog.confirm');
+    await expect(plain).resolves.toBe('');
+  });
 });

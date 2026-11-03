@@ -18,8 +18,8 @@
       "headSame": "No new commits since you started"
     },
     "handoff": {
-      "describe": "Pull request {pr}, ready to test",
-      "openFinding": "Open a finding of a review session"
+      "describe": "pull request {pr}, ready to test",
+      "openFinding": "a finding of a review session"
     },
     "settings": {
       "title": "{applet.review}",
@@ -579,6 +579,8 @@
         "number": "!{n}"
       },
       "command": {
+        "testPullRequest": "Test merge request",
+        "refresh": "Refresh merge requests",
         "openOnGitHub": "Open on GitLab"
       },
       "empty": {
@@ -743,7 +745,7 @@
         "changed": "This preview is different from the one you saw: the finding or its target changed. Here it is as it is now.",
         "confirm": {
           "comment": "Post this comment",
-          "issue": "Open this issue",
+          "issue": "Create this issue",
           "issueIn": "Create issue in {repository}"
         },
         "issueHint": "Visible to everyone who can see the repository.",
@@ -757,7 +759,7 @@
       },
       "posted": {
         "comment": "Comment posted",
-        "issue": "Issue opened",
+        "issue": "Issue created",
         "open": "Open",
         "as": {
           "comment": "A comment on the pull request, {at}",

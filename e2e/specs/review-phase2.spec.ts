@@ -398,7 +398,7 @@ test(
     const written = writes(github).length;
     await openLink(app, link('review.approvalFor', { sha: HEAD_128 }, 'shop'));
     const { links } = pagesFor(page);
-    await expect(links.message).toContainText('Whether 3f2a1c0 was signed off');
+    await expect(links.message).toContainText('whether 3f2a1c0 was signed off');
     await links.open();
     await expect(page.getByTestId('review.approval.state')).toHaveAttribute('data-state', 'approved');
     await expect(page.getByTestId('review.approval.pull')).toContainText('#128 Add bulk refunds');
