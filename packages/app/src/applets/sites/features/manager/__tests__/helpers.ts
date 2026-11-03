@@ -73,6 +73,15 @@ export async function click(testId: string): Promise<void> {
   await flushPromises();
 }
 
+/** Whether a button with a disabled reason (CommonButton's disabledReason) is off: aria-disabled, still focusable. */
+export const inert = (testId: string): boolean => byTestId(testId)?.getAttribute('aria-disabled') === 'true';
+
+/** The reason such a button gives (its aria-describedby text), or null while it is on. */
+export const reasonOf = (testId: string): string | null => {
+  const id = inert(testId) ? byTestId(testId)?.getAttribute('aria-describedby') : null;
+  return id ? (document.getElementById(id)?.textContent ?? null) : null;
+};
+
 /** The text of an element, trimmed; '' when it isn't there. */
 export const textOf = (testId: string): string => byTestId(testId)?.textContent?.trim() ?? '';
 

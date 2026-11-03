@@ -12,6 +12,8 @@ import {
   showSites,
   showTab,
   SITE_IDS,
+  inert,
+  reasonOf,
   type,
   until,
   waitFor,
@@ -20,7 +22,8 @@ import {
 
 // UI clarity, pass 2 (2026-11-03): the user can tell what a control does, and why it is off, before pressing it. An
 // icon-only button's tooltip names the action and its object; a disabled button's tooltip gives the first reason it is
-// off, and changes as that reason goes away. The tooltip is the button's `title`.
+// off, and changes as that reason goes away. The tooltip is the button's `title`, or, for a button with a
+// disabledReason (CommonButton), its own tooltip and aria-describedby text, which keyboards and screen readers reach.
 
 let app: TestApp | null = null;
 afterEach(() => {
@@ -30,7 +33,8 @@ afterEach(() => {
 });
 
 const titleOf = (testId: string): string | null => byTestId(testId)?.getAttribute('title') ?? null;
-const disabled = (testId: string): boolean => (byTestId(testId) as HTMLButtonElement | null)?.disabled ?? false;
+const disabled = (testId: string): boolean =>
+  (byTestId(testId) as HTMLButtonElement | null)?.disabled ?? false;
 
 describe('icon-only buttons', () => {
   it('the sidebar’s buttons name what they open', async () => {
@@ -70,7 +74,9 @@ describe('disabled buttons say why', () => {
     const store = useNativeStore();
     store.busy = new Set(['postgres-18']);
     await settle(10);
-    expect(titleOf('sites.native.postgres-18.stop')).toBe('Wait for this service’s change in progress to finish.');
+    expect(titleOf('sites.native.postgres-18.stop')).toBe(
+      'Wait for this service’s change in progress to finish.',
+    );
     expect(titleOf('sites.native.postgres-18.remove')).toBe(titleOf('sites.native.postgres-18.stop'));
     store.busy = new Set();
     await settle(10);
@@ -106,17 +112,26 @@ describe('disabled buttons say why', () => {
     await showSites(app);
     await click(`sites.sidebar.site.${SITE_IDS.featureX}`);
     await showTab('snapshots');
-    const restore = await until(() => document.querySelector('[data-testid$=".restore"]') !== null).then(
-      () => document.querySelector<HTMLButtonElement>('[data-testid$=".restore"]')!,
+    const restore = await until(() => document.querySelector('[data-testid$=".restore"]') !== null).then(() =>
+      document.querySelector<HTMLButtonElement>('[data-testid$=".restore"]')!,
     );
     const testId = restore.dataset['testid']!;
-    expect(titleOf(testId)).toBe('Stop the site to restore a snapshot: a restore replaces the database it uses.');
+    expect(reasonOf(testId)).toBe(
+      'Stop the site to restore a snapshot: a restore replaces the database it uses.',
+    );
+    // A keyboard reaches it, and pressing it does nothing.
+    restore.focus();
+    expect(document.activeElement).toBe(restore);
+    await click(testId);
+    expect(byTestId('sites.snapshots.dialog')).toBeNull();
     await click('sites.header.stop');
-    await until(() => !(titleOf(testId) ?? '').startsWith('Stop the site'));
-    expect(titleOf(testId)).toBeNull();
+    await until(() => !(reasonOf(testId) ?? '').startsWith('Stop the site'));
+    expect(reasonOf(testId)).toBeNull();
+    expect(inert(testId)).toBe(false);
     const store = useSiteSnapshotsStore();
     store.busy = true;
     await settle(10);
-    expect(titleOf(testId)).toBe('Wait for the change in progress to finish.');
+    expect(inert(testId)).toBe(true);
+    expect(reasonOf(testId)).toBe('Wait for the change in progress to finish.');
   });
 });

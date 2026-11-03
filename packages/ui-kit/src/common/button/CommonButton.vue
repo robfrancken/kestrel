@@ -3,24 +3,39 @@
 // customized
 // The design language's variants (design-language design DL2, §3 item 3): `default` stays the flat primary fill,
 // the others sit on the ladder, and destructive is a soft danger fill. The consumer's class wins (cn).
+//
+// `disabledReason` (UI clarity backlog, 2026-11-03): a disabled button can't take focus, so a reason in its `title`
+// never reaches keyboard or screen-reader users. With a reason, the button is aria-disabled instead: it stays in the
+// tab order, ignores click, Enter and Space, keeps the disabled look, and shows the reason as its own tooltip on hover
+// and focus and as its description (aria-describedby). Don't wrap such a button in another tooltip. The reason wins
+// over `disabled`; without one, nothing changes.
 import type { PrimitiveProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import type { ButtonVariants } from '#ui-kit/ui/button';
+import { reactiveOmit } from '@vueuse/core';
 import { useForwardProps } from 'reka-ui';
-import { computed } from 'vue';
+import { computed, mergeProps, nextTick, useAttrs, useId, useTemplateRef, watch } from 'vue';
 
 import { cn } from '#ui-kit/lib/utils';
 import { SOFT_DANGER } from '#ui-kit/lib/variants';
 import Inner from '#ui-kit/ui/button/Button.vue';
+import CommonTooltip from '../tooltip/CommonTooltip.vue';
+import CommonTooltipContent from '../tooltip/CommonTooltipContent.vue';
+import CommonTooltipProvider from '../tooltip/CommonTooltipProvider.vue';
+import CommonTooltipTrigger from '../tooltip/CommonTooltipTrigger.vue';
 
 interface Props extends PrimitiveProps {
   variant?: ButtonVariants['variant'];
   size?: ButtonVariants['size'];
   class?: HTMLAttributes['class'];
+  /** Why the button can't be used now. Set, the button is inert but focusable, and says why (see above). */
+  disabledReason?: string | null;
 }
 
+type Variant = NonNullable<ButtonVariants['variant']>;
+
 /** Classes over each shadcn variant's: the ladder's surfaces and lines in place of shadcn's neutrals. */
-const VARIANTS: Partial<Record<NonNullable<ButtonVariants['variant']>, string>> = {
+const VARIANTS: Partial<Record<Variant, string>> = {
   outline:
     'border-line-strong bg-transparent hover:bg-surface-3 dark:border-line-strong dark:bg-transparent dark:hover:bg-surface-3',
   secondary: 'bg-surface-3 text-text hover:bg-surface-3/80',
@@ -28,17 +43,78 @@ const VARIANTS: Partial<Record<NonNullable<ButtonVariants['variant']>, string>> 
   destructive: `border ${SOFT_DANGER} hover:bg-danger-soft/80`,
 };
 
+/**
+ * The disabled look for an aria-disabled button. It keeps its pointer events, for the tooltip, so each variant's
+ * hover goes back to its resting look, the way `disabled:pointer-events-none` keeps a disabled button still.
+ */
+const BLOCKED: Record<Variant, string> = {
+  default: 'hover:bg-primary',
+  destructive: 'hover:bg-danger-soft',
+  outline: 'hover:bg-transparent hover:text-inherit dark:hover:bg-transparent',
+  secondary: 'hover:bg-surface-3',
+  ghost: 'hover:bg-transparent hover:text-inherit dark:hover:bg-transparent',
+  link: 'hover:no-underline',
+};
+
 defineOptions({ name: 'CommonButton', inheritAttrs: false });
 const props = withDefaults(defineProps<Props>(), { size: 'sm' });
-const forwarded = useForwardProps(props);
+const attrs = useAttrs();
+const forwarded = useForwardProps(reactiveOmit(props, 'disabledReason'));
+const reason = computed(() => props.disabledReason || undefined);
+const reasonId = useId();
 const bound = computed(() => ({
   ...forwarded.value,
   class: cn(VARIANTS[props.variant ?? 'default'], props.class),
 }));
+
+/** Click, Enter and Space do nothing, and no ancestor (a form, a dialog's Enter key) sees them. */
+const block = (event: Event): void => {
+  if (event instanceof KeyboardEvent && event.key !== 'Enter' && event.key !== ' ') return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+};
+// A function, not a computed: attrs aren't reactive, and the render calls it again whenever they change.
+const blocked = () => {
+  const rest = Object.fromEntries(
+    Object.entries(attrs).filter(([key]) => key !== 'onClick' && key !== 'disabled'),
+  );
+  return mergeProps({ onKeydown: block }, rest, {
+    ...bound.value,
+    class: cn(bound.value.class, 'opacity-50', BLOCKED[props.variant ?? 'default']),
+    'aria-disabled': 'true',
+    'aria-describedby': reasonId,
+    onClick: block,
+  });
+};
+
+// The button is a new element when the reason comes or goes: a focused one keeps the focus.
+const button = useTemplateRef<{ $el: HTMLElement }>('button');
+watch(
+  () => reason.value === undefined,
+  async () => {
+    if (button.value?.$el !== document.activeElement) return;
+    await nextTick();
+    button.value?.$el.focus();
+  },
+  { flush: 'pre' },
+);
 </script>
 
 <template>
-  <Inner v-bind="{ ...$attrs, ...bound }">
+  <CommonTooltipProvider v-if="reason">
+    <CommonTooltip disable-closing-trigger>
+      <CommonTooltipTrigger as-child>
+        <Inner ref="button" v-bind="blocked()">
+          <template v-for="(_, slotName) in $slots" #[slotName]="slotProps">
+            <slot :name="slotName" v-bind="slotProps ?? {}" />
+          </template>
+        </Inner>
+      </CommonTooltipTrigger>
+      <span :id="reasonId" class="sr-only">{{ reason }}</span>
+      <CommonTooltipContent>{{ reason }}</CommonTooltipContent>
+    </CommonTooltip>
+  </CommonTooltipProvider>
+  <Inner v-else ref="button" v-bind="{ ...$attrs, ...bound }">
     <template v-for="(_, slotName) in $slots" #[slotName]="slotProps">
       <slot :name="slotName" v-bind="slotProps ?? {}" />
     </template>

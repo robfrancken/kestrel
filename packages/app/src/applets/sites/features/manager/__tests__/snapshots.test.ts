@@ -6,6 +6,7 @@ import { branchTarget, ofDatabase } from '../stores/snapshots';
 import {
   byTestId,
   click,
+  inert,
   mountSites,
   showSites,
   showTab,
@@ -82,11 +83,11 @@ describe('a branch site’s Snapshots', () => {
     ]);
     expect(textOf(`sites.snapshots.${SEEDED}`)).toContain('After seeding');
     expect(textOf(`sites.snapshots.${BEFORE}`)).toContain('Before the refunds migration');
-    expect((byTestId(`sites.snapshots.${SEEDED}.restore`) as HTMLButtonElement).disabled).toBe(true);
+    expect(inert(`sites.snapshots.${SEEDED}.restore`)).toBe(true);
     expect(byTestId('sites.snapshots.stopFirst')).not.toBeNull();
 
     await app.shell.featureContext.core.sites.stop({ siteId: SITE_IDS.featureX });
-    await until(() => !(byTestId(`sites.snapshots.${SEEDED}.restore`) as HTMLButtonElement).disabled);
+    await until(() => !inert(`sites.snapshots.${SEEDED}.restore`));
   });
 
   it('shows the restore’s plan into the branch’s own database, then applies that plan by its id', async () => {
@@ -94,7 +95,7 @@ describe('a branch site’s Snapshots', () => {
     const planned = watchParams(app, 'snapshots.plan');
     const applied = watchParams(app, 'snapshots.apply');
     await app.shell.featureContext.core.sites.stop({ siteId: SITE_IDS.featureX });
-    await until(() => !(byTestId(`sites.snapshots.${SEEDED}.restore`) as HTMLButtonElement).disabled);
+    await until(() => !inert(`sites.snapshots.${SEEDED}.restore`));
 
     await click(`sites.snapshots.${SEEDED}.restore`);
     await waitFor('sites.snapshots.dialog');
