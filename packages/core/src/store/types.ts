@@ -290,6 +290,8 @@ export interface SystemChangeDetails {
   previous?: number;
   /** The hosts block went after a line ending {brand} added (the file had none at its end): Undo removes it too. */
   addedNewline?: boolean;
+  /** The port the resolver points at: the responder's, which may differ from `sites.dnsPort` set since. */
+  dnsPort?: number;
 }
 
 /** §3.2.5: an applied system change, so Undo removes exactly what {brand} wrote. */

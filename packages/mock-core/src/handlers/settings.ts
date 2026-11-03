@@ -13,8 +13,9 @@ function changed(mock: MockState, keys: SettingKey[]) {
 export default defineMockHandlers({
   'settings.get': (_params, { mock }) => structuredClone(mock.settings),
   'settings.set': ({ key, value }, { mock }) => {
-    guardSettings(mock, { [key]: value });
-    mock.settings = { ...mock.settings, [key]: parseSettingValue(key, value) };
+    const parsed = parseSettingValue(key, value);
+    guardSettings(mock, { [key]: parsed });
+    mock.settings = { ...mock.settings, [key]: parsed };
     return changed(mock, [key]);
   },
   'settings.reset': ({ keys }, { mock }) => {

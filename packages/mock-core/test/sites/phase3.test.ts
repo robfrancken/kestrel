@@ -125,6 +125,13 @@ describe('system integration', () => {
     await core.sites.system.apply({ kind: 'testNames', previewHash: preview.previewHash });
     expect(await failure(core.settings.set({ key: 'sites.dnsPort', value: 15355 }))).toMatchObject(refusal);
     expect(await failure(core.settings.reset({}))).toMatchObject(refusal);
+    // An invalid port reports the schema error, not the hold.
+    const invalid = await failure(core.settings.set({ key: 'sites.dnsPort', value: 80 }));
+    expect(invalid).toMatchObject({
+      code: 'INVALID_INPUT',
+      message: 'Invalid value for setting sites.dnsPort',
+    });
+    expect(invalid).not.toMatchObject(refusal);
     expect((await core.settings.get())['sites.dnsPort']).toBe(15354);
     await core.settings.set({ key: 'sites.dnsPort', value: 15354 });
     const undo = await core.sites.system.preview({ kind: 'testNames', undo: true });
