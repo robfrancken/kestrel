@@ -7,7 +7,7 @@ import { h, render, type Component } from 'vue';
 
 import { mountApp, type MountedApp } from '../mount';
 import type { FeatureEntry } from '../registry';
-import type { AppletDefinition, FeatureDefinition } from '../types';
+import type { AppletDefinition, CommandReason, FeatureDefinition } from '../types';
 import { fixtureCatalog, fixtureFeature } from './fixtures/everything';
 
 // Mounts the real app on a mock core in happy-dom, with storage that outlives a "reload".
@@ -119,7 +119,7 @@ export async function settle(ms = 0): Promise<void> {
 export const byTestId = (id: string): HTMLElement | null => document.querySelector(`[data-testid="${id}"]`);
 
 /** The `whyNot` key the palette shows for a command that is off here right now; null while it can run. */
-export const whyNot = (app: MountedApp, id: string): string | null =>
+export const whyNot = (app: MountedApp, id: string): CommandReason | null =>
   app.shell.commands.unavailableCommands().find((off) => off.command.id === id)?.reason ?? null;
 
 /** Resolves with the element once it appears (lazy components load asynchronously). */

@@ -2,7 +2,13 @@ import { suiteError } from '@suite/contracts';
 
 import { inApplet, type Registry } from '../shell/registry';
 import { fuzzyMatch } from './fuzzy';
-import type { CommandContext, CommandDefinition, CommandService, ContextKeys } from '../shell/types';
+import type {
+  CommandContext,
+  CommandDefinition,
+  CommandReason,
+  CommandService,
+  ContextKeys,
+} from '../shell/types';
 import { handoffArgs } from './handoffs';
 
 export interface CommandRegistry extends CommandService {
@@ -25,7 +31,7 @@ export interface CommandRegistry extends CommandService {
   unavailableCommands(): {
     command: CommandDefinition<unknown>;
     applet: string | null;
-    reason: string | null;
+    reason: CommandReason | null;
   }[];
   /** Commands with a palette verb whose applet is present and whose `when` passes, in any applet (§5.4). */
   verbs(): CommandDefinition<unknown>[];

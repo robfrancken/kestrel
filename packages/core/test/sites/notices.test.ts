@@ -1,11 +1,15 @@
+import { brand } from '@suite/brand';
+import { parseDeepLink } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { crashLoopNotice } from '#core/applets/sites/notices';
 import { createMemoryStore } from '#core/store/memory';
 import type { SiteRecord } from '#core/store/types';
 
-// UI clarity audit 2, item 24: the crash-loop notification links to the site's view, whose Logs tab has the last lines.
-// sites.openSite finds its site through the Project environment, so only a main site in a Project environment links.
+// UI clarity audit 2, item 24: the crash-loop notification links to the crashing site's Logs tab, which has the last
+// lines; a branch site's link names the branch site itself (02 §5.bb).
+
+const linked = (link: string | null) => (link === null ? null : parseDeepLink(link, brand.executableName));
 
 function sites() {
   const store = createMemoryStore();
@@ -42,7 +46,7 @@ function sites() {
 }
 
 describe('the crash-loop notice', () => {
-  it('names the site and process, says where the last lines are, and links to the site', () => {
+  it("names the site and process, says where the last lines are, and links to the site's Logs tab", () => {
     const { store, site, projectId } = sites();
     const notice = crashLoopNotice(site({}), 'web', store);
     expect(notice).toMatchObject({
@@ -52,11 +56,12 @@ describe('the crash-loop notice', () => {
       projectId,
       environmentKey: 'local',
     });
-    expect(notice.body).toContain('Logs tab');
-    expect(notice.link).toMatch(/\/sites\/openSite\?project=Shop&env=local$/);
+    expect(notice.body).toContain('Logs tab, which this notification opens');
+    expect(notice.body).toContain('restart the process');
+    expect(linked(notice.link)).toMatchObject({ project: 'Shop', env: 'local', payload: { tab: 'logs' } });
   });
 
-  it('has no link for a site outside a Project environment, or a branch site', () => {
+  it("has no link for a site outside a Project environment, and links a branch site's own Logs tab", () => {
     const { store, site } = sites();
     expect(crashLoopNotice(site({ environmentKey: null }), 'web', store).link).toBeNull();
     expect(crashLoopNotice(site({ projectId: null, environmentKey: null }), 'web', store).link).toBeNull();
@@ -76,6 +81,8 @@ describe('the crash-loop notice', () => {
     });
     const branchSite = store.sites.get(feature.id);
     expect(branchSite?.branch).not.toBeNull();
-    if (branchSite) expect(crashLoopNotice(branchSite, 'web', store).link).toBeNull();
+    expect(linked(branchSite ? crashLoopNotice(branchSite, 'web', store).link : null)).toMatchObject({
+      payload: { siteId: feature.id, tab: 'logs' },
+    });
   });
 });

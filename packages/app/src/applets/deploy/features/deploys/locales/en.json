@@ -18,7 +18,7 @@
       "noTarget": "Pick an environment first",
       "noRun": "No deploy is open",
       "finished": "This deploy has finished",
-      "awaitingApproval": "Its plan is waiting for approval: use Discard plan",
+      "awaitingApproval": "Its plan is waiting for approval: use {command}",
       "noPlan": "No plan is waiting for approval"
     },
     "verb": {

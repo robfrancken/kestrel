@@ -91,7 +91,11 @@ export function deploysCommands(): CommandDefinition<unknown>[] {
       ...gate(
         [() => shownRun() !== null, 'deploy.whyNot.noRun'],
         [() => !isFinal(shownRun()!.state), 'deploy.whyNot.finished'],
-        [() => shownRun()!.state !== 'awaitingApproval', 'deploy.whyNot.awaitingApproval'],
+        [
+          () => shownRun()!.state !== 'awaitingApproval',
+          'deploy.whyNot.awaitingApproval',
+          { command: 'deploy.command.discardPlan' },
+        ],
       ),
       run: () => useRunStore().cancel(),
     },

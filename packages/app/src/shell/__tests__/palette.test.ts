@@ -130,6 +130,11 @@ describe('command palette', () => {
     const reopen = byTestId('shell.palette.hidden.app.reopenClosedTab')?.textContent;
     expect(reopen).toContain('No closed tab to reopen here');
     expect(reopen).not.toContain('Not available right now');
+
+    // A reason's params are i18n keys too: here, another command's title (#573 follow-up).
+    app.shell.palette.value = false;
+    await open(app, 'blocked by a reason');
+    expect(byTestId('shell.palette.hidden.fixture.blocked')?.textContent).toContain('Press Say hello first');
   });
 
   it("names the window's environment in the scope pill, and has none without one", async () => {

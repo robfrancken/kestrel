@@ -36,6 +36,18 @@ describe('gate', () => {
     expect(later).toBe(0);
   });
 
+  it("gives a failing check's params with its key, and a bare key without them", () => {
+    const { whyNot } = gate(
+      [(c) => c['tab.id'] !== null, 'no.tab'],
+      [() => false, 'use.other', { command: 'other.title' }],
+    );
+    expect(whyNot({ 'tab.id': null } as ContextKeys)).toBe('no.tab');
+    expect(whyNot({ 'tab.id': 't1' } as ContextKeys)).toEqual({
+      key: 'use.other',
+      params: { command: 'other.title' },
+    });
+  });
+
   it('hands each check the context', () => {
     const { whyNot } = gate([(c) => c['tab.id'] !== null, 'no.tab']);
     expect(whyNot({ 'tab.id': null } as ContextKeys)).toBe('no.tab');
