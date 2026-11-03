@@ -17,6 +17,7 @@ import { ChevronDown, Pin, X } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { errorText } from '#app/shared/error-text';
 import { menuContributions } from '#app/services/menu';
 import { allowDrop, dragging, endDrag, startDrag } from '../split/drag';
 import { paneById } from '../split/model';
@@ -67,7 +68,10 @@ function reporting(work: Promise<unknown>, title: string): void {
     shell.toasts.show({
       kind: 'error',
       title,
-      description: isSuiteError(error) || error instanceof Error ? error.message : String(error),
+      description:
+        isSuiteError(error) || error instanceof Error
+          ? errorText(error, shell.featureContext.i18n)
+          : String(error),
     }),
   );
 }

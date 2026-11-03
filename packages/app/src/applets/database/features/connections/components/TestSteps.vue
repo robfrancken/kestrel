@@ -6,6 +6,7 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
+import { nextStep } from '#app/shared/error-text';
 import { useShell } from '#app/shell/use-shell';
 import { cloudGuidance } from '../cloud/validation';
 import { formatDuration } from '../composables/format';
@@ -14,7 +15,8 @@ import { formatDuration } from '../composables/format';
 // status, duration and error, and a hint for the errors people can fix themselves. Database 1.x §7.1 adds the
 // pre-connect command first (its message: the program it found) and the startup SQL after auth (the statement count).
 // WP 5.19 adds the cloud tunnel (after the SSH hops) and the sign-in token (before auth); a cloud tool's failure gets
-// the form's guidance for its reason, with the core's hint, which names the exact command, after it.
+// the form's guidance for its reason, with the core's hint, which names the exact command, after it. Any other failure
+// gets the shared next step for its code (UI clarity audit, third pass).
 const props = defineProps<{ result: TestResult | null; error: SuiteError | null }>();
 const ctx = useShell();
 const { t } = useI18n();
@@ -31,7 +33,12 @@ const label = (step: TestStep): string =>
     : t(`connections.test.steps.${step.step}`);
 const failure = computed(() => props.result?.steps.find((s) => s.status === 'error')?.error ?? null);
 const cloud = computed(() => cloudGuidance(failure.value));
-const hint = computed(() => cloud.value ?? (failure.value ? (HINTS[failure.value.code] ?? null) : null));
+const hint = computed(() => {
+  const error = failure.value;
+  if (!error) return null;
+  const own = cloud.value ?? HINTS[error.code];
+  return own ? t(own) : nextStep(error, ctx.i18n);
+});
 </script>
 
 <template>
@@ -89,7 +96,7 @@ const hint = computed(() => cloud.value ?? (failure.value ? (HINTS[failure.value
       class="text-muted-foreground flex flex-wrap items-center gap-2 text-sm"
       data-testid="connections.test.hint"
     >
-      {{ t(hint) }}
+      {{ hint }}
       <span v-if="cloud && failure?.hint" class="basis-full" data-testid="connections.test.hint.core">{{
         failure.hint
       }}</span>

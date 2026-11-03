@@ -13,6 +13,7 @@ import {
 import { defineStore } from 'pinia';
 import { computed, shallowRef, watch } from 'vue';
 
+import { errorText } from '#app/shared/error-text';
 import { useSettingsStore } from '#app/shell/stores/settings';
 import { DEFAULT_LAYOUT, plain, useWorkspaceStore } from '#app/shell/stores/workspace';
 import type { FeatureContext, HandoffArgs } from '#app/shell/types';
@@ -48,7 +49,7 @@ export const useReviewStore = defineStore('review.pulls', () => {
     const e = toSuiteError(error);
     if (e.code === 'CANCELLED' || e.code === 'PROMPT_CANCELLED') return;
     const c = context();
-    c.toasts.show({ kind: 'error', title: c.i18n.t(title), description: e.message });
+    c.toasts.show({ kind: 'error', title: c.i18n.t(title), description: errorText(e, c.i18n) });
   }
 
   /** Opens a page in the user's browser through main, which opens https only. */

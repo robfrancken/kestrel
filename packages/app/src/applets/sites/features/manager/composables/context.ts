@@ -1,5 +1,6 @@
 import { suiteError, toSuiteError, type SuiteError } from '@suite/contracts';
 
+import { errorText } from '#app/shared/error-text';
 import type { FeatureContext } from '#app/shell/types';
 
 // The feature context the manager's setup received, for the stores and commands, which run outside components.
@@ -39,7 +40,7 @@ export async function tryCore<T>(
     ctx.toasts.show({
       kind: 'error',
       title: ctx.i18n.t(title),
-      description: failure.hint ? `${failure.message} ${failure.hint}` : failure.message,
+      description: errorText(failure, ctx.i18n),
     });
     return undefined;
   }

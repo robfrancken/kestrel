@@ -99,6 +99,55 @@ describe('shared components', () => {
     expect(wrapper.get('[data-testid="shared.errorBlock.message"]').text()).toBe('database is locked');
   });
 
+  // UI clarity audit, third pass: without the core's hint, the block still says what to do next.
+  it('says what to do next when the core gave no hint', () => {
+    const wrapper = mount(ErrorBlock, {
+      props: { error: { code: 'CONNECTION_REFUSED', message: 'connect ECONNREFUSED', retryable: true } },
+      global: { plugins: [i18n], provide: { [SHELL_KEY as symbol]: shellStub } },
+    });
+    expect(wrapper.get('[data-testid="shared.errorBlock.nextStep"]').text()).toBe(
+      en.shell.error.next.CONNECTION_REFUSED,
+    );
+    expect(wrapper.find('[data-testid="shared.errorBlock.hint"]').exists()).toBe(false);
+  });
+
+  it('leaves the next step to a caller that words its own', () => {
+    const wrapper = mount(ErrorBlock, {
+      props: { error: ERROR, hideNextStep: true },
+      global: { plugins: [i18n], provide: { [SHELL_KEY as symbol]: shellStub } },
+    });
+    expect(wrapper.find('[data-testid="shared.errorBlock.nextStep"]').exists()).toBe(false);
+  });
+
+  it('offers to sign in to the host an account is missing for', async () => {
+    const execute = vi.fn(() => Promise.resolve());
+    const shell = { ...shellStub, featureContext: { commands: { execute, exists: () => true } } };
+    const wrapper = mount(ErrorBlock, {
+      props: {
+        error: {
+          code: 'ACCOUNT_REQUIRED',
+          message: 'Sign in to github.com first',
+          retryable: false,
+          data: { host: 'github.com' },
+        },
+      },
+      global: { plugins: [i18n], provide: { [SHELL_KEY as symbol]: shell } },
+    });
+    const button = wrapper.get('[data-testid="shared.errorBlock.signIn"]');
+    expect(button.text()).toBe(en.shell.error.signIn);
+    await button.trigger('click');
+    expect(execute).toHaveBeenCalledWith('accounts.signIn', { host: 'github.com' });
+  });
+
+  it('offers no sign-in when the accounts feature isn’t there', () => {
+    const shell = { ...shellStub, featureContext: { commands: { execute: vi.fn(), exists: () => false } } };
+    const wrapper = mount(ErrorBlock, {
+      props: { error: { code: 'ACCOUNT_REQUIRED', message: 'Sign in first', retryable: false } },
+      global: { plugins: [i18n], provide: { [SHELL_KEY as symbol]: shell } },
+    });
+    expect(wrapper.find('[data-testid="shared.errorBlock.signIn"]').exists()).toBe(false);
+  });
+
   // WP 3.6, CONS-16/17: an engine error from an action, in a dialog, with an optional way out.
   function mountErrorDialog() {
     return mount(ErrorDialog, {

@@ -1,5 +1,6 @@
 import { toSuiteError, type Snippet, type SnippetFileRead } from '@suite/contracts';
 
+import { errorText } from '#app/shared/error-text';
 import type { FeatureContext } from '#app/shell/types';
 
 // Snippet files (WP 5.13 plan §2.9, SNIP-2). The user picks the file in main's open or save dialog, which grants the
@@ -37,7 +38,7 @@ export async function readSnippetFile(ctx: FilesContext): Promise<SnippetFileRea
     ctx.toasts.show({
       kind: 'error',
       title: ctx.i18n.t('snippets.import.failed'),
-      description: toSuiteError(cause).message,
+      description: errorText(toSuiteError(cause), ctx.i18n),
     });
     return null;
   }
@@ -63,7 +64,7 @@ export async function exportSnippets(ctx: FilesContext, snippets: readonly Snipp
     ctx.toasts.show({
       kind: 'error',
       title: ctx.i18n.t('snippets.export.failed'),
-      description: toSuiteError(cause).message,
+      description: errorText(toSuiteError(cause), ctx.i18n),
     });
     return false;
   }

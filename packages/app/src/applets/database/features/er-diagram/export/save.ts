@@ -1,5 +1,6 @@
 import { DIAGRAM_EXPORT_MAX_BYTES, toSuiteError, type DiagramExportFormat } from '@suite/contracts';
 
+import { errorText } from '#app/shared/error-text';
 import { pickExportPath } from '#app/shared/export-file';
 import { svgToPng } from '#app/shared/svg';
 import type { FeatureContext } from '#app/shell/types';
@@ -89,7 +90,7 @@ export async function saveDiagram(
     ctx.toasts.show({
       kind: 'error',
       title: t('erDiagram.export.failed'),
-      description: toSuiteError(cause).message,
+      description: errorText(toSuiteError(cause), ctx.i18n),
     });
     return false;
   }
@@ -113,7 +114,7 @@ export async function copyImage(ctx: ExportContext, source: Source, whole: boole
     ctx.toasts.show({
       kind: 'error',
       title: ctx.i18n.t('erDiagram.copy.failed'),
-      description: toSuiteError(cause).message,
+      description: errorText(toSuiteError(cause), ctx.i18n),
     });
     return false;
   }

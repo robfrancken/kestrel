@@ -1,5 +1,6 @@
 import { Copy, Settings } from '@lucide/vue';
 
+import { errorText } from '#app/shared/error-text';
 import { defineFeature, type FeatureContext } from '#app/shell/types';
 import SettingsHost from './components/SettingsHost.vue';
 import { createHost, type Host } from './composables/host';
@@ -41,7 +42,7 @@ async function copyDiagnostics(): Promise<void> {
     ctx.toasts.show({
       kind: 'error',
       title: ctx.i18n.t('settings.privacy.copyFailed'),
-      ...(cause instanceof Error ? { description: cause.message } : {}),
+      ...(cause instanceof Error ? { description: errorText(cause, ctx.i18n) } : {}),
     });
   }
 }

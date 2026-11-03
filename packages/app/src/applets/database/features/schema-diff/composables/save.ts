@@ -1,5 +1,6 @@
 import { toSuiteError } from '@suite/contracts';
 
+import { errorText } from '#app/shared/error-text';
 import type { FeatureContext } from '#app/shell/types';
 import type { ScriptFormat } from '../types';
 
@@ -71,7 +72,7 @@ export async function saveScript(ctx: SaveContext, text: string, format: ScriptF
     ctx.toasts.show({
       kind: 'error',
       title: t('schemaDiff.save.failed'),
-      description: toSuiteError(cause).message,
+      description: errorText(toSuiteError(cause), ctx.i18n),
     });
     return false;
   }

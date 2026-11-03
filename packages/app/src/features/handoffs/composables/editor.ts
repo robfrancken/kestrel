@@ -1,5 +1,6 @@
 import { isSuiteError } from '@suite/contracts';
 
+import { errorText } from '#app/shared/error-text';
 import type { FeatureContext, HandoffArgs } from '#app/shell/types';
 
 // shell.openInEditor (suite principles §5.3): the core runs the user's editor command (shell.editorCommand) without a
@@ -40,7 +41,7 @@ export async function openInEditor(ctx: FeatureContext, args: HandoffArgs<Editor
     ctx.toasts.show({
       kind: 'error',
       title: t('handoffs.editor.failed'),
-      ...(error instanceof Error ? { description: error.message } : {}),
+      ...(error instanceof Error ? { description: errorText(error, ctx.i18n) } : {}),
     });
   }
 }

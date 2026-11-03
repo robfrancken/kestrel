@@ -2,6 +2,7 @@ import { toSuiteError, type SessionKey, type SessionState } from '@suite/contrac
 import type { CoreClient } from '@suite/rpc';
 import { shallowRef, type ShallowRef } from 'vue';
 
+import { errorText } from '#app/shared/error-text';
 import type { ToastService } from '#app/shell/types';
 
 // The tab's session (WP 2.3 item 6, SQL-11): its database, schema and transaction state, followed through
@@ -76,13 +77,13 @@ export function createTabSession(core: CoreClient, connectionId: string, tabId: 
 export function switchDatabase(
   session: TabSession,
   database: string | null,
-  notify: { toasts: ToastService; t: (key: string) => string },
+  notify: { toasts: ToastService; t: (key: string, params?: Record<string, unknown>) => string },
 ): Promise<void> {
   return session.configure({ database }).catch((error: unknown) => {
     notify.toasts.show({
       kind: 'error',
       title: notify.t('query.toolbar.databaseFailed'),
-      description: toSuiteError(error).message,
+      description: errorText(toSuiteError(error), notify),
     });
   });
 }

@@ -13,6 +13,7 @@ import {
 import { defineStore } from 'pinia';
 import { markRaw, shallowReactive } from 'vue';
 
+import { errorText } from '#app/shared/error-text';
 import type { FeatureContext } from '#app/shell/types';
 import { workbench } from '../composables/context';
 import type { TargetChoice } from './targets';
@@ -238,7 +239,7 @@ export const useRunsStore = defineStore('code.runs', () => {
       ctx.toasts.show({
         kind: 'error',
         title: ctx.i18n.t(init.level === 'apply' ? 'code.toast.applyFailed' : 'code.toast.runFailed'),
-        description: e.message,
+        description: errorText(e, ctx.i18n),
       });
   }
 

@@ -1,5 +1,6 @@
 import { toSuiteError, type Project, type ProjectEnvironment, type SafetyLadder } from '@suite/contracts';
 
+import { errorText } from '#app/shared/error-text';
 import type { FeatureContext } from '#app/shell/types';
 import { looserEnvironments } from './environments';
 import { useProjectsStore } from '../stores/projects';
@@ -19,7 +20,7 @@ export async function attempt<T>(
   } catch (error) {
     const e = toSuiteError(error);
     if (e.code !== 'PROMPT_CANCELLED' && e.code !== 'CANCELLED')
-      ctx.toasts.show({ kind: 'error', title: ctx.i18n.t(title), description: e.message });
+      ctx.toasts.show({ kind: 'error', title: ctx.i18n.t(title), description: errorText(e, ctx.i18n) });
     return undefined;
   }
 }
