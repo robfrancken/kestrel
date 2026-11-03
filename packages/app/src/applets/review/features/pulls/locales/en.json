@@ -233,7 +233,7 @@
       "invalidLine": "Line {line}: {message}",
       "commits": "{n} new commit since you tested {tested}, now at {head} | {n} new commits since you tested {tested}, now at {head}",
       "retest": "nothing to re-test | {n} step to re-test | {n} steps to re-test",
-      "rewritten": "The head is now {head}, and its history changed since you tested {tested}, so nothing tells which results still hold: Move to {head}, keep results tests every step again.",
+      "rewritten": "The head is now {head}, and its history changed since you tested {tested}, so no earlier result still holds: “Move to {head}, keep results” tests every step again, and each step shows its earlier result.",
       "update": "Move to {head}, keep results",
       "updateBase": "Update for {now}, keep results",
       "updateHint": "Starts a new session and keeps the results of steps the changes don’t affect.",
