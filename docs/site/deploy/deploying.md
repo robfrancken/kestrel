@@ -28,7 +28,7 @@ If a step fails, or you cancel, the new release folder is removed, and the live 
 
 Once the release is prepared, the deploy is **Waiting for approval**, and shows its plan: **Ready to deploy to Production · nothing is live yet**.
 
-<DocsScreenshot name="deploy-plan-detail" alt="The plan of a deploy to Staging: the commit, 2 commits since the live release with Commits open on them and their authors, Migrations · 1 pending · 1 destructive with its SQL, the destructive-migrations warning, Then: the steps still to run, Deploys here: confirm (default), and Discard and Deploy to Staging" caption="The plan" light-only />
+<DocsScreenshot name="deploy-plan-detail" alt="The plan of a deploy to Staging: the commit, 2 commits since the live release with Commits open on them and their authors, Migrations · 1 pending · 1 destructive with its SQL, the destructive-migrations warning, Then: the steps still to run, Deploys here: confirm (default), and Discard plan and Deploy to Staging" caption="The plan" light-only />
 
 - **The commit**: the branch or tag, the commit and its subject, and how many commits it adds to the live release. **Commits** lists them, with their authors.
 - **Migrations**: see below.

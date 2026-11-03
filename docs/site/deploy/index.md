@@ -4,7 +4,7 @@
 
 Open it from the applet rail on the left of the window, or with <kbd>⌥⌘5</kbd> / <kbd>Ctrl+Alt+5</kbd>. It works on the [Project](../guide/projects.md) you're in: each of its environments is a place you can deploy to.
 
-<DocsScreenshot name="deploy-plan" alt="A deploy to shop · Staging waiting for approval: its steps so far, the plan with develop’s newest commit and 2 commits since the live release, Migrations · 1 pending · 1 destructive with drop table legacy_sessions flagged, the warning that some migrations drop or delete data, Discard and Deploy to Staging, and the log" caption="A deploy waiting for approval" />
+<DocsScreenshot name="deploy-plan" alt="A deploy to shop · Staging waiting for approval: its steps so far, the plan with develop’s newest commit and 2 commits since the live release, Migrations · 1 pending · 1 destructive with drop table legacy_sessions flagged, the warning that some migrations drop or delete data, Discard plan and Deploy to Staging, and the log" caption="A deploy waiting for approval" />
 
 ## Targets
 
