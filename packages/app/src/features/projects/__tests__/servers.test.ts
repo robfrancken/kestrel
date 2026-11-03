@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { PRIMARY_BUTTON } from '#app/shared/components/__tests__/buttons';
+import { inert, reasonOf } from '#app/shell/__tests__/tooltip';
 import { useProjectsStore } from '../stores/projects';
 import { useServersStore } from '../stores/servers';
 import {
@@ -63,7 +64,7 @@ describe('Settings → Servers', () => {
     await openServers();
     await click('projects.servers.new');
     await waitFor('projects.servers.form');
-    expect((byTestId('projects.servers.form.save') as HTMLButtonElement).disabled).toBe(true);
+    expect(inert('projects.servers.form.save')).toBe(true);
     await type('projects.servers.form.name', 'staging-box');
     await type('projects.servers.form.host', 'staging.example.com');
     await type('projects.servers.form.user', 'deploy');
@@ -192,12 +193,32 @@ describe('Settings → Servers', () => {
 
     expect(byTestId('projects.servers.form.addJumpBlocked')).toBeNull();
     for (let i = 0; i < 4; i++) await click('projects.servers.form.addJump');
-    expect((byTestId('projects.servers.form.addJump') as HTMLButtonElement).disabled).toBe(true);
+    expect(inert('projects.servers.form.addJump')).toBe(true);
     expect(byTestId('projects.servers.form.addJumpBlocked')?.textContent?.trim()).toBe(
       'A server goes through at most 4 jump hosts.',
     );
     await click('projects.servers.form.jump.3.remove');
     expect(byTestId('projects.servers.form.addJumpBlocked')).toBeNull();
+  });
+
+  // disabledReason rollout: a button that's off still takes focus, ignores presses and announces its reason.
+  it('keeps Add jump host focusable at the limit, ignores presses and announces why', async () => {
+    await openServers();
+    await click('projects.servers.new');
+    await waitFor('projects.servers.form');
+    for (let i = 0; i < 4; i++) await click('projects.servers.form.addJump');
+    const button = byTestId('projects.servers.form.addJump')!;
+    button.focus();
+    expect(document.activeElement).toBe(button);
+    expect(button.hasAttribute('disabled')).toBe(false);
+    button.click();
+    button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    await settle();
+    expect(byTestId('projects.servers.form.jump.4')).toBeNull();
+    expect(reasonOf('projects.servers.form.addJump')).toBe('A server goes through at most 4 jump hosts.');
+    await click('projects.servers.form.jump.3.remove');
+    expect(inert('projects.servers.form.addJump')).toBe(false);
+    expect(reasonOf('projects.servers.form.addJump')).toBeNull();
   });
 
   it('asks once when Remove is pressed twice, and Cancel keeps the Server', async () => {

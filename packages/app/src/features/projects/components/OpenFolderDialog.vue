@@ -128,7 +128,7 @@ async function create(): Promise<void> {
           t('projects.action.cancel')
         }}</CommonButton>
         <CommonButton
-          :disabled="createBlocked !== null"
+          :disabled-reason="createBlocked"
           data-testid="projects.openFolder.create"
           @click="create"
           >{{ t('projects.openFolder.create') }}</CommonButton

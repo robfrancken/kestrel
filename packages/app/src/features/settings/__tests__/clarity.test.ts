@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { TestApp } from '#app/shell/__tests__/harness';
-import { tooltipOf } from '#app/shell/__tests__/tooltip';
+import { reasonOf, tooltipOf } from '#app/shell/__tests__/tooltip';
 import { byTestId, mountSettingsApp, openSettings, resetDocument, settle, waitFor } from './helpers';
 
 // UI clarity, pass 2: a Settings button that's off says why, and changes its reason when the condition changes; a
@@ -65,6 +65,7 @@ describe('Settings, what each button does before you press it', () => {
     expect(byTestId('settings.protection.resetBlocked')?.textContent?.trim()).toBe(
       'Every level is already its default.',
     );
+    expect(reasonOf('settings.protection.reset')).toBe('Every level is already its default.');
   });
 
   it('Clear all history, pressed twice, asks once', async () => {
