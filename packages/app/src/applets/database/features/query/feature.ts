@@ -18,6 +18,7 @@ import type { SqlEditorApi } from '@suite/sql-editor';
 import { v7 as uuidv7 } from 'uuid';
 import { createApp, watch, watchEffect, type Component } from 'vue';
 
+import { gate } from '#app/shell/gate';
 import { useConnectionsStore } from '#app/shell/stores/connections';
 import { useSettingsStore } from '#app/shell/stores/settings';
 import { useWorkspaceStore } from '#app/shell/stores/workspace';
@@ -287,7 +288,7 @@ export default defineFeature({
       category: 'query.category',
       icon: FileCode,
       keybinding: { key: 'Mod+T' },
-      when: (c) => c['connection.id'] !== null,
+      ...gate([(c) => c['connection.id'] !== null, 'query.whyNot.noConnection']),
       run: (args: NewTabArgs | undefined) => {
         const tabs = queryTabs();
         return feature && tabs ? openQueryTab(feature, tabs, args ?? {}) : null;
@@ -392,7 +393,7 @@ export default defineFeature({
       category: 'query.category',
       icon: Save,
       keybinding: { key: 'Mod+S' },
-      when: onQueryTab,
+      ...gate([onQueryTab, 'query.whyNot.noQueryTab']),
       run: (args: { tabId?: string; name?: string } | undefined) => saveCommand(args),
     },
     {
@@ -422,7 +423,7 @@ export default defineFeature({
       category: 'query.category',
       icon: Play,
       keybinding: { key: 'Mod+Enter' },
-      when: onQueryTab,
+      ...gate([onQueryTab, 'query.whyNot.noQueryTab']),
       run: (args: { tabId?: string } | undefined) => target(args)?.flow.runStatement(),
     },
     {
@@ -431,7 +432,7 @@ export default defineFeature({
       category: 'query.category',
       icon: ListChecks,
       keybinding: { key: 'Mod+Shift+Enter' },
-      when: onQueryTab,
+      ...gate([onQueryTab, 'query.whyNot.noQueryTab']),
       run: (args: { tabId?: string } | undefined) => target(args)?.flow.runAll(),
     },
     {
@@ -440,7 +441,10 @@ export default defineFeature({
       category: 'query.category',
       icon: Square,
       keybinding: { key: 'Mod+.' },
-      when: (c) => onQueryTab(c) && c['query.running'],
+      ...gate(
+        [onQueryTab, 'query.whyNot.noQueryTab'],
+        [(c) => c['query.running'], 'query.whyNot.notRunning'],
+      ),
       run: (args: { tabId?: string } | undefined) => {
         const tab = target(args);
         tab?.planFlow.cancel();

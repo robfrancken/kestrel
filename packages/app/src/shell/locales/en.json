@@ -45,6 +45,10 @@
       "moveTabToPreviousPane": "Move tab to previous pane",
       "closePane": "Close pane"
     },
+    "whyNot": {
+      "noTab": "No tab is open",
+      "noClosedTab": "No closed tab to reopen here"
+    },
     "menu": {
       "file": "File",
       "edit": "Edit",

@@ -1,5 +1,6 @@
 import { FolderGit2, ListChecks, Play, RotateCcw, Rocket, Server, ShieldCheck, Square } from '@lucide/vue';
 
+import { gate } from '#app/shell/gate';
 import type { CommandDefinition, HandoffArgs } from '#app/shell/types';
 import { useRunStore } from '../stores/run';
 import { useTargetsStore } from '../stores/targets';
@@ -68,7 +69,7 @@ export function deploysCommands(): CommandDefinition<unknown>[] {
       },
       verb: { phrase: 'deploy.verb.deploy' },
       // With no environment to deploy to, it would do nothing (UI clarity audit 2, item 30).
-      when: hasTarget,
+      ...gate([hasTarget, 'deploy.whyNot.noTarget']),
       run: (args) => {
         const envelope = args as Envelope<{ ref?: string }>;
         const environmentKey = environmentOf(envelope);
@@ -86,10 +87,12 @@ export function deploysCommands(): CommandDefinition<unknown>[] {
       category: 'deploy.category',
       icon: Square,
       keybinding: { key: 'Mod+.' },
-      when: () => {
-        const run = shownRun();
-        return run !== null && !isFinal(run.state) && run.state !== 'awaitingApproval';
-      },
+      // The checks stop at the first that fails, so the later ones have a run.
+      ...gate(
+        [() => shownRun() !== null, 'deploy.whyNot.noRun'],
+        [() => !isFinal(shownRun()!.state), 'deploy.whyNot.finished'],
+        [() => shownRun()!.state !== 'awaitingApproval', 'deploy.whyNot.awaitingApproval'],
+      ),
       run: () => useRunStore().cancel(),
     },
     {
@@ -98,7 +101,7 @@ export function deploysCommands(): CommandDefinition<unknown>[] {
       category: 'deploy.category',
       icon: Square,
       keybinding: { key: 'Mod+.' },
-      when: () => shownRun()?.state === 'awaitingApproval',
+      ...gate([() => shownRun()?.state === 'awaitingApproval', 'deploy.whyNot.noPlan']),
       run: () => useRunStore().cancel(),
     },
     {
@@ -107,7 +110,7 @@ export function deploysCommands(): CommandDefinition<unknown>[] {
       title: 'deploy.command.rollback',
       category: 'deploy.category',
       icon: RotateCcw,
-      when: hasTarget,
+      ...gate([hasTarget, 'deploy.whyNot.noTarget']),
       verb: { phrase: 'deploy.verb.rollback' },
       run: (args) => showTarget(args as Envelope, 'releases'),
     },
@@ -124,7 +127,7 @@ export function deploysCommands(): CommandDefinition<unknown>[] {
       title: 'deploy.command.runChecks',
       category: 'deploy.category',
       icon: ListChecks,
-      when: hasTarget,
+      ...gate([hasTarget, 'deploy.whyNot.noTarget']),
       run: (args) => {
         const key = environmentOf(args as Envelope);
         if (key === null) return;

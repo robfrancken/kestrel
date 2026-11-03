@@ -98,6 +98,15 @@ describe('the notifications bell', () => {
     expect(app.mock.state.notifications.find((n) => n.id === 'ntf_seed_30')?.read).toBe(true);
   });
 
+  // UI clarity audit 2, item 24: a row says it opens something only when it has a link.
+  it('marks only the rows with a link as opening something', async () => {
+    const mounted = await mount();
+    app = mounted.app;
+    await openList();
+    expect(byTestId('notifications.item.ntf_seed_30.opens')?.textContent).toContain('Opens what it’s about');
+    expect(byTestId('notifications.item.ntf_seed_120.opens')).toBeNull();
+  });
+
   it('draws entries on hairline rows with the unread count as a pill, and no default button', async () => {
     const mounted = await mount();
     app = mounted.app;

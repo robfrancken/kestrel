@@ -99,7 +99,7 @@ Each start adds a line such as `— started 14:03:11 · PHP 8.4.3 · port 8201 �
 
 When a process stops without being asked to, {applet.sites} starts it again after 1 second, then 2, 4 and 8, and shows it as **Restarting**. A manual start resets the count.
 
-If it exits five times within two minutes, {brand} stops restarting it: it's **Crashed**, with **Keeps crashing: restarts stopped after 5 exits in 2 minutes.** and its last lines shown under it, and a notification says which process keeps crashing. Fix the cause, then **Restart** it.
+If it exits five times within two minutes, {brand} stops restarting it: it's **Crashed**, with **Keeps crashing: restarts stopped after 5 exits in 2 minutes.** and its last lines shown under it, and a notification says which process keeps crashing. For a site in a Project environment, clicking it opens the site, where the **Logs** tab has the last lines. Fix the cause, then **Restart** it.
 
 Turn **Restart a process that crashes** off in [Settings](../guide/settings.md#sites) to leave a crashed process stopped.
 

@@ -19,6 +19,9 @@
       "openEnvironmentConnection": "Connect",
       "openConnection": "Open connection"
     },
+    "whyNot": {
+      "noConnection": "No connection is open"
+    },
     "welcome": {
       "new": "New connection",
       "newGroup": "New connection group",

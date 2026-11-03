@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { whyNot } from '#app/shell/__tests__/harness';
 import { useReviewStore } from '../stores/review';
 import { useSessionStore } from '../stores/session';
 import {
@@ -282,9 +283,12 @@ describe('the banners', () => {
 
   it('the palette’s Start over asks first too, and Cancel keeps the session', async () => {
     app = await mountReview();
+    // Without a session the palette says why Start over is off (the follow-up to UI clarity audit 2, item 33).
+    expect(whyNot(app, 'review.startOver')).toBe('review.whyNot.noSession');
     await startSession(132);
     await app.shell.commands.execute('review.refresh');
     await waitFor('review.banner.headMoved');
+    expect(whyNot(app, 'review.startOver')).toBeNull();
     const sessions = useSessionStore();
     const before = sessions.session?.id;
     const confirm = vi.spyOn(app.shell.dialogs, 'confirm').mockResolvedValueOnce(false);

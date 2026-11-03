@@ -13,6 +13,7 @@ import {
   Upload,
 } from '@lucide/vue';
 
+import { gate } from '#app/shell/gate';
 import { useConnectionsStore } from '#app/shell/stores/connections';
 import { defineFeature, type FeatureContext, type HandoffArgs, type MenuContext } from '#app/shell/types';
 import { connectionActions } from './composables/actions';
@@ -221,7 +222,7 @@ export default defineFeature({
       category: 'connections.category',
       icon: Unplug,
       // From the palette and the Connection menu it closes the window's connection; menus may pass the row's.
-      when: (context) => context['connection.id'] !== null,
+      ...gate([(context) => context['connection.id'] !== null, 'connections.whyNot.noConnection']),
       run: (args, { context }) =>
         closeConnection(
           feature(),

@@ -12,6 +12,9 @@
       "showReferencedBy": "Show rows that reference this row",
       "pasteAsNewRows": "Paste as new rows"
     },
+    "whyNot": {
+      "noTable": "Only on a table tab"
+    },
     "toolbar": {
       "label": "Table toolbar",
       "refresh": "Refresh rows",

@@ -1,3 +1,4 @@
+import { gate } from '#app/shell/gate';
 import type { CommandDefinition } from '#app/shell/types';
 import type { QueryTab } from '../composables/tab-controller';
 import { QUERY_TAB_TYPE } from '../stores/query-tabs';
@@ -14,7 +15,10 @@ export function commitEditsCommand(
     title: 'query.command.commitEdits',
     category: 'query.category',
     keybinding: { key: 'Mod+S' },
-    when: (c) => c['tab.type'] === QUERY_TAB_TYPE && hasPendingEdits(c['tab.id']),
+    ...gate(
+      [(c) => c['tab.type'] === QUERY_TAB_TYPE, 'query.whyNot.noQueryTab'],
+      [(c) => hasPendingEdits(c['tab.id']), 'query.whyNot.noEdits'],
+    ),
     run: async (args) => {
       const tab = resolve(args);
       if (!tab) return;

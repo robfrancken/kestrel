@@ -24,6 +24,12 @@
       "openRequest": "Open a recorded request",
       "compareEnvironment": "Compare a site with its server"
     },
+    "whyNot": {
+      "noSite": "Pick a site first",
+      "noUrl": "This site has no web address",
+      "notBranch": "Only for a branch site",
+      "notRunning": "Only while the site runs"
+    },
     "handoff": {
       "openSite": "the site",
       "runBranch": "the Run branch dialog for {branch}",

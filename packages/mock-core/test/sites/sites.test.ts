@@ -2,6 +2,8 @@ import type { CoreEvents } from '@suite/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { SITE_IDS } from '#mock-core/applets/sites/fixtures';
+import { crashLoopNotice } from '#mock-core/applets/sites/notices';
+import { siteRecord } from '#mock-core/applets/sites/store';
 import { memoryStorage, record, setup, until } from '../helpers';
 
 // The sites applet in the mock (local sites design §12, "Mock core"; WP 13.1): the `sites` scenario, records and
@@ -48,6 +50,24 @@ describe('the sites scenario', () => {
     const page = await core.sites.logs.read({ siteId: SITE_IDS.api, process: 'web' });
     expect(page.lines.at(-1)?.text).toContain('vendor/autoload.php');
     expect((await core.sites.get({ siteId: SITE_IDS.blog })).runtime.state).toBe('stopped');
+    // UI clarity audit 2, item 24: the core's notification; api is outside a Project, so it has no link.
+    const [crashed] = await core.notifications.list();
+    expect(crashed).toMatchObject({
+      applet: 'sites',
+      level: 'error',
+      title: 'api’s web process keeps crashing',
+    });
+    expect(crashed?.body).toContain('Logs tab');
+    expect(crashed?.link).toBeNull();
+  });
+
+  it('links a crash loop of a main site in a Project environment to the site, and a branch site to nothing', () => {
+    const { mock } = sites();
+    const shop = siteRecord(mock.state, SITE_IDS.shop);
+    expect(crashLoopNotice(mock.state, shop, 'web').link).toMatch(
+      /\/sites\/openSite\?project=shop&env=local$/,
+    );
+    expect(crashLoopNotice(mock.state, siteRecord(mock.state, SITE_IDS.featureX), 'web').link).toBeNull();
   });
 
   it('lists a wrapper PHP that is never usable, and links the main site to the Project', async () => {

@@ -9,6 +9,7 @@ import {
   Send,
 } from '@lucide/vue';
 
+import { gate } from '#app/shell/gate';
 import type { CommandDefinition, HandoffArgs } from '#app/shell/types';
 import { useEvidenceStore } from '../stores/evidence';
 import { useFindingsStore } from '../stores/findings';
@@ -28,6 +29,7 @@ const sessions = (): ReturnType<typeof useSessionStore> => useSessionStore();
  * they show it, say GitLab once a GitLab repository is chosen.
  */
 const hostTitle = (key: string): string => hostKey(key, { kind: store().hostKind }, () => true);
+const hasSession = (): boolean => sessions().session !== null;
 
 /** A session that can still be signed off: open, or submitted and signed off again. */
 const signable = (): boolean => {
@@ -75,7 +77,7 @@ export function pullsCommands(): CommandDefinition<unknown>[] {
       },
       category: 'review.category',
       icon: RefreshCw,
-      when: () => store().repository !== null,
+      ...gate([() => store().repository !== null, 'review.whyNot.noRepository']),
       run: () => store().refresh(),
     },
     {
@@ -93,7 +95,7 @@ export function pullsCommands(): CommandDefinition<unknown>[] {
       category: 'review.category',
       icon: Send,
       keybinding: { key: 'Mod+Enter' },
-      when: signable,
+      ...gate([hasSession, 'review.whyNot.noSession'], [signable, 'review.whyNot.superseded']),
       // Phase 3 plan §3.2.1: an exploratory session wraps up with one comment instead of a sign-off.
       run: () => {
         if (!signable()) return;
@@ -119,10 +121,11 @@ export function pullsCommands(): CommandDefinition<unknown>[] {
       title: 'review.command.startOver',
       category: 'review.category',
       icon: RotateCcw,
-      when: () => {
-        const session = sessions().session;
-        return session !== null && headMoved(session);
-      },
+      // The checks stop at the first that fails, so the second has a session.
+      ...gate(
+        [hasSession, 'review.whyNot.noSession'],
+        [() => headMoved(sessions().session!), 'review.whyNot.headSame'],
+      ),
       run: () => sessions().askStartOver(),
     },
     {

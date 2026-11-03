@@ -13,6 +13,7 @@
     "markAllTip": "Mark the {count} unread notification as read, in every window | Mark the {count} unread notifications as read, in every window",
     "markAllNone": "Every notification is already read",
     "open": "Open",
+    "opens": "Opens what it’s about",
     "justNow": "just now",
     "minutesAgo": "{count} min ago",
     "hoursAgo": "{count} h ago",
