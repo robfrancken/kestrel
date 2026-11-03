@@ -7,6 +7,7 @@
     "checked": "Checked {time}",
     "neverChecked": "Not checked yet",
     "checkNow": "Check now",
+    "checking": "Checking…",
     "loadFailed": "The drivers couldn't be listed",
     "failed": "That didn't work",
     "search": "Search drivers",
@@ -157,6 +158,16 @@
     "registryUrl": {
       "label": "Registry address",
       "note": "Leave empty for the default. Another address must serve the same signed list, such as a mirror."
+    }
+  },
+  "settings": {
+    "setting": {
+      "plugins": {
+        "registryUrl": {
+          "label": "Driver registry address",
+          "description": "Where this computer downloads the list of database drivers from. Empty uses the default registry. Another address must serve the same signed list, such as a mirror, over https (or http on this computer)."
+        }
+      }
     }
   }
 }

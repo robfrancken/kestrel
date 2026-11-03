@@ -116,6 +116,7 @@ const added = (iso: string): string => new Date(iso).toLocaleDateString();
             variant="ghost"
             size="icon-sm"
             :aria-label="t('connections.knownHosts.remove', { host: host.host })"
+            :title="t('connections.knownHosts.remove', { host: host.host })"
             :data-testid="`connections.knownHosts.remove.${host.id}`"
             @click="remove(host)"
           >

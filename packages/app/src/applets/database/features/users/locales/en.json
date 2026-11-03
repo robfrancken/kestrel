@@ -60,8 +60,8 @@
       "timestampHint": "YYYY-MM-DD, or empty for none",
       "unlimited": "{value} means no limit.",
       "setPassword": "Set password…",
-      "rename": "Rename…",
-      "drop": "Drop…"
+      "rename": "Rename account…",
+      "drop": "Drop account…"
     },
     "attribute": {
       "superuser": "Superuser",
@@ -84,9 +84,21 @@
       "replication": "Can stream a copy of all data, as a replica does.",
       "ignoresRowSecurity": "Sees and changes every row, ignoring row policies."
     },
-    "why": {
-      "own": "This is the account this connection signs in as.",
-      "readOnly": "This connection is read-only."
+    "blocked": {
+      "noChanges": "No changes to review",
+      "readOnly": "This connection is read-only",
+      "previewFailed": "These changes couldn't be prepared: see the error above",
+      "loading": "Wait for the statements to load",
+      "noStatements": "No statements to apply",
+      "applying": "Wait for the changes to finish applying",
+      "own": "This is the account this connection signs in as, so it can't be renamed or dropped",
+      "chooseRole": "Choose a role first",
+      "settingName": "Type a setting name first",
+      "settingPattern": "Use a setting name of letters, digits, dots and underscores, not starting with a digit",
+      "noPassword": "Type or generate a password first",
+      "confirmPassword": "Type the password again to confirm it",
+      "name": "Type a name first",
+      "nameTooLong": "Use a name of at most {max} characters"
     },
     "rename": {
       "title": "Rename {account}",
@@ -203,7 +215,7 @@
       "mismatch": "The passwords don't match.",
       "reveal": "Show password",
       "generate": "Generate",
-      "copy": "Copy",
+      "copy": "Copy password",
       "save": "Set password"
     },
     "drop": {

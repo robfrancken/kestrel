@@ -38,6 +38,8 @@ const connections = useConnectionsStore();
 const { t } = useI18n();
 
 const canInsert = shell.commands.exists('query.insertSnippet');
+// UI clarity: why Insert is disabled, or null when it isn't.
+const insertBlocked = canInsert ? null : t('snippets.item.insertUnavailable');
 const connectionId = computed(() => shell.context.get('connection.id'));
 const connectionName = computed(() => connections.byId(connectionId.value)?.name ?? '');
 const search = ref('');
@@ -53,6 +55,8 @@ const groups = computed(() => {
 });
 /** What the panel lists, in order: what Export… writes. */
 const listed = computed(() => [...groups.value.connection, ...groups.value.global]);
+// UI clarity: why Export is disabled, or null when it isn't.
+const exportBlocked = computed(() => (listed.value.length === 0 ? t('snippets.panel.exportNone') : null));
 const rows = computed<Row[]>(() => {
   const out: Row[] = [];
   const add = (group: 'connection' | 'global', snippets: Snippet[]): void => {
@@ -254,18 +258,26 @@ onMounted(() => handle(takeRequest()));
       >
         <FileUp class="size-3.5" />
       </CommonButton>
-      <CommonButton
-        size="icon"
-        variant="ghost"
-        class="size-7"
-        :aria-label="t('snippets.panel.export')"
-        :title="t('snippets.panel.export')"
-        :disabled="listed.length === 0"
-        data-testid="snippets.panel.export"
-        @click="exportSnippets(shell, listed)"
+      <!-- A disabled button gets no pointer events: the wrapper carries the reason's tooltip. -->
+      <span
+        class="inline-flex"
+        :title="exportBlocked ?? undefined"
+        :tabindex="exportBlocked ? 0 : undefined"
+        data-testid="snippets.panel.export.reason"
       >
-        <FileDown class="size-3.5" />
-      </CommonButton>
+        <CommonButton
+          size="icon"
+          variant="ghost"
+          class="size-7"
+          :aria-label="t('snippets.panel.export')"
+          :title="t('snippets.panel.export')"
+          :disabled="exportBlocked !== null"
+          data-testid="snippets.panel.export"
+          @click="exportSnippets(shell, listed)"
+        >
+          <FileDown class="size-3.5" />
+        </CommonButton>
+      </span>
     </div>
     <div v-if="rows.length === 0" class="min-h-0 flex-1" data-testid="snippets.empty">
       <EmptyState
@@ -327,19 +339,28 @@ onMounted(() => handle(takeRequest()));
                 {{ visibleControls(item.data.snippet.description) }}
               </div>
             </div>
-            <CommonButton
-              size="icon"
-              variant="ghost"
-              class="size-7 shrink-0"
-              tabindex="-1"
-              :disabled="!canInsert"
-              :aria-label="t('snippets.item.insert')"
-              :title="t('snippets.item.insert')"
-              :data-testid="`snippets.item.${item.data.snippet.id}.insert`"
-              @click="insert(item.data.snippet)"
+            <!-- A disabled button gets no pointer events: the wrapper carries the reason's tooltip, and takes focus
+                 with the row's roving tab stop. -->
+            <span
+              class="inline-flex shrink-0"
+              :title="insertBlocked ?? undefined"
+              :tabindex="insertBlocked ? (item.data.snippet.id === tabStop ? 0 : -1) : undefined"
+              :data-testid="`snippets.item.${item.data.snippet.id}.insert.reason`"
             >
-              <CornerDownLeft class="size-3.5" />
-            </CommonButton>
+              <CommonButton
+                size="icon"
+                variant="ghost"
+                class="size-7"
+                tabindex="-1"
+                :disabled="insertBlocked !== null"
+                :aria-label="t('snippets.item.insert')"
+                :title="t('snippets.item.insert')"
+                :data-testid="`snippets.item.${item.data.snippet.id}.insert`"
+                @click="insert(item.data.snippet)"
+              >
+                <CornerDownLeft class="size-3.5" />
+              </CommonButton>
+            </span>
             <CommonButton
               size="icon"
               variant="ghost"

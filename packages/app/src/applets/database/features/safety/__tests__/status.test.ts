@@ -157,6 +157,18 @@ describe('safe-mode status item', () => {
     expect(await savedSafeMode(a, CONNECTION_IDS.prodEu)).toBe('off');
   });
 
+  it('says why the lowering confirm is disabled until the typed name matches', async () => {
+    const a = await mountOn(CONNECTION_IDS.prodEu);
+    changeLevel(a, 'off');
+    await waitFor('safety.lower.typedName');
+    expect(text('safety.lower.disabledReason')).toBe('Type prod-eu above first');
+    await type('safety.lower.typedName', 'prod');
+    expect(text('safety.lower.disabledReason')).toBe("What you typed doesn't match prod-eu");
+    await type('safety.lower.typedName', 'prod-eu');
+    expect(byTestId('safety.lower.disabledReason')).toBeNull();
+    expect((byTestId('safety.lower.confirm') as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it('focuses Cancel in the lowering dialog', async () => {
     const a = await mountOn(CONNECTION_IDS.prodEu);
     void changeLevel(a, 'confirmDestructive');

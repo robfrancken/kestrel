@@ -55,6 +55,15 @@ const locked = (column: ColumnDraft, field: ColumnField): string | undefined =>
     : undefined;
 const allows = (kind: 'setPrimaryKey' | 'addColumn' | 'dropColumn'): boolean =>
   props.limits?.change(kind) ?? true;
+// UI clarity: why a row's move or key control is disabled, or null when it isn't.
+const moveBlocked = (index: number, step: -1 | 1): string | null => {
+  if (step === -1 && index === 0) return t('structure.columns.firstAlready');
+  if (step === 1 && index === (props.editor?.draft.columns.length ?? 0) - 1)
+    return t('structure.columns.lastAlready');
+  return null;
+};
+const keyBlocked = (column: ColumnDraft): string | null =>
+  column.dropped ? t('structure.columns.keepFirst') : null;
 const state = (column: ColumnDraft) => props.editor?.stateOf('column', column.key) ?? 'unchanged';
 const generatedOf = (column: ColumnDraft) =>
   props.structure.columns.find((c) => c.name === column.original)?.generated ?? null;
@@ -181,24 +190,41 @@ function drop(index: number): void {
                 >
                   <GripVertical class="size-4" aria-hidden="true" />
                 </span>
-                <CommonButton
-                  size="icon-xs"
-                  variant="ghost"
-                  :aria-label="t('structure.columns.moveUp')"
-                  :disabled="index === 0"
-                  :data-testid="`structure.column.${rowId(column)}.up`"
-                  @click="editor.moveColumn(column.key, index - 1)"
-                  ><ArrowUp class="size-3.5"
-                /></CommonButton>
-                <CommonButton
-                  size="icon-xs"
-                  variant="ghost"
-                  :aria-label="t('structure.columns.moveDown')"
-                  :disabled="index === editor.draft.columns.length - 1"
-                  :data-testid="`structure.column.${rowId(column)}.down`"
-                  @click="editor.moveColumn(column.key, index + 1)"
-                  ><ArrowDown class="size-3.5"
-                /></CommonButton>
+                <!-- A disabled button gets no pointer events: the wrapper carries the reason's tooltip. -->
+                <span
+                  class="inline-flex"
+                  :title="moveBlocked(index, -1) ?? undefined"
+                  :tabindex="moveBlocked(index, -1) ? 0 : undefined"
+                  :data-testid="`structure.column.${rowId(column)}.up.reason`"
+                >
+                  <CommonButton
+                    size="icon-xs"
+                    variant="ghost"
+                    :aria-label="t('structure.columns.moveUp')"
+                    :title="t('structure.columns.moveUp')"
+                    :disabled="moveBlocked(index, -1) !== null"
+                    :data-testid="`structure.column.${rowId(column)}.up`"
+                    @click="editor.moveColumn(column.key, index - 1)"
+                    ><ArrowUp class="size-3.5"
+                  /></CommonButton>
+                </span>
+                <span
+                  class="inline-flex"
+                  :title="moveBlocked(index, 1) ?? undefined"
+                  :tabindex="moveBlocked(index, 1) ? 0 : undefined"
+                  :data-testid="`structure.column.${rowId(column)}.down.reason`"
+                >
+                  <CommonButton
+                    size="icon-xs"
+                    variant="ghost"
+                    :aria-label="t('structure.columns.moveDown')"
+                    :title="t('structure.columns.moveDown')"
+                    :disabled="moveBlocked(index, 1) !== null"
+                    :data-testid="`structure.column.${rowId(column)}.down`"
+                    @click="editor.moveColumn(column.key, index + 1)"
+                    ><ArrowDown class="size-3.5"
+                  /></CommonButton>
+                </span>
               </div>
             </CommonTableCell>
             <template v-if="column.generated">
@@ -214,17 +240,25 @@ function drop(index: number): void {
             </template>
             <template v-else>
               <CommonTableCell>
-                <CommonToggle
+                <span
                   v-if="allows('setPrimaryKey')"
-                  size="sm"
-                  :model-value="column.primaryKey"
-                  :disabled="column.dropped"
-                  :aria-label="t('structure.columns.primaryKeyOf', { name: column.name })"
-                  :data-testid="`structure.column.${rowId(column)}.pk`"
-                  @update:model-value="(on: boolean) => (column.primaryKey = on)"
+                  class="inline-flex"
+                  :title="keyBlocked(column) ?? undefined"
+                  :tabindex="keyBlocked(column) ? 0 : undefined"
+                  :data-testid="`structure.column.${rowId(column)}.pk.reason`"
                 >
-                  <KeyRound class="size-3.5" aria-hidden="true" />
-                </CommonToggle>
+                  <CommonToggle
+                    size="sm"
+                    :model-value="column.primaryKey"
+                    :disabled="keyBlocked(column) !== null"
+                    :aria-label="t('structure.columns.primaryKeyOf', { name: column.name })"
+                    :title="t('structure.columns.primaryKeyOf', { name: column.name })"
+                    :data-testid="`structure.column.${rowId(column)}.pk`"
+                    @update:model-value="(on: boolean) => (column.primaryKey = on)"
+                  >
+                    <KeyRound class="size-3.5" aria-hidden="true" />
+                  </CommonToggle>
+                </span>
               </CommonTableCell>
               <CommonTableCell>
                 <CommonInput
@@ -301,6 +335,11 @@ function drop(index: number): void {
                   size="icon-xs"
                   variant="ghost"
                   :aria-label="
+                    column.dropped
+                      ? t('structure.columns.restoreOf', { name: column.name })
+                      : t('structure.columns.dropOf', { name: column.name })
+                  "
+                  :title="
                     column.dropped
                       ? t('structure.columns.restoreOf', { name: column.name })
                       : t('structure.columns.dropOf', { name: column.name })

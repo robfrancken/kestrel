@@ -20,6 +20,7 @@
       "rows": "With {count} row of the result | With {count} rows of the result",
       "rowsLabel": "Rows to attach",
       "promptFirst": "Type what the SQL should do first.",
+      "typeFirst": "Type what the SQL should do first",
       "preparing": "Preparing what is sent…",
       "writing": "Writing…",
       "noSql": "The AI returned no SQL.",
@@ -28,7 +29,11 @@
     },
     "chip": {
       "label": "What is sent",
-      "tokens": "What is sent: about {count} token | What is sent: about {count} tokens"
+      "tokens": "What is sent: about {count} token | What is sent: about {count} tokens",
+      "view": "View the exact text sent to the AI",
+      "typeFirst": "Type a request to see what is sent",
+      "preparing": "Wait for the request to be prepared",
+      "nothingSent": "Nothing was prepared to send"
     },
     "context": {
       "title": "What is sent to the AI",
@@ -78,8 +83,8 @@
       "statement": "The statement"
     },
     "answer": {
-      "copy": "Copy",
-      "copied": "Copied",
+      "copy": "Copy code",
+      "copied": "Code copied",
       "code": "Code"
     },
     "explain": {

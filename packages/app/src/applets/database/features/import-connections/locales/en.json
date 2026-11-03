@@ -35,6 +35,7 @@
       "intro": "Select the connections to import.",
       "none": "{source} has no saved connections.",
       "selected": "{selected} of {total} selected",
+      "noneSelected": "Select at least one connection to import",
       "file": "File: {file}",
       "socket": "Socket: {socket}",
       "ssh": "via SSH",

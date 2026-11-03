@@ -94,6 +94,23 @@ describe('paging', () => {
     expect(app.shell.workspace.activeTab?.payload).toMatchObject({ page: 0 });
   });
 
+  it('says why the page buttons are disabled, and the reasons follow the page', async () => {
+    app = await mountTable();
+    const controller = await openTable(app, sqliteRef('orders'));
+    const reason = (id: string): string | null =>
+      byTestId(`tableBrowser.pager.${id}.reason`)?.getAttribute('title') ?? null;
+    expect(reason('first')).toBe('Already on the first page');
+    expect(reason('previous')).toBe('Already on the first page');
+    expect(reason('next')).toBeNull();
+    expect(byTestId('tableBrowser.pager.next')?.getAttribute('title')).toBe('Next page');
+    await click('tableBrowser.pager.next');
+    await eventually(() => expect(controller.page.value).toBe(1));
+    await eventually(() => expect(reason('last')).toBe('Already on the last page'));
+    expect(reason('next')).toBe('Already on the last page');
+    expect(reason('first')).toBeNull();
+    expect(byTestId('tableBrowser.pager.first')?.hasAttribute('disabled')).toBe(false);
+  });
+
   it('jumps to a page and changes the page size', async () => {
     app = await mountTable();
     const controller = await openTable(app, sqliteRef('orders'));

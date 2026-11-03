@@ -38,7 +38,7 @@ const ACTIONS: { action: RowAction; label: string; help?: string; destructive?: 
     help: 'serverActivity.action.cancelQueryHelp',
     destructive: true,
   },
-  { action: 'endSession', label: 'serverActivity.action.endSession', destructive: true },
+  { action: 'endSession', label: 'serverActivity.action.endSessionOnServer', destructive: true },
 ];
 
 const shown = (text: string | null): string => (text === null ? '—' : visibleControls(text));
@@ -77,17 +77,25 @@ defineExpose({ focus });
     </p>
     <template v-else>
       <div class="flex flex-wrap gap-1.5">
-        <CommonButton
+        <!-- A disabled button gets no pointer events: the wrapper carries the reason's tooltip. -->
+        <span
           v-for="entry in ACTIONS"
           :key="entry.action"
-          size="sm"
-          :variant="entry.destructive ? 'outline' : 'secondary'"
-          :disabled="why(entry.action, process) !== null"
-          :title="why(entry.action, process) ?? (entry.help ? t(entry.help) : undefined)"
-          :data-testid="`serverActivity.detail.${entry.action}`"
-          @click="emit('action', entry.action, process)"
-          >{{ t(entry.label) }}</CommonButton
+          class="inline-flex"
+          :title="why(entry.action, process) ?? undefined"
+          :tabindex="why(entry.action, process) !== null ? 0 : undefined"
+          :data-testid="`serverActivity.detail.${entry.action}.reason`"
         >
+          <CommonButton
+            size="sm"
+            :variant="entry.destructive ? 'outline' : 'secondary'"
+            :disabled="why(entry.action, process) !== null"
+            :title="entry.help ? t(entry.help) : undefined"
+            :data-testid="`serverActivity.detail.${entry.action}`"
+            @click="emit('action', entry.action, process)"
+            >{{ t(entry.label) }}</CommonButton
+          >
+        </span>
       </div>
       <div class="grid gap-1">
         <h3 class="text-text-3 text-xs">{{ t('serverActivity.detail.query') }}</h3>

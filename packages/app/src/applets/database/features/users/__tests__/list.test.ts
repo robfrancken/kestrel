@@ -152,12 +152,79 @@ describe('the attributes', () => {
     ).toEqual([1, 0, 0]);
   });
 
-  it('can’t drop or rename the connection’s own account', async () => {
+  it('can’t drop or rename the connection’s own account, and says why', async () => {
     app = await mountUsers();
     const tab = await openUsers(app);
     tab.select({ name: 'shop_ro' });
     await settle(10);
     expect(one('users.attributes.drop').hasAttribute('disabled')).toBe(true);
     expect(one('users.attributes.rename').hasAttribute('disabled')).toBe(true);
+    expect(one('users.attributes.disabledReason').textContent?.trim()).toBe(
+      "This is the account this connection signs in as, so it can't be renamed or dropped",
+    );
+    tab.select({ name: 'shop_app' });
+    await settle(10);
+    expect(byTestId('users.attributes.disabledReason')).toEqual([]);
+    expect(one('users.attributes.drop').hasAttribute('disabled')).toBe(false);
+  });
+
+  it('says why Review changes is disabled, and drops the reason once a change is staged', async () => {
+    app = await mountUsers();
+    const tab = await openUsers(app);
+    expect(one('users.toolbar.review.reason').getAttribute('title')).toBe('No changes to review');
+    tab.select({ name: 'shop_app' });
+    await settle(10);
+    one('users.attributes.canLogin').click();
+    await flushPromises();
+    expect(one('users.toolbar.review.reason').hasAttribute('title')).toBe(false);
+    expect(one('users.toolbar.review').hasAttribute('disabled')).toBe(false);
+  });
+
+  it('says why Add role and Add setting are disabled until there is something to add', async () => {
+    app = await mountUsers();
+    const tab = await openUsers(app);
+    tab.update({ selected: { name: 'shop_ro' }, view: 'membership' });
+    await until(() => byTestId('users.membership.role').length > 0);
+    expect(one('users.membership.add.reason').textContent?.trim()).toBe('Choose a role first');
+    const role = one('users.membership.role') as HTMLSelectElement;
+    role.value = role.options[1]?.value ?? '';
+    role.dispatchEvent(new Event('change'));
+    await flushPromises();
+    expect(byTestId('users.membership.add.reason')).toEqual([]);
+    expect(one('users.membership.add').hasAttribute('disabled')).toBe(false);
+
+    tab.update({ view: 'settings' });
+    await until(() => byTestId('users.settings.newParameter').length > 0);
+    const reason = (): string | undefined => byTestId('users.settings.add.reason')[0]?.textContent?.trim();
+    expect(reason()).toBe('Type a setting name first');
+    const parameter = one('users.settings.newParameter') as HTMLInputElement;
+    parameter.value = '1x';
+    parameter.dispatchEvent(new Event('input'));
+    await flushPromises();
+    expect(reason()).toBe(
+      'Use a setting name of letters, digits, dots and underscores, not starting with a digit',
+    );
+    parameter.value = 'work_mem';
+    parameter.dispatchEvent(new Event('input'));
+    await flushPromises();
+    expect(reason()).toBeUndefined();
+  });
+
+  it('says why a new account can’t be added yet', async () => {
+    app = await mountUsers();
+    const tab = await openUsers(app);
+    tab.dialog.value = 'newRole';
+    await until(() => byTestId('users.new.name').length > 0);
+    expect(one('users.new.disabledReason').textContent?.trim()).toBe('Type a name first');
+    const name = one('users.new.name') as HTMLInputElement;
+    name.value = 'x'.repeat(129);
+    name.dispatchEvent(new Event('input'));
+    await flushPromises();
+    expect(one('users.new.disabledReason').textContent?.trim()).toBe('Use a name of at most 128 characters');
+    name.value = 'auditor';
+    name.dispatchEvent(new Event('input'));
+    await flushPromises();
+    expect(byTestId('users.new.disabledReason')).toEqual([]);
+    expect(one('users.new.create').hasAttribute('disabled')).toBe(false);
   });
 });

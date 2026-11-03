@@ -31,6 +31,8 @@ const run = (command: string) => void shell.commands.execute(command);
 const { results, source, state, canSave } = props.session;
 const showing = computed(() => state.value.show);
 const ready = computed(() => props.session.status.value === 'ready');
+// UI clarity: why Export and Copy are disabled (no chart is drawn yet), or null when they aren't.
+const exportBlocked = computed(() => (ready.value ? null : t('charts.toolbar.noChart')));
 
 const sourceModel = computed({
   get: () => source.value?.id ?? '',
@@ -45,11 +47,16 @@ function pickShow(value: unknown): void {
 </script>
 
 <template>
-  <div class="flex h-10 shrink-0 items-center gap-2 px-3" role="toolbar" :aria-label="t('charts.toolbar.label')">
+  <div
+    class="flex h-10 shrink-0 items-center gap-2 px-3"
+    role="toolbar"
+    :aria-label="t('charts.toolbar.label')"
+  >
     <CommonButton
       variant="ghost"
       size="icon-sm"
       :aria-label="configOpen ? t('charts.config.hide') : t('charts.config.show')"
+      :title="configOpen ? t('charts.config.hide') : t('charts.config.show')"
       :aria-pressed="configOpen"
       data-testid="charts.toolbar.config"
       @click="emit('toggle-config')"
@@ -88,36 +95,61 @@ function pickShow(value: unknown): void {
       </CommonToggleGroupItem>
     </CommonToggleGroup>
     <div class="ml-auto flex items-center gap-2">
-      <CommonDropdownMenu>
-        <CommonDropdownMenuTrigger as-child>
-          <CommonButton variant="outline" size="sm" :disabled="!ready" data-testid="charts.toolbar.export">
-            <FileDown class="size-3.5" />{{ t('charts.toolbar.export') }}<ChevronDown class="size-3" />
-          </CommonButton>
-        </CommonDropdownMenuTrigger>
-        <CommonDropdownMenuContent align="end">
-          <CommonDropdownMenuItem data-testid="charts.export.svg" @select="run('charts.exportSvg')">
-            {{ t('charts.export.svg') }}
-          </CommonDropdownMenuItem>
-          <CommonDropdownMenuItem data-testid="charts.export.png" @select="run('charts.exportPng')">
-            {{ t('charts.export.png') }}
-          </CommonDropdownMenuItem>
-        </CommonDropdownMenuContent>
-      </CommonDropdownMenu>
-      <CommonDropdownMenu>
-        <CommonDropdownMenuTrigger as-child>
-          <CommonButton variant="outline" size="sm" :disabled="!ready" data-testid="charts.toolbar.copy">
-            <ClipboardCopy class="size-3.5" />{{ t('charts.toolbar.copy') }}<ChevronDown class="size-3" />
-          </CommonButton>
-        </CommonDropdownMenuTrigger>
-        <CommonDropdownMenuContent align="end">
-          <CommonDropdownMenuItem data-testid="charts.copy.image" @select="run('charts.copyImage')">
-            {{ t('charts.copy.image') }}
-          </CommonDropdownMenuItem>
-          <CommonDropdownMenuItem data-testid="charts.copy.data" @select="run('charts.copyData')">
-            {{ t('charts.copy.data') }}
-          </CommonDropdownMenuItem>
-        </CommonDropdownMenuContent>
-      </CommonDropdownMenu>
+      <!-- A disabled button gets no pointer events: the wrapper carries the reason's tooltip. -->
+      <span
+        class="inline-flex"
+        :title="exportBlocked ?? undefined"
+        :tabindex="exportBlocked ? 0 : undefined"
+        data-testid="charts.toolbar.export.reason"
+      >
+        <CommonDropdownMenu>
+          <CommonDropdownMenuTrigger as-child>
+            <CommonButton
+              variant="outline"
+              size="sm"
+              :disabled="exportBlocked !== null"
+              data-testid="charts.toolbar.export"
+            >
+              <FileDown class="size-3.5" />{{ t('charts.toolbar.export') }}<ChevronDown class="size-3" />
+            </CommonButton>
+          </CommonDropdownMenuTrigger>
+          <CommonDropdownMenuContent align="end">
+            <CommonDropdownMenuItem data-testid="charts.export.svg" @select="run('charts.exportSvg')">
+              {{ t('charts.export.svg') }}
+            </CommonDropdownMenuItem>
+            <CommonDropdownMenuItem data-testid="charts.export.png" @select="run('charts.exportPng')">
+              {{ t('charts.export.png') }}
+            </CommonDropdownMenuItem>
+          </CommonDropdownMenuContent>
+        </CommonDropdownMenu>
+      </span>
+      <span
+        class="inline-flex"
+        :title="exportBlocked ?? undefined"
+        :tabindex="exportBlocked ? 0 : undefined"
+        data-testid="charts.toolbar.copy.reason"
+      >
+        <CommonDropdownMenu>
+          <CommonDropdownMenuTrigger as-child>
+            <CommonButton
+              variant="outline"
+              size="sm"
+              :disabled="exportBlocked !== null"
+              data-testid="charts.toolbar.copy"
+            >
+              <ClipboardCopy class="size-3.5" />{{ t('charts.toolbar.copy') }}<ChevronDown class="size-3" />
+            </CommonButton>
+          </CommonDropdownMenuTrigger>
+          <CommonDropdownMenuContent align="end">
+            <CommonDropdownMenuItem data-testid="charts.copy.image" @select="run('charts.copyImage')">
+              {{ t('charts.copy.image') }}
+            </CommonDropdownMenuItem>
+            <CommonDropdownMenuItem data-testid="charts.copy.data" @select="run('charts.copyData')">
+              {{ t('charts.copy.data') }}
+            </CommonDropdownMenuItem>
+          </CommonDropdownMenuContent>
+        </CommonDropdownMenu>
+      </span>
       <CommonButton
         v-if="canSave"
         variant="outline"
@@ -131,6 +163,7 @@ function pickShow(value: unknown): void {
         variant="ghost"
         size="icon-sm"
         :aria-label="t('charts.toolbar.close')"
+        :title="t('charts.toolbar.close')"
         data-testid="charts.toolbar.close"
         @click="session.close()"
       >

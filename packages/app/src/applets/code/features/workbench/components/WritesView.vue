@@ -35,6 +35,8 @@ const age = computed(() => Math.max(0, now.value - (props.record.finishedAt ?? n
 const expired = computed(() => age.value > CODE_APPLY_WINDOW_MS);
 const here = computed(() => actions !== null && sameTarget(props.record.target, actions.target()));
 const running = computed(() => (actions ? runs.running(actions.tabId) : true));
+// Why Apply and Dry run again are off (UI clarity, pass 2): their tooltip says so.
+const runningWhy = computed(() => (running.value ? t('code.why.running') : undefined));
 const relative = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
 const ageText = computed(() => {
   const minutes = Math.floor(age.value / 60_000);
@@ -122,14 +124,21 @@ function apply(): void {
         <span data-testid="code.apply.warning">{{ t('code.apply.warning') }}</span>
       </p>
       <div class="flex items-center gap-3">
-        <CommonButton v-if="!expired" size="sm" :disabled="running" data-testid="code.apply" @click="apply">{{
-          place ? t('code.apply.to', { environment: place }) : t('code.apply.here')
-        }}</CommonButton>
+        <CommonButton
+          v-if="!expired"
+          size="sm"
+          :disabled="running"
+          :title="runningWhy"
+          data-testid="code.apply"
+          @click="apply"
+          >{{ place ? t('code.apply.to', { environment: place }) : t('code.apply.here') }}</CommonButton
+        >
         <CommonButton
           v-else-if="here"
           variant="outline"
           size="sm"
           :disabled="running"
+          :title="runningWhy"
           data-testid="code.apply.again"
           @click="actions?.dryRun()"
           >{{ t('code.apply.again') }}</CommonButton

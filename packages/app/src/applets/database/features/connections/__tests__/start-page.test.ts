@@ -93,7 +93,7 @@ describe('header', () => {
 
   it('labels the New group icon button for screen readers', async () => {
     app = await mountConnections();
-    expect(byTestId('connections.welcome.newGroup')?.getAttribute('aria-label')).toBe('New group');
+    expect(byTestId('connections.welcome.newGroup')?.getAttribute('aria-label')).toBe('New connection group');
   });
 
   it('offers Import from other apps in the Import menu only when that command exists', async () => {

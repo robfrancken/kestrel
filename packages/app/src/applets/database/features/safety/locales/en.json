@@ -71,6 +71,10 @@
       "typedExplanation": "This is a production connection and at least one statement can't be undone. Type {name} to confirm.",
       "typedExplanationTeam": "Type {name} to confirm.",
       "typedLabel": "Connection name",
+      "blocked": {
+        "typeName": "Type {name} above first",
+        "mismatch": "What you typed doesn't match {name}"
+      },
       "cancel": "Cancel",
       "process": {
         "label": "The session this stops",

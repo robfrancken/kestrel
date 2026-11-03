@@ -10,6 +10,7 @@ import {
   click,
   CONNECTION_IDS,
   mountTransfer,
+  overrideCore,
   paramsOf,
   run,
   settle,
@@ -77,6 +78,13 @@ describe('import wizard: file and preview', () => {
     expect((byTestId('transfer.import.next') as HTMLButtonElement).disabled).toBe(false);
   });
 
+  it('says why Next is disabled, and drops the reason once a file is chosen', async () => {
+    await openWizard(CONNECTION_IDS.prodEu);
+    expect(text('transfer.import.disabledReason')).toBe('Choose a CSV file first');
+    await type('transfer.import.file', '/data/people.csv');
+    expect(byTestId('transfer.import.disabledReason')).toBeNull();
+  });
+
   it('picks the file through the open dialog', async () => {
     const a = await openWizard(CONNECTION_IDS.prodEu);
     const openFile = vi.spyOn(a.shell.platform, 'openFile').mockResolvedValue(['/data/picked.csv']);
@@ -125,6 +133,36 @@ describe('import wizard: target and mapping', () => {
     await type('transfer.import.new.column.3.type', 'timestamp');
     await type('transfer.import.new.column.1.name', 'full_name');
     expect(value('transfer.import.new.column.3.type')).toBe('timestamp');
+  });
+
+  it('says why Next is disabled while the new table has no name', async () => {
+    await openWizard(CONNECTION_IDS.prodEu);
+    await toPreview();
+    await click('transfer.import.next');
+    await waitFor('transfer.import.target');
+    expect(byTestId('transfer.import.disabledReason')).toBeNull();
+    await type('transfer.import.new.name', '');
+    expect(text('transfer.import.disabledReason')).toBe('Name the new table first');
+    expect((byTestId('transfer.import.next') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('says why Existing table is disabled when there are no tables, and not once there are', async () => {
+    let restore = (): void => undefined;
+    await openWizard(CONNECTION_IDS.prodEu, undefined, (a) => {
+      restore = overrideCore(a, { 'schema.objects': () => [] });
+    });
+    await toPreview();
+    await click('transfer.import.next');
+    await waitFor('transfer.import.target');
+    expect(text('transfer.import.target.existing.reason')).toBe(
+      'This database has no tables to import into yet',
+    );
+    restore();
+    await click('transfer.import.back');
+    await click('transfer.import.next');
+    await waitFor('transfer.import.target');
+    await settle(10);
+    expect(byTestId('transfer.import.target.existing.reason')).toBeNull();
   });
 
   it('starts on the existing table the command was given, and maps columns by name', async () => {

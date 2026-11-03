@@ -114,6 +114,7 @@ const setRaw = (sql: string): void => edit((c) => void (c.rawSql = sql));
       size="icon-xs"
       variant="ghost"
       :aria-label="t('tableBrowser.filters.remove')"
+      :title="t('tableBrowser.filters.remove')"
       :data-testid="`tableBrowser.filters.remove.${id}`"
       @click="controller.updateDraft((draft) => void removeItem(draft, id))"
     >

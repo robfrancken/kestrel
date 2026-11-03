@@ -92,11 +92,41 @@ describe('the Sessions view', () => {
     tab.selectedId.value = own?.id ?? null;
     await settle();
     expect(rowOf(own?.id ?? '')?.querySelector('[data-testid="serverActivity.sessions.own"]')).not.toBeNull();
+    // A disabled button gets no pointer events: its wrapper carries the reason, and drops it for another session.
     for (const id of ['serverActivity.detail.cancelQuery', 'serverActivity.detail.endSession']) {
       const button = byTestId(id) as HTMLButtonElement;
       expect(button.disabled).toBe(true);
-      expect(button.title).toContain("this connection's own sessions");
+      expect(byTestId(`${id}.reason`)?.getAttribute('title')).toContain("this connection's own sessions");
     }
+    await until(() => rowOf('4102') !== null);
+    tab.selectedId.value = '4102';
+    await settle();
+    expect((byTestId('serverActivity.detail.endSession') as HTMLButtonElement).disabled).toBe(false);
+    expect(byTestId('serverActivity.detail.endSession.reason')?.hasAttribute('title')).toBe(false);
+  });
+
+  it("says in the row menu why an action is disabled, and drops the reason for a session it can act on", async () => {
+    app = await mountActivity();
+    const tab = await openActivity(app);
+    await check('serverActivity.toolbar.hideIdle');
+    await until(() => (tab.sessions.value?.items ?? []).some((p) => p.own));
+    const own = tab.sessions.value?.items.find((p) => p.own);
+    const openMenu = async (id: string): Promise<void> => {
+      rowOf(id)?.dispatchEvent(
+        new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }),
+      );
+      await waitFor('serverActivity.menu');
+      await settle();
+    };
+    await openMenu(own?.id ?? '');
+    expect(byTestId('serverActivity.menu.endSession.reason')?.textContent).toContain(
+      "this connection's own sessions",
+    );
+    byTestId('serverActivity.menu')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await until(() => byTestId('serverActivity.menu') === null);
+    await openMenu('4102');
+    expect(byTestId('serverActivity.menu.endSession')).not.toBeNull();
+    expect(byTestId('serverActivity.menu.endSession.reason')).toBeNull();
   });
 
   it('moves through the tree with the keyboard, the details following', async () => {

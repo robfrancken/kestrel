@@ -39,7 +39,23 @@ const shell = useShell();
 const id = useId();
 
 const payload = computed(() => props.session.payload.value);
-const ready = computed(() => props.session.status.value === 'ready');
+// UI clarity: why the zoom, export, copy and re-layout buttons are disabled, or null when they aren't.
+const blocked = computed(() => {
+  switch (props.session.status.value) {
+    case 'ready':
+      return null;
+    case 'empty':
+      return t('erDiagram.toolbar.blocked.empty');
+    case 'tooMany':
+      return t('erDiagram.toolbar.blocked.tooMany');
+    case 'cancelled':
+    case 'failed':
+      return t('erDiagram.toolbar.blocked.notLoaded');
+    default:
+      return t('erDiagram.toolbar.blocked.loading');
+  }
+});
+const ready = computed(() => blocked.value === null);
 const zoom = computed(() => Math.round(props.session.zoom.value * 100));
 const notice = computed(() => {
   const n = props.session.notice.value;
@@ -116,50 +132,82 @@ const depth = computed({
         />
         <CommonLabel :for="`${id}-compact`" class="text-xs">{{ t('erDiagram.toolbar.compact') }}</CommonLabel>
       </div>
+      <!-- A disabled button gets no pointer events: the wrapper carries the reason's tooltip. -->
       <div class="flex items-center">
-        <CommonButton
-          variant="ghost"
-          size="icon-sm"
-          :aria-label="t('erDiagram.toolbar.zoomOut')"
-          :disabled="!ready"
-          data-testid="erDiagram.toolbar.zoomOut"
-          @click="run('erDiagram.zoomOut')"
+        <span
+          class="inline-flex"
+          :title="blocked ?? undefined"
+          :tabindex="blocked ? 0 : undefined"
+          data-testid="erDiagram.toolbar.zoomOut.reason"
         >
-          <ZoomOut class="size-3.5" />
-        </CommonButton>
+          <CommonButton
+            variant="ghost"
+            size="icon-sm"
+            :aria-label="t('erDiagram.toolbar.zoomOut')"
+            :title="t('erDiagram.toolbar.zoomOut')"
+            :disabled="!ready"
+            data-testid="erDiagram.toolbar.zoomOut"
+            @click="run('erDiagram.zoomOut')"
+          >
+            <ZoomOut class="size-3.5" />
+          </CommonButton>
+        </span>
         <span
           class="w-12 text-center font-mono text-xs tabular-nums"
           data-testid="erDiagram.toolbar.zoomLevel"
         >
           {{ t('erDiagram.toolbar.zoomLevel', { n: zoom }) }}
         </span>
-        <CommonButton
-          variant="ghost"
-          size="icon-sm"
-          :aria-label="t('erDiagram.toolbar.zoomIn')"
-          :disabled="!ready"
-          data-testid="erDiagram.toolbar.zoomIn"
-          @click="run('erDiagram.zoomIn')"
+        <span
+          class="inline-flex"
+          :title="blocked ?? undefined"
+          :tabindex="blocked ? 0 : undefined"
+          data-testid="erDiagram.toolbar.zoomIn.reason"
         >
-          <ZoomIn class="size-3.5" />
-        </CommonButton>
-        <CommonButton
-          variant="ghost"
-          size="icon-sm"
-          :aria-label="t('erDiagram.toolbar.fit')"
-          :disabled="!ready"
-          data-testid="erDiagram.toolbar.fit"
-          @click="run('erDiagram.fit')"
+          <CommonButton
+            variant="ghost"
+            size="icon-sm"
+            :aria-label="t('erDiagram.toolbar.zoomIn')"
+            :title="t('erDiagram.toolbar.zoomIn')"
+            :disabled="!ready"
+            data-testid="erDiagram.toolbar.zoomIn"
+            @click="run('erDiagram.zoomIn')"
+          >
+            <ZoomIn class="size-3.5" />
+          </CommonButton>
+        </span>
+        <span
+          class="inline-flex"
+          :title="blocked ?? undefined"
+          :tabindex="blocked ? 0 : undefined"
+          data-testid="erDiagram.toolbar.fit.reason"
         >
-          <Fullscreen class="size-3.5" />
-        </CommonButton>
+          <CommonButton
+            variant="ghost"
+            size="icon-sm"
+            :aria-label="t('erDiagram.toolbar.fit')"
+            :title="t('erDiagram.toolbar.fit')"
+            :disabled="!ready"
+            data-testid="erDiagram.toolbar.fit"
+            @click="run('erDiagram.fit')"
+          >
+            <Fullscreen class="size-3.5" />
+          </CommonButton>
+        </span>
       </div>
       <CommonDropdownMenu>
-        <CommonDropdownMenuTrigger as-child>
-          <CommonButton variant="outline" size="sm" :disabled="!ready" data-testid="erDiagram.toolbar.export">
-            <FileDown class="size-3.5" />{{ t('erDiagram.toolbar.export') }}<ChevronDown class="size-3" />
-          </CommonButton>
-        </CommonDropdownMenuTrigger>
+        <span
+          class="inline-flex"
+          :title="blocked ?? undefined"
+          :tabindex="blocked ? 0 : undefined"
+          data-testid="erDiagram.toolbar.export.reason"
+        >
+          <CommonDropdownMenuTrigger as-child>
+            <CommonButton variant="outline" size="sm" :disabled="!ready" data-testid="erDiagram.toolbar.export">
+              <FileDown class="size-3.5" />{{ t('erDiagram.toolbar.export') }}<ChevronDown class="size-3" />
+            </CommonButton>
+          </CommonDropdownMenuTrigger>
+        </span>
         <CommonDropdownMenuContent align="end">
           <CommonDropdownMenuItem
             v-for="item in EXPORTS"
@@ -179,11 +227,18 @@ const depth = computed({
         </CommonDropdownMenuContent>
       </CommonDropdownMenu>
       <CommonDropdownMenu>
-        <CommonDropdownMenuTrigger as-child>
-          <CommonButton variant="outline" size="sm" :disabled="!ready" data-testid="erDiagram.toolbar.copy">
-            <ClipboardCopy class="size-3.5" />{{ t('erDiagram.toolbar.copy') }}<ChevronDown class="size-3" />
-          </CommonButton>
-        </CommonDropdownMenuTrigger>
+        <span
+          class="inline-flex"
+          :title="blocked ?? undefined"
+          :tabindex="blocked ? 0 : undefined"
+          data-testid="erDiagram.toolbar.copy.reason"
+        >
+          <CommonDropdownMenuTrigger as-child>
+            <CommonButton variant="outline" size="sm" :disabled="!ready" data-testid="erDiagram.toolbar.copy">
+              <ClipboardCopy class="size-3.5" />{{ t('erDiagram.toolbar.copy') }}<ChevronDown class="size-3" />
+            </CommonButton>
+          </CommonDropdownMenuTrigger>
+        </span>
         <CommonDropdownMenuContent align="end">
           <CommonDropdownMenuItem data-testid="erDiagram.copy.image" @select="run('erDiagram.copyImage')">
             {{ t('erDiagram.copy.image') }}
@@ -193,15 +248,22 @@ const depth = computed({
           </CommonDropdownMenuItem>
         </CommonDropdownMenuContent>
       </CommonDropdownMenu>
-      <CommonButton
-        variant="outline"
-        size="sm"
-        :disabled="!ready"
-        data-testid="erDiagram.toolbar.relayout"
-        @click="session.relayout()"
+      <span
+        class="inline-flex"
+        :title="blocked ?? undefined"
+        :tabindex="blocked ? 0 : undefined"
+        data-testid="erDiagram.toolbar.relayout.reason"
       >
-        <LayoutGrid class="size-3.5" />{{ t('erDiagram.toolbar.relayout') }}
-      </CommonButton>
+        <CommonButton
+          variant="outline"
+          size="sm"
+          :disabled="!ready"
+          data-testid="erDiagram.toolbar.relayout"
+          @click="session.relayout()"
+        >
+          <LayoutGrid class="size-3.5" />{{ t('erDiagram.toolbar.relayout') }}
+        </CommonButton>
+      </span>
     </div>
   </div>
 </template>

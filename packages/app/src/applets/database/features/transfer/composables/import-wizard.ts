@@ -96,6 +96,10 @@ export function tableDefinition(
   };
 }
 
+/** What keeps the wizard from going on (a `transfer.import.blocked.*` key), for the footer's reason. */
+export type ImportBlock =
+  'busy' | 'file' | 'preview' | 'table' | 'newName' | 'newColumns' | 'mapping' | 'batchRows';
+
 export interface ImportWizard {
   step: ShallowRef<ImportStep>;
   busy: ShallowRef<boolean>;
@@ -113,6 +117,8 @@ export interface ImportWizard {
   mapping: ShallowRef<string[]>;
   choices: ShallowRef<ImportChoices>;
   targetColumnNames: ComputedRef<string[]>;
+  /** Why Next or Import is disabled, or null when it isn't. */
+  blocked: ComputedRef<ImportBlock | null>;
   canContinue: ComputedRef<boolean>;
   next(): Promise<void>;
   back(): void;
@@ -157,23 +163,24 @@ export function createImportWizard(ctx: FeatureContext, target: WizardTarget): I
     targetKind.value === 'existing' ? existingColumns.value : newColumns.value.map((c) => c.name),
   );
 
-  const canContinue = computed(() => {
-    if (busy.value) return false;
+  const blocked = computed((): ImportBlock | null => {
+    if (busy.value) return 'busy';
     switch (step.value) {
       case 'file':
-        return filePath.value.trim() !== '';
+        return filePath.value.trim() !== '' ? null : 'file';
       case 'preview':
-        return preview.value !== null;
+        return preview.value !== null ? null : 'preview';
       case 'target':
-        return targetKind.value === 'existing'
-          ? existingRef.value !== null
-          : newName.value.trim() !== '' && newColumns.value.every((c) => c.name.trim() && c.dataType.trim());
+        if (targetKind.value === 'existing') return existingRef.value !== null ? null : 'table';
+        if (newName.value.trim() === '') return 'newName';
+        return newColumns.value.every((c) => c.name.trim() && c.dataType.trim()) ? null : 'newColumns';
       case 'mapping':
-        return mapping.value.some((m) => m !== '');
+        return mapping.value.some((m) => m !== '') ? null : 'mapping';
       case 'options':
-        return choices.value.batchRows >= 1;
+        return choices.value.batchRows >= 1 ? null : 'batchRows';
     }
   });
+  const canContinue = computed(() => blocked.value === null);
 
   async function guarded(work: () => Promise<void>): Promise<boolean> {
     busy.value = true;
@@ -331,6 +338,7 @@ export function createImportWizard(ctx: FeatureContext, target: WizardTarget): I
     mapping,
     choices,
     targetColumnNames,
+    blocked,
     canContinue,
     next,
     back,

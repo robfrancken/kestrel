@@ -51,6 +51,11 @@ const errors = computed(() => {
   return out;
 });
 const valid = computed(() => Object.keys(errors.value).length === 0);
+// UI clarity: why Run is disabled (the first value that doesn't parse), or null when it isn't.
+const runBlocked = computed(() => {
+  const field = request.value?.fields.find((f) => errors.value[f.key] !== undefined);
+  return field ? props.t('query.params.runBlocked', { name: field.labels[0] }) : null;
+});
 
 /** Test ids and element ids take the key as it is: keys are letters, digits and `_` (QUERY_PARAM_KEY_PATTERN). */
 const elementId = (part: string, key: string): string => `query-params-${part}-${key}`;
@@ -187,6 +192,13 @@ function focusFirst(event: Event): void {
           </div>
         </div>
         <CommonDialogFooter>
+          <p
+            v-if="runBlocked"
+            class="text-muted-foreground self-center text-xs sm:mr-auto"
+            data-testid="query.params.disabledReason"
+          >
+            {{ runBlocked }}
+          </p>
           <CommonButton type="button" variant="outline" data-testid="query.params.cancel" @click="cancel">{{
             t('query.params.cancel')
           }}</CommonButton>

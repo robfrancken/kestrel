@@ -54,6 +54,15 @@ describe('run SQL file', () => {
     expect((byTestId('transfer.sqlFile.path') as HTMLInputElement).value).toBe('/sql/seed.sql');
   });
 
+  it('says why Run is disabled, and drops the reason once a file is chosen', async () => {
+    await openDialog(CONNECTION_IDS.localSqlite);
+    expect(text('transfer.sqlFile.disabledReason')).toBe('Choose a SQL file first');
+    expect((byTestId('transfer.sqlFile.start') as HTMLButtonElement).disabled).toBe(true);
+    await type('transfer.sqlFile.path', '/sql/seed.sql');
+    expect(byTestId('transfer.sqlFile.disabledReason')).toBeNull();
+    expect((byTestId('transfer.sqlFile.start') as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it('stops on the first error by default; the user can turn that off', async () => {
     const a = await openDialog(CONNECTION_IDS.localSqlite);
     const calls = watchRequests(a);

@@ -86,6 +86,11 @@ const step = computed(() => wizard.value?.step.value ?? 'file');
 const stepNumber = computed(() => IMPORT_STEPS.indexOf(step.value) + 1);
 const error = computed(() => wizard.value?.error.value ?? null);
 const canContinue = computed(() => wizard.value?.canContinue.value ?? false);
+// UI clarity: why Next or Import (and Back, while a step loads) is disabled, or null when it isn't.
+const continueBlocked = computed(() => {
+  const block = wizard.value?.blocked.value ?? null;
+  return block === null ? null : t(`transfer.import.blocked.${block}`);
+});
 const busy = computed(() => wizard.value?.busy.value ?? false);
 
 async function primary(): Promise<void> {
@@ -152,6 +157,13 @@ async function commit(): Promise<void> {
           :read-only-text="t('transfer.readOnly.import')"
         />
         <CommonDialogFooter>
+          <p
+            v-if="continueBlocked"
+            class="text-muted-foreground self-center text-xs sm:mr-auto"
+            data-testid="transfer.import.disabledReason"
+          >
+            {{ continueBlocked }}
+          </p>
           <CommonButton
             type="button"
             variant="outline"

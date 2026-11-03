@@ -9,7 +9,7 @@
       "rename": "Rename…",
       "createSchema": "Create schema…",
       "createDatabase": "Create database…",
-      "editDefinition": "Edit definition",
+      "editDefinition": "Edit definition in a query tab",
       "toolbar": "Structure"
     },
     "tab": {
@@ -50,8 +50,11 @@
       "empty": "No columns.",
       "add": "Add column",
       "move": "Move",
-      "moveUp": "Move up",
-      "moveDown": "Move down",
+      "moveUp": "Move column up",
+      "moveDown": "Move column down",
+      "firstAlready": "Already the first column",
+      "lastAlready": "Already the last column",
+      "keepFirst": "Keep (restore) the column first",
       "drop": "Drop",
       "dropOf": "Drop column {name}",
       "restoreOf": "Keep column {name}",
@@ -75,7 +78,7 @@
       "orderDefault": "Default",
       "asc": "Ascending",
       "desc": "Descending",
-      "removeColumn": "Remove column",
+      "removeColumn": "Remove column from the index",
       "addColumn": "Column",
       "concurrently": "Concurrently",
       "ofConstraint": "backs a unique constraint",
@@ -118,7 +121,9 @@
       "addCheck": "Add check",
       "addUnique": "Add unique constraint",
       "drop": "Drop constraint",
-      "restore": "Keep constraint"
+      "restore": "Keep constraint",
+      "addColumn": "Add a column to the unique constraint",
+      "removeColumn": "Remove column from the unique constraint"
     },
     "triggers": {
       "name": "Name",
@@ -126,7 +131,7 @@
       "events": "Events",
       "enabled": "Enabled",
       "definition": "Definition",
-      "edit": "Edit definition",
+      "edit": "Edit definition in a query tab",
       "empty": "No triggers."
     },
     "info": {
@@ -149,7 +154,9 @@
     "toolbar": {
       "review": "Review {count} changes",
       "reviewOne": "Review 1 change",
-      "discard": "Discard all changes to this table"
+      "discard": "Discard all changes to this table",
+      "reviewNone": "No changes to review",
+      "discardNone": "No changes to discard"
     },
     "discard": {
       "title": "Discard {count} change? | Discard {count} changes?",
@@ -229,7 +236,13 @@
       "failedNothing": "The change failed and nothing was applied.",
       "failedPartly": "Applied {executed} of {total} statements before this error. The structure has been reloaded.",
       "applied": "Applied {count} statements to {name}",
-      "appliedOne": "Applied 1 statement to {name}"
+      "appliedOne": "Applied 1 statement to {name}",
+      "blocked": {
+        "previewFailed": "These changes couldn't be prepared: see the error above",
+        "busy": "Wait for the statements to finish running",
+        "empty": "No statements to apply",
+        "stale": "Wait for the SQL to update"
+      }
     },
     "create": {
       "name": "Table name",
@@ -237,6 +250,11 @@
       "review": "Review CREATE TABLE",
       "reviewTitle": "Create table {name}",
       "created": "Created table {name}",
+      "blocked": {
+        "name": "Name the table first",
+        "columns": "Add a column first",
+        "columnParts": "Give every column a name and a type"
+      },
       "option": {
         "engine": "Storage engine",
         "charset": "Character set",
@@ -293,19 +311,25 @@
       "title": "Rename {kind} {name} on {connection} ({environment})",
       "label": "New name",
       "confirm": "Rename",
-      "done": "Renamed {name} to {newName}"
+      "done": "Renamed {name} to {newName}",
+      "blocked": {
+        "empty": "Type a new name",
+        "same": "Type a name that differs from the current one"
+      }
     },
     "createSchema": {
       "title": "Create a schema in {database} on {connection} ({environment})",
       "label": "Schema name",
       "confirm": "Create schema",
-      "done": "Created schema {name}"
+      "done": "Created schema {name}",
+      "blocked": "Type a schema name"
     },
     "createDatabase": {
       "title": "Create a database on {connection} ({environment})",
       "label": "Database name",
       "confirm": "Create database",
       "done": "Created database {name}",
+      "blocked": "Type a database name",
       "option": {
         "encoding": "Encoding",
         "lc_collate": "Collation",

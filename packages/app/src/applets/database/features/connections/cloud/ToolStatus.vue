@@ -79,7 +79,9 @@ const openSettings = (): void =>
         :disabled="cloud.checkingTools"
         data-testid="connections.cloud.tools.recheck"
         @click="cloud.checkTools(ctx.core)"
-        >{{ t('connections.cloud.tools.recheck') }}</CommonButton
+        >{{
+          cloud.checkingTools ? t('connections.cloud.tools.rechecking') : t('connections.cloud.tools.recheck')
+        }}</CommonButton
       >
     </div>
     <p v-if="cloud.toolsError" class="text-destructive text-xs" data-testid="connections.cloud.tools.error">

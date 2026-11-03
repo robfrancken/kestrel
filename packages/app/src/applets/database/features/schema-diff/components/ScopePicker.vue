@@ -24,6 +24,8 @@ const core = useCore();
 const connections = useConnectionsStore();
 
 const sideLabel = computed(() => t(`schemaDiff.picker.${props.side}`));
+// UI clarity: why the connection can't be changed, or null when it can.
+const fixedReason = computed(() => (props.fixed ? t('schemaDiff.picker.fixed') : null));
 const candidates = computed(() => {
   const own = connections.byId(props.modelValue.connectionId);
   if (props.fixed) return own ? [own] : [];
@@ -78,12 +80,17 @@ const schema = computed({
 <template>
   <fieldset class="flex min-w-0 items-end gap-1.5" :data-testid="`schemaDiff.${side}`">
     <legend class="sr-only">{{ sideLabel }}</legend>
-    <div class="grid gap-0.5">
+    <!-- A disabled select gets no pointer events: the wrapper carries the reason's tooltip. -->
+    <div
+      class="grid gap-0.5"
+      :title="fixedReason ?? undefined"
+      :data-testid="`schemaDiff.${side}.connection.reason`"
+    >
       <CommonLabel :for="id('connection')" class="text-text-2 text-xs">{{ sideLabel }}</CommonLabel>
       <CommonNativeSelect
         :id="id('connection')"
         v-model="connectionId"
-        :disabled="fixed"
+        :disabled="fixedReason !== null"
         :aria-label="t('schemaDiff.picker.connection', { side: sideLabel })"
         class="h-7 py-0 max-w-48 text-sm"
         :data-testid="`schemaDiff.${side}.connection`"

@@ -327,7 +327,7 @@
       "actions": "Actions for the run from {time}",
       "view": "View",
       "compare": "Compare…",
-      "restore": "Restore code",
+      "restore": "Replace the scratchpad’s code with this run’s",
       "copyMarkdown": "Copy as Markdown",
       "saveMarkdown": "Save as Markdown…",
       "more": "Show older runs",
@@ -591,6 +591,17 @@
         "add": "+",
         "del": "−"
       }
+    },
+    "why": {
+      "running": "Wait for the run in progress to finish.",
+      "noRuns": "This scratchpad has no stored runs.",
+      "oneRun": "Compare needs two runs: run the scratchpad again first.",
+      "loadingRuns": "Wait while more runs load.",
+      "chooseConnection": "Choose a connection first.",
+      "saving": "Wait while the target is saved.",
+      "path": "Give a folder that starts with /, and for Docker a service.",
+      "invalidFile": "Fix the project file first.",
+      "noFile": "Save the project file first: targets are kept in it."
     }
   },
   "settings": {
@@ -598,7 +609,7 @@
       "code": {
         "timeoutSeconds": {
           "label": "Run time limit (seconds)",
-          "description": "A run that takes longer is stopped. At most 3,600 seconds."
+          "description": "Stops any run, of every scratchpad and on every target (this computer, a server, Docker or a site), once it takes longer than this. From 1 to 3,600 seconds: 0 isn’t allowed, so every run has a limit."
         },
         "phpBinary": {
           "label": "PHP binary",
@@ -607,7 +618,7 @@
         "lens": {
           "slowQueryMs": {
             "label": "Slow query threshold (ms)",
-            "description": "A query that takes at least this long is marked slow in the Queries tab."
+            "description": "A query that takes at least this long is marked slow: in a run’s Queries tab and its Slow filter, the run’s summary line, a comparison of two runs, and the queries of a request in {applet.sites}’ request inspector. From 1 ms (every query is slow) to 600,000 ms; 0 isn’t allowed. A change re-marks open runs without running them again."
           }
         },
         "history": {

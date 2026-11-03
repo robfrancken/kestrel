@@ -40,6 +40,16 @@ const { t } = useI18n();
 
 const FORMATS: ScriptFormat[] = ['sql', 'laravel'];
 const empty = computed(() => (props.script?.statements.length ?? 0) === 0);
+// UI clarity: why the script's actions are disabled, or null when they aren't; Open in query tab also needs SQL.
+// A script with no statements means the checked differences need none; no script means nothing is checked.
+const scriptBlocked = computed(() => {
+  if (!empty.value) return null;
+  if (props.scripting) return t('schemaDiff.script.writing');
+  return props.script ? t('schemaDiff.script.noStatements') : t('schemaDiff.script.nothingChecked');
+});
+const openBlocked = computed(
+  () => scriptBlocked.value ?? (props.format === 'sql' ? null : t('schemaDiff.script.sqlOnly')),
+);
 const pickFormat = (value: unknown) => {
   if (FORMATS.includes(value as ScriptFormat)) emit('format', value as ScriptFormat);
 };
@@ -77,43 +87,72 @@ const pickFormat = (value: unknown) => {
       </CommonToggleGroup>
       <CommonSpinner v-if="scripting" class="size-3.5" :aria-label="t('schemaDiff.script.scripting')" />
       <div class="ml-auto flex items-center gap-1">
-        <CommonButton
-          variant="outline"
-          size="sm"
-          :disabled="empty"
-          data-testid="schemaDiff.script.copy"
-          @click="emit('copy')"
+        <!-- A disabled button gets no pointer events: the wrapper carries the reason's tooltip. -->
+        <span
+          class="inline-flex"
+          :title="scriptBlocked ?? undefined"
+          :tabindex="scriptBlocked ? 0 : undefined"
+          data-testid="schemaDiff.script.copy.reason"
         >
-          <ClipboardCopy class="size-3.5" />{{ t('schemaDiff.script.copy') }}
-        </CommonButton>
-        <CommonButton
-          variant="outline"
-          size="sm"
-          :disabled="empty"
-          data-testid="schemaDiff.script.save"
-          @click="emit('save')"
+          <CommonButton
+            variant="outline"
+            size="sm"
+            :disabled="scriptBlocked !== null"
+            data-testid="schemaDiff.script.copy"
+            @click="emit('copy')"
+          >
+            <ClipboardCopy class="size-3.5" />{{ t('schemaDiff.script.copy') }}
+          </CommonButton>
+        </span>
+        <span
+          class="inline-flex"
+          :title="scriptBlocked ?? undefined"
+          :tabindex="scriptBlocked ? 0 : undefined"
+          data-testid="schemaDiff.script.save.reason"
         >
-          <FileDown class="size-3.5" />{{ t('schemaDiff.script.save') }}
-        </CommonButton>
-        <CommonButton
+          <CommonButton
+            variant="outline"
+            size="sm"
+            :disabled="scriptBlocked !== null"
+            data-testid="schemaDiff.script.save"
+            @click="emit('save')"
+          >
+            <FileDown class="size-3.5" />{{ t('schemaDiff.script.save') }}
+          </CommonButton>
+        </span>
+        <span
           v-if="canOpenInQuery"
-          variant="outline"
-          size="sm"
-          :disabled="empty || format !== 'sql'"
-          data-testid="schemaDiff.script.openInQuery"
-          @click="emit('openInQuery')"
+          class="inline-flex"
+          :title="openBlocked ?? undefined"
+          :tabindex="openBlocked ? 0 : undefined"
+          data-testid="schemaDiff.script.openInQuery.reason"
         >
-          <SquareTerminal class="size-3.5" />{{ t('schemaDiff.script.openInQuery') }}
-        </CommonButton>
-        <CommonButton
-          size="sm"
-          :disabled="empty"
-          :title="t('schemaDiff.script.applyHelp')"
-          data-testid="schemaDiff.script.apply"
-          @click="emit('apply')"
+          <CommonButton
+            variant="outline"
+            size="sm"
+            :disabled="openBlocked !== null"
+            data-testid="schemaDiff.script.openInQuery"
+            @click="emit('openInQuery')"
+          >
+            <SquareTerminal class="size-3.5" />{{ t('schemaDiff.script.openInQuery') }}
+          </CommonButton>
+        </span>
+        <span
+          class="inline-flex"
+          :title="scriptBlocked ?? undefined"
+          :tabindex="scriptBlocked ? 0 : undefined"
+          data-testid="schemaDiff.script.apply.reason"
         >
-          <Play class="size-3.5" />{{ t('schemaDiff.script.apply', { target: targetLabel }) }}
-        </CommonButton>
+          <CommonButton
+            size="sm"
+            :disabled="scriptBlocked !== null"
+            :title="t('schemaDiff.script.applyHelp')"
+            data-testid="schemaDiff.script.apply"
+            @click="emit('apply')"
+          >
+            <Play class="size-3.5" />{{ t('schemaDiff.script.apply', { target: targetLabel }) }}
+          </CommonButton>
+        </span>
         <ShortcutHint command-id="schemaDiff.apply" />
       </div>
     </div>
@@ -129,7 +168,9 @@ const pickFormat = (value: unknown) => {
         </ul>
       </CommonAlertDescription>
     </CommonAlert>
-    <p v-if="empty" class="text-text-2 p-3 text-sm">{{ t('schemaDiff.script.empty') }}</p>
+    <p v-if="empty" class="text-text-2 p-3 text-sm">
+      {{ script ? t('schemaDiff.script.noStatements') : t('schemaDiff.script.empty') }}
+    </p>
     <ScriptText
       v-else-if="script"
       class="flex-1"

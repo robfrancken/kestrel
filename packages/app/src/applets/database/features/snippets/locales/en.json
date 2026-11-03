@@ -13,8 +13,9 @@
         "label": "Search snippets"
       },
       "new": "New snippet",
-      "import": "Import…",
-      "export": "Export…",
+      "import": "Import snippets…",
+      "export": "Export snippets…",
+      "exportNone": "No snippets to export",
       "thisConnection": "This connection",
       "allConnections": "All connections"
     },
@@ -24,9 +25,10 @@
       "noMatch": "No snippet matches \"{query}\"."
     },
     "item": {
-      "insert": "Insert",
-      "edit": "Edit",
-      "delete": "Delete"
+      "insert": "Insert snippet into the query",
+      "insertUnavailable": "Inserting needs the query editor, which isn't loaded",
+      "edit": "Edit snippet",
+      "delete": "Delete snippet"
     },
     "delete": {
       "title": "Delete snippet?",
@@ -47,6 +49,7 @@
       "body": "Body",
       "bodyHelp": "Tab stops: {stop} or {named}. Write {open} and {close} for literal braces, so a {param} parameter is {escaped}.",
       "save": "Save",
+      "saving": "Wait for the snippet to be saved",
       "cancel": "Cancel",
       "failed": "The snippet could not be saved: {message}",
       "error": {
@@ -93,6 +96,16 @@
       "countOne": "1 snippet in the library.",
       "countMany": "{count} snippets in the library.",
       "open": "Open the snippets panel"
+    }
+  },
+  "settings": {
+    "setting": {
+      "snippets": {
+        "library": {
+          "label": "Snippets",
+          "description": "Reusable SQL with tab stops, for every connection or for one. Type a snippet's prefix in a query tab, or insert it from the snippets panel. Sync carries the library to your other computers when it's on."
+        }
+      }
     }
   }
 }

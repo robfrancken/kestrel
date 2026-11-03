@@ -113,6 +113,7 @@ const groups = computed(() => [...connections.groups].sort((a, b) => a.name.loca
           role="radio"
           :aria-checked="store.draft.color === null"
           :aria-label="t('connections.form.colorNone')"
+          :title="t('connections.form.colorNone')"
           class="focus-visible:ring-ring flex size-5 items-center justify-center rounded-full border outline-none focus-visible:ring-2 aria-checked:ring-2 aria-checked:ring-offset-1"
           data-testid="connections.form.color.none"
           @click="store.draft.color = null"

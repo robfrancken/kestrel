@@ -41,6 +41,13 @@ const mismatch = computed(() => confirm.value !== password.value);
 const ready = computed(
   () => name.value.trim() !== '' && name.value.length <= PRINCIPAL_NAME_MAX && !mismatch.value,
 );
+// UI clarity: why Add to changes is disabled, or null when it isn't (a mismatch already says so above).
+const createBlocked = computed(() => {
+  if (name.value.trim() === '') return t('users.blocked.name');
+  if (name.value.length > PRINCIPAL_NAME_MAX)
+    return t('users.blocked.nameTooLong', { max: PRINCIPAL_NAME_MAX });
+  return null;
+});
 
 function create(): void {
   if (!ready.value) return;
@@ -106,6 +113,9 @@ function create(): void {
           </div>
         </template>
         <p class="text-text-2 text-xs" data-testid="users.new.staged">{{ t('users.staged') }}</p>
+        <p v-if="createBlocked" class="text-text-2 text-xs" data-testid="users.new.disabledReason">
+          {{ createBlocked }}
+        </p>
         <CommonDialogFooter>
           <CommonButton
             type="button"

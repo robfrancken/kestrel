@@ -116,6 +116,23 @@ describe('system integration', () => {
     });
   });
 
+  it('holds sites.dnsPort while .test names is on, as the core does', async () => {
+    const { core } = sites();
+    confirmAll(core);
+    const refusal = { code: 'INVALID_INPUT', data: { reason: 'testNamesOn' } };
+    await core.settings.set({ key: 'sites.dnsPort', value: 15354 });
+    const preview = await core.sites.system.preview({ kind: 'testNames' });
+    await core.sites.system.apply({ kind: 'testNames', previewHash: preview.previewHash });
+    expect(await failure(core.settings.set({ key: 'sites.dnsPort', value: 15355 }))).toMatchObject(refusal);
+    expect(await failure(core.settings.reset({}))).toMatchObject(refusal);
+    expect((await core.settings.get())['sites.dnsPort']).toBe(15354);
+    await core.settings.set({ key: 'sites.dnsPort', value: 15354 });
+    const undo = await core.sites.system.preview({ kind: 'testNames', undo: true });
+    await core.sites.system.undo({ kind: 'testNames', previewHash: undo.previewHash });
+    await core.settings.reset({ keys: ['sites.dnsPort'] });
+    expect((await core.settings.get())['sites.dnsPort']).toBe(15353);
+  });
+
   it('trusts the CA as the core does on macOS, naming its certificate by the SHA-256 and SHA-1 it has', async () => {
     const { core } = sites();
     confirmAll(core);

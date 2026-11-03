@@ -29,9 +29,13 @@
       "series": "Series {n}",
       "seriesHeading": "Series",
       "addSeries": "Add series",
+      "addSeriesLimit": "This chart type takes one series | This chart type takes at most {n} series",
+      "addSeriesNone": "No column of this result fits the aggregation",
       "removeSeries": "Remove series {n}",
+      "removeLast": "A chart needs at least one series",
       "aggregate": "Aggregation",
-      "suggest": "Suggest",
+      "suggest": "Suggest a chart",
+      "suggestHelp": "Replaces these settings with a chart that fits the result",
       "show": "Show the chart settings",
       "hide": "Hide the chart settings"
     },
@@ -53,10 +57,11 @@
       "mode": "Show",
       "chart": "Chart",
       "data": "Data",
-      "save": "Save chart",
+      "save": "Save chart with the query",
       "close": "Close chart",
       "export": "Export",
-      "copy": "Copy"
+      "copy": "Copy",
+      "noChart": "No chart is drawn yet"
     },
     "plot": {
       "label": "{type} chart of {series} by {x}, {n} point | {type} chart of {series} by {x}, {n} points",
@@ -102,8 +107,8 @@
       "failed": "The chart couldn’t be saved"
     },
     "export": {
-      "svg": "SVG",
-      "png": "PNG",
+      "svg": "SVG file…",
+      "png": "PNG file…",
       "title": "Export the chart",
       "label": "File path",
       "imageTitle": "{type} chart of {series} by {x}",

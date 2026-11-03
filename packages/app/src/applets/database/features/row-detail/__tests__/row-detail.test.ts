@@ -299,6 +299,35 @@ describe('row detail', () => {
     expect(files.get('/tmp/thumbnail.bin')).toBe(files.get('/tmp/row3.bin'));
   });
 
+  it('says why Load and Save are disabled for a row not in a result, and drops the reason once it is', async () => {
+    app = await mount();
+    const values: CellValue[] = [
+      { $t: 'large', kind: 'text', size: 300_000, preview: 'ab' },
+      { $t: 'binary', size: 2, hex: '0102' },
+      'NZ',
+    ];
+    const row = {
+      columns: [col('name', 'text'), col('thumbnail', 'binary'), col('code', 'text', { nullable: false })],
+      values,
+    };
+    publish(app, { ...row, resultId: null });
+    await openPanel(app);
+    const reason = 'Commit this new row first';
+    expect(byTestId('rowDetail.field.name.load')?.hasAttribute('disabled')).toBe(true);
+    expect(byTestId('rowDetail.field.name.load.reason')?.textContent?.trim()).toBe(reason);
+    expect(byTestId('rowDetail.field.thumbnail.save')?.hasAttribute('disabled')).toBe(true);
+    expect(byTestId('rowDetail.field.thumbnail.save.reason')?.textContent?.trim()).toBe(reason);
+    expect(byTestId('rowDetail.field.code.null.reason')?.getAttribute('title')).toBe(
+      "This column can't be NULL",
+    );
+    expect(byTestId('rowDetail.field.name.null.reason')?.hasAttribute('title')).toBe(false);
+    publish(app, { ...row, resultId: 'r1' });
+    await settle();
+    expect(byTestId('rowDetail.field.name.load')?.hasAttribute('disabled')).toBe(false);
+    expect(byTestId('rowDetail.field.name.load.reason')).toBeNull();
+    expect(byTestId('rowDetail.field.thumbnail.save.reason')).toBeNull();
+  });
+
   // A row a commit changed is laid over the stored result, which still holds its old values (`stored: null`):
   // results.cell and results.saveCell would read those, so the panel offers neither and says how to get them.
   it('offers no Load or Save for a row a commit changed, and says to run the query again', async () => {

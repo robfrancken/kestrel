@@ -83,6 +83,14 @@ const canConfirm = computed(
     request.value !== null &&
     (!request.value.requireTypedName || typed.value === request.value.connectionName),
 );
+// UI clarity: why the confirm button is disabled, or null when it isn't.
+const confirmBlocked = computed(() => {
+  const r = request.value;
+  if (r === null || !r.requireTypedName || typed.value === r.connectionName) return null;
+  return typed.value === ''
+    ? t('safety.confirm.blocked.typeName', { name: r.connectionName })
+    : t('safety.confirm.blocked.mismatch', { name: r.connectionName });
+});
 const destructive = computed(
   () =>
     request.value !== null &&
@@ -199,6 +207,13 @@ function focusCancel(event: Event): void {
         />
       </div>
       <CommonAlertDialogFooter>
+        <p
+          v-if="confirmBlocked"
+          class="text-text-2 self-center text-xs sm:mr-auto"
+          data-testid="safety.confirm.disabledReason"
+        >
+          {{ confirmBlocked }}
+        </p>
         <CommonAlertDialogCancel data-testid="safety.confirm.cancel" @click="answer(false)">{{
           t('safety.confirm.cancel')
         }}</CommonAlertDialogCancel>

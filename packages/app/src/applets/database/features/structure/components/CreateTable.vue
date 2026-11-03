@@ -82,12 +82,14 @@ const definition = computed(() =>
   tableDefinition(editor.draft, { database, schema, name: name.value, options: { ...options } }),
 );
 const operation = computed<StructureOperation>(() => ({ kind: 'createTable', table: definition.value }));
-const ready = computed(
-  () =>
-    definition.value.name !== '' &&
-    definition.value.columns.length > 0 &&
-    editor.draft.columns.every((c) => c.dropped || (c.name.trim() !== '' && typeText(c.type) !== '')),
-);
+// UI clarity: why Review CREATE TABLE is disabled, or null when it isn't.
+const reviewBlocked = computed(() => {
+  if (definition.value.name === '') return t('structure.create.blocked.name');
+  if (definition.value.columns.length === 0) return t('structure.create.blocked.columns');
+  if (!editor.draft.columns.every((c) => c.dropped || (c.name.trim() !== '' && typeText(c.type) !== '')))
+    return t('structure.create.blocked.columnParts');
+  return null;
+});
 
 const ENGINES = ['', 'InnoDB', 'MyISAM', 'MEMORY', 'ARCHIVE'];
 
@@ -126,15 +128,22 @@ onBeforeUnmount(() => staged.dispose(props.tab.id));
       <span v-if="schema" class="text-muted-foreground text-xs">{{
         t('structure.create.inSchema', { schema })
       }}</span>
-      <CommonButton
-        size="sm"
-        class="ml-auto"
-        :disabled="!ready"
-        data-testid="structure.toolbar.review"
-        @click="reviewing = true"
+      <!-- A disabled button gets no pointer events: the wrapper carries the reason's tooltip. -->
+      <span
+        class="ml-auto inline-flex"
+        :title="reviewBlocked ?? undefined"
+        :tabindex="reviewBlocked ? 0 : undefined"
+        data-testid="structure.toolbar.review.reason"
       >
-        {{ t('structure.create.review') }}
-      </CommonButton>
+        <CommonButton
+          size="sm"
+          :disabled="reviewBlocked !== null"
+          data-testid="structure.toolbar.review"
+          @click="reviewing = true"
+        >
+          {{ t('structure.create.review') }}
+        </CommonButton>
+      </span>
     </div>
     <CommonTabs v-model="section" class="flex min-h-0 flex-1 flex-col">
       <CommonTabsList class="mx-2 mt-2 self-start">

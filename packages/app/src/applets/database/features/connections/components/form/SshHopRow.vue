@@ -34,37 +34,58 @@ function set<K extends keyof SshHop>(key: K, value: SshHop[K]): void {
 }
 const usesKey = computed(() => props.hop.auth === 'auto' || props.hop.auth === 'key');
 const usesPassword = computed(() => props.hop.auth === 'auto' || props.hop.auth === 'password');
+// UI clarity: why Move up and Move down are disabled, or null when they aren't.
+const upBlocked = computed(() => (props.index === 0 ? t('connections.ssh.firstHop') : null));
+const downBlocked = computed(() => (props.index === props.count - 1 ? t('connections.ssh.lastHop') : null));
 </script>
 
 <template>
   <fieldset class="grid gap-2 rounded-md border p-3" :data-testid="base">
     <legend class="px-1 text-xs font-medium">{{ t('connections.ssh.hop', { n: index + 1 }) }}</legend>
     <div class="flex justify-end gap-1">
-      <CommonButton
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        :disabled="index === 0"
-        :aria-label="t('connections.ssh.up')"
-        :data-testid="`${base}.up`"
-        @click="emit('move', -1)"
-        ><ArrowUp class="size-3.5"
-      /></CommonButton>
-      <CommonButton
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        :disabled="index === count - 1"
-        :aria-label="t('connections.ssh.down')"
-        :data-testid="`${base}.down`"
-        @click="emit('move', 1)"
-        ><ArrowDown class="size-3.5"
-      /></CommonButton>
+      <!-- A disabled button gets no pointer events: the wrapper carries the reason's tooltip. -->
+      <span
+        class="inline-flex"
+        :title="upBlocked ?? undefined"
+        :tabindex="upBlocked ? 0 : undefined"
+        :data-testid="`${base}.up.reason`"
+      >
+        <CommonButton
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          :disabled="upBlocked !== null"
+          :aria-label="t('connections.ssh.up')"
+          :title="t('connections.ssh.up')"
+          :data-testid="`${base}.up`"
+          @click="emit('move', -1)"
+          ><ArrowUp class="size-3.5"
+        /></CommonButton>
+      </span>
+      <span
+        class="inline-flex"
+        :title="downBlocked ?? undefined"
+        :tabindex="downBlocked ? 0 : undefined"
+        :data-testid="`${base}.down.reason`"
+      >
+        <CommonButton
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          :disabled="downBlocked !== null"
+          :aria-label="t('connections.ssh.down')"
+          :title="t('connections.ssh.down')"
+          :data-testid="`${base}.down`"
+          @click="emit('move', 1)"
+          ><ArrowDown class="size-3.5"
+        /></CommonButton>
+      </span>
       <CommonButton
         type="button"
         variant="ghost"
         size="icon-xs"
         :aria-label="t('connections.ssh.remove')"
+        :title="t('connections.ssh.remove')"
         :data-testid="`${base}.remove`"
         @click="emit('remove')"
         ><Trash2 class="size-3.5"

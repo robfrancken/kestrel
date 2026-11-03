@@ -12,6 +12,11 @@ const props = defineProps<{ editing: ResultEditing; resultId: string }>();
 const { t } = useI18n();
 const pending = computed(() => props.editing.edits.pending.value);
 const id = (name: string): string => `query.result.${props.resultId}.edits.${name}`;
+// UI clarity: why Delete rows is disabled, or null when it isn't.
+const deleteBlocked = computed(() => {
+  const selection = props.editing.selection.value;
+  return selection.active === null && selection.ranges.length === 0 ? t('query.edits.deleteNone') : null;
+});
 </script>
 
 <template>
@@ -19,15 +24,23 @@ const id = (name: string): string => `query.result.${props.resultId}.edits.${nam
     <CommonButton variant="ghost" class="h-6 text-xs" :data-testid="id('addRow')" @click="editing.addRow()">
       {{ t('query.edits.addRow') }}
     </CommonButton>
-    <CommonButton
-      variant="ghost"
-      class="h-6 text-xs"
-      :disabled="editing.selection.value.active === null && editing.selection.value.ranges.length === 0"
-      :data-testid="id('delete')"
-      @click="editing.deleteSelected()"
+    <!-- A disabled button gets no pointer events: the wrapper carries the reason's tooltip. -->
+    <span
+      class="inline-flex"
+      :title="deleteBlocked ?? undefined"
+      :tabindex="deleteBlocked ? 0 : undefined"
+      :data-testid="id('delete.reason')"
     >
-      {{ t('query.edits.delete') }}
-    </CommonButton>
+      <CommonButton
+        variant="ghost"
+        class="h-6 text-xs"
+        :disabled="deleteBlocked !== null"
+        :data-testid="id('delete')"
+        @click="editing.deleteSelected()"
+      >
+        {{ t('query.edits.delete') }}
+      </CommonButton>
+    </span>
     <template v-if="pending > 0">
       <CommonBadge variant="secondary" class="tabular-nums" :data-testid="id('pending')">
         {{ t('query.edits.pending', { count: pending }, pending) }}

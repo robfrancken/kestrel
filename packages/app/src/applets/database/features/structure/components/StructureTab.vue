@@ -78,6 +78,11 @@ const sections = computed(() =>
     : ['columns', 'ddl', 'info'],
 );
 const changes = computed(() => editor.value?.changes.value ?? []);
+// UI clarity: why Discard all and Review are disabled, or null when they aren't.
+const discardBlocked = computed(() =>
+  changes.value.length === 0 && !stale.value ? t('structure.toolbar.discardNone') : null,
+);
+const reviewBlocked = computed(() => (changes.value.length === 0 ? t('structure.toolbar.reviewNone') : null));
 const reviewing = shallowRef(false);
 const operation = computed<StructureOperation | null>(() =>
   ref.value ? { kind: 'alterTable', ref: ref.value, changes: changes.value.map((c) => c.change) } : null,
@@ -228,27 +233,42 @@ watch(
             </CommonTabsTrigger>
           </CommonTabsList>
           <div v-if="editor" class="ml-auto flex items-center gap-2" data-testid="structure.toolbar">
-            <CommonButton
-              size="sm"
-              variant="ghost"
-              :disabled="changes.length === 0 && !stale"
-              data-testid="structure.toolbar.discard"
-              @click="discardAll"
+            <!-- A disabled button gets no pointer events: the wrapper carries the reason's tooltip. -->
+            <span
+              class="inline-flex"
+              :title="discardBlocked ?? undefined"
+              :tabindex="discardBlocked ? 0 : undefined"
+              data-testid="structure.toolbar.discard.reason"
             >
-              {{ t('structure.toolbar.discard') }}
-            </CommonButton>
-            <CommonButton
-              size="sm"
-              :disabled="changes.length === 0"
-              data-testid="structure.toolbar.review"
-              @click="reviewing = true"
+              <CommonButton
+                size="sm"
+                variant="ghost"
+                :disabled="discardBlocked !== null"
+                data-testid="structure.toolbar.discard"
+                @click="discardAll"
+              >
+                {{ t('structure.toolbar.discard') }}
+              </CommonButton>
+            </span>
+            <span
+              class="inline-flex"
+              :title="reviewBlocked ?? undefined"
+              :tabindex="reviewBlocked ? 0 : undefined"
+              data-testid="structure.toolbar.review.reason"
             >
-              {{
-                changes.length === 1
-                  ? t('structure.toolbar.reviewOne')
-                  : t('structure.toolbar.review', { count: changes.length })
-              }}
-            </CommonButton>
+              <CommonButton
+                size="sm"
+                :disabled="reviewBlocked !== null"
+                data-testid="structure.toolbar.review"
+                @click="reviewing = true"
+              >
+                {{
+                  changes.length === 1
+                    ? t('structure.toolbar.reviewOne')
+                    : t('structure.toolbar.review', { count: changes.length })
+                }}
+              </CommonButton>
+            </span>
           </div>
         </div>
         <CommonAlert v-if="stale" class="mx-2 mt-2 w-auto" data-testid="structure.stale">
@@ -306,6 +326,7 @@ watch(
               size="icon-xs"
               variant="ghost"
               :aria-label="t('structure.pending.undo', { change: describeChange(staged_.change, t) })"
+              :title="t('structure.pending.undo', { change: describeChange(staged_.change, t) })"
               :data-testid="`structure.pending.undo.${i}`"
               @click="editor?.undo(staged_.id)"
             >

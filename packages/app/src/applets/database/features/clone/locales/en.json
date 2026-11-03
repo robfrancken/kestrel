@@ -13,6 +13,12 @@
     "database": "Database on {connection} to replace or create",
     "plan": "Preview",
     "stale": "Press Preview again after changing the name.",
+    "blocked": {
+      "noName": "Enter the database to clone into",
+      "noPlan": "Press Preview to plan the clone first",
+      "failed": "The preview failed: fix the problem above, then press Preview again",
+      "applying": "Wait for the clone to start"
+    },
     "planning": "Planning the clone…",
     "failed": "Couldn’t plan this clone",
     "replaced": "{database} is replaced: everything in it now goes, and only these tables come back.",

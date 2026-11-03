@@ -53,7 +53,13 @@ watch(
 );
 
 const FILTERS = [{ name: 'SQL', extensions: ['sql'] }];
-const canStart = computed(() => target.value !== null && path.value.trim() !== '' && !busy.value);
+// UI clarity: why Run is disabled, or null when it isn't (the dialog only shows with a target).
+const startBlocked = computed(() => {
+  if (path.value.trim() === '') return t('transfer.sqlFile.noFile');
+  if (busy.value) return t('transfer.blocked.starting');
+  return null;
+});
+const canStart = computed(() => target.value !== null && startBlocked.value === null);
 
 async function start(): Promise<void> {
   const current = target.value;
@@ -132,6 +138,13 @@ async function start(): Promise<void> {
           :read-only-text="t('transfer.readOnly.sqlFile')"
         />
         <CommonDialogFooter>
+          <p
+            v-if="startBlocked"
+            class="text-muted-foreground self-center text-xs sm:mr-auto"
+            data-testid="transfer.sqlFile.disabledReason"
+          >
+            {{ startBlocked }}
+          </p>
           <CommonButton
             type="button"
             variant="outline"

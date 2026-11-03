@@ -29,7 +29,8 @@ settingsSections: [
   (`composables/schema.ts`): boolean → switch, enum → select, number → number input with its range, string → input,
   string record → key/value editor, object of those → one control per field (a select per environment for
   `safety.defaultLevels`). Each row has its label, description, "Reset to default", and an inline error when the core
-  rejects a value.
+  rejects a value. A refusal whose `data.reason` has text at `settings.setting.<key>.error.<reason>` (in the feature's
+  locale that owns the key) shows that text, as `sites.dnsPort` does while .test names is on.
 - **`component`:** the component renders the section; `keys`, if given, say which settings it edits (search and the
   coverage test use them). Mark the element that edits a key with `data-setting-key="<key>"`, or render
   `controls/SettingRow.vue`'s pattern yourself.

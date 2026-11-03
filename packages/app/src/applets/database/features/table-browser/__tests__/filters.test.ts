@@ -1,5 +1,5 @@
-import type { CellKind, FilterGroup } from '@suite/contracts';
-import { afterEach, describe, expect, it } from 'vitest';
+import { suiteError, type CellKind, type FilterGroup } from '@suite/contracts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   addQuickFilter,
@@ -29,6 +29,7 @@ let app: TestApp | null = null;
 afterEach(() => {
   app?.unmount();
   app = null;
+  vi.restoreAllMocks();
 });
 
 const KINDS: CellKind[] = [
@@ -127,6 +128,34 @@ describe('the filter bar', () => {
       filtersOpen: true,
       filters: { op: 'and', items: [{ column: 'id', operator: 'lte', value: 10 }] },
     });
+  });
+
+  it('says why Clear is disabled, and drops the reason once there is a condition to clear', async () => {
+    app = await mountTable();
+    const controller = await openTable(app, sqliteRef('customers'));
+    controller.setFiltersOpen(true);
+    await waitFor('tableBrowser.filters');
+    const reason = (): string | null =>
+      byTestId('tableBrowser.filters.clear.reason')?.getAttribute('title') ?? null;
+    expect(reason()).toBe('No filters to clear');
+    expect(byTestId('tableBrowser.filters.clear')?.hasAttribute('disabled')).toBe(true);
+    controller.addCondition('id');
+    await settle();
+    expect(reason()).toBeNull();
+    expect(byTestId('tableBrowser.filters.clear')?.hasAttribute('disabled')).toBe(false);
+  });
+
+  it('says why "Open in new query tab" is disabled without the query editor', async () => {
+    app = await mountTable();
+    const controller = await openTable(app, sqliteRef('customers'));
+    controller.setFiltersOpen(true);
+    await settle();
+    await click('tableBrowser.filters.showSql');
+    await eventually(() => expect(controller.sqlPreview.value).not.toBe(''));
+    expect(byTestId('tableBrowser.filters.openInQuery')?.hasAttribute('disabled')).toBe(true);
+    expect(text('tableBrowser.filters.openInQuery.reason')).toBe(
+      "Opening needs the query editor, which isn't loaded",
+    );
   });
 
   it('shows a value input suited to the column kind, and Enter applies', async () => {
@@ -255,6 +284,28 @@ describe('the filter bar', () => {
     expect(controller.sql.value).toBe(shown);
   });
 
+  it('says the filter SQL couldn’t be prepared when table.sql fails, instead of waiting for it', async () => {
+    const query = defineFeature({
+      id: 'query',
+      commands: [{ id: 'query.newTab', title: 'fixture.hello', run: () => undefined }],
+    });
+    app = await mountTable({ features: [{ feature: query, applet: 'database' }] });
+    const controller = await openTable(app, sqliteRef('customers'));
+    controller.setFiltersOpen(true);
+    await settle();
+    vi.spyOn(controller, 'previewSql').mockRejectedValueOnce(
+      suiteError('CONNECTION_REFUSED', 'the core went away'),
+    );
+    await click('tableBrowser.filters.showSql');
+    await eventually(() =>
+      expect(text('tableBrowser.filters.openInQuery.reason')).toBe(
+        "The SQL for these filters couldn't be prepared: see the error above",
+      ),
+    );
+    expect(byTestId('tableBrowser.filters.sqlError')?.textContent).toContain('the core went away');
+    expect(byTestId('tableBrowser.filters.openInQuery')?.hasAttribute('disabled')).toBe(true);
+  });
+
   // WP 3.6, UI-A and UI-B: the preview names no RPC method, sits inside its box, and opens in a query tab.
   it('opens the filter SQL in a new query tab and closes the dialog', async () => {
     const calls: unknown[] = [];
@@ -272,6 +323,7 @@ describe('the filter bar', () => {
     await eventually(() => expect(controller.sqlPreview.value).not.toBe(''));
     expect(document.body.textContent).not.toContain('table.sql');
     expect(preview.classList.contains('min-w-0')).toBe(true);
+    expect(byTestId('tableBrowser.filters.openInQuery.reason')).toBeNull();
     await click('tableBrowser.filters.openInQuery');
     expect(calls).toEqual([
       { sql: controller.sqlPreview.value, connectionId: sqliteRef('customers').connectionId },

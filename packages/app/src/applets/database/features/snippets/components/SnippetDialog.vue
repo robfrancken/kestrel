@@ -65,6 +65,8 @@ const submitted = ref(false);
 const rejected = ref<UpsertError | null>(null);
 const failure = ref<string | null>(null);
 const busy = ref(false);
+// UI clarity: why Save is disabled, or null when it isn't.
+const saveBlocked = computed(() => (busy.value ? t('snippets.dialog.saving') : null));
 
 watch([() => draft.value.prefix, scope], () => {
   if (rejected.value === 'prefixTaken') rejected.value = null;
@@ -258,6 +260,13 @@ const describedBy = (field: Field, hint?: string): string | undefined =>
           {{ general }}
         </p>
         <CommonDialogFooter>
+          <p
+            v-if="saveBlocked"
+            class="text-muted-foreground self-center text-xs sm:mr-auto"
+            data-testid="snippets.dialog.disabledReason"
+          >
+            {{ saveBlocked }}
+          </p>
           <CommonButton
             type="button"
             variant="outline"
@@ -266,7 +275,7 @@ const describedBy = (field: Field, hint?: string): string | undefined =>
           >
             {{ t('snippets.dialog.cancel') }}
           </CommonButton>
-          <CommonButton type="submit" :disabled="busy" data-testid="snippets.dialog.save">
+          <CommonButton type="submit" :disabled="saveBlocked !== null" data-testid="snippets.dialog.save">
             {{ t('snippets.dialog.save') }}
           </CommonButton>
         </CommonDialogFooter>

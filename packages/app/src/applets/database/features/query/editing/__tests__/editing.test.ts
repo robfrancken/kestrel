@@ -226,6 +226,22 @@ describe('editing a query result', () => {
     expect(editing.edits.rowValues(0)).toEqual(original);
   });
 
+  it('says why Delete selected rows is disabled, and drops the reason once rows are selected', async () => {
+    app = await mountQuery();
+    const { resultId } = await runResult(app, 'SELECT * FROM countries');
+    const id = `query.result.${resultId}.edits.delete`;
+    const reason = (): string | null => byTestId(`${id}.reason`)?.getAttribute('title') ?? null;
+    await waitFor(id);
+    expect(reason()).toBe('Select the rows to delete first');
+    expect(byTestId(id)?.hasAttribute('disabled')).toBe(true);
+    emitFromGrid(resultId, 'selection-change', {
+      ranges: [{ rowStart: 0, rowEnd: 1, colStart: 0, colEnd: 1 }],
+      active: { row: 0, column: 'code' },
+    });
+    await until(() => reason() === null);
+    expect(byTestId(id)?.hasAttribute('disabled')).toBe(false);
+  });
+
   it('stages row detail edits through the active row', async () => {
     app = await mountQuery();
     const { resultId, editing } = await runResult(app, 'SELECT * FROM countries');

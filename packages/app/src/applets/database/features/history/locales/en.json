@@ -30,11 +30,11 @@
       "cancelled": "Cancelled"
     },
     "entry": {
-      "open": "Open in new query tab",
-      "insert": "Insert at cursor",
-      "insertNewTab": "Open in new query tab with this SQL",
+      "open": "Open SQL in a new query tab on its connection",
+      "insert": "Insert SQL at the editor's cursor",
+      "insertNewTab": "Open SQL in a new query tab",
       "copy": "Copy SQL",
-      "delete": "Delete from history",
+      "delete": "Delete entry from history",
       "meta": "{connection} · {when} · {figures}",
       "separator": " · ",
       "rowsOne": "1 row",

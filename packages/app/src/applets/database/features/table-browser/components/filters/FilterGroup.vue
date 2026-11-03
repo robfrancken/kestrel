@@ -65,6 +65,7 @@ const setOp = (value: string): void => edit((g) => void (g.op = value === 'or' ?
           size="icon-xs"
           variant="ghost"
           :aria-label="t('tableBrowser.filters.removeGroup')"
+          :title="t('tableBrowser.filters.removeGroup')"
           :data-testid="`tableBrowser.filters.remove.${group.id}`"
           @click="controller.updateDraft((draft) => void removeItem(draft, group.id))"
         >

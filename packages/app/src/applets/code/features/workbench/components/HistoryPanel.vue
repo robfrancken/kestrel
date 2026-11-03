@@ -71,6 +71,7 @@ function where(run: CodeRunSummary): string {
         size="xs"
         class="text-text-2"
         :disabled="page.runs.length === 0"
+        :title="page.runs.length === 0 ? t('code.why.noRuns') : undefined"
         data-testid="code.history.clear"
         @click="clearHistory(scratchpad, name)"
         >{{ t('code.history.clear.action') }}</CommonButton
@@ -137,6 +138,7 @@ function where(run: CodeRunSummary): string {
                 variant="ghost"
                 class="text-text-3 shrink-0"
                 :aria-label="t('code.history.actions', { time: runTimeLabel(run.startedAt) })"
+                :title="t('code.history.actions', { time: runTimeLabel(run.startedAt) })"
                 :data-testid="`code.history.run.${run.runId}.menu`"
               >
                 <Ellipsis class="size-3.5" aria-hidden="true" />
@@ -150,6 +152,7 @@ function where(run: CodeRunSummary): string {
               >
               <CommonDropdownMenuItem
                 :disabled="page.runs.length < 2"
+                :title="page.runs.length < 2 ? t('code.why.oneRun') : undefined"
                 :data-testid="`code.history.run.${run.runId}.compare`"
                 @select="emit('compare', run.runId)"
                 >{{ t('code.history.compare') }}</CommonDropdownMenuItem
@@ -187,6 +190,7 @@ function where(run: CodeRunSummary): string {
         size="sm"
         class="m-2"
         :disabled="page.loading"
+        :title="page.loading ? t('code.why.loadingRuns') : undefined"
         data-testid="code.history.more"
         @click="attempt('code.history.error.list', () => history.more(scratchpad))"
         >{{ t('code.history.more') }}</CommonButton
