@@ -34,7 +34,10 @@
       "fromFile": "Environments come from the project file",
       "fromFileHelp": "The folder's project file sets them: {names}.",
       "invalidFileHelp": "Until it's fixed, the Project has one Local environment. The Project overview shows what's wrong.",
-      "typedLeftOut": "The ones typed in the dialog were left out.",
+      "noFileHint": "This folder has no project file, so these become the Project's environments.",
+      "fileOk": "Environments come from {file} in this folder.",
+      "fileInvalid": "{file} in this folder can't be read. It stays untouched: until it's fixed, the Project has one Local environment.",
+      "checking": "Checking the folder for a project file…",
       "create": "Open as Project",
       "nameNeeded": "Give the Project a name to open it.",
       "creating": "Opening the folder as a Project…"

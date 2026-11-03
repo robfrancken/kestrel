@@ -5,6 +5,7 @@ import { vi } from 'vitest';
 
 import {
   byTestId,
+  hold,
   mountTestApp,
   settle,
   waitFor as waitForElement,
@@ -17,7 +18,7 @@ vi.setConfig({ testTimeout: 30_000 });
 // Mounts the app with every feature (features never import each other, so they come from discovery) on the mock
 // core's `projects` scenario, with labs.projects on unless a test says otherwise.
 
-export { byTestId, settle, type TestApp };
+export { byTestId, hold, settle, type TestApp };
 export { CONNECTION_IDS, PROJECT_IDS, SAVED_SERVER_IDS } from '@suite/mock-core/testing';
 
 export async function mountProjects(

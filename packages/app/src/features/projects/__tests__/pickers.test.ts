@@ -103,48 +103,6 @@ describe('pickers', () => {
     expect(store.active?.project.environments.map((e) => e.key)).toEqual(['local', 'new-environment']);
   });
 
-  // UI clarity audit 2, item 36: the dialog can't tell before Create whether the folder has a project file (that needs
-  // the core), so its hint says what happens either way, and a file that wins says so once the Project exists.
-  it('says the project file brought the environments, leaving out the ones typed here', async () => {
-    app = await mountProjects();
-    await until(() => useProjectsStore().projects.length === 3);
-    app.mock.state.projectRecords.delete(PROJECT_IDS.shop);
-    const show = vi.spyOn(app.shell.toasts, 'show');
-    void app.shell.commands.execute('projects.open');
-    await type('shell.dialog.input', '/Users/dev/Code/shop');
-    await click('shell.dialog.confirm');
-    expect((await waitFor('projects.openFolder.environmentsHint')).textContent).toContain(
-      'If the folder has a project file, its environments are used and these are left out.',
-    );
-    await click('projects.environments.add');
-    await click('projects.openFolder.create');
-    await until(() => byTestId('projects.openFolder') === null);
-    expect(show).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: 'info', title: 'Environments come from the project file' }),
-    );
-    expect(show.mock.calls[0]?.[0].description).toContain('The ones typed in the dialog were left out.');
-    expect(useProjectsStore().active?.project.environments.map((e) => e.key)).not.toContain(
-      'new-environment',
-    );
-  });
-
-  // Review of #568: nothing was left out when the user kept the default environment.
-  it("names the project file's environments without a left-out line when none were typed", async () => {
-    app = await mountProjects();
-    await until(() => useProjectsStore().projects.length === 3);
-    app.mock.state.projectRecords.delete(PROJECT_IDS.shop);
-    const show = vi.spyOn(app.shell.toasts, 'show');
-    void app.shell.commands.execute('projects.open');
-    await type('shell.dialog.input', '/Users/dev/Code/shop');
-    await click('shell.dialog.confirm');
-    await click('projects.openFolder.create');
-    await until(() => byTestId('projects.openFolder') === null);
-    const toast = show.mock.calls[0]?.[0];
-    expect(toast?.title).toBe('Environments come from the project file');
-    expect(toast?.description).toContain("The folder's project file sets them:");
-    expect(toast?.description).not.toContain('left out');
-  });
-
   it('says nothing about a project file when the folder has none', async () => {
     app = await mountProjects();
     await until(() => useProjectsStore().projects.length === 3);

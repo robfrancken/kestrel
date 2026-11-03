@@ -9,7 +9,7 @@ Projects are personal: they live on your computer. A team can share a Project's 
 1. Click the Project picker at the left of the title bar (it reads **No Project** until you choose one) and choose **Open folder as Project…**. You can also click **Open folder as Project…** on [Home](./home.md), or run **Open folder as Project…** from the command palette.
 2. Choose the codebase's folder.
 3. {brand} looks at the folder and shows what it found. Check the **Name**.
-4. Set up its **Environments**: give each a name and an **Environment** (local, development, testing, staging or production), which says how careful {brand} is there. A new Project starts with one, **Local**; **Add environment** adds another. If the folder already has a project file, it brings its own environments and these are left out: {brand} says so once the Project is open.
+4. Set up its **Environments**: give each a name and an **Environment** (local, development, testing, staging or production), which says how careful {brand} is there. A new Project starts with one, **Local**; **Add environment** adds another. If the folder already has a project file, the dialog says so instead: the file brings its own environments. A project file that can't be read stays untouched, and the Project starts with one **Local** environment until it's fixed.
 5. Click **Open as Project**.
 
 <DocsScreenshot name="open-folder" alt="The Open folder as Project dialog for /Users/dev/Code/blog, with its name, what was detected in the folder and one Local environment" caption="Open folder as Project" />
