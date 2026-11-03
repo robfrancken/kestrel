@@ -96,49 +96,64 @@ async function savePassphrase(text: string, replace = false): Promise<void> {
   }
 }
 
-async function changePassphrase(): Promise<void> {
-  const title = t('sync.passphrase.newTitle');
-  const first = await shell.dialogs.prompt({ title, label: t('sync.passphrase.newLabel'), secret: true });
-  if (first === null) return;
-  const again = await shell.dialogs.prompt({ title, label: t('sync.passphrase.againLabel'), secret: true });
-  if (again === null) return;
-  if (again !== first) {
-    passphraseError.value = t('sync.passphrase.mismatch');
-    return;
+// Set before a confirm or prompt, so a double press asks, and acts, once.
+let asking = false;
+async function once(work: () => Promise<void>): Promise<void> {
+  if (asking) return;
+  asking = true;
+  try {
+    await work();
+  } finally {
+    asking = false;
   }
-  await savePassphrase(first, true);
 }
 
-async function forgetPassphrase(): Promise<void> {
-  const confirmed = await shell.dialogs.confirm({
-    title: t('sync.passphrase.forgetTitle'),
-    message: t('sync.passphrase.forgetMessage'),
-    confirmLabel: t('sync.passphrase.forgetConfirm'),
-    destructive: true,
+const changePassphrase = (): Promise<void> =>
+  once(async () => {
+    const title = t('sync.passphrase.newTitle');
+    const first = await shell.dialogs.prompt({ title, label: t('sync.passphrase.newLabel'), secret: true });
+    if (first === null) return;
+    const again = await shell.dialogs.prompt({ title, label: t('sync.passphrase.againLabel'), secret: true });
+    if (again === null) return;
+    if (again !== first) {
+      passphraseError.value = t('sync.passphrase.mismatch');
+      return;
+    }
+    await savePassphrase(first, true);
   });
-  if (!confirmed) return;
-  passphraseError.value = null;
-  await sync.setPassphrase(null).catch(failed);
-}
+
+const forgetPassphrase = (): Promise<void> =>
+  once(async () => {
+    const confirmed = await shell.dialogs.confirm({
+      title: t('sync.passphrase.forgetTitle'),
+      message: t('sync.passphrase.forgetMessage'),
+      confirmLabel: t('sync.passphrase.forgetConfirm'),
+      destructive: true,
+    });
+    if (!confirmed) return;
+    passphraseError.value = null;
+    await sync.setPassphrase(null).catch(failed);
+  });
 
 const syncNow = (): void => void sync.now().catch(failed);
 
 /** Turning off also drops what waits in To review and the passphrase saved here; the confirm says so. */
-async function turnOff(): Promise<void> {
-  const waiting = sync.items.value.length;
-  const message = [
-    t('sync.turnOff.message'),
-    waiting > 0 ? t('sync.turnOff.items', { count: waiting }, waiting) : '',
-    status.value?.hasPassphrase ? t('sync.turnOff.passphrase') : '',
-  ];
-  const confirmed = await shell.dialogs.confirm({
-    title: t('sync.turnOff.title'),
-    message: message.filter(Boolean).join(' '),
-    confirmLabel: t('sync.turnOff.confirm'),
-    destructive: true,
+const turnOff = (): Promise<void> =>
+  once(async () => {
+    const waiting = sync.items.value.length;
+    const message = [
+      t('sync.turnOff.message'),
+      waiting > 0 ? t('sync.turnOff.items', { count: waiting }, waiting) : '',
+      status.value?.hasPassphrase ? t('sync.turnOff.passphrase') : '',
+    ];
+    const confirmed = await shell.dialogs.confirm({
+      title: t('sync.turnOff.title'),
+      message: message.filter(Boolean).join(' '),
+      confirmLabel: t('sync.turnOff.confirm'),
+      destructive: true,
+    });
+    if (confirmed) await sync.disable().catch(failed);
   });
-  if (confirmed) await sync.disable().catch(failed);
-}
 
 const stateLabel = computed(() =>
   t(`sync.state.${sync.running.value ? 'syncing' : (status.value?.state ?? 'off')}`),
@@ -179,7 +194,7 @@ const sentence = computed(() => {
             data-testid="sync.now"
             @click="syncNow"
           >
-            <RefreshCw />{{ t('sync.now') }}
+            <RefreshCw />{{ sync.running.value ? t('sync.nowRunning') : t('sync.now') }}
           </CommonButton>
           <CommonButton variant="outline" data-testid="sync.turnOff" @click="turnOff">{{
             t('sync.turnOff.button')

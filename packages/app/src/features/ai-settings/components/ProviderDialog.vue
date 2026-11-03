@@ -45,7 +45,8 @@ const replacing = shallowRef(false);
 const error = shallowRef<string | null>(null);
 const tested = shallowRef<{ models: string[] } | { error: string } | null>(null);
 const models = shallowRef<string[]>([]);
-const busy = shallowRef(false);
+/** What runs now; the dialog's buttons wait for it. */
+const busy = shallowRef<'saving' | 'testing' | 'removingKey' | null>(null);
 
 watch(
   () => props.request,
@@ -77,7 +78,13 @@ const showKey = computed(() => current.value?.hasKey !== true || replacing.value
 const keyCleared = computed(
   () => current.value?.hasKey === true && baseUrl.value.trim().replace(/\/$/, '') !== current.value.baseUrl,
 );
-const canSave = computed(() => !busy.value && name.value.trim() !== '' && baseUrl.value.trim() !== '');
+/** Save's reason when it's off (UI clarity, pass 2), the first that applies; null while it's on. Test waits for it too. */
+const saveBlocked = computed((): string | null => {
+  if (busy.value !== null) return t(`ai-settings.dialog.busy.${busy.value}`);
+  if (name.value.trim() === '') return t('ai-settings.dialog.nameNeeded');
+  return baseUrl.value.trim() === '' ? t('ai-settings.dialog.baseUrlNeeded') : null;
+});
+const canSave = computed(() => saveBlocked.value === null);
 
 function draft(): AiProviderDraft {
   return {
@@ -116,25 +123,25 @@ async function persist(): Promise<AiProvider | null> {
   return saved;
 }
 
-async function run(action: () => Promise<void>): Promise<void> {
-  if (busy.value) return;
-  busy.value = true;
+async function run(what: NonNullable<typeof busy.value>, action: () => Promise<void>): Promise<void> {
+  if (busy.value !== null) return;
+  busy.value = what;
   try {
     await action();
   } catch (cause) {
     error.value = toSuiteError(cause).message;
   } finally {
-    busy.value = false;
+    busy.value = null;
   }
 }
 
 const save = (): Promise<void> =>
-  run(async () => {
+  run('saving', async () => {
     if (await persist()) emit('close');
   });
 
 const test = (): Promise<void> =>
-  run(async () => {
+  run('testing', async () => {
     tested.value = null;
     const saved = await persist();
     if (!saved) return;
@@ -149,7 +156,7 @@ const test = (): Promise<void> =>
   });
 
 const removeKey = (): Promise<void> =>
-  run(async () => {
+  run('removingKey', async () => {
     const provider = current.value;
     if (
       !provider ||
@@ -266,7 +273,7 @@ const id = `ai-provider-${useId()}`;
                 size="sm"
                 variant="outline"
                 type="button"
-                :disabled="busy"
+                :disabled="busy !== null"
                 data-testid="ai-settings.provider.key.remove"
                 @click="removeKey()"
                 >{{ t('ai-settings.dialog.removeKey') }}</CommonButton
@@ -323,7 +330,14 @@ const id = `ai-provider-${useId()}`;
         >
           {{ error }}
         </p>
-        <CommonDialogFooter>
+        <CommonDialogFooter class="items-center">
+          <p
+            v-if="saveBlocked"
+            class="text-text-2 me-auto text-xs"
+            data-testid="ai-settings.provider.saveBlocked"
+          >
+            {{ saveBlocked }}
+          </p>
           <CommonButton
             variant="outline"
             type="button"

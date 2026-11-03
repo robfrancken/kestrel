@@ -32,6 +32,7 @@
     "expired": "Expired",
     "signInAgain": "Sign in again",
     "test": "Test",
+    "testing": "Testing…",
     "testOk": "Signed in as {'@'}{login}. {remaining} requests left until {time}.",
     "testOkNoLimit": "Signed in as {'@'}{login}.",
     "testFailed": "The sign-in didn’t work",

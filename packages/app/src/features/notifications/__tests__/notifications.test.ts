@@ -13,6 +13,7 @@ import {
   waitFor,
   type TestApp,
 } from '#app/shell/__tests__/harness';
+import { tooltipOf } from '#app/shell/__tests__/tooltip';
 import { discoverFeatureLocales, discoverFeatures } from '#app/shell/registry';
 import type { ToastService } from '#app/shell/types';
 
@@ -109,16 +110,20 @@ describe('the notifications bell', () => {
     expect(byTestId('notifications.bell.count')?.className).toContain('rounded-full');
   });
 
-  it('marks everything read', async () => {
+  it('marks everything read, and Mark all read says how many it marks, then why it is off', async () => {
     const mounted = await mount();
     app = mounted.app;
     post(app);
     await settle();
     expect(count()).toBe('2');
     await openList();
+    expect(await tooltipOf('notifications.markAllRead')).toBe(
+      'Mark the 2 unread notifications as read, in every window',
+    );
     byTestId('notifications.markAllRead')?.click();
     await settle();
     expect(count()).toBe('');
+    expect(await tooltipOf('notifications.markAllRead')).toBe('Every notification is already read');
     expect(app.mock.state.notifications.every((n) => n.read)).toBe(true);
   });
 

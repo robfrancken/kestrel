@@ -70,6 +70,9 @@ const rotate = (): Promise<void> =>
       >
         <RotateCw />{{ t('mcp.token.rotate') }}
       </CommonButton>
+      <p v-if="!agents.status.value?.listening" class="text-text-2 text-xs" data-testid="mcp.rotateBlocked">
+        {{ t('mcp.token.rotateOff') }}
+      </p>
     </section>
 
     <section class="flex flex-col gap-4" data-testid="mcp.limits">

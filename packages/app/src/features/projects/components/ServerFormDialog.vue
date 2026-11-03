@@ -63,7 +63,8 @@ const existing = props.serverId === null ? undefined : servers.servers.find((s) 
 const draft = shallowRef<ServerDraft>(existing ? draftOf(existing) : emptyServer());
 const errors = computed(() => serverErrors(draft.value));
 const error = shallowRef<SuiteError | null>(null);
-const busy = shallowRef(false);
+/** What runs now; Save and Test wait for it. */
+const busy = shallowRef<'saving' | 'testing' | null>(null);
 const tested = shallowRef<TestOutcome | null>(null);
 const savedId = shallowRef<string | null>(props.serverId);
 const looser = computed(
@@ -101,20 +102,21 @@ const close = (): void => {
 };
 
 async function save(): Promise<void> {
-  if (Object.keys(errors.value).length > 0) return;
-  if (
-    looser.value &&
-    !(await ctx.dialogs.confirm({
-      title: t('projects.looser.title'),
-      message: t('projects.looser.server', { name: draft.value.name }),
-      confirmLabel: t('projects.looser.confirm'),
-    }))
-  )
-    return;
-  const clean = draft.value;
-  busy.value = true;
+  if (busy.value !== null || Object.keys(errors.value).length > 0) return;
+  // Busy before the confirm, so a double press asks, and saves, once.
+  busy.value = 'saving';
   error.value = null;
   try {
+    if (
+      looser.value &&
+      !(await ctx.dialogs.confirm({
+        title: t('projects.looser.title'),
+        message: t('projects.looser.server', { name: draft.value.name }),
+        confirmLabel: t('projects.looser.confirm'),
+      }))
+    )
+      return;
+    const clean = draft.value;
     if (savedId.value === null) {
       const created = await ctx.core.servers.create({ draft: clean });
       savedId.value = created.id;
@@ -131,17 +133,30 @@ async function save(): Promise<void> {
   } catch (cause) {
     error.value = toSuiteError(cause);
   } finally {
-    busy.value = false;
+    busy.value = null;
   }
 }
 
 async function test(): Promise<void> {
-  if (savedId.value === null) return;
+  if (savedId.value === null || busy.value !== null) return;
   tested.value = null;
-  busy.value = true;
+  busy.value = 'testing';
   tested.value = await testServer(ctx, savedId.value);
-  busy.value = false;
+  busy.value = null;
 }
+
+// UI clarity, pass 2: why a button is off, the first reason that applies; null while it's on.
+const busyReason = (): string | null =>
+  busy.value === null ? null : t(`projects.servers.form.${busy.value}`);
+const saveBlocked = computed(
+  (): string | null =>
+    busyReason() ?? (Object.keys(errors.value).length > 0 ? t('projects.servers.form.fixFields') : null),
+);
+const addJumpBlocked = computed((): string | null =>
+  draft.value.jumpHosts.length >= MAX_JUMP_HOSTS
+    ? t('projects.servers.form.jumpLimit', { max: MAX_JUMP_HOSTS })
+    : null,
+);
 </script>
 
 <template>
@@ -281,21 +296,35 @@ async function test(): Promise<void> {
           variant="outline"
           size="sm"
           class="justify-self-start"
-          :disabled="draft.jumpHosts.length >= MAX_JUMP_HOSTS"
+          :disabled="addJumpBlocked !== null"
           data-testid="projects.servers.form.addJump"
           @click="addHop"
         >
           <Plus class="size-3.5" />{{ t('projects.servers.form.addJump') }}
         </CommonButton>
+        <p
+          v-if="addJumpBlocked"
+          class="text-text-2 text-xs"
+          data-testid="projects.servers.form.addJumpBlocked"
+        >
+          {{ addJumpBlocked }}
+        </p>
         <ServerTestOutcome :outcome="tested" testid="projects.servers.form.testOk" />
         <ErrorBlock v-if="error" :error="error" :title="t('projects.error.saveServer')" />
       </form>
-      <CommonDialogFooter>
+      <CommonDialogFooter class="items-center">
+        <p
+          v-if="saveBlocked"
+          class="text-text-2 me-auto text-xs"
+          data-testid="projects.servers.form.saveBlocked"
+        >
+          {{ saveBlocked }}
+        </p>
         <CommonButton
           v-if="savedId !== null"
           variant="outline"
           class="mr-auto"
-          :disabled="busy"
+          :disabled="busy !== null"
           data-testid="projects.servers.form.test"
           @click="test"
           >{{ t('projects.servers.test') }}</CommonButton
@@ -304,7 +333,7 @@ async function test(): Promise<void> {
           t('projects.action.cancel')
         }}</CommonButton>
         <CommonButton
-          :disabled="busy || Object.keys(errors).length > 0"
+          :disabled="saveBlocked !== null"
           data-testid="projects.servers.form.save"
           @click="save"
           >{{ t('projects.action.save') }}</CommonButton

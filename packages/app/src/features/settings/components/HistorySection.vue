@@ -11,16 +11,25 @@ const shell = useShell();
 const core = useCore();
 const { t } = useI18n();
 
+// Set before the confirm, so a double press asks, and clears, once.
+let clearing = false;
+
 async function clearAll(): Promise<void> {
-  const ok = await shell.dialogs.confirm({
-    title: t('settings.history.clearTitle'),
-    message: t('settings.history.clearMessage'),
-    confirmLabel: t('settings.history.clearConfirm'),
-    destructive: true,
-  });
-  if (!ok) return;
-  await core.history.clear({});
-  shell.toasts.show({ kind: 'success', title: t('settings.history.cleared') });
+  if (clearing) return;
+  clearing = true;
+  try {
+    const ok = await shell.dialogs.confirm({
+      title: t('settings.history.clearTitle'),
+      message: t('settings.history.clearMessage'),
+      confirmLabel: t('settings.history.clearConfirm'),
+      destructive: true,
+    });
+    if (!ok) return;
+    await core.history.clear({});
+    shell.toasts.show({ kind: 'success', title: t('settings.history.cleared') });
+  } finally {
+    clearing = false;
+  }
 }
 </script>
 

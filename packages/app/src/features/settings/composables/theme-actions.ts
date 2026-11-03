@@ -157,19 +157,24 @@ export function useThemeActions(): ThemeActions {
     }
   }
 
+  // Set before the confirm, so a double press asks, and removes, once.
+  let removing = false;
+
   async function remove(option: ThemeOption): Promise<void> {
-    if (option.source !== 'custom') return;
-    const ok = await shell.dialogs.confirm({
-      title: t('settings.themes.remove.title'),
-      message: t('settings.themes.remove.message', { name: option.theme.name }),
-      confirmLabel: t('settings.themes.remove.confirm'),
-      destructive: true,
-    });
-    if (!ok) return;
+    if (option.source !== 'custom' || removing) return;
+    removing = true;
     try {
-      await core.themes.remove({ id: option.id as `custom:${string}` });
+      const ok = await shell.dialogs.confirm({
+        title: t('settings.themes.remove.title'),
+        message: t('settings.themes.remove.message', { name: option.theme.name }),
+        confirmLabel: t('settings.themes.remove.confirm'),
+        destructive: true,
+      });
+      if (ok) await core.themes.remove({ id: option.id as `custom:${string}` });
     } catch (error) {
       failed(t('settings.themes.remove.failed'), error);
+    } finally {
+      removing = false;
     }
   }
 

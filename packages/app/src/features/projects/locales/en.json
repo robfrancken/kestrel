@@ -31,7 +31,9 @@
       "pathLabel": "Folder path",
       "name": "Name",
       "environmentsHint": "Used when the folder has no project file. A project file brings its own environments.",
-      "create": "Create Project"
+      "create": "Create Project",
+      "nameNeeded": "Give the Project a name to create it.",
+      "creating": "Creating the Project…"
     },
     "environments": {
       "title": "Environments",
@@ -41,10 +43,14 @@
       "newName": "New environment",
       "add": "Add environment",
       "remove": "Remove {name}",
+      "removeTip": "Remove {name}: Save asks before it goes, and names what is linked to it",
+      "removeLast": "A Project keeps at least one environment",
       "removeTitle": "Remove {names}?",
       "removeLinks": "What is linked to it goes too: {links}.",
       "removeNoLinks": "Nothing is linked to it.",
-      "removeConfirm": "Remove"
+      "removeConfirm": "Remove",
+      "saveUnnamed": "Give every environment a name to save.",
+      "saveNone": "Add an environment to save."
     },
     "looser": {
       "warning": "Looser than before: {brand} asks less before risky actions here.",
@@ -85,6 +91,7 @@
       "locateTitle": "Locate the Project's folder",
       "envSuggestion": "Database in .env:",
       "copySuggestion": "Copy the database details",
+      "copySuggestionTip": "Copy the database details from the folder's .env",
       "noLinks": "Nothing is linked to this environment yet.",
       "open": "Open",
       "unlink": "Unlink {name}",
@@ -130,6 +137,7 @@
       "empty": "No servers yet.",
       "edit": "Edit",
       "test": "Test",
+      "testing": "Testing…",
       "remove": "Remove",
       "removeTitle": "Remove {name}?",
       "removeMessage": "This removes the server and its saved secrets.",
@@ -167,8 +175,17 @@
         "alias": "SSH config alias",
         "addJump": "Add jump host",
         "removeJump": "Remove jump host",
+        "removeJumpTip": "Remove jump host {n}",
         "up": "Move up",
-        "down": "Move down"
+        "upTip": "Move jump host {n} earlier in the chain",
+        "upFirst": "Jump host {n} is already first",
+        "down": "Move down",
+        "downTip": "Move jump host {n} later in the chain",
+        "downLast": "Jump host {n} is already last",
+        "saving": "Saving the server…",
+        "testing": "Testing the connection…",
+        "fixFields": "Fix the fields marked \"Check this field\" to save.",
+        "jumpLimit": "A server goes through at most {max} jump hosts."
       }
     },
     "error": {
@@ -263,7 +280,9 @@
         "missing": "Folder not found",
         "locate": "Locate folder…",
         "openInEditor": "Open in editor",
-        "timeline": "Timeline"
+        "openInEditorTip": "Open {name}'s folder in your editor",
+        "timeline": "Timeline",
+        "timelineTip": "Show {name}'s timeline"
       },
       "servers": {
         "title": "Servers",
