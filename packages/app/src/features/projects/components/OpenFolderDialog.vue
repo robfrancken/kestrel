@@ -23,7 +23,8 @@ import DetectedFacts from './DetectedFacts.vue';
 import EnvironmentsEditor from './EnvironmentsEditor.vue';
 
 // "Open folder as Project…" (suite integration §5.1): what the folder looks like (projects.detect), then a name and
-// environments, then projects.create. A folder with a project file brings its own environments.
+// environments, then projects.create. A folder with a project file brings its own environments: detect doesn't say
+// whether there is one, so the hint covers both cases and a toast says when the file's won (UI clarity audit 2, item 36).
 const props = defineProps<{ rootPath: string }>();
 const ctx = useShell();
 const { t } = useI18n();
@@ -43,9 +44,22 @@ const name = shallowRef(
 const pathMatch = /^(.*)([\\/][^\\/]+[\\/]*)$/.exec(props.rootPath);
 const pathStart = pathMatch?.[1] ?? '';
 const pathFolder = pathMatch?.[2] ?? props.rootPath;
-const environments = shallowRef<ProjectEnvironment[]>([
-  { key: 'local', name: t('shell.environment.local'), tag: 'local' },
-]);
+const DEFAULT_ENVIRONMENT: ProjectEnvironment = {
+  key: 'local',
+  name: t('shell.environment.local'),
+  tag: 'local',
+};
+const environments = shallowRef<ProjectEnvironment[]>([DEFAULT_ENVIRONMENT]);
+/** The toast's left-out line, only when the user changed the default environments (review of #568). */
+const typedLeftOut = (): string => {
+  const [only, ...rest] = environments.value;
+  const untouched =
+    rest.length === 0 &&
+    only?.key === DEFAULT_ENVIRONMENT.key &&
+    only.name === DEFAULT_ENVIRONMENT.name &&
+    only.tag === DEFAULT_ENVIRONMENT.tag;
+  return untouched ? '' : ` ${t('projects.openFolder.typedLeftOut')}`;
+};
 const valid = computed(() => name.value.trim() !== '' && environmentsValid(environments.value));
 /** Create's reason when it's off (UI clarity, pass 2): the first thing missing; null while it's on. */
 const createBlocked = computed((): string | null => {
@@ -77,6 +91,21 @@ async function create(): Promise<void> {
       project = await ctx.core.projects.update({
         projectId: project.id,
         patch: { environments: environments.value },
+      });
+    else if (project.fileState === 'ok')
+      ctx.toasts.show({
+        kind: 'info',
+        title: t('projects.openFolder.fromFile'),
+        description:
+          t('projects.openFolder.fromFileHelp', {
+            names: project.environments.map((e) => e.name).join(', '),
+          }) + typedLeftOut(),
+      });
+    else
+      ctx.toasts.show({
+        kind: 'warning',
+        title: t('projects.file.invalid'),
+        description: t('projects.openFolder.invalidFileHelp') + typedLeftOut(),
       });
     await store.refresh(ctx.core);
     store.select(project.id);
@@ -111,7 +140,9 @@ async function create(): Promise<void> {
         <DetectedFacts v-if="facts" :facts="facts" />
         <div class="grid gap-1.5">
           <span class="text-text text-sm font-semibold">{{ t('projects.environments.title') }}</span>
-          <p class="text-text-2 text-xs">{{ t('projects.openFolder.environmentsHint') }}</p>
+          <p class="text-text-2 text-xs" data-testid="projects.openFolder.environmentsHint">
+            {{ t('projects.openFolder.environmentsHint') }}
+          </p>
           <EnvironmentsEditor v-model="environments" />
         </div>
         <ErrorBlock v-if="error" :error="error" :title="t('projects.error.create')" />

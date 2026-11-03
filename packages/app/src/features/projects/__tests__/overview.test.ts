@@ -69,6 +69,22 @@ describe('Project overview', () => {
     expect(useProjectsStore().byId(PROJECT_IDS.oldShop)?.rootPath).toBe('/Users/dev/Code/blog');
   });
 
+  // UI clarity audit 2, item 18: Manage Projects… with none opens the overview's empty state, whose button is the one
+  // way in, rather than a folder picker out of nowhere.
+  it('opens on its empty state when there are no Projects, which offers Open folder as Project…', async () => {
+    app = await mountProjects();
+    // Manage Projects… reads the Projects again first.
+    app.mock.state.projectRecords.clear();
+    await app.shell.commands.execute('projects.manage');
+    expect((await waitFor('projects.overview.empty')).textContent).toContain('No Project to show');
+    expect(byTestId('shell.dialog')).toBeNull();
+    const open = await waitFor('projects.overview.empty.open');
+    expect(open.textContent?.trim()).toBe('Open folder as Project…');
+    void click('projects.overview.empty.open');
+    await waitFor('shell.dialog.input');
+    expect(byTestId('projects.overview')).toBeNull();
+  });
+
   it('unlinking removes the row', async () => {
     await overviewOf(PROJECT_IDS.shop);
     const row = `projects.overview.link.database.connection.${CONNECTION_IDS.stagingShop}`;
@@ -125,12 +141,12 @@ describe('Project overview', () => {
     expect(byTestId('projects.overview.environment.staging')).toBeNull();
   });
 
-  it('names the select Protection level and warns, then asks on Save, when a tag gets looser', async () => {
+  it('names the select Environment and warns, then asks on Save, when a tag gets looser', async () => {
     await overviewOf(PROJECT_IDS.shop);
     await click('projects.overview.editEnvironments');
     const select = (await waitFor('projects.environments.tag.production')) as HTMLSelectElement;
-    expect(select.getAttribute('aria-label')).toBe('Protection level');
-    expect(byTestId('projects.environments.tagHelp')?.textContent).toContain('Protection level');
+    expect(select.getAttribute('aria-label')).toBe('Environment level');
+    expect(byTestId('projects.environments.tagHelp')?.textContent).toContain('how careful');
     expect(byTestId('projects.environments.looser.production')).toBeNull();
 
     // Local → Staging is stricter: no warning.
@@ -165,15 +181,16 @@ describe('Project overview', () => {
     );
   });
 
-  it('asks before removing a Project, saying what it deletes, and keeps it on Cancel', async () => {
+  it('asks before deleting a Project, saying what it deletes, and keeps it on Cancel', async () => {
     await overviewOf(PROJECT_IDS.shop);
-    expect(byTestId('projects.overview.remove')?.textContent).toContain('Remove Project…');
+    expect(byTestId('projects.overview.remove')?.textContent).toContain('Delete Project…');
     void click('projects.overview.remove');
     const dialog = await waitFor('shell.dialog');
     expect(dialog.textContent).toContain('timeline');
     expect(dialog.textContent).toContain('deploy history');
     expect(dialog.textContent).toContain('code runs');
     expect(dialog.textContent).toContain("can't be undone");
+    expect(byTestId('shell.dialog.confirm')?.textContent?.trim()).toBe('Delete Project');
     await click('shell.dialog.cancel');
     await settle(20);
     expect(useProjectsStore().byId(PROJECT_IDS.shop)).not.toBeUndefined();

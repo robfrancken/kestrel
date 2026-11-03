@@ -98,6 +98,7 @@ describe('title bar', () => {
 describe('environment cue', () => {
   const line = (): HTMLElement | null => byTestId('shell.envCue.hairline');
   const bar = (): HTMLElement | null => byTestId('shell.titlebar');
+  const pill = (): HTMLElement | null => byTestId('shell.titlebar.envCue');
   /** The colour the title bar is tinted in ([data-env-tint] in the ui-kit's styles.css); null when it isn't. */
   const tint = (): string | null =>
     bar()?.hasAttribute('data-env-tint') ? (bar()?.style.getPropertyValue('--env-tint-color') ?? '') : null;
@@ -117,6 +118,11 @@ describe('environment cue', () => {
     await save({ environment: 'production', color: '#16a34a' });
     await openConnection(app, CONNECTION_IDS.localSqlite);
     expect(line()?.style.backgroundColor).toBe('var(--env-production)');
+    // UI clarity audit 2, item 5: the bar says why it is tinted, in every applet, with the connection's name.
+    expect(pill()?.textContent).toContain(`${config.name} · Production`);
+    expect(pill()?.getAttribute('title')).toBe(
+      `${config.name} · Production: this window has a connection open in that environment. Its colour shows in every applet.`,
+    );
     expect(line()?.style.backgroundImage).toBe('');
     expect(tint()).toBe('var(--env-production)');
     await save({ environment: 'staging', color: '#7c3aed' });
@@ -125,6 +131,7 @@ describe('environment cue', () => {
     await save({ environment: 'local', color: null });
     expect(line()).toBeNull();
     expect(tint()).toBeNull();
+    expect(pill()).toBeNull();
     expect(bar()?.getAttribute('style') ?? '').not.toContain('--env-tint-color');
   });
 
@@ -135,6 +142,8 @@ describe('environment cue', () => {
     await settle();
     expect(line()?.style.backgroundColor).toBe('var(--env-staging)');
     expect(tint()).toBe('var(--env-staging)');
+    // The environment picker names the Project environment, so the bar adds no second pill.
+    expect(pill()).toBeNull();
   });
 });
 

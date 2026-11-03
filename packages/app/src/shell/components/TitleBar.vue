@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { CommonTooltipProvider } from '@suite/ui-kit';
 import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 
+import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
 import { useEnvironmentCue } from '../cue';
 import { useShellInternal } from '../use-shell';
 import TitleBreadcrumb from './TitleBreadcrumb.vue';
@@ -13,13 +15,17 @@ import SearchField from './SearchField.vue';
 // It is the window's drag region except for its controls; on macOS it starts after the traffic lights. Production and
 // staging tint the whole bar in their cue colour (§3 item 5): data-env-tint and --env-tint-color, which the ui-kit's
 // styles.css turns into the tint and text that stays readable on it. On Windows and Linux it sits under the native
-// frame.
+// frame. A tint that comes from a connection also shows the cue pill, so the bar says why it is tinted in every applet
+// and on Home, where the breadcrumb and the status bar don't name the connection (UI clarity audit 2, item 5); the
+// environment picker already names a Project environment's tint.
 const shell = useShellInternal();
+const { t } = useI18n();
 const cue = useEnvironmentCue();
 const insetForTrafficLights = computed(
   () => shell.platform.isElectron && shell.platform.platform === 'darwin',
 );
 const tint = computed(() => cue.value?.color ?? null);
+const connectionCue = computed(() => (tint.value && cue.value?.fromConnection ? cue.value : null));
 </script>
 
 <template>
@@ -41,6 +47,14 @@ const tint = computed(() => cue.value?.color ?? null);
           v-for="item in shell.registry.titleBarItems"
           :key="item.id"
           :loader="item.component"
+        />
+        <EnvironmentBadge
+          v-if="connectionCue"
+          class="max-w-56 shrink-0"
+          :environment="connectionCue.tag"
+          :label="connectionCue.label"
+          :title="t('shell.envCue.tooltip', { label: connectionCue.label })"
+          data-testid="shell.titlebar.envCue"
         />
       </div>
       <TitleBreadcrumb />

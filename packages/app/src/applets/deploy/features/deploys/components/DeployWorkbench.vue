@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { CommonResizableHandle, CommonResizablePanel, CommonResizablePanelGroup } from '@suite/ui-kit';
-import { computed } from 'vue';
+import { computed, onUnmounted, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import EmptyState from '#app/shared/components/EmptyState.vue';
@@ -45,7 +45,22 @@ function onResize(size: number): void {
   if (size > 0) layout.value.sidebarWidth = Math.round(size);
 }
 
-const openProject = (): void => void ctx.commands.execute('projects.open').catch(() => undefined);
+// Without a Project in this window: choosing one when any can be chosen (its folder is there), else opening a folder as
+// one (UI clarity audit 2, item 21).
+const hasProjects = shallowRef(false);
+async function readProjects(): Promise<void> {
+  if (store.projectId !== null) return;
+  const found = await ctx.core.projects.list().catch(() => null);
+  hasProjects.value = found?.some((project) => !project.missing) ?? false;
+}
+watch(
+  () => store.projectId,
+  () => void readProjects(),
+  { immediate: true },
+);
+onUnmounted(ctx.core.on('projects.changed', () => void readProjects()));
+const noProjectCommand = computed(() => (hasProjects.value ? 'projects.switch' : 'projects.open'));
+const openProject = (): void => void ctx.commands.execute(noProjectCommand.value).catch(() => undefined);
 const showOverview = (): void =>
   void ctx.commands.execute('projects.showOverview', { projectId: store.projectId }).catch(() => undefined);
 </script>
@@ -57,9 +72,9 @@ const showOverview = (): void =>
       v-if="store.projectId === null"
       state="noProject"
       :title="t('deploy.empty.noProject')"
-      :description="t('deploy.empty.noProjectHelp')"
-      :action="t('deploy.empty.openProject')"
-      command-id="projects.open"
+      :description="t(hasProjects ? 'deploy.empty.chooseProjectHelp' : 'deploy.empty.noProjectHelp')"
+      :action="t(hasProjects ? 'deploy.empty.chooseProject' : 'deploy.empty.openProject')"
+      :command-id="noProjectCommand"
       @action="openProject"
     />
     <CommonResizablePanelGroup v-else direction="horizontal" class="min-h-0 flex-1">

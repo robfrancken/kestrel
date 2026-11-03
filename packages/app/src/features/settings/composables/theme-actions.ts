@@ -18,7 +18,7 @@ import { useShell, useShellInternal } from '#app/shell/use-shell';
 import { themeDisplayName, type ThemeOption } from './themes';
 
 // The custom-theme actions of Settings → Appearance (theming design §5): Import VS Code theme… (into the preview dialog),
-// New from current…, Open themes folder and Remove….
+// New from current…, Open themes folder and Delete theme….
 
 export interface ImportDraft {
   path: string;

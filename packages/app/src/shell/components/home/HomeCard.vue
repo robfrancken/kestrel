@@ -5,8 +5,8 @@ import { CommonButton } from '@suite/ui-kit';
 // The whole card is one button; `stack` lays its content out in rows (a Project), `row` in one 58 px line (a Server).
 // The active one (the window's Project) has the accent fill, its ring and the selection bar, as the rail's current tile
 // does. Quick actions (the `actions` slot) sit over its top right, beside the button rather than in it, and show while
-// the card is hovered or holds the focus. Lives in a HomeCards list.
-defineProps<{ testid: string; active?: boolean; layout?: 'stack' | 'row' }>();
+// the card is hovered or holds the focus. Lives in a HomeCards list. `title` says what pressing the card does.
+defineProps<{ testid: string; active?: boolean; layout?: 'stack' | 'row'; title?: string }>();
 const emit = defineEmits<{ click: [] }>();
 </script>
 
@@ -34,6 +34,7 @@ const emit = defineEmits<{ click: [] }>();
           : 'flex-col gap-[13px] px-4 pt-4 pb-3.5'
       "
       :aria-current="active ? 'true' : undefined"
+      :title="title"
       :data-testid="testid"
       @click="emit('click')"
     >

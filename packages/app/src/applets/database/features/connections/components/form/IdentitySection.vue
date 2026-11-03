@@ -82,6 +82,9 @@ const groups = computed(() => [...connections.groups].sort((a, b) => a.name.loca
           t(`shell.environment.${env}`)
         }}</CommonNativeSelectOption>
       </CommonNativeSelect>
+      <p class="text-text-2 text-xs" data-testid="connections.form.environmentHint">
+        {{ t('connections.form.environmentHint') }}
+      </p>
     </div>
     <div class="grid gap-1">
       <CommonLabel for="connections-form-safe-mode">{{ t('connections.form.safeMode') }}</CommonLabel>

@@ -138,6 +138,7 @@
       "group": "Group",
       "noGroup": "No group",
       "environment": "Environment",
+      "environmentHint": "How careful {brand} is before risky actions on this connection: its safe-mode default, and the window colour while it's open.",
       "safeMode": "Safe mode",
       "safeModeDefault": "Use environment default",
       "color": "Colour",
