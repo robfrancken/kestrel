@@ -44,9 +44,22 @@ const name = shallowRef(
 const pathMatch = /^(.*)([\\/][^\\/]+[\\/]*)$/.exec(props.rootPath);
 const pathStart = pathMatch?.[1] ?? '';
 const pathFolder = pathMatch?.[2] ?? props.rootPath;
-const environments = shallowRef<ProjectEnvironment[]>([
-  { key: 'local', name: t('shell.environment.local'), tag: 'local' },
-]);
+const DEFAULT_ENVIRONMENT: ProjectEnvironment = {
+  key: 'local',
+  name: t('shell.environment.local'),
+  tag: 'local',
+};
+const environments = shallowRef<ProjectEnvironment[]>([DEFAULT_ENVIRONMENT]);
+/** The toast's left-out line, only when the user changed the default environments (review of #568). */
+const typedLeftOut = (): string => {
+  const [only, ...rest] = environments.value;
+  const untouched =
+    rest.length === 0 &&
+    only?.key === DEFAULT_ENVIRONMENT.key &&
+    only.name === DEFAULT_ENVIRONMENT.name &&
+    only.tag === DEFAULT_ENVIRONMENT.tag;
+  return untouched ? '' : ` ${t('projects.openFolder.typedLeftOut')}`;
+};
 const valid = computed(() => name.value.trim() !== '' && environmentsValid(environments.value));
 /** Create's reason when it's off (UI clarity, pass 2): the first thing missing; null while it's on. */
 const createBlocked = computed((): string | null => {
@@ -83,15 +96,16 @@ async function create(): Promise<void> {
       ctx.toasts.show({
         kind: 'info',
         title: t('projects.openFolder.fromFile'),
-        description: t('projects.openFolder.fromFileHelp', {
-          names: project.environments.map((e) => e.name).join(', '),
-        }),
+        description:
+          t('projects.openFolder.fromFileHelp', {
+            names: project.environments.map((e) => e.name).join(', '),
+          }) + typedLeftOut(),
       });
     else
       ctx.toasts.show({
         kind: 'warning',
         title: t('projects.file.invalid'),
-        description: t('projects.openFolder.invalidFileHelp'),
+        description: t('projects.openFolder.invalidFileHelp') + typedLeftOut(),
       });
     await store.refresh(ctx.core);
     store.select(project.id);

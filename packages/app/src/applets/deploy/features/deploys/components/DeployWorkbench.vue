@@ -45,13 +45,13 @@ function onResize(size: number): void {
   if (size > 0) layout.value.sidebarWidth = Math.round(size);
 }
 
-// Without a Project in this window: choosing one when any exist, else opening a folder as one (UI clarity audit 2,
-// item 21).
+// Without a Project in this window: choosing one when any can be chosen (its folder is there), else opening a folder as
+// one (UI clarity audit 2, item 21).
 const hasProjects = shallowRef(false);
 async function readProjects(): Promise<void> {
   if (store.projectId !== null) return;
   const found = await ctx.core.projects.list().catch(() => null);
-  hasProjects.value = (found?.length ?? 0) > 0;
+  hasProjects.value = found?.some((project) => !project.missing) ?? false;
 }
 watch(
   () => store.projectId,

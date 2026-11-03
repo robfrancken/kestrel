@@ -26,7 +26,7 @@ Each server shows its name, its address (with **via 1 jump host** and so on when
 6. If you reach the server through other hosts, click **Add jump host** for each one, in the order you pass through them (up to four). A jump host takes an **SSH config alias** from your `~/.ssh/config`, or its own host, port, user and authentication. **Move up** and **Move down** change the order.
 7. Click **Save**.
 
-<DocsScreenshot name="server-form" alt="The New server form with name shop-staging, host staging.shop.example.com, port 22, user deploy, SSH agent authentication, the Staging protection level, and one jump host using the SSH config alias bastion-eu" caption="New server" light-only />
+<DocsScreenshot name="server-form" alt="The New server form with name shop-staging, host staging.shop.example.com, port 22, user deploy, SSH agent authentication, the Staging environment, and one jump host using the SSH config alias bastion-eu" caption="New server" light-only />
 
 You never type a password in the form. When a server needs one, {brand} asks for it at the moment it connects, and offers **Remember in the system keychain** if the server stores its secrets. Saved secrets are encrypted with your system's keychain, like a connection's, and never shown again.
 

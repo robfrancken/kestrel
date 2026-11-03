@@ -76,6 +76,15 @@ describe('the empty states', () => {
     await waitFor('projects.picker.menu');
   });
 
+  // Review of #568: a Project whose folder is missing can't be chosen, so it doesn't count.
+  it('offers to open a folder when the only Project left has a missing folder', async () => {
+    app = await mountDeploy({ project: null });
+    app.mock.state.projectRecords.delete(PROJECT_IDS.shop);
+    app.mock.state.projectRecords.delete(PROJECT_IDS.broken);
+    await showDeploy(app, 'deploy.empty.noProject');
+    expect(byTestId('deploy.empty.noProject.action')?.textContent).toContain('Open folder as Project…');
+  });
+
   it('offers to add an environment the recipe has no entry for, in the Recipe tab', async () => {
     app = await mountDeploy({ environment: 'local' });
     await showDeploy(app, 'deploy.empty.noSettings');

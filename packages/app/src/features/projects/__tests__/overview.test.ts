@@ -145,7 +145,7 @@ describe('Project overview', () => {
     await overviewOf(PROJECT_IDS.shop);
     await click('projects.overview.editEnvironments');
     const select = (await waitFor('projects.environments.tag.production')) as HTMLSelectElement;
-    expect(select.getAttribute('aria-label')).toBe('Environment');
+    expect(select.getAttribute('aria-label')).toBe('Environment level');
     expect(byTestId('projects.environments.tagHelp')?.textContent).toContain('how careful');
     expect(byTestId('projects.environments.looser.production')).toBeNull();
 

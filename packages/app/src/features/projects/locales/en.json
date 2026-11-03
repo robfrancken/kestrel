@@ -32,8 +32,9 @@
       "name": "Name",
       "environmentsHint": "Used when the folder has no project file. If the folder has a project file, its environments are used and these are left out.",
       "fromFile": "Environments come from the project file",
-      "fromFileHelp": "The folder's project file sets them: {names}. The ones typed in the dialog were left out.",
-      "invalidFileHelp": "Until it's fixed, the Project has one Local environment; the ones typed in the dialog were left out. The Project overview shows what's wrong.",
+      "fromFileHelp": "The folder's project file sets them: {names}.",
+      "invalidFileHelp": "Until it's fixed, the Project has one Local environment. The Project overview shows what's wrong.",
+      "typedLeftOut": "The ones typed in the dialog were left out.",
       "create": "Open as Project",
       "nameNeeded": "Give the Project a name to open it.",
       "creating": "Opening the folder as a Project…"
@@ -41,7 +42,7 @@
     "environments": {
       "title": "Environments",
       "name": "Environment name",
-      "tag": "Environment",
+      "tag": "Environment level",
       "tagHelp": "Environment: how careful {brand} is before risky actions on everything linked to it, from Local to Production. Saved with the Project, and in its project file when it has one.",
       "newName": "New environment",
       "add": "Add environment",
