@@ -52,6 +52,7 @@ const count = computed(() => review.state.value?.statements.length ?? 0);
 const applyBlocked = computed(() => {
   if (props.blocked !== null) return props.blocked;
   if (loading.value) return null;
+  if (previewError.value !== null) return t('structure.review.blocked.previewFailed');
   if (busy.value) return t('structure.review.blocked.busy');
   if (count.value === 0) return t('structure.review.blocked.empty');
   if (!review.isCurrent(props.op)) return t('structure.review.blocked.stale');

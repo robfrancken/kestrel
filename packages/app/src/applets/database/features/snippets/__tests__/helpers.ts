@@ -41,12 +41,13 @@ const queryStandIn = defineFeature({
   ],
 });
 
-export async function mountSnippets(library: Snippet[] = []): Promise<TestApp> {
+/** `queryEditor: false` leaves out the query stand-in, so query.insertSnippet doesn't exist. */
+export async function mountSnippets(library: Snippet[] = [], { queryEditor = true } = {}): Promise<TestApp> {
   inserted.length = 0;
   const app = await mountTestApp({
     features: [
       { feature, applet: 'database' },
-      { feature: queryStandIn, applet: 'database' },
+      ...(queryEditor ? [{ feature: queryStandIn, applet: 'database' as const }] : []),
     ],
     catalogs: [catalog],
     settings: { 'snippets.library': library },
