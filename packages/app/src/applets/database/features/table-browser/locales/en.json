@@ -14,13 +14,14 @@
     },
     "toolbar": {
       "label": "Table toolbar",
-      "refresh": "Refresh",
-      "filters": "Filters",
-      "columns": "Columns",
+      "refresh": "Refresh rows",
+      "filters": "Filter rows",
+      "columns": "Show, hide or pin columns",
       "addRow": "Add row",
-      "duplicate": "Duplicate",
-      "delete": "Delete",
-      "structure": "Structure",
+      "duplicate": "Duplicate selected rows",
+      "delete": "Mark selected rows for deletion",
+      "selectFirst": "Select a row first",
+      "structure": "Open table structure",
       "pending": "{count} change | {count} changes",
       "review": "Review and commit",
       "discard": "Discard {count} change | Discard {count} changes"
@@ -48,6 +49,9 @@
       "previous": "Previous page",
       "next": "Next page",
       "last": "Last page",
+      "loading": "Wait for the rows to load",
+      "atFirst": "Already on the first page",
+      "atLast": "Already on the last page",
       "position": "Page {page} of {pages}",
       "positionUnknown": "Page {page}",
       "jump": "Go to page",
@@ -65,7 +69,8 @@
       "applyAll": "Apply all",
       "apply": "Apply",
       "applyOne": "Apply only this condition",
-      "clear": "Clear",
+      "clear": "Clear filters",
+      "clearNone": "No filters to clear",
       "remove": "Remove condition",
       "removeGroup": "Remove group",
       "enabled": "Use this condition",
@@ -84,7 +89,9 @@
       "any": "Any of",
       "sqlTitle": "Filter SQL",
       "sqlDescription": "The query these filters run.",
-      "openInQuery": "Open in new query tab"
+      "openInQuery": "Open in new query tab",
+      "openUnavailable": "Opening needs the query editor, which isn't loaded",
+      "sqlLoading": "Wait for the SQL to load"
     },
     "operator": {
       "eq": "=",
@@ -113,6 +120,7 @@
       "notTable": "Views are read-only.",
       "readOnly": "Safe mode is read-only for this connection, so rows can't be edited.",
       "asyncMutations": "This engine runs updates and deletes later, as background mutations, so rows can't be edited here. Change rows with ALTER TABLE … UPDATE or DELETE in a query.",
+      "loading": "Wait for the table's keys to load",
       "readOnlyBadge": "Read-only"
     },
     "menu": {
@@ -125,7 +133,18 @@
       "deleteOne": "Delete row",
       "deleteMany": "Delete {count} rows",
       "bulkEdit": "Edit {count} rows…",
-      "pasteAsNewRows": "Paste as new rows…"
+      "pasteAsNewRows": "Paste as new rows…",
+      "because": "{label} ({reason})",
+      "reason": {
+        "noKey": "the table has no key",
+        "readOnly": "safe mode is read-only",
+        "notTable": "views are read-only",
+        "asyncMutations": "this engine can't edit rows here",
+        "loading": "the table is still loading",
+        "notFilterable": "this kind of value can't be filtered on",
+        "null": "the value is NULL",
+        "inserted": "the row isn't committed yet"
+      }
     },
     "paste": {
       "error": "{column}, row {row}: {reason}",

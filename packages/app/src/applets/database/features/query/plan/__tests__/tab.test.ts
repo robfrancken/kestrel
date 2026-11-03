@@ -78,6 +78,26 @@ describe('the Plan sub-tab', () => {
     expect(byTestId('query.plan.toolbar.analyze')).toBeNull();
   });
 
+  it('says why ANALYZE is disabled while the tab runs a query, and drops the reason after', async () => {
+    const tab = await planned(CONNECTION_IDS.prodEu);
+    const reason = (): string | null =>
+      byTestId('query.plan.toolbar.analyze.reason')?.getAttribute('title') ?? null;
+    await waitFor('query.plan.toolbar.analyze');
+    expect(reason()).toBeNull();
+    tab.setText('-- mock:delay=5000\nSELECT 1 AS a;');
+    void tab.flow.runAll();
+    await until(() => tab.running.value);
+    tab.flow.select('plan');
+    await until(() => reason() === 'Wait for the query to finish');
+    expect(byTestId('query.plan.toolbar.analyze')?.hasAttribute('disabled')).toBe(true);
+    await mounted().shell.commands.execute('query.cancel', { tabId: tab.id });
+    await until(() => !tab.running.value);
+    tab.flow.select('plan');
+    await waitFor('query.plan.toolbar.analyze');
+    expect(reason()).toBeNull();
+    expect(byTestId('query.plan.toolbar.analyze')?.hasAttribute('disabled')).toBe(false);
+  });
+
   it('copies the plan as JSON', async () => {
     const tab = await planned(CONNECTION_IDS.localSqlite);
     const copied: string[] = [];

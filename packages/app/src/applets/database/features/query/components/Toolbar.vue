@@ -41,6 +41,9 @@ const run = (command: string): void =>
 
 const session = computed(() => props.tab.session.value);
 const running = computed(() => props.tab.running.value);
+// UI clarity: why Run, Run all and Explain are disabled (a run is going), and why Cancel is (none is), or null.
+const runBlocked = computed(() => (running.value ? t('query.toolbar.runBlocked') : null));
+const cancelBlocked = computed(() => (running.value ? null : t('query.toolbar.cancelBlocked')));
 const level = computed(() => shell.context.get('safety.level'));
 const transaction = computed(() => session.value?.transaction ?? 'idle');
 // An engine without transactions (WP 5.5: ClickHouse) has no state to show.
@@ -87,15 +90,18 @@ function onSchema(value: string): void {
         command-id="query.run"
         show-label
         primary
-        :disabled="running"
+        :disabled="runBlocked !== null"
+        :disabled-reason="runBlocked"
         data-testid="query.toolbar.run"
         @click="run('query.run')"
       />
       <ToolbarButton
         :label="t('query.toolbar.runAll')"
+        :hint="t('query.toolbar.runAllHint')"
         :icon="ListChecks"
         command-id="query.runAll"
-        :disabled="running"
+        :disabled="runBlocked !== null"
+        :disabled-reason="runBlocked"
         data-testid="query.toolbar.runAll"
         @click="run('query.runAll')"
       />
@@ -103,16 +109,19 @@ function onSchema(value: string): void {
         :label="t('query.toolbar.cancel')"
         :icon="Square"
         command-id="query.cancel"
-        :disabled="!running"
+        :disabled="cancelBlocked !== null"
+        :disabled-reason="cancelBlocked"
         data-testid="query.toolbar.cancel"
         @click="run('query.cancel')"
       />
       <ToolbarButton
         :label="t('query.toolbar.explain')"
+        :hint="t('query.toolbar.explainHint')"
         :icon="Telescope"
         command-id="query.explainVisual"
         show-label
-        :disabled="running"
+        :disabled="runBlocked !== null"
+        :disabled-reason="runBlocked"
         data-testid="query.toolbar.explain"
         @click="run('query.explainVisual')"
       />

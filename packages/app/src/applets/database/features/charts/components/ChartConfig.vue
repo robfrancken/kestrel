@@ -15,7 +15,14 @@ import { useI18n } from 'vue-i18n';
 
 import { visibleControls } from '#app/shared/controls';
 import type { ChartSession } from '../composables/session';
-import { allowedTypes, CHART_TYPES, seriesLimit, seriesOptions, xOptions, type ChartType } from '../model/fit';
+import {
+  allowedTypes,
+  CHART_TYPES,
+  seriesLimit,
+  seriesOptions,
+  xOptions,
+  type ChartType,
+} from '../model/fit';
 
 // The chart's settings (WP 5.15 plan §2.6): its type, the x axis, the series and one aggregation for them all, and
 // Suggest. Each control has a label; a type the chart can't take is disabled and says why. Every change is a chart the
@@ -42,14 +49,22 @@ const aggregate = computed<ChartAggregate>(() => chart.value.series[0]?.aggregat
 const allowed = computed(() => allowedTypes(chart.value, columns.value));
 const xChoices = computed(() => xOptions(chart.value.type, columns.value));
 const seriesChoices = computed(() => seriesOptions(aggregate.value, columns.value));
-const canAdd = computed(
-  () => chart.value.series.length < seriesLimit(chart.value.type) && seriesChoices.value.length > 0,
-);
+// UI clarity: why Add series and Remove series are disabled, or null when they aren't.
+const addBlocked = computed(() => {
+  const limit = seriesLimit(chart.value.type);
+  if (chart.value.series.length >= limit) return t('charts.config.addSeriesLimit', { n: limit }, limit);
+  return seriesChoices.value.length === 0 ? t('charts.config.addSeriesNone') : null;
+});
+const removeBlocked = computed(() => (chart.value.series.length <= 1 ? t('charts.config.removeLast') : null));
 
 const edit = (patch: Partial<ChartSpec>): void => props.session.setSpec({ ...chart.value, ...patch });
 
 function setType(value: unknown): void {
-  if (typeof value === 'string' && (CHART_TYPES as readonly string[]).includes(value) && allowed.value[value as ChartType])
+  if (
+    typeof value === 'string' &&
+    (CHART_TYPES as readonly string[]).includes(value) &&
+    allowed.value[value as ChartType]
+  )
     edit({ type: value as ChartType });
 }
 function setX(value: unknown): void {
@@ -64,7 +79,9 @@ function setAggregate(value: unknown): void {
   if (!next) return;
   // The series keep their columns where the new aggregation takes them.
   const choices = seriesOptions(next, columns.value);
-  const kept = chart.value.series.filter((s) => choices.includes(s.column)).map((s) => ({ ...s, aggregate: next }));
+  const kept = chart.value.series
+    .filter((s) => choices.includes(s.column))
+    .map((s) => ({ ...s, aggregate: next }));
   const first = choices[0];
   const series = kept.length > 0 ? kept : first === undefined ? [] : [{ column: first, aggregate: next }];
   if (series.length > 0) edit({ series });
@@ -83,7 +100,10 @@ const xModel = computed({ get: () => chart.value.x ?? ROW_NUMBER, set: setX });
 const aggregateModel = computed({ get: () => aggregate.value, set: setAggregate });
 const seriesModels = computed(() =>
   chart.value.series.map((_, i) =>
-    computed({ get: () => chart.value.series[i]?.column ?? '', set: (value: unknown) => setColumn(i, value) }),
+    computed({
+      get: () => chart.value.series[i]?.column ?? '',
+      set: (value: unknown) => setColumn(i, value),
+    }),
   ),
 );
 </script>
@@ -123,12 +143,12 @@ const seriesModels = computed(() =>
 
     <div class="flex flex-col gap-1.5">
       <CommonLabel :for="`${id}-x`" class="text-xs">{{ t('charts.config.x') }}</CommonLabel>
-      <CommonNativeSelect
-        :id="`${id}-x`"
-        v-model="xModel"
-        data-testid="charts.config.x"
-      >
-        <CommonNativeSelectOption v-for="name in xChoices" :key="name ?? ROW_NUMBER" :value="name ?? ROW_NUMBER">
+      <CommonNativeSelect :id="`${id}-x`" v-model="xModel" data-testid="charts.config.x">
+        <CommonNativeSelectOption
+          v-for="name in xChoices"
+          :key="name ?? ROW_NUMBER"
+          :value="name ?? ROW_NUMBER"
+        >
           {{ name === null ? t('charts.config.rowNumber') : visibleControls(name) }}
         </CommonNativeSelectOption>
       </CommonNativeSelect>
@@ -150,7 +170,9 @@ const seriesModels = computed(() =>
     <fieldset class="flex flex-col gap-1.5">
       <legend class="mb-1.5 text-xs font-medium">{{ t('charts.config.seriesHeading') }}</legend>
       <div v-for="(model, i) in seriesModels" :key="i" class="flex items-center gap-1">
-        <CommonLabel :for="`${id}-series-${i}`" class="sr-only">{{ t('charts.config.series', { n: i + 1 }) }}</CommonLabel>
+        <CommonLabel :for="`${id}-series-${i}`" class="sr-only">{{
+          t('charts.config.series', { n: i + 1 })
+        }}</CommonLabel>
         <CommonNativeSelect
           :id="`${id}-series-${i}`"
           v-model="model.value"
@@ -161,33 +183,46 @@ const seriesModels = computed(() =>
             {{ visibleControls(name) }}
           </CommonNativeSelectOption>
         </CommonNativeSelect>
-        <CommonButton
-          variant="ghost"
-          size="icon-sm"
-          :disabled="chart.series.length <= 1"
-          :aria-label="t('charts.config.removeSeries', { n: i + 1 })"
-          :data-testid="`charts.config.series.${i}.remove`"
-          @click="removeSeries(i)"
+        <!-- A disabled button gets no pointer events: the wrapper carries the reason's tooltip. -->
+        <span
+          class="inline-flex"
+          :title="removeBlocked ?? undefined"
+          :tabindex="removeBlocked ? 0 : undefined"
+          :data-testid="`charts.config.series.${i}.remove.reason`"
         >
-          <Trash2 class="size-3.5" />
-        </CommonButton>
+          <CommonButton
+            variant="ghost"
+            size="icon-sm"
+            :disabled="removeBlocked !== null"
+            :aria-label="t('charts.config.removeSeries', { n: i + 1 })"
+            :title="t('charts.config.removeSeries', { n: i + 1 })"
+            :data-testid="`charts.config.series.${i}.remove`"
+            @click="removeSeries(i)"
+          >
+            <Trash2 class="size-3.5" />
+          </CommonButton>
+        </span>
       </div>
       <CommonButton
         variant="outline"
         size="sm"
         class="self-start"
-        :disabled="!canAdd"
+        :disabled="addBlocked !== null"
         data-testid="charts.config.addSeries"
         @click="addSeries"
       >
         <Plus class="size-3.5" />{{ t('charts.config.addSeries') }}
       </CommonButton>
+      <p v-if="addBlocked" class="text-text-2 text-xs" data-testid="charts.config.addSeries.reason">
+        {{ addBlocked }}
+      </p>
     </fieldset>
 
     <CommonButton
       variant="outline"
       size="sm"
       class="self-start"
+      :title="t('charts.config.suggestHelp')"
       data-testid="charts.config.suggest"
       @click="session.suggest()"
     >

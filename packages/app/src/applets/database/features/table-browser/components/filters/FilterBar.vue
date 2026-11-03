@@ -28,6 +28,19 @@ const draft = computed(() => props.controller.filterDraft.value);
 const showing = shallowRef(false);
 
 const shell = useShell();
+// UI clarity: why Clear and "Open in new query tab" are disabled, or null when they aren't.
+const clearBlocked = computed(() =>
+  draft.value.items.length === 0 && !props.controller.payload.value.filters
+    ? t('tableBrowser.filters.clearNone')
+    : null,
+);
+const openBlocked = computed(() =>
+  !shell.commands.exists('query.newTab')
+    ? t('tableBrowser.filters.openUnavailable')
+    : props.controller.sqlPreview.value === ''
+      ? t('tableBrowser.filters.sqlLoading')
+      : null,
+);
 
 /** The filter SQL in a new query tab, where the user can edit and run it. */
 function openInQuery(): void {
@@ -89,15 +102,23 @@ function clear(): void {
         <Code class="size-3" />
         {{ t('tableBrowser.filters.showSql') }}
       </CommonButton>
-      <CommonButton
-        size="xs"
-        variant="ghost"
-        :disabled="draft.items.length === 0 && !controller.payload.value.filters"
-        data-testid="tableBrowser.filters.clear"
-        @click="clear"
+      <!-- A disabled button gets no pointer events: the wrapper carries the reason's tooltip. -->
+      <span
+        class="inline-flex"
+        :title="clearBlocked ?? undefined"
+        :tabindex="clearBlocked ? 0 : undefined"
+        data-testid="tableBrowser.filters.clear.reason"
       >
-        {{ t('tableBrowser.filters.clear') }}
-      </CommonButton>
+        <CommonButton
+          size="xs"
+          variant="ghost"
+          :disabled="clearBlocked !== null"
+          data-testid="tableBrowser.filters.clear"
+          @click="clear"
+        >
+          {{ t('tableBrowser.filters.clear') }}
+        </CommonButton>
+      </span>
       <CommonButton size="xs" data-testid="tableBrowser.filters.applyAll" @click="controller.applyDraft()">
         {{ t('tableBrowser.filters.applyAll') }}
       </CommonButton>
@@ -114,9 +135,16 @@ function clear(): void {
           test-id="tableBrowser.filters.sqlPreview"
         />
         <CommonDialogFooter>
+          <p
+            v-if="openBlocked"
+            class="text-text-2 self-center text-xs"
+            data-testid="tableBrowser.filters.openInQuery.reason"
+          >
+            {{ openBlocked }}
+          </p>
           <CommonButton
             variant="outline"
-            :disabled="controller.sqlPreview.value === '' || !shell.commands.exists('query.newTab')"
+            :disabled="openBlocked !== null"
             data-testid="tableBrowser.filters.openInQuery"
             @click="openInQuery"
           >

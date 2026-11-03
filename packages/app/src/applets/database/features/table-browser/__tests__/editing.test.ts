@@ -275,6 +275,24 @@ describe('menus and the active row', () => {
     await eventually(() => expect(c.result.value?.rowCount).toBe(1));
   });
 
+  it('names the reason in a disabled menu item, and drops it once the item is enabled', async () => {
+    app = await mountTable();
+    const c = await openTable(app, sqliteRef('countries'));
+    await c.source.value?.ensureRange(0, 10);
+    await eventually(() => expect(c.notEditable.value).toBeNull());
+    const find = (id: string) => {
+      const found = c.editing
+        .contextMenu({ kind: 'cell', row: 0, column: 'name' })
+        .find((item) => item.type === 'item' && item.id === id);
+      return found?.type === 'item' ? { label: found.label, disabled: found.disabled } : null;
+    };
+    expect(find('row.delete')).toEqual({ label: 'Delete row', disabled: false });
+    const info = app.shell.connections.activeInfo;
+    if (info) app.shell.connections.opened({ ...info, safety: { ...info.safety, level: 'readOnly' } });
+    await eventually(() => expect(c.notEditable.value).toBe('readOnly'));
+    expect(find('row.delete')).toEqual({ label: 'Delete row (safe mode is read-only)', disabled: true });
+  });
+
   it('publishes the active row, with staged values, and stages edits through setValue', async () => {
     app = await mountTable();
     const c = await openTable(app, sqliteRef('countries'));

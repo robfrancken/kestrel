@@ -37,6 +37,10 @@ const { t } = i18n;
 const pending = computed(() => props.controller.edits.pending.value);
 const ref = computed(() => props.controller.payload.value.ref);
 const hasStructure = computed(() => shell.commands.exists('structure.open'));
+// UI clarity: why Duplicate and Delete are disabled, or null when they aren't.
+const selectionBlocked = computed(
+  () => props.editDisabledReason ?? (props.hasSelection ? null : t('tableBrowser.toolbar.selectFirst')),
+);
 
 const contributions = computed(() => {
   const context = {
@@ -108,16 +112,16 @@ function run(command: string, args: unknown): void {
         <ToolbarButton
           :label="t('tableBrowser.toolbar.duplicate')"
           :icon="Copy"
-          :disabled="editDisabledReason !== null || !hasSelection"
-          :disabled-reason="editDisabledReason"
+          :disabled="selectionBlocked !== null"
+          :disabled-reason="selectionBlocked"
           data-testid="tableBrowser.toolbar.duplicate"
           @click="emit('duplicate')"
         />
         <ToolbarButton
           :label="t('tableBrowser.toolbar.delete')"
           :icon="Trash2"
-          :disabled="editDisabledReason !== null || !hasSelection"
-          :disabled-reason="editDisabledReason"
+          :disabled="selectionBlocked !== null"
+          :disabled-reason="selectionBlocked"
           data-testid="tableBrowser.toolbar.delete"
           @click="emit('delete')"
         />

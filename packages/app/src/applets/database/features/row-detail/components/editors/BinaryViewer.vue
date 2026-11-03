@@ -8,7 +8,8 @@ import { computed } from 'vue';
 const props = defineProps<{
   size: number;
   hex: string;
-  canSave: boolean;
+  /** Why Save to file… is disabled, or null when it isn't. */
+  saveBlocked: string | null;
   hint?: string | undefined;
   testId: string;
   sizeLabel: string;
@@ -27,17 +28,21 @@ const grouped = computed(() => (props.hex.match(/.{1,2}/g) ?? []).join(' '));
       {{ grouped }}
     </code>
     <p v-if="hint" class="text-muted-foreground text-xs" :data-testid="`${testId}.hint`">{{ hint }}</p>
-    <CommonButton
-      v-else
-      size="xs"
-      variant="outline"
-      class="self-start"
-      :disabled="!canSave"
-      :data-testid="`${testId}.save`"
-      @click="emit('save')"
-    >
-      <Download class="size-3" />
-      {{ saveLabel }}
-    </CommonButton>
+    <template v-else>
+      <CommonButton
+        size="xs"
+        variant="outline"
+        class="self-start"
+        :disabled="saveBlocked !== null"
+        :data-testid="`${testId}.save`"
+        @click="emit('save')"
+      >
+        <Download class="size-3" />
+        {{ saveLabel }}
+      </CommonButton>
+      <p v-if="saveBlocked" class="text-muted-foreground text-xs" :data-testid="`${testId}.save.reason`">
+        {{ saveBlocked }}
+      </p>
+    </template>
   </div>
 </template>
