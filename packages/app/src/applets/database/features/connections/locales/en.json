@@ -15,7 +15,7 @@
       "moveToGroup": "Move connection to group…",
       "newGroup": "New connection group…",
       "exportFile": "Export connections…",
-      "importFile": "Import connections…",
+      "importFile": "Import a {brand} connections file…",
       "openEnvironmentConnection": "Connect",
       "openConnection": "Open connection"
     },
@@ -37,7 +37,7 @@
       "title": "{applet.database}",
       "summary": "{applet.database.descriptor} · {connections}",
       "summaryGroups": "{applet.database.descriptor} · {connections} in {groups}",
-      "importFile": "Import a file…",
+      "importFile": "Import a {brand} connections file…",
       "more": "More connection actions",
       "clearSearch": "Clear the connection search",
       "environments": "Filter by environment",
@@ -104,6 +104,7 @@
     "file": {
       "exportTitle": "Export connections",
       "importTitle": "Import connections",
+      "importHint": "The file’s connections are added right away. Passwords never come with them.",
       "path": "File path",
       "exported": "Exported {count} connections",
       "exportedOne": "Exported 1 connection",
@@ -453,7 +454,7 @@
       "firstRunIntro": "{brand} looked for connections saved by these apps on this computer. It only reads their files and never changes them, and nothing leaves this computer.",
       "action": "Import",
       "actionLabel": "Import from {name}",
-      "file": "Import a file…",
+      "file": "Import a {brand} connections file…",
       "notFound": "Not found",
       "chooseFile": "Import from {name}…"
     },

@@ -72,7 +72,8 @@
     "file": {
       "inRepository": "Environments come from the project file in the repository.",
       "localOnly": "Local only: environments are stored on this computer.",
-      "save": "Save to repository",
+      "save": "Write project file",
+      "saveHint": "Writes the project file into the Project folder. Commit it to share it: {brand} doesn’t commit.",
       "invalid": "The project file is invalid",
       "errorAtLine": "Line {line}: {message}"
     },

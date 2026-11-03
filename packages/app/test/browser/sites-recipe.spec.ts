@@ -81,7 +81,7 @@ test('shop’s recipe: the file’s processes, and the approval the next start n
   expect(await serious(page)).toEqual([]);
 });
 
-test('Save to repository writes the edited recipe; the toast names the file and the box asks again', async ({
+test('Write project file writes the edited recipe; the toast names the file and the box asks again', async ({
   page,
 }) => {
   await openSites(page, { project: PROJECTS.shop });

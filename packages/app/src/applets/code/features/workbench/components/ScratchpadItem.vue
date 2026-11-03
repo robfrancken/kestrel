@@ -15,7 +15,7 @@ import { useI18n } from 'vue-i18n';
 import { useShell } from '#app/shell/use-shell';
 
 // One scratchpad in the sidebar (run-code design §6): click to open it. A personal one has Rename…, Delete… and, in a
-// Project, Share in the Project folder (which writes the file and commits nothing); a shared one is a file in the
+// Project, Save to the Project folder as a file (which writes the file and commits nothing); a shared one is a file in the
 // Project folder, marked shared (it saves only on Save).
 const props = defineProps<{
   scratchpadRef: CodeScratchpadRef;

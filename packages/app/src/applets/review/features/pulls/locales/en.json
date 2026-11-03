@@ -168,7 +168,7 @@
         "partial": "Partly running"
       },
       "updateSite": "Update the branch site",
-      "reset": "Reset to clean state",
+      "reset": "Reset database…",
       "openDatabase": "Open database",
       "openWindow": "Open in review window",
       "keepsServing": "The branch site keeps serving {served} until you update it."

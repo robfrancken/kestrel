@@ -18,7 +18,7 @@ import { useBranchSiteStore } from '../stores/site';
 // commit than the tested one, Start over at the pull request's head (it asks first; the site goes on serving its
 // commit, which the helper says when that isn't the head), or (Phase 2 plan §3.4 item 4) Update the branch site to the
 // tested one.
-// Once the site is there: Reset to clean state and Open database, each while its applet's command exists.
+// Once the site is there: Reset database… and Open database, each while its applet's command exists.
 const props = defineProps<{ session: ReviewSession; branch: string; readOnly: boolean }>();
 const emit = defineEmits<{ change: [] }>();
 const { t } = useI18n();

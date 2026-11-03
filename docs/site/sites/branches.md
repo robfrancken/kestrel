@@ -60,7 +60,7 @@ A pull request (`#128`, or a GitLab merge request) is fetched from its own ref a
 
 ## Reset the database {#reset}
 
-**Reset to clean state…** in the branch site's view drops the branch's database and creates it again, then migrates, seeds and runs its setup commands. When the first run seeded a MySQL, MariaDB or PostgreSQL database, {brand} took a snapshot of it then, and a reset restores that snapshot instead. A reset deletes the branch's data, so it asks as the safety ladder says for a destructive change.
+**Reset database…** in the branch site's view drops the branch's database and creates it again, then migrates, seeds and runs its setup commands. When the first run seeded a MySQL, MariaDB or PostgreSQL database, {brand} took a snapshot of it then, and a reset restores that snapshot instead. A reset deletes the branch's data, so it asks as the safety ladder says for a destructive change.
 
 ## Remove a branch site {#remove}
 

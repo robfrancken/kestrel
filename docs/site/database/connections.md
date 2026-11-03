@@ -14,7 +14,7 @@ From top to bottom:
 - **Search and filter.** Type in **Search connections by name, host or database**, or pick an environment beside it (**All**, **Production**, **Staging** and the others you use, each with its count). While you search or filter, every group opens, **Jump back in** hides, and the list is titled **Results** with how many match.
 - **Jump back in** shows the four connections you opened most recently, with where they point, their environment, their safe mode level and when you opened them. Production connections are outlined in red. Click a name to open the connection. Hover over a card, or move to it with <kbd>Tab</kbd>, for **New query**, which opens it in a new query tab, and **Browse tables**, which opens it and then [Open Anything](./navigation.md#open-anything).
 - **All connections** lists every connection in its group, with columns for **Name**, **Where**, **Safety** and **Last used**. Each row shows the engine, the name and an environment badge, where it points (with a mark for an SSH tunnel and for TLS), the [safe mode](./safety.md) level it runs at, and when you last used it. A group's header shows how many connections it holds and a dot for each of their environments. Connections outside any group are listed under **Not in a group**.
-- **Beside the list:** **This project** shows the connections linked to the environment you're working in, when the window has a Project (see [Projects and environments](../guide/projects.md)); **Link a connection…** opens the Project's overview to link one. **Bring your connections** lists the apps {brand} found connections in, with **Import** for each, and **Import a file…**. **Keyboard** shows a few shortcuts.
+- **Beside the list:** **This project** shows the connections linked to the environment you're working in, when the window has a Project (see [Projects and environments](../guide/projects.md)); **Link a connection…** opens the Project's overview to link one. **Bring your connections** lists the apps {brand} found connections in, with **Import** for each, and **Import a {brand} connections file…**. **Keyboard** shows a few shortcuts.
 
 ### Organise your connections
 
@@ -33,7 +33,7 @@ With no connections yet, the start page helps you make the first one.
 
 - **Pick an engine:** click a tile (**MySQL**, **MariaDB**, **PostgreSQL** or **SQLite**) to open the connection form with that engine chosen.
 - **Or paste a connection URL** and click **Continue** to open the form filled in. A password in the URL is set to **Ask every time**, so it is only saved if you choose **Save it**.
-- **Import from other apps** lists the apps {brand} found connections in, with **Import** for each, and **Import a file…** for a {brand} connection file. See [Export and import connection files](#export-and-import-connection-files).
+- **Import from other apps** lists the apps {brand} found connections in, with **Import** for each, and **Import a {brand} connections file…** for a {brand} connection file. See [Export and import connection files](#export-and-import-connection-files).
 
 ## The connection form
 
@@ -359,7 +359,7 @@ Opening `.sqlite`, `.sqlite3`, `.db`, `.db3`, `.duckdb` and `.ddb` files by doub
 To share connections with a teammate or move them to another computer:
 
 - **Export:** choose **Export connections…** from the start page's **More actions** menu for all connections, or choose **Export…** on one connection. Passwords, passphrases, startup SQL and pre-connect commands are never exported.
-- **Import:** click **Import** in the start page's header, choose **Import a file…** and pick a {brand} connection file. Anything that can't be imported is listed with the reason. An import never sets startup SQL or a pre-connect command.
+- **Import:** click **Import** in the start page's header, choose **Import a {brand} connections file…** and pick a {brand} connection file. Anything that can't be imported is listed with the reason. An import never sets startup SQL or a pre-connect command.
 
 ### From other apps
 

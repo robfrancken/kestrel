@@ -11,7 +11,7 @@ import { pagesFor } from '../pages';
 import { recordedMessageBoxes, stubMessageBoxes, userFolder } from './helpers';
 
 // Local sites design §10.1 and §12 "e2e" (WP 13.12b, SITES-11): a Project on a plain PHP folder without a project file
-// → the Recipe tab starts from the suggestion → a worker process is added and Save to repository writes the project
+// → the Recipe tab starts from the suggestion → a worker process is added and Write project file writes the project
 // file (after the renderer's own confirmation) → Start asks main's "Run a program?" box once, with the command lines,
 // and the worker runs → a change to the file on disk (as a pull would bring) shows in the tab, and the next Start asks
 // again. Then a process of the user's own, added in Settings, goes through the same box. Main's box is stubbed and

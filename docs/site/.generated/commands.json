@@ -693,7 +693,7 @@
     },
     {
       "id": "code.saveToRepository",
-      "title": "Share in the Project folder",
+      "title": "Save to the Project folder as a file",
       "category": "{applet.code}",
       "applet": "code",
       "keys": {
@@ -1253,7 +1253,7 @@
     },
     {
       "id": "connections.importFile",
-      "title": "Import connections…",
+      "title": "Import a {brand} connections file…",
       "category": "Connections",
       "applet": "database",
       "keys": {
@@ -3477,7 +3477,7 @@
     },
     {
       "id": "sites.resetBranchDatabase",
-      "title": "Reset branch database…",
+      "title": "Reset database…",
       "category": "{applet.sites}",
       "applet": "sites",
       "keys": {

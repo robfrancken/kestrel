@@ -58,7 +58,7 @@ test('a Project: environments, links, the accent, the project file and a missing
   await page.getByTestId(`projects.overview.linkTarget.local.${connection.id}`).click();
   await expect(page.getByTestId(`projects.overview.link.database.connection.${connection.id}`)).toBeVisible();
 
-  // Save to repository, then edit the file outside the app: the overview follows.
+  // Write project file, then edit the file outside the app: the overview follows.
   await page.getByTestId('projects.file.save').click();
   await expect(page.getByTestId('projects.file.ok')).toBeVisible();
   const file = path.join(root, `.${brand.executableName}`, 'project.json');

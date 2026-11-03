@@ -85,13 +85,15 @@ describe('Project overview', () => {
     await waitFor(`projects.overview.link.database.connection.${CONNECTION_IDS.devMaria}`);
   });
 
-  it('saves to the repository from Local only', async () => {
+  it('writes the project file from Local only, and says it never commits', async () => {
     app = await mountProjects();
     await until(() => useProjectsStore().projects.length === 3);
     const blog = await app.shell.core.client.projects.create({ rootPath: '/Users/dev/Code/blog' });
     await until(() => useProjectsStore().byId(blog.id) !== undefined);
     useProjectsStore().select(blog.id);
     await app.shell.commands.execute('projects.showOverview');
+    expect((await waitFor('projects.file.save')).textContent?.trim()).toBe('Write project file');
+    expect(byTestId('projects.file.saveHint')?.textContent).toContain('doesn’t commit');
     await click('projects.file.save');
     await waitFor('projects.file.ok');
   });
