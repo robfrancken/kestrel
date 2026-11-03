@@ -19,12 +19,14 @@ import { useI18n } from 'vue-i18n';
 
 import { visibleControls } from '#app/shared/controls';
 import { useSettingText } from '../composables/search';
+import type { SettingKey } from '@suite/contracts';
 import type { ImportChange } from '../composables/export-import';
 
 // The second step of a settings import (UI clarity audit item 22): every value the file would change, old and new,
 // with the safety settings flagged and listed first. Nothing is applied until Apply. The file name, the field paths
-// and the values come from the file, so bidi and other control characters show as escapes (visibleControls).
-defineProps<{ file: string; changes: ImportChange[] }>();
+// and the values come from the file, so bidi and other control characters show as escapes (visibleControls). Below
+// the table, the settings specific to each computer that the file would have changed, by name: never imported.
+defineProps<{ file: string; changes: ImportChange[]; skipped: SettingKey[] }>();
 const emit = defineEmits<{ apply: []; cancel: [] }>();
 const { t } = useI18n();
 const text = useSettingText();
@@ -90,6 +92,15 @@ const id = (change: ImportChange): string =>
           </CommonTableRow>
         </CommonTableBody>
       </CommonTable>
+      <section v-if="skipped.length > 0" class="flex flex-col gap-1" data-testid="settings.import.skipped">
+        <h3 class="text-sm font-medium">{{ t('settings.import.preview.skippedTitle') }}</h3>
+        <p class="text-text-2 text-xs">{{ t('settings.import.preview.skippedHint') }}</p>
+        <ul class="list-disc ps-5 text-sm">
+          <li v-for="key in skipped" :key="key" :data-testid="`settings.import.skipped.${key}`">
+            {{ text.label(key) }}
+          </li>
+        </ul>
+      </section>
       <CommonDialogFooter>
         <CommonButton variant="outline" data-testid="settings.import.cancel" @click="emit('cancel')">{{
           t('settings.import.preview.cancel')

@@ -1,6 +1,8 @@
 import { resolveLanguage } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 
+import { followSetting, type SettingFollower } from './setting-follower';
+
 // The main process's language (WP 5.22 §3.4): `general.language`, read through a long-lived core client of its own and
 // followed through `settings.changed`, resolved with the same contract helper as the renderer, so both show the same
 // language without asking each other. Before the core answers, and while it is down, the last one stays ('system' at
@@ -18,16 +20,9 @@ export interface LanguageFollowerDeps {
   log: { warn(message: string, fields?: Record<string, unknown>): void };
 }
 
-export interface LanguageFollower {
-  start(): void;
-  /** After a core restart: the old client died with its core. */
-  restart(): void;
-  stop(): void;
-}
+export type LanguageFollower = SettingFollower;
 
 export function createLanguageFollower(deps: LanguageFollowerDeps): LanguageFollower {
-  let client: CoreClient | null = null;
-  let off: (() => void) | null = null;
   let setting = 'system';
   let shown: string | null = null;
 
@@ -39,27 +34,18 @@ export function createLanguageFollower(deps: LanguageFollowerDeps): LanguageFoll
     deps.apply(tag);
   };
 
-  function stop(): void {
-    off?.();
-    off = null;
-    client?.close();
-    client = null;
-  }
+  const followed = followSetting({
+    openCoreClient: () => deps.openCoreClient(),
+    key: 'general.language',
+    onValue: follow,
+    log: deps.log,
+  });
 
   function start(): void {
-    stop();
+    followed.stop();
     follow();
-    client = deps.openCoreClient();
-    if (!client) return;
-    const current = client;
-    off = current.on('settings.changed', ({ settings }) => follow(settings['general.language']));
-    current.settings
-      .get()
-      .then((settings) => {
-        if (client === current) follow(settings['general.language']);
-      })
-      .catch((error: unknown) => deps.log.warn('Could not read general.language', { error: String(error) }));
+    followed.start();
   }
 
-  return { start, restart: start, stop };
+  return { start, restart: start, stop: () => followed.stop() };
 }

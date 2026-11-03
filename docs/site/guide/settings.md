@@ -5,21 +5,21 @@ Open settings with <kbd>⌘,</kbd> on macOS or <kbd>Ctrl+,</kbd> on Windows and 
 - The sections are listed on the left. Click one to show it.
 - **Search settings**, above the list, finds a setting by its name or its key, across every section.
 - Each setting has **Reset to default**, which you can click once you've changed it.
-- **Export settings** and **Import settings**, at the bottom of the list, save your settings to a `settings.json` file and load them on another computer. An import changes nothing if any value in the file is wrong, and tells you which one. Your keyboard shortcuts go with them; passwords never do, because settings hold none.
+- **Export settings** and **Import settings**, at the bottom of the list, save your settings to a `settings.json` file and load them on another computer. An import changes nothing if any value in the file is wrong, and tells you which one. Otherwise it first lists every value it would change, old and new, with safety settings flagged and listed first, and changes nothing until you apply them. Settings specific to each computer, such as program paths, ports, the log level and the update channel, are never imported: the list shows the ones the file would have changed under **Not imported: specific to each computer**. Your keyboard shortcuts go with them; passwords never do, because settings hold none.
 
 ## General
 
 <DocsScreenshot name="settings-general" alt="Settings, General section: Restore tabs on startup, Confirm closing a tab with an open transaction, Check for updates, Update channel, Editor command and System notifications" caption="Settings: General" />
 
-| Setting                                            | What it does                                                                                                                                                                             |
-| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Restore tabs on startup**                        | Reopen the tabs you had open when {brand} last closed.                                                                                                                                   |
-| **Confirm closing a tab with an open transaction** | Ask before closing a tab whose transaction hasn't been committed or rolled back.                                                                                                         |
-| **Check for updates**                              | Ask GitHub for a newer version when {brand} starts. Turn it off and {brand} never contacts GitHub.                                                                                       |
-| **Update channel**                                 | **Stable** or **Beta**. Beta gets new features earlier, with more risk of bugs.                                                                                                          |
-| **Editor command**                                 | How {brand} opens a file in your editor. See [Opening files in your editor](#opening-files-in-your-editor).                                                                              |
-| **System notifications**                           | Show a notification from your operating system when a long job such as a backup finishes while no {brand} window is focused. They're always listed under the bell in the status bar too. |
-| **Project timeline**                               | How long each Project keeps its [timeline](./projects.md#the-project-timeline): days, and at most how many entries (90 days, 5,000 entries by default).                                  |
+| Setting                                            | What it does                                                                                                                                                                                                                                                                                                                                                 |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Restore tabs on startup**                        | When {brand} starts, reopen the tabs each window had open when it last closed. Off starts each window without tabs, except query files with unsaved changes: those always come back.                                                                                                                                                                         |
+| **Confirm closing a tab with an open transaction** | Ask before closing a query tab whose transaction hasn't been committed or rolled back. Off closes the tab without asking, and the server rolls the transaction back.                                                                                                                                                                                         |
+| **Check for updates**                              | Ask GitHub for a newer version shortly after {brand} starts and every 6 hours. Where {brand} can update itself, it downloads the new version in the background and offers a restart; other installs get a notification with a link to the release. Off means {brand} never checks. Flatpak and AUR installs never check: their package manager updates them. |
+| **Update channel**                                 | **Stable** or **Beta**. Beta gets new versions earlier, with more risk of bugs. Applies to this computer only. Going back to Stable keeps the beta you have until a newer stable version comes out.                                                                                                                                                          |
+| **Editor command**                                 | How {brand} opens a file from a hand-off or a link in your editor. While it's empty, those links don't work. Applies to this computer only. See [Opening files in your editor](#opening-files-in-your-editor).                                                                                                                                               |
+| **System notifications**                           | When a long job such as a backup finishes while no {brand} window is focused, your operating system shows a notification. Off or on, they're always listed under the bell in the status bar.                                                                                                                                                                 |
+| **Project timeline**                               | How long each Project keeps its [timeline](./projects.md#the-project-timeline) of approvals and changes: days, and at most how many entries (90 days, 5,000 entries by default). It stays on this computer. Lowering either deletes older entries for good.                                                                                                  |
 
 ### Opening files in your editor
 
@@ -39,15 +39,15 @@ How {brand} looks: its light and dark themes, the shape of its controls, and how
 
 <DocsScreenshot name="settings-appearance" alt="Settings, Appearance section scrolled to the Dark theme cards: Graphite, Indigo night, Glacier, Plum, High contrast dark, Solarized dark, Nord, Dracula-style and a custom theme, Midnight, then Import VS Code theme…, New from current… and Open themes folder" caption="Settings: Appearance" />
 
-| Setting                 | What it does                                                                                                    |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------- |
-| **Theme**               | **System**, **Light** or **Dark**. System follows your operating system's light or dark mode.                   |
-| **Shape**               | **Crisp** has tight corners; **Soft** rounds controls, menus and dialogs more. Each is a card showing the look. |
-| **Light theme**         | The theme used in light mode, and in system mode while your operating system is light.                          |
-| **Dark theme**          | The theme used in dark mode, and in system mode while your operating system is dark.                            |
-| **Density**             | **Compact** fits more rows and controls on screen; **Comfortable** gives them more room.                        |
-| **Interface font size** | Text size of menus, lists and dialogs, in pixels.                                                               |
-| **Reduce motion**       | Turn off animations, even when your operating system allows them.                                               |
+| Setting                 | What it does                                                                                                                                    |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Theme**               | **System**, **Light** or **Dark**, in every window. System follows your operating system's light or dark mode, and switches when it does.       |
+| **Shape**               | Corners of controls, menus and dialogs in every window. **Crisp** keeps them tight; **Soft** rounds them more. Each is a card showing the look. |
+| **Light theme**         | The theme used in light mode, and in system mode while your operating system is light.                                                          |
+| **Dark theme**          | The theme used in dark mode, and in system mode while your operating system is dark.                                                            |
+| **Density**             | Spacing of rows, lists and controls in every window. **Compact** fits more on screen; **Comfortable** gives each row more room.                 |
+| **Interface font size** | Text size of menus, lists and dialogs in every window, in pixels. The SQL editor and the data grid have their own font sizes.                   |
+| **Reduce motion**       | Turn off animations in every window, even when your operating system allows them. Off follows your operating system's reduce-motion setting.    |
 
 To switch between light and dark quickly, run **Toggle light and dark theme** from the command palette.
 
@@ -91,53 +91,53 @@ The SQL editor in {applet.database}, and how its statements run.
 
 <DocsScreenshot name="settings-editor" alt="Settings, Editor section: Editor font family, Editor font size, Tab size, Line numbers, Word wrap and Autocomplete" caption="Settings: Editor" />
 
-| Setting                          | What it does                                                                                                                         |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| **Editor font family**           | Leave empty to use Geist Mono, the default.                                                                                          |
-| **Editor font size**             | In pixels.                                                                                                                           |
-| **Tab size**                     | Spaces per indentation level.                                                                                                        |
-| **Line numbers**                 | Show line numbers in the SQL editor.                                                                                                 |
-| **Word wrap**                    | Wrap long lines instead of scrolling sideways.                                                                                       |
-| **Autocomplete**                 | Suggest keywords, tables and columns as you type.                                                                                    |
-| **Key bindings**                 | **Default**, or **Vim** for Vim's normal, insert and visual modes in query tabs. See [Vim mode](../database/sql-editor.md#vim-mode). |
-| **Keyword case when formatting** | How Format SQL writes keywords such as `SELECT`: **UPPER CASE**, **lower case** or **Keep as typed**.                                |
-| **Stop on error**                | When running several statements, stop at the first one that fails.                                                                   |
-| **Statement timeout**            | Cancel a statement after this many seconds. 0 means no timeout.                                                                      |
+| Setting                          | What it does                                                                                                                                                                                                                                                                |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Editor font family**           | Font of the SQL editor, the DDL views in {applet.database} and the {applet.code} PHP editor: the name of a font installed on this computer. Leave empty to use Geist Mono, the default.                                                                                     |
+| **Editor font size**             | Text size in the SQL editor, the DDL views in {applet.database} and the {applet.code} PHP editor, in pixels.                                                                                                                                                                |
+| **Tab size**                     | Spaces per indentation level in the SQL editor and the {applet.code} PHP editor, and how far Format SQL indents.                                                                                                                                                            |
+| **Line numbers**                 | Show line numbers in the SQL editor, the DDL views in {applet.database} and the {applet.code} PHP editor.                                                                                                                                                                   |
+| **Word wrap**                    | Wrap long lines in the SQL editor and the {applet.code} PHP editor instead of scrolling sideways.                                                                                                                                                                           |
+| **Autocomplete**                 | Suggest completions as you type: keywords and the connected database's tables and columns in the SQL editor; keywords, functions and the Project's classes in the {applet.code} PHP editor.                                                                                 |
+| **Key bindings**                 | **Default**, or **Vim** for Vim's normal, insert and visual modes in the SQL editor. Shortcuts bound to commands keep working. See [Vim mode](../database/sql-editor.md#vim-mode).                                                                                          |
+| **Keyword case when formatting** | How Format SQL writes keywords such as `SELECT`: **UPPER CASE**, **lower case** or **Keep as typed**. It applies the next time you format; text already in the editor stays as it is.                                                                                       |
+| **Stop on error**                | When you run several statements at once, stop at the first one that fails. Off runs the rest anyway. Applies to every connection.                                                                                                                                           |
+| **Statement timeout**            | Cancel a statement still running after this many seconds, on every connection. 0 means no limit: statements run until they finish or the server stops them. A lower limit applies from the next statement; a higher one, or 0, applies to sessions opened after the change. |
 
 ## Data grid
 
 <DocsScreenshot name="settings-grid" alt="Settings, Data grid section: Grid font family, Grid font size, NULL text, Page size, Row numbers and Alternate row shading" caption="Settings: Data grid" />
 
-| Setting                   | What it does                                                        |
-| ------------------------- | ------------------------------------------------------------------- |
-| **Grid font family**      | Leave empty to use Geist Mono, the default.                         |
-| **Grid font size**        | In pixels.                                                          |
-| **NULL text**             | What a NULL cell shows.                                             |
-| **Page size**             | Rows loaded per page when browsing a table (1,000 by default).      |
-| **Row numbers**           | Show a row number column.                                           |
-| **Alternate row shading** | Shade every other row.                                              |
-| **Maximum result rows**   | Stop reading a query result after this many rows. 0 means no limit. |
+| Setting                   | What it does                                                                                                                                                            |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Grid font family**      | Font of the data grid in query results and table tabs: the name of a font installed on this computer. Leave empty to use Geist Mono, the default.                       |
+| **Grid font size**        | Text size in the data grid of query results and table tabs, in pixels.                                                                                                  |
+| **NULL text**             | What a NULL cell shows in query results and table tabs. Only the display changes: the value stays NULL.                                                                 |
+| **Page size**             | Rows loaded per page when you browse a table (1,000 by default). A table tab whose page size you changed keeps its own.                                                 |
+| **Row numbers**           | Show a row number column in query results and table tabs.                                                                                                               |
+| **Alternate row shading** | Shade every other row in query results and table tabs.                                                                                                                  |
+| **Maximum result rows**   | Stop reading a query result after this many rows, on every connection; the rest stays on the server. 0 means no limit, which can use a lot of memory on a large result. |
 
 ## Connections
 
 <DocsScreenshot name="settings-connections" alt="Settings, Connections section: Connect timeout, SSH keepalive and Maximum sessions per connection" caption="Settings: Connections" />
 
-| Setting                             | What it does                                                                                      |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------- |
-| **Connect timeout**                 | Seconds to wait for a database or SSH host to answer.                                             |
-| **SSH keepalive**                   | Seconds between keepalive messages on SSH tunnels. A tunnel that misses three replies reconnects. |
-| **Maximum sessions per connection** | Database sessions one connection may open at once.                                                |
+| Setting                             | What it does                                                                                                                                                                                                                                                                                                  |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Connect timeout**                 | Seconds to wait for a database or SSH host to answer before connecting fails. Applies to every connection, from its next connect or test.                                                                                                                                                                     |
+| **SSH keepalive**                   | Seconds between keepalive messages on SSH tunnels, so firewalls don't drop a tunnel that sits idle. A tunnel that misses three replies reconnects. Applies to tunnels opened after the change.                                                                                                                |
+| **Maximum sessions per connection** | Database sessions one open connection keeps at once; each query tab uses its own. At the limit, the session of the query tab idle the longest closes, with its temporary tables and session settings. One that is running or in a transaction never closes. If every session is busy, a new one opens anyway. |
 
 ## Safety
 
 How careful {applet.database} is with SQL. [Safe mode](../database/safety.md) explains the levels.
 
-<DocsScreenshot name="settings-safety" alt="Settings, Safety section: the default safe mode for each environment, and Type the connection name for destructive statements on production" caption="Settings: Safety" />
+<DocsScreenshot name="settings-safety" alt="Settings, Safety section: the default safe mode for each environment, and Type the connection name on production" caption="Settings: Safety" />
 
-| Setting                                                               | What it does                                                                                           |
-| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| **Default safe mode per environment**                                 | The level used by connections whose safe mode is **Use environment default**, for each environment.    |
-| **Type the connection name for destructive statements on production** | Asks you to type the connection's name before a destructive statement runs on a production connection. |
+| Setting                                    | What it does                                                                                        |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| **Default safe mode per environment**      | The level used by connections whose safe mode is **Use environment default**, for each environment. |
+| **Type the connection name on production** | Destructive statements on a production connection ask you to type the connection's name first.      |
 
 Lowering the production default asks you first, and turning it off asks you to type `production`.
 
@@ -158,12 +158,12 @@ SQL in {applet.database} follows each connection's safe mode instead; team floor
 
 ## History
 
-<DocsScreenshot name="settings-history" alt="Settings, History section: Keep history for, Maximum entries and Clear all history" caption="Settings: History" />
+<DocsScreenshot name="settings-history" alt="Settings, History section: Query history: keep for, Query history: maximum entries, and Clear all history" caption="Settings: History" />
 
-| Setting              | What it does                                              |
-| -------------------- | --------------------------------------------------------- |
-| **Keep history for** | Days to keep query history. 0 keeps it forever.           |
-| **Maximum entries**  | Oldest entries are removed beyond this. 0 means no limit. |
+| Setting                            | What it does                                                                                                                                           |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Query history: keep for**        | Days to keep query history, for every connection. Lowering it deletes older entries for good, at the next start or within a day. 0 keeps them forever. |
+| **Query history: maximum entries** | Applies to every connection. Lowering it deletes the oldest entries for good, at the next start or within a day. 0 means no limit.                     |
 
 **Clear all history** deletes the query history of every connection. It asks first, and it can't be undone. [History and saved queries](../database/history.md) explains the history.
 
@@ -183,9 +183,9 @@ Your sign-ins to GitHub and GitLab, which {applet.review} uses to read pull and 
 
 <DocsScreenshot name="settings-transfer" alt="Settings, Import and export section: Tool paths, a list of tool names and paths with Add entry" caption="Settings: Import and export" />
 
-| Setting        | What it does                                                                                                                                                                                                             |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Tool paths** | Where to find the tools that backups and restores use, such as `pg_dump`, by tool name. **Add entry** adds one. The backup and restore dialogs fill this in when you choose **Set path…** for a tool {brand} can't find. |
+| Setting        | What it does                                                                                                                                                                                                                                            |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Tool paths** | Where to find the tools that backups and restores use, such as `pg_dump`, by tool name. **Add entry** adds one. The backup and restore dialogs fill this in when you choose **Set path…** for a tool {brand} can't find. Applies to this computer only. |
 
 [Import, export and backup](../database/import-export-backup.md) explains when you need them.
 
@@ -271,12 +271,12 @@ Shortcuts you've changed are marked **Custom**. They are saved with your setting
 
 <DocsScreenshot name="settings-privacy" alt="Settings, Privacy and diagnostics section: the no-telemetry statement, Log level, the logs folder, Copy diagnostics and the secret storage in use" caption="Settings: Privacy and diagnostics" />
 
-| Setting or action    | What it does                                                                                                                                               |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Log level**        | How much detail goes into the local log files: **Errors only**, **Warnings and errors**, **Information** or **Debug (verbose)**. Secrets are never logged. |
-| **Open logs folder** | Shows the log files in your file manager. Logs stay on your computer.                                                                                      |
-| **Copy diagnostics** | Copies text for a bug report: versions, your operating system, the secret storage in use, and recent log lines. Passwords and other secrets are removed.   |
-| **Secret storage**   | Shows how saved passwords and keys are encrypted: the macOS keychain, Windows DPAPI, or your Linux keyring.                                                |
+| Setting or action    | What it does                                                                                                                                                                                                                              |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Log level**        | How much detail {brand} writes to the log files on this computer: **Errors only**, **Warnings and errors**, **Information** or **Debug (verbose)**. Secrets are never logged at any level. A change applies the next time {brand} starts. |
+| **Open logs folder** | Shows the log files in your file manager. Logs stay on your computer.                                                                                                                                                                     |
+| **Copy diagnostics** | Copies text for a bug report: versions, your operating system, the secret storage in use, and recent log lines. Passwords and other secrets are removed.                                                                                  |
+| **Secret storage**   | Shows how saved passwords and keys are encrypted: the macOS keychain, Windows DPAPI, or your Linux keyring.                                                                                                                               |
 
 If the Linux secret storage is weak or missing, this section says so and what to do. See [secret storage on Linux](../troubleshooting.md#secret-storage-on-linux).
 

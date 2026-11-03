@@ -78,7 +78,7 @@ What you review is exactly what runs: {brand} runs the statements you saw, byte 
 
 On a production connection, when at least one statement can't be undone, the dialog also asks you to type the connection's name, as in the picture above. The confirm button stays disabled, and Enter does nothing, until the name matches exactly.
 
-You can turn this off in **Settings → Safety** with **Type the connection name for destructive statements on production**. We recommend leaving it on.
+You can turn this off in **Settings → Safety** with **Type the connection name on production**. We recommend leaving it on.
 
 ## Read-only connections
 

@@ -50,6 +50,7 @@ import { readUpdateHosts, startMainEgress, UPDATER_PARTITION, UPDATER_SESSION_OP
 import { showFatalScreen, type FatalScreen } from './fatal';
 import { onMessage, registerWindowIpc } from './ipc';
 import { createLanguageFollower, type LanguageFollower } from './language';
+import { createLogLevelFile, startLogLevel } from './log-level';
 import { createMainLogger } from './logging';
 import { serveMainRpc, utilityProcessTransport } from './main-rpc';
 import { mcpLauncher, mcpScript, type McpLauncherFacts } from './mcp-launcher';
@@ -60,6 +61,7 @@ import { createReviewWindows } from './review-window';
 import { createSecretService } from './secrets';
 import { enableSandbox, hardenWebContents } from './security';
 import { devToolsAllowed } from './security-policy';
+import { followSetting, type SettingFollower } from './setting-follower';
 import { mainLanguages, setLanguage, t } from './strings';
 import { focusTestWindow, installTestHooks, isTestBuild, raiseWindow, readWindowMode } from './test-hooks';
 import { currentInstallKind, initUpdater } from './updater';
@@ -84,10 +86,11 @@ const windowMode = readWindowMode();
 // macOS: a test run that hides its windows, or never focuses them, has no Dock icon and never becomes the active app.
 if (process.platform === 'darwin' && windowMode !== 'shown') app.setActivationPolicy('accessory');
 const logsDir = path.join(dataDir, 'logs');
-const log = createMainLogger({
-  logsDir,
-  level: process.env['SUITE_LOG_LEVEL'] === 'debug' ? 'debug' : 'info',
+// privacy.logLevel, as main last saw it (log-level.ts): main's logger and each fork of the core use it.
+const logLevelFile = createLogLevelFile(path.join(dataDir, 'log-level'), {
+  warn: (message, fields) => log.warn(message, fields),
 });
+const log = createMainLogger({ logsDir, level: startLogLevel(logLevelFile, process.env) });
 enableSandbox();
 const icon = appIcon({
   platform: process.platform,
@@ -189,6 +192,8 @@ function main(): void {
   let notifier: Notifier | null = null;
   // The main process's own text follows the interface language (WP 5.22); started with the core.
   let language: LanguageFollower | null = null;
+  // privacy.logLevel, saved for the next start (log-level.ts); started with the core.
+  let logLevel: SettingFollower | null = null;
   // Database 1.x amendment 2 and ROB-121: the native boxes that approve a new or changed pre-connect command, or a
   // configured program, on the asking window, else the focused or last focused or first open one. Nothing about the
   // command or the program is logged.
@@ -247,7 +252,7 @@ function main(): void {
     fork: () =>
       forkCoreProcess(path.join(__dirname, 'core.js'), {
         dataDir,
-        logLevel: 'info',
+        logLevel: startLogLevel(logLevelFile, process.env),
         mainLogFile: log.file,
         mcpLauncher: coreMcpLauncher,
         // WP 5.2: the e2e's fake driver registry, from a test build that isn't packaged only (review of #506).
@@ -278,6 +283,7 @@ function main(): void {
       log.info('Core restarted; windows re-handshake');
       notifier?.restart();
       language?.restart();
+      logLevel?.restart();
       fatalScreen?.close();
       fatalScreen = null;
       for (const id of windows.ids()) windows.byId(id)?.webContents.send(CORE_RESTARTED_CHANNEL);
@@ -514,6 +520,7 @@ function main(): void {
     event.preventDefault();
     notifier?.stop();
     language?.stop();
+    logLevel?.stop();
     void supervisor.shutdown().finally(() => {
       coreStopped = true;
       egress.stop();
@@ -534,6 +541,13 @@ function main(): void {
     log,
   });
   language.start();
+  logLevel = followSetting({
+    openCoreClient,
+    key: 'privacy.logLevel',
+    onValue: (level) => logLevelFile.save(level),
+    log,
+  });
+  logLevel.start();
   windows.restoreWindows();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) windows.createWindow();
