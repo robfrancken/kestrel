@@ -84,6 +84,16 @@ describe('the Timeline tab', () => {
     expect(entryIds()).toEqual(['tl_seed_180']);
   });
 
+  it('tells entries the filters hide apart from none yet, and Clear filters shows them again', async () => {
+    app = await mountProjects();
+    await openTimeline(app, { projectId: PROJECT_IDS.shop, payload: { filter: { kind: 'rollback' } } });
+    expect(byTestId('projects.timeline.noMatch')?.textContent).toContain('No entry matches these filters.');
+    expect(byTestId('projects.timeline.empty')).toBeNull();
+    byTestId('projects.timeline.clearFilters')?.click();
+    await until(() => entryIds().length === SEEDED.length);
+    expect(byTestId('projects.timeline.noMatch')).toBeNull();
+  });
+
   it('loads more by cursor, and shows new entries as they arrive', async () => {
     app = await mountProjects();
     for (let i = 0; i < 60; i++) append(app, { summary: `older ${i}`, at: '2026-01-01T00:00:00.000Z' });

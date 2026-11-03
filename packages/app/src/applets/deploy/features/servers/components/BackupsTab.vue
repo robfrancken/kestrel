@@ -5,7 +5,7 @@ import { CommonButton, CommonSpinner } from '@suite/ui-kit';
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
+import EmptyState from '#app/shared/components/EmptyState.vue';
 import { formatDateTime } from '#app/shared/dates';
 import { backupFolder, bytesOf, defaultEngine, scheduleTime } from '../composables/backups';
 import { canChange, facts, unitText } from '../composables/view';
@@ -115,7 +115,13 @@ const actionsOf = (slug: string): { id: string; request: ServerChangeRequest }[]
       :engine="defaultEngine(page.probe?.services)"
       @close="form = null"
     />
-    <ErrorBlock v-if="store.error" :error="store.error" :title="t('deploy.server.backups.error')" />
+    <EmptyState
+      v-if="store.error"
+      :title="t('deploy.server.backups.error')"
+      :error="store.error"
+      :retry="() => page.serverId !== null && store.load(page.serverId)"
+      data-testid="deploy.server.backups.loadFailed"
+    />
     <p
       v-else-if="list === null"
       class="text-text-2 flex items-center gap-2 text-sm"
