@@ -44,6 +44,12 @@ const previewError = shallowRef<SuiteError | null>(null);
 const posting = shallowRef(false);
 const postError = shallowRef<SuiteError | null>(null);
 const posted = shallowRef<WithdrawRecord | null>(null);
+// Why Withdraw is off (UI clarity, pass 2), the first reason that holds: its tooltip says so.
+const postWhy = computed(() => {
+  if (posting.value) return t('review.why.posting');
+  if (preview.value) return undefined;
+  return previewError.value ? t('review.why.noPreview') : t('review.why.previewing');
+});
 let request = 0;
 
 async function loadPreview(): Promise<void> {
@@ -132,6 +138,7 @@ const url = computed(() => posted.value?.record.url ?? null);
         <CommonButton
           v-if="!posted"
           :disabled="!preview || posting"
+          :title="postWhy"
           data-testid="review.withdraw.post"
           @click="post"
           >{{ t('review.withdraw.post') }}</CommonButton

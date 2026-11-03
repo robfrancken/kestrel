@@ -68,6 +68,13 @@ const preview = shallowRef<SubmitPreview | null>(null);
 const previewError = shallowRef<SuiteError | null>(null);
 const previewing = shallowRef(false);
 const posting = shallowRef(false);
+// Why Post is off (UI clarity, pass 2), the first reason that holds: its tooltip says so.
+const postWhy = computed(() => {
+  if (posting.value) return t('review.why.posting');
+  if (previewing.value) return t('review.why.previewing');
+  if (preview.value) return undefined;
+  return previewError.value ? t('review.why.noPreview') : t('review.why.previewing');
+});
 const postError = shallowRef<SuiteError | null>(null);
 const notice = shallowRef<string | null>(null);
 const submission = shallowRef<ReviewSubmission | null>(null);
@@ -353,6 +360,7 @@ const links = computed(() => {
         <CommonButton
           v-if="submission?.state === 'partial'"
           :disabled="posting"
+          :title="posting ? t('review.why.posting') : undefined"
           data-testid="review.finish.retry"
           @click="retry"
           >{{ t('review.finish.retry') }}</CommonButton
@@ -360,6 +368,7 @@ const links = computed(() => {
         <CommonButton
           v-else-if="!submission"
           :disabled="!preview || previewing || posting"
+          :title="postWhy"
           data-testid="review.finish.post"
           @click="post"
           >{{ postLabel }}</CommonButton

@@ -27,6 +27,11 @@ const ht = useHostText();
 const store = useReviewStore();
 
 const others = computed(() => store.recent.filter((repo) => !sameRepo(repo, store.projectRepo)));
+// Why Refresh is off (UI clarity, pass 2), the first reason that holds: its tooltip says so.
+const refreshWhy = computed(() => {
+  if (store.repository === null) return t('review.why.noRepository');
+  return store.loadingPulls ? t('review.why.loadingPulls') : undefined;
+});
 const listed = computed(() => store.signedIn && store.repository !== null && store.pullsError === null);
 
 const initials = computed(() =>
@@ -152,7 +157,7 @@ const initials = computed(() =>
         class="text-text-2 shrink-0"
         :disabled="store.repository === null || store.loadingPulls"
         :aria-label="t('review.command.refresh')"
-        :title="t('review.command.refresh')"
+        :title="refreshWhy ?? t('review.command.refresh')"
         data-testid="review.pulls.refresh"
         @click="store.runCommand('review.refresh')"
       >

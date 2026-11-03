@@ -58,6 +58,12 @@ watch(
 const ready = computed(
   () => explore.preview !== null && !explore.posting && props.session.state !== 'superseded',
 );
+// Why Post comment is off (UI clarity, pass 2), the first reason that holds: its tooltip says so.
+const postWhy = computed(() => {
+  if (props.session.state === 'superseded') return t('review.why.superseded');
+  if (explore.posting) return t('review.why.posting');
+  return explore.preview === null ? t('review.why.previewing') : undefined;
+});
 </script>
 
 <template>
@@ -127,7 +133,12 @@ const ready = computed(
         <CommonButton variant="outline" data-testid="review.explore.close" @click="open = false">{{
           t('review.explore.close')
         }}</CommonButton>
-        <CommonButton :disabled="!ready" data-testid="review.explore.post" @click="explore.post(summary)">
+        <CommonButton
+          :disabled="!ready"
+          :title="postWhy"
+          data-testid="review.explore.post"
+          @click="explore.post(summary)"
+        >
           <Send class="size-3.5" aria-hidden="true" />
           {{ explore.preview?.mode === 'update' ? t('review.explore.postUpdate') : t('review.explore.post') }}
         </CommonButton>

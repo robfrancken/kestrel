@@ -120,8 +120,8 @@
       "start": "Start testing {sha}",
       "description": "Description",
       "tested": "Testing {sha} · {checklist}",
-      "menu": "More actions",
-      "copyLink": "Copy link"
+      "copyLink": "Copy link",
+      "menuOf": "More actions for this session"
     },
     "target": {
       "none": "Where are you testing?",
@@ -200,10 +200,8 @@
     },
     "step": {
       "addedByTester": "Added by the tester",
-      "detail": "Show details",
       "noteLabel": "Note for {title}",
       "notePlaceholder": "What did you see?",
-      "addNote": "Add a note",
       "add": "Add a step",
       "newLabel": "New step",
       "newPlaceholder": "What should be checked?",
@@ -213,7 +211,9 @@
       "carried": "Carried from {sha}",
       "previous": "Was {result} at {sha}",
       "previousNote": "Was {result} at {sha}: {note}",
-      "fileFinding": "File a finding from “{title}”…"
+      "fileFinding": "File a finding from “{title}”…",
+      "detailOf": "Show the details of “{title}”",
+      "addNoteTo": "Add a note to “{title}”"
     },
     "result": {
       "pass": "Pass",
@@ -345,7 +345,6 @@
       "open": "Open on GitHub"
     },
     "evidence": {
-      "add": "Add screenshot…",
       "addLabel": "Add a screenshot to {title}",
       "listLabel": "Screenshots for {title}",
       "thumbnail": "Screenshot {n} of {total} for {title}",
@@ -416,9 +415,9 @@
     "window": {
       "label": "Review window",
       "address": "The review window's address",
-      "back": "Back",
-      "forward": "Forward",
-      "reload": "Reload",
+      "back": "Back in the review window",
+      "forward": "Forward in the review window",
+      "reload": "Reload the review window’s page",
       "go": "Go",
       "capture": "Capture",
       "close": "Close the review window",
@@ -777,6 +776,24 @@
         "omitted": "{n} more request left out | {n} more requests left out",
         "invalid": "{n} record couldn’t be read and was left out | {n} records couldn’t be read and were left out"
       }
+    },
+    "why": {
+      "superseded": "A newer session replaced this one, so it can’t change.",
+      "posting": "Wait for the post in progress to finish.",
+      "previewing": "Wait while the preview loads.",
+      "noPreview": "There is no preview to post: close this and open it again.",
+      "updating": "Wait for the update in progress to finish.",
+      "saving": "Wait while it is saved.",
+      "busy": "Wait for the change in progress to finish.",
+      "empty": "Type something first.",
+      "tooLong": "Shorten it to {max} characters.",
+      "noScreenshots": "There are no screenshots in this session yet.",
+      "oneScreenshot": "This step has only one screenshot.",
+      "nothingBlocked": "The review window hasn’t blocked any request.",
+      "noRepository": "Choose a repository first.",
+      "loadingPulls": "Wait while the pull requests load.",
+      "repository": "Type a repository, or its URL, first.",
+      "custom": "Give it a name and 1 to {steps} steps, one per line, each up to {max} characters."
     }
   },
   "settings": {
@@ -794,7 +811,7 @@
         },
         "mode": {
           "label": "Mode for new sessions",
-          "description": "Whose steps a new session keeps. You can pick another when you start one."
+          "description": "Which checklist steps a new session keeps: the ones the checklist marks for this role, and the ones for everyone. QA keeps testers’ steps; Design keeps design steps and shows the mock-up overlay; Product keeps product steps, in plain words with the details open. It applies to the sessions you start from now on, in every repository, and you can pick another mode when you start one."
         }
       }
     },

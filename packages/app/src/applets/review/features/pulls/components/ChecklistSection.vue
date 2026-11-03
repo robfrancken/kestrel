@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { StepTitleSchema, stepCounts, type ChecklistChoice, type ReviewSession } from '@suite/contracts';
+import { REVIEW_LIMITS, StepTitleSchema, stepCounts, type ChecklistChoice, type ReviewSession } from '@suite/contracts';
 import { Plus } from '@lucide/vue';
 import { CommonButton, CommonInput, CommonNativeSelect, CommonNativeSelectOption } from '@suite/ui-kit';
 import { computed, nextTick, shallowRef, useTemplateRef } from 'vue';
@@ -9,6 +9,7 @@ import { useShell } from '#app/shell/use-shell';
 import { useHostText } from '../composables/nouns';
 import { provideEvidenceImages } from '../composables/images';
 import { checklistChoiceOf } from '../composables/model';
+import { textWhy } from '../composables/why';
 import { useEvidenceStore } from '../stores/evidence';
 import { useFindingsStore } from '../stores/findings';
 import { useSessionStore } from '../stores/session';
@@ -96,6 +97,10 @@ const adding = shallowRef(false);
 const newTitle = shallowRef('');
 const input = useTemplateRef<InstanceType<typeof CommonInput>>('input');
 const titleValid = computed(() => StepTitleSchema.safeParse(newTitle.value).success);
+// Why Add is off (UI clarity, pass 2): its tooltip says so.
+const addWhy = computed(() =>
+  titleValid.value ? undefined : textWhy(t, newTitle.value, REVIEW_LIMITS.stepTitle),
+);
 
 async function startAdding(): Promise<void> {
   adding.value = true;
@@ -132,6 +137,7 @@ function onAddKeydown(event: KeyboardEvent): void {
         v-model="browser"
         class="w-32 text-xs"
         :disabled="readOnly"
+        :title="readOnly ? t('review.why.superseded') : undefined"
         data-testid="review.checklist.browser"
       >
         <CommonNativeSelectOption value="">{{ t('review.checklist.browserNone') }}</CommonNativeSelectOption>
@@ -189,9 +195,14 @@ function onAddKeydown(event: KeyboardEvent): void {
           data-testid="review.step.newTitle"
           @keydown="onAddKeydown"
         />
-        <CommonButton size="xs" :disabled="!titleValid" data-testid="review.step.addConfirm" @click="add">{{
-          t('review.step.addConfirm')
-        }}</CommonButton>
+        <CommonButton
+          size="xs"
+          :disabled="!titleValid"
+          :title="addWhy"
+          data-testid="review.step.addConfirm"
+          @click="add"
+          >{{ t('review.step.addConfirm') }}</CommonButton
+        >
         <CommonButton variant="ghost" size="xs" data-testid="review.step.addCancel" @click="adding = false">{{
           t('review.step.addCancel')
         }}</CommonButton>
