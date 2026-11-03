@@ -105,4 +105,35 @@ describe('keybindings', () => {
     expect(keymap.chordFor('a.four')?.key).toBe('q');
     expect(keymap.conflicts()).toEqual([{ chord: 'ctrl+k', commandIds: ['a.one', 'a.two'] }]);
   });
+
+  // UI clarity audit 2, item 3: a chord shared across applets, or by commands whose `when` clauses differ, isn't a
+  // conflict; it is one where both can run at once: a suite-wide command, or the same `when` (or none) in one applet.
+  it('reports a conflict only where both commands can run at the same moment', () => {
+    const editing = (): boolean => true;
+    const keymap = buildKeymap(
+      [
+        { commandId: 'code.run', spec: { key: 'Mod+Enter' }, scope: 'code' },
+        { commandId: 'sites.toggle', spec: { key: 'Mod+Enter' }, scope: 'sites' },
+        { commandId: 'db.run', spec: { key: 'Mod+R' }, scope: 'database', when: editing },
+        { commandId: 'db.refresh', spec: { key: 'Mod+R' }, scope: 'database', when: () => false },
+        { commandId: 'db.again', spec: { key: 'Mod+R' }, scope: 'database', when: editing },
+        { commandId: 'app.everywhere', spec: { key: 'Mod+J' }, scope: null },
+        { commandId: 'sites.panel', spec: { key: 'Mod+J' }, scope: 'sites', when: editing },
+        { commandId: 'deploy.panel', spec: { key: 'Mod+J' }, scope: 'deploy' },
+      ],
+      {},
+      'linux',
+    );
+    expect(keymap.clashing('code.run')).toEqual([]);
+    expect(keymap.clashing('db.run')).toEqual(['db.again']);
+    expect(keymap.clashing('db.refresh')).toEqual([]);
+    expect(keymap.clashing('app.everywhere')).toEqual(['sites.panel', 'deploy.panel']);
+    expect(keymap.clashing('sites.panel')).toEqual(['app.everywhere']);
+    // A chord the command would get, as the keymap editor asks before it records one.
+    expect(keymap.clashing('code.run', parseChord('Mod+J', 'linux')!)).toEqual(['app.everywhere']);
+    expect(keymap.conflicts()).toEqual([
+      { chord: 'ctrl+r', commandIds: ['db.run', 'db.again'] },
+      { chord: 'ctrl+j', commandIds: ['app.everywhere', 'sites.panel', 'deploy.panel'] },
+    ]);
+  });
 });

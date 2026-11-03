@@ -4,7 +4,13 @@ import { v7 as uuidv7 } from 'uuid';
 import type { Registry } from '../registry';
 import * as model from '../split/model';
 import type { Edge, Layout } from '../split/model';
-import { plain, setLayout, type PanedTabs, type useWorkspaceStore } from '../stores/workspace';
+import {
+  DATABASE_APPLET,
+  plain,
+  setLayout,
+  type PanedTabs,
+  type useWorkspaceStore,
+} from '../stores/workspace';
 import type { TabService } from '../types';
 
 type Workspace = ReturnType<typeof useWorkspaceStore>;
@@ -23,7 +29,13 @@ export interface ShellTabs extends TabService {
   closeToRight(tabId: string): Promise<void>;
   /** Closes every unpinned tab of the active connection, in every pane. */
   closeAll(): Promise<void>;
+  /**
+   * Reopens the active connection's last closed tab; null when there is none. Throws, keeping the closed tab, where
+   * the applet on screen has no shell tabs.
+   */
   reopenClosed(): string | null;
+  /** Whether the applet on screen has shell tabs and the active connection has a closed tab to reopen. */
+  canReopen(): boolean;
   next(): void;
   previous(): void;
   /**
@@ -180,13 +192,22 @@ export function createTabService(workspace: Workspace, registry: Registry): Shel
     reopenClosed() {
       const connectionId = workspace.activeConnectionId;
       if (connectionId === null) return null;
+      // First, as it throws outside the database applet: the closed tab stays to reopen later.
+      const bucket = workspace.current();
       const tab = workspace.popClosed(connectionId);
       if (!tab) return null;
-      const bucket = workspace.current();
       bucket.tabs.push(tab);
       place(bucket, model.insertTab(bucket.groups, bucket.groups.activeGroupId, tab.id));
       bringForward(bucket, tab.id);
       return tab.id;
+    },
+    canReopen() {
+      const connectionId = workspace.activeConnectionId;
+      return (
+        workspace.activeApplet === DATABASE_APPLET &&
+        connectionId !== null &&
+        (workspace.closed[connectionId]?.length ?? 0) > 0
+      );
     },
     next: () => step(1),
     previous: () => step(-1),

@@ -263,7 +263,7 @@ describe('history section', () => {
     expect(await entries(app)).toBe(before);
 
     (await waitFor('settings.history.clear')).click();
-    expect((await waitFor('shell.dialog')).textContent).toContain('Clear all history?');
+    expect((await waitFor('shell.dialog')).textContent).toContain('Clear query history?');
     (await waitFor('shell.dialog.confirm')).click();
     await settle(10);
     expect(await entries(app)).toBe(0);

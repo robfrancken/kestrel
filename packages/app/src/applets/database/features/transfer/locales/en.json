@@ -261,7 +261,7 @@
       "hideLog": "Hide log",
       "clear": "Clear finished",
       "stop": "Stop job",
-      "stopHelp": "Stops the job. What it has already written to the database stays.",
+      "stopHelp": "Stops the job. An import in one transaction is rolled back, so nothing it wrote stays; otherwise what it already wrote stays.",
       "stopping": "The job is already stopping",
       "cancelFailed": "Couldn't cancel the job",
       "progress": "{processed} of {total} {unit}",

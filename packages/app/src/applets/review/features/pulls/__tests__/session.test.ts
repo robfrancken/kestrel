@@ -243,12 +243,30 @@ describe('the banners', () => {
     const banner = await waitFor('review.banner.headMoved');
     expect(banner.textContent).toContain('d4c3b2a');
     expect(banner.textContent).toContain('a1b2c3d');
-    // UI clarity audit items 52 and 54: Update keeps results, Start over clears them and asks first.
+    const sessions = useSessionStore();
+    await until(() => sessions.comparison !== null);
+    // UI clarity audit 2, item 12: the mock rewrote #132's history, so no result holds and Update doesn't promise to
+    // keep any.
+    expect(byTestId('review.banner.update')?.textContent?.trim()).toBe(
+      'Move to d4c3b2a, show earlier results',
+    );
+    expect(byTestId('review.banner.update')?.getAttribute('title')).toBe(
+      'Every step is tested again; each shows its earlier result.',
+    );
+    expect(byTestId('review.banner.compare')?.textContent).toContain(
+      '“Move to d4c3b2a, show earlier results”',
+    );
+    // UI clarity audit items 52 and 54: with new commits on top, Update keeps results; Start over leaves them behind
+    // and asks first.
+    const found = sessions.comparison!;
+    sessions.comparison = { ...found, status: 'ahead', aheadBy: 2, truncated: false };
+    await settle();
     expect(byTestId('review.banner.update')?.textContent?.trim()).toBe('Move to d4c3b2a, keep results');
     expect(byTestId('review.banner.startOver')?.textContent?.trim()).toBe(
-      'Start over at d4c3b2a, clear results…',
+      'Start over at d4c3b2a without results…',
     );
-    const sessions = useSessionStore();
+    sessions.comparison = found;
+    await settle();
     const before = sessions.session?.id;
     const confirm = vi.spyOn(app.shell.dialogs, 'confirm').mockResolvedValueOnce(false);
     await click('review.banner.startOver');

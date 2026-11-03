@@ -69,7 +69,10 @@ export interface Shell {
   commands: CommandRegistry;
   keymap: ComputedRef<Keymap>;
   tabs: ShellTabs;
-  panels: PanelService & { toggleLocation(location: 'sidebar' | 'right' | 'bottom'): void };
+  panels: PanelService & {
+    toggleLocation(location: 'sidebar' | 'right' | 'bottom'): void;
+    available(location: 'right' | 'bottom'): boolean;
+  };
   dialogs: ShellDialogs;
   toasts: ToastService;
   services: ServiceRegistry;
@@ -127,6 +130,7 @@ export function createShell(options: ShellOptions): Shell {
           return tabs;
         },
         togglePanel: (location) => panels.toggleLocation(location),
+        hasPanel: (location) => panels.available(location),
         openPalette: () => (palette.value = true),
         newWindow: () => platform.newWindow(),
         toggleTheme: () =>
@@ -205,7 +209,14 @@ export function createShell(options: ShellOptions): Shell {
   });
   const keymap = computed(() =>
     buildKeymap(
-      [...registry.commands.values()].map((c) => ({ commandId: c.id, spec: c.keybinding })),
+      [...registry.commands.values()].map((c) => ({
+        commandId: c.id,
+        spec: c.keybinding,
+        scope: c.global === true ? null : (registry.appletOf.command.get(c.id) ?? null),
+        // Compared by identity only, never called here.
+        // eslint-disable-next-line @typescript-eslint/unbound-method
+        when: c.when,
+      })),
       settings.settings['keymap.overrides'],
       platform.platform,
     ),
