@@ -4,6 +4,7 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import EmptyState from '#app/shared/components/EmptyState.vue';
+import { useChangesOff } from '../composables/changes-off';
 import { accessHint, canChange, type SectionRow } from '../composables/view';
 import { useChangesStore } from '../stores/changes';
 import { useServerPageStore } from '../stores/page';
@@ -19,6 +20,7 @@ withDefaults(defineProps<{ section: string; rows?: readonly SectionRow[]; empty?
 const { t } = useI18n();
 const page = useServerPageStore();
 const changes = useChangesStore();
+const changesOff = useChangesOff();
 const locked = computed(() => page.probe !== null && !canChange(page.probe.privilege));
 </script>
 
@@ -60,7 +62,7 @@ const locked = computed(() => page.probe !== null && !canChange(page.probe.privi
               :key="action.testid"
               size="sm"
               variant="outline"
-              :disabled="changes.busy"
+              :disabled-reason="changesOff"
               :data-testid="action.testid"
               @click="changes.reviewHere(action.request)"
               >{{ action.label }}</CommonButton

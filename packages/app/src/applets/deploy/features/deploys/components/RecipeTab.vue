@@ -329,7 +329,7 @@ async function save(): Promise<void> {
     </fieldset>
 
     <div class="flex flex-wrap items-center gap-2">
-      <CommonButton type="submit" size="sm" :disabled="saveOff !== null" data-testid="deploy.recipe.save">{{
+      <CommonButton type="submit" size="sm" :disabled-reason="saveOff" data-testid="deploy.recipe.save">{{
         t('deploy.recipe.save')
       }}</CommonButton>
       <CommonButton

@@ -116,6 +116,7 @@ watch(
         variant="outline"
         class="ml-auto"
         :disabled="!canRun"
+        :disabled-reason="runOff"
         data-testid="deploy.smoke.run"
         @click="run"
       >

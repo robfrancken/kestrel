@@ -31,23 +31,24 @@ watch(() => JSON.stringify(props.rules), reset, { immediate: true });
 const parsed = computed(() => drafts.value.map(ruleOf));
 const valid = computed(() => parsed.value.every((result) => 'rule' in result));
 const dirty = computed(() => JSON.stringify(drafts.value) !== JSON.stringify(props.rules.map(draftOf)));
-/** Why Add rule or Review is off: the rule limit, then nothing changed, rules to fix, or a change on its way. */
-const off = computed(() =>
-  [
-    drafts.value.length >= FIREWALL_RULES_MAX
-      ? t('deploy.server.off.rulesMax', { n: FIREWALL_RULES_MAX })
-      : null,
-    !dirty.value
-      ? t('deploy.server.off.rulesSame')
-      : !valid.value
-        ? t('deploy.server.off.rulesInvalid')
-        : changes.busy
-          ? t('deploy.server.off.busy')
-          : null,
-  ]
-    .filter((reason) => reason !== null)
-    .join(' '),
+/** Why Add rule is off: the rule limit. */
+const addOff = computed(() =>
+  drafts.value.length >= FIREWALL_RULES_MAX
+    ? t('deploy.server.off.rulesMax', { n: FIREWALL_RULES_MAX })
+    : null,
 );
+/** Why Review is off: nothing changed, rules to fix, or a change on its way. */
+const reviewOff = computed(() =>
+  !dirty.value
+    ? t('deploy.server.off.rulesSame')
+    : !valid.value
+      ? t('deploy.server.off.rulesInvalid')
+      : changes.busy
+        ? t('deploy.server.off.busy')
+        : null,
+);
+/** Both reasons, said once below the buttons. */
+const off = computed(() => [addOff.value, reviewOff.value].filter((reason) => reason !== null).join(' '));
 const problem = (n: number): keyof RuleDraft | null => {
   const result = parsed.value[n];
   return result && 'field' in result ? result.field : null;
@@ -155,7 +156,7 @@ const FIELD = 'h-8 w-full text-xs';
       <CommonButton
         size="sm"
         variant="outline"
-        :disabled="drafts.length >= FIREWALL_RULES_MAX"
+        :disabled-reason="addOff"
         data-testid="deploy.server.firewall.add"
         @click="add"
       >
@@ -173,7 +174,7 @@ const FIELD = 'h-8 w-full text-xs';
       <CommonButton
         size="sm"
         class="ml-auto"
-        :disabled="!dirty || !valid || changes.busy"
+        :disabled-reason="reviewOff"
         data-testid="deploy.server.firewall.apply"
         @click="apply"
         >{{ t('deploy.server.review') }}</CommonButton

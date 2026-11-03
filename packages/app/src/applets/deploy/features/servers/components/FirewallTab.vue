@@ -3,6 +3,7 @@ import { CommonButton } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { useChangesOff } from '../composables/changes-off';
 import { useChangesStore } from '../stores/changes';
 import { useServerPageStore } from '../stores/page';
 import RuleEditor from './RuleEditor.vue';
@@ -13,6 +14,7 @@ import ServerSection from './ServerSection.vue';
 const { t } = useI18n();
 const page = useServerPageStore();
 const changes = useChangesStore();
+const changesOff = useChangesOff();
 const firewall = computed(() => page.state?.firewall ?? null);
 </script>
 
@@ -32,7 +34,7 @@ const firewall = computed(() => page.state?.firewall ?? null);
           size="sm"
           variant="outline"
           class="ml-auto"
-          :disabled="changes.busy"
+          :disabled-reason="changesOff"
           data-testid="deploy.server.firewall.disable"
           @click="changes.reviewHere({ area: 'firewall', action: 'disable' })"
           >{{ t('deploy.server.firewall.turnOff') }}</CommonButton
@@ -41,7 +43,7 @@ const firewall = computed(() => page.state?.firewall ?? null);
           v-else
           size="sm"
           class="ml-auto"
-          :disabled="changes.busy"
+          :disabled-reason="changesOff"
           data-testid="deploy.server.firewall.enable"
           @click="changes.reviewHere({ area: 'firewall', action: 'enable' })"
           >{{ t('deploy.server.firewall.turnOn') }}</CommonButton

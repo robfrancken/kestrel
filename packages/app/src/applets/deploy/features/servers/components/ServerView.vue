@@ -15,6 +15,7 @@ import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
 import { formatDateTime } from '#app/shared/dates';
 import type { TabOf } from '#app/shell/types';
 import type { ServerPagePayload } from '../feature';
+import { useChangesOff } from '../composables/changes-off';
 import { useAuditStore } from '../stores/audit';
 import { useBackupsStore } from '../stores/backups';
 import { useChangesStore } from '../stores/changes';
@@ -109,9 +110,7 @@ function onTab(value: string | number): void {
 const probeOff = computed(() =>
   page.probing ? t('deploy.server.off.probing', { server: server.value?.name ?? '' }) : null,
 );
-const changesOff = computed(() =>
-  changes.busy ? t('deploy.server.off.changes', { server: server.value?.name ?? '' }) : null,
-);
+const changesOff = useChangesOff();
 
 function refresh(): void {
   void page.refreshProbe();
@@ -140,7 +139,7 @@ function refresh(): void {
           <CommonButton
             size="sm"
             variant="outline"
-            :disabled="page.probing"
+            :disabled-reason="probeOff"
             data-testid="deploy.server.probe.refresh"
             @click="refresh"
           >

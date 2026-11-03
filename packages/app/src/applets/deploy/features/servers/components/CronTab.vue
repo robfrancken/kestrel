@@ -3,6 +3,7 @@ import { CommonButton } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { useChangesOff } from '../composables/changes-off';
 import { useChangesStore } from '../stores/changes';
 import { useServerPageStore } from '../stores/page';
 import EnvironmentCard from './EnvironmentCard.vue';
@@ -15,6 +16,7 @@ import ServerSection from './ServerSection.vue';
 const { t } = useI18n();
 const page = useServerPageStore();
 const changes = useChangesStore();
+const changesOff = useChangesOff();
 
 const cards = computed(() =>
   (page.state?.environments ?? []).map((env) => {
@@ -52,7 +54,7 @@ const cards = computed(() =>
       <template #actions>
         <CommonButton
           size="sm"
-          :disabled="changes.busy"
+          :disabled-reason="changesOff"
           :data-testid="`deploy.server.cron.${card.env.environmentKey}.apply`"
           @click="changes.reviewHere({ area: 'cron', ...card.target, action: 'apply' })"
           >{{ t('deploy.server.review') }}</CommonButton

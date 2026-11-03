@@ -3,6 +3,7 @@ import { CommonButton } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { useChangesOff } from '../composables/changes-off';
 import type { SectionRow } from '../composables/view';
 import { useChangesStore } from '../stores/changes';
 import { useServerPageStore } from '../stores/page';
@@ -16,6 +17,7 @@ import ServerSection from './ServerSection.vue';
 const { t } = useI18n();
 const page = useServerPageStore();
 const changes = useChangesStore();
+const changesOff = useChangesOff();
 
 const cards = computed(() =>
   (page.state?.environments ?? []).map((env) => ({
@@ -72,7 +74,7 @@ const others = computed((): SectionRow[] =>
       <template #actions>
         <CommonButton
           size="sm"
-          :disabled="changes.busy"
+          :disabled-reason="changesOff"
           :data-testid="`deploy.server.workers.${card.env.environmentKey}.apply`"
           @click="changes.reviewHere({ area: 'workers', ...card.target, action: 'apply' })"
           >{{ t('deploy.server.review') }}</CommonButton
@@ -81,7 +83,7 @@ const others = computed((): SectionRow[] =>
           v-if="card.live.length > 0"
           size="sm"
           variant="outline"
-          :disabled="changes.busy"
+          :disabled-reason="changesOff"
           :data-testid="`deploy.server.workers.${card.env.environmentKey}.restart`"
           @click="changes.reviewHere({ area: 'workers', ...card.target, action: 'restart' })"
           >{{ t('deploy.server.workers.restart') }}</CommonButton
