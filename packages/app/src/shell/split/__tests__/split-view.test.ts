@@ -169,4 +169,25 @@ describe('panes on screen', () => {
     expect(paneIds(mounted)).toHaveLength(1);
     expect(byTestId('shell.pane.2')).toBeNull();
   });
+
+  // UI clarity, pass 2: a pane command that's off says why in its menu item, and the reason goes once it's on.
+  it("the strip's menu says Split needs a tab while the active pane has none", async () => {
+    const mounted = await mount();
+    const a = note(mounted, 'a');
+    mounted.shell.tabs.split('right', a);
+    mounted.shell.tabs.focusPane(paneIds(mounted)[1]!);
+    await settle();
+    const trigger = document.querySelector<HTMLElement>(
+      '[data-testid="shell.pane.2"] [data-testid="shell.tabs.overflow"]',
+    );
+    // A Reka dropdown opens on pointerdown, not click.
+    trigger?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+    trigger?.click();
+    await settle(10);
+    expect(byTestId('shell.tabs.overflow.splitRight.blocked')?.textContent?.trim()).toBe('Open a tab first');
+
+    mounted.shell.tabs.activate(a);
+    await settle();
+    expect(byTestId('shell.tabs.overflow.splitRight.blocked')).toBeNull();
+  });
 });

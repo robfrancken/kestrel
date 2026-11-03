@@ -1,5 +1,11 @@
 <script setup lang="ts">
-import { CommonButton } from '@suite/ui-kit';
+import {
+  CommonButton,
+  CommonTooltip,
+  CommonTooltipContent,
+  CommonTooltipProvider,
+  CommonTooltipTrigger,
+} from '@suite/ui-kit';
 import { X } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -60,16 +66,25 @@ const active = computed(
           />
         </CommonButton>
       </div>
-      <CommonButton
-        class="ml-auto"
-        size="icon"
-        variant="ghost"
-        :aria-label="t('shell.panel.close')"
-        :data-testid="`shell.panel.${location}.close`"
-        @click="shell.panels.close(location)"
-      >
-        <X class="size-3.5" />
-      </CommonButton>
+      <CommonTooltipProvider :delay-duration="400">
+        <CommonTooltip>
+          <CommonTooltipTrigger as-child>
+            <CommonButton
+              class="ml-auto"
+              size="icon"
+              variant="ghost"
+              :aria-label="t('shell.panel.close')"
+              :data-testid="`shell.panel.${location}.close`"
+              @click="shell.panels.close(location)"
+            >
+              <X class="size-3.5" />
+            </CommonButton>
+          </CommonTooltipTrigger>
+          <CommonTooltipContent :data-testid="`shell.panel.${location}.close.tooltip`">{{
+            t(`shell.panel.closeTip.${location}`)
+          }}</CommonTooltipContent>
+        </CommonTooltip>
+      </CommonTooltipProvider>
     </div>
     <div
       v-if="active"

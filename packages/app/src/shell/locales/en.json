@@ -69,11 +69,14 @@
     "tabs": {
       "label": "Open tabs",
       "close": "Close tab",
+      "closeTip": "Close {title}",
       "closeOthers": "Close other tabs",
       "closeToRight": "Close tabs to the right",
       "pin": "Pin tab",
       "unpin": "Unpin tab",
       "more": "More tabs",
+      "moreTip": "List this pane's tabs, and split or close the pane",
+      "needsTab": "Open a tab first",
       "unavailable": "This tab's feature isn't available.",
       "empty": "No tabs open.",
       "closeFailed": "Couldn't close the tab",
@@ -82,6 +85,10 @@
     },
     "panel": {
       "close": "Close panel",
+      "closeTip": {
+        "right": "Close the right panel",
+        "bottom": "Close the bottom panel"
+      },
       "tabs": "Panels"
     },
     "reconnecting": "Reconnecting to the core…",
@@ -127,6 +134,7 @@
     },
     "titlebar": {
       "search": "Search or run a command",
+      "searchTip": "Open the command palette to find and run any command",
       "location": "Location"
     },
     "links": {
