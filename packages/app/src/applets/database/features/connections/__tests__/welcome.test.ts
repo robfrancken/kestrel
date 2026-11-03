@@ -268,6 +268,39 @@ describe('actions', () => {
     expect(app.shell.workspace.activeConnectionId).toBeNull();
   });
 
+  it('says why Move to group is disabled for the group a connection is already in', async () => {
+    app = await mountConnections();
+    key(await waitFor(`connections.tree.menu.${prodEu}`), 'Enter');
+    await settle();
+    key(await waitFor('connections.tree.menuItem.moveTo'), 'ArrowRight');
+    await settle();
+    const reason = (group: string): string | null =>
+      byTestId(`connections.tree.menuItem.moveTo.${group}.reason`)?.textContent?.trim() ?? null;
+    await waitFor(`connections.tree.menuItem.moveTo.${GROUP_IDS.shop}`);
+    expect(reason(GROUP_IDS.shop)).toBe('Already in this group');
+    expect(
+      byTestId(`connections.tree.menuItem.moveTo.${GROUP_IDS.shop}`)?.hasAttribute('data-disabled'),
+    ).toBe(true);
+    expect(reason(GROUP_IDS.local)).toBeNull();
+    expect(
+      byTestId(`connections.tree.menuItem.moveTo.${GROUP_IDS.local}`)?.hasAttribute('data-disabled'),
+    ).toBe(false);
+  });
+
+  it('says why Export connections is disabled once there is nothing to export', async () => {
+    app = await mountConnections();
+    key(await waitFor('connections.welcome.more'), 'Enter');
+    await settle();
+    const reason = (): string | null =>
+      byTestId('connections.welcome.export.reason')?.textContent?.trim() ?? null;
+    expect((await waitFor('connections.welcome.export')).hasAttribute('data-disabled')).toBe(false);
+    expect(reason()).toBeNull();
+    app.shell.connections.connections = [];
+    await settle();
+    expect(reason()).toBe('No connections to export');
+    expect(byTestId('connections.welcome.export')?.hasAttribute('data-disabled')).toBe(true);
+  });
+
   it('exports connection files without secrets and imports them back', async () => {
     app = await mountConnections();
     await pickMenu('connections.welcome.more', 'connections.welcome.export');

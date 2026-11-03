@@ -12,6 +12,7 @@ import {
   CommonDialogHeader,
   CommonDialogTitle,
 } from '@suite/ui-kit';
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import type { ScriptResult } from '../composables/session';
@@ -20,7 +21,7 @@ import ScriptText from './ScriptText.vue';
 // The review before Apply (WP 5.12 §2.7, SAFE-5): exactly the statements that will run, the warnings, the destructive
 // differences by name, and, where the engine commits each statement, that a failure leaves the target partly changed.
 // Apply then goes through the safety gate, whose dialog asks again where the rung says so.
-defineProps<{
+const props = defineProps<{
   open: boolean;
   script: ScriptResult;
   destructive: DiffItem[];
@@ -30,6 +31,8 @@ defineProps<{
 }>();
 const emit = defineEmits<{ close: []; apply: [] }>();
 const { t } = useI18n();
+// UI clarity: why Cancel and Run are disabled, or null when they aren't.
+const applyBlocked = computed(() => (props.applying ? t('schemaDiff.review.applying') : null));
 </script>
 
 <template>
@@ -71,15 +74,26 @@ const { t } = useI18n();
         test-id="schemaDiff.review.statements"
       />
       <CommonDialogFooter>
+        <p
+          v-if="applyBlocked"
+          class="text-text-2 self-center text-xs sm:mr-auto"
+          data-testid="schemaDiff.review.disabledReason"
+        >
+          {{ applyBlocked }}
+        </p>
         <CommonButton
           variant="outline"
-          :disabled="applying"
+          :disabled="applyBlocked !== null"
           data-testid="schemaDiff.review.cancel"
           @click="emit('close')"
         >
           {{ t('schemaDiff.review.cancel') }}
         </CommonButton>
-        <CommonButton :disabled="applying" data-testid="schemaDiff.review.confirm" @click="emit('apply')">
+        <CommonButton
+          :disabled="applyBlocked !== null"
+          data-testid="schemaDiff.review.confirm"
+          @click="emit('apply')"
+        >
           {{ t('schemaDiff.review.confirm', { target }) }}
         </CommonButton>
       </CommonDialogFooter>

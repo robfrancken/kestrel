@@ -126,7 +126,7 @@ async function saveRegistryUrl(): Promise<void> {
           data-testid="plugins.checkNow"
           @click="drivers.load('always')"
         >
-          <RefreshCw />{{ t('plugins.checkNow') }}
+          <RefreshCw />{{ drivers.checking.value ? t('plugins.checking') : t('plugins.checkNow') }}
         </CommonButton>
         <CommonButton variant="outline" data-testid="plugins.installFile" @click="actions.installFile()">
           <FileUp />{{ t('plugins.file.install') }}

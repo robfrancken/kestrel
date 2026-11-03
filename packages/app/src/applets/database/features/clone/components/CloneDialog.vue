@@ -54,6 +54,14 @@ const busy = shallowRef(false);
 const nameOf = (connectionId: string) => connections.byId(connectionId)?.name ?? connectionId;
 const stale = computed(() => plan.value !== null && plannedFor.value !== database.value.trim());
 const canApply = computed(() => plan.value !== null && !stale.value && !busy.value);
+// UI clarity: why Clone is disabled, or null when it isn't. A plan made for another name says so under the name
+// (`clone.stale`), and planning shows its spinner.
+const applyBlocked = computed(() => {
+  if (busy.value) return plan.value === null ? null : t('clone.blocked.applying');
+  if (database.value.trim() === '') return t('clone.blocked.noName');
+  if (stale.value || plan.value !== null) return null;
+  return t(error.value ? 'clone.blocked.failed' : 'clone.blocked.noPlan');
+});
 // Apply says what happens to the target database the plan was made for.
 const applyLabel = computed(() => {
   const target = plan.value?.target;
@@ -264,6 +272,13 @@ async function apply(): Promise<void> {
       </div>
 
       <CommonDialogFooter>
+        <p
+          v-if="applyBlocked"
+          class="text-muted-foreground self-center text-xs sm:mr-auto"
+          data-testid="clone.disabledReason"
+        >
+          {{ applyBlocked }}
+        </p>
         <CommonButton variant="outline" data-testid="clone.cancel" @click="ui.close()">
           {{ t('clone.cancel') }}
         </CommonButton>

@@ -80,7 +80,14 @@ const formatChoice = computed({
   set: (next: string) => setFormat(FORMATS.find((f) => f === next) ?? 'csv'),
 });
 
-const canStart = computed(() => source.value !== null && path.value.trim() !== '' && !busy.value);
+// UI clarity: why Export is disabled, or null when it isn't (the dialog only shows with a source).
+const startBlocked = computed(() => {
+  if (path.value.trim() === '')
+    return t(several.value ? 'transfer.export.noDirectory' : 'transfer.export.noFile');
+  if (busy.value) return t('transfer.blocked.starting');
+  return null;
+});
+const canStart = computed(() => source.value !== null && startBlocked.value === null);
 
 async function start(): Promise<void> {
   const current = source.value;
@@ -168,6 +175,13 @@ async function start(): Promise<void> {
           <CommonAlertDescription>{{ t('transfer.export.committed') }}</CommonAlertDescription>
         </CommonAlert>
         <CommonDialogFooter>
+          <p
+            v-if="startBlocked"
+            class="text-muted-foreground self-center text-xs sm:mr-auto"
+            data-testid="transfer.export.disabledReason"
+          >
+            {{ startBlocked }}
+          </p>
           <CommonButton
             type="button"
             variant="outline"

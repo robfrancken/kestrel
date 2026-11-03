@@ -48,6 +48,10 @@ async function cancel(job: JobEntry): Promise<void> {
   }
 }
 
+// UI clarity: why Stop job is disabled, or null when it isn't.
+const stopBlocked = (job: JobEntry): string | null =>
+  cancelling.value.has(job.jobId) ? t('transfer.jobs.stopping') : null;
+
 const hasLog = (job: JobEntry): boolean =>
   job.error !== null || (job.status === 'error' && job.summary !== null);
 </script>
@@ -88,16 +92,24 @@ const hasLog = (job: JobEntry): boolean =>
             :label="t(`transfer.jobs.status.${job.status}`)"
             :data-testid="`transfer.jobs.row.${job.jobId}.status`"
           />
-          <CommonButton
+          <!-- A disabled button gets no pointer events: the wrapper carries the reason's tooltip. -->
+          <span
             v-if="job.status === 'running'"
-            size="sm"
-            variant="outline"
-            :disabled="cancelling.has(job.jobId)"
-            :title="t('transfer.jobs.stopHelp')"
-            :data-testid="`transfer.jobs.row.${job.jobId}.cancel`"
-            @click="cancel(job)"
-            >{{ t('transfer.jobs.stop') }}</CommonButton
+            class="inline-flex"
+            :title="stopBlocked(job) ?? undefined"
+            :tabindex="stopBlocked(job) ? 0 : undefined"
+            :data-testid="`transfer.jobs.row.${job.jobId}.cancel.reason`"
           >
+            <CommonButton
+              size="sm"
+              variant="outline"
+              :disabled="stopBlocked(job) !== null"
+              :title="t('transfer.jobs.stopHelp')"
+              :data-testid="`transfer.jobs.row.${job.jobId}.cancel`"
+              @click="cancel(job)"
+              >{{ t('transfer.jobs.stop') }}</CommonButton
+            >
+          </span>
           <CommonButton
             v-if="job.status === 'ok' && job.outputPath"
             size="sm"

@@ -122,6 +122,37 @@ describe('the script pane', () => {
     expect(open().disabled).toBe(true);
   });
 
+  it('says why the script’s actions are disabled, and that Open in query tab needs SQL', async () => {
+    await ready(CONNECTION_IDS.localSqlite, {
+      stubs: [{ id: 'query.newTab', title: 'stub', run: () => undefined }],
+    });
+    const reason = (action: string): string | null =>
+      byTestId(`schemaDiff.script.${action}.reason`)?.getAttribute('title') ?? null;
+    expect(reason('copy')).toBeNull();
+    expect(reason('openInQuery')).toBeNull();
+    (byTestId('schemaDiff.tree.selectNone') as HTMLElement).click();
+    await settle(400);
+    for (const action of ['copy', 'save', 'openInQuery', 'apply'])
+      expect(reason(action)).toBe('Check at least one difference first');
+    expect((byTestId('schemaDiff.script.apply') as HTMLButtonElement).disabled).toBe(true);
+    (byTestId('schemaDiff.tree.selectAll') as HTMLElement).click();
+    await settle(400);
+    expect(reason('apply')).toBeNull();
+    (byTestId('schemaDiff.script.format.laravel') as HTMLElement).click();
+    await settle(300);
+    expect(reason('openInQuery')).toBe('Switch the script format to SQL first');
+    expect(reason('copy')).toBeNull();
+  });
+
+  it('says why the target connection can’t be changed, and lets the source change', async () => {
+    await ready();
+    expect(byTestId('schemaDiff.target.connection.reason')?.getAttribute('title')).toBe(
+      'The target is this tab’s connection: use Swap to compare the other way',
+    );
+    expect(byTestId('schemaDiff.source.connection.reason')?.hasAttribute('title')).toBe(false);
+    expect((byTestId('schemaDiff.source.connection') as HTMLSelectElement).disabled).toBe(false);
+  });
+
   it('scrolls the script in a box the keyboard can reach', async () => {
     await ready();
     // The read-only editor's own scroller can't take the focus (axe scrollable-region-focusable).

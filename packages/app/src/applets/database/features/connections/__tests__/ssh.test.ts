@@ -49,6 +49,27 @@ describe('SSH hops', () => {
     expect(input('connections.form.ssh.0.keyFile').value).toBe('/keys/id_work');
   });
 
+  it('says why moving a hop is disabled, and why Add hop is once there are five', async () => {
+    app = await mountConnections();
+    await newPostgres();
+    await click('connections.form.ssh.enabled');
+    const title = (id: string): string | null => byTestId(id)?.getAttribute('title') ?? null;
+    // One hop: it can move neither way.
+    expect(title('connections.form.ssh.0.up.reason')).toBe('This is already the first hop');
+    expect(title('connections.form.ssh.0.down.reason')).toBe('This is already the last hop');
+    await click('connections.form.ssh.add');
+    expect(title('connections.form.ssh.0.down.reason')).toBeNull();
+    expect(input('connections.form.ssh.0.down').disabled).toBe(false);
+    expect(title('connections.form.ssh.1.down.reason')).toBe('This is already the last hop');
+
+    expect(byTestId('connections.form.ssh.add.reason')).toBeNull();
+    for (let n = 2; n < 5; n++) await click('connections.form.ssh.add');
+    expect(input('connections.form.ssh.add').disabled).toBe(true);
+    expect(byTestId('connections.form.ssh.add.reason')?.textContent?.trim()).toBe(
+      'A connection can go through at most 5 hops',
+    );
+  });
+
   it('adds hops, autocompletes aliases from ssh.configHosts, and summarises the route', async () => {
     app = await mountConnections();
     await newPostgres();

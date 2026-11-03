@@ -112,6 +112,16 @@ describe('export dialog: footer', () => {
   });
 });
 
+describe('export dialog: disabled reason', () => {
+  it('says why Export is disabled, and drops the reason once a file is chosen', async () => {
+    await openExport(tableSource);
+    expect(text('transfer.export.disabledReason')).toBe('Choose where to save the export first');
+    await type('transfer.export.path', '/tmp/orders.csv');
+    expect(byTestId('transfer.export.disabledReason')).toBeNull();
+    expect((byTestId('transfer.export.start') as HTMLButtonElement).disabled).toBe(false);
+  });
+});
+
 describe('export dialog: options per format', () => {
   it('shows the CSV options by default, with a header and comma delimiter', async () => {
     await openExport(tableSource);

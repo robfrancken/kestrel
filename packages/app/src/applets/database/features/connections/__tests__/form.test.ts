@@ -178,6 +178,19 @@ describe('validation and saving', () => {
     expect(byTestId('connections.form.error.port')?.textContent).toContain('1 and 65535');
   });
 
+  it('says why Test and Save are disabled, and counts the fields left to fix', async () => {
+    app = await mountConnections();
+    await openNew();
+    const reason = (): string | null =>
+      byTestId('connections.form.disabledReason')?.textContent?.trim() ?? null;
+    expect(reason()).toMatch(/^Fill in or correct \d+ fields? first$/);
+    await fillPostgres();
+    expect(reason()).toBeNull();
+    await type(input('connections.form.field.port'), '70000');
+    expect(reason()).toBe('Fill in or correct 1 field first');
+    expect(input('connections.form.test').disabled).toBe(true);
+  });
+
   it("opens without errors and shows a field's error once the user leaves it", async () => {
     app = await mountConnections();
     await openNew();

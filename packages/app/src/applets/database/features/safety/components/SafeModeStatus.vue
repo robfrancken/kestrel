@@ -63,6 +63,7 @@ function showHelp(): void {
           class="h-5 font-normal"
           :class="level === 'readOnly' ? 'text-text font-medium' : 'text-text-2'"
           :aria-label="t('safety.status.label', { level: t(levelKey(level)) })"
+          :title="t('safety.status.label', { level: t(levelKey(level)) })"
           data-testid="safety.status.trigger"
         >
           <LockOpen

@@ -50,6 +50,7 @@ const chips = computed(() => [
         size="icon-xs"
         class="text-text-3 absolute top-1/2 right-2 -translate-y-1/2"
         :aria-label="t('connections.welcome.clearSearch')"
+        :title="t('connections.welcome.clearSearch')"
         data-testid="connections.welcome.search.clear"
         @click="tree.query = ''"
       >

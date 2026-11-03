@@ -39,6 +39,11 @@ const sourceName = computed(() =>
   source.value === null ? '' : t(`import-connections.sources.${source.value}`),
 );
 
+// UI clarity: why Next is disabled, or null when it isn't (while reading, the spinner says so).
+const nextBlocked = computed(() =>
+  busy.value || canContinue.value ? null : t('import-connections.candidates.noneSelected'),
+);
+
 /** Existing groups for the target-group step. */
 const groups = shallowRef<ConnectionGroup[]>([]);
 
@@ -122,6 +127,13 @@ function onOpenChange(open: boolean): void {
           </CommonButton>
         </template>
         <template v-else>
+          <p
+            v-if="nextBlocked"
+            class="text-muted-foreground self-center text-xs sm:mr-auto"
+            data-testid="import-connections.next.reason"
+          >
+            {{ nextBlocked }}
+          </p>
           <CommonButton variant="outline" data-testid="import-connections.cancel" @click="emit('close')">
             {{ t('import-connections.cancel') }}
           </CommonButton>

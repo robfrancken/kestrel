@@ -97,5 +97,15 @@
       "countMany": "{count} snippets in the library.",
       "open": "Open the snippets panel"
     }
+  },
+  "settings": {
+    "setting": {
+      "snippets": {
+        "library": {
+          "label": "Snippets",
+          "description": "Reusable SQL with tab stops, for every connection or for one. Type a snippet's prefix in a query tab, or insert it from the snippets panel. Sync carries the library to your other computers when it's on."
+        }
+      }
+    }
   }
 }
