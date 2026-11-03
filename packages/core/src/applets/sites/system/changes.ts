@@ -180,6 +180,11 @@ export function systemService(deps: SystemServiceDeps): SystemService {
   const previews = new Map<string, { plan: ChangePlan; at: number }>();
 
   /** The files as they are now. A file that exists but can't be read stops the plan: it is never taken as missing. */
+  /** The port a resolver record points at; a record from before it kept one, the setting (held while it's on). */
+  function responderPort(recorded: SystemChangeRow): number {
+    return recorded.details.dnsPort ?? store.settings.get()['sites.dnsPort'];
+  }
+
   async function snapshot(paths: readonly string[]): Promise<Map<string, string | null>> {
     const unique = [...new Set(paths)];
     const texts = await Promise.all(
@@ -439,7 +444,7 @@ export function systemService(deps: SystemServiceDeps): SystemService {
         appliedAt: deps.now().toISOString(),
       };
       store.siteSystemChanges.put(row);
-      if (RESOLVERS.includes(mechanism)) await deps.responder.start(store.settings.get()['sites.dnsPort']);
+      if (RESOLVERS.includes(mechanism)) await deps.responder.start(responderPort(row));
     }
     const problem = planned.kind === 'lowPorts' ? await setLowPorts(!planned.undo, ports) : null;
     deps.changed(planned.kind);
@@ -602,7 +607,7 @@ export function systemService(deps: SystemServiceDeps): SystemService {
     async start() {
       const recorded = store.siteSystemChanges.get('testNames');
       if (recorded !== null && RESOLVERS.includes(recorded.mechanism))
-        await deps.responder.start(store.settings.get()['sites.dnsPort']);
+        await deps.responder.start(responderPort(recorded));
     },
 
     close: () => deps.responder.stop(),

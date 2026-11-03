@@ -123,15 +123,17 @@ function planApply(env: NamesEnv): ChangePlan {
   const current = env.files.get(file) ?? null;
   const restart = env.mechanism === 'resolvedDropIn' ? [RESTART_RESOLVED] : [];
   const holds = (files: Files) => files.get(file) === content;
+  // The port the resolver points at, so the responder starts on it even when the setting moves before the record.
+  const details = { dnsPort: env.dnsPort };
   if (current === null)
     return {
       ...base,
       steps: [{ action: 'writeFile', path: file, content, admin: true }, ...restart],
       targets: [file],
-      details: {},
+      details,
       verify: holds,
     };
-  if (current === content) return { ...base, steps: [], targets: [file], details: {}, verify: holds };
+  if (current === content) return { ...base, steps: [], targets: [file], details, verify: holds };
   // {brand}'s own file, from an earlier apply (another port): replaced only while it is still those bytes.
   if (recordedSha(env.recorded, file) === sha256(current))
     return {
@@ -141,7 +143,7 @@ function planApply(env: NamesEnv): ChangePlan {
         ...restart,
       ],
       targets: [file],
-      details: {},
+      details,
       verify: holds,
     };
   // Someone else's file: used as it is when it already points at the responder, never taken over.
@@ -150,7 +152,7 @@ function planApply(env: NamesEnv): ChangePlan {
       ...base,
       steps: [],
       targets: [file],
-      details: {},
+      details,
       verify: (files) => pointsAtResponder(env.mechanism, files.get(file) ?? '', env.dnsPort),
     };
   throw ownedByAnotherTool(file);
