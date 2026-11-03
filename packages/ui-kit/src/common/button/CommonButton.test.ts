@@ -1,7 +1,13 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { nextTick } from 'vue';
+import { h, nextTick } from 'vue';
 
+import CommonDropdownMenu from '../dropdown-menu/CommonDropdownMenu.vue';
+import CommonDropdownMenuContent from '../dropdown-menu/CommonDropdownMenuContent.vue';
+import CommonDropdownMenuTrigger from '../dropdown-menu/CommonDropdownMenuTrigger.vue';
+import CommonTooltip from '../tooltip/CommonTooltip.vue';
+import CommonTooltipProvider from '../tooltip/CommonTooltipProvider.vue';
+import CommonTooltipTrigger from '../tooltip/CommonTooltipTrigger.vue';
 import CommonButton from './CommonButton.vue';
 
 // Design-language design DL2 and §3 item 3: the one primary action is a flat solid fill; the other variants sit on
@@ -177,6 +183,82 @@ describe('CommonButton disabledReason', () => {
     expect(document.getElementById(button().getAttribute('aria-describedby')!)?.textContent).toBe(
       'Wait for the change in progress to finish.',
     );
+  });
+
+  it('ignores the once and capture click listeners too', () => {
+    const onClickOnce = vi.fn();
+    const onClickCapture = vi.fn();
+    mountButton({ disabledReason: REASON }, { onClickOnce, onClickCapture });
+    button().click();
+    expect(onClickOnce).not.toHaveBeenCalled();
+    expect(onClickCapture).not.toHaveBeenCalled();
+  });
+
+  it('keeps a dropdown menu it triggers shut, while Tab still reaches the consumer', async () => {
+    const onKeydown = vi.fn();
+    mounted = mount(
+      () =>
+        h(CommonDropdownMenu, null, () => [
+          h(CommonDropdownMenuTrigger, { asChild: true }, () =>
+            h(CommonButton, { 'data-testid': 'probe', disabledReason: REASON, onKeydown }, () => 'More'),
+          ),
+          h(CommonDropdownMenuContent, null, () => h('span', { 'data-testid': 'menu' }, 'Menu')),
+        ]),
+      { attachTo: document.body },
+    );
+    button().dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true, cancelable: true }));
+    button().click();
+    for (const key of ['Enter', ' ', 'ArrowDown', 'ArrowUp']) {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+      button().dispatchEvent(event);
+      expect(event.defaultPrevented, key).toBe(true);
+    }
+    await flushPromises();
+    expect(button().getAttribute('aria-expanded')).toBe('false');
+    expect(document.querySelector('[data-testid="menu"]')).toBeNull();
+    expect(onKeydown).not.toHaveBeenCalled();
+    button().dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+    expect(onKeydown).toHaveBeenCalledOnce();
+  });
+
+  it("adds the reason to the consumer's aria-describedby", () => {
+    mountButton({ disabledReason: REASON }, { 'aria-describedby': 'hint' });
+    const ids = button().getAttribute('aria-describedby')!.split(' ');
+    expect(ids[0]).toBe('hint');
+    expect(ids).toHaveLength(2);
+    expect(document.getElementById(ids[1]!)?.textContent).toBe(REASON);
+  });
+
+  it('warns once when it sits inside another tooltip, which would show two', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const inTooltip = () =>
+        h(CommonTooltipProvider, null, () =>
+          h(CommonTooltip, null, () =>
+            h(CommonTooltipTrigger, { asChild: true }, () =>
+              h('span', [
+                h(CommonButton, { disabledReason: REASON }, () => 'A'),
+                h(CommonButton, { disabledReason: REASON }, () => 'B'),
+              ]),
+            ),
+          ),
+        );
+      mounted = mount(inTooltip, { attachTo: document.body });
+      const nested = warn.mock.calls.filter((call) => String(call[0]).includes('inside another tooltip'));
+      expect(nested).toHaveLength(1);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('does not warn on its own', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      mountButton({ disabledReason: REASON });
+      expect(warn.mock.calls.filter((call) => String(call[0]).includes('inside another tooltip'))).toHaveLength(0);
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it('keeps focus on the button when the reason comes and goes', async () => {

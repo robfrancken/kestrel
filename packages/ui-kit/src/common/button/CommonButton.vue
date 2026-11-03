@@ -6,15 +6,16 @@
 //
 // `disabledReason` (UI clarity backlog, 2026-11-03): a disabled button can't take focus, so a reason in its `title`
 // never reaches keyboard or screen-reader users. With a reason, the button is aria-disabled instead: it stays in the
-// tab order, ignores click, Enter and Space, keeps the disabled look, and shows the reason as its own tooltip on hover
-// and focus and as its description (aria-describedby). Don't wrap such a button in another tooltip. The reason wins
-// over `disabled`; without one, nothing changes.
+// tab order, ignores every click listener, pointerdown and the keys that activate a button or a menu trigger (Enter,
+// Space, ArrowDown, ArrowUp), keeps the disabled look, and shows the reason as its own tooltip on hover and focus and
+// as its description (added to any aria-describedby the consumer passes). Don't wrap such a button in another tooltip:
+// it would show two, and development builds warn once. The reason wins over `disabled`; without one, nothing changes.
 import type { PrimitiveProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
 import type { ButtonVariants } from '#ui-kit/ui/button';
 import { reactiveOmit } from '@vueuse/core';
-import { useForwardProps } from 'reka-ui';
-import { computed, mergeProps, nextTick, useAttrs, useId, useTemplateRef, watch } from 'vue';
+import { injectTooltipRootContext, useForwardProps } from 'reka-ui';
+import { computed, mergeProps, nextTick, useAttrs, useId, useTemplateRef, warn, watch } from 'vue';
 
 import { cn } from '#ui-kit/lib/utils';
 import { SOFT_DANGER } from '#ui-kit/lib/variants';
@@ -56,6 +57,11 @@ const BLOCKED: Record<Variant, string> = {
   link: 'hover:no-underline',
 };
 
+/** Keys that activate a button, or open the menu of a trigger it sits in. Tab and the other keys still work. */
+const ACTIVATING = new Set(['Enter', ' ', 'ArrowDown', 'ArrowUp']);
+/** Listeners an inert button drops: every click variant (once, capture) and a trigger's pointerdown. */
+const ACTIVATES = /^on(Click|Pointerdown)/;
+
 defineOptions({ name: 'CommonButton', inheritAttrs: false });
 const props = withDefaults(defineProps<Props>(), { size: 'sm' });
 const attrs = useAttrs();
@@ -67,25 +73,38 @@ const bound = computed(() => ({
   class: cn(VARIANTS[props.variant ?? 'default'], props.class),
 }));
 
-/** Click, Enter and Space do nothing, and no ancestor (a form, a dialog's Enter key) sees them. */
+/** Click and the activating keys do nothing, and no ancestor (a form, a dialog's Enter key) sees them. */
 const block = (event: Event): void => {
-  if (event instanceof KeyboardEvent && event.key !== 'Enter' && event.key !== ' ') return;
+  if (event instanceof KeyboardEvent && !ACTIVATING.has(event.key)) return;
   event.preventDefault();
   event.stopImmediatePropagation();
 };
 // A function, not a computed: attrs aren't reactive, and the render calls it again whenever they change.
 const blocked = () => {
   const rest = Object.fromEntries(
-    Object.entries(attrs).filter(([key]) => key !== 'onClick' && key !== 'disabled'),
+    Object.entries(attrs).filter(([key]) => !ACTIVATES.test(key) && key !== 'disabled'),
   );
+  const describedBy = [attrs['aria-describedby'], reasonId].filter(Boolean).join(' ');
   return mergeProps({ onKeydown: block }, rest, {
     ...bound.value,
     class: cn(bound.value.class, 'opacity-50', BLOCKED[props.variant ?? 'default']),
     'aria-disabled': 'true',
-    'aria-describedby': reasonId,
+    'aria-describedby': describedBy,
     onClick: block,
   });
 };
+
+// Inside another tooltip (its trigger or content), the reason's tooltip would show as a second one.
+const outerTooltip = injectTooltipRootContext(null);
+watch(
+  reason,
+  (value) => {
+    if (!value || !outerTooltip || warnedNested) return;
+    warnedNested = true;
+    warn('CommonButton with a disabledReason sits inside another tooltip, so two tooltips show. Drop the outer one.');
+  },
+  { immediate: true },
+);
 
 // The button is a new element when the reason comes or goes: a focused one keeps the focus.
 const button = useTemplateRef<{ $el: HTMLElement }>('button');
@@ -98,6 +117,11 @@ watch(
   },
   { flush: 'pre' },
 );
+</script>
+
+<script lang="ts">
+// Module scope, not setup: the nested-tooltip warning shows once per app run, not once per button.
+let warnedNested = false;
 </script>
 
 <template>
