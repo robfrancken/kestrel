@@ -1,6 +1,7 @@
 import { getActivePinia } from 'pinia';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { inert } from '#app/shell/__tests__/tooltip';
 import {
   byTestId,
   click,
@@ -148,7 +149,8 @@ describe('the .env keys', () => {
     await click('deploy.env.add');
     await type('deploy.env.new.name', '1BAD-NAME');
     expect(textOf('deploy.env.new.error')).toContain('letters, digits and _');
-    expect((byTestId('deploy.env.save') as HTMLButtonElement).disabled).toBe(true);
+    // Off, with nothing to save yet: a bad new key isn't a change.
+    expect(inert('deploy.env.save')).toBe(true);
   });
 });
 

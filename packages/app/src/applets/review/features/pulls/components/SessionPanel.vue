@@ -82,6 +82,9 @@ const movedText = computed(() => {
 });
 
 const updating = shallowRef(false);
+// Why Update is off (UI clarity, pass 2): its tooltip says so, and its hint shows while it can be pressed.
+const updateWhy = computed(() => (updating.value ? t('review.why.updating') : undefined));
+
 async function update(): Promise<void> {
   updating.value = true;
   try {
@@ -146,8 +149,8 @@ const finish = (): void => store.runCommand('review.finish');
           }}</span>
           <CommonButton
             size="xs"
-            :disabled="updating"
-            :title="updating ? t('review.why.updating') : t('review.banner.updateHint')"
+            :disabled-reason="updateWhy"
+            :title="updateWhy ? undefined : t('review.banner.updateHint')"
             data-testid="review.banner.update"
             @click="update"
             >{{
@@ -174,8 +177,8 @@ const finish = (): void => store.runCommand('review.finish');
           <span class="min-w-0 flex-1" data-testid="review.banner.compare">{{ movedText }}</span>
           <CommonButton
             size="xs"
-            :disabled="updating"
-            :title="updating ? t('review.why.updating') : t('review.banner.updateHint')"
+            :disabled-reason="updateWhy"
+            :title="updateWhy ? undefined : t('review.banner.updateHint')"
             data-testid="review.banner.update"
             @click="update"
             >{{
@@ -323,8 +326,7 @@ const finish = (): void => store.runCommand('review.finish');
           </CommonDropdownMenuContent>
         </CommonDropdownMenu>
         <CommonButton
-          :disabled="session.state === 'superseded'"
-          :title="session.state === 'superseded' ? t('review.why.superseded') : undefined"
+          :disabled-reason="session.state === 'superseded' ? t('review.why.superseded') : undefined"
           data-testid="review.finish"
           @click="finish"
         >

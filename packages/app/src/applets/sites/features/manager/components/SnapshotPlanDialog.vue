@@ -103,8 +103,7 @@ const why = computed(() => {
         }}</CommonButton>
         <CommonButton
           :variant="shown.action === 'remove' || shown.plan.target?.replaced ? 'destructive' : 'default'"
-          :disabled="store.busy || !typedOk"
-          :title="why"
+          :disabled-reason="why"
           data-testid="sites.snapshots.dialog.confirm"
           @click="store.confirm()"
           >{{ t(`sites.snapshots.dialog.confirm.${shown.action}`) }}</CommonButton

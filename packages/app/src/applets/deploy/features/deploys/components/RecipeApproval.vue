@@ -16,6 +16,8 @@ const props = defineProps<{ target: DeployTarget }>();
 const { t } = useI18n();
 const store = useTargetsStore();
 const asking = shallowRef(false);
+/** Why Review and allow is off: an approval on its way. */
+const askingOff = computed(() => (asking.value ? t('deploy.off.approval') : null));
 
 const commands = computed(() => {
   const section = store.recipe?.section;
@@ -48,13 +50,18 @@ async function review(): Promise<void> {
       <li v-for="(line, index) in commands" :key="index" class="truncate" :title="line">{{ line }}</li>
     </ol>
     <div>
-      <CommonButton size="sm" :disabled="asking" data-testid="deploy.approval.review" @click="review">
+      <CommonButton
+        size="sm"
+        :disabled-reason="askingOff"
+        data-testid="deploy.approval.review"
+        @click="review"
+      >
         <ShieldCheck class="size-3.5" aria-hidden="true" />
         {{ t('deploy.approval.review') }}
       </CommonButton>
     </div>
-    <p v-if="asking" class="text-text-3 text-xs" data-testid="deploy.approval.review.disabledReason">
-      {{ t('deploy.off.approval') }}
+    <p v-if="askingOff" class="text-text-3 text-xs" data-testid="deploy.approval.review.disabledReason">
+      {{ askingOff }}
     </p>
   </section>
 </template>

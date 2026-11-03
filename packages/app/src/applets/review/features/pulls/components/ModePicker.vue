@@ -23,9 +23,9 @@ const { t } = useI18n();
       :key="mode"
       :variant="modelValue === mode ? 'secondary' : 'ghost'"
       size="xs"
-      :disabled="disabled"
+      :disabled-reason="disabled ? t('review.why.superseded') : undefined"
       :aria-pressed="modelValue === mode"
-      :title="disabled ? t('review.why.superseded') : t(`review.mode.hint.${mode}`)"
+      :title="disabled ? undefined : t(`review.mode.hint.${mode}`)"
       :data-testid="`review.session.mode.${mode}`"
       @click="modelValue !== mode && emit('update:modelValue', mode)"
       >{{ t(`review.mode.${mode}`) }}</CommonButton

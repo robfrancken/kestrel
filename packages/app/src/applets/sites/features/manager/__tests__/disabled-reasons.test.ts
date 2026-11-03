@@ -33,8 +33,6 @@ afterEach(() => {
 });
 
 const titleOf = (testId: string): string | null => byTestId(testId)?.getAttribute('title') ?? null;
-const disabled = (testId: string): boolean =>
-  (byTestId(testId) as HTMLButtonElement | null)?.disabled ?? false;
 
 describe('icon-only buttons', () => {
   it('the sidebar’s buttons name what they open', async () => {
@@ -55,15 +53,15 @@ describe('disabled buttons say why', () => {
     await showSites(app);
     await click('sites.system.open');
     await waitFor('sites.system.testNames.preview');
-    expect(titleOf('sites.system.testNames.preview')).toBeNull();
+    expect(reasonOf('sites.system.testNames.preview')).toBeNull();
     const store = useSystemStore();
     store.busy = true;
     await settle(10);
-    expect(disabled('sites.system.testNames.preview')).toBe(true);
-    expect(titleOf('sites.system.testNames.preview')).toBe('Wait for the change in progress to finish.');
+    expect(inert('sites.system.testNames.preview')).toBe(true);
+    expect(reasonOf('sites.system.testNames.preview')).toBe('Wait for the change in progress to finish.');
     store.busy = false;
     await settle(10);
-    expect(titleOf('sites.system.testNames.preview')).toBeNull();
+    expect(reasonOf('sites.system.testNames.preview')).toBeNull();
   });
 
   it('a native service: Stop says its change is in progress', async () => {
@@ -74,13 +72,13 @@ describe('disabled buttons say why', () => {
     const store = useNativeStore();
     store.busy = new Set(['postgres-18']);
     await settle(10);
-    expect(titleOf('sites.native.postgres-18.stop')).toBe(
+    expect(reasonOf('sites.native.postgres-18.stop')).toBe(
       'Wait for this service’s change in progress to finish.',
     );
-    expect(titleOf('sites.native.postgres-18.remove')).toBe(titleOf('sites.native.postgres-18.stop'));
+    expect(reasonOf('sites.native.postgres-18.remove')).toBe(reasonOf('sites.native.postgres-18.stop'));
     store.busy = new Set();
     await settle(10);
-    expect(titleOf('sites.native.postgres-18.stop')).toBeNull();
+    expect(reasonOf('sites.native.postgres-18.stop')).toBeNull();
   });
 
   it('Remove and delete data asks for the id first, then says nothing once it is typed', async () => {
@@ -89,12 +87,12 @@ describe('disabled buttons say why', () => {
     await click('sites.native.open');
     await click('sites.native.postgres-18.remove');
     await waitFor('sites.native.remove.dialog');
-    expect(titleOf('sites.native.remove.confirm')).toBeNull();
+    expect(reasonOf('sites.native.remove.confirm')).toBeNull();
     await click('sites.native.remove.data');
     await waitFor('sites.native.remove.typed');
-    expect(titleOf('sites.native.remove.confirm')).toBe('Type postgres-18 above first.');
+    expect(reasonOf('sites.native.remove.confirm')).toBe('Type postgres-18 above first.');
     await type('sites.native.remove.typed', 'postgres-18');
-    expect(titleOf('sites.native.remove.confirm')).toBeNull();
+    expect(reasonOf('sites.native.remove.confirm')).toBeNull();
   });
 
   it('Add site says to choose a folder first', async () => {
@@ -102,9 +100,34 @@ describe('disabled buttons say why', () => {
     await showSites(app);
     useManagerUiStore().openAdd();
     await waitFor('sites.add.submit');
-    expect(disabled('sites.add.submit')).toBe(true);
-    expect(titleOf('sites.add.submit')).toBe('Choose the folder the site lives in.');
-    expect(titleOf('sites.add.submitAndStart')).toBe(titleOf('sites.add.submit'));
+    expect(inert('sites.add.submit')).toBe(true);
+    expect(reasonOf('sites.add.submit')).toBe('Choose the folder the site lives in.');
+    expect(reasonOf('sites.add.submitAndStart')).toBe(reasonOf('sites.add.submit'));
+  });
+
+  // disabledReason rollout: a button that's off still takes focus, ignores presses and announces its reason.
+  it('keeps Preview focusable while a change runs, ignores presses and announces why', async () => {
+    app = await mountSites();
+    await showSites(app);
+    await click('sites.system.open');
+    await waitFor('sites.system.testNames.preview');
+    const store = useSystemStore();
+    const look = vi.spyOn(store, 'look').mockResolvedValue();
+    store.busy = true;
+    await settle(10);
+    const button = byTestId('sites.system.testNames.preview')!;
+    button.focus();
+    expect(document.activeElement).toBe(button);
+    expect(button.hasAttribute('disabled')).toBe(false);
+    button.click();
+    button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    await settle(10);
+    expect(look).not.toHaveBeenCalled();
+    expect(reasonOf('sites.system.testNames.preview')).toBe('Wait for the change in progress to finish.');
+    store.busy = false;
+    await settle(10);
+    await click('sites.system.testNames.preview');
+    expect(look).toHaveBeenCalledOnce();
   });
 
   it('a snapshot’s Restore says to stop the site first, then that a change is in progress', async () => {

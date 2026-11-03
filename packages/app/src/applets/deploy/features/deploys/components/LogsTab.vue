@@ -38,18 +38,13 @@ const byId = computed(() => new Map(view.sources.value.map((source) => [source.i
 const isShown = (source: string): boolean => view.shown.value.includes(source);
 const full = computed(() => view.shown.value.length >= DEPLOY_LOG_FOLLOWS_MAX);
 const earlier = computed(() => Object.values(view.logs.value).some(canReadEarlier));
-/** Why Follow, Load earlier lines or Refresh is off, each said once. */
+/** Why Follow, Load earlier lines or Refresh is off: no log picked, every log at its start, or a read. */
+const followOff = computed(() => (view.shown.value.length === 0 ? t('deploy.off.logs.pick') : null));
+const earlierOff = computed(() => (earlier.value ? null : (followOff.value ?? t('deploy.off.logs.atStart'))));
+const refreshOff = computed(() => (view.loading.value ? t('deploy.off.logs.loading') : null));
+/** Each reason said once, under the toolbar. */
 const off = computed(() =>
-  [
-    view.loading.value ? t('deploy.off.logs.loading') : null,
-    view.shown.value.length === 0
-      ? t('deploy.off.logs.pick')
-      : !earlier.value
-        ? t('deploy.off.logs.atStart')
-        : null,
-  ]
-    .filter((reason) => reason !== null)
-    .join(' '),
+  [refreshOff.value, earlierOff.value ?? followOff.value].filter((reason) => reason !== null).join(' '),
 );
 const dropped = computed(() => Object.values(view.dropped.value).reduce((sum, n) => sum + n, 0));
 const read = computed(() => view.shown.value.every((source) => view.logs.value[source] !== undefined));
@@ -133,7 +128,7 @@ function onScroll(): void {
         size="sm"
         :variant="view.following.value ? 'secondary' : 'ghost'"
         :aria-pressed="view.following.value"
-        :disabled="view.shown.value.length === 0"
+        :disabled-reason="followOff"
         data-testid="deploy.logs.follow"
         @click="view.setFollowing(!view.following.value)"
       >
@@ -143,7 +138,7 @@ function onScroll(): void {
       <CommonButton
         size="sm"
         variant="ghost"
-        :disabled="!earlier"
+        :disabled-reason="earlierOff"
         data-testid="deploy.logs.earlier"
         @click="view.readEarlier()"
       >
@@ -158,7 +153,7 @@ function onScroll(): void {
         size="sm"
         variant="ghost"
         class="ml-auto"
-        :disabled="view.loading.value"
+        :disabled-reason="refreshOff"
         data-testid="deploy.logs.refresh"
         @click="view.load(true)"
       >

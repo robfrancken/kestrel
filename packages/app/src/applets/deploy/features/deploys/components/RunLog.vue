@@ -20,6 +20,8 @@ const store = useRunStore();
 const rows = computed(() =>
   store.log.partial === '' ? store.log.lines : [...store.log.lines, store.log.partial],
 );
+/** Why Copy is off: the log has no lines yet. */
+const copyOff = computed(() => (rows.value.length === 0 ? t('deploy.off.runLog') : null));
 const follow = shallowRef(true);
 const scroller = useTemplateRef<HTMLElement>('scroller');
 const virtualizer = useVirtualizer<HTMLElement, HTMLElement>(
@@ -61,7 +63,7 @@ async function copy(): Promise<void> {
         size="sm"
         variant="ghost"
         class="ml-auto"
-        :disabled="rows.length === 0"
+        :disabled-reason="copyOff"
         data-testid="deploy.run.copy"
         @click="copy"
       >
@@ -69,12 +71,8 @@ async function copy(): Promise<void> {
         {{ t('deploy.run.copy') }}
       </CommonButton>
     </div>
-    <p
-      v-if="rows.length === 0"
-      class="text-text-3 shrink-0 text-xs"
-      data-testid="deploy.run.copy.disabledReason"
-    >
-      {{ t('deploy.off.runLog') }}
+    <p v-if="copyOff" class="text-text-3 shrink-0 text-xs" data-testid="deploy.run.copy.disabledReason">
+      {{ copyOff }}
     </p>
     <div
       ref="scroller"

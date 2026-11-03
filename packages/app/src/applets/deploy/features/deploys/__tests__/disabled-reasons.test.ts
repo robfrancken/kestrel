@@ -1,8 +1,10 @@
 import type { DeployTarget } from '@suite/contracts';
+import { flushPromises } from '@vue/test-utils';
 import { afterEach, describe, expect, it } from 'vitest';
 import { defineComponent, h, reactive, type Component } from 'vue';
 
 import { renderBefore } from '#app/shell/__tests__/harness';
+import { inert, reasonOf } from '#app/shell/__tests__/tooltip';
 import DeployEmpty from '../components/DeployEmpty.vue';
 import TargetToolbar from '../components/TargetToolbar.vue';
 import { EMPTY_RUN_LOG } from '../composables/log';
@@ -25,7 +27,8 @@ import {
 
 // UI clarity, pass 2: a disabled button says why beside it, in the user's terms, and the reason changes, or goes, as
 // its condition does. One test a component, on the mock's `deploy` scenario; a request held at the transport keeps a
-// busy state on screen.
+// busy state on screen. Since the disabledReason rollout, the button also announces the same reason itself (`reasonOf`)
+// and stays focusable while it's off (`inert`).
 
 let app: TestApp | null = null;
 let unmount: (() => void) | null = null;
@@ -42,8 +45,9 @@ function renderLive(mounted: TestApp, component: Component, props: () => Record<
 }
 
 const reason = (testId: string): string | null => byTestId(testId)?.textContent?.trim() ?? null;
+/** Off either way: disabled, or inert with its reason. */
 const disabled = (testId: string): boolean =>
-  (byTestId(testId) as HTMLButtonElement | null)?.disabled ?? false;
+  inert(testId) || ((byTestId(testId) as HTMLButtonElement | null)?.disabled ?? false);
 
 /** Opens staging's failed seeded run. */
 async function failedRun(mounted: TestApp): Promise<void> {
@@ -72,12 +76,34 @@ describe('the toolbar', () => {
     expect(reason('deploy.toolbar.disabledReason')).toBe(
       'Staging can’t deploy until a server is linked to it.',
     );
+    for (const id of ['deploy.toolbar.deploy', 'deploy.toolbar.rollback', 'deploy.toolbar.checks'])
+      expect(reasonOf(id)).toBe('Staging can’t deploy until a server is linked to it.');
     target.problem = 'severalServers';
     await until(() => reason('deploy.toolbar.disabledReason')?.includes('more than one server') === true);
     target.problem = 'recipeNotApproved';
     await until(() => !disabled('deploy.toolbar.deploy'));
     // The workbench's own toolbar says nothing either: staging deploys.
     expect(byTestId('deploy.toolbar.disabledReason')).toBeNull();
+  });
+});
+
+describe('a button that is off (disabledReason rollout)', () => {
+  it('takes focus, ignores click and Enter, and announces its reason', async () => {
+    app = await mountDeploy();
+    await app.shell.commands.execute('app.switchApplet', { appletId: 'deploy' });
+    await waitFor('deploy.target.staging', 30_000);
+    const target = reactive<DeployTarget>({ ...useTargetsStore().target('staging')!, problem: 'noServer' });
+    renderLive(app, TargetToolbar, () => ({ target, releases: null }));
+    const deploy = byTestId('deploy.toolbar.deploy')!;
+    deploy.focus();
+    expect(document.activeElement).toBe(deploy);
+    expect(deploy.hasAttribute('disabled')).toBe(false);
+    deploy.click();
+    deploy.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    await flushPromises();
+    // Pressed while on, it opens the Deploy sheet (`plan()` below).
+    expect(byTestId('deploy.sheet.ref')).toBeNull();
+    expect(reasonOf('deploy.toolbar.deploy')).toBe('Staging can’t deploy until a server is linked to it.');
   });
 });
 
@@ -93,6 +119,7 @@ describe('an empty state', () => {
     });
     renderLive(app, DeployEmpty, () => ({ ...props }));
     expect(reason('deploy.empty.demo.disabledReason')).toBe('Why not.');
+    expect(reasonOf('deploy.empty.demo.action')).toBe('Why not.');
     props.disabled = false;
     await until(() => byTestId('deploy.empty.demo.disabledReason') === null);
   });
@@ -108,6 +135,7 @@ describe('Releases', () => {
     const held = hold(app, 'deploy.releases.list');
     await click('deploy.releases.refresh');
     expect(reason('deploy.releases.disabledReason')).toBe('Reading the releases on the server…');
+    expect(reasonOf('deploy.releases.refresh')).toBe('Reading the releases on the server…');
     held.release();
     await until(() => byTestId('deploy.releases.disabledReason') === null);
   });
@@ -122,6 +150,7 @@ describe('the Recipe tab', () => {
     expect(byTestId('deploy.recipe.save.disabledReason')).toBeNull();
     await type('deploy.recipe.php', 'eight');
     expect(reason('deploy.recipe.save.disabledReason')).toBe('Fix the highlighted field first.');
+    expect(reasonOf('deploy.recipe.save')).toBe('Fix the highlighted field first.');
     await type('deploy.recipe.php', '8.4');
     expect(byTestId('deploy.recipe.save.disabledReason')).toBeNull();
   });
@@ -136,6 +165,7 @@ describe('the Logs tab', () => {
     await click('deploy.logs.source.app');
     await until(() => disabled('deploy.logs.follow'));
     expect(reason('deploy.logs.disabledReason')).toContain('Pick a log below to follow it');
+    expect(reasonOf('deploy.logs.follow')).toBe('Pick a log below to follow it or load its earlier lines.');
     await click('deploy.logs.source.app');
     await until(() => !disabled('deploy.logs.follow'));
     expect(reason('deploy.logs.disabledReason') ?? '').not.toContain('Pick a log');
@@ -149,6 +179,7 @@ describe('the .env editor', () => {
     await showTab('environment');
     await waitFor('deploy.env.key.OLD_FLAG');
     expect(reason('deploy.env.save.disabledReason')).toBe('Change, add or remove a key to save.');
+    expect(reasonOf('deploy.env.save')).toBe('Change, add or remove a key to save.');
     await click('deploy.env.key.OLD_FLAG.remove');
     expect(byTestId('deploy.env.save.disabledReason')).toBeNull();
     expect(disabled('deploy.env.save')).toBe(false);
@@ -164,6 +195,7 @@ describe('the deploy key', () => {
     const held = hold(app, 'deploy.repoKey.create');
     await click('deploy.repoKey.create');
     expect(reason('deploy.repoKey.disabledReason')).toBe('Waiting for the server to answer…');
+    expect(reasonOf('deploy.repoKey.create')).toBe('Waiting for the server to answer…');
     held.release();
     await click('projects.confirm.run');
     await until(() => byTestId('deploy.repoKey.disabledReason') === null);
@@ -194,6 +226,7 @@ describe('the plan', () => {
     expect(byTestId('deploy.plan.disabledReason')).toBeNull();
     store.run = { ...store.run, plan: { ...shown, rung: { rung: 'block', source: 'team', team: null } } };
     await until(() => reason('deploy.plan.disabledReason') === 'Deploys to Staging are blocked (team).');
+    expect(reasonOf('deploy.plan.approve')).toBe('Deploys to Staging are blocked (team).');
   });
 });
 
@@ -205,6 +238,7 @@ describe('Checks', () => {
     await click('deploy.toolbar.checks');
     await waitFor('deploy.checks.run.disabledReason');
     expect(reason('deploy.checks.run.disabledReason')).toBe('The checks are running.');
+    expect(reasonOf('deploy.checks.run')).toBe('The checks are running.');
     held.release();
     await until(() => byTestId('deploy.checks.run.disabledReason') === null);
   });
@@ -219,6 +253,7 @@ describe('the Deploy sheet', () => {
     const held = hold(app, 'deploy.start');
     await click('deploy.sheet.start');
     expect(reason('deploy.sheet.start.disabledReason')).toBe('Starting the deploy…');
+    expect(reasonOf('deploy.sheet.start')).toBe('Starting the deploy…');
     held.release();
     await until(() => byTestId('deploy.sheet.start.disabledReason') === null);
   });
@@ -231,6 +266,7 @@ describe('the recipe approval', () => {
     const held = hold(app, 'deploy.recipe.approve');
     await click('deploy.approval.review');
     expect(reason('deploy.approval.review.disabledReason')).toBe('Waiting for the approval to finish…');
+    expect(reasonOf('deploy.approval.review')).toBe('Waiting for the approval to finish…');
     held.release();
     await until(() => byTestId('deploy.approval.review.disabledReason') === null);
   });
@@ -243,6 +279,7 @@ describe('Investigate', () => {
     const held = hold(app, 'deploy.env.changedSince');
     await click('deploy.run.investigate.envKeys');
     expect(reason('deploy.run.investigate.envKeys.disabledReason')).toContain('Comparing the .env keys');
+    expect(reasonOf('deploy.run.investigate.envKeys')).toContain('Comparing the .env keys');
     held.release();
     await until(() => byTestId('deploy.run.investigate.envKeys.disabledReason') === null);
   });
@@ -258,6 +295,7 @@ describe('the run log', () => {
     await until(
       () => reason('deploy.run.copy.disabledReason') === 'Nothing to copy yet: the log has no lines.',
     );
+    expect(reasonOf('deploy.run.copy')).toBe('Nothing to copy yet: the log has no lines.');
   });
 });
 
@@ -272,6 +310,7 @@ describe('smoke checks', () => {
     const held = hold(app, 'deploy.smoke.run');
     await click('deploy.smoke.run');
     expect(reason('deploy.smoke.run.disabledReason')).toBe('The smoke checks are running.');
+    expect(reasonOf('deploy.smoke.run')).toBe('The smoke checks are running.');
     held.release();
     await until(() => textOf('deploy.smoke.state') === 'Failed');
     await until(() => byTestId('deploy.smoke.run.disabledReason') === null);
@@ -288,6 +327,7 @@ describe('the CI tab', () => {
     const planned = hold(app, 'deploy.ci.plan');
     await click('deploy.ci.install');
     expect(reason('deploy.ci.disabledReason')).toBe('Waiting for the server to answer…');
+    expect(reasonOf('deploy.ci.install')).toBe('Waiting for the server to answer…');
     planned.release();
     await waitFor('deploy.ci.plan');
     expect(byTestId('deploy.ci.disabledReason')).toBeNull();
@@ -295,6 +335,7 @@ describe('the CI tab', () => {
     const applied = hold(app, 'deploy.ci.apply');
     await click('deploy.ci.plan.apply');
     expect(reason('deploy.ci.plan.apply.disabledReason')).toBe('Waiting for the server to answer…');
+    expect(reasonOf('deploy.ci.plan.apply')).toBe('Waiting for the server to answer…');
     applied.release();
     if (await waitFor('projects.confirm.run').catch(() => null)) await click('projects.confirm.run');
     const read = statuses.length;

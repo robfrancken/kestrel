@@ -1,17 +1,17 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { reasonOf } from '#app/shell/__tests__/tooltip';
 import { byTestId, click, mountCode, openMenu, openScratchpad, settle, waitFor, type TestApp } from './helpers';
 
 // UI clarity, pass 2 (2026-11-03): the user can tell why a button is off before pressing it. A disabled button's
-// tooltip gives the first reason it is off, and changes as that reason goes away. The tooltip is the button's `title`.
+// tooltip gives the first reason it is off, and changes as that reason goes away. The tooltip is CommonButton's own,
+// from its disabledReason, which keyboards and screen readers reach as its aria-describedby text.
 
 let app: TestApp | null = null;
 afterEach(() => {
   app?.unmount();
   app = null;
 });
-
-const titleOf = (testId: string): string | null => byTestId(testId)?.getAttribute('title') ?? null;
 
 async function choose(item: string): Promise<void> {
   await openMenu('code.target.trigger');
@@ -29,11 +29,11 @@ describe('disabled buttons say why', () => {
     kind.value = 'server';
     kind.dispatchEvent(new Event('change', { bubbles: true }));
     await settle(20);
-    expect(titleOf('code.targetDialog.save')).toBe('Give a folder that starts with /, and for Docker a service.');
+    expect(reasonOf('code.targetDialog.save')).toBe('Give a folder that starts with /, and for Docker a service.');
     const path = byTestId('code.targetDialog.path') as HTMLInputElement;
     path.value = '/var/www/html';
     path.dispatchEvent(new Event('input', { bubbles: true }));
     await settle();
-    expect(titleOf('code.targetDialog.save')).toBeNull();
+    expect(reasonOf('code.targetDialog.save')).toBeNull();
   });
 });

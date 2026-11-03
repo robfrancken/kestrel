@@ -114,7 +114,7 @@ function useCustom(): void {
         size="xs"
         class="max-w-64 min-w-0"
         :aria-label="t('review.checklist.pickerLabel', { name: label })"
-        :title="props.disabled ? t('review.why.superseded') : undefined"
+        :disabled-reason="props.disabled ? t('review.why.superseded') : undefined"
         data-testid="review.checklist.picker"
       >
         <span class="truncate">{{ label }}</span>
@@ -181,8 +181,7 @@ function useCustom(): void {
           t('review.explore.cancel')
         }}</CommonButton>
         <CommonButton
-          :disabled="!charterValid"
-          :title="exploreWhy"
+          :disabled-reason="exploreWhy"
           data-testid="review.explore.use"
           @click="useExplore"
           >{{ t('review.explore.use') }}</CommonButton
@@ -225,8 +224,7 @@ function useCustom(): void {
           >{{ t('review.checklist.customCancel') }}</CommonButton
         >
         <CommonButton
-          :disabled="!valid"
-          :title="customWhy"
+          :disabled-reason="customWhy"
           data-testid="review.checklist.customUse"
           @click="useCustom"
           >{{ t('review.checklist.customUse') }}</CommonButton

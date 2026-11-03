@@ -52,7 +52,7 @@ const runWhy = computed(() => {
   if (branch.planning) return t('sites.branch.why.planning');
   if (branch.applying) return t('sites.why.busy');
   const plan = branch.plan;
-  if (plan === null) return branch.problem ?? t('sites.branch.why.noPlan');
+  if (plan === null) return branch.problem || t('sites.branch.why.noPlan');
   const text = plan.approval.typedText;
   return text !== null && branch.typed !== text ? t('sites.branch.typed', { text }) : undefined;
 });
@@ -180,8 +180,7 @@ function showSite(): void {
           }}</CommonButton>
           <CommonButton
             :variant="kind === 'create' || kind === 'update' ? 'default' : 'destructive'"
-            :disabled="!branch.ready"
-            :title="runWhy"
+            :disabled-reason="runWhy"
             data-testid="sites.branch.run"
             @click="branch.apply()"
           >

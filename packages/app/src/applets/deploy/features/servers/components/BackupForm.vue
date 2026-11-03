@@ -18,6 +18,7 @@ import {
   SCHEDULE_KINDS,
   type BackupField,
 } from '../composables/backups';
+import { useChangesOff } from '../composables/changes-off';
 import { useChangesStore } from '../stores/changes';
 
 // Add or edit a backup timer (deploy Phase 4 plan §3.4, PR 8; DEPLOY-41). Each value is read with the contract's own
@@ -29,6 +30,7 @@ const props = defineProps<{ backup: ServerBackup | null; taken: readonly string[
 const emit = defineEmits<{ close: [] }>();
 const { t } = useI18n();
 const changes = useChangesStore();
+const changesOff = useChangesOff();
 
 const draft = ref(props.backup ? draftOfBackup(props.backup) : blankBackup(props.engine));
 const initial = { ...draft.value };
@@ -176,7 +178,7 @@ const TEXT = ['slug', 'database', 'keep'] as const;
       <CommonButton
         type="submit"
         size="sm"
-        :disabled="changes.busy"
+        :disabled-reason="changesOff"
         data-testid="deploy.server.backups.form.review"
         >{{ t('deploy.server.review') }}</CommonButton
       >

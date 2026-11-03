@@ -27,6 +27,8 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ apply: []; cancel: [] }>();
 const { t } = useI18n();
+/** Why Apply waits: an answer on its way. */
+const applyOff = computed(() => (props.busy ? t('deploy.off.ci') : null));
 
 const revoke = computed(() => props.plan.action === 'revoke');
 /** What the apply button says it does to the key: installs one, or replaces the one the Server has. */
@@ -109,7 +111,7 @@ const sections = computed(() =>
       <CommonButton
         size="sm"
         :variant="revoke ? 'destructive' : 'default'"
-        :disabled="busy"
+        :disabled-reason="applyOff"
         data-testid="deploy.ci.plan.apply"
         @click="emit('apply')"
       >
@@ -120,8 +122,8 @@ const sections = computed(() =>
         t('deploy.ci.plan.cancel')
       }}</CommonButton>
     </div>
-    <p v-if="busy" class="text-text-3" data-testid="deploy.ci.plan.apply.disabledReason">
-      {{ t('deploy.off.ci') }}
+    <p v-if="applyOff" class="text-text-3" data-testid="deploy.ci.plan.apply.disabledReason">
+      {{ applyOff }}
     </p>
     <p v-if="!revoke" class="text-text-2" data-testid="deploy.ci.plan.applyHint">
       {{ t(`deploy.ci.plan.applyHint.${keyAction}`) }}

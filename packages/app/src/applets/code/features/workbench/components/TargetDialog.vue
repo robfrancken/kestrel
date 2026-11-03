@@ -257,8 +257,7 @@ async function save(): Promise<void> {
           t('code.targetDialog.cancel')
         }}</CommonButton>
         <CommonButton
-          :disabled="!hasFile || !valid || saving || unread"
-          :title="saveWhy"
+          :disabled-reason="saveWhy"
           data-testid="code.targetDialog.save"
           @click="save"
           >{{ t('code.targetDialog.save') }}</CommonButton

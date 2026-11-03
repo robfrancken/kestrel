@@ -23,6 +23,8 @@ const store = useTargetsStore();
 const ui = useDeployUiStore();
 const checks = shallowRef<DeployCheck[] | null>(null);
 const running = shallowRef(false);
+/** Why Run checks is off: the checks are running. */
+const runOff = computed(() => (running.value ? t('deploy.off.checks') : null));
 
 const TONE = { ok: 'success', warn: 'warning', fail: 'danger' } as const;
 const lock = computed(() => checks.value?.find((check) => check.id === 'lock')?.lock ?? null);
@@ -68,13 +70,13 @@ watch(
 <template>
   <div class="grid gap-3 px-4 py-3" data-testid="deploy.checks">
     <div class="flex items-center gap-2">
-      <CommonButton size="sm" :disabled="running" data-testid="deploy.checks.run" @click="run">
+      <CommonButton size="sm" :disabled-reason="runOff" data-testid="deploy.checks.run" @click="run">
         <ListChecks class="size-3.5" aria-hidden="true" />
         {{ t('deploy.checks.run') }}
       </CommonButton>
       <CommonSpinner v-if="running" class="text-text-3 size-3.5" aria-hidden="true" />
-      <span v-if="running" class="text-text-3 text-xs" data-testid="deploy.checks.run.disabledReason">{{
-        t('deploy.off.checks')
+      <span v-if="runOff" class="text-text-3 text-xs" data-testid="deploy.checks.run.disabledReason">{{
+        runOff
       }}</span>
       <CommonButton
         v-if="lock?.breakable"

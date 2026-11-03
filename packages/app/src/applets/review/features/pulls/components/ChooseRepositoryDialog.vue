@@ -128,8 +128,7 @@ async function submit(): Promise<void> {
           t('review.choose.cancel')
         }}</CommonButton>
         <CommonButton
-          :disabled="text.trim() === '' || busy"
-          :title="text.trim() === '' ? t('review.why.repository') : busy ? t('review.why.busy') : undefined"
+          :disabled-reason="text.trim() === '' ? t('review.why.repository') : busy ? t('review.why.busy') : undefined"
           data-testid="review.choose.submit"
           @click="submit"
           >{{ t('review.choose.submit') }}</CommonButton

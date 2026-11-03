@@ -29,7 +29,12 @@ const ctx = servers();
 const run = computed(() => runs.run!);
 const final = computed(() => isFinalRun(run.value.state));
 /** Why Stop, Continue, Plan again or Save wait: an answer on its way, or the Server record not read yet. */
-const off = computed(() => (runs.busy || provision.busy ? t('deploy.server.off.busy') : null));
+const runsOff = computed(() => (runs.busy ? t('deploy.server.off.busy') : null));
+const planOff = computed(() => (provision.busy ? t('deploy.server.off.busy') : null));
+const off = computed(() => runsOff.value ?? planOff.value);
+const saveOff = computed(
+  () => runsOff.value ?? (page.server === null ? t('deploy.server.off.noServer') : null),
+);
 const stoppedAt = computed(() => {
   const id = run.value.failedModule;
   return id === null ? null : t(`deploy.provision.module.${id}`);
@@ -98,7 +103,7 @@ const linkEnvironments = (): void =>
         size="sm"
         variant="outline"
         class="ml-auto"
-        :disabled="runs.busy"
+        :disabled-reason="runsOff"
         data-testid="deploy.provision.cancel"
         @click="runs.cancel()"
       >
@@ -134,7 +139,7 @@ const linkEnvironments = (): void =>
       <span class="min-w-0 flex-1">{{ t('deploy.provision.run.detached') }}</span>
       <CommonButton
         size="sm"
-        :disabled="runs.busy"
+        :disabled-reason="runsOff"
         data-testid="deploy.provision.resume"
         @click="runs.resume()"
       >
@@ -170,7 +175,7 @@ const linkEnvironments = (): void =>
       v-if="run.state === 'failed' || run.state === 'cancelled'"
       size="sm"
       class="justify-self-start"
-      :disabled="provision.busy"
+      :disabled-reason="planOff"
       data-testid="deploy.provision.planAgain"
       @click="planAgain"
     >
@@ -197,7 +202,7 @@ const linkEnvironments = (): void =>
         <CommonButton
           v-else
           size="sm"
-          :disabled="runs.busy || page.server === null"
+          :disabled-reason="saveOff"
           data-testid="deploy.provision.saveDeployServer"
           @click="runs.saveDeployServer()"
           >{{

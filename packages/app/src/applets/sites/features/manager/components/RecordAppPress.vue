@@ -57,8 +57,7 @@ async function confirm(): Promise<void> {
           t('sites.requests.cancel')
         }}</CommonButton>
         <CommonButton
-          :disabled="busy"
-          :title="busy ? t('sites.why.busy') : undefined"
+          :disabled-reason="busy ? t('sites.why.busy') : undefined"
           data-testid="sites.requests.recordApp.confirm"
           @click="confirm"
           >{{ t('sites.requests.recordAppConfirm') }}</CommonButton

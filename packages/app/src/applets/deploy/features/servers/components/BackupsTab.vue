@@ -7,6 +7,7 @@ import { useI18n } from 'vue-i18n';
 
 import EmptyState from '#app/shared/components/EmptyState.vue';
 import { formatDateTime } from '#app/shared/dates';
+import { useChangesOff } from '../composables/changes-off';
 import { backupFolder, bytesOf, defaultEngine, scheduleTime } from '../composables/backups';
 import { canChange, facts, unitText } from '../composables/view';
 import { useBackupsStore } from '../stores/backups';
@@ -25,6 +26,7 @@ const { t } = useI18n();
 const page = useServerPageStore();
 const store = useBackupsStore();
 const changes = useChangesStore();
+const changesOff = useChangesOff();
 
 const locked = computed(() => page.probe !== null && !canChange(page.probe.privilege));
 watch(
@@ -92,7 +94,7 @@ const actionsOf = (slug: string): { id: string; request: ServerChangeRequest }[]
         v-if="form === null"
         size="sm"
         variant="outline"
-        :disabled="addOff !== null"
+        :disabled-reason="addOff"
         data-testid="deploy.server.backups.add"
         @click="form = { backup: null }"
       >
@@ -172,7 +174,7 @@ const actionsOf = (slug: string): { id: string; request: ServerChangeRequest }[]
             <CommonButton
               size="sm"
               variant="outline"
-              :disabled="changes.busy"
+              :disabled-reason="changesOff"
               :data-testid="`deploy.server.backups.${backup.slug}.edit`"
               @click="form = { backup }"
               >{{ t('deploy.server.backups.edit') }}</CommonButton
@@ -182,7 +184,7 @@ const actionsOf = (slug: string): { id: string; request: ServerChangeRequest }[]
               :key="action.id"
               size="sm"
               :variant="action.id === 'purge' ? 'destructive' : 'outline'"
-              :disabled="changes.busy"
+              :disabled-reason="changesOff"
               :data-testid="`deploy.server.backups.${backup.slug}.${action.id}`"
               @click="changes.reviewHere(action.request)"
               >{{ t(`deploy.server.backups.action.${action.id}`) }}</CommonButton
@@ -232,7 +234,7 @@ const actionsOf = (slug: string): { id: string; request: ServerChangeRequest }[]
           <CommonButton
             size="sm"
             variant="destructive"
-            :disabled="changes.busy"
+            :disabled-reason="changesOff"
             :data-testid="`deploy.server.backups.keptDumps.${slug}.purge`"
             @click="changes.reviewHere({ area: 'backup', action: 'remove', slug, purge: true })"
             >{{ t('deploy.server.backups.action.deleteDumps') }}</CommonButton

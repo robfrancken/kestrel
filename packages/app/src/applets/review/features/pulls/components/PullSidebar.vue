@@ -155,9 +155,9 @@ const initials = computed(() =>
         variant="ghost"
         size="icon-xs"
         class="text-text-2 shrink-0"
-        :disabled="store.repository === null || store.loadingPulls"
+        :disabled-reason="refreshWhy"
         :aria-label="t('review.command.refresh')"
-        :title="refreshWhy ?? t('review.command.refresh')"
+        :title="refreshWhy ? undefined : t('review.command.refresh')"
         data-testid="review.pulls.refresh"
         @click="store.runCommand('review.refresh')"
       >

@@ -24,6 +24,7 @@ defineEmits<{ action: [] }>();
       <div v-if="action" class="flex items-center justify-center gap-2.5">
         <CommonButton
           :disabled="disabled"
+          :disabled-reason="disabled ? reason : null"
           :data-testid="`deploy.empty.${state}.action`"
           @click="$emit('action')"
           >{{ action }}</CommonButton

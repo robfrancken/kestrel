@@ -33,7 +33,6 @@ const off = computed(() => {
         project: store.project?.name ?? '',
       });
 });
-const deployable = computed(() => off.value === null);
 const live = computed(() => liveRelease(props.releases));
 const liveAge = computed(() => age(live.value?.activatedAt ?? null, Date.now()));
 
@@ -81,7 +80,7 @@ const run = (id: string): void =>
       <CommonButton
         size="sm"
         variant="outline"
-        :disabled="!deployable"
+        :disabled-reason="off"
         data-testid="deploy.toolbar.rollback"
         @click="ui.select(target.environmentKey, 'releases')"
       >
@@ -91,7 +90,7 @@ const run = (id: string): void =>
       <CommonButton
         size="sm"
         variant="outline"
-        :disabled="!deployable"
+        :disabled-reason="off"
         data-testid="deploy.toolbar.checks"
         @click="run('deploy.runChecks')"
       >
@@ -100,7 +99,7 @@ const run = (id: string): void =>
       </CommonButton>
       <CommonButton
         size="sm"
-        :disabled="!deployable"
+        :disabled-reason="off"
         data-testid="deploy.toolbar.deploy"
         @click="run('deploy.deploy')"
       >

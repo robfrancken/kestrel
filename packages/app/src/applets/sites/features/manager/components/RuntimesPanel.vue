@@ -110,8 +110,7 @@ function update(runtime: ManagedRuntime): void {
                   <CommonButton
                     size="sm"
                     variant="ghost"
-                    :disabled="runtime.inUse || store.removing === runtimeKey(runtime)"
-                    :title="removeWhy(runtime)"
+                    :disabled-reason="removeWhy(runtime)"
                     :data-testid="id(runtime, 'remove')"
                     @click="store.remove(runtime)"
                   >

@@ -7,6 +7,7 @@ import { useSiteLogsStore } from '../stores/logs';
 import {
   byTestId,
   click,
+  inert,
   mountSites,
   otherWindow,
   PROJECT_IDS,
@@ -163,7 +164,7 @@ describe('the sites.runBranch hand-off', () => {
     await settle(PLAN_DELAY_MS + 50);
     expect(textOf('sites.branch.hint')).toContain('Not a branch name');
     expect(byTestId('sites.branch.plan')).toBeNull();
-    expect((byTestId('sites.branch.run') as HTMLButtonElement).disabled).toBe(true);
+    expect(inert('sites.branch.run')).toBe(true);
     expect(plans).toHaveLength(2);
   });
 
@@ -282,12 +283,11 @@ describe('a branch site', () => {
     expect(textOf('sites.branch.plan.warning.dirtyWorktree')).toContain('aren’t committed');
     expect(textOf('sites.branch.plan.keepsBranch')).toContain('never deletes a branch');
     expect(textOf('sites.branch.plan.step.removeWorktree')).toContain('--force');
-    const run = byTestId('sites.branch.run') as HTMLButtonElement;
-    expect(run.disabled).toBe(true);
+    expect(inert('sites.branch.run')).toBe(true);
     await type('sites.branch.typed', 'feature');
-    expect(run.disabled).toBe(true);
+    expect(inert('sites.branch.run')).toBe(true);
     await type('sites.branch.typed', 'feature-x');
-    expect(run.disabled).toBe(false);
+    expect(inert('sites.branch.run')).toBe(false);
     const planId = useBranchStore().plan?.planId;
     await click('sites.branch.run');
     await click('projects.confirm.run');

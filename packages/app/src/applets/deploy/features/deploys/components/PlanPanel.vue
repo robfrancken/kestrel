@@ -78,8 +78,9 @@ const needsReason = computed(() => plan.value.warnings.includes('gateNotMet'));
 const canApprove = computed(() => !needsReason.value || reason.value.trim() !== '');
 const approve = () => emit('approve', needsReason.value ? reason.value.trim() : undefined);
 /** Why the plan's buttons are off: an answer on its way, then for approve a block or a missing override reason. */
+const busyOff = computed(() => (props.busy ? t('deploy.off.plan.busy') : null));
 const off = computed(() => {
-  if (props.busy) return t('deploy.off.plan.busy');
+  if (busyOff.value !== null) return busyOff.value;
   if (needsRefresh.value) return null;
   if (blocked.value)
     return t('deploy.off.plan.blocked', { environment: props.environment, source: rungSource.value });
@@ -285,7 +286,7 @@ const review = computed(() =>
         <CommonButton
           size="sm"
           variant="outline"
-          :disabled="busy"
+          :disabled-reason="busyOff"
           data-testid="deploy.plan.discard"
           @click="$emit('discard')"
           >{{ t('deploy.plan.discard') }}</CommonButton
@@ -293,7 +294,7 @@ const review = computed(() =>
         <CommonButton
           v-if="needsRefresh"
           size="sm"
-          :disabled="busy"
+          :disabled-reason="busyOff"
           data-testid="deploy.plan.refresh"
           @click="$emit('refresh')"
           >{{ t('deploy.plan.refresh') }}</CommonButton
@@ -301,7 +302,7 @@ const review = computed(() =>
         <CommonButton
           v-else
           size="sm"
-          :disabled="off !== null"
+          :disabled-reason="off"
           data-testid="deploy.plan.approve"
           @click="approve"
           >{{
