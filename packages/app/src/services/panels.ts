@@ -1,7 +1,7 @@
 import { shallowRef } from 'vue';
 
 import { inApplet, type Registry } from '../shell/registry';
-import type { useWorkspaceStore } from '../shell/stores/workspace';
+import { DATABASE_APPLET, type useWorkspaceStore } from '../shell/stores/workspace';
 import type { PanelService } from '../shell/types';
 
 type Workspace = ReturnType<typeof useWorkspaceStore>;
@@ -10,7 +10,10 @@ type Workspace = ReturnType<typeof useWorkspaceStore>;
 export function createPanelService(
   workspace: Workspace,
   registry: Registry,
-): PanelService & { toggleLocation(location: 'sidebar' | 'right' | 'bottom'): void } {
+): PanelService & {
+  toggleLocation(location: 'sidebar' | 'right' | 'bottom'): void;
+  available(location: 'right' | 'bottom'): boolean;
+} {
   const sidebarActive = shallowRef<string | null>(null);
   const find = (panelId: string) => registry.panels.find((p) => p.id === panelId);
   // Only the applet on screen's panels (and suite-wide ones) fill its right and bottom panels.
@@ -52,6 +55,17 @@ export function createPanelService(
       if (location === 'sidebar') return workspace.layout.sidebarWidth > 0 ? sidebarActive.value : null;
       const slot = location === 'right' ? workspace.layout.rightPanel : workspace.layout.bottomPanel;
       return slot.open ? (slot.view ?? firstAt(location)) : null;
+    },
+    /**
+     * Whether the window shows a panel there: only the database applet's connection workspace has right and bottom
+     * panels, and only when a panel is registered there for it.
+     */
+    available(location: 'right' | 'bottom') {
+      return (
+        workspace.activeApplet === DATABASE_APPLET &&
+        workspace.activeConnectionId !== null &&
+        firstAt(location) !== null
+      );
     },
     /** app.toggleSidebar / toggleRightPanel / toggleBottomPanel. */
     toggleLocation(location: 'sidebar' | 'right' | 'bottom') {

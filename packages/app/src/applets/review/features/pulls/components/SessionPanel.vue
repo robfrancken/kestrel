@@ -63,14 +63,21 @@ const moved = computed(() => session.value !== null && headMoved(session.value))
 const retargeted = computed(() => session.value !== null && baseChanged(session.value));
 const withdrawable = computed(() => session.value !== null && canWithdraw(session.value));
 
+/** The comparison with the session's head, once it is in. */
+const compared = computed(() => {
+  const found = sessions.comparison;
+  return found === null || found.headSha !== session.value?.headSha ? null : compareLine(found);
+});
+/** The history was rewritten: no result holds, so Update tests every step again (UI clarity audit 2, item 12). */
+const rewritten = computed(() => compared.value?.kind === 'rewritten');
+
 /** The head-moved banner's line: from the comparison once it is in, else the head and the tested commit. */
 const movedText = computed(() => {
   const shown = session.value;
   if (!shown) return '';
-  const found = sessions.comparison;
-  if (found === null || found.headSha !== shown.headSha)
+  const line = compared.value;
+  if (line === null)
     return t('review.banner.headMoved', { head: sha7(shown.headSha), tested: sha7(shown.testedSha) });
-  const line = compareLine(found);
   if (line.kind === 'rewritten')
     return t('review.banner.rewritten', { head: line.head, tested: line.tested });
   const commits = t(
@@ -178,13 +185,19 @@ const finish = (): void => store.runCommand('review.finish');
           <CommonButton
             size="xs"
             :disabled-reason="updateWhy"
-            :title="updateWhy ? undefined : t('review.banner.updateHint')"
+            :title="
+              updateWhy
+                ? undefined
+                : t(rewritten ? 'review.banner.updateRewrittenHint' : 'review.banner.updateHint')
+            "
             data-testid="review.banner.update"
             @click="update"
             >{{
               updating
                 ? t('review.banner.updating')
-                : t('review.banner.update', { head: sha7(session.headSha) })
+                : t(rewritten ? 'review.banner.updateRewritten' : 'review.banner.update', {
+                    head: sha7(session.headSha),
+                  })
             }}</CommonButton
           >
           <CommonButton

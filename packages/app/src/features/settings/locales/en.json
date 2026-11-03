@@ -88,10 +88,10 @@
       "empty": "No entries yet."
     },
     "history": {
-      "clear": "Clear all history",
-      "clearTitle": "Clear all history?",
-      "clearMessage": "This deletes the query history of every connection. It can't be undone.",
-      "clearConfirm": "Clear history",
+      "clear": "Clear query history…",
+      "clearTitle": "Clear query history?",
+      "clearMessage": "This deletes the query history of every connection. {applet.code} runs, Project timelines and recorded requests stay. It can't be undone.",
+      "clearConfirm": "Clear query history",
       "cleared": "Query history cleared"
     },
     "setting": {
@@ -343,8 +343,9 @@
       "conflict": "{key} is already used by {others}. Give it to {command} instead?",
       "reassign": "Use it for {command}",
       "cancel": "Cancel",
-      "alsoBound": "Same shortcut as {others}.",
+      "alsoBound": "Same shortcut as {others}, at the same time: the key runs only one of them.",
       "keep": "Keep it for {command}",
+      "shared": "Also {key} for {others}. They don’t clash: each runs in its own applet or at other times.",
       "empty": "No commands match.",
       "category": "{category}:"
     },

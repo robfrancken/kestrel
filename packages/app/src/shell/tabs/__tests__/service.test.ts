@@ -138,6 +138,18 @@ describe('tabs', () => {
     expect(reopened).toBe(20);
   });
 
+  it('keeps the closed tab when the applet on screen has no shell tabs (UI clarity audit 2, item 2)', async () => {
+    const a = open('a');
+    await tabs.close(a);
+    expect(tabs.canReopen()).toBe(true);
+    workspace.setActiveApplet('sites');
+    expect(tabs.canReopen()).toBe(false);
+    expect(() => tabs.reopenClosed()).toThrow(/no shell tabs/);
+    workspace.setActiveApplet(DATABASE_APPLET);
+    expect(tabs.reopenClosed()).toBe(a);
+    expect(tabs.canReopen()).toBe(false);
+  });
+
   it('cycles with next and previous', () => {
     const a = open('a');
     open('b');

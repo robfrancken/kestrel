@@ -85,4 +85,22 @@ describe('tab commands', () => {
     await app.shell.commands.execute('app.closeAllTabs');
     expect(titles(app)).toEqual([]);
   });
+
+  // UI clarity audit 2, item 2: Reopen closed tab is on only where it can reopen one, and never loses the closed tab.
+  it('reopen closed tab is off outside the database applet and with nothing to reopen', async () => {
+    const opened = await withTabs(1);
+    app = opened.app;
+    const reopen = app.shell.registry.commands.get('app.reopenClosedTab');
+    const can = (): boolean | undefined => reopen?.when?.(app!.shell.context.view);
+    expect(can()).toBe(false);
+    await app.shell.tabs.close(opened.ids[0]!);
+    expect(can()).toBe(true);
+    app.shell.workspace.setActiveApplet('sites');
+    await settle();
+    expect(can()).toBe(false);
+    app.shell.workspace.setActiveApplet('database');
+    await settle();
+    await app.shell.commands.execute('app.reopenClosedTab');
+    expect(titles(app)).toEqual(['n0']);
+  });
 });

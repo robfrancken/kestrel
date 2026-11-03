@@ -49,7 +49,7 @@ The dialog says why the last share ended, such as **The share ended: its time wa
 
 ## Tokens {#tokens}
 
-ngrok needs your authtoken. Paste it in the Share dialog's **ngrok authtoken** field and click **Save**: {brand} keeps it encrypted, and never shows it again (**A token is saved. It is never shown again.**). **Clear** forgets it. {brand} gives the token to ngrok in its environment, never on its command line, and never writes it to a log.
+ngrok needs your authtoken. Paste it in the Share dialog's **ngrok authtoken** field and click **Save**: {brand} keeps it encrypted, and never shows it again (**A token is saved. It is never shown again.**). **Delete saved token…** deletes it from your system's secret store, after asking. {brand} gives the token to ngrok in its environment, never on its command line, and never writes it to a log.
 
 Expose keeps its own token, which you set with `expose token`: {brand} stores none.
 

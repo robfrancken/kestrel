@@ -67,6 +67,8 @@ export function deploysCommands(): CommandDefinition<unknown>[] {
             : t('deploy.handoff.deployRef', { ref: (payload as { ref: string }).ref }),
       },
       verb: { phrase: 'deploy.verb.deploy' },
+      // With no environment to deploy to, it would do nothing (UI clarity audit 2, item 30).
+      when: hasTarget,
       run: (args) => {
         const envelope = args as Envelope<{ ref?: string }>;
         const environmentKey = environmentOf(envelope);
@@ -76,6 +78,8 @@ export function deploysCommands(): CommandDefinition<unknown>[] {
         useDeployUiStore().sheet = { environmentKey, ref };
       },
     },
+    // ⌘. stops the run shown: Cancel deploy while it runs, Discard plan while its plan waits for approval, each named
+    // for what it does (UI clarity audit 2, item 30).
     {
       id: 'deploy.cancel',
       title: 'deploy.command.cancel',
@@ -84,8 +88,17 @@ export function deploysCommands(): CommandDefinition<unknown>[] {
       keybinding: { key: 'Mod+.' },
       when: () => {
         const run = shownRun();
-        return run !== null && !isFinal(run.state);
+        return run !== null && !isFinal(run.state) && run.state !== 'awaitingApproval';
       },
+      run: () => useRunStore().cancel(),
+    },
+    {
+      id: 'deploy.discardPlan',
+      title: 'deploy.command.discardPlan',
+      category: 'deploy.category',
+      icon: Square,
+      keybinding: { key: 'Mod+.' },
+      when: () => shownRun()?.state === 'awaitingApproval',
       run: () => useRunStore().cancel(),
     },
     {
