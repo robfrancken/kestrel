@@ -5,7 +5,7 @@ import { discoverApplets, discoverFeatureLocales, discoverFeatures } from '#app/
 import { byTestId, click, mountDeploy, settle, until, waitFor, type TestApp } from './helpers';
 
 // WP 15.15c (deploy Phase 2 plan §3.9, PR 16; DEPLOY-20): Home's Recent deploys. The five newest runs across Projects,
-// each with its environment, branch@sha, state and age, opening its run; "All deploys" opens the applet; hidden while
+// each with its environment, branch@sha, state and age, opening its run; "Open {applet.deploy}" opens the applet; hidden while
 // this machine has no run.
 
 let app: TestApp | null = null;

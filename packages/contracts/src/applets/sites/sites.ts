@@ -166,6 +166,21 @@ export interface SiteBranch {
   worktreeOwner?: 'sites' | 'user';
 }
 
+/**
+ * The site view's tabs (local sites design §11.1), which a `sites.openSite` link may name (2.51.0). `snapshots` shows
+ * for branch sites only; a site without the tab shows its Overview.
+ */
+export const SITE_VIEW_TABS = [
+  'overview',
+  'logs',
+  'requests',
+  'settings',
+  'recipe',
+  'services',
+  'snapshots',
+] as const;
+export type SiteViewTab = (typeof SITE_VIEW_TABS)[number];
+
 export interface Site {
   id: string;
   name: string;

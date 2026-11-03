@@ -1,8 +1,9 @@
-import { suiteError } from '@suite/contracts';
+import { brand } from '@suite/brand';
+import { parseDeepLink, suiteError } from '@suite/contracts';
 import type { CaptureBatch, CaptureSite, LoopbackRouter, RouterPages, RouterRoute } from '@suite/egress';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createSiteRouter, siteRoutes, type SiteRouterDeps } from '#core/applets/sites/router';
+import { createSiteRouter, openSiteLink, siteRoutes, type SiteRouterDeps } from '#core/applets/sites/router';
 import { routerPages } from '#core/applets/sites/router-pages';
 import { createMemoryStore } from '#core/store/memory';
 import type { SiteRecord } from '#core/store/types';
@@ -319,6 +320,25 @@ describe('the route table', () => {
     // Its page opens the Project environment's site; a site without a Project gets no link.
     expect(routes['shop.localhost']?.link).toMatch(/\/sites\/openSite\?project=Shop&env=local$/);
     expect(routes['blog.localhost']?.link).toBeNull();
+    // A branch site's page opens the branch site itself, which its environment's link doesn't name (02 §5.bb).
+    const branchLink = parseDeepLink(routes['feature-x.shop.localhost']?.link ?? '', brand.executableName);
+    expect(branchLink).toMatchObject({ project: 'Shop', env: 'local', payload: { siteId: feature.id } });
+  });
+
+  it("opens the tab a link asks for, on a main site and a branch site's own view", () => {
+    const { store, site } = sites();
+    const main = site({ environmentKey: 'local' });
+    const feature = site({
+      name: 'feature-x',
+      slug: 'feature-x-shop',
+      rootPath: '/w/feature-x',
+      environmentKey: 'local',
+    });
+    store.sites.update(feature.id, { branch: branch(main.id) });
+    const payload = (record: SiteRecord | null) =>
+      parseDeepLink(record ? (openSiteLink(record, store, 'logs') ?? '') : '', brand.executableName).payload;
+    expect(payload(store.sites.get(main.id))).toEqual({ tab: 'logs' });
+    expect(payload(store.sites.get(feature.id))).toEqual({ siteId: feature.id, tab: 'logs' });
   });
 
   it('puts a branch that is its own main site under its Project’s name, as its plan did', () => {

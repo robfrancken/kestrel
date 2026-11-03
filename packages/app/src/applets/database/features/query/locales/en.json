@@ -362,7 +362,8 @@
         "replaced": "{name} had characters that can't be saved (line {line}); they were saved as �",
         "copied": "File path copied",
         "kept": "Unsaved changes in SQL files of {connection}",
-        "open": "Open"
+        "open": "Open",
+        "openConnection": "Open {connection}"
       }
     },
     "handoff": {
@@ -375,8 +376,8 @@
       "close": "Dismiss this note",
       "noConnection": "Choose a connection to open this SQL on",
       "describe": {
-        "plan": "A query tab with this SQL, ready to show its plan",
-        "atError": "A query tab with this SQL, marked where it failed"
+        "plan": "a query tab with this SQL, ready to show its plan",
+        "atError": "a query tab with this SQL, marked where it failed"
       },
       "seeded": "{n} value is filled in: Run asks for it. | {n} values are filled in: Run asks for them.",
       "filled": "{n} value from the query is filled in. | {n} values from the query are filled in.",

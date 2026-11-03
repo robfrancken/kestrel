@@ -57,6 +57,17 @@ describe('shell.openInEditor', () => {
     expect(execute).toHaveBeenLastCalledWith('settings.open', { section: 'general' });
   });
 
+  it('names the file when the editor fails to open it', async () => {
+    const mounted = await mount();
+    app = mounted.app;
+    await app.shell.core.client.settings.set({ key: 'shell.editorCommand', value: 'code -g {path}:{line}' });
+    // A relative path without a Project can't be mapped to a file, so the core refuses it.
+    await app.shell.commands.execute('shell.openInEditor', { payload: { path: 'app/Models/User.php' } });
+    expect(mounted.toasts.map((toast) => toast.title)).toEqual([
+      "User.php couldn't be opened in your editor",
+    ]);
+  });
+
   it("isn't in the palette and never opens from a link", async () => {
     const mounted = await mount();
     app = mounted.app;

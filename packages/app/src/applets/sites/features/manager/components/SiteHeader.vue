@@ -16,6 +16,7 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
+import ShortcutHint from '#app/shared/components/ShortcutHint.vue';
 import StatusPill from '#app/shared/components/StatusPill.vue';
 import { useShell } from '#app/shell/use-shell';
 import { available, openInBrowser, runBranchOf, runHandoff, tinkerOf } from '../composables/commands';
@@ -100,6 +101,7 @@ async function copyUrl(url: string): Promise<void> {
         >
           <ExternalLink class="size-3.5" aria-hidden="true" />
           {{ t('sites.header.open') }}
+          <ShortcutHint command-id="sites.openInBrowser" class="ml-1" aria-hidden="true" />
         </CommonButton>
         <CommonButton
           v-else-if="primary === 'start'"
@@ -110,6 +112,8 @@ async function copyUrl(url: string): Promise<void> {
         >
           <Play class="size-3.5" aria-hidden="true" />
           {{ t('sites.header.start') }}
+          <!-- A partial site with no URL shows Start too, but its shortcut stops it. -->
+          <ShortcutHint v-if="!isActive(state)" command-id="sites.toggle" class="ml-1" aria-hidden="true" />
         </CommonButton>
         <CommonButton
           v-if="state === 'running' || state === 'partial'"
@@ -120,6 +124,7 @@ async function copyUrl(url: string): Promise<void> {
         >
           <RotateCw class="size-3.5" aria-hidden="true" />
           {{ t('sites.header.restart') }}
+          <ShortcutHint command-id="sites.restart" class="ml-1" aria-hidden="true" />
         </CommonButton>
         <CommonButton
           v-if="isActive(state)"
@@ -131,6 +136,7 @@ async function copyUrl(url: string): Promise<void> {
         >
           <Square class="size-3.5" aria-hidden="true" />
           {{ t('sites.header.stop') }}
+          <ShortcutHint command-id="sites.toggle" class="ml-1" aria-hidden="true" />
         </CommonButton>
         <CommonButton
           v-if="!live && state === 'running' && site.directUrl !== null"

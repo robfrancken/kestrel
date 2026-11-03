@@ -4,6 +4,8 @@
     "command": {
       "add": "Add site…",
       "toggle": "Start or stop site",
+      "start": "Start site",
+      "stop": "Stop site",
       "restart": "Restart site",
       "openInBrowser": "Open site in browser",
       "showLogs": "Show site logs",
@@ -25,13 +27,19 @@
     "whyNot": {
       "noSite": "Pick a site first",
       "noUrl": "This site has no web address",
-      "notBranch": "Only for a branch site"
+      "notBranch": "Only for a branch site",
+      "notRunning": "Only while the site runs"
     },
     "handoff": {
-      "openSite": "The site in {applet.sites}",
-      "runBranch": "The Run branch dialog for {branch}",
-      "openRequest": "Open the recorded request in its site’s Requests tab",
-      "compareEnvironment": "Compare the site with this environment’s server"
+      "openSite": "the site",
+      "openSiteTab": "the site’s {tab} tab",
+      "openNamedSite": "a specific site in this environment",
+      "openNamedSiteTab": "the {tab} tab of a specific site in this environment",
+      "runBranch": "the Run branch dialog for {branch}",
+      "openRequest": "the recorded request, in its site’s Requests tab",
+      "compareEnvironment": "a comparison of the site with this environment’s server",
+      "siteNotFound": "Site not found",
+      "siteNotFoundHint": "The link names a site that isn’t in its project’s environment on this computer. It may have been removed."
     },
     "settings": {
       "title": "{applet.sites}",
@@ -1022,7 +1030,7 @@
         "save": "Save",
         "clear": "Delete saved token…",
         "deleteTitle": "Delete the saved {name}?",
-        "deleteMessage": "It’s deleted from your system’s secret store and can’t be shown again. Paste it again to share with this tunnel.",
+        "deleteMessage": "It’s deleted from your system’s secret storage and can’t be shown again. Paste it again to share with this tunnel.",
         "deleteConfirm": "Delete token",
         "saved": "A token is saved. It is never shown again.",
         "none": "No token saved.",

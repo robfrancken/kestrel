@@ -45,7 +45,7 @@ const type = computed(() => (tab.value ? (shell.registry.tabTypes.get(tab.value.
           :data-testid="`shell.pane.${number}.close`"
           @click="shell.tabs.closePane(paneId)"
         >
-          {{ t('shell.command.closePane') }}
+          {{ t('shell.split.close') }}
         </CommonButton>
       </EmptyState>
     </div>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Server } from '@suite/contracts';
 import { Server as ServerIcon } from '@lucide/vue';
+import { useI18n } from 'vue-i18n';
 
 import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
 import HomeCard from '#app/shell/components/home/HomeCard.vue';
@@ -13,6 +14,7 @@ import { useProjectsUiStore } from '#app/features/projects/stores/ui';
 // Home's Servers section (home design §3 item 3, approved canvas): a compact card per saved Server with its address and
 // environment. A card opens Settings → Servers with that Server's form.
 defineProps<{ navigateAway: () => void }>();
+const { t } = useI18n();
 const ctx = useShell();
 const servers = useServersStore();
 const ui = useProjectsUiStore();
@@ -30,6 +32,7 @@ async function open(server: Server): Promise<void> {
       :key="server.id"
       :testid="`home.card.server.${server.id}`"
       layout="row"
+      :title="t('projects.home.servers.editTip', { name: server.name })"
       @click="open(server)"
     >
       <span

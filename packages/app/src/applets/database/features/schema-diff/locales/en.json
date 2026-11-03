@@ -2,8 +2,8 @@
   "schemaDiff": {
     "category": "Schema diff",
     "command": {
-      "open": "Compare schemas…",
-      "compare": "Compare schemas",
+      "open": "New schema comparison…",
+      "compare": "Compare in this tab",
       "swap": "Swap source and target",
       "apply": "Apply schema diff…",
       "copyScript": "Copy schema diff script",
@@ -16,7 +16,7 @@
       "compareSchemas": "Compare schemas…"
     },
     "handoff": {
-      "describe": "Compare the schemas of {source} and {target}"
+      "describe": "a schema comparison of {source} and {target}"
     },
     "tab": {
       "title": "Schema diff",

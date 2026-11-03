@@ -318,8 +318,10 @@ export interface SettingsSectionDefinition {
 
 /** A section header's link (Home's approved design): "All projects →", "Show all 14 →", "+ Add server". */
 export interface HomeSectionLink {
-  /** i18n key, or a reactive function returning one; it gets `{ count }` from the section's `count()`. */
+  /** i18n key, or a reactive function returning one; it gets `{ count }` from the section's `count()`, plus `params()`. */
   label: string | (() => string);
+  /** Reactive. More values for the label ("{name}'s timeline"). */
+  params?(): Record<string, unknown>;
   /** `arrow` after the label goes somewhere or shows more; `add` before it creates something. */
   icon: 'arrow' | 'add';
   run(): unknown;
@@ -403,6 +405,8 @@ export interface TabService {
 export interface CommandService {
   execute<A>(id: string, args?: A): Promise<unknown>;
   exists(id: string): boolean;
+  /** The command's title, an i18n key; undefined when no command has that id. */
+  titleOf(id: string): string | undefined;
   /**
    * Hand-off commands for a link kind, or for a whole environment, whose applet is present (suite integration §5.5).
    */
@@ -416,7 +420,14 @@ export interface DialogService {
     confirmLabel: string;
     destructive?: boolean;
   }): Promise<boolean>;
-  prompt(opts: { title: string; label: string; initial?: string; secret?: boolean }): Promise<string | null>;
+  /** `confirmLabel` names what the button does ("Rename", "Create folder"); without it the button says OK. */
+  prompt(opts: {
+    title: string;
+    label: string;
+    initial?: string;
+    secret?: boolean;
+    confirmLabel?: string;
+  }): Promise<string | null>;
   alert(opts: { title: string; message: string }): Promise<void>;
 }
 

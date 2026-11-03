@@ -32,6 +32,12 @@ const title = computed(() => {
   return riskClass ? t(`shell.riskClass.${riskClass}`) : action;
 });
 
+// The button names what it does (UI clarity audit 2, item 15): the risk class's verb, or a plain confirm's action.
+const confirmLabel = computed(() => {
+  const { riskClass, action } = props.request;
+  return riskClass ? t(`projects.confirm.button.${riskClass}`) : action;
+});
+
 const typed = shallowRef('');
 const canRun = computed(
   () => props.request.typed === undefined || typed.value.trim() === props.request.typed.expected,
@@ -118,7 +124,7 @@ function run(): void {
           :disabled="!canRun"
           data-testid="projects.confirm.run"
           @click="run()"
-          >{{ t('projects.confirm.run') }}</CommonButton
+          >{{ confirmLabel }}</CommonButton
         >
       </CommonDialogFooter>
     </CommonDialogContent>

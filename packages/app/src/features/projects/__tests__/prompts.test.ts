@@ -112,6 +112,7 @@ describe('confirm prompt: the safety ladder (F3)', () => {
     await waitFor('projects.confirm');
     const title = document.querySelector('[data-testid="projects.confirm"] h2')?.textContent ?? '';
     expect(title).toBe('Confirm: Run code');
+    expect(byTestId('projects.confirm.run')?.textContent?.trim()).toBe('Run code');
     await click('projects.confirm.cancel');
     await until(() => byTestId('projects.confirm') === null);
     void ask({ ...ladderRequest, riskClass: 'destructive' });
@@ -119,6 +120,7 @@ describe('confirm prompt: the safety ladder (F3)', () => {
     expect(document.querySelector('[data-testid="projects.confirm"] h2')?.textContent).toBe(
       'Confirm: Destructive',
     );
+    expect(byTestId('projects.confirm.run')?.textContent?.trim()).toBe('Run destructive change');
   });
 
   it('typed: Run stays disabled until the expected text is typed, Enter does nothing before, and the answer carries it', async () => {
@@ -195,6 +197,8 @@ describe('confirm prompt: the safety ladder (F3)', () => {
     for (const id of ['summary', 'source', 'preview', 'typed', 'typedExplanation'])
       expect(byTestId(`projects.confirm.${id}`), id).toBeNull();
     expect((byTestId('projects.confirm.run') as HTMLButtonElement).disabled).toBe(false);
+    // Its button names the action, as the title does.
+    expect(byTestId('projects.confirm.run')?.textContent?.trim()).toBe('Run scratchpad');
   });
 });
 

@@ -216,6 +216,12 @@ describe('the Servers section', () => {
     expect(byTestId('home.section.servers.count')?.textContent).toBe('1');
   });
 
+  it('says what pressing a Server card does', async () => {
+    app = await mountProjects();
+    const card = await waitFor(`home.card.server.${SAVED_SERVER_IDS.shopProd}`);
+    expect(card.getAttribute('title')).toBe('Edit shop-prod in Settings → Servers');
+  });
+
   it('opens Settings → Servers on that Server', async () => {
     app = await mountProjects();
     (await waitFor(`home.card.server.${SAVED_SERVER_IDS.shopProd}`)).click();
@@ -258,6 +264,12 @@ describe('the Recent activity section', () => {
     (await waitFor('home.link.activity')).click();
     await waitFor('projects.timeline');
     expect(useProjectsUiStore().overview).toBe(PROJECT_IDS.shop);
+  });
+
+  it("names the Project whose Timeline the section's link opens", async () => {
+    app = await mountProjects();
+    useProjectsStore().select(PROJECT_IDS.shop);
+    await until(() => byTestId('home.link.activity')?.textContent?.trim() === "shop's timeline");
   });
 
   it('adds an event the core appends at the top', async () => {
