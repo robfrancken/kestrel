@@ -233,42 +233,27 @@ watch(
             </CommonTabsTrigger>
           </CommonTabsList>
           <div v-if="editor" class="ml-auto flex items-center gap-2" data-testid="structure.toolbar">
-            <!-- A disabled button gets no pointer events: the wrapper carries the reason's tooltip. -->
-            <span
-              class="inline-flex"
-              :title="discardBlocked ?? undefined"
-              :tabindex="discardBlocked ? 0 : undefined"
-              data-testid="structure.toolbar.discard.reason"
+            <CommonButton
+              size="sm"
+              variant="ghost"
+              :disabled-reason="discardBlocked"
+              data-testid="structure.toolbar.discard"
+              @click="discardAll"
             >
-              <CommonButton
-                size="sm"
-                variant="ghost"
-                :disabled="discardBlocked !== null"
-                data-testid="structure.toolbar.discard"
-                @click="discardAll"
-              >
-                {{ t('structure.toolbar.discard') }}
-              </CommonButton>
-            </span>
-            <span
-              class="inline-flex"
-              :title="reviewBlocked ?? undefined"
-              :tabindex="reviewBlocked ? 0 : undefined"
-              data-testid="structure.toolbar.review.reason"
+              {{ t('structure.toolbar.discard') }}
+            </CommonButton>
+            <CommonButton
+              size="sm"
+              :disabled-reason="reviewBlocked"
+              data-testid="structure.toolbar.review"
+              @click="reviewing = true"
             >
-              <CommonButton
-                size="sm"
-                :disabled="reviewBlocked !== null"
-                data-testid="structure.toolbar.review"
-                @click="reviewing = true"
-              >
-                {{
-                  changes.length === 1
-                    ? t('structure.toolbar.reviewOne')
-                    : t('structure.toolbar.review', { count: changes.length })
-                }}
-              </CommonButton>
-            </span>
+              {{
+                changes.length === 1
+                  ? t('structure.toolbar.reviewOne')
+                  : t('structure.toolbar.review', { count: changes.length })
+              }}
+            </CommonButton>
           </div>
         </div>
         <CommonAlert v-if="stale" class="mx-2 mt-2 w-auto" data-testid="structure.stale">

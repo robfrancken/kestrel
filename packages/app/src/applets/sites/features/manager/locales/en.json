@@ -12,7 +12,7 @@
       "openProject": "Add a folder as a site",
       "runBranch": "Run a branch",
       "removeBranch": "Remove branch site…",
-      "resetBranchDatabase": "Reset branch database…",
+      "resetBranchDatabase": "Reset database…",
       "startSite": "Start the environment’s site",
       "openSiteUrl": "Open the environment’s site in the browser",
       "runBranchNamed": "Run a branch of the environment’s site",
@@ -364,7 +364,7 @@
       },
       "description": {
         "create": "{brand} sets the branch up in a worktree of its own, with its own .env and database, and serves it. Nothing runs until you press Run branch.",
-        "resetDatabase": "{brand} drops the branch’s database, creates it again, then migrates and seeds it. Nothing runs until you press Reset database.",
+        "resetDatabase": "{brand} drops the branch’s database and rebuilds it from its migrations and seeds, or restores the snapshot taken after seeding when there is one and the migrations haven’t changed. Nothing runs until you press Reset database.",
         "remove": "{brand} stops the branch site, drops the database it created and removes the worktree. Nothing runs until you press Remove branch site.",
         "update": "{brand} fetches the branch’s new commit, checks it out in the branch site’s worktree, installs and migrates what changed, builds it and restarts the site. Its database and .env stay as they are. Nothing runs until you press Update branch site."
       },
@@ -485,7 +485,7 @@
           "cancelled": "The run was cancelled at {step}"
         },
         "showRun": "Show progress",
-        "reset": "Reset to clean state…",
+        "reset": "Reset database…",
         "remove": "Remove…",
         "timeline": "Runs",
         "why": {
@@ -591,7 +591,7 @@
         "envAdd": "Add a variable",
         "envRemove": "Remove {key}"
       },
-      "save": "Save to repository",
+      "save": "Write project file",
       "reset": "Discard changes",
       "writes": "Writes {file}. {brand} never stages or commits it.",
       "saved": "Saved to {file}",
@@ -1015,7 +1015,10 @@
         "placeholder": "Paste the token",
         "replace": "Paste a new token to replace the saved one",
         "save": "Save",
-        "clear": "Clear",
+        "clear": "Delete saved token…",
+        "deleteTitle": "Delete the saved {name}?",
+        "deleteMessage": "It’s deleted from your system’s secret store and can’t be shown again. Paste it again to share with this tunnel.",
+        "deleteConfirm": "Delete token",
         "saved": "A token is saved. It is never shown again.",
         "none": "No token saved.",
         "why": {
@@ -1250,7 +1253,7 @@
       }
     },
     "snapshots": {
-      "description": "Snapshots of this branch’s own database. One is taken after each seeding, and Reset to clean state restores it while the migrations haven’t changed.",
+      "description": "Snapshots of this branch’s own database. One is taken after each seeding, and a database reset restores it while the migrations haven’t changed.",
       "noDatabase": "This branch has no database of its own that snapshots can reach.",
       "empty": "No snapshots of {database} yet.",
       "list": "Snapshots of {database}",

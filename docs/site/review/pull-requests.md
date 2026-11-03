@@ -2,7 +2,7 @@
 
 {applet.review}'s sidebar lists a repository's open pull requests. Choose the repository at the top, then a pull request to test.
 
-<!-- screenshot: review-list: the sidebar with the repository acme/shop, the account chip, Show set to All open, and pull requests marked Draft, Testing and Tested · Approved -->
+<DocsScreenshot name="review-list" alt="The sidebar with the repository acme/shop, the account chip and Show set to All open, listing #128 Tested · Approved, #131 Tested an earlier commit, #132 Draft and #134 Testing" caption="The pull-request list" light-only />
 
 ## Choose a repository
 

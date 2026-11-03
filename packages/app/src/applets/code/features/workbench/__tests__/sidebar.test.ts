@@ -17,7 +17,7 @@ import {
 } from './helpers';
 
 // Run-code C4 task 3 (run-code design §6 "Sidebar"): This project, Shared and Global scratchpads with Open, Rename…,
-// Delete… and Save to repository, the workbench's own tabs, and the view when nothing is open.
+// Delete… and Save to the Project folder as a file, the workbench's own tabs, and the view when nothing is open.
 
 let app: TestApp | null = null;
 afterEach(() => {
@@ -93,7 +93,7 @@ describe('the scratchpads sidebar', () => {
     await until(() => !itemNames('project').includes('orders'));
   });
 
-  it('offers Save to repository for Project scratchpads only', async () => {
+  it('offers Save to the Project folder as a file for Project scratchpads only', async () => {
     app = await ready();
     await openMenu(`code.sidebar.item.${idOf('users')}.menu`);
     expect(await waitFor(`code.sidebar.item.${idOf('users')}.saveToRepository`)).not.toBeNull();

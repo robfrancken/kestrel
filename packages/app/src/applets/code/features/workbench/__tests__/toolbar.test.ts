@@ -65,7 +65,7 @@ describe('the target chip', () => {
   it("starts on a global scratchpad's own place: no folder", async () => {
     app = await mountCode();
     await openScratchpad(app, 'scratch');
-    await until(() => (byTestId('code.target.trigger')?.textContent ?? '').includes('No folder'));
+    await until(() => (byTestId('code.target.trigger')?.textContent ?? '').includes('Plain PHP'));
   });
 
   it('warns when the environment cannot run', async () => {

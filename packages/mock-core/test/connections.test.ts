@@ -388,6 +388,9 @@ describe('connections.test, parseUrl, save and files', () => {
       ['tls', 'skipped'],
     ]);
     expect(result.steps[0]?.error?.data).toEqual({ host: 'invalid.example.com', port: draft.port });
+    // Review of #561: without a port, the engine's default, as the core names it.
+    const portless = await core.connections.test({ draft: { ...draft, port: null } });
+    expect(portless.steps[0]?.error?.data).toEqual({ host: 'invalid.example.com', port: 3306 });
   });
 
   // fix/test-secret-endpoint, as the core: a saved connection's own password goes only to the endpoint it was saved for.

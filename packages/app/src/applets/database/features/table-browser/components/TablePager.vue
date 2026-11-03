@@ -49,43 +49,28 @@ function onSize(event: Event): void {
     :aria-label="t('tableBrowser.pager.label')"
     data-testid="tableBrowser.pager"
   >
-    <!-- A disabled button gets no pointer events: the wrapper carries the reason's tooltip. -->
-    <span
-      class="inline-flex"
-      :title="backBlocked ?? undefined"
-      :tabindex="backBlocked ? 0 : undefined"
-      data-testid="tableBrowser.pager.first.reason"
+    <CommonButton
+      size="icon-sm"
+      variant="ghost"
+      :aria-label="t('tableBrowser.pager.first')"
+      :title="backBlocked ? undefined : t('tableBrowser.pager.first')"
+      :disabled-reason="backBlocked"
+      data-testid="tableBrowser.pager.first"
+      @click="controller.setPage(0)"
     >
-      <CommonButton
-        size="icon-sm"
-        variant="ghost"
-        :aria-label="t('tableBrowser.pager.first')"
-        :title="t('tableBrowser.pager.first')"
-        :disabled="backBlocked !== null"
-        data-testid="tableBrowser.pager.first"
-        @click="controller.setPage(0)"
-      >
-        <ChevronFirst class="size-4" />
-      </CommonButton>
-    </span>
-    <span
-      class="inline-flex"
-      :title="backBlocked ?? undefined"
-      :tabindex="backBlocked ? 0 : undefined"
-      data-testid="tableBrowser.pager.previous.reason"
+      <ChevronFirst class="size-4" />
+    </CommonButton>
+    <CommonButton
+      size="icon-sm"
+      variant="ghost"
+      :aria-label="t('tableBrowser.pager.previous')"
+      :title="backBlocked ? undefined : t('tableBrowser.pager.previous')"
+      :disabled-reason="backBlocked"
+      data-testid="tableBrowser.pager.previous"
+      @click="controller.setPage(page - 1)"
     >
-      <CommonButton
-        size="icon-sm"
-        variant="ghost"
-        :aria-label="t('tableBrowser.pager.previous')"
-        :title="t('tableBrowser.pager.previous')"
-        :disabled="backBlocked !== null"
-        data-testid="tableBrowser.pager.previous"
-        @click="controller.setPage(page - 1)"
-      >
-        <ChevronLeft class="size-4" />
-      </CommonButton>
-    </span>
+      <ChevronLeft class="size-4" />
+    </CommonButton>
     <span class="px-1 whitespace-nowrap tabular-nums" data-testid="tableBrowser.pager.position">
       {{
         pages === null
@@ -93,42 +78,28 @@ function onSize(event: Event): void {
           : t('tableBrowser.pager.position', { page: formatCount(page + 1), pages: formatCount(pages) })
       }}
     </span>
-    <span
-      class="inline-flex"
-      :title="forwardBlocked ?? undefined"
-      :tabindex="forwardBlocked ? 0 : undefined"
-      data-testid="tableBrowser.pager.next.reason"
+    <CommonButton
+      size="icon-sm"
+      variant="ghost"
+      :aria-label="t('tableBrowser.pager.next')"
+      :title="forwardBlocked ? undefined : t('tableBrowser.pager.next')"
+      :disabled-reason="forwardBlocked"
+      data-testid="tableBrowser.pager.next"
+      @click="controller.setPage(page + 1)"
     >
-      <CommonButton
-        size="icon-sm"
-        variant="ghost"
-        :aria-label="t('tableBrowser.pager.next')"
-        :title="t('tableBrowser.pager.next')"
-        :disabled="forwardBlocked !== null"
-        data-testid="tableBrowser.pager.next"
-        @click="controller.setPage(page + 1)"
-      >
-        <ChevronRight class="size-4" />
-      </CommonButton>
-    </span>
-    <span
-      class="inline-flex"
-      :title="forwardBlocked ?? undefined"
-      :tabindex="forwardBlocked ? 0 : undefined"
-      data-testid="tableBrowser.pager.last.reason"
+      <ChevronRight class="size-4" />
+    </CommonButton>
+    <CommonButton
+      size="icon-sm"
+      variant="ghost"
+      :aria-label="t('tableBrowser.pager.last')"
+      :title="forwardBlocked ? undefined : t('tableBrowser.pager.last')"
+      :disabled-reason="forwardBlocked"
+      data-testid="tableBrowser.pager.last"
+      @click="controller.lastPage()"
     >
-      <CommonButton
-        size="icon-sm"
-        variant="ghost"
-        :aria-label="t('tableBrowser.pager.last')"
-        :title="t('tableBrowser.pager.last')"
-        :disabled="forwardBlocked !== null"
-        data-testid="tableBrowser.pager.last"
-        @click="controller.lastPage()"
-      >
-        <ChevronLast class="size-4" />
-      </CommonButton>
-    </span>
+      <ChevronLast class="size-4" />
+    </CommonButton>
     <CommonInput
       v-model="jump"
       type="number"

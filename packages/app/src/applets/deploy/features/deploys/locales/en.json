@@ -4,7 +4,8 @@
     "command": {
       "deploy": "Deploy…",
       "cancel": "Cancel deploy",
-      "rollback": "Roll back…",
+      "discardPlan": "Discard plan",
+      "rollback": "Show releases to roll back to",
       "openTarget": "Open deploys",
       "runChecks": "Run server checks",
       "openDeploy": "Open deploy",
@@ -430,7 +431,7 @@
       "rung": "Deploys here: {rung} ({source})",
       "expired": "This plan is older than 15 minutes.",
       "changed": "The plan changed since you saw it.",
-      "discard": "Discard",
+      "discard": "Discard plan",
       "refresh": "Refresh plan",
       "approve": "Deploy to {environment}",
       "approveRollback": "Roll back {environment}"

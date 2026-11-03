@@ -190,41 +190,26 @@ function drop(index: number): void {
                 >
                   <GripVertical class="size-4" aria-hidden="true" />
                 </span>
-                <!-- A disabled button gets no pointer events: the wrapper carries the reason's tooltip. -->
-                <span
-                  class="inline-flex"
-                  :title="moveBlocked(index, -1) ?? undefined"
-                  :tabindex="moveBlocked(index, -1) ? 0 : undefined"
-                  :data-testid="`structure.column.${rowId(column)}.up.reason`"
-                >
-                  <CommonButton
-                    size="icon-xs"
-                    variant="ghost"
-                    :aria-label="t('structure.columns.moveUp')"
-                    :title="t('structure.columns.moveUp')"
-                    :disabled="moveBlocked(index, -1) !== null"
-                    :data-testid="`structure.column.${rowId(column)}.up`"
-                    @click="editor.moveColumn(column.key, index - 1)"
-                    ><ArrowUp class="size-3.5"
-                  /></CommonButton>
-                </span>
-                <span
-                  class="inline-flex"
-                  :title="moveBlocked(index, 1) ?? undefined"
-                  :tabindex="moveBlocked(index, 1) ? 0 : undefined"
-                  :data-testid="`structure.column.${rowId(column)}.down.reason`"
-                >
-                  <CommonButton
-                    size="icon-xs"
-                    variant="ghost"
-                    :aria-label="t('structure.columns.moveDown')"
-                    :title="t('structure.columns.moveDown')"
-                    :disabled="moveBlocked(index, 1) !== null"
-                    :data-testid="`structure.column.${rowId(column)}.down`"
-                    @click="editor.moveColumn(column.key, index + 1)"
-                    ><ArrowDown class="size-3.5"
-                  /></CommonButton>
-                </span>
+                <CommonButton
+                  size="icon-xs"
+                  variant="ghost"
+                  :aria-label="t('structure.columns.moveUp')"
+                  :title="moveBlocked(index, -1) ? undefined : t('structure.columns.moveUp')"
+                  :disabled-reason="moveBlocked(index, -1)"
+                  :data-testid="`structure.column.${rowId(column)}.up`"
+                  @click="editor.moveColumn(column.key, index - 1)"
+                  ><ArrowUp class="size-3.5"
+                /></CommonButton>
+                <CommonButton
+                  size="icon-xs"
+                  variant="ghost"
+                  :aria-label="t('structure.columns.moveDown')"
+                  :title="moveBlocked(index, 1) ? undefined : t('structure.columns.moveDown')"
+                  :disabled-reason="moveBlocked(index, 1)"
+                  :data-testid="`structure.column.${rowId(column)}.down`"
+                  @click="editor.moveColumn(column.key, index + 1)"
+                  ><ArrowDown class="size-3.5"
+                /></CommonButton>
               </div>
             </CommonTableCell>
             <template v-if="column.generated">

@@ -4,7 +4,7 @@
 
 Open it from the applet rail on the left of the window, or with <kbd>⌥⌘4</kbd> / <kbd>Ctrl+Alt+4</kbd>. It needs a GitHub or GitLab account: sign in once, in **Settings → Accounts**.
 
-<!-- screenshot: review-session: a pull request open in {applet.review}, with the pull-request list on the left, the target bar with its URL, and the checklist with some steps passed -->
+<DocsScreenshot name="review-session" alt="acme/shop #128 Add bulk refunds open in {applet.review}: the pull-request list on the left, the target bar with https://staging.acme.com/, and the Smoke test checklist with its first two steps passed" caption="A pull request in {applet.review}" />
 
 ## Signing in to GitHub
 

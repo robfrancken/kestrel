@@ -4,10 +4,13 @@ import { computed } from 'vue';
 
 // A screenshot in the reader's theme: public/screenshots/<name>-light.png or -dark.png, made by
 // `pnpm docs:screenshots` against the mock core. The caption names the screen the way the app does, so a reader can
-// tell which screen the instructions beside it are about.
-const props = defineProps<{ name: string; alt: string; caption?: string }>();
+// tell which screen the instructions beside it are about. A light-only screenshot (a secondary shot the script takes in
+// one theme, to keep the site small; Scene.lightOnly) shows its light picture in both themes.
+const props = defineProps<{ name: string; alt: string; caption?: string; lightOnly?: boolean }>();
 const { isDark } = useData();
-const src = computed(() => withBase(`/screenshots/${props.name}-${isDark.value ? 'dark' : 'light'}.png`));
+const src = computed(() =>
+  withBase(`/screenshots/${props.name}-${isDark.value && !props.lightOnly ? 'dark' : 'light'}.png`),
+);
 </script>
 
 <template>

@@ -11,6 +11,8 @@ import type { AppletDefinition, CommandDefinition, FeatureDefinition } from './t
 export interface AppFeatureDeps {
   tabs: ShellTabs;
   togglePanel(location: 'sidebar' | 'right' | 'bottom'): void;
+  /** Whether the window shows a right or bottom panel now (only a database connection workspace has them). */
+  hasPanel(location: 'right' | 'bottom'): boolean;
   openPalette(): void;
   newWindow(): void;
   toggleTheme(): Promise<void>;
@@ -153,7 +155,8 @@ export function appFeature(deps: AppFeatureDeps): FeatureDefinition {
         title: 'shell.command.reopenClosedTab',
         category: 'shell.category.tabs',
         keybinding: { key: 'Mod+Shift+T' },
-        when: (c) => c['connection.id'] !== null,
+        // Only in the database applet, with a closed tab to reopen (UI clarity audit 2, item 2).
+        when: () => deps.tabs.canReopen(),
         run: () => deps.tabs.reopenClosed(),
       },
       {
@@ -183,6 +186,7 @@ export function appFeature(deps: AppFeatureDeps): FeatureDefinition {
         id: 'app.toggleRightPanel',
         title: 'shell.command.toggleRightPanel',
         category: 'shell.category.view',
+        when: () => deps.hasPanel('right'),
         keybinding: { mac: 'Mod+Alt+B', key: 'Ctrl+Alt+B' },
         run: () => deps.togglePanel('right'),
       },
@@ -190,6 +194,7 @@ export function appFeature(deps: AppFeatureDeps): FeatureDefinition {
         id: 'app.toggleBottomPanel',
         title: 'shell.command.toggleBottomPanel',
         category: 'shell.category.view',
+        when: () => deps.hasPanel('bottom'),
         keybinding: { key: 'Mod+J' },
         run: () => deps.togglePanel('bottom'),
       },

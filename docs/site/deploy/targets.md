@@ -17,7 +17,7 @@ Click an environment to show its target. The toolbar shows the release that's li
 - **Logs**: the server's logs for the environment, with the deploys between the lines. See [Logs](./logs.md).
 - **CI**: push-to-deploy from GitHub Actions. See [Push-to-deploy](./push-to-deploy.md).
 
-<!-- screenshot: deploy-target: the Production target of shop: the toolbar with the live release, Deploys: type to confirm, Rollback…, Checks and Deploy, and the Activity tab with three deploys -->
+<DocsScreenshot name="deploy-target" alt="The Staging target of shop: the toolbar with shop-staging · /var/www/shop-staging, the live release on develop, Deploys: confirm, Rollback…, Checks and Deploy, and the Activity tab with two deploys, the live one and one that failed" caption="A target: Staging" light-only />
 
 When an environment can't be deployed to yet, the target says why, with the one thing to do next:
 
@@ -54,7 +54,7 @@ A deploy installs nothing on the server: {brand} sends each step's script over S
 
 The **Checks** tab, or **Run server checks** in the command palette, tests the target with read-only commands on the server: **Run checks** runs them again. Each says **OK**, **Warning** or **Failed**, with what to do:
 
-<!-- screenshot: deploy-checks: the Checks tab of shop · Production, with SSH, bash, git, Repository, Path, Layout, shared/.env, PHP, Composer, curl, Free disk, Lock and Current release -->
+<DocsScreenshot name="deploy-checks" alt="The Checks tab of shop · Production: SSH, bash, git, Repository, Path, Layout, shared/.env, PHP, Composer, curl, Free disk and Current release OK, Lock a Warning held by sam’s prepared deploy, and Clear stale deploy lock" caption="The Checks tab" light-only />
 
 | Check                 | What it tests                                                                                                  |
 | --------------------- | -------------------------------------------------------------------------------------------------------------- |

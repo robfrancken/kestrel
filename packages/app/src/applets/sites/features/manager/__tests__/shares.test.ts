@@ -62,6 +62,8 @@ describe('the shares store', () => {
   const toasts: unknown[] = [];
   const calls: unknown[] = [];
   let rejectStart: (error: unknown) => void = () => undefined;
+  let answer = false;
+  const confirm = vi.fn(() => Promise.resolve(answer));
   const tools: ShareTool[] = [
     { kind: 'ngrok', binary: '/opt/ngrok', version: '3', managed: false, hasToken: false, tokenNeeded: true },
   ];
@@ -70,6 +72,8 @@ describe('the shares store', () => {
     setActivePinia(createPinia());
     toasts.length = 0;
     calls.length = 0;
+    answer = false;
+    confirm.mockClear();
     attachManager({
       core: {
         sites: {
@@ -89,7 +93,11 @@ describe('the shares store', () => {
         },
       },
       toasts: { show: (toast: unknown) => void toasts.push(toast) },
-      i18n: { t: (key: string) => key },
+      dialogs: { confirm },
+      i18n: {
+        t: (key: string, params?: Record<string, unknown>) =>
+          `${key}${params ? ` ${JSON.stringify(params)}` : ''}`,
+      },
     } as unknown as FeatureContext);
   });
   afterEach(() => vi.restoreAllMocks());
@@ -130,6 +138,27 @@ describe('the shares store', () => {
     expect(calls).toEqual([['setToken', { kind: 'ngrok', token: 'secret-token-DISTINCT' }]]);
     expect(store.tools?.tools[0]?.hasToken).toBe(true);
     expect(JSON.stringify(store.$state)).not.toContain('DISTINCT');
+  });
+
+  it('asks before it deletes a saved token, naming it, and Cancel keeps it (UI clarity audit 2, item 1)', async () => {
+    const store = useSharesStore();
+    tools[0]!.hasToken = true;
+    await store.loadTools();
+
+    await store.deleteToken('ngrok');
+    expect(confirm).toHaveBeenCalledWith({
+      title: 'sites.share.token.deleteTitle {"name":"sites.share.token.label.ngrok"}',
+      message: 'sites.share.token.deleteMessage',
+      confirmLabel: 'sites.share.token.deleteConfirm',
+      destructive: true,
+    });
+    expect(calls).toEqual([]);
+    expect(store.tools?.tools[0]?.hasToken).toBe(true);
+
+    answer = true;
+    await store.deleteToken('ngrok');
+    expect(calls).toEqual([['setToken', { kind: 'ngrok', token: null }]]);
+    expect(store.tools?.tools[0]?.hasToken).toBe(false);
   });
 });
 

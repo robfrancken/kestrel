@@ -19,6 +19,10 @@ const byTestId = (testId: string): HTMLElement | null => document.querySelector(
 /** Whether a `CommonButton` is off through its `disabledReason`: aria-disabled, so it still takes focus. */
 export const inert = (testId: string): boolean => byTestId(testId)?.getAttribute('aria-disabled') === 'true';
 
+/** Whether a `CommonButton` is off either way: `disabled`, or aria-disabled through its `disabledReason`. */
+export const off = (testId: string): boolean =>
+  byTestId(testId)?.hasAttribute('disabled') === true || inert(testId);
+
 /**
  * The reason such a button announces, or null while it is on. `CommonButton` adds the reason's id last to any
  * aria-describedby the call site passes, so that is the one read.

@@ -189,7 +189,7 @@
     },
     {
       "id": "app.toggleRightPanel",
-      "title": "Toggle right panel",
+      "title": "Show or hide the right panel",
       "category": "View",
       "applet": null,
       "keys": {
@@ -206,7 +206,7 @@
     },
     {
       "id": "app.toggleBottomPanel",
-      "title": "Toggle bottom panel",
+      "title": "Show or hide the bottom panel",
       "category": "View",
       "applet": null,
       "keys": {
@@ -693,7 +693,7 @@
     },
     {
       "id": "code.saveToRepository",
-      "title": "Share in the Project folder",
+      "title": "Save to the Project folder as a file",
       "category": "{applet.code}",
       "applet": "code",
       "keys": {
@@ -1253,7 +1253,7 @@
     },
     {
       "id": "connections.importFile",
-      "title": "Import connections…",
+      "title": "Import a {brand} connections file…",
       "category": "Connections",
       "applet": "database",
       "keys": {
@@ -3032,8 +3032,20 @@
       "menus": []
     },
     {
+      "id": "deploy.discardPlan",
+      "title": "Discard plan",
+      "category": "{applet.deploy}",
+      "applet": "deploy",
+      "keys": {
+        "mac": "⌘.",
+        "win": "Ctrl+.",
+        "linux": "Ctrl+."
+      },
+      "menus": []
+    },
+    {
       "id": "deploy.rollback",
-      "title": "Roll back…",
+      "title": "Show releases to roll back to",
       "category": "{applet.deploy}",
       "applet": "deploy",
       "keys": {
@@ -3465,7 +3477,7 @@
     },
     {
       "id": "sites.resetBranchDatabase",
-      "title": "Reset branch database…",
+      "title": "Reset database…",
       "category": "{applet.sites}",
       "applet": "sites",
       "keys": {

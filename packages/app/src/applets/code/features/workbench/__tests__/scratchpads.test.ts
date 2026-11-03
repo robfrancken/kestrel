@@ -96,7 +96,7 @@ describe('changing scratchpads', () => {
   });
 });
 
-describe('Save to repository', () => {
+describe('Save to the Project folder as a file', () => {
   it('writes the file, lists it under Shared, and asks before overwriting it', async () => {
     app = await mountCode();
     const store = useScratchpadsStore();

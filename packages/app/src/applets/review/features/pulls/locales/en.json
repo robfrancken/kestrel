@@ -168,7 +168,7 @@
         "partial": "Partly running"
       },
       "updateSite": "Update the branch site",
-      "reset": "Reset to clean state",
+      "reset": "Reset database…",
       "openDatabase": "Open database",
       "openWindow": "Open in review window",
       "keepsServing": "The branch site keeps serving {served} until you update it."
@@ -233,8 +233,10 @@
       "invalidLine": "Line {line}: {message}",
       "commits": "{n} new commit since you tested {tested}, now at {head} | {n} new commits since you tested {tested}, now at {head}",
       "retest": "nothing to re-test | {n} step to re-test | {n} steps to re-test",
-      "rewritten": "The head is now {head}, and its history changed since you tested {tested}, so no earlier result still holds: “Move to {head}, keep results” tests every step again, and each step shows its earlier result.",
+      "rewritten": "The head is now {head}, and its history changed since you tested {tested}, so no earlier result still holds: “Move to {head}, show earlier results” tests every step again, and each step shows its earlier result.",
       "update": "Move to {head}, keep results",
+      "updateRewritten": "Move to {head}, show earlier results",
+      "updateRewrittenHint": "Every step is tested again; each shows its earlier result.",
       "updateBase": "Update for {now}, keep results",
       "updateHint": "Starts a new session and keeps the results of steps the changes don’t affect.",
       "updating": "Updating…",
@@ -242,7 +244,7 @@
       "withdraw": "Withdraw the {check} check…"
     },
     "startOver": {
-      "label": "Start over at {head}, clear results…",
+      "label": "Start over at {head} without results…",
       "title": "Start over at {head}?",
       "message": "A new session starts at the pull request’s current head, {head}. This session stays in your history, but its results don’t carry over.",
       "confirm": "Start over"

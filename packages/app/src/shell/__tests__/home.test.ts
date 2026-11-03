@@ -422,7 +422,7 @@ describe('the Home view', () => {
     expect(actions.map((a) => a?.getAttribute('data-variant'))).toEqual(['default', 'outline', 'outline']);
     expect(actions.map((a) => a?.textContent?.trim())).toEqual([
       'New connection',
-      'Import…',
+      'Import from other apps…',
       'Open folder as Project…',
     ]);
     for (const action of actions) action?.click();

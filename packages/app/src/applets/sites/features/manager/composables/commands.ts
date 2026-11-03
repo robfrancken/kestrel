@@ -380,7 +380,7 @@ export function managerCommands(): CommandDefinition<unknown>[] {
       },
     },
     {
-      // Workflow 7: `review`'s Reset to clean state, for the branch site a run returned. Destructive, so never from a
+      // Workflow 7: `review`'s Reset database…, for the branch site a run returned. Destructive, so never from a
       // link; the dialog shows the reset's plan and the core asks its confirmation.
       id: 'sites.resetBranchDatabase',
       title: 'sites.command.resetBranchDatabase',

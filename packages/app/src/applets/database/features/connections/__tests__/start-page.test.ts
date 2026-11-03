@@ -387,9 +387,12 @@ describe('the side column', () => {
     expect(ran.at(-1)).toEqual(['connections.importExternal', { source: 'sequelAce' }]);
   });
 
-  it('still offers Import a file without the import feature', async () => {
+  it('still offers the connections file import without the import feature, and says it adds them at once', async () => {
     app = await mountConnections();
     expect(document.querySelectorAll('[data-testid^="connections.import.app."]')).toHaveLength(0);
+    const file = byTestId('connections.import.file');
+    expect(file?.textContent).toContain('connections file…');
+    expect(file?.title).toContain('added right away');
     await click('connections.import.file');
     expect(await waitFor('shell.dialog.input')).not.toBeNull();
   });

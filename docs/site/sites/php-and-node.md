@@ -42,7 +42,7 @@ The package manager is the project's own, from its lock file: pnpm, Yarn, Bun or
 
 When no PHP or Node.js on your computer suits a project, {brand} can download one for it. **Runtimes**, a button at the top of the sidebar, lists the builds it can install on this computer: PHP 8.2 to 8.5, Node.js 22 and 24, and the runtimes of the [native services](./services.md#native-services).
 
-<!-- screenshot: sites-runtimes: the Runtimes panel with PHP 8.4.23 installed and in use, PHP 8.5.8 with its size, host and licence and Install, and Node.js 24.22.1 downloading -->
+<DocsScreenshot name="sites-runtimes" alt="The Runtimes panel: PHP 8.4.23 installed, PHP 8.5.8 with its size, host and licence and Install, and Node.js 24.11.0 downloading" caption="Runtimes" light-only />
 
 - **Install** first asks **Download** _name_**?**, with its size, the host it comes from and its licence. Nothing downloads before **Download**.
 - {brand} checks each download against the exact size and SHA-256 it ships with, before anything is unpacked, and on Windows that Node.js is signed by its publisher. A download that doesn't match is deleted, and nothing is installed.

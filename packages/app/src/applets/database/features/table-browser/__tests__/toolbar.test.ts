@@ -11,6 +11,7 @@ import {
   waitFor,
   type TestApp,
 } from './helpers';
+import { inert, off, reasonOf } from '#app/shell/__tests__/tooltip';
 
 // D4: the table toolbar has no primary action until there are pending edits; then Review & commit is the only one.
 
@@ -45,16 +46,13 @@ describe('table toolbar', () => {
     await c.source.value?.ensureRange(0, 10);
     await eventually(() => expect(c.notEditable.value).toBeNull());
     await settle();
-    const button = await waitFor('tableBrowser.toolbar.duplicate');
-    expect(button.hasAttribute('disabled')).toBe(true);
-    // The wrapper is the tooltip's trigger, focusable while it carries a reason: focusing it opens the tooltip.
-    expect(button.parentElement?.getAttribute('tabindex')).toBe('0');
-    button.parentElement?.dispatchEvent(new FocusEvent('focus'));
-    await eventually(() => expect(document.body.textContent).toContain('Select a row first'));
+    await waitFor('tableBrowser.toolbar.duplicate');
+    // Off with a reason, the button itself stays focusable and announces it (CommonButton's disabledReason).
+    expect(inert('tableBrowser.toolbar.duplicate')).toBe(true);
+    expect(reasonOf('tableBrowser.toolbar.duplicate')).toBe('Select a row first');
     c.editing.onSelection({ ranges: [], active: { row: 0, column: 'name' } });
     await settle();
-    const enabled = byTestId('tableBrowser.toolbar.duplicate');
-    expect(enabled?.hasAttribute('disabled')).toBe(false);
-    expect(enabled?.parentElement?.hasAttribute('tabindex')).toBe(false);
+    expect(off('tableBrowser.toolbar.duplicate')).toBe(false);
+    expect(reasonOf('tableBrowser.toolbar.duplicate')).toBeNull();
   });
 });

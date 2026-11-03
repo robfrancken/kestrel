@@ -17,6 +17,7 @@ import {
   waitForEditorText,
   type TestApp,
 } from './helpers';
+import { inert, reasonOf } from '#app/shell/__tests__/tooltip';
 
 // WP 2.4 item 4 (acceptance criterion 3 on the mock): structure.createTable opens the editor in create mode; the
 // table is previewed and applied like any change, then opens in a structure tab.
@@ -48,13 +49,12 @@ describe('create table', () => {
       expect(byTestId(`structure.section.${section}`), section).not.toBeNull();
     expect(byTestId('structure.section.ddl')).toBeNull();
     // Nothing to create without a name and a column.
-    expect(byTestId('structure.toolbar.review')?.hasAttribute('disabled')).toBe(true);
+    expect(inert('structure.toolbar.review')).toBe(true);
   });
 
   it('says why Review CREATE TABLE is disabled, and what is missing next', async () => {
     await startCreate(CONNECTION_IDS.localSqlite, 'main', null);
-    const reason = (): string | null =>
-      byTestId('structure.toolbar.review.reason')?.getAttribute('title') ?? null;
+    const reason = (): string | null => reasonOf('structure.toolbar.review');
     expect(reason()).toBe('Name the table first');
     await type('structure.create.name', 'wishlists');
     expect(reason()).toBe('Give every column a name and a type');
@@ -62,7 +62,7 @@ describe('create table', () => {
     await type('structure.column.new1.name', 'id');
     await select('structure.column.new1.type.base', 'INTEGER');
     expect(reason()).toBeNull();
-    expect(byTestId('structure.toolbar.review')?.hasAttribute('disabled')).toBe(false);
+    expect(inert('structure.toolbar.review')).toBe(false);
   });
 
   it('closes an untouched create tab without asking, and asks once something is entered', async () => {

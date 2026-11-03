@@ -23,7 +23,7 @@
       "openScratchpad": "Open scratchpad",
       "renameScratchpad": "Rename scratchpad…",
       "deleteScratchpad": "Delete scratchpad…",
-      "saveToRepository": "Share in the Project folder",
+      "saveToRepository": "Save to the Project folder as a file",
       "closeTab": "Close scratchpad tab",
       "run": "Run scratchpad",
       "cancel": "Cancel run",
@@ -48,7 +48,7 @@
       "shared": "Shared",
       "global": "Global",
       "projectEmpty": "No scratchpads for this Project yet.",
-      "sharedEmpty": "Share in the Project folder puts a scratchpad here.",
+      "sharedEmpty": "A Project scratchpad saved to the Project folder as a file shows here.",
       "globalEmpty": "No global scratchpads yet.",
       "sharedBadge": "shared",
       "sharedBadgeHint": "A file in the Project folder: edits stay here until you choose Save shared file.",
@@ -64,8 +64,8 @@
       "close": "Close"
     },
     "welcome": {
-      "title": "Write PHP and run it against your app.",
-      "description": "The scratchpad you open shows here, with what its code returns.",
+      "title": "Write PHP and run it.",
+      "description": "The scratchpad you open shows here, with what its code returns. It runs as plain PHP until you choose a Project environment, a folder or a site in Runs in.",
       "recent": "Recent"
     },
     "rename": {
@@ -114,7 +114,7 @@
     "target": {
       "label": "Runs in {target}",
       "describeEnvironment": "{environment} · {kind}",
-      "none": "No folder",
+      "none": "Plain PHP",
       "site": "Site",
       "describeSite": "Site · {name}",
       "pickFolder": "Local folder…",
@@ -305,8 +305,8 @@
       "sshFailed": "The SSH connection to the Server failed.",
       "bootFailed": "The app failed to boot.",
       "targetInvalid": "This environment’s target can’t run. Check it with Configure target…",
-      "rollbackUnavailable": "Nothing ran: a dry run needs Laravel’s database layer to roll back, and this is plain PHP (or no folder).",
-      "readOnlyUnavailable": "Nothing ran: Read-only needs Laravel’s database layer, and this is plain PHP (or no folder).",
+      "rollbackUnavailable": "Nothing ran: a dry run needs Laravel’s database layer to roll back, and this is plain PHP.",
+      "readOnlyUnavailable": "Nothing ran: Read-only needs Laravel’s database layer, and this is plain PHP.",
       "applyMismatch": "Nothing was applied: the code made other changes than its dry run. See Writes.",
       "applyFailed": "A commit failed partway through the Apply. These connections had committed:"
     },

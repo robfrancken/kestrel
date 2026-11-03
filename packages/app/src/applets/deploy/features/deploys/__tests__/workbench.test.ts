@@ -59,6 +59,9 @@ describe('the empty states', () => {
     expect(textOf('deploy.empty.noProject')).toContain('Deploys belong to a Project.');
     expect(textOf('deploy.empty.noProject')).toContain('each of its environments appears here');
     expect(byTestId('deploy.empty.noProject.action')?.textContent).toContain('Open folder as Project…');
+    // UI clarity audit 2, item 30: with no environment to deploy to, Deploy… is off, as Roll back is.
+    expect(app.shell.commands.enabled('deploy.deploy')).toBe(false);
+    expect(app.shell.commands.enabled('deploy.rollback')).toBe(false);
   });
 
   // UI clarity audit 2, item 21: with Projects there, the way in is choosing one, not making another.
@@ -214,6 +217,12 @@ describe('a deploy', () => {
     ).deployId;
     useDeployUiStore().openRun(id);
     await until(() => state() === 'Waiting for approval', 15_000);
+    // UI clarity audit 2, item 30: the header's button and the palette both say Discard plan while it waits.
+    expect(textOf('deploy.plan.discard')).toBe('Discard plan');
+    expect(textOf('deploy.run.cancel')).toBe('Discard plan');
+    expect(app.shell.commands.enabled('deploy.discardPlan')).toBe(true);
+    expect(app.shell.commands.enabled('deploy.cancel')).toBe(false);
+    expect(app.shell.commands.enabled('deploy.deploy')).toBe(true);
     await click('deploy.plan.discard');
     await until(() => state() === 'Discarded');
   });

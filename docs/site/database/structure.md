@@ -42,7 +42,7 @@ Click **Review 3 changes** (the number is how many you've staged). **Review chan
 
 Click **Apply 3 statements** to run them. On a production connection, the review says so, and you type the connection's name to confirm. See [Safe mode](./safety.md).
 
-<DocsScreenshot name="structure-review" alt="Review changes to customers: DROP COLUMN preferences, RENAME COLUMN phone TO mobile and ADD COLUMN nickname text, a warning that dropping preferences deletes its data, Runs in one transaction, a note that you'll type prod-eu to confirm, Cancel and Apply 3 statements" caption="Review changes" />
+<DocsScreenshot name="structure-review" alt="Review changes to customers: DROP COLUMN preferences, RENAME COLUMN phone TO mobile and ADD COLUMN nickname text, a warning that dropping preferences deletes its data, Runs in one transaction, a note that you'll type prod-eu to confirm, Cancel and Apply 3 statements" caption="Review changes" light-only />
 
 If someone else changes the table while you have changes waiting, {brand} tells you, so you can review your changes against the new structure or discard them all to reload it.
 

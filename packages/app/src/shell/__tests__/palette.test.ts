@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { calls } from './fixtures/everything';
 import { byTestId, CONNECTION_IDS, mountTestApp, openConnection, settle, type TestApp } from './harness';
 
 // Design language D3 (§3 item 6), Review Focus 3: the command palette on the shared palette frame keeps its keyboard and
@@ -106,6 +107,28 @@ describe('command palette', () => {
     await settle();
     expect(byTestId('shell.palette.empty')).not.toBeNull();
     expect(byTestId('shell.palette.hint.run')).toBeNull();
+  });
+
+  // UI clarity audit 2, item 33: a query that matches only commands that can't run here names them and why.
+  it('lists matching commands that are off, with why, and runs none of them', async () => {
+    app = await mountTestApp();
+    calls.length = 0;
+    const input = await open(app, 'only with a tab');
+    expect(byTestId('shell.palette.empty')?.textContent).toContain('No command you can run here matches.');
+    const hidden = byTestId('shell.palette.hidden.fixture.onlyWithTab');
+    expect(hidden?.textContent).toContain('Only with a tab');
+    expect(hidden?.textContent).toContain('Not available right now');
+    expect(hidden?.getAttribute('aria-disabled')).toBe('true');
+    expect(options().filter((option) => option.getAttribute('aria-disabled') !== 'true')).toHaveLength(0);
+    await press(input, 'Enter');
+    expect(calls).toEqual([]);
+    expect(app.shell.palette.value).toBe(true);
+
+    app.shell.palette.value = false;
+    await open(app, 'reopen closed tab');
+    expect(byTestId('shell.palette.hidden.app.reopenClosedTab')?.textContent).toContain(
+      'Not available right now',
+    );
   });
 
   it("names the window's environment in the scope pill, and has none without one", async () => {

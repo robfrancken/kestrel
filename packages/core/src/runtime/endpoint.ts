@@ -26,14 +26,25 @@ export const endpointChanged = (before: Endpoint, after: Endpoint): boolean =>
 
 /**
  * A connect's CONNECTION_REFUSED or CONNECTION_TIMEOUT naming where it went (02 §5.az): the host and port the
- * connection was saved with (its driver's default port when it has none), never a tunnel's local end. Anything else
- * is passed on as is.
+ * connection was saved with (pass its driver's default port when it has none), never a tunnel's local end. A connect
+ * to a socket (`socketPath`, without a tunnel) names neither (review of #561). Anything else is passed on as is; the
+ * named copy keeps the original's cause and stack, for the log.
  */
-export function withEndpoint(error: unknown, host: string | null, port: number | null): unknown {
+export function withEndpoint(
+  error: unknown,
+  target: Pick<Endpoint, 'host' | 'port' | 'socketPath'>,
+  tunneled: boolean,
+): unknown {
   if (!isSuiteError(error) || (error.code !== 'CONNECTION_REFUSED' && error.code !== 'CONNECTION_TIMEOUT'))
     return error;
-  const named = endpointData(host, port);
+  if (target.socketPath && !tunneled) return error;
+  const named = endpointData(target.host, target.port);
   if (Object.keys(named).length === 0) return error;
   const plain = toPlainSuiteError(error);
-  return new SuiteErrorException({ ...plain, data: { ...plain.data, ...named } });
+  const copy = new SuiteErrorException({ ...plain, data: { ...plain.data, ...named } });
+  if (error instanceof Error) {
+    if (error.cause !== undefined) copy.cause = error.cause;
+    if (error.stack !== undefined) copy.stack = error.stack;
+  }
+  return copy;
 }

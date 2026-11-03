@@ -26,7 +26,7 @@ Under the output, the status line says how the last run went:
 - its [run level](./query-lens.md#run-levels): **Read-only**, **Dry run**, **Write** or **Apply**;
 - how long it took;
 - the PHP version it ran on;
-- where it ran: the environment, the folder, or **No folder**;
+- where it ran: the environment, the folder, or **Plain PHP**;
 - the [query lens](./query-lens.md#badges-and-the-summary)'s summary, such as `3 queries · 2.94 ms`, when it made queries;
 - **rolled back** when its database changes were undone, and **applied** or **not applied** after an [Apply](./query-lens.md#apply).
 
@@ -47,7 +47,7 @@ The value is a tree. Click the arrow beside a value to open or close it.
 
 A list of models, or of arrays with the same keys, has a table button beside it: **View as table**. Click it to see the list as rows, with a column for each attribute or key, in the grid {applet.database} uses. It's read-only: select cells and copy them (also as CSV, JSON, Markdown or `INSERT` statements), and resize, pin or hide columns. Click the button again for the tree.
 
-<DocsScreenshot name="code-result-table" alt="The Result tab with the user's posts shown as a table, with id, user_id and title columns and three rows" caption="View as table" />
+<DocsScreenshot name="code-result-table" alt="The Result tab with the user's posts shown as a table, with id, user_id and title columns and three rows" caption="View as table" light-only />
 
 ### Exceptions
 
@@ -58,36 +58,36 @@ When the code throws, **Result** shows the exception: its class in red, its mess
 - The line in your scratchpad is marked in the editor until the next run.
 - **Open failing SQL in {applet.database}** shows when a query threw, such as one on a missing table. It opens the statement in {applet.database} with its values filled in and the failing place marked, without running it (see [Open failing SQL](./query-lens.md#open-failing-sql)).
 
-<DocsScreenshot name="code-exception" alt="A run that threw: line 4 of the scratchpad marked in red in the editor, and the Result tab showing RuntimeException, its message, users, line 4, and a trace with one vendor frame folded" caption="An exception, on the Result tab" />
+<DocsScreenshot name="code-exception" alt="A run that threw: line 4 of the scratchpad marked in red in the editor, and the Result tab showing RuntimeException, its message, users, line 4, and a trace with one vendor frame folded" caption="An exception, on the Result tab" light-only />
 
 ### When a run can't start
 
 If PHP couldn't run your code at all, the run ends as **Failed** and **Result** says why:
 
-| Message                                                                                                   | What to do                                                                                                              |
-| --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| PHP wasn't found. Install it, or set its path in Settings.                                                | Install PHP, or set **PHP binary** in **Settings → {applet.code}** (see [Which PHP runs](./targets.md#which-php-runs)). |
-| This PHP is too old: {applet.code} needs PHP 8.1 or later.                                                | Install a newer PHP, or point **PHP binary** at one.                                                                    |
-| The Project has no vendor folder. Run composer install.                                                   | Run `composer install` in the Project folder.                                                                           |
-| Docker isn't running. Start it, then run again.                                                           | Start Docker.                                                                                                           |
-| The Compose service isn't running. Start it, then run again.                                              | Start the service, for example with `docker compose up -d` or `sail up -d`.                                             |
-| The SSH connection to the Server failed.                                                                  | Check the Server in [Settings → Servers](../guide/servers.md).                                                          |
-| The app failed to boot.                                                                                   | The app threw while starting; the details under the message say why.                                                    |
-| This environment's target can't run. Check it with Configure target…                                      | See [Targets](./targets.md#configure-a-target).                                                                         |
-| Nothing ran: Read-only needs Laravel's database layer, and this is plain PHP (or no folder).              | Plain PHP runs only at **Write** (see [Run levels](./query-lens.md#run-levels)).                                        |
-| Nothing ran: a dry run needs Laravel's database layer to roll back, and this is plain PHP (or no folder). | The same: choose **Write**.                                                                                             |
+| Message                                                                                    | What to do                                                                                                              |
+| ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| PHP wasn't found. Install it, or set its path in Settings.                                 | Install PHP, or set **PHP binary** in **Settings → {applet.code}** (see [Which PHP runs](./targets.md#which-php-runs)). |
+| This PHP is too old: {applet.code} needs PHP 8.1 or later.                                 | Install a newer PHP, or point **PHP binary** at one.                                                                    |
+| The Project has no vendor folder. Run composer install.                                    | Run `composer install` in the Project folder.                                                                           |
+| Docker isn't running. Start it, then run again.                                            | Start Docker.                                                                                                           |
+| The Compose service isn't running. Start it, then run again.                               | Start the service, for example with `docker compose up -d` or `sail up -d`.                                             |
+| The SSH connection to the Server failed.                                                   | Check the Server in [Settings → Servers](../guide/servers.md).                                                          |
+| The app failed to boot.                                                                    | The app threw while starting; the details under the message say why.                                                    |
+| This environment's target can't run. Check it with Configure target…                       | See [Targets](./targets.md#configure-a-target).                                                                         |
+| Nothing ran: Read-only needs Laravel's database layer, and this is plain PHP.              | Plain PHP runs only at **Write** (see [Run levels](./query-lens.md#run-levels)).                                        |
+| Nothing ran: a dry run needs Laravel's database layer to roll back, and this is plain PHP. | The same: choose **Write**.                                                                                             |
 
 ## Dumps
 
 **Dumps** shows each `dump()` call's values, numbered in the order they ran, as trees like the result. `dd()` dumps its values and ends the run there, as a normal run.
 
-<DocsScreenshot name="code-dumps" alt="The Dumps tab with Dump 1: an array of two items, orders 3 and active true" caption="The Dumps tab" />
+<DocsScreenshot name="code-dumps" alt="The Dumps tab with Dump 1: an array of two items, orders 3 and active true" caption="The Dumps tab" light-only />
 
 ## Output
 
 **Output** shows what the code echoed or printed, as it came. PHP's warnings and notices, which go to stderr, are marked in red with a bar beside them.
 
-<DocsScreenshot name="code-output" alt="The Output tab showing Loaded 1 user" caption="The Output tab" />
+<DocsScreenshot name="code-output" alt="The Output tab showing Loaded 1 user" caption="The Output tab" light-only />
 
 ## Queries
 
@@ -95,7 +95,7 @@ If PHP couldn't run your code at all, the run ends as **Failed** and **Result** 
 
 [The query lens](./query-lens.md) sums the queries up above the list, and badges the slow ones, the repeats and the N+1 loops. Each query's **⋯** menu opens it in {applet.database}, with its values filled in: **Explain in {applet.database}** to see its plan, or **Open in {applet.database}** for a plain query tab. Neither runs it. See [Explain and open in {applet.database}](./query-lens.md#explain).
 
-<DocsScreenshot name="code-queries" alt="The Queries tab: the summary 3 queries · 2.94 ms, the Slow, Duplicates, N+1 and Writes chips, and three queries, each with its SQL, bindings, time bar, the sqlite connection, line 1 and a ⋯ menu" caption="The Queries tab" />
+<DocsScreenshot name="code-queries" alt="The Queries tab: the summary 3 queries · 2.94 ms, the Slow, Duplicates, N+1 and Writes chips, and three queries, each with its SQL, bindings, time bar, the sqlite connection, line 1 and a ⋯ menu" caption="The Queries tab" light-only />
 
 ## Run levels
 
@@ -111,7 +111,7 @@ Runs are stored on your computer, for each scratchpad, so they're still there af
 
 **Run log**, under **This project** in the sidebar, opens the Project's [timeline](../guide/projects.md#the-project-timeline) with only {applet.code}'s entries: its runs in protected environments, and its Dry runs and Applies.
 
-<DocsScreenshot name="code-history-panel" alt="The History panel beside the output of the users scratchpad: Clear history… at the top, then five runs, newest first, each with its date and time, its outcome, Local, Write, its duration and its query count, and the newest run's menu open with View, Compare…, Replace the scratchpad’s code with this run’s, Copy as Markdown, Save as Markdown… and Delete…" caption="The History panel, with a run's menu" />
+<DocsScreenshot name="code-history-panel" alt="The History panel beside the output of the users scratchpad: Clear history… at the top, then five runs, newest first, each with its date and time, its outcome, Local, Write, its duration and its query count, and the newest run's menu open with View, Compare…, Replace the scratchpad’s code with this run’s, Copy as Markdown, Save as Markdown… and Delete…" caption="The History panel, with a run's menu" light-only />
 
 Click a run to view it, or choose from its **⋯** menu:
 
@@ -125,7 +125,7 @@ Click a run to view it, or choose from its **⋯** menu:
 
 Deleted runs are gone for good, but not from the Project's [timeline](../guide/projects.md#the-project-timeline). The timeline has its own entry for each run in a protected environment, and for each Dry run and Apply, with the first 2 KB of the run's code. Deleting the run or clearing the history leaves that entry.
 
-<DocsScreenshot name="code-history" alt="The output of the 09:41:00 run, with its User #42 model and its password redacted, under Back to the latest run, beside the scratchpad's current code and the History panel" caption="An earlier run, read-only" />
+<DocsScreenshot name="code-history" alt="The output of the 09:41:00 run, with its User #42 model and its password redacted, under Back to the latest run, beside the scratchpad's current code and the History panel" caption="An earlier run, read-only" light-only />
 
 ### Compare two runs
 
@@ -138,7 +138,7 @@ Deleted runs are gone for good, but not from the Project's [timeline](../guide/p
 
 A run stored without its values is compared on its queries, writes and code only, and the comparison says so. Close it to see the output again.
 
-<DocsScreenshot name="code-diff" alt="Compare runs, with the 09:15 run as Before and the 09:20 run as After: the result changed from 3 to 2, the same query ran as often and as long, no writes, and no change to the output or the code" caption="Two runs compared" />
+<DocsScreenshot name="code-diff" alt="Compare runs, with the 09:15 run as Before and the 09:20 run as After: the result changed from 3 to 2, the same query ran as often and as long, no writes, and no change to the output or the code" caption="Two runs compared" light-only />
 
 ### Copy or save as Markdown
 

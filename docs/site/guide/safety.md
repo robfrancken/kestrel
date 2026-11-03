@@ -68,7 +68,7 @@ An environment is **protected** when running code there asks first, that is when
 
 Change the ladder in **Settings → Protected environments**:
 
-<DocsScreenshot name="settings-protection" alt="Settings, Protected environments: a grid of rungs for each environment tag and kind of action, a Database read-only for code runs switch per tag, what each rung means, Reset to defaults and the team floors of shop" caption="Settings: Protected environments" />
+<DocsScreenshot name="settings-protection" alt="Settings, Protected environments: a grid of rungs for each environment tag and kind of action, a Database read-only for code runs switch per tag, what each rung means, Reset to defaults and the team floors of shop" caption="Settings: Protected environments" light-only />
 
 - Choose a rung for each environment tag and kind of action. A rung looser than the default says **Looser than the default**.
 - **Database read-only for code runs**, for each tag, starts {applet.code}'s runs there at the **Read-only** [run level](../code/query-lens.md#run-levels), where the database refuses writes, until you allow writes. It's on by default for production; turned off there, it says **Looser than the default**.

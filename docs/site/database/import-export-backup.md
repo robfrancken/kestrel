@@ -6,7 +6,7 @@ Move data in and out of your databases. Every transfer runs in the background as
 
 ## Jobs
 
-The **Jobs** tab of the bottom panel lists running and finished imports, exports, SQL files, backups and restores. While a job runs, the status bar shows how many are running; click it to open the panel. For each job the panel shows its progress, with **Stop job** while it runs (what the job has already written to the database stays), **Reveal in folder** for the file it wrote, and **Show log** when it failed. **Clear finished** empties the list.
+The **Jobs** tab of the bottom panel lists running and finished imports, exports, SQL files, backups and restores. While a job runs, the status bar shows how many are running; click it to open the panel. For each job the panel shows its progress, with **Stop job** while it runs (an import in one transaction is rolled back, so nothing it wrote stays; otherwise what the job has already written stays), **Reveal in folder** for the file it wrote, and **Show log** when it failed. **Clear finished** empties the list.
 
 <DocsScreenshot name="jobs" alt="The Jobs tab of the bottom panel under the orders table: a backup to /Users/me/backups/shop.sql and an export to /Users/me/exports/orders.csv, both Succeeded, with Reveal in folder and Clear finished" caption="The Jobs panel" />
 
@@ -24,7 +24,7 @@ Choose **Export…** from:
 
 **Export data** names what it exports, such as "Table public.orders, Sorted by ordered_at DESC". Choose a **Format** and its options, where to **Save to** (type a path, or **Browse…**), then click **Export**.
 
-<DocsScreenshot name="export" alt="Export data for the table public.orders sorted by ordered_at DESC: Format CSV, Delimiter, Line endings, Quote, Escape, NULL as, Header row, Byte order mark (for Excel), Save to with Browse…, Cancel and Export" caption="Export data" />
+<DocsScreenshot name="export" alt="Export data for the table public.orders sorted by ordered_at DESC: Format CSV, Delimiter, Line endings, Quote, Escape, NULL as, Header row, Byte order mark (for Excel), Save to with Browse…, Cancel and Export" caption="Export data" light-only />
 
 | Format                       | Options                                                                                                                                               |
 | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -48,7 +48,7 @@ Choose **Import CSV…** from a table's right-click menu to import into that tab
    - **On a bad row:** **Stop and undo the whole import** (with **In one transaction** on; with it off, **Stop (rows already imported stay)**), or **Skip the row**. Skipped rows are written to an `.errors.csv` file next to your CSV.
    - **Rows per batch**, what to read as NULL (**NULL as**), **Empty as NULL** and **Trim spaces**.
 
-<DocsScreenshot name="import-csv" alt="Import CSV, step 2 of 5: Preview, with Encoding, Delimiter and First row set to Detect, the line Detected UTF-8, Comma (,), first row: Column names · about 1,200 rows, and the first rows of the file, with Cancel, Back and Next" caption="Import CSV: the preview" />
+<DocsScreenshot name="import-csv" alt="Import CSV, step 2 of 5: Preview, with Encoding, Delimiter and First row set to Detect, the line Detected UTF-8, Comma (,), first row: Column names · about 1,200 rows, and the first rows of the file, with Cancel, Back and Next" caption="Import CSV: the preview" light-only />
 
 **Import** then shows **Review the import**: the statements it sends, and the batch size. Imports go through safe mode like any other write, so on production you confirm them too. On a read-only connection, {brand} tells you why it can't import.
 
@@ -78,7 +78,7 @@ Choose **File → Back up…** or **File → Restore…**, or right-click a data
 - **PostgreSQL:** **Format**, **Plain SQL** or **Custom archive (pg_restore)**; **Schema only**, **Data only**, **No owner** and **No privileges**; and **Only these tables** or **Leave out these tables**.
 - **MySQL and MariaDB:** **Single transaction**, **Routines**, **Triggers** and **Events**, **No data (schema only)**, and **Only these tables** or **Leave out these tables**.
 
-<DocsScreenshot name="backup" alt="Back up database on prod-eu, database shop: pg_dump, pg_restore and psql found at version 17.2 with pg_dump marked Used and Set path… for each, Format Custom archive (pg_restore), the schema, data, owner and privileges options, the table lists, and Save to /Users/me/backups/shop.dump" caption="Back up database" />
+<DocsScreenshot name="backup" alt="Back up database on prod-eu, database shop: pg_dump, pg_restore and psql found at version 17.2 with pg_dump marked Used and Set path… for each, Format Custom archive (pg_restore), the schema, data, owner and privileges options, the table lists, and Save to /Users/me/backups/shop.dump" caption="Back up database" light-only />
 
 To restore, **Restore backup** asks for the **Backup file** and sums up what will happen ("Restores shop.dump into prod-eu, database shop."). A plain SQL backup can **Run with** the database's client tool (**With _tool_**, which needs it installed) or {brand}'s own SQL file runner (**With {brand}**). You can **Delete existing tables and data in _database_ first** (custom-format `.dump` backups only), **Create database _database_ first** (only when it doesn't exist yet: the restore fails if it does), and **Stop at the first error**. The delete and create options don't apply to {brand}'s own runner.
 

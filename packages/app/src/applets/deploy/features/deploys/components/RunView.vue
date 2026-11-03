@@ -136,7 +136,10 @@ const revision = computed(() => {
             <Square class="size-3.5" aria-hidden="true" />
             {{ t(run.state === 'awaitingApproval' ? 'deploy.plan.discard' : 'deploy.run.cancel') }}
           </CommonButton>
-          <ShortcutHint v-if="!final" command-id="deploy.cancel" />
+          <ShortcutHint
+            v-if="!final"
+            :command-id="run.state === 'awaitingApproval' ? 'deploy.discardPlan' : 'deploy.cancel'"
+          />
         </span>
       </template>
     </header>

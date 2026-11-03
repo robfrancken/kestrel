@@ -28,8 +28,8 @@
       "showShortcuts": "Keyboard shortcuts",
       "reportIssue": "Report an issue",
       "toggleSidebar": "Toggle sidebar",
-      "toggleRightPanel": "Toggle right panel",
-      "toggleBottomPanel": "Toggle bottom panel",
+      "toggleRightPanel": "Show or hide the right panel",
+      "toggleBottomPanel": "Show or hide the bottom panel",
       "toggleTheme": "Toggle light and dark theme",
       "switchApplet": "Switch applet",
       "home": "Go to Home",
@@ -58,6 +58,9 @@
       "title": "Command palette",
       "placeholder": "Type a command",
       "empty": "No matching commands.",
+      "emptyHere": "No command you can run here matches.",
+      "onlyIn": "Only in {applet}",
+      "off": "Not available right now",
       "verbs": "Verbs",
       "scope": "{project} · {environment}",
       "hint": {
@@ -163,8 +166,34 @@
       },
       "named": {
         "ACCOUNT_REQUIRED": "Sign in to an account on {host}, then try again.",
-        "RATE_LIMITED": "The host limits how many requests it takes. Try again after {time}."
-      }
+        "RATE_LIMITED": "The host limits how many requests it takes. Try again after {time}.",
+        "CONNECTION_REFUSED": "Check that {address} is reachable and that the server is running there, then try again.",
+        "CONNECTION_TIMEOUT": "Check that {address} is reachable from this computer (a VPN or firewall can block it), then try again.",
+        "SSH_CONNECT_FAILED": "Check that {address} is reachable and accepts SSH connections, then try again.",
+        "TOOL_NOT_FOUND": "Install {tool}, or put it on your PATH, then try again.",
+        "SERVER_IN_USE": "Unlink it from these projects, then try again: {projects}."
+      },
+      "tools": {
+        "git": "git",
+        "node": "Node.js",
+        "php": "PHP",
+        "npm": "npm",
+        "pnpm": "pnpm",
+        "yarn": "Yarn",
+        "bun": "Bun",
+        "pg_dump": "pg_dump",
+        "pg_restore": "pg_restore",
+        "psql": "psql",
+        "mysqldump": "mysqldump",
+        "mysql": "the mysql client",
+        "mariadb-dump": "mariadb-dump",
+        "mariadb": "the mariadb client",
+        "aws": "the AWS CLI",
+        "sessionManagerPlugin": "the AWS Session Manager plugin",
+        "kubectl": "kubectl",
+        "az": "the Azure CLI"
+      },
+      "locateTool": "Set its path in Settings…"
     },
     "emptyState": {
       "clearFilters": "Clear filters",
@@ -201,7 +230,7 @@
     },
     "home": {
       "title": "Home",
-      "search": "Jump to a project, database, table or server",
+      "search": "Search or run a command",
       "newProject": "Open folder as Project…",
       "newConnection": "New connection",
       "age": {
@@ -223,7 +252,7 @@
         "import": {
           "title": "Import connections",
           "body": "Bring them over from TablePlus, DBeaver, Beekeeper Studio or Sequel Ace. Nothing leaves this computer.",
-          "action": "Import…"
+          "action": "Import from other apps…"
         },
         "project": {
           "title": "Open a folder as a Project",

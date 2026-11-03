@@ -1,14 +1,15 @@
-import { SUITE_ERROR_CODES, type SuiteError } from '@suite/contracts';
+import { SUITE_ERROR_CODES, TOOL_IDS, type SuiteError } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 import { createI18n } from 'vue-i18n';
 
 import en from '#app/shell/locales/en.json';
 import { formatDateTime } from '../dates';
-import { errorText, nextStep } from '../error-text';
+import { errorText, nextStep, toolSettingsSection } from '../error-text';
 
 const { global } = createI18n({ legacy: false, locale: 'en', messages: { en } });
 const i18n = { t: (key: string, values?: Record<string, unknown>) => global.t(key, values ?? {}) };
 const next = en.shell.error.next as Record<string, string>;
+const tools = en.shell.error.tools as Record<string, string>;
 
 const error = (code: string, extras: Partial<SuiteError> = {}): SuiteError =>
   ({ code, message: 'Something failed.', retryable: false, ...extras }) as SuiteError;
@@ -29,7 +30,9 @@ describe('nextStep', () => {
 
   it('adds nothing to a refusal the core classified, whose message says it precisely', () => {
     expect(nextStep(error('INVALID_INPUT', { data: { reason: 'toolMissing' } }), i18n)).toBeNull();
-    expect(errorText(error('INVALID_INPUT', { data: { reason: 'toolMissing' } }), i18n)).toBe('Something failed.');
+    expect(errorText(error('INVALID_INPUT', { data: { reason: 'toolMissing' } }), i18n)).toBe(
+      'Something failed.',
+    );
   });
 
   it('falls back to the generic step for a code it doesn’t know', () => {
@@ -54,6 +57,69 @@ describe('nextStep', () => {
   });
 });
 
+// 02 §5.az: the core's error details, named in the step (renderer PR for the backlog from #555).
+describe('nextStep, with the core’s details', () => {
+  it('names the host and port it couldn’t reach, and stays generic without both', () => {
+    const at = { host: 'db.internal', port: 5432 };
+    expect(nextStep(error('CONNECTION_REFUSED', { data: at }), i18n)).toBe(
+      'Check that db.internal:5432 is reachable and that the server is running there, then try again.',
+    );
+    expect(nextStep(error('CONNECTION_TIMEOUT', { data: at }), i18n)).toBe(
+      'Check that db.internal:5432 is reachable from this computer (a VPN or firewall can block it), then try again.',
+    );
+    expect(nextStep(error('SSH_CONNECT_FAILED', { data: { hop: 0, host: 'bastion', port: 22 } }), i18n)).toBe(
+      'Check that bastion:22 is reachable and accepts SSH connections, then try again.',
+    );
+    expect(nextStep(error('CONNECTION_REFUSED', { data: { host: '::1', port: 5432 } }), i18n)).toContain(
+      '[::1]:5432',
+    );
+    for (const data of [
+      { host: 'db.internal' },
+      { port: 5432 },
+      { host: 'user@db', port: 5432 },
+      { host: 'db', port: 0 },
+    ])
+      expect(nextStep(error('CONNECTION_REFUSED', { data }), i18n), JSON.stringify(data)).toBe(
+        next['CONNECTION_REFUSED'],
+      );
+  });
+
+  it('names a missing tool by its name, and stays generic for one it doesn’t know', () => {
+    for (const id of TOOL_IDS) expect(tools[id], id).toMatch(/\S/);
+    expect(nextStep(error('TOOL_NOT_FOUND', { data: { tool: 'node' } }), i18n)).toBe(
+      'Install Node.js, or put it on your PATH, then try again.',
+    );
+    expect(nextStep(error('TOOL_NOT_FOUND', { data: { tool: '/usr/bin/evil' } }), i18n)).toBe(
+      next['TOOL_NOT_FOUND'],
+    );
+  });
+
+  it('names the projects that still use a Server, each once', () => {
+    const use = (projectName: string, environmentKey: string) => ({
+      kind: 'projectLink',
+      projectId: `p-${projectName}`,
+      projectName,
+      environmentKey,
+    });
+    const uses = [use('Shop', 'production'), use('Shop', 'staging'), use('Blog', 'production')];
+    expect(nextStep(error('SERVER_IN_USE', { data: { uses } }), i18n)).toBe(
+      'Unlink it from these projects, then try again: Shop, Blog.',
+    );
+    expect(nextStep(error('SERVER_IN_USE', { data: { uses: [] } }), i18n)).toBe(next['SERVER_IN_USE']);
+    expect(nextStep(error('SERVER_IN_USE', { data: { uses: 'Shop' } }), i18n)).toBe(next['SERVER_IN_USE']);
+  });
+});
+
+describe('toolSettingsSection', () => {
+  it('is the Settings section that sets a missing transfer tool’s path, else null', () => {
+    const missing = (tool: unknown) => error('TOOL_NOT_FOUND', { data: { tool } });
+    expect(toolSettingsSection(missing('mysqldump'))).toBe('transfer');
+    for (const tool of ['git', 'php', 'aws', '/usr/bin/pg_dump'])
+      expect(toolSettingsSection(missing(tool)), tool).toBeNull();
+    expect(toolSettingsSection(error('IO_ERROR', { data: { tool: 'pg_dump' } }))).toBeNull();
+  });
+});
+
 describe('errorText', () => {
   it('puts what happened before what to do, for a toast', () => {
     expect(errorText(error('CONNECTION_LOST'), i18n)).toBe(`Something failed. ${next['CONNECTION_LOST']}`);
@@ -66,4 +132,3 @@ describe('errorText', () => {
     expect(errorText(new Error('disk full'), i18n)).toBe('disk full');
   });
 });
-

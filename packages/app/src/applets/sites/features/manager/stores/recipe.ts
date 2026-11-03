@@ -11,7 +11,7 @@ import { useSitesStore } from './sites';
 // what the next start must ask main's box, and, while the file has no section, the suggestion from the folder's files.
 // A branch site's recipe is its main site's. Read again when the site or its Project's file changes.
 
-/** Where Save to repository writes, relative to the Project folder. */
+/** Where Write project file writes, relative to the Project folder. */
 export const PROJECT_FILE = `.${brand.executableName}/project.json`;
 
 export const useRecipeStore = defineStore('sites.manager.recipe', () => {

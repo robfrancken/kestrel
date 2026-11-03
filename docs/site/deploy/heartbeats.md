@@ -23,7 +23,7 @@ The [Server page](./servers.md)'s **Heartbeats** tab sets up pings the server se
 
 The tab lists each heartbeat with its name, **•••• set ·** and the URL's host (**No URL yet** when this computer has none), and when it pings: **Every 5 minutes**, **After backup nightly, and when it fails**, **Every 5 minutes, and after backup nightly**, or **Not on the server yet**.
 
-<!-- screenshot: deploy-heartbeats: the Heartbeats tab of web-1 with two heartbeats: uptime, •••• set · hc-ping.com, Every 5 minutes, with Edit, Replace URL, Send a test ping and Remove; and nightly-hb, •••• set · hc-ping.com, After backup nightly, and when it fails -->
+<DocsScreenshot name="deploy-heartbeats" alt="The Heartbeats tab of shop-staging with one heartbeat, shop: •••• set · ping.example.com, After backup shop, and when it fails, with Edit, Replace URL, Send a test ping and Remove" caption="The Server page: Heartbeats" light-only />
 
 **Edit** opens the same form, with the URL shown as **•••• set**. Applying it rewrites the heartbeat's files, and a timer that was running takes its new interval. A heartbeat that isn't on the server offers **Install** instead.
 

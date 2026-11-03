@@ -31,7 +31,7 @@ window's selected site, its tab and the process its Logs tab shows are kept in t
   own site first.
 - `stores/recipe.ts`: the shown site's recipe (`sites.recipe.get`: the section, its state, whether the next start asks
   main's box, and the command lines it would show), the suggestion while the file has no section
-  (`sites.recipe.suggest`, read once), and Save to repository (`sites.recipe.save`; a Project without a project file
+  (`sites.recipe.suggest`, read once), and Write project file (`sites.recipe.save`; a Project without a project file
   asks before `projects.writeFile`). Read again on `sites.changed` and `projects.changed`, and whenever the tab shows.
 - `stores/health.ts`: the shown site's health ladder (`sites.checks`, read again as its processes change), Check
   migrations (`migrations: true`, only when asked: it boots the app; the count stays shown until the next check), and
