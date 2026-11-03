@@ -213,9 +213,6 @@ export function createShell(options: ShellOptions): Shell {
         commandId: c.id,
         spec: c.keybinding,
         scope: c.global === true ? null : (registry.appletOf.command.get(c.id) ?? null),
-        // Compared by identity only, never called here.
-        // eslint-disable-next-line @typescript-eslint/unbound-method
-        when: c.when,
       })),
       settings.settings['keymap.overrides'],
       platform.platform,

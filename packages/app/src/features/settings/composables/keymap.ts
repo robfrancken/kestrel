@@ -23,7 +23,7 @@ export interface KeymapRow {
   source: 'default' | 'user';
   /** Other commands bound to the same chord that can run at the same moment: the key runs only one of them. */
   conflicts: string[];
-  /** Other commands bound to the same chord that never run at the same moment: another applet's, or at other times. */
+  /** Other commands bound to the same chord that don't clash: another applet's, or a default that shares it by design. */
   shared: string[];
 }
 

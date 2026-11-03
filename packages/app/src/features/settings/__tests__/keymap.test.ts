@@ -230,6 +230,21 @@ describe('keymap editor', () => {
     expect(app.shell.keymap.value.conflicts()).toEqual([]);
   });
 
+  // The review of #563: a binding the user made clashes wherever the scopes overlap, even when both commands have a
+  // `when`, because the key runs only the first enabled one.
+  it('flags a binding the user made against a default whose applet overlaps, whatever the `when`', async () => {
+    app = await mountTestApp({
+      applets: discoverApplets(),
+      features: discoverFeatures(),
+      catalogs: discoverFeatureLocales(),
+      settings: { 'keymap.overrides': { 'query.cancel': { key: 'Mod+Enter' }, 'app.closeTab': { key: 'Mod+R' } } },
+    });
+    const keymap = app.shell.keymap.value;
+    expect(keymap.clashing('query.cancel')).toContain('query.run');
+    expect(keymap.clashing('app.closeTab')).toContain('tableBrowser.refresh');
+    expect(keymap.clashing('query.run')).toContain('query.cancel');
+  });
+
   it('cancels recording with Escape without closing settings', async () => {
     app = await mountSettingsApp();
     await openKeymap(app);

@@ -148,9 +148,10 @@ export interface Keymap {
   /** Commands bound to an event's chord, in registration order. */
   commandsFor(chord: Chord): string[];
   /**
-   * Commands bound to `chord` (default: the command's own) that clash with the command: both can run at the same
-   * moment, so the key runs only the first. Commands of different applets, or of one applet with different `when`
-   * clauses, share a key without clashing (UI clarity audit 2, item 3).
+   * Commands bound to `chord` (default: the command's own) that clash with the command: their applets overlap, so the
+   * key runs only the first one enabled. Commands of different applets share a key without clashing (UI clarity audit
+   * 2, item 3), and so do two default bindings: those were curated to share a chord, split by tab type (the review of
+   * #563). `when` clauses are never compared: almost every command has its own.
    */
   clashing(commandId: string, chord?: Chord): string[];
   /** Chords bound to commands that clash, with those commands, for the settings UI (WP 2.7). */
@@ -162,8 +163,6 @@ export interface Binding {
   spec: KeybindingSpec | undefined;
   /** The applet whose commands it runs among; null or left out: every applet (a suite-wide or global command). */
   scope?: string | null;
-  /** The command's `when` clause: two different clauses are taken to hold at different times. */
-  when?: unknown;
 }
 
 /**
@@ -177,24 +176,29 @@ export function buildKeymap(
 ): Keymap {
   const byCommand = new Map<string, Chord>();
   const byChord = new Map<string, string[]>();
-  const binding = new Map(bindings.map((b) => [b.commandId, b]));
-  /** Whether two commands can both run at once: their applets overlap, and their `when` clauses can't be told apart. */
-  const clash = (a: string, b: string): boolean => {
-    const one = binding.get(a);
-    const other = binding.get(b);
-    const scopes =
-      (one?.scope ?? null) === null || (other?.scope ?? null) === null || one?.scope === other?.scope;
-    const whens = one?.when === undefined || other?.when === undefined || one.when === other.when;
-    return scopes && whens;
+  const scopes = new Map(bindings.map((b) => [b.commandId, b.scope ?? null]));
+  /** Each command's default chord id: a command bound to it, by default or by the user, is on its default binding. */
+  const defaults = new Map<string, string>();
+  const chordOf = (spec: KeybindingSpec | null | undefined): Chord | null => {
+    const text = spec ? specFor(spec, platform) : null;
+    return text ? parseChord(text, platform) : null;
   };
-  const clashing = (commandId: string, chord: Chord | null = byCommand.get(commandId) ?? null): string[] =>
-    chord === null
-      ? []
-      : (byChord.get(chordId(chord)) ?? []).filter((other) => other !== commandId && clash(commandId, other));
+  /** Whether two commands on chord `id` clash: their applets overlap, and at least one isn't on its default binding. */
+  const clash = (a: string, b: string, id: string): boolean => {
+    const one = scopes.get(a) ?? null;
+    const other = scopes.get(b) ?? null;
+    const overlap = one === null || other === null || one === other;
+    return overlap && (defaults.get(a) !== id || defaults.get(b) !== id);
+  };
+  const clashing = (commandId: string, chord: Chord | null = byCommand.get(commandId) ?? null): string[] => {
+    if (chord === null) return [];
+    const id = chordId(chord);
+    return (byChord.get(id) ?? []).filter((other) => other !== commandId && clash(commandId, other, id));
+  };
   for (const { commandId, spec } of bindings) {
-    const effective = Object.hasOwn(overrides, commandId) ? overrides[commandId] : spec;
-    const text = effective ? specFor(effective, platform) : null;
-    const chord = text ? parseChord(text, platform) : null;
+    const own = chordOf(spec);
+    if (own) defaults.set(commandId, chordId(own));
+    const chord = Object.hasOwn(overrides, commandId) ? chordOf(overrides[commandId]) : own;
     if (!chord) continue;
     byCommand.set(commandId, chord);
     const id = chordId(chord);
