@@ -62,7 +62,7 @@ import { SuiteNotificationSchema } from './notifications';
 import { CompletionSchemaSchema, ObjectRefSchema, SchemaInfoSchema, SchemaNodeSchema } from './objects';
 import {
   EnvironmentKeySchema,
-  ProjectFactsSchema,
+  ProjectDetectionSchema,
   ProjectLinkRefSchema,
   ProjectPatchSchema,
   ProjectSchema,
@@ -678,7 +678,7 @@ export const CORE_METHODS = {
   // Suite integration design §4.1 projects
   'projects.list': method(NoParams, z.array(ProjectSchema), '7.2'),
   'projects.get': method(z.object(project), ProjectSchema, '7.2'),
-  'projects.detect': method(z.object({ rootPath: z.string() }), ProjectFactsSchema, '7.2'),
+  'projects.detect': method(z.object({ rootPath: z.string() }), ProjectDetectionSchema, '7.2'),
   'projects.create': method(
     z.object({ rootPath: z.string(), name: z.string().min(1).optional() }),
     ProjectSchema,

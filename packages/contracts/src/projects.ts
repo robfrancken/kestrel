@@ -36,6 +36,15 @@ export interface ProjectFacts {
 
 export type ProjectFileState = 'absent' | 'ok' | 'invalid';
 
+/**
+ * What `projects.detect` returns: the folder's facts, and whether it already has a project file, so the open-folder
+ * dialog knows before creating a Project whether the environments come from that file (2.52.0, UI clarity follow-up
+ * from #568). Optional: a core before 2.52.0 leaves it out.
+ */
+export interface ProjectDetection extends ProjectFacts {
+  fileState?: ProjectFileState;
+}
+
 export interface Project {
   id: string;
   name: string;
@@ -190,6 +199,10 @@ export const ProjectFactsSchema = z.object({
 });
 
 export const ProjectFileStateSchema = z.enum(['absent', 'ok', 'invalid']);
+
+export const ProjectDetectionSchema = ProjectFactsSchema.extend({
+  fileState: ProjectFileStateSchema.optional(),
+});
 
 export const ProjectSchema = z.object({
   id: z.string(),

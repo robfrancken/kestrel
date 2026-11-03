@@ -86,6 +86,19 @@ contract('projects', ({ test }) => {
   );
 
   test(
+    'detect says whether the folder has a project file before a Project is created',
+    async ({ core }) => {
+      const rootPath = await chosenFolder(core, folder());
+      expect(await core.projects.detect({ rootPath })).toMatchObject({ fileState: 'absent' });
+      const project = await core.projects.create({ rootPath });
+      await core.projects.writeFile({ projectId: project.id });
+      await core.projects.remove({ projectId: project.id });
+      expect(await core.projects.detect({ rootPath })).toMatchObject({ fileState: 'ok' });
+    },
+    {},
+  );
+
+  test(
     'refuses a folder another Project uses, or one that does not exist',
     async ({ core, target }) => {
       const rootPath = await chosenFolder(core, folder());

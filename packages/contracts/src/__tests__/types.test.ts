@@ -118,6 +118,7 @@ describe('schemas match the spec types exactly', () => {
   it('projects', () => {
     expectTypeOf<Out<typeof c.ProjectEnvironmentSchema>>().toEqualTypeOf<c.ProjectEnvironment>();
     expectTypeOf<Out<typeof c.ProjectFactsSchema>>().toEqualTypeOf<c.ProjectFacts>();
+    expectTypeOf<Out<typeof c.ProjectDetectionSchema>>().toEqualTypeOf<c.ProjectDetection>();
     expectTypeOf<Out<typeof c.ProjectFileStateSchema>>().toEqualTypeOf<c.ProjectFileState>();
     expectTypeOf<Out<typeof c.ProjectSchema>>().toEqualTypeOf<c.Project>();
     expectTypeOf<Out<typeof c.ProjectPatchSchema>>().toEqualTypeOf<c.ProjectPatch>();
