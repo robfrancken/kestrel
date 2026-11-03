@@ -17,6 +17,7 @@ import {
   Trash2,
 } from '@lucide/vue';
 
+import { gate } from '#app/shell/gate';
 import type { CommandDefinition, ContextKeys, HandoffArgs } from '#app/shell/types';
 import { useBranchStore } from '../stores/branch';
 import { useHealthStore } from '../stores/health';
@@ -35,6 +36,7 @@ import { isActive, linkedSite } from './view';
 // screen (spec 03 §7.1), so ⌘N, ⌘R and ⇧⌘L don't clash with the database applet's.
 
 const shown = (): Site | null => useManagerUiStore().shown;
+const hasSite = (): boolean => shown() !== null;
 
 /** Start site when nothing of it runs, else Stop. */
 export async function toggleSite(site: Site): Promise<void> {
@@ -150,7 +152,7 @@ export function managerCommands(): CommandDefinition<unknown>[] {
       category: 'sites.category',
       icon: Play,
       keybinding: { key: 'Mod+Enter' },
-      when: () => shown() !== null,
+      ...gate([hasSite, 'sites.whyNot.noSite']),
       run: async () => {
         const site = shown();
         if (site) await toggleSite(site);
@@ -162,7 +164,7 @@ export function managerCommands(): CommandDefinition<unknown>[] {
       category: 'sites.category',
       icon: RotateCw,
       keybinding: { key: 'Mod+R' },
-      when: () => shown() !== null,
+      ...gate([hasSite, 'sites.whyNot.noSite']),
       run: async () => {
         const site = shown();
         if (site) await useSitesStore().restart(site.id);
@@ -174,7 +176,10 @@ export function managerCommands(): CommandDefinition<unknown>[] {
       category: 'sites.category',
       icon: ExternalLink,
       keybinding: { key: 'Mod+O' },
-      when: () => (shown()?.url ?? null) !== null,
+      ...gate(
+        [hasSite, 'sites.whyNot.noSite'],
+        [() => (shown()?.url ?? null) !== null, 'sites.whyNot.noUrl'],
+      ),
       run: () => {
         const site = shown();
         if (site) void openInBrowser(site);
@@ -186,7 +191,7 @@ export function managerCommands(): CommandDefinition<unknown>[] {
       category: 'sites.category',
       icon: ScrollText,
       keybinding: { key: 'Mod+Shift+L' },
-      when: () => shown() !== null,
+      ...gate([hasSite, 'sites.whyNot.noSite']),
       run: () => {
         const ui = useManagerUiStore();
         if (ui.shownId !== null) ui.select(ui.shownId, 'logs');
@@ -373,7 +378,10 @@ export function managerCommands(): CommandDefinition<unknown>[] {
       title: 'sites.command.removeBranch',
       category: 'sites.category',
       icon: Trash2,
-      when: () => (shown()?.branch ?? null) !== null,
+      ...gate(
+        [hasSite, 'sites.whyNot.noSite'],
+        [() => (shown()?.branch ?? null) !== null, 'sites.whyNot.notBranch'],
+      ),
       run: () => {
         const site = shown();
         if (site?.branch) useBranchStore().openSite('remove', site.id);

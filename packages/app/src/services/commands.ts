@@ -20,9 +20,13 @@ export interface CommandRegistry extends CommandService {
   paletteCommands(): CommandDefinition<unknown>[];
   /**
    * Palette commands that are off right now, so the palette can say why one it doesn't offer is missing: each with the
-   * applet it belongs to when that applet isn't on screen, else null (its `when` fails).
+   * applet it belongs to when that applet isn't on screen, else null (its `when` fails), and then its `whyNot` key.
    */
-  unavailableCommands(): { command: CommandDefinition<unknown>; applet: string | null }[];
+  unavailableCommands(): {
+    command: CommandDefinition<unknown>;
+    applet: string | null;
+    reason: string | null;
+  }[];
   /** Commands with a palette verb whose applet is present and whose `when` passes, in any applet (§5.4). */
   verbs(): CommandDefinition<unknown>[];
 }
@@ -163,7 +167,14 @@ export function createCommands(
     unavailableCommands: () =>
       [...registry.commands.values()]
         .filter((c) => c.palette !== false && appletPresent(c) && !enabled(c.id))
-        .map((command) => ({ command, applet: inScope(command.id) ? null : ownerOf(command.id) })),
+        .map((command) => {
+          const here = inScope(command.id);
+          return {
+            command,
+            applet: here ? null : ownerOf(command.id),
+            reason: here ? (command.whyNot?.(context) ?? null) : null,
+          };
+        }),
     verbs: () =>
       [...registry.commands.values()].filter(
         (c) => c.verb !== undefined && appletPresent(c) && (c.when?.(context) ?? true),

@@ -35,6 +35,11 @@
       "openRun": "Open a stored run…",
       "showRunLog": "Show the run log"
     },
+    "whyNot": {
+      "noTab": "Open a scratchpad first",
+      "running": "Already running",
+      "notRunning": "Nothing is running"
+    },
     "verb": {
       "tinker": "tinker here"
     },

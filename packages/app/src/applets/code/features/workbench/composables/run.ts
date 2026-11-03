@@ -1,5 +1,6 @@
 import { FolderOpen, Play, Settings2, Square } from '@lucide/vue';
 
+import { gate } from '#app/shell/gate';
 import type { CommandDefinition } from '#app/shell/types';
 import { useRunsStore } from '../stores/runs';
 import { refKey, useScratchpadsStore } from '../stores/scratchpads';
@@ -76,6 +77,9 @@ async function pickFolder(tab: WorkbenchTab): Promise<void> {
 export function runCommands(): CommandDefinition<unknown>[] {
   const runs = (): ReturnType<typeof useRunsStore> => useRunsStore();
   const shown = (): WorkbenchTab | null => useWorkbenchTabsStore().active;
+  const hasTab = (): boolean => shown() !== null;
+  // Only after hasTab: the shown tab's run is in flight.
+  const runningShown = (): boolean => runs().running(shown()!.id);
   return [
     {
       id: 'code.run',
@@ -83,10 +87,7 @@ export function runCommands(): CommandDefinition<unknown>[] {
       category: 'code.category',
       icon: Play,
       keybinding: { key: 'Mod+Enter' },
-      when: () => {
-        const tab = shown();
-        return tab !== null && !runs().running(tab.id);
-      },
+      ...gate([hasTab, 'code.whyNot.noTab'], [() => !runningShown(), 'code.whyNot.running']),
       run: async (args) => {
         const tab = tabOf(args);
         if (tab) await runTab(tab);
@@ -98,10 +99,7 @@ export function runCommands(): CommandDefinition<unknown>[] {
       category: 'code.category',
       icon: Square,
       keybinding: { key: 'Mod+.' },
-      when: () => {
-        const tab = shown();
-        return tab !== null && runs().running(tab.id);
-      },
+      ...gate([hasTab, 'code.whyNot.noTab'], [runningShown, 'code.whyNot.notRunning']),
       run: async (args) => {
         const tab = tabOf(args);
         if (tab) await attempt('code.error.cancel', () => runs().cancel(tab.id));

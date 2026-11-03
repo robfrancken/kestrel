@@ -129,12 +129,13 @@ const flat = computed(() => groups.value.flatMap((g) => g.items));
 const UNAVAILABLE_SHOWN = 5;
 /**
  * With nothing to run, the matching commands that are off and why (UI clarity audit 2, item 33): another applet's
- * names its applet; one whose `when` fails says it isn't available right now. None of them runs.
+ * names its applet; one whose `when` fails gives its `whyNot`, else says it isn't available right now. None of them
+ * runs.
  */
 const unavailable = computed(() => {
   if (!shell.palette.value || query.value.trim() === '' || flat.value.length > 0) return [];
   const off = shell.commands.unavailableCommands();
-  const appletOf = new Map(off.map(({ command, applet }) => [command.id, applet]));
+  const byId = new Map(off.map((entry) => [entry.command.id, entry]));
   return rankCommands(
     off.map(({ command }) => command),
     query.value,
@@ -142,12 +143,12 @@ const unavailable = computed(() => {
   )
     .slice(0, UNAVAILABLE_SHOWN)
     .map(({ command, title }) => {
-      const applet = shell.registry.applets.find((a) => a.id === appletOf.get(command.id));
-      return {
-        id: command.id,
-        title,
-        reason: applet ? t('shell.palette.onlyIn', { applet: t(applet.title) }) : t('shell.palette.off'),
-      };
+      const entry = byId.get(command.id);
+      const applet = shell.registry.applets.find((a) => a.id === entry?.applet);
+      const reason = applet
+        ? t('shell.palette.onlyIn', { applet: t(applet.title) })
+        : t(entry?.reason ?? 'shell.palette.off');
+      return { id: command.id, title, reason };
     });
 });
 const activeId = computed(() => {

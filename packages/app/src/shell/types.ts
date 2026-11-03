@@ -113,6 +113,12 @@ export interface CommandDefinition<A> {
    */
   editorKey?: boolean;
   when?(ctx: ContextKeys): boolean;
+  /**
+   * While `when` fails, the i18n key of why ("Only on a query tab"); null while it passes. The palette shows it next to
+   * a matching command it can't run (UI clarity audit 2, item 33). Build both with `gate` (`shell/gate.ts`) so they
+   * always agree; without it the palette says the command isn't available right now.
+   */
+  whyNot?(ctx: ContextKeys): string | null;
   /** Default true. */
   palette?: boolean;
   /** Active in every applet, not only its own (spec 03 §7.1). Default false. */

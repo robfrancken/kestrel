@@ -14,6 +14,13 @@
       "openServer": "Open server",
       "runSmokeChecks": "Open a deploy’s smoke checks"
     },
+    "whyNot": {
+      "noTarget": "Pick an environment first",
+      "noRun": "No deploy is open",
+      "finished": "This deploy has finished",
+      "awaitingApproval": "Its plan is waiting for approval: use Discard plan",
+      "noPlan": "No plan is waiting for approval"
+    },
     "verb": {
       "deploy": "deploy",
       "rollback": "roll back",
