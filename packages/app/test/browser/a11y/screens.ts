@@ -525,7 +525,7 @@ export const SCREENS: Screen[] = [
     name: 'schema diff',
     open: async (page) => {
       await openSqlite(page);
-      await runFromPalette(page, 'Compare schemas…');
+      await runFromPalette(page, 'New schema comparison…');
       await expect(page.getByTestId('schemaDiff.tab')).toBeVisible();
       // By keyboard: a click would leave the Compare button hovered.
       await page.keyboard.press('ControlOrMeta+Enter');
