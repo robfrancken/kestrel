@@ -35,6 +35,8 @@ watch(
 const checks = computed(() => (health.siteId === props.site.id ? health.checks : []));
 const shown = computed(() => shownChecks(checks.value, props.site.kind));
 const first = computed(() => firstIssue(checks.value));
+// Why the fix and Check migrations are off (UI clarity, pass 2): their tooltip says so.
+const busyWhy = computed(() => (health.busy !== null ? t('sites.health.why.busy') : undefined));
 
 function text(check: SiteCheck): string {
   if (check.id === 'migrations' && check.state === 'skipped') return t('sites.health.migrationsUnchecked');
@@ -85,6 +87,7 @@ const FIRST_CLASS = { ok: '', warning: 'bg-warning-soft', problem: 'bg-danger-so
           variant="outline"
           class="h-6 shrink-0"
           :disabled="health.busy !== null"
+          :title="busyWhy"
           :data-testid="`${checkTestId(check)}.action`"
           @click="act(check)"
         >
@@ -101,6 +104,7 @@ const FIRST_CLASS = { ok: '', warning: 'bg-warning-soft', problem: 'bg-danger-so
           variant="ghost"
           class="h-6 shrink-0"
           :disabled="health.busy !== null"
+          :title="busyWhy"
           data-testid="sites.health.migrations.action"
           @click="health.checkMigrations(site.id)"
         >

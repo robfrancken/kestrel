@@ -34,6 +34,13 @@ const confirmation = computed(() => shown.value?.plan.confirmation ?? null);
 const typedOk = computed(
   () => !confirmation.value?.requireTypedName || typed.value === confirmation.value.connectionName,
 );
+// Why the confirm is off (UI clarity, pass 2), the first reason that holds: its tooltip says so.
+const why = computed(() => {
+  if (store.busy) return t('sites.why.busy');
+  return typedOk.value
+    ? undefined
+    : t('sites.snapshots.dialog.why.typed', { name: confirmation.value?.connectionName ?? '' });
+});
 </script>
 
 <template>
@@ -97,6 +104,7 @@ const typedOk = computed(
         <CommonButton
           :variant="shown.action === 'remove' || shown.plan.target?.replaced ? 'destructive' : 'default'"
           :disabled="store.busy || !typedOk"
+          :title="why"
           data-testid="sites.snapshots.dialog.confirm"
           @click="store.confirm()"
           >{{ t(`sites.snapshots.dialog.confirm.${shown.action}`) }}</CommonButton

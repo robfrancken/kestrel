@@ -28,6 +28,10 @@ const fetchedRef = computed(() =>
 );
 /** The last run, unless it finished: a run going, failed or cancelled says at which step. */
 const run = computed(() => (props.branch.run?.state === 'done' ? null : props.branch.run));
+// Why Reset and Remove are off (UI clarity, pass 2): their tooltip says so.
+const runningWhy = computed(() =>
+  run.value?.state === 'running' ? t('sites.branch.line.why.running') : undefined,
+);
 const runStep = computed(() => {
   const step = run.value?.step ?? '';
   return stepTitle({ id: step, title: step }, 'create', t);
@@ -109,6 +113,7 @@ const ours = computed(() => run.value !== null && runs.run?.runId === run.value.
         size="xs"
         variant="ghost"
         :disabled="run?.state === 'running'"
+        :title="runningWhy"
         data-testid="sites.branch.line.reset"
         @click="runs.openSite('resetDatabase', site.id)"
       >
@@ -119,6 +124,7 @@ const ours = computed(() => run.value !== null && runs.run?.runId === run.value.
         size="xs"
         variant="ghost"
         :disabled="run?.state === 'running'"
+        :title="runningWhy"
         data-testid="sites.branch.line.remove"
         @click="runs.openSite('remove', site.id)"
       >

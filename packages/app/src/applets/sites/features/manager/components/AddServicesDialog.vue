@@ -49,6 +49,11 @@ function choose(kind: ServiceKind, on: boolean): void {
 
 /** In the order the kinds are offered, whichever order they were ticked in. */
 const ordered = computed(() => SERVICE_KINDS.filter(chosen));
+// Why Add is off (UI clarity, pass 2), the first reason that holds: its tooltip says so.
+const why = computed(() => {
+  if (ordered.value.length === 0) return t('sites.services.add.why.none');
+  return store.busy ? t('sites.why.busy') : undefined;
+});
 
 async function submit(): Promise<void> {
   if (ordered.value.length === 0) return;
@@ -115,6 +120,7 @@ async function copy(): Promise<void> {
           }}</CommonButton>
           <CommonButton
             :disabled="ordered.length === 0 || store.busy"
+            :title="why"
             data-testid="sites.services.add.submit"
             @click="submit"
             >{{ t('sites.services.add.submit') }}</CommonButton

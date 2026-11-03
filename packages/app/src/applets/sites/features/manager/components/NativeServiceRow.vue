@@ -86,6 +86,11 @@ function confirmStop(): Promise<boolean> {
 }
 
 const ICONS = { install: Download, start: Play, stop: Square } as const;
+// Why the main action and Remove are off (UI clarity, pass 2), the first reason that holds: their tooltip says so.
+const busyWhy = computed(() => (busy.value ? t('sites.native.why.busy') : undefined));
+const actionWhy = computed(
+  () => busyWhy.value ?? (installing.value !== null ? t('sites.native.why.installing') : undefined),
+);
 
 function openDatabase(): void {
   const handoff = database.value;
@@ -124,6 +129,7 @@ async function copyEnv(): Promise<void> {
         size="sm"
         :variant="action === 'stop' ? 'outline' : 'default'"
         :disabled="busy || installing !== null"
+        :title="actionWhy"
         :data-testid="id(action)"
         @click="run"
       >
@@ -177,6 +183,7 @@ async function copyEnv(): Promise<void> {
         size="sm"
         variant="ghost"
         :disabled="busy"
+        :title="busyWhy"
         :aria-label="t('sites.native.removeOf', { name: nativeName(t, service) })"
         :data-testid="id('remove')"
         @click="store.removing = service"

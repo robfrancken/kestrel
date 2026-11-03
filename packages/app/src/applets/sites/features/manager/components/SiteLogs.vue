@@ -58,6 +58,17 @@ onBeforeUnmount(() => void logs.hide());
 const follow = shallowRef(true);
 const scroller = useTemplateRef<HTMLElement>('scroller');
 const lines = computed(() => logs.view.lines);
+// Why each disabled button is disabled (UI clarity, pass 2): its tooltip says so.
+const why = computed(() => ({
+  copy: lines.value.length === 0 ? t('sites.logs.why.empty') : undefined,
+  clear:
+    process.value === null
+      ? t('sites.logs.why.none')
+      : process.value === RUN_LOG
+        ? t('sites.logs.why.runLog')
+        : undefined,
+  reveal: logPath.value === null ? t('sites.logs.why.noFile') : undefined,
+}));
 const virtualizer = useVirtualizer<HTMLElement, HTMLElement>(
   computed(() => ({
     count: lines.value.length,
@@ -149,6 +160,7 @@ function pick(event: Event): void {
           size="sm"
           variant="ghost"
           :disabled="lines.length === 0"
+          :title="why.copy"
           data-testid="sites.logs.copy"
           @click="copy"
         >
@@ -160,6 +172,7 @@ function pick(event: Event): void {
           size="sm"
           variant="ghost"
           :disabled="process === null || process === RUN_LOG"
+          :title="why.clear"
           data-testid="sites.logs.clear"
           @click="clear"
         >
@@ -170,6 +183,7 @@ function pick(event: Event): void {
           size="sm"
           variant="ghost"
           :disabled="logPath === null"
+          :title="why.reveal"
           data-testid="sites.logs.reveal"
           @click="logPath && ctx.platform.showItemInFolder(logPath)"
         >

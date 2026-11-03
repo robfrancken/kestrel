@@ -36,6 +36,11 @@ const id = (runtime: ManagedRuntime, part?: string): string =>
   `sites.runtimes.row.${runtimeRowId(runtime)}${part === undefined ? '' : `.${part}`}`;
 const running = (runtime: ManagedRuntime) => store.progress.get(runtimeKey(runtime)) ?? null;
 const failure = (runtime: ManagedRuntime) => store.failed.get(runtimeKey(runtime)) ?? null;
+/** Why Delete download… is off (UI clarity, pass 2), the first reason that holds: its tooltip says so. */
+function removeWhy(runtime: ManagedRuntime): string | undefined {
+  if (runtime.inUse) return t('sites.runtimes.inUseHint');
+  return store.removing === runtimeKey(runtime) ? t('sites.runtimes.why.removing') : undefined;
+}
 
 function details(runtime: ManagedRuntime): string {
   if (runtime.state === 'installed') {
@@ -106,7 +111,7 @@ function update(runtime: ManagedRuntime): void {
                     size="sm"
                     variant="ghost"
                     :disabled="runtime.inUse || store.removing === runtimeKey(runtime)"
-                    :title="runtime.inUse ? t('sites.runtimes.inUseHint') : undefined"
+                    :title="removeWhy(runtime)"
                     :data-testid="id(runtime, 'remove')"
                     @click="store.remove(runtime)"
                   >
