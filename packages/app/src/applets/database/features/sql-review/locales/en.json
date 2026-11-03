@@ -15,10 +15,11 @@
     "statements": "Statements",
     "statement": "Statement {n}",
     "empty": "There are no statements to review",
-    "copy": "Copy",
+    "copy": "Copy SQL",
     "copied": "SQL copied",
     "openAsQuery": "Open as a query",
     "openAsQueryOff": "No database connection is linked to this environment",
+    "openAsQueryUnavailable": "Opening needs the query editor, which isn't loaded",
     "noConnection": "No database connection is linked to this environment, so this SQL can’t open as a query here.",
     "noConnectionOpen": "Open a database connection to review this SQL",
     "reason": {

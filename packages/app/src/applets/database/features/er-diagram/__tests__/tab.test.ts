@@ -214,6 +214,10 @@ describe('the states', () => {
     const { stubs, calls } = recording('structure.createTable');
     await opened(stubs, 'scratch');
     await waitFor('erDiagram.empty');
+    // The toolbar says why its buttons are disabled.
+    expect(byTestId('erDiagram.toolbar.relayout.reason')?.getAttribute('title')).toBe(
+      'This schema has no tables to draw',
+    );
     (byTestId('erDiagram.empty.create') as HTMLElement).click();
     await settle(20);
     expect(calls).toEqual([['structure.createTable', { database: 'shop', schema: 'scratch' }]]);
@@ -224,6 +228,9 @@ describe('the states', () => {
     await run(app, 'erDiagram.open', { ref: ref.schema('bulk') });
     await waitFor('erDiagram.picker');
     expect(byTestId('erDiagram.picker')?.textContent).toContain('10,000');
+    const reason = (): string | null => byTestId('erDiagram.toolbar.zoomIn.reason')?.getAttribute('title') ?? null;
+    expect(reason()).toBe('Pick a table to draw first');
+    expect(byTestId('erDiagram.toolbar.zoomIn')?.hasAttribute('disabled')).toBe(true);
     const search = byTestId('erDiagram.picker.search') as HTMLInputElement;
     search.value = 'table_00042';
     search.dispatchEvent(new Event('input'));
@@ -232,6 +239,10 @@ describe('the states', () => {
     await waitFor('erDiagram.canvas');
     const session = useErDiagramStore().get(app.shell.tabs.active()?.id ?? '');
     expect(session?.payload.value).toMatchObject({ mode: 'related', start: 'table_00042' });
+    for (let i = 0; i < 100 && session?.status.value !== 'ready'; i++) await settle(20);
+    await settle(20);
+    expect(reason()).toBeNull();
+    expect(byTestId('erDiagram.toolbar.zoomIn')?.hasAttribute('disabled')).toBe(false);
   });
 });
 

@@ -178,6 +178,11 @@ const moveLabel = computed(() => (row: TreeRow) => t('saved-queries.query.moveTo
                 name: row.node.folder.name,
               })
             "
+            :title="
+              t(row.expanded ? 'saved-queries.folder.collapse' : 'saved-queries.folder.expand', {
+                name: row.node.folder.name,
+              })
+            "
             :data-testid="`saved-queries.folder.${row.node.id}.toggle`"
             @click="emit('toggle', row.node.id)"
           >

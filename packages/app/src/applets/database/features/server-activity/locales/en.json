@@ -82,7 +82,8 @@
       "explain": "Explain",
       "cancelQuery": "Stop this session's query",
       "cancelQueryHelp": "Ends the statement with an error for its owner.",
-      "endSession": "End session"
+      "endSession": "End session",
+      "endSessionOnServer": "End session on the server"
     },
     "why": {
       "own": "One of this connection's own sessions: cancel its query from its own tab instead.",
@@ -90,7 +91,8 @@
       "cut": "The server shows only part of this statement.",
       "noQuery": "This session is running nothing to explain.",
       "noKill": "This server can't stop sessions from {brand}.",
-      "noPlan": "This server can't show plans."
+      "noPlan": "This server can't show plans.",
+      "noSelection": "Select a session first"
     },
     "kill": {
       "noteQuery": "The statement stops with an error. Inside a transaction, its client has to roll back.",

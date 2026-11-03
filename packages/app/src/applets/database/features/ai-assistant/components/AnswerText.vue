@@ -47,6 +47,7 @@ async function copy(index: number, code: string): Promise<void> {
           size="icon-sm"
           class="absolute top-1 right-1"
           :aria-label="copied === index ? t('aiAssistant.answer.copied') : t('aiAssistant.answer.copy')"
+          :title="copied === index ? t('aiAssistant.answer.copied') : t('aiAssistant.answer.copy')"
           :data-testid="`${testid}.copy.${index}`"
           @click="copy(index, block.text)"
         >

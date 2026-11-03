@@ -404,7 +404,12 @@ describe('savedQueries.saveDialog', () => {
     });
     const confirm = await waitFor('saved-queries.save.confirm');
     expect(confirm.hasAttribute('disabled')).toBe(true);
+    // The footer says why Save is disabled, and the reason goes once there is a name.
+    expect(byTestId('saved-queries.save.disabledReason')?.textContent?.trim()).toBe(
+      'Give the query a name first',
+    );
     await type('saved-queries.save.name', 'One');
+    expect(byTestId('saved-queries.save.disabledReason')).toBeNull();
     await click('saved-queries.save.confirm');
     expect(((await done) as SavedQuery).connectionId).toBeNull();
   });

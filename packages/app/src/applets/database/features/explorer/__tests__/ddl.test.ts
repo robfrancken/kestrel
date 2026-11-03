@@ -1,6 +1,7 @@
 import type { ObjectKind, ObjectRef } from '@suite/contracts';
 import { EditorView } from '@codemirror/view';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { nextTick } from 'vue';
 
 import { defineFeature } from '#app/shell/types';
 import {
@@ -159,7 +160,14 @@ describe('DDL tab actions', () => {
       schema.types = schema.types.map((t) =>
         t.name === 'order_status' ? { ...t, values: [...t.values, 'archived'] } : t,
       );
-    await click('explorer.ddl.refresh');
+    // While it reloads, Copy says why it's disabled; the reason goes once the DDL is back.
+    const reason = (): string | null => byTestId('explorer.ddl.copy.reason')?.getAttribute('title') ?? null;
+    expect(reason()).toBeNull();
+    byTestId('explorer.ddl.refresh')?.click();
+    await nextTick();
+    expect(reason()).toBe('Wait for the DDL to load');
+    expect(byTestId('explorer.ddl.copy')?.hasAttribute('disabled')).toBe(true);
     await eventually(async () => expect(await editorText()).toContain("'archived'"));
+    await eventually(() => expect(reason()).toBeNull());
   });
 });

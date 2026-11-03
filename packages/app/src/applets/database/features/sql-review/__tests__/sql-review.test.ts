@@ -105,6 +105,7 @@ describe('database.openSqlReview', () => {
     const { app: mounted, newTabs } = await mount();
     await review(mounted, { targetId: CONNECTION_IDS.localSqlite });
     await waitFor('sqlReview.tab');
+    expect(byTestId('sqlReview.openAsQuery.reason')?.hasAttribute('title')).toBe(false);
     byTestId('sqlReview.openAsQuery')?.click();
     await settle(50);
     expect(newTabs).toEqual([{ sql: SQL, connectionId: CONNECTION_IDS.localSqlite }]);
@@ -137,6 +138,10 @@ describe('database.openSqlReview', () => {
     await waitFor('sqlReview.tab');
     expect(byTestId('sqlReview.noConnection')).not.toBeNull();
     expect((byTestId('sqlReview.openAsQuery') as HTMLButtonElement).disabled).toBe(true);
+    // A disabled button gets no pointer events: its wrapper says why (with a connection, it says nothing).
+    expect(byTestId('sqlReview.openAsQuery.reason')?.getAttribute('title')).toBe(
+      'No database connection is linked to this environment',
+    );
     expect(mounted.shell.tabs.active()?.payload).toMatchObject({ connectionId: null });
     byTestId('sqlReview.openAsQuery')?.click();
     await settle(50);

@@ -496,6 +496,7 @@ async function copyName(): Promise<void> {
         variant="outline"
         size="icon-sm"
         :aria-label="t(minimap ? 'erDiagram.minimap.hide' : 'erDiagram.minimap.show')"
+        :title="t(minimap ? 'erDiagram.minimap.hide' : 'erDiagram.minimap.show')"
         :aria-pressed="minimap"
         data-testid="erDiagram.minimap.toggle"
         @click="minimap = !minimap"

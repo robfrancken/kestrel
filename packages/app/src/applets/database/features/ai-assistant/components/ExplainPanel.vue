@@ -18,6 +18,11 @@ const { t } = useI18n();
 const state = computed(() => assistant?.explain.value ?? null);
 const busy = computed(() => state.value?.phase === 'preparing' || state.value?.phase === 'writing');
 const sections = computed(() => answerSections(state.value?.text ?? ''));
+// UI clarity: why the context chip is disabled, or null when it isn't.
+const chipBlocked = computed(() => {
+  if (!state.value || state.value.preview !== null) return null;
+  return busy.value ? t('aiAssistant.chip.preparing') : t('aiAssistant.chip.nothingSent');
+});
 const failure = computed(() =>
   state.value?.failure ? toSuiteError(state.value.failure).message || t('aiAssistant.failed') : null,
 );
@@ -37,7 +42,7 @@ const failure = computed(() =>
         </h2>
         <ContextChip
           :preview="state.preview"
-          :disabled="state.preview === null"
+          :blocked="chipBlocked"
           testid="aiAssistant.panel.context"
         />
         <CommonButton

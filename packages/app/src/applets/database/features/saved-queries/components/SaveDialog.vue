@@ -43,7 +43,12 @@ const connections = useConnectionsStore();
 const connectionName = computed(() =>
   args.connectionId === null ? null : (connections.byId(args.connectionId)?.name ?? null),
 );
-const canSave = computed(() => name.value.trim() !== '' && !busy.value);
+// UI clarity: why Save is disabled, or null when it isn't.
+const saveBlocked = computed(() => {
+  if (name.value.trim() === '') return t('saved-queries.save.nameFirst');
+  return busy.value ? t('saved-queries.save.saving') : null;
+});
+const canSave = computed(() => saveBlocked.value === null);
 
 onMounted(async () => {
   if (!library.loaded.value || args.savedQueryId !== undefined) await library.load();
@@ -152,6 +157,13 @@ function onOpenChange(open: boolean): void {
           {{ t('saved-queries.save.failed', { message: error }) }}
         </p>
         <CommonDialogFooter>
+          <p
+            v-if="saveBlocked"
+            class="text-muted-foreground self-center text-xs sm:mr-auto"
+            data-testid="saved-queries.save.disabledReason"
+          >
+            {{ saveBlocked }}
+          </p>
           <CommonButton
             type="button"
             variant="outline"

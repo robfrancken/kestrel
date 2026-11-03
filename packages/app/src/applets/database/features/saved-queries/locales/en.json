@@ -13,24 +13,24 @@
       "label": "Search saved queries",
       "placeholder": "Search saved queries…"
     },
-    "newFolder": "New folder",
+    "newFolder": "New saved-query folder",
     "newFolderPrompt": {
       "title": "New folder",
       "label": "Folder name"
     },
     "global": "All connections",
     "query": {
-      "open": "Open in new query tab",
-      "rename": "Rename…",
-      "move": "Move to folder",
+      "open": "Open saved query in a new query tab",
+      "rename": "Rename saved query…",
+      "move": "Move saved query to a folder",
       "moveTo": "Move {name} to",
-      "delete": "Delete…"
+      "delete": "Delete saved query…"
     },
     "folder": {
       "expand": "Expand {name}",
       "collapse": "Collapse {name}",
       "rename": "Rename folder…",
-      "move": "Move folder",
+      "move": "Move folder into another folder",
       "delete": "Delete folder…"
     },
     "topLevel": "Top level",
@@ -66,6 +66,8 @@
       "replaceHelp": "Overwrites the saved SQL with the editor's, and saves it to the folder and connection chosen here.",
       "cancel": "Cancel",
       "confirm": "Save",
+      "nameFirst": "Give the query a name first",
+      "saving": "Wait for the query to be saved",
       "saved": "Saved “{name}”",
       "failed": "Couldn't save the query: {message}"
     },

@@ -222,6 +222,22 @@ describe('the AI assistant (WP 5.17)', () => {
     expect(suggestions).toHaveLength(2);
   });
 
+  it('says why Send and the context chip are disabled, and drops the reasons once there is a request', async () => {
+    app = await mountAssistant();
+    standIn(app);
+    await app.shell.commands.execute('ai.ask', { tabId: 'tab-1' });
+    await waitFor('aiAssistant.ask');
+    const title = (id: string): string | null => byTestId(id)?.getAttribute('title') ?? null;
+    expect(title('aiAssistant.ask.send.reason')).toBe('Type what the SQL should do first');
+    expect(title('aiAssistant.ask.context.reason')).toBe('Type a request to see what is sent');
+    expect(byTestId('aiAssistant.ask.send')?.hasAttribute('disabled')).toBe(true);
+    assistant().setPrompt('customers with two orders');
+    await settle();
+    expect(title('aiAssistant.ask.send.reason')).toBeNull();
+    expect(title('aiAssistant.ask.context.reason')).toBeNull();
+    expect(byTestId('aiAssistant.ask.send')?.hasAttribute('disabled')).toBe(false);
+  });
+
   it('a declined context sends nothing and leaves the box as it was', async () => {
     app = await mountAssistant();
     standIn(app);
@@ -263,6 +279,14 @@ describe('the AI assistant (WP 5.17)', () => {
     expect(byTestId('aiAssistant.panel.section.0.title')?.textContent?.trim()).toBe('What it does');
     expect(byTestId('aiAssistant.panel.section.1.title')?.textContent?.trim()).toBe('Performance');
     expect(byTestId('aiAssistant.panel.section.2.title')?.textContent?.trim()).toBe('Risks');
+    // The context chip is live once something was prepared, and says why it's disabled before then.
+    const reason = (): string | null =>
+      byTestId('aiAssistant.panel.context.reason')?.getAttribute('title') ?? null;
+    expect(reason()).toBeNull();
+    assistant().explain.value = { ...assistant().explain.value!, phase: 'preparing', preview: null };
+    await settle();
+    expect(reason()).toBe('Wait for the request to be prepared');
+    expect(byTestId('aiAssistant.panel.context')?.hasAttribute('disabled')).toBe(true);
   });
 
   // WP 5.17 PR 8 (AI-7): Why is this slow?, from the plan alone.
