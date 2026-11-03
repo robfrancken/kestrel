@@ -338,6 +338,7 @@ async function save(): Promise<string | null> {
           variant="outline"
           class="mr-auto"
           :disabled="!valid || testing"
+          :disabled-reason="formBlocked"
           data-testid="connections.form.test"
           @click="test"
           >{{ testing ? t('connections.form.testing') : t('connections.form.test') }}</CommonButton
@@ -348,6 +349,7 @@ async function save(): Promise<string | null> {
         <CommonButton
           :variant="ui.form?.quickConnect ? 'outline' : 'default'"
           :disabled="!valid || saving"
+          :disabled-reason="formBlocked"
           data-testid="connections.form.save"
           @click="save"
           >{{ t('connections.form.save') }}</CommonButton
@@ -355,6 +357,7 @@ async function save(): Promise<string | null> {
         <CommonButton
           v-if="ui.form?.quickConnect"
           :disabled="!valid || saving"
+          :disabled-reason="formBlocked"
           data-testid="connections.form.saveAndConnect"
           @click="saveAndConnect"
           >{{ t('connections.form.saveAndConnect') }}</CommonButton

@@ -269,6 +269,7 @@ const toolAlert = computed(() => {
             type="submit"
             variant="default"
             :disabled="!canStart"
+            :disabled-reason="startBlocked"
             data-testid="transfer.backup.start"
             >{{ t('transfer.backup.start') }}</CommonButton
           >

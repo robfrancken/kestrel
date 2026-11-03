@@ -43,43 +43,28 @@ const downBlocked = computed(() => (props.index === props.count - 1 ? t('connect
   <fieldset class="grid gap-2 rounded-md border p-3" :data-testid="base">
     <legend class="px-1 text-xs font-medium">{{ t('connections.ssh.hop', { n: index + 1 }) }}</legend>
     <div class="flex justify-end gap-1">
-      <!-- A disabled button gets no pointer events: the wrapper carries the reason's tooltip. -->
-      <span
-        class="inline-flex"
-        :title="upBlocked ?? undefined"
-        :tabindex="upBlocked ? 0 : undefined"
-        :data-testid="`${base}.up.reason`"
-      >
-        <CommonButton
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          :disabled="upBlocked !== null"
-          :aria-label="t('connections.ssh.up')"
-          :title="t('connections.ssh.up')"
-          :data-testid="`${base}.up`"
-          @click="emit('move', -1)"
-          ><ArrowUp class="size-3.5"
-        /></CommonButton>
-      </span>
-      <span
-        class="inline-flex"
-        :title="downBlocked ?? undefined"
-        :tabindex="downBlocked ? 0 : undefined"
-        :data-testid="`${base}.down.reason`"
-      >
-        <CommonButton
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          :disabled="downBlocked !== null"
-          :aria-label="t('connections.ssh.down')"
-          :title="t('connections.ssh.down')"
-          :data-testid="`${base}.down`"
-          @click="emit('move', 1)"
-          ><ArrowDown class="size-3.5"
-        /></CommonButton>
-      </span>
+      <CommonButton
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        :disabled-reason="upBlocked"
+        :aria-label="t('connections.ssh.up')"
+        :title="upBlocked ? undefined : t('connections.ssh.up')"
+        :data-testid="`${base}.up`"
+        @click="emit('move', -1)"
+        ><ArrowUp class="size-3.5"
+      /></CommonButton>
+      <CommonButton
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        :disabled-reason="downBlocked"
+        :aria-label="t('connections.ssh.down')"
+        :title="downBlocked ? undefined : t('connections.ssh.down')"
+        :data-testid="`${base}.down`"
+        @click="emit('move', 1)"
+        ><ArrowDown class="size-3.5"
+      /></CommonButton>
       <CommonButton
         type="button"
         variant="ghost"

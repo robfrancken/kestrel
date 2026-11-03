@@ -194,7 +194,7 @@ async function apply(): Promise<void> {
           @click="emit('close')"
           >{{ t('users.cancel') }}</CommonButton
         >
-        <CommonButton :disabled="applyBlocked !== null" data-testid="users.review.apply" @click="apply">{{
+        <CommonButton :disabled-reason="applyBlocked" data-testid="users.review.apply" @click="apply">{{
           t('users.review.apply', { count: preview?.statements.length ?? 0 })
         }}</CommonButton>
       </CommonDialogFooter>

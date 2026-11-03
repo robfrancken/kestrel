@@ -170,7 +170,7 @@ function onInteger(spec: PrincipalAttributeSpec, raw: string): void {
       <CommonButton
         size="sm"
         variant="outline"
-        :disabled="ownBlocked !== null"
+        :disabled-reason="ownBlocked"
         data-testid="users.attributes.rename"
         @click="emit('rename')"
         >{{ t('users.attributes.rename') }}</CommonButton
@@ -178,7 +178,7 @@ function onInteger(spec: PrincipalAttributeSpec, raw: string): void {
       <CommonButton
         size="sm"
         variant="outline"
-        :disabled="ownBlocked !== null"
+        :disabled-reason="ownBlocked"
         data-testid="users.attributes.drop"
         @click="emit('drop')"
         >{{ t('users.attributes.drop') }}</CommonButton

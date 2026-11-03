@@ -77,7 +77,7 @@ async function paste(): Promise<void> {
       <CommonButton
         type="button"
         variant="outline"
-        :disabled="addBlocked !== null"
+        :disabled-reason="addBlocked"
         :data-testid="`${base}.add`"
         @click="edit((list) => [...list, ''])"
       >

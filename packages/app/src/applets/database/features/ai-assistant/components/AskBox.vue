@@ -160,11 +160,7 @@ function onRows(value: string | number): void {
       {{ failure }}
     </p>
     <div class="flex items-center gap-2">
-      <ContextChip
-        :preview="state.preview"
-        :blocked="chipBlocked"
-        testid="aiAssistant.ask.context"
-      />
+      <ContextChip :preview="state.preview" :blocked="chipBlocked" testid="aiAssistant.ask.context" />
       <CommonButton
         ref="cancelButton"
         variant="outline"
@@ -175,23 +171,17 @@ function onRows(value: string | number): void {
       >
         {{ t('aiAssistant.ask.cancel') }}
       </CommonButton>
-      <!-- A disabled button gets no pointer events: the wrapper carries the reason's tooltip. -->
-      <span
+      <!-- Off while the AI works (the status line says so) or, with a reason, while the prompt is empty. -->
+      <CommonButton
         v-if="generating || state.phase === 'failed'"
-        class="inline-flex"
-        :title="sendBlocked ?? undefined"
-        :tabindex="sendBlocked ? 0 : undefined"
-        data-testid="aiAssistant.ask.send.reason"
+        size="sm"
+        :disabled="busy"
+        :disabled-reason="sendBlocked"
+        data-testid="aiAssistant.ask.send"
+        @click="assistant?.sendAsk()"
       >
-        <CommonButton
-          size="sm"
-          :disabled="generating ? !canSend : busy"
-          data-testid="aiAssistant.ask.send"
-          @click="assistant?.sendAsk()"
-        >
-          {{ state.phase === 'failed' ? t('aiAssistant.ask.tryAgain') : t('aiAssistant.ask.send') }}
-        </CommonButton>
-      </span>
+        {{ state.phase === 'failed' ? t('aiAssistant.ask.tryAgain') : t('aiAssistant.ask.send') }}
+      </CommonButton>
     </div>
   </div>
 </template>

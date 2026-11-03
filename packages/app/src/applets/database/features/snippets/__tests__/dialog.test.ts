@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { byTestId, waitFor, type TestApp } from '#app/shell/__tests__/harness';
 import { useSettingsStore } from '#app/shell/stores/settings';
 import { choose, click, CONNECTION, key, libraryOf, mountSnippets, snippet, type, until } from './helpers';
+import { inert } from '#app/shell/__tests__/tooltip';
 
 // The new and edit dialog (WP 5.13, SNIP-1): the contract's limits per field, one prefix per scope, the scope, and
 // ⌘↩ to save.
@@ -105,7 +106,7 @@ describe('snippet dialog', () => {
     expect(byTestId('snippets.dialog.disabledReason')?.textContent?.trim()).toBe(
       'Wait for the snippet to be saved',
     );
-    expect(byTestId('snippets.dialog.save')?.hasAttribute('disabled')).toBe(true);
+    expect(inert('snippets.dialog.save')).toBe(true);
     release();
     await until(async () => (await libraryOf(app!)).length === 1);
     await until(() => byTestId('snippets.dialog') === null);

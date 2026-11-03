@@ -13,6 +13,7 @@ import {
   watchRequests,
   type TestApp,
 } from './helpers';
+import { inert, off } from '#app/shell/__tests__/tooltip';
 
 // Database 1.x §7.1 (CONN-12): the pre-connect command's fields, their inline checks, the password they provide and
 // Paste a command line.
@@ -152,7 +153,7 @@ describe('the pre-connect command', () => {
     app = await mountConnections();
     await newPostgres();
     await enable();
-    expect(input('connections.form.save').disabled).toBe(true);
+    expect(off('connections.form.save')).toBe(true);
     for (const [command, message] of [
       ['', 'Required'],
       ['bin/aws', 'Enter a program name or a full path'],
@@ -174,7 +175,7 @@ describe('the pre-connect command', () => {
       await type(input('connections.form.preConnect.command'), command);
       expect(error('preConnect.command')).toBe('');
     }
-    expect(input('connections.form.save').disabled).toBe(false);
+    expect(off('connections.form.save')).toBe(false);
 
     for (const timeout of ['0', '301', '2.5', '']) {
       await type(input('connections.form.preConnect.timeout'), timeout);
@@ -283,14 +284,14 @@ describe('the pre-connect command', () => {
     await click('shell.dialog.confirm');
     await settle();
     expect(args()).toHaveLength(64);
-    expect(input('connections.form.preConnect.args.add').disabled).toBe(true);
+    expect(inert('connections.form.preConnect.args.add')).toBe(true);
     expect(reason(argsReason)).toBe('A command can take at most 64 arguments');
     await click('connections.form.preConnect.args.0.remove');
     expect(reason(argsReason)).toBeNull();
 
     expect(reason(envReason)).toBeNull();
     for (let n = 0; n < 32; n++) await click('connections.form.preConnect.env.add');
-    expect(input('connections.form.preConnect.env.add').disabled).toBe(true);
+    expect(inert('connections.form.preConnect.env.add')).toBe(true);
     expect(reason(envReason)).toBe('A command can take at most 32 variables');
     await click('connections.form.preConnect.env.0.remove');
     expect(reason(envReason)).toBeNull();

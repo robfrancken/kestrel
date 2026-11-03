@@ -174,7 +174,7 @@ function onOpenChange(open: boolean): void {
           </CommonButton>
           <CommonButton
             type="submit"
-            :disabled="!canSave"
+            :disabled-reason="saveBlocked"
             data-testid="saved-queries.save.confirm"
             @click.prevent="save"
           >
