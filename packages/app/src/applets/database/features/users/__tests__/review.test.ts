@@ -143,7 +143,10 @@ describe('review and apply', () => {
     tab.dialog.value = 'review';
     await until(() => (byTestId('users.review.statements')[0]?.textContent ?? '') !== '');
     expect(one('users.review.apply').hasAttribute('disabled')).toBe(true);
-    expect(one('users.review.apply').getAttribute('title')).toBe('This connection is read-only.');
+    expect(one('users.review.disabledReason').textContent?.trim()).toBe('This connection is read-only');
+    app.shell.context.set('safety.level', null);
+    await until(() => byTestId('users.review.disabledReason').length === 0);
+    expect(one('users.review.apply').hasAttribute('disabled')).toBe(false);
   });
 
   it('applies nothing when the confirmation is cancelled', async () => {

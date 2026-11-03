@@ -83,6 +83,8 @@ const candidates = computed(() =>
   ),
 );
 const adding = shallowRef('');
+// UI clarity: why Add role is disabled, or null when it isn't.
+const addBlocked = computed(() => (adding.value === '' ? t('users.blocked.chooseRole') : null));
 
 function toggle(role: PrincipalRef, options: Options, option: Option, value: boolean): void {
   const next: Options = {};
@@ -151,9 +153,16 @@ function add(): void {
             >{{ accountLabel(role) }}</CommonNativeSelectOption
           >
         </CommonNativeSelect>
-        <CommonButton size="sm" :disabled="adding === ''" data-testid="users.membership.add" @click="add">{{
-          t('users.membership.add')
-        }}</CommonButton>
+        <CommonButton
+          size="sm"
+          :disabled="addBlocked !== null"
+          data-testid="users.membership.add"
+          @click="add"
+          >{{ t('users.membership.add') }}</CommonButton
+        >
+        <span v-if="addBlocked" class="text-text-2 text-xs" data-testid="users.membership.add.reason">{{
+          addBlocked
+        }}</span>
       </div>
     </section>
     <section v-if="principal.kind === 'role'" class="grid gap-2">

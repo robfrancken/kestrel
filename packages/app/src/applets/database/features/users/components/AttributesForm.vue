@@ -8,7 +8,7 @@ import {
   CommonNativeSelect,
   CommonNativeSelectOption,
 } from '@suite/ui-kit';
-import { reactive, useId, watch } from 'vue';
+import { computed, reactive, useId, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { attributePatch, type AttributeValues } from '../composables/attributes';
@@ -32,6 +32,8 @@ const emit = defineEmits<{ patch: [patch: Patch | null]; password: []; rename: [
 const i18n = useI18n();
 const { t } = i18n;
 const prefix = useId();
+// UI clarity: why Rename and Drop are disabled, or null when they aren't.
+const ownBlocked = computed(() => (props.principal.current === true ? t('users.blocked.own') : null));
 
 const values = reactive<{ canLogin: boolean; attributes: AttributeValues }>({
   canLogin: true,
@@ -168,8 +170,7 @@ function onInteger(spec: PrincipalAttributeSpec, raw: string): void {
       <CommonButton
         size="sm"
         variant="outline"
-        :disabled="principal.current === true"
-        :title="principal.current ? t('users.why.own') : undefined"
+        :disabled="ownBlocked !== null"
         data-testid="users.attributes.rename"
         @click="emit('rename')"
         >{{ t('users.attributes.rename') }}</CommonButton
@@ -177,12 +178,18 @@ function onInteger(spec: PrincipalAttributeSpec, raw: string): void {
       <CommonButton
         size="sm"
         variant="outline"
-        :disabled="principal.current === true"
-        :title="principal.current ? t('users.why.own') : undefined"
+        :disabled="ownBlocked !== null"
         data-testid="users.attributes.drop"
         @click="emit('drop')"
         >{{ t('users.attributes.drop') }}</CommonButton
       >
+      <p
+        v-if="ownBlocked"
+        class="text-text-2 basis-full text-xs"
+        data-testid="users.attributes.disabledReason"
+      >
+        {{ ownBlocked }}
+      </p>
     </div>
   </form>
 </template>

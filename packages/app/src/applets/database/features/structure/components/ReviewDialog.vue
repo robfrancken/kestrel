@@ -23,12 +23,12 @@ const props = withDefaults(
     target: { connectionId: string; database: string | null };
     title: string;
     destructive?: boolean;
-    /** False while the operation is incomplete (no name yet): nothing is previewed. */
-    ready?: boolean;
+    /** Why the operation is incomplete (no name yet), or null when it's complete: nothing is previewed till then. */
+    blocked?: string | null;
     /** The apply button's label; default "Apply N statements". */
     confirmLabel?: string;
   }>(),
-  { destructive: false, ready: true, confirmLabel: '' },
+  { destructive: false, blocked: null, confirmLabel: '' },
 );
 const emit = defineEmits<{
   close: [];
@@ -48,9 +48,18 @@ const failure = shallowRef<Extract<ApplyOutcome, { status: 'failed' }> | null>(n
 /** The last preview, still shown after a failed apply spent its token. */
 const shown = shallowRef<PreviewState | null>(null);
 const count = computed(() => review.state.value?.statements.length ?? 0);
+// UI clarity: why Apply is disabled, or null when it isn't (or while the spinner says the SQL is being generated).
+const applyBlocked = computed(() => {
+  if (props.blocked !== null) return props.blocked;
+  if (loading.value) return null;
+  if (busy.value) return t('structure.review.blocked.busy');
+  if (count.value === 0) return t('structure.review.blocked.empty');
+  if (!review.isCurrent(props.op)) return t('structure.review.blocked.stale');
+  return null;
+});
 
 async function load(): Promise<void> {
-  if (!props.ready) {
+  if (props.blocked !== null) {
     review.reset();
     shown.value = null;
     loading.value = false;
@@ -90,7 +99,7 @@ async function apply(): Promise<void> {
 // Options change the operation: preview it again (debounced), so what's shown is always what would run.
 let timer: ReturnType<typeof setTimeout> | null = null;
 watch(
-  () => [JSON.stringify(props.op), props.ready],
+  () => [JSON.stringify(props.op), props.blocked === null],
   () => {
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => void load(), 150);
@@ -113,6 +122,13 @@ onBeforeUnmount(() => {
       </CommonDialogHeader>
       <slot />
       <ReviewPanel :preview="shown" :loading="loading" :preview-error="previewError" :failure="failure" />
+      <p
+        v-if="!failure && applyBlocked"
+        class="text-text-2 text-xs"
+        data-testid="structure.review.disabledReason"
+      >
+        {{ applyBlocked }}
+      </p>
       <CommonDialogFooter>
         <CommonButton variant="outline" data-testid="structure.review.cancel" @click="emit('close')">
           {{ failure ? t('structure.review.close') : t('structure.review.cancel') }}
@@ -120,7 +136,7 @@ onBeforeUnmount(() => {
         <CommonButton
           v-if="!failure"
           :variant="destructive ? 'destructive' : 'default'"
-          :disabled="!ready || loading || busy || count === 0 || !review.isCurrent(op)"
+          :disabled="blocked !== null || loading || busy || count === 0 || !review.isCurrent(op)"
           data-testid="structure.review.apply"
           @click="apply"
         >

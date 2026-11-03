@@ -51,6 +51,20 @@ describe('create table', () => {
     expect(byTestId('structure.toolbar.review')?.hasAttribute('disabled')).toBe(true);
   });
 
+  it('says why Review CREATE TABLE is disabled, and what is missing next', async () => {
+    await startCreate(CONNECTION_IDS.localSqlite, 'main', null);
+    const reason = (): string | null =>
+      byTestId('structure.toolbar.review.reason')?.getAttribute('title') ?? null;
+    expect(reason()).toBe('Name the table first');
+    await type('structure.create.name', 'wishlists');
+    expect(reason()).toBe('Give every column a name and a type');
+    await showSection('columns');
+    await type('structure.column.new1.name', 'id');
+    await select('structure.column.new1.type.base', 'INTEGER');
+    expect(reason()).toBeNull();
+    expect(byTestId('structure.toolbar.review')?.hasAttribute('disabled')).toBe(false);
+  });
+
   it('closes an untouched create tab without asking, and asks once something is entered', async () => {
     const opened = await startCreate(CONNECTION_IDS.localSqlite, 'main', null);
     const first = opened.shell.tabs.active()?.id ?? '';

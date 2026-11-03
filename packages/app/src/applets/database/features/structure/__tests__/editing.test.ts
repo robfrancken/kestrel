@@ -50,6 +50,32 @@ describe('editing', () => {
     expect(pending()).toEqual([]);
   });
 
+  it('says why Review and Discard all are disabled, and drops the reasons once a change is staged', async () => {
+    await openTable(CONNECTION_IDS.localSqlite, 'customers');
+    const reason = (id: string): string | null =>
+      byTestId(`structure.toolbar.${id}.reason`)?.getAttribute('title') ?? null;
+    expect(reason('review')).toBe('No changes to review');
+    expect(reason('discard')).toBe('No changes to discard');
+    await type('structure.column.phone.comment', 'Mobile number');
+    expect(reason('review')).toBeNull();
+    expect(reason('discard')).toBeNull();
+    expect(byTestId('structure.toolbar.review')?.hasAttribute('disabled')).toBe(false);
+  });
+
+  it('says why a new column can’t move further, and drops the reason once it can', async () => {
+    await openTable(CONNECTION_IDS.stagingShop, 'customers');
+    await click('structure.columns.add');
+    const reason = (id: string): string | null =>
+      byTestId(`structure.column.new1.${id}.reason`)?.getAttribute('title') ?? null;
+    expect(reason('down')).toBe('Already the last column');
+    expect(byTestId('structure.column.new1.down')?.hasAttribute('disabled')).toBe(true);
+    expect(reason('up')).toBeNull();
+    expect(byTestId('structure.column.new1.up')?.getAttribute('title')).toBe('Move column up');
+    await click('structure.column.new1.up');
+    expect(reason('down')).toBeNull();
+    expect(byTestId('structure.column.new1.down')?.hasAttribute('disabled')).toBe(false);
+  });
+
   it('stages a rename and an alter, marks the row, and undoes one without the other', async () => {
     await openTable(CONNECTION_IDS.localSqlite, 'customers');
     await type('structure.column.phone.name', 'mobile');

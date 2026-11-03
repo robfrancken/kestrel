@@ -35,7 +35,7 @@ function applied(): void {
     :target="{ connectionId, database }"
     :title="t('structure.createSchema.title', { database: database ?? '', ...connection })"
     :confirm-label="t('structure.createSchema.confirm')"
-    :ready="name.trim() !== ''"
+    :blocked="name.trim() === '' ? t('structure.createSchema.blocked') : null"
     @close="emit('close')"
     @applied="applied"
   >

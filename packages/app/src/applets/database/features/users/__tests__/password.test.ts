@@ -44,6 +44,25 @@ describe('the password dialog', () => {
     expect(one('users.password.save').hasAttribute('disabled')).toBe(false);
   });
 
+  it('says why Copy and Set password are disabled, and what is missing next', async () => {
+    app = await mountUsers();
+    const tab = await openUsers(app);
+    tab.select({ name: 'shop_app' });
+    await settle(10);
+    await openDialog();
+    const reason = (): string | undefined =>
+      byTestId('users.password.disabledReason')[0]?.textContent?.trim();
+    expect(reason()).toBe('Type or generate a password first');
+    expect(one('users.password.copy.reason').getAttribute('title')).toBe('Type or generate a password first');
+    type('users.password.value', 'first-try');
+    await flushPromises();
+    expect(reason()).toBe('Type the password again to confirm it');
+    expect(one('users.password.copy.reason').hasAttribute('title')).toBe(false);
+    type('users.password.confirm', 'first-try');
+    await flushPromises();
+    expect(reason()).toBeUndefined();
+  });
+
   it('generates 24 characters into both fields, and opens empty the next time', async () => {
     app = await mountUsers();
     const tab = await openUsers(app);

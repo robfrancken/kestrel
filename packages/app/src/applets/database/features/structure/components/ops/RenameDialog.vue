@@ -19,7 +19,12 @@ const t = useT();
 
 const name = shallowRef(props.target.name);
 const newName = computed(() => name.value.trim());
-const ready = computed(() => newName.value !== '' && newName.value !== props.target.name);
+// UI clarity: why Rename is disabled, or null when it isn't.
+const blocked = computed(() => {
+  if (newName.value === '') return t('structure.rename.blocked.empty');
+  if (newName.value === props.target.name) return t('structure.rename.blocked.same');
+  return null;
+});
 const op = computed<StructureOperation>(() => ({
   kind: 'renameObject',
   ref: plain(props.target),
@@ -52,7 +57,7 @@ function applied(): void {
     :target="{ connectionId: target.connectionId, database: target.database }"
     :title="t('structure.rename.title', { ...objectTitle(t, target), ...connection })"
     :confirm-label="t('structure.rename.confirm')"
-    :ready="ready"
+    :blocked="blocked"
     @close="emit('close')"
     @applied="applied"
   >

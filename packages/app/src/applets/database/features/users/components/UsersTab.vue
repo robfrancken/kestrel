@@ -59,6 +59,10 @@ const selectedKey = computed(() => (payload.value.selected ? principalKey(payloa
 const changed = computed(() => new Set(users.changes.value.flatMap((change) => change.principals)));
 const roles = computed(() => (list.value?.items ?? []).filter((principal) => principal.kind === 'role'));
 const dialog = computed(() => users.dialog.value);
+// UI clarity: why Review changes is disabled, or null when it isn't.
+const reviewBlocked = computed(() =>
+  users.changes.value.length === 0 ? t('users.blocked.noChanges') : null,
+);
 const close = (): void => {
   users.dialog.value = null;
 };
@@ -185,15 +189,22 @@ onMounted(() => {
         />
         {{ t('users.toolbar.refresh') }}
       </CommonButton>
-      <CommonButton
+      <!-- A disabled button gets no pointer events: the wrapper carries the reason's tooltip. -->
+      <span
         v-if="canChange"
-        class="ml-auto"
-        size="sm"
-        :disabled="users.changes.value.length === 0"
-        data-testid="users.toolbar.review"
-        @click="users.dialog.value = 'review'"
-        >{{ t('users.toolbar.review', { count: users.changes.value.length }) }}</CommonButton
+        class="ml-auto inline-flex"
+        :title="reviewBlocked ?? undefined"
+        :tabindex="reviewBlocked ? 0 : undefined"
+        data-testid="users.toolbar.review.reason"
       >
+        <CommonButton
+          size="sm"
+          :disabled="reviewBlocked !== null"
+          data-testid="users.toolbar.review"
+          @click="users.dialog.value = 'review'"
+          >{{ t('users.toolbar.review', { count: users.changes.value.length }) }}</CommonButton
+        >
+      </span>
     </div>
 
     <p

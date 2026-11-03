@@ -45,6 +45,15 @@ const failure = shallowRef<{ error: SuiteError; executed: number | null; total: 
 const busy = shallowRef(false);
 const readOnly = computed(() => shell.context.get('safety.level') === 'readOnly');
 const dialect = computed(() => dialectOf(shell.context.get('connection.engine')));
+// UI clarity: why Apply (and Copy SQL, Cancel) are disabled, or null when Apply isn't.
+const applyBlocked = computed(() => {
+  if (readOnly.value) return t('users.blocked.readOnly');
+  if (previewError.value) return t('users.blocked.previewFailed');
+  if (!preview.value) return t('users.blocked.loading');
+  if (preview.value.statements.length === 0) return t('users.blocked.noStatements');
+  if (busy.value) return t('users.blocked.applying');
+  return null;
+});
 
 async function load(): Promise<void> {
   preview.value = null;
@@ -167,6 +176,9 @@ async function apply(): Promise<void> {
           </p>
         </div>
       </template>
+      <p v-if="applyBlocked" class="text-text-2 text-xs" data-testid="users.review.disabledReason">
+        {{ applyBlocked }}
+      </p>
       <CommonDialogFooter>
         <CommonButton variant="outline" :disabled="!preview" data-testid="users.review.copy" @click="copy">{{
           t('users.review.copy')
@@ -178,13 +190,9 @@ async function apply(): Promise<void> {
           @click="emit('close')"
           >{{ t('users.cancel') }}</CommonButton
         >
-        <CommonButton
-          :disabled="!preview || preview.statements.length === 0 || busy || readOnly"
-          :title="readOnly ? t('users.why.readOnly') : undefined"
-          data-testid="users.review.apply"
-          @click="apply"
-          >{{ t('users.review.apply', { count: preview?.statements.length ?? 0 }) }}</CommonButton
-        >
+        <CommonButton :disabled="applyBlocked !== null" data-testid="users.review.apply" @click="apply">{{
+          t('users.review.apply', { count: preview?.statements.length ?? 0 })
+        }}</CommonButton>
       </CommonDialogFooter>
     </CommonDialogContent>
   </CommonDialog>
