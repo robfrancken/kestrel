@@ -116,7 +116,6 @@ const deploy = (): void =>
       :title="t('deploy.empty.noDeploys', { environment })"
       :action="t('deploy.toolbar.deploy')"
       command-id="deploy.deploy"
-      :disabled="off !== null"
       :reason="off"
       @action="deploy"
     />

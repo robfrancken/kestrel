@@ -99,8 +99,7 @@ const invalidText = computed(() => {
       state="invalidRecipe"
       :title="invalidText"
       :action="t('deploy.empty.openInEditor')"
-      :disabled="!ctx.commands.exists('shell.openInEditor')"
-      :reason="t('deploy.off.noEditor')"
+      :reason="ctx.commands.exists('shell.openInEditor') ? null : t('deploy.off.noEditor')"
       @action="openInEditor"
     />
     <DeployEmpty
