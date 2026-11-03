@@ -374,7 +374,11 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
           driver = await descriptor.connect(await paramsFor(database, as), signal);
         } catch (error) {
           const masked = maskError(
-            withEndpoint(error, config.host, config.port ?? descriptor.info.defaultPort),
+            withEndpoint(
+              error,
+              { ...config, port: config.port ?? descriptor.info.defaultPort },
+              tunnel !== null,
+            ),
             as.output,
           );
           if (typeof masked === 'object' && masked !== null) fromDriver.add(masked);

@@ -1,25 +1,30 @@
 <script setup lang="ts">
 import type { SuiteError } from '@suite/contracts';
 import { CommonAlert, CommonAlertDescription, CommonAlertTitle, CommonButton } from '@suite/ui-kit';
-import { Copy, LogIn, Network } from '@lucide/vue';
+import { Copy, FolderSearch, LogIn, Network } from '@lucide/vue';
 import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { useShellInternal } from '#app/shell/use-shell';
-import { nextStep } from '../error-text';
+import { nextStep, toolSettingsSection } from '../error-text';
 
 // A SuiteError as the user should see it: the message, the database's own words in monospace, the hint and the
 // engine code, with a copy button (spec 03 §8). An optional title says what failed ("Couldn't load history") above
 // the message. A connection the egress gate refused (EGRESS_DENIED) also offers the Network ledger (suite
 // principles §3.2), which the network feature's catalog words. Under the message goes what to do next: the core's
 // hint, else the step for the code (shared/error-text); a caller that words its own guidance beside the block passes
-// hideNextStep. ACCOUNT_REQUIRED also offers the accounts feature's sign-in, for the host it names.
+// hideNextStep. ACCOUNT_REQUIRED also offers the accounts feature's sign-in, for the host it names; a missing tool
+// whose path is a setting offers that Settings section (02 §5.az).
 const props = defineProps<{ error: SuiteError; title?: string; hideNextStep?: boolean }>();
 const shell = useShellInternal();
 const { t } = useI18n();
 const copied = shallowRef(false);
 const i18n = { t: (key: string, values?: Record<string, unknown>) => t(key, values ?? {}) };
 const step = computed(() => (props.hideNextStep ? null : nextStep(props.error, i18n)));
+const toolSection = computed(() => {
+  const section = toolSettingsSection(props.error);
+  return section !== null && shell.featureContext.commands.exists('settings.open') ? section : null;
+});
 const canSignIn = computed(
   () => props.error.code === 'ACCOUNT_REQUIRED' && shell.featureContext.commands.exists('accounts.signIn'),
 );
@@ -39,6 +44,10 @@ async function copy(): Promise<void> {
 
 function openLedger(): void {
   void shell.featureContext.commands.execute('settings.open', { section: 'network' });
+}
+
+function locateTool(): void {
+  void shell.featureContext.commands.execute('settings.open', { section: toolSection.value });
 }
 
 function signIn(): void {
@@ -81,6 +90,16 @@ function signIn(): void {
         @click="openLedger"
       >
         <Network />{{ t('network.openLedger') }}
+      </CommonButton>
+      <CommonButton
+        v-if="toolSection"
+        size="xs"
+        variant="outline"
+        class="justify-self-start"
+        data-testid="shared.errorBlock.locateTool"
+        @click="locateTool"
+      >
+        <FolderSearch />{{ t('shell.error.locateTool') }}
       </CommonButton>
       <CommonButton
         v-if="canSignIn"

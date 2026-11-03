@@ -256,6 +256,12 @@ describe('connections.test', () => {
     expect(result.steps.find((s) => s.status === 'error')?.error?.data).toEqual(data);
   });
 
+  it('names no host and port for a refused socket (review of #561)', async () => {
+    const { tester } = setup({ failWith: { code: 'CONNECTION_REFUSED', message: 'nope', retryable: false } });
+    const result = await tester.test(draftOf({ socketPath: '/tmp/.s.PGSQL.5432' }), windowA);
+    expect(result.steps.find((s) => s.status === 'error')?.error).not.toHaveProperty('data.host');
+  });
+
   it('maps an SSH failure to its hop, skips the rest and closes nothing left open', async () => {
     const tunnelFail = {
       code: 'SSH_TUNNEL_FAILED' as const,

@@ -148,6 +148,28 @@ describe('shared components', () => {
     expect(wrapper.find('[data-testid="shared.errorBlock.signIn"]').exists()).toBe(false);
   });
 
+  // 02 §5.az: a missing tool whose path is a setting (the transfer tools) offers that Settings section.
+  it('offers the Settings section that sets a missing tool’s path, and only for such a tool', async () => {
+    const execute = vi.fn(() => Promise.resolve());
+    const shell = { ...shellStub, featureContext: { commands: { execute, exists: () => true } } };
+    const missing = (tool: string) => ({
+      code: 'TOOL_NOT_FOUND' as const,
+      message: `${tool} was not found`,
+      retryable: false,
+      data: { tool },
+    });
+    const block = (tool: string) =>
+      mount(ErrorBlock, {
+        props: { error: missing(tool) },
+        global: { plugins: [i18n], provide: { [SHELL_KEY as symbol]: shell } },
+      });
+    const button = block('pg_dump').get('[data-testid="shared.errorBlock.locateTool"]');
+    expect(button.text()).toBe(en.shell.error.locateTool);
+    await button.trigger('click');
+    expect(execute).toHaveBeenCalledWith('settings.open', { section: 'transfer' });
+    expect(block('git').find('[data-testid="shared.errorBlock.locateTool"]').exists()).toBe(false);
+  });
+
   // WP 3.6, CONS-16/17: an engine error from an action, in a dialog, with an optional way out.
   function mountErrorDialog() {
     return mount(ErrorDialog, {
