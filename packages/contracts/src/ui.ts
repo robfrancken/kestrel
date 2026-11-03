@@ -91,7 +91,16 @@ export interface PreloadApi {
   };
 }
 
-export type OpenRequest = { kind: 'url'; url: string } | { kind: 'file'; path: string };
+/**
+ * Where a link came from (UI clarity audit 2, item 28). Only the main process sets it: a link from outside the app
+ * (argv, `open-url`, a second instance) is `external` whatever it says about itself, and a click on one of the app's
+ * own OS notifications is `notification`. The link's confirmation sheet makes the same checks either way; only its
+ * wording changes. A request without one is external.
+ */
+export type OpenRequestSource = 'external' | 'notification';
+
+export type OpenRequest =
+  { kind: 'url'; url: string; source?: OpenRequestSource } | { kind: 'file'; path: string };
 
 export interface MenuModel {
   menus: { id: MenuId; label: string; items: MenuModelItem[] }[];
@@ -134,8 +143,10 @@ export const MenuIdSchema = z.enum([
   'welcomeActions',
 ]);
 
+export const OpenRequestSourceSchema = z.enum(['external', 'notification']);
+
 export const OpenRequestSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('url'), url: z.string() }),
+  z.object({ kind: z.literal('url'), url: z.string(), source: OpenRequestSourceSchema.optional() }),
   z.object({ kind: z.literal('file'), path: z.string() }),
 ]);
 

@@ -4,6 +4,7 @@ import {
   DEEP_LINK_MAX_LENGTH,
   DEEP_LINK_PAYLOAD_MAX_BYTES,
   HANDOFF_CATALOGUE,
+  OpenRequestSchema,
   formatDeepLink,
   parseDeepLink,
   type DeepLinkProblem,
@@ -219,5 +220,29 @@ describe('formatDeepLink (§5.2)', () => {
         ),
       ),
     ).toBe('tooLong');
+  });
+});
+
+// UI clarity audit 2, item 28: where a link came from. Only the main process sets `source`; the renderer reads it.
+describe('OpenRequestSchema source', () => {
+  it('accepts a url request with no source, or an external or notification one', () => {
+    for (const source of [undefined, 'external', 'notification'] as const) {
+      const request = { kind: 'url', url: `${scheme}://shell/x`, ...(source && { source }) };
+      expect(OpenRequestSchema.parse(request)).toEqual(request);
+    }
+  });
+
+  it('rejects any other source', () => {
+    for (const source of ['browser', 'Notification', '', 1, null])
+      expect(OpenRequestSchema.safeParse({ kind: 'url', url: `${scheme}://shell/x`, source }).success).toBe(
+        false,
+      );
+  });
+
+  it('drops a source on a file request, which never comes from a notification', () => {
+    expect(OpenRequestSchema.parse({ kind: 'file', path: '/tmp/q.sql', source: 'notification' })).toEqual({
+      kind: 'file',
+      path: '/tmp/q.sql',
+    });
   });
 });
