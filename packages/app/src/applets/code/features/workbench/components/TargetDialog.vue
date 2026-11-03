@@ -88,6 +88,15 @@ const valid = computed(() => {
   if (!absolute(path.value)) return false;
   return kind.value === 'server' || service.value.trim() !== '';
 });
+// Why Save is off (UI clarity, pass 2), the first reason that holds: its tooltip says so. Without a project file, the
+// box above already says why and offers to write it.
+const saveWhy = computed(() => {
+  if (unread.value) return t('code.targetDialog.unread');
+  if (!hasFile.value)
+    return project.value?.fileState === 'invalid' ? t('code.why.invalidFile') : t('code.why.noFile');
+  if (!valid.value) return t('code.why.path');
+  return saving.value ? t('code.why.saving') : undefined;
+});
 
 function settings(): CodeEnvironmentSettings {
   if (kind.value === 'server') return { target: 'server', path: path.value.trim() };
@@ -249,6 +258,7 @@ async function save(): Promise<void> {
         }}</CommonButton>
         <CommonButton
           :disabled="!hasFile || !valid || saving || unread"
+          :title="saveWhy"
           data-testid="code.targetDialog.save"
           @click="save"
           >{{ t('code.targetDialog.save') }}</CommonButton

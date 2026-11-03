@@ -70,6 +70,7 @@ const id = (): string => (props.scratchpadRef.source === 'personal' ? props.scra
           variant="ghost"
           class="text-text-3 mr-1 shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
           :aria-label="t('code.sidebar.actions', { name })"
+          :title="t('code.sidebar.actions', { name })"
           :data-testid="`${testId}.menu`"
         >
           <Ellipsis class="size-3.5" aria-hidden="true" />
