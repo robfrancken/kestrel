@@ -8,7 +8,7 @@ import { dropTakesCascade } from '#app/applets/database/features/structure/compo
 import { plain, sameObject } from '#app/applets/database/features/structure/types';
 import ReviewDialog from '../ReviewDialog.vue';
 import type { ConnectionLabel } from '#app/applets/database/features/structure/composables/labels';
-import { objectTitle } from '#app/applets/database/features/structure/composables/labels';
+import { objectTitle, qualifiedName } from '#app/applets/database/features/structure/composables/labels';
 
 // Drop (WP 2.4 item 5): any object, schema or database, through dropObject; "cascade" where the engine's DROP of
 // that kind has it.
@@ -47,7 +47,7 @@ async function applied(): Promise<void> {
   <ReviewDialog
     :op="op"
     :target="where"
-    :title="t('structure.drop.title', { ...objectTitle(t, target), ...connection })"
+    :title="t('structure.drop.title', { ...objectTitle(t, target), name: qualifiedName(target), ...connection })"
     :confirm-label="t('structure.drop.confirm', objectTitle(t, target))"
     destructive
     @close="emit('close')"

@@ -8,6 +8,7 @@ import { plain } from '#app/applets/database/features/structure/types';
 import ReviewDialog from '../ReviewDialog.vue';
 import {
   objectTitle,
+  qualifiedName,
   type ConnectionLabel,
 } from '#app/applets/database/features/structure/composables/labels';
 
@@ -37,7 +38,7 @@ function applied(): void {
   <ReviewDialog
     :op="op"
     :target="{ connectionId: target.connectionId, database: target.database }"
-    :title="t('structure.truncate.title', { ...objectTitle(t, target), ...connection })"
+    :title="t('structure.truncate.title', { ...objectTitle(t, target), name: qualifiedName(target), ...connection })"
     :confirm-label="t('structure.truncate.confirm')"
     destructive
     @close="emit('close')"

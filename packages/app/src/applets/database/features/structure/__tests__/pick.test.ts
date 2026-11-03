@@ -1,3 +1,4 @@
+import type { ObjectRef } from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { byTestId, click, CONNECTION_IDS, mountStructure, settle, waitFor, type TestApp } from './helpers';
@@ -44,6 +45,34 @@ describe('picking an object by name', () => {
     const shown = toast.mock.calls.map(([t]) => t);
     expect(shown.map((t) => t.kind)).toEqual(['error']);
     expect(shown[0]?.title).toMatch(/^No object is named exactly store_hour\. Close matches: .*store_hours/);
+  });
+
+  it('lists the schemas instead of picking when an exact name matches in two of them', async () => {
+    app = await mountStructure(CONNECTION_IDS.prodEu);
+    const ctx = app.shell.featureContext;
+    const at = (schema: string): ObjectRef => ({
+      connectionId: CONNECTION_IDS.prodEu,
+      database: 'shop',
+      schema,
+      name: 'orders',
+      kind: 'table',
+    });
+    // The client is a proxy, so swap schema.search in through one of its own.
+    const items = [at('archive'), at('sales')].map((ref) => ({ ref, score: 1, highlights: [] }));
+    const real = ctx.core;
+    const schema = new Proxy(real.schema, {
+      get: (target, key) => (key === 'search' ? () => Promise.resolve({ items }) : Reflect.get(target, key)),
+    });
+    Object.assign(ctx, {
+      core: new Proxy(real, { get: (target, key) => (key === 'schema' ? schema : Reflect.get(target, key)) }),
+    });
+    const toast = vi.spyOn(ctx.toasts, 'show');
+    await pick('structure.drop', 'orders');
+    await settle(50);
+    expect(byTestId('structure.review')).toBeNull();
+    expect(toast.mock.calls.map(([t]) => t.title)).toEqual([
+      'More than one object is named orders: archive.orders, sales.orders. Right-click the one you mean in the Explorer.',
+    ]);
   });
 
   it('goes on with an exact name', async () => {

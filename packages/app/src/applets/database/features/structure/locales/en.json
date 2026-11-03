@@ -281,7 +281,8 @@
       "label": "Exact object name",
       "confirm": "Find object",
       "notFound": "No object named {name} was found.",
-      "notFoundNear": "No object is named exactly {name}. Close matches: {near}."
+      "notFoundNear": "No object is named exactly {name}. Close matches: {near}.",
+      "ambiguous": "More than one object is named {name}: {matches}. Right-click the one you mean in the Explorer."
     },
     "kind": {
       "table": "table",
