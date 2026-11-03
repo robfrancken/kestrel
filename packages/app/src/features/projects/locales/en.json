@@ -46,7 +46,7 @@
       "removeTip": "Remove {name}: Save asks before it goes, and names what is linked to it",
       "removeLast": "A Project keeps at least one environment",
       "removeTitle": "Remove {names}?",
-      "removeLinks": "What is linked to it goes too: {links}.",
+      "removeLinks": "These are unlinked: {links}. The connections and servers themselves stay.",
       "removeNoLinks": "Nothing is linked to it.",
       "removeConfirm": "Remove",
       "saveUnnamed": "Give every environment a name to save.",

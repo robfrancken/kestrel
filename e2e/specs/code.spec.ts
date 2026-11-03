@@ -18,7 +18,7 @@ import { stubFileDialogs, userFolder } from './helpers';
 // Run-code design §7 "e2e" (C4): a Project whose environments run on the test environment's php-app container over
 // SSH (a local php may be a containerised wrapper that can't run the runner's scripts, so the e2e doesn't use one).
 // Write and run code and see the model tree and its queries; a production run asks first and starts Read-only; a Dry
-// run rolls back; a sleep(60) cancels; Save to repository writes the file into the Project folder. Query-lens design
+// run rolls back; a sleep(60) cancels; Save to the Project folder as a file writes the file into the Project folder. Query-lens design
 // §1, §3.6 and §5.12 (C8a): the lens on an N+1 run, Read-only refusing a write, a Dry run and its Apply, a direct
 // Write on production needing a dry run first, and the lint making the approval typed. Query-lens design §4.6 and §6.7
 // (C8b): Explain on a posts query, the picker after unlinking, Open failing SQL, comparing two runs and saving one as
@@ -203,7 +203,7 @@ test('runs code on a Project environment, asks and dry-runs in production, cance
   await code.cancel.click();
   await code.finished('Cancelled', 5_000);
 
-  // Save to repository writes the scratchpad into the Project folder, and it lists under Shared.
+  // Save to the Project folder as a file writes the scratchpad into the Project folder, and it lists under Shared.
   await code.type('return User::count();');
   const scratchpads = await core.code.scratchpads.list({ projectId });
   const pad = scratchpads.personal.find((p) => p.projectId === projectId);

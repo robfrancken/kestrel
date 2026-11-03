@@ -89,7 +89,7 @@ Under the cards:
 
 The SQL editor in {applet.database}, and how its statements run.
 
-<DocsScreenshot name="settings-editor" alt="Settings, Editor section: Editor font family, Editor font size, Tab size, Line numbers, Word wrap and Autocomplete" caption="Settings: Editor" />
+<DocsScreenshot name="settings-editor" alt="Settings, Editor section: Editor font family, Editor font size, Tab size, Line numbers, Word wrap and Autocomplete" caption="Settings: Editor" light-only />
 
 | Setting                          | What it does                                                                                                                                                                                                                                                                |
 | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -106,7 +106,7 @@ The SQL editor in {applet.database}, and how its statements run.
 
 ## Data grid
 
-<DocsScreenshot name="settings-grid" alt="Settings, Data grid section: Grid font family, Grid font size, NULL text, Page size, Row numbers and Alternate row shading" caption="Settings: Data grid" />
+<DocsScreenshot name="settings-grid" alt="Settings, Data grid section: Grid font family, Grid font size, NULL text, Page size, Row numbers and Alternate row shading" caption="Settings: Data grid" light-only />
 
 | Setting                   | What it does                                                                                                                                                            |
 | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -120,7 +120,7 @@ The SQL editor in {applet.database}, and how its statements run.
 
 ## Connections
 
-<DocsScreenshot name="settings-connections" alt="Settings, Connections section: Connect timeout, SSH keepalive and Maximum sessions per connection" caption="Settings: Connections" />
+<DocsScreenshot name="settings-connections" alt="Settings, Connections section: Connect timeout, SSH keepalive and Maximum sessions per connection" caption="Settings: Connections" light-only />
 
 | Setting                             | What it does                                                                                                                                                                                                                                                                                                  |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -132,7 +132,7 @@ The SQL editor in {applet.database}, and how its statements run.
 
 How careful {applet.database} is with SQL. [Safe mode](../database/safety.md) explains the levels.
 
-<DocsScreenshot name="settings-safety" alt="Settings, Safety section: the default safe mode for each environment, and Type the connection name on production" caption="Settings: Safety" />
+<DocsScreenshot name="settings-safety" alt="Settings, Safety section: the default safe mode for each environment, and Type the connection name on production" caption="Settings: Safety" light-only />
 
 | Setting                                    | What it does                                                                                        |
 | ------------------------------------------ | --------------------------------------------------------------------------------------------------- |
@@ -145,7 +145,7 @@ Lowering the production default asks you first, and turning it off asks you to t
 
 How careful {brand} is before a risky action outside SQL, such as running code, deploying or creating a server: a rung of [the safety ladder](./safety.md) for each environment tag and kind of action.
 
-<DocsScreenshot name="settings-protection" alt="Settings, Protected environments: a grid of rungs for each environment tag and kind of action, a Database read-only for code runs switch per tag, what each rung means, and Reset to defaults" caption="Settings: Protected environments" />
+<DocsScreenshot name="settings-protection" alt="Settings, Protected environments: a grid of rungs for each environment tag and kind of action, a Database read-only for code runs switch per tag, what each rung means, and Reset to defaults" caption="Settings: Protected environments" light-only />
 
 | Setting or action                    | What it does                                                                                                                                                                                                                                                        |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -158,14 +158,14 @@ SQL in {applet.database} follows each connection's safe mode instead; team floor
 
 ## History
 
-<DocsScreenshot name="settings-history" alt="Settings, History section: Query history: keep for, Query history: maximum entries, and Clear all history" caption="Settings: History" />
+<DocsScreenshot name="settings-history" alt="Settings, History section: Query history: keep for, Query history: maximum entries, and Clear query history…" caption="Settings: History" light-only />
 
 | Setting                            | What it does                                                                                                                                           |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Query history: keep for**        | Days to keep query history, for every connection. Lowering it deletes older entries for good, at the next start or within a day. 0 keeps them forever. |
 | **Query history: maximum entries** | Applies to every connection. Lowering it deletes the oldest entries for good, at the next start or within a day. 0 means no limit.                     |
 
-**Clear all history** deletes the query history of every connection. It asks first, and it can't be undone. [History and saved queries](../database/history.md) explains the history.
+**Clear query history…** deletes the query history of every connection. {applet.code} runs, Project timelines and recorded requests stay. It asks first, and it can't be undone. [History and saved queries](../database/history.md) explains the history.
 
 ## Servers
 
@@ -181,7 +181,7 @@ Your sign-ins to GitHub and GitLab, which {applet.review} uses to read pull and 
 
 ## Import and export
 
-<DocsScreenshot name="settings-transfer" alt="Settings, Import and export section: Tool paths, a list of tool names and paths with Add entry" caption="Settings: Import and export" />
+<DocsScreenshot name="settings-transfer" alt="Settings, Import and export section: Tool paths, a list of tool names and paths with Add entry" caption="Settings: Import and export" light-only />
 
 | Setting        | What it does                                                                                                                                                                                                                                            |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -200,11 +200,11 @@ Your sign-ins to GitHub and GitLab, which {applet.review} uses to read pull and 
 
 Every action in {brand} is a command, and every command can have a shortcut. This section lists them all, with their current keys. The [keyboard shortcuts page](../shortcuts.md) lists the defaults.
 
-<DocsScreenshot name="settings-keymap" alt="Settings, Keyboard shortcuts section: a search field, Reset all shortcuts, and commands by category with their shortcuts and Change buttons" caption="Settings: Keyboard shortcuts" />
+<DocsScreenshot name="settings-keymap" alt="Settings, Keyboard shortcuts section: a search field, Reset all shortcuts, and commands by category with their shortcuts and Change buttons" caption="Settings: Keyboard shortcuts" light-only />
 
 - **Search by command or shortcut** filters the list.
 - **Change** records a new shortcut: press the keys, or Escape to cancel.
-- If the keys already belong to another command, {brand} says so. Choose **Use it for …** to move the shortcut, or **Keep it for …** to leave it where it was.
+- If the keys already belong to another command that can run at the same moment, {brand} says so. Choose **Use it for …** to move the shortcut, or **Keep it for …** to leave it where it was. A shortcut that commands of different applets share, or that {brand} gives to different commands for different times, such as <kbd>⌘.</kbd> for **Cancel deploy** and **Discard plan**, doesn't clash: the row says **They don't clash**. A shortcut you set yourself clashes with every command of the same applet, and every suite-wide one, that already has it.
 - **Remove shortcut** removes a command's shortcut. **Reset** puts back its default.
 - **Reset all shortcuts** puts every shortcut back to its default.
 
@@ -212,7 +212,7 @@ Shortcuts you've changed are marked **Custom**. They are saved with your setting
 
 ## {applet.code} {#code}
 
-<DocsScreenshot name="settings-code" alt="Settings, {applet.code} section: Run time limit (seconds), PHP binary, Slow query threshold (ms), Runs kept per scratchpad and Keep run values" caption="Settings: {applet.code}" />
+<DocsScreenshot name="settings-code" alt="Settings, {applet.code} section: Run time limit (seconds), PHP binary, Slow query threshold (ms), Runs kept per scratchpad and Keep run values" caption="Settings: {applet.code}" light-only />
 
 | Setting                       | What it does                                                                                                                                                                                                                                                                                                                                                                                     |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -269,7 +269,7 @@ Shortcuts you've changed are marked **Custom**. They are saved with your setting
 
 {brand} has no telemetry. It connects only to what you configured or explicitly started: your databases, your SSH hosts and Servers, the GitHub [accounts](#accounts) you sign in to and, if **Check for updates** is on, GitHub. **Network**, below, lists each host.
 
-<DocsScreenshot name="settings-privacy" alt="Settings, Privacy and diagnostics section: the no-telemetry statement, Log level, the logs folder, Copy diagnostics and the secret storage in use" caption="Settings: Privacy and diagnostics" />
+<DocsScreenshot name="settings-privacy" alt="Settings, Privacy and diagnostics section: the no-telemetry statement, Log level, the logs folder, Copy diagnostics and the secret storage in use" caption="Settings: Privacy and diagnostics" light-only />
 
 | Setting or action    | What it does                                                                                                                                                                                                                              |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -288,7 +288,7 @@ Keep connections, saved queries, snippets and settings the same on each of your 
 
 Every host {brand} has connected to, or tried to reach, grouped by applet. It's kept on your computer and never sent anywhere.
 
-<DocsScreenshot name="settings-network" alt="Settings, Network section: Refresh, Export…, and tables of hosts by applet with their reason, what configured them, and when they were first seen and last used" caption="Settings: Network" />
+<DocsScreenshot name="settings-network" alt="Settings, Network section: Refresh, Export…, and tables of hosts by applet with their reason, what configured them, and when they were first seen and last used" caption="Settings: Network" light-only />
 
 | Column                        | What it shows                                                                                                                                                                            |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -12,6 +12,7 @@ import {
 import type { ActiveRow } from '#app/shell/types';
 import { findResultEditing, type ResultEditing } from '../use-result-editing';
 import { emitFromGrid, runResult } from './helpers';
+import { inert, reasonOf } from '#app/shell/__tests__/tooltip';
 
 // Editing query results in place (WP 3.1 acceptance criteria 2 and 3, SQL-15, SAFE-5): grid edits go into the
 // staged-edit store, the badge counts them, review shows the exact SQL, commit goes through edits.preview →
@@ -230,16 +231,16 @@ describe('editing a query result', () => {
     app = await mountQuery();
     const { resultId } = await runResult(app, 'SELECT * FROM countries');
     const id = `query.result.${resultId}.edits.delete`;
-    const reason = (): string | null => byTestId(`${id}.reason`)?.getAttribute('title') ?? null;
+    const reason = (): string | null => reasonOf(id);
     await waitFor(id);
     expect(reason()).toBe('Select the rows to delete first');
-    expect(byTestId(id)?.hasAttribute('disabled')).toBe(true);
+    expect(inert(id)).toBe(true);
     emitFromGrid(resultId, 'selection-change', {
       ranges: [{ rowStart: 0, rowEnd: 1, colStart: 0, colEnd: 1 }],
       active: { row: 0, column: 'code' },
     });
     await until(() => reason() === null);
-    expect(byTestId(id)?.hasAttribute('disabled')).toBe(false);
+    expect(inert(id)).toBe(false);
   });
 
   it('stages row detail edits through the active row', async () => {

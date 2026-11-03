@@ -35,7 +35,7 @@ Press <kbd>⇧⌘O</kbd> / <kbd>Ctrl+Shift+O</kbd>, or click the database name a
 
 Right-click an object, or select it and press <kbd>Shift+F10</kbd>, for its menu.
 
-<DocsScreenshot name="explorer-menu" alt="The tree filtered to ord, with the menu of the orders table open: Open data, New query, Open structure, Show DDL, Export, Import CSV, Rename, Truncate, Drop, the copy items, Refresh objects and Reveal in tree" caption="The object tree: a table's menu" />
+<DocsScreenshot name="explorer-menu" alt="The tree filtered to ord, with the menu of the orders table open: Open data, New query, Open structure, Show DDL, Export, Import CSV, Rename, Truncate, Drop, the copy items, Refresh objects and Reveal in tree" caption="The object tree: a table's menu" light-only />
 
 The tree's own items are:
 
@@ -54,13 +54,13 @@ The menu also has the actions of the rest of {applet.database} that apply to the
 
 **Show DDL** works for tables, partitions, views, materialized views, foreign tables, functions, procedures, triggers, sequences and types. The definition opens in a read-only tab named after the object, with **Copy DDL**, **Open DDL in a new query tab** to edit the definition as SQL, and **Reload DDL**.
 
-<DocsScreenshot name="show-ddl" alt="A DDL tab for the orders table: its CREATE TABLE statement, an index and a foreign key, with Copy DDL, Open DDL in a new query tab and Reload DDL above it" caption="The DDL tab" />
+<DocsScreenshot name="show-ddl" alt="A DDL tab for the orders table: its CREATE TABLE statement, an index and a foreign key, with Copy DDL, Open DDL in a new query tab and Reload DDL above it" caption="The DDL tab" light-only />
 
 ## Open Anything
 
 Press <kbd>⌘P</kbd> / <kbd>Ctrl+P</kbd> to find anything by name: tables, views, routines and other objects, saved queries, and connections. Matching is fuzzy, so `ordit` finds `order_items`. The connection you're searching shows at the top right.
 
-<DocsScreenshot name="open-anything" alt="Open Anything with ord typed: matching tables, a function, a type and a trigger under Objects, and a saved query under Saved queries" caption="Open anything" />
+<DocsScreenshot name="open-anything" alt="Open Anything with ord typed: matching tables, a function, a type and a trigger under Objects, and a saved query under Saved queries" caption="Open anything" light-only />
 
 Results come in groups: **Recent**, **Objects**, **Saved queries** and **Connections**. With nothing typed, it shows what you opened recently on this connection.
 

@@ -15,7 +15,7 @@ import RecipeProcessRow from './RecipeProcessRow.vue';
 import RecipeStatus from './RecipeStatus.vue';
 
 // The Recipe tab (local sites design §4.3, §10.1, §11.1, SITES-11): the project file's `sites` section as a form,
-// validated inline by the contract's schema, and Save to repository, which names the file it writes and never commits.
+// validated inline by the contract's schema, and Write project file, which names the file it writes and never commits.
 // Without a section the form starts from the suggestion, with the files it came from. The commands main's box will
 // ask about show as text above the form. A site without a Project has no recipe: its own processes are in Settings.
 const props = defineProps<{ site: Site }>();

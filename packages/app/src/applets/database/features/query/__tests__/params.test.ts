@@ -13,6 +13,7 @@ import {
   watchRequests,
   watchToasts,
 } from './helpers';
+import { off } from '#app/shell/__tests__/tooltip';
 
 // The values dialog (WP 5.13, PARAM-3): asked on every run with parameters, prefilled, sent typed as query.run's
 // params, listed in the confirmation, remembered per tab and connection.
@@ -71,10 +72,10 @@ describe('query parameters', () => {
     select.dispatchEvent(new Event('change', { bubbles: true }));
     await type('query.params.value.id', 'abc');
     expect(byTestId('query.params.disabledReason')?.textContent?.trim()).toBe('Fix the value of :id first');
-    expect(byTestId('query.params.run')?.hasAttribute('disabled')).toBe(true);
+    expect(off('query.params.run')).toBe(true);
     await type('query.params.value.id', '42');
     expect(byTestId('query.params.disabledReason')).toBeNull();
-    expect(byTestId('query.params.run')?.hasAttribute('disabled')).toBe(false);
+    expect(off('query.params.run')).toBe(false);
     (await waitFor('query.params.cancel')).click();
     expect(await running).toBe('cancelled');
   });

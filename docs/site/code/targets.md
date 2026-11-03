@@ -39,7 +39,7 @@ Choose **Configure target…** on the chip's menu, or run it from the [command p
 
 Folders must be absolute paths. **Save** applies the change to every scratchpad in that environment.
 
-<DocsScreenshot name="code-target-dialog" alt="The Target for Local dialog: Runs set to In a Docker Compose service, Service laravel.test, Folder in the container /var/www/html, and an empty Compose file field" caption="Configure target…: Target for Local" />
+<DocsScreenshot name="code-target-dialog" alt="The Target for Local dialog: Runs set to In a Docker Compose service, Service laravel.test, Folder in the container /var/www/html, and an empty Compose file field" caption="Configure target…: Target for Local" light-only />
 
 Targets are kept in the Project's [project file](../guide/projects.md#the-project-file), under `code`, so everyone on the Project shares them once you commit it. They hold no passwords or keys:
 

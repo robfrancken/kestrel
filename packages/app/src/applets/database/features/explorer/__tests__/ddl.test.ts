@@ -16,6 +16,7 @@ import {
   type TestApp,
   useLayoutStub,
 } from './helpers';
+import { inert, reasonOf } from '#app/shell/__tests__/tooltip';
 
 // WP 2.1 item 6 and acceptance criterion 4: the read-only DDL viewer tab.
 
@@ -161,12 +162,12 @@ describe('DDL tab actions', () => {
         t.name === 'order_status' ? { ...t, values: [...t.values, 'archived'] } : t,
       );
     // While it reloads, Copy says why it's disabled; the reason goes once the DDL is back.
-    const reason = (): string | null => byTestId('explorer.ddl.copy.reason')?.getAttribute('title') ?? null;
+    const reason = (): string | null => reasonOf('explorer.ddl.copy');
     expect(reason()).toBeNull();
     byTestId('explorer.ddl.refresh')?.click();
     await nextTick();
     expect(reason()).toBe('Wait for the DDL to load');
-    expect(byTestId('explorer.ddl.copy')?.hasAttribute('disabled')).toBe(true);
+    expect(inert('explorer.ddl.copy')).toBe(true);
     await eventually(async () => expect(await editorText()).toContain("'archived'"));
     await eventually(() => expect(reason()).toBeNull());
   });

@@ -17,22 +17,33 @@ const hasToken = computed(
   () => store.tools?.tools.find((tool) => tool.kind === props.kind)?.hasToken === true,
 );
 const id = computed(() => `sites-share-token-${props.kind}`);
-// Why Save and Clear are off (UI clarity, pass 2), the first reason that holds: their tooltip says so.
+// Why Save and Delete are off (UI clarity, pass 2), the first reason that holds: their tooltip says so.
 const why = computed(() => {
   const busy = saving.value ? t('sites.share.token.why.saving') : undefined;
-  return { save: busy ?? (value.value.trim() === '' ? t('sites.share.token.why.empty') : undefined), clear: busy };
+  return {
+    save: busy ?? (value.value.trim() === '' ? t('sites.share.token.why.empty') : undefined),
+    clear: busy,
+  };
 });
 
-async function save(token: string | null): Promise<void> {
+/** Runs a token change with Save and Delete off until it ends. */
+async function whileSaving(change: () => Promise<void>): Promise<void> {
   saving.value = true;
-  // Emptied before the call: the typed token is in no field or state once it is sent.
-  value.value = '';
   try {
-    await store.saveToken(props.kind, token);
+    await change();
   } finally {
     saving.value = false;
   }
 }
+
+function save(token: string): Promise<void> {
+  // Emptied before the call: the typed token is in no field or state once it is sent.
+  value.value = '';
+  return whileSaving(() => store.saveToken(props.kind, token));
+}
+
+/** Asks first: the saved token goes from the secret store (UI clarity audit 2, item 1). */
+const remove = (): Promise<void> => whileSaving(() => store.deleteToken(props.kind));
 </script>
 
 <template>
@@ -65,7 +76,7 @@ async function save(token: string | null): Promise<void> {
         variant="ghost"
         :disabled-reason="why.clear"
         :data-testid="`sites.share.token.${kind}.clear`"
-        @click="save(null)"
+        @click="remove()"
         >{{ t('sites.share.token.clear') }}</CommonButton
       >
     </div>

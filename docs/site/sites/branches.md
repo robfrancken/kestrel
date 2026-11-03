@@ -23,7 +23,7 @@ In the dialog:
 - **.env changes**, with the old and new value of each line it changes. A value that looks like a secret shows as `••••`;
 - the SQL that creates the branch's database.
 
-<!-- screenshot: sites-branch: the Run branch dialog for feature-x of shop: its address, worktree and commit, its steps and .env changes -->
+<DocsScreenshot name="sites-branch" alt="The Run branch dialog for feature-y of shop: its address, worktree and commit, its steps and its .env changes" caption="Run branch" light-only />
 
 Nothing runs until you press **Run branch**, which asks as the [safety ladder](../guide/safety.md) says for the environment. If the folder changed since the plan was made, {brand} says **The plan changed since you reviewed it. Review it again before running it.**
 

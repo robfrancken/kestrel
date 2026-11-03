@@ -202,7 +202,12 @@ function focusFirst(event: Event): void {
           <CommonButton type="button" variant="outline" data-testid="query.params.cancel" @click="cancel">{{
             t('query.params.cancel')
           }}</CommonButton>
-          <CommonButton type="submit" :disabled="!valid" data-testid="query.params.run">
+          <CommonButton
+            type="submit"
+            :disabled="!valid"
+            :disabled-reason="runBlocked"
+            data-testid="query.params.run"
+          >
             {{ t('query.params.run') }}
             <span class="ml-1 inline-flex gap-0.5" aria-hidden="true">
               <CommonKbd v-for="key in KEYS" :key="key">{{ key }}</CommonKbd>

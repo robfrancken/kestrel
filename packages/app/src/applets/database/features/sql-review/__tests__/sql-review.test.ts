@@ -14,6 +14,7 @@ import type { FeatureEntry } from '#app/shell/registry';
 import { defineFeature } from '#app/shell/types';
 import feature from '../feature';
 import catalog from '../locales/en.json';
+import { inert, reasonOf } from '#app/shell/__tests__/tooltip';
 
 // database.openSqlReview (deploy Phase 2 plan §3.8, PR 6, DEPLOY-16, workflow 8): the deploy applet hands over a
 // plan's migration SQL with the classifier's flags. A read-only tab shows it under "This SQL runs on deploy, not
@@ -105,7 +106,7 @@ describe('database.openSqlReview', () => {
     const { app: mounted, newTabs } = await mount();
     await review(mounted, { targetId: CONNECTION_IDS.localSqlite });
     await waitFor('sqlReview.tab');
-    expect(byTestId('sqlReview.openAsQuery.reason')?.hasAttribute('title')).toBe(false);
+    expect(reasonOf('sqlReview.openAsQuery')).toBeNull();
     byTestId('sqlReview.openAsQuery')?.click();
     await settle(50);
     expect(newTabs).toEqual([{ sql: SQL, connectionId: CONNECTION_IDS.localSqlite }]);
@@ -137,11 +138,9 @@ describe('database.openSqlReview', () => {
     await review(mounted, { targetId: CONNECTION_IDS.prodEu });
     await waitFor('sqlReview.tab');
     expect(byTestId('sqlReview.noConnection')).not.toBeNull();
-    expect((byTestId('sqlReview.openAsQuery') as HTMLButtonElement).disabled).toBe(true);
+    expect(inert('sqlReview.openAsQuery')).toBe(true);
     // A disabled button gets no pointer events: its wrapper says why (with a connection, it says nothing).
-    expect(byTestId('sqlReview.openAsQuery.reason')?.getAttribute('title')).toBe(
-      'No database connection is linked to this environment',
-    );
+    expect(reasonOf('sqlReview.openAsQuery')).toBe('No database connection is linked to this environment');
     expect(mounted.shell.tabs.active()?.payload).toMatchObject({ connectionId: null });
     byTestId('sqlReview.openAsQuery')?.click();
     await settle(50);

@@ -147,8 +147,22 @@ export interface Keymap {
   chordFor(commandId: string): Chord | null;
   /** Commands bound to an event's chord, in registration order. */
   commandsFor(chord: Chord): string[];
-  /** Chords bound to more than one command, for the settings UI (WP 2.7). */
+  /**
+   * Commands bound to `chord` (default: the command's own) that clash with the command: their applets overlap, so the
+   * key runs only the first one enabled. Commands of different applets share a key without clashing (UI clarity audit
+   * 2, item 3), and so do two default bindings: those were curated to share a chord, split by tab type (the review of
+   * #563). `when` clauses are never compared: almost every command has its own.
+   */
+  clashing(commandId: string, chord?: Chord): string[];
+  /** Chords bound to commands that clash, with those commands, for the settings UI (WP 2.7). */
   conflicts(): { chord: string; commandIds: string[] }[];
+}
+
+export interface Binding {
+  commandId: string;
+  spec: KeybindingSpec | undefined;
+  /** The applet whose commands it runs among; null or left out: every applet (a suite-wide or global command). */
+  scope?: string | null;
 }
 
 /**
@@ -156,16 +170,35 @@ export interface Keymap {
  * override with an unparseable spec leaves the command unbound rather than guessing.
  */
 export function buildKeymap(
-  bindings: { commandId: string; spec: KeybindingSpec | undefined }[],
+  bindings: Binding[],
   overrides: Record<string, KeybindingSpec | null>,
   platform: Platform,
 ): Keymap {
   const byCommand = new Map<string, Chord>();
   const byChord = new Map<string, string[]>();
+  const scopes = new Map(bindings.map((b) => [b.commandId, b.scope ?? null]));
+  /** Each command's default chord id: a command bound to it, by default or by the user, is on its default binding. */
+  const defaults = new Map<string, string>();
+  const chordOf = (spec: KeybindingSpec | null | undefined): Chord | null => {
+    const text = spec ? specFor(spec, platform) : null;
+    return text ? parseChord(text, platform) : null;
+  };
+  /** Whether two commands on chord `id` clash: their applets overlap, and at least one isn't on its default binding. */
+  const clash = (a: string, b: string, id: string): boolean => {
+    const one = scopes.get(a) ?? null;
+    const other = scopes.get(b) ?? null;
+    const overlap = one === null || other === null || one === other;
+    return overlap && (defaults.get(a) !== id || defaults.get(b) !== id);
+  };
+  const clashing = (commandId: string, chord: Chord | null = byCommand.get(commandId) ?? null): string[] => {
+    if (chord === null) return [];
+    const id = chordId(chord);
+    return (byChord.get(id) ?? []).filter((other) => other !== commandId && clash(commandId, other, id));
+  };
   for (const { commandId, spec } of bindings) {
-    const effective = Object.hasOwn(overrides, commandId) ? overrides[commandId] : spec;
-    const text = effective ? specFor(effective, platform) : null;
-    const chord = text ? parseChord(text, platform) : null;
+    const own = chordOf(spec);
+    if (own) defaults.set(commandId, chordId(own));
+    const chord = Object.hasOwn(overrides, commandId) ? chordOf(overrides[commandId]) : own;
     if (!chord) continue;
     byCommand.set(commandId, chord);
     const id = chordId(chord);
@@ -174,9 +207,10 @@ export function buildKeymap(
   return {
     chordFor: (commandId) => byCommand.get(commandId) ?? null,
     commandsFor: (chord) => byChord.get(chordId(chord)) ?? [],
+    clashing: (commandId, chord) => clashing(commandId, chord),
     conflicts: () =>
       [...byChord.entries()]
-        .filter(([, ids]) => ids.length > 1)
-        .map(([chord, commandIds]) => ({ chord, commandIds })),
+        .map(([chord, ids]) => ({ chord, commandIds: ids.filter((id) => clashing(id).length > 0) }))
+        .filter(({ commandIds }) => commandIds.length > 0),
   };
 }

@@ -15,7 +15,7 @@ Sharing lets another device or person open a site running on your computer for a
 5. Tick **Record visitors** only if you want their requests in the [request inspector](./requests.md#shares).
 6. Click **Share**. Sharing follows the **Deploy** rung of [the safety ladder](../guide/safety.md), which asks at least **Confirm**, even on local, with what will be shared, how, for how long and whether with a key.
 
-<!-- screenshot: sites-share: the Share dialog of a running site, shared on this network with its link, Copy, the QR code and Stop sharing -->
+<DocsScreenshot name="sites-share" alt="The Share dialog of shop, shared on this network at 192.168.1.20, with its link, Copy, the QR code and Stop sharing" caption="Share" light-only />
 
 The dialog then shows the link, with **Copy** and its QR code, and **Stop sharing**. A way you can't use now says why, such as **ngrok wasn't found. Install it, then open this dialog again.**
 
@@ -49,7 +49,7 @@ The dialog says why the last share ended, such as **The share ended: its time wa
 
 ## Tokens {#tokens}
 
-ngrok needs your authtoken. Paste it in the Share dialog's **ngrok authtoken** field and click **Save**: {brand} keeps it encrypted, and never shows it again (**A token is saved. It is never shown again.**). **Clear** forgets it. {brand} gives the token to ngrok in its environment, never on its command line, and never writes it to a log.
+ngrok needs your authtoken. Paste it in the Share dialog's **ngrok authtoken** field and click **Save**: {brand} keeps it encrypted, and never shows it again (**A token is saved. It is never shown again.**). **Delete saved token…** deletes it from your system's secret store, after asking. {brand} gives the token to ngrok in its environment, never on its command line, and never writes it to a log.
 
 Expose keeps its own token, which you set with `expose token`: {brand} stores none.
 

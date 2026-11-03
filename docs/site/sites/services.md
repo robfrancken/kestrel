@@ -11,7 +11,7 @@ Services you already run yourself, such as with Lerd, DBngin or Homebrew, need n
 
 A site's **Services** tab lists its Compose services, and the native services its `.env` points at.
 
-<!-- screenshot: sites-services: a Sail site's Services tab, with Docker and its Compose version, mysql, redis and mailpit running, and Start all -->
+<DocsScreenshot name="sites-services" alt="shop’s Services tab: Docker with Compose 2.29.7, from compose.yaml, and mysql, redis and mailpit running" caption="A site’s Services tab" light-only />
 
 ### Compose services
 
@@ -41,7 +41,7 @@ Adding services follows the **Provision** rung, which asks **Confirm** on local.
 
 **Native services**, a button at the top of the sidebar, lists the databases and mail catcher {brand} can run itself. Each comes from a [downloaded runtime](./php-and-node.md#managed-runtimes), runs with no container, listens on `127.0.0.1` only, and has no password. One of each serves every site on the computer: one MySQL 8.4, one PostgreSQL 18, and so on.
 
-<!-- screenshot: sites-native: the Native services panel with PostgreSQL 18 running, Mailpit running with 2 unread, MySQL 8.4 not installed, and MariaDB 11.8 with No build here -->
+<DocsScreenshot name="sites-native" alt="The Native services panel: PostgreSQL 18 running, Mailpit running with 3 unread, MySQL 8.4 to install, and MariaDB 11.8 and Redis with no build here" caption="Native services" light-only />
 
 | Service                  | macOS                            | Windows     | Linux       |
 | ------------------------ | -------------------------------- | ----------- | ----------- |

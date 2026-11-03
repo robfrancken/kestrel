@@ -6,7 +6,7 @@ When you've tested a pull request, sign it off: {applet.review} posts your verdi
 
 Click **Finish…** at the bottom of the session, or press <kbd>⌘↩</kbd> / <kbd>Ctrl+Enter</kbd> (**Finish testing…** in the command palette). The **Finish testing** dialog says what you're signing off, such as **Sign off #128 at 3f2a1c0 on GitHub.** Nothing is posted until you press **Post**.
 
-<!-- screenshot: review-finish: the Finish testing dialog with the verdict Approve, a summary, and the Review tab of What will be posted -->
+<DocsScreenshot name="review-finish" alt="The Finish testing dialog for #128 at 3f2a1c0, with the verdict Approve, a summary, and the Review tab of What will be posted" caption="Finish testing" light-only />
 
 1. Choose the **Verdict**:
    - **Approve** needs a result for every step (**N/A** counts) and no failed step. It approves, and posts a passing check that can let the pull request merge.

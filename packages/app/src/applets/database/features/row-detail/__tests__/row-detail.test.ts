@@ -15,6 +15,7 @@ import {
 import type { ActiveRow } from '#app/shell/types';
 import rowDetail from '../feature';
 import catalog from '../locales/en.json';
+import { inert } from '#app/shell/__tests__/tooltip';
 
 // The row detail panel (WP 2.2 item 9, DATA-8, acceptance criterion 6): the active row of any grid, one field per
 // column, editors by kind, JSON validation, binary saved to a file, large values loaded in full.
@@ -313,9 +314,9 @@ describe('row detail', () => {
     publish(app, { ...row, resultId: null });
     await openPanel(app);
     const reason = 'Commit this new row first';
-    expect(byTestId('rowDetail.field.name.load')?.hasAttribute('disabled')).toBe(true);
+    expect(inert('rowDetail.field.name.load')).toBe(true);
     expect(byTestId('rowDetail.field.name.load.reason')?.textContent?.trim()).toBe(reason);
-    expect(byTestId('rowDetail.field.thumbnail.save')?.hasAttribute('disabled')).toBe(true);
+    expect(inert('rowDetail.field.thumbnail.save')).toBe(true);
     expect(byTestId('rowDetail.field.thumbnail.save.reason')?.textContent?.trim()).toBe(reason);
     expect(byTestId('rowDetail.field.code.null.reason')?.getAttribute('title')).toBe(
       "This column can't be NULL",
@@ -323,7 +324,7 @@ describe('row detail', () => {
     expect(byTestId('rowDetail.field.name.null.reason')?.hasAttribute('title')).toBe(false);
     publish(app, { ...row, resultId: 'r1' });
     await settle();
-    expect(byTestId('rowDetail.field.name.load')?.hasAttribute('disabled')).toBe(false);
+    expect(inert('rowDetail.field.name.load')).toBe(false);
     expect(byTestId('rowDetail.field.name.load.reason')).toBeNull();
     expect(byTestId('rowDetail.field.thumbnail.save.reason')).toBeNull();
   });

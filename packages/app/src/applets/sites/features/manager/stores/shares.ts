@@ -74,7 +74,7 @@ export const useSharesStore = defineStore('sites.manager.shares', () => {
     await tryCore('sites.share.error.stop', () => core().stop({ siteId }));
   }
 
-  /** Sends the token once; `null` clears it. The field that held it is emptied by its component. */
+  /** Sends the token once; `null` deletes it. The field that held it is emptied by its component. */
   async function saveToken(kind: TokenKind, token: string | null): Promise<void> {
     const saved = await tryCore('sites.share.error.token', async () => {
       await core().setToken({ kind, token });
@@ -83,9 +83,34 @@ export const useSharesStore = defineStore('sites.manager.shares', () => {
     if (saved) await loadTools();
   }
 
+  /** Deletes the saved token once the user confirms (UI clarity audit 2, item 1): it can't be shown again. */
+  async function deleteToken(kind: TokenKind): Promise<void> {
+    const { dialogs, i18n } = manager();
+    const confirmed = await dialogs.confirm({
+      title: i18n.t('sites.share.token.deleteTitle', { name: i18n.t(`sites.share.token.label.${kind}`) }),
+      message: i18n.t('sites.share.token.deleteMessage'),
+      confirmLabel: i18n.t('sites.share.token.deleteConfirm'),
+      destructive: true,
+    });
+    if (confirmed) await saveToken(kind, null);
+  }
+
   const close = (): void => {
     dialogFor.value = null;
   };
 
-  return { dialogFor, tools, secrets, starting, loadTools, link, open, start, stop, saveToken, close };
+  return {
+    dialogFor,
+    tools,
+    secrets,
+    starting,
+    loadTools,
+    link,
+    open,
+    start,
+    stop,
+    saveToken,
+    deleteToken,
+    close,
+  };
 });

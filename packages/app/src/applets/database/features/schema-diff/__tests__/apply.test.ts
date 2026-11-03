@@ -13,6 +13,7 @@ import {
   watchToasts,
   type TestApp,
 } from './helpers';
+import { inert } from '#app/shell/__tests__/tooltip';
 
 // Apply (WP 5.12 Task 7.3): a review of exactly what runs, the gate's confirmation through the safety feature's dialog
 // and one retry with its token, a compare again afterwards, and the errors an apply can meet.
@@ -94,7 +95,7 @@ describe('applying', () => {
     expect(byTestId('schemaDiff.review.disabledReason')?.textContent?.trim()).toBe(
       'Wait for the changes to finish running',
     );
-    expect((byTestId('schemaDiff.review.confirm') as HTMLButtonElement).disabled).toBe(true);
+    expect(inert('schemaDiff.review.confirm')).toBe(true);
     answer(false);
     await settle(50);
     expect(byTestId('schemaDiff.review.disabledReason')).toBeNull();

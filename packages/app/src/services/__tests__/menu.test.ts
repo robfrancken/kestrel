@@ -11,8 +11,9 @@ import type { ShellTabs } from '#app/shell/tabs/service';
 
 const registry = buildRegistry([
   appFeature({
-    tabs: {} as ShellTabs,
+    tabs: { canReopen: () => false } as unknown as ShellTabs,
     togglePanel: () => undefined,
+    hasPanel: () => false,
     openPalette: () => undefined,
     newWindow: () => undefined,
     toggleTheme: () => Promise.resolve(),

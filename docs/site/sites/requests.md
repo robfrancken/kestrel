@@ -2,7 +2,7 @@
 
 The **Requests** tab of a site lists the requests your browser and other clients made to it through {brand}'s router, newest first. Click one to see it whole: its request and response, and, for a Laravel site that records its app side, the queries, log lines, exceptions, mail and queued jobs it caused. Everything stays on your computer.
 
-<!-- screenshot: sites-requests: a Laravel site's Requests tab, a request picked, its Queries tab with a slow query and its origin -->
+<DocsScreenshot name="sites-requests" alt="shop’s Requests tab with the app side recorded: GET /orders picked, on its Queries tab, with a slow count query and the controller line it came from" caption="A site’s Requests tab" light-only />
 
 ## What is recorded
 

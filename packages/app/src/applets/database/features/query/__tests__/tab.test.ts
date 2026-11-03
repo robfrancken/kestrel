@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { byTestId, type TestApp } from '#app/shell/__tests__/harness';
 import { CONNECTION_IDS, editorText, mountQuery, newTab, settle, until, waitFor } from './helpers';
+import { inert } from '#app/shell/__tests__/tooltip';
 
 // WP 2.3 items 1–2: the query tab, its title and split, and the toolbar.
 
@@ -94,7 +95,7 @@ describe('query tab', () => {
       expect(await waitFor(`query.toolbar.${id}`)).not.toBeNull();
     const transaction = await waitFor('query.toolbar.transaction');
     await until(() => transaction.textContent?.includes('No transaction') ?? false);
-    expect(byTestId('query.toolbar.cancel')?.hasAttribute('disabled')).toBe(true);
+    expect(inert('query.toolbar.cancel')).toBe(true);
   });
 
   it('changes the session database through sessions.configure', async () => {

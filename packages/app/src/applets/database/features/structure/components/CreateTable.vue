@@ -128,22 +128,15 @@ onBeforeUnmount(() => staged.dispose(props.tab.id));
       <span v-if="schema" class="text-muted-foreground text-xs">{{
         t('structure.create.inSchema', { schema })
       }}</span>
-      <!-- A disabled button gets no pointer events: the wrapper carries the reason's tooltip. -->
-      <span
-        class="ml-auto inline-flex"
-        :title="reviewBlocked ?? undefined"
-        :tabindex="reviewBlocked ? 0 : undefined"
-        data-testid="structure.toolbar.review.reason"
+      <CommonButton
+        size="sm"
+        class="ml-auto"
+        :disabled-reason="reviewBlocked"
+        data-testid="structure.toolbar.review"
+        @click="reviewing = true"
       >
-        <CommonButton
-          size="sm"
-          :disabled="reviewBlocked !== null"
-          data-testid="structure.toolbar.review"
-          @click="reviewing = true"
-        >
-          {{ t('structure.create.review') }}
-        </CommonButton>
-      </span>
+        {{ t('structure.create.review') }}
+      </CommonButton>
     </div>
     <CommonTabs v-model="section" class="flex min-h-0 flex-1 flex-col">
       <CommonTabsList class="mx-2 mt-2 self-start">

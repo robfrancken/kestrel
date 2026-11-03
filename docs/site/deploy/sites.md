@@ -30,7 +30,7 @@ An environment's site lives in the project file, beside its path, under `site`. 
 
 The **Sites** tab shows a card for each Project environment on this computer that's linked to the Server: **shop · production**, its settings from the project file (**Edit in recipe** opens them), what the server has (**Enabled** or **Not enabled**, **TLS** or **No TLS**, **Certificate until** a date), and its **Managed files**. **Other sites on this server** lists the sites other environments, or teammates' Projects, put there.
 
-<!-- screenshot: deploy-sites: the Sites tab of web-1 with shop · production's card: its domains, TLS Let's Encrypt, Upload limit 64m, Enabled, Certificate until 22 Jan, and two managed files Up to date -->
+<DocsScreenshot name="deploy-sites" alt="The Sites tab of shop-staging with shop · staging's card: staging.shop.example.com, TLS Let's Encrypt, Upload limit 64m, Enabled, TLS, Certificate until a date, Turn off HTTPS and delete certificate, and its Managed files, the nginx file Edited on the server" caption="The Server page: Sites" light-only />
 
 **Review changes** on a card writes two files, named after the deploy path's folders (`/var/www/shop` gives `var-www-shop`):
 
@@ -59,7 +59,7 @@ A site whose `tls` is `"letsencrypt"` gets its certificate from Let's Encrypt th
 
 On the site's card, type a **Let's Encrypt email** if you want one (it's **Optional**), and click **Issue certificate**. certbot registers your Let's Encrypt account with that email, on the server, so Let's Encrypt can warn you before a certificate expires. {brand} never keeps the email: it isn't in the job, its record, its log or the timeline, which show **[not stored]** in its place, and closing the change set forgets it. While certbot runs, the email is on its command line, so the server's process list shows it for that long. certbot doesn't sign you up for the EFF's newsletter. Without an email, certbot registers without one.
 
-<!-- screenshot: deploy-tls: Review changes to web-1 for shop · production's certificate: Let's Encrypt has to reach this server on port 80, Issue certificate with certbot, the site file's new HTTPS block, the renewal hook, and Validate and Reload -->
+<DocsScreenshot name="deploy-tls" alt="Review changes to shop-staging for shop · staging's certificate: its warnings, issuing the certificate with certbot, the site file's new HTTPS block, the renewal hook, and Changes here: confirm (default)" caption="Review changes, issuing a certificate" light-only />
 
 The change set:
 

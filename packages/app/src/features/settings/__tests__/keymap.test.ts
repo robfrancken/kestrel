@@ -1,8 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import databaseApplet from '#app/applets/database/applet';
 import { formatChord, parseChord, specFor } from '#app/services/keybindings';
-import { calls } from '#app/shell/__tests__/fixtures/everything';
-import type { TestApp } from '#app/shell/__tests__/harness';
+import { calls, fixtureCatalog, fixtureFeature } from '#app/shell/__tests__/fixtures/everything';
+import { labsApplet, labsCatalog, labsFeature } from '#app/shell/__tests__/fixtures/labs';
+import { mountTestApp, type TestApp } from '#app/shell/__tests__/harness';
+import {
+  discoverApplets,
+  discoverFeatureLocales,
+  discoverFeatures,
+  type FeatureEntry,
+} from '#app/shell/registry';
+import { defineFeature } from '#app/shell/types';
+import settingsFeature from '../feature';
+import settingsCatalog from '../locales/en.json';
 import { specFromEvent } from '../composables/keymap';
 import {
   byTestId,
@@ -178,6 +189,60 @@ describe('keymap editor', () => {
       'app.toggleSidebar': null,
     });
     expect(row('fixture.hello', 'conflict')).toBeNull();
+  });
+
+  // UI clarity audit 2, item 3: a shortcut shared with a command of another applet isn't a conflict, and Keep it
+  // for… never unbinds a command of another applet.
+  it('says a shortcut shared with another applet doesn’t clash, and offers no Keep', async () => {
+    const databaseBench: FeatureEntry = {
+      applet: 'database',
+      feature: defineFeature({
+        id: 'db-bench',
+        commands: [
+          {
+            id: 'dbBench.run',
+            title: 'fixture.hello',
+            keybinding: { key: 'Mod+Alt+L' },
+            run: () => undefined,
+          },
+        ],
+      }),
+    };
+    app = await mountTestApp({
+      applets: [databaseApplet, labsApplet],
+      features: [settingsFeature, fixtureFeature, labsFeature, databaseBench],
+      catalogs: [settingsCatalog, fixtureCatalog, labsCatalog],
+    });
+    expect(app.shell.keymap.value.conflicts()).toEqual([]);
+    await openKeymap(app);
+    expect(row('labsBench.run', 'conflict')).toBeNull();
+    expect(byTestId('settings.keymap.labsBench.run.keep')).toBeNull();
+    expect(row('labsBench.run', 'shared')?.textContent).toContain('Also Ctrl+Alt+L for Say hello');
+    expect(row('dbBench.run', 'shared')?.textContent).toContain('Run the bench');
+  });
+
+  it('shows no conflict on a clean install', async () => {
+    app = await mountTestApp({
+      applets: discoverApplets(),
+      features: discoverFeatures(),
+      catalogs: discoverFeatureLocales(),
+    });
+    expect(app.shell.keymap.value.conflicts()).toEqual([]);
+  });
+
+  // The review of #563: a binding the user made clashes wherever the scopes overlap, even when both commands have a
+  // `when`, because the key runs only the first enabled one.
+  it('flags a binding the user made against a default whose applet overlaps, whatever the `when`', async () => {
+    app = await mountTestApp({
+      applets: discoverApplets(),
+      features: discoverFeatures(),
+      catalogs: discoverFeatureLocales(),
+      settings: { 'keymap.overrides': { 'query.cancel': { key: 'Mod+Enter' }, 'app.closeTab': { key: 'Mod+R' } } },
+    });
+    const keymap = app.shell.keymap.value;
+    expect(keymap.clashing('query.cancel')).toContain('query.run');
+    expect(keymap.clashing('app.closeTab')).toContain('tableBrowser.refresh');
+    expect(keymap.clashing('query.run')).toContain('query.cancel');
   });
 
   it('cancels recording with Escape without closing settings', async () => {

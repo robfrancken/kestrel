@@ -21,8 +21,10 @@ export interface KeymapRow {
   /** The binding shown, in the platform's style; null when unbound. */
   binding: string | null;
   source: 'default' | 'user';
-  /** Other commands bound to the same chord. */
+  /** Other commands bound to the same chord that can run at the same moment: the key runs only one of them. */
   conflicts: string[];
+  /** Other commands bound to the same chord that don't clash: another applet's, or a default that shares it by design. */
+  shared: string[];
 }
 
 const MODIFIER_KEYS = new Set(['shift', 'control', 'meta', 'alt', 'os', 'altgraph']);
@@ -72,30 +74,27 @@ export function keymapRows(
   overrides: Overrides,
   platform: Platform,
 ): KeymapRow[] {
-  const shared = new Map<string, string[]>();
-  for (const conflict of keymap.conflicts())
-    for (const id of conflict.commandIds)
-      shared.set(
-        id,
-        conflict.commandIds.filter((other) => other !== id),
-      );
   return [...commands].map((command) => {
     const chord = keymap.chordFor(command.id);
+    const conflicts = keymap.clashing(command.id);
     return {
       id: command.id,
       title: command.title,
       category: command.category ?? null,
       binding: chord ? formatChord(chord, platform) : null,
       source: Object.hasOwn(overrides, command.id) ? 'user' : 'default',
-      conflicts: shared.get(command.id) ?? [],
+      conflicts,
+      shared: chord
+        ? keymap.commandsFor(chord).filter((id) => id !== command.id && !conflicts.includes(id))
+        : [],
     };
   });
 }
 
-/** Commands other than `commandId` that `spec` would collide with. */
+/** Commands other than `commandId` that `spec` would clash with: ones that can run at the same moment. */
 export function collisions(keymap: Keymap, spec: string, commandId: string, platform: Platform): string[] {
   const chord = parseChord(spec, platform);
-  return chord ? keymap.commandsFor(chord).filter((id) => id !== commandId) : [];
+  return chord ? keymap.clashing(commandId, chord) : [];
 }
 
 /** Overrides after binding `commandId` to `spec`, unbinding `unbind` (the "reassign" choice). */

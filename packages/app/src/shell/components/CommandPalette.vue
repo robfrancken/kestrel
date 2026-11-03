@@ -124,6 +124,32 @@ const groups = computed(() => {
   }));
 });
 const flat = computed(() => groups.value.flatMap((g) => g.items));
+
+/** How many matching commands that are off the palette names when nothing matches. */
+const UNAVAILABLE_SHOWN = 5;
+/**
+ * With nothing to run, the matching commands that are off and why (UI clarity audit 2, item 33): another applet's
+ * names its applet; one whose `when` fails says it isn't available right now. None of them runs.
+ */
+const unavailable = computed(() => {
+  if (!shell.palette.value || query.value.trim() === '' || flat.value.length > 0) return [];
+  const off = shell.commands.unavailableCommands();
+  const appletOf = new Map(off.map(({ command, applet }) => [command.id, applet]));
+  return rankCommands(
+    off.map(({ command }) => command),
+    query.value,
+    label,
+  )
+    .slice(0, UNAVAILABLE_SHOWN)
+    .map(({ command, title }) => {
+      const applet = shell.registry.applets.find((a) => a.id === appletOf.get(command.id));
+      return {
+        id: command.id,
+        title,
+        reason: applet ? t('shell.palette.onlyIn', { applet: t(applet.title) }) : t('shell.palette.off'),
+      };
+    });
+});
 const activeId = computed(() => {
   const item = flat.value[highlighted.value];
   return item ? `shell-palette-${item.index}` : undefined;
@@ -229,8 +255,20 @@ function onKeydown(event: KeyboardEvent): void {
         class="text-text-2 p-4 text-center text-sm"
         data-testid="shell.palette.empty"
       >
-        {{ t('shell.palette.empty') }}
+        {{ t(unavailable.length > 0 ? 'shell.palette.emptyHere' : 'shell.palette.empty') }}
       </p>
+      <div
+        v-for="item in unavailable"
+        :key="item.id"
+        role="option"
+        aria-selected="false"
+        aria-disabled="true"
+        class="text-text-3 flex items-baseline gap-2 px-3 py-1.5 text-sm"
+        :data-testid="`shell.palette.hidden.${item.id}`"
+      >
+        <span class="text-text-2 truncate">{{ item.title }}</span>
+        <span class="shrink-0 text-xs">{{ item.reason }}</span>
+      </div>
     </template>
   </PaletteFrame>
 </template>

@@ -17,7 +17,7 @@ The audit reads:
 | **Listening ports**  | Every TCP and UDP port the server listens on, on which address, and the process behind it.                                |
 | **Reboot, fail2ban** | Whether a reboot is waiting, and whether fail2ban is running.                                                             |
 
-<!-- screenshot: deploy-audit: the Audit tab of web-1 with three findings (Password login is on · High · Fix in SSH hardening, 6379/tcp open to everyone · High · Fix in Firewall, A reboot is waiting · Low), Listening ports, and sudo, admin and wheel members -->
+<DocsScreenshot name="deploy-audit" alt="The Audit tab of shop-staging after Run audit: findings such as Password login is on · High · Fix in SSH hardening, each with its severity, then Listening ports with sshd, nginx, MySQL and Redis, the sudo members, and the security updates waiting" caption="The Server page: Audit" light-only />
 
 ## Findings
 
