@@ -163,6 +163,7 @@ describe('connections.open', () => {
     const { core } = start('errors');
     await expect(core.connections.open({ id: ids.stagingShop })).rejects.toMatchObject({
       code: 'CONNECTION_REFUSED',
+      data: { host: 'staging-db.example.com', port: 3306 },
     });
     // dev-maria asks for its password first, as the core's test does; the server then refuses the sign-in.
     core.on('prompt.request', (p) => {
@@ -386,6 +387,7 @@ describe('connections.test, parseUrl, save and files', () => {
       ['tcp', 'error'],
       ['tls', 'skipped'],
     ]);
+    expect(result.steps[0]?.error?.data).toEqual({ host: 'invalid.example.com', port: draft.port });
   });
 
   // fix/test-secret-endpoint, as the core: a saved connection's own password goes only to the endpoint it was saved for.

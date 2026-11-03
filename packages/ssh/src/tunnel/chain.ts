@@ -1,6 +1,12 @@
 import type { Duplex } from 'node:stream';
 
-import { suiteError, isSuiteError, type SuiteError, type SuiteErrorException } from '@suite/contracts';
+import {
+  endpointData,
+  suiteError,
+  isSuiteError,
+  type SuiteError,
+  type SuiteErrorException,
+} from '@suite/contracts';
 import { Client, type ClientChannel } from 'ssh2';
 
 import { createAuthHandler, hopLabel } from '../auth/methods';
@@ -62,6 +68,9 @@ function keyTypeOf(blob: Buffer): string {
 
 const cancelled = () => suiteError('CANCELLED', 'The SSH connection was cancelled');
 
+/** SSH_CONNECT_FAILED's data: the hop, with its host and port (02 §5.az). */
+const hopData = (index: number, hop: ResolvedSshHop) => ({ hop: index, ...endpointData(hop.host, hop.port) });
+
 function connectHop(
   client: Client,
   index: number,
@@ -105,13 +114,16 @@ function connectHop(
       if (hostKeyFailure !== null) return hostKeyFailure;
       if (lastError !== null && errorLevel(lastError) === 'client-authentication') return auth.failure();
       if (lastError !== null && errorLevel(lastError) === 'client-timeout') {
-        return suiteError('SSH_CONNECT_FAILED', `Timed out connecting to ${label}`, { retryable: true });
+        return suiteError('SSH_CONNECT_FAILED', `Timed out connecting to ${label}`, {
+          retryable: true,
+          data: hopData(index, hop),
+        });
       }
       const reason =
         lastError === null ? 'the connection closed during the handshake' : context.redact(lastError.message);
       return suiteError('SSH_CONNECT_FAILED', `Could not connect to ${label}: ${reason}`, {
         retryable: true,
-        data: { hop: index },
+        data: hopData(index, hop),
       });
     };
 
@@ -189,17 +201,17 @@ async function openFirstSocket(hop: ResolvedSshHop, context: ChainContext): Prom
     if (timeout.aborted)
       throw suiteError('SSH_CONNECT_FAILED', `Timed out connecting to ${label}`, {
         retryable: true,
-        data: { hop: 0 },
+        data: hopData(0, hop),
       });
     if (isSuiteError(error))
       throw suiteError('SSH_CONNECT_FAILED', `Could not connect to ${label}: ${error.message}`, {
         retryable: error.retryable,
-        data: { hop: 0, cause: error.code },
+        data: { ...hopData(0, hop), cause: error.code },
       });
     const reason = error instanceof Error ? error.message : String(error);
     throw suiteError('SSH_CONNECT_FAILED', `Could not connect to ${label}: ${context.redact(reason)}`, {
       retryable: true,
-      data: { hop: 0 },
+      data: hopData(0, hop),
     });
   }
 }
@@ -231,7 +243,7 @@ export async function connectChain(context: ChainContext): Promise<Chain> {
           throw suiteError(
             'SSH_CONNECT_FAILED',
             `Could not connect to ${hopLabel(index, hop)} through hop ${index}: ${context.redact((error as Error).message)}`,
-            { retryable: true, data: { hop: index } },
+            { retryable: true, data: hopData(index, hop) },
           );
         }
       }

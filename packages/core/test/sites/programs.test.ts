@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { programFor } from '#core/applets/sites/view';
+import { programFor, siteTools, type SiteContext } from '#core/applets/sites/view';
 
 // Local sites design §10.1 and the review of #260: a recipe's relative program runs from inside the site folder. It
 // resolves through links, and one whose target is outside the folder (a committed `vendor/bin/x` link to anywhere)
@@ -51,11 +51,26 @@ describe.skipIf(process.platform === 'win32')('programFor', () => {
   it('says a missing relative program is not found', () => {
     const { root } = folders();
     expect(() => program('vendor/bin/nope', root)).toThrow(
-      expect.objectContaining({ code: 'TOOL_NOT_FOUND' }),
+      expect.objectContaining({ code: 'TOOL_NOT_FOUND', data: {} }), // a site's own script has no tool id
     );
   });
 
   it('takes {php} and {pm} as they were filled', () => {
     expect(programFor('{php}', '/usr/bin/php', '/code/shop', {}, 'darwin')).toBe('/usr/bin/php');
+  });
+});
+
+// 02 §5.az: a missing runtime's TOOL_NOT_FOUND names it, beside its reason.
+describe('siteTools', () => {
+  const context = (node: SiteContext['node']) =>
+    ({ php: { runtime: null }, node, facts: { packageManager: null } }) as unknown as SiteContext;
+
+  it('names PHP and Node.js when the command needs the one that is missing', () => {
+    expect(() => siteTools(context(null), ['{php}', 'artisan'], 'linux')).toThrow(
+      expect.objectContaining({ code: 'TOOL_NOT_FOUND', data: { reason: 'phpNotFound', tool: 'php' } }),
+    );
+    expect(() => siteTools(context(null), ['{pm}', 'run', 'dev'], 'linux')).toThrow(
+      expect.objectContaining({ code: 'TOOL_NOT_FOUND', data: { reason: 'nodeNotFound', tool: 'node' } }),
+    );
   });
 });

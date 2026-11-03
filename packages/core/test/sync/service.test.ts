@@ -783,7 +783,7 @@ describe('the git target', { timeout: 60_000 }, () => {
         scopes: ['connections'],
         secrets: 'exclude',
       }),
-    ).rejects.toMatchObject({ code: 'TOOL_NOT_FOUND', data: { reason: 'gitNotFound' } });
+    ).rejects.toMatchObject({ code: 'TOOL_NOT_FOUND', data: { reason: 'gitNotFound', tool: 'git' } });
   });
 
   it.runIf(GIT !== null && process.platform !== 'win32')(

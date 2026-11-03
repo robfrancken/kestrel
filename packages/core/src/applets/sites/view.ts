@@ -15,6 +15,7 @@ import {
   type SiteRuntime,
   type SitesReason,
   type SuiteErrorCode,
+  toolData,
 } from '@suite/contracts';
 
 import { isFolder } from '#core/projects/service';
@@ -40,8 +41,13 @@ import type { LaunchPlan } from './supervisor';
 // Local sites design §4.2, §5.1 and §6.2: a site as the contract shows it, built from its record (the user's choices),
 // its folder (detected again on every read) and the runtimes on this machine; and how each of its processes launches.
 
-export const sitesError = (code: SuiteErrorCode, message: string, reason: SitesReason, hint?: string) =>
-  suiteError(code, message, { data: { reason }, ...(hint === undefined ? {} : { hint }) });
+export const sitesError = (
+  code: SuiteErrorCode,
+  message: string,
+  reason: SitesReason,
+  hint?: string,
+  data: object = {},
+) => suiteError(code, message, { data: { ...data, reason }, ...(hint === undefined ? {} : { hint }) });
 
 /** The project file's recipe for a site (§4.3), with the approval its commands need (§10.1). */
 export interface SiteRecipe {
@@ -264,6 +270,7 @@ export function siteTools(
           : `${runtime.binary} runs PHP in a container`,
         'phpNotFound',
         'Install PHP, or pick a PHP binary in the site’s settings.',
+        toolData('php'),
       );
     php = runtime.binary;
     binaries.push(php);
@@ -273,7 +280,13 @@ export function siteTools(
   const node: NodeRuntime | null = context.node?.runtime ?? null;
   if (usesPm) {
     if (node === null)
-      throw sitesError('TOOL_NOT_FOUND', 'No Node.js was found', 'nodeNotFound', 'Install Node.js.');
+      throw sitesError(
+        'TOOL_NOT_FOUND',
+        'No Node.js was found',
+        'nodeNotFound',
+        'Install Node.js.',
+        toolData('node'),
+      );
     binaries.push(node.binary);
     label ??= `Node ${node.version}`;
   } else if (everyRuntime && node !== null) binaries.push(node.binary);
@@ -283,7 +296,13 @@ export function siteTools(
     const name = options.pm ?? context.facts.packageManager ?? 'npm';
     const found = findProgram(name, env, platform);
     if (found === null)
-      throw sitesError('TOOL_NOT_FOUND', `${name} was not found`, 'pmNotFound', `Install ${name}.`);
+      throw sitesError(
+        'TOOL_NOT_FOUND',
+        `${name} was not found`,
+        'pmNotFound',
+        `Install ${name}.`,
+        toolData(name),
+      );
     pm = found;
   }
   return { php, pm, env, label };
@@ -301,7 +320,10 @@ export function findProgram(name: string, env: NodeJS.ProcessEnv, platform: Node
 }
 
 const notFound = (program: string) =>
-  suiteError('TOOL_NOT_FOUND', `${program} was not found`, { hint: `Install ${program}.` });
+  suiteError('TOOL_NOT_FOUND', `${program} was not found`, {
+    hint: `Install ${program}.`,
+    data: { ...toolData(program) },
+  });
 
 /**
  * A relative program's real path (plan §4 row 2, review of #260): the folder is the repository's, so a committed link

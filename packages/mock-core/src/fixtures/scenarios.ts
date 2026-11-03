@@ -110,6 +110,7 @@ const ERRORS: Record<string, SuiteError> = {
     code: 'CONNECTION_REFUSED',
     message: 'connect ECONNREFUSED staging-db.example.com:3306',
     retryable: true,
+    data: { host: 'staging-db.example.com', port: 3306 },
   },
   [CONNECTION_IDS.devMaria]: {
     code: 'AUTH_FAILED',

@@ -174,7 +174,10 @@ describe('findPhp', () => {
 
   it('runs a real missing binary as not found', async () => {
     expect(await phpVersion('/definitely/not/php')).toBeNull();
-    await expect(findPhp('/definitely/not/php', notAsked)).rejects.toMatchObject({ code: 'TOOL_NOT_FOUND' });
+    await expect(findPhp('/definitely/not/php', notAsked)).rejects.toMatchObject({
+      code: 'TOOL_NOT_FOUND',
+      data: { tool: 'php' },
+    });
   });
 });
 

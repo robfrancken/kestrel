@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import {
   AccountAuthFailedDataSchema,
   AccountRequiredDataSchema,
+  CLOUD_TOOLS,
+  ConnectionErrorDataSchema,
   EgressDeniedDataSchema,
   PreviewRequiredDataSchema,
   RateLimitedDataSchema,
@@ -12,12 +14,16 @@ import {
   ServerInUseDataSchema,
   ThemeExistsDataSchema,
   ThemeInvalidDataSchema,
+  TOOL_IDS,
+  ToolNotFoundDataSchema,
   SuiteErrorException,
   SuiteErrorSchema,
   suiteError,
   isSuiteError,
   toSuiteError,
   toPlainSuiteError,
+  endpointData,
+  toolData,
 } from '../index';
 
 describe('SuiteError helpers (spec 02 §3, 04 §7)', () => {
@@ -117,5 +123,31 @@ describe('SuiteError helpers (spec 02 §3, 04 §7)', () => {
     const preview = suiteError('PREVIEW_REQUIRED', 'Preview first', { data: missing });
     expect(PreviewRequiredDataSchema.parse(preview.data)).toEqual(missing);
     expect(isSuiteError(toPlainSuiteError(preview))).toBe(true);
+  });
+
+  // 2.49.0 (02 §5.az): the details a renderer can name, never a secret.
+  it('names the missing tool by its id, and only a known one', () => {
+    expect(TOOL_IDS).toEqual(
+      expect.arrayContaining(['git', 'node', 'php', 'npm', 'pg_dump', ...CLOUD_TOOLS]),
+    );
+    expect(toolData('git')).toEqual({ tool: 'git' });
+    for (const other of ['/usr/bin/git', 'git --version', 'code', ''])
+      expect(toolData(other), other).toEqual({});
+    const error = suiteError('TOOL_NOT_FOUND', 'git was not found', { data: { ...toolData('git') } });
+    expect(ToolNotFoundDataSchema.parse(error.data)).toEqual({ tool: 'git' });
+    expect(ToolNotFoundDataSchema.parse({ phase: 'tunnel' })).toEqual({});
+    expect(ToolNotFoundDataSchema.safeParse({ tool: '/usr/bin/git' }).success).toBe(false);
+  });
+
+  it('names the host and port of a refused connection, never a URL or a user', () => {
+    expect(endpointData('db.example.com', 5432)).toEqual({ host: 'db.example.com', port: 5432 });
+    expect(endpointData('::1', 22)).toEqual({ host: '::1', port: 22 });
+    expect(endpointData(null, null)).toEqual({});
+    for (const host of ['postgres://u:pw@db', 'deploy@bastion', 'db/x', 'db?x', 'a b', ''])
+      expect(endpointData(host, 5432), host).toEqual({ port: 5432 });
+    for (const port of [0, 65_536, 1.5])
+      expect(endpointData('db', port), String(port)).toEqual({ host: 'db' });
+    expect(ConnectionErrorDataSchema.parse({ host: 'db', port: 3306 })).toEqual({ host: 'db', port: 3306 });
+    expect(ConnectionErrorDataSchema.safeParse({ host: 'user@db' }).success).toBe(false);
   });
 });

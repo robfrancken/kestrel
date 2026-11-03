@@ -59,6 +59,8 @@ export interface SuiteError {
   data?: Record<string, unknown>; // structured extras, e.g. { executedStatements: 2 }
 }
 
+// 2.49.0 (error-data.ts): CONNECTION_REFUSED, CONNECTION_TIMEOUT and SSH_CONNECT_FAILED may carry data:
+// ConnectionErrorData (host, port); TOOL_NOT_FOUND may carry data: ToolNotFoundData (tool).
 export const SUITE_ERROR_CODES = [
   'INVALID_INPUT',
   'NOT_FOUND',

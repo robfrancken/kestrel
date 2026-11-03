@@ -1,4 +1,10 @@
-import { isSuiteError, suiteError, type EgressPurpose, type SuiteErrorException } from '@suite/contracts';
+import {
+  endpointData,
+  isSuiteError,
+  suiteError,
+  type EgressPurpose,
+  type SuiteErrorException,
+} from '@suite/contracts';
 import type { EgressGate } from '@suite/egress';
 
 // HTTP through the egress gate for the core's own clients (review design §3.2; the AI providers, WP 5.16): one JSON
@@ -38,10 +44,15 @@ function causeCode(error: unknown): string | undefined {
   return typeof cause?.code === 'string' ? cause.code : undefined;
 }
 
-/** A fetch that failed to reach `host` (refused, reset, unresolved, timed out connecting), retryable. */
-export function networkError(error: unknown, host: string): SuiteErrorException {
+/**
+ * A fetch to `url` that failed to reach it (refused, reset, unresolved, timed out connecting), retryable. The message
+ * names `host`; `data` holds the URL's host and port only (02 §5.az).
+ */
+export function networkError(error: unknown, host: string, url: string): SuiteErrorException {
   const code = NETWORK_CODES[causeCode(error) ?? ''] ?? 'CONNECTION_REFUSED';
-  return suiteError(code, `Couldn't reach ${host}`, { retryable: true });
+  const { hostname, port, protocol } = new URL(url);
+  const data = endpointData(hostname, port === '' ? (protocol === 'http:' ? 80 : 443) : Number(port));
+  return suiteError(code, `Couldn't reach ${host}`, { retryable: true, data: { ...data } });
 }
 
 /**
@@ -95,7 +106,7 @@ export async function sendJson(
     if (isSuiteError(error)) throw error;
     if (signal.aborted) throw suiteError('CANCELLED', 'The request was cancelled');
     if (timeout.aborted) throw suiteError('TIMEOUT', `${host} didn't answer in time`, { retryable: true });
-    throw networkError(error, host);
+    throw networkError(error, host, url);
   }
 }
 

@@ -1,9 +1,10 @@
 import type { ChildProcess } from 'node:child_process';
 import { createReadStream } from 'node:fs';
+import path from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Readable } from 'node:stream';
 
-import { suiteError } from '@suite/contracts';
+import { suiteError, toolData } from '@suite/contracts';
 
 import { killProcessTree, killTreeOnAbort, spawnInGroup } from '#core/jobs/process-tree';
 import { childEnvironment } from '#core/util/child-env';
@@ -102,6 +103,7 @@ function exitError(
     return spawnError.code === 'ENOENT' || spawnError.code === 'EACCES'
       ? suiteError('TOOL_NOT_FOUND', `${command} could not be started`, {
           hint: `Set the tool’s path in ${TOOL_PATHS_SETTING}.`,
+          data: { ...toolData(path.parse(command).name) },
         })
       : suiteError('TOOL_FAILED', `${command} could not be started (${spawnError.code ?? 'error'})`);
   if (code === 0) return null;

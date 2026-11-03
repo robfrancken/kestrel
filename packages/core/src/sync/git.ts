@@ -3,7 +3,13 @@ import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { withBrand } from '@suite/brand';
-import { suiteError, type EgressPurpose, type SyncEntityKind, type SyncReason } from '@suite/contracts';
+import {
+  suiteError,
+  toolData,
+  type EgressPurpose,
+  type SyncEntityKind,
+  type SyncReason,
+} from '@suite/contracts';
 import type { AllowRule } from '@suite/egress';
 
 import { EGRESS_REASONS } from '../egress';
@@ -43,11 +49,17 @@ const PURPOSE: EgressPurpose = {
 };
 
 type Code = 'INVALID_INPUT' | 'IO_ERROR' | 'TOOL_NOT_FOUND' | 'TOOL_FAILED';
-const failure = (code: Code, reason: SyncReason, message: string, hint?: string) =>
-  suiteError(code, message, { data: { reason }, ...(hint ? { hint } : {}) });
+const failure = (code: Code, reason: SyncReason, message: string, hint?: string, data: object = {}) =>
+  suiteError(code, message, { data: { ...data, reason }, ...(hint ? { hint } : {}) });
 
 const notFound = () =>
-  failure('TOOL_NOT_FOUND', 'gitNotFound', 'git was not found', 'Install git 2.24 or later.');
+  failure(
+    'TOOL_NOT_FOUND',
+    'gitNotFound',
+    'git was not found',
+    'Install git 2.24 or later.',
+    toolData('git'),
+  );
 const DUBIOUS_HINT =
   'git refuses a repository another user owns. Make your user the owner of the folder (git calls this "dubious ownership").';
 

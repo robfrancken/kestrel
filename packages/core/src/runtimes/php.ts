@@ -1,6 +1,6 @@
 import path from 'node:path';
 
-import { suiteError, type PhpRuntime } from '@suite/contracts';
+import { suiteError, toolData, type PhpRuntime } from '@suite/contracts';
 
 import type { ApproveProgram } from '#core/programs/approve';
 import { configuredProgram, programPath, which } from '#core/util/which';
@@ -72,7 +72,10 @@ export function phpRuntimes(
 }
 
 const phpNotFound = (message: string) =>
-  suiteError('TOOL_NOT_FOUND', message, { hint: 'Check the PHP binary setting, or clear it to detect PHP.' });
+  suiteError('TOOL_NOT_FOUND', message, {
+    hint: 'Check the PHP binary setting, or clear it to detect PHP.',
+    data: { ...toolData('php') },
+  });
 
 /**
  * The setting's absolute path: as configured (links not resolved), or a bare name found as the pre-connect command

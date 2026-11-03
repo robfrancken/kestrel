@@ -1,5 +1,6 @@
 import {
   cloudConflict,
+  endpointData,
   suiteError,
   SuiteErrorException,
   isSuiteError,
@@ -553,6 +554,7 @@ export async function testConnection(
           code: 'CONNECTION_REFUSED' as const,
           message: `connect ECONNREFUSED ${draft.host}:${draft.port ?? ''}`,
           retryable: true,
+          data: { ...endpointData(draft.host, draft.port) },
         }
       : null;
   let ok = true;

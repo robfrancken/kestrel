@@ -22,6 +22,7 @@ import type { CloudTunnels } from '../tunnels/cloud-tunnels';
 import type { RuntimeTunnel } from '../tunnels/supervisor';
 import { cloudSignIn, signInRules, tokenMessage } from './cloud-session';
 import { requireConnectionFiles, usesFile } from './connection-files';
+import { withEndpoint } from './endpoint';
 import { secretEndpoint } from './secret-endpoint';
 import { createTunnelOpener } from './tunnel';
 import { effectiveLevel } from './levels';
@@ -352,7 +353,8 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
           );
           session = await descriptor.connect(params, cancel);
         } catch (error) {
-          const failure = toSuiteError(maskError(masked(error), token ? [token] : []));
+          const named = withEndpoint(error, draft.host, draft.port ?? descriptor.info.defaultPort);
+          const failure = toSuiteError(maskError(masked(named), token ? [token] : []));
           const step = failedStep(failure);
           const at = dbSteps.indexOf(step);
           // The startup SQL never ran: it needs the session.

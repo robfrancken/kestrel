@@ -432,6 +432,22 @@ describe('connection manager: SSH', () => {
     expect(states().at(-1)).toBe('error');
   });
 
+  // 02 §5.az: a refusal names the host and port the connection was saved with, not the tunnel's local end.
+  it('names the configured host and port when the server refuses, also through a tunnel', async () => {
+    const { manager, fake, store } = setup({ config: { ssh: { hops: [hop('jump')] } } });
+    store.knownHosts.add({
+      host: 'jump',
+      port: 22,
+      keyType: 'ssh-ed25519',
+      fingerprintSha256: 'SHA256:KEY0',
+    });
+    fake.server.failures.connect = { code: 'CONNECTION_REFUSED', message: 'refused', retryable: true };
+    await expect(manager.open('conn-1', windowA)).rejects.toMatchObject({
+      code: 'CONNECTION_REFUSED',
+      data: { host: 'db.internal', port: 5432 },
+    });
+  });
+
   it('ends in error with the tunnel’s SuiteError when the tunnel fails', async () => {
     const failWith = { code: 'SSH_TUNNEL_FAILED' as const, message: 'forward refused', retryable: false };
     const { manager, store } = setup({ config: { ssh: { hops: [hop('jump')] } }, ssh: { failWith } });
