@@ -32,7 +32,8 @@ export function parseOpenRequests(
         // Not a usable file URL: ignore it.
       }
     } else if (URL_LIKE.test(arg)) {
-      requests.push({ kind: 'url', url: arg });
+      // A link from outside the app is external, whatever it says about itself (UI clarity audit 2, item 28).
+      requests.push({ kind: 'url', url: arg, source: 'external' });
     } else {
       requests.push({ kind: 'file', path: path.resolve(options.cwd, arg) });
     }
