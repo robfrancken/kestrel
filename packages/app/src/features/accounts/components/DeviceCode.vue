@@ -5,6 +5,7 @@ import { Check, Copy, ExternalLink } from '@lucide/vue';
 import { shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { errorText } from '#app/shared/error-text';
 import { useShell } from '#app/shell/use-shell';
 import { formatTime } from '../composables/labels';
 
@@ -33,7 +34,7 @@ async function openHost(url: string, failed: string): Promise<void> {
     ctx.toasts.show({
       kind: 'error',
       title: failed,
-      ...(cause instanceof Error ? { description: cause.message } : {}),
+      ...(cause instanceof Error ? { description: errorText(cause, ctx.i18n) } : {}),
     });
   }
 }

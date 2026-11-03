@@ -10,6 +10,7 @@ import {
 import { defineStore } from 'pinia';
 import { computed, shallowReactive, shallowRef, watch } from 'vue';
 
+import { errorText } from '#app/shared/error-text';
 import { useSettingsStore } from '#app/shell/stores/settings';
 import { useWorkspaceStore } from '#app/shell/stores/workspace';
 import type { FeatureContext } from '#app/shell/types';
@@ -156,7 +157,7 @@ export const useScratchpadsStore = defineStore('code.scratchpads', () => {
         ctx.toasts.show({
           kind: 'error',
           title: ctx.i18n.t('code.toast.saveFailed'),
-          description: toSuiteError(error).message,
+          description: errorText(toSuiteError(error), ctx.i18n),
         });
       });
     saving.set(key, work);

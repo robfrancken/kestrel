@@ -1,5 +1,6 @@
 import { CHART_EXPORT_MAX_BYTES, toSuiteError, type ChartExportFormat } from '@suite/contracts';
 
+import { errorText } from '#app/shared/error-text';
 import { pickExportPath } from '#app/shared/export-file';
 import { svgToPng } from '#app/shared/svg';
 import type { FeatureContext } from '#app/shell/types';
@@ -57,7 +58,7 @@ const tooLarge = (ctx: ExportContext) =>
   ctx.toasts.show({ kind: 'error', title: ctx.i18n.t('charts.export.tooLarge') });
 
 const failed = (ctx: ExportContext, key: string, cause: unknown) =>
-  ctx.toasts.show({ kind: 'error', title: ctx.i18n.t(key), description: toSuiteError(cause).message });
+  ctx.toasts.show({ kind: 'error', title: ctx.i18n.t(key), description: errorText(toSuiteError(cause), ctx.i18n) });
 
 /** Asks where to save the chart and writes it there. False when it isn't drawn, the user cancelled, or it failed. */
 export async function saveChart(

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { shallowRef } from 'vue';
 
 import { svgToPng } from '#app/shared/svg';
+import shellEn from '#app/shell/locales/en.json';
 import type { FeatureContext } from '#app/shell/types';
 import type { ChartSession, ChartStatus } from '../composables/session';
 import { copyChartData, copyChartImage, saveChart } from '../export/save';
@@ -27,7 +28,7 @@ afterEach(() => {
 function t(key: string, params: Record<string, unknown> = {}): string {
   const text = key
     .split('.')
-    .reduce<unknown>((node, part) => (node as Record<string, unknown> | undefined)?.[part], en);
+    .reduce<unknown>((node, part) => (node as Record<string, unknown> | undefined)?.[part], { ...en, ...shellEn });
   const fill = (name: string): string => {
     const value = params[name];
     return typeof value === 'string' || typeof value === 'number' ? String(value) : '';
@@ -155,7 +156,11 @@ describe('saveChart', () => {
     const { ctx, toasts } = context({ fail: true });
     expect(await saveChart(ctx, sessionOf(), 'svg')).toBe(false);
     expect(toasts).toEqual([
-      { kind: 'error', title: 'The chart couldn’t be exported', description: 'disk full' },
+      {
+        kind: 'error',
+        title: 'The chart couldn’t be exported',
+        description: `disk full ${shellEn.shell.error.next.INTERNAL}`,
+      },
     ]);
   });
 });

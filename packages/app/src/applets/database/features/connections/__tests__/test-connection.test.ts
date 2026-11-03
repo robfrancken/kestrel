@@ -39,7 +39,9 @@ async function editProdEu(): Promise<void> {
   await waitFor('connections.form.body');
 }
 
-const failingAt = (code: 'SSH_HOST_KEY_MISMATCH' | 'AUTH_FAILED' | 'TLS_ERROR'): TestResult => ({
+const failingAt = (
+  code: 'SSH_HOST_KEY_MISMATCH' | 'AUTH_FAILED' | 'TLS_ERROR' | 'CONNECTION_REFUSED',
+): TestResult => ({
   ok: false,
   serverVersion: null,
   steps: [
@@ -105,6 +107,16 @@ describe('testing a connection', () => {
     await waitFor('connections.test.hint');
     expect(byTestId('connections.test.hint')?.textContent).toContain(hint);
     expect(steps()[1]).toContain('1.2 s');
+  });
+
+  // UI clarity audit, third pass: a failure the form has no words of its own for gets the shared next step.
+  it('gives the shared next step for any other failure', async () => {
+    app = await mountConnections();
+    overrideCore(app, { 'connections.test': () => failingAt('CONNECTION_REFUSED') });
+    await editProdEu();
+    await click('connections.form.test');
+    await waitFor('connections.test.hint');
+    expect(byTestId('connections.test.hint')?.textContent).toContain('Check the host and port');
   });
 
   it('links a host-key mismatch to the known-hosts manager', async () => {

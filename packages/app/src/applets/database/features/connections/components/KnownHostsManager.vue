@@ -13,6 +13,7 @@ import { Trash2 } from '@lucide/vue';
 import { shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { errorText } from '#app/shared/error-text';
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
 import { useShell } from '#app/shell/use-shell';
 import { useConnectionsUiStore } from '../stores/ui';
@@ -56,7 +57,7 @@ async function remove(host: KnownHost): Promise<void> {
     ctx.toasts.show({
       kind: 'error',
       title: t('connections.knownHosts.removeFailed'),
-      description: toSuiteError(e).message,
+      description: errorText(toSuiteError(e), ctx.i18n),
     });
   }
   await load();

@@ -6,6 +6,7 @@ import {
   type SuiteError,
 } from '@suite/contracts';
 
+import { errorText } from '#app/shared/error-text';
 import type { FeatureContext } from '#app/shell/types';
 
 // The servers feature's context, kept by its setup for the stores, which run outside components; and how a refused
@@ -85,7 +86,7 @@ const WITH_HINT: ReadonlySet<DeployReason> = new Set<DeployReason>(['backupNeeds
 export function refusalText(error: SuiteError, i18n: FeatureContext['i18n'], area?: ServerArea): string {
   const data = error.data ?? {};
   const reason = data['reason'] as DeployReason;
-  const core = error.hint ? `${error.message} ${error.hint}` : error.message;
+  const core = errorText(error, i18n);
   if (
     typeof reason !== 'string' ||
     !WORDED.has(reason) ||

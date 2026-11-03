@@ -163,7 +163,7 @@ export async function openQueryTab(
   if (args.database !== undefined)
     await switchDatabase(controller.sessionHandle, args.database, {
       toasts: ctx.toasts,
-      t: (key) => ctx.i18n.t(key),
+      t: (key, params) => ctx.i18n.t(key, params),
     });
   if (args.plan) controller.planFlow.show({ sql: args.sql ?? '', plan: args.plan });
   if (args.run) void controller.flow.runAll();

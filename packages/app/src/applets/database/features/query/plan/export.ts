@@ -1,5 +1,6 @@
 import { toSuiteError, type ExplainExportFormat, type ExplainPlan } from '@suite/contracts';
 
+import { errorText } from '#app/shared/error-text';
 import { pickExportPath } from '#app/shared/export-file';
 import { svgToPng } from '#app/shared/svg';
 import type { FeatureContext } from '#app/shell/types';
@@ -47,7 +48,7 @@ export async function savePlan(
     ctx.toasts.show({
       kind: 'error',
       title: t('query.plan.export.failed'),
-      description: toSuiteError(cause).message,
+      description: errorText(toSuiteError(cause), ctx.i18n),
     });
     return false;
   }

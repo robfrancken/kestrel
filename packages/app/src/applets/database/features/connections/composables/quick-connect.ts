@@ -1,5 +1,6 @@
 import { toSuiteError, type ConnectionDraft } from '@suite/contracts';
 
+import { errorText } from '#app/shared/error-text';
 import { useConnectionsStore } from '#app/shell/stores/connections';
 import type { FeatureContext } from '#app/shell/types';
 import { blankDraft } from '../stores/draft';
@@ -47,7 +48,7 @@ export async function quickConnect(ctx: FeatureContext, url?: string): Promise<v
     ctx.toasts.show({
       kind: 'error',
       title: t('connections.quick.failed'),
-      description: toSuiteError(error).message,
+      description: errorText(toSuiteError(error), ctx.i18n),
     });
   }
 }
