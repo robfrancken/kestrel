@@ -76,6 +76,13 @@ const invalid = computed(() => provision.invalid === 'authorizedKeys');
       >
     </div>
     <p
+      v-if="provision.paste.trim() === ''"
+      class="text-text-3 text-xs"
+      data-testid="deploy.provision.key.add.disabledReason"
+    >
+      {{ t('deploy.server.off.paste') }}
+    </p>
+    <p
       v-if="provision.keyIssue"
       id="deploy-provision-key-error"
       class="text-danger text-xs"

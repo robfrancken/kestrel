@@ -77,6 +77,14 @@ const reason = shallowRef('');
 const needsReason = computed(() => plan.value.warnings.includes('gateNotMet'));
 const canApprove = computed(() => !needsReason.value || reason.value.trim() !== '');
 const approve = () => emit('approve', needsReason.value ? reason.value.trim() : undefined);
+/** Why the plan's buttons are off: an answer on its way, then for approve a block or a missing override reason. */
+const off = computed(() => {
+  if (props.busy) return t('deploy.off.plan.busy');
+  if (needsRefresh.value) return null;
+  if (blocked.value)
+    return t('deploy.off.plan.blocked', { environment: props.environment, source: rungSource.value });
+  return canApprove.value ? null : t('deploy.off.plan.reason');
+});
 const commitCount = computed(() => plan.value.commits.length + plan.value.moreCommits);
 
 const SQL_REVIEW = 'database.openSqlReview';
@@ -293,7 +301,7 @@ const review = computed(() =>
         <CommonButton
           v-else
           size="sm"
-          :disabled="busy || blocked || !canApprove"
+          :disabled="off !== null"
           data-testid="deploy.plan.approve"
           @click="approve"
           >{{
@@ -304,5 +312,6 @@ const review = computed(() =>
         >
       </span>
     </div>
+    <p v-if="off" class="text-text-3 justify-self-end" data-testid="deploy.plan.disabledReason">{{ off }}</p>
   </section>
 </template>

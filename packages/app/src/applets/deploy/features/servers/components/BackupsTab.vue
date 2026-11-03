@@ -37,6 +37,14 @@ watch(
 
 const list = computed(() => store.backups);
 const slugs = computed(() => (list.value ?? []).map((backup) => backup.slug));
+/** Why Add is off: the list isn't read yet, or the Server holds the most it takes. */
+const addOff = computed(() =>
+  list.value === null
+    ? t('deploy.server.off.reading')
+    : slugs.value.length >= BACKUPS_MAX
+      ? t('deploy.server.off.backupsMax', { n: BACKUPS_MAX })
+      : null,
+);
 /** The form on screen: a new backup (null), or the one it edits. */
 const form = shallowRef<{ backup: ServerBackup | null } | null>(null);
 
@@ -84,7 +92,7 @@ const actionsOf = (slug: string): { id: string; request: ServerChangeRequest }[]
         v-if="form === null"
         size="sm"
         variant="outline"
-        :disabled="list === null || slugs.length >= BACKUPS_MAX"
+        :disabled="addOff !== null"
         data-testid="deploy.server.backups.add"
         @click="form = { backup: null }"
       >
@@ -92,6 +100,13 @@ const actionsOf = (slug: string): { id: string; request: ServerChangeRequest }[]
         {{ t('deploy.server.backups.add') }}
       </CommonButton>
     </div>
+    <p
+      v-if="addOff && form === null"
+      class="text-text-3 text-xs"
+      data-testid="deploy.server.backups.add.disabledReason"
+    >
+      {{ addOff }}
+    </p>
     <BackupForm
       v-if="form"
       :key="form.backup?.slug ?? ''"

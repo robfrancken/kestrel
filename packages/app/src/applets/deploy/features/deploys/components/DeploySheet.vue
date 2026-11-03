@@ -88,6 +88,9 @@ async function start(): Promise<void> {
         >
           {{ t('deploy.sheet.invalidRef') }}
         </p>
+        <p v-if="starting" class="text-text-3 text-xs" data-testid="deploy.sheet.start.disabledReason">
+          {{ t('deploy.off.sheet') }}
+        </p>
         <CommonDialogFooter class="pt-3">
           <CommonButton type="button" variant="outline" data-testid="deploy.sheet.cancel" @click="close">{{
             t('deploy.sheet.cancel')

@@ -53,5 +53,8 @@ async function review(): Promise<void> {
         {{ t('deploy.approval.review') }}
       </CommonButton>
     </div>
+    <p v-if="asking" class="text-text-3 text-xs" data-testid="deploy.approval.review.disabledReason">
+      {{ t('deploy.off.approval') }}
+    </p>
   </section>
 </template>

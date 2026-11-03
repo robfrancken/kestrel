@@ -105,6 +105,14 @@ function onTab(value: string | number): void {
   if ((SERVER_TABS as readonly unknown[]).includes(value)) page.tab = value as ServerTab;
 }
 
+/** Why the page's buttons wait: a probe for Refresh, and a change being planned or applied for every edit. */
+const probeOff = computed(() =>
+  page.probing ? t('deploy.server.off.probing', { server: server.value?.name ?? '' }) : null,
+);
+const changesOff = computed(() =>
+  changes.busy ? t('deploy.server.off.changes', { server: server.value?.name ?? '' }) : null,
+);
+
 function refresh(): void {
   void page.refreshProbe();
   void page.refreshState();
@@ -120,6 +128,12 @@ function refresh(): void {
         <EnvironmentBadge v-if="server" :environment="server.environment" :color="server.color" />
         <span class="text-text-2 font-mono text-xs" data-testid="deploy.server.address">{{ address }}</span>
         <span class="ml-auto flex items-center gap-2">
+          <span
+            v-if="probeOff"
+            class="text-text-3 text-xs"
+            data-testid="deploy.server.probe.disabledReason"
+            >{{ probeOff }}</span
+          >
           <span v-if="page.probe" class="text-text-3 text-xs" data-testid="deploy.server.probedAt">{{
             t('deploy.server.probedAt', { time: formatDateTime(page.probe.probedAt) })
           }}</span>
@@ -139,6 +153,14 @@ function refresh(): void {
           </CommonButton>
         </span>
       </header>
+      <p
+        v-if="changesOff"
+        class="text-text-3 border-line shrink-0 border-b px-4 py-1.5 text-xs"
+        role="status"
+        data-testid="deploy.server.changes.disabledReason"
+      >
+        {{ changesOff }}
+      </p>
       <CommonTabs
         :model-value="page.tab"
         class="flex min-h-0 flex-1 flex-col gap-0"

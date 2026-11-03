@@ -107,6 +107,9 @@ const onOpen = (open: boolean): void => {
         >
           {{ t(expired ? 'deploy.changes.expired' : 'deploy.changes.changed') }}
         </p>
+        <p v-if="changes.busy" class="text-text-3 text-xs" data-testid="deploy.changes.disabledReason">
+          {{ t('deploy.server.off.busy') }}
+        </p>
         <CommonDialogFooter class="items-center gap-2 sm:justify-start">
           <span class="text-text-2 mr-auto text-xs" data-testid="deploy.changes.rung">{{ rung }}</span>
           <CommonButton variant="outline" data-testid="deploy.changes.discard" @click="changes.discard()">{{

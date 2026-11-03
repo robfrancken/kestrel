@@ -117,6 +117,12 @@ const failed = computed(() => check.value?.preconditions.some((p) => p.status ==
           @click="provision.recheck()"
           >{{ t('deploy.provision.recheck') }}</CommonButton
         >
+        <span
+          v-if="provision.checking"
+          class="text-text-3 text-xs"
+          data-testid="deploy.provision.recheck.disabledReason"
+          >{{ t('deploy.server.off.checking') }}</span
+        >
       </div>
       <template v-else-if="check">
         <p

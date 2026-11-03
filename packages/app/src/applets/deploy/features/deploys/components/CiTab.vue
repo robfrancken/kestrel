@@ -177,6 +177,9 @@ const canWrite = computed(
             >{{ t('deploy.ci.revoke') }}</CommonButton
           >
         </div>
+        <p v-if="ci.busy.value" class="text-text-3 text-xs" data-testid="deploy.ci.disabledReason">
+          {{ t('deploy.off.ci') }}
+        </p>
       </section>
 
       <CiResult

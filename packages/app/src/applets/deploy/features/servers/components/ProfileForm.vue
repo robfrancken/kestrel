@@ -93,6 +93,13 @@ const SWITCHES = ['redis', 'unattendedUpgrades', 'fail2ban'] as const;
           t('deploy.provision.profile.phpVersion', { version })
         }}</CommonNativeSelectOption>
       </CommonNativeSelect>
+      <p
+        v-if="draft.php.length === 0"
+        class="text-text-3 text-xs sm:col-start-2"
+        data-testid="deploy.provision.profile.cliDefault.disabledReason"
+      >
+        {{ t('deploy.server.off.cliDefault') }}
+      </p>
     </div>
     <div :class="ROW">
       <CommonLabel for="deploy-provision-database">{{ t('deploy.provision.profile.database') }}</CommonLabel>
@@ -212,10 +219,16 @@ const SWITCHES = ['redis', 'unattendedUpgrades', 'fail2ban'] as const;
     >
       {{ t(`deploy.provision.invalid.${provision.invalid}`) }}
     </p>
-    <div>
+    <div class="flex flex-wrap items-center gap-2">
       <CommonButton type="submit" :disabled="provision.busy" data-testid="deploy.provision.plan">{{
         t('deploy.provision.planAction')
       }}</CommonButton>
+      <span
+        v-if="provision.busy"
+        class="text-text-3 text-xs"
+        data-testid="deploy.provision.plan.disabledReason"
+        >{{ t('deploy.server.off.busy') }}</span
+      >
     </div>
   </form>
 </template>

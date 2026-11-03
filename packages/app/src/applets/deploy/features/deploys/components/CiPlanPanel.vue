@@ -120,6 +120,9 @@ const sections = computed(() =>
         t('deploy.ci.plan.cancel')
       }}</CommonButton>
     </div>
+    <p v-if="busy" class="text-text-3" data-testid="deploy.ci.plan.apply.disabledReason">
+      {{ t('deploy.off.ci') }}
+    </p>
     <p v-if="!revoke" class="text-text-2" data-testid="deploy.ci.plan.applyHint">
       {{ t(`deploy.ci.plan.applyHint.${keyAction}`) }}
     </p>

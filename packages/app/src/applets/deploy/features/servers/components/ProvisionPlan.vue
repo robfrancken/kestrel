@@ -135,6 +135,9 @@ const TONES: Readonly<Record<ProvisionModulePlan['state'], Tone>> = {
     <p class="text-text-2 text-xs" data-testid="deploy.provision.applyHint">
       {{ t('deploy.provision.applyHint', { server: plan.serverName }) }}
     </p>
+    <p v-if="provision.busy" class="text-text-3 text-xs" data-testid="deploy.provision.apply.disabledReason">
+      {{ t('deploy.server.off.busy') }}
+    </p>
     <div class="flex flex-wrap items-center gap-2">
       <span class="text-text-2 mr-auto text-xs" data-testid="deploy.provision.rung">{{ rung }}</span>
       <CommonButton variant="outline" data-testid="deploy.provision.discard" @click="provision.discard()">{{

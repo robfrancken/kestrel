@@ -100,6 +100,7 @@ const invalidText = computed(() => {
       :title="invalidText"
       :action="t('deploy.empty.openInEditor')"
       :disabled="!ctx.commands.exists('shell.openInEditor')"
+      :reason="t('deploy.off.noEditor')"
       @action="openInEditor"
     />
     <DeployEmpty

@@ -38,6 +38,19 @@ const byId = computed(() => new Map(view.sources.value.map((source) => [source.i
 const isShown = (source: string): boolean => view.shown.value.includes(source);
 const full = computed(() => view.shown.value.length >= DEPLOY_LOG_FOLLOWS_MAX);
 const earlier = computed(() => Object.values(view.logs.value).some(canReadEarlier));
+/** Why Follow, Load earlier lines or Refresh is off, each said once. */
+const off = computed(() =>
+  [
+    view.loading.value ? t('deploy.off.logs.loading') : null,
+    view.shown.value.length === 0
+      ? t('deploy.off.logs.pick')
+      : !earlier.value
+        ? t('deploy.off.logs.atStart')
+        : null,
+  ]
+    .filter((reason) => reason !== null)
+    .join(' '),
+);
 const dropped = computed(() => Object.values(view.dropped.value).reduce((sum, n) => sum + n, 0));
 const read = computed(() => view.shown.value.every((source) => view.logs.value[source] !== undefined));
 
@@ -153,6 +166,7 @@ function onScroll(): void {
         {{ t('deploy.logs.refresh') }}
       </CommonButton>
     </div>
+    <p v-if="off" class="text-text-3 shrink-0 text-xs" data-testid="deploy.logs.disabledReason">{{ off }}</p>
     <fieldset class="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1">
       <legend class="sr-only">{{ t('deploy.logs.sources') }}</legend>
       <span v-for="source in view.sources.value" :key="source.id" class="flex items-center gap-1.5 text-xs">

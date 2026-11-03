@@ -7,6 +7,7 @@ import { useI18n } from 'vue-i18n';
 
 import { useShell } from '#app/shell/use-shell';
 import { tryCore } from '../composables/context';
+import { deployOff } from '../composables/view';
 import { useTargetsStore } from '../stores/targets';
 import { useDeployUiStore } from '../stores/ui';
 import DeployEmpty from './DeployEmpty.vue';
@@ -27,9 +28,11 @@ const loaded = shallowRef(false);
 const environment = computed(
   () => store.environment(props.target.environmentKey)?.name ?? props.target.environmentKey,
 );
-const deployable = computed(
-  () => props.target.problem === null || props.target.problem === 'recipeNotApproved',
-);
+/** Why Deploy is off, said under it; null when it's on. */
+const off = computed(() => {
+  const key = deployOff(props.target);
+  return key === null ? null : t(key, { environment: environment.value, project: store.project?.name ?? '' });
+});
 
 async function load(cursor?: string): Promise<void> {
   const projectId = store.projectId;
@@ -96,7 +99,8 @@ const deploy = (): void =>
       :title="t('deploy.empty.noDeploys', { environment })"
       :action="t('deploy.toolbar.deploy')"
       command-id="deploy.deploy"
-      :disabled="!deployable"
+      :disabled="off !== null"
+      :reason="off"
       @action="deploy"
     />
     <ul v-else class="grid gap-0.5" :aria-label="t('deploy.tabs.activity')">

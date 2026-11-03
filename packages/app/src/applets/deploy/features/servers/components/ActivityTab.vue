@@ -79,6 +79,13 @@ const age = (iso: string): string =>
         @click="runs.more()"
         >{{ t('deploy.server.activity.more') }}</CommonButton
       >
+      <p
+        v-if="runs.loading && runs.nextCursor !== null"
+        class="text-text-3 text-xs"
+        data-testid="deploy.provision.history.more.disabledReason"
+      >
+        {{ t('deploy.server.off.loading') }}
+      </p>
     </section>
     <h3 v-if="runs.runs.length > 0" class="text-text-2 mt-2 px-3 text-xs font-medium">
       {{ t('deploy.server.activity.jobs') }}
@@ -113,5 +120,12 @@ const age = (iso: string): string =>
       @click="jobs.more()"
       >{{ t('deploy.server.activity.more') }}</CommonButton
     >
+    <p
+      v-if="jobs.loading && jobs.nextCursor !== null"
+      class="text-text-3 text-xs"
+      data-testid="deploy.server.activity.more.disabledReason"
+    >
+      {{ t('deploy.server.off.loading') }}
+    </p>
   </section>
 </template>

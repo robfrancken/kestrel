@@ -349,6 +349,22 @@
         "remove": "Remove",
         "cliDefault": "Set as CLI default",
         "notInstalled": "Not installed"
+      },
+      "off": {
+        "probing": "Reading {server} again…",
+        "changes": "Planning or applying a change on {server}. The buttons that change it wait until that finishes.",
+        "busy": "Waiting for the server to answer…",
+        "paste": "Paste a public key above to add it.",
+        "rulesMax": "A server takes at most {n} firewall rules.",
+        "rulesSame": "Change, add or remove a rule to review it.",
+        "rulesInvalid": "Fix the rules marked below first.",
+        "reading": "Reading what the server has…",
+        "backupsMax": "A server takes at most {n} backups. Remove one to add another.",
+        "heartbeatsMax": "A server takes at most {n} heartbeats. Remove one to add another.",
+        "checking": "Checking the server again…",
+        "noServer": "Reading the server record first…",
+        "cliDefault": "Pick a PHP version above first.",
+        "loading": "Reading more…"
       }
     },
     "changes": {

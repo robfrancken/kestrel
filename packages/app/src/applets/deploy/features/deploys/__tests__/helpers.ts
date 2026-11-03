@@ -108,6 +108,24 @@ export function watchParams(app: TestApp, method: string): unknown[] {
   return sent;
 }
 
+/** Holds the app's requests for a core method until `release`, so a test sees the window while it waits. */
+export function hold(app: TestApp, method: string): { release: () => void } {
+  const transport = app.transport();
+  const send = transport.send.bind(transport);
+  const held: Parameters<typeof send>[0][] = [];
+  let holding = true;
+  transport.send = (message) => {
+    if (holding && message.t === 'req' && message.method === method) held.push(message);
+    else send(message);
+  };
+  return {
+    release: () => {
+      holding = false;
+      for (const message of held.splice(0)) send(message);
+    },
+  };
+}
+
 /** The results the core sent back to the app for a core method, in order (failures are left out). */
 export function watchResults(app: TestApp, method: string): unknown[] {
   const asked = new Set<number>();
