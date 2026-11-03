@@ -179,3 +179,37 @@ describe('the panel', () => {
     expect(undone.map((params) => (params as { kind: string }).kind)).toEqual(['caTrust', 'testNames']);
   });
 });
+
+describe('the .test DNS port setting', () => {
+  /** Opens Settings at the sites section and commits a new port, as the number control does on change. */
+  async function changePort(target: TestApp, port: number): Promise<void> {
+    await target.shell.commands.execute('settings.open', { section: 'sites' });
+    const input = await waitFor('settings.setting.sites.dnsPort.control', 10_000);
+    if (!(input instanceof HTMLInputElement)) throw new Error('not an input');
+    input.value = String(port);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  it('says to turn off .test names first while it is on, and keeps the port', async () => {
+    app = await mountSites();
+    await openPanel(app);
+    await click('sites.system.testNames.apply');
+    await waitFor('sites.system.dialog.step.0');
+    await confirm();
+    await until(() => state('testNames') === 'on');
+    await changePort(app, 15354);
+    const error = await waitFor('settings.setting.sites.dnsPort.error');
+    expect(error.textContent).toBe(
+      'Turn off .test names in System integration first, then change the port and turn it on again.',
+    );
+    expect(app.shell.settings.settings['sites.dnsPort']).toBe(15353);
+  });
+
+  it('changes while .test names is off', async () => {
+    app = await mountSites();
+    await changePort(app, 15354);
+    await until(() => app?.shell.settings.settings['sites.dnsPort'] === 15354);
+    expect(byTestId('settings.setting.sites.dnsPort.error')).toBeNull();
+  });
+});

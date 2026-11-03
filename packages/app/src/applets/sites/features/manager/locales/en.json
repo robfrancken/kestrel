@@ -1336,7 +1336,10 @@
         },
         "dnsPort": {
           "label": ".test DNS port",
-          "description": "The loopback port {brand}’s own resolver answers .test names on (macOS, and Linux with systemd-resolved; elsewhere .test names go in the hosts file and this port isn’t used). A change restarts nothing. .test names keep the old port until you Undo .test names in System integration and turn it on again, which points the system and {brand} at the new one. Until then, .test names stop working once {brand} restarts."
+          "description": "The loopback port {brand}’s own resolver answers .test names on (macOS, and Linux with systemd-resolved; elsewhere .test names go in the hosts file and this port isn’t used). It can’t change while .test names is on: turn off .test names in System integration first, then change the port and turn it on again, which points the system and {brand} at the new one.",
+          "error": {
+            "testNamesOn": "Turn off .test names in System integration first, then change the port and turn it on again."
+          }
         }
       },
       "capture": {
