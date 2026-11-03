@@ -12,6 +12,10 @@ import {
   CommonDropdownMenuItem,
   CommonDropdownMenuSeparator,
   CommonDropdownMenuTrigger,
+  CommonTooltip,
+  CommonTooltipContent,
+  CommonTooltipProvider,
+  CommonTooltipTrigger,
 } from '@suite/ui-kit';
 import { ChevronDown, Pin, X } from '@lucide/vue';
 import { computed } from 'vue';
@@ -89,6 +93,13 @@ const tabPaneCommands = computed(() => [
   'app.splitDown',
   ...(props.count > 1 ? ['app.moveTabToNextPane', 'app.moveTabToPreviousPane'] : []),
 ]);
+/**
+ * Why a pane command is off, for its menu item (UI clarity, pass 2); null while it's on. Splits and moves act on a tab,
+ * and the menus offer moves and Close pane only while there is another pane, so a missing tab is the one reason.
+ */
+const paneCommandBlocked = (id: string): string | null =>
+  shell.commands.enabled(id) ? null : t('shell.tabs.needsTab');
+
 const MENU_KEY: Record<string, string> = {
   'app.splitRight': 'splitRight',
   'app.splitDown': 'splitDown',
@@ -236,7 +247,7 @@ function onKeydown(event: KeyboardEvent, index: number): void {
               aria-hidden="true"
               class="hover:bg-surface-3 size-5 items-center justify-center rounded-sm opacity-60 group-hover:opacity-100"
               :class="modified(tab) ? 'hidden group-hover:inline-flex' : 'inline-flex'"
-              :title="t('shell.tabs.close')"
+              :title="t('shell.tabs.closeTip', { title: titleOf(tab) })"
               :data-testid="`shell.tab.${tab.id}.close`"
               @click.stop="closing(shell.tabs.close(tab.id))"
             >
@@ -271,10 +282,16 @@ function onKeydown(event: KeyboardEvent, index: number): void {
           <CommonContextMenuItem
             v-for="id in tabPaneCommands"
             :key="id"
-            :disabled="!shell.commands.enabled(id)"
+            :disabled="paneCommandBlocked(id) !== null"
             :data-testid="`shell.tab.${tab.id}.menu.${MENU_KEY[id]}`"
             @select="paneCommand(id, tab.id)"
-            >{{ t(shell.commands.get(id)?.title ?? id) }}</CommonContextMenuItem
+            >{{ t(shell.commands.get(id)?.title ?? id) }}
+            <span
+              v-if="paneCommandBlocked(id)"
+              class="text-text-3 ms-auto ps-4 text-xs"
+              :data-testid="`shell.tab.${tab.id}.menu.${MENU_KEY[id]}.blocked`"
+              >{{ paneCommandBlocked(id) }}</span
+            ></CommonContextMenuItem
           >
           <template v-for="entry in tabMenu(tab)" :key="entry.key">
             <CommonContextMenuSeparator v-if="entry.separated" />
@@ -296,17 +313,26 @@ function onKeydown(event: KeyboardEvent, index: number): void {
     </div>
     <slot name="end" />
     <CommonDropdownMenu v-if="tabs.length > 0 || count > 1">
-      <CommonDropdownMenuTrigger as-child>
-        <CommonButton
-          size="icon-sm"
-          variant="ghost"
-          class="text-text-3 mb-[5px]"
-          :aria-label="t('shell.tabs.more')"
-          data-testid="shell.tabs.overflow"
-        >
-          <ChevronDown class="size-4" />
-        </CommonButton>
-      </CommonDropdownMenuTrigger>
+      <CommonTooltipProvider :delay-duration="400">
+        <CommonTooltip>
+          <CommonDropdownMenuTrigger as-child>
+            <CommonTooltipTrigger as-child>
+              <CommonButton
+                size="icon-sm"
+                variant="ghost"
+                class="text-text-3 mb-[5px]"
+                :aria-label="t('shell.tabs.more')"
+                data-testid="shell.tabs.overflow"
+              >
+                <ChevronDown class="size-4" />
+              </CommonButton>
+            </CommonTooltipTrigger>
+          </CommonDropdownMenuTrigger>
+          <CommonTooltipContent data-testid="shell.tabs.overflow.tooltip">{{
+            t('shell.tabs.moreTip')
+          }}</CommonTooltipContent>
+        </CommonTooltip>
+      </CommonTooltipProvider>
       <CommonDropdownMenuContent align="end">
         <CommonDropdownMenuItem
           v-for="tab in tabs"
@@ -320,10 +346,16 @@ function onKeydown(event: KeyboardEvent, index: number): void {
         <CommonDropdownMenuItem
           v-for="id in ['app.splitRight', 'app.splitDown', ...(count > 1 ? ['app.closePane'] : [])]"
           :key="id"
-          :disabled="!shell.commands.enabled(id)"
+          :disabled="paneCommandBlocked(id) !== null"
           :data-testid="`shell.tabs.overflow.${MENU_KEY[id]}`"
           @select="paneCommand(id)"
-          >{{ t(shell.commands.get(id)?.title ?? id) }}</CommonDropdownMenuItem
+          >{{ t(shell.commands.get(id)?.title ?? id) }}
+          <span
+            v-if="paneCommandBlocked(id)"
+            class="text-text-3 ms-auto ps-4 text-xs"
+            :data-testid="`shell.tabs.overflow.${MENU_KEY[id]}.blocked`"
+            >{{ paneCommandBlocked(id) }}</span
+          ></CommonDropdownMenuItem
         >
       </CommonDropdownMenuContent>
     </CommonDropdownMenu>
