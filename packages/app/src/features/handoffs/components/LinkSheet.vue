@@ -25,11 +25,17 @@ const PREVIEW_LINES = 20;
 const kindLabel = (kind: string): string =>
   i18n.te(`handoffs.kind.${kind}`) ? t(`handoffs.kind.${kind}`) : kind;
 
+// A link from one of the app's own OS notifications (02 §5.ba) names its applet and says where it came from; the
+// sheet makes the same checks either way.
+const fromNotification = computed(() => sheet.pending?.source === 'notification');
+
 const title = computed(() => {
   const kind = sheet.view?.kind;
-  return kind === 'ready' || kind === 'pickProject' || kind === 'pickTarget'
-    ? t('handoffs.sheet.title')
-    : t('handoffs.sheet.refusedTitle');
+  if (kind !== 'ready' && kind !== 'pickProject' && kind !== 'pickTarget')
+    return t('handoffs.sheet.refusedTitle');
+  return fromNotification.value
+    ? t('handoffs.sheet.notificationTitle', { applet: appletLabel(sheet.pending?.link.spec.applet ?? '') })
+    : t('handoffs.sheet.title');
 });
 
 const message = computed((): string => {
@@ -95,6 +101,9 @@ const preview = computed(() => {
           message
         }}</CommonAlertDialogDescription>
       </CommonAlertDialogHeader>
+      <p v-if="fromNotification" class="text-text-2 text-xs" data-testid="handoffs.sheet.source">
+        {{ t('handoffs.sheet.fromNotification') }}
+      </p>
       <pre
         v-if="preview !== null"
         class="bg-surface-1 border-line max-h-64 overflow-auto rounded-xl border p-2 font-mono text-xs whitespace-pre-wrap"

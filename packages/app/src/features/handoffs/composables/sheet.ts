@@ -1,5 +1,5 @@
 import { appletName, brand, type BrandAppletId } from '@suite/brand';
-import type { DeepLink, DeepLinkProblem, HandoffEnvelope } from '@suite/contracts';
+import type { DeepLink, DeepLinkProblem, HandoffEnvelope, OpenRequestSource } from '@suite/contracts';
 import { defineStore } from 'pinia';
 import { shallowRef } from 'vue';
 
@@ -18,6 +18,8 @@ interface Pending {
   link: DeepLink;
   description: string | null;
   external: boolean;
+  /** Where the main process says an external link came from (02 §5.ba): a notification only changes the wording. */
+  source: OpenRequestSource | null;
   choices: Choices;
 }
 
@@ -83,6 +85,7 @@ export const useLinkSheet = defineStore('handoffs-sheet', () => {
         link: request.link,
         description: request.description,
         external: request.external,
+        source: request.source ?? null,
         choices: {},
       });
     } catch (error) {

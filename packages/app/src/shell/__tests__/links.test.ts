@@ -154,6 +154,24 @@ describe('links.open and open requests', () => {
     });
   });
 
+  // UI clarity audit 2, item 28 (02 §5.ba): the sheet words a link from the app's own OS notification differently, so
+  // the shell passes on where the main process says the link came from. Without a source, it's external.
+  it('passes on where an external link came from', async () => {
+    const { preload, send } = preloadWithOpenRequests();
+    app = await mountTestApp({ features, preload });
+    const seen = presenter(app);
+    const url = `${scheme}://shell/openTimeline?project=shop&env=production`;
+    send({ kind: 'url', url, source: 'notification' });
+    send({ kind: 'url', url, source: 'external' });
+    send({ kind: 'url', url });
+    await settle();
+    expect(seen.map((request) => [request.external, request.source])).toEqual([
+      [true, 'notification'],
+      [true, 'external'],
+      [true, undefined],
+    ]);
+  });
+
   it("drops run branch's pull request from a link, so its refs/pull ref runs as someone else's code", async () => {
     const { preload, send } = preloadWithOpenRequests();
     app = await mountTestApp({ features, preload });
