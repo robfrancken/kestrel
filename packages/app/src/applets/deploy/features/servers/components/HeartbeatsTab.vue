@@ -5,7 +5,7 @@ import { CommonButton, CommonSpinner } from '@suite/ui-kit';
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
+import EmptyState from '#app/shared/components/EmptyState.vue';
 import { useChangesOff } from '../composables/changes-off';
 import { canChange } from '../composables/view';
 import { useBackupsStore } from '../stores/backups';
@@ -108,7 +108,13 @@ const actionsOf = (slug: string): { id: string; request: ServerChangeRequest }[]
       :backups="backupSlugs"
       @close="form = null"
     />
-    <ErrorBlock v-if="store.error" :error="store.error" :title="t('deploy.server.heartbeats.error')" />
+    <EmptyState
+      v-if="store.error"
+      :title="t('deploy.server.heartbeats.error')"
+      :error="store.error"
+      :retry="() => page.serverId !== null && store.load(page.serverId)"
+      data-testid="deploy.server.heartbeats.loadFailed"
+    />
     <p
       v-else-if="list === null"
       class="text-text-2 flex items-center gap-2 text-sm"

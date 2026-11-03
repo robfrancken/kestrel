@@ -2,6 +2,7 @@ import { isSuiteError, type PluginVersionListing } from '@suite/contracts';
 import { shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { errorText } from '#app/shared/error-text';
 import { useConnectionsStore } from '#app/shell/stores/connections';
 import { useWorkspaceStore } from '#app/shell/stores/workspace';
 import type { FeatureContext } from '#app/shell/types';
@@ -25,7 +26,7 @@ export function useDriverActions(ctx: FeatureContext, drivers: Drivers) {
     ctx.toasts.show({
       kind: 'error',
       title: t('plugins.failed'),
-      ...(cause instanceof Error ? { description: cause.message } : {}),
+      ...(cause instanceof Error ? { description: errorText(cause, ctx.i18n) } : {}),
     });
 
   /** This window's open connections to any of the driver's engines. */

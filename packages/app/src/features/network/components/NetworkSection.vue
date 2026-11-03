@@ -13,6 +13,7 @@ import {
 import { onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { errorText } from '#app/shared/error-text';
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
 import StatusPill from '#app/shared/components/StatusPill.vue';
 import { formatDateTime } from '#app/shared/dates';
@@ -85,7 +86,7 @@ async function exportLedger(): Promise<void> {
     shell.toasts.show({
       kind: 'error',
       title: t('network.exportFailed'),
-      ...(cause instanceof Error ? { description: cause.message } : {}),
+      ...(cause instanceof Error ? { description: errorText(cause, shell.i18n) } : {}),
     });
   }
 }

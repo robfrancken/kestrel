@@ -105,7 +105,12 @@ function edit(): void {
       >
         {{ shownTunnelNote }}
       </p>
-      <ErrorBlock v-if="ui.opening.error" :error="ui.opening.error" data-testid="connections.opening.error" />
+      <ErrorBlock
+        v-if="ui.opening.error"
+        :error="ui.opening.error"
+        :hide-next-step="guidance !== null || ui.opening.error.code === 'SSH_HOST_KEY_MISMATCH'"
+        data-testid="connections.opening.error"
+      />
       <p v-if="guidance" class="text-muted-foreground text-sm" data-testid="connections.opening.cloudHint">
         {{ t(guidance) }}
       </p>

@@ -6,6 +6,7 @@ import {
   type SuiteError,
 } from '@suite/contracts';
 
+import { errorText } from '#app/shared/error-text';
 import { formatDateTime } from '#app/shared/dates';
 import type { FeatureContext } from '#app/shell/types';
 
@@ -54,7 +55,7 @@ export function failureText(error: SuiteError, i18n: FeatureContext['i18n']): st
     const text = i18n.t(key);
     if (text !== key) return text;
   }
-  return error.hint ? `${error.message} ${error.hint}` : error.message;
+  return errorText(error, i18n);
 }
 
 /**

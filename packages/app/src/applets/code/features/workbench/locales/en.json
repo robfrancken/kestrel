@@ -2,7 +2,7 @@
   "code": {
     "scratchpad": {
       "defaultName": "Scratchpad {n}",
-      "sharedBanner": "Shared from the Project folder: edits are saved only when you choose Save.",
+      "sharedBanner": "Shared from the Project folder: edits are saved only when you choose Save shared file.",
       "retry": "Retry"
     },
     "saveToRepository": {
@@ -51,7 +51,7 @@
       "sharedEmpty": "Share in the Project folder puts a scratchpad here.",
       "globalEmpty": "No global scratchpads yet.",
       "sharedBadge": "shared",
-      "sharedBadgeHint": "A file in the Project folder: edits stay here until you choose Save.",
+      "sharedBadgeHint": "A file in the Project folder: edits stay here until you choose Save shared file.",
       "shareHint": "Writes it to the Project folder as a .php file. Commit it to share it: {brand} doesn’t commit.",
       "actions": "Actions for {name}",
       "open": "Open",
@@ -138,7 +138,7 @@
     "targetDialog": {
       "title": "Target for {environment}",
       "description": "Where runs in this environment happen. It’s kept in the project file, so everyone on the Project shares it.",
-      "noFile": "Targets are kept in the project file, which {project} doesn’t have yet. Save it to the repository first.",
+      "noFile": "Targets are kept in the project file, which {project} doesn’t have yet. Save project file creates it.",
       "invalidFile": "The project file of {project} has an error. Fix it, then configure the target.",
       "writeFile": "Save project file",
       "kind": "Runs",

@@ -1,4 +1,12 @@
-import type { CORE_METHODS, NodeRuntime, ParamsOf, PhpRuntime, Site, SiteRuntime } from '@suite/contracts';
+import type {
+  CORE_METHODS,
+  NodeRuntime,
+  ParamsOf,
+  PhpRuntime,
+  Site,
+  SiteRuntime,
+  SuiteError,
+} from '@suite/contracts';
 import { defineStore } from 'pinia';
 import { computed, shallowRef, watch } from 'vue';
 
@@ -26,6 +34,8 @@ export const useSitesStore = defineStore('sites.manager', () => {
   const settings = useSettingsStore();
   const sites = shallowRef<Site[]>([]);
   const loaded = shallowRef(false);
+  /** Why the last list failed, until one succeeds: the manager shows it with Retry instead of a blank pane. */
+  const loadError = shallowRef<SuiteError | null>(null);
   const runtimes = shallowRef<{ php: PhpRuntime[]; node: NodeRuntime[] } | null>(null);
 
   /** The window's Project, while Projects are on (as the code applet reads it). */
@@ -51,12 +61,18 @@ export const useSitesStore = defineStore('sites.manager', () => {
     const ctx = manager();
     const asked = (listed += 1);
     const project = projectId.value;
-    const list = await tryCore('sites.error.load', () =>
-      ctx.core.sites.list(project === null ? {} : { projectId: project }),
+    const list = await tryCore(
+      'sites.error.load',
+      () => ctx.core.sites.list(project === null ? {} : { projectId: project }),
+      (error) => {
+        if (asked === listed) loadError.value = error;
+        return false;
+      },
     );
     if (list === undefined || asked !== listed) return;
     sites.value = list;
     loaded.value = true;
+    loadError.value = null;
   }
 
   /** One site again: its URL and runtime pick come from the core. Gone: dropped from the list. */
@@ -144,6 +160,7 @@ export const useSitesStore = defineStore('sites.manager', () => {
   return {
     sites,
     loaded,
+    loadError,
     runtimes,
     projectId,
     byId,

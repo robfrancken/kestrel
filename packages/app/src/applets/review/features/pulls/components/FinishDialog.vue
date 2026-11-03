@@ -196,7 +196,11 @@ const links = computed(() => {
       <CommonDialogHeader>
         <CommonDialogTitle>{{ t('review.finish.title') }}</CommonDialogTitle>
         <CommonDialogDescription v-if="session">{{
-          ht('review.finish.description', { number: session.number, sha: sha7(session.testedSha) })
+          ht('review.finish.description', {
+            number: session.number,
+            sha: sha7(session.testedSha),
+            post: postLabel,
+          })
         }}</CommonDialogDescription>
       </CommonDialogHeader>
 

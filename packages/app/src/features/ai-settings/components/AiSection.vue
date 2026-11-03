@@ -4,6 +4,7 @@ import { CommonLabel, CommonSwitch } from '@suite/ui-kit';
 import { onMounted, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { errorText } from '#app/shared/error-text';
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
 import SettingNumberField from '#app/shared/components/SettingNumberField.vue';
 import { useCore, useShell } from '#app/shell/use-shell';
@@ -33,7 +34,7 @@ const failed = (cause: unknown): void =>
   shell.toasts.show({
     kind: 'error',
     title: t('ai-settings.saveFailed'),
-    ...(cause instanceof Error ? { description: cause.message } : {}),
+    ...(cause instanceof Error ? { description: errorText(cause, shell.i18n) } : {}),
   });
 /** Runs a change, saying so in a toast when the core refuses it. */
 const change = (run: () => Promise<unknown>): Promise<void> => run().then(() => undefined, failed);

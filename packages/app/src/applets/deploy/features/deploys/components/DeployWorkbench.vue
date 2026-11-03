@@ -3,6 +3,7 @@ import { CommonResizableHandle, CommonResizablePanel, CommonResizablePanelGroup 
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import EmptyState from '#app/shared/components/EmptyState.vue';
 import LazyFeatureComponent from '#app/shell/components/LazyFeatureComponent.vue';
 import { useShell, useShellInternal } from '#app/shell/use-shell';
 import { useWorkspaceStore } from '#app/shell/stores/workspace';
@@ -45,6 +46,8 @@ function onResize(size: number): void {
 }
 
 const openProject = (): void => void ctx.commands.execute('projects.open').catch(() => undefined);
+const showOverview = (): void =>
+  void ctx.commands.execute('projects.showOverview', { projectId: store.projectId }).catch(() => undefined);
 </script>
 
 <template>
@@ -54,6 +57,7 @@ const openProject = (): void => void ctx.commands.execute('projects.open').catch
       v-if="store.projectId === null"
       state="noProject"
       :title="t('deploy.empty.noProject')"
+      :description="t('deploy.empty.noProjectHelp')"
       :action="t('deploy.empty.openProject')"
       command-id="projects.open"
       @action="openProject"
@@ -84,6 +88,21 @@ const openProject = (): void => void ctx.commands.execute('projects.open').catch
           />
           <RunView v-else-if="ui.runId !== null" :key="ui.runId" />
           <TargetView v-else-if="ui.shown" :key="ui.shown.environmentKey" :target="ui.shown" />
+          <EmptyState
+            v-else-if="store.loadError"
+            :title="t('deploy.empty.loadFailed')"
+            :error="store.loadError"
+            :retry="store.refresh"
+            data-testid="deploy.empty.loadFailed"
+          />
+          <DeployEmpty
+            v-else-if="store.loaded"
+            state="noEnvironments"
+            :title="t('deploy.empty.noEnvironments', { project: store.project?.name ?? '' })"
+            :action="t('deploy.empty.showOverview')"
+            command-id="projects.showOverview"
+            @action="showOverview"
+          />
         </div>
       </CommonResizablePanel>
     </CommonResizablePanelGroup>

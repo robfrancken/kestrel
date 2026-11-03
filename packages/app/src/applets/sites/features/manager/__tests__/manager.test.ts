@@ -166,6 +166,7 @@ describe('empty states and Add site', () => {
     app = await mountSites({ project: null, scenario: 'projects' });
     await showSites(app);
     await waitFor('sites.empty.add');
+    expect(textOf('sites.empty.none')).toContain('Sites you add are listed in the sidebar.');
     await click('sites.empty.add');
     await waitFor('sites.add.dialog');
   });

@@ -3,6 +3,7 @@ import type { ResolvedEnvironment } from '@suite/contracts';
 import { computed, shallowRef, watch, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { errorText } from '#app/shared/error-text';
 import { rankCommands, rankVerbs } from '#app/services/commands';
 import { fuzzyMatch } from '#app/services/fuzzy';
 import HighlightedText from '#app/shared/components/palette/HighlightedText.vue';
@@ -48,7 +49,7 @@ const failed = (title: string) => (error: unknown) =>
   shell.toasts.show({
     kind: 'error',
     title,
-    description: error instanceof Error ? error.message : String(error),
+    description: error instanceof Error ? errorText(error, shell.featureContext.i18n) : String(error),
   });
 
 const verbEntries = computed((): Entry[] => {

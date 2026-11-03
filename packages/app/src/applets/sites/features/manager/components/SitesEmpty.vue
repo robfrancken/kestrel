@@ -23,6 +23,7 @@ const projectName = computed(() => project.value?.name ?? '');
     <EmptyState
       v-if="store.projectId !== null"
       :title="t('sites.empty.project', { name: projectName })"
+      :description="t('sites.empty.projectHelp')"
       data-testid="sites.empty.project"
     >
       <div class="flex items-center justify-center gap-2.5">
@@ -36,7 +37,12 @@ const projectName = computed(() => project.value?.name ?? '');
         <ShortcutHint command-id="sites.add" />
       </div>
     </EmptyState>
-    <EmptyState v-else :title="t('sites.empty.none')" data-testid="sites.empty.none">
+    <EmptyState
+      v-else
+      :title="t('sites.empty.none')"
+      :description="t('sites.empty.noneHelp')"
+      data-testid="sites.empty.none"
+    >
       <div class="flex items-center justify-center gap-2.5">
         <CommonButton data-testid="sites.empty.add" @click="ui.openAdd()">{{
           t('sites.add.submit')

@@ -5,7 +5,6 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import EmptyState from '#app/shared/components/EmptyState.vue';
-import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
 import { useHostText } from '../composables/nouns';
 import type { EmptyState as State } from '../composables/model';
 import { useReviewStore } from '../stores/review';
@@ -80,7 +79,10 @@ const action = computed((): { label: string; run(): void } | null => {
       return { label: t('review.empty.tryAgain'), run: () => store.runCommand('review.refresh') };
     case 'noPulls':
       return store.filter === 'all'
-        ? null
+        ? {
+            label: t('review.command.chooseRepository'),
+            run: () => store.runCommand('review.chooseRepository'),
+          }
         : { label: t('review.empty.showAll'), run: () => store.setFilter('all') };
     default:
       return null;
@@ -90,9 +92,12 @@ const action = computed((): { label: string; run(): void } | null => {
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col p-4" :data-testid="`review.empty.${state}`">
-    <div v-if="state === 'error' && store.pullsError" class="m-auto w-full max-w-xl">
-      <ErrorBlock :error="store.pullsError" :title="t('review.error.pulls')" />
-    </div>
+    <EmptyState
+      v-if="state === 'error' && store.pullsError"
+      :title="t('review.error.pulls')"
+      :error="store.pullsError"
+      :retry="() => store.runCommand('review.refresh')"
+    />
     <EmptyState v-else :title="sentence">
       <div v-if="action" class="flex justify-center">
         <CommonButton data-testid="review.empty.action" @click="action.run()">{{

@@ -66,7 +66,7 @@ function onDatabase(value: string): void {
   if (value !== session.value?.database)
     void switchDatabase(props.tab.sessionHandle, value, {
       toasts: shell.toasts,
-      t: (key) => t(key),
+      t: (key, params) => t(key, params ?? {}),
     });
 }
 function onSchema(value: string): void {

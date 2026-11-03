@@ -50,6 +50,10 @@ describe('the finish dialog', () => {
     expect(byTestId('review.finish.warnings')).toBeNull();
     // UI clarity audit items 50–51: Post names the host and the account, and each verdict says what it posts.
     expect(byTestId('review.finish.post')?.textContent?.trim()).toBe('Post to github.com as @ana');
+    // The description names the button by the label it shows.
+    expect(byTestId('review.finish.dialog')?.textContent).toContain(
+      'Nothing is posted until you press Post to github.com as @ana.',
+    );
     expect(byTestId('review.finish.verdict.approve.hint')?.textContent).toContain('passing check');
     expect(byTestId('review.finish.verdict.requestChanges.hint')?.textContent).toContain('failing check');
     expect(byTestId('review.finish.verdict.comment.hint')?.textContent).toContain('no approval and no check');

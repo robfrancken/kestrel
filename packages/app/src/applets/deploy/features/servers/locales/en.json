@@ -18,6 +18,7 @@
       "refresh": "Refresh",
       "probedAt": "Read {time}",
       "missing": "This server is no longer saved.",
+      "notRead": "This server hasn’t been read yet. Refresh reads it.",
       "sudoRequired": "Changes to {server} need root or passwordless sudo.",
       "sudoHint": "Add “{user} ALL=(ALL) NOPASSWD: ALL” to its sudoers file. {brand} never asks for a sudo password.",
       "sameMachine": "Use {server} for server changes: it’s the same machine.",
@@ -738,7 +739,7 @@
         "cancel": "Couldn’t cancel provisioning",
         "save": "Couldn’t save the server"
       },
-      "fromAudit": "From the audit: {finding}. {module} fixes it: review the profile, then Plan. Nothing changes on the server until you Provision.",
+      "fromAudit": "From the audit: {finding}. {module} fixes it: review the profile, then Plan. Nothing changes on the server until you apply the plan’s change sets.",
       "applyHint": "Changes {server} now, one module at a time. Modules that finish stay applied, even if a later one fails."
     },
     "audit": {

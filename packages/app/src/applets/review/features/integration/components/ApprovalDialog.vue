@@ -14,6 +14,7 @@ import { toSuiteError } from '@suite/contracts';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { errorText } from '#app/shared/error-text';
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
 import StatusPill from '#app/shared/components/StatusPill.vue';
 import { formatDateTime } from '#app/shared/dates';
@@ -96,7 +97,7 @@ async function openLink(url: string): Promise<void> {
     ctx.toasts.show({
       kind: 'error',
       title: t('review.approval.openFailed'),
-      description: toSuiteError(error).message,
+      description: errorText(toSuiteError(error), ctx.i18n),
     });
   }
 }

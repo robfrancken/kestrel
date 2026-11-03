@@ -3,6 +3,7 @@ import type { DeepLink, DeepLinkProblem, HandoffEnvelope } from '@suite/contract
 import { defineStore } from 'pinia';
 import { shallowRef } from 'vue';
 
+import { errorText } from '#app/shared/error-text';
 import type { FeatureContext, LinkPresenter, LinkRequest } from '#app/shell/types';
 import { resolveLink, type Choices, type Resolution } from './resolve';
 
@@ -52,7 +53,7 @@ export const useLinkSheet = defineStore('handoffs-sheet', () => {
       ctx?.toasts.show({
         kind: 'error',
         title: ctx.i18n.t('handoffs.sheet.failed'),
-        ...(error instanceof Error ? { description: error.message } : {}),
+        ...(error instanceof Error ? { description: errorText(error, ctx.i18n) } : {}),
       });
     }
   };
@@ -89,7 +90,7 @@ export const useLinkSheet = defineStore('handoffs-sheet', () => {
       ctx.toasts.show({
         kind: 'error',
         title: ctx.i18n.t('handoffs.sheet.failed'),
-        ...(error instanceof Error ? { description: error.message } : {}),
+        ...(error instanceof Error ? { description: errorText(error, ctx.i18n) } : {}),
       });
     }
   };

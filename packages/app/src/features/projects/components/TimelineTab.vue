@@ -22,6 +22,11 @@ const projectId = computed(() => props.project.id);
 const filter = computed({ get: () => ui.timelineFilter, set: (value) => (ui.timelineFilter = value) });
 const timeline = useTimeline(ctx, projectId, filter);
 
+const filtered = computed(() => Object.values(filter.value).some((value) => value !== undefined));
+function clearFilters(): void {
+  filter.value = {};
+}
+
 const openLink = (link: string): void =>
   void ctx.links.open(link, { external: false }).catch(() => undefined);
 </script>
@@ -57,6 +62,35 @@ const openLink = (link: string): void =>
     <p v-if="timeline.loading.value" class="text-text-2 text-sm" data-testid="projects.timeline.loading">
       {{ t('projects.timeline.loading') }}
     </p>
+    <div
+      v-else-if="timeline.events.value.length === 0 && timeline.failed.value"
+      class="text-text-2 flex flex-wrap items-center gap-2 text-sm"
+      role="alert"
+      data-testid="projects.timeline.failed"
+    >
+      {{ t('projects.timeline.failed') }}
+      <CommonButton
+        size="xs"
+        variant="outline"
+        data-testid="projects.timeline.retry"
+        @click="timeline.reload()"
+        >{{ t('projects.timeline.retry') }}</CommonButton
+      >
+    </div>
+    <div
+      v-else-if="timeline.events.value.length === 0 && filtered"
+      class="text-text-2 flex flex-wrap items-center gap-2 text-sm"
+      data-testid="projects.timeline.noMatch"
+    >
+      {{ t('projects.timeline.noMatch') }}
+      <CommonButton
+        size="xs"
+        variant="outline"
+        data-testid="projects.timeline.clearFilters"
+        @click="clearFilters"
+        >{{ t('projects.timeline.clearFilters') }}</CommonButton
+      >
+    </div>
     <p
       v-else-if="timeline.events.value.length === 0"
       class="text-text-2 text-sm"

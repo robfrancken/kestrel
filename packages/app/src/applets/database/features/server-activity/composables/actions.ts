@@ -6,6 +6,7 @@ import {
   type SuiteError,
 } from '@suite/contracts';
 
+import { errorText } from '#app/shared/error-text';
 import { visibleControls } from '#app/shared/controls';
 import type { FeatureContext } from '#app/shell/types';
 
@@ -103,7 +104,7 @@ export async function explainProcess(
           : reason === 'processGone'
             ? 'serverActivity.kill.gone'
             : 'serverActivity.explain.failed';
-    ctx.toasts.show({ kind: 'error', title: ctx.i18n.t(title), description: error.message });
+    ctx.toasts.show({ kind: 'error', title: ctx.i18n.t(title), description: errorText(error, ctx.i18n) });
   }
 }
 
@@ -201,7 +202,7 @@ async function kill(
           : error.code === 'READ_ONLY_VIOLATION'
             ? ctx.i18n.t('serverActivity.kill.readOnly')
             : ctx.i18n.t('serverActivity.kill.failed');
-    ctx.toasts.show({ kind: 'error', title, description: error.message });
+    ctx.toasts.show({ kind: 'error', title, description: errorText(error, ctx.i18n) });
     return 'failed';
   }
 }
