@@ -58,6 +58,12 @@ const applyBlocked = computed(() => {
   if (!review.isCurrent(props.op)) return t('structure.review.blocked.stale');
   return null;
 });
+// Apply is off in these states. A failed preview gives a reason but leaves Apply as it was, so the reason only
+// shows while Apply is off.
+const applyOff = computed(
+  () =>
+    props.blocked !== null || loading.value || busy.value || count.value === 0 || !review.isCurrent(props.op),
+);
 
 async function load(): Promise<void> {
   if (props.blocked !== null) {
@@ -137,7 +143,8 @@ onBeforeUnmount(() => {
         <CommonButton
           v-if="!failure"
           :variant="destructive ? 'destructive' : 'default'"
-          :disabled="blocked !== null || loading || busy || count === 0 || !review.isCurrent(op)"
+          :disabled="applyOff"
+          :disabled-reason="applyOff ? applyBlocked : null"
           data-testid="structure.review.apply"
           @click="apply"
         >

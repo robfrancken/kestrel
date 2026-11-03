@@ -113,23 +113,15 @@ function clear(): void {
         <Code class="size-3" />
         {{ t('tableBrowser.filters.showSql') }}
       </CommonButton>
-      <!-- A disabled button gets no pointer events: the wrapper carries the reason's tooltip. -->
-      <span
-        class="inline-flex"
-        :title="clearBlocked ?? undefined"
-        :tabindex="clearBlocked ? 0 : undefined"
-        data-testid="tableBrowser.filters.clear.reason"
+      <CommonButton
+        size="xs"
+        variant="ghost"
+        :disabled-reason="clearBlocked"
+        data-testid="tableBrowser.filters.clear"
+        @click="clear"
       >
-        <CommonButton
-          size="xs"
-          variant="ghost"
-          :disabled="clearBlocked !== null"
-          data-testid="tableBrowser.filters.clear"
-          @click="clear"
-        >
-          {{ t('tableBrowser.filters.clear') }}
-        </CommonButton>
-      </span>
+        {{ t('tableBrowser.filters.clear') }}
+      </CommonButton>
       <CommonButton size="xs" data-testid="tableBrowser.filters.applyAll" @click="controller.applyDraft()">
         {{ t('tableBrowser.filters.applyAll') }}
       </CommonButton>
@@ -162,7 +154,7 @@ function clear(): void {
           </p>
           <CommonButton
             variant="outline"
-            :disabled="openBlocked !== null"
+            :disabled-reason="openBlocked"
             data-testid="tableBrowser.filters.openInQuery"
             @click="openInQuery"
           >

@@ -24,23 +24,15 @@ const deleteBlocked = computed(() => {
     <CommonButton variant="ghost" class="h-6 text-xs" :data-testid="id('addRow')" @click="editing.addRow()">
       {{ t('query.edits.addRow') }}
     </CommonButton>
-    <!-- A disabled button gets no pointer events: the wrapper carries the reason's tooltip. -->
-    <span
-      class="inline-flex"
-      :title="deleteBlocked ?? undefined"
-      :tabindex="deleteBlocked ? 0 : undefined"
-      :data-testid="id('delete.reason')"
+    <CommonButton
+      variant="ghost"
+      class="h-6 text-xs"
+      :disabled-reason="deleteBlocked"
+      :data-testid="id('delete')"
+      @click="editing.deleteSelected()"
     >
-      <CommonButton
-        variant="ghost"
-        class="h-6 text-xs"
-        :disabled="deleteBlocked !== null"
-        :data-testid="id('delete')"
-        @click="editing.deleteSelected()"
-      >
-        {{ t('query.edits.delete') }}
-      </CommonButton>
-    </span>
+      {{ t('query.edits.delete') }}
+    </CommonButton>
     <template v-if="pending > 0">
       <CommonBadge variant="secondary" class="tabular-nums" :data-testid="id('pending')">
         {{ t('query.edits.pending', { count: pending }, pending) }}

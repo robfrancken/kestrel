@@ -10,6 +10,7 @@ import {
   waitFor,
   type TestApp,
 } from './helpers';
+import { off } from '#app/shell/__tests__/tooltip';
 
 // Review changes when structure.preview fails (review of #543): the dialog says the changes couldn't be prepared,
 // rather than "No statements to apply" or a wait that never ends.
@@ -46,6 +47,6 @@ describe('a failed preview', () => {
       ),
     );
     expect(byTestId('structure.review')?.textContent).toContain('the core went away');
-    expect(byTestId('structure.review.apply')?.hasAttribute('disabled')).toBe(true);
+    expect(off('structure.review.apply')).toBe(true);
   });
 });

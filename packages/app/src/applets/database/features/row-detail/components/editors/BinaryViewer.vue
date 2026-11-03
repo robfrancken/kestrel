@@ -33,7 +33,7 @@ const grouped = computed(() => (props.hex.match(/.{1,2}/g) ?? []).join(' '));
         size="xs"
         variant="outline"
         class="self-start"
-        :disabled="saveBlocked !== null"
+        :disabled-reason="saveBlocked"
         :data-testid="`${testId}.save`"
         @click="emit('save')"
       >

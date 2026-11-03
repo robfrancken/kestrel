@@ -69,23 +69,15 @@ async function openAsQuery(): Promise<void> {
           <ClipboardCopy class="size-4" aria-hidden="true" />
           {{ t('sqlReview.copy') }}
         </CommonButton>
-        <!-- A disabled button gets no pointer events: the wrapper carries the reason's tooltip. -->
-        <span
-          class="inline-flex"
-          :title="openBlocked ?? undefined"
-          :tabindex="openBlocked ? 0 : undefined"
-          data-testid="sqlReview.openAsQuery.reason"
+        <CommonButton
+          variant="outline"
+          :disabled-reason="openBlocked"
+          data-testid="sqlReview.openAsQuery"
+          @click="openAsQuery"
         >
-          <CommonButton
-            variant="outline"
-            :disabled="!canOpen"
-            data-testid="sqlReview.openAsQuery"
-            @click="openAsQuery"
-          >
-            <SquareTerminal class="size-4" aria-hidden="true" />
-            {{ t('sqlReview.openAsQuery') }}
-          </CommonButton>
-        </span>
+          <SquareTerminal class="size-4" aria-hidden="true" />
+          {{ t('sqlReview.openAsQuery') }}
+        </CommonButton>
       </div>
     </header>
 

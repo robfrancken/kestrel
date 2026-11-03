@@ -332,7 +332,7 @@ async function save(): Promise<void> {
         <CommonButton
           size="xs"
           variant="link"
-          :disabled="storedBlocked !== null"
+          :disabled-reason="storedBlocked"
           :data-testid="`${testId}.load`"
           @click="loadFull"
         >
