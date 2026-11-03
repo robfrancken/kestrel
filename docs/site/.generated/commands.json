@@ -693,7 +693,7 @@
     },
     {
       "id": "code.saveToRepository",
-      "title": "Save to repository",
+      "title": "Share in the Project folder",
       "category": "{applet.code}",
       "applet": "code",
       "keys": {
@@ -2455,7 +2455,7 @@
     },
     {
       "id": "serverActivity.cancelQuery",
-      "title": "Cancel the selected session's query",
+      "title": "Stop the selected session's query",
       "category": "Server activity",
       "applet": "database",
       "keys": {
@@ -2663,7 +2663,7 @@
     },
     {
       "id": "structure.editDefinition",
-      "title": "Edit definition",
+      "title": "Edit definition in a query tab",
       "category": "Structure",
       "applet": "database",
       "keys": {
