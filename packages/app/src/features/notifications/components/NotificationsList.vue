@@ -7,7 +7,7 @@ import {
   CommonTooltipProvider,
   CommonTooltipTrigger,
 } from '@suite/ui-kit';
-import { CircleAlert, CircleCheck, Info } from '@lucide/vue';
+import { ChevronRight, CircleAlert, CircleCheck, Info } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -16,7 +16,8 @@ import { openNotification } from '../composables/notifications';
 import { useNotificationsStore } from '../stores/notifications';
 
 // The notification list (suite principles §7): newest first, with level, title, body and how long ago, as plain text.
-// An entry with a link opens it in this window and is marked read; Mark all read clears the count everywhere.
+// An entry with a link opens it in this window and is marked read, and shows a chevron (UI clarity audit 2, item 24);
+// Mark all read clears the count everywhere.
 const ctx = useShell();
 const store = useNotificationsStore();
 const { t } = useI18n();
@@ -80,7 +81,7 @@ const markAllTip = computed(() =>
       >
         <button
           type="button"
-          class="hover:bg-surface-3 focus-visible:ring-accent-ring grid w-full grid-cols-[auto_1fr] gap-x-2 px-3 py-2 text-left text-sm focus-visible:ring-2 focus-visible:outline-none"
+          class="hover:bg-surface-3 focus-visible:ring-accent-ring grid w-full grid-cols-[auto_1fr_auto] gap-x-2 px-3 py-2 text-left text-sm focus-visible:ring-2 focus-visible:outline-none"
           :class="notification.read ? 'text-text-2' : 'text-text'"
           :data-testid="`notifications.item.${notification.id}`"
           @click="choose(notification)"
@@ -99,6 +100,14 @@ const markAllTip = computed(() =>
               notification.body
             }}</span>
             <time class="text-text-3 text-xs" :datetime="notification.at">{{ ago(notification.at) }}</time>
+          </span>
+          <span
+            v-if="notification.link !== null"
+            class="text-text-3 self-center"
+            :data-testid="`notifications.item.${notification.id}.opens`"
+          >
+            <ChevronRight class="size-4" aria-hidden="true" />
+            <span class="sr-only">{{ t('notifications.opens') }}</span>
           </span>
         </button>
       </li>

@@ -89,7 +89,7 @@ const RENEW_MS = 24 * 60 * 60 * 1000;
  * The link a site's page offers: `sites.openSite` for its Project environment, which resolves the site through the
  * environment's link (the command takes no site id); null for a site without one.
  */
-function openSiteLink(record: SiteRecord, store: Pick<AppStore, 'projects'>): string | null {
+export function openSiteLink(record: SiteRecord, store: Pick<AppStore, 'projects'>): string | null {
   const project = record.projectId === null ? null : store.projects.get(record.projectId);
   if (!project || record.environmentKey === null) return null;
   return formatDeepLink(

@@ -64,6 +64,7 @@ import { ensureRecipeApproved, recipeApproval } from './recipe/approval';
 import { readSitesSection, saveSitesSection } from './recipe/section';
 import { suggestRecipe } from './recipe/suggest';
 import { createSiteLogs, type SiteLogs } from './logs';
+import { crashLoopNotice } from './notices';
 import { stoppedRuntime } from './machine';
 import { createManagedService, installFromRung, type ManagedService } from './managed';
 import { ENV_MAX_BYTES, nativeServiceOf } from './native/service';
@@ -315,15 +316,7 @@ export function sitesService(core: CoreServices): SitesService {
     const record = store.sites.get(siteId);
     if (!record) return;
     try {
-      internals.notifications.post({
-        applet: 'sites',
-        level: 'error',
-        title: `${record.name}’s ${key} process keeps crashing`.slice(0, 200),
-        body: 'It exited five times in two minutes, so it is no longer restarted. Its last lines are in its log.',
-        link: null,
-        projectId: record.projectId,
-        environmentKey: record.environmentKey,
-      });
+      internals.notifications.post(crashLoopNotice(record, key, store));
     } catch (error) {
       logger.warn('Posting a crash-loop notification failed', { code: errorCode(error) });
     }
