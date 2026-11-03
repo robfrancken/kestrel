@@ -57,6 +57,8 @@ const editDisabledReason = computed(() => {
       return t('tableBrowser.banner.noKey');
     case 'asyncMutations':
       return t('tableBrowser.banner.asyncMutations');
+    case 'loading':
+      return t('tableBrowser.banner.loading');
     default:
       return '';
   }

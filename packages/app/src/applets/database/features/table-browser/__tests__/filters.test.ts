@@ -129,6 +129,34 @@ describe('the filter bar', () => {
     });
   });
 
+  it('says why Clear is disabled, and drops the reason once there is a condition to clear', async () => {
+    app = await mountTable();
+    const controller = await openTable(app, sqliteRef('customers'));
+    controller.setFiltersOpen(true);
+    await waitFor('tableBrowser.filters');
+    const reason = (): string | null =>
+      byTestId('tableBrowser.filters.clear.reason')?.getAttribute('title') ?? null;
+    expect(reason()).toBe('No filters to clear');
+    expect(byTestId('tableBrowser.filters.clear')?.hasAttribute('disabled')).toBe(true);
+    controller.addCondition('id');
+    await settle();
+    expect(reason()).toBeNull();
+    expect(byTestId('tableBrowser.filters.clear')?.hasAttribute('disabled')).toBe(false);
+  });
+
+  it('says why "Open in new query tab" is disabled without the query editor', async () => {
+    app = await mountTable();
+    const controller = await openTable(app, sqliteRef('customers'));
+    controller.setFiltersOpen(true);
+    await settle();
+    await click('tableBrowser.filters.showSql');
+    await eventually(() => expect(controller.sqlPreview.value).not.toBe(''));
+    expect(byTestId('tableBrowser.filters.openInQuery')?.hasAttribute('disabled')).toBe(true);
+    expect(text('tableBrowser.filters.openInQuery.reason')).toBe(
+      "Opening needs the query editor, which isn't loaded",
+    );
+  });
+
   it('shows a value input suited to the column kind, and Enter applies', async () => {
     app = await mountTable();
     const controller = await openTable(app, sqliteRef('customers'));
@@ -272,6 +300,7 @@ describe('the filter bar', () => {
     await eventually(() => expect(controller.sqlPreview.value).not.toBe(''));
     expect(document.body.textContent).not.toContain('table.sql');
     expect(preview.classList.contains('min-w-0')).toBe(true);
+    expect(byTestId('tableBrowser.filters.openInQuery.reason')).toBeNull();
     await click('tableBrowser.filters.openInQuery');
     expect(calls).toEqual([
       { sql: controller.sqlPreview.value, connectionId: sqliteRef('customers').connectionId },

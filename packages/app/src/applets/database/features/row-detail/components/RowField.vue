@@ -136,6 +136,12 @@ const storedAt = computed<{ resultId: string; row: number } | null>(() => {
   return props.row.resultId === null ? null : { resultId: props.row.resultId, row: props.row.rowIndex };
 });
 const inResult = computed(() => storedAt.value !== null);
+// UI clarity: why Load full value and Save to file… are disabled, or null when they aren't.
+const storedBlocked = computed(() =>
+  inResult.value ? null : bulk.value ? t('rowDetail.field.oneRow') : t('rowDetail.field.notStored'),
+);
+// Why NULL can't be ticked on a NOT NULL column (a read-only field says why elsewhere), or null.
+const nullBlocked = computed(() => (props.column.nullable === false ? t('rowDetail.field.notNull') : null));
 /** A commit changed the row: no stored row holds its values, so only running the query again shows them in full.
  *  Load and Save aren't offered; a hint says so instead. */
 const committed = computed(() => props.row.stored === null && !bulk.value);
@@ -295,7 +301,11 @@ async function save(): Promise<void> {
       >
         {{ t('rowDetail.field.default') }}
       </CommonButton>
-      <label class="text-text-2 flex items-center gap-1 text-xs">
+      <label
+        class="text-text-2 flex items-center gap-1 text-xs"
+        :title="nullBlocked ?? undefined"
+        :data-testid="`${testId}.null.reason`"
+      >
         <CommonCheckbox
           :model-value="nullState"
           :disabled="!editable || column.nullable === false"
@@ -318,22 +328,24 @@ async function save(): Promise<void> {
     <p v-if="large" class="text-text-2 flex items-center gap-2 text-xs" :data-testid="`${testId}.large`">
       {{ t('rowDetail.field.large', { size: new Intl.NumberFormat().format(large.size) }) }}
       <span v-if="committed" :data-testid="`${testId}.hint`">{{ t('rowDetail.field.rerun') }}</span>
-      <CommonButton
-        v-else
-        size="xs"
-        variant="link"
-        :disabled="!inResult"
-        :data-testid="`${testId}.load`"
-        @click="loadFull"
-      >
-        {{ t('rowDetail.field.load') }}
-      </CommonButton>
+      <template v-else>
+        <CommonButton
+          size="xs"
+          variant="link"
+          :disabled="storedBlocked !== null"
+          :data-testid="`${testId}.load`"
+          @click="loadFull"
+        >
+          {{ t('rowDetail.field.load') }}
+        </CommonButton>
+        <span v-if="storedBlocked" :data-testid="`${testId}.load.reason`">{{ storedBlocked }}</span>
+      </template>
     </p>
     <BinaryViewer
       v-if="editorKind === 'binary' && !isNull && !mixed"
       :size="binary.size"
       :hex="binary.hex"
-      :can-save="inResult"
+      :save-blocked="storedBlocked"
       :hint="committed ? t('rowDetail.field.rerun') : undefined"
       :test-id="testId"
       :size-label="sizeLabel"

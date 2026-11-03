@@ -45,6 +45,8 @@ const canAskAi = computed(() => commands.enabled('ai.explainPlan'));
 const whySlow = (): void => void shell.commands.execute('ai.explainPlan').catch(() => undefined);
 
 const steps = computed(() => nodeCount(props.plan.root));
+// UI clarity: why Run and time it is disabled, or null when it isn't.
+const analyzeBlocked = computed(() => (props.running ? t('query.plan.toolbar.analyzeBlocked') : null));
 const VIEWS: PlanView[] = ['diagram', 'raw', 'byType', 'byTable'];
 const LAYOUTS: PlanLayout[] = ['tree', 'flame'];
 const MEASURES: WidthBy[] = ['time', 'cost'];
@@ -138,19 +140,27 @@ function pick<T extends string>(values: readonly T[], value: unknown, apply: (va
           >{{ t(`query.plan.widthBy.${value}`) }}</CommonToggleGroupItem
         >
       </CommonToggleGroup>
-      <CommonButton
+      <!-- A disabled button gets no pointer events: the wrapper carries the reason's tooltip. -->
+      <span
         v-if="canAnalyze"
-        variant="outline"
-        size="sm"
-        class="h-[30px]"
-        :disabled="running"
-        :title="t('query.plan.toolbar.analyzeHelp')"
-        data-testid="query.plan.toolbar.analyze"
-        @click="emit('analyze')"
+        class="inline-flex"
+        :title="analyzeBlocked ?? undefined"
+        :tabindex="analyzeBlocked ? 0 : undefined"
+        data-testid="query.plan.toolbar.analyze.reason"
       >
-        <Gauge class="size-4" aria-hidden="true" />
-        {{ t('query.plan.toolbar.analyze') }}
-      </CommonButton>
+        <CommonButton
+          variant="outline"
+          size="sm"
+          class="h-[30px]"
+          :disabled="analyzeBlocked !== null"
+          :title="t('query.plan.toolbar.analyzeHelp')"
+          data-testid="query.plan.toolbar.analyze"
+          @click="emit('analyze')"
+        >
+          <Gauge class="size-4" aria-hidden="true" />
+          {{ t('query.plan.toolbar.analyze') }}
+        </CommonButton>
+      </span>
       <CommonButton
         v-if="canAskAi"
         variant="outline"

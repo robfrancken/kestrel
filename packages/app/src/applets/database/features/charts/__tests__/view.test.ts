@@ -116,15 +116,53 @@ describe('the settings', () => {
     const pie = byTestId('charts.config.type.pie');
     expect(pie?.hasAttribute('disabled') || pie?.getAttribute('data-disabled') !== null).toBe(true);
     expect(pie?.getAttribute('title')).toBe('This chart can’t show the series and x axis chosen');
+    expect(byTestId('charts.config.addSeries.reason')).toBeNull();
     for (let i = 0; i < 5; i++) await click('charts.config.addSeries');
     await until(() => chart.spec.value?.series.length === 5);
     expect(byTestId('charts.config.addSeries')?.hasAttribute('disabled')).toBe(true);
+    expect(byTestId('charts.config.addSeries.reason')?.textContent?.trim()).toBe(
+      'This chart type takes at most 5 series',
+    );
     await click('charts.config.suggest');
     expect(chart.spec.value).toEqual({
       type: 'line',
       x: 'ordered_at',
       series: [{ column: 'total', aggregate: 'none' }],
     });
+  });
+});
+
+describe('disabled reasons', () => {
+  it('says why Remove series is disabled with one series, and drops the reason once there are two', async () => {
+    const { chart } = await chartOf('SELECT * FROM orders', {
+      type: 'line',
+      x: 'ordered_at',
+      series: [{ column: 'total', aggregate: 'none' }],
+    });
+    const reason = (): string | null =>
+      byTestId('charts.config.series.0.remove.reason')?.getAttribute('title') ?? null;
+    expect(reason()).toBe('A chart needs at least one series');
+    expect(byTestId('charts.config.series.0.remove')?.hasAttribute('disabled')).toBe(true);
+    await click('charts.config.addSeries');
+    await until(() => chart.spec.value?.series.length === 2);
+    await until(() => reason() === null);
+    expect(byTestId('charts.config.series.0.remove')?.hasAttribute('disabled')).toBe(false);
+  });
+
+  it('says why Export and Copy are disabled before a chart is drawn, and drops the reason once it is', async () => {
+    mounted = await mountChart();
+    const reason = (id: string): string | null =>
+      byTestId(`charts.toolbar.${id}.reason`)?.getAttribute('title') ?? null;
+    await until(() => byTestId('charts.empty') !== null);
+    expect(reason('export')).toBe('No chart is drawn yet');
+    expect(reason('copy')).toBe('No chart is drawn yet');
+    const { host, core } = mounted;
+    const result = await run(core, 'SELECT * FROM orders');
+    host.results.value = [result];
+    host.openedFrom.value = result.id;
+    await until(() => reason('export') === null);
+    expect(reason('copy')).toBeNull();
+    expect(byTestId('charts.toolbar.export')?.hasAttribute('disabled')).toBe(false);
   });
 });
 

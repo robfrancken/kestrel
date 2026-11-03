@@ -62,6 +62,23 @@ describe('query parameters', () => {
     expect(requests.params).toEqual([]);
   });
 
+  it('says why Run is disabled while a value does not parse, and drops the reason once it does', async () => {
+    app = await mountQuery();
+    const tab = await newTab(app, { sql: 'SELECT :id AS a' });
+    const running = tab.flow.runAll();
+    const select = (await waitFor('query.params.type.id')) as HTMLSelectElement;
+    select.value = 'number';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    await type('query.params.value.id', 'abc');
+    expect(byTestId('query.params.disabledReason')?.textContent?.trim()).toBe('Fix the value of :id first');
+    expect(byTestId('query.params.run')?.hasAttribute('disabled')).toBe(true);
+    await type('query.params.value.id', '42');
+    expect(byTestId('query.params.disabledReason')).toBeNull();
+    expect(byTestId('query.params.run')?.hasAttribute('disabled')).toBe(false);
+    (await waitFor('query.params.cancel')).click();
+    expect(await running).toBe('cancelled');
+  });
+
   it('asks again on the next run, prefilled with the last values', async () => {
     app = await mountQuery();
     const tab = await newTab(app, { sql: 'SELECT :id AS a' });
