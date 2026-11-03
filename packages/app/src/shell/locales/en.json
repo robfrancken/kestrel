@@ -163,8 +163,34 @@
       },
       "named": {
         "ACCOUNT_REQUIRED": "Sign in to an account on {host}, then try again.",
-        "RATE_LIMITED": "The host limits how many requests it takes. Try again after {time}."
-      }
+        "RATE_LIMITED": "The host limits how many requests it takes. Try again after {time}.",
+        "CONNECTION_REFUSED": "Check that {address} is reachable and that the server is running there, then try again.",
+        "CONNECTION_TIMEOUT": "Check that {address} is reachable from this computer (a VPN or firewall can block it), then try again.",
+        "SSH_CONNECT_FAILED": "Check that {address} is reachable and accepts SSH connections, then try again.",
+        "TOOL_NOT_FOUND": "Install {tool}, or put it on your PATH, then try again.",
+        "SERVER_IN_USE": "Unlink it from these projects, then try again: {projects}."
+      },
+      "tools": {
+        "git": "git",
+        "node": "Node.js",
+        "php": "PHP",
+        "npm": "npm",
+        "pnpm": "pnpm",
+        "yarn": "Yarn",
+        "bun": "Bun",
+        "pg_dump": "pg_dump",
+        "pg_restore": "pg_restore",
+        "psql": "psql",
+        "mysqldump": "mysqldump",
+        "mysql": "the mysql client",
+        "mariadb-dump": "mariadb-dump",
+        "mariadb": "the mariadb client",
+        "aws": "the AWS CLI",
+        "sessionManagerPlugin": "the AWS Session Manager plugin",
+        "kubectl": "kubectl",
+        "az": "the Azure CLI"
+      },
+      "locateTool": "Set its path in Settings…"
     },
     "emptyState": {
       "clearFilters": "Clear filters",

@@ -353,7 +353,11 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
           );
           session = await descriptor.connect(params, cancel);
         } catch (error) {
-          const named = withEndpoint(error, draft.host, draft.port ?? descriptor.info.defaultPort);
+          const named = withEndpoint(
+            error,
+            { ...draft, port: draft.port ?? descriptor.info.defaultPort },
+            tunnel !== null,
+          );
           const failure = toSuiteError(maskError(masked(named), token ? [token] : []));
           const step = failedStep(failure);
           const at = dbSteps.indexOf(step);
