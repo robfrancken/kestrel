@@ -234,7 +234,11 @@ describe('a deploy', () => {
     expect(app.shell.commands.enabled('deploy.cancel')).toBe(false);
     expect(app.shell.commands.enabled('deploy.deploy')).toBe(true);
     // The palette says why ⌘. isn't Cancel deploy here, and later why neither runs.
-    expect(whyNot(app, 'deploy.cancel')).toBe('deploy.whyNot.awaitingApproval');
+    // The reason names Discard plan by the command's own title (#573 follow-up).
+    expect(whyNot(app, 'deploy.cancel')).toEqual({
+      key: 'deploy.whyNot.awaitingApproval',
+      params: { command: 'deploy.command.discardPlan' },
+    });
     expect(whyNot(app, 'deploy.discardPlan')).toBeNull();
     await click('deploy.plan.discard');
     await until(() => state() === 'Discarded');

@@ -13,6 +13,7 @@ import PaletteItem from '#app/shared/components/palette/PaletteItem.vue';
 import type { PaletteHint, PaletteScope } from '#app/shared/components/palette/types';
 import ShortcutHint from '#app/shared/components/ShortcutHint.vue';
 import { useEnvironmentCue } from '../cue';
+import type { CommandReason } from '../types';
 import { useShellInternal } from '../use-shell';
 
 // The command palette (WP 0.4 item 7): fuzzy search over every available command, then its keywords, grouped by
@@ -125,6 +126,15 @@ const groups = computed(() => {
 });
 const flat = computed(() => groups.value.flatMap((g) => g.items));
 
+/** A command's `whyNot`, translated: its params are i18n keys too (a command's title, say). */
+function reasonText(reason: CommandReason): string {
+  if (typeof reason === 'string') return t(reason);
+  return t(
+    reason.key,
+    Object.fromEntries(Object.entries(reason.params).map(([name, key]) => [name, t(key)])),
+  );
+}
+
 /** How many matching commands that are off the palette names when nothing matches. */
 const UNAVAILABLE_SHOWN = 5;
 /**
@@ -147,7 +157,7 @@ const unavailable = computed(() => {
       const applet = shell.registry.applets.find((a) => a.id === entry?.applet);
       const reason = applet
         ? t('shell.palette.onlyIn', { applet: t(applet.title) })
-        : t(entry?.reason ?? 'shell.palette.off');
+        : reasonText(entry?.reason ?? 'shell.palette.off');
       return { id: command.id, title, reason };
     });
 });

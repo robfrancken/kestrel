@@ -93,6 +93,12 @@ export interface TabTypeDefinition<P> {
   restoreAlways?(tab: TabOf<P>): boolean;
 }
 
+/**
+ * Why a command is off (UI clarity audit 2, item 33): an i18n key, or one with params whose values are i18n keys too,
+ * such as another command's title, so the reason names it as the palette and menus do.
+ */
+export type CommandReason = string | { key: string; params: Readonly<Record<string, string>> };
+
 export interface CommandDefinition<A> {
   /** 'feature.action', see spec 03 §7. */
   id: string;
@@ -118,7 +124,7 @@ export interface CommandDefinition<A> {
    * a matching command it can't run (UI clarity audit 2, item 33). Build both with `gate` (`shell/gate.ts`) so they
    * always agree; without it the palette says the command isn't available right now.
    */
-  whyNot?(ctx: ContextKeys): string | null;
+  whyNot?(ctx: ContextKeys): CommandReason | null;
   /** Default true. */
   palette?: boolean;
   /** Active in every applet, not only its own (spec 03 §7.1). Default false. */

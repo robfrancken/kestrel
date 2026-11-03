@@ -62,13 +62,15 @@ describe('the sites scenario', () => {
     expect(crashed?.link).toBeNull();
   });
 
-  it('links a crash loop of a main site in a Project environment to the site, and a branch site to nothing', () => {
+  it("links a crash loop to the crashing site's Logs tab, a branch site's own included (02 §5.bb)", () => {
     const { mock } = sites();
-    const shop = siteRecord(mock.state, SITE_IDS.shop);
-    expect(crashLoopNotice(mock.state, shop, 'web').link).toMatch(
-      /\/sites\/openSite\?project=shop&env=local$/,
-    );
-    expect(crashLoopNotice(mock.state, siteRecord(mock.state, SITE_IDS.featureX), 'web').link).toBeNull();
+    const payload = (siteId: string) => {
+      const link = crashLoopNotice(mock.state, siteRecord(mock.state, siteId), 'web').link;
+      return link === null ? null : parseDeepLink(link, brand.executableName).payload;
+    };
+    expect(payload(SITE_IDS.shop)).toEqual({ tab: 'logs' });
+    expect(payload(SITE_IDS.featureX)).toEqual({ siteId: SITE_IDS.featureX, tab: 'logs' });
+    expect(payload(SITE_IDS.api)).toBeNull();
   });
 
   it("links to a site's view by its Project environment, naming a branch site and the tab asked for (02 §5.bb)", () => {
