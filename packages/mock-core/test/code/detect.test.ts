@@ -29,7 +29,10 @@ describe('code.detect', () => {
     await core.settings.set({ key: 'code.phpBinary', value: '/opt/homebrew/bin/php' });
     expect((await core.code.detect({})).php?.binary).toBe('/opt/homebrew/bin/php');
     await core.settings.set({ key: 'code.phpBinary', value: '/usr/local/bin/php7' });
-    await expect(core.code.detect({})).rejects.toMatchObject({ code: 'TOOL_NOT_FOUND' });
+    await expect(core.code.detect({})).rejects.toMatchObject({
+      code: 'TOOL_NOT_FOUND',
+      data: { tool: 'php' },
+    });
     close();
   });
 

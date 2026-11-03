@@ -21,6 +21,7 @@ import {
   type SitesProjectSection,
   type SitesRecipeState,
   type SitesRecipeSuggestion,
+  toolData,
 } from '@suite/contracts';
 import { startLoopbackRouter } from '@suite/egress';
 import type { OriginPort } from '@suite/rpc';
@@ -622,7 +623,7 @@ export function sitesService(core: CoreServices): SitesService {
       return found!.binary;
     } catch (error) {
       if (isSuiteError(error) && error.code === 'TOOL_NOT_FOUND')
-        throw sitesError('TOOL_NOT_FOUND', error.message, 'phpNotFound', error.hint);
+        throw sitesError('TOOL_NOT_FOUND', error.message, 'phpNotFound', error.hint, toolData('php'));
       throw error;
     }
   }

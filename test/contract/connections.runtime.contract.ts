@@ -209,6 +209,38 @@ contract('connections.runtime', ({ test }) => {
     expect(asked).toEqual(['dbPassword']);
   });
 
+  // 2.49.0 (02 §5.az): a refused connection names the host and port it was going to, and never the password.
+  test('names the host and port of a server it cannot reach', async ({ core }) => {
+    const result = await core.connections.test({
+      draft: {
+        name: 'unreachable',
+        engine: 'postgres',
+        groupId: null,
+        color: null,
+        environment: 'development',
+        safeMode: 'default',
+        host: 'refused.invalid',
+        port: 5432,
+        socketPath: null,
+        database: 'postgres',
+        user: 'nobody',
+        file: null,
+        ssl: { mode: 'disable', caFile: null, certFile: null, keyFile: null },
+        ssh: null,
+        options: {},
+        secretPolicy: {},
+        secrets: { dbPassword: 'pw-contract-7' },
+      },
+    });
+    expect(result.ok).toBe(false);
+    const tcp = result.steps.find((s) => s.step === 'tcp');
+    expect(tcp).toMatchObject({
+      status: 'error',
+      error: { code: 'CONNECTION_REFUSED', data: { host: 'refused.invalid', port: 5432 } },
+    });
+    expect(JSON.stringify(result)).not.toContain('pw-contract-7');
+  });
+
   test('stops at a failing pre-connect command and skips the rest', async ({ core, target }) => {
     const result = await withSteps(core, target, { preConnect: command(target, 1) });
     expect(result.ok).toBe(false);

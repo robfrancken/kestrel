@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { homedir } from 'node:os';
 
-import { suiteError } from '@suite/contracts';
+import { suiteError, toolData } from '@suite/contracts';
 
 import { childEnv } from '#core/runtimes';
 import { GUI_EXTRA_DIRS, isAbsoluteProgram, programPath, realFileSystem, which } from '#core/util/which';
@@ -133,7 +133,11 @@ export async function rawBlobOptions(
     {
       timeoutMs: 15_000,
       maxBuffer: 1024 * 1024,
-      missing: () => suiteError('TOOL_NOT_FOUND', 'git was not found', { hint: 'Install git.' }),
+      missing: () =>
+        suiteError('TOOL_NOT_FOUND', 'git was not found', {
+          hint: 'Install git.',
+          data: { ...toolData('git') },
+        }),
       env: options.env,
       ...(options.signal ? { signal: options.signal } : {}),
     },

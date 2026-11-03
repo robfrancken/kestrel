@@ -6,6 +6,7 @@ import {
   type SiteCheck,
   type SiteCheckAction,
   type CORE_METHODS,
+  toolData,
 } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
 
@@ -83,7 +84,7 @@ function environmentFor(mock: MockState, projectId: string, environmentKey: stri
 
 function checkPhpSetting(mock: MockState, setting: string): void {
   if (setting !== '' && !phpRuntimes(mock).some((runtime) => runtime.binary === setting))
-    throw sitesError('TOOL_NOT_FOUND', `No PHP at ${setting}`, 'phpNotFound');
+    throw sitesError('TOOL_NOT_FOUND', `No PHP at ${setting}`, 'phpNotFound', undefined, toolData('php'));
 }
 
 function applyPatches(

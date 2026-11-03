@@ -20,6 +20,7 @@ export * from './diff';
 export * from './drivers';
 export * from './edits';
 export * from './egress';
+export * from './error-data';
 export * from './errors';
 export * from './events';
 export * from './explain';

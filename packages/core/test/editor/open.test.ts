@@ -181,6 +181,7 @@ describe('openInEditor', () => {
       { ...editor, store, spawn: fakeSpawn('ENOENT') },
     ).catch((e: unknown) => e);
     expect(error).toMatchObject({ code: 'TOOL_NOT_FOUND' });
+    expect((error as { data?: unknown }).data).toBeUndefined(); // the user's own command has no tool id
     expect((error as Error).message).toContain('no-such-editor');
   });
 
