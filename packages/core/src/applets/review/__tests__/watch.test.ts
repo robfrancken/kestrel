@@ -87,7 +87,7 @@ describe('the watcher (plan §3.3)', () => {
     expect(posted).toMatchObject({
       applet: 'review',
       level: 'info',
-      title: '#128 Add bulk refunds has new commits',
+      title: 'acme/shop#128 Add bulk refunds has new commits',
       body: '3 new commits since you tested aaaaaaa · 1 step to re-test',
       projectId: null,
       environmentKey: null,
@@ -115,8 +115,8 @@ describe('the watcher (plan §3.3)', () => {
     pull(h, 128).headSha = sha('c');
     await tick(h);
     expect(h.notifications.map((n) => n.title)).toEqual([
-      '#128 Add bulk refunds has new commits',
-      '#128 Add bulk refunds has new commits',
+      'acme/shop#128 Add bulk refunds has new commits',
+      'acme/shop#128 Add bulk refunds has new commits',
     ]);
     // GitHub couldn't compare a force-pushed head: every step is re-tested.
     expect(h.notifications[1]!.body).toBe('New commits since you tested aaaaaaa · 2 steps to re-test');
@@ -129,7 +129,10 @@ describe('the watcher (plan §3.3)', () => {
     pull(h, 128).baseRef = 'release/2.x';
     await tick(h);
     expect(h.notifications).toMatchObject([
-      { title: '#128 Pull request 128 now targets release/2.x', body: 'You tested it against main.' },
+      {
+        title: 'acme/shop#128 Pull request 128 now targets release/2.x',
+        body: 'You tested it against main.',
+      },
     ]);
     expect(h.store.reviewSessions.get(tested.id)).toMatchObject({
       currentBaseRef: 'release/2.x',
@@ -143,7 +146,7 @@ describe('the watcher (plan §3.3)', () => {
     pull(h, 131).baseRef = 'release/2.x';
     await tick(h);
     expect(h.notifications[1]).toMatchObject({
-      title: '#131 Pull request 131 now targets release/2.x',
+      title: 'acme/shop#131 Pull request 131 now targets release/2.x',
       body: 'You signed it off for main.',
     });
   });
@@ -159,7 +162,7 @@ describe('the watcher (plan §3.3)', () => {
 
     expect(h.notifications).toHaveLength(1);
     expect(h.notifications[0]).toMatchObject({
-      title: '#128 Pull request 128 was merged',
+      title: 'acme/shop#128 Pull request 128 was merged',
       body: 'You tested aaaaaaa.',
     });
     expect(link(h.notifications[0]!.link)).toMatchObject({
@@ -255,7 +258,7 @@ describe('the watcher (plan §3.3)', () => {
         : all(accountId, repository, signal);
     await tick(h);
     expect(calls(h, 'pulls')).toBe(1);
-    expect(h.notifications.map((n) => n.title)).toEqual(['#131 Pull request 131 has new commits']);
+    expect(h.notifications.map((n) => n.title)).toEqual(['acme/docs#131 Pull request 131 has new commits']);
     expect(h.notifications[0]!.body).toBe('New commits since you tested aaaaaaa · nothing to re-test');
   });
 });

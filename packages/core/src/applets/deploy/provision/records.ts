@@ -10,8 +10,10 @@ import {
 
 import type { NotificationsService } from '#core/notifications/service';
 import type { Logger } from '#core/services';
+import type { AppStore } from '#core/store/types';
 import type { TimelineService } from '#core/timeline/service';
 import { summaryLine } from '#core/timeline/text';
+import { withEnvironment } from '../timeline';
 
 // What a provisioning run leaves behind (deploy Phase 3 plan §3.3): for a run started from a Project environment, a
 // `provision` timeline entry when it starts (outcome null, so a crash shows as interrupted) and one when it ends; and a
@@ -56,6 +58,8 @@ function titleOf(run: ProvisionRun): string {
 export function createProvisionRecorder(deps: {
   timeline: Pick<TimelineService, 'append'>;
   notifications: Pick<NotificationsService, 'post'>;
+  /** Names the run's Project environment in its notification. */
+  store: Pick<AppStore, 'projects'>;
   logger: Logger;
   now: () => Date;
 }): ProvisionRecorder {
@@ -106,7 +110,12 @@ export function createProvisionRecorder(deps: {
           applet: 'deploy',
           level: run.state === 'succeeded' ? 'success' : run.state === 'cancelled' ? 'info' : 'error',
           title: titleOf(run),
-          body: `provision · ${run.serverName}`,
+          body: withEnvironment(
+            deps.store,
+            `provision · ${run.serverName}`,
+            run.projectId,
+            run.environmentKey,
+          ),
           link: provisionLink(run),
           projectId: run.projectId,
           environmentKey: run.environmentKey,

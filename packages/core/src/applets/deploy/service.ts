@@ -207,6 +207,7 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
   const recordJob = createJobRecorder({
     timeline: internals.timeline,
     notifications: internals.notifications,
+    store: core.store,
     logger: core.logger,
   });
   const jobs = createServerJobs({

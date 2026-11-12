@@ -43,7 +43,10 @@ import { createProvisionRecorder, provisionLink, type ProvisionRecorder } from '
 // deploy.provision.resume, an explicit Continue, starts its next job, and resume never approves anything.
 
 export interface ProvisionRunsDeps {
-  store: Pick<AppStore, 'servers' | 'serverSecrets' | 'provisionRuns' | 'serverJobs' | 'settings'>;
+  store: Pick<
+    AppStore,
+    'servers' | 'serverSecrets' | 'provisionRuns' | 'serverJobs' | 'settings' | 'projects'
+  >;
   events: Pick<EventBus, 'broadcast'>;
   logger: Logger;
   protection: Pick<Protection, 'requireApproval'>;

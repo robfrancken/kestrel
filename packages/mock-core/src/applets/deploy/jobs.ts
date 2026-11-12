@@ -21,6 +21,7 @@ import type { MockState } from '#mock-core/runtime/state';
 import { appendTimeline } from '#mock-core/runtime/timeline';
 import { cursorPage } from './queries';
 import { clampBytes, logChunk, refusal } from './refusals';
+import { withEnvironment } from './records';
 import { play, toWindows } from './stage';
 import { deployStore, stopTimers, type ChangeRecord, type JobRecord } from './store';
 
@@ -209,7 +210,12 @@ function recordJob(mock: MockState, { job }: JobRecord): void {
       applet: 'deploy',
       level: job.state === 'succeeded' ? 'success' : job.state === 'cancelled' ? 'info' : 'error',
       title,
-      body: `${job.area} ${job.action} · ${job.serverName}`,
+      body: withEnvironment(
+        mock,
+        `${job.area} ${job.action} · ${job.serverName}`,
+        job.projectId,
+        job.environmentKey,
+      ),
       link: jobLink(job),
       projectId: job.projectId,
       environmentKey: job.environmentKey,

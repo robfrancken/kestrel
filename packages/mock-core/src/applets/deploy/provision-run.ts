@@ -25,6 +25,7 @@ import { serverRecord } from './machine';
 import { register, summaryOf } from './provision';
 import { modulesFor } from './provision-modules';
 import { cursorPage } from './queries';
+import { withEnvironment } from './records';
 import { refusal } from './refusals';
 import { deployStore, type ProvisionRecord } from './store';
 
@@ -72,7 +73,7 @@ function recordRun(mock: MockState, record: ProvisionRecord, outcome: 'start' | 
             : run.state === 'cancelled'
               ? `Provisioning ${run.serverName} cancelled`
               : `Provisioning ${run.serverName} failed at ‘${run.failedModule ?? ''}’`,
-        body: `provision · ${run.serverName}`,
+        body: withEnvironment(mock, `provision · ${run.serverName}`, run.projectId, run.environmentKey),
         link: serverLink(run.serverId, run.provisionId),
         projectId: run.projectId,
         environmentKey: run.environmentKey,

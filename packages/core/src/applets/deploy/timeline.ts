@@ -10,6 +10,7 @@ import {
 
 import type { NotificationsService } from '#core/notifications/service';
 import type { Logger } from '#core/services';
+import type { AppStore } from '#core/store/types';
 import type { TimelineService } from '#core/timeline/service';
 import { summaryLine } from '#core/timeline/text';
 
@@ -23,6 +24,18 @@ export interface RunLabels {
   project: string;
   linkProject: string;
   environment: string;
+}
+
+/** `text`, then the Project environment it is for, as a notification names it: "tls issue · web-1 · Shop · Staging". */
+export function withEnvironment(
+  store: Pick<AppStore, 'projects'>,
+  text: string,
+  projectId: string | null,
+  environmentKey: string | null,
+): string {
+  const project = projectId === null ? null : store.projects.get(projectId);
+  const environment = project?.data.environments.find((e) => e.key === environmentKey);
+  return project && environment ? `${text} · ${project.data.name} · ${environment.name}` : text;
 }
 
 export interface DeployRecorder {
