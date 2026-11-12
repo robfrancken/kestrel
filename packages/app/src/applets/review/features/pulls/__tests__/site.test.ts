@@ -268,6 +268,21 @@ describe('Run locally', () => {
     expect(await waitFor('review.target.runLocally')).not.toBeNull();
   });
 
+  it("is the page's main action while there's no address yet, with Finish testing quiet; an address makes Finish main again", async () => {
+    app = await mountReview();
+    await startSession(128);
+    const run = await waitFor('review.target.runLocally');
+    expect(byTestId('review.session.header')?.contains(run)).toBe(true);
+    expect(byTestId('review.target')?.querySelector('[data-testid="review.target.runLocally"]')).toBeNull();
+    // No variant is the default one: the near-black main button.
+    expect(run.getAttribute('data-variant') ?? 'default').toBe('default');
+    expect(byTestId('review.finish')?.getAttribute('data-variant')).toBe('outline');
+
+    await useSessionStore().setTarget({ kind: 'url', url: 'https://staging.acme.test' });
+    await until(() => byTestId('review.target.runLocally') === null);
+    expect(byTestId('review.finish')?.getAttribute('data-variant')).toBe('default');
+  });
+
   it('without a Project for the repository offers Open folder as Project…', async () => {
     app = await mountWithSites([], { project: false });
     useReviewStore().chooseRepository({ host: 'github.com', owner: 'acme', name: 'shop' });

@@ -13,8 +13,9 @@ import { useBranchSiteStore } from '../stores/site';
 import { useReviewWindowStore } from '../stores/window';
 import SiteTarget from './SiteTarget.vue';
 
-// The target bar (review design §4.1): where the tester tests. Run locally (primary, WP 14.7) shows only while sites
-// registers sites.runBranch, and needs a Project for the repository: without one it offers Open folder as Project….
+// The target bar (review design §4.1): where the tester tests. Run locally (WP 14.7) is the page header's main button
+// while there's no target (SessionPanel); it needs sites to register sites.runBranch and a Project for the
+// repository: without one the bar offers Open folder as Project….
 // Test at a URL… is the standalone path (§2.1): the URL, Open (what main opens: https, or a local site over http;
 // Copy for any other) and Change…. A branch site is SiteTarget's. Phase 3 plan §3.1.1 (PR 10): Open in review window,
 // for a target main opens or a branch site that serves, while the session has no window open.
@@ -147,14 +148,7 @@ function onKeydown(event: KeyboardEvent): void {
       <span class="text-text-2 min-w-0 flex-1 text-xs">{{ t('review.target.none') }}</span>
       <template v-if="!readOnly">
         <CommonButton
-          v-if="sites.canRun()"
-          size="xs"
-          data-testid="review.target.runLocally"
-          @click="sites.runLocally()"
-          >{{ t('review.target.runLocally') }}</CommonButton
-        >
-        <CommonButton
-          v-else-if="sites.available()"
+          v-if="!sites.canRun() && sites.available()"
           variant="outline"
           size="xs"
           :title="openProjectTip"

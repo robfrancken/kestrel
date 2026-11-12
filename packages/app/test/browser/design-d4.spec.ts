@@ -40,7 +40,7 @@ const SCENES: Scene[] = [
     open: async (page) => {
       await openConnection(page, 'prod-eu', PROD_EU);
       await runQuery(page, 'SELECT * FROM orders;');
-      await expect(page.getByTestId('shared.environmentBadge.production').first()).toBeVisible();
+      await expect(page.getByTestId('safety.environment.badge')).toBeVisible();
     },
   },
   {

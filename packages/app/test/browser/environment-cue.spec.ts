@@ -4,9 +4,10 @@ import { cssColor, type MockApp, openApp, openPalette, test } from './_harness';
 import { openConnection, openSqlite, openTable, PROD_EU } from './a11y/screens';
 
 // Design-language design §3 item 5, DL7 and §7 item 7, SAFE-4 (amended 2026-10-19): production and staging get a
-// solid 2 px top line, the whole title bar tinted in the cue colour and the outlined pill with a ringed dot; local gets
-// the neutral pill only. Production is always red; a staging connection's own colour draws the line and the tint,
-// never the pill. The title bar's text is measured as the page paints it. Screenshots at 1280 px go to test-results/.
+// solid 2 px top line and the outlined pill with a ringed dot in the status bar; local gets the neutral pill only. The
+// title bar keeps its own surface (UI design pass §1.1: the tint quieted to the line). Production is always red; a
+// staging connection's own colour draws the line, never the pill. The title bar's text is measured as the page paints
+// it. Screenshots at 1280 px go to test-results/.
 
 let app: MockApp;
 test.beforeAll(({ mockApp }) => {
@@ -14,10 +15,6 @@ test.beforeAll(({ mockApp }) => {
 });
 
 const STAGING_SHOP = '0191f0a0-0000-7000-8000-000000000002';
-
-/** The colour the title bar computes to when tinted in `cue` ([data-env-tint] in the ui-kit's styles.css). */
-const tintOf = (page: Page, cue: string): Promise<string> =>
-  cssColor(page, `color-mix(in oklab, ${cue} var(--env-tint-amount), var(--sidebar))`);
 
 /**
  * The WCAG contrast of an element's text as the page paints it: the title bar's colour and every surface between it
@@ -55,7 +52,7 @@ function paintedContrast(locator: Locator): Promise<number> {
   });
 }
 
-/** Production and staging: the solid 2 px line (UI-1) and the bar tinted in `cue`, its text readable. */
+/** Production and staging: the solid 2 px line in `cue` (UI-1); the title bar keeps its surface, its text readable. */
 async function expectLoudCue(page: Page, cue: string): Promise<void> {
   const line = page.getByTestId('shell.envCue.hairline');
   const color = await cssColor(page, cue);
@@ -65,8 +62,7 @@ async function expectLoudCue(page: Page, cue: string): Promise<void> {
   expect((await line.boundingBox())?.height).toBe(2);
   expect((await line.boundingBox())?.width).toBe(1280);
   const bar = page.getByTestId('shell.titlebar');
-  await expect(bar).toHaveAttribute('data-env-tint', '');
-  await expect(bar).toHaveCSS('background-color', await tintOf(page, cue));
+  await expect(bar).toHaveCSS('background-color', await cssColor(page, 'var(--sidebar)'));
   for (const text of [
     bar.getByTestId('shell.titlebar.crumb.applet').locator('span'),
     bar.getByTestId('shell.titlebar.crumb.connection').locator('span'),
@@ -90,10 +86,10 @@ for (const [theme, kind] of [
       });
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
 
-      // Production: the red line, the whole title bar tinted red and the outlined production pill.
+      // Production: the red line and the outlined production pill.
       await openConnection(page, 'prod-eu', PROD_EU);
       await expectLoudCue(page, 'var(--env-production)');
-      const pill = page.getByTestId('shared.environmentBadge.production').first();
+      const pill = page.getByTestId('safety.environment.badge');
       await expect(pill).toBeVisible();
       await expect(pill).toHaveCSS('background-color', await cssColor(page, 'var(--env-production-soft)'));
       await expect(pill).toHaveCSS('border-top-color', await cssColor(page, 'var(--env-production-border)'));
@@ -112,22 +108,21 @@ for (const [theme, kind] of [
       await page.screenshot({ path: testInfo.outputPath(`palette-${theme}-${shape}.png`) });
       await page.keyboard.press('Escape');
 
-      // Staging without a colour of its own: the amber line and tint, the outlined amber pill.
+      // Staging without a colour of its own: the amber line, the outlined amber pill.
       await openConnection(page, 'staging-shop', STAGING_SHOP);
       await expectLoudCue(page, 'var(--env-staging)');
-      await expect(page.getByTestId('shared.environmentBadge.staging').first()).toHaveCSS(
+      await expect(page.getByTestId('safety.environment.badge')).toHaveCSS(
         'color',
         await cssColor(page, 'var(--env-staging-text)'),
       );
       await page.screenshot({ path: testInfo.outputPath(`staging-${theme}-${shape}.png`) });
 
-      // A local connection: no line, no tint, the neutral pill.
+      // A local connection: no line, the neutral pill.
       const bar = page.getByTestId('shell.titlebar');
       await openSqlite(page);
       await expect(page.getByTestId('shell.envCue.hairline')).toHaveCount(0);
-      await expect(bar).not.toHaveAttribute('data-env-tint');
       await expect(bar).toHaveCSS('background-color', await cssColor(page, 'var(--sidebar)'));
-      await expect(page.getByTestId('shared.environmentBadge.local').first()).toBeVisible();
+      await expect(page.getByTestId('safety.environment.badge')).toHaveText('Local');
       await openTable(page, 'customers');
       await page.screenshot({ path: testInfo.outputPath(`local-${theme}-${shape}.png`) });
     });
@@ -138,7 +133,7 @@ for (const [theme, kind] of [
   ['graphite', 'dark'],
   ['graphite-light', 'light'],
 ] as const) {
-  test(`a staging connection's own colour draws the line and the tint, not the pill (${theme})`, async ({
+  test(`a staging connection's own colour draws the line, not the pill (${theme})`, async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -163,7 +158,7 @@ for (const [theme, kind] of [
 
     await openConnection(page, 'staging-shop', STAGING_SHOP);
     await expectLoudCue(page, '#7c3aed');
-    const pill = page.getByTestId('shared.environmentBadge.staging').first();
+    const pill = page.getByTestId('safety.environment.badge');
     await expect(pill).toHaveCSS('background-color', await cssColor(page, 'var(--env-staging-soft)'));
     await expect(page.getByTestId('shell.inset')).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath(`staging-violet-${theme}.png`) });

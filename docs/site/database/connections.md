@@ -46,7 +46,7 @@ From top to bottom:
 - **Name**, then where the database is and the password.
 - **Connect through an SSH server:** turn it on to add the [SSH tunnel](#ssh-tunnels).
 - **Environment:** local, development, testing, staging or production, with one line saying what its protection does (for example **Staging asks before changing data.**). It sets the default safe mode and the colour of the environment badge.
-- **More** holds what you rarely change: the port, the engine's less common options, [TLS](#tls), **Safe mode** (**Use environment default**, or a level of your own; see [Safe mode](./safety.md)), **Group**, **Colour** (it colours the dot on the environment badge for local, development and testing, and the title bar's tint and top line for staging; production is always red) and [Startup](#startup-sql). It stays open while a field in it needs fixing.
+- **More** holds what you rarely change: the port, the engine's less common options, [TLS](#tls), **Safe mode** (**Use environment default**, or a level of your own; see [Safe mode](./safety.md)), **Group**, **Colour** (it colours the dot on the environment badge for local, development and testing, and the line along the top of the window for staging; production is always red) and [Startup](#startup-sql). It stays open while a field in it needs fixing.
 
 Fields marked with an asterisk are required, and {brand} checks them as you type, for example that a port is between 1 and 65535. **Test** tries the connection first (see [Test a connection](#test-a-connection)), **Save** saves it and goes back to the list, and **Save and open** saves it and opens it.
 
