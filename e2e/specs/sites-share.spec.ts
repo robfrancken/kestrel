@@ -66,12 +66,12 @@ test(
     const siteId = await runningSite(page, core, pick);
     const shareOf = async () => (await core.sites.get({ siteId })).share;
 
-    await page.getByTestId('sites.header.share').click();
+    await pagesFor(page).sites.menu('share');
     await expect(page.getByTestId('sites.share.dialog')).toBeVisible();
     await page.getByTestId('sites.share.cancel').click();
     expect(await shareOf()).toBeNull();
 
-    await page.getByTestId('sites.header.share').click();
+    await pagesFor(page).sites.menu('share');
     await page.getByTestId('sites.share.kind.lan').click();
     await page.getByTestId('sites.share.start').click();
     await page.getByTestId('projects.confirm.run').click();

@@ -42,6 +42,9 @@ describe('the health ladder', () => {
     app = await mountSites();
     await showSites(app);
     await showSite(SITE_IDS.api, 'api');
+    // UI-6: the first rung's sentence and action are the page's notice; the ladder shows under "N checks pass".
+    await until(() => textOf('sites.notice').includes('vendor/'));
+    await click('sites.overview.checks');
     await waitFor('sites.health.vendor');
     expect(byTestId('sites.health.vendor')?.dataset['first']).toBe('true');
     expect(textOf('sites.health.vendor.action')).toBe('Run composer install');
@@ -65,6 +68,7 @@ describe('the health ladder', () => {
   it('checks migrations only when asked, and shows the count', async () => {
     app = await mountSites();
     await showSites(app);
+    await click('sites.overview.checks');
     await waitFor('sites.health.migrations.action');
     expect(textOf('sites.health.migrations')).toContain('not checked');
     const asked = watchParams(app, 'sites.checks');

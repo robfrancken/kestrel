@@ -80,14 +80,14 @@ test(
     const { sites } = pagesFor(page);
     await sites.show();
     await sites.addActiveProject('PHP');
-    await sites.tab('settings').click();
+    await sites.tab('settings');
     await page.getByTestId('sites.settings.getPhp').click();
     await expect(page.getByTestId('sites.runtimes.panel')).toBeVisible();
     await page.keyboard.press('Escape');
 
     const { php } = await core.sites.runtimes({});
     test.skip(php.length > 0, 'This machine has a PHP, so the php rung is ok and has no install action.');
-    await sites.tab('overview').click();
+    await sites.tab('overview');
     const action = page.getByTestId('sites.health.php.action');
     await expect(action).toHaveText(/^Get PHP /);
     await action.click();

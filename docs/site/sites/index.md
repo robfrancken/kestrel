@@ -4,7 +4,7 @@
 
 Open it from the applet rail on the left of the window, or with <kbd>⌥⌘3</kbd> / <kbd>Ctrl+Alt+3</kbd>. It works best with a [Project](../guide/projects.md) open: a site added from the Project's folder belongs to the Project, and comes first in the list.
 
-<DocsScreenshot name="sites-overview" alt="shop, a running Laravel site, on its Overview tab: its URL in the header, its web, vite and queue processes, and its checks" caption="A site’s Overview" />
+<DocsScreenshot name="sites-overview" alt="shop, a running Laravel site, on its page: running at its URL, one notice, what's running and what it uses" caption="A site’s page" />
 
 ## Adding a site
 

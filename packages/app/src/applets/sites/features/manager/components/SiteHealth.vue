@@ -2,48 +2,30 @@
 import type { Site, SiteCheck } from '@suite/contracts';
 import { CircleAlert, CircleCheck, CircleDashed, CircleX } from '@lucide/vue';
 import { CommonButton, CommonSpinner } from '@suite/ui-kit';
-import { computed, watch } from 'vue';
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { checkTestId, checkText, firstIssue, rungAction, shownChecks } from '../composables/health';
-import { actOnRung } from '../composables/rung';
 import { useHealthStore } from '../stores/health';
-import { useManagedStore } from '../stores/managed';
-import { servingOf } from '../stores/sites';
 
-// The health ladder (local sites design §10.4, SITES-13), in the Overview in place of Phase 1's checks: the rungs
-// that apply, in the core's order, with the first one that isn't ok marked and given its one action (the core's fix,
-// or for an empty APP_KEY the command to copy). A Laravel site's migrations rung waits for Check migrations. A PHP or
-// Node install (local sites Phase 3 plan §3.1) asks first, naming its size and host, and the ladder reads itself again
-// once the install ends.
+// The health ladder (local sites design §10.4, SITES-13), under the site page's "N checks pass": the rungs that apply,
+// in the core's order, with the first one that isn't ok marked. Its one action sits in the page's notice (SiteNotice,
+// which also reads the ladder), so a problem shows once, with its fix. A Laravel site's migrations rung waits for
+// Check migrations, which boots the app.
 const props = defineProps<{ site: Site }>();
 const { t } = useI18n();
 const health = useHealthStore();
-const managed = useManagedStore();
-
-// Again as any process moves: a fix's task ending, a port moving or a process stopping changes what the ladder says.
-watch(
-  () => [props.site.id, servingOf(props.site.runtime), props.site.url] as const,
-  ([siteId]) => void health.load(siteId),
-  { immediate: true },
-);
-watch(
-  () => managed.finished,
-  () => void health.load(props.site.id),
-);
 
 const checks = computed(() => (health.siteId === props.site.id ? health.checks : []));
 const shown = computed(() => shownChecks(checks.value, props.site.kind));
 const first = computed(() => firstIssue(checks.value));
-// Why the fix and Check migrations are off (UI clarity, pass 2): their tooltip says so.
+// Why Check migrations is off (UI clarity, pass 2): its tooltip says so.
 const busyWhy = computed(() => (health.busy !== null ? t('sites.health.why.busy') : undefined));
 
 function text(check: SiteCheck): string {
   if (check.id === 'migrations' && check.state === 'skipped') return t('sites.health.migrationsUnchecked');
   return checkText((key, values) => t(key, values), check);
 }
-
-const act = (check: SiteCheck): Promise<void> => actOnRung(props.site.id, check);
 
 const ICON = { ok: CircleCheck, warning: CircleAlert, problem: CircleX, skipped: CircleDashed } as const;
 const ICON_CLASS = {
@@ -57,11 +39,8 @@ const FIRST_CLASS = { ok: '', warning: 'bg-warning-soft', problem: 'bg-danger-so
 </script>
 
 <template>
-  <section v-if="shown.length > 0" class="grid gap-1" :aria-label="t('sites.overview.checks')">
-    <h3 class="text-text-3 text-caption font-medium tracking-wide uppercase">
-      {{ t('sites.overview.checks') }}
-    </h3>
-    <ul class="grid gap-0.5 text-xs">
+  <section v-if="shown.length > 0" :aria-label="t('sites.overview.checks')">
+    <ul class="grid gap-0.5 text-sm">
       <li
         v-for="check in shown"
         :key="checkTestId(check)"
@@ -82,23 +61,7 @@ const FIRST_CLASS = { ok: '', warning: 'bg-warning-soft', problem: 'bg-danger-so
           text(check)
         }}</span>
         <CommonButton
-          v-if="check === first && rungAction(check)"
-          size="sm"
-          variant="outline"
-          class="h-6 shrink-0"
-          :disabled-reason="busyWhy"
-          :data-testid="`${checkTestId(check)}.action`"
-          @click="act(check)"
-        >
-          {{
-            t(
-              `sites.health.action.${rungAction(check)?.kind === 'copy' ? 'copyCommand' : check.action}`,
-              check.values,
-            )
-          }}
-        </CommonButton>
-        <CommonButton
-          v-else-if="check.id === 'migrations'"
+          v-if="check.id === 'migrations' && (check !== first || rungAction(check) === null)"
           size="sm"
           variant="ghost"
           class="h-6 shrink-0"

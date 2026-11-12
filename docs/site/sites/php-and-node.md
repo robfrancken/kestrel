@@ -12,7 +12,7 @@ When {brand} starts, it looks for PHP on your `PATH`, then where the usual insta
 
 To learn each one's version, it runs it once with `php -r 'echo PHP_VERSION;'`, and nothing else. It looks only once while it runs: restart {brand} to find a PHP you've installed since.
 
-A site's **PHP** is **Automatic** to begin with: the newest PHP found that matches the version the project's `composer.json` asks for in `require.php`, such as `^8.3`. When none matches, the closest one runs, and the **Checks** warn, such as **PHP 8.2.20 doesn't match ^8.3**. The site's header shows which one it uses and where it came from, such as **PHP 8.4.3 (Herd)**.
+A site's **PHP** is **Automatic** to begin with: the newest PHP found that matches the version the project's `composer.json` asks for in `require.php`, such as `^8.3`. When none matches, the closest one runs, and the **Checks** warn, such as **PHP 8.2.20 doesn't match ^8.3**. The line at the bottom of the site's page shows which one it uses and where it came from, such as **PHP 8.4.3 (Herd)**.
 
 A `php` script that runs PHP in a container, such as Laravel Sail, Lerd or a Docker wrapper, is listed but can't be chosen: {applet.sites} serves a site from your computer itself. If it's the only PHP you have, the site says **The only PHP found runs in a container, which can't serve here.** With no PHP at all, it says **No PHP that can serve this site was found. Install PHP, or choose a PHP binary in Settings.**
 

@@ -93,10 +93,40 @@ export function sidebarIds(section: 'project' | 'other'): string[] {
   );
 }
 
-/** Shows a tab: Reka's tab triggers activate on mousedown, not click. */
+/**
+ * Shows a tab (UI-6): the Overview is the site page, back from the details by "← name"; the other tabs sit under the
+ * footer's "Logs, requests and details". Reka's tab triggers activate on mousedown, not click.
+ */
 export async function showTab(tab: SiteTab): Promise<void> {
+  if (tab === 'overview') {
+    if (byTestId('sites.overview') === null) await click('sites.tabs.overview');
+    await waitFor('sites.overview');
+    return;
+  }
+  if (byTestId(`sites.tabs.${tab}`) === null) await click('sites.overview.details');
   const trigger = await waitFor(`sites.tabs.${tab}`);
   trigger.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+  await flushPromises();
+}
+
+/** Opens a ··· menu (the header's is `sites.header.more`): Reka's menu triggers open on pointerdown. */
+export async function openMenu(testId = 'sites.header.more'): Promise<void> {
+  const trigger = await waitFor(testId);
+  trigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+  trigger.click();
+  await flushPromises();
+}
+
+/** Picks one of the shown site's ··· menu items (Restart, Share…, Run a branch…, …). */
+export async function menuItem(testId: string): Promise<void> {
+  await openMenu();
+  await click(testId);
+}
+
+/** Opens the Run branch plan's "What it will do" fold: the steps, .env changes and SQL. */
+export async function showPlan(): Promise<void> {
+  const toggle = await waitFor('sites.branch.plan.more.toggle');
+  if (toggle.getAttribute('aria-expanded') !== 'true') toggle.click();
   await flushPromises();
 }
 

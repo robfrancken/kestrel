@@ -2,13 +2,13 @@
 
 A site runs as one or more processes on your computer, each a development server or worker the project already has (see [Processes](./adding.md#processes)). {applet.sites} starts them, gives them ports, keeps their logs, and restarts them when they crash.
 
-The sidebar lists your sites, with a dot for each one's state: green for running, red for crashed, grey for stopped, amber in between. Click a site to show it, with its tabs: **Overview**, **Logs**, **Requests** (see [The request inspector](./requests.md)), **Settings**, **Recipe** (see [The recipe](./recipe.md)) and **Services** (see [Services](./services.md)). <kbd>⌘B</kbd> / <kbd>Ctrl+B</kbd> hides and shows the sidebar.
+The sidebar lists your sites, with a dot for each one's state: green for running, red for crashed, grey for stopped, amber in between. Click a site to show its page: where it runs, in words (**Running at http://shop.localhost:8180**), at most one notice when something needs you, **What's running** (its processes) and **What it uses** (its database and services). The line at the bottom names its PHP and Node.js, its checks, and **Logs, requests and details**, which opens its tabs: **Logs**, **Requests** (see [The request inspector](./requests.md)), **Settings**, **Recipe** (see [The recipe](./recipe.md)) and **Services** (see [Services](./services.md)). **← shop**, above them, goes back to the page. <kbd>⌘B</kbd> / <kbd>Ctrl+B</kbd> hides and shows the sidebar.
 
-<DocsScreenshot name="sites-running" alt="The header of shop, running at http://shop.localhost:8180 with PHP 8.4.3 and Laravel, with Open in browser, Restart and Stop, and the Overview tab under it" caption="A site’s header" light-only />
+<DocsScreenshot name="sites-running" alt="The page of shop: Running at http://shop.localhost:8180, with Stop and Open in browser, a notice about its APP_URL, what's running and what it uses" caption="A site’s page" light-only />
 
 ## Start, stop and restart
 
-The site's header has one main button: **Start site** when it's stopped, **Open in browser** once it's running. **Restart** and **Stop** sit beside it while it runs. The keyboard works too, while {applet.sites} is on screen:
+The site's header has one main button: **Start site** when it's stopped, **Open in browser** once it's running. **Stop** sits beside it while it runs, and **Restart** is in the **···** menu, with **Share…**, **Compare with the server…**, **Run a branch…**, **Tinker** and **Open the folder**. The keyboard works too, while {applet.sites} is on screen:
 
 | Command                  | macOS          | Windows and Linux       |
 | ------------------------ | -------------- | ----------------------- |
@@ -19,7 +19,7 @@ The site's header has one main button: **Start site** when it's stopped, **Open 
 
 Point at a site in the sidebar for a quick **Start** or **Stop** button. **Open site folder in editor**, in the [command palette](../guide/command-palette.md), opens the site's folder with your [editor command](../guide/settings.md#opening-files-in-your-editor).
 
-Starting a site starts the processes switched on in its [settings](./adding.md#site-settings). On the **Overview** tab, under **Processes**, each process has its own **Start**, **Restart** and **Stop**, so you can run the queue worker only when you need it. Each row shows the process's state, its command, its port, how long it has been up, and how many times it has been restarted.
+Starting a site starts the processes switched on in its [settings](./adding.md#site-settings). Under **What's running**, each process has its own **Start**, **Restart** and **Stop** (a running one's show when you point at its row), so you can run the queue worker only when you need it. Each row names the process, such as **The queue worker**, with its state, and under it its command, its port, how long it has been up, and how many times it has been restarted.
 
 A site is **Stopped**, **Starting**, **Running**, **Stopping**, **Restarting**, **Crashed**, or **Partly running** when some of its processes run and others don't.
 
@@ -34,13 +34,13 @@ Starting a site follows the **Run code** rung of [the safety ladder](../guide/sa
 
 Each process that listens gets a **preferred port** when you add the site: the lowest port from **8200** up that no other site has. A Laravel site with Vite, for example, gets 8200 for `web` and 8201 for `vite`, and the next site 8202. The preferred port stays the same, so the site's address does too. Change it on the site's **Settings** tab, or change where numbering starts with **First preferred port** in [Settings](../guide/settings.md#sites).
 
-When a site starts, {brand} checks the preferred port first. If something else is using it, the process takes the next free port, up to 799 above the first preferred port, and the **Overview** shows the port it got. If no port is free, the process is **Crashed**, with **No free port was found from its preferred port up.**
+When a site starts, {brand} checks the preferred port first. If something else is using it, the process takes the next free port, up to 799 above the first preferred port, and **What's running** shows the port it got. If no port is free, the process is **Crashed**, with **No free port was found from its preferred port up.**
 
 Every process listens on `127.0.0.1` only, so only your computer can reach it, unless you [share](./sharing.md) the site.
 
 ## Addresses {#addresses}
 
-A running site has two addresses, both in its header. Click one to copy it.
+A running site has two addresses: its name in the header, and its direct address in the line at the bottom of its page. Click one to copy it.
 
 - **Its name**, through {brand}'s router: `http://shop.localhost:8180`, or for a branch site `http://feature.shop.localhost:8180`. Chrome, Edge, Firefox and `curl` find `*.localhost` names on their own, with no change to your computer. The router listens on your computer only, on the **Router port** in [Settings](../guide/settings.md#sites), 8180 out of the box, and passes each request to the site's own port.
 - **Its direct address:** its `web` process's own port, or its `dev` process's for a Node site, such as `http://127.0.0.1:8200`.
@@ -53,7 +53,7 @@ Click **Open in browser** in the site's header, or press <kbd>⌘O</kbd> / <kbd>
 
 ## Checks
 
-The **Overview** tab's **Checks** go through what the site needs, in order, each marked **OK**, **Warning** or **Problem**. The first one that isn't OK is marked, with the one button that fixes it, where {brand} can:
+The **Checks** go through what the site needs, in order, each marked **OK**, **Warning** or **Problem**. The line at the bottom of the site's page counts them, such as **15 of 16 checks pass**: click it to see them all. The first one that isn't OK is the page's notice, with the one button that fixes it, where {brand} can:
 
 | Check                  | What it looks at                                                                                                                                                                          | Its button                                                                                                                                                               |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

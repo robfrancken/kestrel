@@ -6,16 +6,16 @@
 
 Open the **Run branch** dialog from:
 
-- **Run branch…** in a site's header;
+- **Run a branch…** in a site's **···** menu;
 - the command palette: **run branch** _name_ opens it for that branch of the environment's site;
 - {applet.review}'s [Run locally](../review/testing.md#run-locally), filled in with the pull request.
 
 In the dialog:
 
 - **Branch or pull request:** a local branch such as `feature-x`, a remote one such as `origin/feature-x`, or a pull request as `#128`.
-- **Database:** **Migrate, then seed** (the default), **Migrate only**, **Leave it empty** or **Copy the main database**. The [recipe](./recipe.md)'s **Run branch** section can choose another default.
+- **Its database:** **A copy of the main database** or **Fresh, from migrations and seeds** (the default); under **More**, **Fresh, from migrations only** or **Empty**. The [recipe](./recipe.md)'s **Run branch** section can choose another default.
 
-{brand} then works out the plan, and shows it before anything runs:
+{brand} then works out the plan before anything runs. The dialog says where the branch will open, such as **It will open at http://feature-x.shop.localhost:8180 in about a minute.**, and what to know first. **What it will do** shows the rest:
 
 - **Address**, **Worktree** and **Commit**;
 - **Before you run it:** what to know first, such as **The branch's lockfiles differ from the main folder's, so its packages are installed afresh.**;
@@ -23,9 +23,9 @@ In the dialog:
 - **.env changes**, with the old and new value of each line it changes. A value that looks like a secret shows as `••••`;
 - the SQL that creates the branch's database.
 
-<DocsScreenshot name="sites-branch" alt="The Run branch dialog for feature-y of shop: its address, worktree and commit, its steps and its .env changes" caption="Run branch" light-only />
+<DocsScreenshot name="sites-branch" alt="Run a branch of shop, for feature-y: the branch, its database as two choices, and where it will open" caption="Run a branch" light-only />
 
-Nothing runs until you press **Run branch**, which asks as the [safety ladder](../guide/safety.md) says for the environment. If the folder changed since the plan was made, {brand} says **The plan changed since you reviewed it. Review it again before running it.**
+Nothing runs until you press **Run** _branch_, which asks as the [safety ladder](../guide/safety.md) says for the environment. If the folder changed since the plan was made, {brand} says **The plan changed since you reviewed it. Review it again before running it.**
 
 ## What a run does
 
@@ -36,8 +36,8 @@ The steps, in order:
 3. **Write the branch's .env:** a copy of the main folder's `.env` (else its `.env.example`), line by line, keeping comments and order. `APP_URL` becomes the branch's address and `DB_DATABASE` its database, `SESSION_DOMAIN` goes, then the recipe's `.env` values apply.
 4. **Install Composer packages** and **Install JavaScript packages:** when the lockfile is the main folder's and the disk can clone files (APFS, Btrfs and XFS), `vendor/` and `node_modules/` are cloned in moments. Otherwise they install with the lockfile's own command, such as `composer install` or `npm ci`.
 5. **Create the database:**
-   - **SQLite:** a copy of the main file for **Copy the main database**, else an empty file in the worktree.
-   - **MySQL, MariaDB and PostgreSQL:** `CREATE DATABASE`, through the {applet.database} connection linked to the environment and its [safety](../guide/safety.md) checks. The name is the main database's with the branch's, such as `shop_feature_x`. **Copy the main database** copies it there.
+   - **SQLite:** a copy of the main file for **A copy of the main database**, else an empty file in the worktree.
+   - **MySQL, MariaDB and PostgreSQL:** `CREATE DATABASE`, through the {applet.database} connection linked to the environment and its [safety](../guide/safety.md) checks. The name is the main database's with the branch's, such as `shop_feature_x`. **A copy of the main database** copies it there.
 6. **Migrate** and **Seed**, with `php artisan migrate --force` and `php artisan db:seed --force`.
 7. **Setup command** and **Build command**, from the recipe. A Vite project with none builds with its package manager's `run build`, so the branch site runs without a dev server.
 8. **Start the site**, on ports of its own.
@@ -52,7 +52,7 @@ A pull request (`#128`, or a GitLab merge request) is fetched from its own ref a
 
 - the plan says so, as **This runs code from @author's fork…**;
 - passwords and keys in your `.env`, such as mail, payment and API keys, are left empty in the branch's `.env`;
-- **Copy the main database** is refused: choose seed, migrate or empty.
+- **A copy of the main database** is refused: choose seed, migrate or empty.
 
 ## Update a branch site
 

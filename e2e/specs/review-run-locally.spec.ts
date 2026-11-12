@@ -136,6 +136,7 @@ test(
       const dialog = page.getByTestId('sites.branch.dialog');
       await expect(dialog).toBeVisible();
       await expect(page.getByTestId('sites.branch.branch')).toHaveValue('pr-128');
+      await pagesFor(page).sites.showPlan();
       await expect(page.getByTestId('sites.branch.plan.step.fetch')).toContainText('refs/pull/128/head');
       // Nothing runs on arrival: no branch site until Run.
       expect(await core.sites.branches.get({ projectId, branch: 'pr-128' })).toBeNull();
