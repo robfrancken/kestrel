@@ -24,9 +24,6 @@ import { posted, sha, SHOP, signIn, test as github, writes } from './review-gith
 // 22. GitLab: signed in through the fake's device grant, !12 approved: the fake receives an approve with the tested
 //     sha, one note and one commit status;
 // 23. the gate across a range: from c0c0c0c, #120 approved, and a direct push makes the range pending, never approved.
-//
-// REVIEW-18 and REVIEW-20 need the core's review window proxy wired (packages/core/src/applets/review/browser/index.ts,
-// `startProxy`): until then the core answers UNSUPPORTED to Open in review window, and those two cases fail.
 
 const HOSTILE_DIR = path.resolve(__dirname, '../../apps/desktop/test/fixtures/hostile-site');
 const STOREFRONT: RepoRef = { host: 'gitlab.com', owner: 'acme/web', name: 'storefront' };

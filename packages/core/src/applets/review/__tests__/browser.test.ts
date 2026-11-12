@@ -49,7 +49,7 @@ afterEach(() => {
   roots = [];
 });
 
-function world(options: { proxy?: boolean; openFails?: Error } = {}): World {
+function world(options: { openFails?: Error } = {}): World {
   const root = mkdtempSync(path.join(tmpdir(), 'suite-review-browser-'));
   roots.push(root);
   const h = harness(undefined, path.join(root, 'review', 'evidence'));
@@ -103,7 +103,7 @@ function world(options: { proxy?: boolean; openFails?: Error } = {}): World {
         return Promise.resolve(main.capture);
       },
     },
-    startProxy: options.proxy === false ? null : () => Promise.resolve(proxy),
+    startProxy: () => Promise.resolve(proxy),
     gate: {
       allowFor: (owner, list) =>
         void rules.set(
@@ -262,13 +262,6 @@ describe('opening a review window', () => {
     expect(w.browsers.list(app)).toEqual([]);
     expect(w.rules.size).toBe(0);
     expect(w.proxy.closed).toEqual(['id-1']);
-  });
-
-  it('answers UNSUPPORTED until the proxy exists, and opens nothing', async () => {
-    const w = world({ proxy: false });
-    const session = await sessionAt(w, 'http://shop.localhost:8180/');
-    await expect(w.browsers.open(session.id, app)).rejects.toMatchObject({ code: 'UNSUPPORTED' });
-    expect(w.main.calls).toEqual([]);
   });
 });
 
