@@ -173,3 +173,15 @@ async function expectInside(element: Locator, container: Locator): Promise<void>
     })
     .toBe('inside');
 }
+
+/**
+ * The Settings index entry that shows a section: its own page, or the applet's page that holds it (UI design pass §2),
+ * whose entry lists its sections in `data-sections`.
+ */
+export function settingsEntry(page: Page, section: string): Locator {
+  return page
+    .locator(
+      `[data-testid="settings.sections.${section}"], [data-testid^="settings.sections."][data-sections~="${section}"]`,
+    )
+    .first();
+}

@@ -6,7 +6,7 @@ import { useI18n } from 'vue-i18n';
 
 import { useShell, useShellInternal } from '#app/shell/use-shell';
 import { useSetting } from '#app/features/settings/composables/setting';
-import LadderTable from './LadderTable.vue';
+import EnvironmentLadder from './EnvironmentLadder.vue';
 import TeamFloors from './TeamFloors.vue';
 
 // Settings → Protected environments (suite principles §4.2–§4.3): the user's safety ladder, Reset, a note that SQL
@@ -33,7 +33,7 @@ const openSafety = (): void => void ctx.commands.execute('settings.open', { sect
     <p class="text-text-2 text-sm" data-testid="settings.protection.intro">
       {{ t('settings.protection.intro') }}
     </p>
-    <LadderTable :ladder="ladder" @change="change" />
+    <EnvironmentLadder :ladder="ladder" @change="change" />
     <p
       v-if="setting.error.value"
       role="alert"
@@ -44,7 +44,7 @@ const openSafety = (): void => void ctx.commands.execute('settings.open', { sect
     </p>
     <div class="flex flex-wrap items-center gap-3">
       <CommonButton
-        variant="outline"
+        variant="ghost"
         :disabled-reason="resetBlocked"
         data-testid="settings.protection.reset"
         @click="setting.reset()"

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Copy, FolderOpen, TriangleAlert } from '@lucide/vue';
-import { CommonAlert, CommonAlertDescription, CommonButton } from '@suite/ui-kit';
+import { CommonAlert, CommonAlertDescription, CommonButton, CommonSettingRow } from '@suite/ui-kit';
 import { computed, onMounted, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -8,7 +8,8 @@ import { useCore, useShell } from '#app/shell/use-shell';
 import SettingRow from './controls/SettingRow.vue';
 
 // Privacy and diagnostics (WP 2.7 item 3, APP-7): what the app sends, the log level and folder, diagnostics for bug
-// reports (redacted by the core), and the real secret-storage status from `app.info`.
+// reports (redacted by the core), and the real secret-storage status from `app.info`; a settings row each (UI design
+// pass §2).
 type AppInfo = Awaited<ReturnType<ReturnType<typeof useCore>['app']['info']>>;
 
 const shell = useShell();
@@ -32,51 +33,61 @@ function copyDiagnostics(): void {
 </script>
 
 <template>
-  <div class="flex flex-col gap-6" data-testid="settings.privacy">
-    <p class="text-text-2 text-sm" data-testid="settings.privacy.statement">
+  <div class="flex flex-col" data-testid="settings.privacy">
+    <p class="text-text-2 mb-2 text-sm" data-testid="settings.privacy.statement">
       {{ t('settings.privacy.statement') }}
     </p>
-
     <SettingRow setting-key="privacy.logLevel" />
 
-    <div class="flex flex-col gap-2">
-      <h4 class="text-text text-sm font-medium">{{ t('settings.privacy.logsTitle') }}</h4>
-      <p v-if="logsPath" class="text-text-2 text-xs" data-testid="settings.privacy.logsPath">
-        {{ t('settings.privacy.logsPath', { path: logsPath }) }}
-      </p>
-      <CommonButton
-        v-if="shell.platform.isElectron && logsPath"
-        variant="outline"
-        class="self-start"
-        data-testid="settings.privacy.openLogs"
-        @click="shell.platform.showItemInFolder(logsPath)"
-      >
-        <FolderOpen />{{ t('settings.privacy.openLogs') }}
-      </CommonButton>
-    </div>
+    <CommonSettingRow :label="t('settings.privacy.logsTitle')" data-testid="settings.privacy.logs">
+      <template #default="{ id, describedBy }">
+        <CommonButton
+          v-if="shell.platform.isElectron && logsPath"
+          :id="id"
+          variant="outline"
+          :aria-describedby="describedBy"
+          data-testid="settings.privacy.openLogs"
+          @click="shell.platform.showItemInFolder(logsPath)"
+        >
+          <FolderOpen />{{ t('settings.privacy.openLogs') }}
+        </CommonButton>
+      </template>
+      <template v-if="logsPath" #message>
+        <p class="text-text-2 text-xs break-all" data-testid="settings.privacy.logsPath">
+          {{ t('settings.privacy.logsPath', { path: logsPath }) }}
+        </p>
+      </template>
+    </CommonSettingRow>
 
-    <div class="flex flex-col gap-2">
-      <h4 class="text-text text-sm font-medium">{{ t('settings.privacy.diagnosticsTitle') }}</h4>
-      <p class="text-text-2 text-xs">{{ t('settings.privacy.diagnosticsHint') }}</p>
-      <CommonButton
-        variant="outline"
-        class="self-start"
-        data-testid="settings.privacy.copyDiagnostics"
-        @click="copyDiagnostics()"
-      >
-        <Copy />{{ t('settings.privacy.copyDiagnostics') }}
-      </CommonButton>
-    </div>
+    <CommonSettingRow
+      :label="t('settings.privacy.diagnosticsTitle')"
+      :help="t('settings.privacy.diagnosticsHint')"
+    >
+      <template #default="{ id, describedBy }">
+        <CommonButton
+          :id="id"
+          variant="outline"
+          :aria-describedby="describedBy"
+          data-testid="settings.privacy.copyDiagnostics"
+          @click="copyDiagnostics()"
+        >
+          <Copy />{{ t('settings.privacy.copyDiagnostics') }}
+        </CommonButton>
+      </template>
+    </CommonSettingRow>
 
-    <div class="flex flex-col gap-2">
-      <h4 class="text-text text-sm font-medium">{{ t('settings.privacy.secretTitle') }}</h4>
-      <p v-if="!info" class="text-text-2 text-xs">{{ t('settings.privacy.loading') }}</p>
-      <template v-else>
+    <CommonSettingRow
+      :label="t('settings.privacy.secretTitle')"
+      :help="info ? undefined : t('settings.privacy.loading')"
+      stacked
+    >
+      <template v-if="info" #default>
         <p class="text-text text-sm" data-testid="settings.privacy.secretStorage">
           {{ t('settings.privacy.secretBackend', { backend: info.secretStorage.backend }) }}
         </p>
+      </template>
+      <template v-if="info && !info.secretStorage.available" #message>
         <CommonAlert
-          v-if="!info.secretStorage.available"
           class="bg-danger-soft text-danger border-transparent"
           data-testid="settings.privacy.secretStorage.unavailable"
         >
@@ -85,8 +96,9 @@ function copyDiagnostics(): void {
             t('settings.privacy.secretUnavailable')
           }}</CommonAlertDescription>
         </CommonAlert>
+      </template>
+      <template v-else-if="info?.secretStorage.weak" #message>
         <CommonAlert
-          v-else-if="info.secretStorage.weak"
           class="bg-danger-soft text-danger border-transparent"
           data-testid="settings.privacy.secretStorage.weak"
         >
@@ -96,6 +108,6 @@ function copyDiagnostics(): void {
           }}</CommonAlertDescription>
         </CommonAlert>
       </template>
-    </div>
+    </CommonSettingRow>
   </div>
 </template>

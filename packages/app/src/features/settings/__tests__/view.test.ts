@@ -27,7 +27,7 @@ const sectionIds = (): string[] =>
   );
 
 describe('settings view', () => {
-  it('opens from settings.open with every contributed section, sorted by order', async () => {
+  it('lists its pages in groups: a page per suite-wide section, one per applet (UI design pass §2)', async () => {
     app = await mountSettingsApp();
     await openSettings(app);
     expect(sectionIds()).toEqual([
@@ -35,64 +35,88 @@ describe('settings view', () => {
       'general',
       'appearance',
       'editor',
-      'grid',
-      'connections',
-      'protection',
-      'history',
       'keymap',
+      'protection',
       'privacy',
+      'database',
     ]);
-    // The first section is shown until another is picked.
+    expect(
+      [...document.querySelectorAll<HTMLElement>('[data-testid^="settings.group."]')].map((el) =>
+        el.textContent?.trim(),
+      ),
+    ).toEqual(['You', 'Safety and privacy', 'Tools']);
+    expect(byTestId('settings.sections.database')?.dataset['sections']).toBe('connections grid history');
+    // The first page is shown until another is picked.
     expect(byTestId('settings.section.fixture.settings')).not.toBeNull();
   });
 
-  it('opens with Mod+, and closes with Escape', async () => {
+  it('opens with Mod+, as a page in the main area, and Escape goes back (UI design pass §2)', async () => {
     app = await mountSettingsApp();
     key(',', { code: 'Comma', ctrlKey: true });
     await waitFor('settings.view');
     expect(app.shell.keymap.value.chordFor('settings.open')).toMatchObject({ ctrl: true, key: ',' });
+    expect(app.shell.workspace.page?.id).toBe('settings');
+    expect(byTestId('shell.page')?.contains(byTestId('settings.view'))).toBe(true);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
     byTestId('settings.search')?.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
     );
     await settle(50);
     expect(byTestId('settings.view')).toBeNull();
+    expect(app.shell.workspace.page).toBeNull();
     expect(app.shell.context.view.focus).toBe('other');
   });
 
-  it('opens at the section it is given, and switches section from the list', async () => {
+  it('opens at the page it is given, and switches page from the index', async () => {
     app = await mountSettingsApp();
     await openSettings(app, 'editor');
+    expect(byTestId('settings.page.title')?.textContent?.trim()).toBe('Code editor');
     expect(byTestId('settings.section.editor')).not.toBeNull();
-    byTestId('settings.sections.grid')?.click();
+    byTestId('settings.sections.database')?.click();
     await settle();
-    expect(byTestId('settings.section.grid')).not.toBeNull();
-    expect(byTestId('settings.sections.grid')?.getAttribute('aria-current')).toBe('page');
+    for (const id of ['connections', 'grid', 'history'])
+      expect(byTestId(`settings.section.${id}`)).not.toBeNull();
+    expect(byTestId('settings.section.editor')).toBeNull();
+    expect(byTestId('settings.sections.database')?.getAttribute('aria-current')).toBe('page');
+    expect(byTestId('settings.sections.editor')?.getAttribute('aria-current')).toBeNull();
   });
 
-  it('draws the selected section with the accent fill, ring and text; the others plain', async () => {
+  it("opens at a section of an applet's page: the page, with that section highlighted", async () => {
     app = await mountSettingsApp();
-    await openSettings(app, 'editor');
-    const selected = byTestId('settings.sections.editor');
-    const other = byTestId('settings.sections.grid');
-    expect(selected?.className).toContain('aria-[current=page]:bg-accent-soft');
-    expect(selected?.className).toContain('aria-[current=page]:shadow-[inset_0_0_0_1px_var(--accent-ring)]');
-    expect(selected?.className).toContain('aria-[current=page]:text-text');
-    expect(selected?.getAttribute('aria-current')).toBe('page');
-    expect(other?.getAttribute('aria-current')).toBeNull();
-    expect(other?.className).toContain('text-text-2');
-    expect(other?.className).not.toMatch(/(^|\s)bg-accent-soft/);
+    await openSettings(app, 'grid');
+    expect(byTestId('settings.sections.database')?.getAttribute('aria-current')).toBe('page');
+    expect(byTestId('settings.section.grid')?.dataset['highlighted']).toBe('true');
+    expect(byTestId('settings.section.connections')?.dataset['highlighted']).toBeUndefined();
+    expect(byTestId('settings.page.anchors')?.textContent).toContain('On this page:');
+    expect(byTestId('settings.anchor.history')?.getAttribute('href')).toBe('#settings-section-history');
   });
 
-  it('filters settings by label and by key across sections', async () => {
+  it('folds the rarely changed settings under a "More" line that names them', async () => {
+    app = await mountSettingsApp();
+    await app.shell.commands.execute('settings.open', { section: 'grid' });
+    await waitFor('settings.section.grid');
+    const toggle = byTestId('settings.section.grid.more.toggle');
+    expect(toggle?.textContent).toContain('More: ');
+    expect(toggle?.textContent).toContain('NULL text');
+    expect(byTestId('settings.setting.grid.pageSize')).not.toBeNull();
+    expect(byTestId('settings.setting.grid.nullText')).toBeNull();
+    toggle?.click();
+    await settle();
+    expect(byTestId('settings.setting.grid.nullText')).not.toBeNull();
+  });
+
+  it('filters settings by label and by key across pages, folded ones included', async () => {
     app = await mountSettingsApp();
     await openSettings(app);
     await typeInto(byTestId('settings.search'), 'tab size', false);
     expect(byTestId('settings.setting.editor.tabSize')).not.toBeNull();
     expect(byTestId('settings.setting.appearance.theme')).toBeNull();
-    expect(sectionIds()).toEqual(['editor']);
+    expect(byTestId('settings.section.editor.more')).toBeNull();
+    expect(sectionIds().filter((id) => byTestId(`settings.sections.${id}`)?.ariaCurrent)).toEqual([]);
 
     await typeInto(byTestId('settings.search'), 'grid.nullText', false);
     expect(byTestId('settings.setting.grid.nullText')).not.toBeNull();
+    expect(byTestId('settings.section.grid')?.textContent).toContain('› Data grid');
     expect(byTestId('settings.setting.editor.tabSize')).toBeNull();
 
     await typeInto(byTestId('settings.search'), 'zzz-nothing', false);

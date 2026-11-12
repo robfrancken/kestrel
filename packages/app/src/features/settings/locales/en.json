@@ -8,11 +8,27 @@
       "copyDiagnostics": "Copy diagnostics"
     },
     "search": {
-      "placeholder": "Search settings",
+      "placeholder": "Find a setting",
       "label": "Search settings by name or key",
       "empty": "No settings match “{query}”."
     },
     "sectionsLabel": "Sections",
+    "group": {
+      "you": "You",
+      "safety": "Safety and privacy",
+      "projects": "Projects and servers",
+      "tools": "Tools",
+      "ai": "AI"
+    },
+    "onThisPage": "On this page:",
+    "more": "More: {names}",
+    "pageDescription": {
+      "general": "How {brand} starts, updates and talks to you. These apply to this computer.",
+      "appearance": "Themes, colours and how dense things look.",
+      "editor": "How code looks and behaves as you type, in {applet.database} and {applet.code}.",
+      "keymap": "Change the keys for any command. Your changes apply in every window.",
+      "database": "How databases connect, how queries and results look, and what {applet.database} keeps."
+    },
     "reset": "Reset to default",
     "resetLabel": "Reset {name} to its default",
     "resetNone": "{name} is already its default",
@@ -26,7 +42,7 @@
     "section": {
       "general": "General",
       "appearance": "Appearance",
-      "editor": "Editor",
+      "editor": "Code editor",
       "grid": "Data grid",
       "connections": "Connections",
       "history": "History",
@@ -491,12 +507,25 @@
       }
     },
     "protection": {
-      "intro": "How careful {brand} is before a risky action, for each environment and kind of action. A team’s project file can make these stricter for its environments, never looser.",
+      "intro": "How careful {brand} is before something risky. A project’s own file can ask for more care than this, never less.",
       "environment": "Environment",
-      "cellLabel": "{environment}: {riskClass}",
-      "readOnly": "Database read-only for code runs",
-      "readOnlyLabel": "{environment}: database read-only for code runs",
-      "readOnlyHelp": "Code runs start read-only until you allow writes. On by default for Production.",
+      "lead": "In {environment}, before {brand}…",
+      "action": {
+        "write": "changes data",
+        "destructive": "deletes or drops something",
+        "execute": "runs your code",
+        "deploy": "deploys",
+        "provision": "sets up a server"
+      },
+      "actionHelp": {
+        "write": "Saving edits in a table, an UPDATE or INSERT, or a change to a server’s settings.",
+        "destructive": "DELETE without a filter, DROP, TRUNCATE, restoring a backup.",
+        "execute": "A scratchpad in {applet.code}, or a command on a server.",
+        "deploy": "Puts a new release live on the server.",
+        "provision": "Installing software, the firewall, SSH access."
+      },
+      "readOnly": "Code runs start read-only",
+      "readOnlyHelp": "The database stays read-only until you allow writes. On by default for Production.",
       "rung": {
         "allow": "Allow",
         "confirm": "Confirm",
@@ -511,6 +540,7 @@
         "typed": "Asks you to type the environment or target name.",
         "block": "Never allowed here."
       },
+      "whatChoicesMean": "What each choice means",
       "looser": "Looser than the default",
       "reset": "Reset to defaults",
       "resetNone": "Every level is already its default.",

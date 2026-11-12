@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CommonSwitch } from '#ui-kit/common';
+import { CommonCheckbox, CommonLabel, CommonSwitch } from '#ui-kit/common';
 import { CommonSettingRow } from '#ui-kit/common/setting-row';
 </script>
 
@@ -14,6 +14,19 @@ import { CommonSettingRow } from '#ui-kit/common/setting-row';
     </CommonSettingRow>
     <CommonSettingRow v-slot="{ id }" label="Open the last project at start">
       <CommonSwitch :id="id" />
+    </CommonSettingRow>
+    <CommonSettingRow label="Ignore these folders" stacked>
+      <template #default="{ labelId }">
+        <div role="group" :aria-labelledby="labelId" class="flex flex-wrap gap-x-5 gap-y-2">
+          <div v-for="folder in ['vendor', 'node_modules']" :key="folder" class="flex items-center gap-2">
+            <CommonCheckbox :id="`demo-${folder}`" />
+            <CommonLabel :for="`demo-${folder}`">{{ folder }}</CommonLabel>
+          </div>
+        </div>
+      </template>
+      <template #message>
+        <p class="text-warning text-xs">Looser than the default.</p>
+      </template>
     </CommonSettingRow>
   </div>
 </template>

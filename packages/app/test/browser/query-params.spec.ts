@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 
-import { type MockApp, openApp, runFromPalette, test } from './_harness';
+import { type MockApp, openApp, runFromPalette, settingsEntry, test } from './_harness';
 import { openConnection, openSqlite, PROD_EU } from './a11y/screens';
 
 // WP 5.13 PR 5 (PARAM-3, PARAM-5) in Chromium against the mock core: the values dialog asks before a run with
@@ -103,7 +103,7 @@ test('settings turn a parameter style off', async ({ page }) => {
   const errors: string[] = [];
   await openApp(page, app, { errors });
   await runFromPalette(page, 'Open settings');
-  await page.getByTestId('settings.sections.queryParams').click();
+  await settingsEntry(page, 'queryParams').click();
   const questionMark = page.getByTestId('query.settings.parameterStyles.questionMark');
   await expect(questionMark).toHaveAttribute('aria-checked', 'true');
   await questionMark.click();

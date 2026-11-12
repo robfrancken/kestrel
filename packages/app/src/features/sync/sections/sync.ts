@@ -5,5 +5,6 @@ export const syncSection: SettingsSectionDefinition = {
   id: 'sync',
   title: 'sync.settings.title',
   order: 72,
+  group: 'projects',
   component: () => import('../components/SyncSection.vue'),
 };

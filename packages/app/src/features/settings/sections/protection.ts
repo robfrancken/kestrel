@@ -6,6 +6,7 @@ export const protectionSection: SettingsSectionDefinition = {
   id: 'protection',
   title: 'settings.section.protection',
   order: 45,
+  group: 'safety',
   keys: ['safety.ladder'],
   component: () => import('../components/protection/ProtectionSection.vue'),
 };

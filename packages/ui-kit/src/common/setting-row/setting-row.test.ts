@@ -66,4 +66,23 @@ describe('CommonSettingRow', () => {
       expect.arrayContaining(['border-b', 'border-line-faint', 'last:border-b-0']),
     );
   });
+
+  it('stacks a wide control under its label', () => {
+    const wrapper = mount(CommonSettingRow, {
+      props: { label: 'Tool paths', stacked: true },
+      slots: { default: () => h('div', { class: 'editor' }) },
+    });
+    expect(wrapper.attributes('data-stacked')).toBe('true');
+    expect(row({ label: 'x' }).attributes('data-stacked')).toBeUndefined();
+  });
+
+  it('shows a message under the row, across its width', () => {
+    const wrapper = mount(CommonSettingRow, {
+      props: { label: 'Rows per page' },
+      slots: { default: () => h('input'), message: () => h('p', { role: 'alert' }, 'Too many') },
+    });
+    const message = wrapper.get('[role="alert"]');
+    expect(message.text()).toBe('Too many');
+    expect(wrapper.get('[data-slot="setting-row-control"]').find('[role="alert"]').exists()).toBe(false);
+  });
 });

@@ -2,8 +2,6 @@ import { Copy, Settings } from '@lucide/vue';
 
 import { errorText } from '#app/shared/error-text';
 import { defineFeature, type FeatureContext } from '#app/shell/types';
-import SettingsHost from './components/SettingsHost.vue';
-import { createHost, type Host } from './composables/host';
 import { createSettingsUi, type SettingsUi } from './composables/state';
 import { appearanceSection } from './sections/appearance';
 import { connectionsSection } from './sections/connections';
@@ -15,19 +13,18 @@ import { keymapSection } from './sections/keymap';
 import { privacySection } from './sections/privacy';
 import { protectionSection } from './sections/protection';
 
-// Settings, keymap and themes (WP 2.7): a suite-wide feature. The view is a large dialog because shell tabs belong
-// to a connection, and settings must open without one.
+// Settings, keymap and themes (WP 2.7): a suite-wide feature, shown as a page in the main area (UI design pass §2, the
+// shell's pages from UI-1).
 
-/** The running app's feature context, view state and dialog host; commands run outside components. */
-let session: { ctx: FeatureContext; ui: SettingsUi; host: Host } | null = null;
+/** The running app's feature context and view state; commands run outside components. */
+let session: { ctx: FeatureContext; ui: SettingsUi } | null = null;
 
 function open(args: unknown): void {
   if (!session) return;
   const section = (args as { section?: unknown } | undefined)?.section;
-  session.host.ensure();
   session.ui.query.value = '';
   if (typeof section === 'string') session.ui.section.value = section;
-  session.ui.open.value = true;
+  session.ctx.pages.open('settings');
 }
 
 /** Copies the core's diagnostics text (redacted by the core, APP-7) for a bug report. */
@@ -70,6 +67,9 @@ export default defineFeature({
     { menu: 'app.file', command: 'settings.open', group: '8-settings' },
     { menu: 'app.help', command: 'settings.copyDiagnostics', group: '5-report', order: 2 },
   ],
+  pages: [
+    { id: 'settings', title: 'settings.title', component: () => import('./components/SettingsView.vue') },
+  ],
   settingsSections: [
     generalSection,
     appearanceSection,
@@ -82,10 +82,9 @@ export default defineFeature({
     privacySection,
   ],
   setup(ctx) {
-    const current = { ctx, ui: createSettingsUi(), host: createHost(ctx, SettingsHost) };
+    const current = { ctx, ui: createSettingsUi() };
     session = current;
     return () => {
-      current.host.dispose();
       if (session === current) session = null;
     };
   },
