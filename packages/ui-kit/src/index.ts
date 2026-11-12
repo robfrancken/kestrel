@@ -7,6 +7,7 @@ export * from './common/config-provider';
 export * from './common/more-fold';
 export * from './common/notice';
 export * from './common/page-header';
+export * from './common/radio-card';
 export * from './common/setting-row';
 export * from './common/status-line';
 export { cn } from './lib/utils';

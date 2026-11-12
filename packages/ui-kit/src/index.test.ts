@@ -11,6 +11,8 @@ describe('@suite/ui-kit entry', () => {
       'CommonPageHeader',
       'CommonNotice',
       'CommonMoreFold',
+      'CommonRadioCard',
+      'CommonRadioCardGroup',
       'CommonSettingRow',
       'CommonStatusLine',
     ] as const)
