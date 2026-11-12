@@ -167,7 +167,7 @@ const count = (tab: (typeof TABS)[number]): number | null => {
       </CommonTabsContent>
 
       <CommonTabsContent value="queries" class="min-h-0 flex-1 overflow-auto">
-        <RequestQueries :request="request" :root="site.rootPath" />
+        <RequestQueries :request="request" :site="site" />
       </CommonTabsContent>
 
       <CommonTabsContent

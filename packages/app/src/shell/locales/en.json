@@ -206,6 +206,26 @@
       "clearFilters": "Clear filters",
       "retry": "Retry"
     },
+    "connectionPicker": {
+      "title": "Choose a connection",
+      "titleMenu": "Choose a linked connection",
+      "label": "Connections",
+      "reason": {
+        "menu": "{environment} links several connections that fit this query.",
+        "engineMismatch": "This query ran on {driver}, and no connection linked to {environment} runs that. Choose one that does.",
+        "noLinks": "{environment} has no database connection linked yet. Choose a saved one.",
+        "noProject": "This query wasn’t in a Project environment. Choose a saved connection to open it on."
+      },
+      "empty": "No saved connection fits this query ({driver}).",
+      "newConnection": "New connection…",
+      "noDatabase": "default database",
+      "matches": "Same database as the query",
+      "link": "Link to {project} · {environment}",
+      "cancel": "Cancel",
+      "continue": "Continue",
+      "tagMismatch": "This connection is tagged {connection}, and {environment} is tagged {tag}. Link it only if it really is that environment’s database.",
+      "chooseFirst": "Choose a connection first."
+    },
     "environment": {
       "local": "Local",
       "development": "Development",

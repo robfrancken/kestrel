@@ -5,6 +5,7 @@ import type {
   PhpRuntime,
   ServiceKind,
   SiteBranch,
+  SiteDetection,
   SitesProjectSection,
 } from '@suite/contracts';
 
@@ -36,6 +37,8 @@ export interface FakeSiteFolder {
   appKey: boolean;
   /** Migrations `artisan migrate:status` reports as pending. */
   pendingMigrations: number;
+  /** Other tools serving the folder (local sites design §10.3); none when absent. */
+  managers?: SiteDetection['managers'];
 }
 
 const LARAVEL: FakeSiteFolder = {
@@ -59,7 +62,7 @@ const LARAVEL: FakeSiteFolder = {
 
 /** Per fake folder (by root path); any other folder is empty, so its kind is `unknown`. */
 export const FAKE_SITE_FOLDERS: Readonly<Record<string, FakeSiteFolder>> = {
-  '/Users/dev/Code/shop': LARAVEL,
+  '/Users/dev/Code/shop': { ...LARAVEL, managers: [{ tool: 'herd', url: 'http://shop.test' }] },
   '/Users/dev/Code/blog': {
     ...LARAVEL,
     kind: 'php',

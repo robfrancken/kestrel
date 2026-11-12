@@ -4,5 +4,6 @@
 
 export { analyse, type Lens, type LensGroup, type LensQuery, type QueryEvent } from './analyse';
 export { gutterMarks } from './gutter';
+export { explainState } from './explain';
 export { dialectForDriver, queryShape } from './shape';
 export { summaryParts } from './summary';

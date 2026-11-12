@@ -1,4 +1,4 @@
-import type { HandoffEnvelope, Site } from '@suite/contracts';
+import type { CapturedQuery, HandoffEnvelope, Site } from '@suite/contracts';
 
 // The site view's hand-offs to other applets (local sites design §4.6, §11.1), as plain functions of the site: which
 // command each opens and with what. The view shows one only while its command exists (commands.exists), so a missing
@@ -52,6 +52,27 @@ export function tinkerHandoff(site: Site, name: string): Handoff | null {
   return {
     command: 'code.newScratchpad',
     args: { ...envelope, payload: site.branch === null ? {} : { siteId: site.id, name } },
+  };
+}
+
+export const EXPLAIN_COMMAND = 'database.openSqlWithPlan';
+
+/**
+ * Explain in the database applet (capture design §8.4): a captured query's plan on `connectionId`, in the site's
+ * environment when it has one. The values go as captured; the database applet fills them in and runs nothing.
+ */
+export function explainHandoff(
+  site: Site,
+  connectionId: string,
+  query: Pick<CapturedQuery, 'sql' | 'bindings'>,
+): Handoff {
+  return {
+    command: EXPLAIN_COMMAND,
+    args: {
+      ...envelopeOf(site),
+      targetId: connectionId,
+      payload: { sql: query.sql, bindings: query.bindings, mode: 'plan' },
+    },
   };
 }
 

@@ -2,18 +2,28 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { CAPTURE_REDACTED, type CapturedRequest } from '@suite/contracts';
+import {
+  CAPTURE_PAGE_MAX,
+  CAPTURE_REDACTED,
+  suiteError,
+  type CapturedRequest,
+  type CapturedRequestSummary,
+} from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createPinia, setActivePinia } from 'pinia';
 
+import { CONNECTION_IDS } from '#app/shell/__tests__/harness';
 import type { FeatureContext } from '#app/shell/types';
 import { attachManager } from '../composables/context';
 import { curlOf, editorPath, multipartParts } from '../composables/requests';
 import { useRequestsStore } from '../stores/requests';
 import {
   byTestId,
+  click,
+  inert,
   mountSites,
+  PROJECT_IDS,
   settle,
   showSites,
   showTab,
@@ -21,6 +31,7 @@ import {
   textOf,
   until,
   waitFor,
+  watchParams,
   type TestApp,
 } from './helpers';
 
@@ -127,6 +138,71 @@ describe('the review of #366', () => {
   });
 });
 
+describe('Export… (13.20)', () => {
+  const summary = (n: number) =>
+    ({
+      requestId: `r_0192f3a47b2c7d4e8f901a2b3c4d${n.toString(16).padStart(4, '0')}`,
+    }) as CapturedRequestSummary;
+
+  function attach(exported: (params: unknown) => Promise<{ file: string }>) {
+    setActivePinia(createPinia());
+    const show = vi.fn();
+    const sent: unknown[] = [];
+    attachManager({
+      core: {
+        capture: {
+          requests: {
+            list: () =>
+              Promise.resolve({
+                items: Array.from({ length: 250 }, (_, n) => summary(n)),
+                next: null,
+                dropped: 0,
+              }),
+          },
+          mode: { get: () => Promise.resolve({ mode: 'http', appSupported: true, reason: null }) },
+          export: (params: unknown) => {
+            sent.push(params);
+            return exported(params);
+          },
+        },
+      },
+      platform: { isElectron: false },
+      dialogs: { prompt: () => Promise.resolve('/Users/dev/Exports') },
+      toasts: { show },
+      i18n: { t: (key: string) => key },
+    } as unknown as FeatureContext);
+    return { show, sent };
+  }
+
+  it('exports the requests shown, at most a page of them, into the folder picked', async () => {
+    const { show, sent } = attach(() => Promise.resolve({ file: '/Users/dev/Exports/shop-requests.ndjson' }));
+    const store = useRequestsStore();
+    await store.load('s1');
+
+    await store.exportShown();
+
+    expect(sent).toEqual([
+      {
+        requestIds: Array.from({ length: CAPTURE_PAGE_MAX }, (_, n) => summary(n).requestId),
+        path: '/Users/dev/Exports',
+      },
+    ]);
+    expect(show).toHaveBeenCalledWith(expect.objectContaining({ kind: 'success' }));
+  });
+
+  it('says nothing when the folder wasn’t chosen in the dialog', async () => {
+    const { show } = attach(() =>
+      Promise.reject(suiteError('INVALID_INPUT', 'Exports wasn’t chosen', { data: { reason: 'notChosen' } })),
+    );
+    const store = useRequestsStore();
+    await store.load('s1');
+
+    await store.exportShown();
+
+    expect(show).not.toHaveBeenCalled();
+  });
+});
+
 describe('explained: true', () => {
   it('is sent only by the inspector’s press component', () => {
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -221,6 +297,61 @@ describe('the Requests tab', () => {
     expect((await waitFor('sites.requests.stopApp', 5_000)).textContent?.trim()).toBe(
       'Stop recording the app (restarts PHP)',
     );
+  });
+
+  it('exports the requests shown from the ··· menu, and says where the file went', async () => {
+    await openRequests();
+    const shown = rows().length;
+    const sent = watchParams(app, 'capture.export');
+    vi.spyOn(app.shell.dialogs, 'prompt').mockResolvedValueOnce('/Users/dev/Exports');
+    const toast = vi.spyOn(app.shell.toasts, 'show');
+    const trigger = await waitFor('sites.requests.menu');
+    trigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+    trigger.click();
+    (await waitFor('sites.requests.export')).click();
+    await until(() => toast.mock.calls.length > 0);
+
+    expect(sent).toHaveLength(1);
+    expect((sent[0] as { requestIds: string[] }).requestIds).toHaveLength(shown);
+    expect(toast.mock.calls[0]?.[0]).toMatchObject({
+      kind: 'success',
+      description: expect.stringMatching(/^\/Users\/dev\/Exports\/.*\.ndjson$/) as string,
+    });
+  });
+
+  it('hands a query to the database applet’s plan on a connection the user picks, values as captured (13.20e)', async () => {
+    await openRequests();
+    byTestId('sites.requests.recordApp')!.click();
+    (await waitFor('sites.requests.recordApp.confirm')).click();
+    await waitFor('sites.requests.modeFull', 5_000);
+    document
+      .querySelector<HTMLElement>('[data-testid^="sites.requests.row."][data-path="/refunds"]')!
+      .click();
+    (await waitFor('sites.requests.detail.tab.queries')).dispatchEvent(
+      new MouseEvent('mousedown', { bubbles: true, button: 0 }),
+    );
+    const explain = await waitFor('sites.requests.query.0.explain');
+    expect(explain.textContent).toContain('Explain in');
+    // The redacted value would give the plan of other values, so its query says why Explain is off.
+    expect(inert('sites.requests.query.2.explain')).toBe(true);
+
+    const execute = vi.spyOn(app.shell.commands, 'execute');
+    explain.click();
+    // shop · Local links only a SQLite connection, and the query ran on MySQL: the saved ones that fit are offered.
+    expect((await waitFor('sites.picker.reason')).textContent).toContain(
+      'This query ran on mysql, and no connection linked to Local runs that.',
+    );
+    expect(byTestId(`sites.picker.option.${CONNECTION_IDS.localSqlite}`)).toBeNull();
+    await click(`sites.picker.option.${CONNECTION_IDS.devMaria}`);
+    await click('sites.picker.continue');
+    await until(() => execute.mock.calls.some(([id]) => id === 'database.openSqlWithPlan'));
+
+    expect(execute).toHaveBeenCalledWith('database.openSqlWithPlan', {
+      projectId: PROJECT_IDS.shop,
+      environmentKey: 'local',
+      targetId: CONNECTION_IDS.devMaria,
+      payload: { sql: 'select * from `orders` where `id` = ? limit 1', bindings: [1042], mode: 'plan' },
+    });
   });
 
   it('says “not found” for a malformed or unknown request id', async () => {

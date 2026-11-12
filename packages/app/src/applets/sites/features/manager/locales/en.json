@@ -123,6 +123,10 @@
       "suspended": "Suspended while idle: the next visit to its address starts it again.",
       "why": {
         "stopping": "The site is already stopping."
+      },
+      "servedBy": {
+        "at": "Also served by {tool} at {url}",
+        "only": "Also served by {tool}"
       }
     },
     "tabs": {
@@ -1098,7 +1102,8 @@
         "mode": "Couldn’t change what is recorded",
         "list": "Couldn’t list the recorded requests",
         "get": "Couldn’t read the request",
-        "clear": "Couldn’t clear the recorded requests"
+        "clear": "Couldn’t clear the recorded requests",
+        "export": "Couldn’t export the requests"
       },
       "recordApp": "Record queries, logs and mail",
       "recordAppTitle": "Record what {name}’s app does?",
@@ -1116,6 +1121,14 @@
       },
       "copySql": "Copy SQL",
       "copyCurl": "Copy as cURL",
+      "explain": {
+        "action": "Explain in {applet.database}",
+        "off": {
+          "altered": "Off: a value was cut or redacted when it was captured, so the plan would be for other values.",
+          "namedPlaceholders": "Off: the query uses named placeholders, and the capture doesn’t keep their names."
+        },
+        "linkError": "The connection couldn’t be linked"
+      },
       "altered": "A value was cut or redacted, so this SQL won’t run as recorded.",
       "queriesTruncated": "Only the first queries were kept.",
       "noQueries": "No queries.",
@@ -1171,6 +1184,14 @@
       "clearTitle": "Delete all recorded requests of {name}?",
       "clearMessage": "Every request recorded for {name} goes, not only the ones shown. This can’t be undone.",
       "clearConfirm": "Delete all requests",
+      "menu": "More request actions",
+      "export": {
+        "action": "Export…",
+        "title": "Choose a folder for the export",
+        "path": "Folder path",
+        "done": "Requests exported",
+        "showInFolder": "Show in folder"
+      },
       "filter": {
         "text": "Filter by path or route",
         "status": "Status",
@@ -1313,6 +1334,13 @@
     },
     "why": {
       "busy": "Wait for the change in progress to finish."
+    },
+    "otherTool": {
+      "herd": "Herd",
+      "valet": "Valet",
+      "lerd": "Lerd",
+      "ddev": "DDEV",
+      "sail": "Sail"
     }
   },
   "settings": {

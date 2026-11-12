@@ -1,9 +1,13 @@
 <script setup lang="ts">
 import type { Site } from '@suite/contracts';
-import { Trash2 } from '@lucide/vue';
+import { Ellipsis, Trash2 } from '@lucide/vue';
 import {
   CommonButton,
   CommonCheckbox,
+  CommonDropdownMenu,
+  CommonDropdownMenuContent,
+  CommonDropdownMenuItem,
+  CommonDropdownMenuTrigger,
   CommonInput,
   CommonLabel,
   CommonNativeSelect,
@@ -21,8 +25,8 @@ import RequestDetail from './RequestDetail.vue';
 // A site's Requests tab (capture and snapshot design §8.4, WP 13.20e): its recorded requests, newest first, assets
 // hidden by default, with the method, path, status, time, query count and error and mail badges; the request picked,
 // whole. The mode: requests recorded (the default) or off, and the press that records the app side too. Delete all
-// requests… deletes the site's records, whatever the filters show, once confirmed. The records the router dropped
-// while busy are said, never hidden.
+// requests… deletes the site's records, whatever the filters show, once confirmed; the ··· menu's Export… writes the
+// ones shown to a file (§8.2). The records the router dropped while busy are said, never hidden.
 const props = defineProps<{ site: Site }>();
 const { t } = useI18n();
 const ctx = useShell();
@@ -112,6 +116,27 @@ const tone = (status: number | null) =>
         <Trash2 class="size-3.5" aria-hidden="true" />
         {{ t('sites.requests.clear') }}
       </CommonButton>
+      <CommonDropdownMenu>
+        <CommonDropdownMenuTrigger as-child>
+          <CommonButton
+            size="icon-sm"
+            variant="ghost"
+            :aria-label="t('sites.requests.menu')"
+            :title="t('sites.requests.menu')"
+            data-testid="sites.requests.menu"
+          >
+            <Ellipsis class="size-3.5" aria-hidden="true" />
+          </CommonButton>
+        </CommonDropdownMenuTrigger>
+        <CommonDropdownMenuContent align="end">
+          <CommonDropdownMenuItem
+            :disabled="store.items.length === 0"
+            data-testid="sites.requests.export"
+            @select="store.exportShown()"
+            >{{ t('sites.requests.export.action') }}</CommonDropdownMenuItem
+          >
+        </CommonDropdownMenuContent>
+      </CommonDropdownMenu>
     </div>
     <div class="border-line flex flex-wrap items-center gap-3 border-b px-4 py-2 text-xs">
       <CommonInput

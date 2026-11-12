@@ -127,14 +127,17 @@ describe('empty states and Add site', () => {
 
   it('detects the folder again each time the dialog opens, and starts the form afresh', async () => {
     app = await mountSites();
-    const detects = watchParams(app, 'sites.detect');
+    // The site header detects its own folder too ("Also served by"): only the dialog's folder counts here.
+    const sent = watchParams(app, 'sites.detect');
+    const detects = () =>
+      sent.filter((params) => (params as { rootPath: string }).rootPath === SITE_FOLDER).length;
     await app.shell.commands.execute('sites.openProject', { payload: { rootPath: SITE_FOLDER } });
     await waitFor('sites.add.process.dev');
-    expect(detects).toHaveLength(1);
+    expect(detects()).toBe(1);
     await type('sites.add.name', 'renamed');
     await click('sites.add.cancel');
     await app.shell.commands.execute('sites.openProject', { payload: { rootPath: SITE_FOLDER } });
-    await until(() => detects.length === 2);
+    await until(() => detects() === 2);
     await until(() => (byTestId('sites.add.name') as HTMLInputElement | null)?.value === 'site');
   });
 

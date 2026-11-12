@@ -145,6 +145,6 @@ export function detect(mock: MockState, rootPath: string, nextPort: () => number
     env: folder?.env ?? 'missing',
     database: folder?.database ? { ...folder.database } : null,
     processes: detectedProcesses(folder, runtime?.binary ?? 'php', nextPort),
-    managers: [],
+    managers: structuredClone(folder?.managers ?? []),
   };
 }
