@@ -1,9 +1,10 @@
 <script setup lang="ts">
 // Written by hand (UI design pass, UI-1b): how every page starts. On the left, where you are (the `breadcrumb`
 // slot, when nested), the title (the `title` prop or slot) and one line of status in words (the `status` slot,
-// usually a CommonStatusLine). On the right, the actions (the `actions` slot: one main CommonPageHeaderAction) and a
-// ··· menu of the secondary ones (the `menu` slot: CommonDropdownMenuItems). At narrow widths the actions wrap under
-// the title. `menuLabel` names the ··· button for screen readers.
+// usually a CommonStatusLine). On the right, the actions (the `actions` slot: one main CommonButton, whose default
+// variant takes the theme's primary) and a ··· menu of the secondary ones (the `menu` slot: CommonDropdownMenuItems).
+// At narrow widths the actions wrap under the title. `menuLabel` names the ··· button for screen readers: ui-kit has
+// no locale files, so every consumer passes its own localized text.
 import { MoreHorizontal } from '@lucide/vue';
 import { useAttrs } from 'vue';
 
@@ -12,7 +13,7 @@ import { childTestId } from '../child-test-id';
 import { CommonDropdownMenu, CommonDropdownMenuContent, CommonDropdownMenuTrigger } from '../dropdown-menu';
 
 defineOptions({ inheritAttrs: false });
-const { title, menuLabel = 'More actions' } = defineProps<{ title?: string; menuLabel?: string }>();
+const { title, menuLabel } = defineProps<{ title?: string; menuLabel: string }>();
 const attrs = useAttrs();
 </script>
 

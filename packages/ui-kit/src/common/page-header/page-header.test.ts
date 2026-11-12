@@ -4,11 +4,12 @@ import { h } from 'vue';
 
 import { CommonDropdownMenuItem } from '../dropdown-menu';
 import { CommonStatusLine } from '../status-line';
-import { CommonPageHeader, CommonPageHeaderAction } from '.';
+import { CommonButton } from '../button';
+import { CommonPageHeader } from '.';
 
 // UI design pass (UI-1b): every page starts the same way. Where you are, the title, one line of status in words, and
-// one main button on the right, near-black; the secondary actions sit in a ··· menu beside it. At narrow widths the
-// actions wrap under the title.
+// one main button on the right; the secondary actions sit in a ··· menu beside it. At narrow widths the actions wrap
+// under the title.
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -16,7 +17,7 @@ afterEach(() => {
 
 const header = (slots: Record<string, () => unknown>, props: Record<string, unknown> = {}) =>
   mount(CommonPageHeader, {
-    props: { title: 'shop', ...props },
+    props: { title: 'shop', menuLabel: 'More actions', ...props },
     attrs: { 'data-testid': 'home.header' },
     slots,
     attachTo: document.body,
@@ -36,7 +37,10 @@ describe('CommonPageHeader', () => {
   });
 
   it('takes the title from a slot too, and leaves out the parts it was not given', () => {
-    const wrapper = mount(CommonPageHeader, { slots: { title: () => 'Protected environments' } });
+    const wrapper = mount(CommonPageHeader, {
+      props: { menuLabel: 'More actions' },
+      slots: { title: () => 'Protected environments' },
+    });
     expect(wrapper.get('h1').text()).toBe('Protected environments');
     for (const part of ['breadcrumb', 'status', 'actions'])
       expect(wrapper.find(`[data-slot="page-header-${part}"]`).exists()).toBe(false);
@@ -44,7 +48,7 @@ describe('CommonPageHeader', () => {
   });
 
   it('puts the actions on the right, wrapping under the title when the page is narrow', () => {
-    const wrapper = header({ actions: () => h(CommonPageHeaderAction, null, () => 'Deploy') });
+    const wrapper = header({ actions: () => h(CommonButton, null, () => 'Deploy') });
     expect(wrapper.classes()).toContain('flex-wrap');
     expect(wrapper.get('[data-slot="page-header-actions"]').text()).toBe('Deploy');
   });
@@ -62,26 +66,5 @@ describe('CommonPageHeader', () => {
     await more.trigger('keydown', { key: 'Enter' });
     await flushPromises();
     expect(document.body.textContent).toContain('Rename project');
-  });
-
-  it('names the ··· menu "More actions" when not told otherwise', () => {
-    const wrapper = header({ menu: () => h(CommonDropdownMenuItem, null, () => 'Rename') });
-    expect(wrapper.get('[data-testid="home.header.more"]').attributes('aria-label')).toBe('More actions');
-  });
-});
-
-describe('CommonPageHeaderAction', () => {
-  it('is a near-black button that keeps the consumer class and attributes', async () => {
-    const clicks: unknown[] = [];
-    const wrapper = mount(CommonPageHeaderAction, {
-      attrs: { class: 'ml-2', 'data-testid': 'home.deploy', onClick: (event: unknown) => clicks.push(event) },
-      slots: { default: () => 'Deploy' },
-    });
-    const button = wrapper.get('button');
-    expect(button.classes()).toEqual(expect.arrayContaining(['bg-text', 'text-surface-1', 'ml-2']));
-    expect(button.classes()).not.toContain('bg-primary');
-    expect(button.attributes('data-testid')).toBe('home.deploy');
-    await button.trigger('click');
-    expect(clicks).toHaveLength(1);
   });
 });

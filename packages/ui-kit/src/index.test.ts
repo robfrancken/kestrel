@@ -9,7 +9,6 @@ describe('@suite/ui-kit entry', () => {
     expect(uiKit.CommonSonner).toBeDefined();
     for (const name of [
       'CommonPageHeader',
-      'CommonPageHeaderAction',
       'CommonNotice',
       'CommonMoreFold',
       'CommonSettingRow',

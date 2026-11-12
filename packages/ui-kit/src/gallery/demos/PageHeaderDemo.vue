@@ -9,12 +9,17 @@ import {
   CommonButton,
   CommonDropdownMenuItem,
 } from '#ui-kit/common';
-import { CommonPageHeader, CommonPageHeaderAction } from '#ui-kit/common/page-header';
+import { CommonPageHeader } from '#ui-kit/common/page-header';
 import { CommonStatusLine } from '#ui-kit/common/status-line';
 </script>
 
 <template>
-  <CommonPageHeader title="Production" data-testid="gallery.pageHeader" class="max-w-[960px]">
+  <CommonPageHeader
+    title="Production"
+    menu-label="More actions for Production"
+    data-testid="gallery.pageHeader"
+    class="max-w-[960px]"
+  >
     <template #breadcrumb>
       <CommonBreadcrumb>
         <CommonBreadcrumbList>
@@ -31,7 +36,7 @@ import { CommonStatusLine } from '#ui-kit/common/status-line';
     </template>
     <template #actions>
       <CommonButton variant="outline">Open site</CommonButton>
-      <CommonPageHeaderAction>Deploy</CommonPageHeaderAction>
+      <CommonButton>Deploy</CommonButton>
     </template>
     <template #menu>
       <CommonDropdownMenuItem>Rename</CommonDropdownMenuItem>
