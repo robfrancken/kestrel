@@ -24,18 +24,18 @@ async function withProjects(page: Page): Promise<void> {
 
 const LONG = 'a-project-with-a-really-quite-remarkably-long-name-for-a-narrow-window';
 
-test('flag off: the title bar without pickers', async ({ page }) => {
+test('flag off: the sidebar without the Project switcher', async ({ page }) => {
   await openApp(page, app, { scenario: 'projects', settings: { 'labs.projects': false } });
   await expect(page.getByTestId('shell.welcome')).toBeVisible();
   await expect(page.getByTestId('shell.titlebar')).toBeVisible();
+  await expect(page.getByTestId('shell.switcher')).toBeVisible();
   await expect(page.getByTestId('projects.picker.trigger')).toHaveCount(0);
-  await expect(page.getByTestId('projects.environment.trigger')).toHaveCount(0);
 });
 
-test('pickers truncate in a narrow window, the bar never wraps, and the accent follows', async ({
+test('the switcher truncates a long name, collapses to an icon in a narrow window, and the accent follows', async ({
   page,
 }, testInfo) => {
-  await page.setViewportSize({ width: 640, height: 600 });
+  await page.setViewportSize({ width: 1280, height: 720 });
   await withProjects(page);
 
   // A Project with a long name, opened from a folder (the mock accepts temp folders).
@@ -49,21 +49,30 @@ test('pickers truncate in a narrow window, the bar never wraps, and the accent f
   await page.getByTestId('projects.openFolder.create').click();
   await expect(page.getByTestId('projects.openFolder')).toBeHidden();
 
-  const bar = page.getByTestId('shell.titlebar');
-  expect((await bar.boundingBox())?.height).toBe(44);
+  // UI design pass §1.1: "<Project> · <environment>" in a white button at the top of the sidebar.
   const project = page.getByTestId('projects.picker.trigger');
-  const environment = page.getByTestId('projects.environment.trigger');
   await expect(project).toContainText(LONG.slice(0, 10));
+  await expect(page.getByTestId('projects.picker.trigger')).toHaveAccessibleName(
+    /environment: Production with/,
+  );
   const truncated = await project.locator('span.truncate').evaluate((el) => el.scrollWidth > el.clientWidth);
   expect(truncated).toBe(true);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(640);
-  // Both pickers sit on the one 44 px row.
-  const [p, e] = [await project.boundingBox(), await environment.boundingBox()];
-  expect(p && e && Math.abs(p.y - e.y) < 2).toBe(true);
-  // The tooltip shows the whole name.
+  const sidebar = await page.getByTestId('shell.switcher').boundingBox();
+  const button = await project.boundingBox();
+  expect(sidebar && button && button.x + button.width <= sidebar.x + sidebar.width).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath('switcher-1280.png') });
+
+  // Below 900 px the sidebar is icons; the switcher's words move to its tooltip and accessible name.
+  await page.setViewportSize({ width: 640, height: 600 });
+  await expect(page.getByTestId('shell.switcher')).toHaveAttribute('data-collapsed', '');
+  await expect(project).toHaveAccessibleName(new RegExp(`^Project: ${LONG}`));
   await project.hover();
   await expect(page.getByText(`Project: ${LONG}`).first()).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(640);
+  await page.screenshot({ path: testInfo.outputPath('switcher-640.png') });
   // The title bar is a drag region; its controls aren't.
+  const bar = page.getByTestId('shell.titlebar');
+  expect((await bar.boundingBox())?.height).toBe(44);
   expect(await bar.evaluate((el) => getComputedStyle(el).getPropertyValue('-webkit-app-region'))).toBe(
     'drag',
   );
@@ -126,8 +135,10 @@ test('switching environment changes the accent; the start page lists the Project
 }) => {
   await withProjects(page);
   await page.getByTestId('projects.picker.trigger').click();
+  // The menu anchors under the sidebar's switcher, on screen.
+  await expect(page.getByTestId('projects.picker.menu')).toBeInViewport({ ratio: 1 });
   await page.getByTestId('projects.picker.project.0191f0a0-0000-7000-8000-00000000b001').click();
-  await page.getByTestId('projects.environment.trigger').click();
+  await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId('projects.environment.staging').click();
   await expect
     .poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--accent-window')))
@@ -142,7 +153,7 @@ test('palette verbs act on the Project and environment (suite principles §5.4)'
   await withProjects(page);
   await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId('projects.picker.project.0191f0a0-0000-7000-8000-00000000b001').click();
-  await page.getByTestId('projects.environment.trigger').click();
+  await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId('projects.environment.staging').click();
   await openPalette(page);
   await expect(page.getByTestId('shell.palette.scope')).toContainText('shop · Staging');

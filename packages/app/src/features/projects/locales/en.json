@@ -17,10 +17,10 @@
     "picker": {
       "none": "No Project",
       "missing": "Folder missing",
+      "projects": "Projects",
+      "environments": "Environments",
       "projectLabel": "Project: {name}",
-      "projectTooltip": "Project: {name}. Choose the Project this window works in: every applet shows its sites, deploy targets and links. No folder opens.",
-      "environmentLabel": "Project environment: {name} ({tag})",
-      "environmentTooltip": "Project environment: {name} ({tag}). While a connection is open, the window colour follows the connection's environment instead."
+      "switcherLabel": "Project: {name}, environment: {environment} ({tag})"
     },
     "toast": {
       "restoreMissing": "The Project this window had open is gone, so it shows No Project.",

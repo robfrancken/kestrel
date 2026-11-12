@@ -4,7 +4,7 @@ Every action in {brand} is a command, and every command can have a keyboard shor
 
 ## The command palette
 
-Press <kbd>⌘K</kbd> on macOS or <kbd>Ctrl+K</kbd> on Windows and Linux, or click **Search or run a command** in the title bar. Type part of a command's name; the match is fuzzy, so `newq` finds **New query tab**. Commands are grouped by category, and each shows its shortcut, if it has one.
+Press <kbd>⌘K</kbd> on macOS or <kbd>Ctrl+K</kbd> on Windows and Linux, or click **Search** at the bottom of the sidebar. Type part of a command's name; the match is fuzzy, so `newq` finds **New query tab**. Commands are grouped by category, and each shows its shortcut, if it has one.
 
 <DocsScreenshot name="command-palette" alt="The command palette with the scope shop · Staging at the top, the verbs connect, open name, timeline and tinker here first, then commands by category" caption="The command palette" />
 
@@ -14,7 +14,7 @@ Press <kbd>⌘K</kbd> on macOS or <kbd>Ctrl+K</kbd> on Windows and Linux, or cli
 
 ### Verbs
 
-When the window has a Project, the palette lists **verbs** first: short words that act on the window's Project environment. The environment is the one in the title bar's [environment picker](./projects.md#the-pickers).
+When the window has a Project, the palette lists **verbs** first: short words that act on the window's Project environment. The environment is the one in the sidebar's [Project switcher](./projects.md#the-project-switcher).
 
 | Verb          | What it does                                                                                                            |
 | ------------- | ----------------------------------------------------------------------------------------------------------------------- |

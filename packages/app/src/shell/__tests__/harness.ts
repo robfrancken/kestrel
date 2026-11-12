@@ -3,7 +3,7 @@ import { CONNECTION_IDS, createMockCore, type MockCore } from '@suite/mock-core/
 import type { ScenarioName, StorageLike } from '@suite/mock-core';
 import { createMemoryPair, type OriginPort, type RpcTransport } from '@suite/rpc';
 import { flushPromises } from '@vue/test-utils';
-import { h, render, type Component } from 'vue';
+import { defineComponent, getCurrentInstance, h, render, type Component } from 'vue';
 
 import { mountApp, type MountedApp } from '../mount';
 import type { FeatureEntry } from '../registry';
@@ -142,7 +142,16 @@ export async function waitFor(id: string, timeoutMs = 2000): Promise<HTMLElement
 export function renderBefore(app: TestApp, component: Component, props: Record<string, unknown>): () => void {
   const host = document.createElement('div');
   app.el.before(host);
-  const vnode = h(component, props);
+  // A root of its own counts useId from zero, as the app's root does: give its ids a prefix of their own, so they never
+  // collide with the app's (in the app, two panes share one tree and one count).
+  const Copy = defineComponent({
+    setup() {
+      const instance = getCurrentInstance() as unknown as { ids: [string, number, number] } | null;
+      if (instance) instance.ids = ['before-', 0, 0];
+      return () => h(component, props);
+    },
+  });
+  const vnode = h(Copy);
   vnode.appContext = app.app._context;
   render(vnode, host);
   return () => {

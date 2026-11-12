@@ -9,9 +9,10 @@ import {
   type WorkspaceState,
 } from '@suite/contracts';
 import { defineStore } from 'pinia';
-import { computed, ref } from 'vue';
+import { computed, ref, shallowRef } from 'vue';
 
 import { paneById, prune, restore, saved, single, tabOrder, type Layout, type Pane } from '../split/model';
+import type { OpenPage } from '../types';
 
 // The window's workspace (spec 01 §5.1, 02 §2.10, WP 0.4 items 9–11): the applet on screen and one part per
 // applet. The database applet's part holds the active connection, a tab set per connection that comes back when you switch to
@@ -102,6 +103,18 @@ export const useWorkspaceStore = defineStore('workspace', () => {
    * shell shows it at start. Not saved.
    */
   const home = ref(false);
+  /**
+   * A page in the main area (UI design pass §1.6), in front of Home or the applet, which stay as they were behind it.
+   * Not saved.
+   */
+  const page = shallowRef<OpenPage | null>(null);
+  /** Home or a page covers the applet: its view is hidden and inert, and its tabs aren't on screen. */
+  const covered = computed(() => home.value || page.value !== null);
+  /** Shows the applet: closes Home and the page. */
+  function reveal(): void {
+    home.value = false;
+    page.value = null;
+  }
 
   /** The layout of the applet on screen; panels and the shell layout read and write it. */
   const layout = computed<PanelLayout>({
@@ -254,6 +267,9 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     environmentTag,
     scopeLabel,
     home,
+    page,
+    covered,
+    reveal,
     narrow,
     layout,
     closed,

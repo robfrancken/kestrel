@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import marks from '../assets/marks.json';
 import raw from '../brand.json';
 import {
+  appletDescriptor,
   appletFullTitle,
   appletName,
   appletTitle,
@@ -153,6 +154,7 @@ describe('applet accessors', () => {
 
   it('name the applet from brand.json', () => {
     expect(appletName('database', acme)).toBe('Gizmo');
+    expect(appletDescriptor('database', acme)).toBe('Databases');
     expect(appletTitle('database', acme)).toBe('Gizmo · Databases');
     expect(appletFullTitle('database', acme)).toBe('Acme Tools Gizmo');
   });

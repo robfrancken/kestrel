@@ -40,7 +40,7 @@ async function needLanShare(core: CoreClient): Promise<void> {
 async function activateProject(page: Page, projectId: string): Promise<void> {
   await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId(`projects.picker.project.${projectId}`).click();
-  await expect(page.getByTestId('projects.environment.trigger')).toContainText('Local');
+  await expect(page.getByTestId('projects.picker.trigger')).toHaveAccessibleName(/environment: Local/);
 }
 
 async function runningSite(page: Page, core: CoreClient, pick: PickPaths): Promise<string> {

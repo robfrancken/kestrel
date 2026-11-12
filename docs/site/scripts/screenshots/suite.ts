@@ -29,7 +29,7 @@ const SCHEME = (
 // the Projects overview 896 px, both centred, and 80 % of the window's height at most (720 and 768 px).
 const SETTINGS_DIALOG = { x: 64, y: 80, width: 1152, height: 640 };
 const PROJECTS_OVERVIEW = { x: 192, y: 80, width: 896, height: 640 };
-const PICKER_MENU = { x: 0, y: 0, width: 480, height: 240 };
+const PICKER_MENU = { x: 0, y: 0, width: 480, height: 520 };
 
 /** Opens the Project overview on shop. */
 async function showOverview(page: Page): Promise<void> {
@@ -97,7 +97,7 @@ export const SCENES: Scene[] = [
       await chooseShop(page, 'production');
       await openProdEu(page);
       await openTable(page, 'public', 'orders');
-      // Closes the tooltip a focused title-bar picker shows.
+      // Closes the tooltip a focused control may show.
       await blur(page);
       await page.locator('[role="tooltip"]').waitFor({ state: 'detached' });
       await rest(page);
@@ -163,7 +163,7 @@ export const SCENES: Scene[] = [
     clip: PICKER_MENU,
     async run(page) {
       await chooseShop(page, 'staging');
-      await page.getByTestId('projects.environment.trigger').click();
+      await page.getByTestId('projects.picker.trigger').click();
       await page.getByTestId('projects.environment.menu').waitFor();
       await rest(page);
     },

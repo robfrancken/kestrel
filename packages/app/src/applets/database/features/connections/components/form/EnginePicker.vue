@@ -93,7 +93,7 @@ function onKey(event: KeyboardEvent, index: number): void {
       v-if="showAll"
       type="button"
       variant="link"
-      class="h-auto self-start p-0 text-xs"
+      class="text-text-2 hover:text-text h-auto self-start p-0 text-xs underline"
       data-testid="connections.form.engine.getMore"
       @click="shell.commands.execute('settings.open', { section: 'drivers' })"
       >{{ t('connections.form.getMore') }}</CommonButton

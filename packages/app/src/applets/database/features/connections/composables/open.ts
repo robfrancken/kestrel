@@ -61,8 +61,9 @@ export async function openConnection(
       tabSet.database = options.database;
       tabSet.schema = null;
     }
-    // Opening a connection shows it, even the one already behind Home; a reopen the app does on its own doesn't.
-    if (!background) workspace.home = false;
+    // Opening a connection shows it, even the one already behind Home or a page; a reopen the app does on its own
+    // doesn't.
+    if (!background) workspace.reveal();
     if (showing()) ui.opening = null;
     // lastUsedAt changed: the recents strip reads it.
     void connections.refresh(ctx.core).catch(() => undefined);

@@ -33,7 +33,7 @@ async function openDeploy(
   if (environment !== null) {
     await page.getByTestId('projects.picker.trigger').click();
     await page.getByTestId(`projects.picker.project.${SHOP}`).click();
-    await page.getByTestId('projects.environment.trigger').click();
+    await page.getByTestId('projects.picker.trigger').click();
     await page.getByTestId(`projects.environment.${environment}`).click();
   }
   await page.getByTestId('shell.switcher.deploy').click();
@@ -64,12 +64,10 @@ function stagingDeploy(rung: 'typed' | 'confirm'): Partial<Settings> {
   return { 'safety.ladder': ladder };
 }
 
-// The title bar's environment picker belongs to the projects feature, which its own specs check (its Staging and
+// The sidebar's Project switcher belongs to the projects feature, which its own specs check (its Staging and
 // Production pills are reported to the coordinator from this WP).
 const serious = async (page: Page): Promise<string[]> => {
-  const results = await new AxeBuilder({ page })
-    .exclude('[data-testid="projects.environment.trigger"]')
-    .analyze();
+  const results = await new AxeBuilder({ page }).exclude('[data-testid="projects.picker.trigger"]').analyze();
   return results.violations
     .filter((v) => v.impact === 'serious' || v.impact === 'critical')
     .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
