@@ -93,8 +93,10 @@ test('creates, tests, edits, duplicates, moves and deletes a connection with two
   await expect(page.getByTestId('connections.form')).toBeHidden();
   const row = rowOf(page, 'shop-eu');
   await expect(row).toContainText('Production');
-  // The start page marks the row with the outlined production pill (SAFE-4: the pill uses the environment's colors).
-  await expect(row.getByTestId('shared.environmentBadge.production')).toBeVisible();
+  // The start page marks the row with production's own colour, whatever the connection's (SAFE-4).
+  expect(await row.getByTestId('connections.tree.dot').getAttribute('style')).toContain(
+    'var(--env-production)',
+  );
 
   // Edit again: the stored password shows only as "saved"; the passphrase is asked for.
   await row.focus();

@@ -214,9 +214,8 @@ export const SCENES: Scene[] = [
     name: 'explorer',
     async run(page) {
       await openProdEu(page);
-      await page.getByTestId('explorer.tree').waitFor();
-      // Fold the tables, so the tree shows the other kinds of object too.
-      await page.getByTestId('explorer.node.group.public.table').click();
+      // The tables open; the other kinds of object sit in one line under them, past the window's bottom here.
+      await page.getByTestId('explorer.node.table.public.addresses').waitFor();
       await blur(page);
       await page.mouse.move(800, 600);
     },

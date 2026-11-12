@@ -110,9 +110,12 @@ const runs = computed(() =>
         </template>
       </span>
     </template>
-    <span v-else-if="row.type === 'more'" class="text-text-3 truncate">{{
-      moreLabel(row, t, t('explorer.header.separator'))
-    }}</span>
+    <span
+      v-else-if="row.type === 'more'"
+      class="text-text-3 truncate"
+      :title="moreLabel(row, t, t('explorer.header.separator'))"
+      >{{ moreLabel(row, t, t('explorer.header.separator')) }}</span
+    >
     <span v-else-if="row.type === 'loading'" class="text-muted-foreground flex items-center gap-1.5 text-xs">
       <CommonSpinner class="size-3" />{{ t('explorer.tree.loading') }}
     </span>

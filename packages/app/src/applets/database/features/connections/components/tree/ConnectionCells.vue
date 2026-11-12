@@ -3,12 +3,13 @@ import type { ConnectionConfig } from '@suite/contracts';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { isLoud } from '#app/shell/cue';
 import { homeAge } from '#app/shell/components/home/age';
 import { useSettingsStore } from '#app/shell/stores/settings';
 import { effectiveSafety, whereOf } from '#app/applets/database/features/connections/composables/format';
 
-// A connection row's cells in the start page's list (UI-4a, board NebList): a dot in its environment's colour (or its
-// own), the name over one line of what it is in words ("PostgreSQL · Production · through SSH · read-only"), and when
+// A connection row's cells in the start page's list (UI-4a, board NebList): a dot in its environment's colour (below
+// staging, the connection's own when it has one, as the environment pill does), the name over one line of what it is in words ("PostgreSQL · Production · through SSH · read-only"), and when
 // it was last opened. Where it points is part of its accessible name and its tooltip. `ids` are the parts the row's
 // treeitem is named by (1.0 audit SR-1).
 const props = defineProps<{
@@ -31,6 +32,10 @@ const readOnly = computed(
   () => effectiveSafety(props.connection, settings.settings['safety.defaultLevels']) === 'readOnly',
 );
 const ssh = computed(() => (props.connection.ssh?.hops.length ?? 0) > 0);
+const dot = computed(() => {
+  const { environment, color } = props.connection;
+  return isLoud(environment) || color === null ? `var(--env-${environment})` : color;
+});
 const lastUsed = computed(() =>
   props.connection.lastUsedAt
     ? t('connections.tree.opened', {
@@ -46,7 +51,7 @@ const lastUsed = computed(() =>
 <template>
   <span
     class="size-2 shrink-0 rounded-full"
-    :style="{ background: connection.color ?? `var(--env-${connection.environment})`, marginLeft: indent }"
+    :style="{ background: dot, marginLeft: indent }"
     aria-hidden="true"
     data-testid="connections.tree.dot"
   />

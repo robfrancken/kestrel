@@ -147,8 +147,8 @@
       "backTo": "← {name}",
       "more": "More actions",
       "moreEngines": "More…",
-      "moreFold": "More: port, TLS, safe mode, group and colour, SQL to run on connect, a command to run first",
-      "moreFoldFile": "More: options, safe mode, group and colour, SQL to run on connect, a command to run first",
+      "moreFold": "More: port, TLS, safe mode, group, colour and startup",
+      "moreFoldFile": "More: options, safe mode, group, colour and startup",
       "passwordNote": "The password is kept in your system's secret storage.",
       "protection": {
         "thisConnection": "This connection",

@@ -80,7 +80,8 @@ test('the first run imports from Sequel Ace through a chosen file, and the wizar
   await openApp(page, app, { scenario: 'empty', errors });
   const chooseFile = page.getByTestId('connections.import.app.sequelAce.chooseFile');
   await expect(chooseFile).toHaveText('Import from Sequel Ace…');
-  await chooseFile.click();
+  await chooseFile.focus();
+  await page.keyboard.press('Enter');
   // In the browser the import dialog is a path prompt; the wizard behind it says where the file usually is.
   await expect(page.getByTestId('import-connections.source.sequelAce.hint')).toContainText(
     'com.sequel-ace.sequel-ace',
