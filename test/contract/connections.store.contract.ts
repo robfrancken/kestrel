@@ -387,6 +387,34 @@ contract('connections.store', ({ test }) => {
       });
   });
 
+  // 2.56.0: a Server a connection tunnels through can't be removed, so the connection never names one that's gone.
+  test('refuses to remove a Server a connection tunnels through, naming the connection', async ({ core }) => {
+    const server = await core.servers.create({
+      draft: {
+        name: 'contract-in-use',
+        host: 'bastion.example.com',
+        port: 22,
+        user: 'ops',
+        auth: 'agent',
+        keyPath: null,
+        jumpHosts: [],
+        environment: 'production',
+        color: null,
+        secretPolicy: 'store',
+      },
+    });
+    const saved = await core.connections.save({
+      draft: draft({ name: 'through-server', sshServerId: server.id }),
+    });
+    await expect(core.servers.remove({ id: server.id })).rejects.toMatchObject({
+      code: 'SERVER_IN_USE',
+      data: { uses: [{ kind: 'connection', connectionId: saved.id, connectionName: 'through-server' }] },
+    });
+    await core.connections.delete({ id: saved.id });
+    await core.servers.remove({ id: server.id });
+    await expect(core.servers.get({ id: server.id })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+
   // WP 5.20 (2.47.0): every writer says so to every window, so sync's imports reach open lists too.
   test('connections.save broadcasts connections.changed', async ({ core, openWindow }) => {
     const other = openWindow('w2');
