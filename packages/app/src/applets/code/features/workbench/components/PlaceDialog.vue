@@ -8,7 +8,8 @@ import {
   CommonDialogFooter,
   CommonDialogHeader,
   CommonDialogTitle,
-  CommonRadioGroup,
+  CommonRadioCard,
+  CommonRadioCardGroup,
 } from '@suite/ui-kit';
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -18,7 +19,6 @@ import { useShell } from '#app/shell/use-shell';
 import { environmentPlace, environmentPolicy, folderName } from '../composables/target';
 import { useWorkbenchTabsStore, type WorkbenchTab } from '../stores/tabs';
 import type { TargetChoice } from '../stores/targets';
-import PlaceCard from './PlaceCard.vue';
 
 // Where a scratchpad runs (UI design pass, UI-5 board "ComTarget"; run-code design §6 "Toolbar"): radio cards for plain
 // PHP, each environment of the Project (how it runs there, whether changes to data ask first, and what keeps it from
@@ -116,42 +116,35 @@ function configure(): void {
         <CommonDialogTitle>{{ t('code.target.dialog.title', { name: tab.title }) }}</CommonDialogTitle>
         <CommonDialogDescription>{{ t('code.target.dialog.description') }}</CommonDialogDescription>
       </CommonDialogHeader>
-      <CommonRadioGroup
+      <CommonRadioCardGroup
         :model-value="selected"
         :aria-label="t('code.target.dialog.label')"
-        class="grid gap-2"
         data-testid="code.target.choices"
         @update:model-value="(value) => (selected = String(value))"
       >
-        <PlaceCard value="none" :selected="selected === 'none'" test-id="code.target.none">
+        <CommonRadioCard value="none" data-testid="code.target.none">
           <template #title>{{ t('code.target.dialog.none.title') }}</template>
           {{ t('code.target.dialog.none.help') }}
-        </PlaceCard>
-        <PlaceCard
-          v-if="target.kind === 'site'"
-          value="site"
-          :selected="selected === 'site'"
-          test-id="code.target.siteCard"
-        >
+        </CommonRadioCard>
+        <CommonRadioCard v-if="target.kind === 'site'" value="site" data-testid="code.target.siteCard">
           <template #title>{{ t('code.target.dialog.site.title', { name: tab.title }) }}</template>
           {{ t('code.target.dialog.site.help') }}
-        </PlaceCard>
+        </CommonRadioCard>
         <template v-if="project">
-          <PlaceCard
+          <CommonRadioCard
             v-for="env in project.environments"
             :key="env.key"
             :value="`${ENVIRONMENT}${env.key}`"
-            :selected="selected === `${ENVIRONMENT}${env.key}`"
-            :test-id="`code.target.environment.${env.key}`"
+            :data-testid="`code.target.environment.${env.key}`"
           >
             <template #title>
               <span class="truncate">{{ project.name }}</span>
               <EnvironmentBadge :environment="env.tag" :label="env.name" />
             </template>
             {{ environmentHelp(env.key) }}
-          </PlaceCard>
+          </CommonRadioCard>
         </template>
-        <PlaceCard value="folder" :selected="selected === 'folder'" test-id="code.target.folder">
+        <CommonRadioCard value="folder" data-testid="code.target.folder">
           <template #title>
             <span class="truncate">{{
               folder ? folderName(folder) : t('code.target.dialog.folder.title')
@@ -159,8 +152,8 @@ function configure(): void {
           </template>
           <span v-if="folder" class="break-all">{{ folder }}</span>
           <template v-else>{{ t('code.target.dialog.folder.help') }}</template>
-        </PlaceCard>
-      </CommonRadioGroup>
+        </CommonRadioCard>
+      </CommonRadioCardGroup>
       <CommonDialogFooter class="items-center">
         <CommonButton
           v-if="current"
