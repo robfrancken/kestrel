@@ -628,6 +628,11 @@
         "swapMiB": "Swap is 0 for none, or 256 to 65,536 MiB.",
         "timezone": "Use a time zone such as UTC or Europe/Berlin."
       },
+      "context": {
+        "label": "Environment",
+        "own": "This server’s own ({tag})",
+        "hint": "The run shows in that environment’s history and asks for its approval. Planning for another environment makes a new plan to approve."
+      },
       "planAction": "Plan",
       "planTitle": "Provisioning plan for {server}",
       "modules": "Modules",

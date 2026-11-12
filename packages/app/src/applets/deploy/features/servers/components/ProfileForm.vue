@@ -26,7 +26,8 @@ import AuthorizedKeys from './AuthorizedKeys.vue';
 // The provisioning profile (deploy Phase 3 plan §3.1, §5.1; DEPLOY-32), as the user edits it: PHP versions and the CLI
 // default, the database, Redis, Node, the deploy user and its keys, root login, swap, the time zone, unattended
 // upgrades and fail2ban. It holds no secret. Plan reads it with the contract's schema and names the first field it
-// gets wrong; the core checks every value again where it renders.
+// gets wrong; the core checks every value again where it renders. On a Server linked to Project environments, the
+// Environment select picks the one the plan is for (WP 15.19): its timeline and protection rung, else the Server's tag.
 const { t } = useI18n();
 const page = useServerPageStore();
 const provision = useProvisionStore();
@@ -38,6 +39,19 @@ const facts = computed(() => provision.check?.facts ?? null);
 /** Root logs in here: turning root login off would lock this login out (`rootLoginInUse`). */
 const rootIsLogin = computed(() => page.server?.user === 'root');
 const cliVersions = computed(() => [...draft.value.php].reverse());
+
+/** The Project environments linked to this Server, which a plan can be for instead of its own tag. */
+const linked = computed(() => page.state?.environments ?? []);
+const contextKey = (env: { projectId: string; environmentKey: string }): string =>
+  `${env.projectId}/${env.environmentKey}`;
+/** The select's value: '' for the Server's own tag. */
+const chosen = computed({
+  get: () => (provision.context === null ? '' : contextKey(provision.context)),
+  set: (value: string) => {
+    const env = linked.value.find((candidate) => contextKey(candidate) === value);
+    provision.context = env ? { projectId: env.projectId, environmentKey: env.environmentKey } : null;
+  },
+});
 
 const nodeLabel = (choice: NodeChoice): string =>
   choice === 'none' || choice === 'archive'
@@ -221,6 +235,28 @@ const SWITCHES = ['redis', 'unattendedUpgrades', 'fail2ban'] as const;
     >
       {{ t(`deploy.provision.invalid.${provision.invalid}`) }}
     </p>
+    <div v-if="linked.length > 0" :class="ROW">
+      <CommonLabel for="deploy-provision-context">{{ t('deploy.provision.context.label') }}</CommonLabel>
+      <CommonNativeSelect
+        id="deploy-provision-context"
+        v-model="chosen"
+        class="w-full"
+        aria-describedby="deploy-provision-context-hint"
+        data-testid="deploy.provision.context"
+      >
+        <CommonNativeSelectOption value="">{{
+          t('deploy.provision.context.own', {
+            tag: t(`shell.environment.${page.server?.environment ?? 'production'}`),
+          })
+        }}</CommonNativeSelectOption>
+        <CommonNativeSelectOption v-for="env in linked" :key="contextKey(env)" :value="contextKey(env)">{{
+          t('deploy.server.environment', env)
+        }}</CommonNativeSelectOption>
+      </CommonNativeSelect>
+      <p id="deploy-provision-context-hint" class="text-text-3 text-xs sm:col-start-2">
+        {{ t('deploy.provision.context.hint') }}
+      </p>
+    </div>
     <div class="flex flex-wrap items-center gap-2">
       <CommonButton type="submit" :disabled-reason="busyOff" data-testid="deploy.provision.plan">{{
         t('deploy.provision.planAction')

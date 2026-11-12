@@ -3,9 +3,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { useProvisionStore } from '../stores/provision';
 import {
   byTestId,
+  choose,
   click,
   mountServers,
   openServer,
+  PROJECT_IDS,
   SAVED_SERVER_IDS,
   showTab,
   textOf,
@@ -234,5 +236,42 @@ describe('the plan', () => {
     await showTab('provision');
     await until(() => byTestId('deploy.provision.checking') === null);
     expect(byTestId('deploy.provision.planView')).toBeNull();
+  });
+});
+
+// WP 15.19 (deploy Phase 3 plan §3.3): a Server linked to Project environments provisions in one of them, so the run
+// reaches that Project's timeline and asks that environment's rung. The plan's hash covers the context: a changed
+// choice is another plan, approved again.
+describe('the environment', () => {
+  const STAGING = SAVED_SERVER_IDS.shopStaging;
+  const SHOP_STAGING = { projectId: PROJECT_IDS.shop, environmentKey: 'staging' };
+
+  it('plans in the linked Project environment chosen, and in the Server’s own tag by default', async () => {
+    app = await mountServers();
+    await showProvision(app, STAGING);
+    const select = (await waitFor('deploy.provision.context')) as HTMLSelectElement;
+    expect(select.value).toBe('');
+    expect(select.selectedOptions[0]?.textContent).toContain('Staging');
+    const planned = watchParams(app, 'deploy.provision.plan');
+    await choose('deploy.provision.context', `${PROJECT_IDS.shop}/staging`);
+    await click('deploy.provision.plan');
+    await waitFor('deploy.provision.planView');
+    expect(planned).toEqual([expect.objectContaining({ serverId: STAGING, context: SHOP_STAGING })]);
+    const first = useProvisionStore().plan!;
+    expect(first.context).toEqual(SHOP_STAGING);
+
+    await click('deploy.provision.discard');
+    await choose('deploy.provision.context', '');
+    await click('deploy.provision.plan');
+    await until(() => useProvisionStore().plan !== null);
+    expect((planned[1] as { context?: unknown }).context).toBeUndefined();
+    expect(useProvisionStore().plan!.hash).not.toBe(first.hash);
+  });
+
+  it('offers no choice for a Server linked to no Project', async () => {
+    app = await mountServers();
+    await showProvision(app, FRESH);
+    await waitFor('deploy.provision.profile.deployUser');
+    expect(byTestId('deploy.provision.context')).toBeNull();
   });
 });
