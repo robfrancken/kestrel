@@ -168,3 +168,51 @@ describe('syntaxErrorPosition', () => {
     expect(syntaxErrorPosition('SELECT 1', 'Unknown column')).toBeNull();
   });
 });
+
+// WP 5.11 (plan §2.2): an account statement the user lacks the privilege for names it, and a drop that a definer
+// stops says so.
+describe('mapQueryError: privileges and dependents', () => {
+  it.each([
+    [
+      1227,
+      '42000',
+      'Access denied; you need (at least one of) the CREATE USER privilege(s) for this operation',
+      'CREATE USER',
+    ],
+    [
+      1227,
+      '42000',
+      'Access denied; you need (at least one of) the SYSTEM_USER privilege(s) for this operation',
+      'SYSTEM_USER',
+    ],
+    [1410, '42000', 'You are not allowed to create a user with GRANT', 'CREATE USER'],
+    [1142, '42000', "SELECT command denied to user 'shop_app'@'%' for table 'user'", 'SELECT'],
+  ])('%i names the missing privilege', (errno, sqlState, message, privilege) => {
+    expect(mapQueryError(server(errno, sqlState, message), 'CREATE USER x')).toMatchObject({
+      code: 'QUERY_ERROR',
+      message,
+      data: { reason: 'missingPrivilege', privilege },
+    });
+  });
+
+  it('a 1227 whose message names no privilege carries none', () => {
+    expect(mapQueryError(server(1227, '42000', 'Access denied'), 'X').data).toBeUndefined();
+  });
+
+  it('4006 has dependents', () => {
+    const message = "User 'x'@'%' is referenced as a definer account in a stored routine.";
+    expect(mapQueryError(server(4006, 'HY000', message), 'DROP USER x')).toMatchObject({
+      code: 'QUERY_ERROR',
+      message,
+      data: { reason: 'hasDependents' },
+    });
+  });
+
+  it('1396 keeps its message', () => {
+    const message = "Operation DROP USER failed for 'x'@'%'";
+    expect(mapQueryError(server(1396, 'HY000', message), 'DROP USER x')).toMatchObject({
+      code: 'QUERY_ERROR',
+      message,
+    });
+  });
+});

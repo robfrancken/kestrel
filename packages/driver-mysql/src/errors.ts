@@ -37,6 +37,8 @@ const ERRNO_CODES: Record<number, SuiteErrorCode> = {
 const SYNTAX_ERROR = 1064;
 /** ER_UNSUPPORTED_PS: the statement can't run as a prepared statement. */
 const UNSUPPORTED_PREPARED = 1295;
+/** ER_CANNOT_USER_REFERENCED_AS_DEFINER: a view, routine, trigger or event names the account as its definer. */
+const DEFINER_DEPENDENTS = 4006;
 
 const SOCKET_CODES: Record<string, SuiteErrorCode> = {
   ECONNREFUSED: 'CONNECTION_REFUSED',
@@ -148,6 +150,17 @@ export function syntaxErrorPosition(sql: string, message: string): SyntaxPositio
   return at(covering ?? found[0] ?? 0);
 }
 
+/**
+ * The privilege a refusal names, as the server names it (WP 5.11): 1227 "you need (at least one of) the CREATE USER
+ * privilege(s)", 1142 "SELECT command denied to user …", and 1410, creating an account with GRANT.
+ */
+function missingPrivilege(errno: number, message: string): string | null {
+  if (errno === 1227) return /the (.+?) privilege\(s\)/.exec(message)?.[1] ?? null;
+  if (errno === 1142) return /^([A-Z][A-Z ]*?) command denied/.exec(message)?.[1] ?? null;
+  if (errno === 1410) return 'CREATE USER';
+  return null;
+}
+
 /** Errors from running `statement`; `prepared` when it ran as a prepared statement with bound values (WP 5.13). */
 export function mapQueryError(error: unknown, statement: string, prepared = false): SuiteErrorException {
   if (isSuiteError(error)) return error as SuiteErrorException;
@@ -162,5 +175,8 @@ export function mapQueryError(error: unknown, statement: string, prepared = fals
     else if (position) extras.data = { line: position.line };
   }
   if (prepared && errno === UNSUPPORTED_PREPARED) extras.hint = PREPARED_UNSUPPORTED_HINT;
+  const privilege = missingPrivilege(errno, message);
+  if (privilege !== null) extras.data = { reason: 'missingPrivilege', privilege };
+  if (errno === DEFINER_DEPENDENTS) extras.data = { reason: 'hasDependents' };
   return suiteError(ERRNO_CODES[errno] ?? 'QUERY_ERROR', message, extras);
 }

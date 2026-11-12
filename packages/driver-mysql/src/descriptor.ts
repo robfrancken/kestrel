@@ -6,6 +6,8 @@ import { mysqlCapabilitiesFor, staticCapabilities } from './capabilities';
 import { connectMysql } from './connect';
 import { createMysqlDialect } from './dialect';
 import { flavorOf, type Flavor } from './flavor';
+import type { MysqlServerInfo } from './connect';
+import { currentAccountMysql, principalsMysql, privilegesMysql } from './security';
 import { parseMysqlUrl } from './url';
 
 // The MySQL and MariaDB descriptors (spec 02 §7.1, WP 1.2 item 1): one package, two engine ids. The dialect is
@@ -80,10 +82,14 @@ function descriptorFor(info: DriverInfo, flavor: Flavor): DriverDescriptor {
           server === null
             ? null
             : /\bNO_BACKSLASH_ESCAPES\b/i.test((server as { sqlMode?: string }).sqlMode ?? ''),
+        partialRevokes: (server as Partial<MysqlServerInfo> | null)?.partialRevokes ?? null,
       }),
     connect: (params, signal) => connectMysql(params, signal, flavor),
     cancel: cancelMysql,
     capabilitiesFor: (server) => mysqlCapabilitiesFor(server, flavor),
+    principals: principalsMysql,
+    currentAccount: currentAccountMysql,
+    privileges: privilegesMysql,
   };
 }
 
