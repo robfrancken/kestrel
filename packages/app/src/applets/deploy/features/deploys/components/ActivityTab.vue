@@ -14,8 +14,8 @@ import { useDeployUiStore } from '../stores/ui';
 import DeployEmpty from './DeployEmpty.vue';
 import RunRow from './RunRow.vue';
 
-// Activity (deploy applet design §4.1): this machine's runs to the environment, newest first, a page at a time, kept
-// current by deploy.run.changed; each opens its run. "Show in timeline" opens the Project timeline at the deploy
+// Recent deploys (deploy applet design §4.1 Activity; UI design pass, board OrbEnv): this machine's runs to the
+// environment, newest first, a page at a time, kept current by deploy.run.changed; each opens its run. "Show in timeline" opens the Project timeline at the deploy
 // applet's entries. The server's history from every machine is in Releases.
 const props = defineProps<{ target: DeployTarget }>();
 const { t } = useI18n();
@@ -90,12 +90,16 @@ const deploy = (): void =>
 </script>
 
 <template>
-  <div class="flex min-h-full flex-col px-4 py-3" data-testid="deploy.activity">
-    <div class="flex items-center justify-end pb-1">
+  <section class="flex flex-col" aria-labelledby="deploy-activity-title" data-testid="deploy.activity">
+    <div class="flex items-center gap-2 pb-1.5">
+      <h2 id="deploy-activity-title" class="text-text-3 flex-1 text-xs font-medium">
+        {{ t('deploy.page.recent') }}
+      </h2>
       <CommonButton
         v-if="ctx.commands.exists('shell.openTimeline')"
-        size="sm"
+        size="xs"
         variant="ghost"
+        class="text-text-2"
         data-testid="deploy.activity.timeline"
         @click="showTimeline"
       >
@@ -119,7 +123,7 @@ const deploy = (): void =>
       :reason="off"
       @action="deploy"
     />
-    <ul v-else class="grid gap-0.5" :aria-label="t('deploy.tabs.activity')">
+    <ul v-else class="flex flex-col" aria-labelledby="deploy-activity-title">
       <RunRow
         v-for="run in runs"
         :key="run.deployId"
@@ -128,9 +132,9 @@ const deploy = (): void =>
       />
     </ul>
     <div v-if="next !== null" class="pt-2">
-      <CommonButton size="sm" variant="ghost" data-testid="deploy.activity.more" @click="load(next)">{{
+      <CommonButton size="xs" variant="ghost" data-testid="deploy.activity.more" @click="load(next)">{{
         t('deploy.activity.more')
       }}</CommonButton>
     </div>
-  </div>
+  </section>
 </template>

@@ -82,6 +82,14 @@ export const textOf = (testId: string): string => byTestId(testId)?.textContent?
 export async function showTab(
   tab: 'activity' | 'releases' | 'recipe' | 'checks' | 'environment' | 'smoke' | 'logs' | 'ci',
 ): Promise<void> {
+  // UI design pass (board OrbEnv): Activity is the environment's own page; the rest are on its details page, opened by
+  // "Releases, recipe, logs and checks", and "← <environment>" comes back.
+  if (tab === 'activity') {
+    if (byTestId('deploy.target.back')) await click('deploy.target.back');
+    return;
+  }
+  if (!byTestId(`deploy.tabs.${tab}`) && byTestId('deploy.target.details'))
+    await click('deploy.target.details');
   const trigger = await waitFor(`deploy.tabs.${tab}`);
   trigger.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
   await flushPromises();

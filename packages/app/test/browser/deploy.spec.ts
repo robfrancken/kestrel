@@ -4,14 +4,15 @@ import { DEFAULT_SAFETY_LADDER, type Settings } from '@suite/contracts';
 
 import { openApp, test, type MockApp } from './_harness';
 
-// WP 15.5 (deploy applet design §4, §5 "Browser"): the deploy applet on the mock's `deploy` scenario. The empty states;
-// the recipe approval (main's box, the coordinator's change to D3); recipe validation and save; a deploy streaming its
-// steps to a plan with a destructive statement flagged, approved through the ladder's dialog; the typed dialog; discard
-// and cancel; a rollback; a keyboard-only walk; axe in Graphite and Graphite Light × crisp and soft, with screenshots to
-// test-results/ for the pull request. WP 15.15c (deploy Phase 2 plan PR 16): the Recipe form's worker and cron lines
-// refused as review focus 1 says; the write-only .env editor and the deploy key; a run on several Servers that fails
-// after the switch, and Roll back all; Home's Recent deploys. Deploy Phase 2 plan PR 7: a failed run's Investigate row,
-// whose changed .env keys are names only. PR 18: the Recipe form's source, upload from this machine.
+// WP 15.5 (deploy applet design §4, §5 "Browser"; UI design pass, boards OrbEnv and OrbPlan): the deploy applet on the
+// mock's `deploy` scenario. The empty states; the recipe approval (main's box, the coordinator's change to D3); recipe
+// validation and save; a deploy streaming its steps to a plan with a destructive statement flagged, approved through
+// the ladder's dialog; the typed dialog; discard and cancel; a rollback; a keyboard-only walk; axe in Graphite and
+// Graphite Light × crisp and soft, with screenshots to test-results/ for the pull request. WP 15.15c (deploy Phase 2
+// plan PR 16): the Recipe form's worker and cron lines refused as review focus 1 says; the write-only .env editor and
+// the deploy key; a run on several Servers that fails after the switch, and Roll back all; Home's Recent deploys.
+// Deploy Phase 2 plan PR 7: a failed run's Investigate row, whose changed .env keys are names only. PR 18: the Recipe
+// form's source, upload from this machine.
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -39,12 +40,21 @@ async function openDeploy(
   await expect(page.getByTestId('deploy.workbench')).toBeVisible();
 }
 
-/** Starts a deploy of the shown environment from the sheet and waits for its plan. */
+/** Starts a deploy of the shown environment from the sheet and waits for its plan page. */
 async function prepare(page: Page): Promise<void> {
   await page.getByTestId('deploy.toolbar.deploy').click();
   await page.getByTestId('deploy.sheet.start').click();
-  await expect(page.getByTestId('deploy.run.state')).toHaveText('Waiting for approval');
   await expect(page.getByTestId('deploy.plan')).toBeVisible();
+}
+
+/**
+ * Shows a sub-tab of the environment's details page (UI design pass, board OrbEnv), opened from the environment page's
+ * "Releases, recipe, logs and checks" when it isn't open.
+ */
+async function showTab(page: Page, tab: 'releases' | 'recipe' | 'environment'): Promise<void> {
+  const trigger = page.getByTestId(`deploy.tabs.${tab}`);
+  if (!(await trigger.isVisible())) await page.getByTestId('deploy.target.details').click();
+  await trigger.click();
 }
 
 /** The personal ladder with the deploy rung of staging set to `rung`. */
@@ -81,7 +91,9 @@ test('the empty states say what belongs here, with one action', async ({ page })
   expect(await serious(page)).toEqual([]);
 });
 
-test('the sidebar lists the environments, and the toolbar names the rung', async ({ page }) => {
+test('the list of environments names each one’s Server, and the page says what is live and the rung', async ({
+  page,
+}) => {
   await openDeploy(page);
   await expect(page.getByTestId('deploy.sidebar.target.staging')).toContainText(
     'shop-staging · /var/www/shop-staging',
@@ -105,7 +117,7 @@ test('a recipe this machine hasn’t allowed lists its commands, and Review and 
 
 test('the recipe validates inline and saves to the project file', async ({ page }) => {
   await openDeploy(page);
-  await page.getByTestId('deploy.tabs.recipe').click();
+  await showTab(page, 'recipe');
   await page.getByTestId('deploy.recipe.php').fill('eight');
   await expect(page.getByTestId('deploy.recipe.php.error')).toHaveText('A PHP version such as 8.3.');
   await expect(page.getByTestId('deploy.recipe.php')).toHaveAttribute('aria-invalid', 'true');
@@ -123,7 +135,7 @@ test('the recipe can upload from this machine instead of a fetch on the server (
   page,
 }) => {
   await openDeploy(page);
-  await page.getByTestId('deploy.tabs.recipe').click();
+  await showTab(page, 'recipe');
   await expect(page.getByTestId('deploy.recipe.repository')).toBeVisible();
   await page.getByTestId('deploy.recipe.source.upload').click();
   // The server fetches nothing then: no repository to name, and the hint says what goes up.
@@ -144,16 +156,20 @@ test('a deploy streams its steps, flags a destructive migration and goes live on
 }) => {
   await openDeploy(page);
   await prepare(page);
+  // What happens, in numbered plain steps, the migrations' one carrying the destructive warning.
+  await expect(page.getByTestId('deploy.plan.steps')).toContainText('Switch the site to the new release');
+  await expect(page.getByTestId('deploy.plan.migrations')).toContainText('1 destructive');
+  // Its SQL folds under the step, the flagged statement first.
+  await page.getByTestId('deploy.plan.sql.toggle').click();
+  await expect(page.getByTestId('deploy.plan.statement.0')).toContainText('drop table legacy_sessions');
+  await expect(page.getByTestId('deploy.plan.statement.0')).toContainText('drop');
+  await expect(page.getByTestId('deploy.plan.rung')).toHaveText('Deploys here: confirm (default)');
+  // The commits, the steps so far and the build log fold away.
+  await page.getByTestId('deploy.plan.commits.toggle').click();
+  await expect(page.getByTestId('deploy.plan.commitList')).toBeVisible();
   await expect(page.getByTestId('deploy.run.step.fetch')).toHaveAttribute('data-state', 'ok');
   await expect(page.getByTestId('deploy.run.step.build:1')).toContainText('composer install');
   await expect(page.getByTestId('deploy.run.log')).toContainText('$ composer install');
-  // The flagged statement comes first.
-  await expect(page.getByTestId('deploy.plan.statement.0')).toContainText('drop table legacy_sessions');
-  await expect(page.getByTestId('deploy.plan.statement.0')).toContainText('drop');
-  await expect(page.getByTestId('deploy.plan.migrations')).toContainText('1 destructive');
-  await expect(page.getByTestId('deploy.plan.rung')).toHaveText('Deploys here: confirm (default)');
-  await page.getByTestId('deploy.plan.commits').click();
-  await expect(page.getByTestId('deploy.plan.commitList')).toBeVisible();
   expect(await serious(page)).toEqual([]);
   await page.getByTestId('deploy.plan.approve').click();
   await expect(page.getByTestId('projects.confirm')).toBeVisible();
@@ -213,15 +229,14 @@ test('a failed run’s Investigate row names the .env keys changed since, never 
 
 test('rolls back to a kept release through its own plan and approval', async ({ page }) => {
   await openDeploy(page);
-  await page.getByTestId('deploy.tabs.releases').click();
+  await showTab(page, 'releases');
   const rollback = page.locator('[data-testid^="deploy.releases.rollback."]').first();
   await expect(rollback).toBeVisible();
   await expect(page.getByTestId('deploy.releases.current')).toHaveCount(1);
   await expect(page.getByTestId('deploy.releases.history')).toContainText('sam');
   expect(await serious(page)).toEqual([]);
   await rollback.click();
-  await expect(page.getByTestId('deploy.run.state')).toHaveText('Waiting for approval');
-  await expect(page.getByTestId('deploy.plan')).toContainText('Ready to roll Staging back to');
+  await expect(page.getByTestId('deploy.plan')).toContainText('Roll Staging back to');
   await page.getByTestId('deploy.plan.approve').click();
   await page.getByTestId('projects.confirm.run').click();
   await expect(page.getByTestId('deploy.run.state')).toHaveText('Succeeded');
@@ -229,6 +244,8 @@ test('rolls back to a kept release through its own plan and approval', async ({ 
 
 test('checks run on the server and offer Break lock… for an abandoned lock', async ({ page }) => {
   await openDeploy(page, { environment: 'production' });
+  // Run checks is in the environment header's ··· menu.
+  await page.getByTestId('deploy.toolbar.more').click();
   await page.getByTestId('deploy.toolbar.checks').click();
   await expect(page.getByTestId('deploy.checks.row.lock')).toContainText('prepared');
   await expect(page.getByTestId('deploy.checks.breakLock')).toBeVisible();
@@ -237,7 +254,7 @@ test('checks run on the server and offer Break lock… for an abandoned lock', a
 
 test('the recipe refuses a worker or cron line its file would read as something else', async ({ page }) => {
   await openDeploy(page);
-  await page.getByTestId('deploy.tabs.recipe').click();
+  await showTab(page, 'recipe');
   await page
     .getByTestId('deploy.recipe.workers.staging')
     .fill('queue 2 php artisan queue:work --queue=high #fast');
@@ -254,7 +271,7 @@ test('the recipe refuses a worker or cron line its file would read as something 
 test('the .env editor is write-only, and the deploy key shows only its public half', async ({ page }) => {
   const secret = 'n3w-secret-for-the-browser';
   await openDeploy(page);
-  await page.getByTestId('deploy.tabs.environment').click();
+  await showTab(page, 'environment');
   await expect(page.getByTestId('deploy.env.key.DB_PASSWORD')).toBeVisible();
   await page.getByTestId('deploy.env.key.DB_PASSWORD.set').click();
   const value = page.getByTestId('deploy.env.key.DB_PASSWORD.value');
@@ -282,7 +299,7 @@ test('a run on several Servers that fails after the switch offers Roll back all'
   await page.getByTestId('deploy.toolbar.deploy').click();
   await page.getByTestId('deploy.sheet.ref').fill('mock/fail-health');
   await page.getByTestId('deploy.sheet.start').click();
-  await expect(page.getByTestId('deploy.run.state')).toHaveText('Waiting for approval', { timeout: 30_000 });
+  await expect(page.getByTestId('deploy.plan')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('deploy.run.servers')).toContainText('web-1');
   await page.getByTestId('deploy.plan.approve').click();
   await page.getByTestId('projects.confirm.typed').fill('fleet');
@@ -291,7 +308,8 @@ test('a run on several Servers that fails after the switch offers Roll back all'
   await expect(page.getByTestId('deploy.run.partial')).toContainText('web-1');
   expect(await serious(page)).toEqual([]);
   await page.getByTestId('deploy.run.rollbackAll').click();
-  await expect(page.getByTestId('deploy.run.kind')).toHaveText('Rollback', { timeout: 30_000 });
+  // The rollback's plan is a page of its own while it waits for approval (UI design pass, board OrbPlan).
+  await expect(page.getByTestId('deploy.plan')).toContainText('back to', { timeout: 30_000 });
 });
 
 test('Home’s Recent deploys opens a run, and its header link opens the applet', async ({ page }) => {
@@ -323,14 +341,15 @@ test('works from the keyboard alone', async ({ page }) => {
   await page.keyboard.press(`${mod}+Shift+D`);
   await expect(page.getByTestId('deploy.sheet.ref')).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page.getByTestId('deploy.run.state')).toHaveText('Waiting for approval');
+  await expect(page.getByTestId('deploy.plan')).toBeVisible();
   await page.keyboard.press(`${mod}+.`);
   await expect(page.getByTestId('deploy.run.state')).toHaveText('Discarded');
-  // The sub-tabs are a tablist: arrows move between them.
+  // The details page's sub-tabs are a tablist: arrows move between them.
   await page.getByTestId('deploy.run.back').press('Enter');
-  await page.getByTestId('deploy.tabs.activity').focus();
+  await page.getByTestId('deploy.target.details').press('Enter');
+  await page.getByTestId('deploy.tabs.releases').focus();
   await page.keyboard.press('ArrowRight');
-  await expect(page.getByTestId('deploy.tabs.releases')).toHaveAttribute('data-state', 'active');
+  await expect(page.getByTestId('deploy.tabs.recipe')).toHaveAttribute('data-state', 'active');
 });
 
 for (const [theme, kind] of [
@@ -352,7 +371,7 @@ for (const [theme, kind] of [
       expect(await serious(page)).toEqual([]);
       await page.screenshot({ path: testInfo.outputPath(`deploy-plan-${theme}-${shape}.png`) });
       await page.getByTestId('deploy.run.back').click();
-      await page.getByTestId('deploy.tabs.recipe').click();
+      await showTab(page, 'recipe');
       await expect(page.getByTestId('deploy.recipe')).toBeVisible();
       expect(await serious(page)).toEqual([]);
       await page.screenshot({

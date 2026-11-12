@@ -1,11 +1,9 @@
 <script setup lang="ts">
 import type { DeployTarget } from '@suite/contracts';
-import { ListChecks, Rocket, RotateCcw } from '@lucide/vue';
-import { CommonButton } from '@suite/ui-kit';
+import { CommonButton, CommonDropdownMenuItem, CommonPageHeader, CommonStatusLine } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
 import ShortcutHint from '#app/shared/components/ShortcutHint.vue';
 import { useShell } from '#app/shell/use-shell';
 import { liveRelease, type ServerReleases } from '../composables/releases';
@@ -13,28 +11,40 @@ import { age, deployOff, shortSha } from '../composables/view';
 import { useTargetsStore } from '../stores/targets';
 import { useDeployUiStore } from '../stores/ui';
 
-// The target's toolbar (deploy applet design §4.1): the environment pill, Server · path, the live release (short SHA,
-// branch, age) and the effective deploy rung (the design puts it in the status bar, which the shell shows only for the
-// database workspace); Deploy is the one primary button, Rollback… and Checks are outlined. While they're off, a line
-// beside them says why (UI clarity, pass 2).
-const props = defineProps<{ target: DeployTarget; releases: ServerReleases | null }>();
+// The environment's page header (deploy applet design §4.1; UI design pass, board OrbEnv): its name, what is live in
+// a sentence (the live release's commit or branch, who deployed it and when), Deploy <branch> as the one main button,
+// and a ··· menu for Roll back… and Run checks. While they're off, a line under the status says why (UI clarity, pass
+// 2). `breadcrumb` is the details page's way back to the environment.
+const props = defineProps<{
+  target: DeployTarget;
+  releases: ServerReleases | null;
+  subject?: string | null;
+}>();
 const { t } = useI18n();
 const ctx = useShell();
 const store = useTargetsStore();
 const ui = useDeployUiStore();
 
 const environment = computed(() => store.environment(props.target.environmentKey));
+const envName = computed(() => environment.value?.name ?? props.target.environmentKey);
 const off = computed(() => {
   const key = deployOff(props.target);
-  return key === null
-    ? null
-    : t(key, {
-        environment: environment.value?.name ?? props.target.environmentKey,
-        project: store.project?.name ?? '',
-      });
+  return key === null ? null : t(key, { environment: envName.value, project: store.project?.name ?? '' });
 });
 const live = computed(() => liveRelease(props.releases));
-const liveAge = computed(() => age(live.value?.activatedAt ?? null, Date.now()));
+/** What is live, in words; null before the releases are read. */
+const liveText = computed(() => {
+  const release = live.value;
+  if (props.releases === null) return null;
+  if (!release) return t('deploy.toolbar.nothingLive');
+  const when = age(release.activatedAt, Date.now());
+  const what =
+    props.subject ??
+    ([release.branch, shortSha(release.sha)].filter((part) => part).join(' ') || release.releaseId);
+  const params = { what, by: release.by ?? '', age: when ? t(`deploy.age.${when.unit}`, { n: when.n }) : '' };
+  return release.by ? t('deploy.toolbar.liveBy', params) : t('deploy.toolbar.live', params);
+});
+const branch = computed(() => props.target.settings?.branch ?? null);
 
 /** Runs a command on this environment, as a hand-off envelope (deploy.deploy is a catalogue hand-off). */
 const run = (id: string): void =>
@@ -44,69 +54,39 @@ const run = (id: string): void =>
 </script>
 
 <template>
-  <header
-    class="border-line flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-b px-4 py-3"
+  <CommonPageHeader
+    :title="envName"
+    :menu-label="t('deploy.toolbar.menu', { environment: envName })"
     data-testid="deploy.toolbar"
   >
-    <EnvironmentBadge v-if="environment" :environment="environment.tag" :label="environment.name" />
-    <span class="text-text-2 min-w-0 truncate font-mono text-xs" data-testid="deploy.toolbar.where">
-      {{
-        target.server && target.settings
-          ? t('deploy.sidebar.where', { server: target.server.name, path: target.settings.path })
-          : (target.server?.name ?? t('deploy.sidebar.noServer'))
-      }}
-    </span>
-    <span
-      v-if="live"
-      class="bg-surface-3 text-text-2 rounded-full px-2 py-px font-mono text-[11px]"
-      :title="live.releaseId"
-      data-testid="deploy.toolbar.live"
-    >
-      {{
-        t('deploy.toolbar.live', {
-          ref: live.branch ?? '',
-          sha: shortSha(live.sha),
-          age: liveAge ? t(`deploy.age.${liveAge.unit}`, { n: liveAge.n }) : '',
-        })
-      }}
-    </span>
-    <span class="text-text-2 text-xs" data-testid="deploy.toolbar.rung">{{
-      t('deploy.toolbar.rung', { rung: t(`deploy.rung.${target.rung.rung}`) })
-    }}</span>
-    <div class="ml-auto flex shrink-0 items-center gap-1.5">
-      <span v-if="off" class="text-text-3 text-xs" data-testid="deploy.toolbar.disabledReason">{{
-        off
-      }}</span>
-      <CommonButton
-        size="sm"
-        variant="outline"
-        :disabled-reason="off"
+    <template v-if="$slots.breadcrumb" #breadcrumb><slot name="breadcrumb" /></template>
+    <template #status>
+      <CommonStatusLine v-if="liveText" data-testid="deploy.toolbar.live" :title="live?.releaseId">{{
+        liveText
+      }}</CommonStatusLine>
+      <p v-if="off" class="text-text-3 mt-1 text-xs" data-testid="deploy.toolbar.disabledReason">{{ off }}</p>
+    </template>
+    <template #actions>
+      <CommonButton :disabled-reason="off" data-testid="deploy.toolbar.deploy" @click="run('deploy.deploy')">
+        {{ branch ? t('deploy.toolbar.deployBranch', { branch }) : t('deploy.toolbar.deploy') }}
+        <ShortcutHint command-id="deploy.deploy" />
+      </CommonButton>
+    </template>
+    <template #menu>
+      <CommonDropdownMenuItem
+        :disabled="off !== null"
+        :title="off ?? undefined"
         data-testid="deploy.toolbar.rollback"
-        @click="ui.select(target.environmentKey, 'releases')"
+        @select="ui.select(target.environmentKey, 'releases')"
+        >{{ t('deploy.toolbar.rollback') }}</CommonDropdownMenuItem
       >
-        <RotateCcw class="size-3.5" aria-hidden="true" />
-        {{ t('deploy.toolbar.rollback') }}
-      </CommonButton>
-      <CommonButton
-        size="sm"
-        variant="outline"
-        :disabled-reason="off"
+      <CommonDropdownMenuItem
+        :disabled="off !== null"
+        :title="off ?? undefined"
         data-testid="deploy.toolbar.checks"
-        @click="run('deploy.runChecks')"
+        @select="run('deploy.runChecks')"
+        >{{ t('deploy.toolbar.checks') }}</CommonDropdownMenuItem
       >
-        <ListChecks class="size-3.5" aria-hidden="true" />
-        {{ t('deploy.toolbar.checks') }}
-      </CommonButton>
-      <CommonButton
-        size="sm"
-        :disabled-reason="off"
-        data-testid="deploy.toolbar.deploy"
-        @click="run('deploy.deploy')"
-      >
-        <Rocket class="size-3.5" aria-hidden="true" />
-        {{ t('deploy.toolbar.deploy') }}
-      </CommonButton>
-      <ShortcutHint command-id="deploy.deploy" />
-    </div>
-  </header>
+    </template>
+  </CommonPageHeader>
 </template>
