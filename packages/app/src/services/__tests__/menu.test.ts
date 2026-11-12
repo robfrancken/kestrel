@@ -113,6 +113,32 @@ describe('the native menu model', () => {
     expect(mac).not.toContainEqual({ type: 'role', role: 'about' });
   });
 
+  it("follows the user's rebound shortcuts, and gives a chord Electron cannot express no accelerator", () => {
+    const build = (overrides: Record<string, { key: string } | null>) => {
+      const rebound = buildKeymap(
+        [...registry.commands.values()].map((c) => ({ commandId: c.id, spec: c.keybinding })),
+        overrides,
+        'darwin',
+      );
+      const menus = buildMenuModel({
+        registry,
+        commands,
+        keymap: rebound,
+        context: context.view,
+        platform: 'darwin',
+        t: (k) => k,
+      }).menus;
+      return menus
+        .flatMap((m) => m.items)
+        .find((i) => i.type === 'command' && i.commandId === 'app.commandPalette');
+    };
+    expect(build({ 'app.commandPalette': { key: 'Mod+Alt+J' } })).toMatchObject({
+      accelerator: 'CmdOrCtrl+Alt+J',
+    });
+    expect(build({ 'app.commandPalette': { key: 'Mod+ß' } })).toMatchObject({ accelerator: null });
+    expect(build({ 'app.commandPalette': null })).toMatchObject({ accelerator: null });
+  });
+
   it('gives editor-owned keys no accelerator, so the native menu never takes the key from the editor', () => {
     const find = model.menus.find((m) => m.id === 'app.edit')?.items.find((i) => i.type === 'command');
     expect(find).toMatchObject({ commandId: 'x.find', accelerator: null });
