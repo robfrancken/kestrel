@@ -112,6 +112,13 @@ export async function openInBrowser(site: Site): Promise<void> {
     .catch(() => undefined);
 }
 
+/** Copies one of the site's addresses (§7.2), and says so. */
+export async function copyUrl(url: string): Promise<void> {
+  const ctx = manager();
+  await ctx.platform.clipboard.writeText(url);
+  ctx.toasts.show({ kind: 'success', title: ctx.i18n.t('sites.header.urlCopied') });
+}
+
 /** A hand-off while its command exists (a missing applet hides it), else null. */
 export const available = (handoff: Handoff | null, exists: (id: string) => boolean): Handoff | null =>
   handoff !== null && exists(handoff.command) ? handoff : null;

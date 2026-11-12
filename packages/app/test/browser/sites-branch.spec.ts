@@ -4,6 +4,7 @@ import { brand } from '@suite/brand';
 import { formatDeepLink } from '@suite/contracts';
 
 import { openApp, test, type MockApp } from './_harness';
+import { showBranchPlan, siteMenu } from './_harness/sites';
 
 // WP 13.12a (local sites design §12, "Browser", Phase 2): the Run branch dialog on the mock's `sites` scenario. A
 // sites.runBranch link opens it pre-filled with its plan and runs nothing; Run shows each step's progress and the
@@ -34,9 +35,11 @@ async function openSites(page: Page, settings: Record<string, unknown> = {}): Pr
 
 /** Opens Run branch from shop's header and types a branch; resolves once its plan is shown. */
 async function planBranch(page: Page, branch: string): Promise<void> {
-  await page.getByTestId('sites.header.runBranch').click();
+  await siteMenu(page, 'runBranch');
   await expect(page.getByTestId('sites.branch.dialog')).toBeVisible();
   await page.getByTestId('sites.branch.branch').fill(branch);
+  await expect(page.getByTestId('sites.branch.opensAt')).toContainText(branch);
+  await showBranchPlan(page);
   await expect(page.getByTestId('sites.branch.plan.step.worktree')).toContainText(branch);
 }
 
@@ -61,9 +64,10 @@ test('a sites.runBranch link opens the dialog pre-filled with its plan, and runs
   const dialog = page.getByTestId('sites.branch.dialog');
   await expect(dialog).toBeVisible();
   await expect(page.getByTestId('sites.branch.branch')).toHaveValue('pr-7');
+  await showBranchPlan(page);
   await expect(page.getByTestId('sites.branch.plan.step.fetch')).toContainText('refs/pull/7/head');
   await expect(page.getByTestId('sites.branch.plan.step.fetch.network')).toBeVisible();
-  await expect(page.getByTestId('sites.branch.database')).toHaveValue('seed');
+  await expect(page.getByTestId('sites.branch.database.seed')).toHaveAttribute('aria-checked', 'true');
   await expect(progress(page)).toHaveCount(0);
   await page.getByTestId('sites.branch.close').click();
   await expect(dialog).toBeHidden();
@@ -124,6 +128,7 @@ test('removing a branch site with a dirty worktree waits for its name typed, and
   await page.getByTestId('sites.branch.line.remove').click();
   await expect(page.getByTestId('sites.branch.plan.warning.dirtyWorktree')).toBeVisible();
   await expect(page.getByTestId('sites.branch.plan.keepsBranch')).toContainText('never deletes a branch');
+  await showBranchPlan(page);
   await expect(page.getByTestId('sites.branch.plan.sql')).toContainText('DROP DATABASE');
   const run = page.getByTestId('sites.branch.run');
   await expect(run).toBeDisabled();

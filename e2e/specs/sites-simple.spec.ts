@@ -43,6 +43,6 @@ test(
     expect(await (await fetch(site!.url ?? site!.directUrl!)).text()).toContain('hello from simple-blog');
 
     await page.getByTestId('sites.simple.details').click();
-    await expect(page.getByTestId('sites.tabs.overview')).toBeVisible();
+    await expect(page.getByTestId('sites.overview')).toBeVisible();
   },
 );

@@ -1,11 +1,11 @@
 # Compare with the server
 
-A site that works on your computer can still fail on the server: a `.env` key that's set here but missing there, another PHP version, an extension one side lacks. **Compare with server…** sets the two side by side. It compares names and versions only: no value from either `.env` is read into {brand}'s results, shown, or logged.
+A site that works on your computer can still fail on the server: a `.env` key that's set here but missing there, another PHP version, an extension one side lacks. **Compare with the server…** sets the two side by side. It compares names and versions only: no value from either `.env` is read into {brand}'s results, shown, or logged.
 
 ## Compare a site
 
 1. Open a site that belongs to a [Project](../guide/projects.md) with an environment that isn't local, such as production.
-2. Click **Compare with server…** in the site's header. From the [Projects overview](../guide/projects.md#the-projects-overview), an environment's **Compare a site with its server** does the same.
+2. Click **Compare with the server…** in the site's **···** menu. From the [Projects overview](../guide/projects.md#the-projects-overview), an environment's **Compare a site with its server** does the same.
 3. Choose the **Environment**. It starts on production, else the first one that isn't local.
 4. Click **Compare**.
 

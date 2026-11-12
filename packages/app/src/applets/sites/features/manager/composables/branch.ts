@@ -255,6 +255,17 @@ export function databaseModes(engine: string | null, untrusted = false): BranchD
   );
 }
 
+const CARD_ORDER: readonly BranchDatabaseMode[] = ['copy', 'seed', 'migrate', 'empty'];
+
+/** Run a branch's database choice (UI-6): the first two modes as cards, a copy first, and the rest under More. */
+export function databaseCards(modes: readonly BranchDatabaseMode[]): {
+  cards: BranchDatabaseMode[];
+  more: BranchDatabaseMode[];
+} {
+  const ordered = CARD_ORDER.filter((mode) => modes.includes(mode));
+  return { cards: ordered.slice(0, 2), more: ordered.slice(2) };
+}
+
 const DIALECTS: Readonly<Record<string, SqlDialect>> = {
   postgres: 'postgres',
   pgsql: 'postgres',

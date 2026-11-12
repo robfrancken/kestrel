@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 
 import { openApp, test, type MockApp } from './_harness';
+import { siteTab } from './_harness/sites';
 
 // WP 13.15c (local sites Phase 3 plan §3.1, PR 4): the runtimes panel and the install actions, on the mock's `sites`
 // scenario (PHP 8.4, Node 22.21 and Postgres 18 installed, Postgres running) and `sites-nophp` (no PHP anywhere, so
@@ -146,7 +147,7 @@ test('Update installs the newer build of the line beside the old one, after the 
 test('the php rung’s action gets the PHP the site accepts, after the same confirmation', async ({ page }) => {
   await openSites(page, { scenario: 'sites-nophp', project: true });
   await page.getByTestId(`sites.sidebar.site.${SHOP}`).click();
-  await page.getByTestId('sites.tabs.overview').click();
+  await siteTab(page, 'overview');
   const action = page.getByTestId('sites.health.php.action');
   await expect(action).toHaveText('Get PHP 8.5.8');
   await action.click();
@@ -165,7 +166,7 @@ test('the php rung’s action gets the PHP the site accepts, after the same conf
 test('Settings’ Get PHP opens the runtimes panel', async ({ page }) => {
   await openSites(page, { project: true });
   await page.getByTestId(`sites.sidebar.site.${SHOP}`).click();
-  await page.getByTestId('sites.tabs.settings').click();
+  await siteTab(page, 'settings');
   await page.getByTestId('sites.settings.getPhp').click();
   await expect(page.getByTestId('sites.runtimes.panel')).toBeVisible();
   await expect(row(page, 'php-8.5.8')).toBeVisible();

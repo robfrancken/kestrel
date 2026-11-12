@@ -6,6 +6,7 @@ import {
   byTestId,
   click,
   mountSites,
+  menuItem,
   PROJECT_IDS,
   settle,
   showSites,
@@ -216,7 +217,7 @@ describe('in the app', () => {
     app = await mountSites();
     const ran = fakeCommands(app, []);
     await showSite(app, SITE_IDS.featureX);
-    await click('sites.header.tinker');
+    await menuItem('sites.header.tinker');
     await click('sites.branch.line.timeline');
     expect(ran).toEqual([
       {
@@ -245,7 +246,7 @@ describe('in the app', () => {
     await app.shell.commands.execute('sites.runBranchNamed', { ...envelope, query: 'origin/feature-y' });
     const field = (await waitFor('sites.branch.branch')) as HTMLInputElement;
     expect(field.value).toBe('feature-y');
-    await waitFor('sites.branch.plan.step.worktree');
+    await waitFor('sites.branch.opensAt');
     expect(applied).toEqual([]);
   });
 

@@ -6,6 +6,7 @@ import {
   byTestId,
   click,
   mountSites,
+  openMenu,
   otherWindow,
   PROJECT_IDS,
   settle,
@@ -100,6 +101,8 @@ describe('the site view', () => {
   it('lists the checks that apply, APP_URL among them', async () => {
     app = await mountSites();
     await showSites(app);
+    // UI-6: the ladder shows under the footer's "N checks pass".
+    await click('sites.overview.checks');
     await waitFor('sites.health.php');
     expect(textOf('sites.health.php')).toContain('8.4.3');
     expect(textOf('sites.health.appUrl')).toContain('https://shop.test');
@@ -315,6 +318,7 @@ describe('commands', () => {
     expect(
       byTestId('sites.header.stop')?.querySelector('[data-testid="shared.shortcut.sites.toggle"]'),
     ).not.toBeNull();
+    await openMenu();
     expect(
       byTestId('sites.header.restart')?.querySelector('[data-testid="shared.shortcut.sites.restart"]'),
     ).not.toBeNull();

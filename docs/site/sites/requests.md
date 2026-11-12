@@ -64,4 +64,4 @@ When the router is too busy to record without slowing your site down, it records
 
 ## Shares {#shares}
 
-A [share](./sharing.md) of a site (**Share…**, in the site's header) records nothing by default: neither the router nor the app side records what its visitors do. Tick **Record visitors** in the share dialog to keep each visitor's requests, with their address, marked **Shared visitor**. It starts unticked again for every new share. The share's key is never recorded.
+A [share](./sharing.md) of a site (**Share…**, in the site's **···** menu) records nothing by default: neither the router nor the app side records what its visitors do. Tick **Record visitors** in the share dialog to keep each visitor's requests, with their address, marked **Shared visitor**. It starts unticked again for every new share. The share's key is never recorded.

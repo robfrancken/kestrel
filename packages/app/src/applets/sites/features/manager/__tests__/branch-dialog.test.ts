@@ -9,10 +9,13 @@ import {
   byTestId,
   click,
   inert,
+  menuItem,
   mountSites,
+  openMenu,
   otherWindow,
   PROJECT_IDS,
   settle,
+  showPlan,
   showSites,
   sidebarIds,
   SITE_IDS,
@@ -55,11 +58,12 @@ const progressIds = (): string[] =>
 /** Opens the dialog from the shown main site's header and types a branch; resolves once its plan is in. */
 async function planBranch(running: TestApp, branch: string): Promise<void> {
   await showSites(running);
-  await click('sites.header.runBranch');
+  await menuItem('sites.header.runBranch');
   await waitFor('sites.branch.dialog');
   await type('sites.branch.branch', branch);
   await settle(PLAN_DELAY_MS + 50);
   await waitFor('sites.branch.plan');
+  await showPlan();
 }
 
 const suggestions = (): string[] =>
@@ -107,6 +111,7 @@ describe('the sites.runBranch hand-off', () => {
     const plans = watchParams(app, 'sites.branches.plan');
     await app.shell.commands.execute('sites.runBranch', PR_ARGS);
     await waitFor('sites.branch.plan');
+    await showPlan();
     expect(app.shell.workspace.activeApplet).toBe('sites');
     expect(value('sites.branch.branch')).toBe('pr-128');
     expect(textOf('sites.branch.pullRequest')).toBe('Pull request #128 by @ana-dev');
@@ -147,7 +152,12 @@ describe('the sites.runBranch hand-off', () => {
     const plans = watchParams(app, 'sites.branches.plan');
     await app.shell.commands.execute('sites.runBranch', PR_ARGS);
     await waitFor('sites.branch.plan');
-    const modes = [...(byTestId('sites.branch.database') as HTMLSelectElement).options].map((o) => o.value);
+    await showPlan();
+    // UI-6: two cards, the rest under More.
+    await click('sites.branch.database.more.toggle');
+    const modes = [
+      ...document.querySelectorAll<HTMLElement>('[role="radio"][data-testid^="sites.branch.database."]'),
+    ].map((radio) => radio.dataset['testid']?.slice('sites.branch.database.'.length));
     expect(modes).toEqual(['seed', 'migrate', 'empty']);
     await type('sites.branch.branch', 'origin/feature-y');
     await settle(PLAN_DELAY_MS + 50);
@@ -271,6 +281,8 @@ describe('a branch site', () => {
     expect(textOf('sites.branch.line.head')).toContain('Add the refunds page');
     expect(textOf('sites.branch.line.worktree')).toContain('/Users/dev/Code/shop.worktrees/feature-x');
     expect(byTestId('sites.branch.line.run')).toBeNull();
+    await openMenu();
+    expect(byTestId('sites.header.openFolder')).not.toBeNull();
     expect(byTestId('sites.header.runBranch')).toBeNull();
   });
 
@@ -281,6 +293,7 @@ describe('a branch site', () => {
     await click(`sites.sidebar.site.${SITE_IDS.featureX}`);
     await click('sites.branch.line.remove');
     await waitFor('sites.branch.plan');
+    await showPlan();
     expect(textOf('sites.branch.plan.warning.dirtyWorktree')).toContain('aren’t committed');
     expect(textOf('sites.branch.plan.keepsBranch')).toContain('never deletes a branch');
     expect(textOf('sites.branch.plan.step.removeWorktree')).toContain('--force');
@@ -308,6 +321,7 @@ describe('a branch site', () => {
       payload: { branch: 'feature-x' },
     });
     await waitFor('sites.branch.plan');
+    await showPlan();
     expect(plans).toEqual([{ kind: 'update', siteId: SITE_IDS.featureX }]);
     expect(textOf('sites.branch.dialog')).toContain('Update feature-x');
     expect(byTestId('sites.branch.database')).toBeNull();
@@ -322,6 +336,7 @@ describe('a branch site', () => {
     app = await mountSites();
     await app.shell.commands.execute('sites.resetBranchDatabase', { payload: { siteId: SITE_IDS.featureX } });
     await waitFor('sites.branch.plan');
+    await showPlan();
     expect(textOf('sites.header.name')).toBe('feature-x');
     expect(textOf('sites.branch.plan.step.database')).toContain('Recreate the database');
     expect(byTestId('sites.branch.typed')).toBeNull();
@@ -339,6 +354,8 @@ describe('a branch site', () => {
     await click(`sites.sidebar.site.${SITE_IDS.featureX}`);
     expect(whyNot(app, 'sites.removeBranch')).toBeNull();
     await app.shell.commands.execute('sites.removeBranch');
+    await waitFor('sites.branch.plan');
+    await showPlan();
     await waitFor('sites.branch.plan.step.removeWorktree');
     expect(useBranchStore().subject).toEqual({ kind: 'remove', siteId: SITE_IDS.featureX });
   });

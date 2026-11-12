@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   browserUrl,
+  checksPassing,
   checkTestId,
   checkText,
   firstIssue,
@@ -10,6 +11,7 @@ import {
   localhostFailed,
   rungAction,
   shownChecks,
+  siteNotice,
 } from '../composables/health';
 
 // The health ladder's rules (local sites design §10.4): which rungs show, which one is marked first with its single
@@ -98,5 +100,23 @@ describe('Open in browser', () => {
     );
     expect(localhostFailed([check('localhostNames', 'ok')])).toBe(false);
     expect(localhostFailed([check('localhostNames', 'skipped')])).toBe(false);
+  });
+});
+
+describe('the site page (UI-6)', () => {
+  it('counts the checks that pass among those run, leaving out the skipped ones', () => {
+    expect(checksPassing([check('php', 'ok'), check('env', 'ok'), check('migrations', 'skipped')])).toEqual({
+      ok: 2,
+      total: 2,
+    });
+    expect(checksPassing([check('php', 'ok'), check('appUrl', 'warning')])).toEqual({ ok: 1, total: 2 });
+  });
+
+  it('shows one notice: a missing folder first, then the first issue, then the hosts file', () => {
+    const issue = check('appUrl', 'warning');
+    expect(siteNotice({ missing: true }, issue, 'shop.test')).toEqual({ kind: 'missing' });
+    expect(siteNotice({ missing: false }, issue, 'shop.test')).toEqual({ kind: 'issue', check: issue });
+    expect(siteNotice({ missing: false }, null, 'shop.test')).toEqual({ kind: 'hosts', name: 'shop.test' });
+    expect(siteNotice({ missing: false }, null, null)).toBeNull();
   });
 });

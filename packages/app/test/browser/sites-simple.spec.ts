@@ -47,7 +47,7 @@ test('blog shows one sentence and one action, and Start walks each step with its
   await expect(page.getByTestId('sites.simple')).toBeVisible();
   await expect(page.getByTestId('sites.simple.problem')).toHaveCount(1);
   await expect(page.getByTestId('sites.simple.fix')).toHaveCount(1);
-  await expect(page.getByTestId('sites.tabs.overview')).toHaveCount(0);
+  await expect(page.getByTestId('sites.overview')).toHaveCount(0);
 
   await page.getByTestId('sites.simple.start').click();
   let approvals = 0;
@@ -66,7 +66,7 @@ test('blog shows one sentence and one action, and Start walks each step with its
   expect(approvals).toBeGreaterThanOrEqual(1);
 
   await page.getByTestId('sites.simple.details').click();
-  await expect(page.getByTestId('sites.tabs.overview')).toBeVisible();
+  await expect(page.getByTestId('sites.overview')).toBeVisible();
 });
 
 test('the worktree made outside shows under “Worktrees not running here”, and adopting it puts it under shop', async ({
@@ -85,7 +85,7 @@ test('works from the keyboard alone', async ({ page }) => {
   await page.keyboard.press('Enter');
   await page.getByTestId('sites.simple.details').focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByTestId('sites.tabs.overview')).toBeVisible();
+  await expect(page.getByTestId('sites.overview')).toBeVisible();
   await page.getByTestId('sites.worktree.hotfix-login.adopt').focus();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('sites.worktrees')).toHaveCount(0);

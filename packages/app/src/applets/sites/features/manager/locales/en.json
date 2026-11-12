@@ -112,14 +112,14 @@
       "noPhp": "No PHP",
       "separator": "·",
       "missing": "The site’s folder is gone: {path}",
-      "runBranch": "Run branch…",
-      "openDatabase": "Open database",
-      "tinker": "Tinker here",
+      "runBranch": "Run a branch…",
+      "openDatabase": "Open in {applet.database}",
+      "tinker": "Tinker in {applet.code}",
       "tinkerName": "Tinker: {branch}",
       "hostsMissing": "{name} isn’t in the hosts file yet.",
       "updateHosts": "Update hosts file",
       "share": "Share…",
-      "compare": "Compare with server…",
+      "compare": "Compare with the server…",
       "suspended": "Suspended while idle: the next visit to its address starts it again.",
       "why": {
         "stopping": "The site is already stopping."
@@ -127,7 +127,12 @@
       "servedBy": {
         "at": "Also served by {tool} at {url}",
         "only": "Also served by {tool}"
-      }
+      },
+      "status": {
+        "at": "{state} at {url}"
+      },
+      "more": "More for {name}",
+      "openFolder": "Open the folder"
     },
     "tabs": {
       "overview": "Overview",
@@ -139,9 +144,9 @@
       "snapshots": "Snapshots"
     },
     "overview": {
-      "processes": "Processes",
+      "processes": "What's running",
       "checks": "Checks",
-      "off": "off",
+      "off": "Doesn't start with the site",
       "port": ":{port}",
       "restarts": "Restarted once | Restarted {n} times",
       "lastLines": "Last lines of {key}",
@@ -151,7 +156,29 @@
       "origin": {
         "project": "Recipe",
         "personal": "Yours"
-      }
+      },
+      "uses": "What it uses",
+      "name": {
+        "web": "The web server",
+        "vite": "Vite, for the front end",
+        "queue": "The queue worker",
+        "schedule": "The scheduler",
+        "reverb": "Reverb, for live updates",
+        "horizon": "Horizon, for the queues",
+        "dev": "The dev server"
+      },
+      "action": {
+        "start": "Start",
+        "restart": "Restart",
+        "stop": "Stop"
+      },
+      "database": "Its database",
+      "branchDatabase": "Its own database, “{name}”",
+      "node": "Node {version}",
+      "checksPass": "{n} check passes | {n} checks pass",
+      "checksSome": "{ok} of {total} checks pass",
+      "details": "Logs, requests and details",
+      "back": "← {name}"
     },
     "uptime": {
       "seconds": "{n} s",
@@ -374,28 +401,30 @@
     },
     "branch": {
       "title": {
-        "create": "Run branch",
+        "create": "Run a branch",
         "resetDatabase": "Reset the database of {name}",
         "remove": "Remove {name}",
-        "update": "Update {name}"
+        "update": "Update {name}",
+        "createOf": "Run a branch of {name}"
       },
       "description": {
-        "create": "{brand} sets the branch up in a worktree of its own, with its own .env and database, and serves it. Nothing runs until you press Run branch.",
+        "create": "{brand} sets the branch up in a worktree of its own, with its own address, .env and database, so nothing in your site changes. Nothing runs until you press Run.",
         "resetDatabase": "{brand} drops the branch’s database and rebuilds it from its migrations and seeds, or restores the snapshot taken after seeding when there is one and the migrations haven’t changed. Nothing runs until you press Reset database.",
         "remove": "{brand} stops the branch site, drops the database it created and removes the worktree. Nothing runs until you press Remove branch site.",
-        "update": "{brand} fetches the branch’s new commit, checks it out in the branch site’s worktree, installs and migrates what changed, builds it and restarts the site. Its database and .env stay as they are. Nothing runs until you press Update branch site."
+        "update": "{brand} fetches the branch’s new commit, checks it out in the branch site’s worktree, installs and migrates what changed, builds it and restarts the site. Its database and .env stay as they are. Nothing runs until you press Update branch site.",
+        "createOf": "It runs beside {name}, with its own address and its own database, so nothing in {name} changes. Nothing runs until you press Run."
       },
       "branch": "Branch or pull request",
       "branchPlaceholder": "feature-x, origin/feature-x or #128",
       "hint": "A local branch, origin/<branch>, or a pull request as #<n>",
       "invalid": "Not a branch name, origin/<branch>, refs/heads/<branch> or a pull request (#<n>)",
       "pullRequest": "Pull request #{number} by {'@'}{author}",
-      "database": "Database",
+      "database": "Its database",
       "mode": {
-        "seed": "Migrate, then seed",
-        "migrate": "Migrate only",
-        "empty": "Leave it empty",
-        "copy": "Copy the main database"
+        "seed": "Fresh, from migrations and seeds",
+        "migrate": "Fresh, from migrations only",
+        "empty": "Empty",
+        "copy": "A copy of the main database"
       },
       "planning": "Working out the plan…",
       "changed": "The plan changed since you reviewed it. Review it again before running it.",
@@ -415,7 +444,8 @@
         "removed": "removed",
         "to": "→",
         "sql": "SQL for {name}",
-        "keepsBranch": "The git branch {name} stays: {brand} never deletes a branch."
+        "keepsBranch": "The git branch {name} stays: {brand} never deletes a branch.",
+        "more": "What it will do: the steps, the .env changes and the SQL"
       },
       "warning": {
         "dirtyWorktree": "The worktree has changes that aren’t committed. Removing it deletes them.",
@@ -435,7 +465,8 @@
         "create": "Run branch",
         "resetDatabase": "Reset database",
         "remove": "Remove branch site",
-        "update": "Update branch site"
+        "update": "Update branch site",
+        "createNamed": "Run {ref}"
       },
       "dismiss": "Cancel",
       "cancel": "Cancel run",
@@ -517,7 +548,15 @@
       "why": {
         "planning": "Wait while {brand} works out the plan.",
         "noPlan": "There is no plan to run yet: name a branch, a commit or a pull request."
-      }
+      },
+      "modeHelp": {
+        "seed": "Only what the seeders create.",
+        "migrate": "The tables, with no rows.",
+        "empty": "No tables at all: you set it up yourself.",
+        "copy": "Real-looking data. Best for testing."
+      },
+      "moreModes": "More: from migrations only, or empty",
+      "opensAt": "It will open at {url} in about a minute."
     },
     "process": {
       "addTitle": "Add a process",
