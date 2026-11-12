@@ -244,24 +244,16 @@ async function save(): Promise<void> {
           />
         </div>
       </form>
-      <p
-        v-if="unread"
-        class="text-danger text-xs"
-        role="alert"
-        data-testid="code.targetDialog.unread"
-      >
+      <p v-if="unread" class="text-danger text-xs" role="alert" data-testid="code.targetDialog.unread">
         {{ t('code.targetDialog.unread') }}
       </p>
       <CommonDialogFooter>
         <CommonButton variant="outline" data-testid="code.targetDialog.cancel" @click="close">{{
           t('code.targetDialog.cancel')
         }}</CommonButton>
-        <CommonButton
-          :disabled-reason="saveWhy"
-          data-testid="code.targetDialog.save"
-          @click="save"
-          >{{ t('code.targetDialog.save') }}</CommonButton
-        >
+        <CommonButton :disabled-reason="saveWhy" data-testid="code.targetDialog.save" @click="save">{{
+          t('code.targetDialog.save')
+        }}</CommonButton>
       </CommonDialogFooter>
     </CommonDialogContent>
   </CommonDialog>

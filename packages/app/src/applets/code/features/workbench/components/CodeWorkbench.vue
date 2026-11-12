@@ -49,7 +49,7 @@ function onResize(size: number): void {
         <CommonResizableHandle class="bg-transparent" data-testid="code.sidebar.handle" />
       </template>
       <CommonResizablePanel id="code-main" :order="2">
-        <div class="flex h-full min-h-0 flex-col">
+        <div class="@container flex h-full min-h-0 flex-col">
           <WorkbenchTabs v-if="tabs.strip.length > 0" />
           <ScratchpadTab v-if="tabs.active" :key="tabs.active.id" :tab="tabs.active" />
           <RunView v-else-if="tabs.activeRun" :key="tabs.activeRun.id" :run-id="tabs.activeRun.runId" />

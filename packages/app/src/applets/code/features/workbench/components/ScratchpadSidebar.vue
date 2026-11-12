@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { CodeScratchpadRef } from '@suite/contracts';
-import { FilePlus, ScrollText } from '@lucide/vue';
 import { CommonButton } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -10,8 +9,10 @@ import { refKey, useScratchpadsStore } from '../stores/scratchpads';
 import { useWorkbenchTabsStore } from '../stores/tabs';
 import ScratchpadItem from './ScratchpadItem.vue';
 
-// The scratchpads sidebar (run-code design §6): This project and Shared with a Project on screen, then Global. Under
-// This project, Run log opens the Project timeline's code entries (query-lens design amendment 4), when there is one.
+// The scratchpads sidebar (run-code design §6; UI design pass, UI-5 board "ComRun"): with a Project on screen, Mine
+// (its personal scratchpads), Shared in the project folder, then those in no Project; without one, those are Mine. At
+// the bottom, Past runs opens the Project timeline's code entries (query-lens design amendment 4), when there is one,
+// above New scratchpad.
 const { t } = useI18n();
 const shell = useShell();
 const scratchpads = useScratchpadsStore();
@@ -25,8 +26,8 @@ const globalPads = computed(() => scratchpads.list.personal.filter((pad) => pad.
 const shownKey = computed(() => (tabs.active ? refKey(tabs.active.ref) : null));
 const isShown = (ref: CodeScratchpadRef): boolean => refKey(ref) === shownKey.value;
 
-const HEADING = 'text-text-3 px-3 pt-3 pb-1 text-xs font-medium';
-const EMPTY = 'text-text-3 px-3 py-1 text-xs';
+const HEADING = 'text-text-3 px-2 pt-3 pb-1 text-xs font-normal';
+const EMPTY = 'text-text-3 px-2 py-1 text-xs';
 
 function newScratchpad(): void {
   void shell.commands.execute('code.newScratchpad').catch(() => undefined);
@@ -45,21 +46,8 @@ function runLog(): void {
     :aria-label="t('code.sidebar.label')"
     data-testid="code.sidebar"
   >
-    <div class="flex h-[40px] shrink-0 items-center justify-between pr-1.5 pl-3">
-      <h2 class="text-text-3 text-xs font-medium">{{ t('code.sidebar.label') }}</h2>
-      <CommonButton
-        size="icon-xs"
-        variant="ghost"
-        class="text-text-2"
-        :aria-label="t('code.command.newScratchpad')"
-        :title="t('code.command.newScratchpad')"
-        data-testid="code.sidebar.new"
-        @click="newScratchpad"
-      >
-        <FilePlus class="size-3.5" aria-hidden="true" />
-      </CommonButton>
-    </div>
-    <div class="min-h-0 flex-1 overflow-auto px-1.5 pb-2">
+    <h2 class="shrink-0 px-5 pt-5 pb-1 font-semibold">{{ t('code.sidebar.label') }}</h2>
+    <div class="min-h-0 flex-1 overflow-auto px-3 pb-2">
       <section v-if="project !== null" data-testid="code.sidebar.section.project">
         <h3 :class="HEADING">{{ t('code.sidebar.project') }}</h3>
         <ul>
@@ -74,17 +62,6 @@ function runLog(): void {
           />
         </ul>
         <p v-if="projectPads.length === 0" :class="EMPTY">{{ t('code.sidebar.projectEmpty') }}</p>
-        <CommonButton
-          v-if="hasRunLog"
-          variant="ghost"
-          size="xs"
-          class="text-text-2 mx-1.5 mt-1 justify-start"
-          data-testid="code.sidebar.runLog"
-          @click="runLog"
-        >
-          <ScrollText class="size-3.5" aria-hidden="true" />
-          {{ t('code.sidebar.runLog') }}
-        </CommonButton>
       </section>
       <section v-if="project !== null" data-testid="code.sidebar.section.shared">
         <h3 :class="HEADING">{{ t('code.sidebar.shared') }}</h3>
@@ -101,7 +78,9 @@ function runLog(): void {
         <p v-if="scratchpads.list.shared.length === 0" :class="EMPTY">{{ t('code.sidebar.sharedEmpty') }}</p>
       </section>
       <section data-testid="code.sidebar.section.global">
-        <h3 :class="HEADING">{{ t('code.sidebar.global') }}</h3>
+        <h3 :class="HEADING">
+          {{ t(project === null ? 'code.sidebar.globalAlone' : 'code.sidebar.global') }}
+        </h3>
         <ul>
           <ScratchpadItem
             v-for="pad in globalPads"
@@ -114,6 +93,20 @@ function runLog(): void {
         </ul>
         <p v-if="globalPads.length === 0" :class="EMPTY">{{ t('code.sidebar.globalEmpty') }}</p>
       </section>
+    </div>
+    <div class="grid shrink-0 gap-2 px-3 pt-2 pb-3">
+      <button
+        v-if="project !== null && hasRunLog"
+        type="button"
+        class="focus-visible:ring-ring text-text-2 decoration-text-2/25 hover:decoration-text-2 justify-self-start rounded-sm px-2 text-[calc(var(--suite-ui-font-size)*13/14)] underline underline-offset-3 outline-none focus-visible:ring-2"
+        data-testid="code.sidebar.runLog"
+        @click="runLog"
+      >
+        {{ t('code.sidebar.runLog') }}
+      </button>
+      <CommonButton variant="secondary" size="sm" data-testid="code.sidebar.new" @click="newScratchpad">{{
+        t('code.command.newScratchpad')
+      }}</CommonButton>
     </div>
   </aside>
 </template>

@@ -87,19 +87,19 @@ function onKey(event: KeyboardEvent): void {
   (event.currentTarget as HTMLElement).querySelector<HTMLElement>(`[data-tab="${next}"]`)?.focus();
 }
 
-const TAB_BASE =
-  'h-full shrink-0 rounded-none border-b-2 px-1 text-xs hover:bg-transparent dark:hover:bg-transparent';
+// Quiet tabs (UI design pass, UI-5 board "ComRun"): the selected one on a soft grey fill, the others plain.
+const TAB_BASE = 'h-7 shrink-0 rounded-[7px] px-2 text-[calc(var(--suite-ui-font-size)*13/14)]';
 const TAB_CLASS = {
-  active: 'border-selection-bar text-text',
-  idle: 'border-transparent text-text-2',
+  active: 'bg-surface-3 text-text font-medium',
+  idle: 'text-text-2 hover:text-text',
 } as const;
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 flex-col" data-testid="code.output.panel">
-    <div class="border-line flex h-9 shrink-0 items-center border-b pr-1">
+  <div class="flex h-full min-h-0 flex-col gap-3" data-testid="code.output.panel">
+    <div class="flex shrink-0 items-center">
       <div
-        class="flex h-full min-w-0 flex-1 items-stretch gap-3 overflow-x-auto px-3"
+        class="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto"
         role="tablist"
         :aria-label="t('code.output.label')"
         @keydown="onKey"
@@ -117,7 +117,7 @@ const TAB_CLASS = {
           @click="selected = tab"
         >
           {{
-            counts[tab] === null
+            !counts[tab]
               ? t(`code.output.tabs.${tab}`)
               : t(`code.output.tabs.${tab}Count`, { n: counts[tab] })
           }}
@@ -125,7 +125,7 @@ const TAB_CLASS = {
       </div>
       <slot name="actions" />
     </div>
-    <div class="min-h-0 flex-1 overflow-auto" role="tabpanel">
+    <div class="ring-line-faint min-h-0 flex-1 overflow-auto rounded-[10px] ring-1" role="tabpanel">
       <template v-if="!record || !output">
         <p class="text-text-3 p-3 text-xs" data-testid="code.result.none">{{ t('code.result.none') }}</p>
       </template>

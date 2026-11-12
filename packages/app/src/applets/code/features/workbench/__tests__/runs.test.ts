@@ -7,20 +7,22 @@ import { useWorkbenchTabsStore } from '../stores/tabs';
 import type { TargetChoice } from '../stores/targets';
 import {
   byTestId,
+  chooseLevel,
+  chooseTarget,
   click,
   mountCode,
-  openMenu,
   openScratchpad,
   plainPhpProject,
   PROJECT_IDS,
   settle,
   showCode,
   shownLevel,
+  targetText,
+  type TestApp,
   until,
   waitFor,
   watchParams,
   watchToasts,
-  type TestApp,
 } from './helpers';
 
 // Run-code C4 task 2, Review Focus 2: run events are routed by runId to the tab that started the run, a newer run in
@@ -211,10 +213,9 @@ describe('what Run sends', () => {
 
 describe('a Write the environment needs a dry run for', () => {
   async function writeOnProduction(): Promise<string> {
-    await openMenu('code.target.trigger');
-    await click('code.target.environment.production');
+    await chooseTarget('code.target.environment.production');
     await until(() => shownLevel() === 'readOnly');
-    await click('code.level.write');
+    await chooseLevel('write');
     await until(() => shownLevel() === 'write');
     await click('code.toolbar.run');
     return useWorkbenchTabsStore().activeId ?? '';
@@ -250,9 +251,8 @@ describe('a Write the environment needs a dry run for', () => {
     await until(() => shownLevel() === 'write');
     const tab = useWorkbenchTabsStore().active;
     if (tab) useScratchpadsStore().editCode(tab.ref, "echo 'hi';");
-    await openMenu('code.target.trigger');
-    await click('code.target.environment.production');
-    await until(() => (byTestId('code.target.trigger')?.textContent ?? '').includes('Production'));
+    await chooseTarget('code.target.environment.production');
+    await until(() => targetText().includes('Production'));
     await settle(50);
     expect(shownLevel()).toBe('write');
     await click('code.toolbar.run');
