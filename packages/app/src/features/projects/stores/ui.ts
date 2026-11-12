@@ -2,17 +2,13 @@ import type { TimelineFilter } from '@suite/contracts';
 import { defineStore } from 'pinia';
 import { shallowRef } from 'vue';
 
-// What the projects feature's dialogs and menus show. Commands set it; ProjectsOverlay renders it.
-
-/** The overview's Project when there is none to show: it opens on its empty state. */
-export const NO_PROJECT = '';
+// What the projects feature's dialogs, menus and page show. Commands set it; ProjectsOverlay and the Projects page
+// (composables/page.ts, whose params name the Project) render it.
 
 export const useProjectsUiStore = defineStore('projects.ui', () => {
-  /** The Project the overview shows; NO_PROJECT: its empty state; null: the overview is closed. */
-  const overview = shallowRef<string | null>(null);
-  /** The overview opens on its environment editor. */
+  /** The Project page opens on its environment editor. */
   const editingEnvironments = shallowRef(false);
-  /** The overview's tab, and the Timeline tab's filter (suite principles §6). */
+  /** The Project page's view, and the timeline's filter (suite principles §6). */
   const tab = shallowRef<'overview' | 'timeline'>('overview');
   const timelineFilter = shallowRef<TimelineFilter>({});
   /** The folder picked for "Open folder as Project…", while its dialog is open. */
@@ -25,29 +21,5 @@ export const useProjectsUiStore = defineStore('projects.ui', () => {
     linkTo: { projectId: string; environmentKey: string } | null;
   } | null>(null);
 
-  function showOverview(projectId: string, environments = false): void {
-    overview.value = projectId;
-    editingEnvironments.value = environments;
-    tab.value = 'overview';
-  }
-
-  /** shell.openTimeline: the overview of `projectId` on its Timeline tab, filtered. */
-  function showTimeline(projectId: string, filter: TimelineFilter): void {
-    overview.value = projectId;
-    editingEnvironments.value = false;
-    timelineFilter.value = { ...filter };
-    tab.value = 'timeline';
-  }
-
-  return {
-    overview,
-    editingEnvironments,
-    tab,
-    timelineFilter,
-    showTimeline,
-    openFolder,
-    switcherMenu,
-    serverForm,
-    showOverview,
-  };
+  return { editingEnvironments, tab, timelineFilter, openFolder, switcherMenu, serverForm };
 });

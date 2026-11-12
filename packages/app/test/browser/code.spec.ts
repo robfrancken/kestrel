@@ -277,8 +277,9 @@ test('Open gives a plain query tab with the values filled in', async ({ page }) 
 test('without a link, Explain asks for the connection and links it', async ({ page }) => {
   await openCode(page);
   await runFromPalette(page, 'Show Project overview');
+  await page.getByTestId(`projects.overview.link.database.connection.${LOCAL_SQLITE}.more`).click();
   await page.getByTestId(`projects.overview.unlink.${LOCAL_SQLITE}`).click();
-  await page.keyboard.press('Escape');
+  await page.getByTestId('projects.overview').press('Escape');
   await runNPlusOne(page);
   await groupAction(page, 'explain');
   await expect(page.getByTestId('code.picker.reason')).toContainText(

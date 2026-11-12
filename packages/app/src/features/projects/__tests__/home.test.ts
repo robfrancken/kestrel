@@ -6,7 +6,16 @@ import type { CoreClient } from '#app/shell/types';
 import { useActivityStore } from '../stores/activity';
 import { useProjectsStore } from '../stores/projects';
 import { useProjectsUiStore } from '../stores/ui';
-import { byTestId, mountProjects, PROJECT_IDS, settle, until, waitFor, type TestApp } from './helpers';
+import {
+  byTestId,
+  mountProjects,
+  PROJECT_IDS,
+  projectsPage,
+  settle,
+  until,
+  waitFor,
+  type TestApp,
+} from './helpers';
 
 // Home's Project (UI design pass §3, board Home), from the mock's `projects` scenario: shop (Local, Staging and
 // Production, four timeline entries), broken (invalid project file) and old-shop (folder gone).
@@ -68,7 +77,7 @@ describe("Home for the window's Project", () => {
     app = await withShop();
     byTestId('home.action.projectSettings')?.click();
     await settle();
-    expect(useProjectsUiStore().overview).toBe(PROJECT_IDS.shop);
+    expect(projectsPage(app)).toBe(PROJECT_IDS.shop);
   });
 
   it('follows the environment', async () => {
@@ -97,7 +106,8 @@ describe('Lately', () => {
     expect(link.textContent?.trim()).toBe('Everything that happened in shop');
     link.click();
     await waitFor('projects.timeline');
-    expect(useProjectsUiStore().overview).toBe(PROJECT_IDS.shop);
+    expect(projectsPage(app)).toBe(PROJECT_IDS.shop);
+    expect(useProjectsUiStore().tab).toBe('timeline');
   });
 
   it('adds an event the core appends at the top', async () => {

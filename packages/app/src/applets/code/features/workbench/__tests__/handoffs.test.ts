@@ -5,6 +5,7 @@ import { useWorkbenchTabsStore } from '../stores/tabs';
 import {
   click,
   mountCode,
+  openMenu,
   PROJECT_IDS,
   settle,
   shownLevel,
@@ -15,8 +16,8 @@ import {
   type TestApp,
 } from './helpers';
 
-// Run-code C4 task 6 (suite integration §5.5, suite principles §5.1): the Project overview's hand-offs into the code
-// applet — Open on a scratchpad link, "New scratchpad" on an environment — and code.newScratchpad as a link.
+// Run-code C4 task 6 (suite integration §5.5, suite principles §5.1): the Project page's hand-offs into the code
+// applet — Open on a scratchpad link, "New scratchpad" in an environment's ··· menu — and code.newScratchpad as a link.
 
 let app: TestApp | null = null;
 afterEach(() => {
@@ -52,6 +53,7 @@ describe('hand-offs from the Project overview', () => {
   it('starts a new scratchpad in an environment', async () => {
     app = await mountCode();
     await overview();
+    await openMenu('projects.overview.environment.staging.more');
     await click('projects.overview.envHandoff.code.newScratchpad.staging');
     await until(() => useWorkbenchTabsStore().active?.title === 'Scratchpad 1');
     expect(app.shell.workspace.activeApplet).toBe('code');

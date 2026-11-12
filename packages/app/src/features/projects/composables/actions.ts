@@ -3,8 +3,9 @@ import { toSuiteError, type Project, type ProjectEnvironment, type SafetyLadder 
 import { errorText } from '#app/shared/error-text';
 import type { FeatureContext } from '#app/shell/types';
 import { looserEnvironments } from './environments';
+import { showAllProjects } from './page';
 import { useProjectsStore } from '../stores/projects';
-import { NO_PROJECT, useProjectsUiStore } from '../stores/ui';
+import { useProjectsUiStore } from '../stores/ui';
 
 // What the pickers, the overview and the commands do. Every core call that can fail shows why in a toast and
 // resolves; nothing here throws at the caller.
@@ -49,13 +50,12 @@ export async function locateFolder(ctx: FeatureContext, projectId: string): Prom
 }
 
 /**
- * Opens the overview on the active Project, else the first one, else on its empty state, which offers "Open folder as
- * Project…" (UI clarity audit 2, item 18: Manage never opens a folder picker by surprise).
+ * Opens the Projects page on the list of every Project, whose empty state offers "Open folder as Project…" (UI clarity
+ * audit 2, item 18: Manage never opens a folder picker by surprise).
  */
 export async function manageProjects(ctx: FeatureContext): Promise<void> {
-  const store = useProjectsStore();
-  await attempt(ctx, 'projects.error.load', () => store.refresh(ctx.core));
-  useProjectsUiStore().showOverview(store.active?.project.id ?? store.projects[0]?.id ?? NO_PROJECT);
+  await attempt(ctx, 'projects.error.load', () => useProjectsStore().refresh(ctx.core));
+  showAllProjects(ctx.pages);
 }
 
 /**
@@ -110,7 +110,7 @@ export async function saveEnvironments(
   return saved === true;
 }
 
-/** Removes a Project after asking; its folder and project file stay. The overview moves to another Project. */
+/** Removes a Project after asking; its folder and project file stay. The Projects page goes back to its list. */
 export async function removeProject(ctx: FeatureContext, project: Project): Promise<void> {
   const t = (key: string, params?: Record<string, unknown>): string => ctx.i18n.t(key, params);
   const confirmed = await ctx.dialogs.confirm({
@@ -126,6 +126,6 @@ export async function removeProject(ctx: FeatureContext, project: Project): Prom
   await attempt(ctx, 'projects.error.remove', async () => {
     await ctx.core.projects.remove({ projectId: project.id });
     await store.refresh(ctx.core);
-    useProjectsUiStore().overview = store.projects[0]?.id ?? null;
+    showAllProjects(ctx.pages);
   });
 }

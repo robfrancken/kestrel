@@ -68,7 +68,6 @@
       "confirm": "Lower protection"
     },
     "facts": {
-      "title": "Detected",
       "none": "Nothing detected in this folder.",
       "framework": "Framework",
       "laravel": "Laravel",
@@ -78,8 +77,6 @@
       "defaultBranch": "Default branch"
     },
     "file": {
-      "inRepository": "Environments come from the project file in the repository.",
-      "localOnly": "Local only: environments are stored on this computer.",
       "save": "Write project file",
       "saveHint": "Writes the project file into the Project folder. Commit it to share it: {brand} doesn’t commit.",
       "invalid": "The project file is invalid",
@@ -87,20 +84,16 @@
     },
     "overview": {
       "title": "Projects",
-      "description": "Every Project, with its environments and what is linked to them.",
       "list": "Projects",
       "empty": "No Project to show. Pick a codebase's folder to group its databases, servers and environments.",
       "remove": "Delete Project…",
       "removeTitle": "Delete {name}?",
       "removeMessage": "This deletes its links, its timeline (approvals and blocks), its deploy history and its code runs on this computer. It can't be undone. The folder and its project file stay as they are.",
       "removeConfirm": "Delete Project",
-      "missingTitle": "Folder not found",
       "missingBody": "The Project's folder was moved or deleted.",
       "locate": "Locate…",
       "locateTitle": "Locate the Project's folder",
-      "envSuggestion": "Database in .env:",
       "copySuggestion": "Copy the database details",
-      "copySuggestionTip": "Copy the database details from the folder's .env",
       "noLinks": "Nothing is linked to this environment yet.",
       "open": "Open",
       "unlink": "Unlink {name}",
@@ -109,7 +102,6 @@
       "nothingToLink": "Nothing to link",
       "shared": "Servers",
       "tab": {
-        "overview": "Overview",
         "timeline": "Timeline"
       },
       "copyLink": "Copy link: {name}"
@@ -295,6 +287,50 @@
         "title": "Lately",
         "empty": "Nothing has happened here yet.",
         "all": "Everything that happened in {name}"
+      }
+    },
+    "page": {
+      "allProjects": "← All projects",
+      "back": "← {name}",
+      "more": "More for {name}",
+      "listMore": "More for Projects",
+      "editEnvironments": "Edit environments",
+      "count": "No Projects yet. | One Project on this computer. | {count} Projects on this computer.",
+      "folder": {
+        "shared": "The folder {path}, with one environment shared through its project file. | The folder {path}, with {count} environments shared through its project file.",
+        "local": "The folder {path}, with one environment kept on this computer. | The folder {path}, with {count} environments kept on this computer.",
+        "plain": "The folder {path}, with one environment. | The folder {path}, with {count} environments."
+      },
+      "invalid": "The project file can’t be read, so the Project keeps its last good environments.",
+      "envDatabase": "The .env file names a database:",
+      "detected": "More: what was found in the folder"
+    },
+    "protection": {
+      "readOnly": "Code runs start read-only.",
+      "subject": {
+        "changes": "changes",
+        "deletions": "deletions",
+        "deploys": "deploys"
+      },
+      "rung": {
+        "allow": "{subjects} run freely.",
+        "confirm": "{subjects} ask you to confirm.",
+        "preview": "{subjects} show a preview first.",
+        "typed": "{subjects} need you to type the name.",
+        "block": "{subjects} are blocked."
+      }
+    },
+    "row": {
+      "database": "Database",
+      "site": "Site",
+      "server": "Server",
+      "scratchpad": "Scratchpad",
+      "linkOne": "Link one",
+      "none": {
+        "database": "No database yet",
+        "site": "No site yet",
+        "server": "No server yet",
+        "scratchpad": "No scratchpad yet"
       }
     }
   }

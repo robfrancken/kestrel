@@ -1,7 +1,7 @@
 import type { FeatureContext } from '#app/shell/types';
 import { useProjectsFlag } from '../composables/flag';
+import { showProject } from '../composables/page';
 import { useProjectsStore } from '../stores/projects';
-import { useProjectsUiStore } from '../stores/ui';
 
 // Home's Project (UI design pass §3, board Home): the window's Project, its environments in one sentence, its settings
 // (the overview), and "Lately". Behind labs.projects like the rest of the Projects UI: with it off, or no Project, Home
@@ -27,7 +27,7 @@ export function registerHome(ctx: FeatureContext): () => void {
     },
     openSettings: () => {
       const active = projects.active;
-      if (active) useProjectsUiStore().showOverview(active.project.id);
+      if (active) showProject(ctx.pages, active.project.id);
     },
     activity: () => import('../components/home/HomeLately.vue'),
   });

@@ -76,14 +76,13 @@ function remove(index: number): void {
       >
         <CommonInput
           :model-value="environment.name"
-          class="h-8 flex-1"
+          class="flex-1"
           :aria-label="t('projects.environments.name')"
           :data-testid="`projects.environments.name.${environment.key}`"
           @update:model-value="(value: string | number) => patch(index, { name: String(value) })"
         />
         <CommonNativeSelect
           :model-value="environment.tag"
-          class="h-8"
           :aria-label="t('projects.environments.tag')"
           :data-testid="`projects.environments.tag.${environment.key}`"
           @change="

@@ -26,13 +26,13 @@ const SCHEME = (
 ).executableName;
 
 // Pages and dialogs are clipped to themselves, so they stay readable at the docs' width: Settings is a page in the
-// main area (UI design pass §2), the Projects overview is 896 px wide, centred, and 80 % of the window's height at most
-// (768 px).
+// main area (UI design pass §2); the Projects page (UI-9) is its reading column, centred in the content panel right of
+// the sidebar.
 const SETTINGS_PAGE = { testIds: ['shell.page'], pad: 0 };
-const PROJECTS_OVERVIEW = { x: 192, y: 80, width: 896, height: 640 };
+const PROJECTS_PAGE = { x: 296, y: 40, width: 896, height: 760 };
 const PICKER_MENU = { x: 0, y: 0, width: 480, height: 520 };
 
-/** Opens the Project overview on shop. */
+/** Opens the Projects page on shop, from its list. */
 async function showOverview(page: Page): Promise<void> {
   await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId('projects.picker.manage').click();
@@ -198,8 +198,8 @@ export const SCENES: Scene[] = [
     name: 'projects-overview',
     lightOnly: true,
     scenario: 'projects',
-    // A taller window, so the overview shows all three environments.
-    clip: { x: 192, y: 96, width: 896, height: 768 },
+    // A taller window, so the page shows all three environments.
+    clip: { ...PROJECTS_PAGE, height: 920 },
     async run(page) {
       await page.setViewportSize({ width: 1280, height: 960 });
       await showOverview(page);
@@ -214,7 +214,7 @@ export const SCENES: Scene[] = [
     name: 'projects-environments',
     lightOnly: true,
     scenario: 'projects',
-    clip: PROJECTS_OVERVIEW,
+    clip: PROJECTS_PAGE,
     async run(page) {
       await showOverview(page);
       await page.getByTestId('projects.overview.editEnvironments').click();
@@ -226,10 +226,11 @@ export const SCENES: Scene[] = [
     name: 'projects-timeline',
     lightOnly: true,
     scenario: 'projects',
-    clip: PROJECTS_OVERVIEW,
+    clip: PROJECTS_PAGE,
     async run(page) {
       await showOverview(page);
-      await page.getByTestId('projects.overview.tab.timeline').click();
+      await page.getByTestId('projects.page.header.more').click();
+      await page.getByTestId('projects.overview.timeline').click();
       await page.locator('[data-testid^="projects.timeline.entry."]').first().waitFor();
       await rest(page);
     },

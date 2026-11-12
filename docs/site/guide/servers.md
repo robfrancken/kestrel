@@ -38,4 +38,4 @@ The first time {brand} reaches a server or a jump host, it shows the server's ke
 
 ## Link a server to a Project
 
-In the [Projects overview](./projects.md#the-projects-overview), each environment has **Link existing…**, to link a server you already have, and **Create new…**, which opens the same server form and links the new server to that environment. A server can be linked to any number of Projects and environments.
+In the [Projects overview](./projects.md#the-projects-overview), an environment with no server shows **Link one** on its **Server** row, and its **···** menu has **Link existing…**, to link a server you already have, and **Create new…**, which opens the same server form and links the new server to that environment. A server can be linked to any number of Projects and environments.

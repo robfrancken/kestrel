@@ -11,8 +11,8 @@ import { useProjectsUiStore } from '../stores/ui';
 import TimelineEntry from './TimelineEntry.vue';
 import TimelineFilters from './TimelineFilters.vue';
 
-// The Project overview's Timeline tab (suite principles §6): approvals, blocks and significant actions on protected
-// environments, newest first, filtered, a page at a time, live, and exportable. Local only.
+// A Project's timeline, a view of its page (suite principles §6): approvals, blocks and significant actions on
+// protected environments, newest first, filtered, a page at a time, live, and exportable. Local only.
 const props = defineProps<{ project: Project }>();
 const ctx = useShell();
 const { t } = useI18n();
@@ -45,7 +45,6 @@ const openLink = (link: string): void =>
         <Download class="size-3.5" />{{ t('projects.timeline.export') }}
       </CommonButton>
     </header>
-    <p class="text-text-2 text-xs">{{ t('projects.timeline.local') }}</p>
     <ol
       v-if="timeline.events.value.length > 0"
       class="border-line grid rounded-xl border px-2"
