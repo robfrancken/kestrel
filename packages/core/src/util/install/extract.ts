@@ -1,5 +1,5 @@
-import { createWriteStream } from 'node:fs';
-import { chmod, lstat, mkdir, readdir, realpath, rm } from 'node:fs/promises';
+import { constants, createWriteStream } from 'node:fs';
+import { chmod, copyFile, lstat, mkdir, readdir, realpath, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -19,8 +19,8 @@ import { isInsidePath, type ArchiveKind } from './paths';
 // (`unsafeArchive`). With `refuseCaseCollisions` (drivers), so are two names that are one on a case-insensitive file
 // system. Every entry of a tar or a zip is checked before one byte of it is written; then every link is resolved on
 // disk (a chain of links can leave the folder though each stays inside as text), and every file is left user-only,
-// keeping only an execute bit, with setuid, setgid and sticky cleared. Errors say why in fixed words: a library's
-// message can hold a path on this computer.
+// keeping only an execute bit, with setuid, setgid and sticky cleared. A bare executable (`binary`) is copied in under
+// the plain name it is given. Errors say why in fixed words: a library's message can hold a path on this computer.
 
 export interface ExtractOptions {
   archive: ArchiveKind;
@@ -33,6 +33,8 @@ export interface ExtractOptions {
    * archives can hold such names on purpose (terminfo's `E/` and `e/`).
    */
   refuseCaseCollisions?: boolean;
+  /** `binary`: the name the executable is saved as in the folder, with no folder of its own. */
+  bin?: string;
 }
 
 export interface ExtractDeps {
@@ -254,6 +256,17 @@ async function extractZip(file: string, dest: string, options: ExtractOptions): 
   }
 }
 
+/** A bare executable: copied in under its name, which can't hold a folder, within the byte cap; then executable. */
+async function placeBinary(file: string, dest: string, options: ExtractOptions): Promise<void> {
+  const name = options.bin;
+  if (name === undefined || !isInsidePath(name) || name.includes('/'))
+    throw unsafe('no plain name to save it as');
+  if ((await stat(file)).size > options.unpackedMax) throw unsafe(`more than ${options.unpackedMax} bytes`);
+  const target = path.join(dest, name);
+  await copyFile(file, target, constants.COPYFILE_EXCL);
+  await chmod(target, 0o700);
+}
+
 /**
  * Every file user-only with only its execute bit kept, folders 0700, and each link resolved on disk, through every
  * link it passes: one that doesn't resolve (missing, a loop), or lands outside `dest`, is refused.
@@ -282,7 +295,8 @@ export async function extractArchive(
   signal?: AbortSignal,
 ): Promise<void> {
   await mkdir(dest, { recursive: true, mode: 0o700 });
-  if (options.archive === 'zip') await extractZip(file, dest, options);
+  if (options.archive === 'binary') await placeBinary(file, dest, options);
+  else if (options.archive === 'zip') await extractZip(file, dest, options);
   else if (options.archive === 'tar.gz') await extractTar(file, dest, options);
   else {
     const plain = `${file}.tar`;

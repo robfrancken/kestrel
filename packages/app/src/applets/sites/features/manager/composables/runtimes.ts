@@ -52,6 +52,10 @@ export function installPercent(event: Pick<ManagedProgress, 'step' | 'received' 
   return event.total === 0 ? 0 : Math.min(90, Math.round((event.received / event.total) * 90));
 }
 
+/** Why an install failed, in words: "The download stopped. Check the connection, then try again." */
+export const failureText = (t: T, event: Pick<ManagedProgress, 'problem' | 'detail'>): string =>
+  t(`sites.runtimes.problem.${event.problem ?? 'network'}`, { detail: event.detail ?? '' });
+
 /** "Downloading 50%", "Checking the download", "Unpacking", "Trying it out". */
 export function installText(t: T, event: Pick<ManagedProgress, 'step' | 'received' | 'total'>): string {
   if (event.step !== 'download') return t(`sites.runtimes.step.${event.step}`);
