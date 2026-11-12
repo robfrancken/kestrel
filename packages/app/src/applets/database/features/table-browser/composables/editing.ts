@@ -14,6 +14,7 @@ import {
   type PastePlan,
 } from '#app/shared/edits';
 import { referencedRowTarget } from '#app/shared/foreign-keys';
+import { inspectRowItem, primeThroughApp, rowKey } from '#app/shared/through-app';
 import type { FeatureContext } from '#app/shell/types';
 import type { TableTabController } from '../stores/table-tabs';
 import { plain } from '../types';
@@ -84,6 +85,7 @@ export function createEditing(ctx: FeatureContext, controller: TableTabControlle
   const viewColumns = (): GridColumn[] => controller.columns.view.value.columns;
   const editable = (key: string): boolean => baseColumns().find((c) => c.key === key)?.editable !== false;
   const loadBulk = createBulkLoader();
+  primeThroughApp(ctx, controller.payload.value.ref.connectionId);
 
   function valueAt(row: number, key: string): CellValue {
     const index = baseColumns().findIndex((c) => c.key === key);
@@ -285,6 +287,14 @@ export function createEditing(ctx: FeatureContext, controller: TableTabControlle
         if (items.length > 0) items.push({ type: 'separator' });
         const referencedBy = controller.foreignKeys.menu(rows.length > 0 ? rows : [target.row]);
         if (referencedBy) items.push(referencedBy, { type: 'separator' });
+        // Workflow #3: the row through the Project's Laravel app.
+        const ref = controller.payload.value.ref;
+        const inspect = inspectRowItem(
+          ctx,
+          ref,
+          rowKey(controller.edits, target.row, controller.keyColumns.value ?? []),
+        );
+        if (inspect) items.push(inspect, { type: 'separator' });
         // Database 1.x §4.1: the row detail panel edits the selected rows together.
         if (selected.total > 1 && ctx.commands.exists('rowDetail.show'))
           items.push({

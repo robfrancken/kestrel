@@ -5,6 +5,7 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ShortcutHint from '#app/shared/components/ShortcutHint.vue';
+import type { FixAction } from '#app/shared/through-app';
 import { useShellInternal } from '#app/shell/use-shell';
 import type { TableTabController } from '../stores/table-tabs';
 import { plain } from '../types';
@@ -20,6 +21,8 @@ const props = defineProps<{
   /** False on an engine without row edits (WP 5.5): Add row, Duplicate and Delete aren't offered at all. */
   rowEdits: boolean;
   hasSelection: boolean;
+  /** "Fix this through the app" beside Review (workflow #4); null leaves it out. */
+  fix: FixAction | null;
 }>();
 const emit = defineEmits<{
   refresh: [];
@@ -140,6 +143,17 @@ function run(command: string, args: unknown): void {
         >
           {{ t('tableBrowser.toolbar.review') }}
           <ShortcutHint command-id="tableBrowser.commit" class="ml-1" aria-hidden="true" />
+        </CommonButton>
+        <CommonButton
+          v-if="fix"
+          size="sm"
+          variant="outline"
+          class="h-[30px]"
+          :disabled-reason="fix.reason"
+          data-testid="tableBrowser.toolbar.fixThroughApp"
+          @click="fix.run()"
+        >
+          {{ t('database.throughApp.fix') }}
         </CommonButton>
         <CommonButton
           size="sm"

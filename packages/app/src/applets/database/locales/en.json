@@ -1,6 +1,24 @@
 {
   "database": {
     "title": "{applet.database.title}",
-    "fullTitle": "{brand} {applet.database}"
+    "fullTitle": "{brand} {applet.database}",
+    "throughApp": {
+      "inspect": "Open this row as a model",
+      "fix": "Fix this through the app",
+      "because": "{label} ({reason})",
+      "reason": {
+        "checking": "checking the Project",
+        "noProject": "open a Project first",
+        "notLaravel": "the Project isn't a Laravel app",
+        "notLinked": "this connection isn't linked to the Project's environment",
+        "noKey": "the row has no key to load it by",
+        "notUpdates": "only changes to existing rows can go through the app",
+        "differentChanges": "the rows are changed differently",
+        "notValues": "DEFAULT and binary values can't go through the app"
+      },
+      "error": {
+        "where": "The rows' keys couldn't be written as SQL"
+      }
+    }
   }
 }
