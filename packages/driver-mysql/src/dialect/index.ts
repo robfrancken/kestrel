@@ -1,7 +1,8 @@
-import type { Dialect } from '@suite/driver-api';
+import type { Dialect, ServerInfo } from '@suite/driver-api';
 
 import { hasReturning } from '../capabilities';
 import type { Flavor } from '../flavor';
+import { killSql } from './kill';
 import { literal, stringLiteral } from './literals';
 import { quoteIdentifier, qualify } from './quote';
 import { securityMysql } from '../security/ddl';
@@ -14,12 +15,13 @@ import { typeCatalog } from './types';
 // NO_BACKSLASH_ESCAPES as it last read it (at connect, and after a statement that may change sql_mode), or null when
 // there is no session to read it from: the dialect then writes values that read the same under every sql_mode, for SQL
 // text that leaves the session it was written for (ROB-100). `version` is ServerInfo.versionNumber (major × 10000 +
-// minor × 100 + patch).
+// minor × 100 + patch). `managed` is ServerInfo.managed: on RDS and Aurora a kill calls the service's procedures.
 
 export interface MysqlDialectOptions {
   flavor: Flavor;
   version: number | null;
   noBackslashEscapes: boolean | null;
+  managed?: ServerInfo['managed'];
   /** WP 5.11: `@@partial_revokes` as the session read it at connect; null or absent when unknown. */
   partialRevokes?: boolean | null;
   /** WP 5.11: whether the session's sql_mode has NO_AUTO_CREATE_USER; null or absent when unknown. */
@@ -30,6 +32,7 @@ export function createMysqlDialect({
   flavor,
   version,
   noBackslashEscapes,
+  managed = null,
   partialRevokes = null,
   noAutoCreateUser = null,
 }: MysqlDialectOptions): Dialect {
@@ -56,6 +59,7 @@ export function createMysqlDialect({
     structure: (op, current) => structureSql(op, current, ctx),
     explain: (sql) => `EXPLAIN ${sql}`,
     typeCatalog: () => typeCatalog(flavor),
+    kill: (target) => killSql(target, { rds: managed === 'rds', literal: lit }),
     security: (op) => securityMysql(op, { flavor, version, str: ctx.str, partialRevokes, noAutoCreateUser }),
     parameterStyle: 'questionMark',
   };

@@ -267,7 +267,10 @@ export function createMysqlFixture(flavor: Flavor): ConformanceFixture {
       await exec(admin, `DROP DATABASE IF EXISTS ${quoteIdentifier(name)}`);
     },
     setupSql: setupSql(flavor),
-    sleepSql: (seconds) => `SELECT SLEEP(${seconds})`,
+    // A bare SELECT SLEEP() answers a KILL QUERY from another session with 1 and no error, so the activity group's
+    // cancel couldn't tell; in a filter on a row (a materialised one-row derived table) it fails with 1317 (WP 5.10).
+    sleepSql: (seconds) =>
+      `SELECT 1 FROM (SELECT 1 AS n UNION SELECT 1) AS suite_sleep WHERE SLEEP(${seconds}) = 0`,
     typeSamples: SAMPLES.map((s) => ({
       column: s.column,
       insertSql: insertSql(flavor, s),

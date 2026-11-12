@@ -30,7 +30,7 @@ export type CatalogSession = Pick<MysqlSession, 'server' | 'connection' | 'curre
 };
 
 /** The session, reporting each query to `opts.onStatement` when there is one. */
-export const reporting = (session: MysqlSession, opts?: IntrospectOptions): CatalogSession =>
+export const reporting = (session: CatalogSession, opts?: IntrospectOptions): CatalogSession =>
   opts?.onStatement
     ? {
         server: session.server,
@@ -44,21 +44,35 @@ export function queryText(session: CatalogSession, sql: string): Promise<TextRow
   return reportStatement(
     session.introspect,
     sql,
-    () => rawQuery(session, sql),
+    async () => (await rawQuery(session, sql)).rows,
     (rows) => rows.length,
   );
 }
 
-function rawQuery(session: CatalogSession, sql: string): Promise<TextRow[]> {
+/** Rows by column name, for statements whose columns differ by version (SHOW REPLICA STATUS). */
+export function queryRecords(session: CatalogSession, sql: string): Promise<Record<string, string | null>[]> {
+  return reportStatement(
+    session.introspect,
+    sql,
+    async () => {
+      const { rows, names } = await rawQuery(session, sql);
+      return rows.map((row) => Object.fromEntries(names.map((name, i) => [name, row[i] ?? null])));
+    },
+    (rows) => rows.length,
+  );
+}
+
+function rawQuery(session: CatalogSession, sql: string): Promise<{ rows: TextRow[]; names: string[] }> {
   return new Promise((resolve, reject) => {
-    session.connection.query({ sql, rowsAsArray: true }, (error, rows) => {
-      if (error) return reject(mapQueryError(error, sql));
-      if (!Array.isArray(rows)) return resolve([]);
-      resolve(
-        (rows as unknown as (Buffer | null)[][]).map((row) =>
+    session.connection.query({ sql, rowsAsArray: true }, (error, rows, fields) => {
+      if (error) return reject(mapQueryError(error, sql, false, session.server.flavor));
+      if (!Array.isArray(rows)) return resolve({ rows: [], names: [] });
+      resolve({
+        rows: (rows as unknown as (Buffer | null)[][]).map((row) =>
           row.map((cell) => (cell === null ? null : cell.toString('utf8'))),
         ),
-      );
+        names: Array.isArray(fields) ? fields.map((field) => field.name) : [],
+      });
     });
   });
 }

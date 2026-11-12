@@ -170,6 +170,57 @@ describe('syntaxErrorPosition', () => {
   });
 });
 
+describe('mapQueryError: server activity (WP 5.10)', () => {
+  const notOwner = server(1095, 'HY000', 'You are not owner of thread 4101');
+
+  it('names CONNECTION_ADMIN when MySQL refuses to kill another account thread', () => {
+    expect(mapQueryError(notOwner, 'KILL CONNECTION 4101', false, 'mysql')).toMatchObject({
+      code: 'QUERY_ERROR',
+      engineCode: '1095',
+      data: { reason: 'missingPrivilege', privilege: 'CONNECTION_ADMIN' },
+    });
+  });
+
+  it('names CONNECTION ADMIN when MariaDB refuses', () => {
+    expect(mapQueryError(notOwner, 'KILL CONNECTION 4101', false, 'mariadb')).toMatchObject({
+      data: { reason: 'missingPrivilege', privilege: 'CONNECTION ADMIN' },
+    });
+  });
+
+  it.each([
+    [
+      'Access denied; you need (at least one of) the SUPER or CONNECTION_ADMIN privilege(s) for this operation',
+      'CONNECTION_ADMIN',
+    ],
+    [
+      'Access denied; you need (at least one of) the SYSTEM_USER privilege(s) for this operation',
+      'SYSTEM_USER',
+    ],
+    [
+      'Access denied; you need (at least one of) the CONNECTION ADMIN privilege(s) for this operation',
+      'CONNECTION ADMIN',
+    ],
+    ['Access denied; you need (at least one of) the SUPER privilege(s) for this operation', 'SUPER'],
+  ])('names the privilege a 1227 asks for: %s', (message, privilege) => {
+    expect(mapQueryError(server(1227, '42000', message), 'KILL 1')).toMatchObject({
+      code: 'QUERY_ERROR',
+      data: { reason: 'missingPrivilege', privilege },
+    });
+  });
+
+  it('keeps a 1227 that names no privilege without a reason', () => {
+    expect(mapQueryError(server(1227, '42000', 'Access denied'), 'KILL 1').data).toBeUndefined();
+  });
+
+  it('reports an unknown thread as a session that has ended', () => {
+    expect(mapQueryError(server(1094, 'HY000', 'Unknown thread id: 4101'), 'KILL QUERY 4101')).toMatchObject({
+      code: 'NOT_FOUND',
+      engineCode: '1094',
+      data: { reason: 'processGone' },
+    });
+  });
+});
+
 // WP 5.11 (plan §2.2): an account statement the user lacks the privilege for names it, and a drop that a definer
 // stops says so.
 describe('mapQueryError: privileges and dependents', () => {

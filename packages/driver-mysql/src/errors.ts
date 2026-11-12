@@ -6,6 +6,8 @@ import {
   type SuiteErrorException,
 } from '@suite/contracts';
 
+import type { Flavor } from './flavor';
+
 // Native errors → SuiteError (spec 02 §3, WP 1.2 item 8). Messages are the server's or the socket's own text, which
 // never contains the password.
 
@@ -35,6 +37,12 @@ const ERRNO_CODES: Record<number, SuiteErrorCode> = {
   3024: 'TIMEOUT', // MySQL ER_QUERY_TIMEOUT (max_execution_time)
 };
 const SYNTAX_ERROR = 1064;
+/** ER_NO_SUCH_THREAD: KILL of a thread that has ended (WP 5.10). */
+const UNKNOWN_THREAD = 1094;
+/** ER_KILL_DENIED_ERROR: "You are not owner of thread …", killing another account's thread. */
+const KILL_DENIED = 1095;
+/** ER_SPECIFIC_ACCESS_DENIED_ERROR: "… you need (at least one of) the X or Y privilege(s) …". */
+const PRIVILEGE_DENIED = 1227;
 /** ER_UNSUPPORTED_PS: the statement can't run as a prepared statement. */
 const UNSUPPORTED_PREPARED = 1295;
 /** ER_CANNOT_USER_REFERENCED_AS_DEFINER: a view, routine, trigger or event names the account as its definer. */
@@ -158,12 +166,21 @@ export const PASSWORD_POLICY_HINT =
   "The server's password policy refused this password: choose a longer one that mixes letters, digits and symbols.";
 
 /**
- * The privilege a refusal names, as the server names it (WP 5.11): 1227 "you need (at least one of) the CREATE USER
- * privilege(s)", 1142 "SELECT command denied to user …", 1044 "Access denied for user … to database 'shop'", and
- * 1410, creating an account with GRANT.
+ * The privilege a refusal names, as the server names it:
+ * - 1095, killing another account's thread (WP 5.10): CONNECTION_ADMIN, in each flavour's name for it;
+ * - 1227 "you need (at least one of) the CREATE USER privilege(s)": of several, the first that isn't SUPER, which both
+ *   engines deprecate;
+ * - 1142 "SELECT command denied to user …", 1044 "Access denied for user … to database 'shop'", and 1410, creating an
+ *   account with GRANT (WP 5.11).
  */
-function missingPrivilege(errno: number, message: string): string | null {
-  if (errno === 1227) return /the (.+?) privilege\(s\)/.exec(message)?.[1] ?? null;
+export function missingPrivilege(errno: number, message: string, flavor: Flavor): string | null {
+  if (errno === KILL_DENIED) return flavor === 'mariadb' ? 'CONNECTION ADMIN' : 'CONNECTION_ADMIN';
+  if (errno === PRIVILEGE_DENIED) {
+    const named = /the (.+?) privilege\(s\)/.exec(message)?.[1];
+    if (!named) return null;
+    const privileges = named.split(/\s*,\s*|\s+or\s+/).filter((name) => name !== '');
+    return privileges.find((name) => name !== 'SUPER') ?? privileges[0] ?? null;
+  }
   if (errno === DATABASE_DENIED) {
     const database = /to database '(.*)'/.exec(message)?.[1];
     return database === undefined ? 'access to the database' : `access to database ${database}`;
@@ -173,8 +190,16 @@ function missingPrivilege(errno: number, message: string): string | null {
   return null;
 }
 
-/** Errors from running `statement`; `prepared` when it ran as a prepared statement with bound values (WP 5.13). */
-export function mapQueryError(error: unknown, statement: string, prepared = false): SuiteErrorException {
+/**
+ * Errors from running `statement`; `prepared` when it ran as a prepared statement with bound values (WP 5.13). The
+ * flavour names the privilege a refused kill needs.
+ */
+export function mapQueryError(
+  error: unknown,
+  statement: string,
+  prepared = false,
+  flavor: Flavor = 'mysql',
+): SuiteErrorException {
   if (isSuiteError(error)) return error as SuiteErrorException;
   const n = native(error);
   const errno = typeof n.errno === 'number' && text(n.sqlState) ? n.errno : undefined;
@@ -187,7 +212,9 @@ export function mapQueryError(error: unknown, statement: string, prepared = fals
     else if (position) extras.data = { line: position.line };
   }
   if (prepared && errno === UNSUPPORTED_PREPARED) extras.hint = PREPARED_UNSUPPORTED_HINT;
-  const privilege = missingPrivilege(errno, message);
+  if (errno === UNKNOWN_THREAD)
+    return suiteError('NOT_FOUND', message, { ...extras, data: { reason: 'processGone' } });
+  const privilege = missingPrivilege(errno, message, flavor);
   if (privilege !== null) extras.data = { reason: 'missingPrivilege', privilege };
   if (errno === DEFINER_DEPENDENTS) extras.data = { reason: 'hasDependents' };
   if (errno === PASSWORD_POLICY) extras.hint = PASSWORD_POLICY_HINT;

@@ -148,7 +148,7 @@ function streamStatement(
       opts.signal.removeEventListener('abort', onAbort);
       session.endStatement();
       session.statementFailed(error);
-      reject(mapQueryError(error, sql, values !== undefined));
+      reject(mapQueryError(error, sql, values !== undefined, session.server.flavor));
     });
     query.on('end', () => {
       if (failed) return;

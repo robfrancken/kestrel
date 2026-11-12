@@ -30,7 +30,17 @@ describe('detectFlavor', () => {
       version: '11.8.3-MariaDB-ubu2404',
       versionNumber: 110803,
       flavor: 'mariadb',
+      managed: null,
     });
+  });
+
+  it('tells RDS and Aurora from their base directory (WP 5.10, K2)', () => {
+    expect(serverInfoFor('8.0.43', 'Source distribution', '/rdsdbbin/mysql-8.0.43.R1/').managed).toBe('rds');
+    expect(
+      serverInfoFor('8.0.39', 'Source distribution', '/rdsdbbin/oscar-8.0.mysql_aurora.3.08.0/').managed,
+    ).toBe('rds');
+    expect(serverInfoFor('8.0.43', 'MySQL Community Server - GPL', '/usr/').managed).toBeNull();
+    expect(serverInfoFor('8.0.43', 'MySQL Community Server - GPL').managed).toBeNull();
   });
 });
 
