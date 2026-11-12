@@ -14,7 +14,7 @@ import { builtinFunctions } from './introspect/functions';
 import { databaseInfo } from './introspect/info';
 import { LISTED, listObjects, storedObject } from './introspect/objects';
 import { int, text, type Run } from './introspect/run';
-import { tableStructure } from './introspect/table';
+import { tableStructure, tableStructures } from './introspect/table';
 
 // Introspection for one session (spec 02 §7.4, WP 1.3 item 7). Every query runs in the session's worker and is
 // reported to `opts.onStatement` for the console log (SQL-12).
@@ -63,6 +63,15 @@ export class SqliteIntrospector implements Introspector {
   async table(ref: ObjectRef, opts?: IntrospectOptions): Promise<TableStructure> {
     const run = this.on(opts);
     return tableStructure(run, ref, await databaseInfo(run, this.file, this.version));
+  }
+
+  /** Every table and view objects() lists, as `table()` builds each, in a fixed number of statements (WP 5.12). */
+  async tables(
+    _scope: { database: string | null; schema: string | null },
+    opts?: IntrospectOptions,
+  ): Promise<TableStructure[]> {
+    const run = this.on(opts);
+    return tableStructures(run, await databaseInfo(run, this.file, this.version));
   }
 
   ddl(ref: ObjectRef, opts?: IntrospectOptions): Promise<string> {

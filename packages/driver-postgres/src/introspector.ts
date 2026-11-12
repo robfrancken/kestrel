@@ -15,7 +15,7 @@ import { listDatabases, listSchemas } from './introspect/databases';
 import { objectDdl } from './introspect/ddl';
 import { listObjects } from './introspect/objects';
 import { POSTGRES_CATALOG_SQL, type CatalogSql } from './introspect/sql';
-import { buildStructure, loadTableCatalog } from './introspect/table';
+import { buildStructure, loadScopeCatalogs, loadTableCatalog } from './introspect/table';
 import { estimateCount, listTypes } from './introspect/types';
 
 // The Postgres Introspector (spec 02 §7.4, WP 1.1 item 7): set-based pg_catalog queries, never information_schema.
@@ -23,11 +23,22 @@ import { estimateCount, listTypes } from './introspect/types';
 // The queries come from `sql`, so a profile whose catalogs differ (CockroachDB, WP 5.6) can replace some of them.
 
 export class PostgresIntrospector implements Introspector {
+  /**
+   * Every table, view and materialized view of a scope, as `table()` builds each, in seven catalog queries (WP 5.12).
+   * Only over Postgres's own queries: a profile that replaces some (CockroachDB) also builds its structures its own
+   * way, so it keeps the core's per-table path.
+   */
+  readonly tables?: Introspector['tables'];
+
   constructor(
     protected readonly catalog: Catalog,
     private readonly completionCapBytes = COMPLETION_CAP_BYTES,
     protected readonly sql: CatalogSql = POSTGRES_CATALOG_SQL,
-  ) {}
+  ) {
+    if (sql === POSTGRES_CATALOG_SQL)
+      this.tables = async (scope, opts) =>
+        (await loadScopeCatalogs(this.on(opts), sql, scope)).map((t) => buildStructure(catalog.database, t));
+  }
 
   /** The catalog, reporting each query to `opts.onStatement` when there is one. */
   protected on(opts?: IntrospectOptions): Catalog {

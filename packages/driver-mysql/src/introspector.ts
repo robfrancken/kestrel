@@ -5,7 +5,7 @@ import { readCompletion } from './introspect/completion';
 import { databaseNodes, listDatabases } from './introspect/databases';
 import { readDdl } from './introspect/ddl';
 import { estimateRows, listObjects } from './introspect/objects';
-import { readTable } from './introspect/table';
+import { readTable, readTables } from './introspect/table';
 import type { MysqlSession } from './session';
 
 // The MySQL and MariaDB introspector (spec 02 §7.4, WP 1.2 item 9): information_schema plus SHOW CREATE, over the
@@ -27,6 +27,10 @@ export function createMysqlIntrospector(session: MysqlSession): Introspector {
     table: async (ref, opts) => {
       const s = on(opts);
       return readTable(s, await databaseOf(s, ref.database), ref);
+    },
+    tables: async (scope, opts) => {
+      const s = on(opts);
+      return readTables(s, await databaseOf(s, scope.database), null);
     },
     ddl: async (ref, opts) => {
       const s = on(opts);

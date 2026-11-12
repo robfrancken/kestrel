@@ -1,6 +1,6 @@
 import type { ObjectRef } from '@suite/contracts';
 import { fakeSql } from '@suite/driver-api';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { runtimeInternals } from '#core/runtime/internals';
 import { readTables } from '#core/runtime/schema/tables';
@@ -40,7 +40,7 @@ async function scope(options: Options = {}) {
       .join('\n');
   const read = (list: ObjectRef[], signal = new AbortController().signal) =>
     readTables(session, { database, schema: 'public' }, list, signal);
-  return { setup, refs, sent, read };
+  return { setup, session, database, refs, sent, read };
 }
 
 const count = (text: string, call: string) => text.split(`fake_introspect('${call}')`).length - 1;
@@ -74,6 +74,46 @@ describe('readTables', () => {
     const [view] = await read(refs('v_people'));
     expect(view?.ref).toMatchObject({ name: 'v_people', kind: 'view' });
     expect(count(sent(), 'table')).toBe(1);
+  });
+
+  it('falls back to table() for each one when tables() fails', async () => {
+    const { session, refs, sent, read } = await scope();
+    vi.spyOn(session.driver.introspector, 'tables').mockRejectedValue(new Error('no such table: gone'));
+    expect((await read(refs('people', 'orders'))).map((t) => t.ref.name)).toEqual(['people', 'orders']);
+    expect(count(sent(), 'table')).toBe(2);
+  });
+
+  it('keeps tables of the same name in different schemas apart, for a scope without a schema', async () => {
+    const { setup, session, database, sent } = await scope();
+    await setup.behindTheBack(
+      ...ddl({ kind: 'createSchema', database: null, name: 'a' }),
+      ...ddl({ kind: 'createSchema', database: null, name: 'b' }),
+      ...ddl({ kind: 'createTable', table: tableDef('users', [column('in_a')], { schema: 'a' }) }),
+      ...ddl({ kind: 'createTable', table: tableDef('users', [column('in_b')], { schema: 'b' }) }),
+    );
+    const users = (schema: string): ObjectRef => ({
+      connectionId: '',
+      database,
+      schema,
+      name: 'users',
+      kind: 'table',
+    });
+    const { introspector } = session.driver;
+    vi.spyOn(introspector, 'tables').mockImplementation(async () => [
+      await introspector.table(users('a')),
+      await introspector.table(users('b')),
+    ]);
+    const tables = await readTables(
+      session,
+      { database, schema: null },
+      [users('a'), users('b')],
+      new AbortController().signal,
+    );
+    expect(tables.map((t) => [t.ref.schema, t.columns.map((c) => c.name)])).toEqual([
+      ['a', ['in_a']],
+      ['b', ['in_b']],
+    ]);
+    expect(count(sent(), 'table')).toBe(0);
   });
 
   it('reads nothing for no tables', async () => {
