@@ -92,7 +92,10 @@ function schema(extra = 0): TableCatalog[] {
   const customers: TableCatalog = {
     relation: relation('10', 'customers'),
     columns: [column(1, 'id', { notNull: true }), column(2, 'email', { dataType: 'text', typname: 'text' })],
-    constraints: [constraint('customers_pkey', 'p', ['id']), constraint('customers_email_key', 'u', ['email'])],
+    constraints: [
+      constraint('customers_pkey', 'p', ['id']),
+      constraint('customers_email_key', 'u', ['email']),
+    ],
     indexes: [
       {
         name: 'customers_pkey',
@@ -107,8 +110,12 @@ function schema(extra = 0): TableCatalog[] {
         inherited: false,
       },
     ],
-    triggers: [{ name: 'audit', type: 1 | 4, definition: 'CREATE TRIGGER audit …', enabled: true, inherited: false }],
-    referencedBy: [{ schema: 'public', table: 'orders', name: 'orders_customer_fkey', columns: ['customer_id'] }],
+    triggers: [
+      { name: 'audit', type: 1 | 4, definition: 'CREATE TRIGGER audit …', enabled: true, inherited: false },
+    ],
+    referencedBy: [
+      { schema: 'public', table: 'orders', name: 'orders_customer_fkey', columns: ['customer_id'] },
+    ],
     sequences: [],
   };
   const orders: TableCatalog = {
@@ -169,7 +176,9 @@ function fakeCatalog(tables: TableCatalog[]) {
       // Sorted as one result set, the way a query's ORDER BY interleaves the relations' rows.
       if (sql === bulk)
         return (params[0] as string[])
-          .flatMap((oid) => (byOid.get(oid)?.[part] ?? []).map((row, i) => ({ i, row: { rel: oid, ...row } })))
+          .flatMap((oid) =>
+            (byOid.get(oid)?.[part] ?? []).map((row, i) => ({ i, row: { rel: oid, ...row } })),
+          )
           .sort((a, b) => a.i - b.i)
           .map(({ row }) => row);
     }

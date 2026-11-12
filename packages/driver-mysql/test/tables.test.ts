@@ -109,7 +109,15 @@ function answer(data: FakeSchema, sql: string): TextRow[] {
   if (sql.startsWith('SELECT 1 FROM information_schema.REFERENTIAL_CONSTRAINTS'))
     return data.KEY_COLUMN_USAGE.some(([, , , , ref]) => table === null || ref === table) ? [['1']] : [];
   if (sql.includes('FROM information_schema.KEY_COLUMN_USAGE WHERE REFERENCED_TABLE_SCHEMA'))
-    return only(data.KEY_COLUMN_USAGE.map(([t, name, column, , ref]) => [ref ?? null, 'shop', t ?? null, name ?? null, column ?? null]));
+    return only(
+      data.KEY_COLUMN_USAGE.map(([t, name, column, , ref]) => [
+        ref ?? null,
+        'shop',
+        t ?? null,
+        name ?? null,
+        column ?? null,
+      ]),
+    );
   const view = /information_schema\.(\w+)/.exec(sql)?.[1];
   if (view === 'TABLE_CONSTRAINTS') return only(data.CHECK_CONSTRAINTS);
   if (view && view in data) return only(data[view as keyof FakeSchema]);
@@ -134,7 +142,13 @@ function fakeSession(data: FakeSchema, flavor: 'mysql' | 'mariadb' = 'mysql') {
   return { sent, session };
 }
 
-const ref = (name: string): ObjectRef => ({ connectionId: '', database: 'shop', schema: null, name, kind: 'table' });
+const ref = (name: string): ObjectRef => ({
+  connectionId: '',
+  database: 'shop',
+  schema: null,
+  name,
+  kind: 'table',
+});
 
 const label = (r: ObjectRef) => `${r.kind}:${r.name}`;
 
@@ -144,7 +158,9 @@ describe.each(['mysql', 'mariadb'] as const)('readTables on %s', (flavor) => {
     const structures = await readTables(session, 'shop', null);
     expect(structures.map((s) => label(s.ref))).toEqual(['table:customers', 'table:orders', 'view:recent']);
     for (const structure of structures)
-      expect(structure, label(structure.ref)).toEqual(await readTable(session, 'shop', ref(structure.ref.name)));
+      expect(structure, label(structure.ref)).toEqual(
+        await readTable(session, 'shop', ref(structure.ref.name)),
+      );
     const [customers, orders, recent] = structures;
     expect(customers?.referencedBy).toEqual([
       { schema: null, table: 'orders', name: 'orders_fk', columns: ['customer_id'] },
@@ -182,7 +198,11 @@ describe.each(['mysql', 'mariadb'] as const)('readTables on %s', (flavor) => {
     data.TABLES = data.TABLES.filter(([, type]) => type === 'VIEW');
     const { sent, session } = fakeSession(data, flavor);
     expect((await readTables(session, 'shop', null)).map((s) => label(s.ref))).toEqual(['view:recent']);
-    expect(sent.map((sql) => /information_schema\.(\w+)/.exec(sql)?.[1])).toEqual(['TABLES', 'COLUMNS', 'VIEWS']);
+    expect(sent.map((sql) => /information_schema\.(\w+)/.exec(sql)?.[1])).toEqual([
+      'TABLES',
+      'COLUMNS',
+      'VIEWS',
+    ]);
   });
 
   it('still reads a table objects() leaves out when table(ref) names it', async () => {
@@ -195,7 +215,11 @@ describe.each(['mysql', 'mariadb'] as const)('readTables on %s', (flavor) => {
 describe('readTables on MariaDB', () => {
   it("reads incoming keys from InnoDB's catalog once, matching names without case as InnoDB does", async () => {
     const data = schema(2);
-    data.INNODB_SYS_FOREIGN = data.INNODB_SYS_FOREIGN.map(([to, id, from]) => [to?.toUpperCase() ?? null, id ?? null, from ?? null]);
+    data.INNODB_SYS_FOREIGN = data.INNODB_SYS_FOREIGN.map(([to, id, from]) => [
+      to?.toUpperCase() ?? null,
+      id ?? null,
+      from ?? null,
+    ]);
     const { sent, session } = fakeSession(data, 'mariadb');
     const [customers] = await readTables(session, 'shop', null);
     expect(customers?.referencedBy.map((r) => r.table)).toEqual(['orders', 'extra_0', 'extra_1']);
