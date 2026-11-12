@@ -8,11 +8,11 @@ When {brand} opens, it shows [Home](./guide/home.md): your Project, how each too
 
 <DocsScreenshot name="home-first-run" alt="Welcome to {brand}: Open a project folder and Add a database" caption="Home, the first time" />
 
-You can come back to Home any time with **Home** in the sidebar on the left, or <kbd>⌥⌘0</kbd> on macOS and <kbd>Ctrl+Alt+0</kbd> on Windows and Linux. [The window](./guide/window.md) explains the rest of the window: the title bar, the rail, tabs and the status bar.
+You can come back to Home any time with **Home** in the sidebar on the left, or <kbd>⌥⌘0</kbd> on macOS and <kbd>Ctrl+Alt+0</kbd> on Windows and Linux. [The window](./guide/window.md) explains the rest of the window: the title bar, the sidebar, tabs and the status bar.
 
 ## The start page
 
-Click **{applet.database}** in the applet rail (or press <kbd>⌥⌘1</kbd> / <kbd>Ctrl+Alt+1</kbd>) for its start page, where your saved connections live. The first time, it helps you make your first connection:
+Click **{applet.database}** in the sidebar (or press <kbd>⌥⌘1</kbd> / <kbd>Ctrl+Alt+1</kbd>) for its start page, where your saved connections live. The first time, it helps you make your first connection:
 
 <DocsScreenshot name="database-first-run" alt="The start page before any connection: a tile for each database engine, a box to paste a connection URL, and the apps to import connections from" caption="The start page: Connect your first database" light-only />
 
@@ -62,7 +62,7 @@ You can also give a connection a **Colour**. On local, development and testing, 
 
 ### 2. Add the SSH tunnel
 
-1. In the connection form, open **SSH tunnel** and turn on **Connect through SSH**.
+1. In the connection form, open **SSH tunnel** and turn on **Connect through an SSH server**.
 2. Fill in the bastion's **Host**, **Port** and **User**, or type an **SSH config alias** from your `~/.ssh/config`.
 3. Leave **Authentication** on **Automatic (like OpenSSH)**: it tries your SSH agent, then your keys, then asks for a password. Or choose **SSH agent**, **Private key**, **Password** or **Keyboard-interactive** yourself.
 4. Need to go through more than one bastion? Click **Add hop** (up to five). {brand} connects through each hop in order.

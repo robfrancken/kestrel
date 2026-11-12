@@ -66,7 +66,7 @@ When you delete a connection or a server, its links go too.
 
 ### When a folder moves
 
-If a Project's folder is moved or deleted, Home says **Folder not found** and the overview says **The Project's folder was moved or deleted.** Click **Locate…** (or **Locate folder…** on Home) and choose where the folder is now. The Project keeps its environments and links.
+If a Project's folder is moved or deleted, the switcher says **Folder missing** and the overview says **The Project's folder was moved or deleted.** Click **Locate…** there and choose where the folder is now. The Project keeps its environments and links.
 
 ### Deleting a Project
 
@@ -112,7 +112,7 @@ A Project's environments can live in a file committed to the repository, so the 
 
 Each Project keeps a timeline of what happened on its protected environments: every confirmation you approved or cancelled, every action [the safety ladder](./safety.md) blocked, code runs and structure changes on linked connections. Each entry says who did it, when, in which environment and applet, and which rung of the ladder applied and where that rung came from: **default**, **you**, or the **team**'s project file.
 
-Open it with **Timeline** in the **···** menu of the Project's page (**← shop** goes back), from **Recent activity** on Home, or with `timeline` or **Show the Project timeline** in the command palette.
+Open it with **Timeline** in the **···** menu of the Project's page (**← shop** goes back), from **Everything that happened in shop**, under **Lately** on Home, or with `timeline` or **Show the Project timeline** in the command palette.
 
 <DocsScreenshot name="projects-timeline" alt="The timeline of shop, with filters for environment, applet, actor and kind, and entries for a deploy, a DROP TABLE, an UPDATE and a structure change" caption="The Project timeline" light-only />
 

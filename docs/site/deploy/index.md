@@ -2,7 +2,7 @@
 
 {applet.deploy} ({applet.deploy.descriptor}) is the {brand} applet for deploying a Project to its servers, and for looking after those servers. Link a Server to an environment, describe the deploy once in the project file, and deploy: {brand} prepares a new release on the server, shows you its plan, with the migrations it will run and the SQL they send, and makes it live only when you approve. The last releases stay on the server, for a rollback. On each Server's page, set up its site, PHP, certificate, services, workers, cron and firewall, each change shown exactly before it runs. Every feature is free.
 
-Open it from the applet rail on the left of the window, or with <kbd>⌥⌘5</kbd> / <kbd>Ctrl+Alt+5</kbd>. It works on the [Project](../guide/projects.md) you're in: each of its environments is a place you can deploy to.
+Open it from the sidebar on the left of the window, or with <kbd>⌥⌘5</kbd> / <kbd>Ctrl+Alt+5</kbd>. It works on the [Project](../guide/projects.md) you're in: each of its environments is a place you can deploy to.
 
 <DocsScreenshot name="deploy-plan" alt="A deploy to shop · Staging waiting for approval: Deploy develop to Staging, What happens when you deploy in numbered steps with the migration that drops legacy_sessions flagged, the warning that some migrations drop or delete data, and Discard plan and Deploy to Staging" caption="A deploy waiting for approval" />
 

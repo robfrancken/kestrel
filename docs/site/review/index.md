@@ -2,7 +2,7 @@
 
 {applet.review} ({applet.review.descriptor}) is the {brand} applet for testing a pull request and signing it off on GitHub or GitLab. Pick an open pull request, test the branch wherever it runs, work through the team's checklist step by step, and post your verdict: a review, a check run or commit status, and one summary comment, all under your own name. Every feature is free.
 
-Open it from the applet rail on the left of the window, or with <kbd>⌥⌘4</kbd> / <kbd>Ctrl+Alt+4</kbd>. It needs a GitHub or GitLab account: sign in once, in **Settings → Accounts**.
+Open it from the sidebar on the left of the window, or with <kbd>⌥⌘4</kbd> / <kbd>Ctrl+Alt+4</kbd>. It needs a GitHub or GitLab account: sign in once, in **Settings → Accounts**.
 
 <DocsScreenshot name="review-session" alt="acme/shop #128 Add bulk refunds open in {applet.review}: the pull-request list on the left, the target bar with https://staging.acme.com/, and the Smoke test checklist with its first two steps passed" caption="A pull request in {applet.review}" />
 

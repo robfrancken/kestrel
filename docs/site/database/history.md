@@ -11,7 +11,7 @@ Every statement you run is recorded. Press <kbd>⇧⌘H</kbd> on macOS or <kbd>C
 - **Search history…** finds statements by their text.
 - Filter by **Connection**, **Status** (**Succeeded**, **Failed** or **Cancelled**) and **Date** (**Any time**, **Today**, **Last 7 days** or **Last 30 days**).
 - Each entry shows the connection, when it ran, how long it took and how many rows it returned or changed. A failed statement has a red mark.
-- An entry's buttons: **Open in new query tab**, **Insert at cursor** (into the query tab you're in), **Copy SQL** and **Delete from history**.
+- An entry's buttons: **Open SQL in a new query tab on its connection**, **Insert SQL at the editor's cursor** (into the query tab you're in), **Copy SQL** and **Delete entry from history**.
 - **Clear this connection's history** and **Clear all history**, at the top, delete entries for good, after asking.
 
 New statements appear at the top while the panel is open. The list loads more as you scroll, down to "End of history". How long history is kept, and how many entries, is set in [Settings → History](../guide/settings.md#history).
