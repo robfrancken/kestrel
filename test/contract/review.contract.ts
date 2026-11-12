@@ -613,7 +613,23 @@ contract('review', ({ test }) => {
       expect((await core.review.captures.get({ captureId: capture.id })).id).toBe(capture.id);
       expect(await core.review.captures.list({ sessionId: session.id })).toHaveLength(1);
       await core.review.captures.remove({ captureId: capture.id });
+      // 2.56.0: a mock-up blended by difference and hidden is still on; off turns it off.
+      const overlay = {
+        browserId: window.id,
+        image:
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+        opacity: 0.5,
+        offset: { x: 4, y: -10 },
+        follow: true,
+      };
+      await core.review.browser.overlay(overlay);
+      await core.review.browser.overlay({ ...overlay, blend: 'difference', visible: false });
+      expect((await core.review.browser.list())[0]?.overlay).toBe(true);
+      await expect(
+        core.review.browser.overlay({ ...overlay, blend: 'multiply' as 'difference' }),
+      ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
       await core.review.browser.overlay({ browserId: window.id, off: true });
+      expect((await core.review.browser.list())[0]?.overlay).toBe(false);
       // Only the window that opened it drives it.
       await expect(openWindow('other').review.browser.close({ browserId: window.id })).rejects.toMatchObject({
         code: 'NOT_FOUND',
