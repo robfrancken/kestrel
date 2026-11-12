@@ -38,13 +38,13 @@ export interface ServerTestResult {
   hops: number;
 }
 
-/** Something that keeps a Server from being removed (`SERVER_IN_USE`'s `data.uses`). */
-export interface ServerUse {
-  kind: 'projectLink';
-  projectId: string;
-  projectName: string;
-  environmentKey: string;
-}
+/**
+ * Something that keeps a Server from being removed (`SERVER_IN_USE`'s `data.uses`): a Project environment linked to
+ * it, or (2.56.0) a connection that tunnels through it (`ConnectionConfig.sshServerId`).
+ */
+export type ServerUse =
+  | { kind: 'projectLink'; projectId: string; projectName: string; environmentKey: string }
+  | { kind: 'connection'; connectionId: string; connectionName: string };
 
 /** What locates a Server: its address and its route. Two records with the same are the same machine. */
 export type ServerRoute = Pick<ServerDraft, 'host' | 'port' | 'jumpHosts'>;
@@ -121,12 +121,15 @@ export const ServerTestResultSchema = z.object({
   hops: z.number().int().nonnegative(),
 });
 
-export const ServerUseSchema = z.object({
-  kind: z.literal('projectLink'),
-  projectId: z.string(),
-  projectName: z.string(),
-  environmentKey: z.string(),
-});
+export const ServerUseSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('projectLink'),
+    projectId: z.string(),
+    projectName: z.string(),
+    environmentKey: z.string(),
+  }),
+  z.object({ kind: z.literal('connection'), connectionId: z.string(), connectionName: z.string() }),
+]);
 
 /** `data` of a SERVER_IN_USE error. */
 export const ServerInUseDataSchema = z.object({ uses: z.array(ServerUseSchema) });

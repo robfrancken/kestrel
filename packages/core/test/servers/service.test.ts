@@ -14,7 +14,14 @@ import { createSecretBroker } from '#core/runtime/secrets';
 import { createDriverRegistry } from '#core/server/drivers';
 import { createServersService } from '#core/servers/service';
 import { createMemoryStore } from '#core/store/memory';
-import { fakeMain, fakeSsh, recordingEvents, recordingLogger, windowA } from '../runtime/fakes';
+import {
+  connectionConfig,
+  fakeMain,
+  fakeSsh,
+  recordingEvents,
+  recordingLogger,
+  windowA,
+} from '../runtime/fakes';
 
 // servers.* (suite integration design §3.5, §4.2) with a fake @suite/ssh.
 
@@ -166,6 +173,24 @@ describe('servers CRUD', () => {
       },
     });
     expect(service.get(server.id)).toEqual(server);
+  });
+
+  it('refuses to remove a Server a connection tunnels through, naming the connection (2.56.0)', () => {
+    const { service, store } = setup();
+    const server = service.create(draft());
+    store.connections.save(connectionConfig({ id: 'c1', name: 'Shop', sshServerId: server.id }));
+    store.connections.save(connectionConfig({ id: 'c2', name: 'Blog', sshServerId: 'another-server' }));
+    store.connections.save(connectionConfig({ id: 'c3', name: 'Local' }));
+    expect(() => service.remove(server.id)).toThrow(
+      expect.objectContaining({
+        code: 'SERVER_IN_USE',
+        data: { uses: [{ kind: 'connection', connectionId: 'c1', connectionName: 'Shop' }] },
+      }),
+    );
+    expect(service.get(server.id)).toEqual(server);
+    store.connections.save(connectionConfig({ id: 'c1', name: 'Shop', sshServerId: null }));
+    service.remove(server.id);
+    expect(service.list()).toEqual([]);
   });
 });
 
