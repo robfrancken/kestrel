@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { useReviewStore } from '../stores/review';
-import { byTestId, mountReview, openPull, until, waitFor, type TestApp } from './helpers';
+import { byTestId, click, mountReview, openPull, until, waitFor, type TestApp } from './helpers';
 
 // Review Phase 3 plan §3.3 (PR 12, REVIEW-22) on the mock's gitlab.com: acme/web/storefront, a project in a subgroup,
 // with !12 (asking ana's review), !14 and !15. The panel says merge request, !12 and GitLab where GitHub's words would
@@ -23,9 +23,12 @@ describe('a GitLab project', () => {
     await waitFor('review.pulls.item.12');
     expect(text('review.pulls.item.12')).toContain('!12');
     expect(text('review.pulls.item.12')).not.toContain('#12');
-    expect(byTestId('review.sidebar')?.getAttribute('aria-label')).toBe('Merge requests');
+    expect(text('review.pulls.header')).toContain('Merge requests');
+    expect(byTestId('review.pulls.list')?.getAttribute('aria-label')).toBe('Open merge requests');
     await openPull(12);
     expect(text('review.session.header')).toContain('!12');
+    expect(text('review.session.back')).toBe('Merge requests');
+    await click('review.session.header.more');
     expect(text('review.session.openOnGitHub')).toContain('Open on GitLab');
   });
 
@@ -46,6 +49,7 @@ describe('a GitLab project', () => {
     await waitFor('review.pulls.item.128');
     expect(text('review.pulls.item.128')).toContain('#128');
     await openPull(128);
+    await click('review.session.header.more');
     await until(() => text('review.session.openOnGitHub') !== '');
     expect(text('review.session.openOnGitHub')).toContain('Open on GitHub');
   });

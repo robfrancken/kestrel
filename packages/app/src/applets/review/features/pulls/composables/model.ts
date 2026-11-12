@@ -1,6 +1,8 @@
 import {
+  stepCounts,
   verdictBlocks,
   type BaseChecklists,
+  type PreflightWarning,
   type ChecklistChoice,
   type PullSummary,
   type RepoRef,
@@ -23,34 +25,67 @@ export const sameRepo = (a: RepoRef | null, b: RepoRef | null): boolean =>
 export const repoKey = (repository: RepoRef): string =>
   `${repository.host}/${repository.owner}/${repository.name}`;
 
-export type PillTone = 'success' | 'warning' | 'neutral' | 'danger';
+/** What a pull request's row offers (UI design pass, board AirList): its one action word, under review.pull.action. */
+export type PullAction = 'start' | 'continue' | 'testAgain' | 'open';
 
-/** A soft pill in the pull request list; `key` names its text under review.pull.pill. */
-export interface PullPill {
-  key: 'draft' | 'testedEarlier' | 'approved' | 'changesRequested' | 'commented' | 'testing';
-  tone: PillTone;
+/** Why it is where it is, after its author and age, under review.pull.reason. */
+export type PullReason =
+  'requested' | 'testing' | 'newCommits' | 'approved' | 'changesRequested' | 'commented' | 'draft' | 'mine';
+
+export interface PullRow {
+  /** Under "Waiting for you" rather than "Everything else". */
+  waiting: boolean;
+  action: PullAction | null;
+  reason: PullReason | null;
 }
 
-const VERDICT_PILLS: Record<Verdict, PullPill> = {
-  approve: { key: 'approved', tone: 'success' },
-  requestChanges: { key: 'changesRequested', tone: 'danger' },
-  comment: { key: 'commented', tone: 'neutral' },
+const VERDICT_REASONS: Record<Verdict, PullReason> = {
+  approve: 'approved',
+  requestChanges: 'changesRequested',
+  comment: 'commented',
 };
 
 /**
- * Draft, then how the user's last session went: on the current head its verdict (or Testing while it is open), on an
- * older commit "Tested an earlier commit". Without a compare (Phase 2) the core can't say how many commits ago.
+ * A pull request waits for you while your session on its head is open, or while you were asked to review it and
+ * haven't signed its head off. New commits since your session offer Test again; a sign-off on the head says how it went;
+ * a draft offers nothing.
  */
-export function pullPills(pull: PullSummary): PullPill[] {
-  const pills: PullPill[] = pull.draft ? [{ key: 'draft', tone: 'neutral' }] : [];
+export function pullRow(pull: PullSummary): PullRow {
   const last = pull.lastSession;
-  if (last === null) return pills;
-  if (last.testedSha !== pull.headSha) return [...pills, { key: 'testedEarlier', tone: 'warning' }];
-  return [
-    ...pills,
-    last.verdict === null ? { key: 'testing', tone: 'neutral' } : VERDICT_PILLS[last.verdict],
-  ];
+  const requested = pull.reviewRequestedFromMe;
+  if (last !== null && last.testedSha !== pull.headSha)
+    return { waiting: requested, action: 'testAgain', reason: 'newCommits' };
+  if (last !== null && last.verdict === null) return { waiting: true, action: 'continue', reason: 'testing' };
+  if (last !== null && last.verdict !== null)
+    return { waiting: false, action: 'open', reason: VERDICT_REASONS[last.verdict] };
+  if (pull.draft) return { waiting: false, action: null, reason: 'draft' };
+  if (requested) return { waiting: true, action: 'start', reason: 'requested' };
+  return { waiting: false, action: 'start', reason: pull.mine ? 'mine' : null };
 }
+
+/** The list as the page groups it, each group in the list's order. */
+export function groupPulls(pulls: readonly PullSummary[]): { waiting: PullSummary[]; other: PullSummary[] } {
+  const waiting: PullSummary[] = [];
+  const other: PullSummary[] = [];
+  for (const pull of pulls) (pullRow(pull).waiting ? waiting : other).push(pull);
+  return { waiting, other };
+}
+
+/**
+ * The preflight warnings that need the tester (UI design pass: one notice at the top of a page), most important first:
+ * each says the sign-off won't count as it should. The rest are facts, said in the page's footer line.
+ */
+const NOTICE_WARNINGS: readonly PreflightWarning[] = [
+  'appNotInstalled',
+  'noWriteAccess',
+  'statusNotAccepted',
+  'checkNameDiffers',
+  'approvalsKept',
+];
+
+/** The preflight warning the session page shows as its notice, or null. */
+export const preflightNotice = (warnings: readonly PreflightWarning[]): PreflightWarning | null =>
+  NOTICE_WARNINGS.find((warning) => warnings.includes(warning)) ?? null;
 
 /** §4.2's empty states, plus `error` for a failure none of them explains. */
 export type EmptyState =
@@ -77,6 +112,14 @@ export function emptyState(state: {
   }
   if (state.selected !== null) return null;
   return state.pullCount === 0 ? 'noPulls' : 'noSelection';
+}
+
+/** How many steps have each result (stepCounts), and how many have none yet. */
+export function resultCounts(steps: readonly Pick<ReviewStep, 'result'>[]): ReturnType<typeof stepCounts> & {
+  left: number;
+} {
+  const counts = stepCounts(steps);
+  return { ...counts, left: counts.total - counts.pass - counts.fail - counts.blocked - counts.na };
 }
 
 /** What a key does while a step row (not its note) has the focus (§4.1). */

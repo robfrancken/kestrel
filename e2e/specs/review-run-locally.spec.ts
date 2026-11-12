@@ -122,7 +122,7 @@ test(
 
     try {
       await review.show();
-      await expect(review.repoPicker).toContainText('acme/shop');
+      await expect(review.status).toContainText('acme/shop');
       await review.open(128);
       await review.start();
       await expect(page.getByTestId('review.target.url')).toBeVisible();

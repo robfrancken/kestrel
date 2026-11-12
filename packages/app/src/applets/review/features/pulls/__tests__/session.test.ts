@@ -16,8 +16,9 @@ import {
   type TestApp,
 } from './helpers';
 
-// Review design §4.1–§4.2 (WP 14.6) on the mock's `review` scenario: the list and its filters, the empty states, the
-// step row's keys, the head-moved and invalid-checklist banners, and the URL target.
+// Review design §4.1–§4.2 (WP 14.6) on the mock's `review` scenario: the list, its groups and its filters, the empty
+// states, the step row's keys, the head-moved and invalid-checklist notices, and the URL target. UI design pass (boards
+// AirList and AirSession): the list is a page of its own, and a pull request opens its page, with a way back.
 
 let app: TestApp | null = null;
 afterEach(() => {
@@ -27,29 +28,38 @@ afterEach(() => {
 });
 
 const items = (): string[] =>
-  [...document.querySelectorAll('[data-testid^="review.pulls.item."]')].map(
+  [...document.querySelectorAll('[role="option"][data-testid^="review.pulls.item."]')].map(
     (el) => el.getAttribute('data-testid') ?? '',
   );
 
 describe('the pull request list', () => {
-  it("lists the Project's repository's open pull requests, filtered", async () => {
+  it("lists the Project's repository's open pull requests, grouped and filtered", async () => {
     app = await mountReview();
     await waitFor('review.pulls.item.128');
-    expect(byTestId('review.repo.picker')?.textContent).toContain('acme/shop');
+    expect(byTestId('review.pulls.status')?.textContent).toBe(
+      '4 open in acme/shop on GitHub. 2 are waiting for you.',
+    );
+    // Waiting for you: #128 asks for a review, #131 has new commits since ana approved it. Then everything else.
     expect(items()).toEqual([
       'review.pulls.item.128',
-      'review.pulls.item.134',
       'review.pulls.item.131',
+      'review.pulls.item.134',
       'review.pulls.item.132',
     ]);
-    expect(byTestId('review.pulls.item.131')?.textContent).toContain('Tested an earlier commit');
-    expect(byTestId('review.pulls.item.131')?.textContent).toContain('fork');
-    expect(byTestId('review.pulls.item.132')?.textContent).toContain('Draft');
-    expect(byTestId('review.empty.noSelection')).not.toBeNull();
+    expect(byTestId('review.pulls.group.waiting')?.textContent).toContain('Waiting for you');
+    expect(byTestId('review.pulls.item.128.action')?.textContent).toBe('Start testing');
+    expect(byTestId('review.pulls.item.131')?.textContent).toContain('from a fork');
+    expect(byTestId('review.pulls.item.131')?.textContent).toContain('new commits since you tested it');
+    expect(byTestId('review.pulls.item.131.action')?.textContent).toBe('Test again');
+    expect(byTestId('review.pulls.group.other')?.textContent).toContain('Everything else');
+    expect(byTestId('review.pulls.item.132')?.textContent).toContain('draft');
+    expect(byTestId('review.pulls.item.132.action')).toBeNull();
 
+    await click('review.pulls.header.more');
     await click('review.pulls.filter.reviewRequested');
     await until(() => items().length === 2);
     expect(items()).toEqual(['review.pulls.item.128', 'review.pulls.item.131']);
+    await click('review.pulls.header.more');
     await click('review.pulls.filter.mine');
     await until(() => items().length === 1);
     expect(items()).toEqual(['review.pulls.item.134']);
@@ -62,18 +72,25 @@ describe('the pull request list', () => {
     list.focus();
     press(list, 'ArrowDown');
     await settle();
+    expect(list.getAttribute('aria-activedescendant')).toBe('review-pull-131');
+    press(list, 'ArrowDown');
+    await settle();
     expect(list.getAttribute('aria-activedescendant')).toBe('review-pull-134');
     press(list, 'Enter');
     await waitFor('review.session.header');
     expect(byTestId('review.session.header')?.textContent).toContain('Show stock on the product page');
-    expect(byTestId('review.pulls.item.134')?.getAttribute('aria-selected')).toBe('true');
+    expect(byTestId('review.pulls.list')).toBeNull();
 
-    press(list, '1');
-    press(list, '3');
-    press(list, '2');
+    // ← Pull requests comes back to the list.
+    await click('review.session.back');
+    const again = await waitFor('review.pulls.list');
+    again.focus();
+    press(again, '1');
+    press(again, '3');
+    press(again, '2');
     await until(() => items().length === 1);
     expect(items()).toEqual(['review.pulls.item.132']);
-    press(list, 'Escape');
+    press(again, 'Escape');
     await until(() => items().length === 4);
   });
 
@@ -117,7 +134,7 @@ describe('the pull request list', () => {
     input.dispatchEvent(new Event('input'));
     await settle();
     await click('review.choose.submit');
-    await until(() => byTestId('review.repo.picker')?.textContent?.includes('acme/blog') ?? false);
+    await until(() => byTestId('review.empty.noPulls')?.textContent?.includes('acme/blog') ?? false);
     expect(useReviewStore().recent.map((r) => r.name)).toContain('blog');
   });
 });
@@ -129,13 +146,19 @@ describe('a session', () => {
     const sessions = useSessionStore();
     expect(sessions.session?.testedSha.startsWith('3f2a1c0')).toBe(true);
     const first = await waitFor('review.step.sign-in-as-the-seeded-admin');
-    const radio = first.querySelector<HTMLElement>('[role="radio"]');
-    radio?.focus();
-    press(radio!, 'p');
+    expect(first.getAttribute('data-next')).toBe('true');
+    const pass = byTestId('review.step.sign-in-as-the-seeded-admin.pass')!;
+    pass.focus();
+    press(pass, 'p');
     await until(() => sessions.session?.steps[0]?.result === 'pass');
-    expect(byTestId('review.checklist.progress')?.textContent).toBe('1/7');
+    expect(byTestId('review.checklist.progress')?.textContent).toBe('1 of 7 steps done.');
+    // The step reads as a word, and the next one to test is the second.
+    expect(byTestId('review.step.sign-in-as-the-seeded-admin.word')?.textContent).toBe('Passed');
+    expect(first.getAttribute('data-next')).toBeNull();
+    expect(byTestId('review.step.refunds')?.getAttribute('data-next')).toBe('true');
+    expect(byTestId('review.checklist.bar')?.getAttribute('aria-label')).toBe('1 passed, 6 to go');
 
-    press(radio!, 'ArrowDown');
+    press(pass, 'ArrowDown');
     await settle();
     const second = byTestId('review.step.refunds');
     expect(second?.contains(document.activeElement)).toBe(true);
@@ -161,7 +184,19 @@ describe('a session', () => {
     // Esc goes back to the row.
     press(document.activeElement!, 'Escape');
     await settle();
-    expect(document.activeElement?.getAttribute('role')).toBe('radio');
+    expect(document.activeElement?.getAttribute('data-testid')).toBe(
+      `review.step.${sessions.session?.steps[3]?.id}.pass`,
+    );
+  });
+
+  it('offers Blocked and N/A in the step’s ··· menu', async () => {
+    app = await mountReview();
+    await startSession(128);
+    await click('review.step.refunds.more');
+    await click('review.step.refunds.blocked');
+    const sessions = useSessionStore();
+    await until(() => sessions.session?.steps[1]?.result === 'blocked');
+    expect(byTestId('review.step.refunds.word')?.textContent).toBe('Blocked');
   });
 
   it('saves a note after typing stops', async () => {
@@ -223,7 +258,7 @@ describe('review.testPullRequest', () => {
       payload: { pr: 'https://github.com/acme/shop/pull/131' },
     });
     expect((await waitFor('review.session.header')).textContent).toContain('Fix VAT rounding');
-    expect(byTestId('review.repo.picker')?.textContent).toContain('acme/shop');
+    expect(useReviewStore().repository?.name).toBe('shop');
     expect(app.shell.workspace.activeApplet).toBe('review');
   });
 
@@ -263,6 +298,8 @@ describe('the banners', () => {
     sessions.comparison = { ...found, status: 'ahead', aheadBy: 2, truncated: false };
     await settle();
     expect(byTestId('review.banner.update')?.textContent?.trim()).toBe('Move to d4c3b2a, keep results');
+    // Start over is in the page's ··· menu.
+    await click('review.session.header.more');
     expect(byTestId('review.banner.startOver')?.textContent?.trim()).toBe(
       'Start over at d4c3b2a without results…',
     );
@@ -276,6 +313,7 @@ describe('the banners', () => {
     );
     expect(sessions.session?.id).toBe(before);
     confirm.mockResolvedValueOnce(true);
+    await click('review.session.header.more');
     await click('review.banner.startOver');
     await until(() => sessions.session?.testedSha.startsWith('d4c3b2a') ?? false);
     await until(() => byTestId('review.banner.headMoved') === null);

@@ -440,6 +440,7 @@ test(
     await page.getByTestId(`projects.picker.project.${projectId}`).click();
     await review.show();
     await review.open(128);
+    await page.getByTestId('review.session.header.more').click();
     await page.getByTestId('review.session.copyLink').click();
     await expect
       .poll(() => mainHook('clipboardText'))

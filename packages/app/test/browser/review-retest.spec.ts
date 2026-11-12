@@ -25,12 +25,20 @@ async function openReview(page: Page, settings: Record<string, unknown> = {}): P
   await expect(page.getByTestId('review.view')).toBeVisible();
 }
 
+/** Back to the list from a pull request's page, when one is open. */
+async function backToList(page: Page): Promise<void> {
+  const back = page.getByTestId('review.session.back');
+  if (await back.isVisible()) await back.click();
+}
+
 async function openPull(page: Page, number: number): Promise<void> {
+  await backToList(page);
   await page.getByTestId(`review.pulls.item.${number}`).click();
   await expect(page.getByTestId('review.session.header')).toBeVisible();
 }
 
 async function chooseRepository(page: Page, text: string): Promise<void> {
+  await backToList(page);
   await page.getByTestId('review.repo.picker').click();
   await page.getByTestId('review.repo.choose').click();
   await page.getByTestId('review.choose.input').fill(text);
@@ -80,6 +88,8 @@ test("withdraws #12's QA check after its retarget, with one previewed post", asy
   await expect(page.getByTestId('review.finish.warning.baseChanged')).toBeVisible();
   await page.getByTestId('review.finish.close').click();
 
+  // Withdraw the check… is in the page's ··· menu.
+  await page.getByTestId('review.session.header.more').click();
   await page.getByTestId('review.banner.withdraw').click();
   await expect(page.getByTestId('review.withdraw.preview')).toContainText('Base changed: test again');
   await page.getByTestId('review.withdraw.post').click();
@@ -107,6 +117,7 @@ for (const [theme, kind] of [
     await openPull(page, 12);
     await expect(page.getByTestId('review.banner.baseChanged')).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath(`review-retest-base-${theme}.png`) });
+    await page.getByTestId('review.session.header.more').click();
     await page.getByTestId('review.banner.withdraw').click();
     await expect(page.getByTestId('review.withdraw.preview')).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath(`review-retest-withdraw-${theme}.png`) });
