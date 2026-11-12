@@ -155,6 +155,17 @@ export function age(
   return { unit: 'days', n: Math.floor(minutes / (24 * 60)) };
 }
 
+/** Where an environment deploys to, in words: "server · path", the server alone, or that none is linked. */
+export function targetWhere(
+  target: Pick<DeployTarget, 'server' | 'settings'>,
+  t: (key: string, params?: Record<string, unknown>) => string,
+): string {
+  const server = target.server?.name ?? null;
+  const path = target.settings?.path ?? null;
+  if (server === null) return t('deploy.sidebar.noServer');
+  return path === null ? server : t('deploy.sidebar.where', { server, path });
+}
+
 /** The project file the recipe lives in, as Save to project file names it (suite integration §3.2). */
 export const PROJECT_FILE = `.${brand.executableName}/project.json`;
 

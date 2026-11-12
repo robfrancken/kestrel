@@ -4,7 +4,7 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
-import { runTone, type Tone } from '../composables/view';
+import { runTone, targetWhere, type Tone } from '../composables/view';
 import { useTargetsStore } from '../stores/targets';
 import { useDeployUiStore } from '../stores/ui';
 
@@ -22,12 +22,7 @@ const TONES: Record<Tone, string> = {
   danger: 'text-danger',
 };
 const environment = computed(() => store.environment(props.target.environmentKey));
-const where = computed(() => {
-  const server = props.target.server?.name ?? null;
-  const path = props.target.settings?.path ?? null;
-  if (server === null) return t('deploy.sidebar.noServer');
-  return path === null ? server : t('deploy.sidebar.where', { server, path });
-});
+const where = computed(() => targetWhere(props.target, t));
 const last = computed(() => props.target.lastRun);
 </script>
 

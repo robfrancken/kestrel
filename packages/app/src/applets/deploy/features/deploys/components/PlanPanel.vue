@@ -114,7 +114,12 @@ const rungSource = computed(() => {
     ? t('deploy.rungSource.teamOf', { project: team.projectName, environment: team.environmentKey })
     : t(`deploy.rungSource.${source}`);
 });
-const warnings = computed(() => planWarnings(plan.value));
+/** The warnings, but the destructive migrations' one, which the migrations' step carries. */
+const warnings = computed(() =>
+  planWarnings(plan.value).filter(
+    (warning) => warning !== 'destructiveMigrations' || destructive.value === 0,
+  ),
+);
 const gates = computed(() =>
   plan.value.gates.map((result) => ({
     result,
@@ -240,7 +245,11 @@ const review = computed(() =>
               class="grid gap-1.5 text-xs"
               data-testid="deploy.plan.migrations"
             >
-              <CommonNotice v-if="destructive > 0" tone="needsYou">
+              <CommonNotice
+                v-if="destructive > 0"
+                tone="needsYou"
+                data-testid="deploy.plan.warning.destructiveMigrations"
+              >
                 {{ t('deploy.warning.destructiveMigrations') }}
                 <span class="text-danger font-medium">{{
                   t('deploy.plan.destructive', { n: destructive }, destructive)
@@ -407,13 +416,14 @@ const review = computed(() =>
       </div>
     </CommonMoreFold>
 
-    <p class="text-text-3 text-xs">
+    <p
+      class="text-text-3 flex flex-wrap text-xs [&>*+*]:before:mx-1.5 [&>*+*]:before:content-['·']"
+      data-testid="deploy.plan.footer"
+    >
       <span data-testid="deploy.plan.rung">{{
         t('deploy.plan.rung', { rung: t(`deploy.rung.${plan.rung.rung}`), source: rungSource })
       }}</span>
-      <template v-if="keepReleases !== null"
-        >{{ ' ' }}{{ t('deploy.plan.keep', { n: keepReleases }) }}</template
-      >
+      <span v-if="keepReleases !== null">{{ t('deploy.plan.keep', { n: keepReleases }) }}</span>
     </p>
   </section>
 </template>

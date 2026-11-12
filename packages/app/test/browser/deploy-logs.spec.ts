@@ -32,6 +32,8 @@ async function openLogs(
   await page.getByTestId(`projects.environment.${environment}`).click();
   await page.getByTestId('shell.switcher.deploy').click();
   await expect(page.getByTestId('deploy.workbench')).toBeVisible();
+  // The tabs are on the environment's details page (UI design pass, board OrbEnv).
+  await page.getByTestId('deploy.target.details').click();
   await page.getByTestId('deploy.tabs.logs').click();
   await expect(page.getByTestId('deploy.logs')).toBeVisible();
 }

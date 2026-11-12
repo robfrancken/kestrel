@@ -116,9 +116,11 @@ test(
 
     // Deploy: prepare streams its steps to a plan, staging confirms, and the release goes live.
     await deploy.startDeploy();
-    await expect(deploy.step('fetch')).toHaveAttribute('data-state', 'ok', { timeout: 120_000 });
-    await expect(deploy.step('build:1')).toContainText('echo "built $DEPLOY_COMMIT"');
     await deploy.expectPlan();
+    // The plan page folds the steps so far and the build log away.
+    await deploy.showPlanDetails();
+    await expect(deploy.step('fetch')).toHaveAttribute('data-state', 'ok');
+    await expect(deploy.step('build:1')).toContainText('echo "built $DEPLOY_COMMIT"');
     const prepared = await latestRun(core, project.projectId, 'staging');
     await expect(deploy.log).toContainText(`built ${prepared.sha ?? ''}`);
     await expect(deploy.planPart('rung')).toHaveText('Deploys here: confirm (default)');
@@ -164,7 +166,7 @@ test(
     // The first release runs the fixture's own migrations; production asks for its key.
     await deploy.startDeploy();
     await deploy.expectPlan(240_000);
-    await expect(deploy.planPart('migrations')).toContainText('Migrations · 2 pending');
+    await expect(deploy.planPart('migrations')).toContainText('Run 2 database migrations');
     await expect(deploy.planPart('rung')).toHaveText('Deploys here: type to confirm (default)');
     await deploy.approve('production');
     await deploy.expectState('Succeeded');
@@ -177,9 +179,11 @@ test(
     await deploy.back();
     await deploy.startDeploy();
     await deploy.expectPlan(240_000);
-    await expect(deploy.planPart('commit')).toContainText('Add coupons');
-    await expect(deploy.planPart('migrations')).toContainText('Migrations · 1 pending');
+    await expect(deploy.planPart('migrations')).toContainText('Run 1 database migration');
     await expect(deploy.planPart('migrations')).toContainText('1 destructive');
+    await deploy.showPlanDetails();
+    await expect(deploy.planPart('commit')).toContainText('Add coupons');
+    await deploy.showPlanSql();
     await expect(deploy.statement(0)).toContainText('drop table if exists "legacy_sessions"');
     await expect(deploy.statement(1)).toContainText('create table "coupons"');
     await expect(deploy.warning('destructiveMigrations')).toBeVisible();
@@ -209,7 +213,7 @@ test(
     // Roll back to the first release: its own plan warns that the migrations stay, and it asks for the key again.
     await deploy.rollBackTo(first.releaseId ?? '');
     await deploy.expectPlan();
-    await expect(deploy.plan).toContainText(`Ready to roll Production back to ${first.releaseId ?? ''}`);
+    await expect(deploy.plan).toContainText(`Roll Production back to ${first.releaseId ?? ''}`);
     await expect(deploy.warning('migrationsNotUndone')).toBeVisible();
     await deploy.approve('production');
     await deploy.expectState('Succeeded');

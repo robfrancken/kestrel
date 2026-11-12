@@ -1,4 +1,4 @@
-import type { Locator, Page } from 'playwright';
+import type { Page } from 'playwright';
 
 import { chooseShop, framed, settle, SHOP_PROJECT, type Scene } from './harness.ts';
 
@@ -25,24 +25,20 @@ async function openDeploy(page: Page, environment: Environment): Promise<void> {
   await page.getByTestId(`deploy.target.${environment}`).waitFor();
 }
 
-/** Opens a tab of the shown target. */
+/** Opens a tab of the shown environment's details page, from its "Releases, recipe, logs and checks". */
 async function showTab(page: Page, tab: string): Promise<void> {
+  await page.getByTestId('deploy.target.details').click();
   await page.getByTestId(`deploy.tabs.${tab}`).click();
 }
 
-/** The run's state pill once it reads `state`. */
-const runState = (page: Page, state: string): Locator =>
-  page.getByTestId('deploy.run.state').filter({ hasText: state });
-
-/** Starts a deploy of the shown environment from the sheet, at the environment's branch, and waits for its plan. */
+/** Starts a deploy of the shown environment from the sheet, at its branch, and waits for its plan page. */
 async function prepare(page: Page): Promise<void> {
   await page.getByTestId('deploy.toolbar.deploy').click();
   await page.getByTestId('deploy.sheet.start').click();
-  await runState(page, 'Waiting for approval').waitFor({ timeout: 30_000 });
-  await page.getByTestId('deploy.plan').waitFor();
+  await page.getByTestId('deploy.plan').waitFor({ timeout: 30_000 });
 }
 
-/** A deploy to Staging waiting for approval: its steps so far, the plan and the log. */
+/** A deploy to Staging waiting for approval: its plan page, what happens when you deploy, step by step. */
 async function stagingPlan(page: Page): Promise<void> {
   await openDeploy(page, 'staging');
   await prepare(page);
@@ -64,7 +60,10 @@ export const SCENES: Scene[] = [
       lightOnly: true,
       async run(page) {
         await stagingPlan(page);
-        await page.getByTestId('deploy.plan.commits').click();
+        // The migrations' SQL, unfolded under its step, and the commits with the steps so far and the build log.
+        await page.getByTestId('deploy.plan.sql.toggle').click();
+        await page.getByTestId('deploy.plan.statement.0').waitFor();
+        await page.getByTestId('deploy.plan.commits.toggle').click();
         await page.getByTestId('deploy.plan.commitList').waitFor();
         await settle(page);
       },
@@ -105,9 +104,11 @@ export const SCENES: Scene[] = [
       async run(page) {
         await page.setViewportSize({ width: 1280, height: 960 });
         await openDeploy(page, 'production');
-        // Review and allow… (the mock answers main's box with yes), so the tab sits under the toolbar.
+        // Review and allow… (the mock answers main's box with yes), then Run checks from the header's ··· menu, which
+        // opens the details page's Checks tab.
         await page.getByTestId('deploy.approval.review').click();
         await page.getByTestId('deploy.approval').waitFor({ state: 'detached' });
+        await page.getByTestId('deploy.toolbar.more').click();
         await page.getByTestId('deploy.toolbar.checks').click();
         await page.getByTestId('deploy.checks.row.current').waitFor();
         await page.getByTestId('deploy.checks.breakLock').waitFor();

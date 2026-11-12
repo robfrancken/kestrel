@@ -15,7 +15,7 @@ import { useI18n } from 'vue-i18n';
 import { useShell } from '#app/shell/use-shell';
 import { liveRelease, useReleases } from '../composables/releases';
 import { liveDeployId } from '../composables/smoke-view';
-import { projectFilePath, stepName } from '../composables/view';
+import { projectFilePath, stepName, targetWhere } from '../composables/view';
 import { useTargetsStore } from '../stores/targets';
 import { isTargetTab, TARGET_TABS, useDeployUiStore } from '../stores/ui';
 import ActivityTab from './ActivityTab.vue';
@@ -79,12 +79,7 @@ const liveSubject = computed(() => {
   const live = liveRelease(releases.data.value);
   return last && live && last.releaseId === live.releaseId ? last.commitSubject : null;
 });
-const where = computed(() => {
-  const server = props.target.server?.name ?? null;
-  const path = props.target.settings?.path ?? null;
-  if (server === null) return t('deploy.sidebar.noServer');
-  return path === null ? server : t('deploy.sidebar.where', { server, path });
-});
+const where = computed(() => targetWhere(props.target, t));
 
 function onTab(value: string | number): void {
   if (isTargetTab(value)) ui.tab = value;

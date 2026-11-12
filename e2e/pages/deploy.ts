@@ -1,8 +1,10 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
-// The deploy applet (deploy applet design §4): the environments sidebar, an environment's toolbar and sub-tabs
-// (Activity, Releases, Recipe, Checks, Environment), the recipe's approval, the Deploy sheet, and a run's header, steps,
-// log, plan and Servers, approved through the safety ladder's dialog. Deploy Phase 2 (plan PR 17): the Environment
+// The deploy applet (deploy applet design §4; UI design pass, boards OrbEnv and OrbPlan): the list of environments, an
+// environment's page (its header with Deploy and the ··· menu's Roll back… and Run checks, the notice, Recent deploys)
+// and its details page's tabs (Releases, Recipe, Checks, Environment, Logs, CI), the recipe's approval, the Deploy
+// sheet, the plan page a run waits on, and a run's header, steps, log and Servers, approved through the safety ladder's
+// dialog. Deploy Phase 2 (plan PR 17): the Environment
 // tab's `.env` editor, and the Server page: its Overview, sections, managed files with their drift, Review changes and
 // the job a change set starts.
 
@@ -77,8 +79,20 @@ export class DeployApplet {
     return this.page.getByTestId(`deploy.empty.${state}`);
   }
 
+  /**
+   * A sub-tab. Activity is the environment's own page (its Recent deploys), reached by "← <environment>"; the rest
+   * are on its details page, opened by "Releases, recipe, logs and checks".
+   */
   async tab(name: DeployTab): Promise<void> {
-    await this.page.getByTestId(`deploy.tabs.${name}`).click();
+    if (name === 'activity') {
+      const back = this.page.getByTestId('deploy.target.back');
+      if (await back.isVisible()) await back.click();
+      await expect(this.page.getByTestId('deploy.activity')).toBeVisible();
+      return;
+    }
+    const trigger = this.page.getByTestId(`deploy.tabs.${name}`);
+    if (!(await trigger.isVisible())) await this.page.getByTestId('deploy.target.details').click();
+    await trigger.click();
     await expect(this.page.getByTestId(`deploy.tabs.${name}`)).toHaveAttribute('data-state', 'active');
   }
 
@@ -100,8 +114,9 @@ export class DeployApplet {
     await expect(this.approval).toBeHidden({ timeout: 30_000 });
   }
 
-  /** The toolbar's Checks: shows the Checks tab and runs them on the server. */
+  /** Run checks, in the environment header's ··· menu: shows the Checks tab and runs them on the server. */
   async runChecks(): Promise<void> {
+    await this.page.getByTestId('deploy.toolbar.more').click();
     await this.page.getByTestId('deploy.toolbar.checks').click();
     await expect(this.page.getByTestId('deploy.checks')).toBeVisible();
   }
@@ -126,15 +141,17 @@ export class DeployApplet {
     await expect(this.page.getByTestId('deploy.sheet')).toBeHidden();
   }
 
-  /** Waits for the run's state pill to read `state` (Waiting for approval, Succeeded, Failed…). */
+  /**
+   * Waits for the run's state to read `state` (Succeeded, Failed…). A run waiting for approval shows its plan page
+   * instead, which has no state: wait for it with expectPlan.
+   */
   async expectState(state: string, timeout = 180_000): Promise<void> {
     await expect(this.state).toHaveText(state, { timeout });
   }
 
-  /** Waits for prepare to end in the plan. */
+  /** Waits for prepare to end in the plan page. */
   async expectPlan(timeout = 180_000): Promise<void> {
-    await this.expectState('Waiting for approval', timeout);
-    await expect(this.plan).toBeVisible();
+    await expect(this.plan).toBeVisible({ timeout });
   }
 
   /**
@@ -155,12 +172,26 @@ export class DeployApplet {
     await expect(dialog).toBeHidden();
   }
 
-  /** A run's step by its id (`fetch`, `build:1`, `switch`…); its `data-state` is pending, running, ok, failed… */
+  /**
+   * A run's step by its id (`fetch`, `build:1`, `switch`…); its `data-state` is pending, running, ok, failed…. On the
+   * plan page the steps are folded under "The commits, and the build log": unfold it first (showPlanDetails).
+   */
   step(id: string): Locator {
     return this.page.getByTestId(`deploy.run.step.${id}`);
   }
 
-  /** A migration statement in the plan, flagged ones first. */
+  /** Unfolds the plan page's commits, the steps so far and the build log. */
+  async showPlanDetails(): Promise<void> {
+    const list = this.page.getByTestId('deploy.plan.commitList');
+    if (!(await list.isVisible())) await this.page.getByTestId('deploy.plan.commits.toggle').click();
+  }
+
+  /** Unfolds the SQL of the plan's migrations, under their step. */
+  async showPlanSql(): Promise<void> {
+    if (!(await this.statement(0).isVisible())) await this.page.getByTestId('deploy.plan.sql.toggle').click();
+  }
+
+  /** A migration statement in the plan, flagged ones first (showPlanSql unfolds them). */
   statement(n: number): Locator {
     return this.page.getByTestId(`deploy.plan.statement.${n}`);
   }
@@ -169,11 +200,12 @@ export class DeployApplet {
     return this.page.getByTestId(`deploy.plan.warning.${id}`);
   }
 
-  planPart(part: 'commit' | 'migrations' | 'rung' | 'then'): Locator {
-    return this.page.getByTestId(`deploy.plan.${part}`);
+  /** A part of the plan page: the commit (under showPlanDetails), the migrations' step, the steps, the rung. */
+  planPart(part: 'commit' | 'migrations' | 'rung' | 'steps'): Locator {
+    return this.page.getByTestId(part === 'migrations' ? 'deploy.plan.step.migrate' : `deploy.plan.${part}`);
   }
 
-  /** Back from a run to its environment. */
+  /** Back from a run, or from the plan page, to its environment. */
   async back(): Promise<void> {
     await this.page.getByTestId('deploy.run.back').click();
     await expect(this.page.getByTestId('deploy.run')).toHaveCount(0);
@@ -198,7 +230,7 @@ export class DeployApplet {
     return this.page.getByTestId(`deploy.activity.row.${deployId}`);
   }
 
-  /** Activity → Show in timeline: the Project overview's Timeline, on the deploy entries. */
+  /** Recent deploys → Show in timeline: the Project overview's Timeline, on the deploy entries. */
   async showTimeline(): Promise<void> {
     await this.tab('activity');
     await this.page.getByTestId('deploy.activity.timeline').click();
@@ -228,7 +260,7 @@ export class DeployApplet {
 
   // ── Deploy Phase 2: the Server page ──────────────────────────────────────────────────────────────────────────
 
-  /** Opens a saved Server's page from the sidebar's Servers group. */
+  /** Opens a saved Server's page from the Servers at the foot of the list of environments. */
   async openServer(serverId: string): Promise<void> {
     await this.page.getByTestId(`deploy.sidebar.server.${serverId}`).click();
     await expect(this.server).toBeVisible();
