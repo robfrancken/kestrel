@@ -14,7 +14,7 @@ import { useDeployUiStore } from '../stores/ui';
 // The environment's page header (deploy applet design §4.1; UI design pass, board OrbEnv): its name, what is live in
 // a sentence (the live release's commit or branch, who deployed it and when), Deploy <branch> as the one main button,
 // and a ··· menu for Roll back… and Run checks. While they're off, a line under the status says why (UI clarity, pass
-// 2). `breadcrumb` is the details page's way back to the environment.
+// 2).
 const props = defineProps<{
   target: DeployTarget;
   releases: ServerReleases | null;
@@ -59,7 +59,6 @@ const run = (id: string): void =>
     :menu-label="t('deploy.toolbar.menu', { environment: envName })"
     data-testid="deploy.toolbar"
   >
-    <template v-if="$slots.breadcrumb" #breadcrumb><slot name="breadcrumb" /></template>
     <template #status>
       <CommonStatusLine v-if="liveText" data-testid="deploy.toolbar.live" :title="live?.releaseId">{{
         liveText

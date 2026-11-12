@@ -4,11 +4,13 @@ A **target** is somewhere {applet.deploy} deploys to: one environment of the [Pr
 
 ## Targets
 
-The list of **Environments** on the left shows each of the Project's environments with its tag, how its last deploy went in a word, such as **Failed**, and the server and folder it deploys to (such as **shop-prod · /var/www/shop**), or **No server linked**. Your saved servers are at its foot. Without a Project in the window, {applet.deploy} says **Deploys belong to a Project.**, with **Choose a Project…** when you have Projects, or **Open folder as Project…** when you have none.
+The list of **Environments** on the left shows each of the Project's environments by name, with a coloured dot on staging and production, how its last deploy went in a word, such as **Failed**, and the server and folder it deploys to (such as **shop-prod · /var/www/shop**), or **No server linked**. Your saved servers are at its foot. Without a Project in the window, {applet.deploy} says **Deploys belong to a Project.**, with **Choose a Project…** when you have Projects, or **Open folder as Project…** when you have none.
 
 Click an environment to open its page. Its header says what's live, such as **Fix VAT rounding is live, deployed by ana 1h ago.**, with **Deploy** and the branch it deploys, such as **Deploy develop**. Its **···** menu holds **Roll back…** and **Run checks**. When the last deploy failed, a notice says so, with **See what happened**.
 
-**Recent deploys** lists this computer's deploys and rollbacks there, newest first, each with how it went and when. **Show in timeline** opens the Project's [timeline](../guide/projects.md#the-project-timeline). The line at the foot names the server and folder, how careful a deploy there is, such as **Deploys: type to confirm** (see [Approve and go live](./deploying.md#approve-and-go-live)), and **Releases, recipe, logs and checks**, which opens the environment's details in seven tabs (**←** _environment_ comes back):
+**Waiting to go out from** _branch_ lists the commits on the environment's branch that aren't live yet, newest first, each with its author. A commit whose migration can delete data says so in amber, such as **Its migration 2026_10_19_084200_drop_legacy_sessions_table can delete data**. That's a quick read of the migration's code; the deploy's plan checks the real SQL before anything runs (see [Approve and go live](./deploying.md#approve-and-go-live)). The list comes from this computer's copy of the branch, as the line under it says, so pull the branch to see what teammates pushed. When this computer has no such branch, or its copy doesn't have the live commit yet, a line says so and what to do.
+
+**Recent deploys** lists this computer's deploys and rollbacks there, newest first, each with how it went and when. **Show in timeline** opens the Project's [timeline](../guide/projects.md#the-project-timeline). The line at the foot names the server and folder, how careful a deploy there is, such as **Deploys: type to confirm** (see [Approve and go live](./deploying.md#approve-and-go-live)), and **Releases, recipe, logs and checks**, which opens the environment's details in seven tabs (the environment's row in the list comes back):
 
 - **Releases**: what the server keeps. See [Releases and rollback](./releases.md).
 - **Recipe**: how to deploy. See [The recipe](./recipe.md).
@@ -18,7 +20,7 @@ Click an environment to open its page. Its header says what's live, such as **Fi
 - **Logs**: the server's logs for the environment, with the deploys between the lines. See [Logs](./logs.md).
 - **CI**: push-to-deploy from GitHub Actions. See [Push-to-deploy](./push-to-deploy.md).
 
-<DocsScreenshot name="deploy-target" alt="The Staging page of shop: what is live, Deploy develop, the notice that the last deploy failed with See what happened, Recent deploys with two deploys, and the line naming shop-staging · /var/www/shop-staging and Deploys: confirm" caption="A target: Staging" light-only />
+<DocsScreenshot name="deploy-target" alt="The Staging page of shop: what is live, Deploy develop, the notice that the last deploy failed with See what happened, Waiting to go out from develop with two commits, one flagged because its migration can delete data, Recent deploys with two deploys, and the line naming shop-staging · /var/www/shop-staging and Deploys: confirm" caption="A target: Staging" light-only />
 
 When an environment can't be deployed to yet, the target says why, with the one thing to do next:
 

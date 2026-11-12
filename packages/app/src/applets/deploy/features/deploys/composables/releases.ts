@@ -7,6 +7,7 @@ import {
 } from '@suite/contracts';
 import { onScopeDispose, shallowRef, watch, type Ref } from 'vue';
 
+import type { FeatureContext } from '#app/shell/types';
 import { useShell } from '#app/shell/use-shell';
 import { failureText } from './context';
 import { isFinal } from './view';
@@ -17,13 +18,16 @@ import { isFinal } from './view';
 
 export type ServerReleases = ResultOf<typeof CORE_METHODS, 'deploy.releases.list'>;
 
-export interface Releases {
-  data: Ref<ServerReleases | null>;
+/** A read of the environment's Server: its value, null before or without one, and why it failed, in words. */
+export interface ServerRead<T> {
+  data: Ref<T | null>;
   loading: Ref<boolean>;
   /** Why the Server couldn't be read, in words; null when it could (or hasn't been asked). */
   failure: Ref<string | null>;
   load(): Promise<void>;
 }
+
+export type Releases = ServerRead<ServerReleases>;
 
 /** The release live on the Server, when the Server says which. */
 export const liveRelease = (releases: ServerReleases | null): DeployRelease | null =>
@@ -33,9 +37,20 @@ export const liveRelease = (releases: ServerReleases | null): DeployRelease | nu
 export const serverReadable = (target: DeployTarget): boolean =>
   (target.problem === null || target.problem === 'recipeNotApproved') && target.settings !== null;
 
-export function useReleases(projectId: () => string | null, target: () => DeployTarget): Releases {
+/**
+ * Reads the environment's Server when the target shows, and again when one of its runs ends; a later read wins over an
+ * earlier one still on its way. `read` may resolve null for "nothing to show".
+ */
+export function useServerRead<T>(
+  projectId: () => string | null,
+  target: () => DeployTarget,
+  read: (
+    core: FeatureContext['core'],
+    params: { projectId: string; environmentKey: string },
+  ) => Promise<T | null>,
+): ServerRead<T> {
   const ctx = useShell();
-  const data = shallowRef<ServerReleases | null>(null);
+  const data = shallowRef<T | null>(null);
   const loading = shallowRef(false);
   const failure = shallowRef<string | null>(null);
   let asked = 0;
@@ -50,10 +65,7 @@ export function useReleases(projectId: () => string | null, target: () => Deploy
     }
     loading.value = true;
     try {
-      const found = await ctx.core.deploy.releases.list({
-        projectId: id,
-        environmentKey: shown.environmentKey,
-      });
+      const found = await read(ctx.core, { projectId: id, environmentKey: shown.environmentKey });
       if (mine !== asked) return;
       data.value = found;
       failure.value = null;
@@ -83,3 +95,6 @@ export function useReleases(projectId: () => string | null, target: () => Deploy
   );
   return { data, loading, failure, load };
 }
+
+export const useReleases = (projectId: () => string | null, target: () => DeployTarget): Releases =>
+  useServerRead(projectId, target, (core, params) => core.deploy.releases.list(params));
