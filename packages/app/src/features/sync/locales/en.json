@@ -3,7 +3,7 @@
     "settings": {
       "title": "Sync"
     },
-    "intro": "Keep connections, saved queries, snippets and settings the same on each of your computers, through a folder or a git repository you choose. There is no {brand} account or server.",
+    "intro": "The same connections, saved queries, snippets and settings on each of your computers, through a folder or git repository you choose. No account, no server.",
     "state": {
       "label": "Status",
       "off": "Off",
@@ -24,7 +24,7 @@
       "folder": "Folder",
       "git": "Git repository",
       "folderSentence": "{brand} only reads and writes files in this folder. Your cloud drive's own app moves them between computers.",
-      "gitSentence": "git connects to {host} itself, with your git settings and credentials. {brand} lists the host in the Network ledger, but it can't check or block git's connections.",
+      "gitSentence": "git connects to {host} itself, with your git settings; {brand} lists the host but can't block it.",
       "gitBranch": "Branch {branch}",
       "noRemote": "No remote: commits stay on this computer."
     },

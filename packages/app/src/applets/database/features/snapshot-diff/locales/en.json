@@ -43,11 +43,13 @@
       "snapshots": {
         "maxGiB": {
           "label": "Space for snapshots (GiB)",
-          "description": "All snapshots together. A snapshot that would pass it is refused, naming the largest ones to remove."
+          "description": "The most space all snapshots may take together.",
+          "details": "A snapshot that would pass it is refused, naming the largest ones to remove."
         },
         "autoKeep": {
           "label": "Automatic snapshots kept per database",
-          "description": "The newest snapshots taken after a branch site’s seed or before a migration. A new one removes the oldest past this, in its own plan."
+          "description": "How many automatic snapshots to keep; a new one removes the oldest.",
+          "details": "The ones taken after a branch site’s seed or before a migration. The oldest goes in the new snapshot’s own plan."
         }
       }
     }

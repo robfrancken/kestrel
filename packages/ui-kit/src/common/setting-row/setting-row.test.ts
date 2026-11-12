@@ -76,6 +76,19 @@ describe('CommonSettingRow', () => {
     expect(row({ label: 'x' }).attributes('data-stacked')).toBeUndefined();
   });
 
+  it('shows details under the help, beside the control rather than in it', () => {
+    const wrapper = mount(CommonSettingRow, {
+      props: { label: 'Check for updates', help: 'Looks for a new version now and then.' },
+      slots: { default: () => h('input'), details: () => h('p', { class: 'more' }, 'Flatpak never checks.') },
+    });
+    const help = wrapper.get('[data-slot="setting-row-help"]');
+    const details = wrapper.get('[data-slot="setting-row-details"]');
+    expect(details.text()).toBe('Flatpak never checks.');
+    expect(help.element.parentElement).toBe(details.element.parentElement);
+    expect(wrapper.get('[data-slot="setting-row-control"]').find('.more').exists()).toBe(false);
+    expect(row({ label: 'x' }).find('[data-slot="setting-row-details"]').exists()).toBe(false);
+  });
+
   it('shows a message under the row, across its width', () => {
     const wrapper = mount(CommonSettingRow, {
       props: { label: 'Rows per page' },

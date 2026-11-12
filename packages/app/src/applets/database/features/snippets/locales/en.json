@@ -92,7 +92,7 @@
     "error": "Something went wrong: {message}",
     "settings": {
       "title": "Snippets",
-      "description": "Reusable SQL with tab stops. Type a snippet's prefix in a query, or insert it from the snippets panel.",
+      "description": "Reusable SQL: type a snippet's prefix in a query, or insert it from the snippets panel.",
       "countOne": "1 snippet in the library.",
       "countMany": "{count} snippets in the library.",
       "open": "Open the snippets panel"
@@ -103,7 +103,7 @@
       "snippets": {
         "library": {
           "label": "Snippets",
-          "description": "Reusable SQL with tab stops, for every connection or for one. Type a snippet's prefix in a query tab, or insert it from the snippets panel. Sync carries the library to your other computers when it's on."
+          "description": "Reusable SQL with tab stops, for every connection or for one."
         }
       }
     }

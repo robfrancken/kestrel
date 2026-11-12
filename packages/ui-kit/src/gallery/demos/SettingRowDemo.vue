@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { CommonCheckbox, CommonLabel, CommonSwitch } from '#ui-kit/common';
+import { CommonMoreFold } from '#ui-kit/common/more-fold';
 import { CommonSettingRow } from '#ui-kit/common/setting-row';
 </script>
 
@@ -14,6 +15,21 @@ import { CommonSettingRow } from '#ui-kit/common/setting-row';
     </CommonSettingRow>
     <CommonSettingRow v-slot="{ id }" label="Open the last project at start">
       <CommonSwitch :id="id" />
+    </CommonSettingRow>
+    <CommonSettingRow
+      label="Check for updates"
+      help="Looks for a new version now and then, and asks before it restarts."
+    >
+      <template #default="{ id, describedBy }">
+        <CommonSwitch :id="id" :aria-describedby="describedBy" :default-value="true" />
+      </template>
+      <template #details>
+        <CommonMoreFold label="Details">
+          <p class="text-text-2 text-xs">
+            Package-managed installs never check: their package manager updates them.
+          </p>
+        </CommonMoreFold>
+      </template>
     </CommonSettingRow>
     <CommonSettingRow label="Ignore these folders" stacked>
       <template #default="{ labelId }">
