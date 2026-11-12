@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CommonButton, CommonLabel, CommonSwitch } from '@suite/ui-kit';
+import { CommonButton, CommonSettingRow, CommonSwitch } from '@suite/ui-kit';
 import { Plus } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -8,7 +8,8 @@ import { useSecretBag } from '#app/applets/database/features/connections/composa
 import { MAX_HOPS, useConnectionDraftStore } from '#app/applets/database/features/connections/stores/draft';
 import SshHopRow from './SshHopRow.vue';
 
-// SSH tunnelling through 1–5 hops (WP 1.11 scope item 2, spec 01 §4.8). Moving or removing a hop moves its typed
+// SSH tunnelling through 1–5 hops (WP 1.11 scope item 2, spec 01 §4.8), turned on from a setting row (UI-4a, board
+// NebAdd). Moving or removing a hop moves its typed
 // secrets with it; a stored secret whose hop moved is deleted when saving (the core keys secrets by hop index).
 // WP 5.19: a connection can't use SSH and a cloud tunnel together, so while a cloud tunnel is set SSH can't be turned
 // on, and says why (CloudTunnelSection does the same the other way round).
@@ -29,22 +30,27 @@ const addBlocked = computed(() =>
 <template>
   <fieldset v-if="store.draft" class="grid gap-3">
     <legend class="sr-only">{{ t('connections.ssh.title') }}</legend>
-    <div class="flex items-center gap-2">
-      <CommonSwitch
+    <div class="border-line-faint border-t">
+      <CommonSettingRow
         id="connections-ssh-enabled"
-        :model-value="hops.length > 0"
-        :disabled="cloudTunnel && hops.length === 0"
-        data-testid="connections.form.ssh.enabled"
-        @update:model-value="(on: boolean) => bag.remap(store.setSsh(on))"
-      />
-      <CommonLabel for="connections-ssh-enabled">{{ t('connections.ssh.enabled') }}</CommonLabel>
-      <span
-        v-if="hops.length > 0"
-        class="text-muted-foreground ml-auto text-xs"
-        data-testid="connections.form.ssh.summary"
-        >{{ t('connections.ssh.summary', { route }) }}</span
+        :label="t('connections.ssh.enabled')"
+        :help="t('connections.ssh.help')"
       >
+        <template #default="{ id, describedBy }">
+          <CommonSwitch
+            :id="id"
+            :model-value="hops.length > 0"
+            :disabled="cloudTunnel && hops.length === 0"
+            :aria-describedby="describedBy"
+            data-testid="connections.form.ssh.enabled"
+            @update:model-value="(on: boolean) => bag.remap(store.setSsh(on))"
+          />
+        </template>
+      </CommonSettingRow>
     </div>
+    <p v-if="hops.length > 0" class="text-text-2 text-xs" data-testid="connections.form.ssh.summary">
+      {{ t('connections.ssh.summary', { route }) }}
+    </p>
     <p
       v-if="cloudTunnel && hops.length === 0"
       class="text-muted-foreground text-xs"

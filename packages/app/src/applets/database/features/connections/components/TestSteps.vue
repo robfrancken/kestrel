@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { SuiteError, TestResult, TestStep } from '@suite/contracts';
-import { CommonButton } from '@suite/ui-kit';
+import { CommonButton, CommonStatusLine } from '@suite/ui-kit';
 import { STATUS_ICONS } from '#app/shared/icons';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -16,7 +16,8 @@ import { formatDuration } from '../composables/format';
 // pre-connect command first (its message: the program it found) and the startup SQL after auth (the statement count).
 // WP 5.19 adds the cloud tunnel (after the SSH hops) and the sign-in token (before auth); a cloud tool's failure gets
 // the form's guidance for its reason, with the core's hint, which names the exact command, after it. Any other failure
-// gets the shared next step for its code (UI clarity audit, third pass).
+// gets the shared next step for its code (UI clarity audit, third pass). The outcome leads as a status line (UI-4a,
+// board NebAdd), the steps under it.
 const props = defineProps<{ result: TestResult | null; error: SuiteError | null }>();
 const ctx = useShell();
 const { t } = useI18n();
@@ -43,14 +44,14 @@ const hint = computed(() => {
 
 <template>
   <ErrorBlock v-if="error" :error="error" data-testid="connections.test.error" />
-  <section v-else-if="result" class="grid gap-2 rounded-md border p-3" data-testid="connections.test.result">
-    <p class="text-sm font-medium" :class="result.ok ? 'text-[var(--env-development)]' : 'text-destructive'">
+  <section v-else-if="result" class="grid gap-2" data-testid="connections.test.result">
+    <CommonStatusLine :tone="result.ok ? 'success' : 'danger'" class="text-text font-medium">
       {{
         result.ok
           ? t('connections.test.ok', { version: result.serverVersion ?? '' })
           : t('connections.test.failed')
       }}
-    </p>
+    </CommonStatusLine>
     <ol class="grid gap-1 text-sm">
       <li
         v-for="(step, index) in result.steps"

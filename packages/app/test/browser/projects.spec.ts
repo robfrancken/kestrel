@@ -121,7 +121,9 @@ test('a long folder path stays inside the Open folder dialog and the Project ove
   await expect(page.getByTestId('projects.file.save')).toBeInViewport({ ratio: 1 });
 });
 
-test('switching environment changes the accent; This project follows', async ({ page }) => {
+test('switching environment changes the accent; the start page lists the Project with its databases', async ({
+  page,
+}) => {
   await withProjects(page);
   await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId('projects.picker.project.0191f0a0-0000-7000-8000-00000000b001').click();
@@ -130,7 +132,10 @@ test('switching environment changes the accent; This project follows', async ({ 
   await expect
     .poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--accent-window')))
     .toBe('var(--env-staging)');
-  await expect(page.getByTestId('connections.project.title')).toContainText('Staging');
+  await expect(
+    page.getByTestId('connections.tree.row.project:0191f0a0-0000-7000-8000-00000000b001'),
+  ).toBeVisible();
+  await expect(page.getByTestId('connections.welcome.summary')).toContainText('3 belong to shop.');
 });
 
 test('palette verbs act on the Project and environment (suite principles §5.4)', async ({ page }) => {

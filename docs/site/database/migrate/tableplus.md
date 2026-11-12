@@ -6,7 +6,7 @@
 
 {brand} reads TablePlus's saved connections straight from its files. It only reads them: TablePlus is left as it was, and nothing leaves your computer.
 
-1. **Choose an app:** on {applet.database}'s start page, click **Import** next to **TablePlus** under **Bring your connections** (or under **Import from other apps**, before your first connection). Or choose **Import → Import from other apps…** in the start page's header, or run **Import connections from other apps…** from the command palette (<kbd>⌘K</kbd> or <kbd>Ctrl+K</kbd>), and pick **TablePlus**: {brand} shows how many connections it found. If your file is somewhere else, choose **Browse…**.
+1. **Choose an app:** on {applet.database}'s start page, click **Bring them in** in the note at the bottom of the list (or **Import** next to **TablePlus** under **Import from other apps**, before your first connection). Or choose **Bring in from other apps…** from the **···** menu in the start page's header, or run **Import connections from other apps…** from the command palette (<kbd>⌘K</kbd> or <kbd>Ctrl+K</kbd>), and pick **TablePlus**: {brand} shows how many connections it found. If your file is somewhere else, choose **Browse…**.
 2. **Choose connections:** tick the ones you want. Connections to engines {brand} doesn't support yet, such as Redis, are listed but can't be selected.
 3. **Passwords:** TablePlus keeps passwords in the system keychain, which {brand} can't read. You'll be asked for each password the first time you connect, and can save it then.
 4. **Where to put them:** by default, a new group named "TablePlus". Your TablePlus groups become groups inside it.

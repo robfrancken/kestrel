@@ -41,8 +41,8 @@
       "retry": "Retry"
     },
     "filter": {
-      "placeholder": "Filter objects",
-      "label": "Filter objects by name"
+      "placeholder": "Find a table",
+      "label": "Find a table or any other object by name"
     },
     "kind": {
       "database": "Databases",
@@ -85,6 +85,27 @@
       "sequence": "Sequence",
       "type": "Type",
       "index": "Index"
+    },
+    "kindCount": {
+      "database": "{count} database | {count} databases",
+      "schema": "{count} schema | {count} schemas",
+      "table": "{count} table | {count} tables",
+      "partition": "{count} partition | {count} partitions",
+      "view": "{count} view | {count} views",
+      "materializedView": "{count} materialized view | {count} materialized views",
+      "foreignTable": "{count} foreign table | {count} foreign tables",
+      "function": "{count} function | {count} functions",
+      "procedure": "{count} procedure | {count} procedures",
+      "trigger": "{count} trigger | {count} triggers",
+      "sequence": "{count} sequence | {count} sequences",
+      "type": "{count} type | {count} types",
+      "index": "{count} index | {count} indexes"
+    },
+    "back": "← Databases",
+    "newQuery": "New query",
+    "open": {
+      "title": "Open",
+      "label": "Open tabs"
     }
   }
 }
