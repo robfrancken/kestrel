@@ -31,6 +31,8 @@ test('offers csv, shows legacy-x unavailable with its reason, and tests and save
   await openApp(page, app, { scenario: 'externalDrivers', errors });
   await press(page, 'connections.welcome.new');
   await expect(page.getByTestId('connections.form.body')).toBeVisible();
+  // Past the four common engines (UI-4a).
+  await press(page, 'connections.form.engine.more');
 
   await expect(page.getByTestId('connections.form.engine.csv')).toBeEnabled();
   await expect(page.getByTestId('connections.form.engine.legacy-x')).toBeDisabled();

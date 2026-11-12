@@ -30,7 +30,7 @@ The button at the top of the sidebar shows the window's Project and environment,
 
 The environment you choose decides:
 
-- **What comes first.** {applet.database}'s start page shows a **This project** card with the environment's connections, and {applet.code} lists the Project's scratchpads under **This project**. Nothing else is hidden.
+- **What comes first.** {applet.database}'s start page lists each Project's connections first, under the Project's name, and {applet.code} lists the Project's scratchpads under **This project**. Nothing else is hidden.
 - **Where the [command palette](./command-palette.md#verbs)'s verbs act**: `connect`, `open`, `timeline` and `tinker here` use this environment.
 - **How careful {brand} is.** Risky actions follow [the safety ladder](./safety.md) for the environment's tag, made stricter by any [team floor](./safety.md#team-floors) in the project file.
 - **How the window looks.** On staging and production the title bar takes the environment's colour, and production is always red. See [The window](./window.md#the-title-bar).

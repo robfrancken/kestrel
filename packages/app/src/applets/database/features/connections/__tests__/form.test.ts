@@ -3,11 +3,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useConnectionsStore } from '#app/shell/stores/connections';
 import { useConnectionsUiStore } from '../stores/ui';
 import {
+  allEngines,
   byTestId,
   click,
   CONNECTION_IDS,
   GROUP_IDS,
   mountConnections,
+  openMore,
   settle,
   type,
   waitFor,
@@ -15,7 +17,8 @@ import {
 } from './helpers';
 import { off } from '#app/shell/__tests__/tooltip';
 
-// WP 1.11 scope item 2: the engine picker, driver fields, identity, TLS, validation, create and edit.
+// WP 1.11 scope item 2: the engine picker, driver fields, identity, TLS, validation, create and edit; UI-4a: the form as
+// a page (board NebAdd), with the rarely changed fields under "More".
 
 let app: TestApp | null = null;
 afterEach(() => {
@@ -44,13 +47,20 @@ describe('engine and fields', () => {
   it('offers the engines from drivers.list and renders their fields', async () => {
     app = await mountConnections();
     await openNew();
-    for (const engine of ['postgres', 'mysql', 'mariadb', 'sqlite', 'libsql'])
+    // The four common engines, then More… for the rest.
+    for (const engine of ['postgres', 'mysql', 'mariadb', 'sqlite'])
       expect(byTestId(`connections.form.engine.${engine}`)).not.toBeNull();
+    expect(byTestId('connections.form.engine.libsql')).toBeNull();
+    await allEngines();
+    expect(byTestId('connections.form.engine.libsql')).not.toBeNull();
+    expect(byTestId('connections.form.engine.more')).toBeNull();
     expect(byTestId('connections.form.engine.postgres')?.getAttribute('aria-checked')).toBe('true');
-    expect(input('connections.form.field.port').value).toBe('5432');
     expect(byTestId('connections.form.field.database')).not.toBeNull();
+    // The port and the advanced fields fold under More.
+    expect(byTestId('connections.form.field.port')).toBeNull();
     expect(byTestId('connections.form.field.options.search_path')).toBeNull();
-    await click('connections.form.advanced');
+    await openMore();
+    expect(input('connections.form.field.port').value).toBe('5432');
     expect(byTestId('connections.form.field.options.search_path')).not.toBeNull();
 
     await click('connections.form.engine.mysql');
@@ -67,6 +77,7 @@ describe('engine and fields', () => {
   it('notes that Amazon Redshift is a preview, and no other engine', async () => {
     app = await mountConnections();
     await openNew();
+    await allEngines();
     for (const engine of ['postgres', 'cockroachdb', 'mysql', 'mariadb', 'sqlite', 'libsql', 'duckdb']) {
       await click(`connections.form.engine.${engine}`);
       expect(byTestId('connections.form.engine.preview'), engine).toBeNull();
@@ -85,10 +96,11 @@ describe('engine and fields', () => {
     expect(label('connections-secret-dbPassword')).toBe('Password');
     expect(label('connections-form-database')).toBe('Database');
 
+    await allEngines();
     await click('connections.form.engine.libsql');
     expect(label('connections-secret-dbPassword')).toBe('Auth token');
     expect(byTestId('connections.form.field.database')).toBeNull();
-    await click('connections.form.advanced');
+    await openMore();
     expect(label('connections-form-database')).toBe('Namespace');
     expect(label('connections-form-host')).toMatch(/^Host\b/);
   });
@@ -115,7 +127,7 @@ describe('engine and fields', () => {
     await click('connections.form.field.file.new');
     expect(saveFile).toHaveBeenCalledWith(expect.objectContaining({ grant: 'database' }));
     expect(input('connections.form.field.file').value).toBe('/data/new.sqlite');
-    await click('connections.form.advanced');
+    await openMore();
     expect(input('connections.form.field.options.create').getAttribute('aria-checked')).toBe('true');
   });
 
@@ -124,7 +136,7 @@ describe('engine and fields', () => {
     const openFile = vi.spyOn(app.shell.platform, 'openFile').mockResolvedValue(['/tmp/mysql.sock']);
     await openNew();
     await click('connections.form.engine.mysql');
-    await click('connections.form.advanced');
+    await openMore();
     await click('connections.form.field.socketPath.browse');
     expect(openFile).toHaveBeenCalled();
     expect(openFile.mock.calls[0]?.[0]).not.toHaveProperty('grant');
@@ -136,6 +148,8 @@ describe('identity', () => {
   it('has name, group, color, environment and safe mode (default: the environment default)', async () => {
     app = await mountConnections();
     await openNew();
+    expect(byTestId('connections.form.environment')).not.toBeNull();
+    await openMore();
     const group = input('connections.form.group') as unknown as HTMLSelectElement;
     expect([...group.options].map((o) => o.value)).toEqual(['', GROUP_IDS.local, GROUP_IDS.shop]);
     const safeMode = input('connections.form.safeMode') as unknown as HTMLSelectElement;
@@ -151,6 +165,7 @@ describe('TLS', () => {
     const openFile = vi.spyOn(app.shell.platform, 'openFile').mockResolvedValue(['/certs/ca.pem']);
     await openNew();
     await fillPostgres();
+    await openMore();
     await type(input('connections.form.tls.mode'), 'verify-full');
     await click('connections.form.tls.caFile.browse');
     expect(openFile).toHaveBeenCalledWith(expect.objectContaining({ grant: 'key' }));
@@ -174,6 +189,7 @@ describe('validation and saving', () => {
     expect(off('connections.form.save')).toBe(true);
     await fillPostgres();
     expect(off('connections.form.save')).toBe(false);
+    await openMore();
     await type(input('connections.form.field.port'), '70000');
     expect(off('connections.form.save')).toBe(true);
     expect(byTestId('connections.form.error.port')?.textContent).toContain('1 and 65535');
@@ -187,6 +203,7 @@ describe('validation and saving', () => {
     expect(reason()).toMatch(/^Fill in or correct \d+ fields? first$/);
     await fillPostgres();
     expect(reason()).toBeNull();
+    await openMore();
     await type(input('connections.form.field.port'), '70000');
     expect(reason()).toBe('Fill in or correct 1 field first');
     expect(off('connections.form.test')).toBe(true);
@@ -207,6 +224,7 @@ describe('validation and saving', () => {
     app = await mountConnections();
     await openNew();
     await fillPostgres();
+    await openMore();
     await type(input('connections.form.group'), GROUP_IDS.shop);
     await type(input('connections.form.environment'), 'staging');
     await type(input('connections.form.safeMode'), 'confirmWrites');
@@ -237,9 +255,9 @@ describe('validation and saving', () => {
     expect(input('connections.form.name').value).toBe('staging-shop');
     expect(byTestId('connections.form.engine.mysql')?.getAttribute('aria-checked')).toBe('true');
     expect(input('connections.form.field.host').value).toBe('staging-db.example.com');
+    await openMore();
     expect(input('connections.form.tls.mode').value).toBe('verify-full');
     expect(input('connections.form.tls.caFile').value).toBe('~/certs/staging-ca.pem');
-    await click('connections.form.advanced');
     expect(input('connections.form.field.options.charset').value).toBe('utf8mb4');
     await type(input('connections.form.name'), 'staging');
     await click('connections.form.save');
@@ -247,5 +265,114 @@ describe('validation and saving', () => {
     expect(saved?.name).toBe('staging');
     expect(saved?.storedSecrets).toEqual(['dbPassword']);
     expect(app.mock.state.connections.size).toBe(4);
+  });
+});
+
+describe('the page', () => {
+  it("takes the start page's place, titled Add a database, and Back returns to the list", async () => {
+    app = await mountConnections();
+    await openNew();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(byTestId('connections.tree')).toBeNull();
+    expect(byTestId('connections.form.title')?.textContent).toBe('Add a database');
+    expect(byTestId('connections.form.cancel')?.textContent).toBe('← Databases');
+    expect(byTestId('connections.form.passwordNote')?.textContent).toContain('secret storage');
+    await click('connections.form.cancel');
+    expect(useConnectionsUiStore().form).toBeNull();
+    expect(await waitFor('connections.tree')).not.toBeNull();
+  });
+
+  it('takes focus when it opens and gives it back to what opened it', async () => {
+    app = await mountConnections();
+    (await waitFor('connections.welcome.new')).focus();
+    await openNew();
+    expect(document.activeElement).toBe(byTestId('connections.form'));
+    await click('connections.form.cancel');
+    await settle();
+    expect(document.activeElement).toBe(byTestId('connections.welcome.new'));
+  });
+
+  it('goes back with Escape, as the dialog closed with it', async () => {
+    app = await mountConnections();
+    await openNew();
+    input('connections.form.name').dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
+    await settle();
+    expect(useConnectionsUiStore().form).toBeNull();
+  });
+
+  it("is titled with a saved connection's name when editing it", async () => {
+    app = await mountConnections();
+    useConnectionsUiStore().openForm({ connectionId: CONNECTION_IDS.stagingShop });
+    await waitFor('connections.form.body');
+    await settle();
+    expect(byTestId('connections.form.title')?.textContent).toBe('staging-shop');
+  });
+
+  it("says what the environment's protection does, in one line", async () => {
+    app = await mountConnections();
+    await openNew();
+    const hint = (): string => byTestId('connections.form.environmentHint')?.textContent?.trim() ?? '';
+    await type(input('connections.form.environment'), 'production');
+    expect(hint()).toMatch(/^Production /);
+    await type(input('connections.form.environment'), 'staging');
+    expect(hint()).toBe('Staging asks before changing data.');
+    await openMore();
+    await type(input('connections.form.safeMode'), 'readOnly');
+    expect(hint()).toBe('This connection is read-only until you allow writes.');
+  });
+
+  it('names what is under More, and keeps it open while a field in it has an error', async () => {
+    app = await mountConnections();
+    await openNew();
+    const expanded = (): string | null | undefined =>
+      byTestId('connections.form.more.toggle')?.getAttribute('aria-expanded');
+    expect(byTestId('connections.form.more.toggle')?.textContent).toContain('More: port, TLS');
+    await openMore();
+    await type(input('connections.form.field.port'), '70000');
+    await click('connections.form.more.toggle');
+    expect(expanded()).toBe('true');
+    expect(byTestId('connections.form.error.port')).not.toBeNull();
+    // Fixed, it closes as it was asked to.
+    await type(input('connections.form.field.port'), '5433');
+    expect(expanded()).toBe('false');
+  });
+
+  it('Save and open saves the connection and opens it', async () => {
+    app = await mountConnections();
+    await openNew();
+    await click('connections.form.engine.sqlite');
+    await type(input('connections.form.name'), 'scratch');
+    await type(input('connections.form.field.file'), ':memory:');
+    await click('connections.form.saveAndConnect');
+    await settle(100);
+    const saved = [...app.mock.state.connections.values()].find((c) => c.name === 'scratch');
+    expect(saved).toBeDefined();
+    expect(useConnectionsUiStore().form).toBeNull();
+    expect(app.shell.workspace.activeConnectionId).toBe(saved?.id);
+  });
+
+  it("opens in front of the window's connection, and Back shows that connection again", async () => {
+    app = await mountConnections();
+    await app.shell.featureContext.commands.execute('connections.open', {
+      connectionId: CONNECTION_IDS.localSqlite,
+    });
+    await settle(50);
+    expect(app.shell.workspace.activeConnectionId).toBe(CONNECTION_IDS.localSqlite);
+    await app.shell.featureContext.commands.execute('connections.edit', {});
+    await waitFor('connections.form.body');
+    expect(app.shell.workspace.activeConnectionId).toBeNull();
+    expect(byTestId('connections.form.cancel')?.textContent).toBe('← local.sqlite');
+    await click('connections.form.cancel');
+    expect(app.shell.workspace.activeConnectionId).toBe(CONNECTION_IDS.localSqlite);
+  });
+
+  it('leaves Home to show the form', async () => {
+    app = await mountConnections();
+    app.shell.workspace.home = true;
+    await app.shell.featureContext.commands.execute('connections.new');
+    expect(app.shell.workspace.home).toBe(false);
+    expect(await waitFor('connections.form.body')).not.toBeNull();
   });
 });

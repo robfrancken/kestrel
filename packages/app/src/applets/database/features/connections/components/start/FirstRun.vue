@@ -46,8 +46,10 @@ async function paste(): Promise<void> {
 </script>
 
 <template>
+  <!-- self-start: as tall as its content. Stretched to the scrolling start page's height, the column would shrink the
+       import panel, which clips its own rows, and its buttons would sit outside what is painted. -->
   <div
-    class="mx-auto flex w-full max-w-[820px] flex-col gap-7 px-6 pt-16 pb-8"
+    class="mx-auto flex w-full max-w-[820px] flex-col gap-7 self-start px-6 pt-16 pb-8"
     data-testid="connections.firstRun"
   >
     <div class="flex flex-col items-start gap-3.5">
@@ -133,7 +135,7 @@ async function paste(): Promise<void> {
       </p>
     </form>
 
-    <ImportPanel variant="firstRun" />
+    <ImportPanel />
 
     <div
       class="text-text-3 flex flex-wrap items-center gap-[18px] text-xs"

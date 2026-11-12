@@ -7,6 +7,7 @@ import {
   click,
   CONNECTION_IDS,
   mountConnections,
+  openMore,
   settle,
   type,
   waitFor,
@@ -52,6 +53,7 @@ async function newPostgres(): Promise<void> {
 
 /** Expands the Startup section and turns the command on. */
 async function enable(): Promise<void> {
+  await openMore();
   await click('connections.form.startup.toggle');
   await click('connections.form.preConnect.enabled');
   await waitFor('connections.form.preConnect.command');
@@ -318,6 +320,7 @@ describe('the pre-connect command', () => {
     app = await mountConnections();
     const requests = watchRequests(app);
     await editShop(app, AWS);
+    await openMore();
     await click('connections.form.startup.toggle');
     await click('connections.form.preConnect.enabled');
     expect(byTestId('connections.form.preConnect.command')).toBeNull();

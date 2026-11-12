@@ -6,9 +6,10 @@ import { defineComponent, h } from 'vue';
 import ConnectionsOverlay from '../components/ConnectionsOverlay.vue';
 import { useConnectionsUiStore } from '../stores/ui';
 
-// The overlay is on screen from start-up (the welcome view mounts it), but the connection form and the known-hosts
-// manager are needed only once opened: their code loads then, and they stay mounted (PERF-2, #62). The opening
-// dialog and the prompts stay eager: opening a connection needs them at once.
+// The overlay is on screen from start-up (the welcome view mounts it), but the known-hosts manager is needed only once
+// opened: its code loads then, and it stays mounted (PERF-2, #62). The opening dialog and the prompts stay eager:
+// opening a connection needs them at once. The connection form is a page of the welcome view now (UI-4a), never
+// the overlay's.
 
 const loaded = vi.hoisted(() => [] as string[]);
 
@@ -26,7 +27,7 @@ vi.mock('../components/OpeningDialog.vue', () => stub('opening'));
 vi.mock('../components/prompts/PromptHost.vue', () => stub('prompts'));
 
 describe('ConnectionsOverlay', () => {
-  it('loads the form and the known-hosts manager only when they first open', async () => {
+  it('loads the known-hosts manager only when it first opens, and never the form', async () => {
     const pinia = createPinia();
     setActivePinia(pinia);
     const wrapper = mount(ConnectionsOverlay, { global: { plugins: [pinia] } });
@@ -35,12 +36,15 @@ describe('ConnectionsOverlay', () => {
 
     const ui = useConnectionsUiStore();
     ui.openForm({ connectionId: null });
-    await vi.waitFor(() => expect(wrapper.find('[data-testid="stub.form"]').exists()).toBe(true));
+    await flushPromises();
+    expect(wrapper.find('[data-testid="stub.form"]').exists()).toBe(false);
     ui.closeForm();
     ui.knownHosts = true;
     await vi.waitFor(() => expect(wrapper.find('[data-testid="stub.knownHosts"]').exists()).toBe(true));
-    expect(wrapper.find('[data-testid="stub.form"]').exists()).toBe(true);
-    expect(loaded.sort()).toEqual(['form', 'knownHosts', 'opening', 'prompts']);
+    ui.knownHosts = false;
+    await flushPromises();
+    expect(wrapper.find('[data-testid="stub.knownHosts"]').exists()).toBe(true);
+    expect(loaded.sort()).toEqual(['knownHosts', 'opening', 'prompts']);
     wrapper.unmount();
   });
 });

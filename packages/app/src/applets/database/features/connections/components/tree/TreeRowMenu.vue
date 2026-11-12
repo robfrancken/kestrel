@@ -22,7 +22,7 @@ import type { TreeRow } from '#app/applets/database/features/connections/stores/
 // `connectionContext` contributions, then duplicate, move to group, export and delete; for a group, new connection,
 // new group inside, rename and delete. The button shows while the row is hovered or focused, or the menu is open.
 const props = defineProps<{
-  row: Exclude<TreeRow, { kind: 'ungrouped' }>;
+  row: Extract<TreeRow, { kind: 'connection' | 'group' }>;
   name: string;
   groups: readonly { id: string; name: string }[];
   actions: ConnectionActions;

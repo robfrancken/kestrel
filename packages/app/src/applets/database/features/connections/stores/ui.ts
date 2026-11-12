@@ -2,8 +2,12 @@ import type { ConnectionDraft, ConnectionState, SuiteError, SecretKey } from '@s
 import { defineStore } from 'pinia';
 import { shallowRef } from 'vue';
 
-// What the feature's overlay shows (components/ConnectionsOverlay.vue): the connection form and the known-hosts
-// manager. Prompts have their own store (composables/prompts.ts). Also whether Home's Databases section shows them all.
+import { useConnectionsStore } from '#app/shell/stores/connections';
+import { useWorkspaceStore } from '#app/shell/stores/workspace';
+
+// The connection form, a page of the start page (UI-4a, board NebAdd), and what the feature's overlay shows
+// (components/ConnectionsOverlay.vue): the known-hosts manager. Prompts have their own store (composables/prompts.ts).
+// Also whether Home's Databases section shows them all.
 
 /** How many connections Home's Databases section shows before "Show all". */
 export const HOME_DATABASES = 12;
@@ -15,8 +19,6 @@ export interface FormRequest {
   /** Prefilled values for a new connection (quick connect). Never secrets: those go through `openForm`'s handoff. */
   initial?: Omit<Partial<ConnectionDraft>, 'secrets'>;
   warnings?: string[];
-  /** Quick connect: the form's main action connects (after saving nothing) instead of saving. */
-  quickConnect?: boolean;
 }
 
 /** A connection being opened in this window, or the error that stopped it. */
@@ -44,9 +46,19 @@ export const useConnectionsUiStore = defineStore('connections.ui', () => {
 
   // Secrets handed to the next form (quick connect's password). A plain closure variable, not store state, read once.
   let handoff: Partial<Record<SecretKey, string>> | undefined;
+  /** The connection the window showed when the form opened in front of it: closing the form shows it again. */
+  const returnTo = shallowRef<string | null>(null);
 
+  /**
+   * Shows the form. It is a page of the start page, so it comes in front of Home and of the window's connection, which
+   * stays open behind it.
+   */
   const openForm = (request: FormRequest, secrets?: Partial<Record<SecretKey, string>>): void => {
     handoff = secrets;
+    const workspace = useWorkspaceStore();
+    if (form.value === null) returnTo.value = workspace.activeConnectionId;
+    workspace.setActiveConnection(null);
+    workspace.home = false;
     form.value = request;
   };
   const takeSecrets = (): Partial<Record<SecretKey, string>> | undefined => {
@@ -54,9 +66,14 @@ export const useConnectionsUiStore = defineStore('connections.ui', () => {
     handoff = undefined;
     return secrets;
   };
-  const closeForm = (): void => {
+  /** Closes the form; with `restore`, the window shows the connection it showed before, if it is still open. */
+  const closeForm = (restore = true): void => {
     form.value = null;
+    const back = returnTo.value;
+    returnTo.value = null;
+    if (restore && back !== null && useConnectionsStore().infos[back] !== undefined)
+      useWorkspaceStore().setActiveConnection(back);
   };
 
-  return { form, knownHosts, opening, showAllOnHome, openForm, closeForm, takeSecrets };
+  return { form, returnTo, knownHosts, opening, showAllOnHome, openForm, closeForm, takeSecrets };
 });

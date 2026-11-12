@@ -112,17 +112,22 @@ test(
 );
 
 test(
-  'the start page opens a connection from its recent card and from the list',
+  'the start page opens a connection from the list, and "← Databases" goes back to it',
   { tag: ['@CONN-1'] },
   async ({ page, core, pick }) => {
     const { welcome, explorer, shell } = pagesFor(page);
-    const connection = await sqliteConnection(core, pick, { name: 'cards' });
+    await sqliteConnection(core, pick, { name: 'cards' });
     await reloadApp(page);
+    await welcome.openFromList('cards');
+    await explorer.expectConnected('cards');
+    // Back to the list with the connection still open; opening it again comes straight back.
+    await explorer.backToDatabases();
+    await waitForWelcome(page);
     await welcome.openFromList('cards');
     await explorer.expectConnected('cards');
     await shell.runCommand('Close connection', 'connections.close');
     await waitForWelcome(page);
-    await welcome.openRecent(connection.id);
+    await welcome.openFromList('cards');
     await explorer.expectConnected('cards');
   },
 );
@@ -139,7 +144,7 @@ test(
     await mainHook('newWindow', {});
     const second = await opened;
     await waitForWelcome(second);
-    await expect(pagesFor(second).welcome.recent(connection.id)).toBeVisible();
+    await expect(pagesFor(second).welcome.lastOpened(connection.id)).toContainText('Opened');
   },
 );
 
@@ -170,6 +175,7 @@ test(
     await form.pasteUrl('postgresql://ada@db.example.com:6543/shop?sslmode=verify-full');
     await expect(form.selectedEngine()).toHaveAttribute('data-testid', 'connections.form.engine.postgres');
     await expect(form.field('host')).toHaveValue('db.example.com');
+    await form.more();
     await expect(form.field('port')).toHaveValue('6543');
     await expect(form.field('database')).toHaveValue('shop');
     await expect(form.field('user')).toHaveValue('ada');

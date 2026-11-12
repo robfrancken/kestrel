@@ -4,7 +4,9 @@ import type { Scope } from '../stores/explorer';
 import type { Matcher } from './filter';
 
 // The tree as a flat list of visible rows (WP 2.1 item 2), rebuilt from plain data whenever it changes: no
-// per-node watchers, and the list feeds the virtualizer directly. Linear in the number of loaded objects.
+// per-node watchers, and the list feeds the virtualizer directly. Linear in the number of loaded objects. The engine's
+// first kind (tables) is open by default; the others start closed and, while all of them are, show as one row of
+// counts ("2 views · 4 functions", UI-4a, board NebTable).
 
 /** Kinds that never get a group of their own: containers, partitions (under their table) and indexes. */
 const NOT_GROUPS = new Set<ObjectKind>(['database', 'schema', 'partition', 'index']);
@@ -29,6 +31,12 @@ export type TreeRow =
       expandable: boolean;
       open: boolean;
     })
+  | (RowBase & {
+      type: 'more';
+      scopeKey: string;
+      /** The closed groups this row stands for ("2 views · 4 functions"); opening it opens them all. */
+      groups: { id: string; kind: ObjectKind; count: number }[];
+    })
   | (RowBase & { type: 'loading'; scopeKey: string })
   | (RowBase & { type: 'error'; scopeKey: string; error: SuiteError })
   | (RowBase & { type: 'empty'; scopeKey: string });
@@ -40,6 +48,7 @@ export const scopeKey = (database: string | null, schema: string | null): string
 export const objectId = (scope: Scope, ref: ObjectRef): string =>
   `${ref.kind}.${scope.label}.${ref.name}${ref.signature ? `(${ref.signature})` : ''}`;
 export const groupId = (scope: Scope, kind: ObjectKind): string => `group.${scope.label}.${kind}`;
+export const moreId = (scope: Scope): string => `more.${scope.label}`;
 export const scopeId = (scope: Scope): string =>
   `${scope.kind === 'schema' ? 'schema' : 'database'}.${scope.label}`;
 
@@ -79,7 +88,7 @@ export function buildRows(input: TreeInput): TreeRow[] {
     const nodes = loaded ? sorted(loaded) : undefined;
     const scopeOpen = root || match !== null || input.isOpen(scope.key, false);
     const groupsDepth = root ? 0 : 1;
-    const groupRows: TreeRow[] = [];
+    let groupRows: TreeRow[] = [];
     if (nodes) {
       const extra = input.extra?.get(scope.key);
       const hits = (node: SchemaNode): number[] | null => {
@@ -91,7 +100,9 @@ export function buildRows(input: TreeInput): TreeRow[] {
       for (const n of nodes)
         if (n.ref.kind === 'partition' && n.parentName !== undefined && names.has(n.parentName))
           partitions.set(n.parentName, [...(partitions.get(n.parentName) ?? []), n]);
-      for (const kind of input.kinds) {
+      const folded: { id: string; kind: ObjectKind; count: number }[] = [];
+      let otherOpen = false;
+      for (const [index, kind] of input.kinds.entries()) {
         const members = nodes.filter(
           (n) =>
             n.ref.kind === kind ||
@@ -100,7 +111,7 @@ export function buildRows(input: TreeInput): TreeRow[] {
         );
         const objectRows: TreeRow[] = [];
         const id = groupId(scope, kind);
-        const groupOpen = match !== null || input.isOpen(id, true);
+        const groupOpen = match !== null || input.isOpen(id, index === 0);
         let count = 0;
         for (const member of members) {
           const children = member.ref.kind === 'table' ? (partitions.get(member.ref.name) ?? []) : [];
@@ -136,6 +147,10 @@ export function buildRows(input: TreeInput): TreeRow[] {
               });
         }
         if (count === 0) continue;
+        if (index > 0) {
+          folded.push({ id, kind, count });
+          otherOpen ||= groupOpen;
+        }
         groupRows.push({
           type: 'group',
           id,
@@ -146,6 +161,14 @@ export function buildRows(input: TreeInput): TreeRow[] {
           open: groupOpen,
         });
         groupRows.push(...objectRows);
+      }
+      // Every other kind closed: one row of their counts in place of their group rows.
+      if (folded.length > 0 && !otherOpen) {
+        const foldedIds = new Set(folded.map((f) => f.id));
+        groupRows = [
+          ...groupRows.filter((row) => !foldedIds.has(row.id)),
+          { type: 'more', id: moreId(scope), depth: groupsDepth, scopeKey: scope.key, groups: folded },
+        ];
       }
     }
     // While filtering, a loaded scope without matches is hidden.
@@ -177,6 +200,20 @@ export function buildRows(input: TreeInput): TreeRow[] {
     else rows.push(...groupRows);
   }
   return rows;
+}
+
+/** A folded row's words: "2 views · 4 functions". */
+export function moreLabel(
+  row: Extract<TreeRow, { type: 'more' }>,
+  t: (key: string, named: Record<string, unknown>, plural: number) => string,
+  separator: string,
+): string {
+  const numbers = new Intl.NumberFormat();
+  return row.groups
+    .map((group) =>
+      t(`explorer.kindCount.${group.kind}`, { count: numbers.format(group.count) }, group.count),
+    )
+    .join(` ${separator} `);
 }
 
 /** Kinds whose default action opens their data (spec WP 2.1 item 4); partitions and foreign tables are tables. */

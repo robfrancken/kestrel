@@ -84,8 +84,9 @@ test('Send a test ping and Remove each open the change set first', async ({ page
   await page.getByTestId('projects.confirm.run').click();
   await expect(page.getByTestId('deploy.job.state')).toHaveText('Succeeded', { timeout: 30_000 });
   await page.getByTestId('deploy.server.tabs.heartbeats').click();
-  // Its URL stays with the core, for an install later.
-  await expect(page.getByTestId('deploy.server.heartbeats.shop.when')).toHaveText('Not on the server yet');
+  // A remove that succeeded forgets its URL too (2.41.0), so nothing is left to list.
+  await expect(page.getByTestId('deploy.server.heartbeats.shop')).toHaveCount(0);
+  await expect(page.getByTestId('deploy.server.heartbeats.empty')).toBeVisible();
 });
 
 test('the tab and its form pass axe', async ({ page }) => {

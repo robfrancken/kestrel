@@ -20,6 +20,7 @@ test(
     const { welcome } = pagesFor(page);
     const form = await welcome.newConnection();
     await form.engine('clickhouse');
+    await form.more();
     await expect(form.tlsMode()).toHaveValue('verify-full');
     await expect(form.body).toContainText('Through an SSH tunnel, enter the server’s HTTP port (8123).');
     await form.name('remote');
@@ -75,6 +76,7 @@ test.describe('against the test environment’s ClickHouse server', () => {
     );
     await expect(form.selectedEngine()).toHaveAttribute('data-testid', 'connections.form.engine.clickhouse');
     await expect(form.field('host')).toHaveValue(CLICKHOUSE_SERVER.host);
+    await form.more();
     await expect(form.field('port')).toHaveValue(String(CLICKHOUSE_SERVER.port));
     await expect(form.tlsMode()).toHaveValue('disable');
     await form.password(password, 'store');

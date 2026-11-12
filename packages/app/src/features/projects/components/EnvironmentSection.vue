@@ -103,7 +103,7 @@ const unlink = (link: ResolvedLink): Promise<unknown> =>
     <header class="flex flex-wrap items-center gap-2">
       <h3 class="text-text truncate text-sm font-semibold" translate="no">{{ environment.name }}</h3>
       <EnvironmentBadge :environment="environment.tag" />
-      <span class="ml-auto flex items-center gap-1">
+      <span class="ml-auto flex flex-wrap items-center justify-end gap-1">
         <template v-for="command in environmentHandoffs" :key="command.id">
           <CommonButton
             size="xs"
