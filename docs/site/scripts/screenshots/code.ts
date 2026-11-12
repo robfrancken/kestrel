@@ -378,8 +378,9 @@ export const SCENES: Scene[] = [
       // Without a link on Local, Explain asks which connection to use.
       await openCode(page);
       await runCommand(page, 'Show Project overview');
+      await page.getByTestId(`projects.overview.link.database.connection.${LOCAL_SQLITE}.more`).click();
       await page.getByTestId(`projects.overview.unlink.${LOCAL_SQLITE}`).click();
-      await page.keyboard.press('Escape');
+      await page.getByTestId('projects.overview').press('Escape');
       await nPlusOne(page);
       await page.getByTestId('code.queries.group.0.menu').click();
       await page.getByTestId('code.queries.group.0.explain').click();

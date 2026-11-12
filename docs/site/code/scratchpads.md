@@ -24,7 +24,7 @@ Click a scratchpad to open it in a tab; one that's already open comes to the fro
 
 **New scratchpad** is the button at the top of the sidebar, the button on the start page, and a command in the [command palette](../guide/command-palette.md). The new scratchpad is called "Scratchpad 1" (or the next free number), opens in a tab, and belongs to the Project and environment you're in, or to no Project when **No Project** is chosen.
 
-You can also start one from elsewhere: the **New scratchpad** hand-off in an environment of the [Projects overview](../guide/projects.md#the-projects-overview) starts it in that environment, and so does the `tinker here` verb in the [command palette](../guide/command-palette.md#verbs).
+You can also start one from elsewhere: the **New scratchpad** hand-off in an environment's **···** menu in the [Projects overview](../guide/projects.md#the-projects-overview) starts it in that environment, and so does the `tinker here` verb in the [command palette](../guide/command-palette.md#verbs).
 
 To act on a scratchpad, point at it in the sidebar and click its **⋯** button:
 

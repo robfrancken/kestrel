@@ -31,7 +31,7 @@ To find a table, a saved query or a connection by name, use Open Anything: <kbd>
 
 ## Links
 
-Many actions that hand work from one part of {brand} to another can be shared as a link. **Copy link** next to a hand-off in the [Project overview](./projects.md#the-projects-overview) puts one on the clipboard, and entries in the [Project timeline](./projects.md#the-project-timeline) and in [notifications](./window.md#notifications) can carry one.
+Many actions that hand work from one part of {brand} to another can be shared as a link. **Copy link** beside a hand-off in an environment's **···** menu in the [Project overview](./projects.md#the-projects-overview) puts one on the clipboard, and entries in the [Project timeline](./projects.md#the-project-timeline) and in [notifications](./window.md#notifications) can carry one.
 
 A link names the Project by the `name` in its project file and the environment by its key, and carries what the action needs, such as a query. It never carries a password, a token or a connection's address: whoever opens it uses their own connections and servers.
 

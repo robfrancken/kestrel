@@ -242,6 +242,7 @@ describe('Settings → Servers', () => {
     await until(() => useProjectsStore().projects.length === 3);
     useProjectsStore().select(PROJECT_IDS.shop);
     await app.shell.commands.execute('projects.showOverview');
+    await openMenu('projects.overview.environment.staging.more');
     await openMenu('projects.overview.createNew.staging');
     await click('projects.overview.create.staging.shared.server');
     await type('projects.servers.form.name', 'shop-staging');

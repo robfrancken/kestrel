@@ -93,15 +93,7 @@ const SCENES: Scene[] = [
     name: 'project-overview',
     scenario: 'projects',
     settings: { 'labs.projects': true },
-    open: async (page) => {
-      await openProjectOverview(page);
-      // The healthy project, with its three environments (the list opens on the first, a broken file).
-      await page
-        .locator('[data-testid^="projects.overview.project."]')
-        .filter({ hasText: /^\s*shop\s*$/ })
-        .click();
-      await expect(page.getByTestId('projects.overview.name')).toHaveText('shop');
-    },
+    open: openProjectOverview,
   },
 ];
 

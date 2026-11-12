@@ -3,7 +3,8 @@ import type { ProjectFacts } from '@suite/contracts';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-// What detection found in the folder (suite integration §3.1). Read-only; the .env suggestion is the overview's.
+// What detection found in the folder (suite integration §3.1), under the Project page's "More" fold, which names it.
+// Read-only; the .env suggestion is the page's notice.
 const props = defineProps<{ facts: ProjectFacts }>();
 const { t } = useI18n();
 const rows = computed(() =>
@@ -19,7 +20,6 @@ const rows = computed(() =>
 
 <template>
   <section class="grid gap-1.5" data-testid="projects.facts">
-    <h3 class="text-text text-sm font-semibold">{{ t('projects.facts.title') }}</h3>
     <p v-if="rows.length === 0" class="text-text-2 text-xs">{{ t('projects.facts.none') }}</p>
     <dl v-else class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
       <template v-for="row in rows" :key="row.key">

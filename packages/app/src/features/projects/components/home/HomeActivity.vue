@@ -18,9 +18,10 @@ import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
 import { formatDateTime } from '#app/shared/dates';
 import { ICONS } from '#app/shared/icons';
 import { homeAge, useNow } from '#app/shell/components/home/age';
+import { useShell } from '#app/shell/use-shell';
 import { useActivityStore } from '#app/features/projects/stores/activity';
+import { showProject } from '#app/features/projects/composables/page';
 import { useProjectsStore } from '#app/features/projects/stores/projects';
-import { useProjectsUiStore } from '#app/features/projects/stores/ui';
 
 // Home's Recent activity (home design §3 item 4, approved canvas): the newest events across every Project as a
 // timeline, a round icon per kind joined by a hairline: what happened, where (the Project and its environment's pill)
@@ -29,7 +30,7 @@ defineProps<{ navigateAway: () => void }>();
 const { t } = useI18n();
 const activity = useActivityStore();
 const projects = useProjectsStore();
-const ui = useProjectsUiStore();
+const ctx = useShell();
 const now = useNow();
 
 /** The Enter keycap, as the palettes draw it. */
@@ -79,7 +80,7 @@ const rows = computed(() =>
           variant="ghost"
           class="group hover:bg-surface-3 dark:hover:bg-surface-3 grid h-auto w-full grid-cols-[26px_minmax(0,1fr)_auto] items-start gap-[11px] rounded-none px-4 py-2 text-left font-normal whitespace-normal"
           :data-testid="`home.card.event.${row.event.id}`"
-          @click="ui.showTimeline(row.event.projectId, {})"
+          @click="showProject(ctx.pages, row.event.projectId, { timeline: {} })"
         >
           <span
             class="border-line-strong bg-surface-2 text-text-2 group-hover:text-text flex size-[26px] items-center justify-center rounded-full border"

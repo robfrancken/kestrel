@@ -10,6 +10,7 @@ import {
   byTestId,
   mountProjects,
   PROJECT_IDS,
+  projectsPage,
   SAVED_SERVER_IDS,
   settle,
   until,
@@ -118,7 +119,7 @@ describe('the Projects section', () => {
     card.click();
     await settle();
     expect(prompt).toHaveBeenCalledWith(expect.objectContaining({ title: "Locate the Project's folder" }));
-    expect(useProjectsUiStore().overview).toBeNull();
+    expect(projectsPage(app)).toBeNull();
   });
 
   it("opens a Project's folder in the editor and its Timeline from the card's quick actions", async () => {
@@ -134,7 +135,7 @@ describe('the Projects section', () => {
     execute.mockRestore();
     byTestId(`home.card.project.${PROJECT_IDS.shop}.timeline`)?.click();
     await waitFor('projects.timeline');
-    expect(useProjectsUiStore().overview).toBe(PROJECT_IDS.shop);
+    expect(projectsPage(app)).toBe(PROJECT_IDS.shop);
     expect(useProjectsUiStore().tab).toBe('timeline');
   });
 
@@ -171,7 +172,7 @@ describe('the Projects section', () => {
     expect(card.getAttribute('title')).toBe("Show shop's overview");
     card.click();
     await waitFor('projects.overview');
-    expect(useProjectsUiStore().overview).toBe(PROJECT_IDS.shop);
+    expect(projectsPage(app)).toBe(PROJECT_IDS.shop);
     expect(app.shell.workspace.home).toBe(true);
   });
 
@@ -184,7 +185,7 @@ describe('the Projects section', () => {
     );
     use.click();
     await until(() => app?.shell.workspace.activeProject?.projectId === PROJECT_IDS.shop);
-    expect(useProjectsUiStore().overview).toBeNull();
+    expect(projectsPage(app)).toBeNull();
     await until(() => byTestId(`home.card.project.${PROJECT_IDS.shop}.use`) === null);
     expect(byTestId(`home.card.project.${PROJECT_IDS.oldShop}.use`)).toBeNull();
   });
@@ -263,7 +264,7 @@ describe('the Recent activity section', () => {
     useProjectsStore().select(PROJECT_IDS.shop);
     (await waitFor('home.link.activity')).click();
     await waitFor('projects.timeline');
-    expect(useProjectsUiStore().overview).toBe(PROJECT_IDS.shop);
+    expect(projectsPage(app)).toBe(PROJECT_IDS.shop);
   });
 
   it("names the Project whose Timeline the section's link opens", async () => {
@@ -301,7 +302,7 @@ describe('the Recent activity section', () => {
     app = await mountProjects();
     (await waitFor('home.card.event.tl_seed_40')).click();
     await waitFor('projects.timeline');
-    expect(useProjectsUiStore().overview).toBe(PROJECT_IDS.shop);
+    expect(projectsPage(app)).toBe(PROJECT_IDS.shop);
     expect(useProjectsUiStore().tab).toBe('timeline');
   });
 });

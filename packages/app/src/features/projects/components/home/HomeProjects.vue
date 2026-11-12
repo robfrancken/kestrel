@@ -12,9 +12,9 @@ import HomeCard from '#app/shell/components/home/HomeCard.vue';
 import HomeCards from '#app/shell/components/home/HomeCards.vue';
 import { useShell } from '#app/shell/use-shell';
 import { locateFolder } from '#app/features/projects/composables/actions';
+import { showProject } from '#app/features/projects/composables/page';
 import { useActivityStore } from '#app/features/projects/stores/activity';
 import { useProjectsStore } from '#app/features/projects/stores/projects';
-import { useProjectsUiStore } from '#app/features/projects/stores/ui';
 
 // Home's Projects section (home design §3 item 1, approved canvas): a card per Project with its monogram, folder and
 // environments, how many databases and Servers they link, and when it last had activity. A card opens the Project
@@ -26,7 +26,6 @@ const ctx = useShell();
 const { t } = useI18n();
 const store = useProjectsStore();
 const activity = useActivityStore();
-const ui = useProjectsUiStore();
 const now = useNow();
 
 interface Counts {
@@ -80,7 +79,7 @@ const lastActivity = (project: Project): string | null => {
 
 function open(project: Project): void {
   if (project.missing) void locateFolder(ctx, project.id);
-  else ui.showOverview(project.id);
+  else showProject(ctx.pages, project.id);
 }
 /** Makes it this window's Project, as the Project picker does. */
 function use(project: Project): void {
@@ -216,7 +215,7 @@ function openInEditor(project: Project): void {
           :aria-label="t('projects.home.projects.timeline')"
           :title="t('projects.home.projects.timelineTip', { name: project.name })"
           :data-testid="`home.card.project.${project.id}.timeline`"
-          @click="ui.showTimeline(project.id, {})"
+          @click="showProject(ctx.pages, project.id, { timeline: {} })"
           ><History class="size-[13px]" aria-hidden="true"
         /></CommonButton>
       </template>

@@ -1,0 +1,35 @@
+import { RUNGS, type EffectiveSafetyPolicy, type RiskClass } from '@suite/contracts';
+
+// An environment's protection as one or two short sentences (UI design pass, UI-9, board ProjPage): what asks first
+// before changes, deletions and deploys, grouped by how careful it is, lightest first. From the effective policy, so a
+// team's floor shows too.
+
+const SUBJECTS: readonly (readonly [RiskClass, string])[] = [
+  ['write', 'changes'],
+  ['destructive', 'deletions'],
+  ['deploy', 'deploys'],
+];
+
+type Translate = (key: string, params?: Record<string, unknown>) => string;
+
+export function protectionSentence(
+  policy: Pick<EffectiveSafetyPolicy, 'rungs' | 'flags'>,
+  t: Translate,
+  locale: string,
+): string {
+  const list = new Intl.ListFormat(locale, { type: 'conjunction' });
+  const sentences = policy.flags.readOnlyByDefault ? [t('projects.protection.readOnly')] : [];
+  for (const rung of RUNGS) {
+    const subjects = SUBJECTS.filter(([riskClass]) => policy.rungs[riskClass] === rung).map(([, subject]) =>
+      t(`projects.protection.subject.${subject}`),
+    );
+    if (subjects.length === 0) continue;
+    const named = list.format(subjects);
+    sentences.push(
+      t(`projects.protection.rung.${rung}`, {
+        subjects: named.charAt(0).toLocaleUpperCase(locale) + named.slice(1),
+      }),
+    );
+  }
+  return sentences.join(' ');
+}

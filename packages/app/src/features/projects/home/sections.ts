@@ -1,5 +1,6 @@
 import type { FeatureContext } from '#app/shell/types';
 import { useProjectsFlag } from '../composables/flag';
+import { showProject } from '../composables/page';
 import { useActivityStore } from '../stores/activity';
 import { useProjectsStore } from '../stores/projects';
 import { useServersStore } from '../stores/servers';
@@ -56,7 +57,7 @@ export function registerHomeSections(ctx: FeatureContext): () => void {
         icon: 'arrow',
         run: () => {
           const project = timelineProject();
-          if (project) ui.showTimeline(project.id, {});
+          if (project) showProject(ctx.pages, project.id, { timeline: {} });
         },
       },
     }),

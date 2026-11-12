@@ -5,7 +5,7 @@ A site that works on your computer can still fail on the server: a `.env` key th
 ## Compare a site
 
 1. Open a site that belongs to a [Project](../guide/projects.md) with an environment that isn't local, such as production.
-2. Click **Compare with the server…** in the site's **···** menu. From the [Projects overview](../guide/projects.md#the-projects-overview), an environment's **Compare a site with its server** does the same.
+2. Click **Compare with the server…** in the site's **···** menu. From the [Projects overview](../guide/projects.md#the-projects-overview), **Compare a site with its server** in an environment's **···** menu does the same.
 3. Choose the **Environment**. It starts on production, else the first one that isn't local.
 4. Click **Compare**.
 
