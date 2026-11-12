@@ -104,6 +104,11 @@ test('exports settings and imports them back', async ({ page }) => {
   await page.getByTestId('settings.setting.grid.nullText.reset').click();
   await expect(nullText).toHaveValue('NULL');
   await page.getByTestId('settings.import.file').setInputFiles(path);
+  // The import previews what changes and applies nothing until Apply (UI clarity audit item 22).
+  await expect(page.getByTestId('settings.import.change.grid.nullText')).toContainText('(null)');
+  await expect(nullText).toHaveValue('NULL');
+  await page.getByTestId('settings.import.apply').click();
+  await expect(page.getByTestId('settings.import.preview')).toHaveCount(0);
   await expect(nullText).toHaveValue('(null)');
 
   await page.getByTestId('settings.import.file').setInputFiles({

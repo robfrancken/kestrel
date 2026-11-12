@@ -59,6 +59,8 @@ test("the engine picker's Get more drivers opens the section", async ({ page }) 
   await openApp(page, app, { scenario: 'plugins' });
   await runFromPalette(page, 'New connection…');
   await expect(page.getByTestId('connections.form.body')).toBeVisible();
+  // The link shows with every engine, after "More…" (UI-4a).
+  await page.getByTestId('connections.form.engine.more').click();
   await page.getByTestId('connections.form.engine.getMore').click();
   await expect(page.getByTestId('plugins.tabs')).toBeVisible();
   await expect(page.getByTestId('plugins.row.csv-files')).toBeVisible();
