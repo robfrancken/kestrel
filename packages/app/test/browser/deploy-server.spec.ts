@@ -166,8 +166,9 @@ test('the TLS email is gone once the sheet that shows it closes, and Issue links
   await openDeploy(page);
   await openServer(page, STAGING);
   await page.getByTestId('deploy.server.tabs.sites').click();
-  // shop-staging has a certificate: remove it first, so the site can be issued one.
+  // shop-staging has a certificate: remove it first (it asks before the change set opens), so the site can be issued one.
   await page.getByTestId('deploy.server.site.staging.tls').click();
+  await page.getByTestId('shell.dialog.confirm').click();
   await page.getByTestId('deploy.changes.apply').click();
   await page.getByTestId('projects.confirm.run').click();
   await expect(page.getByTestId('deploy.job.state')).toHaveText('Succeeded', { timeout: 30_000 });
