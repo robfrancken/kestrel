@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { repoSlug, type RateLimitedData, type RemoteForbiddenData } from '@suite/contracts';
-import { CommonButton, CommonKbd } from '@suite/ui-kit';
+import { CommonButton } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -9,10 +9,8 @@ import { useHostText } from '../composables/nouns';
 import type { EmptyState as State } from '../composables/model';
 import { useReviewStore } from '../stores/review';
 
-// The session panel's empty states (review design §4.2): one sentence and at most one primary action each.
-const props = defineProps<{ state: State }>();
-/** The list's keys: move, and open. */
-const KEYS = ['↑', '↓', '↵'];
+// The page of pull requests' empty states (review design §4.2): one sentence and at most one primary action each.
+const props = defineProps<{ state: Exclude<State, 'noSelection'> }>();
 const { t } = useI18n();
 const ht = useHostText();
 const store = useReviewStore();
@@ -48,7 +46,7 @@ const sentence = computed(() => {
         },
       );
     default:
-      return ht('review.empty.noSelection');
+      return '';
   }
 });
 
@@ -91,7 +89,7 @@ const action = computed((): { label: string; run(): void } | null => {
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-1 flex-col p-4" :data-testid="`review.empty.${state}`">
+  <div class="flex flex-col" :data-testid="`review.empty.${state}`">
     <EmptyState
       v-if="state === 'error' && store.pullsError"
       :title="t('review.error.pulls')"
@@ -104,9 +102,6 @@ const action = computed((): { label: string; run(): void } | null => {
           action.label
         }}</CommonButton>
       </div>
-      <p v-if="state === 'noSelection'" class="text-text-3 flex items-center justify-center gap-1 text-xs">
-        <CommonKbd v-for="key in KEYS" :key="key">{{ key }}</CommonKbd>
-      </p>
     </EmptyState>
   </div>
 </template>

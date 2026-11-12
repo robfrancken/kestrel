@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 
 import { openApp, test, type MockApp } from './_harness';
+import { showBranchPlan } from './_harness/sites';
 
 // Review design §3.4 and §4.1 (WP 14.7): Run locally through sites, on the mock's `review` scenario (the shop
 // Project's repository acme/shop, #128 by ana-dev). Run locally hands the pull request to sites' Run branch dialog,
@@ -57,6 +58,7 @@ test("Run locally opens sites' Run branch dialog pre-filled with #128, and the t
   const dialog = page.getByTestId('sites.branch.dialog');
   await expect(dialog).toBeVisible();
   await expect(page.getByTestId('sites.branch.branch')).toHaveValue('pr-128');
+  await showBranchPlan(page);
   await expect(page.getByTestId('sites.branch.plan.step.fetch')).toContainText('refs/pull/128/head');
   // Nothing runs on arrival.
   await expect(page.locator('[data-testid^="sites.branch.progress."]')).toHaveCount(0);

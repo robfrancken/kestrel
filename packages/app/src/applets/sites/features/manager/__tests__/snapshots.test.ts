@@ -131,7 +131,8 @@ describe('a branch site’s Snapshots', () => {
     app = await mountSites();
     await showSites(app);
     await click(`sites.sidebar.site.${SITE_IDS.shop}`);
-    await waitFor('sites.tabs.overview');
+    await click('sites.overview.details');
+    await waitFor('sites.tabs.logs');
     expect(byTestId('sites.tabs.snapshots')).toBeNull();
   });
 });

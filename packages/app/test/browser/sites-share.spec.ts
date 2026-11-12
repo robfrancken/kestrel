@@ -3,6 +3,7 @@ import { expect, type Page } from '@playwright/test';
 import { encode } from 'uqr';
 
 import { openApp, test, type MockApp } from './_harness';
+import { openSiteMenu, siteMenu } from './_harness/sites';
 
 // WP 13.18c (local sites Phase 3 plan §3.4, PR 15): the Share dialog, its QR code, the indicators and the tunnel tokens
 // on the mock. The dialog starts at 60 minutes with the key on and Record visitors off; the key off warns; shop's Vite
@@ -32,7 +33,7 @@ async function openSites(
 }
 
 async function openDialog(page: Page): Promise<void> {
-  await page.getByTestId('sites.header.share').click();
+  await siteMenu(page, 'share');
   await expect(page.getByTestId('sites.share.dialog')).toBeVisible();
 }
 
@@ -111,7 +112,12 @@ test('a shared site shows the pill, the sidebar and Home badges, and Stop ends i
 
   await expect(page.getByTestId('sites.header.sharedPill')).toHaveCount(0);
   await expect(page.getByTestId(`sites.sidebar.shared.${SHOP}`)).toHaveCount(0);
+  // The dialog stays open on the stopped share; Share… is back in the ··· menu.
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('sites.share.dialog')).toBeHidden();
+  await openSiteMenu(page);
   await expect(page.getByTestId('sites.header.share')).toBeVisible();
+  await page.keyboard.press('Escape');
 });
 
 test('a tunnel token is saved, never shown again, and cleared', async ({ page }) => {
@@ -126,13 +132,14 @@ test('a tunnel token is saved, never shown again, and cleared', async ({ page })
   await expect(field).toHaveValue('');
   await expect(page.getByTestId('sites.share.dialog')).not.toContainText('DISTINCT');
   await page.getByTestId('sites.share.token.ngrok.clear').click();
+  // Delete asks first (UI clarity audit 2, item 1).
+  await page.getByTestId('shell.dialog.confirm').click();
   await expect(page.getByTestId('sites.share.token.ngrok.state')).toContainText('No token saved');
 });
 
 test('works from the keyboard alone', async ({ page }) => {
   await openSites(page);
-  await page.getByTestId('sites.header.share').focus();
-  await page.keyboard.press('Enter');
+  await siteMenu(page, 'share');
   await expect(page.getByTestId('sites.share.dialog')).toBeVisible();
   // LAN is the default way.
   await expect(page.getByTestId('sites.share.kind.lan')).toHaveAttribute('aria-checked', 'true');

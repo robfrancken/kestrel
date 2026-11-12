@@ -258,7 +258,7 @@ describe('Export evidence…', () => {
     const shown = toasts();
     await pick('refunds', [png()]);
     await until(() => thumbs('refunds').length === 1);
-    await click('review.session.menu');
+    await click('review.session.header.more');
     await click('review.evidence.export');
     const input = (await waitFor('shell.dialog.input')) as HTMLInputElement;
     input.value = '/Users/ana/Desktop';

@@ -40,6 +40,8 @@ describe('modes', () => {
   it('starts the session over in another mode, only after a confirmation', async () => {
     await startIn('qa');
     const first = useSessionStore().session!.id;
+    // On a session, the mode is under "More".
+    await click('review.session.more.toggle');
     await click('review.session.mode.product');
     await click('shell.dialog.cancel');
     await settle();
@@ -55,8 +57,12 @@ describe('product mode', () => {
   it('words the results plainly, opens step details, and shows no commit', async () => {
     await startIn('product');
     const steps = byTestId('review.checklist.steps')!;
-    for (const word of ['Works', 'Doesn’t work', 'Couldn’t check', 'Not relevant'])
-      expect(steps.textContent).toContain(word);
+    const first = useSessionStore().session!.steps[0]!.id;
+    expect(byTestId(`review.step.${first}.pass`)?.textContent?.trim()).toBe('Works');
+    expect(byTestId(`review.step.${first}.fail`)?.textContent?.trim()).toBe('Doesn’t work');
+    await click(`review.step.${first}.more`);
+    expect(byTestId(`review.step.${first}.blocked`)?.textContent?.trim()).toBe('Couldn’t check');
+    expect(byTestId(`review.step.${first}.na`)?.textContent?.trim()).toBe('Not relevant');
     expect(steps.textContent).not.toContain('Pass');
     const withDetail = useSessionStore().session!.steps.find((step) => step.detail !== null);
     if (withDetail) expect(byTestId(`review.step.${withDetail.id}.detail`)).not.toBeNull();

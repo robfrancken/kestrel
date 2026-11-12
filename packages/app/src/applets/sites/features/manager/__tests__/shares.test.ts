@@ -7,7 +7,7 @@ import { attachManager } from '../composables/context';
 import { keyedUrl, minutesLeft, shareActive, usesVite } from '../composables/shares';
 import catalog from '../locales/en.json';
 import { useSharesStore } from '../stores/shares';
-import { byTestId, mountSites, showSites, SITE_IDS, waitFor, type TestApp } from './helpers';
+import { byTestId, menuItem, mountSites, showSites, SITE_IDS, waitFor, type TestApp } from './helpers';
 
 // The Share dialog's logic (local sites Phase 3 plan §3.4, PR 15): the key rides only in the URL the dialog builds for
 // Copy and the QR code; minutes left count up to the next minute; a site with Vite's dev server gets the warning. A
@@ -170,7 +170,7 @@ describe('the Share dialog', () => {
     app = await mountSites();
     await showSites(app);
     byTestId(`sites.sidebar.site.${SITE_IDS.shop}`)!.click();
-    (await waitFor('sites.header.share')).click();
+    await menuItem('sites.header.share');
     await waitFor('sites.share.dialog');
 
     expect((byTestId('sites.share.minutes') as HTMLSelectElement).value).toBe('60');

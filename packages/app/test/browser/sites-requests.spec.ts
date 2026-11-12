@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 
 import { openApp, test, type MockApp } from './_harness';
+import { siteTab } from './_harness/sites';
 
 // WP 13.20e (capture and snapshot design §8.4): shop's Requests tab on the mock. The list hides assets until asked,
 // filters by status; a request shows whole, its HTML answer as source text, never rendered; recording the app side
@@ -24,7 +25,7 @@ async function openRequests(page: Page, settings: Record<string, unknown> = {}):
   await openApp(page, app, { scenario: 'sites', settings });
   await page.getByTestId('shell.switcher.sites').click();
   await page.getByTestId(`sites.sidebar.site.${SHOP}`).click();
-  await page.getByTestId('sites.tabs.requests').click();
+  await siteTab(page, 'requests');
   await expect(page.getByTestId('sites.requests.list')).toBeVisible();
   await expect(row(page, '/orders')).toBeVisible();
 }

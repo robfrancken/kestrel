@@ -3,6 +3,7 @@ import { expect, type Page } from '@playwright/test';
 import { brand } from '@suite/brand';
 
 import { openApp, test, type MockApp } from './_harness';
+import { siteMenu } from './_harness/sites';
 
 // WP 13.21b (local sites Phase 3 plan §3.5, workflow 12, PR 17): the parity view on the mock. A
 // sites.compareEnvironment link for shop's production opens it, and it reads nothing until Compare is pressed; then
@@ -57,7 +58,7 @@ test('a link for shop’s production opens the view, which compares only on the 
 
 test('staging has no linked server: its plain message shows', async ({ page }) => {
   await openShop(page);
-  await page.getByTestId('sites.header.compare').click();
+  await siteMenu(page, 'compare');
   await page.getByTestId('sites.parity.environment').selectOption('staging');
   await page.getByTestId('sites.parity.refresh').click();
   await expect(page.getByTestId('sites.parity.problem')).toContainText(
@@ -67,8 +68,7 @@ test('staging has no linked server: its plain message shows', async ({ page }) =
 
 test('works from the keyboard alone', async ({ page }) => {
   await openShop(page);
-  await page.getByTestId('sites.header.compare').focus();
-  await page.keyboard.press('Enter');
+  await siteMenu(page, 'compare');
   await expect(page.getByTestId('sites.parity.view')).toBeVisible();
   await page.getByTestId('sites.parity.refresh').focus();
   await page.keyboard.press('Enter');
@@ -86,7 +86,7 @@ for (const [theme, kind] of [
     await page.emulateMedia({ colorScheme: kind, reducedMotion: 'reduce' });
     const pick = kind === 'dark' ? 'appearance.darkTheme' : 'appearance.lightTheme';
     await openShop(page, { 'appearance.theme': kind, [pick]: theme });
-    await page.getByTestId('sites.header.compare').click();
+    await siteMenu(page, 'compare');
     await page.getByTestId('sites.parity.refresh').click();
     await expect(page.getByTestId('sites.parity.php')).toBeVisible();
     expect(await serious(page)).toEqual([]);

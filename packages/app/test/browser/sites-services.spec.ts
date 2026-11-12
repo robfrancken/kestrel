@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 
 import { openApp, test, type MockApp } from './_harness';
+import { openSiteDetails, showSiteChecks, siteTab } from './_harness/sites';
 
 // WP 13.12c (local sites design §8, §10.4, §11.1): the health ladder with the first failing rung's one action and
 // Check migrations, the Services tab (start, stop, one-shot logs as text, Add services with its .env lines and Copy, no
@@ -53,6 +54,9 @@ test("the ladder marks the first failing rung with its one action; composer inst
 }) => {
   await openSites(page);
   await showSite(page, SITES.api, 'api');
+  // UI-6: the first failing rung is the page's one notice, with its action; the ladder shows under "N checks pass".
+  await expect(page.getByTestId('sites.notice')).toContainText('vendor/ is missing');
+  await showSiteChecks(page);
   const vendor = page.getByTestId('sites.health.vendor');
   await expect(vendor).toHaveAttribute('data-first', 'true');
   await expect(vendor).toContainText('vendor/ is missing');
@@ -68,7 +72,8 @@ test("the ladder marks the first failing rung with its one action; composer inst
   await expect(page.getByTestId('sites.logs.process')).toHaveValue('task-vendor');
   await expect(page.getByTestId('sites.logs.view')).toContainText('Generating optimized autoload files');
   // Once the task is done, vendor/ is there and the next rung (APP_KEY) is first, with its command to copy.
-  await page.getByTestId('sites.tabs.overview').click();
+  await siteTab(page, 'overview');
+  await showSiteChecks(page);
   await expect(page.getByTestId('sites.health.vendor')).toHaveAttribute('data-state', 'ok');
   await expect(page.getByTestId('sites.health.appKey')).toHaveAttribute('data-first', 'true');
   await expect(page.getByTestId('sites.health.appKey.action')).toHaveText('Copy the command');
@@ -76,6 +81,7 @@ test("the ladder marks the first failing rung with its one action; composer inst
 
 test('Check migrations shows the count', async ({ page }) => {
   await openSites(page, { project: true });
+  await showSiteChecks(page);
   const migrations = page.getByTestId('sites.health.migrations');
   await expect(migrations).toContainText('not checked');
   await page.getByTestId('sites.health.migrations.action').click();
@@ -84,7 +90,7 @@ test('Check migrations shows the count', async ({ page }) => {
 
 test('services start and stop, and their logs show as text', async ({ page }) => {
   await openSites(page, { project: true });
-  await page.getByTestId('sites.tabs.services').click();
+  await siteTab(page, 'services');
   await expect(page.getByTestId('sites.services.runtime')).toContainText('Docker');
   await expect(page.getByTestId('sites.services.source')).toContainText('compose.yaml');
   await expect(page.getByTestId('sites.services.mysql.ports')).toContainText('127.0.0.1:3306');
@@ -107,7 +113,7 @@ test('services start and stop, and their logs show as text', async ({ page }) =>
 
 test('without Docker, the Services tab says so plainly, with no error toast', async ({ page }) => {
   await openSites(page, { scenario: 'sites-nodocker', project: true });
-  await page.getByTestId('sites.tabs.services').click();
+  await siteTab(page, 'services');
   await expect(page.getByTestId('sites.services.runtime')).toContainText('No Docker or Podman was found');
   await expect(page.getByTestId('sites.services.startAll')).toHaveCount(0);
   await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
@@ -121,7 +127,7 @@ test('Add services writes nothing to the project and shows the .env lines with C
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await openSites(page);
   await showSite(page, SITES.blog, 'blog');
-  await page.getByTestId('sites.tabs.services').click();
+  await siteTab(page, 'services');
   await expect(page.getByTestId('sites.services.source')).toContainText('No compose file');
   await page.getByTestId('sites.services.add').click();
   await page.getByTestId('sites.services.add.kind.postgres').click();
@@ -142,7 +148,7 @@ test('Add services writes nothing to the project and shows the .env lines with C
 
 test('the Laravel log is in the Logs tab, with no Clear', async ({ page }) => {
   await openSites(page, { project: true });
-  await page.getByTestId('sites.tabs.logs').click();
+  await siteTab(page, 'logs');
   await page.getByTestId('sites.logs.process').selectOption('app');
   await expect(page.getByTestId('sites.logs.view')).toContainText('Undefined variable $refund');
   await expect(page.getByTestId('sites.logs.clear')).toHaveCount(0);
@@ -159,6 +165,7 @@ test('the header shows the direct loopback URL beside the *.localhost one', asyn
 test('works from the keyboard alone', async ({ page }) => {
   await openSites(page, { project: true });
   // The tabs are a tablist: Services comes after Recipe.
+  await openSiteDetails(page);
   await page.getByTestId('sites.tabs.recipe').focus();
   await page.keyboard.press('ArrowRight');
   await expect(page.getByTestId('sites.tabs.services')).toHaveAttribute('data-state', 'active');
@@ -172,6 +179,7 @@ test('works from the keyboard alone', async ({ page }) => {
   await expect(page.getByTestId('sites.services.log')).toContainText('ready for connections');
 
   await showSite(page, SITES.blog, 'blog');
+  await openSiteDetails(page);
   await page.getByTestId('sites.tabs.recipe').focus();
   await page.keyboard.press('ArrowRight');
   await expect(page.getByTestId('sites.tabs.services')).toHaveAttribute('data-state', 'active');
@@ -197,20 +205,21 @@ for (const [theme, kind] of [
     const pick = kind === 'dark' ? 'appearance.darkTheme' : 'appearance.lightTheme';
     await openSites(page, { project: true, settings: { 'appearance.theme': kind, [pick]: theme } });
     await expect(page.getByTestId('sites.header.directUrl')).toBeVisible();
+    await showSiteChecks(page);
     await expect(page.getByTestId('sites.health.php')).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath(`sites-health-${theme}.png`) });
-    await page.getByTestId('sites.tabs.services').click();
+    await siteTab(page, 'services');
     await page.getByTestId('sites.services.mysql.toggle').click();
     await expect(page.getByTestId('sites.services.mysql')).toContainText('Running');
     await page.getByTestId('sites.services.mysql.logs').click();
     await expect(page.getByTestId('sites.services.log')).toContainText('ready for connections');
     await page.screenshot({ path: testInfo.outputPath(`sites-services-${theme}.png`) });
     await showSite(page, SITES.api, 'api');
-    await page.getByTestId('sites.tabs.overview').click();
+    await siteTab(page, 'overview');
     await expect(page.getByTestId('sites.health.vendor.action')).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath(`sites-ladder-${theme}.png`) });
     await showSite(page, SITES.blog, 'blog');
-    await page.getByTestId('sites.tabs.services').click();
+    await siteTab(page, 'services');
     await page.getByTestId('sites.services.add').click();
     await page.getByTestId('sites.services.add.kind.mysql').click();
     await page.getByTestId('sites.services.add.submit').click();

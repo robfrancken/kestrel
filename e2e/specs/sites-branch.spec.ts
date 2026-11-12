@@ -315,7 +315,9 @@ test(
       await links.open();
       await expect(sites.branchDialog).toBeVisible();
       await expect(sites.branchField).toHaveValue('feature-x');
-      await expect(sites.planStep('worktree')).toContainText('feature-x', { timeout: 30_000 });
+      await expect(page.getByTestId('sites.branch.plan.more.toggle')).toBeVisible({ timeout: 30_000 });
+      await sites.showPlan();
+      await expect(sites.planStep('worktree')).toContainText('feature-x');
       await expect(sites.progress()).toHaveCount(0);
       const core = reconnectingCoreClient(page);
       expect(await core.sites.branches.get({ projectId, branch: 'feature-x' })).toBeNull();

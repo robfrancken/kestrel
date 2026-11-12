@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 
 import { openApp, test, type MockApp } from './_harness';
+import { openSiteDetails, siteTab } from './_harness/sites';
 
 // WP 13.12b (local sites design §4.3, §10.1, §11.1, SITES-11): the sites applet's Recipe tab and personal processes on
 // the mock's `sites` scenario. shop's project file has a recipe with a manual horizon that main's box hasn't approved
@@ -57,11 +58,12 @@ const serious = async (page: Page): Promise<string[]> => {
     .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
 };
 
-const toast = (page: Page) => page.locator('[data-sonner-toast]');
+// The Save toast, among others (api's crash loop says so in a toast of its own).
+const savedToast = (page: Page) => page.locator('[data-sonner-toast]', { hasText: 'Saved to' });
 
 test('shop’s recipe: the file’s processes, and the approval the next start needs', async ({ page }) => {
   await openSites(page, { project: PROJECTS.shop });
-  await page.getByTestId('sites.tabs.recipe').click();
+  await siteTab(page, 'recipe');
   await expect(page.getByTestId('sites.recipe.state')).toContainText('project.json');
   await expect(page.getByTestId('sites.recipe.approval')).toContainText('asks before it runs');
   await expect(page.getByTestId('sites.recipe.approval')).toContainText('horizon: {php} artisan horizon');
@@ -74,10 +76,10 @@ test('shop’s recipe: the file’s processes, and the approval the next start n
   await expect(page.getByTestId('sites.recipe.services.start')).toHaveValue('mysql redis mailpit');
   await expect(page.getByTestId('sites.recipe.branch.setup')).toHaveValue('{php} artisan storage:link');
   // The Overview says where a process comes from.
-  await page.getByTestId('sites.tabs.overview').click();
+  await siteTab(page, 'overview');
   await expect(page.getByTestId('sites.process.horizon.origin')).toHaveText('Recipe');
   await expect(page.getByTestId('sites.process.web.origin')).toHaveCount(0);
-  await page.getByTestId('sites.tabs.recipe').click();
+  await siteTab(page, 'recipe');
   expect(await serious(page)).toEqual([]);
 });
 
@@ -85,7 +87,7 @@ test('Write project file writes the edited recipe; the toast names the file and 
   page,
 }) => {
   await openSites(page, { project: PROJECTS.shop });
-  await page.getByTestId('sites.tabs.recipe').click();
+  await siteTab(page, 'recipe');
   const run = page.getByTestId('sites.recipe.process.horizon.run');
   await run.fill('{php} artisan horizon "--environment=local');
   await expect(page.getByTestId('sites.recipe.process.horizon.run.error')).toBeVisible();
@@ -93,8 +95,8 @@ test('Write project file writes the edited recipe; the toast names the file and 
   await run.fill('{php} artisan horizon --environment=local');
   await page.getByTestId('sites.recipe.php').fill('^8.4');
   await page.getByTestId('sites.recipe.save').click();
-  await expect(toast(page)).toContainText('Saved to');
-  await expect(toast(page)).toContainText('project.json');
+  await expect(savedToast(page)).toContainText('Saved to');
+  await expect(savedToast(page)).toContainText('project.json');
   await expect(page.getByTestId('sites.recipe.approval')).toContainText(
     'horizon: {php} artisan horizon --environment=local',
   );
@@ -105,7 +107,7 @@ test('adds and removes recipe processes: a new one is saved, a detected one is t
   page,
 }) => {
   await openSites(page, { project: PROJECTS.shop });
-  await page.getByTestId('sites.tabs.recipe').click();
+  await siteTab(page, 'recipe');
   await page.getByTestId('sites.recipe.addProcess').click();
   await page.getByTestId('sites.recipe.newProcess.key').fill('app');
   await page.getByTestId('sites.recipe.newProcess.run').fill('{php} artisan reverb:start');
@@ -123,9 +125,9 @@ test('adds and removes recipe processes: a new one is saved, a detected one is t
   await page.getByTestId('sites.recipe.process.queue.remove').click();
   await expect(page.getByTestId('sites.recipe.process.queue.restore')).toBeVisible();
   await page.getByTestId('sites.recipe.save').click();
-  await expect(toast(page)).toContainText('Saved to');
+  await expect(savedToast(page)).toContainText('Saved to');
   await expect(page.getByTestId('sites.recipe.process.queue.restore')).toBeVisible();
-  await page.getByTestId('sites.tabs.overview').click();
+  await siteTab(page, 'overview');
   await expect(page.getByTestId('sites.process.reverb.origin')).toHaveText('Recipe');
   await expect(page.getByTestId('sites.process.horizon')).toHaveCount(0);
   await expect(page.getByTestId('sites.process.queue')).toHaveCount(0);
@@ -135,7 +137,7 @@ test('with no recipe, the suggestion and its sources show; with no project file,
   page,
 }) => {
   await newProjectSite(page, '/Users/dev/Code/site', 'site');
-  await page.getByTestId('sites.tabs.recipe').click();
+  await siteTab(page, 'recipe');
   await expect(page.getByTestId('sites.recipe.state')).toContainText('No recipe yet');
   await expect(page.getByTestId('sites.recipe.suggestion.source.detected')).toContainText('processes.dev');
   await expect(page.getByTestId('sites.recipe.process.dev.run')).toHaveValue(/^\{pm\} run dev/);
@@ -145,7 +147,7 @@ test('with no recipe, the suggestion and its sources show; with no project file,
   await page.getByTestId('sites.recipe.save').click();
   await expect(page.getByTestId('shell.dialog.confirm')).toBeVisible();
   await page.getByTestId('shell.dialog.confirm').click();
-  await expect(toast(page).filter({ hasText: 'Saved to' })).toBeVisible();
+  await expect(savedToast(page).filter({ hasText: 'Saved to' })).toBeVisible();
   await expect(page.getByTestId('sites.recipe.state')).toContainText('project.json');
   await expect(page.getByTestId('sites.recipe.suggestion.source.detected')).toHaveCount(0);
   // Its process is now the recipe's, and running it asks main's box first.
@@ -158,11 +160,11 @@ test('a site without a Project keeps its own processes in Settings; they show wi
   await openSites(page);
   await page.getByTestId(`sites.sidebar.site.${SITES.blog}`).click();
   await expect(page.getByTestId('sites.header.name')).toHaveText('blog');
-  await page.getByTestId('sites.tabs.recipe').click();
+  await siteTab(page, 'recipe');
   await expect(page.getByTestId('sites.recipe.state')).toContainText('Project');
   await expect(page.getByTestId('sites.recipe.save')).toHaveCount(0);
 
-  await page.getByTestId('sites.tabs.settings').click();
+  await siteTab(page, 'settings');
   await page.getByTestId('sites.settings.addProcess').click();
   await page.getByTestId('sites.settings.newProcess.key').fill('tail');
   await page.getByTestId('sites.settings.newProcess.run').fill('tail -f storage/logs/app.log');
@@ -170,12 +172,12 @@ test('a site without a Project keeps its own processes in Settings; they show wi
   await expect(page.getByTestId('sites.settings.process.tail.run')).toHaveValue(
     'tail -f storage/logs/app.log',
   );
-  await page.getByTestId('sites.tabs.overview').click();
+  await siteTab(page, 'overview');
   await expect(page.getByTestId('sites.process.tail.origin')).toHaveText('Yours');
   await expect(page.getByTestId('sites.process.tail')).toContainText('tail -f storage/logs/app.log');
 
   // Editing the command saves it (a command the contract refuses says why and isn't saved); Remove drops it again.
-  await page.getByTestId('sites.tabs.settings').click();
+  await siteTab(page, 'settings');
   const run = page.getByTestId('sites.settings.process.tail.run');
   await run.fill('/usr/bin/tail -f storage/logs/app.log');
   await run.press('Enter');
@@ -183,12 +185,12 @@ test('a site without a Project keeps its own processes in Settings; they show wi
   await run.fill('tail -n 50 -f storage/logs/app.log');
   await run.press('Enter');
   await expect(page.getByTestId('sites.settings.process.tail.run.error')).toHaveCount(0);
-  await page.getByTestId('sites.tabs.overview').click();
+  await siteTab(page, 'overview');
   await expect(page.getByTestId('sites.process.tail')).toContainText('tail -n 50 -f storage/logs/app.log');
-  await page.getByTestId('sites.tabs.settings').click();
+  await siteTab(page, 'settings');
   await page.getByTestId('sites.settings.process.tail.remove').click();
   await expect(page.getByTestId('sites.settings.process.tail.run')).toHaveCount(0);
-  await page.getByTestId('sites.tabs.overview').click();
+  await siteTab(page, 'overview');
   await expect(page.getByTestId('sites.process.tail')).toHaveCount(0);
 });
 
@@ -204,7 +206,7 @@ test('a folder it can’t serve offers Add a process, which opens Settings to ad
   await page.getByTestId('sites.settings.newProcess.run').fill('{php} -S 127.0.0.1:{port}');
   await page.getByTestId('sites.settings.newProcess.port').click();
   await page.getByTestId('sites.settings.newProcess.add').click();
-  await page.getByTestId('sites.tabs.overview').click();
+  await siteTab(page, 'overview');
   await expect(page.getByTestId('sites.empty.unknown')).toHaveCount(0);
   await expect(page.getByTestId('sites.process.web.origin')).toHaveText('Yours');
 });
@@ -212,6 +214,7 @@ test('a folder it can’t serve offers Add a process, which opens Settings to ad
 test('works from the keyboard alone', async ({ page }) => {
   await openSites(page, { project: PROJECTS.shop });
   // The tabs are a tablist: arrows move between them, and Recipe comes after Settings.
+  await openSiteDetails(page);
   await page.getByTestId('sites.tabs.settings').focus();
   await page.keyboard.press('ArrowRight');
   await expect(page.getByTestId('sites.tabs.recipe')).toHaveAttribute('data-state', 'active');
@@ -230,12 +233,13 @@ test('works from the keyboard alone', async ({ page }) => {
   );
   await page.getByTestId('sites.recipe.save').focus();
   await page.keyboard.press('Enter');
-  await expect(toast(page)).toContainText('Saved to');
+  await expect(savedToast(page)).toContainText('Saved to');
   await expect(page.getByTestId('sites.recipe.approval')).toContainText(
     'horizon: {php} artisan horizon --quiet',
   );
 
   // Settings: Add a process, typed and added with Enter.
+  await openSiteDetails(page);
   await page.getByTestId('sites.tabs.recipe').focus();
   await page.keyboard.press('ArrowLeft');
   await expect(page.getByTestId('sites.tabs.settings')).toHaveAttribute('data-state', 'active');
@@ -258,10 +262,10 @@ for (const [theme, kind] of [
     await page.emulateMedia({ colorScheme: kind, reducedMotion: 'reduce' });
     const pick = kind === 'dark' ? 'appearance.darkTheme' : 'appearance.lightTheme';
     await openSites(page, { project: PROJECTS.shop, settings: { 'appearance.theme': kind, [pick]: theme } });
-    await page.getByTestId('sites.tabs.recipe').click();
+    await siteTab(page, 'recipe');
     await expect(page.getByTestId('sites.recipe.approval')).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath(`sites-recipe-${theme}.png`), fullPage: true });
-    await page.getByTestId('sites.tabs.settings').click();
+    await siteTab(page, 'settings');
     await page.getByTestId('sites.settings.addProcess').click();
     await page.getByTestId('sites.settings.newProcess.key').fill('pail');
     await page.getByTestId('sites.settings.newProcess.run').fill('{php} artisan pail');
@@ -271,7 +275,7 @@ for (const [theme, kind] of [
       path: testInfo.outputPath(`sites-settings-processes-${theme}.png`),
       fullPage: true,
     });
-    await page.getByTestId('sites.tabs.overview').click();
+    await siteTab(page, 'overview');
     await expect(page.getByTestId('sites.process.pail.origin')).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath(`sites-overview-origins-${theme}.png`) });
   });
