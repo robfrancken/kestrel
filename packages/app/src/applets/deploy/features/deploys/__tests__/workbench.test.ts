@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { whyNot } from '#app/shell/__tests__/harness';
-import { inert } from '#app/shell/__tests__/tooltip';
+import { inert, reasonOf } from '#app/shell/__tests__/tooltip';
 import { useRunStore } from '../stores/run';
 import { useDeployUiStore } from '../stores/ui';
 import {
@@ -283,6 +283,79 @@ describe('the recipe', () => {
     const section = (saved[0] as { section: { recipe: { php: string; site?: unknown } } }).section;
     expect(section.recipe.php).toBe('8.4');
     expect(textOf('deploy.recipe.file')).toContain('project.json');
+  });
+});
+
+describe('the recipe’s smoke checks', () => {
+  it('adds, edits and removes checks, validated by the contract before save', async () => {
+    app = await mountDeploy();
+    await showDeploy(app, 'deploy.target.staging');
+    await showTab('recipe');
+    expect(((await waitFor('deploy.recipe.smoke.0.name')) as HTMLInputElement).value).toBe(
+      'Users table answers',
+    );
+    expect(((await waitFor('deploy.recipe.smoke.0.value')) as HTMLInputElement).value).toBe('0');
+    await click('deploy.recipe.smoke.1.remove');
+    await click('deploy.recipe.smoke.add');
+    await type('deploy.recipe.smoke.2.id', 'Not an id');
+    expect(textOf('deploy.recipe.smoke.2.id.error')).not.toBe('');
+    expect(inert('deploy.recipe.save')).toBe(true);
+    await type('deploy.recipe.smoke.2.id', 'config');
+    await type('deploy.recipe.smoke.2.name', 'Config cached');
+    await click('deploy.recipe.smoke.2.kind.code');
+    expect(((await waitFor('deploy.recipe.smoke.2.expect')) as HTMLSelectElement).value).toBe('noException');
+    await type('deploy.recipe.smoke.2.expect', 'truthy');
+    await type('deploy.recipe.smoke.2.text', 'return app()->configurationIsCached();');
+    expect(byTestId('deploy.recipe.smoke.2.id.error')).toBeNull();
+    const saved = watchParams(app, 'deploy.recipe.save');
+    await click('deploy.recipe.save');
+    await until(() => saved.length === 1);
+    const { recipe } = (saved[0] as { section: { recipe: { smoke?: { checks: { id: string }[] } } } })
+      .section;
+    expect(recipe.smoke?.checks.map((check) => check.id)).toEqual(['users', 'orders-today', 'config']);
+    expect(recipe.smoke?.checks[2]).toEqual({
+      id: 'config',
+      name: 'Config cached',
+      kind: 'code',
+      code: 'return app()->configurationIsCached();',
+      expect: 'truthy',
+    });
+  });
+
+  it('stops adding at the contract’s limit, saying why', async () => {
+    app = await mountDeploy();
+    await showDeploy(app, 'deploy.target.staging');
+    await showTab('recipe');
+    for (let i = 3; i < 20; i++) await click('deploy.recipe.smoke.add');
+    expect(inert('deploy.recipe.smoke.add')).toBe(true);
+    expect(reasonOf('deploy.recipe.smoke.add')).toContain('20');
+  });
+});
+
+describe('the recipe’s environment overrides', () => {
+  it('shows each environment’s overrides in its fold, and saves the ones set', async () => {
+    app = await mountDeploy();
+    await showDeploy(app, 'deploy.target.staging');
+    await showTab('recipe');
+    expect(textOf('deploy.recipe.env.staging.overrides')).toBe('Overrides for Staging');
+    expect(((await waitFor('deploy.recipe.overrides.staging.health')) as HTMLSelectElement).value).toBe('on');
+    expect(((await waitFor('deploy.recipe.overrides.staging.healthUrl')) as HTMLInputElement).value).toBe(
+      'https://staging.shop.example.com/up',
+    );
+    await type('deploy.recipe.overrides.staging.build', 'composer install');
+    await type('deploy.recipe.overrides.staging.health', 'off');
+    expect(byTestId('deploy.recipe.overrides.staging.healthUrl')).toBeNull();
+    await type('deploy.recipe.overrides.production.afterSwitch', 'php artisan up\u0007');
+    expect(textOf('deploy.recipe.overrides.production.afterSwitch.error')).not.toBe('');
+    await type('deploy.recipe.overrides.production.afterSwitch', '');
+    const saved = watchParams(app, 'deploy.recipe.save');
+    await click('deploy.recipe.save');
+    await until(() => saved.length === 1);
+    const { environments } = (
+      saved[0] as { section: { environments: Record<string, { overrides?: unknown }> } }
+    ).section;
+    expect(environments['staging']?.overrides).toEqual({ build: ['composer install'], healthCheck: null });
+    expect(environments['production']?.overrides).toBeUndefined();
   });
 });
 

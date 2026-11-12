@@ -1,6 +1,7 @@
 import {
   toSuiteError,
   type ProvisionCheck,
+  type ProvisionContext,
   type ProvisionPlan,
   type ProvisionProfile,
   type ServerAuditFinding,
@@ -30,6 +31,8 @@ import { useProvisionRunsStore } from './runs';
 // PREVIEW_REQUIRED answer, or a plan past its 15 minutes, swaps Provision for Plan again. A run that stopped plans its
 // profile again from the run view. Nothing here starts a job by itself. The Audit tab's Fix (deploy Phase 4 plan §3.3)
 // sets the finding's fields in the form, once it is there, and names the finding above it; the user plans as ever.
+// A Server linked to Project environments plans in the one chosen (WP 15.19), else in its own tag: the plan's hash
+// covers that context, so a plan for another choice is another plan, approved again.
 
 /** A finding's fix from the Audit tab: the fields it sets in the form. */
 export interface AuditFix {
@@ -51,6 +54,8 @@ export const useProvisionStore = defineStore('deploy.server.provision', () => {
   const paste = shallowRef('');
   const keyIssue = shallowRef<SshPublicKeyIssue | 'tooMany' | null>(null);
   const plan = shallowRef<ProvisionPlan | null>(null);
+  /** The linked Project environment the plan is for; null: the Server's own tag. */
+  const context = shallowRef<ProvisionContext | null>(null);
   /** The core no longer holds the plan the user saw: Plan again takes Provision's place. */
   const stale = shallowRef(false);
   const busy = shallowRef(false);
@@ -125,7 +130,11 @@ export const useProvisionStore = defineStore('deploy.server.provision', () => {
   async function planProfile(id: string, profile: ProvisionProfile): Promise<void> {
     busy.value = true;
     const made = await attempt('deploy.provision.error.plan', () =>
-      servers().core.deploy.provision.plan({ serverId: id, profile }),
+      servers().core.deploy.provision.plan({
+        serverId: id,
+        profile,
+        ...(context.value === null ? {} : { context: context.value }),
+      }),
     );
     if (!shows(id)) {
       drop(made ?? null);
@@ -195,7 +204,7 @@ export const useProvisionStore = defineStore('deploy.server.provision', () => {
     serverId.value = null;
     [check.value, checkError.value, draft.value, invalid.value] = [null, null, null, null];
     [paste.value, keyIssue.value, checking.value, busy.value] = ['', null, false, false];
-    [fromAudit.value, pending] = [null, null];
+    [fromAudit.value, pending, context.value] = [null, null, null];
   }
 
   return {
@@ -208,6 +217,7 @@ export const useProvisionStore = defineStore('deploy.server.provision', () => {
     paste,
     keyIssue,
     plan,
+    context,
     stale,
     busy,
     fromAudit,

@@ -17,11 +17,12 @@ import { useTargetsStore } from '../stores/targets';
 import { useDeployUiStore } from '../stores/ui';
 import RecipeEnvironment from './RecipeEnvironment.vue';
 import RecipeField from './RecipeField.vue';
+import RecipeSmokeChecks from './RecipeSmokeChecks.vue';
 
 // The Recipe tab (deploy applet design §3.2, §4.1 "Recipe"): the project file's `deploy` key as a form, validated inline
 // by the contract's schema, and Save to project file, which names the file it writes. Create recipe starts from the
 // core's suggestion (detected facts only). The recipe is the team's: a saved change needs this machine's approval again
-// before it runs (review of #147). Each environment's overrides are kept as the file has them.
+// before it runs (review of #147); so do its smoke checks and each environment's overrides.
 const { t } = useI18n();
 const ctx = useShell();
 const store = useTargetsStore();
@@ -313,6 +314,8 @@ async function save(): Promise<void> {
       />
     </div>
 
+    <RecipeSmokeChecks v-model:checks="form.smoke" :error-of="shownError" @touched="touched = true" />
+
     <fieldset class="border-line grid gap-3 rounded-[var(--suite-radius-card)] border px-3 py-2.5">
       <legend class="text-text-2 px-1 text-xs font-medium">{{ t('deploy.recipe.environments') }}</legend>
       <p class="text-text-3 text-xs">{{ t('deploy.recipe.environmentsHint') }}</p>
@@ -323,6 +326,7 @@ async function save(): Promise<void> {
           :environment="env"
           :error-of="shownError"
           :default-branch="store.project?.detected.defaultBranch ?? ''"
+          :releases="releases"
           @touched="touched = true"
         />
       </template>

@@ -57,6 +57,22 @@ describe('hand-offs', () => {
     expect(useDeployUiStore().runId).toBe('dep_seed_staging_2');
   });
 
+  it('deploy.openTarget opens the environment at the tab its payload names, else at Activity', async () => {
+    app = await mountDeploy();
+    const open = (payload: unknown) =>
+      app!.shell.commands.execute('deploy.openTarget', { environmentKey: 'staging', payload });
+    await open({ tab: 'recipe' });
+    expect(useDeployUiStore().tab).toBe('recipe');
+    await waitFor('deploy.recipe');
+    await open({ tab: 'releases' });
+    expect(useDeployUiStore().tab).toBe('releases');
+    await open({ tab: 'nonsense' });
+    expect(useDeployUiStore().tab).toBe('activity');
+    await open({ tab: 'recipe' });
+    await open(undefined);
+    expect(useDeployUiStore().tab).toBe('activity');
+  });
+
   it('deploy.openDeploy opens a run another window started, which this window then follows', async () => {
     app = await mountDeploy();
     const { deployId } = await otherWindow(app).deploy.start({

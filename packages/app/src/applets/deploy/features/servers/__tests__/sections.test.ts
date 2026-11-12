@@ -97,7 +97,7 @@ describe('Sites', () => {
     expect(byTestId('deploy.changes.warning.handEditedOverwritten')).not.toBeNull();
   });
 
-  it('Review changes and Remove plan the site; Edit in recipe opens the environment', async () => {
+  it('Review changes and Remove plan the site; Edit in recipe opens the environment at its Recipe', async () => {
     app = await staging('sites');
     const planned = watchParams(app, 'deploy.changes.plan');
     await click('deploy.server.site.staging.apply');
@@ -114,6 +114,7 @@ describe('Sites', () => {
     await until(() => byTestId('deploy.changes') === null);
     await click('deploy.server.site.staging.recipe');
     await waitFor('deploy.target.staging');
+    await waitFor('deploy.recipe');
   });
 
   it('links Let’s Encrypt’s Subscriber Agreement beside Issue, opened through the shell (the #293 note)', async () => {

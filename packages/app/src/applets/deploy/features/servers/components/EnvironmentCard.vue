@@ -8,7 +8,7 @@ import { servers } from '../composables/context';
 
 // One linked Project environment in a section (plan §3.4): its name, what its project file says (the slot, read-only)
 // and its actions. The project file is edited in the environment's Recipe, so Edit in recipe opens the environment in
-// the deploys view (deploy.openTarget) when it is the window's Project.
+// the deploys view at its Recipe tab (deploy.openTarget) when it is the window's Project.
 const props = defineProps<{
   section: 'site' | 'workers' | 'cron';
   environment: { projectId: string; environmentKey: string; projectName: string };
@@ -23,6 +23,7 @@ const editRecipe = (): void =>
     .commands.execute('deploy.openTarget', {
       projectId: props.environment.projectId,
       environmentKey: props.environment.environmentKey,
+      payload: { tab: 'recipe' },
     })
     .catch(() => undefined);
 </script>

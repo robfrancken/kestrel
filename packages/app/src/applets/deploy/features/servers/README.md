@@ -38,6 +38,9 @@ the navigation: the sidebar's Servers group runs `deploy.openServer`, its UI sto
   and the plan (`deploy.provision.plan`). Plan reads the form with the contract's schema first, so a pasted key with
   options never reaches the core. Provision sends the hash of the plan on screen, the `provision` rung asks, and the
   run opens in the tab. A `PREVIEW_REQUIRED` answer, or a plan past its 15 minutes, swaps Provision for Plan again.
+  On a Server linked to Project environments, the form's Environment select sends the one chosen as the plan's
+  `context` (its timeline and rung); the default is the Server's own tag, sent as no context. The hash covers the
+  context, so another choice is another plan to approve.
   Discard, or leaving the Server, discards the plan on the core.
 - `stores/audit.ts`: the Audit tab. `deploy.audit.last` when the tab first shows; `deploy.audit.run` only on Run audit
   (read-only, on the Server and here). Fix closes a provisioning run on screen, sets the finding's fields in the
@@ -72,7 +75,7 @@ the navigation: the sidebar's Servers group runs `deploy.openServer`, its UI sto
 - The sections, each through `ServerSection` (rows with their actions; the `sudoRequired` empty state instead without
   root or passwordless sudo):
   - `SitesTab`, `WorkersTab`, `CronTab`: an `EnvironmentCard` per linked environment, with its project file's
-    settings read-only, **Edit in recipe** (`deploy.openTarget`, for the window's own Project), what the Server holds,
+    settings read-only, **Edit in recipe** (`deploy.openTarget` at the Recipe tab, for the window's own Project), what the Server holds,
     and `ManagedFiles`: each managed file with its `DriftBadge`. A hand edit offers Apply (its change set shows the
     edit it replaces) or Keep live, whose sheet shows the hand edit itself: the diff from the text the Server's last
     job wrote there (the job whose file text has the hash the header names, from `deploy.jobs.list` and
@@ -111,7 +114,4 @@ the navigation: the sidebar's Servers group runs `deploy.openServer`, its UI sto
 
 ## Not yet
 
-- **Edit in recipe** runs `deploy.openTarget`, which opens the environment at its Activity: the Recipe tab is one
-  click further. Opening it at Recipe needs `deploy.openTarget` to take a sub-tab (the deploys feature's).
 - `UnifiedDiff.vue` is this feature's own. If another feature needs one, it moves to `packages/app/src/shared/`.
-- A plan is made only for the Server's own tag: a Project environment as its context waits for a way to pick one.

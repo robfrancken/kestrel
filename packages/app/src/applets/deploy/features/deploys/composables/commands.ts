@@ -4,7 +4,7 @@ import { gate } from '#app/shell/gate';
 import type { CommandDefinition, HandoffArgs } from '#app/shell/types';
 import { useRunStore } from '../stores/run';
 import { useTargetsStore } from '../stores/targets';
-import { useDeployUiStore, type TargetTab } from '../stores/ui';
+import { isTargetTab, useDeployUiStore, type TargetTab } from '../stores/ui';
 import { isFinal } from './view';
 
 // The deploys feature's commands (deploy applet design §4.3) and its hand-offs (§3.10). Keys are the applet's own:
@@ -119,12 +119,17 @@ export function deploysCommands(): CommandDefinition<unknown>[] {
       run: (args) => showTarget(args as Envelope, 'releases'),
     },
     {
+      // The environment at the tab the payload names (the servers feature's Edit in recipe asks for 'recipe'), else at
+      // its Activity.
       id: 'deploy.openTarget',
       title: 'deploy.command.openTarget',
       category: 'deploy.category',
       icon: FolderGit2,
       verb: { phrase: 'deploy.verb.open' },
-      run: (args) => showTarget(args as Envelope, 'activity'),
+      run: (args) => {
+        const tab = (args as Envelope<{ tab?: unknown }>)?.payload?.tab;
+        showTarget(args as Envelope, isTargetTab(tab) ? tab : 'activity');
+      },
     },
     {
       id: 'deploy.runChecks',

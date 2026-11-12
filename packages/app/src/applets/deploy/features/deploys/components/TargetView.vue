@@ -9,7 +9,7 @@ import { useReleases } from '../composables/releases';
 import { liveDeployId } from '../composables/smoke-view';
 import { projectFilePath } from '../composables/view';
 import { useTargetsStore } from '../stores/targets';
-import { TARGET_TABS, useDeployUiStore, type TargetTab } from '../stores/ui';
+import { isTargetTab, TARGET_TABS, useDeployUiStore } from '../stores/ui';
 import ActivityTab from './ActivityTab.vue';
 import ChecksTab from './ChecksTab.vue';
 import CiTab from './CiTab.vue';
@@ -49,7 +49,7 @@ const showTabs = computed(
 );
 
 function onTab(value: string | number): void {
-  if ((TARGET_TABS as readonly unknown[]).includes(value)) ui.tab = value as TargetTab;
+  if (isTargetTab(value)) ui.tab = value;
 }
 
 async function createRecipe(): Promise<void> {
