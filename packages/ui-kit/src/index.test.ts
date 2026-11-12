@@ -7,6 +7,15 @@ describe('@suite/ui-kit entry', () => {
     expect(uiKit.CommonButton).toBeDefined();
     expect(uiKit.CommonDialogContent).toBeDefined();
     expect(uiKit.CommonSonner).toBeDefined();
+    for (const name of [
+      'CommonPageHeader',
+      'CommonPageHeaderAction',
+      'CommonNotice',
+      'CommonMoreFold',
+      'CommonSettingRow',
+      'CommonStatusLine',
+    ] as const)
+      expect(uiKit[name], name).toBeDefined();
     expect(typeof uiKit.commonButtonVariants).toBe('function');
     expect(typeof uiKit.useCommonSidebar).toBe('function');
     expect(uiKit.cn('px-2', 'px-4')).toBe('px-4');

@@ -30,7 +30,7 @@ for (const { id: theme, kind } of Object.values(BUILTIN_THEMES)) {
 
       await page.goto(`${baseUrl}?theme=${theme}&shape=${shape}`);
       await expect(page.getByTestId('gallery.ready')).toBeVisible();
-      await expect(page.locator('section[data-testid^="gallery."]')).toHaveCount(66);
+      await expect(page.locator('section[data-testid^="gallery."]')).toHaveCount(72);
       expect(await page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(
         kind === 'dark',
       );
