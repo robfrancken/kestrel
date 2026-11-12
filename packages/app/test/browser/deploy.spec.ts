@@ -310,17 +310,12 @@ test('a run on several Servers that fails after the switch offers Roll back all'
   await expect(page.getByTestId('deploy.plan')).toContainText('back to', { timeout: 30_000 });
 });
 
-test('Home’s Recent deploys opens a run, and its header link opens the applet', async ({ page }) => {
+test("Home's deploy row says how shop's newest run went, and opens the applet", async ({ page }) => {
   await openDeploy(page);
   await page.getByTestId('shell.rail.home').click();
-  const section = page.getByTestId('home.section.deploys');
-  await expect(section).toBeVisible();
+  await expect(page.getByTestId('home.tool.deploy.state')).toHaveText(/deploy/i);
   expect(await serious(page)).toEqual([]);
-  const newest = section.locator('[data-testid^="home.card.deploy."]').first();
-  await newest.click();
-  await expect(page.getByTestId('deploy.run')).toBeVisible();
-  await page.getByTestId('shell.rail.home').click();
-  await page.getByTestId('home.link.deploys').click();
+  await page.getByTestId('home.tool.deploy').click();
   await expect(page.getByTestId('deploy.workbench')).toBeVisible();
 });
 

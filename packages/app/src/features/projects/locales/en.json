@@ -16,6 +16,7 @@
     },
     "picker": {
       "none": "No Project",
+      "noneYet": "No project yet",
       "missing": "Folder missing",
       "projects": "Projects",
       "environments": "Environments",
@@ -288,35 +289,12 @@
       }
     },
     "home": {
-      "projects": {
-        "title": "Projects",
-        "empty": "No Projects yet. Open a codebase's folder to group its databases, servers and environments.",
-        "new": "Open folder as Project…",
-        "all": "All Projects",
-        "active": "Active",
-        "databases": "No databases | {count} database | {count} databases",
-        "servers": "No servers | {count} server | {count} servers",
-        "missing": "Folder not found",
-        "locate": "Locate folder…",
-        "locateTip": "Locate {name}'s folder",
-        "overviewTip": "Show {name}'s overview",
-        "use": "Use in this window",
-        "useTip": "Use {name} in this window: every applet shows its sites, deploy targets and links",
-        "openInEditor": "Open in editor",
-        "openInEditorTip": "Open {name}'s folder in your editor",
-        "timeline": "Timeline",
-        "timelineTip": "Show {name}'s timeline"
-      },
-      "servers": {
-        "title": "Servers",
-        "empty": "No servers yet. Add one so every applet can reach it over SSH.",
-        "add": "Add server",
-        "editTip": "Edit {name} in Settings → Servers"
-      },
-      "activity": {
-        "title": "Recent activity",
-        "timeline": "Timeline",
-        "timelineOf": "{name}'s timeline"
+      "summary": "{count} environments: {list}. You're working in {current}.",
+      "summaryOne": "One environment: {current}.",
+      "lately": {
+        "title": "Lately",
+        "empty": "Nothing has happened here yet.",
+        "all": "Everything that happened in {name}"
       }
     }
   }

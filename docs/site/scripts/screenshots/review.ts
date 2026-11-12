@@ -192,16 +192,16 @@ export const SCENES: Scene[] = [
     },
   }),
 
-  // Home's Pull requests to test (review/links.md).
-  framed(['home.section.review-to-test'], {
+  // Home's review row (review/links.md).
+  framed(['home.section.tools'], {
     name: 'review-home',
     scenario: 'review',
     home: true,
     lightOnly: true,
     async run(page) {
-      for (const item of ['acme/shop#131', 'acme/docs#12', 'acme/shop#128'])
-        await page.getByTestId(`review.home.item.${item}`).waitFor();
-      await page.getByTestId('home.section.review-to-test').scrollIntoViewIfNeeded();
+      await page.getByTestId('projects.picker.trigger').click();
+      await page.getByTestId(`projects.picker.project.${SHOP_PROJECT}`).click();
+      await page.getByTestId('home.tool.review.state').getByText('waiting for you to test').waitFor();
       await rest(page);
     },
   }),

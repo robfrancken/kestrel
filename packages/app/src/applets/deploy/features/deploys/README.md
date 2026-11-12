@@ -27,8 +27,9 @@ window keeps its choice (environment, sub-tab, open run) in `applets.deploy.data
   plan's hash; a `PREVIEW_REQUIRED` answer swaps the button for Refresh plan. On several Servers (deploy Phase 2 plan
   §3.7) the step list and log are the migrate Server's; the other legs' step events re-read the run, at most every
   500 ms.
-- `stores/recent.ts`: Home's Recent deploys (`deploy.runs.recent`, five), read again at most once a second as runs
-  change.
+- `stores/recent.ts`: the newest runs for Home's row (`deploy.runs.recent`, twenty), read again at most once a second
+  as runs change. `composables/home.ts` is the row: the window's Project's newest run in words, and a notice while it
+  failed or waits for approval.
 - `composables/view.ts`: pure rules (tones, step names, the plan's "Then:" line, flagged statements first, the commands
   a recipe approval covers, ages, the project file's path). `composables/recipe-form.ts`: the Recipe form as text
   fields, validated by the contract's own schema; saving keeps unknown keys and each environment's overrides. An
@@ -57,7 +58,7 @@ window keeps its choice (environment, sub-tab, open run) in `applets.deploy.data
   source is hidden or Follow is pressed again; a follow that ran out of time offers Keep following.
 - `components/`: the workbench, sidebar (environments, then saved Servers), target view (toolbar, empty states, recipe
   approval, Activity, Releases, Recipe, Checks, Environment, Smoke checks, Logs, CI), run view (step list, each
-  Server's leg with Roll back all, smoke checks for a run that succeeded, plan panel, log), the Deploy sheet and Home's section.
+  Server's leg with Roll back all, smoke checks for a run that succeeded, plan panel, log), the Deploy sheet.
   `SmokeChecks.vue` is the run view's section and the Smoke checks tab (with the environment's recent runs): the
   recipe's checks, Run on the press only, each result as text, and Roll back… after a failure, which opens Releases.
   Server text (log lines, SQL, check details, the failed
@@ -88,8 +89,8 @@ window keeps its choice (environment, sub-tab, open run) in `applets.deploy.data
 | `deploy.openServer`                                                        | —    | Hand-off `{ payload: { serverId, jobId?, provisionId? } }` opens the Server page   |
 | `deploy.runSmokeChecks`                                                    | —    | Hand-off `{ payload: { deployId } }` opens the run at its smoke checks; runs none  |
 
-Palette verbs: "deploy", "roll back", "open deploys". Settings → {applet.deploy}: `deploy.historyLimit`. Home: Recent
-deploys (`deploys`, order 40), hidden while this machine has no run. The target's
+Palette verbs: "deploy", "roll back", "open deploys". Settings → {applet.deploy}: `deploy.historyLimit`. Home: the
+applet's row (`ctx.home.tool`). The target's
 toolbar names the environment's effective deploy rung (the design's status bar shows only in the database workspace).
 
 ## Not yet

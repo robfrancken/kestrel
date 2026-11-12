@@ -630,9 +630,21 @@
       "noHost": "The repository needs no SSH host key."
     },
     "home": {
-      "title": "Recent deploys",
-      "all": "Open {applet.deploy}",
-      "where": "{project} · {environment}"
+      "none": "No deploys yet",
+      "state": {
+        "preparing": "Getting a deploy to {environment} ready",
+        "awaitingApproval": "A deploy to {environment} is waiting for your approval",
+        "running": "Deploying to {environment}",
+        "succeeded": "Last deployed to {environment}",
+        "failed": "The last deploy to {environment} failed",
+        "cancelled": "The last deploy to {environment} was cancelled",
+        "discarded": "The last deploy to {environment} was discarded",
+        "detached": "Lost contact with the deploy to {environment}"
+      },
+      "failedNotice": "The last deploy to {environment} failed. Its log says where.",
+      "approvalNotice": "A deploy to {environment} is waiting for your approval.",
+      "seeWhatHappened": "See what happened",
+      "review": "Review it"
     },
     "smoke": {
       "title": "Smoke checks",

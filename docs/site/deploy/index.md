@@ -36,7 +36,7 @@ Open it from the applet rail on the left of the window, or with <kbd>⌥⌘5</kb
 - [Releases](./releases.md#releases): the ones the server keeps, and which is live.
 - [Roll back](./releases.md#roll-back) to an earlier release.
 - [History](./releases.md#history) from every machine that deploys there.
-- [Recent deploys](./releases.md#recent-deploys) on Home, across your Projects.
+- [Home](./releases.md#on-home): how the latest deploy went, and a notice when it failed or waits for you.
 
 ## After a deploy
 

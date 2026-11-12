@@ -410,21 +410,18 @@ test(
 );
 
 test(
-  "Home's Pull requests to test lists the requests, and a row opens the pull request without starting a session",
+  "Home's review row says how many pull requests wait for you to test, and opens the applet without starting a session",
   { tag: ['@REVIEW-16'] },
-  async ({ page, core, github }) => {
+  async ({ page, core, github, pick }) => {
     const { home, review } = pagesFor(page);
     await signIn(core);
+    const projectId = await seedProject(core, pick);
     await home.show();
-    const section = home.section('review-to-test');
-    await expect(section).toBeVisible();
-    const row = page.getByTestId('review.home.item.acme/shop#128');
-    await expect(row).toContainText('Add bulk refunds');
-    await expect(page.getByTestId('review.home.item.acme/shop#128.reason')).toHaveText('Review requested');
-    await row.click();
+    await home.useProject(projectId);
+    await expect(home.toolState('review')).toHaveText(/\d+ pull requests? (is|are) waiting for you to test/);
+    await home.tool('review').click();
     await expect(home.root).toHaveCount(0);
-    await expect(review.header).toContainText('#128');
-    await expect(page.getByTestId('review.session.startCard')).toBeVisible();
+    await expect(review.view).toBeVisible();
     expect(writes(github)).toEqual([]);
   },
 );

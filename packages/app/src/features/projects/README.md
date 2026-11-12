@@ -11,6 +11,11 @@ the sidebar has no Project switcher, the palette no Project commands, and Settin
   Project's environments, rendered at the top of the shell's sidebar. The active Project is per window
   (`WorkspaceState.activeProject`); the workspace store holds it, `stores/projects.ts` holds the list and what the
   active environment resolves to. A window restored on a Project that is gone falls back to No project with a toast.
+  Before any Project exists it reads "No project yet", in grey.
+- **Home** (`home/register.ts`, UI design pass §3): the Project Home is about (`ctx.home.project`): its name, its
+  environments in one sentence, Project settings (the overview), and "Lately" (`components/home/HomeLately.vue`, the
+  three newest timeline events from `stores/activity.ts`, and a link to the Timeline). With the flag off or no
+  Project, Home is the welcome.
 - **Overview** (`components/ProjectOverview.vue`): every Project, the chosen one's file state, detected facts, the
   `.env` suggestion (copyable text: `connections.new` takes no prefill), and one section per environment with its
   links, their hand-offs, Link existing… and Create new….

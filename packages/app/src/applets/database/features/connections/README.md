@@ -66,6 +66,8 @@ prompt dialogs the core relies on while connecting (WP 1.11).
 - **Prompts**: `setup` listens to `prompt.request` and `prompt.cancelled` and shows the host-key, secret and
   keyboard-interactive dialogs. Every prompt settles: answering, cancelling, closing the dialog, or the core
   cancelling it. A changed host key never reaches a prompt (the core fails with `SSH_HOST_KEY_MISMATCH`).
+- **Home's row** (`composables/home.ts`, UI design pass §3): how many saved databases the window's Project links, from
+  `projects.list` and `projects.resolve` (`composables/projects.ts`), never the projects feature.
 - **Known hosts** manager: {brand}'s entries (removable) and `~/.ssh/known_hosts` (read-only).
 - **Quick connect**: a URL opens the form with an unsaved draft ("Save and open" confirms); a SQLite file opens its
   saved connection, or saves a new one and opens it.

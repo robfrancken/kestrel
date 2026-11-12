@@ -78,10 +78,6 @@ export function defaultSiteId(sites: readonly Site[], projectId: string | null):
   return sites[0]?.id ?? null;
 }
 
-/** Home's Sites section (§10.5): the sites that serve, main and branch, in the list's order. */
-export const homeSites = (sites: readonly Site[]): Site[] =>
-  sites.filter((site) => site.runtime.state === 'running' || site.runtime.state === 'partial');
-
 /**
  * The site a palette verb acts on (§10.5): the main site linked to the envelope's Project environment (§4.5). A branch
  * site is never linked.
