@@ -14,7 +14,7 @@ import SidebarLink from './SidebarLink.vue';
 
 // The app's sidebar (UI design pass §1.1, UI-1; it replaces the icon rail): features' items at the top (the Project
 // switcher), then Home and one line per applet in switcher order, each with what it is for; Search (the command
-// palette) and Settings at the bottom. The current line (a page, else Home, else the active applet) has a soft grey
+// palette), features' bottom items (Notifications, UI-10) and Settings at the bottom. The current line (a page, else Home, else the active applet) has a soft grey
 // fill; colour shows only on the Project switcher's environment dot. Below 900 px the sidebar collapses to icons, with
 // the names in tooltips. It keeps the rail's test ids.
 const shell = useShellInternal();
@@ -22,6 +22,8 @@ const { t } = useI18n();
 const collapsed = useMediaQuery('(max-width: 899.98px)');
 const hasSettings = computed(() => shell.commands.exists('settings.open'));
 const page = computed(() => shell.workspace.page?.id ?? null);
+const topItems = computed(() => shell.registry.sidebarItems.filter((item) => item.group !== 'bottom'));
+const bottomItems = computed(() => shell.registry.sidebarItems.filter((item) => item.group === 'bottom'));
 
 /** The settings feature's page (UI-2). */
 const SETTINGS_PAGE = 'settings';
@@ -48,9 +50,9 @@ function run(commandId: string, args?: unknown): void {
     data-testid="shell.switcher"
   >
     <CommonTooltipProvider :delay-duration="400">
-      <div v-if="shell.registry.sidebarItems.length > 0" class="mb-3.5 flex flex-col">
+      <div v-if="topItems.length > 0" class="mb-3.5 flex flex-col">
         <LazyFeatureComponent
-          v-for="item in shell.registry.sidebarItems"
+          v-for="item in topItems"
           :key="item.id"
           :loader="item.component"
           :component-props="{ collapsed }"
@@ -89,6 +91,12 @@ function run(commandId: string, args?: unknown): void {
       >
         <ShortcutHint class="ml-auto" command-id="app.commandPalette" />
       </SidebarLink>
+      <LazyFeatureComponent
+        v-for="item in bottomItems"
+        :key="item.id"
+        :loader="item.component"
+        :component-props="{ collapsed }"
+      />
       <SidebarLink
         v-if="hasSettings"
         :label="t('shell.switcher.settings')"

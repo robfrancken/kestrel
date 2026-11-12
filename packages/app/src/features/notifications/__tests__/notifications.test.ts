@@ -19,19 +19,27 @@ import type { ToastService } from '#app/shell/types';
 
 vi.setConfig({ testTimeout: 30_000 });
 
-// In-app notifications (suite principles §7, F4 Review Focus 5): the status bar's bell with the unread count, the list
-// (newest first, the core keeps 50), opening an entry's link in-app, Mark all read, a toast for a new one while the
-// window has focus, and a refresh when the window regains focus (another window may have marked them read).
+// In-app notifications (suite principles §7, F4 Review Focus 5): the sidebar's Notifications line with the unread count
+// (UI-10), the list (newest first, the core keeps 50), opening an entry's link in-app, Mark all read, a toast for a new
+// one while the window has focus, and a refresh when the window regains focus (another window may have marked them
+// read).
+
+/** Resizes happy-dom's window; its media queries follow. */
+const viewport = (width: number): void =>
+  (
+    window as unknown as { happyDOM: { setViewport(size: { width: number; height: number }): void } }
+  ).happyDOM.setViewport({ width, height: 768 });
 
 let app: TestApp | null = null;
 afterEach(() => {
   app?.unmount();
   app = null;
+  viewport(1024);
 });
 
 type Toast = Parameters<ToastService['show']>[0];
 
-/** The app with a connection open: the status bar, and its bell, belong to a connection's workspace. */
+/** The app, by default with a connection open. */
 async function mount(options: { connection?: boolean } = {}): Promise<{ app: TestApp; toasts: Toast[] }> {
   const mounted = await mountTestApp({
     features: discoverFeatures(),
@@ -68,15 +76,66 @@ function post(target: TestApp, fields: Partial<SuiteNotification> = {}): SuiteNo
 const count = (): string => byTestId('notifications.bell.count')?.textContent?.trim() ?? '';
 
 async function openList(): Promise<void> {
-  (await waitFor('notifications.bell', 10_000)).click();
+  (await waitFor('shell.nav.notifications', 10_000)).click();
   await waitFor('notifications.list', 10_000);
 }
 
-describe('the notifications bell', () => {
+describe("the sidebar's Notifications line", () => {
+  it('sits between Search and Settings with the word and the unread count, and none at zero', async () => {
+    const mounted = await mount({ connection: false });
+    app = mounted.app;
+    const item = await waitFor('shell.nav.notifications', 10_000);
+    const lines = [...(byTestId('shell.switcher')?.querySelectorAll('button') ?? [])].map(
+      (b) => b.dataset['testid'],
+    );
+    expect(lines.slice(-3)).toEqual([
+      'shell.nav.search',
+      'shell.nav.notifications',
+      'shell.switcher.settings',
+    ]);
+    expect(item.textContent).toContain('Notifications');
+    expect(count()).toBe('1');
+    expect(item.getAttribute('aria-label')).toBe('Notifications: 1 unread');
+    await app.shell.commands.execute('notifications.markAllRead');
+    await settle();
+    expect(byTestId('notifications.bell.count')).toBeNull();
+    expect(item.getAttribute('aria-label')).toBe('Notifications');
+  });
+
+  it('shows the bell with a dot while collapsed, and its name in the tooltip', async () => {
+    viewport(800);
+    const mounted = await mount({ connection: false });
+    app = mounted.app;
+    const item = await waitFor('shell.nav.notifications', 10_000);
+    expect(item.querySelector('svg')).not.toBeNull();
+    expect(byTestId('notifications.bell.count')).toBeNull();
+    expect(byTestId('notifications.bell.dot')).not.toBeNull();
+    expect(item.getAttribute('aria-label')).toBe('Notifications: 1 unread');
+    expect(await tooltipOf('shell.nav.notifications')).toBe('Notifications');
+    await app.shell.commands.execute('notifications.markAllRead');
+    await settle();
+    expect(byTestId('notifications.bell.dot')).toBeNull();
+  });
+
+  it('opens the list on Home, with no connection, and from the palette', async () => {
+    const mounted = await mount({ connection: false });
+    app = mounted.app;
+    await openList();
+    expect(byTestId('notifications.popover')?.textContent).toContain('Restore shop-staging');
+    expect(byTestId('shell.nav.notifications')?.getAttribute('aria-expanded')).toBe('true');
+    byTestId('shell.nav.notifications')?.click();
+    await settle();
+    expect(byTestId('notifications.popover')).toBeNull();
+    await app.shell.commands.execute('notifications.show');
+    expect((await waitFor('notifications.popover', 10_000)).textContent).toContain('Restore shop-staging');
+  });
+});
+
+describe('the notifications list', () => {
   it('shows the unread count and lists newest first', async () => {
     const mounted = await mount();
     app = mounted.app;
-    await waitFor('notifications.bell', 10_000);
+    await waitFor('shell.nav.notifications', 10_000);
     expect(count()).toBe('1');
     await openList();
     const items = [...document.querySelectorAll<HTMLElement>('[data-testid^="notifications.item."]')]
@@ -88,7 +147,7 @@ describe('the notifications bell', () => {
   it('says what shows in an empty list, and how many it keeps', async () => {
     const mounted = await mount();
     app = mounted.app;
-    await waitFor('notifications.bell', 10_000);
+    await waitFor('shell.nav.notifications', 10_000);
     app.mock.state.notifications = [];
     window.dispatchEvent(new Event('focus'));
     await settle(20);
@@ -194,20 +253,12 @@ describe('the notifications bell', () => {
   it('refreshes when the window regains focus', async () => {
     const mounted = await mount();
     app = mounted.app;
-    await waitFor('notifications.bell', 10_000);
+    await waitFor('shell.nav.notifications', 10_000);
     expect(count()).toBe('1');
     // Another window marked them read.
     app.mock.state.notifications = app.mock.state.notifications.map((n) => ({ ...n, read: true }));
     window.dispatchEvent(new Event('focus'));
     await settle(20);
     expect(count()).toBe('');
-  });
-
-  it('shows the list in a dialog from the palette when no bell is on screen', async () => {
-    const mounted = await mount({ connection: false });
-    app = mounted.app;
-    expect(byTestId('notifications.bell')).toBeNull();
-    await app.shell.commands.execute('notifications.show');
-    expect((await waitFor('notifications.dialog', 10_000)).textContent).toContain('Restore shop-staging');
   });
 });

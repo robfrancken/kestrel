@@ -10,7 +10,7 @@ The **Jobs** tab of the bottom panel lists running and finished imports, exports
 
 <DocsScreenshot name="jobs" alt="The Jobs tab of the bottom panel under the orders table: a backup to /Users/me/backups/shop.sql and an export to /Users/me/exports/orders.csv, both Succeeded, with Reveal in folder and Clear finished" caption="The Jobs panel" />
 
-When a job finishes, fails or is cancelled, {brand} tells you, with **Reveal in folder** for a file it wrote. Long jobs such as backups and restores are also listed under the bell in the status bar (see [Notifications](../guide/window.md#notifications)).
+When a job finishes, fails or is cancelled, {brand} tells you, with **Reveal in folder** for a file it wrote. Long jobs such as backups and restores are also listed under **Notifications** in the sidebar (see [Notifications](../guide/window.md#notifications)).
 
 ## Export data
 

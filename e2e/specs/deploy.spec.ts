@@ -294,7 +294,7 @@ test(
 
     // Nothing went live, and the in-app notifications say where it failed.
     expect(await server.current('staging')).toBeNull();
-    await page.getByTestId('notifications.bell').click();
+    await page.getByTestId('shell.nav.notifications').click();
     await expect(page.getByTestId('notifications.popover')).toContainText("failed at 'build 2'");
   },
 );
