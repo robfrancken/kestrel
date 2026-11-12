@@ -3,7 +3,7 @@
 Open settings with <kbd>⌘,</kbd> on macOS or <kbd>Ctrl+,</kbd> on Windows and Linux, with **Settings** at the bottom of the sidebar, or from the **File** menu. Settings is a page in the main area: <kbd>Esc</kbd>, **Home** or an applet in the sidebar takes you back to where you were. Changes apply straight away; there's no Save button.
 
 - The pages are listed on the left, in five groups: **You** (General, Appearance, Code editor, Keyboard shortcuts, Accounts), **Safety and privacy** (Protected environments, Privacy and diagnostics, Network), **Projects and servers** (Servers, Sync), **Tools** (one page for each of {applet.database}, {applet.code}, {applet.sites}, {applet.review} and {applet.deploy}) and **AI** (AI, Agents). Click one to show it.
-- A tool's page holds several sections, with **On this page** links to each at the top. {applet.database}'s page holds Connections, Safety, Query parameters, Data grid, Snippets, History, Import and export, Snapshots and Drivers.
+- A tool's page holds several sections, with **On this page** links to each at the top. {applet.database}'s page holds Safety, Connections, Query parameters, Data grid, Query plans, Snippets, History, Import and export, Snapshots and Drivers.
 - Settings you rarely change fold under a **More: …** line that names them. Click it to show them.
 - **Find a setting**, above the list, finds a setting by its name or its key, across every page, folded ones included.
 - Each setting has a reset button (the circular arrow), which you can click once you've changed it.
@@ -15,6 +15,7 @@ Open settings with <kbd>⌘,</kbd> on macOS or <kbd>Ctrl+,</kbd> on Windows and 
 
 | Setting                                            | What it does                                                                                                                                                                                                                                                                                                                                                 |
 | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Language**                                       | The language of menus, dialogs and messages. **System** follows your operating system. Your data is never translated. English is the only language so far: see [Translating](../contributing/translating.md).                                                                                                                                                |
 | **Restore tabs on startup**                        | When {brand} starts, reopen the tabs each window had open when it last closed. Off starts each window without tabs, except query files with unsaved changes: those always come back.                                                                                                                                                                         |
 | **Confirm closing a tab with an open transaction** | Ask before closing a query tab whose transaction hasn't been committed or rolled back. Off closes the tab without asking, and the server rolls the transaction back.                                                                                                                                                                                         |
 | **Check for updates**                              | Ask GitHub for a newer version shortly after {brand} starts and every 6 hours. Where {brand} can update itself, it downloads the new version in the background and offers a restart; other installs get a notification with a link to the release. Off means {brand} never checks. Flatpak and AUR installs never check: their package manager updates them. |
@@ -200,6 +201,28 @@ Your sign-ins to GitHub and GitLab, which {applet.review} uses to read pull and 
 | **Space for snapshots (GiB)**             | What all [snapshots](../database/snapshots.md) may take together: 10 GiB by default, from 1 to 200. A snapshot that would pass it is refused, naming the largest ones to remove. |
 | **Automatic snapshots kept per database** | How many of the snapshots taken after a branch site's seed or before a migration each database keeps: 3 by default, up to 20. A new one's plan removes the oldest past it.       |
 
+## Query parameters
+
+Which placeholders in a query are [parameters](../database/query-parameters.md): `:name` (and `@name` or `$name` where the database reads them), `$1`, `?`, and `${name}`. All four are on by default. Turn one off when your SQL uses it for something else.
+
+## Query plans
+
+How the [Plan tab](../database/query-plans.md) draws a query plan.
+
+| Setting                  | What it does                                                                                                     |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| **Plan layout**          | **Tree** or **Flame graph**.                                                                                     |
+| **Plan bars by**         | What the bars measure: **Time** or **Cost**. Time needs **Run and time it (ANALYZE)**; without it, cost is used. |
+| **Estimate miss factor** | Marks a step whose actual rows are off from the estimate by at least this factor.                                |
+
+## Snippets
+
+How many [snippets](../database/snippets.md) you have, and **Open the snippets panel** to change them.
+
+## Drivers
+
+The community drivers on this computer, and the ones the driver registry offers: install, update, roll back or uninstall them, **Install from file…**, **Check now**, and the registry's address. [Community drivers](../database/drivers.md) explains them, and what installing one means.
+
 ## Keyboard shortcuts
 
 Every action in {brand} is a command, and every command can have a shortcut. This section lists them all, with their current keys. The [keyboard shortcuts page](../shortcuts.md) lists the defaults.
@@ -271,7 +294,7 @@ Shortcuts you've changed are marked **Custom**. They are saved with your setting
 
 ## Privacy and diagnostics
 
-{brand} has no telemetry. It connects only to what you configured or explicitly started: your databases, your SSH hosts and Servers, the GitHub [accounts](#accounts) you sign in to and, if **Check for updates** is on, GitHub. **Network**, below, lists each host.
+{brand} has no telemetry. It connects only to what you configured or explicitly started: your databases, your SSH hosts and Servers, the GitHub and GitLab [accounts](#accounts) you sign in to, the [AI providers](#ai) you add, the git repository [sync](#sync) uses, the [driver registry](#drivers) when you open **Drivers** or press **Check now**, and, if **Check for updates** is on, GitHub. **Network**, below, lists each host.
 
 <DocsScreenshot name="settings-privacy" alt="Settings, Privacy and diagnostics section: the no-telemetry statement, Log level, the logs folder, Copy diagnostics and the secret storage in use" caption="Settings: Privacy and diagnostics" light-only />
 
@@ -294,17 +317,25 @@ Every host {brand} has connected to, or tried to reach, grouped by applet. It's 
 
 <DocsScreenshot name="settings-network" alt="Settings, Network section: Refresh, Export…, and tables of hosts by applet with their reason, what configured them, and when they were first seen and last used" caption="Settings: Network" light-only />
 
-| Column                        | What it shows                                                                                                                                                                            |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Host**                      | The host and port. Never a path, a user name or a password.                                                                                                                              |
-| **Reason**                    | Why {brand} connected: a database, an SSH hop, a Server, a backup or restore tool, signing in to GitHub or its API, the update check, the driver registry's list or a driver's download. |
-| **Configured by**             | What asked for it: a connection, a Server, a GitHub sign-in, the update check. A connection you've deleted says so.                                                                      |
-| **First seen**, **Last used** | When {brand} first and last connected there.                                                                                                                                             |
-| **Connections**, **Blocked**  | How many connections it made, and how many attempts it refused.                                                                                                                          |
-| **Status**                    | **Allowed** while what configured the host still needs it; **Not allowed** once it's changed or deleted.                                                                                 |
+| Column                        | What it shows                                                                                                                                                                                                                                             |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Host**                      | The host and port. Never a path, a user name or a password.                                                                                                                                                                                               |
+| **Reason**                    | Why {brand} connected: a database, an SSH hop, a Server, a backup or restore tool, a code host's sign-in or API, fetching a branch, the update check, a tunnel, an AI provider, sync's git repository, the driver registry's list or a driver's download. |
+| **Configured by**             | What asked for it: a connection, a Server, a GitHub or GitLab sign-in, an AI provider, sync, the driver registry, a site, a review window, a tunnel, the update check. A connection you've deleted says so.                                               |
+| **First seen**, **Last used** | When {brand} first and last connected there.                                                                                                                                                                                                              |
+| **Connections**, **Blocked**  | How many connections it made, and how many attempts it refused.                                                                                                                                                                                           |
+| **Status**                    | **Allowed** while what configured the host still needs it; **Not allowed** once it's changed or deleted.                                                                                                                                                  |
 
 {brand} blocks a connection to any host nothing you configured needs, and the error offers **Open Network ledger**. Change a connection's host, or delete the connection, and its old row stays but is no longer allowed.
 
 - **Open** goes to what configured the row: the connection's settings, or **General** for the update check.
 - **Refresh** reloads the list.
 - **Export…** saves it as a JSON file, for an audit.
+
+## AI
+
+Off until you turn it on. **Use AI** asks you to read what is sent, and where, first. Then add your providers and their keys, opt in each connection AI may read, and set the token limits. [AI in the editor](./ai.md) explains each part.
+
+## Agents
+
+Lets coding agents on this computer use {brand} through MCP: the switch, the agents you set up and their setup snippets, which connections they may reach, the other things they may read, their limits, and what they did. [Coding agents (MCP)](./mcp.md) explains it all.

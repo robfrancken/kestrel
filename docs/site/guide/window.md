@@ -44,6 +44,19 @@ In {applet.database}, what you open opens in a tab: a table, a query, a SQL file
 
 A tab with unsaved changes shows a dot in place of its **×** until you point at it, and a pinned tab has no **×**. When there are more tabs than fit, **More tabs** at the end of the strip lists them all, and lets you split or close the pane. With **Restore tabs on startup** on (**Settings → General**), your tabs are still there the next time you start {brand}.
 
+## Split panes
+
+Split the tab area to see two tabs side by side, such as a query next to the table it changes. A window shows at most four panes, each with its own row of tabs.
+
+| To…                           | Do this                                                                                                                 |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Split the tab into a new pane | <kbd>⌘\\</kbd> / <kbd>Ctrl+\\</kbd> to split right, or right-click the tab and choose **Split right** or **Split down** |
+| Move a tab to another pane    | Drag it onto the pane, or onto a pane's edge to split it there; or right-click it and choose **Move tab to next pane**  |
+| Go to a pane                  | <kbd>⌘1</kbd>–<kbd>⌘4</kbd> / <kbd>Ctrl+1</kbd>–<kbd>Ctrl+4</kbd>, or **Focus next pane** in the command palette        |
+| Close a pane                  | **Close pane** in **More tabs**: its tabs move to the pane beside it                                                    |
+
+Drag the line between two panes to resize them. When the window is too narrow for its panes side by side, it shows one at a time, with a list to choose the pane to show.
+
 ## The sidebar and panels
 
 Around its tabs, {applet.database} has a sidebar on the left, a right panel and a bottom panel. The sidebar holds the object tree; the right panel holds the query history, saved queries and the row detail; the bottom panel holds the console log and the jobs list. A panel with several parts shows them as tabs along its top, and its close button (**Close the right panel** or **Close the bottom panel**) hides it.

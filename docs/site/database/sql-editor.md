@@ -29,7 +29,7 @@ The editor highlights SQL in your database's dialect and completes as you type:
 
 <DocsScreenshot name="query-autocomplete" alt="A query tab with WHERE o.st typed after FROM orders o, and the completion list offering status (order_status) and customer_id (integer)" caption="A query tab: completing a column" />
 
-Turn completion off with **Autocomplete** in [Settings → Editor](../guide/settings.md#editor).
+Turn completion off with **Autocomplete** in [Settings → Code editor](../guide/settings.md#code-editor).
 
 Editor shortcuts:
 
@@ -41,13 +41,13 @@ Editor shortcuts:
 | Toggle comment                                | <kbd>⌘/</kbd>  | <kbd>Ctrl+/</kbd>      |
 | Format SQL                                    | <kbd>⇧⌥F</kbd> | <kbd>Shift+Alt+F</kbd> |
 
-Hold <kbd>⌥</kbd> (Alt on Windows and Linux) and click to add more cursors. **Format** rewrites the whole tab in your database's dialect; choose **UPPER CASE**, **lower case** or **Keep as typed** keywords with **Keyword case when formatting** in [Settings → Editor](../guide/settings.md#editor).
+Hold <kbd>⌥</kbd> (Alt on Windows and Linux) and click to add more cursors. **Format** rewrites the whole tab in your database's dialect; choose **UPPER CASE**, **lower case** or **Keep as typed** keywords with **Keyword case when formatting** in [Settings → Code editor](../guide/settings.md#code-editor).
 
 You can change every shortcut in [Settings → Keyboard shortcuts](../guide/settings.md#keyboard-shortcuts). The [keyboard shortcuts page](../shortcuts.md) lists the defaults.
 
 ## Vim mode
 
-To edit with Vim's keys, choose **Vim** for **Key bindings** in [Settings → Editor](../guide/settings.md#editor). Open query tabs switch at once, and your text, cursor and undo history stay as they were. Choose **Default** to switch back. Other places that show SQL, such as dialogs and the connection form, keep the default keys, so <kbd>Esc</kbd> and <kbd>Enter</kbd> still answer the dialog.
+To edit with Vim's keys, choose **Vim** for **Key bindings** in [Settings → Code editor](../guide/settings.md#code-editor). Open query tabs switch at once, and your text, cursor and undo history stay as they were. Choose **Default** to switch back. Other places that show SQL, such as dialogs and the connection form, keep the default keys, so <kbd>Esc</kbd> and <kbd>Enter</kbd> still answer the dialog.
 
 <DocsScreenshot name="vim-mode" alt="A query tab in Vim mode with four lines selected in visual line mode, and the status line under the editor reading --VISUAL LINE--" caption="A query tab in Vim mode" light-only />
 
@@ -69,13 +69,13 @@ To edit with Vim's keys, choose **Vim** for **Key bindings** in [Settings → Ed
 | Cancel the running query                          | <kbd>⌘.</kbd>  | <kbd>Ctrl+.</kbd>           |
 | Explain the statement at the cursor               | <kbd>⌥⌘E</kbd> | <kbd>Ctrl+Alt+E</kbd>       |
 
-The same actions are on the toolbar above the editor: **Run statement** (the selection, or the statement at the cursor), **Run all** (every statement in the editor, in order), **Cancel run**, **Explain**, **Format** and **Save query**, and in the **Query** menu.
+**Run**, above the editor, runs the selection or the statement at the cursor, and **Cancel** shows beside it while a run goes. The query's **···** menu (**More for this query**) holds **Run all** (every statement in the editor, in order), **Explain**, **Format** and **Save query**, and the AI actions when [AI](../guide/ai.md) is on. All of them are in the **Query** menu too.
 
 {brand} finds the statement at the cursor for you, so you don't need to select it. If the connection's safe mode asks for confirmation, a dialog lists the statements before they run. See [Safe mode](./safety.md).
 
-**Explain** shows the database's query plan as text, without running the query.
+**Explain** shows how the database would run the statement as a [visual plan](./query-plans.md), in a **Plan** tab beside the results, without running it. **Explain as text**, in the **Query** menu and the command palette, runs the engine's own `EXPLAIN` and shows its output as a result.
 
-Two settings in [Settings → Editor](../guide/settings.md#editor) change how statements run: **Stop on error** (on by default) stops a run of several statements at the first one that fails, and **Statement timeout** cancels a statement that runs longer than you allow.
+Two settings in [Settings → Code editor](../guide/settings.md#code-editor) change how statements run: **Stop on error** (on by default) stops a run of several statements at the first one that fails, and **Statement timeout** cancels a statement that runs longer than you allow.
 
 ## Results
 

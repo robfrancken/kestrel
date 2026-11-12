@@ -1,0 +1,25 @@
+# Schema diff
+
+A schema diff compares two schemas, such as your local database and staging, lists what is different, and writes the script that makes the target match the source. Use it to check that a migration did what you meant, or to bring a database you set up by hand in line.
+
+## Compare two schemas
+
+Open a comparison in one of these ways:
+
+- Right-click a schema, or a database on MySQL, MariaDB or SQLite, and choose **Compare with…**. It becomes the source.
+- Right-click a connection and choose **Compare schemas…**. It becomes the target.
+- Choose **New schema comparison…** in the command palette.
+
+The **Schema diff** tab opens on the target connection. Pick the **Source** and the **Target**, then press **Compare**, or <kbd>⌘↩</kbd> / <kbd>Ctrl+Enter</kbd>. **Options** can ignore whitespace, column order, comments, owners and tablespaces, and choose which kinds of object to compare. Grants aren't compared yet.
+
+Both sides must be the same kind of database: PostgreSQL with PostgreSQL, MySQL or MariaDB with either, SQLite with SQLite.
+
+## Choose the changes
+
+**Differences** lists each table, column, index and other object that differs. Tick the ones you want, or use **Select all** and **Select none**. A change that loses data, such as dropping a column, is marked **Destructive** and starts unticked. **Definitions** shows the object on each side.
+
+## Use the script
+
+The **Script** shows the statements for what you ticked, as **SQL** or as a **Laravel migration**. **Copy** it, **Save as file…**, or **Open in query tab** to change it first.
+
+**Run changes on** _target_**…** runs the SQL straight away. It shows the statements to review, then runs them through the target's [safe mode](./safety.md); on production you type the connection's name. Where the database can't change its structure in one transaction, such as MySQL, the review says so: each statement stays applied even if a later one fails.
