@@ -1,5 +1,6 @@
 import { defineMockHandlers } from '#mock-core/runtime/define';
 import { getRun, listRuns, recentRuns, runLog, watchRun } from '../queries';
+import { pendingCommits } from '../server';
 import { approveDeploy, cancelDeploy, refreshPlan, startDeploy, startRollback } from '../runs';
 
 // Deploys, rollbacks and their runs (deploy applet design §3.4–§3.8): step and output events go to the window that
@@ -17,4 +18,5 @@ export default defineMockHandlers({
   'deploy.runs.unwatch': ({ deployId }, { mock, origin }) => watchRun(mock, deployId, origin, false),
   'deploy.runs.log': (params, { mock }) => runLog(mock, params),
   'deploy.runs.recent': ({ limit }, { mock }) => recentRuns(mock, limit),
+  'deploy.pending': (params, { mock }) => pendingCommits(mock, params),
 });

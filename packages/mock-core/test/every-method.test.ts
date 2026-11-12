@@ -1014,6 +1014,7 @@ describe('every RPC method', () => {
       const second = await core.deploy.start(local);
       await until(() => states.get(second.deployId) === 'succeeded');
       const { releases } = await call('deploy.releases.list', () => core.deploy.releases.list(local));
+      await call('deploy.pending', () => core.deploy.pending(local));
       const back = await call('deploy.rollback', () =>
         core.deploy.rollback({ ...local, releaseId: releases.items.find((r) => !r.current)!.releaseId }),
       );
