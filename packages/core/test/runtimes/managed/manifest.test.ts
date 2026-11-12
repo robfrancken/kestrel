@@ -80,7 +80,36 @@ describe('the manifest', () => {
     expect(entryFor(manifest, 'node', '8.4.23', 'darwin', 'x64')).toBeNull();
   });
 
+  it('takes a bare executable only as a file of its own, unstripped', () => {
+    const binary = { archive: 'binary', os: 'linux', bin: 'cloudflared' };
+    expect(loadManifest([entry(binary)])).toHaveLength(1);
+    refuses({ ...binary, bin: 'bin/cloudflared' });
+    refuses({ ...binary, strip: 1 });
+  });
+
   it('ships a manifest that parses (PR 3 pins its entries)', () => {
     expect(Array.isArray(MANIFEST)).toBe(true);
+  });
+
+  // Round 6 (sites 13.18, Q13): Share's cloudflared, from Cloudflare's GitHub releases, for every OS {brand} ships on.
+  it('pins cloudflared for macOS, Linux and Windows x64, signed by Cloudflare on Windows', () => {
+    const builds = MANIFEST.filter((each) => each.kind === 'cloudflared');
+    expect(builds.map((each) => `${each.os}-${each.arch}`).sort()).toEqual([
+      'darwin-arm64',
+      'darwin-x64',
+      'linux-arm64',
+      'linux-x64',
+      'win32-x64',
+    ]);
+    for (const build of builds) {
+      expect(build.url).toMatch(/^https:\/\/github\.com\/cloudflare\/cloudflared\/releases\/download\//);
+      expect(build.hosts).toEqual(['github.com', 'release-assets.githubusercontent.com']);
+      expect(build.licence).toBe('Apache-2.0');
+      expect(build.archive).toBe(build.os === 'darwin' ? 'tar.gz' : 'binary');
+      expect(build.bin).toBe(build.os === 'win32' ? 'cloudflared.exe' : 'cloudflared');
+    }
+    expect(entryFor(MANIFEST, 'cloudflared', builds[0]!.version, 'win32', 'x64')?.signer).toBe(
+      'Cloudflare, Inc.',
+    );
   });
 });

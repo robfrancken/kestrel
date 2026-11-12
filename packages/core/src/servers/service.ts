@@ -31,7 +31,7 @@ export interface ServersService {
   get(serverId: string): Server;
   create(draft: ServerDraft): Server;
   update(serverId: string, draft: ServerDraft): Server;
-  /** SERVER_IN_USE (with `data.uses`) while any Project links to it. */
+  /** SERVER_IN_USE (with `data.uses`) while any Project links to it or any connection tunnels through it. */
   remove(serverId: string): void;
   /** Connects through the jump hosts, runs `true` and reports the round trip. */
   test(serverId: string, origin: OriginPort, signal?: AbortSignal): Promise<ServerTestResult>;
@@ -145,16 +145,31 @@ export function createServersService(deps: ServersDeps): ServersService {
     },
     remove(serverId) {
       get(serverId);
-      const uses: ServerUse[] = store.projectLinks.forTarget('shared', 'server', serverId).map((link) => ({
-        kind: 'projectLink',
-        projectId: link.projectId,
-        projectName: store.projects.get(link.projectId)?.data.name ?? link.projectId,
-        environmentKey: link.environmentKey,
-      }));
+      const uses: ServerUse[] = [
+        ...store.projectLinks.forTarget('shared', 'server', serverId).map((link) => ({
+          kind: 'projectLink' as const,
+          projectId: link.projectId,
+          projectName: store.projects.get(link.projectId)?.data.name ?? link.projectId,
+          environmentKey: link.environmentKey,
+        })),
+        // 2.56.0: a connection that tunnels through it would otherwise be left naming a Server that's gone.
+        ...store.connections
+          .list()
+          .filter((connection) => connection.sshServerId === serverId)
+          .map((connection) => ({
+            kind: 'connection' as const,
+            connectionId: connection.id,
+            connectionName: connection.name,
+          })),
+      ];
       if (uses.length > 0)
-        throw suiteError('SERVER_IN_USE', 'Unlink this Server from its Projects before removing it', {
-          data: { uses },
-        });
+        throw suiteError(
+          'SERVER_IN_USE',
+          'Unlink this Server from its Projects and connections before removing it',
+          {
+            data: { uses },
+          },
+        );
       store.servers.remove(serverId);
       egress.revokeOwner(serverOwner(serverId));
       changed(serverId, 'removed');

@@ -149,6 +149,49 @@ describe('tar.gz', () => {
   });
 });
 
+// Cloudflared's Linux and Windows releases are the executable itself: nothing to unpack, only a name to give it.
+describe('binary', () => {
+  it('saves the download as the named executable, user-only and executable', async () => {
+    const dir = folders.make();
+    const file = path.join(dir, 'tool.download');
+    writeFileSync(file, '#!/bin/sh\necho 1.0.0\n');
+    const dest = path.join(dir, 'out');
+    await extractArchive(file, dest, { archive: 'binary', strip: 0, unpackedMax: 1000, bin: 'tool' });
+    expect(readdirSync(dest)).toEqual(['tool']);
+    expect(readFileSync(path.join(dest, 'tool'), 'utf8')).toBe('#!/bin/sh\necho 1.0.0\n');
+    if (POSIX) expect(statSync(path.join(dest, 'tool')).mode & 0o777).toBe(0o700);
+  });
+
+  it('refuses a name with a folder in it, or none, and more bytes than allowed', async () => {
+    for (const bin of [undefined, 'bin/tool', '../tool', 'a:b']) {
+      const dir = folders.make();
+      const file = path.join(dir, 'tool.download');
+      writeFileSync(file, 'x');
+      const dest = path.join(dir, 'out');
+      await unsafe(
+        extractArchive(file, dest, {
+          archive: 'binary',
+          strip: 0,
+          unpackedMax: 1000,
+          ...(bin === undefined ? {} : { bin }),
+        }),
+      );
+      expect(existsSync(dest) ? readdirSync(dest) : [], String(bin)).toEqual([]);
+    }
+    const dir = folders.make();
+    const file = path.join(dir, 'tool.download');
+    writeFileSync(file, 'x'.repeat(2000));
+    await unsafe(
+      extractArchive(file, path.join(dir, 'out'), {
+        archive: 'binary',
+        strip: 0,
+        unpackedMax: 1000,
+        bin: 'tool',
+      }),
+    );
+  });
+});
+
 describe('tar.xz', () => {
   it('decompresses with the system’s xz, then unpacks with the same rules', async () => {
     const dir = folders.make();

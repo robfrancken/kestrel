@@ -10,11 +10,11 @@ Click **Another repository** beside the page's title (it reads **Choose a reposi
 
 - **This project** is the repository of the [Project](../guide/projects.md) you're in: the one named under `review.repository` in its [project file](../guide/projects.md#the-project-file), such as `"github.com/acme/shop"`, or else its Git remote.
 - **Recent** lists the last eight repositories you chose.
-- **Choose repository…** (also in the [command palette](../guide/command-palette.md)) takes any repository: type it as `owner/name`, or paste a link to any of its pages on GitHub, or its clone URL. With a code sign-in, the dialog also lists the repositories **Where the GitHub App is installed**.
+- **Choose a repository…** (also in the [command palette](../guide/command-palette.md)) takes any repository: type it as `owner/name`, or paste a link to any of its pages on GitHub, or its clone URL. With a code sign-in, the dialog also lists the repositories **Where the GitHub App is installed**.
 
 Each window remembers its repository, its filter and the pull request you opened.
 
-The page's **···** menu shows who you're signed in as on the repository's host, and offers **Sign in to GitHub** or **Settings → Accounts**. It says so when the sign-in has expired.
+The page's **···** menu shows who you're signed in as on the repository's host, and offers **Sign in to GitHub** or **Open Settings → Accounts**. It says so when the sign-in has expired.
 
 ## The list
 

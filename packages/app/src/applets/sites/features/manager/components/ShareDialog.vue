@@ -6,7 +6,7 @@ import {
   type ShareKind,
   type ShareTool,
 } from '@suite/contracts';
-import { Copy } from '@lucide/vue';
+import { Copy, Download } from '@lucide/vue';
 import {
   CommonButton,
   CommonCheckbox,
@@ -26,7 +26,9 @@ import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { useShell } from '#app/shell/use-shell';
+import { failureText, installText, megabytes, runtimeGroups, runtimeKey } from '../composables/runtimes';
 import { keyedUrl, minutesLeft, shareActive, useShareClock, usesVite } from '../composables/shares';
+import { useManagedStore } from '../stores/managed';
 import { useSharesStore } from '../stores/shares';
 import { useSitesStore } from '../stores/sites';
 import ShareQr from './ShareQr.vue';
@@ -37,11 +39,14 @@ import ShareTokens from './ShareTokens.vue';
 // share key (on by default; off warns that anyone with the URL gets in) and Record visitors (capture and snapshot design
 // §5.4: off, and unticked again at every new share). It says that a tunnel is public, what each tool keeps, and when
 // Vite's dev server won't reach the other device. Nothing is shared until Start is pressed, and the core then asks.
-// While shared, it shows the URL with the key, Copy, the QR code and Stop.
-const { t } = useI18n();
+// While shared, it shows the URL with the key, Copy, the QR code and Stop. With no cloudflared found, it says {brand}
+// will download its own build, from the runtimes manifest, behind the same confirmation as every managed runtime
+// (sites 13.18, Q13), and shows the download's progress; the tools are read again once it ends.
+const { t, locale } = useI18n();
 const ctx = useShell();
 const store = useSharesStore();
 const sites = useSitesStore();
+const managed = useManagedStore();
 
 const site = computed(() => (store.dialogFor === null ? null : (sites.byId(store.dialogFor) ?? null)));
 const share = computed(() => site.value?.share ?? null);
@@ -54,7 +59,8 @@ const requireKey = shallowRef(true);
 const recordVisitors = shallowRef(false);
 watch(
   () => store.dialogFor,
-  () => {
+  (siteId) => {
+    if (siteId !== null) void managed.load();
     kind.value = 'lan';
     minutes.value = '60';
     requireKey.value = true;
@@ -69,6 +75,31 @@ watch(addresses, (list) => {
 const toolOf = (each: ShareKind): ShareTool | null =>
   store.tools?.tools.find((tool) => tool.kind === each) ?? null;
 const tool = computed(() => toolOf(kind.value));
+
+/** The newest cloudflared {brand} can download for this computer, while none is found; null where it has none. */
+const cloudflared = computed(() =>
+  toolOf('cloudflare')?.binary === null
+    ? (runtimeGroups(managed.runtimes)
+        .find((group) => group.kind === 'cloudflared')
+        ?.rows.find((runtime) => runtime.state !== 'installed') ?? null)
+    : null,
+);
+const cloudflaredInstall = computed(() =>
+  cloudflared.value === null ? null : (managed.progress.get(runtimeKey(cloudflared.value)) ?? null),
+);
+const cloudflaredFailure = computed(() =>
+  cloudflared.value === null ? null : (managed.failed.get(runtimeKey(cloudflared.value)) ?? null),
+);
+function downloadCloudflared(): void {
+  if (cloudflared.value !== null) void managed.ask('cloudflared', cloudflared.value.version, false);
+}
+// An install ending, whichever way, may have put cloudflared in place.
+watch(
+  () => managed.finished,
+  () => {
+    if (store.dialogFor !== null) void store.loadTools();
+  },
+);
 const tokenKind = computed(() =>
   (TUNNEL_TOKEN_KINDS as readonly string[]).includes(kind.value) && tool.value?.tokenNeeded === true
     ? (kind.value as (typeof TUNNEL_TOKEN_KINDS)[number])
@@ -78,6 +109,11 @@ const tokenKind = computed(() =>
 function blocked(each: ShareKind): string | null {
   if (each === 'lan') return addresses.value.length === 0 ? t('sites.share.noAddress') : null;
   const found = toolOf(each);
+  if (each === 'cloudflare' && cloudflared.value !== null)
+    return t('sites.share.cloudflaredNote', {
+      size: megabytes(cloudflared.value.size, locale.value),
+      host: cloudflared.value.host,
+    });
   if (found === null || found.binary === null) return t(`sites.share.toolMissing.${each}`);
   return found.tokenNeeded && !found.hasToken ? t('sites.share.tokenNeeded') : null;
 }
@@ -180,7 +216,38 @@ async function copy(): Promise<void> {
               />
               <CommonLabel :for="`sites-share-kind-${each}`">{{ t(`sites.share.kind.${each}`) }}</CommonLabel>
             </div>
-            <p v-if="blocked(each)" class="text-text-3 pl-6 text-xs">{{ blocked(each) }}</p>
+            <p
+              v-if="blocked(each)"
+              class="text-text-3 pl-6 text-xs"
+              :data-testid="each === 'cloudflare' && cloudflared ? 'sites.share.cloudflaredNote' : undefined"
+            >
+              {{ blocked(each) }}
+            </p>
+            <div v-if="each === 'cloudflare' && cloudflared" class="grid justify-items-start gap-1 pl-6">
+              <p
+                v-if="cloudflaredInstall"
+                class="text-text-2 text-xs"
+                role="status"
+                data-testid="sites.share.cloudflaredProgress"
+              >
+                {{ installText(t, cloudflaredInstall) }}
+              </p>
+              <template v-else>
+                <p v-if="cloudflaredFailure" class="text-danger text-xs" role="alert">
+                  {{ failureText(t, cloudflaredFailure) }}
+                </p>
+                <CommonButton
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  data-testid="sites.share.cloudflaredDownload"
+                  @click="downloadCloudflared"
+                >
+                  <Download class="size-3.5" aria-hidden="true" />
+                  {{ t('sites.share.cloudflaredDownload') }}
+                </CommonButton>
+              </template>
+            </div>
           </div>
         </CommonRadioGroup>
 

@@ -60,11 +60,11 @@ Route::get('/users', fn () => App\Models\User::all());
 A [Project](./projects.md) is a codebase's folder, as {brand} sees it, with its environments.
 
 1. On Home, click **Open a project folder**, and choose the `tour-site` folder.
-2. The **Open folder as Project** dialog shows what {brand} found: Laravel, and the PHP version it asks for. The **Name** is `tour-site`.
+2. The **Open a project folder** dialog shows what {brand} found: Laravel, and the PHP version it asks for. The **Name** is `tour-site`.
 3. Under **Environments**, it has **Local**. Click **Add environment**, name the new one `Staging`, and set its level to **Staging**. {applet.deploy} deploys there later.
 4. Click **Open as Project**.
 
-<DocsScreenshot name="open-folder" alt="The Open folder as Project dialog for /Users/dev/Code/blog, with its name, what was detected in the folder and one Local environment" caption="Open folder as Project" />
+<DocsScreenshot name="open-folder" alt="The Open a project folder dialog for /Users/dev/Code/blog, with its name, what was detected in the folder and one Local environment" caption="Open a project folder" />
 
 The top of the sidebar now reads **tour-site · Local**.
 
@@ -128,7 +128,7 @@ More: [{applet.sites}](../sites/index.md), and [The request inspector](../sites/
 Test a pull request, record what worked and what didn't, and finish. Use a pull request you may comment on, such as one in a repository of your own.
 
 1. Sign in: click **Settings** at the bottom of the sidebar, then **Accounts**, then **Sign in**. Click **Use a token instead**, paste a GitHub personal access token (the dialog lists what it needs), and click **Sign in with the token**.
-2. Click **{applet.review}** in the sidebar, then **Choose a repository**, and **Choose repository…**. Type the repository as `owner/name` and click **Choose**. Click a pull request in the list.
+2. Click **{applet.review}** in the sidebar, then **Choose a repository**, and **Choose a repository…**. Type the repository as `owner/name` and click **Choose**. Click a pull request in the list.
 3. Click **Start testing** (it names the commit, such as **Start testing 3f2a1c0**). Under **Where are you testing?**, click **Test at a URL…**, type `http://tour-site.localhost:8180`, and click **Save**.
 4. On the first step of the checklist, click **Pass**: it now reads **Passed**. On the next, click **Fail**, and type what you saw under **What did you see?**.
 5. Click **Finish testing**. The dialog shows your verdict and, under **What will be posted**, exactly what GitHub will get. A failed step rules out **Approve**: choose **Comment only**, then click **Post to GitHub**. Or click **Keep testing** to leave without posting anything.

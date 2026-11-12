@@ -149,7 +149,7 @@ describe('the Projects page', () => {
 
   // UI clarity audit 2, item 18: Manage Projects… with none opens the list's empty state, whose button is the one way
   // in, rather than a folder picker out of nowhere.
-  it('opens on its empty state when there are no Projects, which offers Open folder as Project…', async () => {
+  it('opens on its empty state when there are no Projects, which offers Open a project folder…', async () => {
     app = await mountProjects();
     // Manage Projects… reads the Projects again first.
     app.mock.state.projectRecords.clear();
@@ -157,7 +157,7 @@ describe('the Projects page', () => {
     expect((await waitFor('projects.overview.empty')).textContent).toContain('No Project to show');
     expect(byTestId('shell.dialog')).toBeNull();
     const open = await waitFor('projects.overview.empty.open');
-    expect(open.textContent?.trim()).toBe('Open folder as Project…');
+    expect(open.textContent?.trim()).toBe('Open a project folder…');
     void click('projects.overview.empty.open');
     await waitFor('shell.dialog.input');
   });

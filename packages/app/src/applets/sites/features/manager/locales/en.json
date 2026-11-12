@@ -51,6 +51,7 @@
       "other": "Other sites",
       "projectEmpty": "No site yet",
       "otherEmpty": "No other sites",
+      "empty": "No sites yet",
       "start": "Start {name}",
       "stop": "Stop {name}",
       "branch": "Branch site of {name}",
@@ -713,7 +714,7 @@
     },
     "runtimes": {
       "title": "Runtimes",
-      "description": "PHP, Node and the native services {brand} can download for this computer. Each comes from the host shown, and {brand} checks it against the size and SHA-256 it ships with before anything is unpacked.",
+      "description": "PHP, Node, the native services and cloudflared, which {brand} can download for this computer. Each comes from the host shown, and {brand} checks it against the size and SHA-256 it ships with before anything is unpacked.",
       "loading": "Reading the runtimes…",
       "name": "{kind} {version}",
       "kind": {
@@ -1059,6 +1060,8 @@
         "ngrok": "ngrok wasn’t found. Install it, then open this dialog again.",
         "expose": "Expose wasn’t found. Install it, then open this dialog again."
       },
+      "cloudflaredNote": "cloudflared isn’t installed. {brand} will download Cloudflare’s build of it ({size} from {host}) and check it before it runs.",
+      "cloudflaredDownload": "Download cloudflared",
       "tokenNeeded": "Save your token first.",
       "address": "Address",
       "addressOption": "{address} ({name})",

@@ -217,9 +217,9 @@ describe('editing a query result', () => {
     editing.onEdit({ row: 0, column: 'name', value: 'gone' });
     await settle();
     const confirm = vi.spyOn(app.shell.dialogs, 'confirm').mockResolvedValueOnce(false);
-    expect(byTestId(`query.result.${resultId}.edits.discard`)?.textContent?.trim()).toBe('Discard 1 change');
+    expect(byTestId(`query.result.${resultId}.edits.discard`)?.textContent?.trim()).toBe('Undo 1 change');
     await click(`query.result.${resultId}.edits.discard`);
-    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ confirmLabel: 'Discard 1 change' }));
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ confirmLabel: 'Undo 1 change' }));
     expect(editing.edits.pending.value).toBe(1);
     confirm.mockResolvedValueOnce(true);
     await click(`query.result.${resultId}.edits.discard`);

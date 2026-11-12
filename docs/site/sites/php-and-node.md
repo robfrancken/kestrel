@@ -40,12 +40,12 @@ The package manager is the project's own, from its lock file: pnpm, Yarn, Bun or
 
 ## Managed runtimes
 
-When no PHP or Node.js on your computer suits a project, {brand} can download one for it. **Runtimes**, a button at the top of the sidebar, lists the builds it can install on this computer: PHP 8.2 to 8.5, Node.js 22 and 24, and the runtimes of the [native services](./services.md#native-services).
+When no PHP or Node.js on your computer suits a project, {brand} can download one for it. **Runtimes**, a button at the top of the sidebar, lists the builds it can install on this computer: PHP 8.2 to 8.5, Node.js 22 and 24, the runtimes of the [native services](./services.md#native-services), and `cloudflared` for [sharing](./sharing.md).
 
 <DocsScreenshot name="sites-runtimes" alt="The Runtimes panel: PHP 8.4.23 installed, PHP 8.5.8 with its size, host and licence and Install, and Node.js 24.11.0 downloading" caption="Runtimes" light-only />
 
 - **Install** first asks **Download** _name_**?**, with its size, the host it comes from and its licence. Nothing downloads before **Download**.
-- {brand} checks each download against the exact size and SHA-256 it ships with, before anything is unpacked, and on Windows that Node.js is signed by its publisher. A download that doesn't match is deleted, and nothing is installed.
+- {brand} checks each download against the exact size and SHA-256 it ships with, before anything is unpacked, and on Windows that Node.js and `cloudflared` are signed by their publishers. A download that doesn't match is deleted, and nothing is installed.
 - It then tries the program once, as it does a PHP it finds. One that doesn't run on this computer is removed again, and the row says why, such as **It needs a library this computer doesn't have**.
 - A runtime goes in {brand}'s own data folder, never in a system folder, and changes nothing else on your computer.
 - **Update to** _version_ appears when a newer {brand} brings a newer build of the same line, such as 8.4.23 to 8.4.24. Sites on **Automatic** take it at their next start.

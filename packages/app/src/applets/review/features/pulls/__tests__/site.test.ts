@@ -283,7 +283,7 @@ describe('Run locally', () => {
     expect(byTestId('review.finish')?.getAttribute('data-variant')).toBe('default');
   });
 
-  it('without a Project for the repository offers Open folder as Project…', async () => {
+  it('without a Project for the repository offers Open a project folder…', async () => {
     app = await mountWithSites([], { project: false });
     useReviewStore().chooseRepository({ host: 'github.com', owner: 'acme', name: 'shop' });
     await waitFor('review.pulls.item.128');

@@ -155,7 +155,7 @@
         "loading": "the table is still loading",
         "notFilterable": "this kind of value can't be filtered on",
         "null": "the value is NULL",
-        "inserted": "the row isn't committed yet"
+        "inserted": "the row isn't saved yet"
       }
     },
     "paste": {
@@ -268,7 +268,7 @@
       "item": "{table} · {columns}",
       "allInStructure": "All in Structure…",
       "blocked": {
-        "inserted": "New rows aren’t referenced yet: commit them first",
+        "inserted": "New rows aren’t referenced yet: save them first",
         "null": "The referenced columns are NULL",
         "tooMany": "Select at most 1,000 rows"
       },
@@ -281,7 +281,7 @@
     },
     "pasteRows": {
       "title": "Paste {count} row into {table} | Paste {count} rows into {table}",
-      "description": "Choose the column each clipboard column goes into. The rows are staged: nothing is saved until you review and commit.",
+      "description": "Choose the column each clipboard column goes into. The rows are staged: nothing is saved until you review and save.",
       "header": "First row is a header",
       "clipboardColumn": "Clipboard column",
       "column": "Column",

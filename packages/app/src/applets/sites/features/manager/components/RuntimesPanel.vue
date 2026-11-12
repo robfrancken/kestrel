@@ -13,6 +13,7 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import {
+  failureText,
   installPercent,
   installText,
   megabytes,
@@ -142,11 +143,7 @@ function update(runtime: ManagedRuntime): void {
                 }}</span>
               </div>
               <p v-else-if="failure(runtime)" class="text-danger text-xs" role="alert">
-                {{
-                  t(`sites.runtimes.problem.${failure(runtime)!.problem ?? 'network'}`, {
-                    detail: failure(runtime)!.detail ?? '',
-                  })
-                }}
+                {{ failureText(t, failure(runtime)!) }}
               </p>
             </li>
           </ul>

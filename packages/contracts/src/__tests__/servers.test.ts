@@ -10,6 +10,7 @@ import {
   sshRouteConflict,
   ServerDraftSchema,
   ServerSchema,
+  ServerInUseDataSchema,
   ServerSecretKeySchema,
   type ConnectionDraft,
   type ServerDraft,
@@ -186,5 +187,20 @@ describe('a connection through a saved Server', () => {
         keyFile: '~/.ssh/id_ed25519',
       },
     ]);
+  });
+});
+
+// 2.56.0: servers.remove refuses a Server a connection tunnels through, naming the connection.
+describe('what keeps a Server from being removed', () => {
+  it('is a Project link or a connection through the Server', () => {
+    const uses = [
+      { kind: 'projectLink', projectId: 'p1', projectName: 'shop', environmentKey: 'production' },
+      { kind: 'connection', connectionId: 'c1', connectionName: 'Shop' },
+    ];
+    expect(ServerInUseDataSchema.parse({ uses })).toEqual({ uses });
+    expect(
+      ServerInUseDataSchema.safeParse({ uses: [{ kind: 'connection', connectionId: 'c1' }] }).success,
+    ).toBe(false);
+    expect(ServerInUseDataSchema.safeParse({ uses: [{ kind: 'site', siteId: 's1' }] }).success).toBe(false);
   });
 });
