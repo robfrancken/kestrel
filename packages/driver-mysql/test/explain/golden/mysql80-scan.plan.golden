@@ -1,0 +1,61 @@
+{
+  "engine": "mysql",
+  "analyzed": false,
+  "root": {
+    "id": "n1",
+    "type": "query_block",
+    "relation": null,
+    "fullScan": false,
+    "detail": null,
+    "estimatedRows": null,
+    "actualRows": null,
+    "loops": null,
+    "startupCost": null,
+    "totalCost": 10087.25,
+    "actualTimeMs": null,
+    "buffers": null,
+    "spilled": null,
+    "extra": {
+      "select_id": 1,
+      "cost_info.query_cost": "10087.25"
+    },
+    "children": [
+      {
+        "id": "n2",
+        "type": "ALL",
+        "relation": {
+          "connectionId": "",
+          "database": null,
+          "schema": null,
+          "name": "suite_big",
+          "kind": "table"
+        },
+        "fullScan": true,
+        "detail": "(`suite_explain`.`suite_big`.`payload` = 'row 5')",
+        "estimatedRows": 9976.2,
+        "actualRows": null,
+        "loops": null,
+        "startupCost": null,
+        "totalCost": 10087.25,
+        "actualTimeMs": null,
+        "buffers": null,
+        "spilled": null,
+        "extra": {
+          "rows_examined_per_scan": 99762,
+          "rows_produced_per_join": 9976,
+          "filtered": "10.00",
+          "attached_condition": "(`suite_explain`.`suite_big`.`payload` = 'row 5')",
+          "cost_info.read_cost": "9089.63",
+          "cost_info.eval_cost": "997.62",
+          "cost_info.prefix_cost": "10087.25",
+          "cost_info.data_read_per_join": "311K"
+        },
+        "children": []
+      }
+    ]
+  },
+  "planningMs": null,
+  "executionMs": null,
+  "highlights": [],
+  "truncated": false
+}

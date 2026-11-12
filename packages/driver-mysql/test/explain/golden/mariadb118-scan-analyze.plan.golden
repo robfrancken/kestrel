@@ -1,0 +1,77 @@
+{
+  "engine": "mariadb",
+  "analyzed": true,
+  "root": {
+    "id": "n1",
+    "type": "query_block",
+    "relation": null,
+    "fullScan": false,
+    "detail": null,
+    "estimatedRows": null,
+    "actualRows": null,
+    "loops": 1,
+    "startupCost": null,
+    "totalCost": 16.3871,
+    "actualTimeMs": 29.81944,
+    "buffers": null,
+    "spilled": null,
+    "extra": {
+      "select_id": 1
+    },
+    "children": [
+      {
+        "id": "n2",
+        "type": "nested_loop",
+        "relation": null,
+        "fullScan": false,
+        "detail": null,
+        "estimatedRows": null,
+        "actualRows": null,
+        "loops": null,
+        "startupCost": null,
+        "totalCost": null,
+        "actualTimeMs": null,
+        "buffers": null,
+        "spilled": null,
+        "extra": {},
+        "children": [
+          {
+            "id": "n3",
+            "type": "ALL",
+            "relation": {
+              "connectionId": "",
+              "database": null,
+              "schema": null,
+              "name": "suite_big",
+              "kind": "table"
+            },
+            "fullScan": true,
+            "detail": "suite_big.payload = 'row 5'",
+            "estimatedRows": 100000,
+            "actualRows": 100000,
+            "loops": 1,
+            "startupCost": null,
+            "totalCost": 16.3871,
+            "actualTimeMs": 29.7057,
+            "buffers": null,
+            "spilled": null,
+            "extra": {
+              "loops": 1,
+              "r_table_time_ms": 21.50113,
+              "r_other_time_ms": 8.20457,
+              "filtered": 100,
+              "r_filtered": 10,
+              "attached_condition": "suite_big.payload = 'row 5'",
+              "r_engine_stats.pages_accessed": 245
+            },
+            "children": []
+          }
+        ]
+      }
+    ]
+  },
+  "planningMs": 0.058331,
+  "executionMs": 29.81944,
+  "highlights": [],
+  "truncated": false
+}

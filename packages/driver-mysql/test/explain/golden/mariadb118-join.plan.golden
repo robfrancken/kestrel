@@ -1,0 +1,143 @@
+{
+  "engine": "mariadb",
+  "analyzed": false,
+  "root": {
+    "id": "n1",
+    "type": "query_block",
+    "relation": null,
+    "fullScan": false,
+    "detail": null,
+    "estimatedRows": null,
+    "actualRows": null,
+    "loops": null,
+    "startupCost": null,
+    "totalCost": 0.021552,
+    "actualTimeMs": null,
+    "buffers": null,
+    "spilled": null,
+    "extra": {
+      "select_id": 1
+    },
+    "children": [
+      {
+        "id": "n2",
+        "type": "filesort",
+        "relation": null,
+        "fullScan": false,
+        "detail": "count(0) desc",
+        "estimatedRows": null,
+        "actualRows": null,
+        "loops": null,
+        "startupCost": null,
+        "totalCost": null,
+        "actualTimeMs": null,
+        "buffers": null,
+        "spilled": null,
+        "extra": {
+          "sort_key": "count(0) desc"
+        },
+        "children": [
+          {
+            "id": "n3",
+            "type": "temporary_table",
+            "relation": null,
+            "fullScan": false,
+            "detail": null,
+            "estimatedRows": null,
+            "actualRows": null,
+            "loops": null,
+            "startupCost": null,
+            "totalCost": null,
+            "actualTimeMs": null,
+            "buffers": null,
+            "spilled": null,
+            "extra": {},
+            "children": [
+              {
+                "id": "n4",
+                "type": "nested_loop",
+                "relation": null,
+                "fullScan": false,
+                "detail": null,
+                "estimatedRows": null,
+                "actualRows": null,
+                "loops": null,
+                "startupCost": null,
+                "totalCost": null,
+                "actualTimeMs": null,
+                "buffers": null,
+                "spilled": null,
+                "extra": {},
+                "children": [
+                  {
+                    "id": "n5",
+                    "type": "ALL",
+                    "relation": {
+                      "connectionId": "",
+                      "database": null,
+                      "schema": null,
+                      "name": "suite_customers",
+                      "kind": "table"
+                    },
+                    "fullScan": true,
+                    "detail": null,
+                    "estimatedRows": 2,
+                    "actualRows": null,
+                    "loops": null,
+                    "startupCost": null,
+                    "totalCost": 0.01098,
+                    "actualTimeMs": null,
+                    "buffers": null,
+                    "spilled": null,
+                    "extra": {
+                      "possible_keys": "PRIMARY",
+                      "loops": 1,
+                      "filtered": 100
+                    },
+                    "children": []
+                  },
+                  {
+                    "id": "n6",
+                    "type": "ref",
+                    "relation": {
+                      "connectionId": "",
+                      "database": null,
+                      "schema": null,
+                      "name": "suite_orders",
+                      "kind": "table"
+                    },
+                    "fullScan": false,
+                    "detail": null,
+                    "estimatedRows": 1,
+                    "actualRows": null,
+                    "loops": null,
+                    "startupCost": null,
+                    "totalCost": 0.010572,
+                    "actualTimeMs": null,
+                    "buffers": null,
+                    "spilled": null,
+                    "extra": {
+                      "possible_keys": "suite_orders_customer_placed",
+                      "key": "suite_orders_customer_placed",
+                      "key_length": "4",
+                      "used_key_parts": "customer_id",
+                      "ref": "suite_explain.c.id",
+                      "loops": 2,
+                      "filtered": 100,
+                      "using_index": true
+                    },
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "planningMs": null,
+  "executionMs": null,
+  "highlights": [],
+  "truncated": false
+}

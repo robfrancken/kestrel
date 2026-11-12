@@ -194,7 +194,7 @@ function insertSql(flavor: Flavor, sample: Sample): string {
       `INSERT /*+ SET_VAR(sql_mode = 'ALLOW_INVALID_DATES') */ INTO suite_types (${sample.column}) VALUES (${sample.value})`;
 }
 
-function setupSql(flavor: Flavor): string[] {
+export function setupSql(flavor: Flavor): string[] {
   const digits = Array.from({ length: 10 }, (_, d) => `(${d})`).join(',');
   return [
     `CREATE TABLE suite_customers (

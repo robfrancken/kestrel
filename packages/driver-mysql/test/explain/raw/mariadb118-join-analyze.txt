@@ -1,0 +1,67 @@
+{
+  "query_optimization": {
+    "r_total_time_ms": 0.180215
+  },
+  "query_block": {
+    "select_id": 1,
+    "cost": 0.021552,
+    "r_loops": 1,
+    "r_total_time_ms": 0.062917,
+    "filesort": {
+      "sort_key": "count(0) desc",
+      "r_loops": 1,
+      "r_total_time_ms": 0.009848,
+      "r_used_priority_queue": false,
+      "r_output_rows": 1,
+      "r_buffer_size": "360",
+      "r_sort_mode": "sort_key,rowid",
+      "temporary_table": {
+        "nested_loop": [
+          {
+            "table": {
+              "table_name": "c",
+              "access_type": "ALL",
+              "possible_keys": ["PRIMARY"],
+              "loops": 1,
+              "r_loops": 1,
+              "rows": 2,
+              "r_rows": 2,
+              "cost": 0.01098,
+              "r_table_time_ms": 0.008124,
+              "r_other_time_ms": 0.011303,
+              "r_engine_stats": {
+                "pages_accessed": 1
+              },
+              "filtered": 100,
+              "r_filtered": 100
+            }
+          },
+          {
+            "table": {
+              "table_name": "o",
+              "access_type": "ref",
+              "possible_keys": ["suite_orders_customer_placed"],
+              "key": "suite_orders_customer_placed",
+              "key_length": "4",
+              "used_key_parts": ["customer_id"],
+              "ref": ["suite_explain.c.id"],
+              "loops": 2,
+              "r_loops": 2,
+              "rows": 1,
+              "r_rows": 0.5,
+              "cost": 0.010572,
+              "r_table_time_ms": 0.006022,
+              "r_other_time_ms": 0.003417,
+              "r_engine_stats": {
+                "pages_accessed": 2
+              },
+              "filtered": 100,
+              "r_filtered": 100,
+              "using_index": true
+            }
+          }
+        ]
+      }
+    }
+  }
+}

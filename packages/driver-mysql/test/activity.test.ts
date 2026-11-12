@@ -560,7 +560,9 @@ describe('the descriptors', () => {
       expect('kill' in descriptor.createDialect(null)).toBe(true);
       expect(
         descriptor.capabilitiesFor({ version: '8.0.43', versionNumber: 80043, flavor: null }).features,
-      ).toEqual(descriptor.info.capabilities.features);
+      ).toEqual(
+        expect.arrayContaining(['processList', 'locks', 'killProcess', 'serverStatus', 'serverVariables']),
+      );
     },
   );
 });

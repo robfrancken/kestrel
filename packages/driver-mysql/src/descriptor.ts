@@ -6,6 +6,7 @@ import { cancelMysql } from './cancel';
 import { mysqlCapabilitiesFor, staticCapabilities } from './capabilities';
 import { connectMysql } from './connect';
 import { createMysqlDialect } from './dialect';
+import { explainMysql } from './explain';
 import { flavorOf, type Flavor } from './flavor';
 import type { MysqlServerInfo } from './connect';
 import { currentAccountMysql, principalsMysql, privilegesMysql } from './security';
@@ -100,6 +101,7 @@ function descriptorFor(info: DriverInfo, flavor: Flavor): DriverDescriptor {
     principals: principalsMysql,
     currentAccount: currentAccountMysql,
     privileges: privilegesMysql,
+    explainPlan: explainMysql,
   };
 }
 
