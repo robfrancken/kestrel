@@ -101,7 +101,7 @@ for the current connection. Without args, `query.openSaved` and `query.openHisto
   defensively, own view-id keys only, and the record is rebuilt on every write, never merged. Views no feature
   registers any more are dropped when the tab mounts. `query.showResultView` opens one; neither feature imports the
   other.
-- **Visual EXPLAIN (WP 5.9).** `query.explainVisual` (⌥⌘E, the toolbar's Explain, a hand-off's Show plan) sends
+- **Visual EXPLAIN (WP 5.9).** `query.explainVisual` (⌥⌘E, Explain in the header's ··· menu, a hand-off's Show plan) sends
   `explain.plan` for one statement on the tab's session (`plan/flow.ts`), and the Plan sub-tab after the results shows
   it: a virtualised treegrid of steps with their rows, loops, time, cost and share, or a flame graph (`plan/flame.ts`,
   an SVG drawn from the template, widths by time or cost); the core's highlights as pills; the selected step's
@@ -112,8 +112,12 @@ for the current connection. Without args, `query.openSaved` and `query.openHisto
   and a plan share the tab's `running`, and `query.cancel` cancels either. Without the driver feature `explainPlan`,
   the text EXPLAIN runs instead. The plan isn't saved with the workspace; closing the tab aborts it. Settings → Query
   plans holds `explain.layout`, `explain.widthBy` and `explain.estimateMissFactor`.
-- **Sessions.** The toolbar shows the session's database, schema (both switchable through `sessions.configure`) and
-  transaction state from `session.state`. Closing a tab with an open transaction asks Commit / Roll back / Keep open
+- **Header (UI-4b, board NebQuery).** The tab's name; where it runs and what its safe-mode level asks first, in
+  words; "Run ⌘↵" as the main button, with Cancel beside it while a run goes; Run all, Explain, the AI actions,
+  Format and Save in the ··· menu. The results start with a status line: the live count while a run streams, then
+  "3 rows in 34 ms" for one result, or how the run ended.
+- **Sessions.** The toolbar under the header shows the session's database, schema (both switchable through
+  `sessions.configure`) and transaction state from `session.state`. Closing a tab with an open transaction asks Commit / Roll back / Keep open
   when `query.confirmCloseWithTransaction` is on.
 - **Autocomplete.** `composables/schema-provider.ts` serves `schema.completion` for the session's scope, cached per
   connection and scope for the window and dropped on `schema.invalidated`; columns come from `schema.table`.
@@ -150,26 +154,26 @@ from the native dialogs, the recent list and restored tabs (a prompt in a browse
 
 ## Layout
 
-| Path                             | What                                                                               |
-| -------------------------------- | ---------------------------------------------------------------------------------- |
-| `feature.ts`                     | Tab type, commands, menus, the close dialog's host                                 |
-| `stores/query-tabs.ts`           | The window's tab controllers, keyed by tab id                                      |
-| `composables/tab-controller.ts`  | One tab: text, cursor, session, runs, markers                                      |
-| `composables/drafts.ts`          | Draft autosave with retry                                                          |
-| `composables/run.ts`             | The run flow: gate confirmation, cancel, pinning, closing results                  |
-| `composables/run-events.ts`      | `query.*` events → run state; result titles                                        |
-| `composables/result-view.ts`     | Local sort and filter through `results.view`                                       |
-| `composables/session.ts`         | The tab's session                                                                  |
-| `composables/error-markers.ts`   | Markers from error positions; clearing on edit                                     |
-| `composables/schema-provider.ts` | The editor's schema provider                                                       |
-| `composables/entry-points.ts`    | Save, open saved query, open history entry, object SQL                             |
-| `composables/format.ts`          | `formatSql` with the dialect and `editor.formatKeywordCase`                        |
-| `composables/editor-keys.ts`     | The editor's own keys as commands, and the overrides handed to the editor          |
-| `composables/reserved-keys.ts`   | Vim mode: the chords the app keeps while the editor has focus                      |
-| `components/`                    | `QueryTab`, `Toolbar`, `ResultsArea`, `ResultTab`, `MessagesTab`, the close dialog |
-| `files/`                         | SQL files on disk (database 1.x §6): see below                                     |
-| `editing/`                       | Editable results (WP 3.1): the controller, patched rows, edit bar, hints, prompts  |
-| `plan/`                          | Visual EXPLAIN (WP 5.9): flow, model, flame layout, statistics, export, Plan tab   |
+| Path                             | What                                                                                              |
+| -------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `feature.ts`                     | Tab type, commands, menus, the close dialog's host                                                |
+| `stores/query-tabs.ts`           | The window's tab controllers, keyed by tab id                                                     |
+| `composables/tab-controller.ts`  | One tab: text, cursor, session, runs, markers                                                     |
+| `composables/drafts.ts`          | Draft autosave with retry                                                                         |
+| `composables/run.ts`             | The run flow: gate confirmation, cancel, pinning, closing results                                 |
+| `composables/run-events.ts`      | `query.*` events → run state; result titles                                                       |
+| `composables/result-view.ts`     | Local sort and filter through `results.view`                                                      |
+| `composables/session.ts`         | The tab's session                                                                                 |
+| `composables/error-markers.ts`   | Markers from error positions; clearing on edit                                                    |
+| `composables/schema-provider.ts` | The editor's schema provider                                                                      |
+| `composables/entry-points.ts`    | Save, open saved query, open history entry, object SQL                                            |
+| `composables/format.ts`          | `formatSql` with the dialect and `editor.formatKeywordCase`                                       |
+| `composables/editor-keys.ts`     | The editor's own keys as commands, and the overrides handed to the editor                         |
+| `composables/reserved-keys.ts`   | Vim mode: the chords the app keeps while the editor has focus                                     |
+| `components/`                    | `QueryTab`, `QueryHeader`, `Toolbar`, `ResultsArea`, `ResultTab`, `MessagesTab`, the close dialog |
+| `files/`                         | SQL files on disk (database 1.x §6): see below                                                    |
+| `editing/`                       | Editable results (WP 3.1): the controller, patched rows, edit bar, hints, prompts                 |
+| `plan/`                          | Visual EXPLAIN (WP 5.9): flow, model, flame layout, statistics, export, Plan tab                  |
 
 ## Tests
 

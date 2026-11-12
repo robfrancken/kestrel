@@ -1,4 +1,4 @@
-import type { SuiteError } from '@suite/contracts';
+import type { EnvironmentTag, SuiteError } from '@suite/contracts';
 import { shallowRef, type ShallowRef } from 'vue';
 
 import type { CommitOutcome, EditCommit, ReviewState } from './commit';
@@ -15,6 +15,47 @@ export interface ReviewLabels {
   cancel: string;
   warnings: string;
   loading: string;
+  /** With `changes` (UI-4b): the fold the SQL sits behind, e.g. "Show the SQL that runs". */
+  showSql?: string;
+  /** A new row's line, in place of its key. */
+  inserted?: string;
+  /** A deleted row's line, after its key. */
+  deleted?: string;
+  /** A value set to the column's DEFAULT. */
+  defaultValue?: string;
+}
+
+type Translate = (key: string, params?: Record<string, unknown>, plural?: number) => string;
+
+const format = (n: number): string => new Intl.NumberFormat().format(n);
+
+/**
+ * The dialog's labels from the owner's catalog under `prefix` (UI-4b, board NebReview): "Save 2 changes to orders?",
+ * "In staging-shop, on Staging. They take effect as soon as you save." (the environment's name from the shell's
+ * catalog; without a saved connection, no environment), then the changes in words and the SQL fold.
+ */
+export function reviewLabels(
+  t: Translate,
+  prefix: string,
+  target: { count: number; table: string; database: string; environment: EnvironmentTag | null },
+): ReviewLabels {
+  const { count, table, database, environment } = target;
+  const counted = (key: string): string => t(`${prefix}.${key}`, { count: format(count) }, count);
+  return {
+    title: t(`${prefix}.title`, { count: format(count), table }, count),
+    description: environment
+      ? t(`${prefix}.description`, { database, environment: t(`shell.environment.${environment}`) })
+      : t(`${prefix}.descriptionNoEnvironment`, { database }),
+    commit: counted('commit'),
+    discard: counted('discard'),
+    cancel: t(`${prefix}.cancel`),
+    warnings: t(`${prefix}.warnings`),
+    loading: t(`${prefix}.loading`),
+    showSql: t(`${prefix}.showSql`),
+    inserted: t(`${prefix}.inserted`),
+    deleted: t(`${prefix}.deleted`),
+    defaultValue: t(`${prefix}.defaultValue`),
+  };
 }
 
 export interface ReviewController {

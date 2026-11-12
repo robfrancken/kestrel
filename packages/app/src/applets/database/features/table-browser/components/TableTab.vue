@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import type { SortSpec } from '@suite/contracts';
 import { DataGrid, type GridLabels } from '@suite/grid';
-import { CommonAlert, CommonAlertDescription, CommonBadge, CommonSpinner } from '@suite/ui-kit';
+import { CommonBadge, CommonNotice, CommonSpinner } from '@suite/ui-kit';
 import { Lock } from '@lucide/vue';
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
 import { dialectOf } from '#app/shared/dialect';
-import { ReviewDialog, type ReviewLabels } from '#app/shared/edits';
+import { describeChanges, ReviewDialog, reviewLabels } from '#app/shared/edits';
 import { fixAction } from '#app/shared/through-app';
+import { useConnectionsStore } from '#app/shell/stores/connections';
 import { useSettingsStore } from '#app/shell/stores/settings';
 import type { TabOf } from '#app/shell/types';
 import { foreignKeyLabels } from '#app/shared/foreign-keys';
@@ -26,13 +27,15 @@ import PasteRowsHost from './PasteRowsHost.vue';
 import PendingDialog from './PendingDialog.vue';
 import ReferencedByDialog from './ReferencedByDialog.vue';
 import StatusLine from './StatusLine.vue';
+import TableHeader from './TableHeader.vue';
 import TablePager from './TablePager.vue';
 import TableToolbar from './TableToolbar.vue';
 
-// The `table` tab (WP 2.2): toolbar, filters, the grid over the current page (in the user's column layout, with
-// staged edits drawn over it), the status line and the pager, plus the review, pending-changes and paste-as-new-rows
-// dialogs. Its
-// state is the tab's controller (stores/table-tabs.ts), which outlives this component when another tab is shown.
+// The `table` tab (WP 2.2): the page header (UI-4b: the name, the rows and changes in words, Review), the toolbar,
+// filters, the grid over the current page (in the user's column layout, with staged edits drawn over it), the status
+// line and the pager, plus the review (each change in words, the SQL folded), pending-changes and paste-as-new-rows
+// dialogs. Its state is the tab's controller (stores/table-tabs.ts), which outlives this component when another tab
+// is shown.
 const props = defineProps<{ tab: TabOf<TablePayload> }>();
 const internal = useShellInternal();
 const shell = internal.featureContext;
@@ -84,15 +87,20 @@ const fix = computed(() =>
       }))
     : null,
 );
-const reviewLabels = computed<ReviewLabels>(() => ({
-  title: t('tableBrowser.review.title'),
-  description: t('tableBrowser.review.description', { table: table.value }),
-  commit: t('tableBrowser.review.commit', { count: formatCount(pending.value) }, pending.value),
-  discard: t('tableBrowser.review.discard', { count: formatCount(pending.value) }, pending.value),
-  cancel: t('tableBrowser.review.cancel'),
-  warnings: t('tableBrowser.review.warnings'),
-  loading: t('tableBrowser.review.loading'),
-}));
+const connections = useConnectionsStore();
+const labelsOfReview = computed(() => {
+  const config = connections.byId(controller.payload.value.ref.connectionId);
+  return reviewLabels(t, 'tableBrowser.review', {
+    count: pending.value,
+    table: table.value,
+    database: config?.name ?? controller.payload.value.ref.database ?? '',
+    environment: config?.environment ?? null,
+  });
+});
+const changes = computed(() => {
+  const state = review.review.value;
+  return state ? describeChanges(state, edits.columns()) : [];
+});
 const warnings = computed(() => {
   const columns = controller.gridColumns.value;
   return (review.review.value?.warnings ?? []).map((warning) =>
@@ -186,35 +194,37 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="flex h-full min-h-0 flex-col" data-testid="tableBrowser.tab" @focusin="onFocusIn">
+    <TableHeader
+      :controller="controller"
+      :fix="fix"
+      @review="review.start()"
+      @discard="confirmDiscard(shell, controller)"
+    />
     <TableToolbar
       :controller="controller"
       :edit-disabled-reason="editDisabledReason"
       :row-edits="notEditable !== 'asyncMutations'"
       :has-selection="hasSelection"
-      :fix="fix"
       @refresh="controller.refresh()"
       @toggle-filters="controller.setFiltersOpen(!controller.payload.value.filtersOpen)"
       @add-row="editing.addRow()"
       @duplicate="editing.duplicateSelected()"
       @delete="editing.deleteSelected()"
-      @review="review.start()"
-      @discard="confirmDiscard(shell, controller)"
     />
     <FilterBar
       v-if="controller.payload.value.filtersOpen"
       :controller="controller"
       :engine="shell.context.get('connection.engine')"
     />
-    <CommonAlert
+    <CommonNotice
       v-if="notEditable === 'noKey' || notEditable === 'notTable' || notEditable === 'asyncMutations'"
-      class="rounded-none border-x-0 border-t-0 py-2"
+      class="mx-5 mb-2"
       :data-testid="`tableBrowser.banner.${notEditable}`"
     >
-      <Lock class="size-4" />
-      <CommonAlertDescription>{{ editDisabledReason }}</CommonAlertDescription>
-    </CommonAlert>
+      {{ editDisabledReason }}
+    </CommonNotice>
     <div
-      class="relative min-h-0 flex-1"
+      class="border-line-faint relative mx-5 min-h-0 flex-1 overflow-hidden rounded-lg border"
       data-testid="tableBrowser.grid"
       @keydown="editing.onKeydown"
       @focusout="onGridFocusOut"
@@ -261,7 +271,7 @@ onBeforeUnmount(() => {
         {{ t('tableBrowser.tab.loading') }}
       </div>
     </div>
-    <div class="flex items-center justify-between gap-2 border-line border-t px-2 py-1">
+    <div class="flex items-center justify-between gap-2 px-6 py-2">
       <StatusLine :controller="controller" />
       <CommonBadge
         v-if="notEditable === 'readOnly'"
@@ -277,10 +287,11 @@ onBeforeUnmount(() => {
     <ReviewDialog
       :open="review.open.value"
       :statements="review.review.value?.statements ?? []"
+      :changes="changes"
       :warnings="warnings"
       :error="review.error.value"
       :dialect="dialectOf(shell.context.get('connection.engine'))"
-      :labels="reviewLabels"
+      :labels="labelsOfReview"
       :loading="review.loading.value"
       :busy="review.busy.value"
       @commit="commit"

@@ -40,6 +40,15 @@ export async function activate(page: Page, testId: string, key = 'Enter'): Promi
   await page.keyboard.press(key);
 }
 
+/** Opens the ··· menu `trigger` with Tab and Enter, moves to `item` with the arrow keys and presses Enter on it. */
+export async function activateMenuItem(page: Page, trigger: string, item: string): Promise<void> {
+  await activate(page, trigger);
+  await expect(page.getByTestId(item)).toBeVisible();
+  for (let i = 0; i < 20 && !(await isFocused(page, item)); i++) await page.keyboard.press('ArrowDown');
+  await expect(page.getByTestId(item)).toBeFocused();
+  await page.keyboard.press('Enter');
+}
+
 /** Runs a command from the palette, by keyboard. */
 export async function palette(page: Page, query: string): Promise<void> {
   await page.keyboard.press('ControlOrMeta+K');

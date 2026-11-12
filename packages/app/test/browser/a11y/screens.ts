@@ -396,6 +396,7 @@ export const SCREENS: Screen[] = [
     open: async (page) => {
       await openSqlite(page);
       await openTable(page, 'customers');
+      await page.getByTestId('tableBrowser.header.more').click();
       await page.getByTestId('tableBrowser.toolbar.structure').click();
       await expect(page.getByTestId('structure.loaded')).toBeAttached();
     },
@@ -405,6 +406,7 @@ export const SCREENS: Screen[] = [
     open: async (page) => {
       await openSqlite(page);
       await openTable(page, 'customers');
+      await page.getByTestId('tableBrowser.header.more').click();
       await page.getByTestId('tableBrowser.toolbar.contribution.transfer.export').click();
       await expect(page.getByTestId('transfer.export.dialog')).toBeVisible();
     },
@@ -414,6 +416,7 @@ export const SCREENS: Screen[] = [
     open: async (page) => {
       await openSqlite(page);
       await openTable(page, 'customers');
+      await page.getByTestId('tableBrowser.header.more').click();
       await page.getByTestId('tableBrowser.toolbar.contribution.transfer.export').click();
       await page.getByTestId('transfer.export.path').fill('/tmp/customers.csv');
       await page.getByTestId('transfer.export.start').click();

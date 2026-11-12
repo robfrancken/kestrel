@@ -131,7 +131,7 @@ test.describe('against the test environment’s ClickHouse server', () => {
         await numbers.type('SELECT number FROM numbers(1000000)');
         await numbers.run();
         await expect(shell.resultCount()).toContainText('1,000,000', { timeout: 30_000 });
-        await expect(shell.querySummary()).toContainText('Finished');
+        await expect(shell.querySummary()).toContainText('1,000,000 rows in');
       }),
   );
 

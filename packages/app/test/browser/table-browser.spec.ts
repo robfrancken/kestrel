@@ -159,14 +159,14 @@ test('keyboard only: browse, filter, edit, review and commit; discard; light and
   await page.keyboard.type('Country Atlantis');
   await page.keyboard.press('Enter');
   await expect(cell(page, 0, 'name')).toHaveText('Country Atlantis');
-  await expect(page.getByTestId('tableBrowser.toolbar.pending')).toHaveText('1 change');
+  await expect(page.getByTestId('tableBrowser.toolbar.pending')).toContainText('1 change');
 
   // Add a row (Mod+I), then undo it (Mod+Z) with the grid focused.
   await page.keyboard.press('ControlOrMeta+I');
-  await expect(page.getByTestId('tableBrowser.toolbar.pending')).toHaveText('2 changes');
+  await expect(page.getByTestId('tableBrowser.toolbar.pending')).toContainText('2 changes');
   await page.getByTestId('grid.viewport').focus();
   await page.keyboard.press('ControlOrMeta+Z');
-  await expect(page.getByTestId('tableBrowser.toolbar.pending')).toHaveText('1 change');
+  await expect(page.getByTestId('tableBrowser.toolbar.pending')).toContainText('1 change');
 
   // The row detail panel shows the active row (Space), with the staged value.
   await page.keyboard.press(' ');
@@ -178,6 +178,9 @@ test('keyboard only: browse, filter, edit, review and commit; discard; light and
   await page.getByTestId('grid.viewport').focus();
   await page.keyboard.press('ControlOrMeta+S');
   await expect(page.getByTestId('edits.review')).toBeVisible();
+  // UI-4b: each change in words, the SQL behind "Show the SQL that runs".
+  await expect(page.getByTestId('edits.review.change')).toContainText('→ Country Atlantis');
+  await page.getByTestId('edits.review.sqlFold.toggle').click();
   await expect(page.getByTestId('edits.review.sql')).toContainText('UPDATE');
   await expect(page.getByTestId('edits.review.sql')).toContainText('Country Atlantis');
   await page.screenshot({ path: testInfo.outputPath('table-browser-review-light.png') });
@@ -195,9 +198,11 @@ test('keyboard only: browse, filter, edit, review and commit; discard; light and
   await page.keyboard.press('ArrowRight');
   await page.keyboard.type('Lemuria');
   await page.keyboard.press('Enter');
-  await expect(page.getByTestId('tableBrowser.toolbar.pending')).toHaveText('1 change');
+  await expect(page.getByTestId('tableBrowser.toolbar.pending')).toContainText('1 change');
   await page.screenshot({ path: testInfo.outputPath('table-browser-edit-dark.png') });
   await page.keyboard.press('ControlOrMeta+S');
+  await expect(page.getByTestId('edits.review.change')).toContainText('→ Lemuria');
+  await page.getByTestId('edits.review.sqlFold.toggle').click();
   await expect(page.getByTestId('edits.review.sql')).toContainText('Lemuria');
   await page.screenshot({ path: testInfo.outputPath('table-browser-review-dark.png') });
   await tabTo(page, 'edits.review.discard');
@@ -222,7 +227,7 @@ test('a table without a key is read-only and says why; closing with changes asks
   await openTable(page, 'countries');
   await page.getByTestId('grid.viewport').focus();
   await page.keyboard.press('ControlOrMeta+I');
-  await expect(page.getByTestId('tableBrowser.toolbar.pending')).toHaveText('1 change');
+  await expect(page.getByTestId('tableBrowser.toolbar.pending')).toContainText('1 change');
   await page.keyboard.press('ControlOrMeta+W');
   await expect(page.getByTestId('tableBrowser.pending')).toBeVisible();
   await tabTo(page, 'tableBrowser.pending.cancel');
@@ -283,12 +288,13 @@ test('foreign keys: pick a customer by name with the keyboard, review one UPDATE
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('foreignKeys.picker')).toBeHidden();
   await expect(cell(page, 0, 'customer_id')).toHaveText(keyShown);
-  await expect(page.getByTestId('tableBrowser.toolbar.pending')).toHaveText('1 change');
+  await expect(page.getByTestId('tableBrowser.toolbar.pending')).toContainText('1 change');
 
   // The review shows exactly one UPDATE; commit from the keyboard.
   await page.getByTestId('grid.viewport').focus();
   await page.keyboard.press('ControlOrMeta+S');
   await expect(page.getByTestId('edits.review')).toBeVisible();
+  await page.getByTestId('edits.review.sqlFold.toggle').click();
   const statements = page.getByTestId('edits.review.sql').locator('.cm-line');
   await expect(statements).toHaveCount(1);
   await expect(statements.first()).toContainText('UPDATE');
@@ -453,17 +459,22 @@ test('the columns menu with no room on its right: Pin opens to its left and take
   await openCustomers(page, errors);
   const columns = page.getByTestId('tableBrowser.toolbar.columns');
   const pin = page.getByTestId('tableBrowser.columns.pinMenu');
-  const pinEmail = page
-    .getByRole('menu', { name: 'Pin' })
-    .getByRole('menuitemcheckbox', { name: 'email', exact: true });
+  const pinEmail = page.getByTestId('tableBrowser.columns.pin.email');
 
-  // Narrow the window until the menu still fits but its submenu doesn't on the right.
-  await columns.click();
-  const menu = await page.getByTestId('tableBrowser.columns.menu').boundingBox();
+  // Narrow the window until the menu still fits but its submenu doesn't on the right. A narrower window can fold the
+  // sidebar to icons (UI-1), which moves the menu left: measure again until the width holds.
   const height = page.viewportSize()?.height;
-  if (!menu || !height) throw new Error('The columns menu is not shown');
-  await page.keyboard.press('Escape');
-  await page.setViewportSize({ width: Math.ceil(menu.x + menu.width) + 40, height });
+  if (!height) throw new Error('The page has no viewport');
+  for (let i = 0; i < 4; i++) {
+    await columns.click();
+    const menu = await page.getByTestId('tableBrowser.columns.menu').boundingBox();
+    if (!menu) throw new Error('The columns menu is not shown');
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('tableBrowser.columns.menu')).toHaveCount(0);
+    const width = Math.ceil(menu.x + menu.width) + 40;
+    if (width === page.viewportSize()?.width) break;
+    await page.setViewportSize({ width, height });
+  }
 
   // The pointer jumps straight from the trigger to the item (a single move, as Playwright's click makes).
   await columns.click();
@@ -500,6 +511,8 @@ test('bulk edit: set a value on 3 rows in row detail, review 3 UPDATEs, one undo
   page,
 }, testInfo) => {
   const errors: string[] = [];
+  // Wide enough for the orders table's notes column beside the sidebar (UI-1) and the row detail panel.
+  await page.setViewportSize({ width: 1600, height: page.viewportSize()?.height ?? 900 });
   await openApp(page, app, { errors });
   await page.emulateMedia({ colorScheme: 'light' });
   await openConnection(page, 'local.sqlite', LOCAL_SQLITE);
@@ -522,7 +535,7 @@ test('bulk edit: set a value on 3 rows in row detail, review 3 UPDATEs, one undo
   const currency = page.getByTestId('rowDetail.field.currency.value');
   await currency.fill('GBP');
   await currency.press('Tab');
-  await expect(page.getByTestId('tableBrowser.toolbar.pending')).toHaveText('3 changes');
+  await expect(page.getByTestId('tableBrowser.toolbar.pending')).toContainText('3 changes');
   await expect(currency).toHaveValue('GBP');
   for (const row of [0, 1, 2]) await expect(cell(page, row, 'currency')).toHaveText('GBP');
 
@@ -530,6 +543,7 @@ test('bulk edit: set a value on 3 rows in row detail, review 3 UPDATEs, one undo
   await page.getByTestId('grid.viewport').focus();
   await page.keyboard.press('ControlOrMeta+S');
   await expect(page.getByTestId('edits.review')).toBeVisible();
+  await page.getByTestId('edits.review.sqlFold.toggle').click();
   const statements = page.getByTestId('edits.review.sql').locator('.cm-line');
   await expect(statements).toHaveCount(3);
   for (const index of [0, 1, 2])
@@ -581,11 +595,14 @@ test('paste as new rows: 25 rows with a header from a spreadsheet, ⇧⌘V, Ente
 
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('edits.pasteRows')).toBeHidden();
-  await expect(page.getByTestId('tableBrowser.toolbar.pending')).toHaveText('25 changes');
+  await expect(page.getByTestId('tableBrowser.toolbar.pending')).toContainText('25 changes');
   await page.getByTestId('grid.viewport').focus();
   await page.keyboard.press('ControlOrMeta+S');
+  // One line in words per new row (UI-4b); the SQL editor draws only the lines in view, so count the list.
+  await expect(page.getByTestId('edits.review.change')).toHaveCount(25);
+  await expect(page.getByTestId('edits.review.change').first()).toContainText('New row');
+  await page.getByTestId('edits.review.sqlFold.toggle').click();
   const statements = page.getByTestId('edits.review.sql').locator('.cm-line');
-  await expect(statements).toHaveCount(25);
   await expect(statements.first()).toContainText(/^INSERT INTO .*customers/);
   await expect(statements.first()).not.toContainText('"id"');
   await page.getByTestId('edits.review.cancel').click();

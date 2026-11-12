@@ -135,6 +135,7 @@ test('Explain with AI answers in three sections in the side panel', async ({ pag
   await page.emulateMedia({ colorScheme: 'dark' });
   await openSqlite(page);
   await newQuery(page, 'SELECT * FROM orders WHERE status = 1;');
+  await page.getByTestId('query.header.more').click();
   await page.getByTestId('query.toolbar.explainAi').click();
   await page.getByTestId('aiAssistant.context.send').click();
   await expect(page.getByTestId('aiAssistant.panel.section.2.title')).toHaveText('Risks');
@@ -175,14 +176,19 @@ test('hidden while AI is off; a connection not shared with AI says why', async (
   await openSqlite(page);
   await newQuery(page, 'SELECT 1;');
   await expect(page.getByTestId('query.toolbar.run')).toBeVisible();
+  // The AI actions would sit in the query's ··· menu (UI-4b).
+  await page.getByTestId('query.header.more').click();
+  await expect(page.getByTestId('query.toolbar.format')).toBeVisible();
   await expect(page.getByTestId('query.toolbar.askAi')).toHaveCount(0);
   await expect(page.getByTestId('query.toolbar.explainAi')).toHaveCount(0);
+  await page.keyboard.press('Escape');
   await page.keyboard.press('ControlOrMeta+L');
   await expect(page.getByTestId('aiAssistant.ask')).toHaveCount(0);
 
   await openApp(page, app, { scenario: 'ai' });
   await openConnection(page, 'dev-maria', '0191f0a0-0000-7000-8000-000000000003');
   await newQuery(page);
+  await page.getByTestId('query.header.more').click();
   await page.getByTestId('query.toolbar.askAi').click();
   await page.getByTestId('aiAssistant.ask.prompt').fill('anything');
   await page.getByTestId('aiAssistant.ask.send').click();

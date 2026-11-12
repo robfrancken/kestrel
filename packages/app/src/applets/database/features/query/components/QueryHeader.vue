@@ -1,0 +1,125 @@
+<script setup lang="ts">
+import {
+  CommonButton,
+  CommonDropdownMenuItem,
+  CommonDropdownMenuSeparator,
+  CommonPageHeader,
+  CommonStatusLine,
+} from '@suite/ui-kit';
+import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+import ShortcutHint from '#app/shared/components/ShortcutHint.vue';
+import { useConnectionsStore } from '#app/shell/stores/connections';
+import { useShell, useShellInternal } from '#app/shell/use-shell';
+import type { QueryTab } from '../composables/tab-controller';
+
+// The query tab's page header (UI-4b, board NebQuery): the tab's name; where it runs and what the safe mode asks
+// first, in words; "Run ⌘↵" as the main button, with Cancel beside it while a run goes; Run all, Explain, the AI
+// actions, Format and Save in the ··· menu. Ask AI and Explain with AI (WP 5.17) show only while the assistant's
+// commands are enabled, so never while AI is off.
+const props = defineProps<{ tab: QueryTab; title: string; titleIsName: boolean }>();
+const { t } = useI18n();
+const shell = useShell();
+const commands = useShellInternal().commands;
+const connections = useConnectionsStore();
+const canAsk = computed(() => commands.enabled('ai.ask'));
+const canExplain = computed(() => commands.enabled('ai.explainQuery'));
+
+const run = (command: string): void =>
+  void shell.commands.execute(command, { tabId: props.tab.id }).catch(() => undefined);
+
+const running = computed(() => props.tab.running.value);
+// UI clarity: why Run, Run all and Explain are disabled (a run is going), or null.
+const runBlocked = computed(() => (running.value ? t('query.toolbar.runBlocked') : null));
+const level = computed(() => shell.context.get('safety.level'));
+const database = computed(() => connections.byId(props.tab.connectionId)?.name ?? '');
+const saveLabel = computed(() =>
+  props.tab.payload().savedQueryId ? t('query.toolbar.saveUpdate') : t('query.toolbar.save'),
+);
+</script>
+
+<template>
+  <CommonPageHeader :menu-label="t('query.header.menu')" class="px-6 pt-5 pb-3" data-testid="query.header">
+    <template #title>
+      <span :translate="titleIsName ? 'no' : undefined" data-testid="query.header.title">{{ title }}</span>
+    </template>
+    <template #status>
+      <CommonStatusLine data-testid="query.header.status">
+        <span translate="no">{{ t('query.header.runsOn', { database }) }}</span>
+        <template v-if="level">
+          {{ ' '
+          }}<span :data-level="level" data-testid="query.toolbar.safeMode">{{
+            t(`query.header.safety.${level}`)
+          }}</span>
+        </template>
+      </CommonStatusLine>
+    </template>
+    <template #actions>
+      <CommonButton
+        v-if="running"
+        variant="secondary"
+        data-testid="query.toolbar.cancel"
+        @click="run('query.cancel')"
+      >
+        {{ t('query.toolbar.cancel') }}
+      </CommonButton>
+      <CommonButton
+        :disabled-reason="runBlocked"
+        :title="runBlocked ? undefined : t('query.toolbar.runHint')"
+        data-testid="query.toolbar.run"
+        @click="run('query.run')"
+      >
+        {{ t('query.toolbar.run') }}
+        <ShortcutHint command-id="query.run" class="ml-1" aria-hidden="true" />
+      </CommonButton>
+    </template>
+    <template #menu>
+      <CommonDropdownMenuItem
+        :disabled="running"
+        data-testid="query.toolbar.runAll"
+        @select="run('query.runAll')"
+      >
+        {{ t('query.toolbar.runAll') }}
+        <ShortcutHint command-id="query.runAll" class="ml-auto" aria-hidden="true" />
+      </CommonDropdownMenuItem>
+      <CommonDropdownMenuItem
+        :disabled="running"
+        data-testid="query.toolbar.explain"
+        @select="run('query.explainVisual')"
+      >
+        {{ t('query.toolbar.explain') }}
+        <ShortcutHint command-id="query.explainVisual" class="ml-auto" aria-hidden="true" />
+      </CommonDropdownMenuItem>
+      <CommonDropdownMenuItem v-if="canAsk" data-testid="query.toolbar.askAi" @select="run('ai.ask')">
+        {{ t('query.toolbar.askAi') }}
+        <ShortcutHint command-id="ai.ask" class="ml-auto" aria-hidden="true" />
+      </CommonDropdownMenuItem>
+      <CommonDropdownMenuItem
+        v-if="canExplain"
+        data-testid="query.toolbar.explainAi"
+        @select="run('ai.explainQuery')"
+      >
+        {{ t('query.toolbar.explainAi') }}
+        <ShortcutHint command-id="ai.explainQuery" class="ml-auto" aria-hidden="true" />
+      </CommonDropdownMenuItem>
+      <CommonDropdownMenuSeparator />
+      <CommonDropdownMenuItem data-testid="query.toolbar.format" @select="run('query.format')">
+        {{ t('query.toolbar.format') }}
+        <ShortcutHint command-id="query.format" class="ml-auto" aria-hidden="true" />
+      </CommonDropdownMenuItem>
+      <CommonDropdownMenuItem data-testid="query.toolbar.save" @select="run('query.save')">
+        {{ saveLabel }}
+        <ShortcutHint command-id="query.save" class="ml-auto" aria-hidden="true" />
+      </CommonDropdownMenuItem>
+      <CommonDropdownMenuItem
+        v-if="tab.payload().savedQueryId"
+        data-testid="query.toolbar.saveAs"
+        @select="run('query.saveAs')"
+      >
+        {{ t('query.toolbar.saveAs') }}
+        <ShortcutHint command-id="query.saveAs" class="ml-auto" aria-hidden="true" />
+      </CommonDropdownMenuItem>
+    </template>
+  </CommonPageHeader>
+</template>

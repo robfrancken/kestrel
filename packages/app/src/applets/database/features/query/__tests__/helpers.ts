@@ -83,6 +83,12 @@ vi.setConfig({ testTimeout: 60_000 });
 export const waitFor = (id: string, timeoutMs = WAIT_MS): Promise<HTMLElement> =>
   waitForTestId(id, timeoutMs);
 
+/** Opens the query header's ··· menu (UI-4b): Run all, Explain, the AI actions, Format and Save. */
+export async function openQueryMenu(): Promise<void> {
+  (await waitFor('query.header.more')).click();
+  await settle();
+}
+
 /** Waits until `check` passes, polling every 10 ms. */
 export async function until(check: () => boolean, timeoutMs = WAIT_MS): Promise<void> {
   const started = Date.now();
