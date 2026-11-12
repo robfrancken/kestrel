@@ -3,6 +3,7 @@ import { v7 as uuidv7 } from 'uuid';
 
 import { egressOf } from '#core/runtime/internals';
 import { onLifecycle } from '#core/runtime/lifecycle';
+import { servingSiteUrl } from '#core/runtimes';
 import type { CoreServices } from '#core/services';
 import { reviewService } from '../service';
 import { reviewProxy } from './proxy';
@@ -27,6 +28,7 @@ export function reviewBrowsers(core: CoreServices): Browsers {
     main: core.main.main.reviewWindow,
     // Main forks the core with its environment, so a development run names the dev server here as it does to main.
     startProxy: reviewProxy(gate, process.env),
+    siteUrl: servingSiteUrl,
     gate,
     emit: (origin, change) => core.events.toOrigin(origin, 'review.browser.changed', change),
     newId: () => uuidv7(),

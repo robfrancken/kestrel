@@ -1,10 +1,13 @@
-import { childEnv, withRuntimePath, type SiteTargetResolver } from '#core/runtimes';
+import type { Site } from '@suite/contracts';
+
+import { childEnv, withRuntimePath, type SiteTargetResolver, type SiteUrlResolver } from '#core/runtimes';
 import type { AppStore, SiteRecord } from '#core/store/types';
 import type { SiteContext } from './view';
 
 // Local sites design §6.3: how `code` runs in a site's folder with the site's PHP without importing this applet. The
 // sites service registers this resolver in the shared registry (runtimes/site-targets.ts); `code` asks it by site id
-// or by the Project environment a site is linked to.
+// or by the Project environment a site is linked to. Review Phase 3 plan §3.1.1: `review`'s window asks there, by site
+// id, where a branch site serves.
 
 export function siteTargetResolver(deps: {
   store: Pick<AppStore, 'sites' | 'projectLinks'>;
@@ -32,5 +35,16 @@ export function siteTargetResolver(deps: {
         Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined),
       ),
     };
+  };
+}
+
+/** A site's URL while it serves, as its view shows it (the router's, else the direct one); null otherwise. */
+export function siteUrlResolver(deps: {
+  store: { sites: Pick<AppStore['sites'], 'get'> };
+  view(record: SiteRecord): Promise<Pick<Site, 'url'>>;
+}): SiteUrlResolver {
+  return async (siteId) => {
+    const record = deps.store.sites.get(siteId);
+    return record === null ? null : (await deps.view(record)).url;
   };
 }
