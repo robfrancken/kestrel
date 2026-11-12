@@ -1,7 +1,9 @@
-import { appletName, brand, type BrandAppletId } from '@suite/brand';
+import { brand } from '@suite/brand';
 import { APPLET_IDS, toSuiteError, type LedgerEntry, type SuiteError } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 import { computed, ref, shallowRef } from 'vue';
+
+import { brandAppletName } from '#app/shared/applet-name';
 
 // The Network ledger as Settings → Network shows it (suite principles §3.4): rows grouped by applet, each with the
 // configuration that owns it.
@@ -17,8 +19,7 @@ export interface LedgerGroup {
 const SUITE_APPLETS = new Set(['shell', 'core']);
 const SWITCHER: readonly string[] = APPLET_IDS;
 
-const appletLabel = (id: string): string =>
-  Object.hasOwn(brand.applets, id) ? appletName(id as BrandAppletId) : id;
+const appletLabel = (id: string): string => brandAppletName(id) ?? id;
 
 /** Applets in switcher order, then any this version doesn't know, then {brand}; hosts sorted in each group. */
 export function groupLedger(rows: readonly LedgerEntry[]): LedgerGroup[] {

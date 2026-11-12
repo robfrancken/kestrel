@@ -1,7 +1,8 @@
-import { appletName, brand, type BrandAppletId } from '@suite/brand';
+import { brand } from '@suite/brand';
 import { suiteError } from '@suite/contracts';
 import { House } from '@lucide/vue';
 
+import { brandAppletName } from '#app/shared/applet-name';
 import { paneCommands, paneMenus, type PaneCommandDeps } from './split/commands';
 import { gate } from './gate';
 import type { ShellTabs } from './tabs/service';
@@ -63,8 +64,9 @@ function appletCommands(deps: AppFeatureDeps): CommandDefinition<unknown>[] {
   // brand names keeps its number.
   const positionTitle = (i: number): Pick<CommandDefinition<unknown>, 'title' | 'titleParams'> => {
     const id = deps.applets[i]?.id;
-    return id !== undefined && Object.hasOwn(brand.applets, id)
-      ? { title: 'shell.command.switchToApplet', titleParams: { applet: appletName(id as BrandAppletId) } }
+    const name = id === undefined ? null : brandAppletName(id);
+    return name !== null
+      ? { title: 'shell.command.switchToApplet', titleParams: { applet: name } }
       : { title: 'shell.command.switchToAppletN', titleParams: { n: i + 1 } };
   };
   const byPosition = Array.from({ length: 9 }, (_, i): CommandDefinition<unknown> => ({

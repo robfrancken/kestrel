@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { appletName, brand, type BrandAppletId } from '@suite/brand';
+import { brand } from '@suite/brand';
 import {
   CommonBreadcrumb,
   CommonBreadcrumbItem,
@@ -13,6 +13,7 @@ import { Slash } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { brandAppletName } from '#app/shared/applet-name';
 import { DATABASE_APPLET } from '../stores/workspace';
 import { titleIsName, titleOf } from '../tabs/title';
 import { useShellInternal } from '../use-shell';
@@ -37,13 +38,9 @@ const crumbs = computed((): Crumb[] => {
   const id = shell.workspace.activeApplet;
   const applet = shell.registry.applets.find((a) => a.id === id);
   // The applet's name as brand.json has it; a test's own applet has only its title.
-  const name = Object.hasOwn(brand.applets, id)
-    ? appletName(id as BrandAppletId)
-    : applet
-      ? t(applet.title)
-      : '';
+  const name = brandAppletName(id);
   const list: Crumb[] = [
-    { key: 'applet', text: name, class: CURRENT, name: Object.hasOwn(brand.applets, id) },
+    { key: 'applet', text: name ?? (applet ? t(applet.title) : ''), class: CURRENT, name: name !== null },
   ];
   const connection = id === DATABASE_APPLET ? shell.connections.active : null;
   if (connection) list.push({ key: 'connection', text: connection.name, class: 'text-text-2', name: true });

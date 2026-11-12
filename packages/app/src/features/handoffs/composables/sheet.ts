@@ -1,8 +1,9 @@
-import { appletName, brand, type BrandAppletId } from '@suite/brand';
+import { brand } from '@suite/brand';
 import type { DeepLink, DeepLinkProblem, HandoffEnvelope, OpenRequestSource } from '@suite/contracts';
 import { defineStore } from 'pinia';
 import { shallowRef } from 'vue';
 
+import { brandAppletName } from '#app/shared/applet-name';
 import { visibleControls } from '#app/shared/controls';
 import { errorText } from '#app/shared/error-text';
 import type { FeatureContext, LinkPresenter, LinkRequest } from '#app/shell/types';
@@ -27,7 +28,7 @@ interface Pending {
 /** An applet's display name; the shell's own commands belong to the whole app. */
 export function appletLabel(applet: string): string {
   if (applet === 'shell') return brand.name;
-  return Object.hasOwn(brand.applets, applet) ? appletName(applet as BrandAppletId) : applet;
+  return brandAppletName(applet) ?? applet;
 }
 
 /** Every line break, including the ones a `<pre>` may show as one. */
