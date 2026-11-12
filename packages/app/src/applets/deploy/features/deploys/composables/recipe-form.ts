@@ -156,7 +156,8 @@ const healthOf = (fields: HealthFields): DeployHealthCheck => ({
   timeoutSeconds: numberOf(fields.healthTimeout),
 });
 
-const OVERRIDE_LISTS = ['build', 'beforeSwitch', 'afterSwitch'] as const;
+/** The command lists an environment can override. */
+export const OVERRIDE_LISTS = ['build', 'beforeSwitch', 'afterSwitch'] as const;
 
 function overridesForm(overrides: DeployOverrides | undefined): OverridesForm {
   const health = overrides?.healthCheck;

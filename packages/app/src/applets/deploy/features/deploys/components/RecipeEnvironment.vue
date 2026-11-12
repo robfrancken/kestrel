@@ -3,7 +3,7 @@ import { CommonLabel, CommonNativeSelect, CommonNativeSelectOption, CommonSwitch
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import type { EnvironmentForm } from '../composables/recipe-form';
+import { OVERRIDE_LISTS, type EnvironmentForm } from '../composables/recipe-form';
 import RecipeField from './RecipeField.vue';
 
 // One environment of the Recipe form (deploy applet design §4.1 "Recipe", deploy Phase 2 plan §3.4, §3.7): where it
@@ -37,7 +37,6 @@ const open = computed(
     ['servers', 'workers', 'cron'].some((list) => props.errorOf(`${list}.${key.value}`) !== undefined),
 );
 
-const OVERRIDE_LISTS = ['build', 'beforeSwitch', 'afterSwitch'] as const;
 const HEALTH_FIELDS = ['healthUrl', 'healthStatus', 'healthTimeout'] as const;
 /** Open from the start when the environment overrides anything, or an override is wrong. */
 const overridesOpen = computed(() => {
