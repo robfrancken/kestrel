@@ -38,6 +38,8 @@ export default defineFeature({
       title: 'import-connections.detectCommand',
       category: 'import-connections.category',
       palette: false,
+      // A read for Home's welcome too: running it from there mustn't bring this applet to the front.
+      global: true,
       run: async (): Promise<DetectedApp[]> => {
         if (!context) return [];
         const { feature } = context;

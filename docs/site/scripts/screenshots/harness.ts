@@ -130,6 +130,13 @@ export async function stepUntil(target: Locator): Promise<void> {
   await target.waitFor({ timeout: 1_000 });
 }
 
+/** Waits for the toast that just appeared to time out, so it doesn't cover the screen. */
+export async function waitOutToast(page: Page): Promise<void> {
+  const toast = page.locator('[data-sonner-toast]').first();
+  await toast.waitFor();
+  await toast.waitFor({ state: 'detached', timeout: 30_000 });
+}
+
 /** Nothing hovered, nothing focused: the last step before the picture. */
 export async function settle(page: Page): Promise<void> {
   await blur(page);

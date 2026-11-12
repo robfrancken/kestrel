@@ -48,8 +48,11 @@ test('turns the bridge on and off, and never offers Writes on staging or product
       'Not on protected connections',
     );
   }
+  // A local connection's Writes waits for Read, and says so (UI clarity, pass 2).
   await expect(page.getByTestId(`mcp.connection.${LOCAL_SQLITE}.writes`)).toBeDisabled();
-  await expect(page.getByTestId(`mcp.connection.${LOCAL_SQLITE}.writesReason`)).toHaveCount(0);
+  await expect(page.getByTestId(`mcp.connection.${LOCAL_SQLITE}.writesReason`)).toHaveText(
+    'Turn on Read for local.sqlite first',
+  );
   for (const source of ['findings', 'requests', 'deploys']) {
     await expect(page.getByTestId(`mcp.source.${source}.description`)).toContainText(
       'What an agent reads is sent to its AI provider.',

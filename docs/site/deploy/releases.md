@@ -30,6 +30,6 @@ It builds nothing, and runs no migrations. With [several Servers](./several-serv
 
 Under the releases, **History from every machine** lists every deploy and rollback recorded on the server, by anyone on the team, with who ran it and when. The **Activity** tab lists the deploys run from this computer, with their steps and logs; **Settings → {applet.deploy}** sets how many it keeps (see [Settings](../guide/settings.md#deploy)).
 
-## Recent deploys
+## On Home
 
-**Recent deploys** on [Home](../guide/home.md) lists the five newest deploys and rollbacks from this computer, across your Projects: each with its environment, Project, what it deployed, such as `main@a1b2c3d`, how it went, and when. Click one to open it in {applet.deploy}; **Open {applet.deploy}** opens the applet. With no deploys yet, the section isn't there.
+[Home](../guide/home.md)'s {applet.deploy} row says how the Project's latest deploy from this computer went, such as **Last deployed to Staging** or **The last deploy to Staging failed**. Once that deploy has gone out, the row says how far its environment is behind its branch instead, such as **Staging is 2 commits behind** or **Staging is up to date**, counting from this computer's copy of the Project. When the last deploy failed or waits for your approval, a notice at the top of Home says so, and its button opens the deploy. Click the row to open {applet.deploy}.

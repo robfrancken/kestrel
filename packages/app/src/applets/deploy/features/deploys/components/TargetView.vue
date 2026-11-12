@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { DeployTarget } from '@suite/contracts';
-import { ArrowLeft } from '@lucide/vue';
 import {
   CommonButton,
   CommonNotice,
@@ -24,6 +23,7 @@ import CiTab from './CiTab.vue';
 import DeployEmpty from './DeployEmpty.vue';
 import EnvironmentTab from './EnvironmentTab.vue';
 import LogsTab from './LogsTab.vue';
+import PendingCommits from './PendingCommits.vue';
 import RecipeApproval from './RecipeApproval.vue';
 import RecipeTab from './RecipeTab.vue';
 import ReleasesTab from './ReleasesTab.vue';
@@ -32,9 +32,10 @@ import TargetToolbar from './TargetToolbar.vue';
 
 // One environment as a deploy target (deploy applet design §4.1 "Target tab", §4.2; UI design pass, board OrbEnv). Its
 // page: the header (what is live, Deploy), then what stops it (one sentence and one action), or at most one notice
-// (the recipe waits to be allowed, or the last deploy failed, with See what happened), Recent deploys (Activity), and a
-// footer line naming the Server, the rung and "Releases, recipe, logs and checks". That link opens the details page,
-// "← <environment>" and the tabs: Releases, Recipe, Checks, Environment (its .env keys and deploy key, deploy Phase 2
+// (the recipe waits to be allowed, or the last deploy failed, with See what happened), Waiting to go out
+// (deploy.pending), Recent deploys (Activity), and a footer line naming the Server, the rung and "Releases, recipe, logs
+// and checks". That link opens the details page, under the same header, with the tabs (the environment's row in the
+// list comes back; a "← <environment>" over its own name would point at itself): Releases, Recipe, Checks, Environment (its .env keys and deploy key, deploy Phase 2
 // plan §3.6), Smoke checks (deploy Phase 4 plan §3.1.2: against the live release), Logs (deploy Phase 4 plan §3.2) and
 // CI (push-to-deploy, §3.6). Without a recipe, or without this environment's entry in it, the Recipe tab is where the
 // fix happens, so it shows once the user asks for it.
@@ -125,20 +126,7 @@ const invalidText = computed(() => {
       class="mx-auto flex w-full flex-col gap-7 px-6 pt-10 pb-12 sm:px-10"
       :class="details ? 'max-w-[960px]' : 'max-w-[680px]'"
     >
-      <TargetToolbar :target="target" :releases="releases.data.value" :subject="liveSubject">
-        <template v-if="details" #breadcrumb>
-          <CommonButton
-            variant="link"
-            size="xs"
-            class="text-text-2 h-auto p-0 text-xs"
-            data-testid="deploy.target.back"
-            @click="ui.tab = 'activity'"
-          >
-            <ArrowLeft class="size-3.5" aria-hidden="true" />
-            {{ t('deploy.page.back', { environment: envName }) }}
-          </CommonButton>
-        </template>
-      </TargetToolbar>
+      <TargetToolbar :target="target" :releases="releases.data.value" :subject="liveSubject" />
       <DeployEmpty
         v-if="problem === 'folderMissing'"
         state="folderMissing"
@@ -239,6 +227,7 @@ const invalidText = computed(() => {
             >
           </template>
         </CommonNotice>
+        <PendingCommits :target="target" />
         <ActivityTab :target="target" />
         <p
           class="text-text-3 flex flex-wrap items-center text-xs [&>*+*]:before:mx-1.5 [&>*+*]:before:content-['·']"

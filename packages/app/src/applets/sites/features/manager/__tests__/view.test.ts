@@ -1,10 +1,14 @@
 import type { Site, SiteState } from '@suite/contracts';
+import { createPinia, setActivePinia } from 'pinia';
 import { describe, expect, it } from 'vitest';
+
+import { useWorkspaceStore } from '#app/shell/stores/workspace';
+import type { FeatureContext, HomeToolDefinition } from '#app/shell/types';
+import { registerHomeTool } from '../composables/home';
 
 import {
   commandLine,
   defaultSiteId,
-  homeSites,
   hostsSites,
   linkedSite,
   primaryAction,
@@ -16,10 +20,11 @@ import {
   validName,
   validPort,
 } from '../composables/view';
+import { useSitesStore } from '../stores/sites';
 
 // Local sites design §11.1–§11.2: the state pill per state, the header's one primary action, the per-process actions,
-// the sidebar's "This project" first, and the Add site and Settings fields' validation. §10.5: the sites Home shows,
-// and the site a palette verb acts on.
+// the sidebar's "This project" first, and the Add site and Settings fields' validation. §10.5 and UI design pass §3:
+// Home's row for the sites applet, and the site a palette verb acts on.
 
 const SHOP = 'project-shop';
 
@@ -178,17 +183,61 @@ describe('field validation', () => {
 });
 
 describe('Home and the palette (§10.5)', () => {
-  it('shows the sites that serve, main and branch, in the list’s order', () => {
-    const sites = [
-      site('shop', { projectId: SHOP, state: 'running' }),
-      site('feature-x', { projectId: SHOP, state: 'partial', mainSiteId: 'shop' }),
-      site('blog', { state: 'stopped' }),
-      site('api', { state: 'restarting' }),
-      site('old', { state: 'crashed' }),
-      site('new', { state: 'starting' }),
-    ];
-    expect(homeSites(sites).map((s) => s.id)).toEqual(['shop', 'feature-x']);
-    expect(homeSites([])).toEqual([]);
+  /** Home's row for `sites`, with the window on shop; sentences come back as their keys and values. */
+  function homeRow(sites: Site[]): { row: HomeToolDefinition; ran: unknown[] } {
+    setActivePinia(createPinia());
+    useWorkspaceStore().setActiveProject({ projectId: SHOP, environmentKey: 'local' });
+    useSitesStore().sites = sites;
+    const ran: unknown[] = [];
+    let row: HomeToolDefinition | null = null;
+    const ctx = {
+      i18n: {
+        t: (key: string, params?: Record<string, unknown>) => `${key} ${JSON.stringify(params ?? {})}`,
+      },
+      commands: { execute: (id: string, args: unknown) => Promise.resolve(void ran.push([id, args])) },
+      home: {
+        tool: (definition: HomeToolDefinition) => {
+          row = definition;
+          return () => undefined;
+        },
+      },
+    } as unknown as FeatureContext;
+    registerHomeTool(ctx);
+    if (!row) throw new Error('no row');
+    return { row, ran };
+  }
+
+  it("tells Home where the Project's main site runs, in words", () => {
+    const { row } = homeRow([
+      site('shop', { projectId: SHOP, state: 'running', url: 'http://shop.localhost:8180' }),
+      site('feature-x', { projectId: SHOP, state: 'running', mainSiteId: 'shop' }),
+      site('blog', { state: 'running' }),
+    ]);
+    expect(row.state()).toEqual({
+      text: 'sites.home.runningAt {"host":"shop.localhost:8180"}',
+      tone: 'success',
+    });
+    expect(row.notice?.()).toBeNull();
+    expect(homeRow([site('blog', { state: 'running' })]).row.state()?.text).toBe('sites.home.none {}');
+    expect(homeRow([site('shop', { projectId: SHOP })]).row.state()).toEqual({
+      text: 'sites.home.stopped {"count":1}',
+    });
+  });
+
+  it('tells Home when a site stopped unexpectedly, with its logs one click away', async () => {
+    const { row, ran } = homeRow([site('shop', { projectId: SHOP, state: 'crashed' })]);
+    expect(row.state()?.tone).toBe('danger');
+    const notice = row.notice?.();
+    expect(notice?.tone).toBe('failed');
+    expect(notice?.text).toBe('sites.home.crashedNotice {"name":"shop"}');
+    await notice?.action.run();
+    expect(ran).toEqual([['sites.openSite', { targetId: 'shop', payload: { tab: 'logs' } }]]);
+  });
+
+  it('says nothing of its own without a Project', () => {
+    const { row } = homeRow([site('shop', { projectId: SHOP, state: 'running' })]);
+    useWorkspaceStore().setActiveProject(null);
+    expect(row.state()).toBeNull();
   });
 
   it('acts on the main site linked to the environment, never a branch site or another Project’s', () => {

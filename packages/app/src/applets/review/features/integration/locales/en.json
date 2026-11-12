@@ -13,16 +13,8 @@
       "others": "Opened #{number}. Also from {branch}: {others}"
     },
     "home": {
-      "title": "Pull requests to test",
-      "empty": "Nothing waiting for you to test.",
-      "all": "All pull requests",
-      "unreachable": "Couldn’t reach {hosts}, so this list may miss some.",
-      "reason": {
-        "newCommits": "New commits",
-        "baseChanged": "New base",
-        "requested": "Review requested",
-        "testing": "Testing"
-      }
+      "waiting": "Nothing waiting for you to test | 1 pull request is waiting for you to test | {count} pull requests are waiting for you to test",
+      "noAccount": "Add a GitHub account in Settings to see what waits for you"
     },
     "approval": {
       "describe": {

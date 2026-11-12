@@ -86,12 +86,12 @@ export async function openProductionConfirmation(page: Page): Promise<void> {
 }
 
 /**
- * The Projects page on shop, the healthy Project with its three environments: Home's All Projects link runs Manage
- * Projects (labs.projects on), which opens the list, and its shop row opens shop's page.
+ * The Projects page on shop, the healthy Project with its three environments: the Project switcher's Manage Projects…
+ * (labs.projects on) opens the list, and its shop row opens shop's page.
  */
 export async function openProjectOverview(page: Page): Promise<void> {
-  await page.getByTestId('shell.rail.home').click();
-  await page.getByTestId('home.link.projects').click();
+  await page.getByTestId('projects.picker.trigger').click();
+  await page.getByTestId('projects.picker.manage').click();
   await expect(page.getByTestId('projects.list')).toBeVisible();
   // shop's id in the mock's projects scenario.
   await page.getByTestId('projects.overview.project.0191f0a0-0000-7000-8000-00000000b001').click();
@@ -130,7 +130,7 @@ export const SCREENS: Screen[] = [
     name: 'home',
     open: async (page) => {
       await page.keyboard.press('ControlOrMeta+Alt+0');
-      await expect(page.locator('[data-testid^="home.card.connection."]').first()).toBeVisible();
+      await expect(page.getByTestId('home.empty.title')).toBeVisible();
     },
   },
   {

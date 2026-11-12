@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { TestApp } from '#app/shell/__tests__/harness';
-import { byTestId, mountSettingsApp, openSettings, resetDocument, settle, typeInto } from './helpers';
+import { byTestId, mountSettingsApp, openSettings, resetDocument, typeInto } from './helpers';
 
 // WP 2.7 item 6 and acceptance criterion 4: theme, density and fonts apply live, without a reload.
 
@@ -38,8 +38,7 @@ describe('live theme', () => {
     await typeInto(control('editor.fontSize'), '15');
     expect(root.style.getPropertyValue('--suite-editor-font-family')).toBe('Fira Code');
     expect(root.style.getPropertyValue('--suite-editor-font-size')).toBe('15px');
-    byTestId('settings.sections.grid')?.click();
-    await settle();
+    await openSettings(app, 'grid');
     await typeInto(control('grid.fontSize'), '14');
     expect(root.style.getPropertyValue('--suite-grid-font-size')).toBe('14px');
   });

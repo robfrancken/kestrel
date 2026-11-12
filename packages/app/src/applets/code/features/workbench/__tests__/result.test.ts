@@ -14,16 +14,16 @@ import { useRunsStore } from '../stores/runs';
 import { useWorkbenchTabsStore } from '../stores/tabs';
 import {
   byTestId,
+  chooseTarget,
   click,
   editorView,
   mountCode,
-  openMenu,
   openScratchpad,
   settle,
   shownLevel,
+  type TestApp,
   until,
   waitFor,
-  type TestApp,
 } from './helpers';
 
 // Run-code C4 task 5, Review Focus 5: the value tree's summaries, big results that stay responsive, View as table for
@@ -363,8 +363,7 @@ describe('what the safety levels stopped', () => {
     app = await mountCode();
     await openScratchpad(app, 'orders');
     const tabId = useWorkbenchTabsStore().activeId ?? '';
-    await openMenu('code.target.trigger');
-    await click('code.target.environment.production');
+    await chooseTarget('code.target.environment.production');
     await until(() => shownLevel() === 'readOnly');
     const view = await editorView();
     view.dispatch({
@@ -389,8 +388,7 @@ describe('what the safety levels stopped', () => {
     app = await mountCode();
     await openScratchpad(app, 'orders');
     const tabId = useWorkbenchTabsStore().activeId ?? '';
-    await openMenu('code.target.trigger');
-    await click('code.target.environment.production');
+    await chooseTarget('code.target.environment.production');
     await until(() => shownLevel() === 'readOnly');
     const view = await editorView();
     view.dispatch({
@@ -404,8 +402,7 @@ describe('what the safety levels stopped', () => {
     await click('projects.confirm.run');
     await until(() => useRunsStore().current(tabId)?.finished != null);
     await waitFor('code.hint.readOnlyBlocked.dryRun');
-    await openMenu('code.target.trigger');
-    await click('code.target.environment.local');
+    await chooseTarget('code.target.environment.local');
     await until(() => byTestId('code.hint.readOnlyBlocked.dryRun') === null);
     expect(byTestId('code.hint.readOnlyBlocked')).not.toBeNull();
   });

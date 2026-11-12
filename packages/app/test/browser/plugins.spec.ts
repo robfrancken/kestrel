@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 
-import { type MockApp, openApp, runFromPalette, test } from './_harness';
+import { type MockApp, openApp, runFromPalette, settingsEntry, test } from './_harness';
 
 // WP 5.2 PR 6 (plan §3.9; PLUG-7) on the mock's `plugins` scenario: Settings → Drivers lists the five drivers the
 // registry has, installs an update with its progress, says a declined install won't be asked about again until a
@@ -15,7 +15,7 @@ test.beforeAll(({ mockApp }) => {
 
 async function openDrivers(page: Page): Promise<void> {
   await runFromPalette(page, 'Open settings');
-  await page.getByTestId('settings.sections.drivers').click();
+  await settingsEntry(page, 'drivers').click();
   await expect(page.getByTestId('plugins.tabs')).toBeVisible();
 }
 
@@ -59,6 +59,8 @@ test("the engine picker's Get more drivers opens the section", async ({ page }) 
   await openApp(page, app, { scenario: 'plugins' });
   await runFromPalette(page, 'New connection…');
   await expect(page.getByTestId('connections.form.body')).toBeVisible();
+  // The link shows with every engine, after "More…" (UI-4a).
+  await page.getByTestId('connections.form.engine.more').click();
   await page.getByTestId('connections.form.engine.getMore').click();
   await expect(page.getByTestId('plugins.tabs')).toBeVisible();
   await expect(page.getByTestId('plugins.row.csv-files')).toBeVisible();

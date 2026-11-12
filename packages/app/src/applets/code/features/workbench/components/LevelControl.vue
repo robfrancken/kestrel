@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { CODE_RUN_LEVELS, type CodeRunLevel, type ProjectEnvironment } from '@suite/contracts';
-import { CircleHelp, Eye, FlaskConical, PenLine } from '@lucide/vue';
+import { CircleHelp } from '@lucide/vue';
 import {
   CommonButton,
+  CommonLabel,
+  CommonNativeSelect,
+  CommonNativeSelectOption,
   CommonPopover,
   CommonPopoverContent,
   CommonPopoverTrigger,
-  CommonToggleGroup,
-  CommonToggleGroupItem,
 } from '@suite/ui-kit';
 import { computed, type StyleValue } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -16,9 +17,12 @@ import { targetKey } from '../composables/target';
 import { useWorkbenchTabsStore, type WorkbenchTab } from '../stores/tabs';
 import type { TargetChoice } from '../stores/targets';
 
-// The safety level of a run (query-lens design §5.1, §8 "Toolbar"): Read-only · Dry run · Write, with one help
-// popover saying what the database does at each level and what it doesn't cover. A choice holds for the target it was
-// made for. Plain PHP offers only Write, and says why. Write in a protected environment wears the environment's colour.
+// The safety level of a run (query-lens design §5.1, §8 "Toolbar"; UI design pass, UI-5 board "ComRun"): a select
+// labelled "Changes to data" whose answers are Are kept (Write), Are rolled back (Dry run) and Aren't allowed
+// (Read-only), with one help popover saying what the database does at each level and what it doesn't cover. A choice
+// holds for the target it was made for. Plain PHP offers only Write, and says why. Write in a protected environment
+// wears the environment's colour. In a narrow pane (container queries on the workbench) the label is for screen readers
+// only.
 const props = defineProps<{
   tab: WorkbenchTab;
   target: TargetChoice;
@@ -30,12 +34,12 @@ const props = defineProps<{
 const { t } = useI18n();
 const tabs = useWorkbenchTabsStore();
 
-const ICONS = { readOnly: Eye, dryRun: FlaskConical, write: PenLine } as const;
+/** The select's order, as the board reads it: from the level that keeps changes to the one that allows none. */
+const ORDER = [...CODE_RUN_LEVELS].reverse();
 const id = computed(() => `code-level-${props.tab.id}`);
 const limited = computed(() => props.levels.length < CODE_RUN_LEVELS.length);
 
 function choose(value: unknown): void {
-  // A single toggle group sends nothing when its pressed item is pressed again: the level stays.
   const level = CODE_RUN_LEVELS.find((candidate) => candidate === value);
   if (level && props.levels.includes(level))
     tabs.update(props.tab.id, { level: { level, for: targetKey(props.target) } });
@@ -55,35 +59,31 @@ const writeStyle = computed<StyleValue>(() => {
 </script>
 
 <template>
-  <div class="flex shrink-0 items-center gap-0.5" data-testid="code.level">
-    <CommonToggleGroup
-      type="single"
-      variant="outline"
-      size="sm"
-      :spacing="0"
+  <div class="flex shrink-0 items-center gap-2" data-testid="code.level">
+    <CommonLabel
+      :for="id"
+      class="text-text-3 text-[calc(var(--suite-ui-font-size)*13/14)] font-normal @max-xl:sr-only"
+      >{{ t('code.level.label') }}</CommonLabel
+    >
+    <CommonNativeSelect
+      :id="id"
       :model-value="level"
-      :aria-label="t('code.level.label')"
       :aria-describedby="limited ? `${id}-limited` : undefined"
       :title="limited ? t('code.level.plainPhp') : undefined"
-      class="h-[30px]"
+      class="bg-surface-3 dark:bg-surface-3 h-9 border-0 shadow-none"
+      :style="writeStyle"
       data-testid="code.level.group"
-      @update:model-value="choose"
+      @change="choose(($event.target as HTMLSelectElement).value)"
     >
-      <CommonToggleGroupItem
-        v-for="value in CODE_RUN_LEVELS"
+      <CommonNativeSelectOption
+        v-for="value in ORDER"
         :key="value"
         :value="value"
         :disabled="!levels.includes(value)"
-        :title="levels.includes(value) ? undefined : t('code.level.plainPhp')"
-        :aria-label="t(`code.level.${value}`)"
-        class="h-[30px] min-w-7 gap-1 px-1.5 text-xs @xl:px-2"
-        :style="value === 'write' ? writeStyle : undefined"
         :data-testid="`code.level.${value}`"
+        >{{ t(`code.level.option.${value}`) }}</CommonNativeSelectOption
       >
-        <component :is="ICONS[value]" class="size-3.5" aria-hidden="true" />
-        <span class="@max-xl:sr-only">{{ t(`code.level.${value}`) }}</span>
-      </CommonToggleGroupItem>
-    </CommonToggleGroup>
+    </CommonNativeSelect>
     <span v-if="limited" :id="`${id}-limited`" class="sr-only" data-testid="code.level.plainPhp">{{
       t('code.level.plainPhp')
     }}</span>
@@ -102,19 +102,21 @@ const writeStyle = computed<StyleValue>(() => {
       </CommonPopoverTrigger>
       <CommonPopoverContent
         class="grid w-80 gap-3 p-3 text-xs"
-        align="start"
+        align="end"
         data-testid="code.level.helpPanel"
       >
         <section
-          v-for="value in CODE_RUN_LEVELS"
+          v-for="value in ORDER"
           :key="value"
           class="grid gap-0.5"
           :data-testid="`code.level.helpPanel.${value}`"
         >
-          <h3 class="text-text flex items-center gap-1.5 font-medium">
-            <component :is="ICONS[value]" class="size-3.5" aria-hidden="true" />
-            {{ t(`code.level.${value}`) }}
-            <span v-if="value === level" class="text-text-3 font-normal">{{ t('code.level.current') }}</span>
+          <h3 class="text-text font-medium">
+            {{ t(`code.level.sentence.${value}`) }}
+            <span class="text-text-3 ms-1 font-normal">{{ t(`code.level.${value}`) }}</span>
+            <span v-if="value === level" class="text-text-3 ms-1 font-normal">{{
+              t('code.level.current')
+            }}</span>
           </h3>
           <p class="text-text-2">{{ t(`code.level.does.${value}`) }}</p>
           <p class="text-text-3">{{ t(`code.level.notCovered.${value}`) }}</p>

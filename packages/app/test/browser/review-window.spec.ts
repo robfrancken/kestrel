@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 
-import { openApp, test, type MockApp } from './_harness';
+import { openApp, settingsEntry, test, type MockApp } from './_harness';
 
 // Review Phase 3 plan §3.1.1 (PR 10, REVIEW-18) on the mock's `review` scenario: #128 tested at a URL, opened in a
 // review window (the mock opens none, but keeps its state); the strip's address, a host it may not reach, the blocked
@@ -79,7 +79,7 @@ test('allows blocked hosts for the window and always for acme/shop, removed agai
   await expect(page.getByTestId('review.window.blocked.js.stripe.com:443')).toHaveCount(0);
 
   await page.keyboard.press('ControlOrMeta+Comma');
-  await page.getByTestId('settings.sections.reviewHosts').click();
+  await settingsEntry(page, 'reviewHosts').click();
   await expect(page.getByTestId('settings.section.reviewHosts')).toBeVisible();
   await page.getByTestId('review.settings.hosts.js.stripe.com:443.remove').click();
   await expect(page.getByTestId('review.settings.hosts.js.stripe.com:443.remove')).toHaveCount(0);

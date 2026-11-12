@@ -22,7 +22,7 @@ Open it from the applet rail on the left of the window, or with <kbd>⌥⌘3</kb
 - [Addresses](./running.md#addresses): `http://shop.localhost:8180` through {brand}'s router, and the direct `http://127.0.0.1:8200`; [open the site](./running.md#open-the-site) in your browser.
 - [Checks](./running.md#checks): what the site needs, in order, with one button for the first thing to fix.
 - [Logs](./running.md#logs) of each process and the Laravel log, kept on your computer.
-- [Home and the command palette](./running.md#home-and-the-command-palette): running sites on Home, and **start site**, **open site** and **run branch**.
+- [Home and the command palette](./running.md#home-and-the-command-palette): the site on Home, and **start site**, **open site** and **run branch**.
 - [Crash restarts](./running.md#crash-restarts), and when they stop.
 - [When {brand} quits](./running.md#quit): stop the sites, or leave them running.
 

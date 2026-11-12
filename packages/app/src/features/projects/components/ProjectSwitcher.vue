@@ -32,7 +32,11 @@ const flag = useProjectsFlag();
 const { t } = useI18n();
 const store = useProjectsStore();
 const ui = useProjectsUiStore();
-const name = computed(() => store.active?.project.name ?? t('projects.picker.none'));
+/** Before any Project exists, the switcher says there is none yet (board FirstRun), in grey. */
+const noneYet = computed(() => store.projects.length === 0);
+const name = computed(
+  () => store.active?.project.name ?? t(noneYet.value ? 'projects.picker.noneYet' : 'projects.picker.none'),
+);
 const activeId = computed(() => store.active?.project.id ?? null);
 const environment = computed(() => store.active?.environment ?? null);
 /** The active environment's tag, in words: the dot shows it only as a colour. */
@@ -76,7 +80,12 @@ const label = computed(() =>
             :environment="environment.tag"
           />
           <span class="min-w-0 flex-1 truncate text-left">
-            <span class="font-semibold" translate="no">{{ name }}</span>
+            <span
+              :class="noneYet ? 'text-text-3' : 'font-semibold'"
+              :translate="noneYet ? undefined : 'no'"
+              data-testid="projects.switcher.name"
+              >{{ name }}</span
+            >
             <span
               v-if="environment"
               class="text-text-3"

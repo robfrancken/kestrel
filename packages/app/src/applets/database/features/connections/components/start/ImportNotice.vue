@@ -3,9 +3,9 @@ import { CommonButton, CommonNotice } from '@suite/ui-kit';
 import { computed, onMounted, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { foundApps, useDetectedApps } from '#app/shared/composables/detected-apps';
 import { useCore, useShell } from '#app/shell/use-shell';
 import { useCount } from './count';
-import { useDetectedApps } from './detected';
 
 // The start page's quiet notice about other apps' connections (UI-4a, board NebList): which apps on this computer have
 // connections to bring in, and one button that opens the import feature's wizard, at the app when there is only one.
@@ -24,27 +24,21 @@ onMounted(async () => {
   asked.value = new Set(Array.isArray(value) ? value.filter((v) => typeof v === 'string') : []);
 });
 
-const found = computed(() => apps.value.filter((app) => app.status === 'found' && (app.count ?? 0) > 0));
+const found = computed(() => foundApps(apps.value, locale.value));
 const shown = computed(
-  () => asked.value !== null && found.value.some((app) => !(asked.value?.has(app.source) ?? false)),
+  () => asked.value !== null && found.value.sources.some((source) => !(asked.value?.has(source) ?? false)),
 );
 const sentence = computed(() =>
   t('connections.importNotice.found', {
-    connections: count(found.value.reduce((sum, app) => sum + (app.count ?? 0), 0)),
-    apps: new Intl.ListFormat(locale.value, { type: 'conjunction' }).format(
-      found.value.map((app) => app.name),
-    ),
+    connections: count(found.value.count),
+    apps: found.value.names,
   }),
 );
 
 function bringIn(): void {
-  const sources = found.value.map((app) => app.source);
-  asked.value = new Set([...(asked.value ?? []), ...sources]);
+  asked.value = new Set([...(asked.value ?? []), ...found.value.sources]);
   void core.uiState.set({ key: ASKED_KEY, value: [...asked.value] }).catch(() => undefined);
-  const [only] = sources;
-  void ctx.commands
-    .execute('connections.importExternal', sources.length === 1 ? { source: only } : undefined)
-    .catch(() => undefined);
+  void ctx.commands.execute('connections.importExternal', found.value.importArgs).catch(() => undefined);
 }
 </script>
 

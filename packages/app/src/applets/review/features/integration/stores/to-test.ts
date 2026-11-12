@@ -4,10 +4,10 @@ import { computed, shallowRef } from 'vue';
 
 import type { FeatureContext } from '#app/shell/types';
 
-// Home's *Pull requests to test* (review Phase 2 plan §3.8, REVIEW-16): review.pulls.toTest, read once the app has an
-// account and again on review.sessions.changed and accounts.changed, at most once a minute: each read is one GitHub
-// search per account, and search allows 30 a minute. Without an account it never asks, and the section hides. A read
-// that fails keeps what the section shows.
+// What waits for you to test, for Home's row (review Phase 2 plan §3.8, REVIEW-16; UI design pass §3):
+// review.pulls.toTest, read once the app has an account and again on review.sessions.changed and accounts.changed, at
+// most once a minute: each read is one GitHub search per account, and search allows 30 a minute. Without an account it
+// never asks, and the row says to add one. A read that fails keeps what the row shows.
 
 export const REFRESH_MS = 60_000;
 

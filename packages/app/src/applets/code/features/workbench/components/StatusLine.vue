@@ -1,22 +1,22 @@
 <script setup lang="ts">
 import type { CodeRunOutcome } from '@suite/contracts';
-import { CommonSpinner } from '@suite/ui-kit';
+import { CommonSpinner, CommonStatusLine } from '@suite/ui-kit';
 import { computed, onBeforeUnmount, shallowRef, watch } from 'vue';
-import { useI18n } from 'vue-i18n';
+import { I18nT, useI18n } from 'vue-i18n';
 
 import ShortcutHint from '#app/shared/components/ShortcutHint.vue';
-import StatusPill from '#app/shared/components/StatusPill.vue';
 import { formatDuration } from '../composables/format';
 import { runLens, summaryText, useSlowMs } from '../composables/lens';
 import type { RunRecord } from '../stores/runs';
 
-// The run's status line (run-code design §6, query-lens design §8): while it runs, the time so far; then its outcome,
-// level, duration, PHP version, where it ran, the lens summary when it queried, and whether it was rolled back,
-// applied or not applied.
-const props = defineProps<{ record: RunRecord | null; starting: boolean; targetLabel: string }>();
+// The run's status line (run-code design §6, query-lens design §8; UI design pass, UI-5 board "ComRun"): while it
+// runs, the time so far; then one sentence, after a dot in the outcome's tone: how it ended and how long it took, the
+// lens summary when it queried, and what became of the data ("Finished in 301 ms · 3 queries · no data was changed").
+// The PHP version the run used is the sentence's tooltip.
+const props = defineProps<{ record: RunRecord | null; starting: boolean }>();
 const { t } = useI18n();
 
-const TONE: Record<CodeRunOutcome, 'success' | 'warning' | 'neutral' | 'danger'> = {
+const TONE: Record<CodeRunOutcome, 'success' | 'warning' | 'danger'> = {
   ok: 'success',
   exception: 'danger',
   failed: 'danger',
@@ -42,26 +42,36 @@ onBeforeUnmount(() => {
 const elapsed = computed(() =>
   props.record ? formatDuration(Math.max(0, now.value - props.record.startedAt)) : '',
 );
-const separator = 'text-text-3';
 const slowMs = useSlowMs();
 const summary = computed(() => {
   const record = props.record;
   if (!record || record.output.queries.length === 0) return null;
   return summaryText(runLens(record, slowMs.value), t);
 });
-/** What became of the run's transaction: rolled back, or an Apply's commit (applied, or not). */
+/**
+ * What became of the data, by the run's level: Read-only changed none, a Dry run's were rolled back, Write kept them,
+ * and an Apply committed the dry run's (or didn't). A run that failed to start says nothing about data.
+ */
 const ending = computed(() => {
   const record = props.record;
-  if (!record) return null;
+  if (!record?.finished) return null;
   if (record.level === 'apply') return record.output.applied ? 'applied' : 'notApplied';
-  return record.output.rolledBack ? 'rolledBack' : null;
+  if (record.finished.outcome === 'failed') return null;
+  switch (record.level) {
+    case 'dryRun':
+      return record.output.rolledBack ? 'rolledBack' : null;
+    case 'readOnly':
+      return 'unchanged';
+    default:
+      return 'kept';
+  }
 });
 </script>
 
 <template>
   <!-- Only the state is a live region: the ticking time beside it would be read out four times a second. -->
   <div
-    class="border-line text-text-2 flex h-8 shrink-0 items-center gap-2 overflow-hidden border-t px-3 text-xs whitespace-nowrap tabular-nums"
+    class="text-text-2 flex min-h-6 shrink-0 items-center gap-2 text-[calc(var(--suite-ui-font-size)*13/14)] tabular-nums"
     data-testid="code.status"
   >
     <template v-if="starting">
@@ -73,39 +83,38 @@ const ending = computed(() => {
       <span role="status">{{ t('code.status.running') }}</span>
       <span class="font-mono" data-testid="code.status.elapsed">{{ elapsed }}</span>
     </template>
-    <span
+    <CommonStatusLine
       v-else-if="record && record.finished"
-      role="status"
-      class="flex min-w-0 items-center gap-2"
-      data-testid="code.status.summary"
+      :tone="TONE[record.finished.outcome]"
+      class="min-w-0 text-[length:inherit]"
     >
-      <StatusPill
-        :tone="TONE[record.finished.outcome]"
-        :label="t(`code.outcome.${record.finished.outcome}`)"
-        data-testid="code.status.outcome"
-      />
-      <span class="shrink-0" data-testid="code.status.level">{{ t(`code.level.${record.level}`) }}</span>
-      <span :class="separator" aria-hidden="true">{{ t('code.status.separator') }}</span>
-      <span class="shrink-0 font-mono" data-testid="code.status.duration">{{
-        formatDuration(record.finished.durationMs)
-      }}</span>
-      <template v-if="record.finished.php">
-        <span :class="separator" aria-hidden="true">{{ t('code.status.separator') }}</span>
-        <span class="shrink-0" data-testid="code.status.php">{{
-          t('code.status.php', { version: record.finished.php.version })
-        }}</span>
-      </template>
-      <span :class="separator" aria-hidden="true">{{ t('code.status.separator') }}</span>
-      <span class="min-w-8 truncate" data-testid="code.status.target">{{ targetLabel }}</span>
-      <template v-if="summary">
-        <span :class="separator" aria-hidden="true">{{ t('code.status.separator') }}</span>
-        <span class="min-w-0 shrink-[4] truncate" data-testid="code.status.lens">{{ summary }}</span>
-      </template>
-      <template v-if="ending">
-        <span :class="separator" aria-hidden="true">{{ t('code.status.separator') }}</span>
-        <span class="shrink-0" :data-testid="`code.status.${ending}`">{{ t(`code.status.${ending}`) }}</span>
-      </template>
-    </span>
+      <span
+        role="status"
+        class="block"
+        :title="
+          record.finished.php ? t('code.status.php', { version: record.finished.php.version }) : undefined
+        "
+        data-testid="code.status.summary"
+        ><I18nT
+          :keypath="`code.status.outcome.${record.finished.outcome}`"
+          tag="span"
+          scope="global"
+          :data-outcome="record.finished.outcome"
+          data-testid="code.status.outcome"
+          ><template #duration
+            ><span data-testid="code.status.duration">{{
+              formatDuration(record.finished.durationMs)
+            }}</span></template
+          ></I18nT
+        ><template v-if="summary"
+          >{{ ` ${t('code.status.separator')} `
+          }}<span data-testid="code.status.lens">{{ summary }}</span></template
+        ><template v-if="ending"
+          >{{ ` ${t('code.status.separator')} `
+          }}<span :data-testid="`code.status.${ending}`">{{ t(`code.status.${ending}`) }}</span></template
+        ></span
+      >
+    </CommonStatusLine>
     <template v-else>
       <span class="text-text-3 truncate">{{ t('code.status.idle') }}</span>
       <ShortcutHint command-id="code.run" />

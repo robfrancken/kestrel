@@ -39,6 +39,7 @@ const othersFeature = defineFeature({
       id: 'others',
       title: 'others.title',
       order: 90,
+      group: 'you',
       // protection.confirmTags is retired (no section shows it), but it is still the schema's list of an enum.
       keys: ['transfer.toolPaths', 'safety.defaultLevels', 'protection.confirmTags'],
     },
@@ -97,6 +98,24 @@ describe('owned sections', () => {
     expect(historySection.keys).toEqual(['history.retentionDays', 'history.maxEntries']);
   });
 
+  it('fold only their own keys under "More" (UI design pass §2)', () => {
+    for (const section of [generalSection, editorSection, gridSection, connectionsSection])
+      for (const key of section.more ?? []) expect(section.keys, `${section.id}: ${key}`).toContain(key);
+  });
+
+  it("are on {applet.database}'s page when they are about databases", () => {
+    expect([gridSection, connectionsSection, historySection].map((s) => s.applet)).toEqual([
+      'database',
+      'database',
+      'database',
+    ]);
+    expect([generalSection, appearanceSection, editorSection].map((s) => s.group)).toEqual([
+      'you',
+      'you',
+      'you',
+    ]);
+  });
+
   it('puts Appearance directly after General', () => {
     expect(appearanceSection.id).toBe('appearance');
     expect(appearanceSection.title).toBe('settings.section.appearance');
@@ -148,10 +167,10 @@ describe('owned sections', () => {
     expect(row('appearance.theme')?.textContent).toContain('Theme');
     expect(row('appearance.theme')?.textContent).toContain('operating system');
     const reset = row('appearance.theme', 'reset') as HTMLButtonElement;
-    expect(reset.textContent).toContain('Reset to default');
+    expect(reset.getAttribute('aria-label')).toBe('Reset Theme to its default');
     expect(reset.disabled).toBe(true);
     expect(row('appearance.theme', 'control')?.getAttribute('id')).toBe(
-      row('appearance.theme', 'label')?.getAttribute('for'),
+      row('appearance.theme')?.querySelector('label')?.getAttribute('for'),
     );
   });
 });

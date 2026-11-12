@@ -13,6 +13,9 @@ scratchpads sidebar (sized and toggled with ⌘B like the shell's, in the applet
 the scratchpad tab, and the empty state when nothing is open. Its open tabs are kept in the window's
 `applets.code.data` (`WorkspaceState`, spec 02 §2.10), which the shell persists.
 
+Home's row for the applet (UI design pass §3, `feature.ts`) counts the window's Project's scratchpads, its own and
+shared.
+
 ## Pieces
 
 - `stores/scratchpads.ts`: the list for the window's Project (with `labs.projects` on) and the global ones; the
@@ -24,7 +27,7 @@ the scratchpad tab, and the empty state when nothing is open. Its open tabs are 
 - `stores/targets.ts`: environments' targets, what a folder holds (`code.detect`), class names, the effective policy.
 - `stores/tabs.ts`: the open tabs, each with its chosen target and level choice, and the stored runs open read-only
   (`code.openRun`; not saved with the window).
-- `composables/target.ts` and `composables/levels.ts`: where a tab runs and at which level, shared by the toolbar and
+- `composables/target.ts` and `composables/levels.ts`: where a tab runs and at which level, shared by the header and
   Run. A level choice holds only for the target it was made for.
 - `lens/`: the query lens, pure functions over a run's query events (shapes, duplicates, N+1 groups, slow queries, the
   summary and the gutter's data), memoised per events array; `composables/lens.ts` applies the slow threshold.
@@ -37,8 +40,9 @@ the scratchpad tab, and the empty state when nothing is open. Its open tabs are 
 - `diff/`: comparing two runs (tree, queries, writes, Myers lines); `markdown/`: a stored run as Markdown, with every
   piece of the run's own text fenced or escaped (`escape.ts`), capped at 5 MB.
 - `composables/history.ts`: Restore code, Copy and Save as Markdown, Delete, Clear history, Open as scratchpad, Run log.
-- `components/`: the sidebar, tab strip, toolbar (target chip, Run, Cancel, the level control with its help, the lint
-  count), the PHP editor (CodeMirror with `@codemirror/lang-php` and `@codemirror/lint`, and the lens gutter, loaded
+- `components/`: the scratchpads list (Mine, Shared in the project folder, Past runs), tab strip, the scratchpad's
+  header (UI design pass, UI-5: where it runs as a sentence with Change and the place dialog's radio cards, the lint
+  count, "Changes to data" with its help, Run and Cancel), the PHP editor (CodeMirror with `@codemirror/lang-php` and `@codemirror/lint`, and the lens gutter, loaded
   with the first tab), the output tabs (Result tree with View as table, Dumps, Output, Queries with the lens and Open
   in the database applet, Writes with Apply), the History panel, the run diff, the run view, the connection picker
   and the target dialog.

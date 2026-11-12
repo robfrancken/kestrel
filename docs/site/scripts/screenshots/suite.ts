@@ -25,10 +25,10 @@ const SCHEME = (
   }
 ).executableName;
 
-// Dialogs and pages are clipped to themselves, so they stay readable at the docs' width: the settings dialog is 1152 px
-// wide and centred, 80 % of the window's height at most (720 px); the Projects page is its reading column, centred in
-// the content panel right of the sidebar.
-const SETTINGS_DIALOG = { x: 64, y: 80, width: 1152, height: 640 };
+// Pages and dialogs are clipped to themselves, so they stay readable at the docs' width: Settings is a page in the
+// main area (UI design pass §2); the Projects page (UI-9) is its reading column, centred in the content panel right of
+// the sidebar.
+const SETTINGS_PAGE = { testIds: ['shell.page'], pad: 0 };
 const PROJECTS_PAGE = { x: 296, y: 40, width: 896, height: 760 };
 const PICKER_MENU = { x: 0, y: 0, width: 480, height: 520 };
 
@@ -41,13 +41,22 @@ async function showOverview(page: Page): Promise<void> {
   await page.getByTestId('projects.overview.environment.production').waitFor();
 }
 
-/** Opens Settings at a section, its first row in view. */
+/** Opens Settings at a section: its page, scrolled to the section when the page holds several (UI design pass §2). */
 async function showSettings(page: Page, section: string): Promise<void> {
   await page.keyboard.press('ControlOrMeta+Comma');
   await page.getByTestId('settings.view').waitFor();
   // A click, so the focus leaves the search field without drawing a focus ring.
-  await page.getByTestId(`settings.sections.${section}`).click();
-  await page.getByTestId(`settings.section.${section}`).waitFor();
+  await page
+    .locator(
+      `[data-testid="settings.sections.${section}"], [data-testid^="settings.sections."][data-sections~="${section}"]`,
+    )
+    .first()
+    .click();
+  const body = page.getByTestId(`settings.section.${section}`);
+  await body.waitFor();
+  // A section on an applet's page is scrolled to; a page of its own starts at its header.
+  if ((await page.getByTestId(`settings.sections.${section}`).count()) === 0)
+    await body.evaluate((el) => el.scrollIntoView({ block: 'start' }));
 }
 
 /** One scene per Settings section, named settings-<section id>. */
@@ -58,7 +67,7 @@ function settingsScene(
 ): Scene {
   return {
     name: `settings-${section}`,
-    clip: SETTINGS_DIALOG,
+    frame: SETTINGS_PAGE,
     ...extra,
     async run(page) {
       await showSettings(page, section);
@@ -75,8 +84,10 @@ export const SCENES: Scene[] = [
     scenario: 'projects',
     home: true,
     async run(page) {
-      await page.getByTestId('home.section.servers').waitFor();
-      await page.locator('[data-testid^="home.card.event."]').first().waitFor();
+      await page.getByTestId('projects.picker.trigger').click();
+      await page.getByTestId(`projects.picker.project.${SHOP_PROJECT}`).click();
+      await page.getByTestId('home.header').waitFor();
+      await page.locator('[data-testid^="home.event."]').first().waitFor();
       await rest(page);
     },
   },
@@ -230,7 +241,7 @@ export const SCENES: Scene[] = [
     name: 'server-form',
     lightOnly: true,
     scenario: 'projects',
-    clip: { x: 336, y: 80, width: 608, height: 640 },
+    frame: { testIds: ['projects.servers.form'], pad: 16 },
     async run(page) {
       await showSettings(page, 'servers');
       await page.getByTestId('projects.servers.new').click();
@@ -278,7 +289,7 @@ export const SCENES: Scene[] = [
     name: 'settings-protection',
     lightOnly: true,
     scenario: 'projects',
-    clip: SETTINGS_DIALOG,
+    frame: SETTINGS_PAGE,
     async run(page) {
       await chooseShop(page, 'production');
       await showSettings(page, 'protection');

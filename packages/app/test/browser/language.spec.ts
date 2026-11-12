@@ -34,9 +34,10 @@ test('lists System, English and the pseudo-languages, and switches live from the
   await expect(page.getByTestId('settings.language.option.ar-XB')).toHaveText('Pseudo: right to left');
   await page.screenshot({ path: testInfo.outputPath('language-light.png') });
 
-  // Keyboard only: Tab from the search to the control, then type-ahead picks "Pseudo: accented and longer".
+  // Keyboard only: Tab from the search, past the index of pages, to the control, then type-ahead picks "Pseudo:
+  // accented and longer".
   await page.getByTestId('settings.search').focus();
-  for (let i = 0; i < 10 && !(await control.evaluate((el) => el === document.activeElement)); i++)
+  for (let i = 0; i < 40 && !(await control.evaluate((el) => el === document.activeElement)); i++)
     await page.keyboard.press('Tab');
   await expect(control).toBeFocused();
   await page.keyboard.type('P');
@@ -45,7 +46,9 @@ test('lists System, English and the pseudo-languages, and switches live from the
   await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
   // No reload: the view is still open, its text now accented and longer (WP 5.22 §3.7).
   await expect(page.getByTestId('settings.view')).toBeVisible();
-  await expect(page.getByTestId('settings.setting.general.language.label')).toHaveText('⟦Ĺáñĝúáĝé····⟧');
+  await expect(page.getByTestId('settings.setting.general.language').locator('label').first()).toHaveText(
+    '⟦Ĺáñĝúáĝé····⟧',
+  );
   expect(errors).toEqual([]);
 });
 

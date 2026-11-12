@@ -83,9 +83,15 @@ export async function showTab(
   tab: 'activity' | 'releases' | 'recipe' | 'checks' | 'environment' | 'smoke' | 'logs' | 'ci',
 ): Promise<void> {
   // UI design pass (board OrbEnv): Activity is the environment's own page; the rest are on its details page, opened by
-  // "Releases, recipe, logs and checks", and "← <environment>" comes back.
+  // "Releases, recipe, logs and checks", and the environment's row in the list comes back.
   if (tab === 'activity') {
-    if (byTestId('deploy.target.back')) await click('deploy.target.back');
+    const shown = document.querySelector<HTMLElement>(
+      '[data-testid^="deploy.sidebar.target."][aria-current="true"]',
+    );
+    if (!byTestId('deploy.activity') && shown) {
+      shown.click();
+      await flushPromises();
+    }
     return;
   }
   if (!byTestId(`deploy.tabs.${tab}`) && byTestId('deploy.target.details'))

@@ -3,10 +3,10 @@ import { CommonButton } from '@suite/ui-kit';
 import { FileText } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
 
+import { useDetectedApps } from '#app/shared/composables/detected-apps';
 import { useShell } from '#app/shell/use-shell';
 import { connectionActions } from '#app/applets/database/features/connections/composables/actions';
 import { useCount } from './count';
-import { useDetectedApps } from './detected';
 import StartPanel from './StartPanel.vue';
 import { LINK, PANEL_ROW } from './styles';
 

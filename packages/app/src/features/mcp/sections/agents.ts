@@ -5,6 +5,7 @@ export const agentsSection: SettingsSectionDefinition = {
   id: 'mcp',
   title: 'mcp.settings.title',
   order: 78,
+  group: 'ai',
   keys: ['mcp.maxRows', 'mcp.timeoutSeconds', 'mcp.writeRowsMax'],
   component: () => import('../components/AgentsSection.vue'),
 };

@@ -7,10 +7,6 @@ import { useWorkspaceStore } from '#app/shell/stores/workspace';
 
 // The connection form, a page of the start page (UI-4a, board NebAdd), and what the feature's overlay shows
 // (components/ConnectionsOverlay.vue): the known-hosts manager. Prompts have their own store (composables/prompts.ts).
-// Also whether Home's Databases section shows them all.
-
-/** How many connections Home's Databases section shows before "Show all". */
-export const HOME_DATABASES = 12;
 
 export interface FormRequest {
   /** null = a new connection. */
@@ -41,8 +37,6 @@ export const useConnectionsUiStore = defineStore('connections.ui', () => {
   const form = shallowRef<FormRequest | null>(null);
   const knownHosts = shallowRef(false);
   const opening = shallowRef<OpeningState | null>(null);
-  /** Home's Databases section shows every connection, not the first HOME_DATABASES. */
-  const showAllOnHome = shallowRef(false);
 
   // Secrets handed to the next form (quick connect's password). A plain closure variable, not store state, read once.
   let handoff: Partial<Record<SecretKey, string>> | undefined;
@@ -75,5 +69,5 @@ export const useConnectionsUiStore = defineStore('connections.ui', () => {
       useWorkspaceStore().setActiveConnection(back);
   };
 
-  return { form, returnTo, knownHosts, opening, showAllOnHome, openForm, closeForm, takeSecrets };
+  return { form, returnTo, knownHosts, opening, openForm, closeForm, takeSecrets };
 });

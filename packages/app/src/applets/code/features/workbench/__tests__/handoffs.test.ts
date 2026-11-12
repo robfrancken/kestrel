@@ -9,6 +9,7 @@ import {
   PROJECT_IDS,
   settle,
   shownLevel,
+  targetText,
   until,
   waitFor,
   watchParams,
@@ -122,9 +123,8 @@ describe('code.newScratchpad as a hand-off', () => {
     await until(() => useWorkbenchTabsStore().active?.title === 'Tinker: feature-x');
     const tab = useWorkbenchTabsStore().active;
     expect(tab?.target).toEqual({ kind: 'site', siteId: 'site-7' });
-    const chip = await waitFor('code.target.trigger');
-    expect(chip?.textContent).toContain('Site');
-    expect(chip?.getAttribute('aria-label')).toContain('Tinker: feature-x');
+    await until(() => targetText().includes('Tinker: feature-x'));
+    expect(targetText()).toContain('local site');
     await app.shell.commands.execute('code.run');
     await until(() => sent.length > 0);
     expect(sent[0]).toMatchObject({ target: { kind: 'site', siteId: 'site-7' } });

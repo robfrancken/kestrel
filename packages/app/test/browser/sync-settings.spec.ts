@@ -85,6 +85,9 @@ test('the passphrase field is never filled in; a wrong one shows the error, the 
   const field = page.getByTestId('sync.passphrase.input');
   await expect(field).toHaveValue('');
   await page.getByTestId('sync.passphrase.forget').click();
+  // Forget asks first (UI clarity, pass 2).
+  await expect(page.getByTestId('shell.dialog')).toContainText('Forget the passphrase on this computer?');
+  await page.getByTestId('shell.dialog.confirm').click();
   await expect(page.getByTestId('sync.state')).toContainText('Needs the passphrase');
   await field.fill('not the right passphrase');
   await page.getByTestId('sync.passphrase.save').click();

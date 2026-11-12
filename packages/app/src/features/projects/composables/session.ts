@@ -39,12 +39,12 @@ export function startProjects(ctx: FeatureContext): () => void {
 
   function run(): () => void {
     void reload('projects.toast.restoreMissing');
-    // Home's Servers and Recent activity (home design §3) show without opening Settings or a Project first.
+    // The link picker offers the Servers without opening Settings first.
     void servers.refresh(ctx.core).catch(() => undefined);
     const offs = [
       watch(
-        () => store.projects,
-        (projects) => void activity.load(ctx.core, projects),
+        () => workspace.activeProject?.projectId ?? null,
+        (projectId) => void activity.load(ctx.core, projectId),
         { immediate: true },
       ),
       ctx.core.on('timeline.appended', ({ event }) => activity.add(event)),

@@ -108,6 +108,10 @@
       "title": "{brand}",
       "body": "Open a connection to start."
     },
+    "edits": {
+      "separator": ",",
+      "becomes": "→"
+    },
     "dialog": {
       "ok": "OK",
       "cancel": "Cancel",
@@ -257,9 +261,9 @@
     },
     "home": {
       "title": "Home",
-      "search": "Search or run a command",
-      "newProject": "Open folder as Project…",
-      "newConnection": "New connection",
+      "more": "More",
+      "projectSettings": "Project settings",
+      "tools": "Your tools for {project}",
       "age": {
         "now": "Just now",
         "yesterday": "Yesterday",
@@ -270,24 +274,20 @@
       },
       "welcome": {
         "title": "Welcome to {brand}",
-        "body": "Connect your first database to get started. Projects and servers can come later. {brand} needs no account, and keeps your connections and settings on this computer.",
+        "body": "Start with what you need today. The rest is in the sidebar whenever you want it.",
+        "project": {
+          "title": "Open a project folder",
+          "body": "{brand} looks inside and finds its databases, site and servers."
+        },
         "connect": {
-          "title": "Connect a database",
-          "body": "PostgreSQL, MySQL, MariaDB or SQLite. Paste a connection URL or fill in the details.",
-          "action": "New connection"
+          "title": "Add a database",
+          "body": "PostgreSQL, MySQL, MariaDB, SQLite and more."
         },
         "import": {
-          "title": "Import connections",
-          "body": "Bring them over from TablePlus, DBeaver, Beekeeper Studio or Sequel Ace. Nothing leaves this computer.",
-          "action": "Import from other apps…"
+          "title": "Bring your connections",
+          "body": "Found one in {apps}. | Found {count} in {apps}."
         },
-        "project": {
-          "title": "Open a folder as a Project",
-          "body": "Pick a codebase's folder to group its databases, servers and environments, with safety rules for production.",
-          "action": "Open folder as Project…"
-        },
-        "palette": "Search or run any command",
-        "home": "Come back Home"
+        "local": "Everything stays on this computer. No account needed."
       }
     },
     "split": {

@@ -18,10 +18,11 @@ import { useConnectionsStore } from '#app/shell/stores/connections';
 import { defineFeature, type FeatureContext, type HandoffArgs, type MenuContext } from '#app/shell/types';
 import { connectionActions } from './composables/actions';
 import { closeConnection } from './composables/close';
+import { registerHomeTool } from './composables/home';
 import { openConnection } from './composables/open';
 import { listenForPrompts } from './composables/prompts';
 import { quickConnect } from './composables/quick-connect';
-import { HOME_DATABASES, useConnectionsUiStore } from './stores/ui';
+import { useConnectionsUiStore } from './stores/ui';
 
 // The connections feature (WP 1.11): the Database welcome view, the connection form, opening connections, the
 // prompt dialogs the core relies on, the known-hosts manager and quick connect. See README.md.
@@ -352,29 +353,10 @@ export default defineFeature({
   setup(ctx) {
     shared = ctx;
     const stopPrompts = listenForPrompts(ctx);
-    // Home's Databases section (home design §3 item 2).
-    const removeSection = ctx.home.section({
-      id: 'databases',
-      order: 20,
-      title: 'connections.home.title',
-      component: () => import('./components/HomeDatabases.vue'),
-      empty: () => useConnectionsStore().connections.length === 0,
-      emptyText: 'connections.home.empty',
-      action: { label: 'connections.home.new', run: () => ctx.commands.execute('connections.new') },
-      count: () => useConnectionsStore().connections.length,
-      link: {
-        label: () =>
-          useConnectionsUiStore().showAllOnHome ? 'connections.home.showFewer' : 'connections.home.showAll',
-        icon: 'arrow',
-        when: () => useConnectionsStore().connections.length > HOME_DATABASES,
-        run: () => {
-          const ui = useConnectionsUiStore();
-          ui.showAllOnHome = !ui.showAllOnHome;
-        },
-      },
-    });
+    // Home's row for the database applet (UI design pass §3).
+    const removeTool = registerHomeTool(ctx);
     return () => {
-      removeSection();
+      removeTool();
       stopPrompts();
       if (shared === ctx) shared = null;
     };

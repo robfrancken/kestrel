@@ -682,11 +682,15 @@
       "notRunning": "{name} isn’t running. Start it first."
     },
     "home": {
-      "title": "Sites",
-      "all": "All sites",
-      "open": "Open {name} in the browser",
-      "stop": "Stop {name}",
-      "shared": "Shared"
+      "none": "No site yet",
+      "running": "Running",
+      "runningAt": "Running at {host}",
+      "runningMany": "{count} sites running",
+      "starting": "Starting {name}…",
+      "stopped": "Stopped | Stopped | {count} sites, none running",
+      "crashed": "{name} stopped unexpectedly",
+      "crashedNotice": "{name} stopped unexpectedly. Its log says why.",
+      "showLogs": "See what happened"
     },
     "health": {
       "migrationsUnchecked": "Migrations not checked yet: checking boots the app",

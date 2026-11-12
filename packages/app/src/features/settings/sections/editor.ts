@@ -5,6 +5,7 @@ export const editorSection: SettingsSectionDefinition = {
   id: 'editor',
   title: 'settings.section.editor',
   order: 20,
+  group: 'you',
   keys: [
     'editor.fontFamily',
     'editor.fontSize',
@@ -16,5 +17,14 @@ export const editorSection: SettingsSectionDefinition = {
     'editor.formatKeywordCase',
     'query.stopOnError',
     'query.statementTimeoutSeconds',
+  ],
+  // UI design pass §2: the font size, suggestions and how statements run show; the rest folds.
+  more: [
+    'editor.fontFamily',
+    'editor.tabSize',
+    'editor.lineNumbers',
+    'editor.wordWrap',
+    'editor.keyBindings',
+    'editor.formatKeywordCase',
   ],
 };

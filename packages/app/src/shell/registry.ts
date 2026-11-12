@@ -48,13 +48,14 @@ export interface Registry {
   overlays: readonly AsyncComponentLoader[];
   settingsSections: readonly SettingsSectionDefinition[];
   menus: readonly MenuContribution[];
-  /** The applet that owns each feature, command, tab type, panel and status bar item (null: suite-wide). */
+  /** The applet that owns each feature, command, tab type, panel, status bar item and settings section (null: none). */
   appletOf: {
     feature: ReadonlyMap<string, string | null>;
     command: ReadonlyMap<string, string | null>;
     tabType: ReadonlyMap<string, string | null>;
     panel: ReadonlyMap<string, string | null>;
     statusBarItem: ReadonlyMap<string, string | null>;
+    settingsSection: ReadonlyMap<string, string | null>;
   };
   /** Welcome views by applet id (null: a suite-wide feature's). */
   welcomeViews: ReadonlyMap<string | null, AsyncComponentLoader>;
@@ -105,6 +106,7 @@ export function buildRegistry(
     tabType: new Map<string, string | null>(),
     panel: new Map<string, string | null>(),
     statusBarItem: new Map<string, string | null>(),
+    settingsSection: new Map<string, string | null>(),
   };
   const welcomeViews = new Map<string | null, AsyncComponentLoader>();
   const entries = features.map(entryOf);
@@ -156,7 +158,14 @@ export function buildRegistry(
     overlays.push(...(feature.overlays ?? []));
     for (const section of feature.settingsSections ?? []) {
       claim('settings section', section.id, feature.id);
+      const owner = section.applet ?? applet;
+      if (owner === null && section.group === undefined)
+        throw suiteError(
+          'INTERNAL',
+          `Settings section "${section.id}" of "${feature.id}" needs a group or an applet`,
+        );
       settingsSections.push(section);
+      appletOf.settingsSection.set(section.id, owner);
     }
     menus.push(...(feature.menus ?? []));
     if (feature.welcomeView) {

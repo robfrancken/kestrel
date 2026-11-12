@@ -211,29 +211,19 @@ test('works from the keyboard alone', async ({ page }) => {
   await expect(page.getByTestId('sites.tabs.requests')).toHaveAttribute('data-state', 'active');
 });
 
-test('Home lists the sites that serve, with Open and Stop, and opens one; it hides with none', async ({
-  page,
-}) => {
+test("Home's sites row says where the Project's site runs, and opens the applet", async ({ page }) => {
   await openApp(page, app, { scenario: 'sites', home: true });
-  const section = page.getByTestId('home.section.sites');
-  await expect(page.getByTestId(`home.card.site.${SITES.shop}`)).toBeVisible();
-  await expect(page.getByTestId(`home.card.site.${SITES.featureX}`)).toBeVisible();
-  await expect(page.getByTestId(`home.card.site.${SITES.blog}`)).toHaveCount(0);
-  await expect(section).toContainText('http://shop.localhost:8180');
-  // Stop on a card stops that site, and its card goes.
-  await page.getByTestId(`home.card.site.${SITES.featureX}`).hover();
-  await expect(page.getByTestId(`home.card.site.${SITES.featureX}.open`)).toBeVisible();
-  await page.getByTestId(`home.card.site.${SITES.featureX}.stop`).click();
-  await expect(page.getByTestId(`home.card.site.${SITES.featureX}`)).toHaveCount(0);
+  await page.getByTestId('projects.picker.trigger').click();
+  await page.getByTestId(`projects.picker.project.${PROJECTS.shop}`).click();
+  const state = page.getByTestId('home.tool.sites.state');
+  await expect(state).toHaveText('Running at shop.localhost:8180');
+  await expect(state).toHaveAttribute('data-tone', 'success');
+  // api, which stops unexpectedly, isn't shop's: no notice.
+  await expect(page.getByTestId('home.notice')).toHaveCount(0);
   expect(await serious(page)).toEqual([]);
-  // The card opens the site's view.
-  await page.getByTestId(`home.card.site.${SITES.shop}`).click();
+  await page.getByTestId('home.tool.sites').click();
   await expect(page.getByTestId('shell.home')).toHaveCount(0);
-  await expect(page.getByTestId('sites.header.name')).toHaveText('shop');
-
-  await openApp(page, app, { scenario: 'projects', home: true });
-  await expect(page.getByTestId('home.section.projects')).toBeVisible();
-  await expect(page.getByTestId('home.section.sites')).toHaveCount(0);
+  await expect(page.getByTestId('shell.switcher.sites')).toHaveAttribute('aria-current', 'page');
 });
 
 test('"run branch <name>" in the palette opens Run branch pre-filled and runs nothing', async ({ page }) => {
@@ -328,10 +318,5 @@ for (const [theme, kind] of [
     await expect(page.getByTestId('sites.add.process.web')).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath(`sites-add-${theme}.png`) });
     await page.keyboard.press('Escape');
-    await page.getByTestId('shell.rail.home').click();
-    await expect(page.getByTestId(`home.card.site.${SITES.shop}`)).toBeVisible();
-    await page
-      .getByTestId('home.section.sites')
-      .screenshot({ path: testInfo.outputPath(`sites-home-${theme}.png`) });
   });
 }
