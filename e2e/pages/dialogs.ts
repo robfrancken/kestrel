@@ -69,7 +69,8 @@ export class ReviewSqlDialog {
   }
 }
 
-/** The table browser's "Review and commit" dialog (WP 2.2): the exact statements of the staged edits, then commit. */
+/** The review of staged edits (WP 2.2; UI-4b): each change in words, the exact statements behind "Show the SQL that
+ *  runs", then save. */
 export class EditsReview {
   readonly root: Locator;
   readonly sql: Locator;
@@ -79,8 +80,17 @@ export class EditsReview {
     this.sql = page.getByTestId('edits.review.sql');
   }
 
+  /** Opens "Show the SQL that runs" when the dialog lists the changes in words (UI-4b), so the statements show. */
+  async showSql(): Promise<void> {
+    await expect(this.root).toBeVisible();
+    const toggle = this.page.getByTestId('edits.review.sqlFold.toggle');
+    if ((await toggle.count()) > 0 && (await toggle.getAttribute('aria-expanded')) !== 'true')
+      await toggle.click();
+  }
+
   /** One entry per line of the read-only editor (one statement per line). */
   async statementTexts(): Promise<string[]> {
+    await this.showSql();
     await expect(this.sql.locator('.cm-line').first()).toBeVisible();
     return (await this.sql.locator('.cm-line').allInnerTexts()).map((text) => text.trim()).filter(Boolean);
   }

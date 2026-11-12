@@ -1,12 +1,6 @@
 <script setup lang="ts">
-import type { EnvironmentTag, SafeModeLevel } from '@suite/contracts';
-import {
-  CommonButton,
-  CommonInput,
-  CommonLabel,
-  CommonNativeSelect,
-  CommonNativeSelectOption,
-} from '@suite/ui-kit';
+import type { SafeModeLevel } from '@suite/contracts';
+import { CommonButton, CommonLabel, CommonNativeSelect, CommonNativeSelectOption } from '@suite/ui-kit';
 import { Ban } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -14,14 +8,13 @@ import { useI18n } from 'vue-i18n';
 import { useConnectionsStore } from '#app/shell/stores/connections';
 import { useConnectionDraftStore } from '#app/applets/database/features/connections/stores/draft';
 
-// Name, group, color, environment and safe-mode level (WP 1.11 scope item 2). Safe mode defaults to the
-// environment's level; changing it beyond that is WP 2.6's.
-const props = defineProps<{ errors: Record<string, string> }>();
+// The connection's group, safe-mode level and colour (WP 1.11 scope item 2), under the form's "More" (UI-4a): its name
+// is the form's first field and its environment has a field of its own (EnvironmentField.vue). Safe mode defaults to
+// the environment's level; changing it beyond that is WP 2.6's.
 const store = useConnectionDraftStore();
 const connections = useConnectionsStore();
 const { t } = useI18n();
 
-const ENVIRONMENTS: EnvironmentTag[] = ['local', 'development', 'testing', 'staging', 'production'];
 const LEVELS: SafeModeLevel[] = ['off', 'confirmDestructive', 'confirmWrites', 'confirmAll', 'readOnly'];
 const COLORS = ['#dc2626', '#d97706', '#16a34a', '#0891b2', '#2563eb', '#7c3aed', '#db2777', '#6b7280'];
 
@@ -36,26 +29,7 @@ const groups = computed(() => [...connections.groups].sort((a, b) => a.name.loca
 </script>
 
 <template>
-  <div v-if="store.draft" class="grid grid-cols-2 gap-3">
-    <div class="col-span-2 grid gap-1">
-      <CommonLabel for="connections-form-name"
-        >{{ t('connections.form.name')
-        }}<span aria-hidden="true"> {{ t('connections.form.requiredMark') }}</span></CommonLabel
-      >
-      <CommonInput
-        id="connections-form-name"
-        v-model="store.draft.name"
-        :aria-invalid="props.errors['name'] !== undefined || undefined"
-        data-testid="connections.form.name"
-      />
-      <p
-        v-if="props.errors['name']"
-        class="text-destructive text-xs"
-        data-testid="connections.form.error.name"
-      >
-        {{ t(props.errors['name'] ?? '') }}
-      </p>
-    </div>
+  <div v-if="store.draft" class="grid gap-4 sm:grid-cols-2">
     <div class="grid gap-1">
       <CommonLabel for="connections-form-group">{{ t('connections.form.group') }}</CommonLabel>
       <CommonNativeSelect
@@ -69,22 +43,6 @@ const groups = computed(() => [...connections.groups].sort((a, b) => a.name.loca
           group.name
         }}</CommonNativeSelectOption>
       </CommonNativeSelect>
-    </div>
-    <div class="grid gap-1">
-      <CommonLabel for="connections-form-environment">{{ t('connections.form.environment') }}</CommonLabel>
-      <CommonNativeSelect
-        id="connections-form-environment"
-        v-model="store.draft.environment"
-        class="w-full"
-        data-testid="connections.form.environment"
-      >
-        <CommonNativeSelectOption v-for="env in ENVIRONMENTS" :key="env" :value="env">{{
-          t(`shell.environment.${env}`)
-        }}</CommonNativeSelectOption>
-      </CommonNativeSelect>
-      <p class="text-text-2 text-xs" data-testid="connections.form.environmentHint">
-        {{ t('connections.form.environmentHint') }}
-      </p>
     </div>
     <div class="grid gap-1">
       <CommonLabel for="connections-form-safe-mode">{{ t('connections.form.safeMode') }}</CommonLabel>

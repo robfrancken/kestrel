@@ -19,7 +19,7 @@ const LOG_REQUESTS = 6;
 async function openSites(page: Page, project = false): Promise<void> {
   if (project) {
     await chooseShop(page);
-    await page.getByTestId('projects.environment.trigger').filter({ hasText: 'Local' }).waitFor();
+    await page.getByTestId('projects.switcher.environment').filter({ hasText: 'Local' }).waitFor();
   }
   await page.getByTestId('shell.switcher.sites').click();
   await page.getByTestId('sites.sidebar').waitFor();

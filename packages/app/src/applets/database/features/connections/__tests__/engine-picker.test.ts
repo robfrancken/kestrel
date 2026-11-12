@@ -2,6 +2,7 @@ import type { DriverInfo } from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  allEngines,
   byTestId,
   click,
   key,
@@ -36,6 +37,7 @@ async function mountWithExternalDrivers(): Promise<TestApp> {
   });
   await click('connections.welcome.new');
   await waitFor('connections.form.body');
+  await allEngines();
   return mounted;
 }
 
@@ -93,6 +95,7 @@ describe('Get more drivers', () => {
     const requests = watchRequests(app);
     await click('connections.welcome.new');
     await waitFor('connections.form.body');
+    await allEngines();
     const execute = vi.spyOn(app.shell.featureContext.commands, 'execute').mockResolvedValue(undefined);
     await click('connections.form.engine.getMore');
     expect(execute).toHaveBeenCalledWith('settings.open', { section: 'drivers' });
@@ -111,6 +114,7 @@ describe('Get more drivers', () => {
     });
     await click('connections.welcome.new');
     await waitFor('connections.form.body');
+    await allEngines();
     expect(byTestId('connections.form.engine.legacy-x.unavailable')?.textContent).toContain(
       'Not installed through',
     );
@@ -118,6 +122,7 @@ describe('Get more drivers', () => {
     reason = 'revoked';
     await click('connections.welcome.new');
     await waitFor('connections.form.body');
+    await allEngines();
     expect(byTestId('connections.form.engine.legacy-x.unavailable')?.textContent).toContain('Revoked');
   });
 });

@@ -37,7 +37,7 @@ export class ReviewApplet {
     this.result = page.getByTestId('review.finish.result');
   }
 
-  /** Shows the review applet from the rail. */
+  /** Shows the review applet from the sidebar. */
   async show(): Promise<void> {
     await this.page.getByTestId('shell.switcher.review').click();
     await expect(this.view).toBeVisible();

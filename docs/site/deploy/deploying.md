@@ -4,7 +4,7 @@ A deploy happens in three steps: {brand} **prepares** a release on the server wh
 
 ## Deploy
 
-Choose the environment in the sidebar and click **Deploy**, or press <kbd>⇧⌘D</kbd> / <kbd>Ctrl+Shift+D</kbd> (**Deploy…** in the command palette). The **Deploy to** dialog says which server it prepares a release on.
+Choose the environment in the list on the left and click **Deploy** (such as **Deploy develop**), or press <kbd>⇧⌘D</kbd> / <kbd>Ctrl+Shift+D</kbd> (**Deploy…** in the command palette). The **Deploy to** dialog says which server it prepares a release on.
 
 1. Type the **Branch, tag or commit** to deploy, or leave it empty for the environment's branch.
 2. Click **Deploy**.
@@ -26,23 +26,22 @@ If a step fails, or you cancel, the new release folder is removed, and the live 
 
 ## The plan
 
-Once the release is prepared, the deploy is **Waiting for approval**, and shows its plan: **Ready to deploy to Production · nothing is live yet**.
+Once the release is prepared, the deploy is **Waiting for approval**, and its plan is a page of its own: **Deploy main to Production**, with **The new release is built and ready. Nothing is live yet.** Its only buttons are **Discard plan** and **Deploy to Production**; **←** _environment_ goes back.
 
-<DocsScreenshot name="deploy-plan-detail" alt="The plan of a deploy to Staging: the commit, 2 commits since the live release with Commits open on them and their authors, Migrations · 1 pending · 1 destructive with its SQL, the destructive-migrations warning, Then: the steps still to run, Deploys here: confirm (default), and Discard plan and Deploy to Staging" caption="The plan" light-only />
+<DocsScreenshot name="deploy-plan-detail" alt="The plan of a deploy to Staging: What happens when you deploy, numbered from Run 1 database migration, with its destructive warning and SQL, to Check the site answers, then the warnings, the commits and build log folded open, Deploys here: confirm (default), and Discard plan and Deploy to Staging" caption="The plan" light-only />
 
-- **The commit**: the branch or tag, the commit and its subject, and how many commits it adds to the live release. **Commits** lists them, with their authors.
-- **Migrations**: see below.
+- **What happens when you deploy**: what going live will run, as numbered steps in plain words, such as **Run 1 database migration**, **Switch the site to the new release**, **Check the site answers** (and that the site switches back if it doesn't) and **Remove releases older than the last few**. The migrations' step carries their warning and SQL: see below.
 - **Warnings**, such as **This isn't the environment's branch.**, **Some migrations drop or delete data.** or **There is no health check, so a broken release stays live.**
 - **The recipe changed since this machine's last deploy here**, with what changed, line by line.
-- **Then:** what going live will run, such as **Migrate · 1 before switch · Switch · 1 after switch · Health check · Prune releases · Unlock**.
 - **The server will reach**: the hosts the server itself contacts, such as your Git host, Packagist and npm.
-- **Deploys here:** how careful the approval is, and where that comes from.
+- **The commits, and the build log**, folded away: the branch or tag, the commit and its subject, how many commits it adds to the live release with their authors, the steps run so far, and the log.
+- **Deploys here:** how careful the approval is, and where that comes from, and how many releases you can roll back to.
 
 **Discard plan** throws the prepared release away. The plan holds for 15 minutes: after that, or if something it shows has changed, it says so, and **Refresh plan** checks it again before you can approve.
 
 ### Migrations
 
-With Laravel's preview on (see [The recipe](./recipe.md#zero-downtime)), the plan lists **Migrations** with how many are pending, and each one's SQL, as Laravel's pretend mode records it: the migration runs against your database with every statement held back, so nothing changes. Statements that lose data come first, marked **drop**, **drops a column**, **truncate**, **deletes every row** or **no WHERE**, and the plan warns **Some migrations drop or delete data.** When the environment has a linked database connection, **Open in {applet.database}** shows the SQL there, read-only. Nothing runs there: the migrations run on deploy.
+With Laravel's preview on (see [The recipe](./recipe.md#zero-downtime)), the migrations' step says how many are pending, and **Show the SQL it runs** shows each one's SQL, as Laravel's pretend mode records it: the migration runs against your database with every statement held back, so nothing changes. Statements that lose data come first, marked **drop**, **drops a column**, **truncate**, **deletes every row** or **no WHERE**, and the plan warns **Some migrations drop or delete data.** When the environment has a linked database connection, **Open in {applet.database}** shows the SQL there, read-only. Nothing runs there: the migrations run on deploy.
 
 The plan may say instead:
 
@@ -82,7 +81,7 @@ The deploy runs on the server, not in {brand}: closing {brand}, or losing the co
 
 ## Cancel
 
-Click **Cancel**, or press <kbd>⌘.</kbd> / <kbd>Ctrl+.</kbd> (**Cancel deploy**). While the deploy waits for approval, the button and the shortcut are **Discard plan**:
+Click **Cancel**, or press <kbd>⌘.</kbd> / <kbd>Ctrl+.</kbd> (**Cancel deploy**). While the deploy waits for approval, the plan's **Discard plan** button and the shortcut do it:
 
 - **While preparing**, or **waiting for approval**: the deploy stops and the prepared release is removed. Nothing live changed.
 - **While migrating**: {brand} asks first. Cancelling stops the deploy before the switch, but migrations that already ran stay.

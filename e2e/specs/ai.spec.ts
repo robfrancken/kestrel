@@ -139,7 +139,8 @@ test.describe('on SQLite', () => {
       await core.ai.access.set({ connectionId: connection.id, enabled: true });
       const editor = await newQuery(page);
       await editor.type('SELECT * FROM suite_customers WHERE id = 1');
-      await page.getByTestId('query.toolbar.explainAi').click();
+      const { shell } = pagesFor(page);
+      await (await shell.queryMenuItem('explainAi')).click();
       await page.getByTestId('aiAssistant.context.send').click();
       await expect(page.getByTestId('aiAssistant.panel')).toBeVisible();
       await expect(page.getByTestId('aiAssistant.panel.heading')).toHaveText('Explain query');
@@ -156,7 +157,15 @@ test.describe('on SQLite', () => {
     async ({ page, core, pick }) => {
       await openSqlite(page, core, pick);
       await newQuery(page);
-      await expect(page.getByTestId('query.toolbar.askAi')).toHaveCount(0);
+      const { shell } = pagesFor(page);
+      // The AI actions live in the query's ··· menu (UI-4b): open it to look, close it before moving on.
+      const askAiShown = async (): Promise<number> => {
+        await shell.queryMenuItem('runAll');
+        const count = await page.getByTestId('query.toolbar.askAi').count();
+        await page.keyboard.press('Escape');
+        return count;
+      };
+      expect(await askAiShown()).toBe(0);
 
       await core.ai.setEnabled({ enabled: true });
       const local = await core.ai.providers.save({
@@ -167,7 +176,7 @@ test.describe('on SQLite', () => {
           model: 'local-model',
         },
       });
-      await expect(page.getByTestId('query.toolbar.askAi')).toBeVisible();
+      await expect.poll(askAiShown).toBe(1);
 
       const { settings } = pagesFor(page);
       await settings.open();
@@ -177,7 +186,7 @@ test.describe('on SQLite', () => {
 
       await core.ai.setEnabled({ enabled: false });
       await settings.close();
-      await expect(page.getByTestId('query.toolbar.askAi')).toHaveCount(0);
+      await expect.poll(askAiShown).toBe(0);
       expect(provider.sent).toEqual([]);
     },
   );

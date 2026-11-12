@@ -4,11 +4,12 @@ A **target** is somewhere {applet.deploy} deploys to: one environment of the [Pr
 
 ## Targets
 
-The sidebar lists the Project's environments under **This project**, each with its tag, the server and folder it deploys to (such as **shop-prod · /var/www/shop**), or **No server linked**, and a dot for how its last deploy went. Without a Project in the window, {applet.deploy} says **Deploys belong to a Project.**, with **Choose a Project…** when you have Projects, or **Open folder as Project…** when you have none.
+The list of **Environments** on the left shows each of the Project's environments with its tag, how its last deploy went in a word, such as **Failed**, and the server and folder it deploys to (such as **shop-prod · /var/www/shop**), or **No server linked**. Your saved servers are at its foot. Without a Project in the window, {applet.deploy} says **Deploys belong to a Project.**, with **Choose a Project…** when you have Projects, or **Open folder as Project…** when you have none.
 
-Click an environment to show its target. The toolbar shows the release that's live, such as **main a1b2c3d · 2d**, and how careful a deploy there is, such as **Deploys: type to confirm** (see [Approve and go live](./deploying.md#approve-and-go-live)), with **Rollback…**, **Checks** and **Deploy**. Below are eight tabs:
+Click an environment to open its page. Its header says what's live, such as **Fix VAT rounding is live, deployed by ana 1h ago.**, with **Deploy** and the branch it deploys, such as **Deploy develop**. Its **···** menu holds **Roll back…** and **Run checks**. When the last deploy failed, a notice says so, with **See what happened**.
 
-- **Activity**: this computer's deploys and rollbacks there, newest first. **Show in timeline** opens the Project's [timeline](../guide/projects.md#the-project-timeline).
+**Recent deploys** lists this computer's deploys and rollbacks there, newest first, each with how it went and when. **Show in timeline** opens the Project's [timeline](../guide/projects.md#the-project-timeline). The line at the foot names the server and folder, how careful a deploy there is, such as **Deploys: type to confirm** (see [Approve and go live](./deploying.md#approve-and-go-live)), and **Releases, recipe, logs and checks**, which opens the environment's details in seven tabs (**←** _environment_ comes back):
+
 - **Releases**: what the server keeps. See [Releases and rollback](./releases.md).
 - **Recipe**: how to deploy. See [The recipe](./recipe.md).
 - **Checks**: tests of the server. See [Checks](#checks).
@@ -17,7 +18,7 @@ Click an environment to show its target. The toolbar shows the release that's li
 - **Logs**: the server's logs for the environment, with the deploys between the lines. See [Logs](./logs.md).
 - **CI**: push-to-deploy from GitHub Actions. See [Push-to-deploy](./push-to-deploy.md).
 
-<DocsScreenshot name="deploy-target" alt="The Staging target of shop: the toolbar with shop-staging · /var/www/shop-staging, the live release on develop, Deploys: confirm, Rollback…, Checks and Deploy, and the Activity tab with two deploys, the live one and one that failed" caption="A target: Staging" light-only />
+<DocsScreenshot name="deploy-target" alt="The Staging page of shop: what is live, Deploy develop, the notice that the last deploy failed with See what happened, Recent deploys with two deploys, and the line naming shop-staging · /var/www/shop-staging and Deploys: confirm" caption="A target: Staging" light-only />
 
 When an environment can't be deployed to yet, the target says why, with the one thing to do next:
 
@@ -52,7 +53,7 @@ A deploy installs nothing on the server: {brand} sends each step's script over S
 
 ## Checks
 
-The **Checks** tab, or **Run server checks** in the command palette, tests the target with read-only commands on the server: **Run checks** runs them again. Each says **OK**, **Warning** or **Failed**, with what to do:
+The **Checks** tab, **Run checks** in the environment's **···** menu, or **Run server checks** in the command palette, tests the target with read-only commands on the server: **Run checks** runs them again. Each says **OK**, **Warning** or **Failed**, with what to do:
 
 <DocsScreenshot name="deploy-checks" alt="The Checks tab of shop · Production: SSH, bash, git, Repository, Path, Layout, shared/.env, PHP, Composer, curl, Free disk and Current release OK, Lock a Warning held by sam’s prepared deploy, and Clear stale deploy lock" caption="The Checks tab" light-only />
 

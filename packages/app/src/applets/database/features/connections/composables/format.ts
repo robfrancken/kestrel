@@ -2,7 +2,7 @@ import type { ConnectionConfig, EnvironmentTag, SafeModeLevel, Settings } from '
 
 // Small text helpers for rows and lists.
 
-/** Environments as the start page lists them (its filter, a group's environments): most protected first. */
+/** Environments as the start page lists them (a section's environments): most protected first. */
 export const ENVIRONMENT_ORDER: readonly EnvironmentTag[] = [
   'production',
   'staging',
@@ -10,16 +10,6 @@ export const ENVIRONMENT_ORDER: readonly EnvironmentTag[] = [
   'development',
   'local',
 ];
-
-/** The environments `connections` use, with how many each, in ENVIRONMENT_ORDER. */
-export function environmentCounts(
-  connections: readonly Pick<ConnectionConfig, 'environment'>[],
-): { environment: EnvironmentTag; count: number }[] {
-  return ENVIRONMENT_ORDER.map((environment) => ({
-    environment,
-    count: connections.filter((c) => c.environment === environment).length,
-  })).filter(({ count }) => count > 0);
-}
 
 /** The safe-mode level a connection runs at: its own, or `safety.defaultLevels` for its environment. */
 export function effectiveSafety(

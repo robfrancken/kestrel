@@ -16,7 +16,7 @@ test.use({ requires: ['php-local'] });
 async function activateProject(page: Page, projectId: string): Promise<void> {
   await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId(`projects.picker.project.${projectId}`).click();
-  await expect(page.getByTestId('projects.environment.trigger')).toContainText('Local');
+  await expect(page.getByTestId('projects.picker.trigger')).toHaveAccessibleName(/environment: Local/);
 }
 
 test(

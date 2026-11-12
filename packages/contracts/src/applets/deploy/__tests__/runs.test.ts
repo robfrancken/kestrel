@@ -8,6 +8,8 @@ import {
   DEPLOY_EVENTS,
   DEPLOY_METHODS,
   DEPLOY_OUTPUT_EVENT_MAX_BYTES,
+  DEPLOY_PENDING_MIGRATIONS_MAX,
+  DEPLOY_PLAN_COMMITS_MAX,
   DEPLOY_REASONS,
   DEPLOY_TARGET_PROBLEMS,
   DeployLockedDataSchema,
@@ -301,7 +303,7 @@ describe('deploy contracts', () => {
         false,
       );
     const environment = { projectId: 'p', environmentKey: 'production', serverId: 's2' };
-    for (const name of ['deploy.inspect', 'deploy.releases.list'] as const)
+    for (const name of ['deploy.inspect', 'deploy.releases.list', 'deploy.pending'] as const)
       expect(DEPLOY_METHODS[name].params.safeParse(environment).success, name).toBe(true);
     expect(
       DEPLOY_METHODS['deploy.lock.break'].params.safeParse({ ...environment, deployId: 'd-1' }).success,
@@ -318,6 +320,32 @@ describe('deploy contracts', () => {
     expect(output.safeParse({ deployId: 'd-1', stepId: null, text: 'x', serverId: 's2' }).success).toBe(true);
     const step = DEPLOY_EVENTS['deploy.run.step'].payload;
     expect(step.safeParse({ deployId: 'd-1', step: run.steps[0], serverId: 's2' }).success).toBe(true);
+  });
+
+  it('lists the pending commits with their migrations, bounded as a plan', () => {
+    const pending = DEPLOY_METHODS['deploy.pending'].result;
+    const commit = {
+      sha: 'b'.repeat(40),
+      subject: 'Drop the legacy sessions table',
+      author: 'Kim',
+      at: '2026-11-13T00:00:00Z',
+      migrations: [{ name: '2026_10_19_084200_drop_legacy_sessions_table', destructive: true }],
+    };
+    const listed = {
+      branch: 'develop',
+      status: 'listed',
+      live: { releaseId: 'r-1', sha: 'a'.repeat(40) },
+      commits: [commit],
+      moreCommits: 0,
+    };
+    expect(pending.parse(listed)).toEqual(listed);
+    expect(pending.safeParse({ ...listed, live: null, status: 'noBranch', commits: [] }).success).toBe(true);
+    expect(pending.safeParse({ ...listed, status: 'behind' }).success).toBe(false);
+    expect(
+      pending.safeParse({ ...listed, commits: Array(DEPLOY_PLAN_COMMITS_MAX + 1).fill(commit) }).success,
+    ).toBe(false);
+    const many = Array(DEPLOY_PENDING_MIGRATIONS_MAX + 1).fill(commit.migrations[0]);
+    expect(pending.safeParse({ ...listed, commits: [{ ...commit, migrations: many }] }).success).toBe(false);
   });
 
   it('records the Servers and the gates of a run in its timeline data', () => {

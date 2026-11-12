@@ -173,6 +173,11 @@ export function appletName(id: BrandAppletId, current: Brand = brand): string {
   return appletOf(id, current).name;
 }
 
+/** What the applet is for, beside its name in the sidebar: `{applet.<id>.descriptor}`. */
+export function appletDescriptor(id: BrandAppletId, current: Brand = brand): string {
+  return appletOf(id, current).descriptor;
+}
+
 /** The applet's name and descriptor, for the switcher: '<name> · <descriptor>'. */
 export function appletTitle(id: BrandAppletId, current: Brand = brand): string {
   const applet = appletOf(id, current);

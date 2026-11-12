@@ -102,6 +102,8 @@ describe('explorer.showDdl', () => {
       new MouseEvent('dblclick', { bubbles: true }),
     );
     await eventually(() => expect(app?.shell.tabs.active()?.title).toBe('orders'));
+    // Functions fold into the "2 views · …" row until it is opened (UI-4a).
+    (await waitFor('explorer.node.more.public')).click();
     (await waitFor('explorer.node.function.public.order_total(order_id integer)')).dispatchEvent(
       new MouseEvent('dblclick', { bubbles: true }),
     );

@@ -1,36 +1,34 @@
 # The window
 
-Every applet shares one window. The title bar runs across the top and the applet rail down the left, to the bottom of the window. The applet you're in fills the rest, with the status bar along its bottom.
+Every applet shares one window. The title bar runs across the top and the sidebar down the left, to the bottom of the window. The applet you're in fills a white panel to the right of the sidebar, with the status bar along its bottom.
 
-<DocsScreenshot name="window" alt="The window on a production connection: the title bar with the shop Project, the Production environment and a breadcrumb, the applet rail, the object tree, a table tab and the status bar with a red PRODUCTION badge" caption="The window" />
+<DocsScreenshot name="window" alt="The window on a production connection: the sidebar with shop · Production, Home and the applets by name, the title bar with a breadcrumb, the object tree, a table tab and the status bar with a red PRODUCTION badge" caption="The window" />
 
 ## The title bar
 
-From left to right:
+**The breadcrumb**, in the middle, says where you are. In {applet.database} it reads the applet, then the open connection, then the active tab, such as **{applet.database} / prod-eu / orders**. On Home it shows {brand}'s name, and on a page such as Settings, the page's name. In a narrow window each part shortens before anything else does; point at it to see the whole path.
 
-- **The Project picker and the environment picker.** They show which Project and environment this window works in, and let you change them. Each window has its own. [Projects and environments](./projects.md#the-pickers) explains them.
-- **The breadcrumb**, in the middle: where you are. In {applet.database} it reads the applet, then the open connection, then the active tab, such as **{applet.database} / prod-eu / orders**. On Home it shows {brand}'s name. In a narrow window each part shortens before anything else does; point at it to see the whole path.
-- **Search or run a command**, on the right, opens the [command palette](./command-palette.md). Its shortcut is shown in the field: <kbd>⌘K</kbd> on macOS, <kbd>Ctrl+K</kbd> on Windows and Linux.
-
-On a **staging** or **production** environment, the whole title bar is tinted in the environment's colour and a solid line in that colour runs along the top of the window, so you can't miss where you are. Production is always red. On staging, a connection's own colour, when it has one, takes the place of the environment's. Local, development and testing environments get no tint and no line. When the colour comes from an open connection, the title bar also shows its pill, such as **shop-prod · Production**, in every applet and on Home, so the colour always says why; point at it to read that a connection in that environment is open.
+On a **staging** or **production** environment, the whole title bar is tinted in the environment's colour and a thin line in that colour runs along the top of the window, so you can't miss where you are. Production is always red. On staging, a connection's own colour, when it has one, takes the place of the environment's. Local, development and testing environments get no tint and no line. When the colour comes from an open connection, the title bar also shows its pill, such as **shop-prod · Production**, in every applet and on Home, so the colour always says why; point at it to read that a connection in that environment is open.
 
 On macOS, drag the title bar to move the window; its empty space is the window's handle. On Windows and Linux it sits under the system's own title bar.
 
-## The applet rail
+## The sidebar
 
-The column on the far left switches between the parts of {brand}:
+The column on the left switches between the parts of {brand}. From top to bottom:
 
-| Tile                         | What it does                                               | Shortcut                               |
-| ---------------------------- | ---------------------------------------------------------- | -------------------------------------- |
-| The {brand} mark, at the top | Goes to [Home](./home.md)                                  | <kbd>⌥⌘0</kbd> / <kbd>Ctrl+Alt+0</kbd> |
-| **{applet.database}**        | The [{applet.database.title}](../database/index.md) applet | <kbd>⌥⌘1</kbd> / <kbd>Ctrl+Alt+1</kbd> |
-| **{applet.code}**            | The [{applet.code.title}](../code/index.md) applet         | <kbd>⌥⌘2</kbd> / <kbd>Ctrl+Alt+2</kbd> |
-| **{applet.sites}**           | The [{applet.sites.title}](../sites/index.md) applet       | <kbd>⌥⌘3</kbd> / <kbd>Ctrl+Alt+3</kbd> |
-| **{applet.review}**          | The [{applet.review.title}](../review/index.md) applet     | <kbd>⌥⌘4</kbd> / <kbd>Ctrl+Alt+4</kbd> |
-| **{applet.deploy}**          | The [{applet.deploy.title}](../deploy/index.md) applet     | <kbd>⌥⌘5</kbd> / <kbd>Ctrl+Alt+5</kbd> |
-| The gear, at the bottom      | Opens [Settings](./settings.md)                            | <kbd>⌘,</kbd> / <kbd>Ctrl+,</kbd>      |
+| Line                                               | What it does                                                                                                                               | Shortcut                               |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------- |
+| The Project switcher, such as **shop · Local**     | Shows the window's Project and environment, and changes them. [Projects and environments](./projects.md#the-project-switcher) explains it. | <kbd>⌥⌘P</kbd> / <kbd>Ctrl+Alt+P</kbd> |
+| **Home**                                           | Goes to [Home](./home.md)                                                                                                                  | <kbd>⌥⌘0</kbd> / <kbd>Ctrl+Alt+0</kbd> |
+| **{applet.database}** {applet.database.descriptor} | The [{applet.database.title}](../database/index.md) applet                                                                                 | <kbd>⌥⌘1</kbd> / <kbd>Ctrl+Alt+1</kbd> |
+| **{applet.code}** {applet.code.descriptor}         | The [{applet.code.title}](../code/index.md) applet                                                                                         | <kbd>⌥⌘2</kbd> / <kbd>Ctrl+Alt+2</kbd> |
+| **{applet.sites}** {applet.sites.descriptor}       | The [{applet.sites.title}](../sites/index.md) applet                                                                                       | <kbd>⌥⌘3</kbd> / <kbd>Ctrl+Alt+3</kbd> |
+| **{applet.review}** {applet.review.descriptor}     | The [{applet.review.title}](../review/index.md) applet                                                                                     | <kbd>⌥⌘4</kbd> / <kbd>Ctrl+Alt+4</kbd> |
+| **{applet.deploy}** {applet.deploy.descriptor}     | The [{applet.deploy.title}](../deploy/index.md) applet                                                                                     | <kbd>⌥⌘5</kbd> / <kbd>Ctrl+Alt+5</kbd> |
+| **Search**, at the bottom                          | Opens the [command palette](./command-palette.md)                                                                                          | <kbd>⌘K</kbd> / <kbd>Ctrl+K</kbd>      |
+| **Settings**                                       | Opens [Settings](./settings.md)                                                                                                            | <kbd>⌘,</kbd> / <kbd>Ctrl+,</kbd>      |
 
-The tile you're on is filled and marked at the rail's edge. Each applet keeps its state while you're away from it, so switching back finds everything as you left it. The applets are also in the command palette, under **Go to**.
+The line you're on has a grey fill. Each applet keeps its state while you're away from it, so switching back finds everything as you left it. The applets are also in the command palette, under **Go to**. In a window narrower than about 900 pixels the sidebar shows icons only; point at one to see its name.
 
 ## Tabs
 
@@ -60,7 +58,7 @@ Drag the edge of the sidebar or a panel to resize it. {brand} remembers the size
 
 ## The status bar
 
-The bar along the bottom of the applet, to the right of the rail, shows the state of what you're working on. Its items appear only when they apply:
+The bar along the bottom of the applet's panel shows the state of what you're working on. Its items appear only when they apply:
 
 | Item                      | Where | What it shows                                                                                                                                                                                                                                                                                                                                                    |
 | ------------------------- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

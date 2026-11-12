@@ -2,8 +2,8 @@ import { expect, type Locator, type Page } from '@playwright/test';
 
 import { ConnectionForm } from './connection-form';
 
-// The database applet's start page (WP 1.11, redesigned 2026-10-18): saved connections, recent cards, and the way into
-// the connection form.
+// The database applet's start page (WP 1.11; the list of databases since UI-4a, board NebList): saved connections,
+// grouped by project, and the way into the connection form.
 
 /** A connection row's name, which opens it on a click. */
 const NAME_CELL = '[data-testid^="connections.tree.name."]';
@@ -34,9 +34,9 @@ export class Welcome {
     return this.tree.getByRole('treeitem').filter({ hasText: name });
   }
 
-  /** Imports a {brand} connection file through the header's Import menu (the file dialog is stubbed by the test). */
+  /** Imports a {brand} connection file through the header's ··· menu (the file dialog is stubbed by the test). */
   async importFile(): Promise<void> {
-    await this.page.getByTestId('connections.welcome.import').click();
+    await this.page.getByTestId('connections.welcome.header.more').click();
     await this.page.getByTestId('connections.welcome.importFile').click();
   }
 
@@ -96,14 +96,11 @@ export class Welcome {
     return form;
   }
 
-  /** A recent connection's card ("Jump back in"), by its id; its name is the button that opens it. */
-  recent(connectionId: string): Locator {
-    return this.page.getByTestId(`connections.recent.${connectionId}`);
-  }
-
-  /** Opens a connection from its recent card. */
-  async openRecent(connectionId: string): Promise<void> {
-    await this.recent(connectionId).click();
+  /** When a connection's row says it was last opened ("Opened just now"), by its id. */
+  lastOpened(connectionId: string): Locator {
+    return this.page
+      .getByTestId(`connections.tree.row.${connectionId}`)
+      .getByTestId('connections.tree.lastUsed');
   }
 
   /**

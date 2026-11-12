@@ -25,7 +25,7 @@ export class CodeApplet {
     this.result = page.getByTestId('code.value.root.summary');
   }
 
-  /** Shows the code applet from the rail. */
+  /** Shows the code applet from the sidebar. */
   async show(): Promise<void> {
     await this.page.getByTestId('shell.switcher.code').click();
     await expect(this.sidebar).toBeVisible();

@@ -6,11 +6,11 @@ import {
 } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { effectiveSafety, engineBadge, environmentCounts } from '../composables/format';
-import { layoutTree, matches, UNGROUPED, type TreeRow } from '../stores/tree';
+import { effectiveSafety, engineBadge } from '../composables/format';
+import { layoutTree, matches, UNLINKED, UNGROUPED, type TreeRow } from '../stores/tree';
 
-// The start page's pure parts (start-page redesign): the grouped list with its environment filter, the group headers'
-// counts and environments, "Not in a group", the effective safety level and the engine badges.
+// The start page's pure parts (start-page redesign, UI-4a): the list grouped by project, then the user's groups with
+// their counts and environments, "Not in a group", the effective safety level and the engine badges.
 
 const GROUP_IDS = { shop: 'g-shop', local: 'g-local' };
 const FIXTURE_GROUPS: ConnectionGroup[] = [
@@ -62,16 +62,16 @@ const FIXTURE_CONNECTIONS = [
   connection(localSqlite, 'sqlite', 'local', GROUP_IDS.local, 1),
 ];
 const scratch = connection('scratch', 'sqlite', 'local', null, 0);
-const ALL = { query: '', environment: null };
+const ALL = { query: '' };
 const ids = (rows: TreeRow[]): string[] => rows.map((r) => r.id);
 
 describe('matches', () => {
-  it('filters by environment as well as by name, host, database or file', () => {
+  it('finds the search text in the name, host, database, file or environment', () => {
     const prod = connection(prodEu, 'postgres', 'production', null, 0);
-    expect(matches(prod, { query: 'PROD-EU.int', environment: null })).toBe(true);
-    expect(matches(prod, { query: '', environment: 'production' })).toBe(true);
-    expect(matches(prod, { query: '', environment: 'staging' })).toBe(false);
-    expect(matches(prod, { query: 'nothing', environment: 'production' })).toBe(false);
+    expect(matches(prod, { query: 'PROD-EU.int' })).toBe(true);
+    expect(matches(prod, { query: 'Production' })).toBe(true);
+    expect(matches(prod, { query: 'staging' })).toBe(false);
+    expect(matches(prod, { query: '' })).toBe(true);
   });
 });
 
@@ -90,10 +90,9 @@ describe('layoutTree', () => {
     expect(rows[0]).toMatchObject({ expanded: false, count: 2 });
   });
 
-  it('shows only one environment, with every group open, while filtering by it', () => {
+  it('shows only the matches, with every group open, while searching', () => {
     const rows = layoutTree(FIXTURE_CONNECTIONS, FIXTURE_GROUPS, new Set([GROUP_IDS.shop]), {
-      query: '',
-      environment: 'staging',
+      query: 'staging',
     });
     expect(ids(rows)).toEqual([GROUP_IDS.shop, stagingShop]);
     expect(rows[0]).toMatchObject({ expanded: true, count: 1, environments: ['staging'] });
@@ -127,6 +126,80 @@ describe('layoutTree', () => {
   });
 });
 
+describe('layoutTree with projects', () => {
+  const shop = { id: 'p-shop', name: 'shop', connectionIds: [stagingShop, localSqlite] };
+  const blog = { id: 'p-blog', name: 'blog', connectionIds: [localSqlite, 'scratch'] };
+
+  it('lists each project first with its linked connections by name, then the rest under "Not in a project"', () => {
+    const rows = layoutTree([...FIXTURE_CONNECTIONS, scratch], FIXTURE_GROUPS, new Set(), ALL, [shop]);
+    expect(ids(rows)).toEqual([
+      'project:p-shop',
+      localSqlite,
+      stagingShop,
+      UNLINKED,
+      GROUP_IDS.shop,
+      prodEu,
+      GROUP_IDS.local,
+      devMaria,
+      UNGROUPED,
+      'scratch',
+    ]);
+    expect(rows[0]).toMatchObject({ kind: 'project', depth: 1, name: 'shop', expanded: true, count: 2 });
+    expect(rows[1]).toMatchObject({ depth: 2 });
+    expect(rows[3]).toMatchObject({ kind: 'unlinked', depth: 1, count: 3 });
+    // The user's groups step in under "Not in a project".
+    expect(rows[4]).toMatchObject({ kind: 'group', depth: 2 });
+    expect(rows[5]).toMatchObject({ depth: 3 });
+  });
+
+  it('leaves out the groups left empty under "Not in a project", and the heading with them', () => {
+    const linked = { id: 'p-shop', name: 'shop', connectionIds: [prodEu, stagingShop] };
+    const rows = layoutTree(FIXTURE_CONNECTIONS, FIXTURE_GROUPS, new Set(), ALL, [linked]);
+    expect(ids(rows)).toEqual([
+      'project:p-shop',
+      prodEu,
+      stagingShop,
+      UNLINKED,
+      GROUP_IDS.local,
+      devMaria,
+      localSqlite,
+    ]);
+    const all = { ...linked, connectionIds: FIXTURE_CONNECTIONS.map((c) => c.id) };
+    expect(ids(layoutTree(FIXTURE_CONNECTIONS, FIXTURE_GROUPS, new Set(), ALL, [all]))).not.toContain(
+      UNLINKED,
+    );
+    // Without projects an empty group still shows: it is where a new one starts.
+    const empty = { ...FIXTURE_GROUPS[0]!, id: 'g-empty', name: 'Empty' };
+    expect(ids(layoutTree([], [empty], new Set(), ALL))).toEqual(['g-empty']);
+  });
+
+  it('shows a connection linked to two projects under the first one only', () => {
+    const rows = layoutTree([scratch, FIXTURE_CONNECTIONS[3]!], [], new Set(), ALL, [shop, blog]);
+    expect(ids(rows)).toEqual(['project:p-shop', localSqlite, 'project:p-blog', 'scratch']);
+  });
+
+  it('collapses a project and "Not in a project" like a group', () => {
+    const rows = layoutTree(
+      [...FIXTURE_CONNECTIONS, scratch],
+      [],
+      new Set(['project:p-shop', UNLINKED]),
+      ALL,
+      [shop],
+    );
+    expect(ids(rows)).toEqual(['project:p-shop', UNLINKED]);
+    expect(rows.map((r) => ('expanded' in r ? r.expanded : null))).toEqual([false, false]);
+  });
+
+  it('leaves out a project with nothing that matches, and the heading when every connection is in a project', () => {
+    const rows = layoutTree([FIXTURE_CONNECTIONS[3]!], [], new Set(), { query: 'sqlite' }, [blog, shop]);
+    expect(ids(rows)).toEqual(['project:p-blog', localSqlite]);
+  });
+
+  it('has no project headings without projects', () => {
+    expect(ids(layoutTree([scratch], [], new Set(), ALL, []))).toEqual(['scratch']);
+  });
+});
+
 describe('effectiveSafety', () => {
   it("is the connection's own level, or its environment's default", () => {
     const defaults = { ...DEFAULT_SAFE_MODE_LEVELS, local: 'off' as const };
@@ -135,17 +208,6 @@ describe('effectiveSafety', () => {
     expect(effectiveSafety({ ...prod, safeMode: 'readOnly' }, defaults)).toBe('readOnly');
     expect(effectiveSafety(prod, defaults)).toBe('confirmWrites');
     expect(effectiveSafety(sqlite, defaults)).toBe('off');
-  });
-});
-
-describe('environmentCounts', () => {
-  it('counts the environments in use, most protected first', () => {
-    expect(environmentCounts([...FIXTURE_CONNECTIONS, scratch])).toEqual([
-      { environment: 'production', count: 1 },
-      { environment: 'staging', count: 1 },
-      { environment: 'development', count: 1 },
-      { environment: 'local', count: 2 },
-    ]);
   });
 });
 

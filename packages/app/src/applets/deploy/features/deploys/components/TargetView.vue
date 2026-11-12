@@ -1,13 +1,21 @@
 <script setup lang="ts">
 import type { DeployTarget } from '@suite/contracts';
-import { CommonTabs, CommonTabsContent, CommonTabsList, CommonTabsTrigger } from '@suite/ui-kit';
+import { ArrowLeft } from '@lucide/vue';
+import {
+  CommonButton,
+  CommonNotice,
+  CommonTabs,
+  CommonTabsContent,
+  CommonTabsList,
+  CommonTabsTrigger,
+} from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { useShell } from '#app/shell/use-shell';
-import { useReleases } from '../composables/releases';
+import { liveRelease, useReleases } from '../composables/releases';
 import { liveDeployId } from '../composables/smoke-view';
-import { projectFilePath } from '../composables/view';
+import { projectFilePath, stepName, targetWhere } from '../composables/view';
 import { useTargetsStore } from '../stores/targets';
 import { isTargetTab, TARGET_TABS, useDeployUiStore } from '../stores/ui';
 import ActivityTab from './ActivityTab.vue';
@@ -22,11 +30,14 @@ import ReleasesTab from './ReleasesTab.vue';
 import SmokeChecks from './SmokeChecks.vue';
 import TargetToolbar from './TargetToolbar.vue';
 
-// One environment as a deploy target (deploy applet design §4.1 "Target tab", §4.2): its toolbar, then what stops it
-// (one sentence and one action) or its Activity, Releases, Recipe, Checks, Environment (its .env keys and deploy key,
-// deploy Phase 2 plan §3.6), Smoke checks (deploy Phase 4 plan §3.1.2: against the live release), Logs (deploy
-// Phase 4 plan §3.2) and CI (push-to-deploy, §3.6). Without a recipe, or without this environment's entry in it, the
-// Recipe tab is where the fix happens, so it shows once the user asks for it.
+// One environment as a deploy target (deploy applet design §4.1 "Target tab", §4.2; UI design pass, board OrbEnv). Its
+// page: the header (what is live, Deploy), then what stops it (one sentence and one action), or at most one notice
+// (the recipe waits to be allowed, or the last deploy failed, with See what happened), Recent deploys (Activity), and a
+// footer line naming the Server, the rung and "Releases, recipe, logs and checks". That link opens the details page,
+// "← <environment>" and the tabs: Releases, Recipe, Checks, Environment (its .env keys and deploy key, deploy Phase 2
+// plan §3.6), Smoke checks (deploy Phase 4 plan §3.1.2: against the live release), Logs (deploy Phase 4 plan §3.2) and
+// CI (push-to-deploy, §3.6). Without a recipe, or without this environment's entry in it, the Recipe tab is where the
+// fix happens, so it shows once the user asks for it.
 const props = defineProps<{ target: DeployTarget }>();
 const { t } = useI18n();
 const ctx = useShell();
@@ -41,12 +52,34 @@ const environment = computed(() => store.environment(props.target.environmentKey
 const envName = computed(() => environment.value?.name ?? props.target.environmentKey);
 const problem = computed(() => props.target.problem);
 const recipeFixable = computed(() => problem.value === 'noRecipe' || problem.value === 'noSettings');
+/** The details page's tabs: every one but Activity, which is the environment's own page. */
+const DETAIL_TABS = TARGET_TABS.filter((tab) => tab !== 'activity');
+const details = computed(() => ui.tab !== 'activity');
 const showTabs = computed(
   () =>
-    problem.value === null ||
-    problem.value === 'recipeNotApproved' ||
-    (recipeFixable.value && ui.tab === 'recipe'),
+    details.value &&
+    (problem.value === null ||
+      problem.value === 'recipeNotApproved' ||
+      (recipeFixable.value && ui.tab === 'recipe')),
 );
+
+/** The last run, when it failed: the page's notice says so, with See what happened. */
+const failed = computed(() => (props.target.lastRun?.state === 'failed' ? props.target.lastRun : null));
+const failedText = computed(() => {
+  const run = failed.value;
+  if (!run) return '';
+  if (run.revertedTo) return t('deploy.page.failedAfterSwitch', { release: run.revertedTo });
+  if (!run.failedStep) return t('deploy.page.failedNoStep');
+  const name = stepName(run.failedStep);
+  return t('deploy.page.failed', { step: t(`deploy.step.${name.key}`, { n: name.n ?? 0 }) });
+});
+/** The live release's commit subject, when the last run here put it live. */
+const liveSubject = computed(() => {
+  const last = props.target.lastRun;
+  const live = liveRelease(releases.data.value);
+  return last && live && last.releaseId === live.releaseId ? last.commitSubject : null;
+});
+const where = computed(() => targetWhere(props.target, t));
 
 function onTab(value: string | number): void {
   if (isTargetTab(value)) ui.tab = value;
@@ -87,94 +120,144 @@ const invalidText = computed(() => {
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-1 flex-col" :data-testid="`deploy.target.${target.environmentKey}`">
-    <TargetToolbar :target="target" :releases="releases.data.value" />
-    <DeployEmpty
-      v-if="problem === 'folderMissing'"
-      state="folderMissing"
-      :title="t('deploy.empty.folderMissing', { project: store.project?.name ?? '' })"
-    />
-    <DeployEmpty
-      v-else-if="problem === 'invalidRecipe'"
-      state="invalidRecipe"
-      :title="invalidText"
-      :action="t('deploy.empty.openInEditor')"
-      :reason="ctx.commands.exists('shell.openInEditor') ? null : t('deploy.off.noEditor')"
-      @action="openInEditor"
-    />
-    <DeployEmpty
-      v-else-if="problem === 'noServer'"
-      state="noServer"
-      :title="t('deploy.empty.noServer', { environment: envName })"
-      :action="t('deploy.empty.linkServer')"
-      @action="showOverview"
-    />
-    <DeployEmpty
-      v-else-if="problem === 'severalServers' || problem === 'serverMissing' || problem === 'serverNotListed'"
-      :state="problem"
-      :title="t(`deploy.empty.${problem}`, { environment: envName })"
-      :action="t('deploy.empty.showOverview')"
-      @action="showOverview"
-    />
-    <DeployEmpty
-      v-else-if="problem === 'noRecipe' && !showTabs"
-      state="noRecipe"
-      :title="t('deploy.empty.noRecipe', { project: store.project?.name ?? '' })"
-      :action="t('deploy.empty.createRecipe')"
-      @action="createRecipe"
-    />
-    <DeployEmpty
-      v-else-if="problem === 'noSettings' && !showTabs"
-      state="noSettings"
-      :title="t('deploy.empty.noSettings', { environment: envName })"
-      :action="t('deploy.empty.addSettings', { environment: envName })"
-      @action="createRecipe"
-    />
-    <template v-else>
-      <RecipeApproval v-if="problem === 'recipeNotApproved'" :target="target" />
-      <CommonTabs
-        :model-value="ui.tab"
-        class="flex min-h-0 flex-1 flex-col gap-0"
-        @update:model-value="onTab"
-      >
-        <CommonTabsList class="mx-4 mt-2 self-start">
-          <CommonTabsTrigger
-            v-for="tab in TARGET_TABS"
-            :key="tab"
-            :value="tab"
-            :data-testid="`deploy.tabs.${tab}`"
-            >{{ t(`deploy.tabs.${tab}`) }}</CommonTabsTrigger
+  <div class="flex min-h-0 flex-1 overflow-auto" :data-testid="`deploy.target.${target.environmentKey}`">
+    <div
+      class="mx-auto flex w-full flex-col gap-7 px-6 pt-10 pb-12 sm:px-10"
+      :class="details ? 'max-w-[960px]' : 'max-w-[680px]'"
+    >
+      <TargetToolbar :target="target" :releases="releases.data.value" :subject="liveSubject">
+        <template v-if="details" #breadcrumb>
+          <CommonButton
+            variant="link"
+            size="xs"
+            class="text-text-2 h-auto p-0 text-xs"
+            data-testid="deploy.target.back"
+            @click="ui.tab = 'activity'"
           >
-        </CommonTabsList>
-        <CommonTabsContent value="activity" class="min-h-0 flex-1 overflow-auto">
-          <ActivityTab :target="target" />
-        </CommonTabsContent>
-        <CommonTabsContent value="releases" class="min-h-0 flex-1 overflow-auto">
-          <ReleasesTab :target="target" :releases="releases" />
-        </CommonTabsContent>
-        <CommonTabsContent value="recipe" class="min-h-0 flex-1 overflow-auto">
-          <RecipeTab />
-        </CommonTabsContent>
-        <CommonTabsContent value="checks" class="min-h-0 flex-1 overflow-auto">
-          <ChecksTab :target="target" />
-        </CommonTabsContent>
-        <CommonTabsContent value="environment" class="min-h-0 flex-1 overflow-auto">
-          <EnvironmentTab :target="target" />
-        </CommonTabsContent>
-        <CommonTabsContent value="smoke" class="min-h-0 flex-1 overflow-auto px-4 py-3">
-          <SmokeChecks
-            history
-            :environment-key="target.environmentKey"
-            :deploy-id="liveDeployId(releases.data.value)"
-          />
-        </CommonTabsContent>
-        <CommonTabsContent value="logs" class="flex min-h-0 flex-1 flex-col">
-          <LogsTab :target="target" :releases="releases" />
-        </CommonTabsContent>
-        <CommonTabsContent value="ci" class="min-h-0 flex-1 overflow-auto">
-          <CiTab :target="target" />
-        </CommonTabsContent>
-      </CommonTabs>
-    </template>
+            <ArrowLeft class="size-3.5" aria-hidden="true" />
+            {{ t('deploy.page.back', { environment: envName }) }}
+          </CommonButton>
+        </template>
+      </TargetToolbar>
+      <DeployEmpty
+        v-if="problem === 'folderMissing'"
+        state="folderMissing"
+        :title="t('deploy.empty.folderMissing', { project: store.project?.name ?? '' })"
+      />
+      <DeployEmpty
+        v-else-if="problem === 'invalidRecipe'"
+        state="invalidRecipe"
+        :title="invalidText"
+        :action="t('deploy.empty.openInEditor')"
+        :reason="ctx.commands.exists('shell.openInEditor') ? null : t('deploy.off.noEditor')"
+        @action="openInEditor"
+      />
+      <DeployEmpty
+        v-else-if="problem === 'noServer'"
+        state="noServer"
+        :title="t('deploy.empty.noServer', { environment: envName })"
+        :action="t('deploy.empty.linkServer')"
+        @action="showOverview"
+      />
+      <DeployEmpty
+        v-else-if="
+          problem === 'severalServers' || problem === 'serverMissing' || problem === 'serverNotListed'
+        "
+        :state="problem"
+        :title="t(`deploy.empty.${problem}`, { environment: envName })"
+        :action="t('deploy.empty.showOverview')"
+        @action="showOverview"
+      />
+      <DeployEmpty
+        v-else-if="problem === 'noRecipe' && !showTabs"
+        state="noRecipe"
+        :title="t('deploy.empty.noRecipe', { project: store.project?.name ?? '' })"
+        :action="t('deploy.empty.createRecipe')"
+        @action="createRecipe"
+      />
+      <DeployEmpty
+        v-else-if="problem === 'noSettings' && !showTabs"
+        state="noSettings"
+        :title="t('deploy.empty.noSettings', { environment: envName })"
+        :action="t('deploy.empty.addSettings', { environment: envName })"
+        @action="createRecipe"
+      />
+      <template v-else-if="showTabs">
+        <RecipeApproval v-if="problem === 'recipeNotApproved'" :target="target" />
+        <CommonTabs
+          :model-value="ui.tab"
+          class="flex min-h-0 flex-1 flex-col gap-3"
+          @update:model-value="onTab"
+        >
+          <CommonTabsList class="self-start">
+            <CommonTabsTrigger
+              v-for="tab in DETAIL_TABS"
+              :key="tab"
+              :value="tab"
+              :data-testid="`deploy.tabs.${tab}`"
+              >{{ t(`deploy.tabs.${tab}`) }}</CommonTabsTrigger
+            >
+          </CommonTabsList>
+          <CommonTabsContent value="releases">
+            <ReleasesTab :target="target" :releases="releases" />
+          </CommonTabsContent>
+          <CommonTabsContent value="recipe">
+            <RecipeTab />
+          </CommonTabsContent>
+          <CommonTabsContent value="checks">
+            <ChecksTab :target="target" />
+          </CommonTabsContent>
+          <CommonTabsContent value="environment">
+            <EnvironmentTab :target="target" />
+          </CommonTabsContent>
+          <CommonTabsContent value="smoke">
+            <SmokeChecks
+              history
+              :environment-key="target.environmentKey"
+              :deploy-id="liveDeployId(releases.data.value)"
+            />
+          </CommonTabsContent>
+          <CommonTabsContent value="logs" class="flex min-h-[28rem] flex-col">
+            <LogsTab :target="target" :releases="releases" />
+          </CommonTabsContent>
+          <CommonTabsContent value="ci">
+            <CiTab :target="target" />
+          </CommonTabsContent>
+        </CommonTabs>
+      </template>
+      <template v-else>
+        <RecipeApproval v-if="problem === 'recipeNotApproved'" :target="target" />
+        <CommonNotice v-else-if="failed" tone="failed" data-testid="deploy.target.failed">
+          {{ failedText }}
+          <template #action>
+            <CommonButton
+              variant="outline"
+              size="sm"
+              data-testid="deploy.target.failed.open"
+              @click="ui.openRun(failed.deployId, failed.environmentKey)"
+              >{{ t('deploy.page.seeWhat') }}</CommonButton
+            >
+          </template>
+        </CommonNotice>
+        <ActivityTab :target="target" />
+        <p
+          class="text-text-3 flex flex-wrap items-center text-xs [&>*+*]:before:mx-1.5 [&>*+*]:before:content-['·']"
+          data-testid="deploy.target.footer"
+        >
+          <span data-testid="deploy.toolbar.where">{{ where }}</span>
+          <span data-testid="deploy.toolbar.rung">{{
+            t('deploy.toolbar.rung', { rung: t(`deploy.rung.${target.rung.rung}`) })
+          }}</span>
+          <CommonButton
+            variant="link"
+            size="xs"
+            class="text-text-2 h-auto p-0 text-xs underline"
+            data-testid="deploy.target.details"
+            @click="ui.tab = 'releases'"
+            >{{ t('deploy.page.details') }}</CommonButton
+          >
+        </p>
+      </template>
+    </div>
   </div>
 </template>

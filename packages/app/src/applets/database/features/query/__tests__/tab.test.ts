@@ -1,10 +1,20 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { byTestId, type TestApp } from '#app/shell/__tests__/harness';
-import { CONNECTION_IDS, editorText, mountQuery, newTab, settle, until, waitFor } from './helpers';
-import { inert } from '#app/shell/__tests__/tooltip';
+import {
+  CONNECTION_IDS,
+  editorText,
+  mountQuery,
+  newTab,
+  openQueryMenu,
+  settle,
+  until,
+  waitFor,
+} from './helpers';
 
 // WP 2.3 items 1–2: the query tab, its title and split, and the toolbar.
+
+const text = (id: string): string => byTestId(id)?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
 
 let app: TestApp | null = null;
 afterEach(() => {
@@ -88,14 +98,19 @@ describe('query tab', () => {
     expect(byTestId('query.split')?.getAttribute('data-orientation')).toBe('horizontal');
   });
 
-  it('shows the toolbar with run, run all, cancel, explain, format, save, the selectors and indicators', async () => {
+  it('shows the header with Run, its menu, the toolbar with the selectors, and Cancel only while running', async () => {
     app = await mountQuery();
     await newTab(app);
-    for (const id of ['run', 'runAll', 'cancel', 'explain', 'format', 'save', 'database', 'safeMode'])
+    for (const id of ['run', 'database', 'safeMode'])
       expect(await waitFor(`query.toolbar.${id}`)).not.toBeNull();
+    expect(text('query.header.title')).toMatch(/^Query \d+$/);
+    expect(text('query.header.status')).toContain('Runs on local.sqlite.');
     const transaction = await waitFor('query.toolbar.transaction');
     await until(() => transaction.textContent?.includes('No transaction') ?? false);
-    expect(inert('query.toolbar.cancel')).toBe(true);
+    expect(byTestId('query.toolbar.cancel')).toBeNull();
+    await openQueryMenu();
+    for (const id of ['runAll', 'explain', 'format', 'save'])
+      expect(await waitFor(`query.toolbar.${id}`)).not.toBeNull();
   });
 
   it('changes the session database through sessions.configure', async () => {
@@ -124,6 +139,7 @@ describe('query tab', () => {
     expect(byTestId('query.readOnlyBanner')?.textContent).toContain(
       'Read-only connection: writes will be rejected',
     );
-    expect(byTestId('query.toolbar.safeMode')?.textContent).toContain('Read-only');
+    expect(byTestId('query.toolbar.safeMode')?.textContent).toContain("It's read-only");
+    expect(byTestId('query.toolbar.safeMode')?.getAttribute('data-level')).toBe('readOnly');
   });
 });

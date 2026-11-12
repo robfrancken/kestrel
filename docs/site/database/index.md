@@ -6,7 +6,7 @@ Open it from the bar on the left of the window, or with <kbd>⌥⌘1</kbd> / <kb
 
 ## Connections
 
-- [The start page](./connections.md#the-start-page): your saved connections in groups, with search, an environment filter, the ones you opened last under **Jump back in**, and the connections of the Project you're working in.
+- [The start page](./connections.md#the-start-page): your saved connections, each Project's first, then the rest in your groups, with search.
 - [Your first connection](./connections.md#your-first-connection): pick an engine, or paste a connection URL to fill in the form.
 - [Organise your connections](./connections.md#organise-your-connections) in groups, by dragging, and from the keyboard.
 - [The connection form](./connections.md#the-connection-form): the engine, the address, the environment, the safe mode level and a colour.

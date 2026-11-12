@@ -29,7 +29,7 @@ async function openDeploy(page: Page, settings: Partial<Settings> = {}): Promise
   await openApp(page, app, { scenario: 'deploy', settings });
   await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId(`projects.picker.project.${SHOP}`).click();
-  await page.getByTestId('projects.environment.trigger').click();
+  await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId('projects.environment.staging').click();
   await page.getByTestId('shell.switcher.deploy').click();
   await expect(page.getByTestId('deploy.workbench')).toBeVisible();
@@ -40,11 +40,9 @@ async function openServer(page: Page, serverId: string): Promise<void> {
   await expect(page.getByTestId('deploy.server')).toBeVisible();
 }
 
-// The title bar's environment picker belongs to the projects feature, which its own specs check.
+// The sidebar's Project switcher belongs to the projects feature, which its own specs check.
 const serious = async (page: Page): Promise<string[]> => {
-  const results = await new AxeBuilder({ page })
-    .exclude('[data-testid="projects.environment.trigger"]')
-    .analyze();
+  const results = await new AxeBuilder({ page }).exclude('[data-testid="projects.picker.trigger"]').analyze();
   return results.violations
     .filter((v) => v.impact === 'serious' || v.impact === 'critical')
     .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
@@ -166,8 +164,9 @@ test('the TLS email is gone once the sheet that shows it closes, and Issue links
   await openDeploy(page);
   await openServer(page, STAGING);
   await page.getByTestId('deploy.server.tabs.sites').click();
-  // shop-staging has a certificate: remove it first, so the site can be issued one.
+  // shop-staging has a certificate: remove it first (it asks before the change set opens), so the site can be issued one.
   await page.getByTestId('deploy.server.site.staging.tls').click();
+  await page.getByTestId('shell.dialog.confirm').click();
   await page.getByTestId('deploy.changes.apply').click();
   await page.getByTestId('projects.confirm.run').click();
   await expect(page.getByTestId('deploy.job.state')).toHaveText('Succeeded', { timeout: 30_000 });

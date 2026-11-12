@@ -76,7 +76,7 @@ test(
     await reloadApp(page);
     await page.getByTestId('projects.picker.trigger').click();
     await page.getByTestId(`projects.picker.project.${projectId}`).click();
-    await expect(page.getByTestId('projects.environment.trigger')).toContainText('Local');
+    await expect(page.getByTestId('projects.picker.trigger')).toHaveAccessibleName(/environment: Local/);
     const { sites } = pagesFor(page);
     await sites.show();
     await sites.addActiveProject('PHP');

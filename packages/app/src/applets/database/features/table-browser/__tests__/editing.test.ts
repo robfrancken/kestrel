@@ -50,7 +50,7 @@ describe('staging from grid events', () => {
     await c.editing.onPaste({ anchor: { row: 4, column: 'name' }, matrix: [['Pasted']] });
     expect(c.edits.pending.value).toBe(6);
     await settle();
-    expect(text('tableBrowser.toolbar.pending')).toBe('6 changes');
+    expect(text('tableBrowser.toolbar.pending')).toBe("6 changes aren't saved yet.");
     c.editing.undo();
     expect(c.edits.pending.value).toBe(5);
     c.editing.redo();
@@ -67,7 +67,12 @@ describe('staging from grid events', () => {
     await click('tableBrowser.toolbar.review');
     await waitFor('edits.review');
     await eventually(() => expect(c.review.review.value?.statements[0]).toMatch(/^UPDATE/));
-    expect(byTestId('edits.review.commit')?.textContent).toContain('Commit 1 change');
+    expect(byTestId('edits.review.commit')?.textContent).toContain('Save 1 change');
+    // UI-4b: the change in words, the SQL folded behind "Show the SQL that runs".
+    expect(text('edits.review.change')).toContain('name');
+    expect(text('edits.review.change')).toContain('→ Committed name');
+    expect(byTestId('edits.review.sql')).toBeNull();
+    expect(text('edits.review.sqlFold.toggle')).toBe('Show the SQL that runs');
     await click('edits.review.commit');
     await eventually(() => expect(c.edits.pending.value).toBe(0));
     await eventually(async () => {
@@ -77,10 +82,10 @@ describe('staging from grid events', () => {
     c.editing.onEdit({ row: 1, column: 'name', value: 'gone' });
     await settle();
     const confirm = vi.spyOn(app.shell.dialogs, 'confirm').mockResolvedValueOnce(false);
-    expect(byTestId('tableBrowser.toolbar.discard')?.textContent?.trim()).toBe('Discard 1 change');
+    expect(byTestId('tableBrowser.toolbar.discard')?.textContent?.trim()).toBe('Undo changes');
     await click('tableBrowser.toolbar.discard');
     expect(confirm).toHaveBeenCalledWith(
-      expect.objectContaining({ confirmLabel: 'Discard 1 change', destructive: true }),
+      expect.objectContaining({ confirmLabel: 'Undo 1 change', destructive: true }),
     );
     expect(c.edits.pending.value).toBe(1);
     confirm.mockResolvedValueOnce(true);

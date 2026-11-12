@@ -1,11 +1,16 @@
 # explorer
 
-The schema sidebar of the database applet (WP 2.1, spec NAV-1, NAV-3, NAV-4, NAV-5): the connection header, the
-database switcher, the schema filter, the object tree, object context menus and the read-only DDL viewer.
+The schema sidebar of the database applet (WP 2.1, spec NAV-1, NAV-3, NAV-4, NAV-5), the connected database's narrow
+left list since the UI design pass (UI-4a, board NebTable): the connection header, the database switcher, the schema
+filter, what is open, the object tree, New query, object context menus and the read-only DDL viewer.
 
 ## What it shows
 
-- **Connection header:** name, environment badge, engine icon, server version.
+- **Connection header:** "← Databases" (shows the start page's list; the connection stays open and opening it again
+  comes straight back), name, environment badge, server version.
+- **Open:** the connection's tabs by title (`components/OpenItems.vue`); a click brings one forward. Hidden while none
+  is open.
+- **New query** at the foot, when `query.newTab` exists.
 - **Database switcher** (`explorer.switchDatabase`, Mod+Shift+O) where `capabilities.multipleDatabases`: a `CommonCommand`
   popover over `schema.databases`. Switching stores `ConnectionTabs.database` (new query tabs start there, and it
   survives a reload), configures the `browse` session (`sessions.configure`) and reloads the tree. Existing tabs keep
@@ -14,9 +19,10 @@ database switcher, the schema filter, the object tree, object context menus and 
   `uiState` under `explorer.schemas:<connectionId>:<database>`.
 - **Object tree:** the visible schemas (engines with schemas), the databases (several databases, no schemas) or the
   kind groups directly (one database). Groups follow `capabilities.objectKinds`, with counts and icons; partitions
-  sit under their parent table. Each scope loads lazily through `schema.objects`. WAI-ARIA `tree`: arrows,
+  sit under their parent table. The first kind (tables) is open by default; the others start closed and, while all
+  are, show as one row of counts ("2 views · 4 functions") that opens them all. Each scope loads lazily through `schema.objects`. WAI-ARIA `tree`: arrows,
   Home/End, Enter, type-ahead, Shift+F10 or the context-menu key for the menu.
-- **Filter box:** instant, case-insensitive substring filtering of loaded names, with highlights; in scopes over
+- **Filter box** ("Find a table"): instant, case-insensitive substring filtering of loaded names, with highlights; in scopes over
   5,000 objects it also asks `schema.search` (debounced 100 ms, stale requests aborted).
 - **Default action** (Enter, double-click): `tableBrowser.open` for tables, views and materialized views when that
   command exists, otherwise the DDL viewer; the DDL viewer for routines, triggers, sequences and types.

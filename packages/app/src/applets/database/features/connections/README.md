@@ -5,39 +5,44 @@ prompt dialogs the core relies on while connecting (WP 1.11).
 
 ## What it does
 
-- **Start page** (`welcomeView`, approved design of 2026-10-18; `components/WelcomeView.vue` and `components/start/`):
-  - **Header:** the applet's name and "Databases · N connections in M groups"; Import (a {brand} connection file, or
-    "Import from other apps…" when `connections.importExternal` exists), New group, More (export, then any
-    `welcomeActions` contributions such as known hosts) and the one primary action, New connection.
-  - **Search and environment filter:** search by name, host, database or file; a segmented control (toggle buttons)
-    for All and each environment in use, with counts. While either is set every group opens, the recents hide and
-    the list reads "Results · N of M".
-  - **Jump back in:** up to four cards for the most recently opened connections (engine, name, where, environment,
-    effective safety level, when opened; production outlined). The name opens the connection; New query
-    (`query.newTab`) and Browse tables (`openAnything.show`) open it first, and show only when those commands exist.
-  - **All connections:** a WAI-ARIA tree of nested groups laid out in columns: engine, name and environment, where
-    (with SSH and TLS marks), the effective safety level (`safeMode`, with `'default'` read from
-    `safety.defaultLevels`), last used and the row's menu. Group headers show their count and environments and a
-    New connection button; connections outside any group sit under "Not in a group" when there are groups. Collapse
-    state is kept in `uiState` (`connections.tree.collapsed`). Drag and drop moves connections and groups in one
-    atomic `connections.move` / `groups.reorder`, and puts everything back if the core refuses. Keyboard: arrows
+- **Start page** (`welcomeView`; the list of databases since the UI design pass, UI-4a, board NebList;
+  `components/WelcomeView.vue` and `components/start/`):
+  - **Header** (`CommonPageHeader`): "Databases", "N saved connections." and, with `labs.projects` and a Project in
+    the window, how many belong to it; the one main action, Add a database (`connections.new`), and a ··· menu with
+    New group, "Bring in from other apps…" (when `connections.importExternal` exists), "Import a {brand} connections
+    file…", Export and any `welcomeActions` contributions such as known hosts.
+  - **Find a database:** filters by name, host, database, file or environment; while set, every section opens.
+  - **The list:** a WAI-ARIA tree. Each Project's linked connections first, under its name (`composables/projects.ts`
+    reads `projects.list` and `projects.resolve`, core data only, and follows `projects.changed`); a connection linked
+    to several Projects shows under the first. The rest under "Not in a project", in nested groups (those with none of them
+    left out there, though Move to group still lists them), then "Not in a group". A row is a dot in the environment's colour (below staging, the connection's own, as the pill does), the name, one line in words
+    ("PostgreSQL · Production · through SSH · read-only", read-only from the effective `safeMode`, `'default'` read
+    from `safety.defaultLevels`) and when it was last opened; where it points is in its tooltip and accessible name.
+    Group headers show their count and a New connection button. Collapse state is kept in `uiState`
+    (`connections.tree.collapsed`). Drag and drop moves connections and groups in one atomic `connections.move` /
+    `groups.reorder`, and puts everything back if the core refuses; Project headings take no drops. Keyboard: arrows
     move, Right/Left expand and collapse, Enter connects, F2 edits or renames, Delete deletes, Shift+F10 opens the
     row's menu. Rows also offer duplicate, move to group, export and delete; groups offer new connection, new
     subgroup, rename and delete.
-  - **Side column:** This project (with `labs.projects` and an active Project), Bring your connections (the apps the
-    import feature's `importConnections.detect` command reports, each with Import →
-    `connections.importExternal { source }`, the reason for one found but unavailable, "Import from <app>…" for one
-    whose file the user chooses, and "Import a file…"), and a Keyboard card built from the keymap.
+  - **Other apps' connections** (`components/start/ImportNotice.vue`, a `CommonNotice`): the apps the import
+    feature's `importConnections.detect` command found connections in, and "Bring them in"
+    (`connections.importExternal`, at the app when there is one). Once used it stays quiet until another app turns up
+    (`uiState` `connections.importNotice.asked`).
   - **First run** (no connections and no groups): one tile per driver from `drivers.list`, opening the form with that
     engine; "Or paste a connection URL" (`connections.parseUrl` fills the form; a password in the URL is set to "Ask
     every time", so it is stored only if the user chooses); the import list; the New connection and command palette
     shortcuts.
-- **Connection form** (create and edit): the engine from `drivers.list`, fields from `DriverInfo.fields` (main and
-  advanced), identity (name, group, color, environment, safe-mode level), TLS, SSH hops (1–5, with
-  `~/.ssh/config` aliases from `ssh.configHosts`), inline validation, URL paste into the host field or
-  "Import from URL" (`connections.parseUrl`), and "Test" (`connections.test`) with each step and hints.
-- **Startup** section (database 1.x §7.1, CONN-11 and CONN-12; `components/form/StartupSection.vue`): collapsed, after
-  SSH, for every engine, with a one-line summary of what is set ("Startup SQL: 2 statements · Pre-connect: aws").
+- **Connection form** (create and edit), a page of the start page (UI-4a, board NebAdd), not a dialog: opening it
+  (`stores/ui.ts` `openForm`) leaves Home and shows the start page in front of the window's connection, which stays
+  open; "← Databases" (or "← <name>" when it opened over a connection, which it shows again), Escape, Save and "Save
+  and open" close it. The engine from `drivers.list` (four common ones, then "More…"), the name and the main fields
+  from `DriverInfo.fields`, SSH hops (1–5, with `~/.ssh/config` aliases from `ssh.configHosts`) behind a setting row,
+  the environment with a sentence of what its protection does, and under "More" (`CommonMoreFold`, open while a field
+  in it shows an error) the port and advanced fields, TLS, safe mode, group and colour, and Startup. Inline
+  validation, URL paste into the host field or "Fill in from a URL" (`connections.parseUrl`), and "Test"
+  (`connections.test`) with each step and hints.
+- **Startup** section (database 1.x §7.1, CONN-11 and CONN-12; `components/form/StartupSection.vue`): collapsed, under
+  the form's "More", for every engine, with a one-line summary of what is set ("Startup SQL: 2 statements · Pre-connect: aws").
   - **Startup SQL** in a small SQL editor (the engine's dialect, default keys). The core's startup rule
     (`startupProblems` from `@suite/sql-tools`) runs as the user types; its problems show inline in the words of
     `composables/startup.ts` and keep Save disabled. Blank SQL is sent as `null`.
@@ -62,10 +67,10 @@ prompt dialogs the core relies on while connecting (WP 1.11).
   keyboard-interactive dialogs. Every prompt settles: answering, cancelling, closing the dialog, or the core
   cancelling it. A changed host key never reaches a prompt (the core fails with `SSH_HOST_KEY_MISMATCH`).
 - **Known hosts** manager: {brand}'s entries (removable) and `~/.ssh/known_hosts` (read-only).
-- **Quick connect**: a URL opens the form with an unsaved draft ("Save and connect" confirms); a SQLite file
-  opens its saved connection, or saves a new one and opens it.
+- **Quick connect**: a URL opens the form with an unsaved draft ("Save and open" confirms); a SQLite file opens its
+  saved connection, or saves a new one and opens it.
 
-The feature's dialogs live in `components/ConnectionsOverlay.vue`, mounted by the welcome view and by an empty
+The feature's dialogs (not the form) live in `components/ConnectionsOverlay.vue`, mounted by the welcome view and by an empty
 status bar item (`connections.overlay`) while a connection is open: the shell has no other place for them.
 
 ## Commands

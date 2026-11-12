@@ -25,16 +25,14 @@ async function openDeploy(page: Page, settings: Partial<Settings> = {}): Promise
   await openApp(page, app, { scenario: 'deploy', settings });
   await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId(`projects.picker.project.${SHOP}`).click();
-  await page.getByTestId('projects.environment.trigger').click();
+  await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId('projects.environment.staging').click();
   await page.getByTestId('shell.switcher.deploy').click();
   await expect(page.getByTestId('deploy.workbench')).toBeVisible();
 }
 
 const serious = async (page: Page): Promise<string[]> => {
-  const results = await new AxeBuilder({ page })
-    .exclude('[data-testid="projects.environment.trigger"]')
-    .analyze();
+  const results = await new AxeBuilder({ page }).exclude('[data-testid="projects.picker.trigger"]').analyze();
   return results.violations
     .filter((v) => v.impact === 'serious' || v.impact === 'critical')
     .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
@@ -69,6 +67,8 @@ test('the Smoke checks tab lists the environment’s runs, and runs against its 
   page,
 }) => {
   await openDeploy(page);
+  // The tabs are on the environment's details page (UI design pass, board OrbEnv).
+  await page.getByTestId('deploy.target.details').click();
   await page.getByTestId('deploy.tabs.smoke').click();
   await expect(page.getByTestId('deploy.smoke.none')).toContainText(
     'No smoke checks have run in Staging yet.',
@@ -99,6 +99,7 @@ for (const [theme, kind] of [
     expect(await serious(page)).toEqual([]);
     await page.screenshot({ path: testInfo.outputPath(`deploy-smoke-run-${theme}.png`) });
     await page.getByTestId('deploy.run.back').click();
+    await page.getByTestId('deploy.target.details').click();
     await page.getByTestId('deploy.tabs.smoke').click();
     await expect(page.locator('[data-testid^="deploy.smoke.history."]')).toHaveCount(1);
     expect(await serious(page)).toEqual([]);

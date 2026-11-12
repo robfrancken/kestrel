@@ -57,6 +57,7 @@ test('Postgres runs, and Open in database fills quick connect with its loopback 
   await expect(page.getByTestId('connections.form.body')).toBeVisible();
   await expect(page.getByTestId('connections.form.engine.postgres')).toHaveAttribute('aria-checked', 'true');
   await expect(page.getByTestId('connections.form.field.host')).toHaveValue('127.0.0.1');
+  await page.getByTestId('connections.form.more.toggle').click();
   await expect(page.getByTestId('connections.form.field.port')).toHaveValue('5432');
   await expect(page.getByTestId('connections.form.field.user')).toHaveValue('postgres');
 });

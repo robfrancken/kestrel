@@ -4,6 +4,7 @@ import {
   byTestId,
   click,
   mountConnections,
+  openMore,
   settle,
   type,
   waitFor,
@@ -51,6 +52,7 @@ describe('pasting a URL', () => {
     expect(requests.some((r) => r.method === 'connections.parseUrl')).toBe(true);
     expect(byTestId('connections.form.engine.postgres')?.getAttribute('aria-checked')).toBe('true');
     expect(input('connections.form.field.host').value).toBe('db.example.com');
+    await openMore();
     expect(input('connections.form.field.port').value).toBe('6543');
     expect(input('connections.form.field.database').value).toBe('app');
     expect(input('connections.form.field.user').value).toBe('u');

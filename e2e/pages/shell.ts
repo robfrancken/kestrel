@@ -227,9 +227,18 @@ export class Shell {
     return this.queryTab().getByTestId('query.runError');
   }
 
-  /** A query toolbar control: `run`, `runAll`, `cancel`, `explain`, `format`, `save`, `database`, `schema`, `transaction`… */
+  /** A query control on the page: `run`, `cancel` (while a run goes), `database`, `schema`, `transaction`… */
   queryToolbar(control: string): Locator {
     return this.queryTab().getByTestId(`query.toolbar.${control}`);
+  }
+
+  /** Opens the query header's ··· menu (UI-4b) and returns one of its items: `runAll`, `explain`, `askAi`,
+   *  `explainAi`, `format`, `save`, `saveAs`. The menu renders outside the tab. */
+  async queryMenuItem(control: string): Promise<Locator> {
+    await this.queryTab().getByTestId('query.header.more').click();
+    const item = this.page.getByTestId(`query.toolbar.${control}`);
+    await expect(item).toBeVisible();
+    return item;
   }
 
   /** The quick filter of the result on screen. */
@@ -281,7 +290,7 @@ export class Shell {
     name: string,
     options: { folder?: string; scope?: 'global' | 'connection' } = {},
   ): Promise<void> {
-    await this.queryToolbar('save').click();
+    await (await this.queryMenuItem('save')).click();
     const dialog = this.page.getByTestId('saved-queries.save');
     await expect(dialog).toBeVisible();
     await this.page.getByTestId('saved-queries.save.name').fill(name);

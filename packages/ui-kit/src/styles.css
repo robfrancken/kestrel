@@ -141,8 +141,9 @@
   /* Set at runtime to the connection color, or the environment color when there is none. */
   --accent-window: var(--env-local);
 
-  /* Typography. The app sets --suite-ui-font-size from appearance.uiFontSize (11–16 px). */
-  --suite-ui-font-size: 13px;
+  /* Typography. The app sets --suite-ui-font-size from appearance.uiFontSize (11–16 px, 14 by default since the UI
+     design pass). */
+  --suite-ui-font-size: 14px;
   /* Geist and Geist Mono (fonts.css, design-language design §2.1); the system stacks only if they fail to load. */
   --suite-font-ui: 'Geist', system-ui, -apple-system, 'Segoe UI', Ubuntu, Cantarell, 'Noto Sans', sans-serif;
   --suite-font-mono:
@@ -418,7 +419,8 @@
   --font-sans: var(--suite-font-ui);
   --font-mono: var(--suite-font-mono);
   /*
-   * The type scale (design-language design §2.1), at the default 13 px; every step follows the uiFontSize setting.
+   * The type scale (design-language design §2.1), drawn at 13 px; every step follows the uiFontSize setting, so at the
+   * default 14 px body text is 14 px and secondary text about 13 px (UI design pass, UI-1).
    * shadcn parts use text-sm for their labels and text-lg for dialog titles.
    */
   --text-caption: calc(var(--suite-ui-font-size) * 11 / 13); /* keycaps, palette group labels */

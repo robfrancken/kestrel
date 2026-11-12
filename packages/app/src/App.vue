@@ -6,12 +6,13 @@ import { useI18n } from 'vue-i18n';
 import DevGallery from './dev/DevGallery.vue';
 import { useDevGalleryRoute } from './dev/route';
 import { directionOf } from './i18n/language';
-import AppletSwitcher from './shell/components/AppletSwitcher.vue';
+import AppSidebar from './shell/components/AppSidebar.vue';
 import CommandPalette from './shell/components/CommandPalette.vue';
 import DialogHost from './shell/components/DialogHost.vue';
 import EnvironmentHairline from './shell/components/EnvironmentHairline.vue';
 import HomeView from './shell/components/HomeView.vue';
 import LazyFeatureComponent from './shell/components/LazyFeatureComponent.vue';
+import PageHost from './shell/components/PageHost.vue';
 import ReconnectBanner from './shell/components/ReconnectBanner.vue';
 import ShellLayout from './shell/components/ShellLayout.vue';
 import StatusBar from './shell/components/StatusBar.vue';
@@ -35,6 +36,13 @@ const appletTitle = computed(() => {
   const applet = shell.registry.applets.find((a) => a.id === shell.workspace.activeApplet);
   return applet ? t(applet.title) : '';
 });
+const page = computed(() =>
+  shell.workspace.page ? (shell.registry.pages.get(shell.workspace.page.id) ?? null) : null,
+);
+// The main landmark's name: Home's or the page's; a workspace has the applet's title as its heading instead.
+const mainLabel = computed(() =>
+  page.value ? t(page.value.title) : shell.workspace.home ? t('shell.home.title') : undefined,
+);
 // The database applet shows its connection workspace once a connection is active (spec 01 §5.1). A later applet shows its
 // welcome view until its own spec defines its workspace.
 const showWorkspace = computed(
@@ -45,7 +53,7 @@ const showWorkspace = computed(
 <template>
   <CommonConfigProvider :dir="dir">
     <div
-      class="bg-frame text-foreground relative flex h-screen flex-col overflow-hidden text-[length:var(--suite-ui-font-size,13px)]"
+      class="bg-frame text-foreground relative flex h-screen flex-col overflow-hidden text-[length:var(--suite-ui-font-size,14px)]"
       data-testid="shell.root"
     >
       <EnvironmentHairline />
@@ -53,20 +61,20 @@ const showWorkspace = computed(
       <ReconnectBanner />
       <DevGallery v-if="gallery" />
       <div v-else class="flex min-h-0 flex-1">
-        <AppletSwitcher />
-        <!-- The main landmark; a workspace gets the applet's title as its level-one heading, as the welcome view
-           and Home have one of their own (WP 3.6, A11Y-9, A11Y-10). Home covers the applet, which stays mounted and
-           laid out behind it, hidden and inert, so nothing it holds is lost and its panels keep their sizes (home
-           design §2). -->
+        <AppSidebar />
+        <!-- The main landmark, the white content panel right of the sidebar (UI design pass, UI-1); a workspace gets
+           the applet's title as its level-one heading, as the welcome view, Home and a page have one of their own (WP
+           3.6, A11Y-9, A11Y-10). Home or a page covers the applet, which stays mounted and laid out behind it, hidden
+           and inert, so nothing it holds is lost and its panels keep their sizes (home design §2). -->
         <main
-          class="relative flex min-h-0 min-w-0 flex-1 flex-col"
-          :aria-label="shell.workspace.home ? t('shell.home.title') : undefined"
+          class="bg-surface-2 border-line-faint relative me-2 mb-2 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[calc(var(--suite-radius-panel)+4px)] border"
+          :aria-label="mainLabel"
           :data-testid="`shell.applet.${shell.workspace.activeApplet}`"
         >
           <div
             class="flex min-h-0 min-w-0 flex-1 flex-col"
-            :class="{ invisible: shell.workspace.home }"
-            :inert="shell.workspace.home"
+            :class="{ invisible: shell.workspace.covered }"
+            :inert="shell.workspace.covered"
             data-testid="shell.applet.view"
           >
             <template v-if="showWorkspace">
@@ -75,15 +83,15 @@ const showWorkspace = computed(
             </template>
             <WelcomeHost v-else />
           </div>
-          <!-- The applet column's last row, under the applet, so the rail always runs to the window's bottom and nothing
-             on it moves when the bar comes and goes. It shows with the workspace; behind Home, which covers it, it
-             stays laid out, hidden and inert like the applet view, so leaving Home shifts nothing. -->
+          <!-- The panel's last row, under the applet. It shows with the workspace; behind Home or a page, which cover it,
+             it stays laid out, hidden and inert like the applet view, so leaving them shifts nothing. -->
           <StatusBar
             v-if="showWorkspace"
-            :class="{ invisible: shell.workspace.home }"
-            :inert="shell.workspace.home"
+            :class="{ invisible: shell.workspace.covered }"
+            :inert="shell.workspace.covered"
           />
-          <HomeView v-if="shell.workspace.home" />
+          <PageHost v-if="page" :page="page" :params="shell.workspace.page?.params" />
+          <HomeView v-else-if="shell.workspace.home" />
         </main>
       </div>
       <CommandPalette />

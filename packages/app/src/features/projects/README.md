@@ -5,10 +5,10 @@ suite-wide feature: it belongs to no applet.
 
 Behind the setting `labs.projects`: on by default since code C1b (the maintainer's 2026-10-15 amendment to the suite
 integration design), and listed in no Settings section. With it off, nothing here calls `projects.*` or `servers.*`:
-the title bar has no pickers, the palette no Project commands, and Settings no Servers section.
+the sidebar has no Project switcher, the palette no Project commands, and Settings no Servers section.
 
-- **Title bar items:** the Project picker and the environment picker (`components/ProjectPicker.vue`,
-  `EnvironmentPicker.vue`), rendered by the shell's `TitleBar`. The active Project is per window
+- **Sidebar item:** the Project switcher (`components/ProjectSwitcher.vue`), one menu with the Projects and the active
+  Project's environments, rendered at the top of the shell's sidebar. The active Project is per window
   (`WorkspaceState.activeProject`); the workspace store holds it, `stores/projects.ts` holds the list and what the
   active environment resolves to. A window restored on a Project that is gone falls back to No project with a toast.
 - **Overview** (`components/ProjectOverview.vue`): every Project, the chosen one's file state, detected facts, the
