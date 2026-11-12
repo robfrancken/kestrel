@@ -97,6 +97,7 @@ beforeEach(async () => {
         },
       },
     ),
+    siteUrl: () => Promise.resolve(null),
     gate,
     emit: (_origin, change) => void emitted.push(change),
     newId: (() => {

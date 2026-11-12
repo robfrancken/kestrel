@@ -170,7 +170,7 @@ Branch testing and approval for developers, QA and designers. GitHub or GitLab h
 - **Checklists:** the team's own, the pull request's checkboxes, a built-in smoke test and custom steps. [Guide](docs/site/review/checklists.md)
 - **Re-test after new commits** or a new base, and withdraw a sign-off. [Guide](docs/site/review/testing.md#new-commits)
 - **Screenshots** kept as evidence, with export. [Guide](docs/site/review/evidence.md)
-- **The review window:** a browser window for testing the site at a URL, with captures, allowed hosts and a design mock-up over the page. [Guide](docs/site/review/review-window.md)
+- **The review window:** a browser window for testing a branch site that Outpost serves, or a URL, with captures, allowed hosts and a design mock-up over the page. [Guide](docs/site/review/review-window.md)
 - **Exploratory sessions:** a charter, a timer and notes, wrapped up in one comment. [Guide](docs/site/review/exploratory.md)
 - **Modes and roles:** QA, Design and Product sessions, each keeping its own steps. [Guide](docs/site/review/modes.md)
 - **Findings:** file a problem from a step, with the database changes the step made, and post it as a comment or an issue.
@@ -180,7 +180,6 @@ Branch testing and approval for developers, QA and designers. GitHub or GitLab h
 
 **Planned**
 
-- **The review window on a branch site** that Outpost serves.
 - **The design overlay's Difference blend,** and a key to show and hide it.
 - **Test personas:** open the site signed in as a given user, and the base and the branch side by side.
 - **Test a built image** instead of a branch.

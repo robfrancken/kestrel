@@ -56,13 +56,18 @@ type WindowCalls = MainClient['main']['reviewWindow'];
 type BrowserChange = z.infer<typeof BrowserChangeSchema>;
 
 export interface BrowserDeps {
-  store: Pick<AppStore, 'reviewBrowseHosts' | 'reviewCaptures' | 'reviewEvidence' | 'reviewFindings'>;
+  store: Pick<
+    AppStore,
+    'reviewBrowseHosts' | 'reviewCaptures' | 'reviewEvidence' | 'reviewFindings' | 'sites'
+  >;
   /** A live session's row: NOT_FOUND for an unknown one, refused once it was started over. */
   session(sessionId: string): ReviewSessionRow;
   evidence: Pick<Evidence, 'add'>;
   main: Pick<WindowCalls, 'open' | 'navigate' | 'allow' | 'capture' | 'overlay' | 'close'>;
   /** Starts the proxy with the first window; it tells `blocked` what it refused a window's page. */
   startProxy(blocked: (windowId: string, target: BrowserHost) => void): Promise<ReviewProxy>;
+  /** A site's URL while it serves, as `sites` gives it (runtimes/site-targets.ts); null otherwise. */
+  siteUrl(siteId: string): Promise<string | null>;
   gate: Pick<EgressGate, 'allowFor' | 'revokeOwner'>;
   /** review.browser.changed to the window that opened it. */
   emit(origin: OriginPort, change: BrowserChange): void;
@@ -234,6 +239,19 @@ export function createBrowsers(deps: BrowserDeps): Browsers {
     return { evidence, capture: captureSummary(capture) };
   }
 
+  /**
+   * Where the session tests: its URL, or its branch site's while it serves. A site target is the session's own branch
+   * site only: a site of another branch, a main site or an unknown id is no target.
+   */
+  async function targetUrl(row: ReviewSessionRow): Promise<URL | null> {
+    const { target } = row;
+    if (target.kind === 'url') return URL.parse(target.url);
+    if (target.kind !== 'site' || target.siteId === null) return null;
+    if (deps.store.sites.get(target.siteId)?.branch?.name !== target.branch) return null;
+    const served = await deps.siteUrl(target.siteId);
+    return served === null ? null : URL.parse(served);
+  }
+
   /** Main's main.reviewWindow.changed, or a refusal of the proxy's (proxyBlocked). */
   function changed(raw: unknown): void {
     const change: BrowserChange | undefined =
@@ -278,9 +296,12 @@ export function createBrowsers(deps: BrowserDeps): Browsers {
       };
       const open = opened();
       if (open) return open;
-      // A site target's address is `sites`' to give; until the core can ask it, a session tests a URL here.
-      const url = row.target.kind === 'url' ? URL.parse(row.target.url) : null;
-      if (url === null) throw refused('noTarget', 'Choose a URL to test first');
+      const url = await targetUrl(row);
+      if (url === null)
+        throw refused(
+          'noTarget',
+          row.target.kind === 'site' ? 'Run the branch site first' : 'Choose a URL to test first',
+        );
       const target = hostOf(url);
       // The target gets a gate rule too, so it is judged as any host the tester allows (security review of #365).
       if (neverAllowed(target.host))
