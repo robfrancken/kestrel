@@ -24,6 +24,8 @@ interface PacketTap {
 }
 
 const EMPTY_FIELD: FieldInfo = { columnType: 6, characterSet: 63, flags: 0, columnLength: 0 };
+/** MySQL 8.0.16 added partial_revokes. */
+const PARTIAL_REVOKES_SINCE = 80016;
 
 export class MysqlSession implements DriverSession {
   server: MysqlServerInfo;
@@ -98,24 +100,40 @@ export class MysqlSession implements DriverSession {
   /**
    * Reads the server facts the dialect needs, with the thread id: at connect, and again after a statement that may
    * have changed sql_mode (execute.ts), so the dialect escapes literals for the session as it reads them now.
+   * `@@basedir` tells RDS and Aurora (WP 5.10, K2).
    */
   async readServer(): Promise<void> {
     const [row] = await this.query(
-      'SELECT @@version, @@version_comment, @@SESSION.sql_mode, CONNECTION_ID()',
+      'SELECT @@version, @@version_comment, @@SESSION.sql_mode, CONNECTION_ID(), @@basedir',
     );
-    const [version, comment, sqlMode, id] = (row ?? []).map((v) =>
+    const [version, comment, sqlMode, id, basedir] = (row ?? []).map((v) =>
       typeof v === 'string' || typeof v === 'number' ? String(v) : '',
     );
-    const info = serverInfoFor(version ?? '', comment ?? '');
+    const info = serverInfoFor(version ?? '', comment ?? '', basedir ?? '');
+    const { partialRevokes } = this.server;
     this.server = { ...info, flavor: flavorOf(info, this.flavor), sqlMode: sqlMode ?? '' };
+    this.server.partialRevokes =
+      partialRevokes === undefined ? await this.readPartialRevokes() : partialRevokes;
     this.backendId = id ?? null;
+  }
+
+  /** `@@partial_revokes`, which only MySQL 8.0.16 and later has (connect.ts, MysqlServerInfo). */
+  private async readPartialRevokes(): Promise<boolean | null> {
+    if (this.server.flavor !== 'mysql' || (this.server.versionNumber ?? 0) < PARTIAL_REVOKES_SINCE)
+      return false;
+    try {
+      const value = (await this.query('SELECT @@GLOBAL.partial_revokes'))[0]?.[0];
+      return value === 1 || value === '1' || value === true || value === 'ON';
+    } catch {
+      return null;
+    }
   }
 
   /** Runs one internal statement and returns its rows as CellValues (introspection, session setup). */
   query(sql: string): Promise<CellValue[][]> {
     return new Promise((resolve, reject) => {
       this.connection.query({ sql, rowsAsArray: true }, (error, rows, fields) => {
-        if (error) return reject(mapQueryError(error, sql));
+        if (error) return reject(mapQueryError(error, sql, false, this.server.flavor));
         if (!Array.isArray(rows) || !Array.isArray(fields)) return resolve([]);
         const info = fields as unknown as FieldInfo[];
         resolve(

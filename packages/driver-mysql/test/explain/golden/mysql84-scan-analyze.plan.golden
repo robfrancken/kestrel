@@ -1,0 +1,49 @@
+{
+  "engine": "mysql",
+  "analyzed": true,
+  "root": {
+    "id": "n1",
+    "type": "Filter",
+    "relation": null,
+    "detail": "(suite_big.payload = 'row 5')",
+    "estimatedRows": 9976,
+    "actualRows": 10000,
+    "loops": 1,
+    "startupCost": null,
+    "totalCost": 10087,
+    "actualTimeMs": 32.1,
+    "buffers": null,
+    "spilled": null,
+    "fullScan": false,
+    "extra": {},
+    "children": [
+      {
+        "id": "n2",
+        "type": "Table scan",
+        "relation": {
+          "connectionId": "",
+          "database": null,
+          "schema": null,
+          "name": "suite_big",
+          "kind": "table"
+        },
+        "detail": "suite_big",
+        "estimatedRows": 99762,
+        "actualRows": 100000,
+        "loops": 1,
+        "startupCost": null,
+        "totalCost": 10087,
+        "actualTimeMs": 26.4,
+        "buffers": null,
+        "spilled": null,
+        "fullScan": true,
+        "extra": {},
+        "children": []
+      }
+    ]
+  },
+  "planningMs": null,
+  "executionMs": 32.1,
+  "highlights": [],
+  "truncated": false
+}

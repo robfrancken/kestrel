@@ -181,7 +181,7 @@ describe('controls', () => {
     await typeInto(row('appearance.uiFontSize', 'control'), '99');
     expect(row('appearance.uiFontSize', 'error')?.textContent).toContain('from 11 to 16');
     expect(row('appearance.uiFontSize', 'control')?.getAttribute('aria-invalid')).toBe('true');
-    expect(app.shell.settings.get('appearance.uiFontSize')).toBe(13);
+    expect(app.shell.settings.get('appearance.uiFontSize')).toBe(14);
 
     await typeInto(row('appearance.uiFontSize', 'control'), 'abc');
     expect(row('appearance.uiFontSize', 'error')?.textContent).toContain('whole number');

@@ -1,0 +1,25 @@
+{
+  "engine": "mysql",
+  "analyzed": true,
+  "root": {
+    "id": "n1",
+    "type": "Rows fetched before execution",
+    "relation": null,
+    "detail": null,
+    "estimatedRows": 1,
+    "actualRows": 1,
+    "loops": 1,
+    "startupCost": 0,
+    "totalCost": 0,
+    "actualTimeMs": 0.00014,
+    "buffers": null,
+    "spilled": null,
+    "fullScan": false,
+    "extra": {},
+    "children": []
+  },
+  "planningMs": null,
+  "executionMs": 0.00014,
+  "highlights": [],
+  "truncated": false
+}

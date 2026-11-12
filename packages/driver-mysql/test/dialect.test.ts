@@ -591,3 +591,67 @@ describe('parameterStyle (WP 5.13)', () => {
     expect(mariadb.parameterStyle).toBe('questionMark');
   });
 });
+
+describe('kill (WP 5.10)', () => {
+  const rds = createMysqlDialect({
+    flavor: 'mysql',
+    version: 80043,
+    noBackslashEscapes: false,
+    managed: 'rds',
+  });
+  const rdsMariadb = createMysqlDialect({
+    flavor: 'mariadb',
+    version: 110803,
+    noBackslashEscapes: false,
+    managed: 'rds',
+  });
+
+  it('writes KILL QUERY / KILL CONNECTION with an integer', () => {
+    expect(mysql.kill?.({ processId: '4101', mode: 'query' })).toBe('KILL QUERY 4101');
+    expect(mysql.kill?.({ processId: '4101', mode: 'connection' })).toBe('KILL CONNECTION 4101');
+    expect(mariadb.kill?.({ processId: '4101', mode: 'connection' })).toBe('KILL CONNECTION 4101');
+    // Thread ids are unsigned 64-bit.
+    expect(mysql.kill?.({ processId: '18446744073709551615', mode: 'query' })).toBe(
+      'KILL QUERY 18446744073709551615',
+    );
+  });
+
+  it('ignores the backend start, which KILL cannot bind', () => {
+    expect(
+      mysql.kill?.({ processId: '4101', mode: 'query', backendStartedAt: '2026-10-22T10:00:00.000Z' }),
+    ).toBe('KILL QUERY 4101');
+  });
+
+  it('on RDS, kill calls mysql.rds_kill_query / mysql.rds_kill', () => {
+    expect(rds.kill?.({ processId: '4101', mode: 'query' })).toBe('CALL mysql.rds_kill_query(4101)');
+    expect(rds.kill?.({ processId: '4101', mode: 'connection' })).toBe('CALL mysql.rds_kill(4101)');
+    expect(rdsMariadb.kill?.({ processId: '4101', mode: 'connection' })).toBe('CALL mysql.rds_kill(4101)');
+  });
+
+  it.each([
+    '4101; DROP TABLE x',
+    '-1',
+    '0',
+    '0x10',
+    '1e3',
+    ' 4101',
+    '4101 ',
+    '',
+    '18446744073709551616',
+    '123456789012345678901',
+  ])('refuses %j as a thread id', (processId) => {
+    expect(() => mysql.kill?.({ processId, mode: 'connection' })).toThrow(
+      expect.objectContaining({ code: 'INVALID_INPUT' }),
+    );
+  });
+
+  it('builds a dialect for RDS from the descriptor', () => {
+    const server = { version: '8.0.43', versionNumber: 80043, flavor: 'mysql', managed: 'rds' as const };
+    expect(mysqlDescriptor.createDialect(server).kill?.({ processId: '7', mode: 'query' })).toBe(
+      'CALL mysql.rds_kill_query(7)',
+    );
+    expect(
+      mysqlDescriptor.createDialect({ ...server, managed: null }).kill?.({ processId: '7', mode: 'query' }),
+    ).toBe('KILL QUERY 7');
+  });
+});

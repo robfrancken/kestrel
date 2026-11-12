@@ -1,17 +1,19 @@
+import type { Page } from '@playwright/test';
 import type { ConnectionConfig } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 
 import { expect, reloadApp, test } from '../fixtures/app';
 import { pagesFor } from '../pages';
 import { saveConnection } from '../seed/connections';
-import { loadFixture, querySql, runSql } from '../seed/fixtures';
+import type { TestDatabases } from '../seed/databases';
+import { loadFixture, plainCell, querySql, runSql } from '../seed/fixtures';
 import { openSaved } from './helpers';
 
-// WP 5.10 (Server activity) against the real core and the Postgres driver. Two other saved connections to the same
-// database stand in for other clients: `holder` keeps row 1 of suite_customers locked in an open transaction and
-// `waiter` waits for it, so their sessions are never the app connection's own. The app's connection is tagged
-// production: cancelling asks, ending a session asks for the typed name. Written for the daily dev run (it needs the
-// Docker test environment); MySQL and MariaDB join once their driver lists sessions (WP 5.10 PR 3).
+// WP 5.10 (Server activity) against the real core and the Postgres driver; MySQL and MariaDB show the same chain
+// (ACT-1, WP 5.10 PR 3). Two other saved connections to the same database stand in for other clients: `holder` keeps
+// row 1 of suite_customers locked in an open transaction and `waiter` waits for it, so their sessions are never the
+// app connection's own. The app's connection is tagged production: cancelling asks, ending a session asks for the
+// typed name. Written for the daily dev run (it needs the Docker test environment).
 
 /** A copy of `connection` under another name: another client of the same database. */
 async function another(
@@ -62,35 +64,54 @@ async function asProduction(core: CoreClient, connection: ConnectionConfig): Pro
   await saveConnection(core, { ...draft, environment: 'production', safeMode: 'default' });
 }
 
+/** The backend id of the holder's session, asked on that session (its open transaction stays open). */
+async function holderId(
+  core: CoreClient,
+  holder: ConnectionConfig,
+  engine: 'postgres' | 'mysql' | 'mariadb',
+): Promise<string> {
+  const sql = engine === 'postgres' ? 'SELECT pg_backend_pid()' : 'SELECT CONNECTION_ID()';
+  const [outcome] = await runSql(core, holder.id, sql, { sessionKey: 'tab:holder' });
+  return String(plainCell(outcome?.rows?.[0]?.[0] ?? null));
+}
+
+/** ACT-1 on `engine`: the waiter sits under the holder, and the Locks view shows the lock it waits for. */
+async function showsTheChain(
+  engine: 'postgres' | 'mysql' | 'mariadb',
+  { page, core, databases }: { page: Page; core: CoreClient; databases: TestDatabases },
+): Promise<void> {
+  const db = await databases.create(engine);
+  await loadFixture(core, db.connection.id, engine);
+  const { waiting, holder } = await blockedPair(core, db.connection);
+  const heldId = await holderId(core, holder, engine);
+  await reloadApp(page);
+  await openSaved(page, db.connection.name);
+  const { activity } = pagesFor(page);
+  await activity.open();
+
+  // MySQL shows no statement for an idle thread, so the holder is found by its id.
+  const held = activity.rowById(heldId);
+  const blocked = activity.row("SET name = 'waiter'");
+  await expect(held).toHaveAttribute('aria-level', '1');
+  await expect(blocked).toHaveAttribute('aria-level', '2');
+  await expect(blocked).toContainText('Waiting');
+
+  await activity.view('locks');
+  await expect(page.getByTestId('serverActivity.locks.row').filter({ hasText: 'Waiting' })).not.toHaveCount(
+    0,
+  );
+
+  await runSql(core, holder.id, 'ROLLBACK', { sessionKey: 'tab:holder' });
+  expect(await waiting).toBe('done');
+}
+
 test.describe('on Postgres', () => {
   test.use({ requires: ['postgres'] });
 
   test(
     'shows the waiting session under the session holding its lock, and their locks',
     { tag: ['@ACT-1'] },
-    async ({ page, core, databases }) => {
-      const db = await databases.create('postgres');
-      await loadFixture(core, db.connection.id, 'postgres');
-      const { waiting, holder } = await blockedPair(core, db.connection);
-      await reloadApp(page);
-      await openSaved(page, db.connection.name);
-      const { activity } = pagesFor(page);
-      await activity.open();
-
-      const held = activity.row("SET name = 'holder'");
-      const blocked = activity.row("SET name = 'waiter'");
-      await expect(held).toHaveAttribute('aria-level', '1');
-      await expect(blocked).toHaveAttribute('aria-level', '2');
-      await expect(blocked).toContainText('Waiting');
-
-      await activity.view('locks');
-      await expect(
-        page.getByTestId('serverActivity.locks.row').filter({ hasText: 'Waiting' }),
-      ).not.toHaveCount(0);
-
-      await runSql(core, holder.id, 'ROLLBACK', { sessionKey: 'tab:holder' });
-      expect(await waiting).toBe('done');
-    },
+    ({ page, core, databases }) => showsTheChain('postgres', { page, core, databases }),
   );
 
   test(
@@ -215,3 +236,17 @@ test.describe('on Postgres', () => {
     },
   );
 });
+
+for (const [engine, name] of [
+  ['mysql', 'MySQL'],
+  ['mariadb', 'MariaDB'],
+] as const)
+  test.describe(`on ${name}`, () => {
+    test.use({ requires: [engine] });
+
+    test(
+      'shows the waiting session under the session holding its lock, and their locks',
+      { tag: ['@ACT-1'] },
+      ({ page, core, databases }) => showsTheChain(engine, { page, core, databases }),
+    );
+  });

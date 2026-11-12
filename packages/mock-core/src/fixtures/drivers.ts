@@ -201,8 +201,19 @@ const capabilities = (flavor: 'mysql' | 'mariadb'): DriverCapabilities => ({
       ? { kind: 'external', dump: ['mariadb-dump', 'mysqldump'], restore: ['mariadb', 'mysql'] }
       : { kind: 'external', dump: ['mysqldump'], restore: ['mysql'] },
   identifierMaxLength: 64,
-  // The users features are as the MySQL driver declares them from WP 5.11 PR 3.
-  features: ['explainPlan', 'explainAnalyze', 'principals', 'privileges', 'securityDdl'],
+  // The users features are as the MySQL driver declares them from WP 5.11 PR 3, the activity ones from WP 5.10 PR 3.
+  features: [
+    'explainPlan',
+    'explainAnalyze',
+    'processList',
+    'locks',
+    'killProcess',
+    'serverStatus',
+    'serverVariables',
+    'principals',
+    'privileges',
+    'securityDdl',
+  ],
   security: flavor === 'mariadb' ? MARIADB_SECURITY : MYSQL_SECURITY,
 });
 

@@ -23,6 +23,12 @@ export interface MysqlServerInfo extends ServerInfo {
    * literals for NO_BACKSLASH_ESCAPES.
    */
   sqlMode: string;
+  /**
+   * WP 5.11: `@@partial_revokes` (MySQL 8.0.16 and later), read once at connect: while it is on, `%` and `_` in a
+   * grant's database name are literal. False where the server has no such setting (older MySQL, MariaDB); null when it
+   * couldn't be read.
+   */
+  partialRevokes?: boolean | null;
 }
 
 /** The status packets a guarded plugin sends to ask the server for its RSA public key. */
