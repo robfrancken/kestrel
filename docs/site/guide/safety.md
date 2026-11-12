@@ -8,7 +8,7 @@ SQL in {applet.database} has its own, finer controls: each connection's **safe m
 
 Everything you can act on has an environment, and every environment has a **tag**: **local**, **development**, **testing**, **staging** or **production**.
 
-- A [Project's environments](./projects.md#editing-environments) each have a tag, shown as their **Environment**. With a Project chosen in the title bar, its environment is what the ladder looks at.
+- A [Project's environments](./projects.md#editing-environments) each have a tag, shown as their **Environment**. With a Project chosen in the sidebar, its environment is what the ladder looks at.
 - A database connection has an environment, set in the connection form. See [Connections and SSH](../database/connections.md).
 - A [server](./servers.md) has one too, its **Environment**, used when it's reached outside a Project.
 

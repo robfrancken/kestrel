@@ -49,7 +49,7 @@ async function seedProject(core: CoreClient, pick: PickPaths, root: string): Pro
 async function activateProject(page: Page, projectId: string): Promise<void> {
   await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId(`projects.picker.project.${projectId}`).click();
-  await expect(page.getByTestId('projects.environment.trigger')).toContainText('Local');
+  await expect(page.getByTestId('projects.picker.trigger')).toHaveAccessibleName(/environment: Local/);
 }
 
 const sitesSection = (root: string): { processes?: Record<string, { run: string[] } | null> } =>

@@ -162,12 +162,12 @@ export function createTabService(workspace: Workspace, registry: Registry): Shel
       Object.assign(tab, patch);
       if (patch.pinned !== undefined) place(found.bucket, found.bucket.groups);
     },
-    // A tab hidden behind Home isn't the one commands act on (home design §2).
-    active: () => (workspace.activeTab && !workspace.home ? plain(workspace.activeTab) : null),
+    // A tab hidden behind Home or a page isn't the one commands act on (home design §2).
+    active: () => (workspace.activeTab && !workspace.covered ? plain(workspace.activeTab) : null),
     find: (predicate) => workspace.tabs.find((t) => predicate(t)) ?? null,
     visible(tabId) {
       const bucket = workspace.activeBucket;
-      if (workspace.home || !bucket) return false;
+      if (workspace.covered || !bucket) return false;
       const pane = model.paneOf(bucket.groups, tabId);
       if (pane?.activeTabId !== tabId) return false;
       // A window too small for its panes shows only the active one (plan §2.9).

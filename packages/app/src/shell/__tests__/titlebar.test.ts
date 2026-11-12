@@ -1,10 +1,13 @@
 import type { PreloadApi } from '@suite/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { defineFeature } from '../types';
+import { fixtureFeature } from './fixtures/everything';
 import { byTestId, CONNECTION_IDS, mountTestApp, openConnection, settle, type TestApp } from './harness';
 
-// Suite integration §5.1 and design language D3 (§3 items 1 and 5): the title bar is always shown, with the pickers
-// left, a breadcrumb in the centre and the search field right; it is the macOS drag region in place of the old strips.
+// Suite integration §5.1 and design language D3 (§3 items 1 and 5): the title bar is always shown, with the breadcrumb
+// in the centre (the pickers and the search field moved to the sidebar in UI-1); it is the macOS drag region in place
+// of the old strips.
 // The environment cue draws a solid line across the window and tints the whole bar for production and staging. The
 // accent (the macOS frame tint and the connection dot) still follows the active Project environment unless a
 // connection is active.
@@ -50,11 +53,14 @@ describe('title bar', () => {
     expect(bar).not.toBeNull();
     expect(bar?.className).toContain('pl-[80px]');
     expect(byTestId('shell.titlebar.breadcrumb')).not.toBeNull();
-    expect(byTestId('shell.titlebar.search')).not.toBeNull();
+    // Search moved to the sidebar (UI-1), with ⌘K, which opens the palette (design language §7 item 6).
+    expect(bar?.querySelector('button')).toBeNull();
+    expect(
+      byTestId('shell.nav.search')?.querySelector('[data-testid="shared.shortcut.app.commandPalette"]')
+        ?.textContent,
+    ).toBe('⌘K');
     // happy-dom drops -webkit-app-region; the browser test checks the drag regions.
     expect(byTestId('shell.welcome.drag')).toBeNull();
-    // ⌘K opens the palette (design language §7 item 6).
-    expect(byTestId('shared.shortcut.app.commandPalette')?.textContent).toBe('⌘K');
   });
 
   it('has no traffic-light inset outside macOS', async () => {
@@ -84,14 +90,25 @@ describe('title bar', () => {
     expect(crumbs().slice(1)).toEqual(['local.sqlite', 'Note orders']);
   });
 
-  it('opens the palette from the search field, which shows its shortcut', async () => {
-    app = await mountTestApp();
-    const search = byTestId('shell.titlebar.search');
-    expect(search?.getAttribute('aria-label')).toBe('Search or run a command');
-    expect(search?.querySelector('[data-testid="shared.shortcut.app.commandPalette"]')).not.toBeNull();
-    search?.click();
+  it('names a page in the breadcrumb', async () => {
+    app = await mountTestApp({
+      features: [
+        fixtureFeature,
+        defineFeature({
+          id: 'pages-test',
+          pages: [
+            {
+              id: 'somewhere',
+              title: 'shell.switcher.settings',
+              component: () => Promise.resolve({ render: () => null }),
+            },
+          ],
+        }),
+      ],
+    });
+    app.shell.featureContext.pages.open('somewhere');
     await settle();
-    expect(app.shell.palette.value).toBe(true);
+    expect(byTestId('shell.titlebar.crumb.page')?.textContent?.trim()).toBe('Settings');
   });
 });
 

@@ -1,0 +1,103 @@
+<script setup lang="ts">
+import { CommonTooltipProvider } from '@suite/ui-kit';
+import { Search, Settings } from '@lucide/vue';
+import { useMediaQuery } from '@vueuse/core';
+import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+import ShortcutHint from '#app/shared/components/ShortcutHint.vue';
+import { appletLabel } from '../applet-label';
+import { useShellInternal } from '../use-shell';
+import BrandMark from './BrandMark.vue';
+import LazyFeatureComponent from './LazyFeatureComponent.vue';
+import SidebarLink from './SidebarLink.vue';
+
+// The app's sidebar (UI design pass §1.1, UI-1; it replaces the icon rail): features' items at the top (the Project
+// switcher), then Home and one line per applet in switcher order, each with what it is for; Search (the command
+// palette) and Settings at the bottom. The current line (a page, else Home, else the active applet) has a soft grey
+// fill; colour shows only on the Project switcher's environment dot. Below 900 px the sidebar collapses to icons, with
+// the names in tooltips. It keeps the rail's test ids.
+const shell = useShellInternal();
+const { t } = useI18n();
+const collapsed = useMediaQuery('(max-width: 899.98px)');
+const hasSettings = computed(() => shell.commands.exists('settings.open'));
+const page = computed(() => shell.workspace.page?.id ?? null);
+
+/** The settings feature's page (UI-2); until it is one, Settings is never the current line. */
+const SETTINGS_PAGE = 'settings';
+
+const applets = computed(() =>
+  shell.registry.applets.map((applet) => ({
+    applet,
+    label: appletLabel(applet, t),
+    current: !shell.workspace.covered && shell.workspace.activeApplet === applet.id,
+  })),
+);
+
+function run(commandId: string, args?: unknown): void {
+  void shell.commands.execute(commandId, args).catch(() => undefined);
+}
+</script>
+
+<template>
+  <nav
+    class="bg-frame flex shrink-0 flex-col gap-0.5 pt-1 pb-3"
+    :class="collapsed ? 'w-[56px] px-2' : 'w-[210px] px-3'"
+    :aria-label="t('shell.switcher.label')"
+    :data-collapsed="collapsed ? '' : undefined"
+    data-testid="shell.switcher"
+  >
+    <CommonTooltipProvider :delay-duration="400">
+      <div v-if="shell.registry.sidebarItems.length > 0" class="mb-3.5 flex flex-col">
+        <LazyFeatureComponent
+          v-for="item in shell.registry.sidebarItems"
+          :key="item.id"
+          :loader="item.component"
+          :component-props="{ collapsed }"
+        />
+      </div>
+      <SidebarLink
+        :label="t('shell.home.title')"
+        :icon="BrandMark"
+        :collapsed="collapsed"
+        :current="shell.workspace.home && page === null"
+        data-testid="shell.rail.home"
+        @select="run('shell.home')"
+      />
+      <SidebarLink
+        v-for="item in applets"
+        :key="item.applet.id"
+        :label="item.label.name"
+        :descriptor="item.label.descriptor"
+        :name="item.label.isName"
+        :tooltip="t(item.applet.title)"
+        :icon="item.applet.icon"
+        :collapsed="collapsed"
+        :current="item.current"
+        :data-testid="`shell.switcher.${item.applet.id}`"
+        @select="run('app.switchApplet', { appletId: item.applet.id })"
+      />
+      <div class="min-h-6 flex-1" />
+      <SidebarLink
+        :label="t('shell.switcher.search')"
+        :tooltip="t('shell.switcher.searchTip')"
+        :icon="Search"
+        :collapsed="collapsed"
+        muted
+        data-testid="shell.nav.search"
+        @select="run('app.commandPalette')"
+      >
+        <ShortcutHint class="ml-auto" command-id="app.commandPalette" />
+      </SidebarLink>
+      <SidebarLink
+        v-if="hasSettings"
+        :label="t('shell.switcher.settings')"
+        :icon="Settings"
+        :collapsed="collapsed"
+        :current="page === SETTINGS_PAGE"
+        data-testid="shell.switcher.settings"
+        @select="run('settings.open')"
+      />
+    </CommonTooltipProvider>
+  </nav>
+</template>

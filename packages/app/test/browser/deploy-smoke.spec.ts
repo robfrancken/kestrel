@@ -25,16 +25,14 @@ async function openDeploy(page: Page, settings: Partial<Settings> = {}): Promise
   await openApp(page, app, { scenario: 'deploy', settings });
   await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId(`projects.picker.project.${SHOP}`).click();
-  await page.getByTestId('projects.environment.trigger').click();
+  await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId('projects.environment.staging').click();
   await page.getByTestId('shell.switcher.deploy').click();
   await expect(page.getByTestId('deploy.workbench')).toBeVisible();
 }
 
 const serious = async (page: Page): Promise<string[]> => {
-  const results = await new AxeBuilder({ page })
-    .exclude('[data-testid="projects.environment.trigger"]')
-    .analyze();
+  const results = await new AxeBuilder({ page }).exclude('[data-testid="projects.picker.trigger"]').analyze();
   return results.violations
     .filter((v) => v.impact === 'serious' || v.impact === 'critical')
     .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);

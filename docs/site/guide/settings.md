@@ -1,6 +1,6 @@
 # Settings
 
-Open settings with <kbd>⌘,</kbd> on macOS or <kbd>Ctrl+,</kbd> on Windows and Linux, with the gear at the bottom of the applet rail, or from the **File** menu. Changes apply straight away; there's no Save button.
+Open settings with <kbd>⌘,</kbd> on macOS or <kbd>Ctrl+,</kbd> on Windows and Linux, with **Settings** at the bottom of the sidebar, or from the **File** menu. Changes apply straight away; there's no Save button.
 
 - The sections are listed on the left. Click one to show it.
 - **Search settings**, above the list, finds a setting by its name or its key, across every section.

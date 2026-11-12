@@ -52,7 +52,7 @@ test('a Project: environments, links, the accent, the project file and a missing
   await page.getByTestId('projects.environments.tag.new-environment').selectOption('production');
   await page.getByTestId('projects.openFolder.create').click();
   await expect(page.getByTestId('projects.picker.trigger')).toContainText('shop');
-  await expect(page.getByTestId('projects.environment.trigger')).toContainText('Local');
+  await expect(page.getByTestId('projects.picker.trigger')).toHaveAccessibleName(/environment: Local/);
   await expect.poll(() => accent(page)).toBe('var(--env-local)');
 
   // Link the connection to Local in the overview.
@@ -82,7 +82,7 @@ test('a Project: environments, links, the accent, the project file and a missing
     `connections.tree.row.${connection.id}`,
   );
   await expect(page.getByTestId('connections.welcome.summary')).toContainText('1 belongs to shop.');
-  await page.getByTestId('projects.environment.trigger').click();
+  await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId('projects.environment.new-environment').click();
   await expect.poll(() => accent(page)).toBe('var(--env-production)');
   await expect(page.locator(PROJECT_HEADINGS)).toContainText('shop');
@@ -91,6 +91,6 @@ test('a Project: environments, links, the accent, the project file and a missing
   rmSync(root, { recursive: true, force: true });
   await reloadApp(page);
   await expect(page.getByTestId('projects.picker.trigger')).toContainText('No Project');
-  await expect(page.getByTestId('projects.environment.trigger')).toHaveCount(0);
+  await expect(page.getByTestId('projects.switcher.environment')).toHaveCount(0);
   await expect.poll(() => accent(page)).toBe('');
 });

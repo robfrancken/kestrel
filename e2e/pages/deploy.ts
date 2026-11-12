@@ -56,7 +56,7 @@ export class DeployApplet {
     this.env = page.getByTestId('deploy.env');
   }
 
-  /** Makes the Project active in the title bar's picker and shows the applet from the rail. */
+  /** Makes the Project active in the sidebar's Project switcher and shows the applet from the sidebar. */
   async show(projectId: string): Promise<void> {
     await this.page.getByTestId('projects.picker.trigger').click();
     await this.page.getByTestId(`projects.picker.project.${projectId}`).click();
