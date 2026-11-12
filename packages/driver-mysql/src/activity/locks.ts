@@ -1,4 +1,4 @@
-import type { ServerLock } from '@suite/contracts';
+import { LOCKS_MAX, type ServerLock } from '@suite/contracts';
 
 import { queryText, refIn, SYSTEM_DATABASES, type CatalogSession, type TextRow } from '../introspect/catalog';
 
@@ -6,25 +6,32 @@ import { queryText, refIn, SYSTEM_DATABASES, type CatalogSession, type TextRow }
 // from performance_schema, two statements so neither mixes the other's collations; a lock is named by the thread's
 // processlist id, and server threads without one are left out. MariaDB: InnoDB's locks in a wait (INNODB_LOCKS lists
 // only locks that wait or block), with the table as InnoDB quotes it. A table in a system database carries no
-// relation: the explorer doesn't show it.
+// relation: the explorer doesn't show it. Each statement reads one lock past the cap, so the list still says it was
+// cut, without a busy server's every lock crossing the wire.
+
+/** One more than the list holds. */
+const LIMIT = `LIMIT ${LOCKS_MAX + 1}`;
 
 const MYSQL_DATA_LOCKS_SQL = `SELECT t.PROCESSLIST_ID, l.LOCK_TYPE, l.LOCK_MODE, l.LOCK_STATUS = 'GRANTED',
   l.OBJECT_SCHEMA, l.OBJECT_NAME
 FROM performance_schema.data_locks l
 JOIN performance_schema.threads t ON t.THREAD_ID = l.THREAD_ID
-WHERE t.PROCESSLIST_ID IS NOT NULL`;
+WHERE t.PROCESSLIST_ID IS NOT NULL
+${LIMIT}`;
 
 const MYSQL_METADATA_LOCKS_SQL = `SELECT t.PROCESSLIST_ID, m.OBJECT_TYPE, m.LOCK_TYPE, m.LOCK_STATUS,
   m.OBJECT_SCHEMA, m.OBJECT_NAME
 FROM performance_schema.metadata_locks m
 JOIN performance_schema.threads t ON t.THREAD_ID = m.OWNER_THREAD_ID
-WHERE t.PROCESSLIST_ID IS NOT NULL AND m.LOCK_STATUS IN ('GRANTED', 'PENDING')`;
+WHERE t.PROCESSLIST_ID IS NOT NULL AND m.LOCK_STATUS IN ('GRANTED', 'PENDING')
+${LIMIT}`;
 
 const MARIADB_LOCKS_SQL = `SELECT t.trx_mysql_thread_id, l.lock_type, l.lock_mode,
   NOT EXISTS (SELECT 1 FROM information_schema.INNODB_LOCK_WAITS w WHERE w.requested_lock_id = l.lock_id),
   l.lock_table
 FROM information_schema.INNODB_LOCKS l
-JOIN information_schema.INNODB_TRX t ON t.trx_id = l.lock_trx_id`;
+JOIN information_schema.INNODB_TRX t ON t.trx_id = l.lock_trx_id
+${LIMIT}`;
 
 /** A table lock's relation: a table outside the system databases. */
 function relationOf(database: string | null, name: string | null): ServerLock['relation'] {

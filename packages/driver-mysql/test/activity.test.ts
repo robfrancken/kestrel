@@ -1,4 +1,5 @@
 import {
+  LOCKS_MAX,
   PROCESS_QUERY_MAX_BYTES,
   ServerLockSchema,
   ServerProcessSchema,
@@ -9,7 +10,12 @@ import { describe, expect, it } from 'vitest';
 
 import { processListMysql } from '../src/activity';
 import { listLocks } from '../src/activity/locks';
-import { listProcesses, toServerProcess, type MysqlProcessRow } from '../src/activity/processes';
+import {
+  listProcesses,
+  processesSql,
+  toServerProcess,
+  type MysqlProcessRow,
+} from '../src/activity/processes';
 import { serverStatus } from '../src/activity/status';
 import { serverVariables } from '../src/activity/variables';
 import { mariadbDescriptor, mysqlDescriptor } from '../src/descriptor';
@@ -126,6 +132,14 @@ describe('toServerProcess', () => {
       queryTruncated: false,
     });
     expect(toServerProcess(row({ info: null })).query).toBeNull();
+  });
+
+  it('reads INFO one character past the cap, so a query cut by the server still reads as truncated', () => {
+    for (const source of ['performance_schema.processlist', 'information_schema.PROCESSLIST'] as const)
+      expect(processesSql(source, false)).toContain(`LEFT(p.INFO, ${PROCESS_QUERY_MAX_BYTES + 1})`);
+    // What LEFT returns for a longer ASCII query, and for one that fits exactly.
+    expect(toServerProcess(row({ info: 'x'.repeat(PROCESS_QUERY_MAX_BYTES + 1) })).queryTruncated).toBe(true);
+    expect(toServerProcess(row({ info: 'x'.repeat(PROCESS_QUERY_MAX_BYTES) })).queryTruncated).toBe(false);
   });
 
   it('counts the time in the current state only while active, waiting or in a transaction', () => {
@@ -340,6 +354,18 @@ describe('listLocks', () => {
       },
     ]);
     for (const lock of locks) expect(ServerLockSchema.safeParse(lock).success).toBe(true);
+  });
+
+  it('reads at most one lock past the cap in each statement, so the list still says it was cut', async () => {
+    for (const [flavor, statements] of [
+      ['mysql', 2],
+      ['mariadb', 1],
+    ] as const) {
+      const { session, sent } = fakeSession(() => ({}), flavor, flavor === 'mysql' ? 80043 : 110803);
+      await listLocks(session);
+      expect(sent).toHaveLength(statements);
+      for (const sql of sent) expect(sql.trimEnd().endsWith(`LIMIT ${LOCKS_MAX + 1}`), sql).toBe(true);
+    }
   });
 
   it("reads InnoDB's locks in a wait on MariaDB, with the table they're on", async () => {

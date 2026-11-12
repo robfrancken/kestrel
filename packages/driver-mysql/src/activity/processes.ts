@@ -37,9 +37,13 @@ export interface MysqlProcessRow {
 
 type Source = 'performance_schema.processlist' | 'information_schema.PROCESSLIST';
 
-/** The threads from `source`. MariaDB's TIME_MS counts milliseconds; elsewhere TIME counts seconds. */
+/**
+ * The threads from `source`. MariaDB's TIME_MS counts milliseconds; elsewhere TIME counts seconds. INFO is read up to
+ * one character past the byte cap: no more crosses the wire, and a longer query still reads as truncated.
+ */
 export function processesSql(source: Source, timeMs: boolean): string {
-  return `SELECT p.ID, p.USER, p.HOST, p.DB, p.COMMAND, ${timeMs ? 'p.TIME_MS' : 'p.TIME * 1000'}, p.STATE, p.INFO,
+  return `SELECT p.ID, p.USER, p.HOST, p.DB, p.COMMAND, ${timeMs ? 'p.TIME_MS' : 'p.TIME * 1000'}, p.STATE,
+  LEFT(p.INFO, ${PROCESS_QUERY_MAX_BYTES + 1}),
   IF(p.COMMAND IN ('Query', 'Execute'),
     DATE_FORMAT(UTC_TIMESTAMP() - INTERVAL p.TIME SECOND, '%Y-%m-%dT%H:%i:%sZ'), NULL),
   p.ID = CONNECTION_ID()
