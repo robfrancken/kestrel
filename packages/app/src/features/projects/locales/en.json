@@ -2,7 +2,7 @@
   "projects": {
     "category": "Projects",
     "command": {
-      "open": "Open folder as Project…",
+      "open": "Open a project folder…",
       "switch": "Switch Project…",
       "switchEnvironment": "Switch environment…",
       "manage": "Manage Projects…",
@@ -28,7 +28,7 @@
       "activeGone": "The active Project or environment was removed, so this window shows No Project."
     },
     "openFolder": {
-      "title": "Open folder as Project",
+      "title": "Open a project folder",
       "pathLabel": "Folder path",
       "pathConfirm": "Choose",
       "name": "Name",

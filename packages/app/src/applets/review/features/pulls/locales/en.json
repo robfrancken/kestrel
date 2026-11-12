@@ -4,7 +4,7 @@
     "command": {
       "testPullRequest": "Test pull request",
       "refresh": "Refresh pull requests",
-      "chooseRepository": "Choose repository…",
+      "chooseRepository": "Choose a repository…",
       "finish": "Finish testing…",
       "openOnGitHub": "Open on GitHub",
       "startOver": "Start over at the new head",
@@ -65,7 +65,7 @@
       "signedOut": "Not signed in",
       "expired": "{host}: sign-in expired",
       "signIn": "Sign in to GitHub",
-      "manage": "Settings → Accounts"
+      "manage": "Open Settings → Accounts"
     },
     "pulls": {
       "label": "Open pull requests",
@@ -163,7 +163,7 @@
       "copy": "Copy",
       "change": "Change…",
       "runLocally": "Run locally",
-      "openProject": "Open folder as Project…",
+      "openProject": "Open a project folder…",
       "openProjectTip": "Open {repository}'s folder as a Project, so {applet.sites} can run its branches",
       "openProjectTipAny": "Open this repository's folder as a Project, so {applet.sites} can run its branches",
       "waiting": "{branch} has no site yet. Press Run in the Run a branch dialog in {applet.sites} to set it up.",
@@ -364,7 +364,7 @@
       "previewToggle": "See exactly what’s posted"
     },
     "choose": {
-      "title": "Choose repository",
+      "title": "Choose a repository",
       "description": "Type a repository as owner/name, or paste its link from GitHub or GitLab.",
       "label": "Repository",
       "placeholder": "acme/shop",
@@ -578,7 +578,7 @@
       "minutesLabel": "Time box",
       "minutes": "{n} minutes",
       "cancel": "Cancel",
-      "use": "Use",
+      "use": "Use this session",
       "error": {
         "notes": "Couldn’t load the notes",
         "timer": "Couldn’t change the timer",

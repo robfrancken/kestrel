@@ -79,9 +79,9 @@ Select two or more rows, then open the row detail panel: right-click and choose 
 
 - A field shows the value when every selected row has the same one, and **(multiple values)** when they differ, with its NULL box half-checked.
 - Change a field, and that one value is staged on every selected row. Fields you leave alone don't change. One undo puts all the rows back.
-- The review lists one `UPDATE` per row, each finding its row by its key, and commit runs them in one transaction.
-- Primary-key columns, and columns with a unique constraint or unique index of their own, are read-only here ("unique: one value per row"): one value on several rows can't satisfy them. Columns that are part of a unique key with several columns can still be changed; the database checks them when you commit, and if it refuses, everything stays staged.
-- Rows marked for deletion are left out, and the panel says how many. New rows that aren't committed yet take the value too.
+- The review lists one `UPDATE` per row, each finding its row by its key, and saving runs them in one transaction.
+- Primary-key columns, and columns with a unique constraint or unique index of their own, are read-only here ("unique: one value per row"): one value on several rows can't satisfy them. Columns that are part of a unique key with several columns can still be changed; the database checks them when you save, and if it refuses, everything stays staged.
+- Rows marked for deletion are left out, and the panel says how many. New rows that aren't saved yet take the value too.
 - You can edit up to 10,000 rows at a time. With more selected, the panel asks you to select fewer.
 
 If the rows you selected change while you're typing in a field, that edit is dropped rather than applied to rows you didn't mean.
@@ -128,7 +128,7 @@ In the row detail panel, a foreign-key field has a **Pick…** button that opens
 
 ### Rows that reference a row
 
-Right-click a row (or several) and open **Referenced by** to see every foreign key that points at this table, such as "orders · customer_id". Choose one to open that table in a new tab, filtered to the rows that point at the selected rows. It works for up to 1,000 selected rows; it isn't available for new rows that aren't committed yet, or when the referenced columns are empty. The command **Show rows that reference this row** in the command palette offers the same choices.
+Right-click a row (or several) and open **Referenced by** to see every foreign key that points at this table, such as "orders · customer_id". Choose one to open that table in a new tab, filtered to the rows that point at the selected rows. It works for up to 1,000 selected rows; it isn't available for new rows that aren't saved yet, or when the referenced columns are empty. The command **Show rows that reference this row** in the command palette offers the same choices.
 
 With one row selected, the row detail panel lists the same keys under **Referenced by**, each with **Open** and **Count**. Counting can be slow on big tables, so it runs only when you click it, and you can cancel it.
 
@@ -163,6 +163,6 @@ Select cells and press <kbd>⌘C</kbd> on macOS or <kbd>Ctrl+C</kbd> on Windows 
 Results in the [SQL editor](./sql-editor.md#results) use the same grid.
 
 - **Sort and filter locally.** Click a header to sort, or type in **Filter rows** to show only matching rows. Both work once every row has arrived.
-- **Edit results.** A result is editable when it comes from a single table and includes that table's key columns, for example `SELECT * FROM orders WHERE status = 'open'`. Renamed columns (`SELECT name AS n`) still count. Editing works as it does in a table: the result's bar has **Add row**, **Delete selected rows**, and once you've changed something **Review and commit** and **Discard _N_ changes**, which asks first. <kbd>⌘S</kbd> or <kbd>Ctrl+S</kbd> commits when there are changes waiting, and saves the query otherwise.
+- **Edit results.** A result is editable when it comes from a single table and includes that table's key columns, for example `SELECT * FROM orders WHERE status = 'open'`. Renamed columns (`SELECT name AS n`) still count. Editing works as it does in a table: the result's bar has **Add row**, **Delete selected rows**, and once you've changed something **Review changes** and **Undo _N_ changes**, which asks first. <kbd>⌘S</kbd> or <kbd>Ctrl+S</kbd> reviews them when there are changes waiting, and saves the query otherwise.
 - **Edit several rows and paste as new rows** work in an editable result as in a table: select rows and use the row detail panel, or press <kbd>⇧⌘V</kbd> or <kbd>Ctrl+Shift+V</kbd>. Both are in the result's right-click menu.
 - **When a result can't be edited**, the bar says why: its columns come from more than one table, its key columns are missing, some columns are computed, or the connection is read-only. While rows are still arriving it says the result is editable when complete.

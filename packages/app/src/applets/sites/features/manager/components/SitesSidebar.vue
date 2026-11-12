@@ -141,7 +141,7 @@ const EMPTY = 'text-text-3 px-3 py-1 text-xs';
           />
         </ul>
         <p v-if="groups.other.length === 0 && store.loaded" :class="EMPTY">
-          {{ t('sites.sidebar.otherEmpty') }}
+          {{ t(store.projectId === null ? 'sites.sidebar.empty' : 'sites.sidebar.otherEmpty') }}
         </p>
       </section>
     </div>

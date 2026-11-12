@@ -34,7 +34,7 @@
       "load": "Load full value",
       "loadFailed": "Couldn't load the full value",
       "oneRow": "Select one row to load or save its full value",
-      "notStored": "Commit this new row first",
+      "notStored": "Save this new row first",
       "rerun": "Run the query again to load the full value.",
       "pick": "Choose…",
       "default": "DEFAULT",

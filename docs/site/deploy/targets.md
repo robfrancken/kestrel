@@ -4,7 +4,7 @@ A **target** is somewhere {applet.deploy} deploys to: one environment of the [Pr
 
 ## Targets
 
-The list of **Environments** on the left shows each of the Project's environments by name, with a coloured dot on staging and production, how its last deploy went in a word, such as **Failed**, and the server and folder it deploys to (such as **shop-prod · /var/www/shop**), or **No server linked**. Your saved servers are at its foot. Without a Project in the window, {applet.deploy} says **Deploys belong to a Project.**, with **Choose a Project…** when you have Projects, or **Open folder as Project…** when you have none.
+The list of **Environments** on the left shows each of the Project's environments by name, with a coloured dot on staging and production, how its last deploy went in a word, such as **Failed**, and the server and folder it deploys to (such as **shop-prod · /var/www/shop**), or **No server linked**. Your saved servers are at its foot. Without a Project in the window, {applet.deploy} says **Deploys belong to a Project.**, with **Choose a Project…** when you have Projects, or **Open a project folder…** when you have none.
 
 Click an environment to open its page. Its header says what's live, such as **Fix VAT rounding is live, deployed by ana 1h ago.**, with **Deploy** and the branch it deploys, such as **Deploy develop**. Its **···** menu holds **Roll back…** and **Run checks**. When the last deploy failed, a notice says so, with **See what happened**.
 

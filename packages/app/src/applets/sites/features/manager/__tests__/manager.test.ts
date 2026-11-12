@@ -174,6 +174,8 @@ describe('empty states and Add site', () => {
     await showSites(app);
     await waitFor('sites.empty.add');
     expect(textOf('sites.empty.none')).toContain('Sites you add are listed in the sidebar.');
+    // Without a Project there's no "This project" group, so the sidebar doesn't speak of other sites.
+    expect(textOf('sites.sidebar.section.other')).toBe('No sites yet');
     await click('sites.empty.add');
     await waitFor('sites.add.dialog');
   });

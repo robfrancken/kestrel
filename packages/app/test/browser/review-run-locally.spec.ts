@@ -7,7 +7,7 @@ import { showBranchPlan } from './_harness/sites';
 // Project's repository acme/shop, #128 by ana-dev). Run locally hands the pull request to sites' Run branch dialog,
 // pre-filled with pr-128 and refs/pull/128/head, which runs nothing until Run; after Run the target bar follows the
 // run the mock's sites.branches.* play, then offers Open in {applet.sites}. Without a Project for the repository it
-// offers Open folder as Project…. sites registers sites.runBranch with that dialog in its Phase 2 UI (WP 13.12, test
+// offers Open a project folder…. sites registers sites.runBranch with that dialog in its Phase 2 UI (WP 13.12, test
 // ids from the local sites design §11): until then the target bar offers only Test at a URL… and these cases skip.
 // The unit tests (features/pulls/__tests__/site.test.ts) cover the same flow with a stand-in hand-off.
 
@@ -76,7 +76,7 @@ test("Run locally opens sites' Run branch dialog pre-filled with #128, and the t
   await expect(page.getByTestId('shell.switcher.sites')).toHaveAttribute('aria-current', 'page');
 });
 
-test('without a Project for the repository, Run locally offers Open folder as Project…', async ({ page }) => {
+test('without a Project for the repository, Run locally offers Open a project folder…', async ({ page }) => {
   await openReview(page, { project: false });
   await page.getByTestId('review.empty.action').click();
   await page.getByTestId('review.choose.input').fill('acme/shop');
@@ -86,5 +86,5 @@ test('without a Project for the repository, Run locally offers Open folder as Pr
   test.skip(!(await runLocallyOffered(page)), NEEDS_RUN_BRANCH);
 
   await expect(page.getByTestId('review.target.runLocally')).toHaveCount(0);
-  await expect(page.getByTestId('review.target.openProject')).toHaveText('Open folder as Project…');
+  await expect(page.getByTestId('review.target.openProject')).toHaveText('Open a project folder…');
 });
