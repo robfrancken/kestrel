@@ -641,6 +641,8 @@
         "discarded": "The last deploy to {environment} was discarded",
         "detached": "Lost contact with the deploy to {environment}"
       },
+      "upToDate": "{environment} is up to date",
+      "behind": "{environment} is {count} commit behind | {environment} is {count} commits behind",
       "failedNotice": "The last deploy to {environment} failed. Its log says where.",
       "approvalNotice": "A deploy to {environment} is waiting for your approval.",
       "seeWhatHappened": "See what happened",
