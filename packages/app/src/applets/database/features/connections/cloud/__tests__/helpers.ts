@@ -1,6 +1,8 @@
 import {
+  allEngines,
   byTestId,
   click,
+  openMore,
   settle,
   type,
   waitFor,
@@ -23,6 +25,9 @@ export async function newPostgres(name = 'cloud-db'): Promise<void> {
   await type(input('connections.form.name'), name);
   await type(input('connections.form.field.host'), 'db.internal');
   await type(input('connections.form.field.user'), 'app');
+  // Every engine and the "More" fold (UI-4a): the tests reach ClickHouse, the port and TLS.
+  await allEngines();
+  await openMore();
 }
 
 /** Chooses a cloud tunnel kind in the form. */

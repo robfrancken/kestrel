@@ -21,7 +21,7 @@ import {
   type TestApp,
 } from './helpers';
 
-// WP 1.11 scope item 1: the welcome view (tree, collapse, search, recents, drag and drop, actions, contributions).
+// WP 1.11 scope item 1: the welcome view (tree, collapse, search, drag and drop, actions, contributions).
 
 let app: TestApp | null = null;
 afterEach(() => {
@@ -63,7 +63,7 @@ describe('the tree', () => {
     const row = byTestId(`connections.tree.row.${prodEu}`);
     expect(row?.getAttribute('role')).toBe('treeitem');
     expect(row?.getAttribute('aria-level')).toBe('2');
-    expect(row?.querySelector('[data-testid="connections.tree.engine"]')?.textContent).toBe('PG');
+    expect(row?.querySelector('[data-testid="connections.tree.engine"]')?.textContent).toBe('PostgreSQL');
     expect(row?.textContent).toContain('prod-eu');
     expect(row?.textContent).toContain('Production');
     expect(row?.querySelector('[data-testid="connections.tree.target"]')?.textContent).toBe(
@@ -110,7 +110,7 @@ describe('the tree', () => {
     expect(visibleRows()).toEqual([GROUP_IDS.shop, GROUP_IDS.local, devMaria, localSqlite]);
   });
 
-  it('filters by name, host or database', async () => {
+  it('filters by name, host, database or file', async () => {
     app = await mountConnections();
     const search = await waitFor('connections.welcome.search');
     await type(search, 'staging-db');
@@ -124,9 +124,7 @@ describe('the tree', () => {
     expect(byTestId('connections.tree.noMatches')).not.toBeNull();
     // Filtered out, not nothing yet: the first run stays away, and Clear filters brings the connections back.
     expect(byTestId('connections.firstRun')).toBeNull();
-    expect(byTestId('connections.tree.noMatches')?.textContent).toContain(
-      'No connections match the search or the environment filter.',
-    );
+    expect(byTestId('connections.tree.noMatches')?.textContent).toContain('No databases match the search.');
     await click('connections.tree.noMatches.clear');
     expect((search as HTMLInputElement).value).toBe('');
     expect(visibleRows()).toEqual([
@@ -142,15 +140,8 @@ describe('the tree', () => {
   it('has a search box whose height follows the density', async () => {
     app = await mountConnections();
     const search = await waitFor('connections.welcome.search');
-    expect(search.className).toContain('h-[calc(var(--suite-row-height)+7px)]');
+    expect(search.className).toContain('h-[calc(var(--suite-row-height)+10px)]');
     expect(search.className).not.toMatch(/\bh-\[\d/);
-  });
-
-  it('shows recently used connections as cards', async () => {
-    app = await mountConnections();
-    const strip = await waitFor('connections.recent');
-    expect(strip.querySelector(`[data-testid="connections.recent.${prodEu}"]`)).not.toBeNull();
-    expect(strip.querySelector(`[data-testid="connections.recent.${localSqlite}"]`)).toBeNull();
   });
 });
 
@@ -238,7 +229,7 @@ describe('actions', () => {
 
   it('creates and renames groups', async () => {
     app = await mountConnections();
-    await click('connections.welcome.newGroup');
+    await pickMenu('connections.welcome.header.more', 'connections.welcome.newGroup');
     await type(await waitFor('shell.dialog.input'), 'Analytics');
     await click('shell.dialog.confirm');
     const created = [...app.mock.state.groups.values()].find((g) => g.name === 'Analytics');
@@ -304,7 +295,7 @@ describe('actions', () => {
 
   it('says why Export connections is disabled once there is nothing to export', async () => {
     app = await mountConnections();
-    key(await waitFor('connections.welcome.more'), 'Enter');
+    key(await waitFor('connections.welcome.header.more'), 'Enter');
     await settle();
     const reason = (): string | null =>
       byTestId('connections.welcome.export.reason')?.textContent?.trim() ?? null;
@@ -318,14 +309,14 @@ describe('actions', () => {
 
   it('exports connection files without secrets and imports them back', async () => {
     app = await mountConnections();
-    await pickMenu('connections.welcome.more', 'connections.welcome.export');
+    await pickMenu('connections.welcome.header.more', 'connections.welcome.export');
     await type(await waitFor('shell.dialog.input'), '/tmp/all.json');
     await click('shell.dialog.confirm');
     const text = app.mock.state.files.get('/tmp/all.json') ?? '';
     expect((JSON.parse(text) as { connections: unknown[] }).connections).toHaveLength(4);
     expect(text).not.toContain('storedSecrets');
 
-    await pickMenu('connections.welcome.import', 'connections.welcome.importFile');
+    await pickMenu('connections.welcome.header.more', 'connections.welcome.importFile');
     await type(await waitFor('shell.dialog.input'), '/tmp/all.json');
     await click('shell.dialog.confirm');
     expect(app.mock.state.connections.size).toBe(8);
@@ -360,7 +351,7 @@ describe('contributions', () => {
     });
     const shown: unknown[] = [];
     app.shell.toasts.show = (toast) => void shown.push(toast);
-    await pickMenu('connections.welcome.more', 'connections.welcome.action.extra.boom');
+    await pickMenu('connections.welcome.header.more', 'connections.welcome.action.extra.boom');
     await settle();
     expect(shown).toEqual([]);
     const dialog = await waitFor('shared.errorDialog');
@@ -396,7 +387,7 @@ describe('contributions', () => {
       ],
       catalogs: [{ x: { hello: 'Say hello', inspect: 'Inspect' } }],
     });
-    await pickMenu('connections.welcome.more', 'connections.welcome.action.extra.hello');
+    await pickMenu('connections.welcome.header.more', 'connections.welcome.action.extra.hello');
     await pickMenu(`connections.tree.menu.${prodEu}`, 'connections.tree.menuItem.extra.inspect');
     expect(ran).toEqual(['hello', { id: prodEu }]);
   });

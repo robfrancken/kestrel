@@ -9,6 +9,7 @@ import {
   click,
   CONNECTION_IDS,
   mountConnections,
+  openMore,
   settle,
   texts,
   type,
@@ -68,6 +69,7 @@ describe('the Startup section', () => {
   it('is collapsed, after SSH, and summarises what is set', async () => {
     app = await mountConnections();
     await editShop(app, { startupSql: 'SET NAMES utf8mb4;\n-- a note\n;SELECT 1', preConnect: AWS });
+    await openMore();
     expect(byTestId('connections.form.startup.toggle')?.getAttribute('aria-expanded')).toBe('false');
     expect(byTestId('connections.form.startup.sql')).toBeNull();
     expect(summary()).toBe('Startup SQL: 2 statements · Pre-connect: aws');
@@ -92,6 +94,7 @@ describe('the Startup section', () => {
     await click('connections.welcome.new');
     await waitFor('connections.form.body', FORM_LOADS_MS);
     await click('connections.form.engine.sqlite');
+    await openMore();
     await click('connections.form.startup.toggle');
     expect(await waitFor('connections.form.startup.sql')).not.toBeNull();
     expect(byTestId('connections.form.startup.help')?.textContent).toContain(
@@ -102,6 +105,7 @@ describe('the Startup section', () => {
   it('shows the startup rule’s problems inline and keeps Save disabled until they are fixed', async () => {
     app = await mountConnections();
     await editShop(app, {});
+    await openMore();
     await click('connections.form.startup.toggle');
     await waitFor('connections.form.startup.sql');
     const store = useConnectionDraftStore();
@@ -139,6 +143,7 @@ describe('the Startup section', () => {
     });
 
     await editShop(app, {});
+    await openMore();
     await click('connections.form.startup.toggle');
     await waitFor('connections.form.startup.sql');
     useConnectionDraftStore().draft!.startupSql = '  \n ';

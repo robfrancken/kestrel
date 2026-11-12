@@ -20,7 +20,7 @@ import { useI18n } from 'vue-i18n';
 
 import { ICONS as SHARED_ICONS } from '#app/shared/icons';
 import { highlightRuns } from '../composables/filter';
-import type { TreeRow } from '../composables/tree-model';
+import { moreLabel, type TreeRow } from '../composables/tree-model';
 
 // One row of the object tree (WAI-ARIA treeitem). A plain component: the tree passes everything in, so rows hold
 // no watchers of their own (spec 03 §12).
@@ -54,6 +54,7 @@ const expandable = computed(
   () =>
     props.row.type === 'scope' ||
     props.row.type === 'group' ||
+    props.row.type === 'more' ||
     (props.row.type === 'object' && props.row.expandable),
 );
 const open = computed(() => ('open' in props.row ? props.row.open : false));
@@ -69,7 +70,7 @@ const runs = computed(() =>
     :aria-level="row.depth + 1"
     :aria-expanded="expandable ? open : undefined"
     :aria-selected="selected"
-    :aria-disabled="kind === null && row.type !== 'error' ? true : undefined"
+    :aria-disabled="kind === null && row.type !== 'error' && row.type !== 'more' ? true : undefined"
     class="flex cursor-default items-center gap-1.5 pr-2 text-sm select-none"
     :class="
       selected
@@ -109,6 +110,9 @@ const runs = computed(() =>
         </template>
       </span>
     </template>
+    <span v-else-if="row.type === 'more'" class="text-text-3 truncate">{{
+      moreLabel(row, t, t('explorer.header.separator'))
+    }}</span>
     <span v-else-if="row.type === 'loading'" class="text-muted-foreground flex items-center gap-1.5 text-xs">
       <CommonSpinner class="size-3" />{{ t('explorer.tree.loading') }}
     </span>

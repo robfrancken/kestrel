@@ -6,7 +6,7 @@
 
 {brand} reads Beekeeper Studio's saved connections from its database file. It reads a copy, so Beekeeper Studio is left exactly as it was, and nothing leaves your computer.
 
-1. **Choose an app:** on {applet.database}'s start page, click **Import** next to **Beekeeper Studio** under **Bring your connections** (or under **Import from other apps**, before your first connection). Or choose **Import → Import from other apps…** in the start page's header, or run **Import connections from other apps…** from the command palette (<kbd>⌘K</kbd> or <kbd>Ctrl+K</kbd>), and pick **Beekeeper Studio**: {brand} shows how many connections it found. If your file is somewhere else, choose **Browse…**.
+1. **Choose an app:** on {applet.database}'s start page, click **Bring them in** in the note at the bottom of the list (or **Import** next to **Beekeeper Studio** under **Import from other apps**, before your first connection). Or choose **Bring in from other apps…** from the **···** menu in the start page's header, or run **Import connections from other apps…** from the command palette (<kbd>⌘K</kbd> or <kbd>Ctrl+K</kbd>), and pick **Beekeeper Studio**: {brand} shows how many connections it found. If your file is somewhere else, choose **Browse…**.
 2. **Choose connections:** tick the ones you want. Connections to engines {brand} doesn't support yet, such as SQL Server or CockroachDB, are listed but can't be selected.
 3. **Passwords:** Beekeeper Studio encrypts saved passwords in a way {brand} can't read, so they aren't imported. You'll be asked for each password, or SSH key passphrase, the first time you connect, and can save it then.
 4. **Where to put them:** by default, a new group named "Beekeeper Studio". Your Beekeeper Studio folders become groups inside it.

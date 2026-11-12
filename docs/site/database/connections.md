@@ -6,24 +6,23 @@ A connection is everything {brand} needs to reach one database server or file: t
 
 {applet.database} opens on its start page, where your saved connections live. Switch to it from anywhere with <kbd>⌥⌘1</kbd> / <kbd>Ctrl+Alt+1</kbd>, or by clicking its icon in the bar on the left.
 
-<DocsScreenshot name="database-start" alt="The start page: the header with Import and New connection, a search box and environment filter, two recent connections under Jump back in, the connection list in two groups, and the This project, Bring your connections and Keyboard panels beside it" caption="The start page" />
+<DocsScreenshot name="database-start" alt="The Databases page: its title and how many connections are saved, Add a database, a Find a database box, and the list of databases with the shop project's first and the rest under Not in a project" caption="The list of databases" />
 
 From top to bottom:
 
-- **The header** says how many connections and groups you have. **Import** opens a {brand} connection file or another app's connections, the folder button makes a **New group**, **More actions** has **Export connections…** and **Manage known SSH hosts…**, and **New connection** opens the [connection form](#the-connection-form).
-- **Search and filter.** Type in **Search connections by name, host or database**, or pick an environment beside it (**All**, **Production**, **Staging** and the others you use, each with its count). While you search or filter, every group opens, **Jump back in** hides, and the list is titled **Results** with how many match.
-- **Jump back in** shows the four connections you opened most recently, with where they point, their environment, their safe mode level and when you opened them. Production connections are outlined in red. Click a name to open the connection. Hover over a card, or move to it with <kbd>Tab</kbd>, for **New query**, which opens it in a new query tab, and **Browse tables**, which opens it and then [Open Anything](./navigation.md#open-anything).
-- **All connections** lists every connection in its group, with columns for **Name**, **Where**, **Safety** and **Last used**. Each row shows the engine, the name and an environment badge, where it points (with a mark for an SSH tunnel and for TLS), the [safe mode](./safety.md) level it runs at, and when you last used it. A group's header shows how many connections it holds and a dot for each of their environments. Connections outside any group are listed under **Not in a group**.
-- **Beside the list:** **This project** shows the connections linked to the environment you're working in, when the window has a Project (see [Projects and environments](../guide/projects.md)); **Link a connection…** opens the Project's overview to link one. **Bring your connections** lists the apps {brand} found connections in, with **Import** for each, and **Import a {brand} connections file…**. **Keyboard** shows a few shortcuts.
+- **The header** says how many connections are saved, and how many belong to the window's Project when it has one. **Add a database** opens the [connection form](#the-connection-form). The **···** button beside it has **New connection group**, **Bring in from other apps…**, **Import a {brand} connections file…**, **Export connections…** and **Manage known SSH hosts…**.
+- **Find a database** narrows the list to the connections whose name, host, database, file or environment matches what you type. While you search, every group opens.
+- **The list.** Each Project's databases come first, under the Project's name; a connection linked to several Projects shows under the first. The rest follow under **Not in a project**, in your groups, then under **Not in a group**. Each row has a dot in its environment's colour (or the connection's own), the name, one line saying what it is (**PostgreSQL · Production · through SSH · read-only**), and when you last opened it. Hover over a row to see where it points. See [Projects and environments](../guide/projects.md) to link a connection to a Project.
+- **Other apps' connections.** When {brand} finds connections saved by TablePlus, DBeaver, Beekeeper Studio or Sequel Ace on this computer, a quiet note at the bottom names the apps, with **Bring them in**. Once you've used it, it stays quiet until another app turns up.
 
 ### Organise your connections
 
-- **Create:** click **New connection** or press <kbd>⌘N</kbd> / <kbd>Ctrl+N</kbd>. To create one inside a group, click the **+** on the group's header.
+- **Create:** click **Add a database** or press <kbd>⌘N</kbd> / <kbd>Ctrl+N</kbd>. To create one inside a group, click the **+** on the group's header.
 - **Edit, duplicate, move, export or delete:** right-click a connection, or click the **…** at the end of its row, and choose **Edit…**, **Duplicate**, **Move to group**, **Export…** or **Delete…**. Deleting a connection also deletes its saved passwords.
-- **Groups:** click the **New group** button in the header. Groups can hold other groups. Click a group's header to collapse or expand it; {brand} remembers which are collapsed. Right-click a group for **New connection in this group**, **New group inside**, **Rename…** and **Delete group…**. Deleting a group keeps its connections: they move up a level.
+- **Groups:** choose **New connection group** from the **···** menu in the header. Groups can hold other groups. Click a group's header to collapse or expand it; {brand} remembers which are collapsed. Right-click a group for **New connection in this group**, **New group inside**, **Rename…** and **Delete group…**. Deleting a group keeps its connections: they move up a level.
 - **Reorder:** drag connections and groups to move them, into a group or between rows. If a move can't be saved, everything goes back where it was.
 
-With the keyboard: the arrow keys move through the list, <kbd>→</kbd> and <kbd>←</kbd> expand and collapse groups, <kbd>Enter</kbd> connects, <kbd>F2</kbd> edits or renames, <kbd>Delete</kbd> deletes, and <kbd>Shift+F10</kbd> opens the row's menu.
+With the keyboard: the arrow keys move through the list, <kbd>→</kbd> and <kbd>←</kbd> expand and collapse Projects and groups, <kbd>Enter</kbd> connects, <kbd>F2</kbd> edits or renames, <kbd>Delete</kbd> deletes, and <kbd>Shift+F10</kbd> opens the row's menu.
 
 ### Your first connection
 
@@ -37,21 +36,23 @@ With no connections yet, the start page helps you make the first one.
 
 ## The connection form
 
-**New connection** and **Edit…** open the connection form. From top to bottom it has the engine, the connection's name, environment and colour, where the database is, then **TLS**, **SSH tunnel** and **Startup**. A SQLite file has no TLS or SSH tunnel.
+**Add a database** and **Edit…** open the connection form as a page in place of the list: **Add a database** for a new connection, or the connection's name when you edit one. **← Databases** at the top (or <kbd>Esc</kbd>) goes back without saving; when you opened the form from a connection, the link names it and takes you back to it.
 
-<DocsScreenshot name="connection-form" alt="The New connection form for a PostgreSQL connection named shop-eu, in production, with its host, port, database, user and a password to store" caption="The connection form" light-only />
+<DocsScreenshot name="connection-form" alt="The Add a database page for a PostgreSQL connection named shop-eu, in production, with its host, database, user and a password to store" caption="The connection form" light-only />
 
-- **Database engine:** ClickHouse, CockroachDB, DuckDB, libSQL / Turso, MySQL, MariaDB, PostgreSQL, Amazon Redshift (a preview) or SQLite. The fields below change with the engine: a host, port, database and user for a server, a **Database file** for SQLite, a **Database or data file** for DuckDB (see [DuckDB and data files](#duckdb-and-data-files)), a host and an **Auth token** for libSQL (see [libSQL and Turso](#libsql-and-turso)), and ClickHouse **Settings** (see [ClickHouse](#clickhouse)). Less common options sit under **Advanced**. CockroachDB and Amazon Redshift take PostgreSQL's fields (see [CockroachDB and Amazon Redshift](#cockroachdb-and-amazon-redshift)).
-- **Name** and **Group:** how the connection appears on the start page.
-- **Environment:** local, development, testing, staging or production. It sets the default safe mode and the colour of the environment badge.
-- **Safe mode:** **Use environment default**, or a level of your own. See [Safe mode](./safety.md).
-- **Colour:** a colour for the connection, or **No colour (use the environment's)**. It colours the dot on the environment badge for local, development and testing, and the title bar's tint and top line for staging. Production is always red.
+From top to bottom:
 
-Fields marked with an asterisk are required, and {brand} checks them as you type, for example that a port is between 1 and 65535. **Save** saves the connection; **Test** tries it first (see [Test a connection](#test-a-connection)).
+- **The kind of database:** PostgreSQL, MySQL, MariaDB and SQLite, then **More…** for ClickHouse, CockroachDB, DuckDB, libSQL / Turso, Amazon Redshift (a preview) and the drivers you've added. The fields below change with the engine: a host, database and user for a server, a **Database file** for SQLite, a **Database or data file** for DuckDB (see [DuckDB and data files](#duckdb-and-data-files)), a host and an **Auth token** for libSQL (see [libSQL and Turso](#libsql-and-turso)), and ClickHouse **Settings** (see [ClickHouse](#clickhouse)). CockroachDB and Amazon Redshift take PostgreSQL's fields (see [CockroachDB and Amazon Redshift](#cockroachdb-and-amazon-redshift)).
+- **Name**, then where the database is and the password.
+- **Connect through an SSH server:** turn it on to add the [SSH tunnel](#ssh-tunnels).
+- **Environment:** local, development, testing, staging or production, with one line saying what its protection does (for example **Staging asks before changing data.**). It sets the default safe mode and the colour of the environment badge.
+- **More** holds what you rarely change: the port, the engine's less common options, [TLS](#tls), **Safe mode** (**Use environment default**, or a level of your own; see [Safe mode](./safety.md)), **Group**, **Colour** (it colours the dot on the environment badge for local, development and testing, and the title bar's tint and top line for staging; production is always red) and [Startup](#startup-sql). It stays open while a field in it needs fixing.
+
+Fields marked with an asterisk are required, and {brand} checks them as you type, for example that a port is between 1 and 65535. **Test** tries the connection first (see [Test a connection](#test-a-connection)), **Save** saves it and goes back to the list, and **Save and open** saves it and opens it.
 
 ### Paste a connection URL
 
-Paste a URL into the **Host** field, or click **Import from URL**, paste it and click **Fill in**. {brand} understands `postgres://`, `postgresql://`, `cockroachdb://`, `redshift://`, `mysql://`, `mariadb://`, `sqlite://`, `libsql://`, `clickhouse://`, `ch://` and `duckdb://` URLs, and plain file paths for SQLite and DuckDB: a file's extension says which. Query options such as `sslmode` fill in the matching fields.
+Paste a URL into the **Host** field, or click **Fill in from a URL**, paste it and click **Fill in**. {brand} understands `postgres://`, `postgresql://`, `cockroachdb://`, `redshift://`, `mysql://`, `mariadb://`, `sqlite://`, `libsql://`, `clickhouse://`, `ch://` and `duckdb://` URLs, and plain file paths for SQLite and DuckDB: a file's extension says which. Query options such as `sslmode` fill in the matching fields.
 
 ## Passwords and other secrets
 
@@ -103,7 +104,7 @@ Every request goes to the connection's own host and shows in the **Network** led
 
 A **DuckDB** connection runs DuckDB inside {brand}, with no server. Its **Database or data file** decides what opens:
 
-- a **DuckDB database** (`.duckdb`, `.ddb`, or any other name): browse, query and edit it as you would a SQLite file. Under **Advanced**, **Create the file if it does not exist** makes a new one; **New…** beside the field turns it on for you;
+- a **DuckDB database** (`.duckdb`, `.ddb`, or any other name): browse, query and edit it as you would a SQLite file. Under **More**, **Create the file if it does not exist** makes a new one; **New…** beside the field turns it on for you;
 - **`:memory:`:** a private database that lives only while you're connected;
 - a **Parquet, CSV, TSV or JSON file** (`.parquet`, `.csv`, `.tsv`, `.json`, `.jsonl`, `.ndjson`): an in-memory database with one view over the file, named after it (`orders.parquet` is the view `orders`). Open it to page through the rows, or query it with SQL; a large file streams, so a query over a gigabyte of Parquet starts showing rows at once. The file itself is never changed.
 
@@ -335,7 +336,7 @@ When a step fails, the steps after it are skipped, and a hint suggests what to c
 
 ## Open a connection
 
-Click a connection's name, double-click its row, select it and press <kbd>Enter</kbd>, or click it under **Jump back in** or **This project**. A dialog shows the progress (**Running the pre-connect command…**, **Opening the SSH tunnel…**, **Connecting…**), and **Cancel** stops it. If it fails, the dialog says why: choose **Try again** or **Edit connection**.
+Click a connection's name, double-click its row, or select it and press <kbd>Enter</kbd>. A dialog shows the progress (**Running the pre-connect command…**, **Opening the SSH tunnel…**, **Connecting…**), and **Cancel** stops it. If it fails, the dialog says why: choose **Try again** or **Edit connection**.
 
 **More than one at a time.** Each window works with one connection, and you can open as many windows as you like. Right-click a connection and choose **Connect in new window**, or press <kbd>⇧⌘N</kbd> / <kbd>Ctrl+Shift+N</kbd> for a new window. Each connection can have many tabs.
 
@@ -363,7 +364,7 @@ To share connections with a teammate or move them to another computer:
 
 ### From other apps
 
-To bring connections over from TablePlus, DBeaver, Beekeeper Studio or Sequel Ace, click **Import** next to the app under **Bring your connections**, or choose **Import → Import from other apps…**. {brand} only reads the other app's files, never changes them, and nothing leaves your computer. The **Import connections** wizard has five steps: **Choose an app**, **Choose connections**, **Passwords**, **Where to put them** and **Done**.
+To bring connections over from TablePlus, DBeaver, Beekeeper Studio or Sequel Ace, click **Bring them in** in the note at the bottom of the list, or choose **Bring in from other apps…** from the **···** menu. {brand} only reads the other app's files, never changes them, and nothing leaves your computer. The **Import connections** wizard has five steps: **Choose an app**, **Choose connections**, **Passwords**, **Where to put them** and **Done**.
 
 <DocsScreenshot name="import-connections" alt="The Import connections wizard at step 2, Choose connections, listing three connections found in TablePlus, one of which can't be imported" caption="Import connections: Choose connections" />
 

@@ -61,13 +61,13 @@ describe('sidebar panel and connection header', () => {
     );
   });
 
-  it('shows the connection name, environment badge, engine icon and server version', async () => {
+  it('shows the way back, the connection name, environment badge and server version', async () => {
     app = await mountExplorer();
     await openInExplorer(app, CONNECTION_IDS.prodEu);
     const header = await waitFor('explorer.header');
     expect(byTestId('explorer.header.name')?.textContent).toContain('prod-eu');
     expect(header.querySelector('[data-testid="shared.environmentBadge.production"]')).not.toBeNull();
-    expect(header.querySelector('[data-testid="shared.engineIcon.postgres"]')).not.toBeNull();
+    expect(header.querySelector('[data-testid="explorer.back"]')).not.toBeNull();
     expect(byTestId('explorer.header.version')?.textContent).toContain('PostgreSQL 17.2');
   });
 });

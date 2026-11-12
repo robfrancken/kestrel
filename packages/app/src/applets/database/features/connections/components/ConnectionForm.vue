@@ -7,19 +7,14 @@ import {
   type TestResult,
 } from '@suite/contracts';
 import {
-  CommonAlert,
-  CommonAlertDescription,
   CommonButton,
   CommonInput,
-  CommonDialog,
-  CommonDialogContent,
-  CommonDialogDescription,
-  CommonDialogFooter,
-  CommonDialogHeader,
-  CommonDialogTitle,
-  CommonSeparator,
+  CommonLabel,
+  CommonMoreFold,
+  CommonNotice,
+  CommonPageHeader,
 } from '@suite/ui-kit';
-import { computed, shallowRef, watch } from 'vue';
+import { computed, onMounted, shallowRef, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
@@ -41,14 +36,17 @@ import { tunnelAllowed } from '../cloud/rules';
 import { CLOUD_ERRORS_SHOWN_AT_ONCE, cloudFieldKeyOf } from '../cloud/validation';
 import DriverFields from './form/DriverFields.vue';
 import EnginePicker from './form/EnginePicker.vue';
+import EnvironmentField from './form/EnvironmentField.vue';
 import IdentitySection from './form/IdentitySection.vue';
 import SshSection from './form/SshSection.vue';
 import StartupSection from './form/StartupSection.vue';
 import TlsSection from './form/TlsSection.vue';
 import TestSteps from './TestSteps.vue';
 
-// The connection form, for creating and editing (WP 1.11 scope item 2). Save goes through connections.save and the
-// result goes into the shell's connections store.
+// The connection form, for creating and editing (WP 1.11 scope item 2), as a page of the start page (UI-4a, board
+// NebAdd): "← Databases", the title, the kind of database, the fields people fill in, SSH, the environment, and the
+// rest under "More"; then the test's outcome and Test, Save and the main action, Save and open. Save goes through
+// connections.save and the result goes into the shell's connections store.
 const ui = useConnectionsUiStore();
 const store = useConnectionDraftStore();
 const connections = useConnectionsStore();
@@ -63,9 +61,14 @@ provideSecretBag(bag);
 const cloud = useCloudForm(bag);
 const cloudStore = useCloudFormStore();
 
+// A page, not a dialog: it takes focus when it opens, so the keyboard starts at its top (WelcomeView.vue gives it back).
+const page = useTemplateRef<HTMLElement>('page');
+onMounted(() => page.value?.focus());
+
 const loadError = shallowRef<SuiteError | null>(null);
 const warnings = shallowRef<string[]>([]);
 const urlOpen = shallowRef(false);
+const moreOpen = shallowRef(false);
 const urlText = shallowRef('');
 const urlError = shallowRef<string | null>(null);
 const saveError = shallowRef<SuiteError | null>(null);
@@ -85,6 +88,7 @@ watch(
     testResult.value = null;
     testError.value = null;
     urlOpen.value = false;
+    moreOpen.value = false;
     urlText.value = '';
     urlError.value = null;
     touched.value = new Set();
@@ -128,7 +132,24 @@ const formBlocked = computed(() => {
   return count > 0 ? t('connections.form.blocked.invalid', { count }, count) : null;
 });
 const editing = computed(() => store.original !== null);
+/** "← Databases", or the connection the form opened in front of, which closing it shows again. */
+const back = computed(() => {
+  const behind = ui.returnTo === null ? null : connections.byId(ui.returnTo);
+  return behind ? t('connections.form.backTo', { name: behind.name }) : t('connections.form.back');
+});
 const usesTls = computed(() => store.driver?.defaultPort !== null && store.driver !== null);
+
+/** The validation keys of the fields under "More": the port, the driver's advanced fields, startup and pre-connect. */
+function folded(key: string): boolean {
+  if (key === 'startupSql' || key.startsWith('preConnect.')) return true;
+  const field = store.driver?.fields.find((f) => f.key === key);
+  return field !== undefined && (field.group !== 'main' || field.key === 'port');
+}
+// "More" stays open while a field in it shows an error, so the reason Save is disabled is never out of sight.
+const moreShown = computed({
+  get: () => moreOpen.value || Object.keys(shownErrors.value).some(folded),
+  set: (open: boolean) => (moreOpen.value = open),
+});
 
 /** The validation key of the control an event came from, or null. */
 function keyOf(event: Event): string | null {
@@ -203,9 +224,9 @@ async function test(): Promise<void> {
   }
 }
 
-/** Quick connect's confirmation: save, then open in this window. */
+/** The main action: save, then open in this window. */
 async function saveAndConnect(): Promise<void> {
-  const id = await save();
+  const id = await save(false);
   if (id) await openConnection(ctx, id);
 }
 
@@ -223,7 +244,8 @@ async function confirmAskDeletes(draft: ConnectionDraft): Promise<boolean> {
   });
 }
 
-async function save(): Promise<string | null> {
+/** Saves the form and closes it; with `restore`, the window shows the connection it showed before (stores/ui.ts). */
+async function save(restore = true): Promise<string | null> {
   if (!store.draft || !valid.value || saving.value) return null;
   const draft = outgoing();
   // Busy before the confirm: Enter and a click while it is open would otherwise queue a second one, and a second save.
@@ -236,7 +258,7 @@ async function save(): Promise<string | null> {
     bag.reset();
     connections.upsert(config);
     ctx.toasts.show({ kind: 'success', title: t('connections.form.saved', { name: config.name }) });
-    ui.closeForm();
+    ui.closeForm(restore);
     return config.id;
   } catch (error) {
     cloudStore.refuse(error);
@@ -249,120 +271,169 @@ async function save(): Promise<string | null> {
 </script>
 
 <template>
-  <CommonDialog :open="ui.form !== null" @update:open="(open: boolean) => !open && ui.closeForm()">
-    <CommonDialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-2xl" data-testid="connections.form">
-      <CommonDialogHeader>
-        <CommonDialogTitle>{{
-          editing ? t('connections.form.editTitle') : t('connections.form.newTitle')
-        }}</CommonDialogTitle>
-        <CommonDialogDescription>{{ t('connections.form.description') }}</CommonDialogDescription>
-      </CommonDialogHeader>
-      <ErrorBlock v-if="loadError" :error="loadError" />
-      <form
-        v-else-if="store.draft"
-        class="grid gap-4"
-        data-testid="connections.form.body"
-        @submit.prevent="save"
-        @input="edit"
-        @focusout="touch"
-      >
-        <div class="flex items-start gap-2">
-          <EnginePicker />
+  <div
+    ref="page"
+    tabindex="-1"
+    class="mx-auto flex w-full max-w-[600px] flex-col gap-7 px-6 pt-9 pb-12 outline-none sm:px-12"
+    data-testid="connections.form"
+    @keydown.esc="(event: KeyboardEvent) => !event.defaultPrevented && ui.closeForm()"
+  >
+    <CommonPageHeader :menu-label="t('connections.form.more')">
+      <template #breadcrumb>
+        <CommonButton
+          type="button"
+          variant="link"
+          class="text-text-2 h-auto p-0 text-xs"
+          data-testid="connections.form.cancel"
+          @click="ui.closeForm()"
+          >{{ back }}</CommonButton
+        >
+      </template>
+      <template #title>
+        <span data-testid="connections.form.title">{{
+          editing ? (store.original?.name ?? t('connections.form.editTitle')) : t('connections.form.newTitle')
+        }}</span>
+      </template>
+      <template #status>
+        <p class="text-text-2 m-0">
+          {{ t('connections.form.description') }}
           <CommonButton
             type="button"
-            variant="ghost"
-            class="ml-auto"
+            variant="link"
+            class="h-auto p-0 align-baseline"
             :aria-expanded="urlOpen"
             data-testid="connections.form.importUrl"
             @click="urlOpen = !urlOpen"
             >{{ t('connections.form.importUrl') }}</CommonButton
           >
+        </p>
+      </template>
+    </CommonPageHeader>
+    <ErrorBlock v-if="loadError" :error="loadError" />
+    <form
+      v-else-if="store.draft"
+      class="grid gap-6"
+      data-testid="connections.form.body"
+      @submit.prevent="save()"
+      @input="edit"
+      @focusout="touch"
+    >
+      <div v-if="urlOpen" class="grid gap-1">
+        <div class="flex gap-1.5">
+          <CommonInput
+            v-model="urlText"
+            class="flex-1"
+            :placeholder="t('connections.form.urlPlaceholder')"
+            :aria-label="t('connections.form.importUrl')"
+            data-testid="connections.form.importUrl.input"
+            @keydown.enter.prevent="applyUrl(urlText)"
+          />
+          <CommonButton
+            type="button"
+            data-testid="connections.form.importUrl.apply"
+            @click="applyUrl(urlText)"
+            >{{ t('connections.form.importUrlApply') }}</CommonButton
+          >
         </div>
-        <div v-if="urlOpen" class="grid gap-1">
-          <div class="flex gap-1.5">
-            <CommonInput
-              v-model="urlText"
-              class="flex-1"
-              :placeholder="t('connections.form.urlPlaceholder')"
-              :aria-label="t('connections.form.importUrl')"
-              data-testid="connections.form.importUrl.input"
-              @keydown.enter.prevent="applyUrl(urlText)"
-            />
-            <CommonButton
-              type="button"
-              data-testid="connections.form.importUrl.apply"
-              @click="applyUrl(urlText)"
-              >{{ t('connections.form.importUrlApply') }}</CommonButton
-            >
-          </div>
-          <p v-if="urlError" class="text-destructive text-xs" data-testid="connections.form.importUrl.error">
-            {{ urlError }}
+        <p v-if="urlError" class="text-destructive text-xs" data-testid="connections.form.importUrl.error">
+          {{ urlError }}
+        </p>
+      </div>
+      <CommonNotice v-if="store.weak" tone="needsYou" data-testid="connections.form.weakSecrets">{{
+        t('connections.form.weakSecrets')
+      }}</CommonNotice>
+      <CommonNotice v-if="warnings.length > 0" data-testid="connections.form.warnings">
+        <ul class="m-0 list-none p-0">
+          <li v-for="warning in warnings" :key="warning">{{ warning }}</li>
+        </ul>
+      </CommonNotice>
+      <EnginePicker />
+      <div class="grid gap-4 sm:grid-cols-2">
+        <div class="grid gap-1.5 sm:col-span-2">
+          <CommonLabel for="connections-form-name"
+            >{{ t('connections.form.name')
+            }}<span aria-hidden="true"> {{ t('connections.form.requiredMark') }}</span></CommonLabel
+          >
+          <CommonInput
+            id="connections-form-name"
+            v-model="store.draft.name"
+            :aria-invalid="shownErrors['name'] !== undefined || undefined"
+            data-testid="connections.form.name"
+          />
+          <p
+            v-if="shownErrors['name']"
+            class="text-destructive text-xs"
+            data-testid="connections.form.error.name"
+          >
+            {{ t(shownErrors['name'] ?? '') }}
           </p>
         </div>
-        <CommonAlert v-if="warnings.length > 0" data-testid="connections.form.warnings">
-          <CommonAlertDescription>
-            <ul class="list-disc pl-4">
-              <li v-for="warning in warnings" :key="warning">{{ warning }}</li>
-            </ul>
-          </CommonAlertDescription>
-        </CommonAlert>
-        <CommonAlert v-if="store.weak" variant="destructive" data-testid="connections.form.weakSecrets">
-          <CommonAlertDescription>{{ t('connections.form.weakSecrets') }}</CommonAlertDescription>
-        </CommonAlert>
-        <IdentitySection :errors="shownErrors" />
-        <CommonSeparator />
-        <DriverFields :errors="shownErrors" @import-url="applyUrl" />
-        <SignInSection :errors="shownErrors" />
-        <template v-if="usesTls">
-          <CommonSeparator />
-          <TlsSection />
-          <CommonSeparator />
-          <SshSection :errors="shownErrors" />
-          <CloudTunnelSection v-if="tunnelAllowed(store.draft, store.driver)" :errors="shownErrors" />
-        </template>
-        <ToolStatus :tools="cloud.tools.value" />
-        <CommonSeparator />
-        <StartupSection :errors="shownErrors" />
-        <TestSteps :result="testResult" :error="testError" />
-        <ErrorBlock v-if="saveError" :error="saveError" data-testid="connections.form.saveError" />
-      </form>
-      <CommonDialogFooter>
-        <p
-          v-if="formBlocked"
-          class="text-muted-foreground self-center text-xs"
-          data-testid="connections.form.disabledReason"
-        >
-          {{ formBlocked }}
+        <DriverFields part="main" :errors="shownErrors" @import-url="applyUrl" />
+      </div>
+      <SignInSection :errors="shownErrors" />
+      <template v-if="usesTls">
+        <SshSection :errors="shownErrors" />
+        <CloudTunnelSection v-if="tunnelAllowed(store.draft, store.driver)" :errors="shownErrors" />
+      </template>
+      <ToolStatus :tools="cloud.tools.value" />
+      <EnvironmentField />
+      <CommonMoreFold
+        v-model:open="moreShown"
+        :label="usesTls ? t('connections.form.moreFold') : t('connections.form.moreFoldFile')"
+        data-testid="connections.form.more"
+      >
+        <div class="grid gap-6 pt-3">
+          <div class="grid gap-4 sm:grid-cols-2">
+            <DriverFields part="more" :errors="shownErrors" />
+          </div>
+          <TlsSection v-if="usesTls" />
+          <IdentitySection />
+          <StartupSection :errors="shownErrors" />
+        </div>
+      </CommonMoreFold>
+      <TestSteps :result="testResult" :error="testError" />
+      <ErrorBlock v-if="saveError" :error="saveError" data-testid="connections.form.saveError" />
+      <div class="grid gap-2">
+        <div class="flex flex-wrap items-center gap-2.5">
+          <p
+            v-if="formBlocked"
+            class="text-text-2 m-0 flex-1 text-xs"
+            data-testid="connections.form.disabledReason"
+          >
+            {{ formBlocked }}
+          </p>
+          <span v-else class="flex-1" />
+          <CommonButton
+            type="button"
+            variant="secondary"
+            :disabled="!valid || testing"
+            :disabled-reason="formBlocked"
+            data-testid="connections.form.test"
+            @click="test"
+            >{{ testing ? t('connections.form.testing') : t('connections.form.test') }}</CommonButton
+          >
+          <CommonButton
+            type="button"
+            variant="secondary"
+            :disabled="!valid || saving"
+            :disabled-reason="formBlocked"
+            data-testid="connections.form.save"
+            @click="save()"
+            >{{ t('connections.form.save') }}</CommonButton
+          >
+          <CommonButton
+            type="button"
+            :disabled="!valid || saving"
+            :disabled-reason="formBlocked"
+            data-testid="connections.form.saveAndConnect"
+            @click="saveAndConnect"
+            >{{ t('connections.form.saveAndConnect') }}</CommonButton
+          >
+        </div>
+        <p class="text-text-3 m-0 text-xs" data-testid="connections.form.passwordNote">
+          {{ t('connections.form.passwordNote') }}
         </p>
-        <CommonButton
-          variant="outline"
-          class="mr-auto"
-          :disabled="!valid || testing"
-          :disabled-reason="formBlocked"
-          data-testid="connections.form.test"
-          @click="test"
-          >{{ testing ? t('connections.form.testing') : t('connections.form.test') }}</CommonButton
-        >
-        <CommonButton variant="outline" data-testid="connections.form.cancel" @click="ui.closeForm()">{{
-          t('connections.form.cancel')
-        }}</CommonButton>
-        <CommonButton
-          :variant="ui.form?.quickConnect ? 'outline' : 'default'"
-          :disabled="!valid || saving"
-          :disabled-reason="formBlocked"
-          data-testid="connections.form.save"
-          @click="save"
-          >{{ t('connections.form.save') }}</CommonButton
-        >
-        <CommonButton
-          v-if="ui.form?.quickConnect"
-          :disabled="!valid || saving"
-          :disabled-reason="formBlocked"
-          data-testid="connections.form.saveAndConnect"
-          @click="saveAndConnect"
-          >{{ t('connections.form.saveAndConnect') }}</CommonButton
-        >
-      </CommonDialogFooter>
-    </CommonDialogContent>
-  </CommonDialog>
+      </div>
+    </form>
+  </div>
 </template>

@@ -133,7 +133,7 @@ async function paste(): Promise<void> {
       </p>
     </form>
 
-    <ImportPanel variant="firstRun" />
+    <ImportPanel />
 
     <div
       class="text-text-3 flex flex-wrap items-center gap-[18px] text-xs"

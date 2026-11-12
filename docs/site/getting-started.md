@@ -20,29 +20,29 @@ Click **{applet.database}** in the applet rail (or press <kbd>⌥⌘1</kbd> / <k
 - paste a connection URL into **Or paste a connection URL** and click **Continue** to open the form filled in;
 - or import connections from TablePlus, DBeaver, Beekeeper Studio or Sequel Ace (see [Switching to {brand}](./database/migrate/tableplus.md)).
 
-**New connection**, or <kbd>⌘N</kbd> on macOS and <kbd>Ctrl+N</kbd> on Windows and Linux, opens the form from anywhere in {applet.database}.
+**Add a database**, or <kbd>⌘N</kbd> on macOS and <kbd>Ctrl+N</kbd> on Windows and Linux, opens the form from anywhere in {applet.database}.
 
 ## Your first connection
 
-1. Choose the **Database engine**: PostgreSQL, CockroachDB, Amazon Redshift (a preview), MySQL, MariaDB, SQLite, libSQL / Turso, DuckDB or ClickHouse.
-2. Fill in the fields. For a server that's usually **Host**, **Port**, **User**, **Password** and **Database**. For SQLite it's the **Database file**, for DuckDB the **Database or data file**, and for libSQL / Turso the **Host** and an **Auth token**.
+1. Choose the kind of database: PostgreSQL, MySQL, MariaDB or SQLite, or **More…** for CockroachDB, Amazon Redshift (a preview), libSQL / Turso, DuckDB and ClickHouse.
+2. Fill in the fields. For a server that's usually **Host**, **User**, **Password** and **Database**; the **Port** is under **More** if it isn't the usual one. For SQLite it's the **Database file**, for DuckDB the **Database or data file**, and for libSQL / Turso the **Host** and an **Auth token**.
 3. Give the connection a **Name**, and choose its **Environment**: local, development, testing, staging or production.
 4. Click **Test**. {brand} tries each step of the connection and shows which one worked and which one failed.
-5. Click **Save**, then open the connection from the start page: click its name, or select it and press <kbd>Enter</kbd>.
+5. Click **Save and open**. Or click **Save**, then open the connection from the start page: click its name, or select it and press <kbd>Enter</kbd>.
 
-<DocsScreenshot name="connection-form" alt="The New connection form for a PostgreSQL connection, with its name, environment, host, port, database, user and password" caption="The connection form" light-only />
+<DocsScreenshot name="connection-form" alt="The Add a database page for a PostgreSQL connection, with its name, host, database, user, password and environment" caption="The connection form" light-only />
 
 ::: tip Have a connection URL?
-Paste it into the **Host** field, or open **Import from URL**, paste it and click **Fill in**. {brand} fills the form from URLs such as `postgresql://user@db.example.com:5432/shop?sslmode=require`, including options like `sslmode`.
+Paste it into the **Host** field, or open **Fill in from a URL**, paste it and click **Fill in**. {brand} fills the form from URLs such as `postgresql://user@db.example.com:5432/shop?sslmode=require`, including options like `sslmode`.
 :::
 
 You can also skip saving: **File → Quick connect…** takes a URL or a SQLite file. A URL opens the form already filled in, and you confirm with **Save and connect**. {brand} never connects to a URL without asking.
 
 While a connection opens, a dialog shows what it's doing (**Opening the SSH tunnel…**, **Connecting…**). If it fails, you can **Try again** or **Edit connection**.
 
-Once it's open, the sidebar shows the connection's objects. [Navigation](./database/navigation.md) explains how to find your way around, and [Connections and SSH](./database/connections.md) covers every option of the form. Once you have a few connections, the start page lists them, with the ones you used last under **Jump back in**:
+Once it's open, the sidebar shows the connection's objects. [Navigation](./database/navigation.md) explains how to find your way around, and [Connections and SSH](./database/connections.md) covers every option of the form. Once you have a few connections, the start page lists them, each Project's first:
 
-<DocsScreenshot name="database-start" alt="The start page with recent connections under Jump back in, the connection list in groups, and the This project, Bring your connections and Keyboard panels" caption="The start page" />
+<DocsScreenshot name="database-start" alt="The Databases page: Add a database, a Find a database box, and the list of databases with the shop project's first" caption="The start page" />
 
 ## Reaching production safely over SSH
 

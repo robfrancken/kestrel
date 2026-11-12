@@ -3,7 +3,16 @@ import { createMockCore } from '@suite/mock-core';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { blankDraft, withEngine } from '../stores/draft';
-import { byTestId, click, mountConnections, waitFor, watchRequests, type TestApp } from './helpers';
+import {
+  allEngines,
+  byTestId,
+  click,
+  mountConnections,
+  openMore,
+  waitFor,
+  watchRequests,
+  type TestApp,
+} from './helpers';
 
 // WP 5.2 PR 6: the form lists the drivers each time it opens, so a driver installed or removed meanwhile shows.
 
@@ -87,7 +96,9 @@ describe('the ClickHouse form', () => {
     app = await mountConnections();
     await click('connections.welcome.new');
     await waitFor('connections.form.body');
+    await allEngines();
     await click('connections.form.engine.clickhouse');
+    await openMore();
     expect((byTestId('connections.form.tls.mode') as HTMLInputElement | null)?.value).toBe('verify-full');
     const port = document.querySelector('label[for="connections-form-port"]')?.parentElement;
     expect(port?.textContent?.replace(/\s+/g, ' ')).toContain(

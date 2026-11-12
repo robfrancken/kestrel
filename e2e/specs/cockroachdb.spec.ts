@@ -46,6 +46,7 @@ test.describe('against the test environment’s CockroachDB node', () => {
       `cockroachdb://${COCKROACH_SERVER.user}@${COCKROACH_SERVER.host}:${COCKROACH_SERVER.port}/defaultdb?sslmode=require`,
     );
     await expect(form.selectedEngine()).toHaveAttribute('data-testid', 'connections.form.engine.cockroachdb');
+    await form.more();
     await expect(form.field('port')).toHaveValue(String(COCKROACH_SERVER.port));
     await expect(form.tlsMode()).toHaveValue('require');
     await form.password(password, 'store');

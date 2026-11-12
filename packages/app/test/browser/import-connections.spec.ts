@@ -71,12 +71,13 @@ test('imports TablePlus connections with the keyboard alone', async ({ page }, t
 });
 
 // ROB-130: an app kept where the system asks first is imported from a file the user chooses, and an app found but
-// unreadable says why.
-test('the start page imports from Sequel Ace through a chosen file, and says why Beekeeper Studio is unavailable', async ({
+// unreadable says why. The first run lists the apps; once there are connections, the start page's ··· menu opens the
+// wizard, which lists them (UI-4a).
+test('the first run imports from Sequel Ace through a chosen file, and the wizard says why Beekeeper Studio is unavailable', async ({
   page,
 }, testInfo) => {
   const errors: string[] = [];
-  await openApp(page, app, { errors });
+  await openApp(page, app, { scenario: 'empty', errors });
   const chooseFile = page.getByTestId('connections.import.app.sequelAce.chooseFile');
   await expect(chooseFile).toHaveText('Import from Sequel Ace…');
   await chooseFile.click();
@@ -92,7 +93,9 @@ test('the start page imports from Sequel Ace through a chosen file, and says why
   expect(errors).toEqual([]);
 
   await openApp(page, app, { scenario: 'errors' });
-  await expect(page.getByTestId('connections.import.app.beekeeper.reason')).toHaveText(
+  await page.getByTestId('connections.welcome.header.more').click();
+  await page.getByTestId('connections.welcome.importExternal').click();
+  await expect(page.getByTestId('import-connections.sources')).toContainText(
     "app.db didn't answer within 5 seconds",
   );
   await page.screenshot({ path: testInfo.outputPath('import-unavailable.png') });

@@ -15,6 +15,11 @@ export class Explorer {
     this.tree = page.getByTestId('explorer.tree');
   }
 
+  /** "← Databases": shows the start page's list, the connection still open. */
+  async backToDatabases(): Promise<void> {
+    await this.page.getByTestId('explorer.back').click();
+  }
+
   /** Waits for the explorer of the connection called `name`. */
   async expectConnected(name: string): Promise<void> {
     await expect(this.connectionName).toHaveText(name);

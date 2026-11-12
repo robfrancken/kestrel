@@ -60,6 +60,8 @@ test('creates, tests, edits, duplicates, moves and deletes a connection with two
   await expect(page.getByTestId('connections.form.body')).toBeVisible();
   await expect(page.getByTestId('connections.form.engine.postgres')).toHaveAttribute('aria-checked', 'true');
   await typeInto(page, 'connections.form.name', 'shop-eu');
+  // The colour folds under "More" (UI-4a).
+  await press(page, 'connections.form.more.toggle');
   await press(page, 'connections.form.color.#7c3aed');
   await page.getByTestId('connections.form.environment').selectOption('production');
   await typeInto(page, 'connections.form.field.host', 'db-eu-private.internal');
@@ -144,7 +146,7 @@ test('exports and imports a connection file without secrets', async ({ page }) =
   await press(page, 'shell.dialog.confirm');
   await expect(page.getByText('Exported 1 connection')).toBeVisible();
 
-  await press(page, 'connections.welcome.import');
+  await press(page, 'connections.welcome.header.more');
   await press(page, 'connections.welcome.importFile');
   await typeInto(page, 'shell.dialog.input', '/exports/prod-eu.json');
   await press(page, 'shell.dialog.confirm');
@@ -215,6 +217,8 @@ test('sets startup SQL and a pre-connect command, tests them, and cancels a runn
   await press(page, 'connections.form.engine.sqlite');
   await typeInto(page, 'connections.form.name', 'startup-sqlite');
   await typeInto(page, 'connections.form.field.file', '/data/startup.db');
+  // Startup folds under "More" (UI-4a).
+  await press(page, 'connections.form.more.toggle');
   const toggle = page.getByTestId('connections.form.startup.toggle');
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await press(page, 'connections.form.startup.toggle');
@@ -296,6 +300,7 @@ test('sets startup SQL and a pre-connect command, tests them, and cancels a runn
   // A command that keeps running: the opening dialog says so, and Cancel stops the open.
   await rowOf(page, 'startup-sqlite').focus();
   await page.keyboard.press('F2');
+  await press(page, 'connections.form.more.toggle');
   await press(page, 'connections.form.startup.toggle');
   await typeInto(page, 'connections.form.preConnect.command', 'wait');
   await press(page, 'connections.form.save');

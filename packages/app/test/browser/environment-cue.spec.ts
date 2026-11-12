@@ -154,6 +154,7 @@ for (const [theme, kind] of [
     await row.focus();
     await page.keyboard.press('F2');
     await expect(page.getByTestId('connections.form.body')).toBeVisible();
+    await page.getByTestId('connections.form.more.toggle').click();
     await page.getByTestId('connections.form.color.#7c3aed').focus();
     await page.keyboard.press('Enter');
     await page.getByTestId('connections.form.save').focus();
