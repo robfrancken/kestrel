@@ -26,8 +26,11 @@ export {
 } from './php';
 export {
   registerSiteTargets,
+  registerSiteUrls,
   resolveSiteTarget,
+  servingSiteUrl,
   type SiteTarget,
   type SiteTargetQuery,
   type SiteTargetResolver,
+  type SiteUrlResolver,
 } from './site-targets';

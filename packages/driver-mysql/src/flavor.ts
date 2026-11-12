@@ -20,9 +20,13 @@ export function detectFlavor(
   return { flavor, versionNumber: parseVersionNumber(version) };
 }
 
-export function serverInfoFor(version: string, comment: string): ServerInfo {
+/** Where Amazon RDS and Aurora install the server (WP 5.10, K2): their `@@basedir`. */
+const RDS_BASEDIR = /^\/rdsdbbin\//;
+
+/** `basedir` is `@@basedir`, which tells RDS and Aurora, where Dialect.kill calls the service's procedures. */
+export function serverInfoFor(version: string, comment: string, basedir = ''): ServerInfo {
   const { flavor, versionNumber } = detectFlavor(version, comment);
-  return { version, versionNumber, flavor };
+  return { version, versionNumber, flavor, managed: RDS_BASEDIR.test(basedir) ? 'rds' : null };
 }
 
 /** The flavour of a ServerInfo, or `fallback` when it's unknown. */

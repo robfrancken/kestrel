@@ -18,7 +18,7 @@ import type { z } from 'zod';
 
 import { createBrowsers, type BrowserDeps, type ReviewProxy } from '../browser/service';
 import { base64, fixture } from '../evidence/__tests__/images';
-import { captureRow, harness, shop, type Harness } from './fakes';
+import { captureRow, harness, sha, shop, type Harness } from './fakes';
 
 // Review Phase 3 plan §3.1 (PR 8, REVIEW-18): the review window's core side, with a fake main, proxy and gate. Opening
 // builds the window's lists from the session's target (and the hosts remembered for the repository), adds the window
@@ -39,6 +39,9 @@ interface World {
   proxy: { opened: string[]; closed: string[]; updated: [string, readonly string[]][]; stopped: number };
   rules: Map<string, { host: string; port: number }[]>;
   emitted: { origin: OriginPort; change: z.infer<typeof BrowserChangeSchema> }[];
+  /** What `sites` answers per site id, and the ids the window asked it. */
+  served: Record<string, string | null>;
+  asked: string[];
 }
 
 const windowOf = (owner: EgressSource): string => (owner.kind === 'reviewWindow' ? owner.id : '');
@@ -49,7 +52,7 @@ afterEach(() => {
   roots = [];
 });
 
-function world(options: { proxy?: boolean; openFails?: Error } = {}): World {
+function world(options: { openFails?: Error } = {}): World {
   const root = mkdtempSync(path.join(tmpdir(), 'suite-review-browser-'));
   roots.push(root);
   const h = harness(undefined, path.join(root, 'review', 'evidence'));
@@ -84,6 +87,8 @@ function world(options: { proxy?: boolean; openFails?: Error } = {}): World {
   };
   const rules = new Map<string, { host: string; port: number }[]>();
   const emitted: World['emitted'] = [];
+  const served: World['served'] = {};
+  const asked: string[] = [];
   const deps: BrowserDeps = {
     store: h.store,
     session: (sessionId) => {
@@ -103,7 +108,11 @@ function world(options: { proxy?: boolean; openFails?: Error } = {}): World {
         return Promise.resolve(main.capture);
       },
     },
-    startProxy: options.proxy === false ? null : () => Promise.resolve(proxy),
+    startProxy: () => Promise.resolve(proxy),
+    siteUrl: (siteId) => {
+      asked.push(siteId);
+      return Promise.resolve(served[siteId] ?? null);
+    },
     gate: {
       allowFor: (owner, list) =>
         void rules.set(
@@ -119,7 +128,7 @@ function world(options: { proxy?: boolean; openFails?: Error } = {}): World {
     })(),
     now: () => h.clock.now,
   };
-  return { h, browsers: createBrowsers(deps), main, proxy: proxyState, rules, emitted };
+  return { h, browsers: createBrowsers(deps), main, proxy: proxyState, rules, emitted, served, asked };
 }
 
 async function sessionAt(w: World, url: string | null) {
@@ -263,11 +272,105 @@ describe('opening a review window', () => {
     expect(w.rules.size).toBe(0);
     expect(w.proxy.closed).toEqual(['id-1']);
   });
+});
 
-  it('answers UNSUPPORTED until the proxy exists, and opens nothing', async () => {
-    const w = world({ proxy: false });
-    const session = await sessionAt(w, 'http://shop.localhost:8180/');
-    await expect(w.browsers.open(session.id, app)).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+/** A site in the store, serving at `url` (or not, for null): a branch site of `branch`, or a main site for null. */
+function siteOf(w: World, id: string, branch: string | null, url: string | null): string {
+  const site = w.h.store.sites.insert({
+    name: `shop · ${branch ?? 'main'}`,
+    slug: id,
+    rootPath: `/work/${id}`,
+    projectId: null,
+    environmentKey: null,
+    phpSetting: '',
+    processes: {},
+    branch:
+      branch === null
+        ? null
+        : {
+            name: branch,
+            slug: branch,
+            ref: branch,
+            head: { sha: sha('a'), subject: 'Work', fetchedAt: null },
+            mainSiteId: 'main',
+            worktreePath: `/work/${id}`,
+            database: null,
+            run: null,
+          },
+  });
+  w.served[site.id] = url;
+  return site.id;
+}
+
+async function sessionAtSite(w: World, branch: string, siteId: string | null) {
+  const session = await sessionAt(w, null);
+  w.h.service.sessions.update(session.id, { target: { kind: 'site', branch, siteId } });
+  return session;
+}
+
+describe('opening a review window on a branch site', () => {
+  it('opens a serving branch site at the URL sites gives, as the window’s one loopback origin', async () => {
+    const w = world();
+    const siteId = siteOf(w, 'feature', 'pr-128', 'http://pr-128.shop.localhost:8180');
+    const session = await sessionAtSite(w, 'pr-128', siteId);
+
+    const browser = await w.browsers.open(session.id, app);
+
+    expect(w.asked).toEqual([siteId]);
+    expect(browser).toMatchObject({
+      url: 'http://pr-128.shop.localhost:8180/',
+      loopback: ['pr-128.shop.localhost:8180'],
+      hosts: [],
+    });
+    expect(w.rules.get(browser.id)).toEqual([]);
+    expect(w.main.calls[0]).toMatchObject({
+      method: 'open',
+      params: {
+        url: 'http://pr-128.shop.localhost:8180/',
+        loopback: ['pr-128.shop.localhost:8180'],
+        hosts: [],
+      },
+    });
+  });
+
+  it('refuses a branch site that isn’t set up or doesn’t serve, and opens nothing', async () => {
+    const w = world();
+    const notYet = await sessionAtSite(w, 'pr-128', null);
+    await expect(w.browsers.open(notYet.id, app)).rejects.toMatchObject({ data: { reason: 'noTarget' } });
+    const stopped = await sessionAtSite(w, 'pr-128', siteOf(w, 'stopped', 'pr-128', null));
+    await expect(w.browsers.open(stopped.id, app)).rejects.toMatchObject({ data: { reason: 'noTarget' } });
+    expect(w.main.calls).toEqual([]);
+    expect(w.proxy.opened).toEqual([]);
+  });
+
+  it('never opens a site that isn’t the session’s branch: another branch’s, a main site or an unknown one', async () => {
+    const w = world();
+    w.served['gone'] = 'http://gone.shop.localhost:8180';
+    const sites = [
+      siteOf(w, 'other', 'pr-7', 'http://pr-7.shop.localhost:8180'),
+      siteOf(w, 'main', null, 'http://shop.localhost:8180'),
+      'gone',
+    ];
+    for (const siteId of sites) {
+      const session = await sessionAtSite(w, 'pr-128', siteId);
+      await expect(w.browsers.open(session.id, app)).rejects.toMatchObject({ data: { reason: 'noTarget' } });
+    }
+    expect(w.asked).toEqual([]);
+    expect(w.main.calls).toEqual([]);
+  });
+
+  it('judges the URL sites gives as it judges a typed one: never a metadata address or plain http off this machine', async () => {
+    const w = world();
+    const sites = [
+      siteOf(w, 'meta', 'pr-128', 'http://169.254.169.254'),
+      siteOf(w, 'lan', 'pr-128', 'http://10.0.0.5:8000'),
+    ];
+    for (const siteId of sites) {
+      const session = await sessionAtSite(w, 'pr-128', siteId);
+      await expect(w.browsers.open(session.id, app)).rejects.toMatchObject({
+        data: { reason: 'notCovered' },
+      });
+    }
     expect(w.main.calls).toEqual([]);
   });
 });

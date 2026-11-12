@@ -88,6 +88,27 @@ describe('the native menu model', () => {
     });
   });
 
+  it('fills a command title with its params', () => {
+    const withParams = buildRegistry([
+      {
+        id: 'y',
+        menus: [{ menu: 'app.help', command: 'y.go' }],
+        commands: [{ id: 'y.go', title: 'y.goTo', titleParams: { place: 'Labs' }, run: () => undefined }],
+      },
+    ]);
+    const built = buildMenuModel({
+      registry: withParams,
+      commands: createCommands(withParams, context.view),
+      keymap,
+      context: context.view,
+      platform: 'darwin',
+      t: (k, params) => `<${k}${params ? ` ${JSON.stringify(params)}` : ''}>`,
+    });
+    expect(built.menus.find((m) => m.id === 'app.help')?.items).toContainEqual(
+      expect.objectContaining({ commandId: 'y.go', label: '<y.goTo {"place":"Labs"}>' }),
+    );
+  });
+
   it('fills the Help menu: documentation, shortcuts and reporting an issue (APP-5)', () => {
     const help = model.menus.find((m) => m.id === 'app.help')?.items ?? [];
     const ids = help.flatMap((i) => (i.type === 'command' ? [i.commandId] : []));

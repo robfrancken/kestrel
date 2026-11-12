@@ -8,7 +8,7 @@ import { availableLanguages, languageLoaders, withPseudoLanguages } from '../i18
 import { applyLanguage } from '../i18n/language';
 import { createLanguageSwitcher } from '../i18n/switcher';
 import type { ShellPlatform } from '../platform';
-import { createCommands, type CommandRegistry } from '../services/commands';
+import { commandTitle, createCommands, type CommandRegistry } from '../services/commands';
 import { createContextKeys } from '../services/context-keys';
 import { createCoreConnection, type CoreConnection, type CoreConnector } from '../services/core';
 import { createDialogs, type ShellDialogs } from '../services/dialogs';
@@ -223,7 +223,10 @@ export function createShell(options: ShellOptions): Shell {
     commands: {
       execute: (id, args) => commands.execute(id, args),
       exists: (id) => commands.exists(id),
-      titleOf: (id) => commands.titleOf(id),
+      titleOf: (id) => {
+        const command = commands.get(id);
+        return command && commandTitle(command, t);
+      },
       handoffsFor: (target) => commands.handoffsFor(target),
     },
     tabs,

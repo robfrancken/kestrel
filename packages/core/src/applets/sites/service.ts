@@ -44,6 +44,7 @@ import {
   phpSatisfies,
   phpVersion,
   registerSiteTargets,
+  registerSiteUrls,
   versionOutput,
 } from '#core/runtimes';
 import { captureHookFor } from '#core/capture/php/hook';
@@ -95,7 +96,7 @@ import type { SystemService } from './system/changes';
 import { createSystemService } from './system/service';
 import { createSupervisor, isTaskKey, type LaunchPlan } from './supervisor';
 import { siteParity, type ParityService } from './parity';
-import { siteTargetResolver } from './targets';
+import { siteTargetResolver, siteUrlResolver } from './targets';
 import {
   copyEnvExample,
   ENV_TASK,
@@ -584,6 +585,8 @@ export function sitesService(core: CoreServices): SitesService {
       shares.shareOf(record.id),
       idle.isSuspended(record.id),
     );
+  // Review Phase 3 plan §3.1.1: `review`'s window opens a branch site where its view says it serves.
+  onLifecycle(core, { close: registerSiteUrls(siteUrlResolver({ store, view: viewOf })) });
 
   // The health ladder's state (§10.4): the *.localhost lookup once per core, and each site's last Check migrations.
   const localhostNames = localhostNamesCheck();

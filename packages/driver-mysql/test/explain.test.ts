@@ -111,15 +111,43 @@ describe('explainMysql', () => {
 });
 
 describe('the explain features', () => {
+  /** The explain features among a capability list that also has the activity and users ones. */
+  const explainFeatures = (features: readonly string[] | undefined) =>
+    (features ?? []).filter((feature) => feature.startsWith('explain'));
+
   it('declares explainPlan everywhere and explainAnalyze where the server has it', () => {
-    expect(mysqlCapabilitiesFor(mysql(80018)).features).toEqual(['explainPlan', 'explainAnalyze']);
-    expect(mysqlCapabilitiesFor(mysql(90400)).features).toEqual(['explainPlan', 'explainAnalyze']);
-    expect(mysqlCapabilitiesFor(mariadb(101114)).features).toEqual(['explainPlan', 'explainAnalyze']);
+    expect(explainFeatures(mysqlCapabilitiesFor(mysql(80018)).features)).toEqual([
+      'explainPlan',
+      'explainAnalyze',
+    ]);
+    expect(explainFeatures(mysqlCapabilitiesFor(mysql(90400)).features)).toEqual([
+      'explainPlan',
+      'explainAnalyze',
+    ]);
+    expect(explainFeatures(mysqlCapabilitiesFor(mariadb(101114)).features)).toEqual([
+      'explainPlan',
+      'explainAnalyze',
+    ]);
+  });
+
+  it('declares them beside the activity and users features', () => {
+    expect(mysqlCapabilitiesFor(mysql(80043)).features).toEqual([
+      'explainPlan',
+      'explainAnalyze',
+      'processList',
+      'locks',
+      'killProcess',
+      'serverStatus',
+      'serverVariables',
+      'principals',
+      'privileges',
+      'securityDdl',
+    ]);
   });
 
   it('explainAnalyze is not declared on 8.0.17', () => {
-    expect(mysqlCapabilitiesFor(mysql(80017)).features).toEqual(['explainPlan']);
-    expect(mysqlCapabilitiesFor(mysql(null)).features).toEqual(['explainPlan']);
+    expect(explainFeatures(mysqlCapabilitiesFor(mysql(80017)).features)).toEqual(['explainPlan']);
+    expect(explainFeatures(mysqlCapabilitiesFor(mysql(null)).features)).toEqual(['explainPlan']);
   });
 
   it('wires explainPlan into both descriptors, and the static info offers ANALYZE only where every version has it', () => {
@@ -127,7 +155,10 @@ describe('the explain features', () => {
       true,
       true,
     ]);
-    expect(mysqlDescriptor.info.capabilities.features).toEqual(['explainPlan']);
-    expect(mariadbDescriptor.info.capabilities.features).toEqual(['explainPlan', 'explainAnalyze']);
+    expect(explainFeatures(mysqlDescriptor.info.capabilities.features)).toEqual(['explainPlan']);
+    expect(explainFeatures(mariadbDescriptor.info.capabilities.features)).toEqual([
+      'explainPlan',
+      'explainAnalyze',
+    ]);
   });
 });

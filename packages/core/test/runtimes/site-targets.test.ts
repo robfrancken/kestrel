@@ -1,8 +1,15 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { registerSiteTargets, resolveSiteTarget, type SiteTarget } from '#core/runtimes/site-targets';
+import {
+  registerSiteTargets,
+  registerSiteUrls,
+  resolveSiteTarget,
+  servingSiteUrl,
+  type SiteTarget,
+} from '#core/runtimes/site-targets';
 
-// Local sites design §6.3: how `code` reaches a site's PHP and folder without importing `sites`.
+// Local sites design §6.3: how `code` reaches a site's PHP and folder without importing `sites`, and (review Phase 3
+// plan §3.1.1) where `review`'s window finds a branch site while it serves.
 
 const target: SiteTarget = {
   php: { binary: '/opt/homebrew/bin/php', version: '8.4.3' },
@@ -43,6 +50,28 @@ describe('site targets', () => {
     expect(await resolveSiteTarget({ siteId: 'shop' })).toEqual(target);
     unregister();
     unregister();
+    expect(await resolveSiteTarget({ siteId: 'shop' })).toBeNull();
+  });
+});
+
+describe('serving site URLs', () => {
+  it('answers null while no resolver is registered', async () => {
+    expect(await servingSiteUrl('shop')).toBeNull();
+  });
+
+  it('asks each resolver in turn until one answers, and stops asking once it is unregistered', async () => {
+    unregisters.push(registerSiteUrls(() => Promise.resolve(null)));
+    const unregister = registerSiteUrls((siteId) =>
+      Promise.resolve(siteId === 'shop' ? 'http://pr-128.shop.localhost:8180' : null),
+    );
+    expect(await servingSiteUrl('shop')).toBe('http://pr-128.shop.localhost:8180');
+    expect(await servingSiteUrl('blog')).toBeNull();
+    unregister();
+    expect(await servingSiteUrl('shop')).toBeNull();
+  });
+
+  it('keeps site targets and URLs apart', async () => {
+    unregisters.push(registerSiteUrls(() => Promise.resolve('http://shop.localhost')));
     expect(await resolveSiteTarget({ siteId: 'shop' })).toBeNull();
   });
 });

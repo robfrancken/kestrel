@@ -3,9 +3,12 @@ import type { ServerInfo } from '@suite/driver-api';
 
 import { canAnalyze } from './explain';
 import { flavorOf, type Flavor } from './flavor';
+import { securityCapabilitiesMysql } from './security/capabilities';
 
 // `capabilitiesFor` (WP 1.2 item 1): MariaDB 10.5 added INSERT/DELETE … RETURNING; MySQL has none. WP 5.9: EXPLAIN
-// FORMAT=JSON plans on every version; MySQL analyses a statement from 8.0.18, MariaDB on every version.
+// FORMAT=JSON plans on every version; MySQL analyses a statement from 8.0.18, MariaDB on every version. The server
+// activity features (WP 5.10) read catalog views every supported version has, falling back where an account can't.
+// The security descriptor follows the version (WP 5.11): MySQL 8.4 turns mysql_native_password off.
 
 const MARIADB_RETURNING = 100500;
 
@@ -14,7 +17,20 @@ const MARIADB_RETURNING = 100500;
  * doesn't offer ANALYZE.
  */
 export function featuresFor(flavor: Flavor, versionNumber: number | null): DriverFeature[] {
-  return canAnalyze(flavor, versionNumber) ? ['explainPlan', 'explainAnalyze'] : ['explainPlan'];
+  return [
+    'explainPlan',
+    ...(canAnalyze(flavor, versionNumber) ? (['explainAnalyze'] as const) : []),
+    'processList',
+    'locks',
+    'killProcess',
+    'serverStatus',
+    'serverVariables',
+    // WP 5.11: mysql.user, the role grants, the information_schema privilege views and the account DDL exist on every
+    // version the driver supports.
+    'principals',
+    'privileges',
+    'securityDdl',
+  ];
 }
 
 export function staticCapabilities(
@@ -41,6 +57,7 @@ export function staticCapabilities(
         : { kind: 'external', dump: ['mysqldump'], restore: ['mysql'] },
     identifierMaxLength: 64,
     features: featuresFor(flavor, versionNumber),
+    security: securityCapabilitiesMysql(flavor, versionNumber),
   };
 }
 

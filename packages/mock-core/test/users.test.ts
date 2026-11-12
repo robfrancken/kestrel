@@ -32,7 +32,7 @@ describe('an attribute change', () => {
       kind: 'alterPrincipal' as const,
       name: 'shop_app',
       host: '%',
-      patch: { attributes: { maxQueriesPerHour: 100, maxUserConnections: null, passwordLifetimeDays: 90 } },
+      patch: { attributes: { maxQueriesPerHour: 100, maxUserConnections: null, expiresAfterDays: 90 } },
     };
     expect(securityDisplay('mysql', op)).toEqual([
       `ALTER USER 'shop_app'@'%' WITH MAX_QUERIES_PER_HOUR 100 MAX_USER_CONNECTIONS 0`,

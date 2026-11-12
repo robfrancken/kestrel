@@ -31,6 +31,11 @@ export class ServerActivity {
     return this.rows().filter({ hasText: text });
   }
 
+  /** The session with backend id `id`: an idle MySQL thread shows no statement to find it by. */
+  rowById(id: string): Locator {
+    return this.tree.locator(`[data-testid="serverActivity.sessions.row"][data-process-id="${id}"]`);
+  }
+
   /** A detail pane action: copy, open, explain, cancelQuery, endSession. */
   action(name: 'copy' | 'open' | 'explain' | 'cancelQuery' | 'endSession'): Locator {
     return this.page.getByTestId(`serverActivity.detail.${name}`);

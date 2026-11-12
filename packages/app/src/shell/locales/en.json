@@ -33,6 +33,8 @@
       "toggleBottomPanel": "Show or hide the bottom panel",
       "toggleTheme": "Toggle light and dark theme (stops following the system)",
       "switchApplet": "Switch applet",
+      "switchToApplet": "Switch to {applet}",
+      "switchToAppletN": "Switch to applet {n}",
       "home": "Go to Home",
       "splitRight": "Split right (moves the tab into a new pane)",
       "splitDown": "Split down (moves the tab into a new pane)",
