@@ -154,26 +154,26 @@ from the native dialogs, the recent list and restored tabs (a prompt in a browse
 
 ## Layout
 
-| Path                             | What                                                                               |
-| -------------------------------- | ---------------------------------------------------------------------------------- |
-| `feature.ts`                     | Tab type, commands, menus, the close dialog's host                                 |
-| `stores/query-tabs.ts`           | The window's tab controllers, keyed by tab id                                      |
-| `composables/tab-controller.ts`  | One tab: text, cursor, session, runs, markers                                      |
-| `composables/drafts.ts`          | Draft autosave with retry                                                          |
-| `composables/run.ts`             | The run flow: gate confirmation, cancel, pinning, closing results                  |
-| `composables/run-events.ts`      | `query.*` events → run state; result titles                                        |
-| `composables/result-view.ts`     | Local sort and filter through `results.view`                                       |
-| `composables/session.ts`         | The tab's session                                                                  |
-| `composables/error-markers.ts`   | Markers from error positions; clearing on edit                                     |
-| `composables/schema-provider.ts` | The editor's schema provider                                                       |
-| `composables/entry-points.ts`    | Save, open saved query, open history entry, object SQL                             |
-| `composables/format.ts`          | `formatSql` with the dialect and `editor.formatKeywordCase`                        |
-| `composables/editor-keys.ts`     | The editor's own keys as commands, and the overrides handed to the editor          |
-| `composables/reserved-keys.ts`   | Vim mode: the chords the app keeps while the editor has focus                      |
+| Path                             | What                                                                                              |
+| -------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `feature.ts`                     | Tab type, commands, menus, the close dialog's host                                                |
+| `stores/query-tabs.ts`           | The window's tab controllers, keyed by tab id                                                     |
+| `composables/tab-controller.ts`  | One tab: text, cursor, session, runs, markers                                                     |
+| `composables/drafts.ts`          | Draft autosave with retry                                                                         |
+| `composables/run.ts`             | The run flow: gate confirmation, cancel, pinning, closing results                                 |
+| `composables/run-events.ts`      | `query.*` events → run state; result titles                                                       |
+| `composables/result-view.ts`     | Local sort and filter through `results.view`                                                      |
+| `composables/session.ts`         | The tab's session                                                                                 |
+| `composables/error-markers.ts`   | Markers from error positions; clearing on edit                                                    |
+| `composables/schema-provider.ts` | The editor's schema provider                                                                      |
+| `composables/entry-points.ts`    | Save, open saved query, open history entry, object SQL                                            |
+| `composables/format.ts`          | `formatSql` with the dialect and `editor.formatKeywordCase`                                       |
+| `composables/editor-keys.ts`     | The editor's own keys as commands, and the overrides handed to the editor                         |
+| `composables/reserved-keys.ts`   | Vim mode: the chords the app keeps while the editor has focus                                     |
 | `components/`                    | `QueryTab`, `QueryHeader`, `Toolbar`, `ResultsArea`, `ResultTab`, `MessagesTab`, the close dialog |
-| `files/`                         | SQL files on disk (database 1.x §6): see below                                     |
-| `editing/`                       | Editable results (WP 3.1): the controller, patched rows, edit bar, hints, prompts  |
-| `plan/`                          | Visual EXPLAIN (WP 5.9): flow, model, flame layout, statistics, export, Plan tab   |
+| `files/`                         | SQL files on disk (database 1.x §6): see below                                                    |
+| `editing/`                       | Editable results (WP 3.1): the controller, patched rows, edit bar, hints, prompts                 |
+| `plan/`                          | Visual EXPLAIN (WP 5.9): flow, model, flame layout, statistics, export, Plan tab                  |
 
 ## Tests
 

@@ -57,7 +57,9 @@ function onSchema(value: string): void {
       data-testid="query.toolbar.database"
       @change="onDatabase(($event.target as HTMLSelectElement).value)"
     >
-      <CommonNativeSelectOption v-for="db in databases" :key="db" :value="db">{{ db }}</CommonNativeSelectOption>
+      <CommonNativeSelectOption v-for="db in databases" :key="db" :value="db">{{
+        db
+      }}</CommonNativeSelectOption>
     </CommonNativeSelect>
     <CommonNativeSelect
       v-if="schemas.length > 0"

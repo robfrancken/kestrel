@@ -459,17 +459,22 @@ test('the columns menu with no room on its right: Pin opens to its left and take
   await openCustomers(page, errors);
   const columns = page.getByTestId('tableBrowser.toolbar.columns');
   const pin = page.getByTestId('tableBrowser.columns.pinMenu');
-  const pinEmail = page
-    .getByRole('menu', { name: 'Pin' })
-    .getByRole('menuitemcheckbox', { name: 'email', exact: true });
+  const pinEmail = page.getByTestId('tableBrowser.columns.pin.email');
 
-  // Narrow the window until the menu still fits but its submenu doesn't on the right.
-  await columns.click();
-  const menu = await page.getByTestId('tableBrowser.columns.menu').boundingBox();
+  // Narrow the window until the menu still fits but its submenu doesn't on the right. A narrower window can fold the
+  // sidebar to icons (UI-1), which moves the menu left: measure again until the width holds.
   const height = page.viewportSize()?.height;
-  if (!menu || !height) throw new Error('The columns menu is not shown');
-  await page.keyboard.press('Escape');
-  await page.setViewportSize({ width: Math.ceil(menu.x + menu.width) + 40, height });
+  if (!height) throw new Error('The page has no viewport');
+  for (let i = 0; i < 4; i++) {
+    await columns.click();
+    const menu = await page.getByTestId('tableBrowser.columns.menu').boundingBox();
+    if (!menu) throw new Error('The columns menu is not shown');
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('tableBrowser.columns.menu')).toHaveCount(0);
+    const width = Math.ceil(menu.x + menu.width) + 40;
+    if (width === page.viewportSize()?.width) break;
+    await page.setViewportSize({ width, height });
+  }
 
   // The pointer jumps straight from the trigger to the item (a single move, as Playwright's click makes).
   await columns.click();
@@ -506,6 +511,8 @@ test('bulk edit: set a value on 3 rows in row detail, review 3 UPDATEs, one undo
   page,
 }, testInfo) => {
   const errors: string[] = [];
+  // Wide enough for the orders table's notes column beside the sidebar (UI-1) and the row detail panel.
+  await page.setViewportSize({ width: 1600, height: page.viewportSize()?.height ?? 900 });
   await openApp(page, app, { errors });
   await page.emulateMedia({ colorScheme: 'light' });
   await openConnection(page, 'local.sqlite', LOCAL_SQLITE);
@@ -591,9 +598,11 @@ test('paste as new rows: 25 rows with a header from a spreadsheet, ⇧⌘V, Ente
   await expect(page.getByTestId('tableBrowser.toolbar.pending')).toContainText('25 changes');
   await page.getByTestId('grid.viewport').focus();
   await page.keyboard.press('ControlOrMeta+S');
+  // One line in words per new row (UI-4b); the SQL editor draws only the lines in view, so count the list.
+  await expect(page.getByTestId('edits.review.change')).toHaveCount(25);
+  await expect(page.getByTestId('edits.review.change').first()).toContainText('New row');
   await page.getByTestId('edits.review.sqlFold.toggle').click();
   const statements = page.getByTestId('edits.review.sql').locator('.cm-line');
-  await expect(statements).toHaveCount(25);
   await expect(statements.first()).toContainText(/^INSERT INTO .*customers/);
   await expect(statements.first()).not.toContainText('"id"');
   await page.getByTestId('edits.review.cancel').click();

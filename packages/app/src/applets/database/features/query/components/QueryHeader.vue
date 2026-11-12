@@ -40,11 +40,7 @@ const saveLabel = computed(() =>
 </script>
 
 <template>
-  <CommonPageHeader
-    :menu-label="t('query.header.menu')"
-    class="px-6 pt-5 pb-3"
-    data-testid="query.header"
-  >
+  <CommonPageHeader :menu-label="t('query.header.menu')" class="px-6 pt-5 pb-3" data-testid="query.header">
     <template #title>
       <span :translate="titleIsName ? 'no' : undefined" data-testid="query.header.title">{{ title }}</span>
     </template>
@@ -52,7 +48,8 @@ const saveLabel = computed(() =>
       <CommonStatusLine data-testid="query.header.status">
         <span translate="no">{{ t('query.header.runsOn', { database }) }}</span>
         <template v-if="level">
-          {{ ' ' }}<span :data-level="level" data-testid="query.toolbar.safeMode">{{
+          {{ ' '
+          }}<span :data-level="level" data-testid="query.toolbar.safeMode">{{
             t(`query.header.safety.${level}`)
           }}</span>
         </template>
@@ -78,7 +75,11 @@ const saveLabel = computed(() =>
       </CommonButton>
     </template>
     <template #menu>
-      <CommonDropdownMenuItem :disabled="running" data-testid="query.toolbar.runAll" @select="run('query.runAll')">
+      <CommonDropdownMenuItem
+        :disabled="running"
+        data-testid="query.toolbar.runAll"
+        @select="run('query.runAll')"
+      >
         {{ t('query.toolbar.runAll') }}
         <ShortcutHint command-id="query.runAll" class="ml-auto" aria-hidden="true" />
       </CommonDropdownMenuItem>

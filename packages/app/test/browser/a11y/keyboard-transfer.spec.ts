@@ -1,7 +1,14 @@
 import { expect } from '@playwright/test';
 
 import { openApp, test, type MockApp } from '../_harness';
-import { activate, activateMenuItem, expectFocusRing, openByKeyboard, openTableByKeyboard, tabTo } from './keyboard';
+import {
+  activate,
+  activateMenuItem,
+  expectFocusRing,
+  openByKeyboard,
+  openTableByKeyboard,
+  tabTo,
+} from './keyboard';
 
 test.describe.configure({ timeout: 150_000 });
 
@@ -20,7 +27,11 @@ test('keyboard only: export a table to CSV and open the jobs panel', async ({ pa
   await openApp(page, app);
   await openByKeyboard(page, 'local.sqlite');
   await openTableByKeyboard(page, 'customers');
-  await activateMenuItem(page, 'tableBrowser.header.more', 'tableBrowser.toolbar.contribution.transfer.export');
+  await activateMenuItem(
+    page,
+    'tableBrowser.header.more',
+    'tableBrowser.toolbar.contribution.transfer.export',
+  );
   await expect(page.getByTestId('transfer.export.dialog')).toBeVisible();
   await tabTo(page, 'transfer.export.path');
   await page.keyboard.type('/tmp/customers.csv');

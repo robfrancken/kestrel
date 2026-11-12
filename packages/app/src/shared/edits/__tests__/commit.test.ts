@@ -277,7 +277,9 @@ describe('ReviewDialog', () => {
     await nextTick();
     for (let i = 0; i < 200 && !document.querySelector('[data-testid="edits.review.sql"] .cm-content'); i++)
       await new Promise((resolve) => setTimeout(resolve, 10));
-    expect(document.querySelector('[data-testid="edits.review.sql"]')?.textContent).toContain('UPDATE "orders"');
+    expect(document.querySelector('[data-testid="edits.review.sql"]')?.textContent).toContain(
+      'UPDATE "orders"',
+    );
     wrapper.unmount();
   });
 });

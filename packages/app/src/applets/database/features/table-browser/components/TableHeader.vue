@@ -1,10 +1,5 @@
 <script setup lang="ts">
-import {
-  CommonButton,
-  CommonDropdownMenuItem,
-  CommonPageHeader,
-  CommonStatusLine,
-} from '@suite/ui-kit';
+import { CommonButton, CommonDropdownMenuItem, CommonPageHeader, CommonStatusLine } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -90,7 +85,8 @@ function run(command: string, args: unknown): void {
       <CommonStatusLine :tone="pending > 0 ? 'warning' : 'neutral'" data-testid="tableBrowser.header.status">
         <span data-testid="tableBrowser.header.rows">{{ rows }}</span>
         <template v-if="pending > 0">
-          {{ ' ' }}<span data-testid="tableBrowser.toolbar.pending">{{
+          {{ ' '
+          }}<span data-testid="tableBrowser.toolbar.pending">{{
             t('tableBrowser.header.pending', { count: formatCount(pending) }, pending)
           }}</span>
         </template>

@@ -110,7 +110,12 @@ describe('results area', () => {
 
   it('says how the run ended in words, with its tone (UI-4b: "3 rows in 34 ms")', () => {
     const finished = { messages: [], finished: true, startedAt: 0, durationMs: 34 };
-    const result = { info: { resultId: 'r2' }, pinned: false, title: 'SELECT … orders', source: { rowCount: { value: 3 } } };
+    const result = {
+      info: { resultId: 'r2' },
+      pinned: false,
+      title: 'SELECT … orders',
+      source: { rowCount: { value: 3 } },
+    };
     const summary = (run: RunLike): string => text(render(run).get('[data-testid="query.results.summary"]'));
     const tone = (): string | undefined => wrapper?.get('[data-slot="status-line"]').attributes('data-tone');
 

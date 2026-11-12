@@ -9,7 +9,7 @@ staged (`shared/edits`), reviewed as exact SQL and committed in one transaction.
 - **Header (UI-4b, board NebTable):** the table's name; one line of status in words, its rows in the database and how
   many changes aren't saved yet; "Review N changes" as the main button, with "Undo changes" beside it, once there
   are changes. The ··· menu holds "Fix this through the app", every feature's `tableToolbar` items (`target: { ref,
-  connectionId, tabId }`) and Structure (`structure.open`, hidden when missing).
+connectionId, tabId }`) and Structure (`structure.open`, hidden when missing).
 - **Toolbar:** refresh, filters, columns (show, hide, pin, reset), add row, duplicate, delete.
 - **Paging:** `table.page` with `grid.pageSize` (default 1,000; the tab's own size in its payload), first,
   previous, next, last, jump and a page-size list. The grid reads the page through `createResultRowSource`; the

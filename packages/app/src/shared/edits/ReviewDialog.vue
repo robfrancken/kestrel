@@ -66,8 +66,8 @@ const inWords = computed(() => props.changes.length > 0);
       <p v-if="loading" class="text-muted-foreground text-sm" data-testid="edits.review.loading">
         {{ labels.loading }}
       </p>
-      <template v-else-if="inWords">
-        <ul class="min-h-0 overflow-y-auto" data-testid="edits.review.changes">
+      <div v-else-if="inWords" class="-mx-1 flex min-h-0 flex-col gap-4 overflow-y-auto px-1">
+        <ul data-testid="edits.review.changes">
           <li
             v-for="(line, i) in changes"
             :key="i"
@@ -101,7 +101,7 @@ const inWords = computed(() => props.changes.length > 0);
             test-id="edits.review.sql"
           />
         </CommonMoreFold>
-      </template>
+      </div>
       <SqlPreview
         v-else-if="statements.length > 0"
         :sql="sql"
