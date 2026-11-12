@@ -1,4 +1,4 @@
-import type { ConsoleEntry } from '@suite/contracts';
+import { defaultSettings, type ConsoleEntry } from '@suite/contracts';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { watch } from 'vue';
@@ -12,6 +12,7 @@ import {
   waitFor,
   type TestApp,
 } from '#app/shell/__tests__/harness';
+import { sidebarRowHeight } from '#app/shared/row-height';
 import feature from '../feature';
 import catalog from '../locales/en.json';
 import { MAX_ENTRIES, useConsoleLogStore } from '../stores/console';
@@ -323,12 +324,15 @@ describe('console panel', () => {
   });
 });
 
-// WP 3.6, CONS-15: rows had a fixed 24 px height whatever the density and UI font size.
+// WP 3.6, CONS-15: rows had a fixed 24 px height whatever the density and UI font size. The console log is a panel
+// list like the explorer's tree, not the data grid or an editor (which keep their own sizes, UI design pass §1), so
+// its rows follow the UI font: 30 px at the default 14 px since contracts 2.53.0.
 describe('console row height', () => {
   it('follows density and the UI font size', async () => {
     await openPanel();
     await emit({ sql: 'SELECT 1' });
-    expect(rows()[0]?.style.height).toBe('28px');
+    const fontSize = defaultSettings()['appearance.uiFontSize'];
+    expect(rows()[0]?.style.height).toBe(`${sidebarRowHeight('compact', fontSize)}px`);
     await app!.shell.core.client.settings.set({ key: 'appearance.density', value: 'comfortable' });
     await app!.shell.core.client.settings.set({ key: 'appearance.uiFontSize', value: 16 });
     await settle();
