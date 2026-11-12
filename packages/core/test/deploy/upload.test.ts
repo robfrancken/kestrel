@@ -264,6 +264,51 @@ describe('the local source', () => {
       expect(await source.commits(second, null)).toMatchObject({ commits: [], more: 0 });
     });
 
+    it('lists what waits after the live release, with the files each commit adds below a folder', async () => {
+      const { repo, project, first, second } = repository();
+      const migration = (name: string, text: string) => {
+        write(join(project, 'database', 'migrations', `${name}.php`), text);
+        git(repo, 'add', '-A');
+        git(repo, 'commit', '-q', '--no-gpg-sign', '-m', `Add ${name}`);
+        return git(repo, 'rev-parse', 'HEAD');
+      };
+      // A line of the file that starts with `++` stays the file's.
+      const third = migration('2026_11_01_000000_drop_sessions', "<?php\n++$n;\nSchema::drop('sessions');\n");
+      write(
+        join(project, 'database', 'migrations', '2026_11_01_000000_drop_sessions.php'),
+        '<?php // edited\n',
+      );
+      write(join(project, 'README.md'), 'not a migration\n');
+      git(repo, 'add', '-A');
+      git(repo, 'commit', '-q', '--no-gpg-sign', '-m', 'Edit it, and a readme');
+      const fourth = git(repo, 'rev-parse', 'HEAD');
+      const source = localSource(project);
+
+      const listed = await source.unreleased(fourth, second, 'database/migrations');
+      expect(listed?.more).toBe(0);
+      expect(listed?.commits.map((c) => [c.sha, c.subject, c.added])).toEqual([
+        [fourth, 'Edit it, and a readme', []],
+        [
+          third,
+          'Add 2026_11_01_000000_drop_sessions',
+          [
+            {
+              path: 'database/migrations/2026_11_01_000000_drop_sessions.php',
+              text: "<?php\n++$n;\nSchema::drop('sessions');",
+            },
+          ],
+        ],
+      ]);
+      // Without a folder, nothing added; with nothing live, the branch's newest; a live commit it hasn't, null.
+      expect((await source.unreleased(fourth, first, null))?.commits.map((c) => c.added)).toEqual([
+        [],
+        [],
+        [],
+      ]);
+      expect((await source.unreleased(fourth, null, null))?.commits).toHaveLength(4);
+      expect(await source.unreleased(fourth, 'f'.repeat(40), 'database/migrations')).toBeNull();
+    });
+
     // The security review of #299: what goes up is the commit's own bytes, whatever this machine's git config would
     // make of them in a checkout, and nothing a ref's short name, a replace ref, LFS or a submodule swaps in.
     it('archives the committed bytes, never what this machine’s filters or line endings make of them', async () => {

@@ -5,8 +5,8 @@
       "open": "Open data",
       "refresh": "Refresh data",
       "openData": "Open data",
-      "commit": "Commit changes",
-      "discard": "Discard changes",
+      "commit": "Save changes",
+      "discard": "Undo changes",
       "toggleFilters": "Toggle filters",
       "addRow": "Add row",
       "showReferencedBy": "Show rows that reference this row",
@@ -14,6 +14,14 @@
     },
     "whyNot": {
       "noTable": "Only on a table tab"
+    },
+    "header": {
+      "menu": "More for {table}",
+      "rows": "{count} row in {database}. | {count} rows in {database}.",
+      "rowsAbout": "About {count} rows in {database}.",
+      "rowsUnknown": "In {database}.",
+      "pending": "{count} change isn't saved yet. | {count} changes aren't saved yet.",
+      "undo": "Undo changes"
     },
     "toolbar": {
       "label": "Table toolbar",
@@ -25,13 +33,12 @@
       "delete": "Mark selected rows for deletion",
       "selectFirst": "Select a row first",
       "structure": "Open table structure",
-      "pending": "{count} change | {count} changes",
-      "review": "Review and commit",
-      "discard": "Discard {count} change | Discard {count} changes"
+      "review": "Review {count} change | Review {count} changes",
+      "discard": "Undo {count} change | Undo {count} changes"
     },
     "discard": {
-      "title": "Discard {count} change? | Discard {count} changes?",
-      "message": "Drops every change you haven't committed, and its undo history. The table itself isn't touched. This can't be undone."
+      "title": "Undo {count} change? | Undo {count} changes?",
+      "message": "Puts back every value you changed and drops what you added or marked for deletion, with its undo history. The table itself isn't touched."
     },
     "status": {
       "range": "Rows {first}–{last}",
@@ -166,10 +173,11 @@
       "failed": "Couldn't copy"
     },
     "review": {
-      "title": "Review changes",
-      "description": "These statements run in one transaction on {table}.",
-      "commit": "Commit {count} change | Commit {count} changes",
-      "discard": "Discard {count} change | Discard {count} changes",
+      "title": "Save {count} change to {table}? | Save {count} changes to {table}?",
+      "description": "In {database}, on {environment}. They take effect as soon as you save.",
+      "descriptionNoEnvironment": "In {database}. They take effect as soon as you save.",
+      "commit": "Save {count} change | Save {count} changes",
+      "discard": "Undo changes",
       "cancel": "Keep editing",
       "warnings": "Warnings",
       "loading": "Generating SQL…",
@@ -177,13 +185,17 @@
         "notNull": "Row {row}: {column} can't be NULL",
         "notNullWithoutDefault": "Row {row}: {column} needs a value (it has no default)"
       },
-      "committed": "Committed {count} change | Committed {count} changes"
+      "committed": "Saved {count} change | Saved {count} changes",
+      "showSql": "Show the SQL that runs",
+      "inserted": "New row",
+      "deleted": "Deleted",
+      "defaultValue": "default"
     },
     "pending": {
-      "title": "Commit changes to {table}?",
-      "message": "This tab has changes that aren't committed yet.",
-      "commit": "Review and commit",
-      "discard": "Discard changes",
+      "title": "Save changes to {table}?",
+      "message": "This tab has changes that aren't saved yet.",
+      "commit": "Review changes",
+      "discard": "Undo changes",
       "cancel": "Cancel"
     },
     "grid": {

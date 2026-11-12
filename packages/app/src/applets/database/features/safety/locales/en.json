@@ -122,10 +122,8 @@
     },
     "settings": {
       "title": "Safety",
-      "defaultsTitle": "Default safe mode per environment",
       "defaultsHint": "Connections set to “Environment default” use these levels.",
-      "environment": "Environment",
-      "level": "Safe mode",
+      "levelIn": "Safe mode in {environment}",
       "typedConfirmation": "Type the connection name for destructive statements on production",
       "typedConfirmationHint": "Asks you to type the connection name before a destructive statement runs on a production connection.",
       "saveFailed": "Couldn't save the safety settings"

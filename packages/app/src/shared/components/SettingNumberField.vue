@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import type { SettingKey } from '@suite/contracts';
-import { CommonInput, CommonLabel } from '@suite/ui-kit';
+import { CommonInput, CommonSettingRow } from '@suite/ui-kit';
 import { shallowRef, useId, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { useSettingsStore } from '#app/shell/stores/settings';
 
 // A whole-number setting inside a custom settings section (Settings → Agents' and Settings → AI's limits), as a
-// settings row: applies on change (Enter or leaving the field); a value the core rejects stays in the field with
+// settings row (UI design pass §2): applies on change (Enter or leaving the field); a value the core rejects stays in the field with
 // `invalidText` beside it. `testid` names the input; its error is `<testid>.error`.
 const props = defineProps<{
   settingKey: SettingKey;
@@ -44,27 +44,32 @@ const id = `setting-number-${useId()}`;
 </script>
 
 <template>
-  <div class="flex flex-col gap-1" :data-setting-key="settingKey">
-    <CommonLabel :for="id">{{ t(`settings.setting.${settingKey}.label`) }}</CommonLabel>
-    <p :id="`${id}-description`" class="text-text-2 text-sm">
-      {{ t(`settings.setting.${settingKey}.description`) }}
-    </p>
-    <CommonInput
-      :id="id"
-      :model-value="text"
-      type="number"
-      inputmode="numeric"
-      :min="min"
-      :max="max"
-      class="w-36"
-      :aria-describedby="`${id}-description`"
-      :aria-invalid="invalid ? 'true' : undefined"
-      :data-testid="testid"
-      @update:model-value="(value: string | number) => (text = String(value))"
-      @change="apply"
-    />
-    <p v-if="invalid" class="text-destructive text-sm" role="alert" :data-testid="`${testid}.error`">
-      {{ invalidText }}
-    </p>
-  </div>
+  <CommonSettingRow
+    :id="id"
+    :label="t(`settings.setting.${settingKey}.label`)"
+    :help="t(`settings.setting.${settingKey}.description`)"
+    :data-setting-key="settingKey"
+  >
+    <template #default="{ describedBy }">
+      <CommonInput
+        :id="id"
+        :model-value="text"
+        type="number"
+        inputmode="numeric"
+        :min="min"
+        :max="max"
+        class="w-36"
+        :aria-describedby="describedBy"
+        :aria-invalid="invalid ? 'true' : undefined"
+        :data-testid="testid"
+        @update:model-value="(value: string | number) => (text = String(value))"
+        @change="apply"
+      />
+    </template>
+    <template v-if="invalid" #message>
+      <p class="text-destructive text-sm" role="alert" :data-testid="`${testid}.error`">
+        {{ invalidText }}
+      </p>
+    </template>
+  </CommonSettingRow>
 </template>

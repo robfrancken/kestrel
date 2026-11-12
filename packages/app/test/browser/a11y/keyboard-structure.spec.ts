@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test';
 
 import { openApp, test, type MockApp } from '../_harness';
-import { activate, openByKeyboard, openTableByKeyboard, tabTo } from './keyboard';
+import { activate, activateMenuItem, openByKeyboard, openTableByKeyboard, tabTo } from './keyboard';
 
 test.describe.configure({ timeout: 150_000 });
 
@@ -16,7 +16,7 @@ test('keyboard only: add a column from the structure editor and apply it', async
   await openApp(page, app);
   await openByKeyboard(page, 'local.sqlite');
   await openTableByKeyboard(page, 'customers');
-  await activate(page, 'tableBrowser.toolbar.structure');
+  await activateMenuItem(page, 'tableBrowser.header.more', 'tableBrowser.toolbar.structure');
   await expect(page.getByTestId('structure.loaded')).toHaveAttribute('data-ref', 'customers');
   await tabTo(page, 'structure.columns.add', { max: 250 });
   await page.keyboard.press('Enter');

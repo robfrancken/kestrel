@@ -80,13 +80,13 @@ export class DeployApplet {
   }
 
   /**
-   * A sub-tab. Activity is the environment's own page (its Recent deploys), reached by "← <environment>"; the rest
-   * are on its details page, opened by "Releases, recipe, logs and checks".
+   * A sub-tab. Activity is the environment's own page (its Recent deploys), reached by its row in the sidebar; the
+   * rest are on its details page, opened by "Releases, recipe, logs and checks".
    */
   async tab(name: DeployTab): Promise<void> {
     if (name === 'activity') {
-      const back = this.page.getByTestId('deploy.target.back');
-      if (await back.isVisible()) await back.click();
+      const shown = this.page.locator('[data-testid^="deploy.sidebar.target."][aria-current="true"]');
+      if (!(await this.page.getByTestId('deploy.activity').isVisible())) await shown.click();
       await expect(this.page.getByTestId('deploy.activity')).toBeVisible();
       return;
     }

@@ -434,6 +434,7 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.DeployRungInfoSchema>>().toEqualTypeOf<c.DeployRungInfo>();
     expectTypeOf<Out<typeof c.DeployPlanStepSchema>>().toEqualTypeOf<c.DeployPlanStep>();
     expectTypeOf<Out<typeof c.DeployPlanSchema>>().toEqualTypeOf<c.DeployPlan>();
+    expectTypeOf<Out<typeof c.DeployPendingSchema>>().toEqualTypeOf<c.DeployPending>();
     expectTypeOf<Out<typeof c.DeployRunSummarySchema>>().toEqualTypeOf<c.DeployRunSummary>();
     expectTypeOf<Out<typeof c.DeployRunSchema>>().toEqualTypeOf<c.DeployRun>();
     expectTypeOf<Out<typeof c.DeployTimelineDataSchema>>().toEqualTypeOf<c.DeployTimelineData>();

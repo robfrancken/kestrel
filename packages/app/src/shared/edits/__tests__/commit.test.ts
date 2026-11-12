@@ -228,4 +228,58 @@ describe('ReviewDialog', () => {
     expect(discardSpy).toHaveBeenCalled();
     wrapper.unmount();
   });
+
+  it('lists the changes in words and folds the SQL behind "Show the SQL that runs" (board NebReview)', async () => {
+    const wrapper = mount(
+      defineComponent({
+        setup: () => () =>
+          h(ReviewDialog, {
+            open: true,
+            statements: ['UPDATE "orders" SET "status" = \'shipped\' WHERE "id" = 10482;'],
+            changes: [
+              { op: 'update', key: '10482', cells: [{ column: 'status', before: 'paid', after: 'shipped' }] },
+              { op: 'update', key: '10480', cells: [{ column: 'total', before: '5', after: null }] },
+              { op: 'insert', key: '', cells: [{ column: 'status', before: null, after: 'new' }] },
+              { op: 'delete', key: '10479', cells: [] },
+            ],
+            dialect: 'sqlite',
+            labels: {
+              ...labels,
+              showSql: 'Show the SQL that runs',
+              inserted: 'New row',
+              deleted: 'Deleted',
+              defaultValue: 'default',
+            },
+          }),
+      }),
+      { attachTo: document.body },
+    );
+    await nextTick();
+    const rows = [...document.querySelectorAll('[data-testid="edits.review.change"]')].map((li) =>
+      [...li.children]
+        .map((part) => part.textContent)
+        .join(' ')
+        .replace(/\s+/g, ' ')
+        .trim(),
+    );
+    expect(rows).toEqual([
+      '10482 status paid → shipped',
+      '10480 total 5 → default',
+      'New row status new',
+      '10479 Deleted',
+    ]);
+    // The value before is struck through, as a deletion.
+    expect(document.querySelector('[data-testid="edits.review.change"] del')?.textContent).toBe('paid');
+    expect(document.querySelector('[data-testid="edits.review.sql"]')).toBeNull();
+    const toggle = document.querySelector<HTMLElement>('[data-testid="edits.review.sqlFold.toggle"]');
+    expect(toggle?.textContent).toContain('Show the SQL that runs');
+    toggle?.click();
+    await nextTick();
+    for (let i = 0; i < 200 && !document.querySelector('[data-testid="edits.review.sql"] .cm-content'); i++)
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(document.querySelector('[data-testid="edits.review.sql"]')?.textContent).toContain(
+      'UPDATE "orders"',
+    );
+    wrapper.unmount();
+  });
 });

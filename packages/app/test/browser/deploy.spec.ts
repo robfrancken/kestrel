@@ -103,6 +103,29 @@ test('the list of environments names each one’s Server, and the page says what
   await expect(page.getByTestId('deploy.toolbar.live')).toContainText('develop');
 });
 
+// UI-8 follow-up (board OrbEnv, deploy.pending): what waits on develop, the destructive migration flagged on its
+// commit; then the details page, with no "← Staging" over Staging's own name, and back by Staging's row.
+test('the environment page lists what waits to go out, and its row in the list comes back from the details', async ({
+  page,
+}) => {
+  await openDeploy(page);
+  const pending = page.getByTestId('deploy.pending');
+  await expect(pending).toContainText('Waiting to go out from develop');
+  await expect(page.getByTestId('deploy.pending.list').locator('li')).toHaveCount(2);
+  await expect(page.getByTestId('deploy.pending.destructive')).toHaveText(
+    'Its migration 2026_10_19_084200_drop_legacy_sessions_table can delete data',
+  );
+  await expect(page.getByTestId('deploy.pending.source')).toHaveText(
+    'Listed from this computer’s copy of develop.',
+  );
+  expect(await serious(page)).toEqual([]);
+  await page.getByTestId('deploy.target.details').click();
+  await expect(page.getByTestId('deploy.tabs.releases')).toBeVisible();
+  await expect(page.getByTestId('deploy.target.back')).toHaveCount(0);
+  await page.getByTestId('deploy.sidebar.target.staging').click();
+  await expect(pending).toBeVisible();
+});
+
 test('a recipe this machine hasn’t allowed lists its commands, and Review and allow… asks main', async ({
   page,
 }) => {

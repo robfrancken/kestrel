@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { mountTestApp, type TestApp } from '#app/shell/__tests__/harness';
 import { discoverFeatureLocales, discoverFeatures } from '#app/shell/registry';
-import { byTestId, openSettings, resetDocument, settle, waitFor } from './helpers';
+import { byTestId, openFolds, openSettings, resetDocument, settle, waitFor } from './helpers';
 
 // WP 2.7 acceptance criterion 1: every key in the settings schema (02 §11) is editable from some section. The app
 // runs with the features that exist (discovery), so sections from WP 2.5 and 2.6 count as soon as they merge.
@@ -41,15 +41,15 @@ describe('settings coverage', () => {
       (s) => s.when?.(app?.shell.settings.settings ?? defaultSettings()) ?? true,
     );
     for (const section of listed) {
-      byTestId(`settings.sections.${section.id}`)?.click();
+      await app.shell.commands.execute('settings.open', { section: section.id });
       await waitFor(`settings.section.${section.id}`, WAIT_MS);
-      // Custom sections load lazily: give each time to render the keys it declares.
+      // Custom sections load lazily: give each time to render the keys it declares, folded ones included.
       const started = Date.now();
       while (
         Date.now() - started < WAIT_MS &&
         !(section.keys ?? []).every((key) => document.querySelector(`[data-setting-key="${key}"]`))
       )
-        await settle(10);
+        await openFolds();
       for (const el of document.querySelectorAll<HTMLElement>('[data-setting-key]'))
         rendered.add(el.dataset['settingKey'] ?? '');
     }

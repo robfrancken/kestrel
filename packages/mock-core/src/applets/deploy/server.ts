@@ -6,11 +6,14 @@ import {
   type DeployCheckId,
   type DeployCheckStatus,
   type DeployLock,
+  type DeployPending,
   type DeployTarget,
 } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
 
 import type { MockState } from '#mock-core/runtime/state';
+import { branchCommits, commitMigrations, driverFor } from './canned';
+import { commitsSince } from './plan';
 import { lastRun } from './queries';
 import { clampBytes, refusal } from './refusals';
 import { discardRun } from './runs';
@@ -145,6 +148,35 @@ export function listReleases(
     current: currentRelease(folder)?.releaseId ?? null,
     releases: bounded(folder.releases, DEPLOY_RELEASES_MAX),
     history: bounded(folder.history, DEPLOY_HISTORY_MAX),
+  };
+}
+
+/**
+ * deploy.pending: the canned commits on the environment's branch since the live release, each with the migrations it
+ * adds. The fake repository has every branch, so only a live release whose commit isn't on it reads `liveUnknown`.
+ */
+export function pendingCommits(
+  mock: MockState,
+  params: { projectId: string; environmentKey: string; serverId?: string },
+): DeployPending {
+  const target = usableTarget(mock, params.projectId, params.environmentKey);
+  const { settings, recipe, branch } = target;
+  if (recipe.strategy === 'script')
+    throw refusal('INVALID_INPUT', 'noReleases', 'The script strategy keeps no releases');
+  const live = currentRelease(deployFolder(mock, serverOf(target, params.serverId).id, settings.path));
+  const commits = branchCommits(branch, mock.now().getTime());
+  const unknown = live !== null && !commits.some((commit) => commit.sha === live.sha && live.sha !== null);
+  const listed = commitsSince(unknown ? [] : commits, live?.sha ?? null);
+  const driver = driverFor(mock, params.projectId, params.environmentKey);
+  return {
+    branch,
+    status: unknown ? 'liveUnknown' : 'listed',
+    live: live && { releaseId: live.releaseId, sha: live.sha },
+    commits: listed.commits.map((commit) => ({
+      ...commit,
+      migrations: commitMigrations(commit.subject, driver),
+    })),
+    moreCommits: listed.moreCommits,
   };
 }
 

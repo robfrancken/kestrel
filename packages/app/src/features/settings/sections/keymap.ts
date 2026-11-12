@@ -5,6 +5,7 @@ export const keymapSection: SettingsSectionDefinition = {
   id: 'keymap',
   title: 'settings.section.keymap',
   order: 60,
+  group: 'you',
   keys: ['keymap.overrides'],
   component: () => import('../components/KeymapEditor.vue'),
 };

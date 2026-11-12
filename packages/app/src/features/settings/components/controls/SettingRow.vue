@@ -3,7 +3,7 @@ import { RotateCcw } from '@lucide/vue';
 import type { SettingKey } from '@suite/contracts';
 import {
   CommonButton,
-  CommonLabel,
+  CommonSettingRow,
   CommonTooltip,
   CommonTooltipContent,
   CommonTooltipProvider,
@@ -16,8 +16,9 @@ import { useSettingText } from '#app/features/settings/composables/search';
 import { useSetting } from '#app/features/settings/composables/setting';
 import SettingControl from './SettingControl.vue';
 
-// One setting: label, description, its schema-driven control, "Reset to default" and an inline error
-// (WP 2.7 item 2, acceptance criterion 2).
+// One setting (WP 2.7 item 2, acceptance criterion 2; UI design pass §2): its label and one sentence of help on the
+// left, its schema-driven control and a quiet "Reset to default" on the right, and an inline error under the row. A
+// list, a key/value editor or an object's fields sit under the label instead.
 const props = defineProps<{ settingKey: SettingKey }>();
 const text = useSettingText();
 const { t } = useI18n();
@@ -37,56 +38,66 @@ const resetTip = computed(() =>
 </script>
 
 <template>
-  <div
-    class="grid grid-cols-[1fr_auto] items-start gap-x-6 gap-y-1 border-b border-line-faint pb-4 last:border-b-0"
+  <CommonSettingRow
+    :id="id"
+    :label="label"
+    :help="description || undefined"
+    :stacked="!single"
     :data-testid="base"
     :data-setting-key="settingKey"
   >
-    <div class="flex min-w-0 flex-col gap-1">
-      <CommonLabel v-if="single" :for="id" class="text-text text-sm" :data-testid="`${base}.label`">{{
-        label
-      }}</CommonLabel>
-      <span v-else :id="`${id}-label`" class="text-text text-sm font-medium" :data-testid="`${base}.label`">{{
-        label
-      }}</span>
-      <p v-if="description" :id="`${id}-description`" class="text-text-2 text-xs">
-        {{ description }}
+    <template #default="{ labelId, describedBy }">
+      <div class="flex items-start gap-1">
+        <SettingControl
+          v-if="single"
+          :id="id"
+          :testid="`${base}.control`"
+          :descriptor="setting.descriptor"
+          :model-value="setting.value.value"
+          :invalid="setting.error.value !== null"
+          :aria-describedby="describedBy"
+          @update="setting.apply($event)"
+        />
+        <div
+          v-else
+          role="group"
+          class="min-w-0 flex-1"
+          :aria-labelledby="labelId"
+          :aria-describedby="describedBy"
+        >
+          <SettingControl
+            :id="id"
+            :testid="`${base}.control`"
+            :descriptor="setting.descriptor"
+            :model-value="setting.value.value"
+            :invalid="setting.error.value !== null"
+            @update="setting.apply($event)"
+          />
+        </div>
+        <CommonTooltipProvider :delay-duration="400">
+          <CommonTooltip>
+            <CommonTooltipTrigger as-child>
+              <CommonButton
+                variant="ghost"
+                size="icon-sm"
+                class="text-text-3 disabled:pointer-events-auto"
+                :disabled="setting.isDefault.value"
+                :aria-label="t('settings.resetLabel', { name: label })"
+                :data-testid="`${base}.reset`"
+                @click="setting.reset()"
+              >
+                <RotateCcw />
+              </CommonButton>
+            </CommonTooltipTrigger>
+            <CommonTooltipContent :data-testid="`${base}.reset.tooltip`">{{ resetTip }}</CommonTooltipContent>
+          </CommonTooltip>
+        </CommonTooltipProvider>
+      </div>
+    </template>
+    <template v-if="setting.error.value" #message>
+      <p role="alert" class="text-danger text-xs" :data-testid="`${base}.error`">
+        {{ setting.error.value }}
       </p>
-    </div>
-    <CommonTooltipProvider :delay-duration="400">
-      <CommonTooltip>
-        <CommonTooltipTrigger as-child>
-          <CommonButton
-            variant="ghost"
-            class="disabled:pointer-events-auto"
-            :disabled="setting.isDefault.value"
-            :aria-label="t('settings.resetLabel', { name: label })"
-            :data-testid="`${base}.reset`"
-            @click="setting.reset()"
-          >
-            <RotateCcw />{{ t('settings.reset') }}
-          </CommonButton>
-        </CommonTooltipTrigger>
-        <CommonTooltipContent :data-testid="`${base}.reset.tooltip`">{{ resetTip }}</CommonTooltipContent>
-      </CommonTooltip>
-    </CommonTooltipProvider>
-    <div class="col-span-2" :aria-describedby="description ? `${id}-description` : undefined">
-      <SettingControl
-        :id="id"
-        :testid="`${base}.control`"
-        :descriptor="setting.descriptor"
-        :model-value="setting.value.value"
-        :invalid="setting.error.value !== null"
-        @update="setting.apply($event)"
-      />
-    </div>
-    <p
-      v-if="setting.error.value"
-      role="alert"
-      class="text-danger col-span-2 text-xs"
-      :data-testid="`${base}.error`"
-    >
-      {{ setting.error.value }}
-    </p>
-  </div>
+    </template>
+  </CommonSettingRow>
 </template>

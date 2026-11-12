@@ -7,6 +7,7 @@ export const generalSection: SettingsSectionDefinition = {
   id: 'general',
   title: 'settings.section.general',
   order: 10,
+  group: 'you',
   keys: [
     'general.language',
     'startup.restoreTabs',
@@ -17,4 +18,5 @@ export const generalSection: SettingsSectionDefinition = {
     'notifications.os',
     'timeline.retention',
   ],
+  more: ['query.confirmCloseWithTransaction', 'timeline.retention'],
 };

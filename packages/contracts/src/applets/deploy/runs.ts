@@ -178,6 +178,40 @@ export interface DeployPlan {
   expiresAt: string; // createdAt + 15 minutes (PREVIEW_TTL_MS): deploy.refreshPlan after that
 }
 
+/**
+ * A migration a pending commit adds (deploy.pending), by its file name without `.php`. `destructive`: its `up()` drops
+ * or renames a table or column, changes a column, or runs raw SQL that drops, truncates or deletes, as a static read
+ * of the file finds. It is a hint for the list: the deploy's own preview (DeployMigrations) is what the plan warns on.
+ */
+export interface DeployPendingMigration {
+  name: string;
+  destructive: boolean;
+}
+
+/** A commit on the environment's branch that isn't live yet, with the migrations it adds (Laravel's folder). */
+export interface DeployPendingCommit extends DeployCommit {
+  migrations: DeployPendingMigration[]; // in file-name order, at most DEPLOY_PENDING_MIGRATIONS_MAX
+}
+
+/**
+ * 'listed': the commits from the live release to the branch head, newest first; with nothing live, the branch's newest.
+ * 'noBranch': this machine's repository has no branch by that name. 'liveUnknown': it doesn't have the live release's
+ * commit (fetch first), or the live release names none. Only 'listed' lists commits.
+ */
+export type DeployPendingStatus = 'listed' | 'noBranch' | 'liveUnknown';
+
+/**
+ * deploy.pending (UI-8): what is on the environment's branch, in the Project folder on this machine, and not on its
+ * Server yet. `live` is the Server's live release, as deploy.releases.list reads it; `commits` is bounded as a plan's.
+ */
+export interface DeployPending {
+  branch: string;
+  status: DeployPendingStatus;
+  live: { releaseId: string; sha: string | null } | null;
+  commits: DeployPendingCommit[]; // at most DEPLOY_PLAN_COMMITS_MAX
+  moreCommits: number;
+}
+
 /** One line of the Activity list and the sidebar: a run without its steps and plan. */
 export interface DeployRunSummary {
   deployId: string;
@@ -278,6 +312,8 @@ export interface DeployTimelineData {
 }
 
 export const DEPLOY_PLAN_COMMITS_MAX = 50;
+/** The migrations deploy.pending lists for one commit. */
+export const DEPLOY_PENDING_MIGRATIONS_MAX = 50;
 /** Every step a stage can have: the built-ins and every recipe line. */
 export const DEPLOY_PLAN_STEPS_MAX = 420;
 export const DEPLOY_SERVER_REACHES_MAX = 50;
@@ -408,6 +444,24 @@ export const DeployPlanSchema = z.object({
   hash: Sha256HexSchema,
   createdAt: iso,
   expiresAt: iso,
+});
+
+export const DeployPendingStatusSchema = z.enum(['listed', 'noBranch', 'liveUnknown']);
+
+export const DeployPendingSchema = z.object({
+  branch: z.string().max(255),
+  status: DeployPendingStatusSchema,
+  live: z.object({ releaseId: z.string(), sha: sha.nullable() }).nullable(),
+  commits: z
+    .array(
+      DeployCommitSchema.extend({
+        migrations: z
+          .array(z.object({ name: z.string().max(512), destructive: z.boolean() }))
+          .max(DEPLOY_PENDING_MIGRATIONS_MAX),
+      }),
+    )
+    .max(DEPLOY_PLAN_COMMITS_MAX),
+  moreCommits: count,
 });
 
 export const DeployRunSummarySchema = z.object({

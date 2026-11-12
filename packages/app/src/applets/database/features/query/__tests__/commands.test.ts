@@ -12,6 +12,7 @@ import {
   mountQuery,
   newTab,
   openAccepting,
+  openQueryMenu,
   settle,
   until,
   waitFor,
@@ -39,7 +40,10 @@ describe('saved queries and history', () => {
     const tab = await controller(id);
     expect(activeTab(app)).toMatchObject({ title: saved.name, payload: { savedQueryId: saved.id } });
     expect(tab.text.value).toBe(saved.sql);
-    expect((await waitFor('query.toolbar.save')).getAttribute('aria-label')).toBe('Save');
+    await openQueryMenu();
+    const save = await waitFor('query.toolbar.save');
+    expect(save.textContent).toContain('Save');
+    expect(save.textContent).not.toContain('Save query');
     expect(byTestId('query.toolbar.saveAs')).not.toBeNull();
 
     tab.setText('SELECT 42 AS answer');

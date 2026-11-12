@@ -874,6 +874,17 @@
       "failedNoStep": "The last deploy failed. Nothing changed on the server.",
       "seeWhat": "See what happened",
       "stateAt": "{state} · {time}"
+    },
+    "pending": {
+      "title": "Waiting to go out from {branch}",
+      "destructive": "Its migration {name} can delete data | {n} of its migrations can delete data",
+      "more": "{n} more commit | {n} more commits",
+      "source": "Listed from this computer’s copy of {branch}.",
+      "nothing": "Everything on {branch} is live.",
+      "noBranch": "This computer’s copy of the project has no {branch} branch. Check {branch} out in the project folder to see what’s waiting.",
+      "notPulled": "This computer’s copy of {branch} doesn’t have the live commit {sha} yet. Pull {branch} in the project folder to see what’s waiting.",
+      "noLiveCommit": "The live release doesn’t say which commit it is, so what’s waiting can’t be listed. The next deploy records it.",
+      "failed": "What’s waiting couldn’t be read: {reason}"
     }
   },
   "settings": {

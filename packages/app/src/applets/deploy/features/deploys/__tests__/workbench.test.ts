@@ -46,6 +46,17 @@ describe('the sidebar', () => {
     expect(byTestId('deploy.sidebar.target.local')).not.toBeNull();
   });
 
+  // {applet.deploy} polish (from #603, board OrbEnv): a small coloured dot and the plain name, not a tinted pill.
+  it('shows each environment by its plain name, with a dot in its colour on staging and production', async () => {
+    app = await mountDeploy();
+    await showDeploy(app);
+    const staging = await waitFor('deploy.sidebar.target.staging');
+    expect(staging.querySelector('[data-testid^="shared.environmentBadge"]')).toBeNull();
+    expect(staging.querySelector('.rounded-full')?.getAttribute('style')).toContain('var(--env-staging)');
+    expect(textOf('deploy.sidebar.target.staging')).toMatch(/^Staging/);
+    expect(byTestId('deploy.sidebar.target.local')?.querySelector('.rounded-full')).toBeNull();
+  });
+
   it('shows the window’s own environment first (the status bar’s rung is in the browser spec)', async () => {
     app = await mountDeploy({ environment: 'production' });
     await showDeploy(app, 'deploy.target.production');
@@ -63,11 +74,41 @@ describe('the environment page', () => {
     await click('deploy.target.details');
     expect(await waitFor('deploy.tabs.releases')).not.toBeNull();
     expect(byTestId('deploy.tabs.activity')).toBeNull();
-    await click('deploy.target.back');
+    // {applet.deploy} polish (from #603): no "← Staging" on Staging's own page; its row in the list comes back.
+    expect(byTestId('deploy.target.back')).toBeNull();
+    await click('deploy.sidebar.target.staging');
     await waitFor('deploy.activity');
     await click('deploy.target.failed.open');
     await waitFor('deploy.run');
     expect(useDeployUiStore().runId).toBe(useTargetsStore().target('staging')?.lastRun?.deployId);
+  });
+});
+
+describe('what waits to go out', () => {
+  it('lists the commits on develop since the live release, with their authors, newest first', async () => {
+    app = await mountDeploy();
+    await showDeploy(app, 'deploy.pending.list');
+    expect(textOf('deploy.pending')).toContain('Waiting to go out from develop');
+    const rows = [...byTestId('deploy.pending.list')!.querySelectorAll('li')].map((li) => li.textContent);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toContain('Show the shipping date on order pages');
+    expect(rows[0]).toContain('Sam Rivera');
+    expect(rows[1]).toContain('Drop the legacy sessions table');
+    expect(byTestId('deploy.pending.more')).toBeNull();
+    expect(textOf('deploy.pending.source')).toBe('Listed from this computer’s copy of develop.');
+  });
+
+  it('flags the destructive migration on its commit, in words', async () => {
+    app = await mountDeploy();
+    await showDeploy(app, 'deploy.pending.list');
+    const flagged = byTestId('deploy.pending.list')!.querySelectorAll(
+      '[data-testid="deploy.pending.destructive"]',
+    );
+    expect(flagged).toHaveLength(1);
+    expect(flagged[0]?.closest('li')?.textContent).toContain('Drop the legacy sessions table');
+    expect(flagged[0]?.textContent).toBe(
+      'Its migration 2026_10_19_084200_drop_legacy_sessions_table can delete data',
+    );
   });
 });
 

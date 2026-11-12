@@ -1,6 +1,6 @@
 import type { Page } from 'playwright';
 
-import { chooseShop, framed, settle, SHOP_PROJECT, type Scene } from './harness.ts';
+import { chooseShop, framed, settle, SHOP_PROJECT, waitOutToast, type Scene } from './harness.ts';
 
 // The deploy applet's targets, deploys, releases, recipe and logs (the deploy/ pages). Every scene starts on the mock's
 // `deploy` scenario, as packages/app/test/browser/deploy.spec.ts does. There, shop's Staging deploys develop to
@@ -31,11 +31,15 @@ async function showTab(page: Page, tab: string): Promise<void> {
   await page.getByTestId(`deploy.tabs.${tab}`).click();
 }
 
-/** Starts a deploy of the shown environment from the sheet, at its branch, and waits for its plan page. */
+/**
+ * Starts a deploy of the shown environment from the sheet, at its branch, and waits for its plan page, and for the
+ * "ready for your approval" notification's toast to go, so it doesn't cover the plan.
+ */
 async function prepare(page: Page): Promise<void> {
   await page.getByTestId('deploy.toolbar.deploy').click();
   await page.getByTestId('deploy.sheet.start').click();
   await page.getByTestId('deploy.plan').waitFor({ timeout: 30_000 });
+  await waitOutToast(page);
 }
 
 /** A deploy to Staging waiting for approval: its plan page, what happens when you deploy, step by step. */

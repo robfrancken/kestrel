@@ -52,15 +52,25 @@
       "noStatement": "No statement at the cursor",
       "label": "SQL editor"
     },
+    "header": {
+      "menu": "More for this query",
+      "runsOn": "Runs on {database}.",
+      "safety": {
+        "off": "Changes run straight away.",
+        "confirmDestructive": "Anything that deletes or drops asks you first.",
+        "confirmWrites": "Anything that changes data asks you first.",
+        "confirmAll": "Every statement asks you first.",
+        "readOnly": "It's read-only: nothing here can change data."
+      }
+    },
     "toolbar": {
-      "label": "Query actions",
-      "run": "Run statement",
+      "label": "Database and transaction",
+      "run": "Run",
       "runHint": "Runs the selection, or the statement at the cursor.",
       "runBlocked": "Wait for the run to finish, or cancel it",
       "runAll": "Run all",
       "runAllHint": "Runs every statement in the editor, in order.",
-      "cancel": "Cancel run",
-      "cancelBlocked": "Nothing is running",
+      "cancel": "Cancel",
       "explain": "Explain",
       "explainHint": "Shows how the database would run the statement, without running it.",
       "format": "Format",
@@ -72,15 +82,6 @@
       "databaseFailed": "Couldn't switch the database",
       "askAi": "Ask AI",
       "explainAi": "Explain with AI"
-    },
-    "safeMode": {
-      "off": "Off",
-      "confirmDestructive": "Confirm destructive statements",
-      "confirmWrites": "Confirm writes",
-      "confirmAll": "Confirm every statement",
-      "readOnly": "Read-only",
-      "unknown": "Safe mode",
-      "badge": "Safe mode: {level}"
     },
     "transaction": {
       "idle": "No transaction",
@@ -100,13 +101,13 @@
       "runningRows": "Running… {n} row | Running… {n} rows",
       "readOf": "Read {read} of ~{total} rows · {bytes}",
       "read": "Read {read} rows · {bytes}",
-      "finished": {
-        "ok": "Finished",
-        "error": "Finished with errors",
-        "cancelled": "Cancelled",
-        "running": "Running"
+      "summary": {
+        "rows": "{rows} in {duration}",
+        "ok": "Finished in {duration}",
+        "error": "Finished with errors in {duration}",
+        "cancelled": "Cancelled after {duration}"
       },
-      "summary": "{status} {separator} {duration}",
+      "rows": "{n} row | {n} rows",
       "separator": "·"
     },
     "result": {
@@ -187,9 +188,10 @@
         "asyncMutations": "Not editable: {engine} changes rows later"
       },
       "reviewDialog": {
-        "title": "Review changes",
-        "description": "These statements run in one transaction on {table}.",
-        "commit": "Commit {count} change | Commit {count} changes",
+        "title": "Save {count} change to {table}? | Save {count} changes to {table}?",
+        "description": "In {database}, on {environment}. They take effect as soon as you save.",
+        "descriptionNoEnvironment": "In {database}. They take effect as soon as you save.",
+        "commit": "Save {count} change | Save {count} changes",
         "discard": "Discard {count} change | Discard {count} changes",
         "cancel": "Keep editing",
         "warnings": "Warnings",
@@ -197,7 +199,11 @@
         "warning": {
           "notNull": "Row {row}: {column} can't be NULL",
           "notNullWithoutDefault": "Row {row}: {column} needs a value (it has no default)"
-        }
+        },
+        "showSql": "Show the SQL that runs",
+        "inserted": "New row",
+        "deleted": "Deleted",
+        "defaultValue": "default"
       },
       "leave": {
         "title": "Commit changes to the results?",

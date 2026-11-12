@@ -329,6 +329,7 @@ const SPEC_METHODS = [
   'deploy.runs.unwatch',
   'deploy.runs.log',
   'deploy.releases.list',
+  'deploy.pending',
   'deploy.lock.break',
   // Deploy Phase 2 (deploy Phase 2 plan §5, 2.29.0): recent runs, the .env keys and deploy key, the Server page.
   'deploy.runs.recent',
@@ -494,7 +495,7 @@ const ORIGIN_ROUTED = [
 describe('RPC catalog (spec 02 §5)', () => {
   it('has exactly the methods in the spec', () => {
     expect(Object.keys(CORE_METHODS).sort()).toEqual([...SPEC_METHODS].sort());
-    expect(Object.keys(CORE_METHODS)).toHaveLength(384);
+    expect(Object.keys(CORE_METHODS)).toHaveLength(385);
   });
 
   it('has exactly the events in the spec, with their routing', () => {

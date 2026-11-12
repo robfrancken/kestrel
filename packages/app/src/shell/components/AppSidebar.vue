@@ -23,7 +23,7 @@ const collapsed = useMediaQuery('(max-width: 899.98px)');
 const hasSettings = computed(() => shell.commands.exists('settings.open'));
 const page = computed(() => shell.workspace.page?.id ?? null);
 
-/** The settings feature's page (UI-2); until it is one, Settings is never the current line. */
+/** The settings feature's page (UI-2). */
 const SETTINGS_PAGE = 'settings';
 
 const applets = computed(() =>

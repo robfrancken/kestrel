@@ -12,6 +12,7 @@ import {
   openAccepting,
   settle,
   until,
+  openQueryMenu,
   waitFor,
 } from './helpers';
 
@@ -198,6 +199,7 @@ describe('format', () => {
     expect(expected).not.toBe(sql);
     await until(() => tab.text.value === expected);
     await until(() => editorText() === expected);
+    await openQueryMenu();
     expect(byTestId('query.toolbar.format')).not.toBeNull();
   });
 });

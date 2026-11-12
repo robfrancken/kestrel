@@ -7,6 +7,7 @@ export const appearanceSection: SettingsSectionDefinition = {
   id: 'appearance',
   title: 'settings.section.appearance',
   order: 15,
+  group: 'you',
   keys: [
     'appearance.theme',
     'appearance.shape',

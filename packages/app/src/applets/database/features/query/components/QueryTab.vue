@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { SqlEditor, type EditorSettings, type ExCommandEvent, type SqlEditorApi } from '@suite/sql-editor';
-import { CommonResizableHandle, CommonResizablePanel, CommonResizablePanelGroup } from '@suite/ui-kit';
+import {
+  CommonNotice,
+  CommonResizableHandle,
+  CommonResizablePanel,
+  CommonResizablePanelGroup,
+} from '@suite/ui-kit';
 import { computed, onBeforeUnmount, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -17,11 +22,13 @@ import PendingEditsDialog from '../editing/PendingEditsDialog.vue';
 import FileBanner from '../files/components/FileBanner.vue';
 import FileBar from '../files/components/FileBar.vue';
 import HandoffBanner from './HandoffBanner.vue';
+import QueryHeader from './QueryHeader.vue';
 import ResultsArea from './ResultsArea.vue';
 import Toolbar from './Toolbar.vue';
 
-// The query tab (WP 2.3 items 1–2): a read-only banner, the toolbar, a file tab's bar and banners (database 1.x
-// §6.1), a hand-off's banner (code C8b), and the editor over the results in a split whose size persists in the tab payload.
+// The query tab (WP 2.3 items 1–2): the page header (UI-4b: its name, where it runs, Run and the ··· menu), a
+// read-only notice, the toolbar, a file tab's bar and banners (database 1.x §6.1), a hand-off's banner (code C8b), and
+// the editor over the results (their status line first) in a split whose size persists in the tab payload.
 const props = defineProps<{ tab: TabOf<QueryTabPayload> }>();
 const { t } = useI18n();
 const shell = useShell();
@@ -57,6 +64,10 @@ const snippets = computed(() =>
 /** Vim or default keys (WP 10.3); in Vim mode the app keeps its commands' chords (spec E8). */
 const keyBindings = computed(() => settings?.settings['editor.keyBindings'] ?? 'default');
 const internal = useShellInternal();
+// The tab's name as the strip shows it: "Query 3" in the interface language, a file's or the user's name as it is.
+const tabType = computed(() => internal.registry.tabTypes.get(props.tab.type));
+const title = computed(() => tabType.value?.title(props.tab) ?? props.tab.title);
+const titleIsName = computed(() => tabType.value?.titleIsName?.(props.tab) ?? false);
 const appKeys = reservedKeys(internal);
 // The result views other features contribute (WP 5.15); views no feature registers any more leave the tab's payload.
 const resultViews = internal.registry.resultViews;
@@ -101,14 +112,10 @@ function onLayout(sizes: number[]): void {
 
 <template>
   <div v-if="controller" class="flex h-full min-h-0 flex-col" data-testid="query.tab">
-    <div
-      v-if="readOnly"
-      class="bg-surface-2 text-text-2 border-line border-b px-3 py-1 text-xs"
-      role="status"
-      data-testid="query.readOnlyBanner"
-    >
+    <QueryHeader :tab="controller" :title="title" :title-is-name="titleIsName" />
+    <CommonNotice v-if="readOnly" class="mx-5 mb-1" data-testid="query.readOnlyBanner">
       {{ t('query.readOnlyBanner') }}
-    </div>
+    </CommonNotice>
     <Toolbar :tab="controller" />
     <FileBar :tab="controller" />
     <FileBanner :tab="controller" />
@@ -116,7 +123,7 @@ function onLayout(sizes: number[]): void {
     <CommonResizablePanelGroup
       :key="orientation"
       :direction="orientation"
-      class="min-h-0 flex-1"
+      class="border-line-faint min-h-0 flex-1 border-t"
       :data-orientation="orientation"
       data-testid="query.split"
       @layout="onLayout"

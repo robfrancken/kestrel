@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { SettingKey, ThemeKind } from '@suite/contracts';
-import { CommonRadioGroup } from '@suite/ui-kit';
+import { CommonRadioGroup, CommonSettingRow } from '@suite/ui-kit';
 import { SHAPE_RADII, type Shape } from '@suite/ui-kit/themes';
 import { computed } from 'vue';
 
@@ -52,54 +52,58 @@ const cardsAfter = computed<SettingKey | null>(() => {
 </script>
 
 <template>
-  <div class="flex flex-col gap-4">
+  <div class="flex flex-col">
     <template v-for="key in keys" :key="key">
-      <div
+      <CommonSettingRow
         v-if="key === 'appearance.shape'"
-        class="flex flex-col gap-2 border-b pb-4"
+        stacked
+        :label="text.label(key)"
+        :help="text.description(key)"
         :data-setting-key="key"
         data-testid="settings.shape"
       >
-        <span id="settings-shape" class="text-sm font-medium">{{ text.label(key) }}</span>
-        <p class="text-muted-foreground text-xs">{{ text.description(key) }}</p>
-        <CommonRadioGroup
-          class="flex flex-wrap gap-3"
-          orientation="horizontal"
-          aria-labelledby="settings-shape"
-          :model-value="String(shape.value.value)"
-          @update:model-value="(value) => void shape.apply(value)"
-        >
-          <ShapeCard v-for="option in SHAPES" :key="option" :shape="option" />
-        </CommonRadioGroup>
-      </div>
-      <SettingRow v-else :setting-key="key" />
-      <template v-if="key === cardsAfter">
-        <div
-          v-for="group in groups"
-          :key="group.kind"
-          class="flex flex-col gap-2 border-b pb-4"
-          :data-setting-key="group.key"
-          :data-testid="`settings.themes.${group.kind}`"
-        >
-          <span :id="`settings-themes-${group.kind}`" class="text-sm font-medium">{{
-            text.label(group.key)
-          }}</span>
-          <p class="text-muted-foreground text-xs">{{ text.description(group.key) }}</p>
+        <template #default="{ labelId, describedBy }">
           <CommonRadioGroup
             class="flex flex-wrap gap-3"
             orientation="horizontal"
-            :aria-labelledby="`settings-themes-${group.kind}`"
-            :model-value="String(group.setting.value.value)"
-            @update:model-value="(id) => void group.setting.apply(id)"
+            :aria-labelledby="labelId"
+            :aria-describedby="describedBy"
+            :model-value="String(shape.value.value)"
+            @update:model-value="(value) => void shape.apply(value)"
           >
-            <ThemeCard
-              v-for="option in group.options.value"
-              :key="option.id"
-              :option="option"
-              @remove="(removed) => void actions.remove(removed)"
-            />
+            <ShapeCard v-for="option in SHAPES" :key="option" :shape="option" />
           </CommonRadioGroup>
-        </div>
+        </template>
+      </CommonSettingRow>
+      <SettingRow v-else :setting-key="key" />
+      <template v-if="key === cardsAfter">
+        <CommonSettingRow
+          v-for="group in groups"
+          :key="group.kind"
+          stacked
+          :label="text.label(group.key)"
+          :help="text.description(group.key)"
+          :data-setting-key="group.key"
+          :data-testid="`settings.themes.${group.kind}`"
+        >
+          <template #default="{ labelId, describedBy }">
+            <CommonRadioGroup
+              class="flex flex-wrap gap-3"
+              orientation="horizontal"
+              :aria-labelledby="labelId"
+              :aria-describedby="describedBy"
+              :model-value="String(group.setting.value.value)"
+              @update:model-value="(id) => void group.setting.apply(id)"
+            >
+              <ThemeCard
+                v-for="option in group.options.value"
+                :key="option.id"
+                :option="option"
+                @remove="(removed) => void actions.remove(removed)"
+              />
+            </CommonRadioGroup>
+          </template>
+        </CommonSettingRow>
         <ThemeActions :actions="actions" />
       </template>
     </template>

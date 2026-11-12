@@ -1,10 +1,12 @@
 # Settings
 
-Open settings with <kbd>⌘,</kbd> on macOS or <kbd>Ctrl+,</kbd> on Windows and Linux, with **Settings** at the bottom of the sidebar, or from the **File** menu. Changes apply straight away; there's no Save button.
+Open settings with <kbd>⌘,</kbd> on macOS or <kbd>Ctrl+,</kbd> on Windows and Linux, with **Settings** at the bottom of the sidebar, or from the **File** menu. Settings is a page in the main area: <kbd>Esc</kbd>, **Home** or an applet in the sidebar takes you back to where you were. Changes apply straight away; there's no Save button.
 
-- The sections are listed on the left. Click one to show it.
-- **Search settings**, above the list, finds a setting by its name or its key, across every section.
-- Each setting has **Reset to default**, which you can click once you've changed it.
+- The pages are listed on the left, in five groups: **You** (General, Appearance, Code editor, Keyboard shortcuts, Accounts), **Safety and privacy** (Protected environments, Privacy and diagnostics, Network), **Projects and servers** (Servers, Sync), **Tools** (one page for each of {applet.database}, {applet.code}, {applet.sites}, {applet.review} and {applet.deploy}) and **AI** (AI, Agents). Click one to show it.
+- A tool's page holds several sections, with **On this page** links to each at the top. {applet.database}'s page holds Connections, Safety, Query parameters, Data grid, Snippets, History, Import and export, Snapshots and Drivers.
+- Settings you rarely change fold under a **More: …** line that names them. Click it to show them.
+- **Find a setting**, above the list, finds a setting by its name or its key, across every page, folded ones included.
+- Each setting has a reset button (the circular arrow), which you can click once you've changed it.
 - **Export settings** and **Import settings from a file…**, at the bottom of the list, save your settings to a `settings.json` file and load them on another computer. An import changes nothing if any value in the file is wrong, and tells you which one. Otherwise it first lists every value it would change, old and new, with safety settings flagged and listed first, and changes nothing until you apply them. Settings specific to each computer, such as program paths, ports, the log level and the update channel, are never imported: the list shows the ones the file would have changed under **Not imported: specific to each computer**. Your keyboard shortcuts go with them; passwords never do, because settings hold none.
 
 ## General
@@ -85,11 +87,11 @@ Under the cards:
 
 {brand} picks up changes to the files as you save them. It checks each custom theme and lists any problems on its card: text without enough contrast to read, a colour it can't read, a setting it doesn't know, or a production colour that isn't red. A theme with problems still works, but environment colours that break the rules are replaced by the base theme's. If a file stops being valid JSON, {brand} keeps using its last good version.
 
-## Editor
+## Code editor
 
 The SQL editor in {applet.database}, and how its statements run.
 
-<DocsScreenshot name="settings-editor" alt="Settings, Editor section: Editor font family, Editor font size, Tab size, Line numbers, Word wrap and Autocomplete" caption="Settings: Editor" light-only />
+<DocsScreenshot name="settings-editor" alt="Settings, Code editor page: Editor font size, Autocomplete, how statements run, and More: the font, tab size, line numbers, word wrap, key bindings and keyword case" caption="Settings: Code editor" light-only />
 
 | Setting                          | What it does                                                                                                                                                                                                                                                                |
 | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -145,14 +147,16 @@ Lowering the production default asks you first, and turning it off asks you to t
 
 How careful {brand} is before a risky action outside SQL, such as running code, deploying or creating a server: a rung of [the safety ladder](./safety.md) for each environment and kind of action.
 
-<DocsScreenshot name="settings-protection" alt="Settings, Protected environments: a grid of rungs for each environment and kind of action, a Database read-only for code runs switch per environment, what each rung means, and Reset to defaults" caption="Settings: Protected environments" light-only />
+<DocsScreenshot name="settings-protection" alt="Settings, Protected environments: Local, Development, Testing, Staging and Production to choose from, then for Production a row for each kind of action that reads as a sentence, each with how careful to be, Code runs start read-only, and Reset to defaults" caption="Settings: Protected environments" light-only />
 
-| Setting or action                    | What it does                                                                                                                                                                                                                                                    |
-| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Rung per environment**             | For each environment and kind of action (**Write**, **Destructive**, **Run code**, **Deploy**, **Provision**): **Allow**, **Confirm**, **Preview first**, **Type the name** or **Block**. A rung looser than the default says so.                               |
-| **Database read-only for code runs** | Per environment: {applet.code}'s runs start at the **Read-only** [run level](../code/query-lens.md#run-levels), where the database refuses writes, until you allow writes. On by default for production; turned off there, it says **Looser than the default**. |
-| **Reset to defaults**                | Puts the whole ladder back to its defaults.                                                                                                                                                                                                                     |
-| **Team floors**                      | With a Project chosen, the rungs its project file sets for each of its environments, and where each rung in force comes from. Read-only: edit the project file to change them.                                                                                  |
+Choose an environment at the top; Production is shown first. Its rows then read as sentences: "In Production, before {brand}… changes data", "… deletes or drops something", "… runs your code", "… deploys", "… sets up a server". **What each choice means**, under them, explains the choices.
+
+| Setting or action             | What it does                                                                                                                                                                                                                                                               |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **How careful, per action**   | For the chosen environment and each kind of action: **Allow**, **Confirm**, **Preview first**, **Type the name** or **Block**. A choice looser than the default says so.                                                                                                   |
+| **Code runs start read-only** | For the chosen environment: {applet.code}'s runs start at the **Read-only** [run level](../code/query-lens.md#run-levels), where the database refuses writes, until you allow writes. On by default for production; turned off there, it says **Looser than the default**. |
+| **Reset to defaults**         | Puts the whole ladder back to its defaults.                                                                                                                                                                                                                                |
+| **Team floors**               | With a Project chosen, the rungs its project file sets for each of its environments, and where each rung in force comes from. Read-only: edit the project file to change them.                                                                                             |
 
 SQL in {applet.database} follows each connection's safe mode instead; team floors only make it stricter. **Safety settings** goes to the [Safety](#safety) section.
 

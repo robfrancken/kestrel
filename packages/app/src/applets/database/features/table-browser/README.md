@@ -6,9 +6,11 @@ staged (`shared/edits`), reviewed as exact SQL and committed in one transaction.
 
 ## The tab
 
-- **Toolbar:** refresh, filters, columns (show, hide, pin, reset), add row, duplicate, delete, the pending-changes
-  badge with "Review & commit" and "Discard", Structure (`structure.open`, hidden when missing) and every feature's
-  `tableToolbar` items (`target: { ref, connectionId, tabId }`).
+- **Header (UI-4b, board NebTable):** the table's name; one line of status in words, its rows in the database and how
+  many changes aren't saved yet; "Review N changes" as the main button, with "Undo changes" beside it, once there
+  are changes. The ··· menu holds "Fix this through the app", every feature's `tableToolbar` items (`target: { ref,
+connectionId, tabId }`) and Structure (`structure.open`, hidden when missing).
+- **Toolbar:** refresh, filters, columns (show, hide, pin, reset), add row, duplicate, delete.
 - **Paging:** `table.page` with `grid.pageSize` (default 1,000; the tab's own size in its payload), first,
   previous, next, last, jump and a page-size list. The grid reads the page through `createResultRowSource`; the
   previous page's result is closed when the page changes.
@@ -31,9 +33,11 @@ staged (`shared/edits`), reviewed as exact SQL and committed in one transaction.
   the `readOnly` safe-mode level editing is disabled and the buttons say why in their tooltip.
 - Grid events (`edit`, `set-null`, `insert-row`, `delete-rows`, `paste`) go into the tab's staged-edit store; Mod+Z
   and Mod+Shift+Z (Ctrl+Y off macOS) undo and redo while the grid has focus.
-- "Review & commit" (Mod+S) previews with `edits.preview` and commits with its token (`executionConfirm` first
-  when the connection name must be typed); after a commit the page reloads.
-- Closing the tab, or changing page, sort or filters, with staged changes asks: Review & commit, Discard, or Cancel.
+- "Review N changes" (Mod+S) previews with `edits.preview` and lists each change in words ("10482 status paid →
+  shipped", `describeChanges`), with the exact SQL behind "Show the SQL that runs"; saving commits with the preview's
+  token (`executionConfirm` first when the connection name must be typed); after a commit the page reloads.
+- Closing the tab, or changing page, sort or filters, with staged changes asks: Review changes, Undo changes, or
+  Cancel.
 - The active row is published to the `activeRow` service (the row detail panel edits it through `setValue`).
 - **Foreign keys:** `follow-fk` opens the referenced table in a new tab filtered with `eq` on every column of the
   key (`referencedRowTarget` from `shared/foreign-keys`, so a MySQL key into another database opens that

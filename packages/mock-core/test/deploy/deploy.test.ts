@@ -82,6 +82,25 @@ describe('the deploy scenario', () => {
     expect(plan?.steps.find((s) => s.id === 'health')).toBeDefined();
   });
 
+  it('lists what waits to go out: the commits since the live release, flagging the destructive migration', async () => {
+    const { core } = open('deploy');
+    const releases = await core.deploy.releases.list(staging);
+    const pending = await core.deploy.pending(staging);
+    expect(pending).toMatchObject({ branch: 'develop', status: 'listed', moreCommits: 0 });
+    expect(pending.live?.releaseId).toBe(releases.current);
+    expect(pending.commits.map((c) => [c.subject, c.migrations])).toEqual([
+      ['Show the shipping date on order pages', []],
+      [
+        'Drop the legacy sessions table',
+        [{ name: '2026_10_19_084200_drop_legacy_sessions_table', destructive: true }],
+      ],
+    ]);
+    // The same commits as the plan of a deploy now.
+    const { deployId } = await core.deploy.start(staging);
+    const { plan } = await reach(core, deployId, 'awaitingApproval');
+    expect(plan?.commits.map((c) => c.sha)).toEqual(pending.commits.map((c) => c.sha));
+  });
+
   it('starts the other scenarios without shop-staging', () => {
     const { mock } = open('projects');
     expect(mock.state.savedServers.has(SAVED_SERVER_IDS.shopStaging)).toBe(false);
