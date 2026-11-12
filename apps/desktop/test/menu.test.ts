@@ -99,6 +99,41 @@ describe('buildMenuTemplate', () => {
     expect(appMenu.find((item) => item.id === 'settings.open')?.accelerator).toBe('CmdOrCtrl+,');
   });
 
+  it("gives the macOS Settings item the user's shortcut from the model, and the default when the model has none", () => {
+    const settingsWith = (accelerator: string | null): MenuModel => ({
+      menus: [
+        ...model.menus,
+        {
+          id: 'app.window',
+          label: 'Window',
+          items: [
+            {
+              type: 'submenu',
+              label: 'More',
+              items: [
+                {
+                  type: 'command',
+                  commandId: 'settings.open',
+                  label: 'Settings',
+                  accelerator,
+                  enabled: true,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    const settings = (from: MenuModel) =>
+      sub(buildMenuTemplate(from, { platform: 'darwin', appName: 'App', dispatch: () => undefined })[0]).find(
+        (item) => item.id === 'settings.open',
+      );
+    expect(settings(settingsWith('CmdOrCtrl+Alt+S'))?.accelerator).toBe('CmdOrCtrl+Alt+S');
+    // Unbound, or bound to a chord Electron can't express: no accelerator rather than the old one.
+    expect(settings(settingsWith(null))).not.toHaveProperty('accelerator');
+    expect(settings({ menus: [] })?.accelerator).toBe('CmdOrCtrl+,');
+  });
+
   it('adds Install and Uninstall Command-Line Tool to the macOS app menu, handled by the main process', () => {
     const dispatch = vi.fn();
     const install = vi.fn();

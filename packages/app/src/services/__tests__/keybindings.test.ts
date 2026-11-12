@@ -92,6 +92,17 @@ describe('keybindings', () => {
     expect(toAccelerator(parseChord('Mod+Enter', 'linux')!, 'linux')).toBe('CmdOrCtrl+Return');
   });
 
+  it('gives no accelerator for a chord Electron cannot express, rather than a wrong one', () => {
+    expect(toAccelerator(parseChord('Mod++', 'darwin')!, 'darwin')).toBe('CmdOrCtrl+Plus');
+    expect(toAccelerator(parseChord('Mod+Shift+PageDown', 'linux')!, 'linux')).toBe(
+      'CmdOrCtrl+Shift+PAGEDOWN',
+    );
+    expect(toAccelerator(parseChord('Mod+F24', 'win32')!, 'win32')).toBe('CmdOrCtrl+F24');
+    expect(toAccelerator(parseChord('Mod+[', 'darwin')!, 'darwin')).toBe('CmdOrCtrl+[');
+    for (const key of ['ß', 'é', 'F25', 'Dead', 'Unidentified', 'ContextMenu'])
+      expect(toAccelerator(parseChord(`Mod+${key}`, 'darwin')!, 'darwin'), key).toBeNull();
+  });
+
   it('applies overrides, unbinds with null, and reports conflicts', () => {
     const keymap = buildKeymap(
       [

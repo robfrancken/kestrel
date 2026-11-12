@@ -103,8 +103,32 @@ const KEY_NAMES: Record<string, string> = {
 const keyName = (key: string): string =>
   KEY_NAMES[key] ?? (key.length === 1 ? key.toUpperCase() : key.toUpperCase());
 
-/** An Electron accelerator, e.g. 'CmdOrCtrl+Shift+P' (spec 02 §10, MenuModel). */
-export function toAccelerator(c: Chord, platform: Platform): string {
+/** Named keys Electron's accelerators know besides letters, digits, punctuation and F1–F24 (`KEY_NAMES` aside). */
+const ACCELERATOR_KEYS = new Set([
+  'home',
+  'end',
+  'pageup',
+  'pagedown',
+  'insert',
+  'capslock',
+  'numlock',
+  'scrolllock',
+  'printscreen',
+]);
+
+/** Whether Electron can express a key in an accelerator: anything else would be refused or mean another key. */
+const acceleratorKey = (key: string): boolean =>
+  Object.hasOwn(KEY_NAMES, key) ||
+  ACCELERATOR_KEYS.has(key) ||
+  /^[a-z0-9`~!@#$%^&*()\-_=+[\]{}\\|;:'",.<>/?]$/.test(key) ||
+  /^f([1-9]|1\d|2[0-4])$/.test(key);
+
+/**
+ * An Electron accelerator, e.g. 'CmdOrCtrl+Shift+P' (spec 02 §10, MenuModel); null for a chord whose key Electron
+ * can't express, so a menu shows no shortcut rather than a wrong one.
+ */
+export function toAccelerator(c: Chord, platform: Platform): string | null {
+  if (!acceleratorKey(c.key)) return null;
   const parts: string[] = [];
   const mod = platform === 'darwin' ? c.meta : c.ctrl;
   if (mod) parts.push('CmdOrCtrl');
@@ -112,7 +136,8 @@ export function toAccelerator(c: Chord, platform: Platform): string {
   if (c.meta && platform !== 'darwin') parts.push('Super');
   if (c.alt) parts.push('Alt');
   if (c.shift) parts.push('Shift');
-  parts.push(KEY_NAMES[c.key] === 'Enter' ? 'Return' : keyName(c.key));
+  // '+' separates an accelerator's parts, so the key itself is 'Plus'.
+  parts.push(KEY_NAMES[c.key] === 'Enter' ? 'Return' : c.key === '+' ? 'Plus' : keyName(c.key));
   return parts.join('+');
 }
 
