@@ -117,7 +117,10 @@ function newConnection(): void {
               class="mt-0.5"
               :data-testid="`${testid}.option.${option.connectionId}`"
             />
-            <CommonLabel :for="`${domId}-${option.connectionId}`" class="grid min-w-0 flex-1 gap-0.5 font-normal">
+            <CommonLabel
+              :for="`${domId}-${option.connectionId}`"
+              class="grid min-w-0 flex-1 gap-0.5 font-normal"
+            >
               <span class="text-text truncate">{{ option.name }}</span>
               <span class="text-text-3 truncate font-mono text-xs">{{
                 option.file ?? option.database ?? t('shell.connectionPicker.noDatabase')

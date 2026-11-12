@@ -140,7 +140,9 @@ describe('the review of #366', () => {
 
 describe('Export… (13.20)', () => {
   const summary = (n: number) =>
-    ({ requestId: `r_0192f3a47b2c7d4e8f901a2b3c4d${n.toString(16).padStart(4, '0')}` }) as CapturedRequestSummary;
+    ({
+      requestId: `r_0192f3a47b2c7d4e8f901a2b3c4d${n.toString(16).padStart(4, '0')}`,
+    }) as CapturedRequestSummary;
 
   function attach(exported: (params: unknown) => Promise<{ file: string }>) {
     setActivePinia(createPinia());
@@ -151,7 +153,11 @@ describe('Export… (13.20)', () => {
         capture: {
           requests: {
             list: () =>
-              Promise.resolve({ items: Array.from({ length: 250 }, (_, n) => summary(n)), next: null, dropped: 0 }),
+              Promise.resolve({
+                items: Array.from({ length: 250 }, (_, n) => summary(n)),
+                next: null,
+                dropped: 0,
+              }),
           },
           mode: { get: () => Promise.resolve({ mode: 'http', appSupported: true, reason: null }) },
           export: (params: unknown) => {
@@ -318,7 +324,9 @@ describe('the Requests tab', () => {
     byTestId('sites.requests.recordApp')!.click();
     (await waitFor('sites.requests.recordApp.confirm')).click();
     await waitFor('sites.requests.modeFull', 5_000);
-    document.querySelector<HTMLElement>('[data-testid^="sites.requests.row."][data-path="/refunds"]')!.click();
+    document
+      .querySelector<HTMLElement>('[data-testid^="sites.requests.row."][data-path="/refunds"]')!
+      .click();
     (await waitFor('sites.requests.detail.tab.queries')).dispatchEvent(
       new MouseEvent('mousedown', { bubbles: true, button: 0 }),
     );

@@ -42,7 +42,9 @@ export function explainChoice(context: ExplainContext, query: Query): Connection
     connections: context.connections,
     environmentTag: context.place?.environment.tag ?? null,
   });
-  return choice.kind === 'hidden' || (choice.kind === 'picker' && choice.options.length === 0) ? null : choice;
+  return choice.kind === 'hidden' || (choice.kind === 'picker' && choice.options.length === 0)
+    ? null
+    : choice;
 }
 
 /** Explain: the connection settled (asking through `ask` when it takes a choice), then the hand-off. */

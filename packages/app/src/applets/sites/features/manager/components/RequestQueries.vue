@@ -10,7 +10,12 @@ import { connectionPickerState } from '#app/shared/connection-pick/picker';
 import { explainState, type LensQuery } from '#app/shared/lens';
 import { useSettingsStore } from '#app/shell/stores/settings';
 import { useShell } from '#app/shell/use-shell';
-import { explainChoice, explainContext, explainInDatabase, type ExplainContext } from '../composables/explain';
+import {
+  explainChoice,
+  explainContext,
+  explainInDatabase,
+  type ExplainContext,
+} from '../composables/explain';
 import { editorPath, lensOf, lensSummary } from '../composables/requests';
 
 // A captured request's queries through the shared query lens (capture and snapshot design §7): the summary line, then
@@ -110,7 +115,9 @@ function open(file: string, line: number): void {
             v-if="explains[i]"
             size="xs"
             variant="ghost"
-            :disabled-reason="explains[i] === 'on' ? undefined : t(`sites.requests.explain.off.${explains[i]}`)"
+            :disabled-reason="
+              explains[i] === 'on' ? undefined : t(`sites.requests.explain.off.${explains[i]}`)
+            "
             :data-testid="`sites.requests.query.${query.index}.explain`"
             @click="explain(query)"
           >

@@ -66,7 +66,10 @@ async function placeOf(record: RunRecord): Promise<ResolvedEnvironment | null> {
 }
 
 /** The connection to hand over on: the one link that fits, else the user's choice. Null when there's none. */
-async function connectionFor(statement: Statement, place: ResolvedEnvironment | null): Promise<string | null> {
+async function connectionFor(
+  statement: Statement,
+  place: ResolvedEnvironment | null,
+): Promise<string | null> {
   const ctx = workbench();
   const { connections } = await ctx.core.connections.list();
   const choice = chooseConnection({

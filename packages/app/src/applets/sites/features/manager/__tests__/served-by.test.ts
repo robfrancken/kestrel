@@ -1,6 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { byTestId, mountSites, settle, showSites, SITE_IDS, textOf, until, waitFor, type TestApp } from './helpers';
+import {
+  byTestId,
+  mountSites,
+  settle,
+  showSites,
+  SITE_IDS,
+  textOf,
+  until,
+  waitFor,
+  type TestApp,
+} from './helpers';
 
 // "Also served by" (local sites design §10.3, WP 13.8): another tool that serves the site's folder, as sites.detect
 // finds it, on one quiet line under the address. Its URL opens in the browser through the platform's checked opener;

@@ -46,7 +46,10 @@ describe('explainChoice', () => {
   it('hides Explain when no saved connection fits, or no engine runs the driver', () => {
     expect(explainChoice({ connections: [connection('lite', 'sqlite')], place: null }, query)).toBeNull();
     expect(
-      explainChoice({ connections: [connection('my', 'mysql')], place: null }, { ...query, driver: 'sqlsrv' }),
+      explainChoice(
+        { connections: [connection('my', 'mysql')], place: null },
+        { ...query, driver: 'sqlsrv' },
+      ),
     ).toBeNull();
   });
 });
