@@ -57,7 +57,7 @@ settingsSections: [
   `.description`; option labels under `settings.option.<value>`; object field names under `settings.field.<name>`.
 - A description is one sentence of at most about 15 words saying what the setting does (`__tests__/copy.test.ts`
   holds it to 16). Edge cases, platform notes, ranges and examples go in `settings.setting.<key>.details`, which the
-  row shows in its own "Details" fold under the help.
+  row opens under the help from a "Details" toggle at the end of the label's line.
 
 ## Sections owned here
 

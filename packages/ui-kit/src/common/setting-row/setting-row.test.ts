@@ -1,4 +1,4 @@
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
 import { h } from 'vue';
 
@@ -76,40 +76,83 @@ describe('CommonSettingRow', () => {
     expect(row({ label: 'x' }).attributes('data-stacked')).toBeUndefined();
   });
 
-  it('shows details under the help, beside the control rather than in it', () => {
-    const wrapper = mount(CommonSettingRow, {
-      props: { label: 'Check for updates', help: 'Looks for a new version now and then.' },
-      slots: { default: () => h('input'), details: () => h('p', { class: 'more' }, 'Flatpak never checks.') },
+  const detailed = (props: { label: string; help?: string; detailsLabel?: string }) =>
+    mount(CommonSettingRow, {
+      props: { detailsLabel: 'Details', ...props },
+      attrs: { 'data-testid': 'settings.setting.updates.autoCheck' },
+      slots: {
+        default: (slot: SlotProps) => h('input', { 'aria-describedby': slot.describedBy }),
+        details: () => h('p', { class: 'more' }, 'Flatpak never checks.'),
+      },
+      attachTo: document.body,
     });
+
+  it('ends the label line with a Details toggle, so a closed row reserves no line for its details', () => {
+    const wrapper = detailed({ label: 'Check for updates', help: 'Looks for a new version now and then.' });
     const help = wrapper.get('[data-slot="setting-row-help"]');
-    const details = wrapper.get('[data-slot="setting-row-details"]');
-    expect(details.text()).toBe('Flatpak never checks.');
-    expect(help.element.parentElement).toBe(details.element.parentElement);
-    expect(wrapper.get('[data-slot="setting-row-control"]').find('.more').exists()).toBe(false);
-    expect(row({ label: 'x' }).find('[data-slot="setting-row-details"]').exists()).toBe(false);
+    const toggle = wrapper.get('[data-testid="settings.setting.updates.autoCheck.details.toggle"]');
+    expect(toggle.element.tagName).toBe('BUTTON');
+    expect(toggle.attributes('type')).toBe('button');
+    expect(toggle.text()).toBe('Details');
+    expect(toggle.attributes('aria-expanded')).toBe('false');
+    // The toggle follows the label on its line, which never wraps, not on a line of its own.
+    const label = wrapper.get('label');
+    expect(label.element.nextElementSibling).toBe(toggle.element);
+    expect(label.element.parentElement).toBe(toggle.element.parentElement);
+    expect(help.text()).toBe('Looks for a new version now and then.');
+    // Closed details render nothing and take no space.
+    expect(wrapper.get('[data-slot="setting-row-details"]').attributes('hidden')).toBeDefined();
+    expect(wrapper.text()).not.toContain('Flatpak');
+    wrapper.unmount();
   });
 
-  it('reveals the details only while the row is hovered or holds the focus, or while they are open', () => {
-    const wrapper = mount(CommonSettingRow, {
-      props: { label: 'Update channel', help: 'Beta gets new versions sooner.' },
-      slots: {
-        default: () => h('select'),
-        details: () => h('button', { type: 'button', 'data-state': 'closed' }, 'Details'),
-      },
-    });
+  it('describes the control with the help sentence alone, not the toggle', () => {
+    const wrapper = detailed({ label: 'Check for updates', help: 'Looks for a new version now and then.' });
+    const described = wrapper.get('input').attributes('aria-describedby');
+    expect(document.getElementById(described ?? '')?.textContent?.trim()).toBe(
+      'Looks for a new version now and then.',
+    );
+    wrapper.unmount();
+  });
+
+  it('opens the details under the help, beside the control rather than in it', async () => {
+    const wrapper = detailed({ label: 'Check for updates', help: 'Looks for a new version now and then.' });
+    const toggle = wrapper.get('[data-testid="settings.setting.updates.autoCheck.details.toggle"]');
+    await toggle.trigger('click');
+    await flushPromises();
+    expect(toggle.attributes('aria-expanded')).toBe('true');
+    const details = wrapper.get('[data-testid="settings.setting.updates.autoCheck.details"]');
+    expect(details.attributes('data-slot')).toBe('setting-row-details');
+    expect(details.text()).toBe('Flatpak never checks.');
+    expect(toggle.attributes('aria-controls')).toBe(details.attributes('id'));
+    expect(wrapper.get('[data-slot="setting-row-control"]').find('.more').exists()).toBe(false);
+    expect(details.attributes('hidden')).toBeUndefined();
+    await toggle.trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).not.toContain('Flatpak');
+    wrapper.unmount();
+  });
+
+  it('has no toggle without details', () => {
+    expect(row({ label: 'x', help: 'One sentence.' }).find('button').exists()).toBe(false);
+  });
+
+  it('reveals the toggle only while the row is hovered or holds the focus, or while it is open', () => {
+    const wrapper = detailed({ label: 'Update channel', help: 'Beta gets new versions sooner.' });
     expect(wrapper.classes()).toContain('group/setting');
-    const details = wrapper.get('[data-slot="setting-row-details"]');
-    // Faded rather than hidden, so Tab still reaches the toggle, and tabbing into the row shows it.
-    expect(details.classes()).toEqual(
+    const toggle = wrapper.get('[data-testid="settings.setting.updates.autoCheck.details.toggle"]');
+    // Faded rather than hidden, so Tab still reaches it, and tabbing into the row shows it.
+    expect(toggle.classes()).toEqual(
       expect.arrayContaining([
         'opacity-0',
         'group-hover/setting:opacity-100',
         'group-focus-within/setting:opacity-100',
-        'has-[[data-state=open]]:opacity-100',
+        'data-[state=open]:opacity-100',
       ]),
     );
-    expect(details.classes()).not.toEqual(expect.arrayContaining(['hidden', 'invisible']));
-    expect(details.get('button').attributes('tabindex')).toBeUndefined();
+    expect(toggle.classes()).not.toEqual(expect.arrayContaining(['hidden', 'invisible']));
+    expect(toggle.attributes('tabindex')).toBeUndefined();
+    wrapper.unmount();
   });
 
   it('shows a message under the row, across its width', () => {
