@@ -28,6 +28,7 @@ import { useParityStore } from '../stores/parity';
 import { useSharesStore } from '../stores/shares';
 import { useSitesStore } from '../stores/sites';
 import { useSystemStore } from '../stores/system';
+import AlsoServedBy from './AlsoServedBy.vue';
 import SharePill from './SharePill.vue';
 
 // The shown site's header (local sites design §11.1): name, state pill, URL and the direct loopback URL beside it
@@ -234,6 +235,7 @@ async function copyUrl(url: string): Promise<void> {
         </CommonButton>
       </span>
     </div>
+    <AlsoServedBy :site="site" />
     <p
       v-if="site.runtime.suspended"
       class="text-text-2 text-xs"

@@ -123,6 +123,10 @@
       "suspended": "Suspended while idle: the next visit to its address starts it again.",
       "why": {
         "stopping": "The site is already stopping."
+      },
+      "servedBy": {
+        "at": "Also served by {tool} at {url}",
+        "only": "Also served by {tool}"
       }
     },
     "tabs": {
@@ -1330,6 +1334,13 @@
     },
     "why": {
       "busy": "Wait for the change in progress to finish."
+    },
+    "otherTool": {
+      "herd": "Herd",
+      "valet": "Valet",
+      "lerd": "Lerd",
+      "ddev": "DDEV",
+      "sail": "Sail"
     }
   },
   "settings": {
