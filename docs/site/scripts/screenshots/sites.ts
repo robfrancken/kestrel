@@ -8,6 +8,7 @@ import { chooseShop, framed, settle, stepUntil, type Scene } from './harness.ts'
 
 const SHOP = '0191f0a0-0000-7000-8000-00000000e001';
 const API = '0191f0a0-0000-7000-8000-00000000e003';
+const FEATURE_X = '0191f0a0-0000-7000-8000-00000000e004';
 
 /** Where the paused-clock scenes stop the clock: after the 09:30 start, even when the first load is slow. */
 const PAUSE_AT = new Date('2026-10-14T09:41:00Z');
@@ -336,4 +337,22 @@ export const SCENES: Scene[] = [
       await settle(page);
     },
   }),
+
+  // A branch site's snapshots (sites/snapshots.md): feature-x's database, after seeding and before a migration.
+  framed(
+    ['sites.header.name', 'sites.snapshots'],
+    {
+      name: 'sites-snapshots',
+      scenario: 'sites',
+      lightOnly: true,
+      async run(page) {
+        await openSites(page, true);
+        await showSite(page, FEATURE_X, 'feature-x');
+        await showTab(page, 'snapshots', 'sites.snapshots.0191f0a0-0000-7000-8000-00000000f001');
+        await page.getByTestId('sites.snapshots.0191f0a0-0000-7000-8000-00000000f002').waitFor();
+        await settle(page);
+      },
+    },
+    16,
+  ),
 ];

@@ -12,6 +12,8 @@ Open a comparison in one of these ways:
 
 The **Schema diff** tab opens on the target connection. Pick the **Source** and the **Target**, then press **Compare**, or <kbd>⌘↩</kbd> / <kbd>Ctrl+Enter</kbd>. **Options** can ignore whitespace, column order, comments, owners and tablespaces, and choose which kinds of object to compare. Grants aren't compared yet.
 
+<DocsScreenshot name="schema-diff" alt="A Schema diff tab comparing prod-eu's analytics schema with public: 9 differences, 3 destructive: audit_log added, orders changed, a removed table and an enum change marked Destructive and left unticked, the order_totals view changed, the definitions of audit_log, and the SQL script for the ticked changes" caption="A schema diff" light-only />
+
 Both sides must be the same kind of database: PostgreSQL with PostgreSQL, MySQL or MariaDB with either, SQLite with SQLite.
 
 ## Choose the changes

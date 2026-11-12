@@ -28,7 +28,7 @@ The **Overview** reads the server with plain commands, as the Server's user, wit
 | **Services** | MySQL, MariaDB, PostgreSQL and Redis, when installed, with their version and whether they're running.                  |
 | **Tools**    | nginx, Supervisor, certbot and ufw, with their versions, or **…: not installed**.                                      |
 
-Changes need Ubuntu 24.04 or Debian 12. On another system the Overview says **This system isn't supported: changes need Ubuntu 24.04 or Debian 12.**
+Changes need Ubuntu 24.04 or 26.04, or Debian 12. On another system the Overview says **This system isn't supported: changes need Ubuntu 24.04 or 26.04, or Debian 12.**
 
 ## What needs root
 
@@ -99,7 +99,22 @@ Every file {applet.deploy} writes on a server starts with a header line, which r
 # <command>-managed v1 sha256:3f2a… · {brand} {applet.deploy} · shop · production · do not edit: edits show as drift
 ```
 
-Its name starts with `<command>-`, after {brand}'s command name, and it lives in one of these folders: `/etc/nginx/sites-available/`, `/etc/php/<version>/fpm/pool.d/`, `/etc/supervisor/conf.d/`, `/etc/cron.d/` and `/etc/letsencrypt/renewal-hooks/deploy/`. {brand} writes nowhere else, and never touches a file in those folders whose name doesn't start that way.
+Its name starts with `<command>-`, after {brand}'s command name, and it lives in one of these folders:
+
+- **Sites, workers, cron and TLS:** `/etc/nginx/sites-available/`, `/etc/php/<version>/fpm/pool.d/`, `/etc/supervisor/conf.d/`, `/etc/cron.d/` and `/etc/letsencrypt/renewal-hooks/deploy/`.
+- **[Provisioning](./provisioning.md):** `/etc/ssh/sshd_config.d/` (`00-<command>-keys.conf` and `00-<command>-hardening.conf`), the deploy user's keys in `/etc/ssh/<command>-keys/<user>`, `/etc/systemd/system/` (the swap unit), `/etc/apt/apt.conf.d/`, `/etc/apt/sources.list.d/`, and its profile, `/etc/<command>/provision.conf`.
+- **[Backups](./backups.md):** a timer and a service in `/etc/systemd/system/`, and the script they run, `/usr/local/lib/<command>/backup-<name>.sh`.
+- **[Heartbeats](./heartbeats.md):** a timer and a service in `/etc/systemd/system/`.
+
+{brand} never touches a file in those folders whose name doesn't start that way, except the few named above. Besides its managed files, it writes only:
+
+- the releases and the deploy logs, in the environment's deploy path (see [Releases](./releases.md));
+- a backup's dumps, in `/var/backups/<command>/<name>/`;
+- a heartbeat's URL, in `/etc/<command>/heartbeat-<name>.conf`, which only root can read and no change set shows;
+- the swap file, `/var/lib/<command>/swapfile`, when provisioning adds swap;
+- the line of a [push-to-deploy](./push-to-deploy.md) key, in the deploy user's `~/.ssh/authorized_keys`.
+
+Packages it installs put their own files where the system's package manager does.
 
 The **Managed files** of each section say how each file compares, with what to do:
 

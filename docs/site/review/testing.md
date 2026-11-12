@@ -49,7 +49,7 @@ The next step to test shows **Pass** and **Fail**, with **Blocked** and **N/A** 
 
 <DocsScreenshot name="review-checklist" alt="The Smoke test checklist: Sign in as the seeded admin Passed, Refund two orders at once Failed with the note The second order stays paid, Pass and Fail on the next step, and Add a step below" caption="The checklist" light-only />
 
-- **Show details** opens a step's detail, when the checklist gives one.
+- The arrow beside a step's title, **Show the details of "**_step_**"**, opens the step's detail, when the checklist gives one.
 - **Notes**: a note field (**What did you see?**) opens when you choose **Fail** or **Blocked**; **Add a note** opens one on any step. Notes save as you type, and show as their first line once you leave them; click it to edit.
 - **Add a step** adds a step of your own, marked **Added by the tester** here and on GitHub.
 

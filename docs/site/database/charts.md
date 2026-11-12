@@ -8,6 +8,8 @@ Run a query, then press **Chart** on the result's toolbar, or choose **Chart the
 
 **Show** switches between the **Chart** and its **Data**.
 
+<DocsScreenshot name="chart" alt="A query tab on local.sqlite with SELECT status, total FROM orders, and its Chart tab: a bar chart of the sum of total for each status, with the chart type, X axis and series settings beside it" caption="A chart of a query's result" light-only />
+
 ## Change the chart
 
 - **Chart type**: bar, line, area, scatter or pie.

@@ -31,7 +31,7 @@ Open it from the bar on the left of the window, or with <kbd>⌥⌘1</kbd> / <kb
 
 - [Open a table](./data-grid.md#open-a-table) and page through it, however big, with [row counts](./data-grid.md#pages-and-row-counts).
 - [Sort](./data-grid.md#sort), [filter](./data-grid.md#filter) with nested conditions, and [arrange the columns](./data-grid.md#columns).
-- [Edit data](./data-grid.md#edit-data): edits are staged, and you [review the exact SQL and commit](./data-grid.md#review-and-commit) in one transaction.
+- [Edit data](./data-grid.md#edit-data): edits are staged, and you [review the exact SQL and save](./data-grid.md#review-and-save) in one transaction.
 - [Edit several rows](./data-grid.md#edit-several-rows) at once, and [paste rows](./data-grid.md#paste-as-new-rows) from a spreadsheet as new rows.
 - [Foreign keys](./data-grid.md#foreign-keys): follow one to the row it points to, [pick a value](./data-grid.md#pick-a-value) from the referenced table, and see the [rows that reference a row](./data-grid.md#rows-that-reference-a-row).
 - [Row details](./data-grid.md#row-details): a row as a form, one field per column.

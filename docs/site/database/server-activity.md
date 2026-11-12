@@ -6,6 +6,8 @@ Server activity shows what is running on a connection's server right now: its se
 
 Choose **Server activity** in the **Connection** menu, from the connection's right-click menu in the object tree, or from the command palette. It opens in a tab of its own. Refresh it with <kbd>⌘R</kbd> / <kbd>Ctrl+R</kbd>, or turn on **Auto-refresh** every 2, 5 or 10 seconds.
 
+<DocsScreenshot name="server-activity" alt="The Server activity tab on prod-eu, Sessions view: session 4101 of shop_app selected, with session 4102 waiting for it shown under it, and the details: Copy statement, Open in query tab, Explain, Stop this session's query and End session on the server, its UPDATE orders statement, and Blocking 4102" caption="Server activity: Sessions" light-only />
+
 ## Sessions, locks and the server
 
 **View** switches between three lists:

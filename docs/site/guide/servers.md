@@ -6,7 +6,7 @@ Servers are saved on your computer only. They never go into a project file: each
 
 ## Settings → Servers
 
-Open **Settings** (<kbd>⌘,</kbd> / <kbd>Ctrl+,</kbd>) and choose **Servers**, or click **Add server** under **Servers** on [Home](./home.md).
+Open **Settings** (<kbd>⌘,</kbd> / <kbd>Ctrl+,</kbd>), choose **Servers**, and click **New server**.
 
 <DocsScreenshot name="settings-servers" alt="Settings, Servers section: the server shop-prod, deploy@shop-prod.example.com via 1 jump host, tagged Production, with Test, Edit and Delete server…, and the test result Connected. Round trip in milliseconds" caption="Settings: Servers" />
 

@@ -22,9 +22,9 @@ The tag decides how careful {brand} is there, and how it looks: each tag has its
 | **Destructive** | Deleting a server, a database or a site; code that looks destructive, on a protected environment |
 | **Run code**    | Running a scratchpad at Read-only or as a Dry run, which don't keep database changes             |
 | **Deploy**      | A release, a rollback, running migrations                                                        |
-| **Provision**   | Creating, resizing or destroying servers; firewall and key changes                               |
+| **Provision**   | Provisioning a server; installing PHP or a service; firewall changes                             |
 
-A scratchpad run in {applet.code} is **Run code** at the **Read-only** and **Dry run** levels, and **Write** at the **Write** level or when it applies a dry run. On production, runs start at **Read-only**. [Run levels](../code/query-lens.md#run-levels) explains them. **Deploy** covers a deploy or a rollback in [{applet.deploy}](../deploy/index.md), whose plan is its preview (see [Approve and go live](../deploy/deploying.md#approve-and-go-live)). **Provision** is for an applet still to come; you can set its rungs already.
+A scratchpad run in {applet.code} is **Run code** at the **Read-only** and **Dry run** levels, and **Write** at the **Write** level or when it applies a dry run. On production, runs start at **Read-only**. [Run levels](../code/query-lens.md#run-levels) explains them. **Deploy** covers a deploy or a rollback in [{applet.deploy}](../deploy/index.md), whose plan is its preview (see [Approve and go live](../deploy/deploying.md#approve-and-go-live)). **Provision** covers changing a server in {applet.deploy}: [provisioning](../deploy/provisioning.md) it, installing PHP or a [service](../deploy/services.md), and [firewall](../deploy/firewall.md) changes. Each shows its change set first (see [Review changes](../deploy/servers.md#review-changes)).
 
 ## The rungs
 

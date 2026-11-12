@@ -1,8 +1,8 @@
 import type { Locator, Page } from 'playwright';
 
 // What every screenshot scene shares: the Scene shape and the steps several scenes take. A section's scenes live in
-// their own file beside this one (suite.ts, connect.ts, data.ts, code.ts, sites.ts, deploy.ts, deploy-servers.ts,
-// review.ts); ../screenshots.ts runs them.
+// their own file beside this one (suite.ts, connect.ts, data.ts, data-tools.ts, code.ts, sites.ts, deploy.ts,
+// deploy-servers.ts, review.ts); ../screenshots.ts runs them.
 
 export interface Clip {
   x: number;
@@ -51,7 +51,10 @@ export const USERS_SCRATCHPAD = '0191f0a0-0000-7000-8000-00000000d001';
 
 export type DocsWindow = Window & {
   __docs: {
-    shell: { services: { get(id: 'executionConfirm'): { confirm(request: unknown): Promise<boolean> } } };
+    shell: {
+      services: { get(id: 'executionConfirm'): { confirm(request: unknown): Promise<boolean> } };
+      commands: { execute(id: string, args?: unknown): Promise<unknown> };
+    };
   };
 };
 
@@ -187,6 +190,41 @@ export async function openTable(page: Page, schema: string, name: string): Promi
   await page.keyboard.type(name);
   await page.getByTestId(`openAnything.item.object.${schema}.${name}`).click();
   await page.getByTestId('tableBrowser.status.range').getByText('Rows 1–').waitFor();
+}
+
+/**
+ * Starts an app command without waiting for it: a command that opens a dialog or a tab resolves only once that closes.
+ */
+export function startCommand(page: Page, id: string, args?: unknown): void {
+  void page.evaluate(
+    ([command, value]) => (window as unknown as DocsWindow).__docs.shell.commands.execute(command, value),
+    [id, args] as const,
+  );
+}
+
+/** Opens a query tab with this SQL (the command Open in new query tab runs) and waits for its editor. */
+export async function newQuery(page: Page, sql: string): Promise<void> {
+  startCommand(page, 'query.newTab', { sql });
+  await page.locator('[data-testid="query.editor"] .cm-content').waitFor();
+}
+
+export async function focusEditorAt(page: Page, position: 'start' | 'end'): Promise<void> {
+  await page.locator('[data-testid="query.editor"] .cm-content').click();
+  await page.keyboard.press(position === 'end' ? 'ControlOrMeta+End' : 'ControlOrMeta+Home');
+}
+
+/** Hides the object tree (⌘B / Ctrl+B), so the tab has the window's width. */
+export async function hideSidebar(page: Page): Promise<void> {
+  await page.keyboard.press('ControlOrMeta+B');
+  await page.getByTestId('explorer.header.name').waitFor({ state: 'hidden' });
+}
+
+/** Opens local.sqlite from Open Anything (no prompts: it's a local file). */
+export async function openLocal(page: Page): Promise<void> {
+  await showOpenAnything(page);
+  await page.keyboard.type('local.sqlite');
+  await page.getByTestId(`openAnything.item.connection.${LOCAL_SQLITE}`).click();
+  await page.getByTestId('explorer.header.name').waitFor();
 }
 
 /** Opens prod-eu from Open Anything, accepting its SSH host key and typing the password it asks for. */

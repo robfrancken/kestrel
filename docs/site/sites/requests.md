@@ -36,9 +36,9 @@ A request opens on its **Request** tab. **Response**, **Queries**, **Logs**, **E
 
 ## Explain a captured query {#explain}
 
-A captured query's plan comes from {applet.database}, the same way as a query from {applet.code}'s query lens ([Explain and open in {applet.database}](../code/query-lens.md#explain)): **Copy SQL** from the request, paste it into a query tab on a connection to the site's database, then **Show plan**. Only the plan runs (`EXPLAIN`, never `EXPLAIN ANALYZE`), through the connection's [safe mode](../database/safety.md).
+**Explain in {applet.database}** on a captured query opens it in a query tab in {applet.database}, with its captured values filled in, as [{applet.code}'s query lens](../code/query-lens.md#explain) does. It opens on the connection linked to the site's environment, or asks you to pick one of your saved connections that fits, then shows the banner **Opened to show this statement's plan. Nothing has run yet.** Click **Show plan** to see its [plan](../database/query-plans.md). Only the plan is asked for, never `EXPLAIN ANALYZE`, through the connection's [safe mode](../database/safety.md).
 
-A query whose values were cut or redacted shows the plan of other values, so its SQL says so.
+The button is off, and says why, when a value was cut or redacted when it was captured, since the plan would be for other values, or when the query uses named placeholders whose names the capture doesn't keep. It doesn't show when none of your saved connections fits the query's database.
 
 ## Redaction
 

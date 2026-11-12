@@ -8,6 +8,8 @@ Choose **Users & roles** in the **Connection** menu, from the connection's right
 
 It works on PostgreSQL, MySQL and MariaDB.
 
+<DocsScreenshot name="users" alt="The Users & roles tab on prod-eu with shop_app selected on its Privileges grid for the shop database and public schema, SELECT on everything in public staged as a grant, and Review changes showing one change" caption="Users & roles" light-only />
+
 ## Add or change an account
 
 - **New user** and **New role** add an account. **From template…** starts from a common one, such as **Read-only app user**, **Read/write app user** or **Migration user**.

@@ -2,7 +2,7 @@
 
 {applet.code} ({applet.code.descriptor}) is the {brand} applet for running PHP against your app. Write a few lines in a scratchpad, press <kbd>⌘↩</kbd> / <kbd>Ctrl+Enter</kbd>, and see what they return as a tree, with their dumps, their output and every SQL query they ran, read through the query lens. It runs Laravel apps and plain PHP, on your computer, in a Docker Compose service or on a server over SSH, in the environment you're working in. Every feature is free.
 
-Open it from the applet rail on the left of the window, or with <kbd>⌥⌘2</kbd> / <kbd>Ctrl+Alt+2</kbd>. It works best with a [Project](../guide/projects.md) open: the Project gives it its scratchpads, its environments and where each environment runs code.
+Open it from the sidebar on the left of the window, or with <kbd>⌥⌘2</kbd> / <kbd>Ctrl+Alt+2</kbd>. It works best with a [Project](../guide/projects.md) open: the Project gives it its scratchpads, its environments and where each environment runs code.
 
 <DocsScreenshot name="code-run" alt="{applet.code} with the shop Project's users scratchpad open: the scratchpads list, the header saying it runs in Docker (laravel.test) in Local for shop, with Changes to data set to Are kept and Run, PHP code in the editor with 3 queries marked on line 1, and the returned User #42 model as a tree, with its posts opened" caption="A run, on the Result tab" />
 

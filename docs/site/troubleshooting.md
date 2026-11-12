@@ -77,9 +77,9 @@ The Projects overview shows the line and the problem. Until you fix the file, th
 - It contains something that must never be committed, such as a `password`, `token`, `user` or a connection id. Remove it: each person links their own connections and servers.
 - A team floor under `safety` names an environment the file doesn't have, or a rung or kind of action {brand} doesn't know. See [Team floors](./guide/safety.md#team-floors).
 
-### "Folder not found"
+### "Folder missing"
 
-The Project's folder was moved, renamed or deleted. Click **Locate…** in the Projects overview, or **Locate folder…** on Home, and choose where it is now. Until then, the Project can't be chosen in the title bar.
+The Project's folder was moved, renamed or deleted. Click **Locate…** in the Projects overview, and choose where it is now. Until then, the Project can't be chosen in the title bar.
 
 ### An action is refused: "… doesn't allow … actions"
 

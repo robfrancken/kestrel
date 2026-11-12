@@ -8,7 +8,7 @@ The rest of the window, such as the title bar, the status bar, the panels and no
 
 The sidebar's **Objects** panel shows what's in the database. At the top are the connection's name, its environment in words after a coloured dot, the engine and server version, and where it points.
 
-<DocsScreenshot name="explorer" alt="The Objects panel for prod-eu: the connection's header, the database switcher, Filter objects, and the public schema with its tables folded and its views, materialized views, functions, procedures, triggers, sequences and types listed" caption="The object tree" />
+<DocsScreenshot name="explorer" alt="The Objects panel for prod-eu: the connection's header, the database switcher, Find a table, and the public schema with its tables folded and its views, materialized views, functions, procedures, triggers, sequences and types listed" caption="The object tree" />
 
 Objects are grouped by kind: **Tables** (with their **Partitions** under them), **Views**, **Materialized views**, **Foreign tables**, **Functions**, **Procedures**, **Triggers**, **Sequences** and **Types**, depending on what the engine has. Each group shows how many objects it holds. On PostgreSQL, the tree starts with your schemas; on MySQL and MariaDB, with your databases.
 
@@ -21,7 +21,7 @@ The tree loads each level only when you open it, so it stays quick with tens of 
 
 ### Filter the tree
 
-Type in **Filter objects** above the tree. It narrows the tree to names that contain what you typed, and highlights the match. In very large schemas, {brand} also searches the database for objects you haven't opened yet.
+Type in **Find a table** above the tree. It narrows the tree to names that contain what you typed, and highlights the match. In very large schemas, {brand} also searches the database for objects you haven't opened yet.
 
 ### Choose which schemas to show
 

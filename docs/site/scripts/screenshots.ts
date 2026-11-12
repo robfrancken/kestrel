@@ -6,6 +6,7 @@ import { createServer } from 'vite';
 
 import { SCENES as CODE } from './screenshots/code.ts';
 import { SCENES as CONNECT } from './screenshots/connect.ts';
+import { SCENES as DATA_TOOLS } from './screenshots/data-tools.ts';
 import { SCENES as DATA } from './screenshots/data.ts';
 import { SCENES as DEPLOY_SERVERS } from './screenshots/deploy-servers.ts';
 import { SCENES as DEPLOY } from './screenshots/deploy.ts';
@@ -29,6 +30,7 @@ const SCENES: Scene[] = [
   ...SUITE,
   ...CONNECT,
   ...DATA,
+  ...DATA_TOOLS,
   ...CODE,
   ...SITES,
   ...DEPLOY,

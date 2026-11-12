@@ -151,6 +151,25 @@ export const SCENES: Scene[] = [
     },
     0,
   ),
+  framed(
+    ['deploy.recipe'],
+    {
+      // Uploading the code (deploy/upload.md): the top of Staging's recipe, with Code comes from set to This machine
+      // uploads.
+      name: 'deploy-upload',
+      scenario: 'deploy',
+      lightOnly: true,
+      async run(page) {
+        await openDeploy(page, 'staging');
+        await showTab(page, 'recipe');
+        await page.getByTestId('deploy.recipe.repository').waitFor();
+        await page.getByTestId('deploy.recipe.source.upload').click();
+        await page.getByTestId('deploy.recipe.repository').waitFor({ state: 'detached' });
+        await settle(page);
+      },
+    },
+    0,
+  ),
   {
     // Staging: Production has no site, so no nginx logs.
     name: 'deploy-logs',

@@ -6,6 +6,8 @@ A snippet is a piece of SQL you use often, kept with a short prefix. Type the pr
 
 Choose **Show snippets** in the **View** menu or the command palette. The **Snippets** panel opens on the right, with the snippets for **This connection** first, then those for **All connections**. Search to find one.
 
+<DocsScreenshot name="snippets" alt="A query tab on local.sqlite with the Snippets panel on the right: Recent orders under This connection, and Select all, Count rows and Update by id under All connections" caption="The Snippets panel" light-only />
+
 ## Add a snippet
 
 Choose **New snippet…** in the panel or the command palette, then fill in:

@@ -59,15 +59,24 @@ You can change your results and sign off the same session again. Each sign-off p
 
 ## What stays on your computer
 
-{applet.review} contacts only GitHub, at the host you [signed in to](./accounts.md), over HTTPS, and only after you've signed in. It reads the repository, its open pull requests, the one you open, its comments, and the project file on the base branch; what changed between two commits, to know which steps to [test again](./testing.md#new-commits); the base branch's rules, for the [warnings before you test](./pull-requests.md#before-you-test); the check runs, statuses and reviews of a commit, for the [deploy gate](./deploy-gate.md); and the pull requests waiting for your review, for [Home](./links.md#home). It writes only the review, the check run or status, and the summary comment, when you press **Post**, and a [withdrawal](./testing.md#a-new-base), when you press **Withdraw**. Nothing else writes to GitHub: not **Update**, not the notifications, the deploy gate, Home or a link.
+{applet.review} contacts only GitHub, or [GitLab](./gitlab.md), at the host you [signed in to](./accounts.md), over HTTPS, and only after you've signed in. It reads the repository, its open pull requests, the one you open, its comments, and the project file on the base branch; what changed between two commits, to know which steps to [test again](./testing.md#new-commits); the base branch's rules, for the [warnings before you test](./pull-requests.md#before-you-test); the check runs, statuses and reviews of a commit, for the [deploy gate](./deploy-gate.md); and the pull requests waiting for your review, for [Home](./links.md#home).
+
+It writes only when you press a button that posts, after its preview:
+
+- a sign-off: the review, the check run or status, and the summary comment, when you press **Post** (on GitLab, the approval, the note and the commit status);
+- a [withdrawal](./testing.md#a-new-base), when you press **Withdraw**;
+- a [finding](./findings.md#post-a-finding), as a comment on the pull request or as an issue, when you press **Post this comment** or **Create this issue**;
+- an [exploratory session's wrap-up](./exploratory.md#wrap-up), as one comment, when you press **Post comment**.
+
+Nothing else writes to GitHub or GitLab: not **Update**, not the notifications, the deploy gate, Home or a link.
 
 What it posts is what you saw in the preview: your verdict and summary, each step's title, result and note, the checklist's name and where it came from, your login, your operating system and browser, and the address you tested at, without anything after a `?` or `#`.
 
 Everything else stays on your computer:
 
 - Your sessions, results and notes until you post them, in {brand}'s data folder.
-- Your [screenshots](./evidence.md), which are never uploaded.
-- Your GitHub tokens, encrypted, sent only to their own host.
+- Your [screenshots](./evidence.md) and [captures](./review-window.md#captures), which are never uploaded, also when a finding that holds them is posted.
+- Your GitHub and GitLab tokens, encrypted, sent only to their own host.
 - Your copy of the project, its project file, and anything in the site you tested.
 
 {brand} has no server of its own, and sends nothing anywhere else. **Settings → Network** lists every host {brand} has contacted; see [Network](../guide/settings.md#network).

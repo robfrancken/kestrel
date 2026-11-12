@@ -61,7 +61,7 @@ Closing the tab without saving asks whether to discard your changes; the file in
 
 ## The editor
 
-The editor highlights PHP, and uses the font, size, tab size, line numbers, word wrap and completion settings in **Settings → Editor** (see [Settings](../guide/settings.md)). Start the code with `<?php` or not: both work.
+The editor highlights PHP, and uses the font, size, tab size, line numbers, word wrap and completion settings in **Settings → Code editor** (see [Settings](../guide/settings.md#code-editor)). Start the code with `<?php` or not: both work.
 
 As you type, it completes PHP's keywords and built-in functions, and the classes of the Project. A class completes to its short name, with its namespace beside it: you can write `Order` instead of `App\Models\Order` without a `use` statement, as in Laravel's `php artisan tinker`.
 

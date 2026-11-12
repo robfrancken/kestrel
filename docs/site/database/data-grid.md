@@ -46,30 +46,30 @@ Drag a column's edge to resize it, and drag its header to move it. Use the colum
 
 ## Edit data
 
-Edits are staged first. Nothing changes in the database until you review the SQL and commit.
+Edits are staged first. Nothing changes in the database until you review the SQL and save.
 
 - **Edit a cell:** select it and press <kbd>Enter</kbd> or <kbd>F2</kbd>, or just start typing.
 - **Add a row:** <kbd>⌘I</kbd> on macOS, <kbd>Ctrl+I</kbd> on Windows and Linux. New rows appear at the end.
-- **Duplicate or delete rows:** select them and use **Duplicate selected rows** or **Mark selected rows for deletion** in the toolbar, or the right-click menu. Both only stage the change until you commit. Click a row's number to select the whole row, and Shift-click another to select the rows between.
+- **Duplicate or delete rows:** select them and use **Duplicate selected rows** or **Mark selected rows for deletion** in the toolbar, or the right-click menu. Both only stage the change until you save. Click a row's number to select the whole row, and Shift-click another to select the rows between.
 - **Set NULL or DEFAULT:** right-click the cell.
 - **Paste** a block of cells copied from a spreadsheet or another grid. It fills existing rows first, and any extra rows become new rows.
 - **Paste as new rows:** <kbd>⇧⌘V</kbd> on macOS, <kbd>Ctrl+Shift+V</kbd> on Windows and Linux, or **Paste as new rows…** in the right-click menu. See [Paste as new rows](#paste-as-new-rows).
 - **Edit several rows at once:** select them and use the row detail panel. See [Edit several rows](#edit-several-rows).
 - **Undo and redo** staged changes with <kbd>⌘Z</kbd> and <kbd>⇧⌘Z</kbd> on macOS, or <kbd>Ctrl+Z</kbd> and <kbd>Ctrl+Shift+Z</kbd> (or <kbd>Ctrl+Y</kbd>) on Windows and Linux.
 
-Changed cells are highlighted, rows marked for deletion are struck through, and the toolbar shows how many changes are waiting, with **Review and commit** and **Discard 3 changes** (it asks first, and the discard can't be undone). {brand} warns you about problems it can see in advance, such as a new row that leaves a required column empty.
+Changed cells are highlighted, rows marked for deletion are struck through, and the header says how many changes are waiting, such as **3 changes aren't saved yet.**, with **Undo changes** (it asks first, and this can't be undone) and **Review 3 changes**. {brand} warns you about problems it can see in advance, such as a new row that leaves a required column empty.
 
-<DocsScreenshot name="table-edit" alt="The orders table with two changed cells highlighted, row 6 struck through for deletion, and 3 changes, Review and commit and Discard 3 changes in the toolbar" caption="The table browser, with changes waiting" light-only />
+<DocsScreenshot name="table-edit" alt="The orders table with two changed cells highlighted, row 6 struck through for deletion, and 3 changes aren't saved yet, Undo changes and Review 3 changes in the header" caption="The table browser, with changes waiting" light-only />
 
-### Review and commit
+### Review and save
 
-Click **Review and commit**, or press <kbd>⌘S</kbd> on macOS or <kbd>Ctrl+S</kbd> on Windows and Linux. **Review changes** shows every statement that will run, exactly as it will run. **Commit 3 changes** runs them all in one transaction: either every change is saved or none is. **Keep editing** goes back to the grid with the changes still staged, and **Discard 3 changes** throws them away.
+Click **Review 3 changes**, or press <kbd>⌘S</kbd> on macOS or <kbd>Ctrl+S</kbd> on Windows and Linux. **Save 3 changes to orders?** lists each change, and **Show the SQL that runs** shows every statement exactly as it will run. **Save 3 changes** runs them all in one transaction: either every change is saved or none is. **Keep editing** goes back to the grid with the changes still staged, and **Undo changes** throws them away.
 
-<DocsScreenshot name="table-review" alt="Review changes, listing a DELETE and two UPDATE statements on orders, with Keep editing, Discard 3 changes and Commit 3 changes" caption="Review changes" light-only />
+<DocsScreenshot name="table-review" alt="Save 3 changes to orders?, listing two changed values and a deleted row, with the SQL shown: a DELETE and two UPDATE statements, and Keep editing, Undo changes and Save 3 changes" caption="Saving changes" light-only />
 
 On a production connection, or when safe mode asks for it, you confirm before the changes run. See [Safe mode](./safety.md).
 
-If you close the tab, or change the page, sort or filters, with changes still waiting, {brand} asks whether to **Review and commit**, **Discard changes**, or **Cancel** and keep them.
+If you close the tab, or change the page, sort or filters, with changes still waiting, {brand} asks **Save changes to orders?**: **Review changes**, **Undo changes**, or **Cancel** to keep them.
 
 ### Edit several rows
 

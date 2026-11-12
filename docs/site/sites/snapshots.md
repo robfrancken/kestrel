@@ -6,6 +6,8 @@ A [branch site](./branches.md) with its own database keeps snapshots of it, such
 
 On the branch site's page, click **Logs, requests and details**, then the **Snapshots** tab. It lists the snapshots of the branch's database, newest first, each with where it came from (**Taken by you**, **After seeding**, **Before migrating** or **For a review step**), when, and its size.
 
+<DocsScreenshot name="sites-snapshots" alt="The site page of feature-x, shop's branch site, on its Snapshots tab: two snapshots of its database, After seeding and Before the refunds migration, each with Restore… and Remove…" caption="A branch site's Snapshots tab" light-only />
+
 Only branch sites have the tab, and only a branch with a database of its own has snapshots in it.
 
 ## Restore or remove one

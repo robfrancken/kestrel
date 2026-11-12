@@ -16,6 +16,8 @@ In the [Recipe tab](./recipe.md#the-recipe-tab), set **Code comes from** to **Th
 }
 ```
 
+<DocsScreenshot name="deploy-upload" alt="The Recipe tab of Staging with the Zero downtime strategy and Code comes from set to This machine uploads, with its note on what goes up" caption="The recipe, uploading the code" light-only />
+
 Uploading needs the **Zero downtime** strategy: a [script](./recipe.md#script) deploy always fetches. [Push-to-deploy](./push-to-deploy.md) runs on GitHub, not your computer, so it refuses a recipe that uploads.
 
 ## What goes up

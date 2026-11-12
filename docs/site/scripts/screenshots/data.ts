@@ -3,13 +3,15 @@ import type { Page } from 'playwright';
 import {
   blur,
   clickInGrid,
-  LOCAL_SQLITE,
+  focusEditorAt,
+  hideSidebar,
+  newQuery,
   nudgeClock,
+  openLocal,
   openProdEu,
   openTable,
   press,
   runCommand,
-  showOpenAnything,
   typeInto,
   waitOutToast,
   type Scene,
@@ -23,24 +25,11 @@ import {
 const SQL_FILES_KEY = 'suite.mock.v1.files.sqlFiles';
 const ORDERS_SQL = '/mock/project/queries/orders.sql';
 
-type AppWindow = Window & {
-  __docs: { shell: { commands: { execute(id: string, args?: unknown): Promise<unknown> } } };
-};
-
-/** Opens local.sqlite from Open Anything (no prompts: it's a local file). */
-async function openLocal(page: Page): Promise<void> {
-  await showOpenAnything(page);
-  await page.keyboard.type('local.sqlite');
-  await page.getByTestId(`openAnything.item.connection.${LOCAL_SQLITE}`).click();
-  await page.getByTestId('explorer.header.name').waitFor();
-}
-
 /** Opens a table of local.sqlite with the sidebar hidden, so the grid and its status line have the window. */
 async function openLocalTable(page: Page, name: string): Promise<void> {
   await openLocal(page);
   await openTable(page, 'main', name);
-  await page.keyboard.press('ControlOrMeta+B');
-  await page.getByTestId('explorer.header.name').waitFor({ state: 'hidden' });
+  await hideSidebar(page);
 }
 
 const cell = (page: Page, row: number, column: string) =>
@@ -90,20 +79,6 @@ async function sortBy(page: Page, column: string, direction: 'ASC' | 'DESC'): Pr
       ),
     ['tableBrowser.status.sql', sorted.source] as const,
   );
-}
-
-/** Opens a query tab with this SQL (the command Open in new query tab runs) and waits for its editor. */
-async function newQuery(page: Page, sql: string): Promise<void> {
-  void page.evaluate(
-    (text) => (window as unknown as AppWindow).__docs.shell.commands.execute('query.newTab', { sql: text }),
-    sql,
-  );
-  await page.locator('[data-testid="query.editor"] .cm-content').waitFor();
-}
-
-async function focusEditorAt(page: Page, position: 'start' | 'end'): Promise<void> {
-  await page.locator('[data-testid="query.editor"] .cm-content').click();
-  await page.keyboard.press(position === 'end' ? 'ControlOrMeta+End' : 'ControlOrMeta+Home');
 }
 
 const resultTabs = (page: Page) =>
