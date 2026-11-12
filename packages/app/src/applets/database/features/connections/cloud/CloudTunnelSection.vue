@@ -20,7 +20,7 @@ const cloud = useCloudFormStore();
 const { t } = useI18n();
 
 const kind = computed<TunnelKind | 'none'>(() => store.draft?.tunnel?.kind ?? 'none');
-const sshSet = computed(() => (store.draft?.ssh?.hops.length ?? 0) > 0);
+const sshSet = computed(() => store.sshOn);
 
 function choose(next: string): void {
   const draft = store.draft;

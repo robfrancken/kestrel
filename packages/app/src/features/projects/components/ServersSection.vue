@@ -132,16 +132,19 @@ const outcomeOf = (serverId: string): TestOutcome | null => {
         >
           <p class="font-medium">{{ t('projects.servers.inUse') }}</p>
           <ul class="text-text-2 list-disc pl-5 text-xs">
-            <template
+            <li
               v-for="use in blocked.uses"
               :key="use.kind === 'projectLink' ? `${use.projectId}.${use.environmentKey}` : use.connectionId"
             >
-              <li v-if="use.kind === 'projectLink'">
-                {{
-                  t('projects.servers.usedBy', { project: use.projectName, environment: use.environmentKey })
-                }}
-              </li>
-            </template>
+              {{
+                use.kind === 'projectLink'
+                  ? t('projects.servers.usedBy', {
+                      project: use.projectName,
+                      environment: use.environmentKey,
+                    })
+                  : t('projects.servers.usedByConnection', { connection: use.connectionName })
+              }}
+            </li>
           </ul>
         </div>
       </li>
