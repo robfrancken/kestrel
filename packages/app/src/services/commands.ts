@@ -11,7 +11,22 @@ import type {
 } from '../shell/types';
 import { handoffArgs } from './handoffs';
 
-export interface CommandRegistry extends CommandService {
+/** Translates an i18n key, filling named params; a key with no string comes back as itself. */
+export type Translate = (key: string, params?: Readonly<Record<string, string | number>>) => string;
+
+/**
+ * A command's title in the interface language, its params filled. Every list of commands (the palette, the keymap
+ * editor, the menu bar, a notification's action) translates titles here, so `titleParams` always applies.
+ */
+export function commandTitle(
+  command: Pick<CommandDefinition<unknown>, 'title' | 'titleParams'>,
+  t: Translate,
+): string {
+  return command.titleParams ? t(command.title, command.titleParams) : t(command.title);
+}
+
+/** The shell's command service, less `titleOf`: the shell fills that in, as it needs the interface language. */
+export interface CommandRegistry extends Omit<CommandService, 'titleOf'> {
   /**
    * Runs a command from a source. Palette, keybinding and menu runs respect `when` and the applet on screen; API
    * runs don't, and an API run of another applet's command switches to that applet first (spec 03 §7.1).
@@ -101,13 +116,13 @@ function keywordScore(keywords: string, query: string): number | null {
 export function rankCommands(
   commands: readonly CommandDefinition<unknown>[],
   query: string,
-  t: (key: string) => string,
+  t: Translate,
 ): RankedCommand[] {
   const byTitle: RankedCommand[] = [];
   const byKeyword: RankedCommand[] = [];
   for (const command of commands) {
     const category = command.category ? t(command.category) : '';
-    const title = t(command.title);
+    const title = commandTitle(command, t);
     const match = fuzzyMatch(`${category} ${title}`, query) ?? fuzzyMatch(title, query);
     if (match) {
       byTitle.push({ command, title, category, score: match.score });
@@ -185,7 +200,6 @@ export function createCommands(
       [...registry.commands.values()].filter(
         (c) => c.verb !== undefined && appletPresent(c) && (c.when?.(context) ?? true),
       ),
-    titleOf: (id) => registry.commands.get(id)?.title,
     handoffsFor: (target) =>
       [...registry.commands.values()].filter((c) => {
         const kinds = c.handoff?.kinds;

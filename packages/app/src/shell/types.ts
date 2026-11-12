@@ -104,6 +104,12 @@ export interface CommandDefinition<A> {
   id: string;
   /** i18n key. */
   title: string;
+  /**
+   * Values for the title's placeholders, already text (an applet's name, a number), not i18n keys: commands that share
+   * a title key tell themselves apart with them ("Switch to {applet}"). Translate a title with `commandTitle`
+   * (`services/commands.ts`), so they always apply.
+   */
+  titleParams?: Readonly<Record<string, string | number>>;
   category?: string;
   /**
    * i18n key of the other words people search the palette for this command by, comma-separated ("dump, pg_dump" for
@@ -411,7 +417,7 @@ export interface TabService {
 export interface CommandService {
   execute<A>(id: string, args?: A): Promise<unknown>;
   exists(id: string): boolean;
-  /** The command's title, an i18n key; undefined when no command has that id. */
+  /** The command's title, translated, its params filled; undefined when no command has that id. */
   titleOf(id: string): string | undefined;
   /**
    * Hand-off commands for a link kind, or for a whole environment, whose applet is present (suite integration §5.5).

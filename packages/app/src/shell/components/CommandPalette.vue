@@ -4,7 +4,7 @@ import { computed, shallowRef, watch, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { errorText } from '#app/shared/error-text';
-import { rankCommands, rankVerbs } from '#app/services/commands';
+import { commandTitle, rankCommands, rankVerbs, type Translate } from '#app/services/commands';
 import { fuzzyMatch } from '#app/services/fuzzy';
 import HighlightedText from '#app/shared/components/palette/HighlightedText.vue';
 import PaletteFrame from '#app/shared/components/palette/PaletteFrame.vue';
@@ -30,7 +30,7 @@ const highlighted = shallowRef(0);
 /** The window's Project environment and its links, fetched when the palette opens. */
 const scope = shallowRef<ResolvedEnvironment | null>(null);
 
-const label = (key: string): string => (i18n.te(key) ? t(key) : key);
+const label: Translate = (key, params) => (i18n.te(key) ? (params ? t(key, params) : t(key)) : key);
 
 interface Entry {
   key: string;
@@ -60,7 +60,7 @@ const verbEntries = computed((): Entry[] => {
   const envelope = { projectId: current.project.id, environmentKey: current.environment.key, payload: {} };
   return rankVerbs(shell.commands.verbs(), query.value, label).map(({ command, phrase, argument }) => {
     const needs = command.verb?.needs;
-    const title = label(command.title);
+    const title = commandTitle(command, label);
     if (needs && !current.links.some((l) => l.applet === needs.applet && l.kind === needs.kind))
       return {
         key: `link:${command.id}`,

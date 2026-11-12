@@ -2,7 +2,7 @@ import type { MenuId, MenuModel, MenuModelItem } from '@suite/contracts';
 
 import type { Registry } from '../shell/registry';
 import type { ContextKeys, MenuContext, MenuContribution } from '../shell/types';
-import type { CommandRegistry } from './commands';
+import { commandTitle, type CommandRegistry, type Translate } from './commands';
 import { toAccelerator, type Keymap, type Platform } from './keybindings';
 
 // The native application menu (WP 0.4 item 15, spec 03 §7.3): built from the `app.*` menu contributions, commands
@@ -59,7 +59,7 @@ export function buildMenuModel(deps: {
   keymap: Keymap;
   context: ContextKeys;
   platform: Platform;
-  t: (key: string) => string;
+  t: Translate;
 }): MenuModel {
   const { registry, commands, keymap, context, platform, t } = deps;
   return {
@@ -78,7 +78,7 @@ export function buildMenuModel(deps: {
         items.push({
           type: 'command',
           commandId: entry.command,
-          label: t(entry.title ?? command?.title ?? entry.command),
+          label: entry.title ? t(entry.title) : command ? commandTitle(command, t) : t(entry.command),
           accelerator: chord ? toAccelerator(chord, platform) : null,
           enabled: commands.enabled(entry.command),
           ...(args === undefined ? {} : { args }),

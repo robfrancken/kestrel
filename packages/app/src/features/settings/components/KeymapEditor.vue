@@ -11,6 +11,7 @@ import {
 import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { commandTitle } from '#app/services/commands';
 import { parseChord, formatChord } from '#app/services/keybindings';
 import { useShellInternal } from '#app/shell/use-shell';
 import {
@@ -39,15 +40,19 @@ const recording = shallowRef<string | null>(null);
 const pending = shallowRef<{ id: string; spec: string; others: string[] } | null>(null);
 const error = shallowRef<string | null>(null);
 
-const label = (key: string | null): string => (key === null ? '' : i18n.te(key) ? t(key) : key);
-const titleOf = (id: string): string => label(shell.registry.commands.get(id)?.title ?? id);
+const label = (key: string | null, params?: Readonly<Record<string, string | number>>): string =>
+  key === null ? '' : i18n.te(key) ? (params ? t(key, params) : t(key)) : key;
+const titleOf = (id: string): string => {
+  const command = shell.registry.commands.get(id);
+  return command ? commandTitle(command, label) : id;
+};
 const overrides = computed<Overrides>(() => shell.settings.settings['keymap.overrides']);
 const rows = computed(() =>
   keymapRows(shell.registry.commands.values(), shell.keymap.value, overrides.value, platform),
 );
 const shown = computed(() =>
   rows.value.filter((row) =>
-    rowMatches(row, query.value, { title: label(row.title), category: label(row.category) }),
+    rowMatches(row, query.value, { title: titleOf(row.id), category: label(row.category) }),
   ),
 );
 const display = (spec: string): string => {
@@ -190,7 +195,7 @@ const testid = (row: KeymapRow, part: string): string => `settings.keymap.row.${
             <span v-if="row.category" class="text-text-2 mr-1" :data-testid="testid(row, 'category')"
               >{{ t('settings.keymap.category', { category: label(row.category) }) }}
             </span>
-            <span :data-testid="testid(row, 'title')">{{ label(row.title) }}</span>
+            <span :data-testid="testid(row, 'title')">{{ titleOf(row.id) }}</span>
           </span>
           <span class="text-text-3 font-mono text-xs">{{ row.id }}</span>
         </div>
@@ -214,7 +219,7 @@ const testid = (row: KeymapRow, part: string): string => `settings.keymap.row.${
           </span>
           <CommonButton
             variant="ghost"
-            :aria-label="t('settings.keymap.recordLabel', { command: label(row.title) })"
+            :aria-label="t('settings.keymap.recordLabel', { command: titleOf(row.id) })"
             :data-testid="`settings.keymap.${row.id}.record`"
             @click="startRecording(row.id)"
           >
@@ -223,7 +228,7 @@ const testid = (row: KeymapRow, part: string): string => `settings.keymap.row.${
           <CommonButton
             variant="ghost"
             :disabled="row.binding === null"
-            :aria-label="t('settings.keymap.unbindLabel', { command: label(row.title) })"
+            :aria-label="t('settings.keymap.unbindLabel', { command: titleOf(row.id) })"
             :data-testid="`settings.keymap.${row.id}.unbind`"
             @click="save(unbind(overrides, [row.id]))"
           >
@@ -232,7 +237,7 @@ const testid = (row: KeymapRow, part: string): string => `settings.keymap.row.${
           <CommonButton
             variant="ghost"
             :disabled="row.source === 'default'"
-            :aria-label="t('settings.keymap.resetLabel', { command: label(row.title) })"
+            :aria-label="t('settings.keymap.resetLabel', { command: titleOf(row.id) })"
             :data-testid="`settings.keymap.${row.id}.reset`"
             @click="save(resetOne(overrides, row.id))"
           >
@@ -250,7 +255,7 @@ const testid = (row: KeymapRow, part: string): string => `settings.keymap.row.${
             :data-testid="`settings.keymap.${row.id}.keep`"
             @click="save(unbind(overrides, row.conflicts))"
           >
-            {{ t('settings.keymap.keep', { command: label(row.title) }) }}
+            {{ t('settings.keymap.keep', { command: titleOf(row.id) }) }}
           </CommonButton>
         </div>
         <p

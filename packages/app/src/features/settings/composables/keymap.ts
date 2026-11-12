@@ -15,8 +15,7 @@ export type Overrides = Record<string, KeybindingSpec | null>;
 
 export interface KeymapRow {
   id: string;
-  /** i18n keys. */
-  title: string;
+  /** i18n key. */
   category: string | null;
   /** The binding shown, in the platform's style; null when unbound. */
   binding: string | null;
@@ -69,7 +68,7 @@ export function specFromEvent(
 
 /** One row per registered command, in registration order. */
 export function keymapRows(
-  commands: Iterable<{ id: string; title: string; category?: string | undefined }>,
+  commands: Iterable<{ id: string; category?: string | undefined }>,
   keymap: Keymap,
   overrides: Overrides,
   platform: Platform,
@@ -79,7 +78,6 @@ export function keymapRows(
     const conflicts = keymap.clashing(command.id);
     return {
       id: command.id,
-      title: command.title,
       category: command.category ?? null,
       binding: chord ? formatChord(chord, platform) : null,
       source: Object.hasOwn(overrides, command.id) ? 'user' : 'default',
