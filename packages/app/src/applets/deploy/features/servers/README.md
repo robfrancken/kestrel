@@ -72,7 +72,7 @@ the navigation: the sidebar's Servers group runs `deploy.openServer`, its UI sto
 - The sections, each through `ServerSection` (rows with their actions; the `sudoRequired` empty state instead without
   root or passwordless sudo):
   - `SitesTab`, `WorkersTab`, `CronTab`: an `EnvironmentCard` per linked environment, with its project file's
-    settings read-only, **Edit in recipe** (`deploy.openTarget`, for the window's own Project), what the Server holds,
+    settings read-only, **Edit in recipe** (`deploy.openTarget` at the Recipe tab, for the window's own Project), what the Server holds,
     and `ManagedFiles`: each managed file with its `DriftBadge`. A hand edit offers Apply (its change set shows the
     edit it replaces) or Keep live, whose sheet shows the hand edit itself: the diff from the text the Server's last
     job wrote there (the job whose file text has the hash the header names, from `deploy.jobs.list` and
@@ -111,7 +111,5 @@ the navigation: the sidebar's Servers group runs `deploy.openServer`, its UI sto
 
 ## Not yet
 
-- **Edit in recipe** runs `deploy.openTarget`, which opens the environment at its Activity: the Recipe tab is one
-  click further. Opening it at Recipe needs `deploy.openTarget` to take a sub-tab (the deploys feature's).
 - `UnifiedDiff.vue` is this feature's own. If another feature needs one, it moves to `packages/app/src/shared/`.
 - A plan is made only for the Server's own tag: a Project environment as its context waits for a way to pick one.

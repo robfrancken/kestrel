@@ -82,7 +82,8 @@ window keeps its choice (environment, sub-tab, open run) in `applets.deploy.data
 | -------------------------------------------------------------------------- | ---- | ---------------------------------------------------------------------------------- |
 | `deploy.deploy`                                                            | ⇧⌘D  | The Deploy sheet for the envelope's (or shown) environment, pre-filled; a link too |
 | `deploy.cancel`                                                            | ⌘.   | Cancel the shown run (asks while `migrate` runs), or discard its plan              |
-| `deploy.rollback`, `deploy.openTarget`, `deploy.runChecks`                 | —    | The environment's Releases, Activity, or Checks (which run)                        |
+| `deploy.rollback`, `deploy.runChecks`                                      | —    | The environment's Releases, or Checks (which run)                                  |
+| `deploy.openTarget`                                                        | —    | The environment at `{ payload: { tab? } }` (a target tab id), else its Activity    |
 | `deploy.openDeploy`, `deploy.openFailedDeploy`, `deploy.previewMigrations` | —    | Catalogue hand-offs: `{ payload: { deployId } }` opens the run                     |
 | `deploy.openServer`                                                        | —    | Hand-off `{ payload: { serverId, jobId?, provisionId? } }` opens the Server page   |
 | `deploy.runSmokeChecks`                                                    | —    | Hand-off `{ payload: { deployId } }` opens the run at its smoke checks; runs none  |

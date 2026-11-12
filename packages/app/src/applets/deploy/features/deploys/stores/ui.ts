@@ -27,6 +27,9 @@ export const TARGET_TABS = [
 ] as const;
 export type TargetTab = (typeof TARGET_TABS)[number];
 
+export const isTargetTab = (value: unknown): value is TargetTab =>
+  (TARGET_TABS as readonly unknown[]).includes(value);
+
 interface Saved {
   environmentKey: string | null;
   tab: TargetTab;
@@ -43,7 +46,7 @@ export function parseSaved(data: unknown): Saved {
   const serverId = saved['serverId'];
   return {
     environmentKey: typeof key === 'string' && ENVIRONMENT_KEY_PATTERN.test(key) ? key : null,
-    tab: (TARGET_TABS as readonly unknown[]).includes(tab) ? (tab as TargetTab) : 'activity',
+    tab: isTargetTab(tab) ? tab : 'activity',
     deployId: typeof deployId === 'string' && DEPLOY_ID_PATTERN.test(deployId) ? deployId : null,
     serverId: DeployRecordIdSchema.safeParse(serverId).success ? (serverId as string) : null,
   };
