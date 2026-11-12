@@ -5,10 +5,10 @@ Home is where {brand} opens: one place to see your Projects, databases, servers 
 ## Getting there
 
 - {brand} always opens on Home. The tabs you had open last time are still there, behind it.
-- Click the {brand} mark at the top of the applet rail on the left.
+- Click **Home** in the sidebar on the left.
 - Press <kbd>⌥⌘0</kbd> on macOS or <kbd>Ctrl+Alt+0</kbd> on Windows and Linux, or run **Go to Home** from the command palette.
 
-To go back to your tabs, click **{applet.database}** in the rail, or press <kbd>⌥⌘1</kbd> / <kbd>Ctrl+Alt+1</kbd>. Opening something from Home takes you to it.
+To go back to your tabs, click **{applet.database}** in the sidebar, or press <kbd>⌥⌘1</kbd> / <kbd>Ctrl+Alt+1</kbd>. Opening something from Home takes you to it.
 
 ## What it shows
 

@@ -7,16 +7,12 @@ import PanelHost from './PanelHost.vue';
 import SidebarHost from './SidebarHost.vue';
 import SplitView from '../split/SplitView.vue';
 
-// The connection workspace (spec 03 §4, design-language design §3 item 3): the sidebar on the frame, and everything
-// right of it (the panes with their tabs and content, WP 5.14; the bottom and right panels) on one inset surface
-// with a hairline border and the panel radius at its top corners. The centre and right panels draw that surface between them, so all three splitters
-// stay in one group (a nested group measures nothing before its first layout and loses the right panel's saved px
-// width). Sizes are px and saved in WorkspaceState.layout.
+// The connection workspace (spec 03 §4), inside the content panel (UI design pass, UI-1): the sidebar, then the panes
+// with their tabs and content (WP 5.14) and the bottom and right panels, with hairlines between them. All three
+// splitters stay in one group (a nested group measures nothing before its first layout and loses the right panel's
+// saved px width). Sizes are px and saved in WorkspaceState.layout.
 const shell = useShellInternal();
 const layout = computed(() => shell.workspace.layout);
-const INSET = 'bg-surface-2 border-line border-t';
-const CORNER_LEFT = 'border-l rounded-tl-[var(--suite-radius-panel)]';
-const CORNER_RIGHT = 'border-r rounded-tr-[var(--suite-radius-panel)]';
 const store = (apply: (size: number) => void) => (size: number) => {
   // Splitters report 0 while hidden or before layout (and always in DOM-less tests): keep the saved size.
   if (size > 0) apply(Math.round(size));
@@ -25,7 +21,7 @@ const store = (apply: (size: number) => void) => (size: number) => {
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col" data-testid="shell.workspace">
-    <div class="flex min-h-0 flex-1 pr-[10px]">
+    <div class="flex min-h-0 flex-1">
       <CommonResizablePanelGroup direction="horizontal" class="min-h-0 flex-1">
         <template v-if="layout.sidebarWidth > 0">
           <CommonResizablePanel
@@ -39,13 +35,13 @@ const store = (apply: (size: number) => void) => (size: number) => {
           >
             <SidebarHost />
           </CommonResizablePanel>
-          <!-- The inset surface's own border is the line; the handle only takes the drag. -->
+          <!-- The centre's own border is the line; the handle only takes the drag. -->
           <CommonResizableHandle class="bg-transparent" data-testid="shell.sidebar.handle" />
         </template>
         <CommonResizablePanel
           id="shell-center"
           :order="2"
-          :class="[INSET, CORNER_LEFT, layout.rightPanel.open ? '' : CORNER_RIGHT]"
+          :class="layout.sidebarWidth > 0 ? 'border-line-faint border-s' : ''"
           data-testid="shell.inset"
         >
           <CommonResizablePanelGroup direction="vertical">
@@ -68,14 +64,14 @@ const store = (apply: (size: number) => void) => (size: number) => {
           </CommonResizablePanelGroup>
         </CommonResizablePanel>
         <template v-if="layout.rightPanel.open">
-          <CommonResizableHandle data-testid="shell.panel.right.handle" />
+          <CommonResizableHandle class="bg-transparent" data-testid="shell.panel.right.handle" />
           <CommonResizablePanel
             id="shell-right"
             :order="3"
             size-unit="px"
             :default-size="layout.rightPanel.width"
             :min-size="200"
-            :class="[INSET, CORNER_RIGHT]"
+            class="border-line-faint border-s"
             data-testid="shell.inset.right"
             @resize="store((size) => (layout.rightPanel.width = size))($event)"
           >

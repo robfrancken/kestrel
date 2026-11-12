@@ -33,7 +33,7 @@ export class SitesApplet {
     this.branchOutcome = page.getByTestId('sites.branch.outcome');
   }
 
-  /** Shows the sites applet from the rail. */
+  /** Shows the sites applet from the sidebar. */
   async show(): Promise<void> {
     await this.page.getByTestId('shell.switcher.sites').click();
     await expect(this.sidebar).toBeVisible();

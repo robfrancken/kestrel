@@ -24,6 +24,7 @@ import { accentSource, applyAccent, applyTheme, builtinResolver, chainResolvers 
 import { createToasts } from '../services/toasts';
 import { appFeature } from './app-feature';
 import { createHomeSections, keepFocusAcrossHome, leaveHomeOnActivation, type HomeSections } from './home';
+import { createPageService } from './pages';
 import { autosaveWorkspace, loadWorkspace } from './persistence';
 import { buildRegistry, type FeatureEntry, type Registry } from './registry';
 import { panes } from './split/model';
@@ -113,11 +114,11 @@ export function createShell(options: ShellOptions): Shell {
 
   // In switcher order, as the registry sorts them: ⌥⌘1–9 and the "Go to" entries follow it, not discovery's.
   const applets = [...(options.applets ?? [])].sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
-  /** Shows an applet, leaving Home. */
+  /** Shows an applet, leaving Home and closing a page. */
   const switchApplet = (appletId: string): void => {
     if (!applets.some((a) => a.id === appletId))
       throw suiteError('NOT_FOUND', `Applet ${appletId} is not registered`);
-    workspace.home = false;
+    workspace.reveal();
     workspace.setActiveApplet(appletId);
   };
   const home = createHomeSections();
@@ -140,8 +141,9 @@ export function createShell(options: ShellOptions): Shell {
           ),
         applets,
         switchApplet,
-        isHome: () => workspace.home,
+        isHome: () => workspace.home && workspace.page === null,
         showHome: () => {
+          workspace.page = null;
           workspace.home = true;
         },
         openExternal: (url) => platform.openExternal(url),
@@ -167,23 +169,24 @@ export function createShell(options: ShellOptions): Shell {
     applets,
   );
   const tabs: ShellTabs = createTabService(workspace, registry);
-  // Showing a panel shows the applet it belongs to: it leaves Home.
+  // Showing a panel shows the applet it belongs to: it leaves Home and closes a page.
   const layoutPanels = createPanelService(workspace, registry);
   const panels: Shell['panels'] = {
     ...layoutPanels,
     open: (panelId) => {
-      workspace.home = false;
+      workspace.reveal();
       layoutPanels.open(panelId);
     },
     toggle: (panelId) => {
-      workspace.home = false;
+      workspace.reveal();
       layoutPanels.toggle(panelId);
     },
     toggleLocation: (location) => {
-      workspace.home = false;
+      workspace.reveal();
       layoutPanels.toggleLocation(location);
     },
   };
+  const pages = createPageService(workspace, registry);
   const context = createContextKeys(platform.platform, (id) => registry.commands.has(id));
   const commands = createCommands(registry, context.view, switchApplet);
   const services = createServiceRegistry({
@@ -239,6 +242,7 @@ export function createShell(options: ShellOptions): Shell {
     i18n: { t },
     links,
     home: { section: (definition) => home.section(definition) },
+    pages,
   };
 
   const disposers: (() => void)[] = [];
@@ -325,8 +329,8 @@ export function createShell(options: ShellOptions): Shell {
         context.set('connection.state', id === null ? null : (connections.states[id]?.state ?? 'closed'));
         context.set('connection.capabilities', info?.capabilities ?? null);
         context.set('safety.level', info?.safety.level ?? null);
-        // A tab hidden behind Home isn't the tab commands act on.
-        const tab = workspace.home ? null : workspace.activeTab;
+        // A tab hidden behind Home or a page isn't the tab commands act on.
+        const tab = workspace.covered ? null : workspace.activeTab;
         context.set('tab.id', tab?.id ?? null);
         context.set('tab.type', tab?.type ?? null);
       }),
@@ -393,13 +397,15 @@ export function createShell(options: ShellOptions): Shell {
     );
     disposers.push(
       watch(
-        // Home isn't a context key, but Go to Home's enabled state follows it; the pane commands', the pane count.
+        // Home and pages aren't context keys, but Go to Home's enabled state follows them; the pane commands', the pane
+        // count.
         // The labels follow the interface language.
         () => [
           i18n.global.locale.value,
           keymap.value,
           JSON.stringify(context.view),
           workspace.home,
+          workspace.page,
           workspace.activeBucket ? panes(workspace.activeBucket.groups.root).length : 0,
         ],
         () => menu.schedule(),

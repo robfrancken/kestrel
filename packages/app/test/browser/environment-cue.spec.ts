@@ -4,7 +4,7 @@ import { cssColor, type MockApp, openApp, openPalette, test } from './_harness';
 import { openConnection, openSqlite, openTable, PROD_EU } from './a11y/screens';
 
 // Design-language design §3 item 5, DL7 and §7 item 7, SAFE-4 (amended 2026-10-19): production and staging get a
-// solid 3 px top line, the whole title bar tinted in the cue colour and the outlined pill with a ringed dot; local gets
+// solid 2 px top line, the whole title bar tinted in the cue colour and the outlined pill with a ringed dot; local gets
 // the neutral pill only. Production is always red; a staging connection's own colour draws the line and the tint,
 // never the pill. The title bar's text is measured as the page paints it. Screenshots at 1280 px go to test-results/.
 
@@ -55,14 +55,14 @@ function paintedContrast(locator: Locator): Promise<number> {
   });
 }
 
-/** Production and staging: the solid 3 px line and the bar tinted in `cue`, its text and the search field readable. */
+/** Production and staging: the solid 2 px line (UI-1) and the bar tinted in `cue`, its text readable. */
 async function expectLoudCue(page: Page, cue: string): Promise<void> {
   const line = page.getByTestId('shell.envCue.hairline');
   const color = await cssColor(page, cue);
   await expect.poll(() => line.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(color);
   expect(await line.evaluate((el) => getComputedStyle(el).backgroundImage)).toBe('none');
   expect(await line.evaluate((el) => getComputedStyle(el).pointerEvents)).toBe('none');
-  expect((await line.boundingBox())?.height).toBe(3);
+  expect((await line.boundingBox())?.height).toBe(2);
   expect((await line.boundingBox())?.width).toBe(1280);
   const bar = page.getByTestId('shell.titlebar');
   await expect(bar).toHaveAttribute('data-env-tint', '');
@@ -71,7 +71,6 @@ async function expectLoudCue(page: Page, cue: string): Promise<void> {
     bar.getByTestId('shell.titlebar.crumb.applet').locator('span'),
     bar.getByTestId('shell.titlebar.crumb.connection').locator('span'),
     bar.locator('[data-testid="shell.titlebar.breadcrumb"] ol'),
-    bar.getByTestId('shell.titlebar.search').locator('span').first(),
   ]) {
     expect(await paintedContrast(text)).toBeGreaterThanOrEqual(4.5);
   }

@@ -4,7 +4,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 
 export class Home {
   readonly root: Locator;
-  /** The rail's top tile: the brand's mark. */
+  /** The sidebar's Home line. */
   readonly tile: Locator;
 
   constructor(readonly page: Page) {

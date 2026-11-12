@@ -28,7 +28,7 @@ async function openSites(page: Page, settings: Record<string, unknown> = {}): Pr
   await openApp(page, app, { scenario: 'sites', settings });
   await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId(`projects.picker.project.${SHOP}`).click();
-  await expect(page.getByTestId('projects.environment.trigger')).toContainText('Local');
+  await expect(page.getByTestId('projects.picker.trigger')).toHaveAccessibleName(/environment: Local/);
   await page.getByTestId('shell.switcher.sites').click();
   await expect(page.getByTestId('sites.header.name')).toHaveText('shop');
 }

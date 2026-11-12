@@ -39,8 +39,8 @@ export function createHomeSections(): HomeSections {
 }
 
 /**
- * Leaves Home when something brings another connection or tab to the front behind it (the palette, a link, Open
- * Anything), so it shows. A tab reopened in place (`replaceId`, Open Anything on the table already open) counts: it is
+ * Leaves Home, and closes a page, when something brings another connection or tab to the front behind them (the
+ * palette, a link, Open Anything), so it shows. A tab reopened in place (`replaceId`, Open Anything on the table already open) counts: it is
  * a new tab object with the same id; an update to the active tab isn't. Setting the same connection again (a background
  * reopen) or none (a reopen that failed) doesn't. Returns the function that stops.
  */
@@ -49,21 +49,21 @@ export function leaveHomeOnActivation(workspace: Workspace): () => void {
     () => [workspace.activeConnectionId, workspace.activeTab] as const,
     ([connection, tab], [previousConnection, previousTab]) => {
       if ((connection !== null && connection !== previousConnection) || (tab !== null && tab !== previousTab))
-        workspace.home = false;
+        workspace.reveal();
     },
   );
 }
 
 /**
- * Gives the applet back the focus it had when Home covered it (its view turns inert, so the browser drops the focus),
- * unless something else took the focus meanwhile. Returns the function that stops.
+ * Gives the applet back the focus it had when Home or a page covered it (its view turns inert, so the browser drops the
+ * focus), unless something else took the focus meanwhile. Returns the function that stops.
  */
 export function keepFocusAcrossHome(workspace: Workspace, doc: Document): () => void {
   let kept: HTMLElement | null = null;
   return watch(
-    () => workspace.home,
-    (home) => {
-      if (home) {
+    () => workspace.covered,
+    (covered) => {
+      if (covered) {
         kept =
           doc.activeElement instanceof HTMLElement && doc.activeElement !== doc.body
             ? doc.activeElement

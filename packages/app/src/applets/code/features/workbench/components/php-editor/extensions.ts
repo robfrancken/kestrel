@@ -50,6 +50,9 @@ export interface PhpEditorSettings {
 const APP_KEYS = new Set(['Mod-Enter', 'Mod-.']);
 
 export const baseExtensions = (): Extension => [
+  // The text is in the tab order, editable or read-only, so the keyboard reaches and scrolls it (axe
+  // scrollable-region-focusable: a contenteditable alone doesn't count).
+  EditorView.contentAttributes.of({ tabindex: '0' }),
   highlightSpecialChars(),
   history(),
   drawSelection(),

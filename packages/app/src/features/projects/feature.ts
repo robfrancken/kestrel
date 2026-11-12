@@ -11,7 +11,7 @@ import { serversSection } from './sections/servers';
 import { useProjectsStore } from './stores/projects';
 import { useProjectsUiStore } from './stores/ui';
 
-// Projects (suite integration I4, §5): the title bar's Project and environment pickers, the Project overview,
+// Projects (suite integration I4, §5): the sidebar's Project switcher (UI design pass, UI-1), the Project overview,
 // Settings → Servers, and the `confirm` and Server-secret prompts. Everything but the prompts sits behind the hidden
 // setting `labs.projects`. See README.md.
 
@@ -41,9 +41,8 @@ function openTimeline(ctx: FeatureContext, args: HandoffArgs<{ filter?: Timeline
 
 export default defineFeature({
   id: 'projects',
-  titleBarItems: [
-    { id: 'projects.project', order: 10, component: () => import('./components/ProjectPicker.vue') },
-    { id: 'projects.environment', order: 20, component: () => import('./components/EnvironmentPicker.vue') },
+  sidebarItems: [
+    { id: 'projects.switcher', order: 10, component: () => import('./components/ProjectSwitcher.vue') },
   ],
   overlays: [() => import('./components/ProjectsOverlay.vue')],
   settingsSections: [serversSection],
@@ -63,10 +62,10 @@ export default defineFeature({
       icon: FolderKanban,
       keybinding: { key: 'Mod+Alt+P' },
       when: flagOn,
-      // With `{ projectId }` (null: No project) it switches; without, it opens the picker.
+      // With `{ projectId }` (null: No project) it switches; without, it opens the switcher.
       run: (args) => {
         const projectId = (args as { projectId?: string | null } | undefined)?.projectId;
-        if (projectId === undefined) useProjectsUiStore().projectMenu = true;
+        if (projectId === undefined) useProjectsUiStore().switcherMenu = true;
         else useProjectsStore().select(projectId);
       },
     },
@@ -79,7 +78,7 @@ export default defineFeature({
       when: hasActive,
       run: (args) => {
         const environmentKey = (args as { environmentKey?: string } | undefined)?.environmentKey;
-        if (environmentKey === undefined) useProjectsUiStore().environmentMenu = true;
+        if (environmentKey === undefined) useProjectsUiStore().switcherMenu = true;
         else useProjectsStore().selectEnvironment(environmentKey);
       },
     },

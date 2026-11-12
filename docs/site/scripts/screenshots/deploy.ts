@@ -17,9 +17,9 @@ async function openDeploy(page: Page, environment: Environment): Promise<void> {
     // chooseShop knows the three environments every scenario has; Fleet is the deploy scenario's own.
     await page.getByTestId('projects.picker.trigger').click();
     await page.getByTestId(`projects.picker.project.${SHOP_PROJECT}`).click();
-    await page.getByTestId('projects.environment.trigger').click();
+    await page.getByTestId('projects.picker.trigger').click();
     await page.getByTestId('projects.environment.fleet').click();
-    await page.getByTestId('projects.environment.menu').waitFor({ state: 'detached' });
+    await page.getByTestId('projects.picker.menu').waitFor({ state: 'detached' });
   } else await chooseShop(page, environment);
   await page.getByTestId('shell.switcher.deploy').click();
   await page.getByTestId(`deploy.target.${environment}`).waitFor();
