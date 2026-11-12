@@ -35,7 +35,7 @@ describe('a deploy to several Servers', () => {
     await click('deploy.toolbar.deploy');
     await type('deploy.sheet.ref', 'mock/fail-health');
     await click('deploy.sheet.start');
-    await until(() => textOf('deploy.run.state') === 'Waiting for approval', 20_000);
+    await until(() => byTestId('deploy.plan') !== null, 20_000);
     expect(textOf(`deploy.run.server.${WEB1}`)).toContain('web-1');
     expect(textOf(`deploy.run.server.${WEB1}`)).toContain('Migrates');
     expect(textOf(`deploy.run.server.${WEB2}`)).toContain('web-2');

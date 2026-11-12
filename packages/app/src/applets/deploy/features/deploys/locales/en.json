@@ -43,7 +43,8 @@
       "thisProject": "This project",
       "where": "{server} · {path}",
       "noServer": "No server linked",
-      "servers": "Servers"
+      "servers": "Servers",
+      "title": "Environments"
     },
     "rung": {
       "allow": "no confirmation",
@@ -130,10 +131,14 @@
     },
     "toolbar": {
       "deploy": "Deploy",
-      "rollback": "Rollback…",
-      "checks": "Checks",
-      "live": "{ref} {sha} · {age}",
-      "rung": "Deploys: {rung}"
+      "rollback": "Roll back…",
+      "checks": "Run checks",
+      "live": "{what} is live, deployed {age} ago.",
+      "rung": "Deploys: {rung}",
+      "deployBranch": "Deploy {branch}",
+      "menu": "More for {environment}",
+      "liveBy": "{what} is live, deployed by {by} {age} ago.",
+      "nothingLive": "Nothing is live here yet."
     },
     "tabs": {
       "activity": "Activity",
@@ -421,14 +426,12 @@
       "confirm": "Cancel deploy"
     },
     "plan": {
-      "title": "Ready to deploy to {environment} · nothing is live yet",
-      "titleRollback": "Ready to roll {environment} back to {release}",
+      "title": "Deploy {ref} to {environment}",
+      "titleRollback": "Roll {environment} back to {release}",
       "commit": "{ref} {'@'} {sha} “{subject}”",
       "since": "{n} commit since {sha} | {n} commits since {sha}",
-      "commits": "Commits",
       "by": "· {author}",
       "moreCommits": "and {n} more | and {n} more",
-      "migrationsPending": "Migrations · {n} pending | Migrations · {n} pending",
       "destructive": "· {n} destructive | · {n} destructive",
       "migrationsFailed": "The migration preview failed:",
       "migrations": {
@@ -438,7 +441,6 @@
       "tableMissing": "The database has no migrations table yet, so every migration counts as pending.",
       "openInDatabase": "Open in {applet.database}",
       "recipeChanged": "The recipe changed since this machine’s last deploy here",
-      "thenLine": "Then: {steps}",
       "gates": {
         "title": "Release gates",
         "notMet": "Not met",
@@ -458,12 +460,6 @@
         "reasonLabel": "Why deploy without the sign-off?",
         "reasonPlaceholder": "Recorded in the Project’s timeline"
       },
-      "then": {
-        "build": "{n} build | {n} builds",
-        "beforeSwitch": "{n} before switch | {n} before switch",
-        "afterSwitch": "{n} after switch | {n} after switch",
-        "steps": "{n} step | {n} steps"
-      },
       "reaches": "The server will reach {hosts}",
       "rung": "Deploys here: {rung} ({source})",
       "expired": "This plan is older than 15 minutes.",
@@ -471,7 +467,28 @@
       "discard": "Discard plan",
       "refresh": "Refresh plan",
       "approve": "Deploy to {environment}",
-      "approveRollback": "Roll back {environment}"
+      "approveRollback": "Roll back {environment}",
+      "ready": "The new release is built and ready. Nothing is live yet.",
+      "readyRollback": "The release is ready to switch back to. Nothing has changed yet.",
+      "whatHappens": "What happens when you deploy",
+      "fold": "The commits, and the build log",
+      "sql": "Show the SQL it runs",
+      "keep": "You can roll back to any of the last {n} releases.",
+      "do": {
+        "migrate": "Run the database migrations",
+        "migrateN": "Run {n} database migration | Run {n} database migrations",
+        "switch": "Switch the site to the new release",
+        "health": "Check the site answers",
+        "healthBack": "If it doesn’t, the site switches back to {release}.",
+        "prune": "Remove releases older than the last few",
+        "unlock": "Let the next deploy start",
+        "lock": "Hold other deploys back",
+        "build": "Run {n} build command | Run {n} build commands",
+        "beforeSwitch": "Run {n} command before the switch | Run {n} commands before the switch",
+        "afterSwitch": "Run {n} command after the switch | Run {n} commands after the switch",
+        "steps": "Run {n} step | Run {n} steps",
+        "other": "{step}"
+      }
     },
     "flag": {
       "missingWhere": "no WHERE",
@@ -835,6 +852,16 @@
       },
       "sheet": "Starting the deploy…",
       "ci": "Waiting for the server to answer…"
+    },
+    "page": {
+      "recent": "Recent deploys",
+      "details": "Releases, recipe, logs and checks",
+      "back": "{environment}",
+      "failed": "The last deploy failed at {step}. Nothing changed on the server.",
+      "failedAfterSwitch": "The last deploy failed after the switch, so the server went back to {release}.",
+      "failedNoStep": "The last deploy failed. Nothing changed on the server.",
+      "seeWhat": "See what happened",
+      "stateAt": "{state} · {time}"
     }
   },
   "settings": {

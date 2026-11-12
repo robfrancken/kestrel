@@ -62,7 +62,7 @@ async function plan(): Promise<void> {
   await click('deploy.toolbar.deploy');
   await waitFor('deploy.sheet.ref');
   await click('deploy.sheet.start');
-  await until(() => textOf('deploy.run.state') === 'Waiting for approval');
+  await until(() => byTestId('deploy.plan') !== null);
 }
 
 describe('the toolbar', () => {
@@ -77,8 +77,15 @@ describe('the toolbar', () => {
     expect(reason('deploy.toolbar.disabledReason')).toBe(
       'Staging can’t deploy until a server is linked to it.',
     );
-    for (const id of ['deploy.toolbar.deploy', 'deploy.toolbar.rollback', 'deploy.toolbar.checks'])
-      expect(reasonOf(id)).toBe('Staging can’t deploy until a server is linked to it.');
+    expect(reasonOf('deploy.toolbar.deploy')).toBe('Staging can’t deploy until a server is linked to it.');
+    // Roll back… and Run checks are in the header's ··· menu, off with the same reason as their tooltip.
+    await click('deploy.toolbar.more');
+    for (const id of ['deploy.toolbar.rollback', 'deploy.toolbar.checks']) {
+      expect(byTestId(id)?.hasAttribute('data-disabled')).toBe(true);
+      expect(byTestId(id)?.getAttribute('title')).toBe(
+        'Staging can’t deploy until a server is linked to it.',
+      );
+    }
     target.problem = 'severalServers';
     await until(() => reason('deploy.toolbar.disabledReason')?.includes('more than one server') === true);
     target.problem = 'recipeNotApproved';
@@ -236,6 +243,7 @@ describe('Checks', () => {
     app = await mountDeploy();
     await showDeploy(app, 'deploy.target.staging');
     const held = hold(app, 'deploy.inspect');
+    await click('deploy.toolbar.more');
     await click('deploy.toolbar.checks');
     await waitFor('deploy.checks.run.disabledReason');
     expect(reason('deploy.checks.run.disabledReason')).toBe('The checks are running.');
