@@ -53,7 +53,11 @@ async function choose(kind: 'folder' | 'git'): Promise<void> {
   const title = t(kind === 'folder' ? 'sync.choose.folderTitle' : 'sync.choose.repoTitle');
   const path = shell.platform.isElectron
     ? await shell.platform.openDirectory({ title, grant: 'sync' })
-    : await shell.dialogs.prompt({ title, label: t('sync.choose.path') });
+    : await shell.dialogs.prompt({
+        title,
+        label: t('sync.choose.path'),
+        confirmLabel: t('sync.choose.confirm'),
+      });
   if (!path) return;
   await sync.configure({ kind, path }, [...SYNC_SCOPES], 'exclude').catch(failed);
 }
@@ -112,9 +116,20 @@ async function once(work: () => Promise<void>): Promise<void> {
 const changePassphrase = (): Promise<void> =>
   once(async () => {
     const title = t('sync.passphrase.newTitle');
-    const first = await shell.dialogs.prompt({ title, label: t('sync.passphrase.newLabel'), secret: true });
+    const confirmLabel = t('sync.passphrase.next');
+    const first = await shell.dialogs.prompt({
+      title,
+      label: t('sync.passphrase.newLabel'),
+      secret: true,
+      confirmLabel,
+    });
     if (first === null) return;
-    const again = await shell.dialogs.prompt({ title, label: t('sync.passphrase.againLabel'), secret: true });
+    const again = await shell.dialogs.prompt({
+      title,
+      label: t('sync.passphrase.againLabel'),
+      secret: true,
+      confirmLabel: t('sync.passphrase.change'),
+    });
     if (again === null) return;
     if (again !== first) {
       passphraseError.value = t('sync.passphrase.mismatch');

@@ -73,6 +73,7 @@ async function pickPath(): Promise<string | null> {
     title: t('network.exportTitle'),
     label: t('network.exportPath'),
     initial: FILE,
+    confirmLabel: t('network.exportConfirm'),
   });
 }
 

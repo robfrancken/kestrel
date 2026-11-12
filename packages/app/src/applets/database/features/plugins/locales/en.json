@@ -16,7 +16,8 @@
       "install": "Install from file…",
       "title": "Install a driver from a file",
       "filter": "Driver",
-      "path": "Path to the .suitedriver file"
+      "path": "Path to the .suitedriver file",
+      "confirm": "Install"
     },
     "problem": {
       "title": "The driver list couldn't be updated",

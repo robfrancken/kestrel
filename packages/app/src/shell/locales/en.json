@@ -116,6 +116,7 @@
       "ok": "OK",
       "cancel": "Cancel",
       "close": "Close",
+      "export": "Export",
       "execution": {
         "title": "Run {count} statement? | Run {count} statements?",
         "message": "These statements will run on {connection} ({environment}).",

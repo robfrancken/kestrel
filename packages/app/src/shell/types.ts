@@ -485,13 +485,13 @@ export interface DialogService {
     confirmLabel: string;
     destructive?: boolean;
   }): Promise<boolean>;
-  /** `confirmLabel` names what the button does ("Rename", "Create folder"); without it the button says OK. */
+  /** `confirmLabel` names what the button does ("Rename", "Create folder", "Save"). */
   prompt(opts: {
     title: string;
     label: string;
     initial?: string;
     secret?: boolean;
-    confirmLabel?: string;
+    confirmLabel: string;
   }): Promise<string | null>;
   alert(opts: { title: string; message: string }): Promise<void>;
 }

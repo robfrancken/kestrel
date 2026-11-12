@@ -121,7 +121,11 @@ export const useEvidenceStore = defineStore('review.evidence', () => {
     const c = ctx();
     const title = c.i18n.t('review.evidence.exportTitle');
     if (c.platform.isElectron) return c.platform.openDirectory({ title, grant: true });
-    const typed = await c.dialogs.prompt({ title, label: c.i18n.t('review.evidence.exportPath') });
+    const typed = await c.dialogs.prompt({
+      title,
+      label: c.i18n.t('review.evidence.exportPath'),
+      confirmLabel: c.i18n.t('review.evidence.exportConfirm'),
+    });
     return typed?.trim() || null;
   }
 

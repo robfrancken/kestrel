@@ -27,6 +27,7 @@
       "usualPath": "{source} usually keeps it in {path}",
       "pathPrompt": "Path to the {source} file",
       "pathLabel": "File path",
+      "pathConfirm": "Open",
       "countNone": "No connections",
       "countOne": "1 connection",
       "countMany": "{count} connections"

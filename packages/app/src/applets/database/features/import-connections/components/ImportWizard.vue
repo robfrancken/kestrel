@@ -71,6 +71,7 @@ async function chooseFile(chosen: ExternalSource): Promise<void> {
     file = await shell.dialogs.prompt({
       title: t('import-connections.source.pathPrompt', { source: name }),
       label: t('import-connections.source.pathLabel'),
+      confirmLabel: t('import-connections.source.pathConfirm'),
     });
   }
   if (file) await wizard.choose(chosen, file);

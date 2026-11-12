@@ -29,7 +29,11 @@ export async function attempt<T>(
 /** A folder: the native dialog in the desktop app, a typed path in a browser (mock mode has no folders to show). */
 export async function pickFolder(ctx: FeatureContext, title: string): Promise<string | null> {
   if (ctx.platform.isElectron) return ctx.platform.openDirectory({ title, grant: 'project' });
-  const typed = await ctx.dialogs.prompt({ title, label: ctx.i18n.t('projects.openFolder.pathLabel') });
+  const typed = await ctx.dialogs.prompt({
+    title,
+    label: ctx.i18n.t('projects.openFolder.pathLabel'),
+    confirmLabel: ctx.i18n.t('projects.openFolder.pathConfirm'),
+  });
   return typed?.trim() || null;
 }
 

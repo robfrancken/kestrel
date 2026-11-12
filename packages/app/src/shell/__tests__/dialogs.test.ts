@@ -67,7 +67,7 @@ describe('DialogHost', () => {
 
   it('resolves prompt with the typed text', async () => {
     app = await mountTestApp();
-    const value = app.shell.dialogs.prompt({ title: 'Name', label: 'Name' });
+    const value = app.shell.dialogs.prompt({ title: 'Name', label: 'Name', confirmLabel: 'Save' });
     const input = (await waitFor('shell.dialog.input')) as HTMLInputElement;
     input.value = 'orders';
     input.dispatchEvent(new Event('input'));
@@ -76,16 +76,11 @@ describe('DialogHost', () => {
     await expect(value).resolves.toBe('orders');
   });
 
-  it("names a prompt's action on its button, and falls back to OK", async () => {
+  it("names a prompt's action on its button", async () => {
     app = await mountTestApp();
     const renamed = app.shell.dialogs.prompt({ title: 'Rename', label: 'Name', confirmLabel: 'Rename' });
     expect((await waitFor('shell.dialog.confirm')).textContent?.trim()).toBe('Rename');
     await click('shell.dialog.confirm');
     await expect(renamed).resolves.toBe('');
-    await settle(10);
-    const plain = app.shell.dialogs.prompt({ title: 'Name', label: 'Name' });
-    expect((await waitFor('shell.dialog.confirm')).textContent?.trim()).toBe('OK');
-    await click('shell.dialog.confirm');
-    await expect(plain).resolves.toBe('');
   });
 });

@@ -19,7 +19,7 @@ export interface ExportPathOptions {
 
 /** The path the user picked, or null when they cancelled. */
 export async function pickExportPath(
-  ctx: Pick<FeatureContext, 'platform' | 'dialogs'>,
+  ctx: Pick<FeatureContext, 'platform' | 'dialogs' | 'i18n'>,
   { title, label, name, extension, initial }: ExportPathOptions,
 ): Promise<string | null> {
   const path = await ctx.platform.saveFile({
@@ -29,5 +29,6 @@ export async function pickExportPath(
     grant: true,
   });
   if (path !== null || ctx.platform.isElectron) return path;
-  return (await ctx.dialogs.prompt({ title, label, initial: initial ?? name }))?.trim() || null;
+  const confirmLabel = ctx.i18n.t('shell.dialog.export');
+  return (await ctx.dialogs.prompt({ title, label, initial: initial ?? name, confirmLabel }))?.trim() || null;
 }

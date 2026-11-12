@@ -45,6 +45,7 @@
     },
     "rename": {
       "title": "Rename query tab",
+      "confirm": "Rename",
       "label": "Name"
     },
     "readOnlyBanner": "Read-only connection: writes will be rejected",
@@ -153,6 +154,7 @@
     "save": {
       "title": "Save query",
       "asTitle": "Save query as",
+      "confirm": "Save",
       "name": "Name",
       "copyName": "{name} (copy)",
       "saved": "Saved “{name}”",
@@ -307,11 +309,13 @@
       },
       "open": {
         "title": "Open SQL file",
-        "label": "Path of the SQL file"
+        "label": "Path of the SQL file",
+        "confirm": "Open"
       },
       "saveAs": {
         "title": "Save as file",
-        "label": "Path of the new SQL file"
+        "label": "Path of the new SQL file",
+        "confirm": "Save"
       },
       "replace": {
         "title": "Replace the file?",

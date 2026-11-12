@@ -127,6 +127,7 @@
       "triggerLabel": "Change where {name} runs",
       "pickFolder": "Local folder…",
       "folderPath": "Folder path",
+      "folderConfirm": "Choose",
       "noServer": "an unlinked Server",
       "sentence": {
         "local": "Runs on this computer, in {environment} for {project}.",
@@ -387,6 +388,7 @@
       "saved": "Saved the run as Markdown",
       "saveTitle": "Save the run as Markdown",
       "savePath": "File path (.md)",
+      "saveConfirm": "Save",
       "markdownFilter": "Markdown",
       "delete": {
         "action": "Delete…",
@@ -601,7 +603,8 @@
       "openAsScratchpad": "Open as scratchpad",
       "codeLabel": "The run’s PHP code",
       "promptTitle": "Open a stored run",
-      "promptLabel": "Run id"
+      "promptLabel": "Run id",
+      "promptConfirm": "Open"
     },
     "diff": {
       "title": "Compare runs",

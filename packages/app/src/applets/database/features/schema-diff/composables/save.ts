@@ -47,6 +47,7 @@ export async function saveScript(ctx: SaveContext, text: string, format: ScriptF
         await ctx.dialogs.prompt({
           title: t('schemaDiff.save.title'),
           label: t('schemaDiff.save.label'),
+          confirmLabel: t('schemaDiff.save.confirm'),
           initial: name,
         })
       )?.trim() || null;
