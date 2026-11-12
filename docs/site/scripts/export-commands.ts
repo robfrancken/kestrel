@@ -1,5 +1,6 @@
 import { appletTitle, brand, type BrandAppletId } from '@suite/brand';
 
+import { commandTitle, type Translate } from '../../../packages/app/src/services/commands';
 import {
   formatChord,
   parseChord,
@@ -54,7 +55,7 @@ function unbrand(text: string): string {
  */
 export function exportCommands(
   registry: Pick<Registry, 'commands' | 'menus' | 'appletOf'>,
-  t: (key: string) => string,
+  t: Translate,
 ): CommandExport {
   const text = (key: string): string => unbrand(t(key));
   const keys = (spec: CommandDefinition<unknown>['keybinding']): ExportedCommand['keys'] =>
@@ -68,7 +69,7 @@ export function exportCommands(
   return {
     commands: [...registry.commands.values()].map((command) => ({
       id: command.id,
-      title: text(command.title),
+      title: unbrand(commandTitle(command, t)),
       category: command.category ? text(command.category) : null,
       applet: registry.appletOf.command.get(command.id) ?? null,
       keys: keys(command.keybinding),

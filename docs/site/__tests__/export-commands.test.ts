@@ -24,10 +24,15 @@ const titles: Record<string, string> = {
   't.grid.refresh': 'Refresh {brand} data',
   't.app.goToApplet.database': '{applet.database.title}',
   't.app.about': 'About {brand} {applet.database}',
+  't.app.switchApplet1': 'Switch to {applet}',
   'cat.app': 'App',
   'shell.menu.file': 'File',
 };
-const t = (key: string): string => titles[key] ?? key;
+const t = (key: string, params?: Readonly<Record<string, string | number>>): string =>
+  Object.entries(params ?? {}).reduce(
+    (text, [name, value]) => text.replaceAll(`{${name}}`, String(value)),
+    titles[key] ?? key,
+  );
 
 describe('exportCommands', () => {
   it('lists every command with its English title, category and applet', () => {
@@ -85,6 +90,14 @@ describe('exportCommands', () => {
     ]);
   });
 
+  it("fills a title's params, then writes the applet placeholder back", () => {
+    const out = exportCommands(
+      registry([command({ id: 'app.switchApplet1', titleParams: { applet: brand.applets.database.name } })]),
+      t,
+    );
+    expect(out.commands[0]?.title).toBe('Switch to {applet.database}');
+  });
+
   it('writes {brand} back in place of the product name, so the export never names the product', () => {
     const branded = (key: string): string => t(key).replaceAll('{brand}', brand.name);
     const out = exportCommands(registry([command({ id: 'grid.refresh' })]), branded);
@@ -105,7 +118,8 @@ describe('the committed export', () => {
     document.body.append(el);
     const app = await mountApp(el, { preload: null, storage: null });
     unmount = () => app.unmount();
-    const t = (key: string): string => app.shell.i18n.global.t(key);
+    const t = (key: string, params?: Readonly<Record<string, string | number>>): string =>
+      params ? app.shell.i18n.global.t(key, params) : app.shell.i18n.global.t(key);
     const exported = exportCommands(app.shell.registry, t);
 
     expect(exported.commands.length).toBe(app.shell.registry.commands.size);
