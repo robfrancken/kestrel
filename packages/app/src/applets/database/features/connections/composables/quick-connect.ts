@@ -20,6 +20,7 @@ export async function quickConnect(ctx: FeatureContext, url?: string): Promise<v
     (await ctx.dialogs.prompt({
       title: t('connections.quick.title'),
       label: t('connections.quick.label'),
+      confirmLabel: t('connections.quick.connect'),
     })) ??
     ''
   ).trim();

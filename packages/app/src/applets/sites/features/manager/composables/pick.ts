@@ -7,24 +7,48 @@ import type { FeatureContext } from '#app/shell/types';
 
 async function pickFolder(
   ctx: FeatureContext,
-  keys: { title: string; label: string },
+  keys: { title: string; label: string; confirm: string },
   grant: true | 'project',
 ): Promise<string | null> {
   const title = ctx.i18n.t(keys.title);
   if (ctx.platform.isElectron) return ctx.platform.openDirectory({ title, grant });
-  const typed = await ctx.dialogs.prompt({ title, label: ctx.i18n.t(keys.label) });
+  const typed = await ctx.dialogs.prompt({
+    title,
+    label: ctx.i18n.t(keys.label),
+    confirmLabel: ctx.i18n.t(keys.confirm),
+  });
   return typed?.trim() || null;
 }
 
 export const pickSiteFolder = (ctx: FeatureContext): Promise<string | null> =>
-  pickFolder(ctx, { title: 'sites.add.chooseFolderTitle', label: 'sites.add.folderPath' }, 'project');
+  pickFolder(
+    ctx,
+    {
+      title: 'sites.add.chooseFolderTitle',
+      label: 'sites.add.folderPath',
+      confirm: 'sites.add.chooseFolderConfirm',
+    },
+    'project',
+  );
 
 export const pickExportFolder = (ctx: FeatureContext): Promise<string | null> =>
-  pickFolder(ctx, { title: 'sites.requests.export.title', label: 'sites.requests.export.path' }, true);
+  pickFolder(
+    ctx,
+    {
+      title: 'sites.requests.export.title',
+      label: 'sites.requests.export.path',
+      confirm: 'sites.requests.export.confirm',
+    },
+    true,
+  );
 
 export async function pickPhpBinary(ctx: FeatureContext): Promise<string | null> {
   const title = ctx.i18n.t('sites.siteSettings.choosePhpTitle');
   if (ctx.platform.isElectron) return (await ctx.platform.openFile({ title }))?.[0] ?? null;
-  const typed = await ctx.dialogs.prompt({ title, label: ctx.i18n.t('sites.siteSettings.phpPath') });
+  const typed = await ctx.dialogs.prompt({
+    title,
+    label: ctx.i18n.t('sites.siteSettings.phpPath'),
+    confirmLabel: ctx.i18n.t('sites.siteSettings.choosePhpConfirm'),
+  });
   return typed?.trim() || null;
 }

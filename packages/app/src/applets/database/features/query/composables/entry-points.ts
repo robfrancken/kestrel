@@ -96,6 +96,7 @@ export async function saveTab(
     (await ctx.dialogs.prompt({
       title: ctx.i18n.t(options.asNew ? 'query.save.asTitle' : 'query.save.title'),
       label: ctx.i18n.t('query.save.name'),
+      confirmLabel: ctx.i18n.t('query.save.confirm'),
       initial: existing ? ctx.i18n.t('query.save.copyName', { name: existing.name }) : title,
     }));
   if (!name?.trim()) return null;

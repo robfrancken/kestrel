@@ -88,7 +88,9 @@
     },
     "file": {
       "exportTitle": "Export connections",
+      "exportConfirm": "Export",
       "importTitle": "Import connections",
+      "importConfirm": "Import",
       "importHint": "The file’s connections are added right away. Passwords never come with them.",
       "path": "File path",
       "exported": "Exported {count} connections",
@@ -291,6 +293,7 @@
       "maxArguments": "A command can take at most {max} arguments",
       "paste": "Paste a command line…",
       "pasteTitle": "Paste a command line",
+      "pasteConfirm": "Paste",
       "pasteLabel": "The first word becomes the command and the rest its arguments. Quotes group words; nothing is expanded.",
       "pasteError": {
         "unterminatedQuote": "A quote isn't closed, so nothing changed.",
@@ -366,6 +369,7 @@
     "quick": {
       "title": "Quick connect",
       "label": "Connection URL or database file",
+      "connect": "Connect",
       "failed": "Couldn't quick connect",
       "noDriver": "No driver can open that file."
     },

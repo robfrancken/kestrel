@@ -411,6 +411,7 @@
       "close": "Close",
       "export": "Export evidence…",
       "exportTitle": "Choose a folder for the evidence",
+      "exportConfirm": "Export",
       "exportPath": "Folder",
       "exported": "Exported the evidence to {folder}",
       "showInFolder": "Show in folder",

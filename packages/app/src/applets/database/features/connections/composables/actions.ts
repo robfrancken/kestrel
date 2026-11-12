@@ -43,6 +43,7 @@ export function connectionActions(ctx: FeatureContext) {
     return ctx.dialogs.prompt({
       title: t('connections.file.exportTitle'),
       label: t('connections.file.path'),
+      confirmLabel: t('connections.file.exportConfirm'),
       initial: 'connections.json',
     });
   }
@@ -61,6 +62,7 @@ export function connectionActions(ctx: FeatureContext) {
     return ctx.dialogs.prompt({
       title: t('connections.file.importTitle'),
       label: t('connections.file.path'),
+      confirmLabel: t('connections.file.importConfirm'),
     });
   }
 

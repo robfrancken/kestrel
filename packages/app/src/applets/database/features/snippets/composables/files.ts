@@ -23,6 +23,7 @@ async function pickPath(ctx: FilesContext, mode: 'open' | 'save'): Promise<strin
   const path = await ctx.dialogs.prompt({
     title,
     label: t('snippets.file.path'),
+    confirmLabel: t(mode === 'save' ? 'snippets.file.export' : 'snippets.file.import'),
     ...(mode === 'save' ? { initial: EXPORT_NAME } : {}),
   });
   return path?.trim() || null;

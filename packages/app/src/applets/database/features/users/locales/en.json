@@ -108,7 +108,8 @@
     },
     "rename": {
       "title": "Rename {account}",
-      "label": "New name"
+      "label": "New name",
+      "confirm": "Rename"
     },
     "membership": {
       "memberOf": "Member of",

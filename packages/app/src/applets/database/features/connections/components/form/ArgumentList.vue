@@ -36,6 +36,7 @@ async function paste(): Promise<void> {
   const line = await ctx.dialogs.prompt({
     title: t('connections.preConnect.pasteTitle'),
     label: t('connections.preConnect.pasteLabel'),
+    confirmLabel: t('connections.preConnect.pasteConfirm'),
   });
   if (line === null) return;
   const split = splitCommandLine(line);

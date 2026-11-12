@@ -118,6 +118,7 @@ async function rename(account: DbPrincipal): Promise<void> {
   const name = await shell.dialogs.prompt({
     title: t('users.rename.title', { account: accountLabel(account) }),
     label: t('users.rename.label'),
+    confirmLabel: t('users.rename.confirm'),
     initial: stagedPatch(props.tab, account)?.name ?? account.name,
   });
   if (name !== null && name.trim() !== '') stageAlter(props.tab, account, { name: name.trim() });

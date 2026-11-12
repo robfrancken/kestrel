@@ -30,6 +30,7 @@
     "openFolder": {
       "title": "Open folder as Project",
       "pathLabel": "Folder path",
+      "pathConfirm": "Choose",
       "name": "Name",
       "environmentsHint": "Used when the folder has no project file. If the folder has a project file, its environments are used and these are left out.",
       "fromFile": "Environments come from the project file",

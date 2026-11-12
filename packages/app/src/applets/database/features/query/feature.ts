@@ -317,6 +317,7 @@ export default defineFeature({
           (await ctx.dialogs.prompt({
             title: ctx.i18n.t('query.rename.title'),
             label: ctx.i18n.t('query.rename.label'),
+            confirmLabel: ctx.i18n.t('query.rename.confirm'),
             initial: tab.title,
           }));
         if (title?.trim())

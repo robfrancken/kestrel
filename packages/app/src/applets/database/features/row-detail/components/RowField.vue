@@ -243,6 +243,7 @@ async function save(): Promise<void> {
     path = await shell.dialogs.prompt({
       title: t('rowDetail.field.saveTitle', { column: props.column.name }),
       label: t('rowDetail.field.savePath'),
+      confirmLabel: t('rowDetail.field.saveConfirm'),
       initial: `${props.column.name}.bin`,
     });
   if (!path) return;

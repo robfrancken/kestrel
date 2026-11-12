@@ -69,6 +69,7 @@ export async function saveMarkdown(runId: string, scratchpadName: string, t: Tra
         await ctx.dialogs.prompt({
           title,
           label: ctx.i18n.t('code.history.savePath'),
+          confirmLabel: ctx.i18n.t('code.history.saveConfirm'),
           initial: built.fileName,
         })
       )?.trim() ?? null);
@@ -149,6 +150,7 @@ export function historyCommands(): CommandDefinition<unknown>[] {
             await ctx.dialogs.prompt({
               title: ctx.i18n.t('code.runView.promptTitle'),
               label: ctx.i18n.t('code.runView.promptLabel'),
+              confirmLabel: ctx.i18n.t('code.runView.promptConfirm'),
             })
           )?.trim();
         if (runId) await openRun(runId);

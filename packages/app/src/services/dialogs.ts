@@ -22,7 +22,7 @@ export type DialogRequest =
       label: string;
       initial: string;
       secret: boolean;
-      confirmLabel?: string;
+      confirmLabel: string;
       resolve(value: string | null): void;
     }
   | { id: number; kind: 'alert'; title: string; message: string; resolve(): void }

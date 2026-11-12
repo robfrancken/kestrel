@@ -27,6 +27,7 @@
       "save": "Save to file…",
       "saveTitle": "Save {column} to a file",
       "savePath": "File path",
+      "saveConfirm": "Save",
       "saved": "Saved to {path}",
       "saveFailed": "Couldn't save the value",
       "large": "Large value ({size}); showing the start.",

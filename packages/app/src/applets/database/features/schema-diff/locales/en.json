@@ -122,6 +122,7 @@
     "save": {
       "title": "Save the script",
       "label": "File path",
+      "confirm": "Save",
       "filterSql": "SQL files",
       "filterPhp": "PHP files",
       "filterAll": "All files",

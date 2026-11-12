@@ -37,7 +37,8 @@
       "confirm": "Trust and connect"
     },
     "secret": {
-      "title": "Password needed"
+      "title": "Password needed",
+      "confirm": "Connect"
     },
     "savedQuery": "Saved query",
     "connectionSubtitle": "{place} · {environment}",

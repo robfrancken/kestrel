@@ -135,7 +135,11 @@ export function useDriverActions(ctx: FeatureContext, drivers: Drivers) {
             grant: 'plugin',
           })
         )?.[0] ?? null)
-      : await ctx.dialogs.prompt({ title, label: t('plugins.file.path') });
+      : await ctx.dialogs.prompt({
+          title,
+          label: t('plugins.file.path'),
+          confirmLabel: t('plugins.file.confirm'),
+        });
     if (!path) return;
     await begin(() => ctx.core.plugins.installFile({ path, windowId: workspace.windowId }), {
       id: null,

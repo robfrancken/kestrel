@@ -336,6 +336,7 @@
       "wrapper": "{runtime} — runs PHP in a container; can’t serve here",
       "choosePhp": "Choose a PHP binary…",
       "choosePhpTitle": "Choose a PHP binary",
+      "choosePhpConfirm": "Choose",
       "phpPath": "Path to a PHP binary",
       "processes": "Processes",
       "enabled": "Start {key} with the site",
@@ -357,6 +358,7 @@
       "folder": "Folder",
       "chooseFolder": "Choose folder…",
       "chooseFolderTitle": "Choose the site’s folder",
+      "chooseFolderConfirm": "Choose",
       "folderPath": "Folder path",
       "noFolder": "Choose the folder the site lives in.",
       "detecting": "Looking at the folder…",
@@ -1231,6 +1233,7 @@
       "export": {
         "action": "Export…",
         "title": "Choose a folder for the export",
+        "confirm": "Export",
         "path": "Folder path",
         "done": "Requests exported",
         "showInFolder": "Show in folder"

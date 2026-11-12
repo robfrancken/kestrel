@@ -125,7 +125,7 @@ function dismissed(): void {
           @click="answer(true)"
         >
           {{
-            current.kind === 'confirm' || (current.kind === 'prompt' && current.confirmLabel)
+            current.kind === 'confirm' || current.kind === 'prompt'
               ? current.confirmLabel
               : current.kind === 'execution'
                 ? t('shell.dialog.execution.confirm')

@@ -261,6 +261,7 @@ async function answer(request: PromptRequest, connectionId: string): Promise<voi
       title: t('openAnything.secret.title'),
       label: request.label,
       secret: true,
+      confirmLabel: t('openAnything.secret.confirm'),
     });
     await core.prompts.respond({
       promptId: request.promptId,

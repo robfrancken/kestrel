@@ -87,7 +87,9 @@
       "failed": "The snippets could not be exported"
     },
     "file": {
-      "path": "File path"
+      "path": "File path",
+      "import": "Import",
+      "export": "Export"
     },
     "error": "Something went wrong: {message}",
     "settings": {

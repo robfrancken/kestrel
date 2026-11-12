@@ -9,6 +9,7 @@
     "export": "Export…",
     "exportTitle": "Export the Network ledger",
     "exportPath": "File path",
+    "exportConfirm": "Export",
     "exportFilter": "Network ledger",
     "exported": "Exported {count} rows",
     "exportFailed": "Couldn't export the Network ledger",
