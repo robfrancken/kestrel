@@ -19,6 +19,8 @@ Turn off a style you don't want, such as `?` in JSON operators, in **Settings â†
 
 Run the query as usual. **Parameter values** opens with one line for each placeholder. Type the value, choose its type if **Auto** guesses wrong (**Text**, **Number**, **Boolean** or **JSON**), or switch on **NULL**, then press **Run**.
 
+<DocsScreenshot name="query-parameters" alt="The Parameter values dialog for a query on orders, with status set to paid and min_total set to 500 as a Number" caption="Parameter values" light-only />
+
 {brand} remembers the values for that tab and connection, and fills them in next time, also when you run the statement again from [history](./history.md). A value whose name looks like a secret, such as `:password`, is kept only until you quit.
 
 ## Limits

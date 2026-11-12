@@ -23,6 +23,12 @@ The bar under the toolbar shows the file's path, and its encoding and line endin
 
 **Revert file** throws your changes away and loads the file from disk again, after asking.
 
+### Which files {brand} may open
+
+{brand} reads and writes only the `.sql` files you chose: in **Open SQL file…** or **Save as file…**, or by opening a file with {brand} from your system, such as a double-click. It remembers each choice for 90 days from when you last opened or saved the file, also after a restart, so recent files and restored tabs open as usual. **Forget recent files** ends the choice for every file that no tab has open.
+
+A file it no longer may open, such as a recent file you haven't used for 90 days, says **{brand} only opens files you chose. Open it again with File → Open…**. Choosing it again in **Open SQL file…** opens it. When you choose a link, {brand} keeps the file it leads to then, so changing the link later doesn't change what it may open. Only `.sql` files are ever kept.
+
 ## Save
 
 - <kbd>⌘S</kbd> or <kbd>Ctrl+S</kbd> writes the file. In a new query tab it still saves a [saved query](./history.md#saved-queries); use **Save as file…** to save the tab as a file instead. The tab then edits that file; a saved query it came from stays as it was. When the file you choose already exists, {brand} asks before replacing it.

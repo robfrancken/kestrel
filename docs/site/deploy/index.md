@@ -67,7 +67,7 @@ Open it from the applet rail on the left of the window, or with <kbd>⌥⌘5</kb
 
 ## Not yet
 
-{applet.deploy} deploys to any Linux server with bash, GNU coreutils and git, from a repository the server can reach. Setting a server up is narrower: [Provisioning](./provisioning.md) runs on Ubuntu 24.04 and 26.04 LTS, and [the Server page](./servers.md)'s changes need Ubuntu 24.04 or Debian 12. It doesn't deploy containers, Kubernetes or serverless apps, and it keeps no metrics or alerts of its own: [heartbeats](./heartbeats.md) report to a monitor you choose. [Push-to-deploy](./push-to-deploy.md) runs from GitHub Actions, for an environment with one Server.
+{applet.deploy} deploys to any Linux server with bash, GNU coreutils and git, from a repository the server can reach. Setting a server up is narrower: [Provisioning](./provisioning.md) runs on Ubuntu 24.04 and 26.04 LTS, and [the Server page](./servers.md)'s changes need Ubuntu 24.04 or 26.04, or Debian 12. It doesn't deploy containers, Kubernetes or serverless apps, and it keeps no metrics or alerts of its own: [heartbeats](./heartbeats.md) report to a monitor you choose. [Push-to-deploy](./push-to-deploy.md) runs from GitHub Actions, for an environment with one Server.
 
 ## Settings
 

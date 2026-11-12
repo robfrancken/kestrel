@@ -10,6 +10,8 @@ An ER diagram draws a schema's tables, their columns and the foreign keys betwee
 
 Each diagram opens in its own tab. It is read-only: nothing in it changes the database.
 
+<DocsScreenshot name="er-diagram" alt="An ER diagram tab of prod-eu showing orders and the tables related to it by one foreign key, with orders selected and its columns, references and referencing tables on the side" caption="An ER diagram: the tables related to orders" light-only />
+
 ## Find your way
 
 - **Tables**, on the side, lists every table. Type in **Find a table**, or press <kbd>⌘F</kbd> / <kbd>Ctrl+F</kbd>, to jump to one.

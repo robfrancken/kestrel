@@ -11,6 +11,8 @@ During a session, click the bug icon on a step's row (**File a finding from "**_
 
 Under **It keeps its own copy of**, {applet.review} lists what the finding will hold, such as the step's newest [screenshot](./evidence.md) and the [review window](./review-window.md)'s capture. Press **File**. A session holds at most 50 findings.
 
+<DocsScreenshot name="review-finding" alt="The File a finding dialog for the refunds step, with What went wrong filled in, a description, and the list under It keeps its own copy of: the step's newest screenshot, the review window's newest capture with the site's records, and no database diff because the target has no branch database" caption="File a finding" light-only />
+
 To include what the step changed in the database, switch on **Track database changes** before you start the step. It works on a branch site's own database, on your computer.
 
 ## See your findings

@@ -6,6 +6,8 @@ A query plan shows how the database would run one statement: the steps it takes,
 
 Put the cursor on a statement in a query tab, then choose **Explain**: press <kbd>⌥⌘E</kbd> / <kbd>Ctrl+Alt+E</kbd>, or pick it from the query's **···** menu or the **Query** menu. The plan opens in a **Plan** tab beside the results. Nothing runs: the database only plans the statement.
 
+<DocsScreenshot name="query-plan" alt="A query tab on prod-eu with a join of orders and customers, and its Plan tab: the tree of Sort, Nested Loop, Seq Scan and Index Scan steps with their tables and estimated rows, the Seq Scan on public.orders marked Full scan and selected, and its Step details beside the tree" caption="A query plan" light-only />
+
 The summary above the plan says whether it is **Plan only** or **Analyzed**, how many steps it has, and how long planning took.
 
 ## Read the plan

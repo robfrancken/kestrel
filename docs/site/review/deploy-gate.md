@@ -1,6 +1,6 @@
 # The deploy gate
 
-Before [{applet.deploy}](../deploy/index.md) deploys a commit, it can ask {applet.review} whether that exact commit was signed off on GitHub or [GitLab](./gitlab.md). A team decides per environment whether the answer only informs, or holds the deploy until someone says why it should go anyway. {applet.review} only reads GitHub for this; GitHub's own branch rules stay the hard gate for merging.
+Before [{applet.deploy}](../deploy/index.md) deploys a commit, it can ask {applet.review} whether that exact commit was signed off on GitHub or [GitLab](./gitlab.md). A team decides per environment whether the answer only informs, or holds the deploy until someone says why it should go anyway. {applet.review} only reads GitHub or GitLab for this; their own branch rules stay the hard gate for merging.
 
 ## Approved for this commit
 
@@ -54,7 +54,7 @@ Without a `gates` entry, production environments are `advisory`, and the others 
 
 ## In {applet.deploy}
 
-A deploy's plan shows a **Release gates** row with the answer and its line, and **Open in {applet.review}**, which opens the approval view below. {applet.deploy} asks again just before you approve the plan, so a sign-off that arrives meanwhile counts. Nothing about an override reaches GitHub.
+A deploy's plan shows a **Release gates** row with the answer and its line, and **Open in {applet.review}**, which opens the approval view below. {applet.deploy} asks again just before you approve the plan, so a sign-off that arrives meanwhile counts. Nothing about an override reaches GitHub or GitLab.
 
 ## The approval view
 

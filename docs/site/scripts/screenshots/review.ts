@@ -362,4 +362,28 @@ export const SCENES: Scene[] = [
       await settle(page);
     },
   }),
+
+  // Findings (review/findings.md): the File a finding dialog on the refunds step, after a capture, so it lists the
+  // step's capture among what the finding keeps.
+  framed(['review.finding.file'], {
+    name: 'review-finding',
+    scenario: 'review',
+    lightOnly: true,
+    async run(page) {
+      await openWindow(page);
+      await page.getByTestId(`review.step.${REFUNDS}.pass`).focus();
+      await page.getByTestId('review.window.capture').click();
+      await page.getByTestId(`review.step.${REFUNDS}.capture`).waitFor();
+      await page.getByTestId(`review.step.${REFUNDS}.finding`).click();
+      await page.getByTestId('review.finding.file').waitFor();
+      await page
+        .getByTestId('review.finding.file.titleInput')
+        .fill('Refunding two orders at once fails with a 500');
+      await page
+        .getByTestId('review.finding.file.description')
+        .fill('Selected two paid orders and chose Refund. Expected both refunded; the page showed an error.');
+      await page.getByTestId('review.finding.file.bundled').waitFor();
+      await settle(page);
+    },
+  }),
 ];
