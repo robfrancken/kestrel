@@ -54,7 +54,9 @@ async function showSettings(page: Page, section: string): Promise<void> {
     .click();
   const body = page.getByTestId(`settings.section.${section}`);
   await body.waitFor();
-  await body.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  // A section on an applet's page is scrolled to; a page of its own starts at its header.
+  if ((await page.getByTestId(`settings.sections.${section}`).count()) === 0)
+    await body.evaluate((el) => el.scrollIntoView({ block: 'start' }));
 }
 
 /** One scene per Settings section, named settings-<section id>. */
@@ -236,7 +238,7 @@ export const SCENES: Scene[] = [
     name: 'server-form',
     lightOnly: true,
     scenario: 'projects',
-    clip: { x: 336, y: 80, width: 608, height: 640 },
+    frame: { testIds: ['projects.servers.form'], pad: 16 },
     async run(page) {
       await showSettings(page, 'servers');
       await page.getByTestId('projects.servers.new').click();
