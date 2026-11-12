@@ -1,20 +1,14 @@
 # Home, notifications and links
 
-You don't have to open {applet.review} to find what's waiting for you: {brand}'s Home lists it, notifications tell you when a pull request you tested moves on, and a link opens a pull request ready to test. None of them posts anything or starts a session: they open the pull request, and you decide what to do.
+You don't have to open {applet.review} to find what's waiting for you: {brand}'s Home counts it, notifications tell you when a pull request you tested moves on, and a link opens a pull request ready to test. None of them posts anything or starts a session: they open the pull request, and you decide what to do.
 
 ## Home
 
-Home's **Pull requests to test** section lists what's waiting for you across every repository your GitHub accounts reach, at most 20:
+Home's {applet.review} row says how many pull requests are waiting for you to test, across every repository your GitHub accounts reach (at most 20): ones you tested that have new commits or a new base since, ones whose review is requested from you (including requests to a team you're on), and ones you're testing with steps still to answer. Click the row to open {applet.review}, where they're listed.
 
-1. pull requests you tested that have **New commits** or a **New base** since;
-2. the ones whose review is requested from you (**Review requested**), including requests to a team you're on;
-3. the ones you're **Testing**, with steps still to answer.
+The count shows once you've [signed in to GitHub](./accounts.md); until then the row asks you to add an account. It refreshes when your sessions or accounts change, at most once a minute, since GitHub limits how often it can be searched.
 
-Each card shows the pull request's title, why it's there, its repository and number, such as `acme/shop #128`, and how long ago it was updated. Click one to open it in {applet.review}; **All pull requests** opens {applet.review} itself.
-
-The section shows once you've [signed in to GitHub](./accounts.md), and says **Nothing waiting for you to test.** when nothing is. It refreshes when your sessions or accounts change, at most once a minute, since GitHub limits how often it can be searched. If a GitHub host can't be reached, a line says so: the list may miss some of its pull requests.
-
-<DocsScreenshot name="review-home" alt="Home's Pull requests to test, listing acme/shop #131 (New commits), acme/docs #12 (New base) and acme/shop #128" caption="Home: Pull requests to test" light-only />
+<DocsScreenshot name="review-home" alt="Home's tools for shop, with the {applet.review} row saying how many pull requests are waiting for you to test" caption="Home: what waits for you to test" light-only />
 
 ## The command palette
 

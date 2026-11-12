@@ -85,10 +85,10 @@ export async function openProductionConfirmation(page: Page): Promise<void> {
   await expect(page.getByTestId('safety.confirm.dialog')).toBeVisible({ timeout: 20_000 });
 }
 
-/** The Project overview, reached from Home's All Projects link, which runs Manage Projects (labs.projects on). */
+/** The Project overview, reached from the Project switcher's Manage Projects… (labs.projects on). */
 export async function openProjectOverview(page: Page): Promise<void> {
-  await page.getByTestId('shell.rail.home').click();
-  await page.getByTestId('home.link.projects').click();
+  await page.getByTestId('projects.picker.trigger').click();
+  await page.getByTestId('projects.picker.manage').click();
   await expect(page.getByTestId('projects.overview')).toBeVisible();
 }
 
@@ -124,7 +124,7 @@ export const SCREENS: Screen[] = [
     name: 'home',
     open: async (page) => {
       await page.keyboard.press('ControlOrMeta+Alt+0');
-      await expect(page.locator('[data-testid^="home.card.connection."]').first()).toBeVisible();
+      await expect(page.getByTestId('home.empty.title')).toBeVisible();
     },
   },
   {

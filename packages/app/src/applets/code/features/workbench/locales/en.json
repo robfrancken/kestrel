@@ -1,5 +1,8 @@
 {
   "code": {
+    "home": {
+      "state": "No scratchpads yet | 1 scratchpad | {count} scratchpads"
+    },
     "scratchpad": {
       "defaultName": "Scratchpad {n}",
       "sharedBanner": "Shared from the Project folder: edits are saved only when you choose Save shared file.",

@@ -6,7 +6,7 @@ import { manageProjects, openFolderAsProject } from './composables/actions';
 import { useProjectsFlag } from './composables/flag';
 import { listenForProjectsPrompts } from './composables/prompts';
 import { startProjects } from './composables/session';
-import { registerHomeSections } from './home/sections';
+import { registerHome } from './home/register';
 import { serversSection } from './sections/servers';
 import { useProjectsStore } from './stores/projects';
 import { useProjectsUiStore } from './stores/ui';
@@ -132,7 +132,7 @@ export default defineFeature({
   ],
   setup(ctx) {
     shared = ctx;
-    const stops = [listenForProjectsPrompts(ctx), startProjects(ctx), registerHomeSections(ctx)];
+    const stops = [listenForProjectsPrompts(ctx), startProjects(ctx), registerHome(ctx)];
     return () => {
       for (const stop of stops) stop();
       if (shared === ctx) shared = null;

@@ -24,6 +24,12 @@ describe('the scratchpads list', () => {
     expect(shared()).toEqual(['top-customers.php']);
   });
 
+  it("gives Home's row the Project's scratchpads, its own and shared, without the global ones", async () => {
+    app = await mountCode();
+    await until(() => names().length === 3);
+    expect(app.shell.home.tools.get('code')?.state()?.text).toBe('3 scratchpads');
+  });
+
   it('lists only global scratchpads without a Project', async () => {
     app = await mountCode({ project: null });
     await until(() => names().length > 0);

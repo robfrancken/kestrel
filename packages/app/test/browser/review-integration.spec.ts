@@ -50,33 +50,20 @@ async function expectNothingPostedOn128(page: Page): Promise<void> {
   await expect(page.getByTestId('review.approval.approver')).toHaveCount(0);
 }
 
-test('Home lists pull requests to test, and a row opens its panel without starting a session', async ({
+test("Home's review row says how many pull requests wait for you to test, and opens the applet", async ({
   page,
 }, testInfo) => {
   await openApp(page, app, { scenario: 'review', home: true });
-  const section = page.getByTestId('home.section.review-to-test');
-  await expect(section).toBeVisible();
-  const rows = section.locator('[data-testid^="review.home.item."]:not([data-testid$=".reason"])');
-  await expect(rows.first()).toHaveAttribute('data-testid', 'review.home.item.acme/shop#131');
-  await expect(page.getByTestId('review.home.item.acme/shop#131.reason')).toContainText('New commits');
-  await expect(page.getByTestId('review.home.item.acme/docs#12.reason')).toContainText('New base');
-  await expect(page.getByTestId('review.home.item.acme/shop#128')).toContainText('acme/shop #128');
-  await section.scrollIntoViewIfNeeded();
+  await page.getByTestId('projects.picker.trigger').click();
+  await page.getByTestId(`projects.picker.project.${SHOP}`).click();
+  const state = page.getByTestId('home.tool.review.state');
+  await expect(state).toHaveText(/^\d+ pull requests are waiting for you to test$/);
   await shoot(page, testInfo.outputPath('home-to-test-dark.png'), 'dark');
   await shoot(page, testInfo.outputPath('home-to-test-light.png'), 'light');
 
-  await page.getByTestId('review.home.item.acme/shop#128').click();
+  await page.getByTestId('home.tool.review').click();
   await expect(page.getByTestId('shell.home')).toHaveCount(0);
-  await expect(page.getByTestId('review.session.header')).toContainText('Add bulk refunds');
-  await expect(page.getByTestId('review.session.startCard')).toBeVisible();
-  await expect(page.getByTestId('review.checklist')).toHaveCount(0);
-});
-
-test('Home hides the section while signed out', async ({ page }) => {
-  await openApp(page, app, { scenario: 'review-empty', home: true });
-  await expect(page.getByTestId('shell.home')).toBeVisible();
-  await page.waitForTimeout(500);
-  await expect(page.getByTestId('home.section.review-to-test')).toHaveCount(0);
+  await expect(page.getByTestId('review.view')).toBeVisible();
 });
 
 test('"test feature/refunds" and "test pr 131" in the palette open those pull requests', async ({ page }) => {

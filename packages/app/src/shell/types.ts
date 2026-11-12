@@ -381,57 +381,51 @@ export interface SettingsSectionDefinition {
   component?: AsyncComponentLoader;
 }
 
-/** A section header's link (Home's approved design): "All projects →", "Show all 14 →", "+ Add server". */
-export interface HomeSectionLink {
-  /** i18n key, or a reactive function returning one; it gets `{ count }` from the section's `count()`, plus `params()`. */
-  label: string | (() => string);
-  /** Reactive. More values for the label ("{name}'s timeline"). */
-  params?(): Record<string, unknown>;
-  /** `arrow` after the label goes somewhere or shows more; `add` before it creates something. */
-  icon: 'arrow' | 'add';
-  run(): unknown;
-  /** Reactive. False hides the link. Default: shown. */
-  when?(): boolean;
+/** The Project Home is about (UI design pass §3, board Home), set by the projects feature. */
+export interface HomeProjectDefinition {
+  /**
+   * Reactive. The window's Project: its name and one sentence about its environments, in words. null (no Project, or
+   * Projects off) shows the welcome instead (board FirstRun).
+   */
+  current(): { name: string; summary: string } | null;
+  /** The header's quiet Project settings button. */
+  openSettings(): unknown;
+  /** Below the tools: the Project's recent work ("Lately"), with its own heading. Receives no props. */
+  activity?: AsyncComponentLoader;
+}
+
+/** A sentence about an applet on Home, in words, with its status dot's tone when it has one. */
+export interface HomeLine {
+  text: string;
+  tone?: 'success' | 'warning' | 'danger' | 'neutral';
+}
+
+/** What needs you in an applet (UI design pass principle 5): one sentence in words and the one button that helps. */
+export interface HomeNotice {
+  tone: 'failed' | 'needsYou';
+  text: string;
+  /** `label` is an i18n key. Home leaves for the applet once `run` has. */
+  action: { label: string; run(): unknown };
 }
 
 /**
- * A section of Home (home design §2–§3), added by a feature's `setup` through `FeatureContext.home`. The shell draws its
- * heading, count and link, and its empty line with its one action; the feature's component draws the rest.
+ * An applet's row under "Your tools for <Project>" (UI design pass §3), added by one of its features' `setup` through
+ * `FeatureContext.home`. Home shows a row for every applet; one without a definition says what the applet is for.
  */
-export interface HomeSectionDefinition {
-  /** Lowercase letters, digits and hyphens; test ids use it (`home.section.<id>`, `home.action.<id>`, `home.link.<id>`). */
-  id: string;
-  /** Position on Home: Projects 10, Databases 20, Recent activity 25 (beside Databases), Servers 30. */
-  order: number;
-  /** i18n key: the section's heading. */
-  title: string;
-  /** Receives one prop, `navigateAway: () => void`, which leaves Home for the applet behind it. Shown unless empty. */
-  component: AsyncComponentLoader;
-  /** Reactive. False hides the section (a section behind a hidden setting, or with nothing to show). Default: shown. */
-  when?(): boolean;
-  /**
-   * Reactive. True shows `emptyText` and `action` in place of the component; when every shown section is empty, Home
-   * shows its first-run welcome instead. Default: never empty.
-   */
-  empty?(): boolean;
-  /** i18n key of the line shown while the section is empty ("No Projects yet."). */
-  emptyText?: string;
-  /** The section's one action, a button in its empty line. `label` is an i18n key. */
-  action?: { label: string; run(): unknown };
-  /** Reactive. How many things the section holds, shown beside its heading unless 0. */
-  count?(): number;
-  /** A link at the end of the section's header. */
-  link?: HomeSectionLink;
-  /**
-   * True puts the section in the narrow column beside the section before it (Recent activity beside Databases); with
-   * nothing shown before it, or in a narrow window, it takes the whole width.
-   */
-  aside?: boolean;
+export interface HomeToolDefinition {
+  /** The applet's id: the row shows its name and opens it. */
+  applet: string;
+  /** Reactive. The applet's state in the window's Project, as one sentence; null says what the applet is for. */
+  state(): HomeLine | null;
+  /** Reactive. What needs you there, if anything. Home shows one notice: a failure first, then by applet order. */
+  notice?(): HomeNotice | null;
 }
 
 export interface HomeService {
-  /** Adds a section to Home; returns the function that removes it. Throws INTERNAL on a duplicate or malformed id. */
-  section(definition: HomeSectionDefinition): () => void;
+  /** Sets the Project Home is about; returns the function that clears it. Throws INTERNAL when one is already set. */
+  project(definition: HomeProjectDefinition): () => void;
+  /** Adds an applet's row; returns the function that removes it. Throws INTERNAL on a second row for one applet. */
+  tool(definition: HomeToolDefinition): () => void;
 }
 
 export interface FeatureContext {
@@ -444,10 +438,11 @@ export interface FeatureContext {
   context: ContextKeyService;
   services: ServiceRegistry;
   platform: PlatformService;
-  i18n: { t(key: string, params?: Record<string, unknown>): string };
+  /** `plural` picks a message's plural form ("No sites | 1 site | {count} sites"). */
+  i18n: { t(key: string, params?: Record<string, unknown>, plural?: number): string };
   /** Links to hand-offs (suite principles §5.2). */
   links: LinkService;
-  /** Home's sections (home design §2). */
+  /** Home's Project and its tools (UI design pass §3). */
   home: HomeService;
   /** Full pages in the main area (UI design pass §1.6). */
   pages: PageService;

@@ -84,8 +84,10 @@ export const SCENES: Scene[] = [
     scenario: 'projects',
     home: true,
     async run(page) {
-      await page.getByTestId('home.section.servers').waitFor();
-      await page.locator('[data-testid^="home.card.event."]').first().waitFor();
+      await page.getByTestId('projects.picker.trigger').click();
+      await page.getByTestId(`projects.picker.project.${SHOP_PROJECT}`).click();
+      await page.getByTestId('home.header').waitFor();
+      await page.locator('[data-testid^="home.event."]').first().waitFor();
       await rest(page);
     },
   },

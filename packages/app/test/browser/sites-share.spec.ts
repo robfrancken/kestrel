@@ -97,9 +97,8 @@ test('a LAN share names the interface, starts only on Share and confirmation, an
   await expect(page.getByTestId('sites.header.sharedPill')).toContainText('min left');
 });
 
-test('a shared site shows the pill, the sidebar and Home badges, and Stop ends it', async ({ page }) => {
+test('a shared site shows the pill and the sidebar badge, and Stop ends it', async ({ page }) => {
   await openApp(page, app, { scenario: 'sites-shared', home: true });
-  await expect(page.getByTestId(`home.card.site.${SHOP}.shared`)).toBeVisible();
   await page.getByTestId('shell.switcher.sites').click();
   await page.getByTestId(`sites.sidebar.site.${SHOP}`).click();
   await expect(page.getByTestId(`sites.sidebar.shared.${SHOP}`)).toBeVisible();

@@ -3,8 +3,8 @@ import { integrationCommands } from './composables/commands';
 import { attachIntegration } from './composables/context';
 import { useToTestStore } from './stores/to-test';
 
-// The review applet's place in the suite (review Phase 2 plan §3.8, review design §4.1): Home's *Pull requests to
-// test*, the palette verb "test", and the approval view (`review.approvalFor`). It talks to the pulls feature only
+// The review applet's place in the suite (review Phase 2 plan §3.8, review design §4.1): Home's row (what waits for
+// you to test), the palette verb "test", and the approval view (`review.approvalFor`). It talks to the pulls feature only
 // through command ids (review.testPullRequest) and the core (03 §5). See README.md.
 
 export default defineFeature({
@@ -17,20 +17,13 @@ export default defineFeature({
     const stops = [
       attachIntegration(ctx),
       toTest.listen(ctx),
-      // Between Sites (35) and Deploys (40); hidden without an account.
-      ctx.home.section({
-        id: 'review-to-test',
-        order: 38,
-        title: 'review.home.title',
-        component: () => import('./components/HomeToTest.vue'),
-        when: () => toTest.shown,
-        empty: () => toTest.empty,
-        emptyText: 'review.home.empty',
-        count: () => toTest.items.length,
-        link: {
-          label: 'review.home.all',
-          icon: 'arrow',
-          run: () => ctx.commands.execute('app.switchApplet', { appletId: 'review' }),
+      // Home's row for the review applet (UI design pass §3): what waits for you to test, once there is an account.
+      ctx.home.tool({
+        applet: 'review',
+        state: () => {
+          if (!toTest.shown) return { text: ctx.i18n.t('review.home.noAccount') };
+          const count = toTest.items.length;
+          return { text: ctx.i18n.t('review.home.waiting', { count }, count) };
         },
       }),
     ];

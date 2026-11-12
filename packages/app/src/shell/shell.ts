@@ -23,7 +23,7 @@ import { createCustomThemes } from '../services/custom-themes';
 import { accentSource, applyAccent, applyTheme, builtinResolver, chainResolvers } from '../services/theme';
 import { createToasts } from '../services/toasts';
 import { appFeature } from './app-feature';
-import { createHomeSections, keepFocusAcrossHome, leaveHomeOnActivation, type HomeSections } from './home';
+import { createHome, keepFocusAcrossHome, leaveHomeOnActivation, type Home } from './home';
 import { createPageService } from './pages';
 import { autosaveWorkspace, loadWorkspace } from './persistence';
 import { buildRegistry, type FeatureEntry, type Registry } from './registry';
@@ -82,8 +82,8 @@ export interface Shell {
   palette: Ref<boolean>;
   /** The panes' live region and focus (WP 5.14). */
   paneUi: PaneUi;
-  /** Home's sections (home design §2). */
-  home: HomeSections;
+  /** Home's Project and applet rows (UI design pass §3). */
+  home: Home;
   /** What every feature's `setup` receives. */
   featureContext: FeatureContext;
   workspace: ReturnType<typeof useWorkspaceStore>;
@@ -105,7 +105,8 @@ export function createShell(options: ShellOptions): Shell {
   const toasts = createToasts();
   const languages = availableLanguages(import.meta.env.DEV);
   const i18n = createShellI18n(options.catalogs ?? [], withBrand, languages);
-  const t = (key: string, params?: Record<string, unknown>): string => i18n.global.t(key, params ?? {});
+  const t = (key: string, params?: Record<string, unknown>, plural?: number): string =>
+    plural === undefined ? i18n.global.t(key, params ?? {}) : i18n.global.t(key, params ?? {}, plural);
   const core = createCoreConnection(options.connector, {
     windowId: platform.windowId,
     ...(options.validateResults ? { validateResults: true } : {}),
@@ -121,7 +122,7 @@ export function createShell(options: ShellOptions): Shell {
     workspace.reveal();
     workspace.setActiveApplet(appletId);
   };
-  const home = createHomeSections();
+  const home = createHome();
 
   // The registry needs the tab service, and the tab service needs the registry: the app feature reads them lazily.
   const registry = buildRegistry(
@@ -241,7 +242,10 @@ export function createShell(options: ShellOptions): Shell {
     platform,
     i18n: { t },
     links,
-    home: { section: (definition) => home.section(definition) },
+    home: {
+      project: (definition) => home.project(definition),
+      tool: (definition) => home.tool(definition),
+    },
     pages,
   };
 

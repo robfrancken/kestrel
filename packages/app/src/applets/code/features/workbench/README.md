@@ -13,6 +13,9 @@ scratchpads sidebar (sized and toggled with ⌘B like the shell's, in the applet
 the scratchpad tab, and the empty state when nothing is open. Its open tabs are kept in the window's
 `applets.code.data` (`WorkspaceState`, spec 02 §2.10), which the shell persists.
 
+Home's row for the applet (UI design pass §3, `feature.ts`) counts the window's Project's scratchpads, its own and
+shared.
+
 ## Pieces
 
 - `stores/scratchpads.ts`: the list for the window's Project (with `labs.projects` on) and the global ones; the

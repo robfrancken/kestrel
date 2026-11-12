@@ -1,7 +1,7 @@
 import { defineFeature } from '#app/shell/types';
 import { managerCommands } from './composables/commands';
 import { attachManager } from './composables/context';
-import { homeSites } from './composables/view';
+import { registerHomeTool } from './composables/home';
 import { useBranchStore } from './stores/branch';
 import { useSiteLogsStore } from './stores/logs';
 import { useManagedStore } from './stores/managed';
@@ -64,20 +64,8 @@ export default defineFeature({
       useRequestsStore().listen(ctx),
       useSystemStore().listen(ctx),
       useSiteSnapshotsStore().listen(ctx),
-      // Home's Sites section (§10.5): the sites that serve, after Servers; hidden while none does.
-      ctx.home.section({
-        id: 'sites',
-        order: 35,
-        title: 'sites.home.title',
-        component: () => import('./components/home/HomeSites.vue'),
-        when: () => homeSites(sites.sites).length > 0,
-        count: () => homeSites(sites.sites).length,
-        link: {
-          label: 'sites.home.all',
-          icon: 'arrow',
-          run: () => ctx.commands.execute('app.switchApplet', { appletId: 'sites' }),
-        },
-      }),
+      // Home's row for the sites applet (UI design pass §3).
+      registerHomeTool(ctx),
     ];
     return () => {
       for (const stop of stops.reverse()) stop();

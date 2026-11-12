@@ -5,7 +5,7 @@ tabs, and Add site. Phase 2's first slice (WP 13.12a, §9): the Run branch dialo
 and their Reset database and Remove. Phase 2's Recipe slice (WP 13.12b, §4.3, §10.1): the Recipe tab with Save to
 repository, and processes of the user's own in Settings. Phase 2's Services slice (WP 13.12c, §8, §10.4): the health
 ladder in the Overview, the Services tab with Add services, the Laravel log in the Logs tab and the header's direct URL.
-Its Home and palette slice (WP 13.12d, §10.5, §4.6): Home's Sites section, the palette verbs, and the site view's
+Its Home and palette slice (WP 13.12d, §10.5, §4.6; UI design pass §3): Home's row for the applet, the palette verbs, and the site view's
 hand-offs to other applets. Phase 3 (the local sites Phase 3 plan, WP 13.15c to 13.22b): the runtimes panel with its
 installs, the System integration panel (`.test` names, HTTPS through the local CA, ports 80 and 443), the native
 services panel, the Share dialog with its QR code and indicators, the parity view, simple mode with the idle setting,
@@ -93,8 +93,8 @@ window's selected site, its tab and the process its Logs tab shows are kept in t
   contract's `SitesProjectSectionSchema`, per field path. Also the new-process name rule and a personal command read
   back from the box's lines.
 - `composables/view.ts`: the rules as plain functions: the state pill's tone, the header's one primary action, a
-  process's actions, the sidebar's groups and default site, the argv as text, uptime, name and port validation, the
-  sites Home shows (running or partly running), and the site a palette verb acts on (the main site linked to the
+  process's actions, the sidebar's groups and default site, the argv as text, uptime, name and port validation, and
+  the site a palette verb acts on (the main site linked to the
   envelope's environment).
 - `composables/handoffs.ts`: the site view's hand-offs as plain functions: Open database (a branch's server database
   by name on its connection, a branch's SQLite file in Quick connect, a main site's environment connection), Tinker here
@@ -124,7 +124,6 @@ window's selected site, its tab and the process its Logs tab shows are kept in t
   and fix tasks beside the processes; no Delete log… for the Laravel log), `SiteServices` with `AddServicesDialog`,
   `SiteSettings`,
   `SiteRecipe` with `RecipeProcessRow` and `RecipeInput`; `AddProcessForm` is shared by Recipe and Settings),
-  `home/HomeSites` (Home's Sites section, order 35: a row card per serving site, with Open in browser and Stop),
   `AddSiteDialog`, `PhpPicker` (shared by Add site and Settings; a wrapper is listed but disabled; Settings' Get PHP
   beside it opens the runtimes panel), `RuntimesPanel` (from the sidebar's Runtimes button) with
   `RuntimeInstallConfirm`, `SystemPanel` (from the sidebar's System integration button) with `SystemPreviewDialog` (each
@@ -183,7 +182,8 @@ first.
   clipboard), the workspace store's `activeProject` and layout.
 - Main: `openExternal` opens a site's `http:` URL only on a loopback host with an explicit port, a `*.localhost` or
   `*.test` name (whose port may be left out for 80), or Mailpit's loopback UI (`isAllowedExternalUrl`).
-- The shell's Home: the `sites` section (`ctx.home.section`), shown while a site serves.
+- The shell's Home: the applet's row (`ctx.home.tool`, `composables/home.ts`): where the window's Project's main site
+  runs, and a notice when one stopped unexpectedly, whose button opens its logs.
 - Other applets only through command ids, each guarded by `commandExists`: `shell.openInEditor`,
   `database.openConnection` (with `payload.database`), `database.openEnvironmentConnection`,
   `connections.quickConnect`, `code.newScratchpad` (with `payload.siteId`) and `shell.openTimeline`.

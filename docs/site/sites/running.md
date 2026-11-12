@@ -105,7 +105,7 @@ Turn **Restart a process that crashes** off in [Settings](../guide/settings.md#s
 
 ## Home and the command palette
 
-While a site runs, Home has a **Sites** section, after Servers: each running site with its state and address, **Open in browser** and **Stop**, and **All sites**. A shared site is marked **Shared**.
+[Home](../guide/home.md)'s {applet.sites} row says how the Project's site stands, such as **Running at shop.localhost:8180**. When it stopped unexpectedly, a notice at the top of Home says so, and **See what happened** opens its logs. Click the row to open {applet.sites}.
 
 The [command palette](../guide/command-palette.md) has three verbs for the site of the environment chosen in the title bar:
 

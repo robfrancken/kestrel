@@ -39,6 +39,18 @@ export default defineFeature({
       useTargetsStore().listen(ctx),
       useScratchpadsStore().listen(ctx),
       useWorkbenchTabsStore().listen(),
+      // Home's row for the code applet (UI design pass §3): the window's Project's scratchpads, yours and shared, not
+      // the global ones.
+      ctx.home.tool({
+        applet: 'code',
+        state: () => {
+          const { projectId, list } = useScratchpadsStore();
+          if (projectId === null) return null;
+          const count =
+            list.personal.filter((pad) => pad.projectId === projectId).length + list.shared.length;
+          return { text: ctx.i18n.t('code.home.state', { count }, count) };
+        },
+      }),
     ];
     return () => {
       for (const stop of stops.reverse()) stop();
