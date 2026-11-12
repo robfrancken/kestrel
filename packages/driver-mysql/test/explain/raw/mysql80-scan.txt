@@ -1,0 +1,26 @@
+{
+  "query_block": {
+    "select_id": 1,
+    "cost_info": {
+      "query_cost": "10087.25"
+    },
+    "table": {
+      "table_name": "suite_big",
+      "access_type": "ALL",
+      "rows_examined_per_scan": 99762,
+      "rows_produced_per_join": 9976,
+      "filtered": "10.00",
+      "cost_info": {
+        "read_cost": "9089.63",
+        "eval_cost": "997.62",
+        "prefix_cost": "10087.25",
+        "data_read_per_join": "311K"
+      },
+      "used_columns": [
+        "id",
+        "payload"
+      ],
+      "attached_condition": "(`suite_explain`.`suite_big`.`payload` = 'row 5')"
+    }
+  }
+}

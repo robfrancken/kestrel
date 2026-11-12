@@ -1,0 +1,126 @@
+{
+  "engine": "mysql",
+  "analyzed": true,
+  "root": {
+    "id": "n1",
+    "type": "Sort",
+    "relation": null,
+    "detail": "`count(*)` DESC",
+    "estimatedRows": null,
+    "actualRows": 1,
+    "loops": 1,
+    "startupCost": null,
+    "totalCost": null,
+    "actualTimeMs": 0.11,
+    "buffers": null,
+    "spilled": null,
+    "fullScan": false,
+    "extra": {},
+    "children": [
+      {
+        "id": "n2",
+        "type": "Table scan",
+        "relation": null,
+        "detail": "<temporary>",
+        "estimatedRows": null,
+        "actualRows": 1,
+        "loops": 1,
+        "startupCost": null,
+        "totalCost": null,
+        "actualTimeMs": 0.0967,
+        "buffers": null,
+        "spilled": null,
+        "fullScan": true,
+        "extra": {},
+        "children": [
+          {
+            "id": "n3",
+            "type": "Aggregate using temporary table",
+            "relation": null,
+            "detail": null,
+            "estimatedRows": null,
+            "actualRows": 1,
+            "loops": 1,
+            "startupCost": null,
+            "totalCost": null,
+            "actualTimeMs": 0.0953,
+            "buffers": null,
+            "spilled": null,
+            "fullScan": false,
+            "extra": {},
+            "children": [
+              {
+                "id": "n4",
+                "type": "Nested loop inner join",
+                "relation": null,
+                "detail": null,
+                "estimatedRows": 2,
+                "actualRows": 1,
+                "loops": 1,
+                "startupCost": null,
+                "totalCost": 1.05,
+                "actualTimeMs": 0.0594,
+                "buffers": null,
+                "spilled": null,
+                "fullScan": false,
+                "extra": {},
+                "children": [
+                  {
+                    "id": "n5",
+                    "type": "Table scan",
+                    "relation": {
+                      "connectionId": "",
+                      "database": null,
+                      "schema": null,
+                      "name": "suite_customers",
+                      "kind": "table"
+                    },
+                    "detail": "c",
+                    "estimatedRows": 2,
+                    "actualRows": 2,
+                    "loops": 1,
+                    "startupCost": null,
+                    "totalCost": 0.45,
+                    "actualTimeMs": 0.0349,
+                    "buffers": null,
+                    "spilled": null,
+                    "fullScan": true,
+                    "extra": {},
+                    "children": []
+                  },
+                  {
+                    "id": "n6",
+                    "type": "Covering index lookup",
+                    "relation": {
+                      "connectionId": "",
+                      "database": null,
+                      "schema": null,
+                      "name": "suite_orders",
+                      "kind": "table"
+                    },
+                    "detail": "o using suite_orders_customer_placed (customer_id=c.id)",
+                    "estimatedRows": 1,
+                    "actualRows": 0.5,
+                    "loops": 2,
+                    "startupCost": null,
+                    "totalCost": 0.3,
+                    "actualTimeMs": 0.01976,
+                    "buffers": null,
+                    "spilled": null,
+                    "fullScan": false,
+                    "extra": {},
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "planningMs": null,
+  "executionMs": 0.11,
+  "highlights": [],
+  "truncated": false
+}

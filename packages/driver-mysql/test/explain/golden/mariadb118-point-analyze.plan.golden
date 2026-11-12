@@ -1,0 +1,80 @@
+{
+  "engine": "mariadb",
+  "analyzed": true,
+  "root": {
+    "id": "n1",
+    "type": "query_block",
+    "relation": null,
+    "fullScan": false,
+    "detail": null,
+    "estimatedRows": null,
+    "actualRows": null,
+    "loops": 1,
+    "startupCost": null,
+    "totalCost": 0.001130435,
+    "actualTimeMs": 0.004571,
+    "buffers": null,
+    "spilled": null,
+    "extra": {
+      "select_id": 1
+    },
+    "children": [
+      {
+        "id": "n2",
+        "type": "nested_loop",
+        "relation": null,
+        "fullScan": false,
+        "detail": null,
+        "estimatedRows": null,
+        "actualRows": null,
+        "loops": null,
+        "startupCost": null,
+        "totalCost": null,
+        "actualTimeMs": null,
+        "buffers": null,
+        "spilled": null,
+        "extra": {},
+        "children": [
+          {
+            "id": "n3",
+            "type": "const",
+            "relation": {
+              "connectionId": "",
+              "database": null,
+              "schema": null,
+              "name": "suite_customers",
+              "kind": "table"
+            },
+            "fullScan": false,
+            "detail": null,
+            "estimatedRows": 1,
+            "actualRows": null,
+            "loops": 0,
+            "startupCost": null,
+            "totalCost": 0.001130435,
+            "actualTimeMs": null,
+            "buffers": null,
+            "spilled": null,
+            "extra": {
+              "possible_keys": "PRIMARY",
+              "key": "PRIMARY",
+              "key_length": "4",
+              "used_key_parts": "id",
+              "ref": "const",
+              "loops": 1,
+              "r_table_time_ms": null,
+              "r_other_time_ms": null,
+              "filtered": 100,
+              "r_filtered": null
+            },
+            "children": []
+          }
+        ]
+      }
+    ]
+  },
+  "planningMs": 0.071234,
+  "executionMs": 0.004571,
+  "highlights": [],
+  "truncated": false
+}

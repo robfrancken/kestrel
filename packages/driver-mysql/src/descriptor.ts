@@ -5,6 +5,7 @@ import { cancelMysql } from './cancel';
 import { mysqlCapabilitiesFor, staticCapabilities } from './capabilities';
 import { connectMysql } from './connect';
 import { createMysqlDialect } from './dialect';
+import { explainMysql } from './explain';
 import { flavorOf, type Flavor } from './flavor';
 import { parseMysqlUrl } from './url';
 
@@ -84,6 +85,7 @@ function descriptorFor(info: DriverInfo, flavor: Flavor): DriverDescriptor {
     connect: (params, signal) => connectMysql(params, signal, flavor),
     cancel: cancelMysql,
     capabilitiesFor: (server) => mysqlCapabilitiesFor(server, flavor),
+    explainPlan: explainMysql,
   };
 }
 
