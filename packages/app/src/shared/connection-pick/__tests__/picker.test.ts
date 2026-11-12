@@ -1,8 +1,14 @@
 import type { ResolvedEnvironment } from '@suite/contracts';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { ConnectionOption } from '../choose';
-import { connectionPickerState, settleChoice, type ConnectionPickerRequest } from '../picker';
+import type { ConnectionChoice, ConnectionOption } from '../choose';
+import {
+  connectionPickerState,
+  settleChoice,
+  type ConnectionPick,
+  type ConnectionPickerRequest,
+  type SettleContext,
+} from '../picker';
 
 // The connection picker's flow (query-lens design §4.2), shared by `code`'s Explain and `sites`' request inspector: a
 // choice the chooser settled needs no question; else the picker asks, and a ticked "Link to" links the pick first.
@@ -23,12 +29,22 @@ const place = {
   links: [],
 } as unknown as ResolvedEnvironment;
 
-const context = (patch: Partial<Parameters<typeof settleChoice>[1]> = {}) => ({
+/** A context whose picker answers `pick` and whose link answers `linked`. */
+const context = (
+  pick: ConnectionPick = null,
+  { linked = true, at = place }: { linked?: boolean; at?: ResolvedEnvironment | null } = {},
+) => ({
   driver: 'mysql',
-  place,
-  ask: vi.fn(() => Promise.resolve<{ connectionId: string; link: boolean } | null>(null)),
-  link: vi.fn(() => Promise.resolve(true)),
-  ...patch,
+  place: at,
+  ask: vi.fn<SettleContext['ask']>(() => Promise.resolve(pick)),
+  link: vi.fn<SettleContext['link']>(() => Promise.resolve(linked)),
+});
+
+const picker = (reason: 'noLinks' | 'noProject', canLink: boolean): ConnectionChoice => ({
+  kind: 'picker',
+  reason,
+  options: [option],
+  canLink,
 });
 
 describe('settleChoice', () => {
@@ -40,7 +56,7 @@ describe('settleChoice', () => {
   });
 
   it('asks for one of several links, without offering to link', async () => {
-    const ctx = context({ ask: vi.fn(() => Promise.resolve({ connectionId: 'c1', link: false })) });
+    const ctx = context({ connectionId: 'c1', link: false });
     expect(await settleChoice({ kind: 'menu', options: [option] }, ctx)).toBe('c1');
     expect(ctx.ask).toHaveBeenCalledWith<[ConnectionPickerRequest]>({
       reason: null,
@@ -53,9 +69,8 @@ describe('settleChoice', () => {
   });
 
   it('offers to link a saved connection to the environment, and links it first when ticked', async () => {
-    const ctx = context({ ask: vi.fn(() => Promise.resolve({ connectionId: 'c1', link: true })) });
-    const choice = { kind: 'picker', reason: 'noLinks', options: [option], canLink: true } as const;
-    expect(await settleChoice(choice, ctx)).toBe('c1');
+    const ctx = context({ connectionId: 'c1', link: true });
+    expect(await settleChoice(picker('noLinks', true), ctx)).toBe('c1');
     expect(ctx.ask.mock.calls[0]?.[0]).toMatchObject({
       reason: 'noLinks',
       linkTo: { project: 'shop', environment: 'Local', tag: 'local' },
@@ -64,19 +79,14 @@ describe('settleChoice', () => {
   });
 
   it('stops when the link fails or the picker is dismissed', async () => {
-    const choice = { kind: 'picker', reason: 'noLinks', options: [option], canLink: true } as const;
-    const failing = context({
-      ask: vi.fn(() => Promise.resolve({ connectionId: 'c1', link: true })),
-      link: vi.fn(() => Promise.resolve(false)),
-    });
-    expect(await settleChoice(choice, failing)).toBeNull();
-    expect(await settleChoice(choice, context())).toBeNull();
+    const failing = context({ connectionId: 'c1', link: true }, { linked: false });
+    expect(await settleChoice(picker('noLinks', true), failing)).toBeNull();
+    expect(await settleChoice(picker('noLinks', true), context())).toBeNull();
   });
 
   it('can’t link outside a Project', async () => {
-    const ctx = context({ place: null, ask: vi.fn(() => Promise.resolve({ connectionId: 'c1', link: true })) });
-    const choice = { kind: 'picker', reason: 'noProject', options: [option], canLink: false } as const;
-    expect(await settleChoice(choice, ctx)).toBe('c1');
+    const ctx = context({ connectionId: 'c1', link: true }, { at: null });
+    expect(await settleChoice(picker('noProject', false), ctx)).toBe('c1');
     expect(ctx.ask.mock.calls[0]?.[0]).toMatchObject({ environment: null, linkTo: null });
     expect(ctx.link).not.toHaveBeenCalled();
   });
