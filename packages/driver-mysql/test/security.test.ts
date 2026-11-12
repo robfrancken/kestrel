@@ -457,8 +457,25 @@ describe('patternMatches', () => {
     ['shop\\_db', 'shopXdb', false],
     ['a.b%', 'aXbc', false],
     ['other\\_%', 'shop', false],
+    ['%', '', true],
+    ['%%', 'x', true],
+    ['_', '', false],
+    ['%op', 'shop', true],
+    ['s%p%', 'shop_eu', true],
+    ['s%x', 'shop', false],
+    ['a\\\\b', 'a\\b', true],
+    ['a\\%', 'a%', true],
+    ['a\\%', 'ab', false],
+    ['é_', 'éa', true],
   ])('%s against %s: %s', (pattern, database, expected) => {
     expect(patternMatches(pattern, database)).toBe(expected);
+  });
+
+  it('stays fast on a pattern built to backtrack, as a server could send one', () => {
+    const pattern = `${'%a'.repeat(40)}b`;
+    const started = performance.now();
+    expect(patternMatches(pattern, 'a'.repeat(20_000))).toBe(false);
+    expect(performance.now() - started).toBeLessThan(1000);
   });
 });
 
@@ -502,8 +519,8 @@ describe('the security descriptor', () => {
     const plugins = (flavor: 'mysql' | 'mariadb', version: number) =>
       securityCapabilitiesMysql(flavor, version).attributes.find((spec) => spec.key === 'plugin')?.choices;
     expect(plugins('mysql', 80043)).toContain('mysql_native_password');
-    expect(plugins('mysql', 80406)).toEqual(['caching_sha2_password']);
-    expect(plugins('mariadb', 110803)).toEqual(['mysql_native_password', 'ed25519']);
+    expect(plugins('mysql', 80406)).toEqual(['caching_sha2_password', 'auth_socket']);
+    expect(plugins('mariadb', 110803)).toEqual(['mysql_native_password', 'ed25519', 'unix_socket']);
   });
 
   it('has no attribute key a password scan would flag', () => {

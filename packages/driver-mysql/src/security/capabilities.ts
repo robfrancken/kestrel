@@ -115,12 +115,15 @@ const bundle = (id: string, label: string, privileges: string[]): SecurityTempla
   grants: [{ on: 'global', privileges }],
 });
 
+/** The plugins that sign in as the operating-system user of the same name, over the local socket: no password. */
+export const SOCKET_PLUGINS: readonly string[] = ['auth_socket', 'unix_socket'];
+
 /** The authentication plugins an account can be created with. */
 export function pluginsOf(flavor: Flavor, version: number | null): string[] {
-  if (flavor === 'mariadb') return ['mysql_native_password', 'ed25519'];
+  if (flavor === 'mariadb') return ['mysql_native_password', 'ed25519', 'unix_socket'];
   return (version ?? 0) >= NATIVE_OFF_SINCE
-    ? ['caching_sha2_password']
-    : ['caching_sha2_password', 'mysql_native_password'];
+    ? ['caching_sha2_password', 'auth_socket']
+    : ['caching_sha2_password', 'mysql_native_password', 'auth_socket'];
 }
 
 export function securityCapabilitiesMysql(flavor: Flavor, version: number | null): SecurityCapabilities {

@@ -29,6 +29,7 @@ import { Structure } from './structure';
 import { TableBrowser } from './table-browser';
 import { Timeline } from './timeline';
 import { Transfer } from './transfer';
+import { Users } from './users';
 import { Welcome } from './welcome';
 
 export {
@@ -66,6 +67,7 @@ export {
   TableBrowser,
   Timeline,
   Transfer,
+  Users,
   Welcome,
 };
 
@@ -88,6 +90,7 @@ export function pagesFor(page: Page) {
     pasteRows: new PasteRows(page),
     plan: new PlanView(page),
     activity: new ServerActivity(page),
+    users: new Users(page),
     transfer: new Transfer(page),
     prompts: new Prompts(page),
     jobs: new JobsPanel(page),

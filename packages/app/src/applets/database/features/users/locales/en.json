@@ -8,7 +8,8 @@
       "refresh": "Refresh users and roles",
       "review": "Review account changes",
       "newUser": "New user",
-      "newRole": "New role"
+      "newRole": "New role",
+      "fromTemplate": "New account from template…"
     },
     "keywords": {
       "open": "accounts roles grants privileges permissions passwords"
@@ -27,6 +28,7 @@
       "builtIn": "Show built-in roles",
       "newUser": "New user",
       "newRole": "New role",
+      "template": "From template…",
       "refresh": "Refresh",
       "review": "Review changes ({count})"
     },
@@ -98,7 +100,11 @@
       "noPassword": "Type or generate a password first",
       "confirmPassword": "Type the password again to confirm it",
       "name": "Type a name first",
-      "nameTooLong": "Use a name of at most {max} characters"
+      "nameTooLong": "Use a name of at most {max} characters",
+      "chooseTemplate": "Choose a template first",
+      "chooseDatabase": "Choose a database first",
+      "chooseSchema": "Choose a schema first",
+      "chooseAccount": "Select the account to grant to in the list first"
     },
     "rename": {
       "title": "Rename {account}",
@@ -248,6 +254,33 @@
       "list": "Couldn't read the server's accounts.",
       "privileges": "Couldn't read the privileges.",
       "retry": "Retry"
+    },
+    "template": {
+      "title": "From template",
+      "template": "Template",
+      "createsUser": "Creates a login account and grants it:",
+      "grantsTo": "Grants to {account}:",
+      "grantsToSelected": "Grants to the account selected in the list:",
+      "later": "Covers the tables and sequences that exist now: ones created later need their own grants.",
+      "warning": {
+        "publicCanCreate": "On PostgreSQL 14 and older, every role can still create objects in the public schema and run functions through PUBLIC. Revoke CREATE ON SCHEMA public and EXECUTE ON ALL FUNCTIONS from PUBLIC to keep this account read-only."
+      },
+      "grantLine": "{level}: {privileges}",
+      "level": {
+        "global": "Server",
+        "database": "Database",
+        "schema": "Schema",
+        "schemaObjects": "Every object in the schema"
+      },
+      "names": {
+        "readOnly": "Read-only app user",
+        "readWrite": "Read/write app user",
+        "migration": "Migration user",
+        "backupAdmin": "Backup admin",
+        "processAdmin": "Process admin",
+        "userAdmin": "User admin",
+        "monitorAdmin": "Monitor admin"
+      }
     }
   }
 }

@@ -123,19 +123,48 @@ const grantRow = (cells: TextRow): GrantRow => ({
   grantable: cells[6] === 'YES',
 });
 
-const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** A grant pattern's parts: `%` any run of characters, `_` one, anything else (or `\\x`) itself. */
+type PatternToken = '%' | '_' | { literal: string };
 
-/** Whether a grant's database pattern matches `database`: `%` any run of characters, `_` one, `\\x` the x itself. */
-export function patternMatches(pattern: string, database: string): boolean {
-  let source = '';
-  for (let i = 0; i < pattern.length; i++) {
-    const char = pattern[i] ?? '';
-    if (char === '\\' && i + 1 < pattern.length) source += escapeRegExp(pattern[++i] ?? '');
-    else if (char === '%') source += '[\\s\\S]*';
-    else if (char === '_') source += '[\\s\\S]';
-    else source += escapeRegExp(char);
+function patternTokens(pattern: string): PatternToken[] {
+  const chars = Array.from(pattern);
+  const tokens: PatternToken[] = [];
+  for (let i = 0; i < chars.length; i++) {
+    const char = chars[i] ?? '';
+    if (char === '\\' && i + 1 < chars.length) tokens.push({ literal: chars[++i] ?? '' });
+    else if (char === '%' || char === '_') tokens.push(char);
+    else tokens.push({ literal: char });
   }
-  return new RegExp(`^${source}$`, 'u').test(database);
+  return tokens;
+}
+
+/**
+ * Whether a grant's database pattern matches `database`: `%` any run of characters, `_` one, `\\x` the x itself. Grant
+ * rows come from the server, so this never backtracks more than once per character: a `%` remembers where it started
+ * and only the last one is retried, which keeps `%a%a%a…` linear in the name for each `%`.
+ */
+export function patternMatches(pattern: string, database: string): boolean {
+  const tokens = patternTokens(pattern);
+  const text = Array.from(database);
+  let p = 0;
+  let t = 0;
+  let star = -1;
+  let resume = 0;
+  while (t < text.length) {
+    const token = tokens[p];
+    if (token === '%') {
+      star = p++;
+      resume = t;
+    } else if (token !== undefined && (token === '_' || token.literal === text[t])) {
+      p++;
+      t++;
+    } else if (star >= 0) {
+      p = star + 1;
+      t = ++resume;
+    } else return false;
+  }
+  while (tokens[p] === '%') p++;
+  return p === tokens.length;
 }
 
 /** The grant is on `database`, or is one that applies there (global, or a pattern that matches it). */
