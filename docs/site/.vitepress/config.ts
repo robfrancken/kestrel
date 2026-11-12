@@ -199,6 +199,7 @@ export default defineConfig({
           items: [
             { text: 'Install', link: '/install' },
             { text: 'Getting started', link: '/getting-started' },
+            { text: 'Try every tool in 15 minutes', link: '/guide/tour' },
           ],
         },
         {
