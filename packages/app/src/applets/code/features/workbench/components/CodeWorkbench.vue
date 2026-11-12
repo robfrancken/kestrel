@@ -3,9 +3,10 @@ import { CommonResizableHandle, CommonResizablePanel, CommonResizablePanelGroup 
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import ConnectionPicker from '#app/shared/connection-pick/ConnectionPicker.vue';
 import { useWorkspaceStore } from '#app/shell/stores/workspace';
 import { useWorkbenchTabsStore } from '../stores/tabs';
-import ConnectionPicker from './ConnectionPicker.vue';
+import { useWorkbenchUiStore } from '../stores/ui';
 import RunView from './RunView.vue';
 import ScratchpadSidebar from './ScratchpadSidebar.vue';
 import ScratchpadTab from './ScratchpadTab.vue';
@@ -19,6 +20,7 @@ import WorkbenchTabs from './WorkbenchTabs.vue';
 const { t } = useI18n();
 const workspace = useWorkspaceStore();
 const tabs = useWorkbenchTabsStore();
+const ui = useWorkbenchUiStore();
 const layout = computed(() => workspace.layout);
 
 function onResize(size: number): void {
@@ -56,6 +58,10 @@ function onResize(size: number): void {
       </CommonResizablePanel>
     </CommonResizablePanelGroup>
     <TargetDialog />
-    <ConnectionPicker />
+    <ConnectionPicker
+      :request="ui.connectionPicker?.request ?? null"
+      testid="code.picker"
+      @answer="(pick) => ui.connectionPicker?.resolve(pick)"
+    />
   </div>
 </template>

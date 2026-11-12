@@ -1,22 +1,49 @@
 <script setup lang="ts">
-import type { CapturedRequest } from '@suite/contracts';
-import { Copy, FileCode } from '@lucide/vue';
+import type { CapturedRequest, Site } from '@suite/contracts';
+import { Copy, FileCode, Telescope } from '@lucide/vue';
 import { CommonButton } from '@suite/ui-kit';
-import { computed } from 'vue';
+import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import ConnectionPicker from '#app/shared/connection-pick/ConnectionPicker.vue';
+import { connectionPickerState } from '#app/shared/connection-pick/picker';
+import { explainState, type LensQuery } from '#app/shared/lens';
 import { useSettingsStore } from '#app/shell/stores/settings';
 import { useShell } from '#app/shell/use-shell';
+import { explainChoice, explainContext, explainInDatabase, type ExplainContext } from '../composables/explain';
 import { editorPath, lensOf, lensSummary } from '../composables/requests';
 
 // A captured request's queries through the shared query lens (capture and snapshot design §7): the summary line, then
 // each query with its badges (duplicate, N+1, slow), time, values and origin, which opens in the editor from the
-// site's root. Copy SQL always; a query whose values were cut or redacted says so, as Explain would be wrong.
-const props = defineProps<{ request: CapturedRequest; root: string }>();
+// site's root. Copy SQL always. Explain in the database applet (§8.4) shows for a statement with a plan while a saved
+// connection fits it; a query whose values were cut or redacted says so and keeps it off, as the plan would be wrong.
+const props = defineProps<{ request: CapturedRequest; site: Site }>();
 const { t } = useI18n();
 const ctx = useShell();
 const settings = useSettingsStore();
 const lens = computed(() => lensOf(props.request, settings.settings['code.lens.slowQueryMs']));
+const picker = connectionPickerState();
+const explaining = shallowRef<ExplainContext | null>(null);
+watch(
+  () => props.site.id,
+  async () => {
+    explaining.value = null;
+    explaining.value = await explainContext(props.site).catch(() => null);
+  },
+  { immediate: true },
+);
+/** Explain for each query: hidden (null), on, or off with the reason. */
+const explains = computed(() =>
+  lens.value.queries.map((query) => {
+    const context = explaining.value;
+    return context && explainChoice(context, query.event) ? explainState(query.event) : null;
+  }),
+);
+
+function explain(query: LensQuery): void {
+  const context = explaining.value;
+  if (context) void explainInDatabase(props.site, context, query.event, picker.pick);
+}
 const summary = computed(() =>
   lensSummary(lens.value)
     .map(({ key, params }) =>
@@ -34,7 +61,7 @@ async function copy(sql: string): Promise<void> {
 
 function open(file: string, line: number): void {
   void ctx.commands
-    .execute('shell.openInEditor', { payload: { path: editorPath(props.root, file), line } })
+    .execute('shell.openInEditor', { payload: { path: editorPath(props.site.rootPath, file), line } })
     .catch(() => undefined);
 }
 </script>
@@ -49,7 +76,7 @@ function open(file: string, line: number): void {
       {{ request.app ? t('sites.requests.noQueries') : t('sites.requests.noAppSide') }}
     </p>
     <div
-      v-for="query in lens.queries"
+      v-for="(query, i) in lens.queries"
       :key="query.index"
       class="border-line grid gap-1 rounded-sm border p-2"
       :data-testid="`sites.requests.query.${query.index}`"
@@ -80,6 +107,17 @@ function open(file: string, line: number): void {
             {{ `${query.event.origin.file}:${query.event.origin.line}` }}
           </CommonButton>
           <CommonButton
+            v-if="explains[i]"
+            size="xs"
+            variant="ghost"
+            :disabled-reason="explains[i] === 'on' ? undefined : t(`sites.requests.explain.off.${explains[i]}`)"
+            :data-testid="`sites.requests.query.${query.index}.explain`"
+            @click="explain(query)"
+          >
+            <Telescope class="size-3" aria-hidden="true" />
+            {{ t('sites.requests.explain.action') }}
+          </CommonButton>
+          <CommonButton
             size="xs"
             variant="ghost"
             :data-testid="`sites.requests.query.${query.index}.copy`"
@@ -99,5 +137,10 @@ function open(file: string, line: number): void {
         >{{ JSON.stringify(query.event.bindings) }}</pre>
       <p v-if="query.event.altered" class="text-text-3 text-xs">{{ t('sites.requests.altered') }}</p>
     </div>
+    <ConnectionPicker
+      :request="picker.current.value?.request ?? null"
+      testid="sites.picker"
+      @answer="(pick) => picker.current.value?.resolve(pick)"
+    />
   </div>
 </template>

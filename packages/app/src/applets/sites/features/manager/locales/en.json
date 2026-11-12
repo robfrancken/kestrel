@@ -1116,6 +1116,14 @@
       },
       "copySql": "Copy SQL",
       "copyCurl": "Copy as cURL",
+      "explain": {
+        "action": "Explain in {applet.database}",
+        "off": {
+          "altered": "Off: a value was cut or redacted when it was captured, so the plan would be for other values.",
+          "namedPlaceholders": "Off: the query uses named placeholders, and the capture doesn’t keep their names."
+        },
+        "linkError": "The connection couldn’t be linked"
+      },
       "altered": "A value was cut or redacted, so this SQL won’t run as recorded.",
       "queriesTruncated": "Only the first queries were kept.",
       "noQueries": "No queries.",

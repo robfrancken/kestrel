@@ -4,15 +4,15 @@ import {
   type CodeFailedQuery,
   type ResolvedEnvironment,
 } from '@suite/contracts';
-import { tokenize } from '@suite/sql-tools';
 import { ExternalLink, Telescope, TriangleAlert } from '@lucide/vue';
 
+import { chooseConnection, enginesForDriver } from '#app/shared/connection-pick/choose';
+import { linkConnection, settleChoice } from '#app/shared/connection-pick/picker';
+import { explainState } from '#app/shared/lens';
 import type { CommandDefinition, HandoffArgs } from '#app/shell/types';
 import { attempt, workbench } from '../composables/context';
-import { dialectForDriver } from '#app/shared/lens';
 import { storedRun, useRunsStore, type QueryEvent, type RunRecord } from '../stores/runs';
 import { useWorkbenchUiStore } from '../stores/ui';
-import { chooseConnection, enginesForDriver } from './choose';
 import { failingSqlPosition } from './failing-sql';
 
 // Query-lens design §4 (amended: Explain hands off to database.openSqlWithPlan) and hand-off #2 (amendment 5): Explain,
@@ -38,9 +38,6 @@ const HANDOFF_BINDINGS_MAX = 1000;
 /** A statement to hand over: a captured query, or the one a QueryException reports. */
 type Statement = Pick<CodeFailedQuery, 'sql' | 'bindings' | 'driver' | 'database' | 'altered'>;
 
-/** Statements whose plan the database applet's explain shows (`@suite/sql-tools` classifies the same leading words). */
-const EXPLAINABLE = new Set(['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'REPLACE', 'WITH']);
-
 /** Whether the database applet is there to take the action, and the query's driver has an engine to open it on. */
 export function canHandOff(action: HandoffAction, driver: string | undefined): boolean {
   const { commands } = workbench();
@@ -49,25 +46,6 @@ export function canHandOff(action: HandoffAction, driver: string | undefined): b
     commands.exists(OPEN_CONNECTION) &&
     commands.exists(COMMANDS[action])
   );
-}
-
-/**
- * Explain for a query: hidden (null) for a statement without a plan; else on, or off with the reason a plan can't be
- * had (§4.1): a value the loader altered, or named placeholders the event has no names for.
- */
-export function explainState(event: QueryEvent): 'on' | 'altered' | 'namedPlaceholders' | null {
-  const tokens = tokenize(event.sql, dialectForDriver(event.driver)).filter(
-    (token) => token.type !== 'whitespace' && token.type !== 'comment',
-  );
-  const first = tokens.find((token) => token.type !== 'punctuation');
-  if (!first || !EXPLAINABLE.has(first.text.toUpperCase())) return null;
-  if (event.altered === true) return 'altered';
-  const named = tokens.some(
-    (token, i) =>
-      (token.type === 'parameter' && token.text !== '?') ||
-      (token.text === ':' && tokens[i + 1]?.type === 'identifier' && tokens[i + 1]?.start === token.end),
-  );
-  return named ? 'namedPlaceholders' : 'on';
 }
 
 /** 1-based line and column of an offset, as the editor counts them. */
@@ -88,11 +66,7 @@ async function placeOf(record: RunRecord): Promise<ResolvedEnvironment | null> {
 }
 
 /** The connection to hand over on: the one link that fits, else the user's choice. Null when there's none. */
-async function connectionFor(
-  record: RunRecord,
-  statement: Statement,
-  place: ResolvedEnvironment | null,
-): Promise<string | null> {
+async function connectionFor(statement: Statement, place: ResolvedEnvironment | null): Promise<string | null> {
   const ctx = workbench();
   const { connections } = await ctx.core.connections.list();
   const choice = chooseConnection({
@@ -102,34 +76,16 @@ async function connectionFor(
     connections,
     environmentTag: place?.environment.tag ?? null,
   });
-  if (choice.kind === 'hidden') return null;
-  if (choice.kind === 'use') return choice.connectionId;
-  const pick = await useWorkbenchUiStore().pickConnection({
-    reason: choice.kind === 'menu' ? null : choice.reason,
-    options: choice.options,
-    driver: statement.driver ?? '',
-    environment: place?.environment.name ?? null,
-    linkTo:
-      choice.kind === 'picker' && choice.canLink && place
-        ? { project: place.project.name, environment: place.environment.name, tag: place.environment.tag }
-        : null,
+  return settleChoice(choice, {
+    driver: statement.driver,
+    place,
+    ask: (request) => useWorkbenchUiStore().pickConnection(request),
+    link: async (connectionId, linked) =>
+      (await attempt('code.explain.error.link', async () => {
+        await linkConnection(ctx.core, linked, connectionId);
+        return true;
+      })) === true,
   });
-  if (!pick) return null;
-  if (pick.link && place && record.target.kind === 'environment') {
-    const { projectId, environmentKey } = record.target;
-    const linked = await attempt('code.explain.error.link', async () => {
-      await ctx.core.projects.link({
-        projectId,
-        environmentKey,
-        applet: 'database',
-        kind: 'connection',
-        targetId: pick.connectionId,
-      });
-      return true;
-    });
-    if (!linked) return null;
-  }
-  return pick.connectionId;
 }
 
 /** What goes to the database applet: the SQL with its values filled in or not, and where its error is. */
@@ -180,7 +136,7 @@ export async function handOff(
   const ctx = workbench();
   if (!canHandOff(action, statement.driver)) return;
   const place = await placeOf(record);
-  const connectionId = await connectionFor(record, statement, place);
+  const connectionId = await connectionFor(statement, place);
   if (connectionId === null) return;
   const envelope = (payload: unknown): HandoffArgs =>
     place && record.target.kind === 'environment'

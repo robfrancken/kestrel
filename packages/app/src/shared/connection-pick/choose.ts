@@ -1,8 +1,9 @@
 import type { ConnectionConfig, EngineId, EnvironmentTag, ResolvedLink } from '@suite/contracts';
 
 // Query-lens design §4.2: the database connection a captured query belongs to, chosen from the links of the
-// environment the run ran in, else from the saved connections. Pure: the explain flow (handoff.ts) gathers the inputs
-// and shows the menu or the picker this asks for.
+// environment the run ran in, else from the saved connections. Pure: the flows that hand a query to the database applet
+// (`code`'s Explain, `sites`' request inspector) gather the inputs, and picker.ts shows the menu or the picker this
+// asks for.
 
 const ENGINES = new Map<string, EngineId[]>([
   ['mysql', ['mysql', 'mariadb']],

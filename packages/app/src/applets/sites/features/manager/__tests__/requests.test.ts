@@ -7,13 +7,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createPinia, setActivePinia } from 'pinia';
 
+import { CONNECTION_IDS } from '#app/shell/__tests__/harness';
 import type { FeatureContext } from '#app/shell/types';
 import { attachManager } from '../composables/context';
 import { curlOf, editorPath, multipartParts } from '../composables/requests';
 import { useRequestsStore } from '../stores/requests';
 import {
   byTestId,
+  click,
+  inert,
   mountSites,
+  PROJECT_IDS,
   settle,
   showSites,
   showTab,
@@ -221,6 +225,39 @@ describe('the Requests tab', () => {
     expect((await waitFor('sites.requests.stopApp', 5_000)).textContent?.trim()).toBe(
       'Stop recording the app (restarts PHP)',
     );
+  });
+
+  it('hands a query to the database applet’s plan on a connection the user picks, values as captured (13.20e)', async () => {
+    await openRequests();
+    byTestId('sites.requests.recordApp')!.click();
+    (await waitFor('sites.requests.recordApp.confirm')).click();
+    await waitFor('sites.requests.modeFull', 5_000);
+    document.querySelector<HTMLElement>('[data-testid^="sites.requests.row."][data-path="/refunds"]')!.click();
+    (await waitFor('sites.requests.detail.tab.queries')).dispatchEvent(
+      new MouseEvent('mousedown', { bubbles: true, button: 0 }),
+    );
+    const explain = await waitFor('sites.requests.query.0.explain');
+    expect(explain.textContent).toContain('Explain in');
+    // The redacted value would give the plan of other values, so its query says why Explain is off.
+    expect(inert('sites.requests.query.2.explain')).toBe(true);
+
+    const execute = vi.spyOn(app.shell.commands, 'execute');
+    explain.click();
+    // shop · Local links only a SQLite connection, and the query ran on MySQL: the saved ones that fit are offered.
+    expect((await waitFor('sites.picker.reason')).textContent).toContain(
+      'This query ran on mysql, and no connection linked to Local runs that.',
+    );
+    expect(byTestId(`sites.picker.option.${CONNECTION_IDS.localSqlite}`)).toBeNull();
+    await click(`sites.picker.option.${CONNECTION_IDS.devMaria}`);
+    await click('sites.picker.continue');
+    await until(() => execute.mock.calls.some(([id]) => id === 'database.openSqlWithPlan'));
+
+    expect(execute).toHaveBeenCalledWith('database.openSqlWithPlan', {
+      projectId: PROJECT_IDS.shop,
+      environmentKey: 'local',
+      targetId: CONNECTION_IDS.devMaria,
+      payload: { sql: 'select * from `orders` where `id` = ? limit 1', bindings: [1042], mode: 'plan' },
+    });
   });
 
   it('says “not found” for a malformed or unknown request id', async () => {

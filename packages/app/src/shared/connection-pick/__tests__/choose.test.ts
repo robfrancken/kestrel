@@ -1,7 +1,7 @@
 import type { ConnectionConfig, ResolvedLink } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { chooseConnection, enginesForDriver } from '../explain/choose';
+import { chooseConnection, enginesForDriver } from '../choose';
 
 // Query-lens design §4.2 (C8b Task 2): the connection a captured query belongs to, for every row of the spec's tables.
 

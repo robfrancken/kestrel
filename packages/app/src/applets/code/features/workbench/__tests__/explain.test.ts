@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { explainState } from '#app/shared/lens';
 import { CONNECTION_IDS } from '#app/shell/__tests__/harness';
-import { canHandOff, explainState, handOff } from '../explain/handoff';
+import { canHandOff, handOff } from '../explain/handoff';
 import { useRunsStore, type QueryEvent, type RunRecord } from '../stores/runs';
 import { useScratchpadsStore } from '../stores/scratchpads';
 import { useWorkbenchTabsStore } from '../stores/tabs';

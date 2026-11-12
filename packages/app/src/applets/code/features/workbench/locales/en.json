@@ -519,25 +519,6 @@
         "run": "The run isn’t in the history any more"
       }
     },
-    "picker": {
-      "title": "Choose a connection",
-      "titleMenu": "Choose a linked connection",
-      "label": "Connections",
-      "reason": {
-        "menu": "{environment} links several connections that fit this query.",
-        "engineMismatch": "This query ran on {driver}, and no connection linked to {environment} runs that. Choose one that does.",
-        "noLinks": "{environment} has no database connection linked yet. Choose a saved one.",
-        "noProject": "This run wasn’t in a Project environment. Choose a saved connection to open the query on."
-      },
-      "empty": "No saved connection fits this query ({driver}).",
-      "newConnection": "New connection…",
-      "noDatabase": "default database",
-      "matches": "Same database as the run",
-      "link": "Link to {project} · {environment}",
-      "cancel": "Cancel",
-      "continue": "Continue",
-      "tagMismatch": "This connection is tagged {connection}, and {environment} is tagged {tag}. Link it only if it really is that environment’s database."
-    },
     "markdown": {
       "title": "{name} · {time}",
       "code": "Code",
@@ -608,7 +589,6 @@
       "noRuns": "This scratchpad has no stored runs.",
       "oneRun": "Compare needs two runs: run the scratchpad again first.",
       "loadingRuns": "Wait while more runs load.",
-      "chooseConnection": "Choose a connection first.",
       "saving": "Wait while the target is saved.",
       "path": "Give a folder that starts with /, and for Docker a service.",
       "invalidFile": "Fix the project file first.",
