@@ -1,7 +1,8 @@
 // Workflows #3 and #4 (suite principles §5.3): a database row or staged change, run through the Laravel app.
-export { fixThroughAppCode, inspectRowCode, modelClass, phpString, phpValue } from './php';
-export { knownBlock, placeBlock, type PlaceBlock } from './place';
+export { fixThroughAppCode, inspectRowCode, modelClass, phpString, phpValue, plainColumn } from './php';
+export { knownBlock, placeBlock, tableBlock, type PlaceBlock, type TableBlock } from './place';
 export {
+  failed,
   FIX_THROUGH_APP_COMMAND,
   fixAction,
   INSPECT_ROW_COMMAND,

@@ -52,10 +52,19 @@ describe('phpValue', () => {
     expect(phpValue(Number.NaN)).toBe('NAN');
     expect(phpValue(-Infinity)).toBe('-INF');
     expect(phpValue('x')).toBe("'x'");
-    expect(phpValue({ $t: 'bigint', v: '9007199254740993' })).toBe("'9007199254740993'");
+    expect(phpValue({ $t: 'bigint', v: '9007199254740993' })).toBe('9007199254740993');
     expect(phpValue({ $t: 'timestamp', v: '2026-11-12 10:00:00', tz: false })).toBe("'2026-11-12 10:00:00'");
     expect(phpValue({ $t: 'json', v: '{"a":1}' })).toBe('\'{"a":1}\'');
     expect(phpValue({ $t: 'array', v: [1, 'a'] })).toBe("[1, 'a']");
+  });
+
+  it('writes bigints that fit in int64 as PHP ints, and others as strings', () => {
+    expect(phpValue({ $t: 'bigint', v: '76561198027302449' })).toBe('76561198027302449');
+    expect(phpValue({ $t: 'bigint', v: '-9223372036854775807' })).toBe('-9223372036854775807');
+    expect(phpValue({ $t: 'bigint', v: '9223372036854775808' })).toBe("'9223372036854775808'");
+    expect(phpValue({ $t: 'bigint', v: '-9223372036854775808' })).toBe("'-9223372036854775808'");
+    expect(phpValue({ $t: 'bigint', v: '1e3' })).toBe("'1e3'");
+    expect(phpValue({ $t: 'decimal', v: '12.50' })).toBe("'12.50'");
   });
 
   it('refuses binary and cut-off values, which no literal can carry whole', () => {
@@ -117,6 +126,7 @@ describe('inspectRowCode', () => {
 
   it('refuses a key it can’t write, or a table it can’t name a model for', () => {
     expect(inspectRowCode('users', { id: { $t: 'binary', size: 2, hex: '0001' } }, comments)).toBeNull();
+    expect(inspectRowCode('users', { 'meta->id': 1 }, comments)).toBeNull();
     expect(inspectRowCode('???', { id: 1 }, comments)).toBeNull();
     expect(inspectRowCode('users', {}, comments)).toBeNull();
   });
@@ -152,5 +162,14 @@ describe('fixThroughAppCode', () => {
   it('refuses a value it can’t write, or no change at all', () => {
     expect(fixThroughAppCode('users', '1 = 1', { photo: { $t: 'bytes', base64: 'AA==' } }, [])).toBeNull();
     expect(fixThroughAppCode('users', '1 = 1', {}, [])).toBeNull();
+  });
+
+  it('refuses a column Laravel would read as a JSON path or alias, and values the model’s casts would change', () => {
+    expect(fixThroughAppCode('users', '1 = 1', { 'meta->role': 'admin' }, [])).toBeNull();
+    expect(fixThroughAppCode('users', '1 = 1', { 'users.name': 'Ann' }, [])).toBeNull();
+    expect(fixThroughAppCode('users', '1 = 1', { 'name as n': 'Ann' }, [])).toBeNull();
+    expect(fixThroughAppCode('users', '1 = 1', { meta: { $t: 'json', v: '{}' } }, [])).toBeNull();
+    const zoned = { $t: 'timestamp' as const, v: '2026-11-12 10:00:00+01', tz: true };
+    expect(fixThroughAppCode('users', '1 = 1', { seen: zoned }, [])).toBeNull();
   });
 });

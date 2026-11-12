@@ -1,7 +1,8 @@
-import type { ActiveProject } from '@suite/contracts';
+import type { ActiveProject, ConnectionInfo, ObjectRef } from '@suite/contracts';
 import { reactive } from 'vue';
 
 import type { CoreClient } from '#app/shell/types';
+import { modelClass } from './php';
 
 // Workflows #3 and #4 (suite principles §5.3) run a row through the app of the window's Project environment: a Laravel
 // app (detected from its folder) whose environment links the row's connection, so the scratchpad's database is the
@@ -27,6 +28,23 @@ export async function placeBlock(
     (link) => link.applet === 'database' && link.kind === 'connection' && link.targetId === connectionId,
   );
   return linked ? null : 'notLinked';
+}
+
+/**
+ * Why a table's rows can't go through the app's models: the table isn't in the database and schema the connection reads
+ * by default (the app's models read its default database, so a row of `tenant_b.users` would load another row), or its
+ * name makes no model class name.
+ */
+export type TableBlock = 'otherDatabase' | 'noModel';
+
+/** Why `table` can't go through the app's models, or null when it can. `info`: its connection's, while open. */
+export function tableBlock(
+  table: Pick<ObjectRef, 'database' | 'schema' | 'name'>,
+  info: Pick<ConnectionInfo, 'currentDatabase' | 'currentSchema'> | undefined,
+): TableBlock | null {
+  if (info === undefined || table.database !== info.currentDatabase || table.schema !== info.currentSchema)
+    return 'otherDatabase';
+  return modelClass(table.name) === null ? 'noModel' : null;
 }
 
 interface Cache {

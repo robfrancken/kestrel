@@ -6,6 +6,9 @@ import type { CellValue } from '@suite/contracts';
 // the one exception, and it is built from the table name's letters and digits only.
 
 const INDENT = '    ';
+/** PHP_INT_MAX; PHP_INT_MIN has no literal (`-9223372036854775808` reads as a float). */
+const INT64_MAX = 9223372036854775807n;
+const bigAbs = (digits: string): bigint => BigInt(digits.replace(/^-/, ''));
 
 /** A PHP single-quoted string literal with var_export's escaping: `\` and `'` escaped, NUL spliced in as "\0". */
 export function phpString(text: string): string {
@@ -26,6 +29,10 @@ export function phpValue(value: CellValue): string | null {
   }
   if (typeof value === 'string') return phpString(value);
   switch (value.$t) {
+    // An int when it fits, so a key compares as one, not as text (MySQL compares a number with text as doubles). No
+    // leading zero: PHP reads 017 as octal.
+    case 'bigint':
+      return /^-?(0|[1-9]\d*)$/.test(value.v) && bigAbs(value.v) <= INT64_MAX ? value.v : phpString(value.v);
     case 'binary':
     case 'bytes':
     case 'large':
@@ -62,17 +69,34 @@ export function modelClass(table: string): string | null {
   return /^[A-Za-z][A-Za-z0-9]*$/.test(name) ? `\\App\\Models\\${name}` : null;
 }
 
+/**
+ * Whether Laravel takes a column name as it is: it reads `->` as a JSON path (`meta->role` writes into `meta`), `.` as a
+ * table prefix and ` as ` as an alias.
+ */
+export const plainColumn = (name: string): boolean => !/->|\.| as /i.test(name);
+
+/**
+ * Whether a value comes through the model's casts as it is: an `array` or `json` cast encodes JSON again, and a date cast
+ * drops a time zone's offset and microseconds.
+ */
+export const castSafe = (value: CellValue): boolean =>
+  !(
+    typeof value === 'object' &&
+    value !== null &&
+    (value.$t === 'json' || (value.$t === 'timestamp' && value.tz))
+  );
+
 /** A line comment that stays one line and can't end the PHP block. */
 export function phpComment(text: string): string {
   return `// ${text.replace(/[\r\n]+/g, ' ').replaceAll('?>', '? >')}`;
 }
 
-/** Each column and its literal; null when a value has none. */
+/** Each column and its literal; null when a value has none, or Laravel wouldn't read a column name as it is. */
 function pairs(cells: Record<string, CellValue>): [string, string][] | null {
   const out: [string, string][] = [];
   for (const [column, value] of Object.entries(cells)) {
     const literal = phpValue(value);
-    if (literal === null) return null;
+    if (literal === null || !plainColumn(column)) return null;
     out.push([phpString(column), literal]);
   }
   return out.length > 0 ? out : null;
@@ -99,7 +123,8 @@ export function inspectRowCode(
 
 /**
  * Workflow #4: the change applied to each row `where` matches, one model at a time (forceFill, then save), so the
- * model's mutators, events and observers run as they do in the app. Null when a value or the model can't be written.
+ * model's mutators, events and observers run as they do in the app. Null when a value or the model can't be written,
+ * or a value would change on its way through the model's casts.
  */
 export function fixThroughAppCode(
   table: string,
@@ -108,7 +133,7 @@ export function fixThroughAppCode(
   comments: readonly string[],
 ): string | null {
   const model = modelClass(table);
-  const set = pairs(changes);
+  const set = Object.values(changes).every(castSafe) ? pairs(changes) : null;
   if (model === null || set === null) return null;
   return lines(comments, [
     `${model}::query()`,
