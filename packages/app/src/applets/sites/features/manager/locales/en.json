@@ -51,6 +51,7 @@
       "other": "Other sites",
       "projectEmpty": "No site yet",
       "otherEmpty": "No other sites",
+      "empty": "No sites yet",
       "start": "Start {name}",
       "stop": "Stop {name}",
       "branch": "Branch site of {name}",

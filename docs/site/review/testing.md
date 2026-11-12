@@ -18,7 +18,7 @@ With the pull request's repository open as a [Project](../guide/projects.md) and
 2. Nothing runs until you press **Run** there. While {applet.sites} sets the branch up, the target bar shows the step it's on, such as **Installing Composer packages…**, with its progress.
 3. When the site is ready, the target bar shows its address, **Open site**, and a menu with **Open in {applet.sites}**, **Reset database…** (a fresh copy of the branch's database), **Open database**, and **Update the branch site** when the site serves an older commit than the one you test. **Start over at** _head_ **without results…** there starts a new session at the pull request's head; when the branch site serves another commit, a note says it keeps serving that one until you update it.
 
-If a step fails, the target bar names it, with **Open in {applet.sites}**, where its log is. Without a Project for the repository, **Run locally** offers **Open folder as Project…** instead.
+If a step fails, the target bar names it, with **Open in {applet.sites}**, where its log is. Without a Project for the repository, **Run locally** offers **Open a project folder…** instead.
 
 ## Test at a URL
 

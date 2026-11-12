@@ -6,13 +6,13 @@ Projects are personal: they live on your computer. A team can share a Project's 
 
 ## Open a folder as a Project
 
-1. Click the Project picker at the left of the title bar (it reads **No Project** until you choose one) and choose **Open folder as Project…**. You can also click **Open folder as Project…** on [Home](./home.md), or run **Open folder as Project…** from the command palette.
+1. Click the Project picker at the left of the title bar (it reads **No Project** until you choose one) and choose **Open a project folder…**. You can also click **Open a project folder…** on [Home](./home.md), or run **Open a project folder…** from the command palette.
 2. Choose the codebase's folder.
 3. {brand} looks at the folder and shows what it found. Check the **Name**.
 4. Set up its **Environments**: give each a name and an **Environment** (local, development, testing, staging or production), which says how careful {brand} is there. A new Project starts with one, **Local**; **Add environment** adds another. If the folder already has a project file, the dialog says so instead: the file brings its own environments. A project file that can't be read stays untouched, and the Project starts with one **Local** environment until it's fixed.
 5. Click **Open as Project**.
 
-<DocsScreenshot name="open-folder" alt="The Open folder as Project dialog for /Users/dev/Code/blog, with its name, what was detected in the folder and one Local environment" caption="Open folder as Project" />
+<DocsScreenshot name="open-folder" alt="The Open a project folder dialog for /Users/dev/Code/blog, with its name, what was detected in the folder and one Local environment" caption="Open a project folder" />
 
 {brand} only reads the folder: it never runs the project's code, and it never writes to the folder unless you ask it to save the [project file](#the-project-file). Under **Detected** it lists what it found: the framework (such as Laravel), the PHP and Node.js versions the project asks for, its Git remote and default branch.
 
@@ -20,11 +20,11 @@ Projects are personal: they live on your computer. A team can share a Project's 
 
 The button at the top of the sidebar shows the window's Project and environment, such as **shop · Local**, with a small dot in the environment's colour. Click it to change them. Each window has its own, so you can work on production in one window and on your local copy in another.
 
-<DocsScreenshot name="project-picker" alt="The Project switcher open, with No Project, the Projects shop, broken and old-shop (Folder missing), Open folder as Project… and Manage Projects…" caption="The Project switcher" light-only />
+<DocsScreenshot name="project-picker" alt="The Project switcher open, with No Project, the Projects shop, broken and old-shop (Folder missing), Open a project folder… and Manage Projects…" caption="The Project switcher" light-only />
 
 - **Projects** lists **No Project** and your Projects. A Project whose folder has gone shows **Folder missing** and can't be chosen until you [locate it](#when-a-folder-moves). Press <kbd>⌥⌘P</kbd> / <kbd>Ctrl+Alt+P</kbd> to open the switcher from the keyboard.
 - **Environments** shows once a Project is chosen: the Project's environments, each with its tag, and **Edit environments…**. The status bar's pill in {applet.database} is the open connection's environment, and the window colour follows the connection while one is open. <kbd>⌥⌘N</kbd> / <kbd>Ctrl+Alt+N</kbd> opens the switcher too.
-- **Open folder as Project…** and **Manage Projects…** close the menu.
+- **Open a project folder…** and **Manage Projects…** close the menu.
 
 <DocsScreenshot name="environment-picker" alt="The Project switcher open on shop, listing the Projects, then Local, Staging and Production with their tags, and Edit environments…" caption="The Project switcher with a Project chosen" light-only />
 
@@ -37,7 +37,7 @@ The environment you choose decides:
 
 ## The Projects overview
 
-The overview is a page in the main area. Open it with **Manage Projects…** in the Project picker or **All Projects** on Home, which show **All projects**: every Project with its folder (with none yet, it offers **Open folder as Project…**). Pick one to see its page. **Show Project overview** in the command palette, and the cards on Home, open the Project's page directly. **← All projects** goes back to the list; <kbd>Esc</kbd>, Home or an applet in the sidebar leave the page.
+The overview is a page in the main area. Open it with **Manage Projects…** in the Project picker or **All Projects** on Home, which show **All projects**: every Project with its folder (with none yet, it offers **Open a project folder…**). Pick one to see its page. **Show Project overview** in the command palette, and the cards on Home, open the Project's page directly. **← All projects** goes back to the list; <kbd>Esc</kbd>, Home or an applet in the sidebar leave the page.
 
 <DocsScreenshot name="projects-overview" alt="The Projects overview on shop: its folder as a sentence, Edit environments, a notice naming the database in .env, and Local, Staging and Production, each with its protection in words and its Database and Server rows with Open or Link one" caption="The Projects overview" light-only />
 

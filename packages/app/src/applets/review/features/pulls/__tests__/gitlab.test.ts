@@ -41,7 +41,7 @@ describe('a GitLab project', () => {
     await waitFor('review.pulls.item.12');
     expect(title('review.openOnGitHub')).toBe('Open on GitLab');
     expect(title('review.refresh')).toBe('Refresh merge requests');
-    expect(title('review.chooseRepository')).toBe('Choose repository…');
+    expect(title('review.chooseRepository')).toBe('Choose a repository…');
   });
 
   it('keeps GitHub’s words for a GitHub repository', async () => {

@@ -111,7 +111,7 @@ describe('the pull request list', () => {
       'acme/blog has no open pull requests',
     );
     // Nothing yet offers another repository; filtered out (below) offers Show all open instead.
-    expect(byTestId('review.empty.action')?.textContent?.trim()).toBe('Choose repository…');
+    expect(byTestId('review.empty.action')?.textContent?.trim()).toBe('Choose a repository…');
     store.setFilter('reviewRequested');
     await until(
       () => byTestId('review.empty.noPulls')?.textContent?.includes('waiting for your review') ?? false,

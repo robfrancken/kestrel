@@ -57,7 +57,7 @@
       "global": "Not in a project",
       "projectEmpty": "No scratchpads for this Project yet.",
       "sharedEmpty": "A Project scratchpad saved to the Project folder as a file shows here.",
-      "globalEmpty": "No global scratchpads yet.",
+      "globalEmpty": "No scratchpads here yet.",
       "sharedBadge": "shared",
       "sharedBadgeHint": "A file in the Project folder: edits stay here until you choose Save shared file.",
       "shareHint": "Writes it to the Project folder as a .php file. Commit it to share it: {brand} doesn’t commit.",

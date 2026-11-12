@@ -19,7 +19,7 @@ test('keyboard only: choose a repository, test #128 and approve it', async ({ pa
   await activate(page, 'shell.switcher.review');
   await expect(page.getByTestId('review.empty.noRepository')).toBeVisible();
 
-  await palette(page, 'Choose repository');
+  await palette(page, 'Choose a repository');
   await expect(page.getByTestId('review.choose.input')).toBeFocused();
   await page.keyboard.type('acme/shop');
   await page.keyboard.press('Enter');
@@ -56,7 +56,7 @@ test('keyboard only: choose a repository, test #128 and approve it', async ({ pa
 
 /** Chooses the repository from the palette, then opens the pull request from the list with the arrows and ↵. */
 async function openPullByKeyboard(page: Page, repository: string, number: number): Promise<void> {
-  await palette(page, 'Choose repository');
+  await palette(page, 'Choose a repository');
   await expect(page.getByTestId('review.choose.input')).toBeFocused();
   await page.keyboard.type(repository);
   await page.keyboard.press('Enter');

@@ -24,7 +24,7 @@
     },
     "welcome": {
       "new": "Add a database",
-      "newGroup": "New connection group",
+      "newGroup": "New connection group…",
       "export": "Export connections…",
       "exportNone": "No connections to export",
       "importExternal": "Bring in from other apps…",

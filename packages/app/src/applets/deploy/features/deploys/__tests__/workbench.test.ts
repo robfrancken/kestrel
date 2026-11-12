@@ -119,7 +119,7 @@ describe('the empty states', () => {
     await showDeploy(app, 'deploy.empty.noProject');
     expect(textOf('deploy.empty.noProject')).toContain('Deploys belong to a Project.');
     expect(textOf('deploy.empty.noProject')).toContain('each of its environments appears here');
-    expect(byTestId('deploy.empty.noProject.action')?.textContent).toContain('Open folder as Project…');
+    expect(byTestId('deploy.empty.noProject.action')?.textContent).toContain('Open a project folder…');
     // UI clarity audit 2, item 30: with no environment to deploy to, Deploy… is off, as Roll back is.
     expect(app.shell.commands.enabled('deploy.deploy')).toBe(false);
     expect(app.shell.commands.enabled('deploy.rollback')).toBe(false);
@@ -143,7 +143,7 @@ describe('the empty states', () => {
     app.mock.state.projectRecords.delete(PROJECT_IDS.shop);
     app.mock.state.projectRecords.delete(PROJECT_IDS.broken);
     await showDeploy(app, 'deploy.empty.noProject');
-    expect(byTestId('deploy.empty.noProject.action')?.textContent).toContain('Open folder as Project…');
+    expect(byTestId('deploy.empty.noProject.action')?.textContent).toContain('Open a project folder…');
   });
 
   it('offers to add an environment the recipe has no entry for, in the Recipe tab', async () => {

@@ -313,7 +313,7 @@ describe('row detail', () => {
     };
     publish(app, { ...row, resultId: null });
     await openPanel(app);
-    const reason = 'Commit this new row first';
+    const reason = 'Save this new row first';
     expect(inert('rowDetail.field.name.load')).toBe(true);
     expect(byTestId('rowDetail.field.name.load.reason')?.textContent?.trim()).toBe(reason);
     expect(inert('rowDetail.field.thumbnail.save')).toBe(true);

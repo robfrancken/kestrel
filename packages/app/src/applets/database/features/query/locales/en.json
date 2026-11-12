@@ -26,7 +26,7 @@
       "addNextOccurrence": "Add next occurrence",
       "undo": "Undo",
       "redo": "Redo",
-      "commitEdits": "Review and commit result changes",
+      "commitEdits": "Review and save result changes",
       "pasteAsNewRows": "Paste as new rows",
       "openFile": "Open SQL file…",
       "openRecentFile": "Open recent SQL file…",
@@ -41,7 +41,7 @@
       "noConnection": "Connect to a database first",
       "noQueryTab": "Only on a query tab",
       "notRunning": "No query is running",
-      "noEdits": "No edited rows to commit"
+      "noEdits": "No edited rows to save"
     },
     "rename": {
       "title": "Rename query tab",
@@ -166,15 +166,15 @@
       "delete": "Delete selected rows",
       "deleteNone": "Select the rows to delete first",
       "pending": "{count} change | {count} changes",
-      "review": "Review and commit",
-      "discard": "Discard {count} change | Discard {count} changes",
-      "discardTitle": "Discard {count} change? | Discard {count} changes?",
-      "discardMessage": "Drops every change you haven't committed, and its undo history. The database isn't touched. This can't be undone.",
-      "committedOne": "Committed {count} change",
-      "committedMany": "Committed {count} changes",
+      "review": "Review changes",
+      "discard": "Undo {count} change | Undo {count} changes",
+      "discardTitle": "Undo {count} change? | Undo {count} changes?",
+      "discardMessage": "Puts back every value you changed and drops what you added or marked for deletion, with its undo history. The database isn't touched.",
+      "committedOne": "Saved {count} change",
+      "committedMany": "Saved {count} changes",
       "pasteSkippedOne": "{count} pasted value was skipped",
       "pasteSkippedMany": "{count} pasted values were skipped",
-      "lockedView": "Commit or discard your changes, or run the query again, to sort or filter",
+      "lockedView": "Save or undo your changes, or run the query again, to sort or filter",
       "hint": {
         "multipleTables": "Not editable: columns from more than one table",
         "noKeyColumns": "Not editable: no key columns in the result",
@@ -192,7 +192,7 @@
         "description": "In {database}, on {environment}. They take effect as soon as you save.",
         "descriptionNoEnvironment": "In {database}. They take effect as soon as you save.",
         "commit": "Save {count} change | Save {count} changes",
-        "discard": "Discard {count} change | Discard {count} changes",
+        "discard": "Undo {count} change | Undo {count} changes",
         "cancel": "Keep editing",
         "warnings": "Warnings",
         "loading": "Generating SQL…",
@@ -206,10 +206,10 @@
         "defaultValue": "default"
       },
       "leave": {
-        "title": "Commit changes to the results?",
-        "message": "Results in this tab have changes that aren't committed yet.",
-        "commit": "Review and commit",
-        "discard": "Discard changes",
+        "title": "Save changes to the results?",
+        "message": "Results in this tab have changes that aren't saved yet.",
+        "commit": "Review changes",
+        "discard": "Undo changes",
         "cancel": "Cancel"
       }
     },
@@ -259,7 +259,7 @@
     },
     "pasteRows": {
       "title": "Paste {count} row into {table} | Paste {count} rows into {table}",
-      "description": "Choose the column each clipboard column goes into. The rows are staged: nothing is saved until you review and commit.",
+      "description": "Choose the column each clipboard column goes into. The rows are staged: nothing is saved until you review and save.",
       "header": "First row is a header",
       "clipboardColumn": "Clipboard column",
       "column": "Column",
