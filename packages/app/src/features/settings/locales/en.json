@@ -115,8 +115,7 @@
       "general": {
         "language": {
           "label": "Language",
-          "description": "Menus, dialogs and messages; your data is never translated.",
-          "details": "Anything not yet translated shows in English. It applies in every window as soon as you pick it."
+          "description": "Menus, dialogs and messages; your data is never translated."
         }
       },
       "appearance": {
@@ -152,8 +151,7 @@
       "startup": {
         "restoreTabs": {
           "label": "Restore tabs on startup",
-          "description": "Pick up where you left off in each window.",
-          "details": "Off starts each window without tabs, except query files with unsaved changes: those always come back."
+          "description": "Pick up where you left off in each window."
         }
       },
       "updates": {
@@ -171,8 +169,7 @@
       "editor": {
         "fontFamily": {
           "label": "Editor font family",
-          "description": "A font on this computer for the code editors; empty uses Geist Mono.",
-          "details": "The SQL editor, the DDL views in {applet.database} and the {applet.code} PHP editor use it."
+          "description": "A font on this computer for the code editors; empty uses Geist Mono."
         },
         "fontSize": {
           "label": "Editor font size",
@@ -192,18 +189,15 @@
         },
         "autocomplete": {
           "label": "Autocomplete",
-          "description": "Suggest keywords, tables, columns and classes as you type.",
-          "details": "In the SQL editor: keywords and the connected database's tables and columns. In the {applet.code} PHP editor: keywords, functions and the Project's classes."
+          "description": "Suggest keywords, tables, columns and classes as you type."
         },
         "keyBindings": {
           "label": "Key bindings",
-          "description": "Vim adds normal, insert and visual modes to the SQL editor.",
-          "details": "Shortcuts bound to commands keep working."
+          "description": "Vim adds normal, insert and visual modes to the SQL editor."
         },
         "formatKeywordCase": {
           "label": "Keyword case when formatting",
-          "description": "How Format SQL writes keywords such as SELECT.",
-          "details": "It applies the next time you format; text already in the editor stays as it is."
+          "description": "How Format SQL writes keywords such as SELECT."
         }
       },
       "grid": {
@@ -221,8 +215,7 @@
         },
         "pageSize": {
           "label": "Page size",
-          "description": "Rows loaded per page when you browse a table.",
-          "details": "A table tab whose page size you changed keeps its own."
+          "description": "Rows loaded per page when you browse a table."
         },
         "rowNumbers": {
           "label": "Row numbers",
@@ -241,8 +234,7 @@
         },
         "stopOnError": {
           "label": "Stop on error",
-          "description": "When you run several statements, stop at the first that fails.",
-          "details": "Off runs the rest anyway. Applies to every connection."
+          "description": "When you run several statements, stop at the first that fails."
         },
         "statementTimeoutSeconds": {
           "label": "Statement timeout",
@@ -270,13 +262,11 @@
       "connections": {
         "connectTimeoutSeconds": {
           "label": "Connect timeout",
-          "description": "For every database and SSH server.",
-          "details": "Applies from each connection's next connect or test."
+          "description": "For every database and SSH server."
         },
         "sshKeepaliveSeconds": {
           "label": "SSH keepalive",
-          "description": "Keeps an idle SSH tunnel open through firewalls.",
-          "details": "Seconds between keepalive messages. Applies to tunnels opened after the change."
+          "description": "Keeps an idle SSH tunnel open through firewalls."
         },
         "maxSessions": {
           "label": "Maximum sessions per connection",
@@ -333,8 +323,7 @@
       "notifications": {
         "os": {
           "label": "System notifications",
-          "description": "Tell me when a long job finishes while I'm in another app.",
-          "details": "A backup, for example, while no {brand} window is focused. Off still lists them in the app."
+          "description": "Tell me when a long job finishes while I'm in another app."
         }
       },
       "timeline": {

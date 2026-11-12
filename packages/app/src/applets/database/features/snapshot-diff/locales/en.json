@@ -48,8 +48,7 @@
         },
         "autoKeep": {
           "label": "Automatic snapshots kept per database",
-          "description": "How many automatic snapshots to keep; a new one removes the oldest.",
-          "details": "The ones taken after a branch site’s seed or before a migration. The oldest goes in the new snapshot’s own plan."
+          "description": "How many automatic snapshots to keep; a new one removes the oldest."
         }
       }
     }

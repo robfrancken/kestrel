@@ -1415,8 +1415,7 @@
         },
         "simpleMode": {
           "label": "Simple mode",
-          "description": "Each site shows one Start button, its address and the first thing to fix.",
-          "details": "Start installs and prepares what the site needs, asking as usual. The site’s Details show everything."
+          "description": "Each site shows one Start button, its address and the first thing to fix."
         },
         "idleMinutes": {
           "label": "Suspend idle sites after (minutes)",

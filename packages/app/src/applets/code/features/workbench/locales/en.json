@@ -600,8 +600,7 @@
       "code": {
         "timeoutSeconds": {
           "label": "Run time limit (seconds)",
-          "description": "Stops any run that takes longer than this, wherever it runs.",
-          "details": "Every scratchpad, on every target: this computer, a server, Docker or a site. From 1 to 3,600 seconds; 0 isn’t allowed, so every run has a limit."
+          "description": "Stops any run that takes longer than this, wherever it runs."
         },
         "phpBinary": {
           "label": "PHP binary",
@@ -611,15 +610,13 @@
         "lens": {
           "slowQueryMs": {
             "label": "Slow query threshold (ms)",
-            "description": "A query that takes at least this long is marked slow.",
-            "details": "It shows in a run’s Queries tab and its Slow filter, the run’s summary line, a comparison of two runs, and a request’s queries in {applet.sites}’ request inspector. From 1 ms (every query is slow) to 600,000 ms. A change re-marks open runs without running them again."
+            "description": "A query that takes at least this long is marked slow."
           }
         },
         "history": {
           "maxRuns": {
             "label": "Runs kept per scratchpad",
-            "description": "How many runs each scratchpad keeps, up to 500; 0 keeps none.",
-            "details": "A lower number removes older runs at the scratchpad’s next run."
+            "description": "How many runs each scratchpad keeps, up to 500; 0 keeps none."
           },
           "keepOutput": {
             "label": "Keep run values",
