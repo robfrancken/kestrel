@@ -114,6 +114,12 @@ export const useSessionStore = defineStore('review.session', () => {
     }
   }
 
+  /** Back to the list of pull requests (UI design pass, board AirSession's "← Pull requests"). */
+  function close(): void {
+    clear();
+    review.select(null);
+  }
+
   /** The check the session posts, else the one the chosen checklist would: what preflight compares. */
   const check = computed((): string | null => {
     if (session.value) return session.value.checklist.check;
@@ -419,6 +425,7 @@ export const useSessionStore = defineStore('review.session', () => {
     wrapUpOpen,
     clear,
     open,
+    close,
     reload,
     refresh,
     projectFields,

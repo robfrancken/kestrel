@@ -49,19 +49,25 @@ describe('the finish dialog', () => {
     await openFinish();
     expect(byTestId('review.finish.verdict.approve')?.getAttribute('aria-checked')).toBe('true');
     expect(disabled('review.finish.verdict.approve')).toBe(false);
+    // UI design pass (board AirFinish): how the steps went, three verdicts in plain words, a note for the author.
+    expect(byTestId('review.finish.tally')?.textContent).toBe('Of 7 steps, 7 passed.');
+    expect(byTestId('review.finish.dialog')?.textContent).toContain('It works');
+    expect(byTestId('review.finish.dialog')?.textContent).toContain('A note for ana-dev');
+    // What is posted folds away.
+    expect(byTestId('review.finish.text.review')).toBeNull();
+    await click('review.finish.preview.toggle');
     const review = await waitFor('review.finish.text.review');
     expect(review.textContent).toContain('3f2a1c0');
     expect(byTestId('review.finish.warnings')).toBeNull();
-    // UI clarity audit items 50–51: Post names the host and the account, and each verdict says what it posts.
-    expect(byTestId('review.finish.post')?.textContent?.trim()).toBe('Post to github.com as @ana');
-    // The description names the button by the label it shows.
-    expect(byTestId('review.finish.dialog')?.textContent).toContain(
-      'Nothing is posted until you press Post to github.com as @ana.',
-    );
+    // UI clarity audit items 50–51: Post names the host, the line above it the account and who sees it, and each
+    // verdict says what it posts.
+    expect(byTestId('review.finish.post')?.textContent?.trim()).toBe('Post to GitHub');
     expect(byTestId('review.finish.verdict.approve.hint')?.textContent).toContain('passing check');
     expect(byTestId('review.finish.verdict.requestChanges.hint')?.textContent).toContain('failing check');
     expect(byTestId('review.finish.verdict.comment.hint')?.textContent).toContain('no approval and no check');
-    expect((await waitFor('review.finish.postHint')).textContent).toContain('Visible to everyone');
+    expect((await waitFor('review.finish.postHint')).textContent).toContain(
+      'Posted on GitHub as @ana. Everyone who can see acme/shop will see it.',
+    );
     await until(() => !disabled('review.finish.post'));
     await click('review.finish.post');
     expect((await waitFor('review.finish.result')).textContent).toContain('Approve');
@@ -75,6 +81,7 @@ describe('the finish dialog', () => {
     app = await mountReview();
     await startSession(128);
     await openFinish();
+    expect(byTestId('review.finish.tally')?.textContent).toBe('Of 7 steps, 7 weren’t tested.');
     expect(disabled('review.finish.verdict.approve')).toBe(true);
     expect(byTestId('review.finish.verdict.approve.why')?.textContent).toContain('Every step needs a result');
     expect(byTestId('review.finish.verdict.comment')?.getAttribute('aria-checked')).toBe('true');

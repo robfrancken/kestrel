@@ -37,7 +37,7 @@ async function openWindow(page: Page, settings: Record<string, unknown> = {}): P
 
 /** Captures for the refunds step, focused first, and waits for its badge. */
 async function captureRefunds(page: Page): Promise<void> {
-  await page.getByTestId(`review.step.${REFUNDS}.results`).getByRole('radio').first().focus();
+  await page.getByTestId(`review.step.${REFUNDS}.pass`).focus();
   await page.getByTestId('review.window.capture').click();
   await expect(page.getByTestId(`review.step.${REFUNDS}.capture`)).toContainText('console 2 · network 3');
 }

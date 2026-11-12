@@ -54,17 +54,13 @@
       "copied": "Copied the address",
       "linkCopied": "Copied a link to test this pull request"
     },
-    "sidebar": {
-      "label": "Pull requests"
-    },
     "repo": {
-      "picker": "Repository",
-      "none": "Choose repository",
+      "none": "Choose a repository",
       "thisProject": "This project",
-      "recent": "Recent"
+      "recent": "Recent",
+      "another": "Another repository"
     },
     "account": {
-      "label": "Account {login} on {host}",
       "login": "{'@'}{login}",
       "signedOut": "Not signed in",
       "expired": "{host}: sign-in expired",
@@ -80,19 +76,41 @@
         "all": "All open",
         "reviewRequested": "Requested",
         "mine": "Mine"
+      },
+      "title": "Pull requests",
+      "menu": "More for the pull requests",
+      "loading": "Loading the pull requests",
+      "status": {
+        "all": "{n} open in {repository} on GitHub.",
+        "reviewRequested": "{n} asking for your review in {repository} on GitHub.",
+        "mine": "{n} of yours open in {repository} on GitHub."
+      },
+      "waiting": "Nothing is waiting for you. | {n} is waiting for you. | {n} are waiting for you.",
+      "group": {
+        "waiting": "Waiting for you",
+        "other": "Everything else"
       }
     },
     "pull": {
       "number": "#{n}",
       "byline": "{author} · {age}",
-      "fork": "fork · {author} · {age}",
-      "pill": {
-        "draft": "Draft",
-        "testedEarlier": "Tested an earlier commit",
-        "approved": "Tested · Approved",
-        "changesRequested": "Tested · Changes requested",
-        "commented": "Tested · Commented",
-        "testing": "Testing"
+      "fork": "{author}, from a fork · {age}",
+      "withReason": "{byline} · {reason}",
+      "reason": {
+        "requested": "asks you to review",
+        "testing": "you started testing it",
+        "newCommits": "new commits since you tested it",
+        "approved": "you approved it",
+        "changesRequested": "you asked for changes",
+        "commented": "you left a note",
+        "draft": "draft",
+        "mine": "yours"
+      },
+      "action": {
+        "start": "Start testing",
+        "continue": "Continue",
+        "testAgain": "Test again",
+        "open": "Open"
       }
     },
     "empty": {
@@ -106,7 +124,6 @@
         "reviewRequested": "No open pull requests are waiting for your review.",
         "mine": "You have no open pull requests in {repository}."
       },
-      "noSelection": "Pick a pull request to test it.",
       "signIn": "Sign in to GitHub",
       "signInAgain": "Sign in again",
       "checkToken": "Check the token’s access",
@@ -120,14 +137,20 @@
       "branches": "{head} → {base}",
       "commits": "{n} commit | {n} commits",
       "files": "{n} file | {n} files",
-      "partial": "Partly posted",
-      "signedOffOn": "Signed off on {sha}",
+      "partial": "Your sign-off on {sha} was only partly posted.",
+      "signedOffOn": "You signed off {sha}: {verdict}.",
       "startIntro": "Start a session to test {sha}. It pins this commit, so every result you record is about it.",
       "start": "Start testing {sha}",
       "description": "Description",
-      "tested": "Testing {sha} · {checklist}",
+      "tested": "You’re testing {sha}.",
       "copyLink": "Copy link",
-      "menuOf": "More actions for this session"
+      "menuOf": "More for {number}",
+      "back": "Pull requests",
+      "wants": "{author} wants to merge {head} into {base}.",
+      "wantsFork": "{author} wants to merge {head} from a fork into {base}.",
+      "footer": "Signing off on GitHub records your result.",
+      "changeChecklist": "Change the checklist",
+      "more": "More: browser, mode and details"
     },
     "target": {
       "none": "Where are you testing?",
@@ -183,7 +206,6 @@
     },
     "checklist": {
       "label": "Checklist",
-      "heading": "Checklist",
       "pickerLabel": "Checklist: {name}",
       "builtIn": "{name} (built-in)",
       "custom": "Custom…",
@@ -196,8 +218,7 @@
       "customUse": "Use these steps",
       "browserLabel": "Browser",
       "browserNone": "Browser…",
-      "progress": "{done}/{total}",
-      "progressLabel": "{done} of {total} steps have a result",
+      "progress": "{done} of {total} steps done.",
       "switchTitle": "Start over with another checklist?",
       "switchMessage": "A new session starts at the pull request’s current head. This session stays in your history, but its results don’t carry over.",
       "switchConfirm": "Start over",
@@ -221,7 +242,9 @@
       "previousNote": "Was {result} at {sha}: {note}",
       "fileFinding": "File a finding from “{title}”…",
       "detailOf": "Show the details of “{title}”",
-      "addNoteTo": "Add a note to “{title}”"
+      "addNoteTo": "Add a note to “{title}”",
+      "more": "Other results for “{title}”",
+      "noteQuote": "“{note}”"
     },
     "result": {
       "pass": "Pass",
@@ -233,6 +256,12 @@
         "fail": "Doesn’t work",
         "blocked": "Couldn’t check",
         "na": "Not relevant"
+      },
+      "done": {
+        "pass": "Passed",
+        "fail": "Failed",
+        "blocked": "Blocked",
+        "na": "Not applicable"
       }
     },
     "banner": {
@@ -263,14 +292,13 @@
       "comment": "Comment only"
     },
     "finish": {
-      "open": "Finish…",
-      "title": "Finish testing",
-      "description": "Sign off #{number} at {sha} on GitHub. Nothing is posted until you press {post}.",
-      "verdictLabel": "Verdict",
+      "open": "Finish testing",
+      "title": "Finish testing {number}",
+      "verdictLabel": "Your verdict",
       "verdictHint": {
-        "approve": "Approves, and posts a passing check that can let it merge.",
-        "requestChanges": "Asks for changes, and posts a failing check that can block merging.",
-        "comment": "Posts your summary only: no approval and no check."
+        "approve": "Approves it, and posts a passing check.",
+        "requestChanges": "Asks the author to fix what failed, with a failing check.",
+        "comment": "No verdict either way: your note only, with no approval and no check."
       },
       "block": {
         "ownPullRequest": "You opened this pull request.",
@@ -278,7 +306,7 @@
         "stepsFailed": "A step failed.",
         "baseChanged": "The pull request now targets another base: update the session first."
       },
-      "summaryLabel": "Summary",
+      "summaryLabel": "A note for {author}",
       "summaryPlaceholder": "Anything the author should know",
       "warning": {
         "headMoved": "The head moved to {head} after you started. This is posted on {tested}, so GitHub shows it as outdated.",
@@ -305,12 +333,11 @@
         "status": "Commit status “{context}”: {state}. {description}",
         "none": "Comment only posts no check run or status."
       },
-      "post": "Post",
-      "postAs": "Post to {host} as {'@'}{login}",
+      "post": "Post to GitHub",
       "postAnyway": "Post for {sha} anyway",
       "postHint": {
-        "create": "Visible to everyone who can see the pull request.",
-        "update": "Visible to everyone who can see the pull request. It replaces your earlier summary comment."
+        "create": "Posted on GitHub as {'@'}{login}. Everyone who can see {repository} will see it.",
+        "update": "Posted on GitHub as {'@'}{login}, in place of your earlier summary comment. Everyone who can see {repository} will see it."
       },
       "unapprove": "Posting this also withdraws your approval.",
       "postError": "The sign-off couldn’t be posted",
@@ -326,9 +353,15 @@
         "status": "Status",
         "comment": "Comment"
       },
-      "cancel": "Cancel",
+      "cancel": "Keep testing",
       "done": "Done",
-      "deploy": "Deploy {sha}…"
+      "deploy": "Deploy {sha}…",
+      "choice": {
+        "approve": "It works",
+        "requestChanges": "It needs changes",
+        "comment": "Just leave a note"
+      },
+      "previewToggle": "See exactly what’s posted"
     },
     "choose": {
       "title": "Choose repository",
@@ -397,7 +430,6 @@
       }
     },
     "preflight": {
-      "label": "Before you test",
       "warning": {
         "noWriteAccess": "Your approval won’t count: you don’t have write access to {repository}.",
         "ownPullRequest": "You opened this pull request: you can post results but not approve.",
@@ -568,14 +600,19 @@
       "error": "Couldn’t show the mock-up"
     },
     "gitlab": {
-      "sidebar": {
-        "label": "Merge requests"
-      },
       "account": {
         "signIn": "Sign in to GitLab"
       },
       "pulls": {
-        "label": "Open merge requests"
+        "label": "Open merge requests",
+        "title": "Merge requests",
+        "menu": "More for the merge requests",
+        "loading": "Loading the merge requests",
+        "status": {
+          "all": "{n} open in {repository} on GitLab.",
+          "reviewRequested": "{n} asking for your review in {repository} on GitLab.",
+          "mine": "{n} of yours open in {repository} on GitLab."
+        }
       },
       "pull": {
         "number": "!{n}"
@@ -594,7 +631,6 @@
           "reviewRequested": "No open merge requests are waiting for your review.",
           "mine": "You have no open merge requests in {repository}."
         },
-        "noSelection": "Pick a merge request to test it.",
         "signIn": "Sign in to GitLab"
       },
       "target": {
@@ -613,7 +649,6 @@
         "message": "A new session starts at the merge request’s current head, {head}. This session stays in your history, but its results don’t carry over."
       },
       "finish": {
-        "description": "Sign off !{number} at {sha} on GitLab. Nothing is posted until you press {post}.",
         "block": {
           "ownPullRequest": "You opened this merge request.",
           "baseChanged": "The merge request now targets another base: update the session first."
@@ -625,14 +660,15 @@
           "baseChanged": "The merge request now targets another base than the one you tested. Update the session to test it against that base."
         },
         "postHint": {
-          "create": "Visible to everyone who can see the merge request.",
-          "update": "Visible to everyone who can see the merge request. It replaces your earlier summary comment."
+          "create": "Posted on GitLab as {'@'}{login}. Everyone who can see {repository} will see it.",
+          "update": "Posted on GitLab as {'@'}{login}, in place of your earlier summary comment. Everyone who can see {repository} will see it."
         },
         "verdictHint": {
-          "approve": "Approves, and posts a passing status that can let it merge.",
-          "requestChanges": "Posts a failed status that can block merging.",
-          "comment": "Posts your summary only: no approval and no status."
-        }
+          "approve": "Approves it, and posts a passing status.",
+          "requestChanges": "Asks the author to fix what failed, with a failed status.",
+          "comment": "No verdict either way: your note only, with no approval and no status."
+        },
+        "post": "Post to GitLab"
       },
       "withdraw": {
         "posted": "Withdrawn: GitLab now shows the {check} status as failed on {sha}.",
@@ -659,6 +695,10 @@
             "comment": "A comment on the merge request, {at}"
           }
         }
+      },
+      "session": {
+        "back": "Merge requests",
+        "footer": "Signing off on GitLab records your result."
       }
     },
     "finding": {
@@ -806,6 +846,15 @@
       "loadingPulls": "Wait while the pull requests load.",
       "repository": "Type a repository, or its URL, first.",
       "custom": "Give it a name and 1 to {steps} steps, one per line, each up to {max} characters."
+    },
+    "steps": {
+      "sentence": "Of {total} step, {parts}. | Of {total} steps, {parts}.",
+      "pass": "{n} passed",
+      "fail": "{n} failed",
+      "blocked": "{n} blocked",
+      "na": "{n} not applicable",
+      "left": "{n} to go",
+      "untested": "{n} wasn’t tested | {n} weren’t tested"
     }
   },
   "settings": {

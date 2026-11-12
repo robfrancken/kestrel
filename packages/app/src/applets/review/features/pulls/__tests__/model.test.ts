@@ -18,8 +18,11 @@ import {
   defaultVerdict,
   emptyState,
   extraStepTitles,
+  groupPulls,
   headMoved,
-  pullPills,
+  preflightNotice,
+  pullRow,
+  resultCounts,
   sameRepo,
   sha7,
   stepKey,
@@ -28,7 +31,7 @@ import {
   withRecent,
 } from '../composables/model';
 
-// Review design §4.1–§4.2: what the sidebar's pills say, which empty state shows, the step row's keys, the verdict the
+// Review design §4.1–§4.2: what each pull request in the list offers, which empty state shows, the step row's keys, the verdict the
 // finish dialog starts on, the head-moved banner, and how Open or Copy is offered for a URL target.
 
 const SHOP = { host: 'github.com', owner: 'acme', name: 'shop' };
@@ -100,35 +103,77 @@ function session(patch: Partial<ReviewSession> = {}): ReviewSession {
   };
 }
 
-describe('pull request pills', () => {
-  it('says nothing for an untested, ready pull request', () => {
-    expect(pullPills(pull())).toEqual([]);
+describe('a pull request in the list', () => {
+  const last = (testedSha: string, verdict: 'approve' | 'requestChanges' | 'comment' | null) => ({
+    id: 's',
+    testedSha: sha(testedSha),
+    verdict,
+    state: verdict === null ? ('open' as const) : ('submitted' as const),
   });
 
-  it('marks a draft', () => {
-    expect(pullPills(pull({ draft: true }))).toEqual([{ key: 'draft', tone: 'neutral' }]);
+  it('waits for you when you were asked, with Start testing', () => {
+    expect(pullRow(pull())).toEqual({ waiting: true, action: 'start', reason: 'requested' });
   });
 
-  it('says how the last sign-off went on the current head', () => {
-    const tested = (verdict: 'approve' | 'requestChanges' | 'comment' | null, state: 'open' | 'submitted') =>
-      pullPills(pull({ lastSession: { id: 's', testedSha: sha('3f2a1c0'), verdict, state } }));
-    expect(tested('approve', 'submitted')).toEqual([{ key: 'approved', tone: 'success' }]);
-    expect(tested('requestChanges', 'submitted')).toEqual([{ key: 'changesRequested', tone: 'danger' }]);
-    expect(tested('comment', 'submitted')).toEqual([{ key: 'commented', tone: 'neutral' }]);
-    expect(tested(null, 'open')).toEqual([{ key: 'testing', tone: 'neutral' }]);
+  it('waits for you while your session on its head is open, with Continue', () => {
+    expect(pullRow(pull({ reviewRequestedFromMe: false, lastSession: last('3f2a1c0', null) }))).toEqual({
+      waiting: true,
+      action: 'continue',
+      reason: 'testing',
+    });
   });
 
-  it('says a sign-off is about an earlier commit once the head moved', () => {
-    const pills = pullPills(
-      pull({
-        draft: true,
-        lastSession: { id: 's', testedSha: sha('5c4d3e2'), verdict: 'approve', state: 'submitted' },
-      }),
-    );
-    expect(pills).toEqual([
-      { key: 'draft', tone: 'neutral' },
-      { key: 'testedEarlier', tone: 'warning' },
-    ]);
+  it('offers Test again once new commits came after your session', () => {
+    const moved = pull({ reviewRequestedFromMe: false, lastSession: last('5c4d3e2', 'approve') });
+    expect(pullRow(moved)).toEqual({ waiting: false, action: 'testAgain', reason: 'newCommits' });
+    expect(pullRow({ ...moved, reviewRequestedFromMe: true }).waiting).toBe(true);
+  });
+
+  it('says how your sign-off on its head went, and opens it', () => {
+    const signed = (verdict: 'approve' | 'requestChanges' | 'comment') =>
+      pullRow(pull({ lastSession: last('3f2a1c0', verdict) }));
+    expect(signed('approve')).toEqual({ waiting: false, action: 'open', reason: 'approved' });
+    expect(signed('requestChanges').reason).toBe('changesRequested');
+    expect(signed('comment').reason).toBe('commented');
+  });
+
+  it('offers nothing on a draft, and Start testing on the rest', () => {
+    expect(pullRow(pull({ draft: true }))).toEqual({ waiting: false, action: null, reason: 'draft' });
+    expect(pullRow(pull({ reviewRequestedFromMe: false, mine: true }))).toEqual({
+      waiting: false,
+      action: 'start',
+      reason: 'mine',
+    });
+    expect(pullRow(pull({ reviewRequestedFromMe: false }))).toEqual({
+      waiting: false,
+      action: 'start',
+      reason: null,
+    });
+  });
+
+  it('groups the list into waiting for you and everything else, keeping its order', () => {
+    const a = pull({ number: 1, reviewRequestedFromMe: false });
+    const b = pull({ number: 2 });
+    const c = pull({ number: 3, draft: true });
+    const d = pull({ number: 4, reviewRequestedFromMe: false, lastSession: last('3f2a1c0', null) });
+    const groups = groupPulls([a, b, c, d]);
+    expect(groups.waiting.map((p) => p.number)).toEqual([2, 4]);
+    expect(groups.other.map((p) => p.number)).toEqual([1, 3]);
+  });
+});
+
+describe('the preflight notice', () => {
+  it('is the warning that most needs the tester, and never a plain fact', () => {
+    expect(preflightNotice(['advisoryOnly', 'reviewsNotRequired', 'ownPullRequest'])).toBeNull();
+    expect(preflightNotice(['advisoryOnly', 'checkNameDiffers', 'noWriteAccess'])).toBe('noWriteAccess');
+    expect(preflightNotice(['approvalsKept', 'appNotInstalled'])).toBe('appNotInstalled');
+  });
+});
+
+describe('result counts', () => {
+  it('counts each result and the steps still to go', () => {
+    const steps = [step('a', { result: 'pass' }), step('b', { result: 'fail' }), step('c'), step('d')];
+    expect(resultCounts(steps)).toEqual({ total: 4, pass: 1, fail: 1, blocked: 0, na: 0, left: 2 });
   });
 });
 

@@ -54,18 +54,22 @@ test('signs in to gitlab.com with a code, then signs off !12 in GitLab’s words
   await expect(page.getByTestId('review.pulls.item.12')).toContainText('!12');
   await page.getByTestId('review.pulls.item.12').click();
   await expect(page.getByTestId('review.session.header')).toContainText('!12');
+  await expect(page.getByTestId('review.session.back')).toHaveText('Merge requests');
+  await page.getByTestId('review.session.header.more').click();
   await expect(page.getByTestId('review.session.openOnGitHub')).toContainText('Open on GitLab');
+  await page.keyboard.press('Escape');
   await page.getByTestId('review.session.start').click();
   await expect(page.getByTestId('review.checklist')).toBeVisible();
   const passes = page.locator('[data-testid^="review.step."][data-testid$=".pass"]');
   const count = await passes.count();
   for (let i = 0; i < count; i++) await passes.nth(i).click();
-  await expect(page.getByTestId('review.checklist.progress')).toHaveText(`${count}/${count}`);
+  await expect(page.getByTestId('review.checklist.progress')).toHaveText(`${count} of ${count} steps done.`);
 
   await page.getByTestId('review.finish').click();
   const dialog = page.getByTestId('review.finish.dialog');
-  await expect(dialog).toContainText('Sign off !12');
-  await expect(dialog).toContainText('on GitLab');
+  await expect(dialog).toContainText('Finish testing !12');
+  await expect(page.getByTestId('review.finish.postHint')).toContainText('Posted on GitLab');
+  await expect(page.getByTestId('review.finish.post')).toHaveText('Post to GitLab');
   await expect(page.getByTestId('review.finish.post')).toBeEnabled();
   await page.getByTestId('review.finish.post').click();
   await expect(page.getByTestId('review.finish.result')).toContainText('Approve');

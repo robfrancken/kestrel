@@ -37,7 +37,7 @@ async function fileFinding(page: Page, settings: Record<string, unknown> = {}): 
   await page.getByTestId('review.target.urlInput').fill(TARGET);
   await page.getByTestId('review.target.save').click();
   await page.getByTestId('review.target.openWindow').click();
-  await page.getByTestId(`review.step.${REFUNDS}.results`).getByRole('radio').first().focus();
+  await page.getByTestId(`review.step.${REFUNDS}.pass`).focus();
   await page.getByTestId('review.window.capture').click();
   await expect(page.getByTestId(`review.step.${REFUNDS}.capture`)).toBeVisible();
   await page.getByTestId(`review.step.${REFUNDS}.finding`).click();
@@ -106,7 +106,7 @@ test('on a branch site, tracks database changes with the step snapshot’s progr
   await expect(page.getByTestId('review.target.site')).toBeVisible();
 
   await expect(page.getByTestId('review.findings.track')).toHaveAttribute('data-state', 'checked');
-  await page.getByTestId(`review.step.${REFUNDS}.results`).getByRole('radio').first().focus();
+  await page.getByTestId(`review.step.${REFUNDS}.pass`).focus();
   await expect(page.getByTestId('review.findings.progress')).toBeVisible();
   await page.getByTestId('review.findings.cancelSnapshot').click();
   await expect(page.getByTestId('review.findings.tracking')).toContainText('didn’t finish');

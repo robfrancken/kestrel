@@ -19,7 +19,16 @@ async function openReview(page: Page, project = true): Promise<void> {
   await page.getByTestId('review.view').waitFor();
 }
 
+/** Back to the list of pull requests from a pull request's page, when one is open. */
+async function backToList(page: Page): Promise<void> {
+  const back = page.getByTestId('review.session.back');
+  if (await back.isVisible()) await back.click();
+  await page.getByTestId('review.pulls.list').waitFor();
+}
+
+/** Opens a pull request's page from the list (going back to the list first from another one's page). */
 async function openPull(page: Page, number: number): Promise<void> {
+  await backToList(page);
   await page.getByTestId(`review.pulls.item.${number}`).click();
   await page.getByTestId('review.session.header').waitFor();
 }
@@ -40,22 +49,22 @@ async function setTarget(page: Page, url: string): Promise<void> {
 
 /** Marks every step Pass. */
 async function passAll(page: Page): Promise<void> {
-  const radios = page.locator('[data-testid^="review.step."][data-testid$=".pass"]');
-  const count = await radios.count();
-  for (let i = 0; i < count; i++) await radios.nth(i).click();
+  const passes = page.locator('[data-testid^="review.step."][data-testid$=".pass"]');
+  const count = await passes.count();
+  for (let i = 0; i < count; i++) await passes.nth(i).click();
   await page
     .getByTestId('review.checklist.progress')
-    .filter({ hasText: `${count}/${count}` })
+    .filter({ hasText: `${count} of ${count} steps done.` })
     .waitFor();
 }
 
-/** Opens the Finish testing dialog with every step passed: Approve, and the Review tab of What will be posted. */
+/** Opens the Finish testing dialog with every step passed: It works, a note, and who sees it once its preview is in. */
 async function finishApproved(page: Page, summary: string): Promise<void> {
   await passAll(page);
   await page.getByTestId('review.finish').click();
   await page.getByTestId('review.finish.dialog').waitFor();
   await page.getByTestId('review.finish.summary').fill(summary);
-  await page.getByTestId('review.finish.text.review').waitFor();
+  await page.getByTestId('review.finish.postHint').waitFor();
 }
 
 /** A picture drawn on a canvas in the page: a gradient with a light bar, as a PNG. */
@@ -106,14 +115,14 @@ export const SCENES: Scene[] = [
       await setTarget(page, 'https://staging.acme.com/');
       await page.getByTestId(`review.step.${SIGN_IN}.pass`).click();
       await page.getByTestId(`review.step.${REFUNDS}.pass`).click();
-      await page.getByTestId('review.checklist.progress').filter({ hasText: '2/' }).waitFor();
+      await page.getByTestId('review.checklist.progress').filter({ hasText: '2 of' }).waitFor();
       await settle(page);
     },
   },
 
-  // The pull list (review/pull-requests.md): #128 signed off with Approve, then #134 being tested.
+  // The page of pull requests (review/pull-requests.md): #128 signed off with Approve, then #134 being tested.
   framed(
-    ['review.sidebar'],
+    ['review.pulls'],
     {
       name: 'review-list',
       scenario: 'review',
@@ -125,9 +134,13 @@ export const SCENES: Scene[] = [
         await page.getByTestId('review.finish.post').click();
         await page.getByTestId('review.finish.result').waitFor();
         await page.getByTestId('review.finish.close').click();
-        await page.getByTestId('review.pulls.item.128').filter({ hasText: 'Tested · Approved' }).waitFor();
         await startSession(page, 134);
-        await page.getByTestId('review.pulls.item.134').filter({ hasText: 'Testing' }).waitFor();
+        await backToList(page);
+        await page.getByTestId('review.pulls.item.128').filter({ hasText: 'you approved it' }).waitFor();
+        await page
+          .getByTestId('review.pulls.item.134')
+          .filter({ hasText: 'you started testing it' })
+          .waitFor();
         await settle(page);
       },
     },
@@ -222,6 +235,9 @@ export const SCENES: Scene[] = [
       await page.getByTestId(`review.step.${SIGN_IN}.pass`).click();
       await page.getByTestId(`review.step.${REFUNDS}.fail`).click();
       await page.getByTestId(`review.step.${REFUNDS}.note`).fill('The second order stays paid');
+      // Once it loses the focus, the note reads as its first line.
+      await page.getByTestId(`review.step.${REFUNDS}.note`).blur();
+      await page.getByTestId(`review.step.${REFUNDS}.noteText`).waitFor();
       await page.getByTestId('review.step.add').scrollIntoViewIfNeeded();
       await settle(page);
     },
@@ -336,7 +352,7 @@ export const SCENES: Scene[] = [
     async run(page) {
       await openWindow(page);
       // A capture belongs to the focused step.
-      await page.getByTestId(`review.step.${REFUNDS}.results`).getByRole('radio').first().focus();
+      await page.getByTestId(`review.step.${REFUNDS}.pass`).focus();
       await page.getByTestId('review.window.capture').click();
       const badge = page.getByTestId(`review.step.${REFUNDS}.capture`);
       await badge.filter({ hasText: 'console 2 · network 3' }).waitFor();

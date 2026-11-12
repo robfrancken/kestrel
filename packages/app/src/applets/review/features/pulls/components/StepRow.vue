@@ -1,43 +1,44 @@
 <script setup lang="ts">
 import {
   NOTE_MAX,
-  STEP_RESULTS,
   type ReviewCaptureSummary,
   type ReviewEvidence,
   type ReviewStep,
   type StepResult,
 } from '@suite/contracts';
-import { Ban, Bug, Check, ChevronRight, Circle, MessageSquarePlus, Minus, X } from '@lucide/vue';
+import { Bug, ChevronRight, Ellipsis, MessageSquarePlus } from '@lucide/vue';
 import {
   CommonButton,
-  CommonLabel,
-  CommonRadioGroup,
-  CommonRadioGroupItem,
+  CommonDropdownMenu,
+  CommonDropdownMenuContent,
+  CommonDropdownMenuItem,
+  CommonDropdownMenuTrigger,
   CommonTextarea,
 } from '@suite/ui-kit';
 import { useDebounceFn } from '@vueuse/core';
-import { computed, nextTick, shallowRef, useTemplateRef, watch, type Component } from 'vue';
+import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import StatusPill from '#app/shared/components/StatusPill.vue';
-import { chordFromEvent } from '#app/services/keybindings';
-import { useShellInternal } from '#app/shell/use-shell';
 import { filesOf } from '../composables/evidence';
 import { stepKey, stepMark } from '../composables/model';
 import AddScreenshot from './AddScreenshot.vue';
 import CaptureBadges from './CaptureBadges.vue';
 import EvidenceStrip from './EvidenceStrip.vue';
 
-// One checklist step (review design §4.1): its title, its detail (expandable), Pass / Fail / Blocked / N/A as a radio
-// group labelled by the step, and a note that opens on Fail or Blocked or on click. While the row (not its note) has
-// the focus: ↑/↓ move, P, F, B and N record a result, ↵ edits the note; Esc in the note comes back to the row.
+// One checklist step (review design §4.1; UI design pass, board AirSession): its title, its detail (expandable), its
+// result in words ("Passed", "Failed"), and a note that opens on Fail or Blocked or on click, and reads as its first
+// line once written. The next step to test (`next`) shows Pass and Fail, with Blocked and N/A in its ··· menu; on any
+// other row they show while it has the pointer or the focus. While the row (not its note) has the focus: ↑/↓ move, P,
+// F, B and N record a result, ↵ edits the note; Esc in the note comes back to the row.
 // Review Phase 2 plan §3.4: the step's screenshots under it; an image pasted while the row (not its note) has the
-// focus, or dropped on the row, is added to the step. §3.1 (PR 9): after Update, a pill says the result was carried
+// focus, or dropped on the row, is added to the step. §3.1 (PR 9): after Update, a line says the result was carried
 // from an older commit, or that the step waits to be tested again, with what it was. Phase 3 plan §3.1.1 (PR 10): the
 // step's captures from the review window, under its screenshots. WP 14.14b: File a finding… from the step.
 const props = defineProps<{
   step: ReviewStep;
   readOnly: boolean;
+  /** The next step to test: its Pass and Fail always show. */
+  next?: boolean;
   evidence: readonly ReviewEvidence[];
   captures: readonly ReviewCaptureSummary[];
   testedSha: string;
@@ -54,16 +55,14 @@ const emit = defineEmits<{
   finding: [];
 }>();
 const { t } = useI18n();
-const shell = useShellInternal();
 
 const NOTE_SAVE_MS = 500;
-const FINISH = 'review.finish';
-const ICONS: Record<StepResult | 'none', { icon: Component; class: string }> = {
-  pass: { icon: Check, class: 'text-success' },
-  fail: { icon: X, class: 'text-danger' },
-  blocked: { icon: Ban, class: 'text-warning' },
-  na: { icon: Minus, class: 'text-text-3' },
-  none: { icon: Circle, class: 'text-text-3' },
+/** Each result's word, in the colour of its status. */
+const TONES: Record<StepResult, string> = {
+  pass: 'text-success',
+  fail: 'text-danger',
+  blocked: 'text-warning',
+  na: 'text-text-3',
 };
 
 const root = useTemplateRef<HTMLElement>('root');
@@ -78,30 +77,39 @@ watch(
     if (!noteFocused.value) note.value = saved;
   },
 );
-const showNote = computed(
+/** The note's editor shows while it is opened or focused, and for a failed or blocked step until it has a note. */
+const editing = computed(
   () =>
-    noteOpen.value || note.value !== '' || props.step.result === 'fail' || props.step.result === 'blocked',
+    noteOpen.value ||
+    noteFocused.value ||
+    (note.value === '' && (props.step.result === 'fail' || props.step.result === 'blocked')),
 );
-const status = computed(() => ICONS[props.step.result ?? 'none']);
+const firstLine = computed(() => note.value.split('\n', 1)[0] ?? '');
+/** A result's label: product mode's plain words, else the testers'. */
+const label = (result: StepResult): string =>
+  t(props.plain ? `review.result.plain.${result}` : `review.result.${result}`);
+const word = computed(() => {
+  const result = props.step.result;
+  if (result === null) return null;
+  return props.plain ? t(`review.result.plain.${result}`) : t(`review.result.done.${result}`);
+});
 const mark = computed(() => stepMark(props.step));
 const ids = computed(() => `review-step-${props.step.id}`);
 
 const saveNote = useDebounceFn(() => emit('note', note.value), NOTE_SAVE_MS);
 function onNoteBlur(): void {
   noteFocused.value = false;
+  noteOpen.value = false;
   if (note.value !== props.step.note) emit('note', note.value);
 }
 
-function choose(value: unknown): void {
-  if (typeof value === 'string' && (STEP_RESULTS as readonly string[]).includes(value))
-    emit('result', value as StepResult);
-}
-
-/** Focuses the row: its chosen result, else its first one. */
+/** Focuses the row: its pressed result, else Pass. */
 function focus(): void {
-  const radios = root.value?.querySelectorAll<HTMLElement>('[role="radio"]');
-  const checked = root.value?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]');
-  (checked ?? radios?.[0])?.focus();
+  const results = root.value?.querySelector('[data-slot="step-results"]');
+  (
+    results?.querySelector<HTMLElement>('[aria-pressed="true"]') ??
+    results?.querySelector<HTMLElement>('button')
+  )?.focus();
 }
 
 async function editNote(): Promise<void> {
@@ -110,23 +118,11 @@ async function editNote(): Promise<void> {
   (noteEl.value?.$el as HTMLTextAreaElement | undefined)?.focus();
 }
 
-/**
- * A radio prevents Enter (WAI-ARIA), Mod+Enter included, so the app's keyboard dispatch skips it: the chord bound to
- * Finish… runs from the row instead.
- */
-function finishFromRadio(event: KeyboardEvent): boolean {
-  if (!event.defaultPrevented || event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) return false;
-  if (!shell.keymap.value.commandsFor(chordFromEvent(event)).includes(FINISH)) return false;
-  void shell.commands.execute(FINISH).catch(() => undefined);
-  return true;
-}
-
-/** A button in the row other than a result's radio: ↵ presses it rather than editing the note. */
+/** A button in the row other than Pass or Fail (which keep the row's keys): ↵ presses it rather than editing the note. */
 const isButton = (target: HTMLElement | null): boolean =>
-  target?.tagName === 'BUTTON' && target.getAttribute('role') !== 'radio';
+  target?.tagName === 'BUTTON' && !target.hasAttribute('data-step-result');
 
 function onKeydown(event: KeyboardEvent): void {
-  if (finishFromRadio(event)) return;
   if ((event.target as HTMLElement | null)?.tagName === 'TEXTAREA') {
     if (event.key === 'Escape') {
       event.preventDefault();
@@ -176,45 +172,46 @@ defineExpose({ focus });
 <template>
   <li
     ref="root"
-    class="group border-line grid gap-1.5 border-b py-2 last:border-b-0"
-    :class="dropping ? 'bg-accent-soft' : ''"
+    class="group border-line-faint grid gap-1.5 border-b py-3"
+    :class="[
+      dropping ? 'bg-accent-soft' : '',
+      next ? 'bg-surface-3/50 -mx-3 rounded-[var(--suite-radius-control)] px-3' : '',
+    ]"
     :data-testid="`review.step.${step.id}`"
     :data-result="step.result ?? 'none'"
+    :data-next="next ? 'true' : undefined"
     @keydown="onKeydown"
     @paste="onPaste"
     @dragover="onDragOver"
     @dragleave="dropping = false"
     @drop="onDrop"
   >
-    <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
-      <div class="flex min-w-0 flex-1 basis-64 items-start gap-2">
-        <component
-          :is="status.icon"
-          class="mt-0.5 size-3.5 shrink-0"
-          :class="status.class"
-          aria-hidden="true"
-        />
+    <div class="flex min-h-7 min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+      <div class="flex min-w-0 flex-1 basis-64 items-start gap-1">
         <div class="min-w-0">
-          <p :id="`${ids}-title`" class="text-text text-sm">{{ step.title }}</p>
+          <p
+            :id="`${ids}-title`"
+            class="text-sm"
+            :class="next ? 'text-text font-medium' : step.result === null ? 'text-text-2' : 'text-text'"
+          >
+            {{ step.title }}
+          </p>
           <p v-if="step.addedByTester" class="text-text-3 text-xs">{{ t('review.step.addedByTester') }}</p>
-          <div v-if="mark" class="mt-0.5 flex flex-wrap items-center gap-1.5">
-            <StatusPill
-              v-if="mark.kind === 'retest'"
-              tone="warning"
-              :label="t('review.step.retest')"
-              :data-testid="`review.step.${step.id}.retest`"
-            />
-            <StatusPill
-              v-else
-              tone="neutral"
-              :label="t('review.step.carried', { sha: mark.sha })"
-              :data-testid="`review.step.${step.id}.carried`"
-            />
+          <p
+            v-if="mark"
+            class="text-text-3 text-xs [&>span+span]:before:mx-1 [&>span+span]:before:content-['·']"
+          >
             <span
-              v-if="mark.kind === 'retest' && mark.was"
-              class="text-text-3 text-xs"
-              :data-testid="`review.step.${step.id}.previous`"
-              >{{
+              v-if="mark.kind === 'retest'"
+              class="text-warning"
+              :data-testid="`review.step.${step.id}.retest`"
+              >{{ t('review.step.retest') }}</span
+            >
+            <span v-else :data-testid="`review.step.${step.id}.carried`">{{
+              t('review.step.carried', { sha: mark.sha })
+            }}</span>
+            <template v-if="mark.kind === 'retest' && mark.was">
+              <span :data-testid="`review.step.${step.id}.previous`">{{
                 mark.was.note === ''
                   ? t('review.step.previous', {
                       result: t(`review.result.${mark.was.result}`),
@@ -225,9 +222,19 @@ defineExpose({ focus });
                       sha: mark.was.sha,
                       note: mark.was.note,
                     })
-              }}</span
-            >
-          </div>
+              }}</span>
+            </template>
+          </p>
+          <button
+            v-if="!editing && note !== ''"
+            type="button"
+            class="text-text-2 hover:text-text focus-visible:ring-ring/50 block max-w-full truncate rounded-sm text-left text-xs outline-none focus-visible:ring-3"
+            :title="t('review.step.noteLabel', { title: step.title })"
+            :data-testid="`review.step.${step.id}.noteText`"
+            @click="editNote"
+          >
+            {{ t('review.step.noteQuote', { note: firstLine }) }}
+          </button>
         </div>
         <CommonButton
           v-if="step.detail"
@@ -242,76 +249,107 @@ defineExpose({ focus });
           @click="expanded = !expanded"
         >
           <ChevronRight
-            class="size-3.5 transition-transform"
+            class="size-3.5 transition-transform motion-reduce:transition-none"
             :class="expanded ? 'rotate-90' : ''"
             aria-hidden="true"
           />
         </CommonButton>
       </div>
-      <CommonRadioGroup
-        orientation="horizontal"
-        class="flex shrink-0 items-center gap-3"
-        :model-value="step.result ?? ''"
-        :disabled="readOnly"
-        :title="readOnly ? t('review.why.superseded') : undefined"
+      <div
+        v-if="!readOnly"
+        class="flex shrink-0 items-center opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
+      >
+        <CommonButton
+          variant="ghost"
+          size="icon-xs"
+          class="text-text-3 focus-visible:opacity-100"
+          :class="editing || note !== '' ? 'invisible' : ''"
+          :aria-label="t('review.step.addNoteTo', { title: step.title })"
+          :title="t('review.step.addNoteTo', { title: step.title })"
+          :data-testid="`review.step.${step.id}.addNote`"
+          @click="editNote"
+        >
+          <MessageSquarePlus class="size-3.5" aria-hidden="true" />
+        </CommonButton>
+        <AddScreenshot
+          :step-id="step.id"
+          :title="step.title"
+          class="text-text-3 focus-visible:opacity-100"
+          @add="(files) => emit('evidence', files)"
+        />
+        <CommonButton
+          variant="ghost"
+          size="icon-xs"
+          class="text-text-3 focus-visible:opacity-100"
+          :aria-label="t('review.step.fileFinding', { title: step.title })"
+          :title="t('review.step.fileFinding', { title: step.title })"
+          :data-testid="`review.step.${step.id}.finding`"
+          @click="emit('finding')"
+        >
+          <Bug class="size-3.5" aria-hidden="true" />
+        </CommonButton>
+      </div>
+      <div
+        v-if="!readOnly"
+        role="group"
         :aria-labelledby="`${ids}-title`"
+        class="flex shrink-0 items-center gap-1"
+        :class="next ? '' : 'opacity-0 group-focus-within:opacity-100 group-hover:opacity-100'"
+        data-slot="step-results"
         :data-testid="`review.step.${step.id}.results`"
-        @update:model-value="choose"
       >
-        <div v-for="result in STEP_RESULTS" :key="result" class="flex items-center gap-1">
-          <CommonRadioGroupItem
-            :id="`${ids}-${result}`"
-            :value="result"
-            :data-testid="`review.step.${step.id}.${result}`"
-          />
-          <CommonLabel :for="`${ids}-${result}`" class="text-text-2 text-xs font-normal">{{
-            t(plain ? `review.result.plain.${result}` : `review.result.${result}`)
-          }}</CommonLabel>
-        </div>
-      </CommonRadioGroup>
-      <CommonButton
-        v-if="!readOnly"
-        variant="ghost"
-        size="icon-xs"
-        class="text-text-3 shrink-0 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100"
-        :class="showNote ? 'invisible' : ''"
-        :aria-label="t('review.step.addNoteTo', { title: step.title })"
-        :title="t('review.step.addNoteTo', { title: step.title })"
-        :data-testid="`review.step.${step.id}.addNote`"
-        @click="editNote"
+        <CommonButton
+          v-for="result in ['pass', 'fail'] as const"
+          :key="result"
+          variant="outline"
+          size="xs"
+          :aria-pressed="step.result === result"
+          data-step-result
+          :data-testid="`review.step.${step.id}.${result}`"
+          @click="emit('result', result)"
+          >{{ label(result) }}</CommonButton
+        >
+        <CommonDropdownMenu>
+          <CommonDropdownMenuTrigger as-child>
+            <CommonButton
+              variant="ghost"
+              size="icon-xs"
+              class="text-text-3"
+              :aria-label="t('review.step.more', { title: step.title })"
+              :title="t('review.step.more', { title: step.title })"
+              :data-testid="`review.step.${step.id}.more`"
+            >
+              <Ellipsis class="size-3.5" aria-hidden="true" />
+            </CommonButton>
+          </CommonDropdownMenuTrigger>
+          <CommonDropdownMenuContent align="end">
+            <CommonDropdownMenuItem
+              v-for="result in ['blocked', 'na'] as const"
+              :key="result"
+              :data-testid="`review.step.${step.id}.${result}`"
+              @select="emit('result', result)"
+              >{{ label(result) }}</CommonDropdownMenuItem
+            >
+          </CommonDropdownMenuContent>
+        </CommonDropdownMenu>
+      </div>
+      <span
+        v-if="word"
+        class="shrink-0 text-xs"
+        :class="TONES[step.result ?? 'na']"
+        :data-testid="`review.step.${step.id}.word`"
+        >{{ word }}</span
       >
-        <MessageSquarePlus class="size-3.5" aria-hidden="true" />
-      </CommonButton>
-      <AddScreenshot
-        v-if="!readOnly"
-        :step-id="step.id"
-        :title="step.title"
-        class="text-text-3 shrink-0 focus-visible:opacity-100"
-        :class="evidence.length > 0 ? '' : 'opacity-0 group-focus-within:opacity-100 group-hover:opacity-100'"
-        @add="(files) => emit('evidence', files)"
-      />
-      <CommonButton
-        v-if="!readOnly"
-        variant="ghost"
-        size="icon-xs"
-        class="text-text-3 shrink-0 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100"
-        :aria-label="t('review.step.fileFinding', { title: step.title })"
-        :title="t('review.step.fileFinding', { title: step.title })"
-        :data-testid="`review.step.${step.id}.finding`"
-        @click="emit('finding')"
-      >
-        <Bug class="size-3.5" aria-hidden="true" />
-      </CommonButton>
     </div>
     <p
       v-if="step.detail && expanded"
       :id="`${ids}-detail`"
-      class="text-text-2 pl-5.5 text-xs whitespace-pre-wrap"
+      class="text-text-2 text-xs whitespace-pre-wrap"
       :data-testid="`review.step.${step.id}.detail`"
     >
       {{ step.detail }}
     </p>
-    <div v-if="showNote" class="pl-5.5">
+    <div v-if="editing">
       <label :for="`${ids}-note`" class="sr-only">{{
         t('review.step.noteLabel', { title: step.title })
       }}</label>

@@ -152,7 +152,7 @@ test(
     await review.start();
     await review.markAll('pass');
     github.push('shop', 128, sha('9b8e7d2'));
-    await page.getByTestId('review.pulls.refresh').click();
+    await review.refresh();
     await expect(page.getByTestId('review.banner.headMoved')).toContainText('9b8e7d2');
     await review.finish();
     await expect(review.warning('headMoved')).toBeVisible();
@@ -197,7 +197,7 @@ test(
     await page.getByTestId('projects.picker.trigger').click();
     await page.getByTestId(`projects.picker.project.${projectId}`).click();
     await review.show();
-    await expect(review.repoPicker).toContainText('acme/shop');
+    await expect(review.status).toContainText('acme/shop');
     await review.open(128);
     await review.start();
     await review.markAll('pass');

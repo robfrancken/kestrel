@@ -38,7 +38,8 @@ import { useSessionStore } from '../stores/session';
 // The checklist picker (review design §4.1): the base branch's checklists, the built-in smoke test, and Custom…, a
 // checklist typed in for this session (its steps are labelled Added by the tester in everything posted). Phase 3 plan
 // §3.2.1 (PR 11): Exploratory session…, a charter and a time box in place of steps.
-const props = defineProps<{ label: string; disabled?: boolean }>();
+// UI design pass (board AirSession): `quiet` makes it the footer line's link, "Change the checklist".
+const props = defineProps<{ label: string; disabled?: boolean; quiet?: boolean }>();
 const emit = defineEmits<{ choose: [choice: ChecklistChoice] }>();
 const { t } = useI18n();
 const sessions = useSessionStore();
@@ -110,15 +111,16 @@ function useCustom(): void {
   <CommonDropdownMenu>
     <CommonDropdownMenuTrigger as-child :disabled="props.disabled">
       <CommonButton
-        variant="outline"
+        :variant="quiet ? 'link' : 'outline'"
         size="xs"
         class="max-w-64 min-w-0"
-        :aria-label="t('review.checklist.pickerLabel', { name: label })"
+        :class="quiet ? 'text-text-2 h-auto p-0 text-xs underline' : ''"
+        :aria-label="quiet ? undefined : t('review.checklist.pickerLabel', { name: label })"
         :disabled-reason="props.disabled ? t('review.why.superseded') : undefined"
         data-testid="review.checklist.picker"
       >
         <span class="truncate">{{ label }}</span>
-        <ChevronDown class="text-text-3 size-3.5 shrink-0" aria-hidden="true" />
+        <ChevronDown v-if="!quiet" class="text-text-3 size-3.5 shrink-0" aria-hidden="true" />
       </CommonButton>
     </CommonDropdownMenuTrigger>
     <CommonDropdownMenuContent align="start" class="w-64" data-testid="review.checklist.menu">
@@ -180,12 +182,9 @@ function useCustom(): void {
         <CommonButton variant="outline" data-testid="review.explore.cancel" @click="exploreOpen = false">{{
           t('review.explore.cancel')
         }}</CommonButton>
-        <CommonButton
-          :disabled-reason="exploreWhy"
-          data-testid="review.explore.use"
-          @click="useExplore"
-          >{{ t('review.explore.use') }}</CommonButton
-        >
+        <CommonButton :disabled-reason="exploreWhy" data-testid="review.explore.use" @click="useExplore">{{
+          t('review.explore.use')
+        }}</CommonButton>
       </CommonDialogFooter>
     </CommonDialogContent>
   </CommonDialog>
