@@ -158,8 +158,8 @@ describe('schemas parse what the spec allows and reject the rest', () => {
     );
   });
 
-  it('the contract version is 2.56.0', () => {
-    expect(CONTRACT_VERSION).toBe('2.56.0');
+  it('the contract version is 2.57.0', () => {
+    expect(CONTRACT_VERSION).toBe('2.57.0');
     expect(contractMajor('2.3.4')).toBe(2);
     expect(contractMajor('banana')).toBeNull();
   });

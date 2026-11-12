@@ -88,13 +88,13 @@ export const BrowserNavigationSchema = z.union([
   z.enum(['back', 'forward', 'reload']),
 ]);
 
-/** How a mock-up is drawn over the site: as it is, or as its difference from the page (2.56.0). */
+/** How a mock-up is drawn over the site: as it is, or as its difference from the page (2.57.0). */
 export const OVERLAY_BLENDS = ['normal', 'difference'] as const;
 export type OverlayBlend = (typeof OVERLAY_BLENDS)[number];
 
 /**
  * A mock-up over the site (plan §3.2.2): the image as base64, which the core sniffs and walks, and how to show it.
- * `blend` and `visible` (2.56.0) default to drawn as it is and shown; hidden, the mock-up keeps its place.
+ * `blend` and `visible` (2.57.0) default to drawn as it is and shown; hidden, the mock-up keeps its place.
  */
 export const OverlayFields = {
   image: EvidenceDataSchema,
