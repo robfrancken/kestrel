@@ -441,7 +441,7 @@
     "id": "SAFE-4",
     "area": "Safety",
     "title": "Environment cues",
-    "text": "Environment cues: production and staging get a solid top line, a title bar tinted in the environment colour and an outlined environment pill; production is always red, otherwise the line and the tint use the connection color, or the environment color if none is set, and the pill uses the environment's colors. A production connection is unmistakable (design language §3 item 5, D3)."
+    "text": "Environment cues: production and staging get a solid 2px top line, the title bar's connection chip with a coloured dot, and the status bar's environment badge; production is always red, otherwise the line and the dot use the connection color, or the environment color if none is set. Elsewhere (the explorer, lists, the project switcher) an environment shows as plain text after a small coloured dot. A production connection is unmistakable (design language §3 item 5, D3; the UI design pass of 2026-11-12 replaced the tinted title bar and the outlined pills, #618)."
   },
   {
     "id": "SAFE-5",

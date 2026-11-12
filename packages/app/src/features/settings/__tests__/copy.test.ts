@@ -51,19 +51,21 @@ describe('Settings copy', () => {
     expect(orphans).toEqual([]);
   });
 
-  it("folds a setting's details under its help, closed until asked", async () => {
+  it("ends a setting's label line with a Details toggle that opens its details, closed until asked", async () => {
     app = await mountSettingsApp();
     await openSettings(app, 'general');
-    const fold = await waitFor('settings.setting.updates.autoCheck.details');
-    const toggle = byTestId('settings.setting.updates.autoCheck.details.toggle');
-    expect(toggle?.textContent?.trim()).toBe('Details');
-    expect(toggle?.getAttribute('aria-expanded')).toBe('false');
-    toggle?.click();
+    const toggle = await waitFor('settings.setting.updates.autoCheck.details.toggle');
+    expect(toggle.textContent?.trim()).toBe('Details');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(byTestId('settings.setting.updates.autoCheck.details')?.textContent ?? '').not.toContain(
+      'Flatpak',
+    );
+    toggle.click();
     await settle();
-    expect(fold.textContent).toContain('Flatpak');
-    // A setting without details has no fold.
+    expect(byTestId('settings.setting.updates.autoCheck.details')?.textContent).toContain('Flatpak');
+    // A setting without details has no toggle.
     await openSettings(app, 'editor');
     await waitFor('settings.setting.editor.fontSize');
-    expect(byTestId('settings.setting.editor.fontSize.details')).toBeNull();
+    expect(byTestId('settings.setting.editor.fontSize.details.toggle')).toBeNull();
   });
 });
