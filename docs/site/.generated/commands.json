@@ -320,7 +320,7 @@
     },
     {
       "id": "app.switchApplet1",
-      "title": "Switch applet",
+      "title": "Switch to {applet.database}",
       "category": "App",
       "applet": null,
       "keys": {
@@ -332,7 +332,7 @@
     },
     {
       "id": "app.switchApplet2",
-      "title": "Switch applet",
+      "title": "Switch to {applet.code}",
       "category": "App",
       "applet": null,
       "keys": {
@@ -344,7 +344,7 @@
     },
     {
       "id": "app.switchApplet3",
-      "title": "Switch applet",
+      "title": "Switch to {applet.sites}",
       "category": "App",
       "applet": null,
       "keys": {
@@ -356,7 +356,7 @@
     },
     {
       "id": "app.switchApplet4",
-      "title": "Switch applet",
+      "title": "Switch to {applet.review}",
       "category": "App",
       "applet": null,
       "keys": {
@@ -368,7 +368,7 @@
     },
     {
       "id": "app.switchApplet5",
-      "title": "Switch applet",
+      "title": "Switch to {applet.deploy}",
       "category": "App",
       "applet": null,
       "keys": {
@@ -380,7 +380,7 @@
     },
     {
       "id": "app.switchApplet6",
-      "title": "Switch applet",
+      "title": "Switch to applet 6",
       "category": "App",
       "applet": null,
       "keys": {
@@ -392,7 +392,7 @@
     },
     {
       "id": "app.switchApplet7",
-      "title": "Switch applet",
+      "title": "Switch to applet 7",
       "category": "App",
       "applet": null,
       "keys": {
@@ -404,7 +404,7 @@
     },
     {
       "id": "app.switchApplet8",
-      "title": "Switch applet",
+      "title": "Switch to applet 8",
       "category": "App",
       "applet": null,
       "keys": {
@@ -416,7 +416,7 @@
     },
     {
       "id": "app.switchApplet9",
-      "title": "Switch applet",
+      "title": "Switch to applet 9",
       "category": "App",
       "applet": null,
       "keys": {
@@ -2269,7 +2269,7 @@
     },
     {
       "id": "schemaDiff.open",
-      "title": "Compare schemas…",
+      "title": "New schema comparison…",
       "category": "Schema diff",
       "applet": "database",
       "keys": {
@@ -2290,7 +2290,7 @@
     },
     {
       "id": "schemaDiff.compare",
-      "title": "Compare schemas",
+      "title": "Compare in this tab",
       "category": "Schema diff",
       "applet": "database",
       "keys": {
@@ -2570,7 +2570,7 @@
     },
     {
       "id": "structure.drop",
-      "title": "Drop…",
+      "title": "Drop table or other object…",
       "category": "Structure",
       "applet": "database",
       "keys": {
@@ -2581,13 +2581,13 @@
       "menus": [
         {
           "menu": "objectContext",
-          "title": null
+          "title": "Drop…"
         }
       ]
     },
     {
       "id": "structure.truncate",
-      "title": "Truncate…",
+      "title": "Truncate table…",
       "category": "Structure",
       "applet": "database",
       "keys": {
@@ -2598,13 +2598,13 @@
       "menus": [
         {
           "menu": "objectContext",
-          "title": null
+          "title": "Truncate…"
         }
       ]
     },
     {
       "id": "structure.rename",
-      "title": "Rename…",
+      "title": "Rename table or other object…",
       "category": "Structure",
       "applet": "database",
       "keys": {
@@ -2615,7 +2615,7 @@
       "menus": [
         {
           "menu": "objectContext",
-          "title": null
+          "title": "Rename…"
         }
       ]
     },
@@ -2697,7 +2697,7 @@
     },
     {
       "id": "tableBrowser.commit",
-      "title": "Commit changes",
+      "title": "Save changes",
       "category": "Table",
       "applet": "database",
       "keys": {
@@ -2709,7 +2709,7 @@
     },
     {
       "id": "tableBrowser.discard",
-      "title": "Discard changes",
+      "title": "Undo changes",
       "category": "Table",
       "applet": "database",
       "keys": {
@@ -2793,6 +2793,30 @@
         "mac": "⌘I",
         "win": "Ctrl+I",
         "linux": "Ctrl+I"
+      },
+      "menus": []
+    },
+    {
+      "id": "database.inspectRowAsModel",
+      "title": "Open this row as a model",
+      "category": "Through the app",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "database.fixThroughApp",
+      "title": "Fix this through the app",
+      "category": "Through the app",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
       },
       "menus": []
     },
@@ -2998,6 +3022,18 @@
     {
       "id": "users.newRole",
       "title": "New role",
+      "category": "Users & roles",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "users.fromTemplate",
+      "title": "New account from template…",
       "category": "Users & roles",
       "applet": "database",
       "keys": {
