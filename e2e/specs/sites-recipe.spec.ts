@@ -49,7 +49,7 @@ async function seedProject(core: CoreClient, pick: PickPaths, root: string): Pro
 async function activateProject(page: Page, projectId: string): Promise<void> {
   await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId(`projects.picker.project.${projectId}`).click();
-  await expect(page.getByTestId('projects.environment.trigger')).toContainText('Local');
+  await expect(page.getByTestId('projects.picker.trigger')).toHaveAccessibleName(/environment: Local/);
 }
 
 const sitesSection = (root: string): { processes?: Record<string, { run: string[] } | null> } =>
@@ -73,7 +73,7 @@ test(
     await needRecipeCore(core, site.id);
     try {
       // No section yet: the form starts from the suggestion, and nothing is written until Save.
-      await sites.tab('recipe').click();
+      await sites.tab('recipe');
       await expect(page.getByTestId('sites.recipe.state')).toContainText('No recipe yet');
       await expect(page.getByTestId('sites.recipe.suggestion.source.detected')).toBeVisible();
       await sites.addProcess('recipe', 'worker', WORKER);
@@ -90,7 +90,7 @@ test(
       let boxes = await recordedMessageBoxes(app);
       expect(boxes).toHaveLength(1);
       expect(boxes[0]?.detail).toContain('worker');
-      await sites.tab('overview').click();
+      await sites.tab('overview');
       await expect(sites.process('worker', 'state')).toHaveText('Running', { timeout: 30_000 });
       await expect(sites.process('worker', 'origin')).toHaveText('Recipe');
       await sites.stop.click();
@@ -102,7 +102,7 @@ test(
       };
       file.sites.processes['worker'] = { run: ['{php}', '-r', 'while (true) { sleep(1); }'] };
       writeFileSync(path.join(root, PROJECT_FILE), `${JSON.stringify(file, null, 2)}\n`);
-      await sites.tab('recipe').click();
+      await sites.tab('recipe');
       await expect(page.getByTestId('sites.recipe.process.worker.run')).toHaveValue(
         `{php} -r 'while (true) { sleep(1); }'`,
         { timeout: 30_000 },
@@ -135,10 +135,10 @@ test(
     if (!site) throw new Error('The site is missing');
     await needRecipeCore(core, site.id);
     try {
-      await sites.tab('settings').click();
+      await sites.tab('settings');
       await sites.addProcess('settings', 'ticker', WORKER);
       await expect(page.getByTestId('sites.settings.process.ticker.run')).toHaveValue(WORKER);
-      await sites.tab('overview').click();
+      await sites.tab('overview');
       await expect(sites.process('ticker', 'origin')).toHaveText('Yours');
       // Personal: nothing reaches the project file.
       expect(() => readFileSync(path.join(root, PROJECT_FILE), 'utf8')).toThrow();

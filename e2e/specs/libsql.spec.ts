@@ -59,6 +59,7 @@ test.describe('against the test environment’s libSQL server', () => {
     await form.pasteUrl(`libsql://${LIBSQL_SERVER.host}:${LIBSQL_SERVER.port}?tls=0&authToken=${token}`);
     await expect(form.selectedEngine()).toHaveAttribute('data-testid', 'connections.form.engine.libsql');
     await expect(form.field('host')).toHaveValue(LIBSQL_SERVER.host);
+    await form.more();
     await expect(form.field('port')).toHaveValue(String(LIBSQL_SERVER.port));
     await expect(form.tlsMode()).toHaveValue('disable');
     await expect(page.getByTestId('connections.form.secret.dbPassword')).toHaveAttribute(

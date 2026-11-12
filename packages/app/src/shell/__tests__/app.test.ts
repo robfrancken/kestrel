@@ -366,19 +366,20 @@ describe('accent (criterion 6)', () => {
   });
 });
 
-// Design language D3 (§3 item 3), Review Focus 5: the workspace and the welcome view sit on one inset panel inside the
-// frame; tabs carry a selection-bar underline.
-describe('inset panel and tabs', () => {
-  it('puts Home and the welcome view on the inset panel', async () => {
+// The UI design pass (UI-1): Home, the welcome view and the workspace sit on one white, rounded content panel right
+// of the sidebar; tabs carry a selection-bar underline.
+describe('content panel and tabs', () => {
+  it('puts Home and the welcome view on the content panel', async () => {
     app = await mountTestApp();
-    expect(byTestId('shell.home')?.closest('[data-testid="shell.inset"]')?.className).toContain(
-      'bg-surface-2',
-    );
+    const panel = (): HTMLElement | null | undefined =>
+      byTestId('shell.switcher')?.nextElementSibling as HTMLElement;
+    expect(panel()?.tagName).toBe('MAIN');
+    expect(panel()?.className).toContain('bg-surface-2');
+    expect(panel()?.className).toContain('rounded-[calc(var(--suite-radius-panel)+4px)]');
+    expect(panel()?.querySelector('[data-testid="shell.home"]')).not.toBeNull();
     await app.shell.commands.execute('app.switchApplet', { appletId: 'database' });
     await settle();
-    const inset = byTestId('shell.inset');
-    expect(inset?.className).toContain('bg-surface-2');
-    expect(inset?.querySelector('[data-testid="shell.welcome"]')).not.toBeNull();
+    expect(panel()?.querySelector('[data-testid="shell.welcome"]')).not.toBeNull();
   });
 
   // UI clarity audit 2, item 32: the panel toggles are on only where the applet on screen shows that panel.
@@ -395,16 +396,23 @@ describe('inset panel and tabs', () => {
     for (const id of toggles) expect(on(id), id).toBe(false);
   });
 
-  it('puts the tabs and panels on the inset panel, the sidebar on the frame', async () => {
+  it('puts the workspace sidebar, the tabs, the panels and the status bar on the content panel', async () => {
     app = await mountTestApp();
     await openConnection(app, CONNECTION_IDS.localSqlite);
     await app.shell.commands.execute('app.toggleBottomPanel');
     await settle();
-    const inset = byTestId('shell.inset');
-    expect(inset?.className).toContain('bg-surface-2');
-    for (const id of ['shell.tabs', 'shell.tabContent', 'shell.panel.bottom'])
-      expect(inset?.querySelector(`[data-testid="${id}"]`), id).not.toBeNull();
-    expect(inset?.querySelector('[data-testid="shell.sidebar"]')).toBeNull();
+    const main = byTestId('shell.applet.database');
+    for (const id of [
+      'shell.sidebar',
+      'shell.tabs',
+      'shell.tabContent',
+      'shell.panel.bottom',
+      'shell.statusbar',
+    ])
+      expect(main?.querySelector(`[data-testid="${id}"]`), id).not.toBeNull();
+    // A hairline divides the workspace sidebar from the centre.
+    expect(byTestId('shell.inset')?.className).toContain('border-s');
+    expect(byTestId('shell.inset')?.querySelector('[data-testid="shell.sidebar"]')).toBeNull();
   });
 
   it('underlines the active tab with the selection bar', async () => {

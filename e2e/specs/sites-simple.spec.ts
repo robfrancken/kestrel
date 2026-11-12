@@ -16,7 +16,7 @@ test.use({ requires: ['php-local'] });
 async function activateProject(page: Page, projectId: string): Promise<void> {
   await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId(`projects.picker.project.${projectId}`).click();
-  await expect(page.getByTestId('projects.environment.trigger')).toContainText('Local');
+  await expect(page.getByTestId('projects.picker.trigger')).toHaveAccessibleName(/environment: Local/);
 }
 
 test(
@@ -43,6 +43,6 @@ test(
     expect(await (await fetch(site!.url ?? site!.directUrl!)).text()).toContain('hello from simple-blog');
 
     await page.getByTestId('sites.simple.details').click();
-    await expect(page.getByTestId('sites.tabs.overview')).toBeVisible();
+    await expect(page.getByTestId('sites.overview')).toBeVisible();
   },
 );

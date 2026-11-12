@@ -16,7 +16,7 @@ import { useSidebarRowHeight } from '#app/shared/row-height';
 import { useShell, useShellInternal } from '#app/shell/use-shell';
 import { objectMenu } from '../composables/menu';
 import { substringMatcher } from '../composables/filter';
-import { buildRows, defaultAction, groupKinds, type TreeRow } from '../composables/tree-model';
+import { buildRows, defaultAction, groupKinds, moreLabel, type TreeRow } from '../composables/tree-model';
 import { createTypeahead } from '../composables/typeahead';
 import { useExplorerStore } from '../stores/explorer';
 import TreeNode from './TreeNode.vue';
@@ -68,15 +68,22 @@ const label = (row: TreeRow): string => {
   if (row.type === 'scope') return row.scope.label;
   if (row.type === 'group') return t(`explorer.kind.${row.kind}`);
   if (row.type === 'object') return row.node.ref.name;
+  if (row.type === 'more') return moreLabel(row, t, t('explorer.header.separator'));
   return '';
 };
 const openKey = (row: TreeRow): string => (row.type === 'scope' ? row.scope.key : row.id);
 const expandable = (row: TreeRow): boolean =>
-  row.type === 'scope' || row.type === 'group' || (row.type === 'object' && row.expandable);
+  row.type === 'scope' ||
+  row.type === 'group' ||
+  row.type === 'more' ||
+  (row.type === 'object' && row.expandable);
 const isOpen = (row: TreeRow): boolean => ('open' in row ? row.open : false);
 
 function setExpanded(row: TreeRow, value: boolean): void {
-  if (row.type === 'scope' && value) store.expandScope(row.scope.key);
+  // The folded row opens every kind it stands for; it is gone once one is open.
+  if (row.type === 'more') {
+    if (value) for (const group of row.groups) store.setOpen(group.id, true);
+  } else if (row.type === 'scope' && value) store.expandScope(row.scope.key);
   else store.setOpen(openKey(row), value);
 }
 

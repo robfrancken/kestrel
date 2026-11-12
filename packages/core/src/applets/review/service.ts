@@ -37,8 +37,12 @@ export interface ReviewService {
   /** With Home's list across repositories (Phase 2 plan §3.8). */
   pulls: Omit<Pulls, 'trackClosed'> & ToTest;
   checklists(repository: RepoRef, baseRef: string, signal: AbortSignal): Promise<BaseChecklists>;
-  /** With review Phase 2's compare and Update (retest.ts); `live` for the review window (browser/service.ts). */
-  sessions: Omit<Sessions, 'refreshHead' | 'view' | 'changed' | 'lastSession' | 'checklistAt'> & Retest;
+  /**
+   * With review Phase 2's compare and Update (retest.ts); `live` and `onChanged` for the review window
+   * (browser/service.ts).
+   */
+  sessions: Omit<Sessions, 'refreshHead' | 'view' | 'changed' | 'announce' | 'lastSession' | 'checklistAt'> &
+    Retest;
   submit: Submit;
   withdraw: Withdraw;
   /** Review Phase 2 plan §3.4: screenshots per step. */

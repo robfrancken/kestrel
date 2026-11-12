@@ -4,20 +4,20 @@ When you've tested a pull request, sign it off: {applet.review} posts your verdi
 
 ## Finish testing
 
-Click **Finish…** at the bottom of the session, or press <kbd>⌘↩</kbd> / <kbd>Ctrl+Enter</kbd> (**Finish testing…** in the command palette). The **Finish testing** dialog says what you're signing off, such as **Sign off #128 at 3f2a1c0 on GitHub.** Nothing is posted until you press **Post**.
+Click **Finish testing** at the top of the page, or press <kbd>⌘↩</kbd> / <kbd>Ctrl+Enter</kbd> (**Finish testing…** in the command palette). The **Finish testing #128** dialog says how the steps went, such as **Of 7 steps, 2 passed, 1 failed and 4 weren't tested.** Nothing is posted until you press **Post to GitHub**.
 
-<DocsScreenshot name="review-finish" alt="The Finish testing dialog for #128 at 3f2a1c0, with the verdict Approve, a summary, and the Review tab of What will be posted" caption="Finish testing" light-only />
+<DocsScreenshot name="review-finish" alt="The Finish testing #128 dialog, with the verdict It works, a note for ana-dev, and who will see it" caption="Finish testing" light-only />
 
-1. Choose the **Verdict**:
-   - **Approve** needs a result for every step (**N/A** counts) and no failed step. It approves, and posts a passing check that can let the pull request merge.
-   - **Request changes** says the pull request needs work, and posts a failing check that can block merging.
-   - **Comment only** posts your results without approving or asking for changes: no approval and no check.
+1. Choose **Your verdict**:
+   - **It works** (Approve) needs a result for every step (**N/A** counts) and no failed step. It approves, and posts a passing check that can let the pull request merge.
+   - **It needs changes** (Request changes) says the pull request needs work, and posts a failing check that can block merging.
+   - **Just leave a note** (Comment only) posts your results without approving or asking for changes: no approval and no check.
 
    You can't approve or request changes on your own pull request: only **Comment only** is offered. A verdict you can't choose says why, such as **A step failed.**
 
-2. Write a **Summary**, if you like: anything the author should know. It's posted as you write it, `@` mentions included.
-3. Read **What will be posted**: one tab for each thing that goes to GitHub, showing the exact text (see [What is posted](#what-is-posted)).
-4. Click **Post to github.com as @**_your login_. Everyone who can see the pull request sees what's posted, and it replaces your earlier summary comment if you posted one.
+2. Write **A note for** the author, if you like: anything they should know. It's posted as you write it, `@` mentions included.
+3. Open **See exactly what's posted** to read it: one tab for each thing that goes to GitHub, showing the exact text (see [What is posted](#what-is-posted)).
+4. Click **Post to GitHub**. The line above it says it's posted as you, that everyone who can see the repository sees it, and that it replaces your earlier summary comment if you posted one.
 
 The dialog warns about anything worth knowing first: steps with no result or blocked, new commits since you started, results [carried from an earlier commit](./testing.md#new-commits), a pull request that [now targets another base](./testing.md#a-new-base) (**Approve** waits for **Update for** _base_**, keep results** then), or that GitHub won't count your review because you can't push to the repository.
 

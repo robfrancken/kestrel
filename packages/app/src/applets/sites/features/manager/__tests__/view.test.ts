@@ -9,6 +9,7 @@ import {
   linkedSite,
   primaryAction,
   processActions,
+  processNameKey,
   sidebarGroups,
   stateTone,
   uptime,
@@ -200,5 +201,13 @@ describe('Home and the palette (§10.5)', () => {
     expect(linkedSite(sites, { projectId: SHOP, environmentKey: 'staging' })).toBeNull();
     expect(linkedSite(sites, { projectId: 'other', environmentKey: 'local' })).toBeNull();
     expect(linkedSite(sites, {})).toBeNull();
+  });
+});
+
+describe('the site page in words (UI-6)', () => {
+  it('names the processes it knows, and keeps a key it doesn’t', () => {
+    expect(processNameKey('web')).toBe('sites.overview.name.web');
+    expect(processNameKey('queue')).toBe('sites.overview.name.queue');
+    expect(processNameKey('ticker')).toBeNull();
   });
 });

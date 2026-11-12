@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 
 import { openApp, test, type MockApp } from './_harness';
+import { openSiteDetails, siteTab } from './_harness/sites';
 
 // WP 13.19d (capture and snapshot design §10.1, §16.5 item 3): a branch site's Snapshots tab on the mock. feature-x
 // lists its database's snapshots newest first, the seeded one among them; a restore waits until the site is stopped,
@@ -27,7 +28,7 @@ async function openFeatureX(page: Page, settings: Record<string, unknown> = {}):
   await page.getByTestId(`projects.picker.project.${SHOP_PROJECT}`).click();
   await page.getByTestId('shell.switcher.sites').click();
   await page.getByTestId(`sites.sidebar.site.${FEATURE_X}`).click();
-  await page.getByTestId('sites.tabs.snapshots').click();
+  await siteTab(page, 'snapshots');
   await expect(page.getByTestId(`sites.snapshots.${SEEDED}`)).toBeVisible();
 }
 
@@ -69,7 +70,7 @@ test('removes a snapshot after its plan', async ({ page }) => {
 test('is a branch site’s tab only', async ({ page }) => {
   await openFeatureX(page);
   await page.getByTestId(`sites.sidebar.site.${SHOP}`).click();
-  await expect(page.getByTestId('sites.tabs.overview')).toBeVisible();
+  await openSiteDetails(page);
   await expect(page.getByTestId('sites.tabs.snapshots')).toHaveCount(0);
 });
 

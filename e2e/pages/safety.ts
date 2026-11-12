@@ -4,7 +4,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 // environment badge, the safe-mode status and its menu, and the dialog that confirms lowering the level.
 
 export class Safety {
-  /** The solid 3 px line across the top of the window, for production and staging only. */
+  /** The solid 2 px line across the top of the window, for production and staging only. */
   readonly hairline: Locator;
   /** The title bar, which production and staging tint in their cue colour. */
   readonly titleBar: Locator;

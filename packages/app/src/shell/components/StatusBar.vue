@@ -5,9 +5,8 @@ import { inApplet } from '../registry';
 import { useShellInternal } from '../use-shell';
 import LazyFeatureComponent from './LazyFeatureComponent.vue';
 
-// The status bar (design-language design §3): on the frame below the inset panel, secondary text, items 12 px apart.
-// It sits under the applet, beside the rail: a hairline along its top and down its left edge turns the corner there,
-// and carries on the inset panel's left edge when the sidebar is hidden.
+// The status bar (design-language design §3): the content panel's last row, under the applet, with a hairline along
+// its top; secondary text, items 12 px apart.
 const shell = useShellInternal();
 const visible = computed(() =>
   shell.registry.statusBarItems.filter(
@@ -22,7 +21,7 @@ const right = computed(() => visible.value.filter((item) => item.align === 'righ
 
 <template>
   <footer
-    class="bg-frame text-text-2 border-line flex h-[30px] shrink-0 items-center gap-[12px] border-t border-l px-3.5 text-xs"
+    class="text-text-2 border-line-faint flex h-[30px] shrink-0 items-center gap-[12px] border-t px-3.5 text-xs"
     data-testid="shell.statusbar"
   >
     <div class="flex min-w-0 items-center gap-[12px]">

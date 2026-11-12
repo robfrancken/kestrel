@@ -169,6 +169,7 @@ function onKeydown(event: KeyboardEvent): void {
     </template>
     <CommonButton
       v-if="canOpenWindow"
+      variant="outline"
       size="xs"
       data-testid="review.target.openWindow"
       @click="windows.open()"

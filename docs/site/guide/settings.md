@@ -1,6 +1,6 @@
 # Settings
 
-Open settings with <kbd>⌘,</kbd> on macOS or <kbd>Ctrl+,</kbd> on Windows and Linux, with the gear at the bottom of the applet rail, or from the **File** menu. Changes apply straight away; there's no Save button.
+Open settings with <kbd>⌘,</kbd> on macOS or <kbd>Ctrl+,</kbd> on Windows and Linux, with **Settings** at the bottom of the sidebar, or from the **File** menu. Settings is a page in the main area: <kbd>Esc</kbd>, **Home** or an applet in the sidebar takes you back to where you were. Changes apply straight away; there's no Save button.
 
 - The pages are listed on the left, in five groups: **You** (General, Appearance, Code editor, Keyboard shortcuts, Accounts), **Safety and privacy** (Protected environments, Privacy and diagnostics, Network), **Projects and servers** (Servers, Sync), **Tools** (one page for each of {applet.database}, {applet.code}, {applet.sites}, {applet.review} and {applet.deploy}) and **AI** (AI, Agents). Click one to show it.
 - A tool's page holds several sections, with **On this page** links to each at the top. {applet.database}'s page holds Connections, Safety, Query parameters, Data grid, Snippets, History, Import and export, Snapshots and Drivers.

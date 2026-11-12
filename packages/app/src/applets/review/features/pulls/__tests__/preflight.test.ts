@@ -99,7 +99,11 @@ describe('preflight', () => {
     };
     sessions.preflight = all;
     await settle();
-    expect(banners()).toEqual(PREFLIGHT_WARNINGS.map((warning) => `review.preflight.${warning}`));
+    // The warning that most needs the tester is the page's notice; every other one is a sentence in its footer line.
+    expect(byTestId('review.preflight.appNotInstalled')?.getAttribute('data-slot')).toBe('notice');
+    expect(banners().sort()).toEqual(
+      PREFLIGHT_WARNINGS.map((warning) => `review.preflight.${warning}`).sort(),
+    );
     expect(PREFLIGHT_WARNINGS.map((warning) => text(`review.preflight.${warning}`))).toEqual([
       'Your approval won’t count: you don’t have write access to acme/shop.',
       'You opened this pull request: you can post results but not approve.',
@@ -162,6 +166,7 @@ describe('Copy link', () => {
     app = await mountReview();
     const copy = vi.spyOn(app.shell.platform.clipboard, 'writeText').mockResolvedValue();
     await startSession(128);
+    await click('review.session.header.more');
     await click('review.session.copyLink');
     await until(() => copy.mock.calls.length === 1);
     const url = copy.mock.calls[0]![0];

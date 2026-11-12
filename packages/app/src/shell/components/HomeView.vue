@@ -7,10 +7,9 @@ import { useShellInternal } from '../use-shell';
 import HomeFirstRun from './home/HomeFirstRun.vue';
 import HomeHero from './home/HomeHero.vue';
 import HomeSection from './home/HomeSection.vue';
-import InsetPanel from './InsetPanel.vue';
 
 // Home (home design §2, approved canvas): the search field and the two ways to add something, then the sections
-// features contribute, in order, on the inset panel. An aside section shares a row with the section before it (Recent
+// features contribute, in order, on the content panel. An aside section shares a row with the section before it (Recent
 // activity beside Databases) once the panel is wide enough. When every section it shows is empty (a first launch), the
 // first-run welcome instead. It is the window's start screen, and covers the applet's view (App.vue).
 const shell = useShellInternal();
@@ -43,30 +42,28 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="bg-frame absolute inset-0 flex min-h-0 flex-col">
-    <InsetPanel>
-      <div class="@container flex min-h-0 flex-1 overflow-auto" data-testid="shell.home">
-        <h1 class="sr-only">{{ t('shell.home.title') }}</h1>
-        <HomeFirstRun v-if="empty" />
-        <div v-else class="mx-auto flex w-full max-w-[1180px] min-w-0 flex-col gap-8.5 px-11.5 py-8">
-          <HomeHero />
-          <div
-            v-for="row in rows"
-            :key="row.key"
-            class="grid min-w-0 items-start gap-7"
-            :class="{ '@4xl:grid-cols-[minmax(0,1.72fr)_minmax(0,1fr)]': row.sections.length > 1 }"
-            :data-columns="row.sections.length"
-            data-testid="home.row"
-          >
-            <HomeSection
-              v-for="section in row.sections"
-              :key="section.id"
-              :section="section"
-              :navigate-away="navigateAway"
-            />
-          </div>
+  <div class="bg-surface-2 absolute inset-0 flex min-h-0 flex-col">
+    <div class="@container flex min-h-0 flex-1 overflow-auto" data-testid="shell.home">
+      <h1 class="sr-only">{{ t('shell.home.title') }}</h1>
+      <HomeFirstRun v-if="empty" />
+      <div v-else class="mx-auto flex w-full max-w-[1180px] min-w-0 flex-col gap-8.5 px-11.5 py-8">
+        <HomeHero />
+        <div
+          v-for="row in rows"
+          :key="row.key"
+          class="grid min-w-0 items-start gap-7"
+          :class="{ '@4xl:grid-cols-[minmax(0,1.72fr)_minmax(0,1fr)]': row.sections.length > 1 }"
+          :data-columns="row.sections.length"
+          data-testid="home.row"
+        >
+          <HomeSection
+            v-for="section in row.sections"
+            :key="section.id"
+            :section="section"
+            :navigate-away="navigateAway"
+          />
         </div>
       </div>
-    </InsetPanel>
+    </div>
   </div>
 </template>

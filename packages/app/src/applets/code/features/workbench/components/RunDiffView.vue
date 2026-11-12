@@ -142,7 +142,8 @@ const HEADING = 'text-text-2 text-xs font-medium';
         <X class="size-3.5" aria-hidden="true" />
       </CommonButton>
     </div>
-    <div v-if="ready" class="grid min-h-0 flex-1 content-start gap-4 overflow-auto p-3 text-xs">
+    <!-- Focusable, so the keyboard can scroll it once it overflows (axe scrollable-region-focusable). -->
+    <div v-if="ready" class="grid min-h-0 flex-1 content-start gap-4 overflow-auto p-3 text-xs" tabindex="0">
       <div v-if="!valuesKept || ready.b.snapshotTruncated || ready.a.snapshotTruncated" class="grid gap-1">
         <p v-if="!valuesKept" class="text-text-2" role="status" data-testid="code.diff.notKept">
           {{ t('code.diff.notKept') }}

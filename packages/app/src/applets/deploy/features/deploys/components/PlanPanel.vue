@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { DeployRun } from '@suite/contracts';
-import { ChevronDown, Database, ShieldCheck } from '@lucide/vue';
+import { ArrowLeft, ChevronDown, ShieldCheck } from '@lucide/vue';
 import {
   CommonButton,
   CommonCollapsible,
@@ -8,10 +8,15 @@ import {
   CommonCollapsibleTrigger,
   CommonInput,
   CommonLabel,
+  CommonMoreFold,
+  CommonNotice,
+  CommonPageHeader,
+  CommonStatusLine,
 } from '@suite/ui-kit';
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import ShortcutHint from '#app/shared/components/ShortcutHint.vue';
 import { useShell } from '#app/shell/use-shell';
 import {
   available,
@@ -21,16 +26,25 @@ import {
   sqlReviewHandoff,
 } from '../composables/handoffs';
 import { orderedStatements, planThen, planWarnings, shortSha } from '../composables/view';
+import { useTargetsStore } from '../stores/targets';
+import { useDeployUiStore } from '../stores/ui';
+import RunLog from './RunLog.vue';
+import RunServers from './RunServers.vue';
+import StepList from './StepList.vue';
 
-// The plan (deploy applet design §4.1 "Plan panel", §3.6): what going live will do, while the run waits for approval.
-// The commit and the commits since the live release, the migrations' SQL with the destructive statements first, the
-// steps still to run, the hosts the server will reach and the rung. Deploy to … approves exactly this plan (its hash);
-// past its expiry, or once the core says it changed, Refresh plan takes its place. SQL and the preview's error are the
-// server's own text: shown as text, never logged. Open in {applet.database} (deploy Phase 2 plan §3.8, workflow 8) shows
-// the migrations' SQL in database's read-only review, on the environment's linked connection; it is hidden while that
-// command isn't registered or the environment has no linked connection. The release gates (WP 15.8) show one row per
-// result with Open in {applet.review}; their summaries are GitHub-derived text, shown as text. A required gate that isn't
-// met (the core's `gateNotMet`) asks why before Deploy to … can approve, and the reason goes to the timeline.
+// The plan (deploy applet design §4.1 "Plan panel", §3.6; UI design pass, board OrbPlan), a page of its own while the
+// run waits for approval: "← <environment>", "Deploy <ref> to <environment>", Discard and Deploy to … as its only
+// buttons, then "What happens when you deploy" as numbered plain steps, the migrations' step carrying the destructive
+// warning and their SQL (the destructive statements first), the warnings and release gates, and the hosts the server
+// will reach, and each Server's leg on a deploy to several. The commits since the live release, the steps so far and
+// the build log fold away; the footer line says the rung and how many releases can be rolled back to. Deploy to …
+// approves exactly this plan (its hash); past its expiry, or once the core says it changed, Refresh plan takes its
+// place. SQL and the preview's error are the server's own text: shown as text, never logged. Open in {applet.database}
+// (deploy Phase 2 plan §3.8, workflow 8) shows the migrations' SQL in database's read-only review, on the environment's
+// linked connection; it is hidden while that command isn't registered or the environment has no linked connection. The
+// release gates (WP 15.8) show one row per result with Open in {applet.review}; their summaries are GitHub-derived
+// text, shown as text. A required gate that isn't met (the core's `gateNotMet`) asks why before Deploy to … can
+// approve, and the reason goes to the timeline.
 const props = defineProps<{
   run: DeployRun & { plan: NonNullable<DeployRun['plan']> };
   environment: string;
@@ -41,20 +55,56 @@ const props = defineProps<{
 const emit = defineEmits<{ approve: [overrideReason: string | undefined]; discard: []; refresh: [] }>();
 const { t } = useI18n();
 const ctx = useShell();
+const ui = useDeployUiStore();
+const targets = useTargetsStore();
 
 const plan = computed(() => props.run.plan);
 const rollback = computed(() => plan.value.kind === 'rollback');
 const statements = computed(() => orderedStatements(plan.value.migrations));
 const destructive = computed(() => statements.value.filter((s) => s.flags.length > 0).length);
-const then = computed(() =>
-  planThen(plan.value.steps)
-    .map((step) =>
-      step.n === undefined
-        ? t(`deploy.step.${step.key}`, { n: 0 })
-        : t(`deploy.plan.then.${step.key}`, { n: step.n }, step.n),
-    )
-    .join(' · '),
-);
+/** Words for each step that runs after approval: deploy.plan.do.<key>, else the step's own name. */
+const DO_KEYS = new Set([
+  'switch',
+  'health',
+  'prune',
+  'unlock',
+  'lock',
+  'build',
+  'beforeSwitch',
+  'afterSwitch',
+  'steps',
+]);
+/** What happens, in order: the migrations' step even when the plan's steps don't name it but migrations are pending. */
+const happens = computed(() => {
+  const steps = planThen(plan.value.steps);
+  const migrations = plan.value.migrations.status;
+  if (!steps.some((step) => step.key === 'migrate') && (migrations === 'pending' || migrations === 'failed'))
+    steps.unshift({ key: 'migrate' });
+  return steps.map((step) => {
+    if (step.key === 'migrate')
+      return {
+        key: step.key,
+        text:
+          migrations === 'pending'
+            ? t(
+                'deploy.plan.do.migrateN',
+                { n: plan.value.migrations.pending.length },
+                plan.value.migrations.pending.length,
+              )
+            : t('deploy.plan.do.migrate'),
+      };
+    if (!DO_KEYS.has(step.key))
+      return { key: step.key, text: t(`deploy.step.${step.key}`, { n: step.n ?? 0 }) };
+    return {
+      key: step.key,
+      text:
+        step.n === undefined
+          ? t(`deploy.plan.do.${step.key}`)
+          : t(`deploy.plan.do.${step.key}`, { n: step.n }, step.n),
+    };
+  });
+});
+const keepReleases = computed(() => targets.recipe?.section?.recipe.keepReleases ?? null);
 const expired = computed(() => props.now > Date.parse(plan.value.expiresAt));
 const needsRefresh = computed(() => expired.value || props.stale);
 const blocked = computed(() => plan.value.rung.rung === 'block');
@@ -64,7 +114,12 @@ const rungSource = computed(() => {
     ? t('deploy.rungSource.teamOf', { project: team.projectName, environment: team.environmentKey })
     : t(`deploy.rungSource.${source}`);
 });
-const warnings = computed(() => planWarnings(plan.value));
+/** The warnings, but the destructive migrations' one, which the migrations' step carries. */
+const warnings = computed(() =>
+  planWarnings(plan.value).filter(
+    (warning) => warning !== 'destructiveMigrations' || destructive.value === 0,
+  ),
+);
 const gates = computed(() =>
   plan.value.gates.map((result) => ({
     result,
@@ -110,109 +165,177 @@ const review = computed(() =>
 
 <template>
   <section
-    class="border-line bg-surface-1 grid shrink-0 gap-2 rounded-[var(--suite-radius-card)] border px-3 py-2.5 text-xs"
+    class="mx-auto flex w-full max-w-[680px] flex-col gap-7 px-6 pt-9 pb-12 sm:px-10"
     aria-labelledby="deploy-plan-title"
     data-testid="deploy.plan"
   >
-    <h3 id="deploy-plan-title" class="text-text text-sm font-semibold">
-      {{
-        rollback
-          ? t('deploy.plan.titleRollback', { environment, release: plan.releaseId ?? plan.ref })
-          : t('deploy.plan.title', { environment })
-      }}
-    </h3>
-
-    <CommonCollapsible v-if="plan.commit">
-      <div class="flex min-w-0 items-center gap-2">
-        <span class="text-text-2 min-w-0 truncate" data-testid="deploy.plan.commit">{{
-          t('deploy.plan.commit', {
-            ref: plan.ref,
-            sha: shortSha(plan.commit.sha),
-            subject: plan.commit.subject,
-          })
-        }}</span>
-        <span v-if="!rollback && plan.previous" class="text-text-3 shrink-0">{{
-          t('deploy.plan.since', { n: commitCount, sha: shortSha(plan.previous.sha) }, commitCount)
-        }}</span>
-        <CommonCollapsibleTrigger v-if="plan.commits.length > 0" as-child>
-          <CommonButton size="xs" variant="ghost" class="ml-auto shrink-0" data-testid="deploy.plan.commits">
-            {{ t('deploy.plan.commits') }}
-            <ChevronDown class="size-3" aria-hidden="true" />
-          </CommonButton>
-        </CommonCollapsibleTrigger>
-      </div>
-      <CommonCollapsibleContent>
-        <ul class="grid gap-0.5 py-1 pl-2" data-testid="deploy.plan.commitList">
-          <li v-for="commit in plan.commits" :key="commit.sha" class="text-text-2 truncate">
-            <span class="font-mono">{{ shortSha(commit.sha) }}</span> {{ commit.subject }}
-            <span class="text-text-3">{{ t('deploy.plan.by', { author: commit.author }) }}</span>
-          </li>
-          <li v-if="plan.moreCommits > 0" class="text-text-3">
-            {{ t('deploy.plan.moreCommits', { n: plan.moreCommits }, plan.moreCommits) }}
-          </li>
-        </ul>
-      </CommonCollapsibleContent>
-    </CommonCollapsible>
-
-    <div class="grid gap-1" data-testid="deploy.plan.migrations">
-      <div v-if="plan.migrations.status === 'pending'" class="flex min-w-0 items-center gap-2">
-        <p class="text-text min-w-0">
-          {{
-            t(
-              'deploy.plan.migrationsPending',
-              { n: plan.migrations.pending.length },
-              plan.migrations.pending.length,
-            )
-          }}
-          <span v-if="destructive > 0" class="text-danger font-medium">{{
-            t('deploy.plan.destructive', { n: destructive }, destructive)
-          }}</span>
-        </p>
+    <CommonPageHeader :menu-label="t('deploy.plan.title', { ref: plan.ref, environment })">
+      <template #breadcrumb>
         <CommonButton
-          v-if="review"
+          variant="link"
           size="xs"
-          variant="ghost"
-          class="ml-auto shrink-0"
-          data-testid="deploy.plan.openInDatabase"
-          @click="runHandoff(review)"
+          class="text-text-2 h-auto p-0 text-xs"
+          data-testid="deploy.run.back"
+          @click="ui.closeRun()"
         >
-          <Database aria-hidden="true" />
-          {{ t('deploy.plan.openInDatabase') }}
+          <ArrowLeft class="size-3.5" aria-hidden="true" />
+          {{ t('deploy.page.back', { environment }) }}
         </CommonButton>
-      </div>
-      <p v-else-if="plan.migrations.status === 'failed'" class="text-danger">
-        {{ t('deploy.plan.migrationsFailed') }}
-        <span class="font-mono" v-text="plan.migrations.error ?? ''" />
-      </p>
-      <p v-else class="text-text-2">{{ t(`deploy.plan.migrations.${plan.migrations.status}`) }}</p>
-      <p v-if="plan.migrations.tableMissing" class="text-text-3">{{ t('deploy.plan.tableMissing') }}</p>
-      <ol v-if="statements.length > 0" class="grid max-h-48 gap-0.5 overflow-auto">
-        <li
-          v-for="(statement, n) in statements"
-          :key="n"
-          class="grid grid-cols-[minmax(0,12rem)_minmax(0,1fr)_auto] items-baseline gap-3 rounded px-2 py-0.5"
-          :class="statement.flags.length > 0 ? 'bg-danger-soft' : ''"
-          :data-testid="`deploy.plan.statement.${n}`"
+      </template>
+      <template #title>
+        <span id="deploy-plan-title">{{
+          rollback
+            ? t('deploy.plan.titleRollback', { environment, release: plan.releaseId ?? plan.ref })
+            : t('deploy.plan.title', { ref: plan.ref, environment })
+        }}</span>
+      </template>
+      <template #status>
+        <CommonStatusLine>{{
+          t(rollback ? 'deploy.plan.readyRollback' : 'deploy.plan.ready')
+        }}</CommonStatusLine>
+        <p v-if="off" class="text-text-3 mt-1 text-xs" data-testid="deploy.plan.disabledReason">{{ off }}</p>
+      </template>
+      <template #actions>
+        <CommonButton
+          variant="secondary"
+          :disabled-reason="busyOff"
+          data-testid="deploy.plan.discard"
+          @click="$emit('discard')"
         >
-          <span class="text-text-3 truncate font-mono" :title="statement.migration">{{
-            statement.migration
-          }}</span>
-          <span class="text-text truncate font-mono" :title="statement.sql" v-text="statement.sql" />
-          <span class="text-danger font-medium">{{
-            statement.flags.map((flag) => t(`deploy.flag.${flag}`)).join(', ')
-          }}</span>
+          {{ t('deploy.plan.discard') }}
+          <ShortcutHint command-id="deploy.discardPlan" />
+        </CommonButton>
+        <CommonButton
+          v-if="needsRefresh"
+          :disabled-reason="busyOff"
+          data-testid="deploy.plan.refresh"
+          @click="$emit('refresh')"
+          >{{ t('deploy.plan.refresh') }}</CommonButton
+        >
+        <CommonButton v-else :disabled-reason="off" data-testid="deploy.plan.approve" @click="approve">{{
+          rollback
+            ? t('deploy.plan.approveRollback', { environment })
+            : t('deploy.plan.approve', { environment })
+        }}</CommonButton>
+      </template>
+    </CommonPageHeader>
+
+    <CommonNotice v-if="needsRefresh" tone="needsYou" data-testid="deploy.plan.expired">{{
+      t(stale ? 'deploy.plan.changed' : 'deploy.plan.expired')
+    }}</CommonNotice>
+
+    <RunServers v-if="run.servers.length > 0" :run="run" />
+
+    <section class="flex flex-col" aria-labelledby="deploy-plan-happens">
+      <h2 id="deploy-plan-happens" class="text-text-3 mb-1.5 text-xs font-medium">
+        {{ t('deploy.plan.whatHappens') }}
+      </h2>
+      <ol class="flex flex-col" data-testid="deploy.plan.steps">
+        <li
+          v-for="(step, n) in happens"
+          :key="`${step.key}-${n}`"
+          class="border-line-faint flex gap-4 border-b py-3.5 text-sm"
+          :data-testid="`deploy.plan.step.${step.key}`"
+        >
+          <span class="text-text-3 w-5 shrink-0 tabular-nums">{{ n + 1 }}</span>
+          <div class="grid min-w-0 flex-1 gap-1.5">
+            <span class="text-text">{{ step.text }}</span>
+            <div
+              v-if="step.key === 'migrate'"
+              class="grid gap-1.5 text-xs"
+              data-testid="deploy.plan.migrations"
+            >
+              <CommonNotice
+                v-if="destructive > 0"
+                tone="needsYou"
+                data-testid="deploy.plan.warning.destructiveMigrations"
+              >
+                {{ t('deploy.warning.destructiveMigrations') }}
+                <span class="text-danger font-medium">{{
+                  t('deploy.plan.destructive', { n: destructive }, destructive)
+                }}</span>
+                <template v-if="review" #action>
+                  <CommonButton
+                    variant="outline"
+                    size="sm"
+                    data-testid="deploy.plan.openInDatabase"
+                    @click="runHandoff(review)"
+                    >{{ t('deploy.plan.openInDatabase') }}</CommonButton
+                  >
+                </template>
+              </CommonNotice>
+              <CommonButton
+                v-else-if="review && plan.migrations.status === 'pending'"
+                variant="link"
+                size="xs"
+                class="text-text-2 h-auto justify-self-start p-0 text-xs underline"
+                data-testid="deploy.plan.openInDatabase"
+                @click="runHandoff(review)"
+                >{{ t('deploy.plan.openInDatabase') }}</CommonButton
+              >
+              <p v-if="plan.migrations.status === 'failed'" class="text-danger">
+                {{ t('deploy.plan.migrationsFailed') }}
+                <span class="font-mono" v-text="plan.migrations.error ?? ''" />
+              </p>
+              <p v-else-if="plan.migrations.status !== 'pending'" class="text-text-2">
+                {{ t(`deploy.plan.migrations.${plan.migrations.status}`) }}
+              </p>
+              <p v-if="plan.migrations.tableMissing" class="text-text-3">
+                {{ t('deploy.plan.tableMissing') }}
+              </p>
+              <CommonMoreFold
+                v-if="statements.length > 0"
+                :label="t('deploy.plan.sql')"
+                data-testid="deploy.plan.sql"
+              >
+                <ol class="grid max-h-48 gap-0.5 overflow-auto">
+                  <li
+                    v-for="(statement, s) in statements"
+                    :key="s"
+                    class="grid grid-cols-[minmax(0,12rem)_minmax(0,1fr)_auto] items-baseline gap-3 rounded px-2 py-0.5"
+                    :class="statement.flags.length > 0 ? 'bg-danger-soft' : ''"
+                    :data-testid="`deploy.plan.statement.${s}`"
+                  >
+                    <span class="text-text-3 truncate font-mono" :title="statement.migration">{{
+                      statement.migration
+                    }}</span>
+                    <span
+                      class="text-text truncate font-mono"
+                      :title="statement.sql"
+                      v-text="statement.sql"
+                    />
+                    <span class="text-danger font-medium">{{
+                      statement.flags.map((flag) => t(`deploy.flag.${flag}`)).join(', ')
+                    }}</span>
+                  </li>
+                </ol>
+              </CommonMoreFold>
+            </div>
+            <span v-else-if="step.key === 'health' && plan.previous" class="text-text-2 text-xs">{{
+              t('deploy.plan.do.healthBack', { release: plan.previous.releaseId })
+            }}</span>
+          </div>
         </li>
       </ol>
-    </div>
+      <p
+        v-if="plan.serverReaches.length > 0"
+        class="text-text-2 pt-3 text-xs"
+        data-testid="deploy.plan.reaches"
+      >
+        {{ t('deploy.plan.reaches', { hosts: plan.serverReaches.join(' · ') }) }}
+      </p>
+    </section>
 
-    <ul v-if="warnings.length > 0" class="text-warning grid gap-0.5" data-testid="deploy.plan.warnings">
+    <ul v-if="warnings.length > 0" class="grid gap-1.5" data-testid="deploy.plan.warnings">
       <li v-for="warning in warnings" :key="warning" :data-testid="`deploy.plan.warning.${warning}`">
-        {{ t(`deploy.warning.${warning}`) }}
+        <CommonStatusLine tone="warning" class="text-text">{{
+          t(`deploy.warning.${warning}`)
+        }}</CommonStatusLine>
       </li>
     </ul>
 
-    <div v-if="gates.length > 0" class="grid gap-1" data-testid="deploy.plan.gates">
-      <p class="text-text font-medium">{{ t('deploy.plan.gates.title') }}</p>
+    <div v-if="gates.length > 0" class="grid gap-1.5 text-sm" data-testid="deploy.plan.gates">
+      <h2 class="text-text-3 text-xs font-medium">{{ t('deploy.plan.gates.title') }}</h2>
       <ul class="grid gap-1">
         <li
           v-for="{ result, unmet, open } in gates"
@@ -252,67 +375,55 @@ const review = computed(() =>
 
     <CommonCollapsible v-if="plan.recipeChanged">
       <CommonCollapsibleTrigger as-child>
-        <CommonButton
-          size="xs"
-          variant="ghost"
-          class="justify-self-start"
-          data-testid="deploy.plan.recipeChanged"
-        >
+        <CommonButton size="xs" variant="ghost" class="text-text-2" data-testid="deploy.plan.recipeChanged">
           {{ t('deploy.plan.recipeChanged') }}
           <ChevronDown class="size-3" aria-hidden="true" />
         </CommonButton>
       </CommonCollapsibleTrigger>
       <CommonCollapsibleContent>
         <pre
-          class="bg-surface-2 max-h-48 overflow-auto rounded p-2 font-mono"
+          class="bg-surface-2 max-h-48 overflow-auto rounded p-2 font-mono text-xs"
           v-text="plan.recipeChanged.diff"
         />
       </CommonCollapsibleContent>
     </CommonCollapsible>
 
-    <p class="text-text-2" data-testid="deploy.plan.then">{{ t('deploy.plan.thenLine', { steps: then }) }}</p>
-    <p v-if="plan.serverReaches.length > 0" class="text-text-2" data-testid="deploy.plan.reaches">
-      {{ t('deploy.plan.reaches', { hosts: plan.serverReaches.join(' · ') }) }}
-    </p>
+    <CommonMoreFold :label="t('deploy.plan.fold')" data-testid="deploy.plan.commits">
+      <div class="grid gap-3 text-xs">
+        <p v-if="plan.commit" class="text-text-2" data-testid="deploy.plan.commit">
+          {{
+            t('deploy.plan.commit', {
+              ref: plan.ref,
+              sha: shortSha(plan.commit.sha),
+              subject: plan.commit.subject,
+            })
+          }}
+          <span v-if="!rollback && plan.previous" class="text-text-3">{{
+            t('deploy.plan.since', { n: commitCount, sha: shortSha(plan.previous.sha) }, commitCount)
+          }}</span>
+        </p>
+        <ul v-if="plan.commits.length > 0" class="grid gap-0.5" data-testid="deploy.plan.commitList">
+          <li v-for="commit in plan.commits" :key="commit.sha" class="text-text-2 truncate">
+            <span class="font-mono">{{ shortSha(commit.sha) }}</span> {{ commit.subject }}
+            <span class="text-text-3">{{ t('deploy.plan.by', { author: commit.author }) }}</span>
+          </li>
+          <li v-if="plan.moreCommits > 0" class="text-text-3">
+            {{ t('deploy.plan.moreCommits', { n: plan.moreCommits }, plan.moreCommits) }}
+          </li>
+        </ul>
+        <StepList :steps="run.steps" />
+        <div class="flex h-72 min-h-0 flex-col"><RunLog /></div>
+      </div>
+    </CommonMoreFold>
 
-    <div class="flex flex-wrap items-center gap-2 pt-1">
-      <span class="text-text-2" data-testid="deploy.plan.rung">{{
+    <p
+      class="text-text-3 flex flex-wrap text-xs [&>*+*]:before:mx-1.5 [&>*+*]:before:content-['·']"
+      data-testid="deploy.plan.footer"
+    >
+      <span data-testid="deploy.plan.rung">{{
         t('deploy.plan.rung', { rung: t(`deploy.rung.${plan.rung.rung}`), source: rungSource })
       }}</span>
-      <span v-if="needsRefresh" class="text-warning" data-testid="deploy.plan.expired">{{
-        t(stale ? 'deploy.plan.changed' : 'deploy.plan.expired')
-      }}</span>
-      <span class="ml-auto flex items-center gap-1.5">
-        <CommonButton
-          size="sm"
-          variant="outline"
-          :disabled-reason="busyOff"
-          data-testid="deploy.plan.discard"
-          @click="$emit('discard')"
-          >{{ t('deploy.plan.discard') }}</CommonButton
-        >
-        <CommonButton
-          v-if="needsRefresh"
-          size="sm"
-          :disabled-reason="busyOff"
-          data-testid="deploy.plan.refresh"
-          @click="$emit('refresh')"
-          >{{ t('deploy.plan.refresh') }}</CommonButton
-        >
-        <CommonButton
-          v-else
-          size="sm"
-          :disabled-reason="off"
-          data-testid="deploy.plan.approve"
-          @click="approve"
-          >{{
-            rollback
-              ? t('deploy.plan.approveRollback', { environment })
-              : t('deploy.plan.approve', { environment })
-          }}</CommonButton
-        >
-      </span>
-    </div>
-    <p v-if="off" class="text-text-3 justify-self-end" data-testid="deploy.plan.disabledReason">{{ off }}</p>
+      <span v-if="keepReleases !== null">{{ t('deploy.plan.keep', { n: keepReleases }) }}</span>
+    </p>
   </section>
 </template>

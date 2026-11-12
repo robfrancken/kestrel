@@ -48,7 +48,7 @@ async function seedProject(core: CoreClient, pick: PickPaths, root: string): Pro
 async function activateProject(page: Page, projectId: string): Promise<void> {
   await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId(`projects.picker.project.${projectId}`).click();
-  await expect(page.getByTestId('projects.environment.trigger')).toContainText('Local');
+  await expect(page.getByTestId('projects.picker.trigger')).toHaveAccessibleName(/environment: Local/);
 }
 
 /** Whether anything accepts a TCP connection on 127.0.0.1:port. */
@@ -116,14 +116,14 @@ test(
       const url = (await sites.url.textContent())?.trim() ?? '';
       expect(url).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
       expect(await (await fetch(url)).text()).toContain('hello from blog');
-      await sites.tab('logs').click();
+      await sites.tab('logs');
       await expect(sites.logView).toContainText('GET /');
 
       // Restart replaces the process: wait for the new one, not the pill, which reads Running throughout.
-      await sites.tab('overview').click();
+      await sites.tab('overview');
       await expect.poll(running, { timeout: 30_000 }).not.toBeNull();
       const first = await running();
-      await sites.restart.click();
+      await sites.menu('restart');
       await expect.poll(running, { timeout: 30_000 }).not.toBe(first);
       await expect.poll(running).not.toBeNull();
 

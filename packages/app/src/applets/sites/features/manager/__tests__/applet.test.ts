@@ -91,7 +91,9 @@ describe('the sites applet’s text', () => {
       .map(([key]) => key)
       .filter(
         (key) =>
+          // Quoted in code, or an I18nT's static keypath="…".
           !text.includes(`'${key}'`) &&
+          !text.includes(`keypath="${key}"`) &&
           !dynamic.some((prefix) => key.startsWith(prefix)) &&
           !settingKeys.some((setting) => key.startsWith(`settings.setting.${setting}.`)) &&
           // The labels of their choices, which the section's select looks up (settings.option.<value>).

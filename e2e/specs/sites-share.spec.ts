@@ -40,7 +40,7 @@ async function needLanShare(core: CoreClient): Promise<void> {
 async function activateProject(page: Page, projectId: string): Promise<void> {
   await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId(`projects.picker.project.${projectId}`).click();
-  await expect(page.getByTestId('projects.environment.trigger')).toContainText('Local');
+  await expect(page.getByTestId('projects.picker.trigger')).toHaveAccessibleName(/environment: Local/);
 }
 
 async function runningSite(page: Page, core: CoreClient, pick: PickPaths): Promise<string> {
@@ -66,12 +66,12 @@ test(
     const siteId = await runningSite(page, core, pick);
     const shareOf = async () => (await core.sites.get({ siteId })).share;
 
-    await page.getByTestId('sites.header.share').click();
+    await pagesFor(page).sites.menu('share');
     await expect(page.getByTestId('sites.share.dialog')).toBeVisible();
     await page.getByTestId('sites.share.cancel').click();
     expect(await shareOf()).toBeNull();
 
-    await page.getByTestId('sites.header.share').click();
+    await pagesFor(page).sites.menu('share');
     await page.getByTestId('sites.share.kind.lan').click();
     await page.getByTestId('sites.share.start').click();
     await page.getByTestId('projects.confirm.run').click();

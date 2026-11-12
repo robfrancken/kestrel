@@ -151,7 +151,7 @@ test.describe('smoke checks and the rollback on php-app', () => {
       expect(await server.current('staging')).toBe(second.releaseId);
       await deploy.rollBackTo(first.releaseId ?? '');
       await deploy.expectPlan();
-      await expect(deploy.plan).toContainText(`Ready to roll Staging back to ${first.releaseId ?? ''}`);
+      await expect(deploy.plan).toContainText(`Roll Staging back to ${first.releaseId ?? ''}`);
       expect(await server.current('staging')).toBe(second.releaseId);
       await deploy.approve();
       await deploy.expectState('Succeeded');

@@ -23,42 +23,25 @@
       "noConnection": "No connection is open"
     },
     "welcome": {
-      "new": "New connection",
+      "new": "Add a database",
       "newGroup": "New connection group",
-      "import": "Import",
       "export": "Export connections…",
       "exportNone": "No connections to export",
-      "importExternal": "Import from other apps…",
-      "search": "Search connections by name, host or database",
-      "noMatches": "No connections match the search or the environment filter.",
-      "clearFilters": "Clear filters",
-      "project": {
-        "title": "This project",
-        "link": "Link a connection…",
-        "empty": "No connections are linked to {environment} yet."
-      },
-      "title": "{applet.database}",
-      "summary": "{applet.database.descriptor} · {connections}",
-      "summaryGroups": "{applet.database.descriptor} · {connections} in {groups}",
+      "importExternal": "Bring in from other apps…",
+      "search": "Find a database",
+      "noMatches": "No databases match the search.",
+      "clearFilters": "Clear the search",
+      "title": "Databases",
+      "summary": "No saved connections. | 1 saved connection. | {count} saved connections.",
       "importFile": "Import a {brand} connections file…",
-      "more": "More connection actions",
+      "more": "More ways to add databases",
       "clearSearch": "Clear the connection search",
-      "environments": "Filter by environment",
-      "allEnvironments": "All",
-      "aside": "This project, imports and shortcuts"
-    },
-    "recent": {
-      "title": "Jump back in",
-      "subtitle": "Recently opened",
-      "opened": "Opened {age}",
-      "open": "Open {name}",
-      "newQuery": "New query on {name}",
-      "browse": "Browse tables in {name}"
+      "inProject": "None belong to {project}. | 1 belongs to {project}. | {count} belong to {project}."
     },
     "tree": {
       "label": "Saved connections",
-      "expand": "Expand group",
-      "collapse": "Collapse group",
+      "expand": "Expand",
+      "collapse": "Collapse",
       "actions": "Actions for {name}",
       "connect": "Connect",
       "edit": "Edit…",
@@ -71,25 +54,21 @@
       "newSubgroup": "New group inside",
       "rename": "Rename…",
       "deleteGroup": "Delete group…",
-      "neverUsed": "Never",
+      "neverUsed": "Never opened",
       "deleteTitle": "Delete connection?",
       "deleteMessage": "Delete {name} ({environment})? Its saved passwords are deleted too.",
       "deleteConfirm": "Delete connection",
       "deleteFailed": "Couldn't delete the connection",
       "duplicateFailed": "Couldn't duplicate the connection",
       "moveFailed": "Couldn't move it; nothing changed",
-      "columns": {
-        "name": "Name",
-        "where": "Where",
-        "safety": "Safety",
-        "lastUsed": "Last used"
-      },
       "ungrouped": "Not in a group",
       "summary": "{connections}: {environments}",
-      "newConnectionIn": "New connection in {name}",
-      "ssh": "Through SSH",
-      "tlsRequired": "Requires TLS",
-      "tlsVerified": "TLS, certificate verified"
+      "newConnectionIn": "Add a database to {name}",
+      "ssh": "through SSH",
+      "opened": "Opened {age}",
+      "unlinked": "Not in a project",
+      "separator": " · ",
+      "readOnly": "read-only"
     },
     "group": {
       "newTitle": "New group",
@@ -122,9 +101,9 @@
       "importFailed": "Couldn't import connections"
     },
     "form": {
-      "newTitle": "New connection",
+      "newTitle": "Add a database",
       "editTitle": "Edit connection",
-      "description": "Saved connections appear on Home and on the {applet.database} start page. Passwords are stored in your system's secret storage.",
+      "description": "Fill in what you have, or paste a connection URL into Host.",
       "engine": "Database engine",
       "engineUnavailableLabel": "{name}: {reason}.",
       "engineUnavailable": {
@@ -144,18 +123,16 @@
       "group": "Group",
       "noGroup": "No group",
       "environment": "Environment",
-      "environmentHint": "How careful {brand} is before risky actions on this connection: its safe-mode default, and the window colour while it's open.",
       "safeMode": "Safe mode",
       "safeModeDefault": "Use environment default",
       "color": "Colour",
       "colorNone": "No colour (use the environment's)",
-      "advanced": "Advanced",
       "notSet": "Not set",
       "cancel": "Cancel",
       "save": "Save",
       "saved": "Saved {name}",
       "requiredMark": "*",
-      "importUrl": "Import from URL",
+      "importUrl": "Fill in from a URL",
       "importUrlApply": "Fill in",
       "urlPlaceholder": "postgresql://user{'@'}host:5432/database",
       "weakSecrets": "This computer has no keyring, so {brand} can't protect saved passwords well. New passwords are asked for every time unless you choose to store them.",
@@ -165,7 +142,22 @@
         "notLoaded": "The connection didn't load",
         "invalid": "Fill in or correct {count} field first | Fill in or correct {count} fields first"
       },
-      "saveAndConnect": "Save and connect"
+      "saveAndConnect": "Save and open",
+      "back": "← Databases",
+      "backTo": "← {name}",
+      "more": "More actions",
+      "moreEngines": "More…",
+      "moreFold": "More: port, TLS, safe mode, group, colour and startup",
+      "moreFoldFile": "More: options, safe mode, group, colour and startup",
+      "passwordNote": "The password is kept in your system's secret storage.",
+      "protection": {
+        "thisConnection": "This connection",
+        "off": "{subject} runs everything without asking.",
+        "confirmDestructive": "{subject} asks before deleting or dropping anything.",
+        "confirmWrites": "{subject} asks before changing data.",
+        "confirmAll": "{subject} asks before running anything.",
+        "readOnly": "{subject} is read-only until you allow writes."
+      }
     },
     "field": {
       "host": "Host",
@@ -233,7 +225,7 @@
     },
     "ssh": {
       "title": "SSH tunnel",
-      "enabled": "Connect through SSH",
+      "enabled": "Connect through an SSH server",
       "summary": "via {route}",
       "hop": "Hop {n}",
       "add": "Add hop",
@@ -257,7 +249,8 @@
         "key": "Private key",
         "password": "Password",
         "keyboardInteractive": "Keyboard-interactive"
-      }
+      },
+      "help": "When the database only accepts connections from inside its network."
     },
     "startup": {
       "title": "Startup",
@@ -324,7 +317,7 @@
       "provided": "Provided by the pre-connect command"
     },
     "test": {
-      "ok": "Connected: {version}",
+      "ok": "Connected · {version}",
       "failed": "The connection failed.",
       "steps": {
         "preConnect": "Pre-connect command",
@@ -438,15 +431,6 @@
       "one": "1 connection",
       "many": "{count} connections"
     },
-    "groupCount": {
-      "one": "1 group",
-      "many": "{count} groups"
-    },
-    "list": {
-      "all": "All connections",
-      "results": "Results",
-      "count": "{shown} of {total}"
-    },
     "safety": {
       "off": "Off",
       "confirmDestructive": "Confirm destructive",
@@ -455,8 +439,6 @@
       "readOnly": "Read-only"
     },
     "import": {
-      "title": "Bring your connections",
-      "intro": "Found on this computer. Only read, never changed, and nothing leaves this computer.",
       "firstRunTitle": "Import from other apps",
       "firstRunIntro": "{brand} looked for connections saved by these apps on this computer. It only reads their files and never changes them, and nothing leaves this computer.",
       "action": "Import",
@@ -466,10 +448,7 @@
       "chooseFile": "Import from {name}…"
     },
     "keys": {
-      "title": "Keyboard",
       "newConnection": "New connection",
-      "switchDatabase": "Switch database",
-      "openAnything": "Open anything",
       "commandPalette": "Command palette"
     },
     "firstRun": {
@@ -612,6 +591,10 @@
         "exited": "The cloud tool stopped. The details say why.",
         "badOutput": "{brand} couldn't read the cloud tool's answer. Check that it's up to date."
       }
+    },
+    "importNotice": {
+      "found": "Found {connections} in {apps} on this computer.",
+      "action": "Bring them in"
     }
   }
 }

@@ -22,6 +22,29 @@ export const shownChecks = (checks: readonly SiteCheck[], kind: SiteKind): SiteC
 export const firstIssue = (checks: readonly SiteCheck[]): SiteCheck | null =>
   checks.find((check) => check.state === 'warning' || check.state === 'problem') ?? null;
 
+/** The footer's count (UI-6, "16 checks pass"): the rungs that ran, and how many of them are ok. */
+export function checksPassing(checks: readonly SiteCheck[]): { ok: number; total: number } {
+  const ran = checks.filter((check) => check.state !== 'skipped');
+  return { ok: ran.filter((check) => check.state === 'ok').length, total: ran.length };
+}
+
+export type SiteNotice =
+  { kind: 'missing' } | { kind: 'issue'; check: SiteCheck } | { kind: 'hosts'; name: string };
+
+/**
+ * The site page's one notice (UI design pass, principle 5), the first that holds: the folder is gone, the ladder's first
+ * issue with its fix, or the hosts file lacks the site's name.
+ */
+export function siteNotice(
+  site: Pick<Site, 'missing'>,
+  issue: SiteCheck | null,
+  missingName: string | null,
+): SiteNotice | null {
+  if (site.missing) return { kind: 'missing' };
+  if (issue !== null) return { kind: 'issue', check: issue };
+  return missingName === null ? null : { kind: 'hosts', name: missingName };
+}
+
 /** A rung's one action: the core's fix, or the command an empty APP_KEY needs, to copy. */
 export function rungAction(check: SiteCheck): RungAction | null {
   if (check.action !== null) return { kind: 'fix', action: check.action };

@@ -1,10 +1,12 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
-// The review applet (review design §4): the pull request sidebar (repository picker, filter, list), the session panel
-// (start, target bar, checklist) and the finish dialog (verdict, previews, Post, Retry the rest). Phase 2 (review Phase 2
-// plan §3): the re-test and retarget banners with Update and Withdraw, a step's screenshots, the viewer and Export
-// evidence…. Phase 3 (review Phase 3 plan §3.1–§3.2): the review window's strip and captures, modes, exploratory
-// sessions with their notes and wrap-up, and the design overlay's controls.
+// The review applet (review design §4; UI design pass, boards AirList, AirSession, AirFinish): the page of pull
+// requests (Another repository, the ··· menu's Refresh and filter, the grouped list), a pull request's page (← Pull
+// requests, start, target bar, checklist, the ··· menu) and the finish dialog (verdict, the folded previews, Post,
+// Retry the rest). Phase 2 (review Phase 2 plan §3): the re-test and retarget notices with Update, Withdraw from the
+// page's menu, a step's screenshots, the viewer and Export evidence…. Phase 3 (review Phase 3 plan §3.1–§3.2): the
+// review window's strip and captures, modes, exploratory sessions with their notes and wrap-up, and the design
+// overlay's controls.
 
 export type StepResult = 'pass' | 'fail' | 'blocked' | 'na';
 export type Verdict = 'approve' | 'requestChanges' | 'comment';
@@ -12,6 +14,9 @@ export type Verdict = 'approve' | 'requestChanges' | 'comment';
 export class ReviewApplet {
   readonly view: Locator;
   readonly repoPicker: Locator;
+  /** The page of pull requests' status line: how many are open in which repository. */
+  readonly status: Locator;
+  readonly back: Locator;
   readonly header: Locator;
   readonly progress: Locator;
   readonly finishButton: Locator;
@@ -22,6 +27,8 @@ export class ReviewApplet {
   constructor(readonly page: Page) {
     this.view = page.getByTestId('review.view');
     this.repoPicker = page.getByTestId('review.repo.picker');
+    this.status = page.getByTestId('review.pulls.status');
+    this.back = page.getByTestId('review.session.back');
     this.header = page.getByTestId('review.session.header');
     this.progress = page.getByTestId('review.checklist.progress');
     this.finishButton = page.getByTestId('review.finish');
@@ -30,14 +37,21 @@ export class ReviewApplet {
     this.result = page.getByTestId('review.finish.result');
   }
 
-  /** Shows the review applet from the rail. */
+  /** Shows the review applet from the sidebar. */
   async show(): Promise<void> {
     await this.page.getByTestId('shell.switcher.review').click();
     await expect(this.view).toBeVisible();
   }
 
+  /** Back to the page of pull requests from a pull request's page, when one is open. */
+  async backToList(): Promise<void> {
+    if (await this.back.isVisible()) await this.back.click();
+    await expect(this.back).toHaveCount(0);
+  }
+
   /** Choose repository…: types owner/name or a link. */
   async chooseRepository(text: string): Promise<void> {
+    await this.backToList();
     await this.repoPicker.click();
     await this.page.getByTestId('review.repo.choose').click();
     await this.page.getByTestId('review.choose.input').fill(text);
@@ -45,7 +59,10 @@ export class ReviewApplet {
     await expect(this.page.getByTestId('review.choose')).toBeHidden();
   }
 
+  /** A filter, from the page of pull requests' ··· menu. */
   async filter(filter: 'all' | 'reviewRequested' | 'mine'): Promise<void> {
+    await this.backToList();
+    await this.page.getByTestId('review.pulls.header.more').click();
     await this.page.getByTestId(`review.pulls.filter.${filter}`).click();
   }
 
@@ -53,8 +70,9 @@ export class ReviewApplet {
     return this.page.getByTestId(`review.pulls.item.${number}`);
   }
 
-  /** Opens a pull request's panel from the list. */
+  /** Opens a pull request's page from the list (going back to the list first from another one's page). */
   async open(number: number): Promise<void> {
+    await this.backToList();
     await this.item(number).click();
     await expect(this.header).toContainText(`#${number}`);
   }
@@ -75,23 +93,28 @@ export class ReviewApplet {
     await expect(this.page.getByTestId('review.target.value')).toHaveText(url);
   }
 
+  /** Pass and Fail are on the step's row; Blocked and N/A in its ··· menu. */
   async mark(stepId: string, result: StepResult): Promise<void> {
+    await this.step(stepId).hover();
+    if (result === 'blocked' || result === 'na')
+      await this.page.getByTestId(`review.step.${stepId}.more`).click();
     await this.page.getByTestId(`review.step.${stepId}.${result}`).click();
-    await expect(this.page.getByTestId(`review.step.${stepId}`)).toHaveAttribute('data-result', result);
+    await expect(this.step(stepId)).toHaveAttribute('data-result', result);
   }
 
-  /** Gives every step the same result. */
-  async markAll(result: StepResult): Promise<void> {
-    const radios = this.page.locator(`[data-testid^="review.step."][data-testid$=".${result}"]`);
-    const count = await radios.count();
-    for (let i = 0; i < count; i++) await radios.nth(i).click();
-    await expect(this.progress).toHaveText(`${count}/${count}`);
+  /** Gives every step the same result: Pass or Fail, each a button on every row. */
+  async markAll(result: 'pass' | 'fail'): Promise<void> {
+    const buttons = this.page.locator(`[data-testid^="review.step."][data-testid$=".${result}"]`);
+    const count = await buttons.count();
+    for (let i = 0; i < count; i++) await buttons.nth(i).click();
+    await expect(this.progress).toHaveText(`${count} of ${count} steps done.`);
   }
 
-  /** Opens the finish dialog and waits for its preview. */
+  /** Opens the finish dialog and waits for its preview, unfolded under "See exactly what's posted". */
   async finish(): Promise<void> {
     await this.finishButton.click();
     await expect(this.dialog).toBeVisible();
+    await this.page.getByTestId('review.finish.preview.toggle').click();
     await expect(this.page.getByTestId('review.finish.text.review')).toBeVisible();
   }
 
@@ -130,24 +153,29 @@ export class ReviewApplet {
     await expect(this.dialog).toBeHidden();
   }
 
-  /** The sidebar's refresh: the list and the open pull request read again. */
+  /** Refresh pull requests, from the palette: the list and the open pull request read again. */
   async refresh(): Promise<void> {
-    await this.page.getByTestId('review.pulls.refresh').click();
+    await this.page.keyboard.press('ControlOrMeta+K');
+    await this.page.getByTestId('shell.palette.input').fill('Refresh pull requests');
+    await expect(this.page.getByTestId('shell.palette.item.review.refresh')).toBeVisible();
+    await this.page.keyboard.press('Enter');
+    await expect(this.page.getByTestId('shell.palette')).toBeHidden();
   }
 
   step(stepId: string): Locator {
     return this.page.getByTestId(`review.step.${stepId}`);
   }
 
-  /** Update, in the re-test or the retarget banner: the session moves to the new head and base. */
+  /** Update, in the re-test or the retarget notice: the session moves to the new head and base. */
   async update(): Promise<void> {
     await this.page.getByTestId('review.banner.update').click();
     await expect(this.page.getByTestId('review.banner.headMoved')).toBeHidden();
     await expect(this.page.getByTestId('review.banner.baseChanged')).toBeHidden();
   }
 
-  /** Withdraw the check…, its preview, Withdraw, then Done. */
+  /** Withdraw the check… from the page's ··· menu, its preview, Withdraw, then Done. */
   async withdraw(): Promise<void> {
+    await this.page.getByTestId('review.session.header.more').click();
     await this.page.getByTestId('review.banner.withdraw').click();
     await expect(this.page.getByTestId('review.withdraw.preview')).toBeVisible();
     await this.page.getByTestId('review.withdraw.post').click();
@@ -164,7 +192,7 @@ export class ReviewApplet {
   }
 
   /**
-   * Sends a file as a paste on the step's row (its Pass radio holds the focus), or as a drop on the row, as the
+   * Sends a file as a paste on the step's row (its Pass button holds the focus), or as a drop on the row, as the
    * clipboard or a file manager would. `bytes` is the file; `type` the type the browser would claim for it.
    */
   async sendScreenshot(
@@ -200,9 +228,9 @@ export class ReviewApplet {
     );
   }
 
-  /** Export evidence… from the session's menu; main's folder dialog must already be answered (stubFileDialogs). */
+  /** Export evidence… from the page's ··· menu; main's folder dialog must already be answered (stubFileDialogs). */
   async exportEvidence(): Promise<void> {
-    await this.page.getByTestId('review.session.menu').click();
+    await this.page.getByTestId('review.session.header.more').click();
     await this.page.getByTestId('review.evidence.export').click();
   }
 
@@ -226,7 +254,7 @@ export class ReviewApplet {
     return list;
   }
 
-  /** Capture, for the step whose row last had the focus: its Pass radio gets it first. */
+  /** Capture, for the step whose row last had the focus: its Pass button gets it first. */
   async capture(stepId: string): Promise<void> {
     await this.page.getByTestId(`review.step.${stepId}.pass`).focus();
     await this.page.getByTestId('review.window.capture').click();
@@ -247,9 +275,11 @@ export class ReviewApplet {
     return viewer;
   }
 
-  /** The start card's (or the session's) mode. */
+  /** The start card's (or the session's, under its "More" fold) mode. */
   async mode(mode: 'qa' | 'design' | 'product'): Promise<void> {
     const button = this.page.getByTestId(`review.session.mode.${mode}`);
+    const more = this.page.getByTestId('review.session.more.toggle');
+    if (!(await button.isVisible()) && (await more.isVisible())) await more.click();
     await button.click();
     const confirm = this.page.getByTestId('shell.dialog.confirm');
     if (await confirm.isVisible()) await confirm.click();

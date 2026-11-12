@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { whyNot } from '#app/shell/__tests__/harness';
 import { inert, reasonOf } from '#app/shell/__tests__/tooltip';
 import { useRunStore } from '../stores/run';
+import { useTargetsStore } from '../stores/targets';
 import { useDeployUiStore } from '../stores/ui';
 import {
   byTestId,
@@ -49,6 +50,24 @@ describe('the sidebar', () => {
     app = await mountDeploy({ environment: 'production' });
     await showDeploy(app, 'deploy.target.production');
     expect(byTestId('deploy.sidebar.target.production')?.getAttribute('aria-current')).toBe('true');
+  });
+});
+
+describe('the environment page', () => {
+  it('says the last deploy failed, with See what happened, and opens the details from its footer line', async () => {
+    app = await mountDeploy();
+    await showDeploy(app, 'deploy.target.staging');
+    expect(textOf('deploy.target.failed')).toContain('The last deploy failed at Build 2');
+    expect(textOf('deploy.target.footer')).toContain('shop-staging · /var/www/shop-staging');
+    expect(byTestId('deploy.tabs.releases')).toBeNull();
+    await click('deploy.target.details');
+    expect(await waitFor('deploy.tabs.releases')).not.toBeNull();
+    expect(byTestId('deploy.tabs.activity')).toBeNull();
+    await click('deploy.target.back');
+    await waitFor('deploy.activity');
+    await click('deploy.target.failed.open');
+    await waitFor('deploy.run');
+    expect(useDeployUiStore().runId).toBe(useTargetsStore().target('staging')?.lastRun?.deployId);
   });
 });
 
@@ -132,10 +151,14 @@ describe('a deploy', () => {
     expect(((await waitFor('deploy.sheet.ref')) as HTMLInputElement).value).toBe('develop');
     await click('deploy.sheet.start');
     await waitFor('deploy.run.step.fetch');
-    await until(() => state() === 'Waiting for approval');
+    await until(() => byTestId('deploy.plan') !== null);
+    // UI design pass (board OrbPlan): what happens, in numbered plain steps; the steps so far and the log fold away.
+    expect(textOf('deploy.plan.steps')).toContain('Switch the site to the new release');
+    expect(byTestId('deploy.run.step.fetch')).toBeNull();
+    await click('deploy.plan.commits.toggle');
     expect(textOf('deploy.run.step.build:1')).toContain('composer install');
     expect(byTestId('deploy.run.step.fetch')?.dataset['state']).toBe('ok');
-    expect(textOf('deploy.plan')).toContain('Ready to deploy to Staging');
+    expect(textOf('deploy.plan')).toContain('Deploy develop to Staging');
     expect(textOf('deploy.plan.rung')).toBe('Deploys here: confirm (default)');
     // The log is virtualised (no rows in a DOM without layout): what it holds.
     expect(useRunStore().log.lines.join('\n')).toContain('$ composer install');
@@ -155,7 +178,7 @@ describe('a deploy', () => {
     await click('deploy.toolbar.deploy');
     await waitFor('deploy.sheet.ref');
     await click('deploy.sheet.start');
-    await until(() => state() === 'Waiting for approval');
+    await until(() => byTestId('deploy.plan') !== null);
     expect(byTestId('deploy.plan.gates')).toBeNull();
     // What the core's plan carries when a required gate can't reach GitHub (the mock has no release gates).
     const store = useRunStore();
@@ -226,10 +249,11 @@ describe('a deploy', () => {
       await otherWindow(app).deploy.start({ projectId: PROJECT_IDS.shop, environmentKey: 'staging' })
     ).deployId;
     useDeployUiStore().openRun(id);
-    await until(() => state() === 'Waiting for approval', 15_000);
+    await until(() => byTestId('deploy.plan') !== null, 15_000);
     // UI clarity audit 2, item 30: the header's button and the palette both say Discard plan while it waits.
-    expect(textOf('deploy.plan.discard')).toBe('Discard plan');
-    expect(textOf('deploy.run.cancel')).toBe('Discard plan');
+    expect(textOf('deploy.plan.discard')).toContain('Discard plan');
+    // UI design pass (board OrbPlan): the plan is the page, so Discard plan is its one Discard.
+    expect(byTestId('deploy.run.cancel')).toBeNull();
     expect(app.shell.commands.enabled('deploy.discardPlan')).toBe(true);
     expect(app.shell.commands.enabled('deploy.cancel')).toBe(false);
     expect(app.shell.commands.enabled('deploy.deploy')).toBe(true);
@@ -262,8 +286,8 @@ describe('releases', () => {
     expect(byTestId(`deploy.releases.rollback.${live!.releaseId}`)).toBeNull();
     expect(textOf('deploy.toolbar.live')).toContain('develop');
     await click(`deploy.releases.rollback.${older!.releaseId}`);
-    await until(() => state() === 'Waiting for approval');
-    expect(textOf('deploy.plan')).toContain(`Ready to roll Staging back to ${older!.releaseId}`);
+    await until(() => byTestId('deploy.plan') !== null);
+    expect(textOf('deploy.plan')).toContain(`Roll Staging back to ${older!.releaseId}`);
   });
 });
 
@@ -363,6 +387,7 @@ describe('checks', () => {
   it('runs the read-only checks and breaks an abandoned lock', async () => {
     app = await mountDeploy({ environment: 'production' });
     await showDeploy(app, 'deploy.target.production');
+    await click('deploy.toolbar.more');
     await click('deploy.toolbar.checks');
     await waitFor('deploy.checks.row.lock');
     expect(textOf('deploy.checks.row.git')).toContain('OK');

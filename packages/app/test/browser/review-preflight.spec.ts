@@ -4,9 +4,9 @@ import { expect, type Page } from '@playwright/test';
 import { openApp, test, type MockApp } from './_harness';
 
 // Review Phase 2 plan §3.5–§3.8 (WP 14.11, REVIEW-13, REVIEW-14, REVIEW-15, REVIEW-17) on the mock's `review`
-// scenario: #128's preflight banners (acme/shop's main requires nothing) and the recommended branch rules for ana, an
-// admin, copied to the clipboard; #134's own-pull-request banner and its two checkboxes as steps under *From the pull
-// request*; Copy link; Deploy this… after an Approve, which shows the deploy applet; axe; and screenshots in Graphite
+// scenario: #128's preflight facts in the page's footer line (acme/shop's main requires nothing) and the recommended
+// branch rules for ana, an admin, copied to the clipboard; #134's own-pull-request fact and its two checkboxes as steps
+// under *From the pull request*; Copy link, from the page's ··· menu; Deploy this… after an Approve, which shows the deploy applet; axe; and screenshots in Graphite
 // and Graphite Light.
 
 test.describe.configure({ timeout: 120_000 });
@@ -27,7 +27,10 @@ async function openReview(page: Page, settings: Record<string, unknown> = {}): P
   await expect(page.getByTestId('review.view')).toBeVisible();
 }
 
+/** Opens a pull request's page from the list, going back to the list first from another one's page. */
 async function openPull(page: Page, number: number): Promise<void> {
+  const back = page.getByTestId('review.session.back');
+  if (await back.isVisible()) await back.click();
   await page.getByTestId(`review.pulls.item.${number}`).click();
   await expect(page.getByTestId('review.session.header')).toBeVisible();
 }
@@ -87,6 +90,7 @@ test('starts #134 without its checkboxes when the toggle is off', async ({ page 
 test('copies a link that opens the pull request for testing', async ({ page }) => {
   await openReview(page);
   await openPull(page, 128);
+  await page.getByTestId('review.session.header.more').click();
   await page.getByTestId('review.session.copyLink').click();
   await expect.poll(() => clipboard(page)).toMatch(/^[a-z0-9-]+:\/\/review\/testPullRequest\?/);
   expect(await clipboard(page)).toContain('env=local');
@@ -111,7 +115,7 @@ test('offers Deploy this… after an Approve, and opens the deploy applet', asyn
   await expect(page.getByTestId('deploy.workbench')).toBeVisible();
 });
 
-test('has no serious axe violations in the banners and the rules dialog', async ({ page }) => {
+test('has no serious axe violations in the footer line and the rules dialog', async ({ page }) => {
   await openReview(page);
   await openPull(page, 128);
   await expect(page.getByTestId('review.preflight.advisoryOnly')).toBeVisible();

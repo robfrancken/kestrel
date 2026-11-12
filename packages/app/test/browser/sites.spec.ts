@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 
 import { openApp, openPalette, test, type MockApp } from './_harness';
+import { openSiteDetails, openSiteMenu, showBranchPlan, showSiteChecks, siteTab } from './_harness/sites';
 
 // WP 13.5 (local sites design §12, "Browser"): the sites applet on the mock's `sites` scenario. The empty states; Add
 // site from the active Project and from a chosen folder; Start → running → URL; the Logs tab following and pausing on
@@ -36,7 +37,7 @@ async function openSites(
   if (options.project) {
     await page.getByTestId('projects.picker.trigger').click();
     await page.getByTestId(`projects.picker.project.${options.project}`).click();
-    await expect(page.getByTestId('projects.environment.trigger')).toContainText('Local');
+    await expect(page.getByTestId('projects.picker.trigger')).toHaveAccessibleName(/environment: Local/);
   }
   await page.getByTestId('shell.switcher.sites').click();
   await expect(page.getByTestId('sites.sidebar')).toBeVisible();
@@ -120,7 +121,7 @@ test('the Logs tab follows the web process, pauses when scrolled up and follows 
   await page.setViewportSize({ width: 1100, height: 420 });
   await openSites(page, { project: PROJECTS.shop });
   await expect(page.getByTestId('sites.header.state')).toHaveText('Running');
-  await page.getByTestId('sites.tabs.logs').click();
+  await siteTab(page, 'logs');
   const view = page.getByTestId('sites.logs.view');
   const follow = page.getByTestId('sites.logs.follow');
   await expect(view).toContainText('GET /');
@@ -151,7 +152,7 @@ test('a crash-looping site shows its last lines and Restart', async ({ page }) =
   await expect(page.getByTestId('sites.process.web.state')).toHaveText('Crashed');
   await expect(page.getByTestId('sites.process.web.problem')).toContainText('Keeps crashing');
   await expect(page.getByTestId('sites.process.web.lastLines')).toContainText('PHP Fatal error');
-  await expect(page.getByTestId('sites.health.vendor')).toContainText('vendor/ is missing');
+  await expect(page.getByTestId('sites.notice')).toContainText('vendor/ is missing');
   expect(await serious(page)).toEqual([]);
   await page.getByTestId('sites.process.web.restart').click();
   await expect(page.getByTestId('sites.process.web.lastLines')).toHaveCount(0);
@@ -160,7 +161,7 @@ test('a crash-looping site shows its last lines and Restart', async ({ page }) =
 
 test('the Settings tab lists the detected PHPs, with Lerd’s wrapper disabled', async ({ page }) => {
   await openSites(page, { project: PROJECTS.shop });
-  await page.getByTestId('sites.tabs.settings').click();
+  await siteTab(page, 'settings');
   const php = page.getByTestId('sites.settings.php');
   // Automatic, the host's three, and the managed PHP 8.4 the runtimes panel installed (sites Phase 3 plan §3.1.3).
   await expect(php.locator('option')).toHaveCount(5);
@@ -169,7 +170,10 @@ test('the Settings tab lists the detected PHPs, with Lerd’s wrapper disabled',
   await expect(lerd).toBeDisabled();
   await expect(lerd).toContainText('can’t serve here');
   await php.selectOption('/opt/local/bin/php83');
+  // The site page's footer names the PHP it runs.
+  await siteTab(page, 'overview');
   await expect(page.getByTestId('sites.header.php')).toContainText('8.3.12 (MacPorts)');
+  await siteTab(page, 'settings');
   await expect(page.getByTestId('sites.settings.process.queue.enabled')).toHaveAttribute(
     'data-state',
     'checked',
@@ -201,9 +205,10 @@ test('works from the keyboard alone', async ({ page }) => {
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('sites.add.dialog')).toBeHidden();
   // The tabs are a tablist: arrows move between them.
+  await openSiteDetails(page);
   await page.getByTestId('sites.tabs.logs').focus();
   await page.keyboard.press('ArrowRight');
-  await expect(page.getByTestId('sites.tabs.settings')).toHaveAttribute('data-state', 'active');
+  await expect(page.getByTestId('sites.tabs.requests')).toHaveAttribute('data-state', 'active');
 });
 
 test('Home lists the sites that serve, with Open and Stop, and opens one; it hides with none', async ({
@@ -239,7 +244,9 @@ test('"run branch <name>" in the palette opens Run branch pre-filled and runs no
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('sites.branch.dialog')).toBeVisible();
   await expect(page.getByTestId('sites.branch.branch')).toHaveValue('feature-y');
-  await expect(page.getByTestId('sites.branch.plan.step.worktree')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('sites.branch.opensAt')).toBeVisible({ timeout: 15_000 });
+  await showBranchPlan(page);
+  await expect(page.getByTestId('sites.branch.plan.step.worktree')).toBeVisible();
   await expect(page.getByTestId('sites.branch.progress.fetch')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('sites.branch.dialog')).toBeHidden();
@@ -273,13 +280,20 @@ test('the site view hands off: Open database and Tinker here for a Project’s P
   page,
 }) => {
   await openSites(page, { project: PROJECTS.shop });
+  // UI-6: Open database sits in "What it uses"; Tinker in the header's ··· menu.
   await expect(page.getByTestId('sites.header.openDatabase')).toBeVisible();
+  await openSiteMenu(page);
   await expect(page.getByTestId('sites.header.tinker')).toBeVisible();
+  await page.keyboard.press('Escape');
   await showSite(page, SITES.blog, 'blog');
   await expect(page.getByTestId('sites.header.openDatabase')).toHaveCount(0);
+  await openSiteMenu(page);
   await expect(page.getByTestId('sites.header.tinker')).toHaveCount(0);
+  await page.keyboard.press('Escape');
   await showSite(page, SITES.featureX, 'feature-x');
+  await openSiteMenu(page);
   await expect(page.getByTestId('sites.header.tinker')).toBeVisible();
+  await page.keyboard.press('Escape');
   await page.getByTestId('sites.branch.line.timeline').click();
   await expect(page.getByTestId('projects.timeline')).toBeVisible();
 });
@@ -294,16 +308,17 @@ for (const [theme, kind] of [
     const pick = kind === 'dark' ? 'appearance.darkTheme' : 'appearance.lightTheme';
     await openSites(page, { project: PROJECTS.shop, settings: { 'appearance.theme': kind, [pick]: theme } });
     await expect(page.getByTestId('sites.header.state')).toHaveText('Running');
+    await showSiteChecks(page);
     await expect(page.getByTestId('sites.health.php')).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath(`sites-overview-${theme}.png`) });
-    await page.getByTestId('sites.tabs.logs').click();
+    await siteTab(page, 'logs');
     await expect(page.getByTestId('sites.logs.view')).toContainText('GET /');
     await page.screenshot({ path: testInfo.outputPath(`sites-logs-${theme}.png`) });
-    await page.getByTestId('sites.tabs.settings').click();
+    await siteTab(page, 'settings');
     await expect(page.getByTestId('sites.settings.php')).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath(`sites-settings-${theme}.png`) });
     await showSite(page, SITES.api, 'api');
-    await page.getByTestId('sites.tabs.overview').click();
+    await siteTab(page, 'overview');
     await expect(page.getByTestId('sites.process.web.lastLines')).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath(`sites-crashed-${theme}.png`) });
     await page.getByTestId('sites.sidebar.add').click();

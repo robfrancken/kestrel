@@ -443,15 +443,13 @@ describe('the Home view', () => {
     expect(byTestId('shell.home')).toBeNull();
   });
 
-  it('makes the mark the Home tile: current while Home shows, and it opens Home', async () => {
+  it("makes Home the sidebar's first line: current while Home shows, and it opens Home", async () => {
     app = await mountTestApp();
     const tile = byTestId('shell.rail.home');
     expect(tile?.tagName).toBe('BUTTON');
-    expect(tile?.getAttribute('aria-label')).toBe('Home');
+    expect(tile?.textContent?.trim()).toBe('Home');
     expect(tile?.getAttribute('aria-current')).toBe('page');
-    expect(tile?.className).toContain('bg-accent-soft');
-    expect(tile?.querySelector('[data-testid="shell.rail.marker"]')).not.toBeNull();
-    expect(tile?.querySelector('[data-testid="shell.rail.mark"]')).not.toBeNull();
+    expect(tile?.className).toContain('bg-surface-3');
     expect(byTestId('shell.switcher.database')?.getAttribute('aria-current')).toBeNull();
 
     byTestId('shell.switcher.database')?.click();

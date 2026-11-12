@@ -25,12 +25,12 @@ const SCHEME = (
   }
 ).executableName;
 
-// Dialogs are clipped to themselves, so they stay readable at the docs' width: Settings fills the window but a 16 px
-// margin (UI design pass §2, until it is a page), the Projects overview is 896 px wide, centred, and 80 % of the
-// window's height at most (768 px).
-const SETTINGS_DIALOG = { x: 16, y: 16, width: 1248, height: 768 };
+// Pages and dialogs are clipped to themselves, so they stay readable at the docs' width: Settings is a page in the
+// main area (UI design pass §2), the Projects overview is 896 px wide, centred, and 80 % of the window's height at most
+// (768 px).
+const SETTINGS_PAGE = { testIds: ['shell.page'], pad: 0 };
 const PROJECTS_OVERVIEW = { x: 192, y: 80, width: 896, height: 640 };
-const PICKER_MENU = { x: 0, y: 0, width: 480, height: 240 };
+const PICKER_MENU = { x: 0, y: 0, width: 480, height: 520 };
 
 /** Opens the Project overview on shop. */
 async function showOverview(page: Page): Promise<void> {
@@ -65,7 +65,7 @@ function settingsScene(
 ): Scene {
   return {
     name: `settings-${section}`,
-    clip: SETTINGS_DIALOG,
+    frame: SETTINGS_PAGE,
     ...extra,
     async run(page) {
       await showSettings(page, section);
@@ -105,7 +105,7 @@ export const SCENES: Scene[] = [
       await chooseShop(page, 'production');
       await openProdEu(page);
       await openTable(page, 'public', 'orders');
-      // Closes the tooltip a focused title-bar picker shows.
+      // Closes the tooltip a focused control may show.
       await blur(page);
       await page.locator('[role="tooltip"]').waitFor({ state: 'detached' });
       await rest(page);
@@ -171,7 +171,7 @@ export const SCENES: Scene[] = [
     clip: PICKER_MENU,
     async run(page) {
       await chooseShop(page, 'staging');
-      await page.getByTestId('projects.environment.trigger').click();
+      await page.getByTestId('projects.picker.trigger').click();
       await page.getByTestId('projects.environment.menu').waitFor();
       await rest(page);
     },
@@ -284,7 +284,7 @@ export const SCENES: Scene[] = [
     name: 'settings-protection',
     lightOnly: true,
     scenario: 'projects',
-    clip: SETTINGS_DIALOG,
+    frame: SETTINGS_PAGE,
     async run(page) {
       await chooseShop(page, 'production');
       await showSettings(page, 'protection');

@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { appletName, brand, type BrandAppletId } from '@suite/brand';
+import { appletDescriptor, type BrandAppletId } from '@suite/brand';
 import { CommonInput } from '@suite/ui-kit';
+import { useEventListener } from '@vueuse/core';
 import { computed, nextTick, onBeforeUnmount, shallowRef, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { brandAppletName } from '#app/shared/applet-name';
 import { useShellInternal } from '#app/shell/use-shell';
 import { pageOf, settingsPages, type SettingsPage } from '../composables/pages';
 import { searchSettings, useSettingText } from '../composables/search';
@@ -15,7 +17,8 @@ import SettingsSection from './SettingsSection.vue';
 // Settings as a page (UI design pass §2; WP 2.7 item 1): the index of pages on the left, in five groups, under "Find
 // a setting", which filters settings by label and key across every page; the page on the right. A suite-wide section
 // is a page of its own; an applet's sections share its page, with an "On this page" line of anchors. Opening at a
-// section of such a page scrolls to it and highlights it.
+// section of such a page scrolls to it and highlights it. It is the shell's page `settings`: the app's sidebar, or
+// Escape, goes back to where you were.
 const shell = useShellInternal();
 const ui = useSettingsUi();
 const text = useSettingText();
@@ -38,16 +41,21 @@ const active = computed(() => pageOf(pages.value, ui.section.value) ?? pages.val
 const searching = computed(() => ui.query.value.trim() !== '');
 const matches = computed(() => searchSettings(sections.value, ui.query.value, text));
 
-const appletTitle = (id: string): string =>
-  Object.hasOwn(brand.applets, id) ? appletName(id as BrandAppletId) : id;
+const appletTitle = (id: string): string => brandAppletName(id) ?? id;
 function pageTitle(page: SettingsPage): string {
   if (page.applet !== null) return appletTitle(page.applet);
   const [section] = page.sections;
   return section ? text.title(section) : page.id;
 }
+/** The page's own sentence, else an applet's descriptor from brand.json ("Run code"). */
 const description = computed(() => {
-  const key = `settings.pageDescription.${active.value?.id ?? ''}`;
-  return active.value && i18n.te(key) ? t(key) : null;
+  const page = active.value;
+  if (!page) return null;
+  const key = `settings.pageDescription.${page.id}`;
+  if (i18n.te(key)) return t(key);
+  return page.applet !== null && brandAppletName(page.applet) !== null
+    ? appletDescriptor(page.applet as BrandAppletId)
+    : null;
 });
 /** A search result's heading: its page, and its section when the page holds several. */
 function resultHeading(id: string): string {
@@ -63,6 +71,17 @@ function select(id: string): void {
   ui.query.value = '';
   ui.section.value = id;
 }
+
+/** An open dialog or menu above the page: Escape is theirs to close. */
+const OVERLAY = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]';
+/**
+ * Escape leaves the page, wherever the focus is, unless something used it first (the key recorder) or a dialog or menu
+ * is open on top of it.
+ */
+useEventListener(document, 'keydown', (event: KeyboardEvent) => {
+  if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector(OVERLAY)) return;
+  shell.featureContext.pages.back();
+});
 
 // Opening at a section of a shared page scrolls to it and highlights it for a moment; a page starts at its top.
 const highlighted = shallowRef<string | null>(null);
@@ -93,7 +112,7 @@ function jump(id: string): void {
 <template>
   <div class="bg-surface-1 flex min-h-0 flex-1" data-testid="settings.view">
     <aside class="border-line-faint flex w-60 shrink-0 flex-col gap-4 overflow-y-auto border-r px-4 py-7">
-      <h2 class="text-text px-2.5 text-xl font-semibold tracking-tight">{{ t('settings.title') }}</h2>
+      <h1 class="text-text px-2.5 text-xl font-semibold tracking-tight">{{ t('settings.title') }}</h1>
       <CommonInput
         v-model="ui.query.value"
         type="search"

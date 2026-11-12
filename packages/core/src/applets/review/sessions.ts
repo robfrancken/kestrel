@@ -40,7 +40,7 @@ import { cut } from './text';
 // unless given) and counts those it left out; an exploratory session has its charter as its one step, no checkboxes,
 // and its timer (explore.ts).
 
-type SessionChangeReason = 'created' | 'updated' | 'removed' | 'submitted' | 'superseded';
+export type SessionChangeReason = 'created' | 'updated' | 'removed' | 'submitted' | 'superseded';
 /** What a change to a session may set; updatedAt follows the clock. */
 type SessionChange = Omit<Parameters<AppStore['reviewSessions']['update']>[1], 'updatedAt'>;
 
@@ -72,8 +72,12 @@ export interface Sessions {
   /** The session with its head as the pull request has it now; GitHub's errors are passed on. */
   refreshHead(row: ReviewSessionRow, account: Account, signal: AbortSignal): Promise<ReviewSessionRow>;
   view(row: ReviewSessionRow): ReviewSession;
-  /** Stores the change, bumps updatedAt and broadcasts review.sessions.changed. */
+  /** Stores the change, bumps updatedAt and announces it. */
   changed(row: ReviewSessionRow, patch: SessionChange, reason: SessionChangeReason): ReviewSessionRow;
+  /** Broadcasts review.sessions.changed and tells the core's own listeners (onChanged): every change goes through it. */
+  announce(sessionId: string, reason: SessionChangeReason): void;
+  /** Calls `listener` with every change announce() announces, until the returned function is called. */
+  onChanged(listener: (sessionId: string, reason: SessionChangeReason) => void): () => void;
   /**
    * The checklist a new session snapshots at `baseRef` (RV4), and its steps for `mode` with how many it left out;
    * NOT_FOUND for a file checklist gone.
@@ -165,11 +169,17 @@ export function createSessions(deps: ReviewDeps): Sessions {
     };
   };
 
+  const listeners = new Set<(sessionId: string, reason: SessionChangeReason) => void>();
+  const announce: Sessions['announce'] = (sessionId, reason) => {
+    events.broadcast('review.sessions.changed', { sessionId, reason });
+    for (const listener of listeners) listener(sessionId, reason);
+  };
+
   const changed: Sessions['changed'] = (row, patch, reason) => {
     const change = { ...patch, updatedAt: iso() };
     store.reviewSessions.update(row.id, change);
     const next = { ...row, ...change };
-    events.broadcast('review.sessions.changed', { sessionId: row.id, reason });
+    announce(row.id, reason);
     return next;
   };
 
@@ -317,7 +327,7 @@ export function createSessions(deps: ReviewDeps): Sessions {
       const evidence = store.reviewEvidence.list(sessionId);
       store.reviewSessions.remove(sessionId);
       void removeRowFiles(deps, evidence);
-      events.broadcast('review.sessions.changed', { sessionId, reason: 'removed' });
+      announce(sessionId, 'removed');
     },
 
     async start(params, signal) {
@@ -376,9 +386,8 @@ export function createSessions(deps: ReviewDeps): Sessions {
         updatedAt: at,
       };
       store.reviewSessions.insert(row, current?.id);
-      if (current)
-        events.broadcast('review.sessions.changed', { sessionId: current.id, reason: 'superseded' });
-      events.broadcast('review.sessions.changed', { sessionId: row.id, reason: 'created' });
+      if (current) announce(current.id, 'superseded');
+      announce(row.id, 'created');
       return view(row);
     },
 
@@ -425,6 +434,11 @@ export function createSessions(deps: ReviewDeps): Sessions {
     refreshHead,
     view,
     changed,
+    announce,
+    onChanged(listener) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
     checklistAt,
   };
 }

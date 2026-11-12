@@ -121,7 +121,7 @@ test(
       const { sites } = pagesFor(page);
       await sites.show();
       await sites.open('feature-x');
-      await page.getByTestId('sites.tabs.snapshots').click();
+      await sites.tab('snapshots');
       await expect(page.getByTestId(`sites.snapshots.${snapshotId}`)).toContainText('Before the e2e');
 
       const removal = await core.snapshots.plan({ action: 'remove', snapshotId });

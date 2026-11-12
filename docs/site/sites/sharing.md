@@ -4,7 +4,7 @@ Sharing lets another device or person open a site running on your computer for a
 
 ## Share a site
 
-1. Start the site. **Share…** appears in its header while it runs.
+1. Start the site. **Share…** appears in its **···** menu while it runs.
 2. Choose **How to share**:
    - **On this network (LAN)**, the default: pick one of your computer's private addresses, shown with its network, such as **192.168.1.20 (en0)**. Devices on that network open `http://192.168.1.20:<port>/`, or scan the QR code.
    - **Cloudflare quick tunnel**: a public `https://….trycloudflare.com` address, with no account. It changes each time.

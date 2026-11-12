@@ -42,40 +42,25 @@ describe('icon-only buttons', () => {
 });
 
 describe('disabled buttons say why', () => {
-  it('Refresh says the pull requests are loading, then names what it refreshes', async () => {
+  // UI design pass (board AirList): Refresh is in the page's ··· menu, an item that's off while the list loads and says
+  // why in its tooltip.
+  it('Refresh says the pull requests are loading, and ignores presses until they are in', async () => {
     app = await mountReview();
-    await waitFor('review.pulls.refresh');
-    const store = useReviewStore();
-    store.loadingPulls = true;
-    await settle(10);
-    expect(reasonOf('review.pulls.refresh')).toBe('Wait while the pull requests load.');
-    expect(titleOf('review.pulls.refresh')).toBeNull();
-    store.loadingPulls = false;
-    await settle(10);
-    expect(reasonOf('review.pulls.refresh')).toBeNull();
-    expect(titleOf('review.pulls.refresh')).toBe('Refresh pull requests');
-  });
-
-  // disabledReason rollout: a button that's off still takes focus, ignores presses and announces its reason.
-  it('keeps Refresh focusable while the pull requests load, ignores presses and announces why', async () => {
-    app = await mountReview();
-    await waitFor('review.pulls.refresh');
+    await waitFor('review.pulls.item.128');
     const store = useReviewStore();
     const runCommand = vi.spyOn(store, 'runCommand').mockReturnValue();
     store.loadingPulls = true;
-    await settle(10);
-    const button = byTestId('review.pulls.refresh')!;
-    button.focus();
-    expect(document.activeElement).toBe(button);
-    expect(button.hasAttribute('disabled')).toBe(false);
-    button.click();
-    button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    await click('review.pulls.header.more');
+    const item = await waitFor('review.pulls.refresh');
+    expect(item.hasAttribute('data-disabled')).toBe(true);
+    expect(titleOf('review.pulls.refresh')).toBe('Wait while the pull requests load.');
+    item.click();
     await settle(10);
     expect(runCommand).not.toHaveBeenCalled();
-    expect(inert('review.pulls.refresh')).toBe(true);
-    expect(reasonOf('review.pulls.refresh')).toBe('Wait while the pull requests load.');
     store.loadingPulls = false;
     await settle(10);
+    expect(byTestId('review.pulls.refresh')?.hasAttribute('data-disabled')).toBe(false);
+    expect(titleOf('review.pulls.refresh')).toBeNull();
     await click('review.pulls.refresh');
     expect(runCommand).toHaveBeenCalledWith('review.refresh');
   });
@@ -140,6 +125,7 @@ describe('a post in progress', () => {
     useReviewStore().chooseRepository({ host: 'github.com', owner: 'acme', name: 'docs' });
     await waitFor('review.pulls.item.12');
     await openPull(12);
+    await click('review.session.header.more');
     await click('review.banner.withdraw');
     await waitFor('review.withdraw.preview');
     const post = vi.spyOn(useSessionStore(), 'postWithdraw').mockReturnValue(new Promise(() => {}));

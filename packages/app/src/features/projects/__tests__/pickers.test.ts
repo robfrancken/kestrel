@@ -13,7 +13,8 @@ import {
   type TestApp,
 } from './helpers';
 
-// Suite integration §5.1, I4 task 2: the Project and environment pickers, their commands, and Open folder as Project.
+// Suite integration §5.1, I4 task 2, UI design pass UI-1: the sidebar's Project switcher (the Project and environment
+// pickers combined), its commands, and Open folder as Project.
 
 let app: TestApp | null = null;
 afterEach(() => {
@@ -37,7 +38,9 @@ describe('pickers', () => {
     app = await mountProjects();
     await until(() => useProjectsStore().projects.length === 3);
     expect((await waitFor('projects.picker.trigger')).textContent).toContain('No Project');
-    expect(byTestId('projects.environment.trigger')).toBeNull();
+    expect(byTestId('projects.switcher.environment')).toBeNull();
+    // It sits at the top of the sidebar.
+    expect(byTestId('projects.picker.trigger')?.closest('[data-testid="shell.switcher"]')).not.toBeNull();
 
     await openMenu('projects.picker.trigger');
     expect(
@@ -45,12 +48,18 @@ describe('pickers', () => {
     ).not.toBeNull();
     await click(`projects.picker.project.${PROJECT_IDS.shop}`);
     await until(() => byTestId('projects.picker.trigger')?.textContent?.includes('shop') === true);
-    const trigger = await waitFor('projects.environment.trigger');
-    expect(trigger.textContent).toContain('Local');
-    // Its trigger is the environment pill (design language D3).
-    expect(trigger.querySelector('[data-testid="shared.environmentBadge.local"]')).not.toBeNull();
+    const trigger = await waitFor('projects.picker.trigger');
+    expect((await waitFor('projects.switcher.environment')).textContent).toBe(' · Local');
+    // The environment's colour shows only as a small dot (UI design pass §1.1).
+    expect(
+      trigger.querySelector('[data-testid="shared.connectionColorDot"]')?.getAttribute('style'),
+    ).toContain('var(--env-local)');
+    expect(trigger.getAttribute('aria-label')).toBe('Project: shop, environment: Local (Local)');
 
-    await openMenu('projects.environment.trigger');
+    // One menu holds the Projects and the environments.
+    await openMenu('projects.picker.trigger');
+    expect(byTestId('projects.environment.menu')).not.toBeNull();
+    expect(byTestId(`projects.picker.project.${PROJECT_IDS.shop}`)).not.toBeNull();
     await click('projects.environment.production');
     await until(() => accent() === 'var(--env-production)');
     expect(app.shell.workspace.activeProject).toEqual({
@@ -61,7 +70,14 @@ describe('pickers', () => {
     await openMenu('projects.picker.trigger');
     await click('projects.picker.none');
     await until(() => accent() === '');
-    expect(byTestId('projects.environment.trigger')).toBeNull();
+    expect(byTestId('projects.switcher.environment')).toBeNull();
+  });
+
+  it('open from both commands without arguments', async () => {
+    app = await mountProjects();
+    await until(() => useProjectsStore().projects.length === 3);
+    await app.shell.commands.execute('projects.switch');
+    expect(await waitFor('projects.picker.menu')).not.toBeNull();
   });
 
   it('switch through commands, which show in the palette only with the flag on', async () => {
@@ -79,10 +95,10 @@ describe('pickers', () => {
     await app.shell.settings.set('labs.projects', false);
     await settle();
     expect(paletteIds().filter((id) => id.startsWith('projects.'))).toEqual([]);
-    // The title bar stays (design language D3); its pickers go.
+    // The title bar and the sidebar stay (design language D3); the switcher goes.
     expect(byTestId('shell.titlebar')).not.toBeNull();
+    expect(byTestId('shell.switcher')).not.toBeNull();
     expect(byTestId('projects.picker.trigger')).toBeNull();
-    expect(byTestId('projects.environment.trigger')).toBeNull();
   });
 
   it('opens a folder as a Project: detected facts, name and environments, then it is active', async () => {

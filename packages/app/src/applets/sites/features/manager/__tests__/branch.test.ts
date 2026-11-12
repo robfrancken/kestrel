@@ -5,6 +5,7 @@ import {
   branchSuggestions,
   canApply,
   createRequest,
+  databaseCards,
   databaseModes,
   envRow,
   onFinished,
@@ -255,6 +256,12 @@ describe('the plan', () => {
     expect(databaseModes('sqlite')).toEqual(['seed', 'migrate', 'empty', 'copy']);
     // A run of someone else's code would get the main database.
     expect(databaseModes('sqlite', true)).toEqual(['seed', 'migrate', 'empty']);
+    // UI-6: two cards (a copy first, when there is one), the rest under More.
+    expect(databaseCards(databaseModes('mysql'))).toEqual({
+      cards: ['copy', 'seed'],
+      more: ['migrate', 'empty'],
+    });
+    expect(databaseCards(databaseModes(null))).toEqual({ cards: ['seed', 'migrate'], more: ['empty'] });
     expect(sqlDialect('postgres')).toBe('postgres');
     expect(sqlDialect('pgsql')).toBe('postgres');
     expect(sqlDialect('mariadb')).toBe('mariadb');

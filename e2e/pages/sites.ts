@@ -2,7 +2,9 @@ import { expect, type Locator, type Page } from '@playwright/test';
 
 // The sites applet (local sites design §11): the sites sidebar, the shown site's header and tabs, its processes, the
 // Logs tab, Add site, the Run branch dialog with a branch site's line, the Recipe tab and personal processes
-// (Phase 2), and the Requests tab of the request inspector (capture and snapshot design §8.4).
+// (Phase 2), and the Requests tab of the request inspector (capture and snapshot design §8.4). Since UI-6 the Overview
+// is the site page, the other tabs open from its footer's "Logs, requests and details", the header's secondary actions
+// sit in its ··· menu, and Run branch folds its plan's steps under "What it will do".
 
 export class SitesApplet {
   readonly sidebar: Locator;
@@ -11,7 +13,6 @@ export class SitesApplet {
   readonly url: Locator;
   readonly start: Locator;
   readonly stop: Locator;
-  readonly restart: Locator;
   readonly logView: Locator;
   readonly branchDialog: Locator;
   readonly branchField: Locator;
@@ -25,7 +26,6 @@ export class SitesApplet {
     this.url = page.getByTestId('sites.header.url');
     this.start = page.getByTestId('sites.header.start');
     this.stop = page.getByTestId('sites.header.stop');
-    this.restart = page.getByTestId('sites.header.restart');
     this.logView = page.getByTestId('sites.logs.view');
     this.branchDialog = page.getByTestId('sites.branch.dialog');
     this.branchField = page.getByTestId('sites.branch.branch');
@@ -33,7 +33,7 @@ export class SitesApplet {
     this.branchOutcome = page.getByTestId('sites.branch.outcome');
   }
 
-  /** Shows the sites applet from the rail. */
+  /** Shows the sites applet from the sidebar. */
   async show(): Promise<void> {
     await this.page.getByTestId('shell.switcher.sites').click();
     await expect(this.sidebar).toBeVisible();
@@ -56,8 +56,30 @@ export class SitesApplet {
     await expect(this.page.getByTestId('sites.add.dialog')).toBeHidden();
   }
 
-  tab(name: 'overview' | 'logs' | 'settings' | 'recipe' | 'requests'): Locator {
-    return this.page.getByTestId(`sites.tabs.${name}`);
+  /** Shows a tab: the Overview is the site page ("← name" goes back to it); the others open from its footer. */
+  async tab(name: 'overview' | 'logs' | 'settings' | 'recipe' | 'requests' | 'snapshots'): Promise<void> {
+    if (name === 'overview') {
+      const back = this.page.getByTestId('sites.tabs.overview');
+      if (await back.isVisible()) await back.click();
+      await expect(this.page.getByTestId('sites.overview')).toBeVisible();
+      return;
+    }
+    if (!(await this.page.getByTestId('sites.tabs.logs').isVisible())) {
+      await this.page.getByTestId('sites.overview.details').click();
+    }
+    await this.page.getByTestId(`sites.tabs.${name}`).click();
+  }
+
+  /** Picks an item of the shown site's ··· menu (`share`, `compare`, `runBranch`, `tinker`, `restart`, …). */
+  async menu(item: string): Promise<void> {
+    await this.page.getByTestId('sites.header.more').click();
+    await this.page.getByTestId(`sites.header.${item}`).click();
+  }
+
+  /** Opens the Run branch plan's "What it will do": its steps, .env changes and SQL. */
+  async showPlan(): Promise<void> {
+    const toggle = this.page.getByTestId('sites.branch.plan.more.toggle');
+    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
   }
 
   /** A process's row in the Overview, or one of its parts (`state`, `port`, `restarts`, `lastLines`, `restart`, …). */
@@ -89,12 +111,14 @@ export class SitesApplet {
     return this.page.locator('[data-testid^="sites.branch.progress."]');
   }
 
-  /** Opens Run branch from the shown main site's header and types a branch; resolves once its plan is shown. */
+  /** Opens Run branch from the shown main site's ··· menu and types a branch; resolves once its plan is shown. */
   async planBranch(branch: string): Promise<void> {
-    await this.page.getByTestId('sites.header.runBranch').click();
+    await this.menu('runBranch');
     await expect(this.branchDialog).toBeVisible();
     await this.branchField.fill(branch);
-    await expect(this.planStep('worktree')).toBeVisible({ timeout: 30_000 });
+    await expect(this.page.getByTestId('sites.branch.plan.more.toggle')).toBeVisible({ timeout: 30_000 });
+    await this.showPlan();
+    await expect(this.planStep('worktree')).toBeVisible();
   }
 
   /**
@@ -103,7 +127,9 @@ export class SitesApplet {
    */
   async removeBranch(typed?: string): Promise<void> {
     await this.page.getByTestId('sites.branch.line.remove').click();
-    await expect(this.planStep('removeWorktree')).toBeVisible({ timeout: 30_000 });
+    await expect(this.page.getByTestId('sites.branch.plan.more.toggle')).toBeVisible({ timeout: 30_000 });
+    await this.showPlan();
+    await expect(this.planStep('removeWorktree')).toBeVisible();
     if (typed !== undefined) await this.page.getByTestId('sites.branch.typed').fill(typed);
     await this.branchRun.click();
     const confirm = this.page.getByTestId('projects.confirm.run');

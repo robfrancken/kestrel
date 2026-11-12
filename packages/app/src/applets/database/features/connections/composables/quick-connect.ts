@@ -54,7 +54,7 @@ export async function quickConnect(ctx: FeatureContext, url?: string): Promise<v
 }
 
 /**
- * Opens the new-connection form filled in from a parsed URL, as quick connect does: its main action saves and connects.
+ * Opens the new-connection form filled in from a parsed URL, as quick connect does: its main action saves and opens.
  * The URL's password goes to the form's secret fields, never the draft. `askForPassword` sets that password's policy
  * to "Ask every time", so it is only stored if the user changes that (the start page's "paste a connection URL").
  */
@@ -76,7 +76,6 @@ function openUrlForm(
           : {}),
       },
       warnings,
-      quickConnect: true,
     },
     password ? { dbPassword: password } : undefined,
   );

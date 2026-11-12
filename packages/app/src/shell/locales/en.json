@@ -244,12 +244,12 @@
       "provision": "Provision"
     },
     "switcher": {
-      "label": "Applets",
+      "label": "{brand}",
+      "search": "Search",
+      "searchTip": "Search or run a command",
       "settings": "Settings"
     },
     "titlebar": {
-      "search": "Search or run a command",
-      "searchTip": "Open the command palette to find and run any command",
       "location": "Location"
     },
     "links": {

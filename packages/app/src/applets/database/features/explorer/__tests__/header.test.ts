@@ -130,3 +130,63 @@ describe('connection header', () => {
     await waitFor('explorer.switcher');
   });
 });
+
+// UI-4a (board NebTable): the connected database's narrow left list.
+describe('the left list', () => {
+  it('"← Databases" shows the list of databases and leaves the connection open', async () => {
+    app = await mountExplorer();
+    await openInExplorer(app, CONNECTION_IDS.stagingShop);
+    expect((await waitFor('explorer.back')).textContent).toBe('← Databases');
+    await click('explorer.back');
+    expect(app.shell.workspace.activeConnectionId).toBeNull();
+    expect(app.shell.connections.infos[CONNECTION_IDS.stagingShop]).toBeDefined();
+  });
+
+  it('lists what is open on the connection, and a click brings it forward', async () => {
+    app = await mountExplorer();
+    await openInExplorer(app, CONNECTION_IDS.stagingShop);
+    expect(byTestId('explorer.open')).toBeNull();
+    const tabs = app.shell.featureContext.tabs;
+    const note = (text: string): string =>
+      tabs.open({
+        type: 'fixture.note',
+        connectionId: CONNECTION_IDS.stagingShop,
+        title: text,
+        payload: { text },
+        pinned: false,
+      });
+    const first = note('late orders');
+    const second = note('customers');
+    await settle();
+    expect(byTestId(`explorer.open.${second}`)?.getAttribute('aria-current')).toBe('page');
+    await click(`explorer.open.${first}`);
+    expect(tabs.active()?.id).toBe(first);
+    expect(byTestId(`explorer.open.${first}`)?.textContent?.trim()).toBe('Note late orders');
+  });
+
+  it('offers New query when the query feature is there', async () => {
+    const opened: unknown[] = [];
+    app = await mountExplorer({
+      features: [
+        {
+          applet: 'database',
+          feature: {
+            id: 'query-stub',
+            commands: [{ id: 'query.newTab', title: 'x', run: (args) => void opened.push(args ?? null) }],
+          },
+        },
+      ],
+    });
+    await openInExplorer(app, CONNECTION_IDS.stagingShop);
+    await click('explorer.newQuery');
+    expect(opened).toHaveLength(1);
+  });
+
+  it('has no New query without the query feature, and "Find a table" in the filter', async () => {
+    app = await mountExplorer();
+    await openInExplorer(app, CONNECTION_IDS.stagingShop);
+    await waitFor('explorer.filter');
+    expect(byTestId('explorer.newQuery')).toBeNull();
+    expect(byTestId('explorer.filter')?.getAttribute('placeholder')).toBe('Find a table');
+  });
+});

@@ -19,7 +19,7 @@ const LOG_REQUESTS = 6;
 async function openSites(page: Page, project = false): Promise<void> {
   if (project) {
     await chooseShop(page);
-    await page.getByTestId('projects.environment.trigger').filter({ hasText: 'Local' }).waitFor();
+    await page.getByTestId('projects.switcher.environment').filter({ hasText: 'Local' }).waitFor();
   }
   await page.getByTestId('shell.switcher.sites').click();
   await page.getByTestId('sites.sidebar').waitFor();
@@ -34,17 +34,26 @@ async function showSite(page: Page, id: string, name: string): Promise<void> {
     .waitFor();
 }
 
-/** shop · Local, shop running on its Overview with its checks shown. */
+/** shop · Local, shop running on its site page, with its checks counted. */
 async function showShop(page: Page): Promise<void> {
   await openSites(page, true);
   await page.getByTestId('sites.header.state').filter({ hasText: 'Running' }).waitFor();
-  await page.getByTestId('sites.health.php').waitFor();
+  await page.getByTestId('sites.overview.checks').waitFor();
 }
 
-/** Opens a tab of the site's view. */
+/** Opens a tab of the site's details, from the site page's "Logs, requests and details". */
 async function showTab(page: Page, tab: string, ready: string): Promise<void> {
+  if (!(await page.getByTestId('sites.tabs.logs').isVisible())) {
+    await page.getByTestId('sites.overview.details').click();
+  }
   await page.getByTestId(`sites.tabs.${tab}`).click();
   await page.getByTestId(ready).first().waitFor();
+}
+
+/** Picks an item of the site's ··· menu. */
+async function siteMenu(page: Page, item: string): Promise<void> {
+  await page.getByTestId('sites.header.more').click();
+  await page.getByTestId(`sites.header.${item}`).click();
 }
 
 export const SCENES: Scene[] = [
@@ -89,9 +98,9 @@ export const SCENES: Scene[] = [
     0,
   ),
 
-  // Running a site (sites/running.md): the header and the tabs under it.
+  // Running a site (sites/running.md): the header and the site page under it.
   framed(
-    ['sites.header', 'sites.tabs.overview'],
+    ['sites.header', 'sites.overview'],
     {
       name: 'sites-running',
       scenario: 'sites',
@@ -114,7 +123,7 @@ export const SCENES: Scene[] = [
       async run(page) {
         await showShop(page);
         await page.clock.pauseAt(PAUSE_AT);
-        await page.getByTestId('sites.tabs.logs').click();
+        await showTab(page, 'logs', 'sites.logs.view');
         const view = page.getByTestId('sites.logs.view');
         const lines = view.locator('[data-log-line]');
         await stepUntil(lines.filter({ hasText: 'GET /' }).first());
@@ -122,7 +131,7 @@ export const SCENES: Scene[] = [
         await stepUntil(page.getByTestId('shell.dialog.confirm'));
         await page.getByTestId('shell.dialog.confirm').click();
         await stepUntil(page.getByTestId('sites.logs.empty'));
-        await page.getByTestId('sites.header.restart').click();
+        await siteMenu(page, 'restart');
         await stepUntil(lines.filter({ hasText: '127.0.0.1:' }).nth(LOG_REQUESTS - 1));
         await settle(page);
       },
@@ -181,7 +190,7 @@ export const SCENES: Scene[] = [
       async run(page) {
         await openSites(page);
         await showSite(page, SHOP, 'shop');
-        await page.getByTestId('sites.header.compare').click();
+        await siteMenu(page, 'compare');
         await page.getByTestId('sites.parity.refresh').click();
         await page.getByTestId('sites.parity.php').waitFor();
         await page.getByTestId('sites.parity.env.STRIPE_KEY').waitFor();
@@ -216,10 +225,9 @@ export const SCENES: Scene[] = [
     lightOnly: true,
     async run(page) {
       await showShop(page);
-      await page.getByTestId('sites.header.runBranch').click();
+      await siteMenu(page, 'runBranch');
       await page.getByTestId('sites.branch.branch').fill('feature-y');
-      await page.getByTestId('sites.branch.plan.step.worktree').filter({ hasText: 'feature-y' }).waitFor();
-      await page.getByTestId('sites.branch.plan.env.APP_URL').waitFor();
+      await page.getByTestId('sites.branch.opensAt').filter({ hasText: 'feature-y' }).waitFor();
       await settle(page);
     },
   }),
@@ -314,7 +322,7 @@ export const SCENES: Scene[] = [
     async run(page) {
       await openSites(page);
       await showSite(page, SHOP, 'shop');
-      await page.getByTestId('sites.header.share').click();
+      await siteMenu(page, 'share');
       await page.getByTestId('sites.share.kind.lan').click();
       await page.getByTestId('sites.share.start').click();
       await page.getByTestId('projects.confirm.run').click();

@@ -85,6 +85,7 @@ describe('a retargeted pull request', () => {
 
   it('withdraws the QA check with one previewed post', async () => {
     await openGuide();
+    await click('review.session.header.more');
     await click('review.banner.withdraw');
     await waitFor('review.withdraw.dialog');
     await waitFor('review.withdraw.preview');

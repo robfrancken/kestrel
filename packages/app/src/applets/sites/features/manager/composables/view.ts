@@ -100,6 +100,21 @@ export function linkedSite(
   );
 }
 
+/** The processes the detection and the recipes name, which the site page says in words ("The queue worker"). */
+const NAMED_PROCESSES: ReadonlySet<string> = new Set([
+  'web',
+  'vite',
+  'queue',
+  'schedule',
+  'reverb',
+  'horizon',
+  'dev',
+]);
+
+/** A process's name in words, as a locale key; null for a key of the user's own, which shows as it is. */
+export const processNameKey = (key: string): string | null =>
+  NAMED_PROCESSES.has(key) ? `sites.overview.name.${key}` : null;
+
 /** A process's argv as text (§11.1), with its port in place of `{port}` once it has one. */
 export function commandLine(argv: readonly string[], port: number | null): string {
   return argv

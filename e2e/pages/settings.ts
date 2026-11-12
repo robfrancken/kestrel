@@ -1,25 +1,26 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
 // Settings (WP 2.7, Mod+,): pages of sections, a row per setting key, search. A suite-wide section is a page of its
-// own; an applet's sections share its page (UI design pass §2), and rarely changed settings fold under "More: …".
+// own; an applet's sections share its page (UI design pass §2), and rarely changed settings fold under "More: …". It is
+// a page in the main area: Escape goes back.
 
 export class Settings {
-  readonly dialog: Locator;
+  readonly view: Locator;
   readonly search: Locator;
 
   constructor(readonly page: Page) {
-    this.dialog = page.getByTestId('settings.dialog');
+    this.view = page.getByTestId('settings.view');
     this.search = page.getByTestId('settings.search');
   }
 
   async open(): Promise<void> {
     await this.page.keyboard.press('ControlOrMeta+,');
-    await expect(this.dialog).toBeVisible();
+    await expect(this.view).toBeVisible();
   }
 
   async close(): Promise<void> {
     await this.page.keyboard.press('Escape');
-    await expect(this.dialog).toBeHidden();
+    await expect(this.view).toBeHidden();
   }
 
   /** Opens the page that holds a section, and the section's "More" folds. */
@@ -98,7 +99,7 @@ export class Settings {
         .toBeAttached({ timeout: 5_000 })
         .catch(() => undefined);
       await this.openFolds(content);
-      const shown = await this.dialog
+      const shown = await this.view
         .locator('[data-setting-key]')
         .evaluateAll((els) => els.map((el) => el.getAttribute('data-setting-key') ?? ''));
       for (const key of shown) keys.add(key);
@@ -109,7 +110,7 @@ export class Settings {
   /** Searches the settings and returns the rows found. */
   async find(text: string): Promise<Locator> {
     await this.search.fill(text);
-    return this.dialog.locator('[data-setting-key]');
+    return this.view.locator('[data-setting-key]');
   }
 
   async copyDiagnostics(): Promise<void> {

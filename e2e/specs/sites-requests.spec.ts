@@ -34,7 +34,7 @@ function plainSite(name: string): string {
 async function activateProject(page: Page, projectId: string): Promise<void> {
   await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId(`projects.picker.project.${projectId}`).click();
-  await expect(page.getByTestId('projects.environment.trigger')).toContainText('Local');
+  await expect(page.getByTestId('projects.picker.trigger')).toHaveAccessibleName(/environment: Local/);
 }
 
 async function runningSite(
@@ -64,7 +64,7 @@ test(
     test.skip(url.includes('127.0.0.1'), 'The router isn’t listening here, so nothing is recorded.');
 
     expect(await (await fetch(url)).text()).toContain('hello from recorded-blog');
-    await page.getByTestId('sites.tabs.requests').click();
+    await pagesFor(page).sites.tab('requests');
     const home = page.locator('[data-testid^="sites.requests.row."][data-path="/"]');
     await expect(home).toBeVisible({ timeout: 15_000 });
     await expect(home).toContainText('200');
@@ -194,7 +194,7 @@ async function recordingLaravelBranch(
     url === null || url.includes('127.0.0.1'),
     'The router isn’t listening here, so nothing is recorded.',
   );
-  await sites.tab('requests').click();
+  await sites.tab('requests');
   await sites.recordApp();
   await sites.expectState('Running');
   return { siteId, url: url!, offPrompts };
@@ -264,7 +264,7 @@ test(
     const { siteId, url } = await runningSite(page, core, pick);
     test.skip(url.includes('127.0.0.1'), 'The router isn’t listening here, so nothing is recorded.');
 
-    await page.getByTestId('sites.header.share').click();
+    await pagesFor(page).sites.menu('share');
     await page.getByTestId('sites.share.kind.lan').click();
     await expect(page.getByTestId('sites.share.recordVisitors')).not.toBeChecked();
     await page.getByTestId('sites.share.start').click();

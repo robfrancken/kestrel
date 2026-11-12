@@ -70,8 +70,9 @@ export async function click(testId: string): Promise<void> {
   await flushPromises();
 }
 
-/** Opens a pull request from the list and waits for its panel. */
+/** Opens a pull request from the list (going back to it first from another one's page) and waits for its page. */
 export async function openPull(number: number): Promise<void> {
+  if (byTestId('review.session.back')) await click('review.session.back');
   await click(`review.pulls.item.${number}`);
   await waitFor('review.session.header');
 }

@@ -1,15 +1,16 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 
-import { openApp, test, type MockApp } from './_harness';
+import { openApp, openPalette, test, type MockApp } from './_harness';
 
 // Review design §4 and §5.2 (WP 14.6): the review applet on the mock's `review` scenario (ana signed in to github.com,
 // the shop Project's repository acme/shop with #128, #131 from a fork and approved two commits ago, #132 a draft whose
 // head moves once a session starts, #134 ana's own on release/1.x with an invalid checklist) and `review-empty`
-// (signed out). Filters, opening a pull request, testing at a URL, the keyboard walk through the checklist, each
-// verdict with its previews, Comment only on your own pull request, the head-moved banner, a partial sign-off and
-// Retry the rest, every empty state, axe (the pull list in Graphite too, a row selected), and screenshots in Graphite
-// and Graphite Light for the pull request.
+// (signed out). The list's groups and filters, opening a pull request's page and coming back, testing at a URL, the
+// keyboard walk through the checklist, each verdict with its previews, Comment only on your own pull request, the
+// head-moved notice, a partial sign-off and Retry the rest, every empty state, axe (the pull list in Graphite too),
+// and screenshots in Graphite and Graphite Light for the pull request. UI design pass (boards AirList, AirSession,
+// AirFinish): the list and each pull request are pages of their own.
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -39,7 +40,10 @@ async function openReview(
   await expect(page.getByTestId('review.view')).toBeVisible();
 }
 
+/** Opens a pull request's page from the list, going back to the list first from another one's page. */
 async function openPull(page: Page, number: number): Promise<void> {
+  const back = page.getByTestId('review.session.back');
+  if (await back.isVisible()) await back.click();
   await page.getByTestId(`review.pulls.item.${number}`).click();
   await expect(page.getByTestId('review.session.header')).toBeVisible();
 }
@@ -50,12 +54,26 @@ async function startSession(page: Page, number: number): Promise<void> {
   await expect(page.getByTestId('review.checklist')).toBeVisible();
 }
 
-/** Marks every step of the session with `result` by clicking its radio. */
-async function markAll(page: Page, result: 'pass' | 'fail' | 'blocked' | 'na'): Promise<void> {
-  const radios = page.locator(`[data-testid^="review.step."][data-testid$=".${result}"]`);
-  const count = await radios.count();
-  for (let i = 0; i < count; i++) await radios.nth(i).click();
-  await expect(page.getByTestId('review.checklist.progress')).toHaveText(`${count}/${count}`);
+/** Marks every step of the session with `result` by clicking its button (each row has Pass and Fail). */
+async function markAll(page: Page, result: 'pass' | 'fail'): Promise<void> {
+  const buttons = page.locator(`[data-testid^="review.step."][data-testid$=".${result}"]`);
+  const count = await buttons.count();
+  for (let i = 0; i < count; i++) await buttons.nth(i).click();
+  await expect(page.getByTestId('review.checklist.progress')).toHaveText(`${count} of ${count} steps done.`);
+}
+
+/** Refresh pull requests, from the palette (a pull request's page has no list menu). */
+async function refresh(page: Page): Promise<void> {
+  await openPalette(page);
+  await page.getByTestId('shell.palette.input').fill('Refresh pull requests');
+  await expect(page.getByTestId('shell.palette.item.review.refresh')).toBeVisible();
+  await page.keyboard.press('Enter');
+}
+
+/** Picks a filter from the list's ··· menu. */
+async function filter(page: Page, value: 'all' | 'reviewRequested' | 'mine'): Promise<void> {
+  await page.getByTestId('review.pulls.header.more').click();
+  await page.getByTestId(`review.pulls.filter.${value}`).click();
 }
 
 async function chooseRepository(page: Page, text: string): Promise<void> {
@@ -71,6 +89,12 @@ async function finish(page: Page): Promise<void> {
   await expect(page.getByTestId('review.finish.dialog')).toBeVisible();
 }
 
+/** Unfolds "See exactly what's posted" in the finish dialog. */
+async function showPreview(page: Page): Promise<void> {
+  await page.getByTestId('review.finish.preview.toggle').click();
+  await expect(page.getByTestId('review.finish.text.review')).toBeVisible();
+}
+
 const serious = async (page: Page, include?: string): Promise<string[]> => {
   const builder = new AxeBuilder({ page });
   const results = await (include ? builder.include(include) : builder).analyze();
@@ -79,23 +103,24 @@ const serious = async (page: Page, include?: string): Promise<string[]> => {
     .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
 };
 
-const items = (page: Page) => page.locator('[data-testid^="review.pulls.item."]');
+const items = (page: Page) => page.locator('[role="option"][data-testid^="review.pulls.item."]');
 
-test('lists the Project’s pull requests and filters them', async ({ page }) => {
+test('lists the Project’s pull requests in groups and filters them', async ({ page }) => {
   await openReview(page);
-  await expect(page.getByTestId('review.repo.picker')).toContainText('acme/shop');
+  await expect(page.getByTestId('review.pulls.status')).toContainText('acme/shop');
   await expect(items(page)).toHaveCount(4);
-  await expect(page.getByTestId('review.pulls.item.131')).toContainText('Tested an earlier commit');
-  await expect(page.getByTestId('review.pulls.item.132')).toContainText('Draft');
-  await expect(page.getByTestId('review.empty.noSelection')).toBeVisible();
+  await expect(page.getByTestId('review.pulls.group.waiting')).toContainText('Waiting for you');
+  await expect(page.getByTestId('review.pulls.item.131')).toContainText('new commits since you tested it');
+  await expect(page.getByTestId('review.pulls.item.131.action')).toHaveText('Test again');
+  await expect(page.getByTestId('review.pulls.item.132')).toContainText('draft');
 
-  await page.getByTestId('review.pulls.filter.reviewRequested').click();
+  await filter(page, 'reviewRequested');
   await expect(items(page)).toHaveCount(2);
   await expect(page.getByTestId('review.pulls.item.134')).toHaveCount(0);
-  await page.getByTestId('review.pulls.filter.mine').click();
+  await filter(page, 'mine');
   await expect(items(page)).toHaveCount(1);
   await expect(page.getByTestId('review.pulls.item.134')).toBeVisible();
-  await page.getByTestId('review.pulls.filter.all').click();
+  await filter(page, 'all');
   await expect(items(page)).toHaveCount(4);
 });
 
@@ -103,10 +128,14 @@ test('opens a pull request from the keyboard and filters by typing', async ({ pa
   await openReview(page);
   const list = page.getByTestId('review.pulls.list');
   await list.focus();
+  // Waiting for you holds #128 and #131; #134 comes first under Everything else.
+  await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('review.session.header')).toContainText('Show stock on the product page');
   await expect(page.getByTestId('review.session.startCard')).toBeVisible();
+  await page.getByTestId('review.session.back').click();
+  await list.focus();
   await page.keyboard.type('vat');
   await expect(items(page)).toHaveCount(1);
   await expect(page.getByTestId('review.pulls.item.131')).toBeVisible();
@@ -155,10 +184,11 @@ test('walks the checklist from the keyboard', async ({ page }) => {
   );
   await expect(page.locator('[data-testid^="review.step."][data-result="blocked"]')).toHaveCount(1);
   await expect(page.locator('[data-testid^="review.step."][data-result="na"]')).toHaveCount(1);
-  await expect(page.getByTestId('review.checklist.progress')).toHaveText('4/7');
-  // The note was saved: it is still there after the session is read again.
-  await page.getByTestId('review.pulls.refresh').click();
-  await expect(page.getByTestId('review.step.refunds.note')).toHaveValue('Second order stays paid');
+  await expect(page.getByTestId('review.checklist.progress')).toHaveText('4 of 7 steps done.');
+  await expect(page.getByTestId('review.step.refunds.word')).toHaveText('Failed');
+  // The note was saved: it is still there, as its first line, after the session is read again.
+  await refresh(page);
+  await expect(page.getByTestId('review.step.refunds.noteText')).toContainText('Second order stays paid');
 });
 
 test('approves, then signs off again with Request changes', async ({ page }) => {
@@ -167,6 +197,7 @@ test('approves, then signs off again with Request changes', async ({ page }) => 
   await markAll(page, 'pass');
   await finish(page);
   await expect(page.getByTestId('review.finish.verdict.approve')).toHaveAttribute('aria-checked', 'true');
+  await showPreview(page);
   await expect(page.getByTestId('review.finish.text.review')).toContainText('3f2a1c0');
   await page.getByTestId('review.finish.preview.record').click();
   await expect(page.getByTestId('review.finish.text.record')).toContainText('QA');
@@ -180,8 +211,12 @@ test('approves, then signs off again with Request changes', async ({ page }) => 
   await expect(page.getByTestId('review.finish.link.record')).toBeVisible();
   await expect(page.getByTestId('review.finish.link.comment')).toBeVisible();
   await page.getByTestId('review.finish.close').click();
-  await expect(page.getByTestId('review.pulls.item.128')).toContainText('Tested · Approved');
+  await expect(page.getByTestId('review.session.signedOff')).toContainText('Approve');
+  await page.getByTestId('review.session.back').click();
+  await expect(page.getByTestId('review.pulls.item.128')).toContainText('you approved it');
 
+  await openPull(page, 128);
+  await page.getByTestId('review.step.refunds').hover();
   await page.getByTestId('review.step.refunds.fail').click();
   await finish(page);
   await expect(page.getByTestId('review.finish.verdict.approve')).toBeDisabled();
@@ -193,7 +228,8 @@ test('approves, then signs off again with Request changes', async ({ page }) => 
   await page.getByTestId('review.finish.post').click();
   await expect(page.getByTestId('review.finish.result')).toContainText('Request changes');
   await page.getByTestId('review.finish.close').click();
-  await expect(page.getByTestId('review.pulls.item.128')).toContainText('Changes requested');
+  await page.getByTestId('review.session.back').click();
+  await expect(page.getByTestId('review.pulls.item.128')).toContainText('you asked for changes');
 });
 
 test('offers only Comment only on your own pull request', async ({ page }) => {
@@ -216,8 +252,10 @@ test('offers only Comment only on your own pull request', async ({ page }) => {
 test('says the head moved on #132 and starts over at the new head', async ({ page }) => {
   await openReview(page);
   await startSession(page, 132);
-  await page.getByTestId('review.pulls.refresh').click();
+  await refresh(page);
   await expect(page.getByTestId('review.banner.headMoved')).toContainText('d4c3b2a');
+  // Start over is in the page's ··· menu.
+  await page.getByTestId('review.session.header.more').click();
   await page.getByTestId('review.banner.startOver').click();
   await page.getByTestId('shell.dialog.confirm').click();
   await expect(page.getByTestId('review.banner.headMoved')).toHaveCount(0);
@@ -257,8 +295,8 @@ test('shows every empty state', async ({ page }) => {
   await chooseRepository(page, 'https://github.com/acme/blog');
   await expect(page.getByTestId('review.empty.noPulls')).toContainText('acme/blog has no open pull requests');
   await chooseRepository(page, 'acme/shop');
-  await expect(page.getByTestId('review.empty.noSelection')).toBeVisible();
-  await page.getByTestId('review.pulls.filter.mine').click();
+  await expect(page.getByTestId('review.pulls.list')).toBeVisible();
+  await filter(page, 'mine');
   await expect(items(page)).toHaveCount(1);
   // The recent repositories are in the picker.
   await page.getByTestId('review.repo.picker').click();
@@ -270,18 +308,20 @@ test('passes axe on the list, a session and the finish dialog', async ({ page })
   await openReview(page);
   expect(await serious(page, '[data-testid="review.view"]')).toEqual([]);
   await startSession(page, 128);
+  await page.getByTestId('review.step.refunds').hover();
   await page.getByTestId('review.step.refunds.fail').click();
   expect(await serious(page, '[data-testid="review.view"]')).toEqual([]);
   await finish(page);
-  await expect(page.getByTestId('review.finish.text.review')).toBeVisible();
+  await showPreview(page);
   expect(await serious(page, '[data-testid="review.finish.dialog"]')).toEqual([]);
 });
 
-test('passes axe on the pull list in Graphite, with a pull request selected', async ({ page }) => {
+test('passes axe on the pull list in Graphite, with a row active', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
   await openReview(page, { settings: { 'appearance.theme': 'dark', 'appearance.darkTheme': 'graphite' } });
-  await openPull(page, 128);
-  await expect(page.getByTestId('review.pulls.item.128')).toHaveAttribute('aria-selected', 'true');
+  await page.getByTestId('review.pulls.list').focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByTestId('review.pulls.item.131')).toHaveAttribute('aria-selected', 'true');
   expect(await serious(page, '[data-testid="review.pulls.list"]')).toEqual([]);
 });
 
@@ -303,9 +343,10 @@ for (const [theme, kind] of [
     await page.getByTestId('review.step.sign-in-as-the-seeded-admin.pass').click();
     await page.getByTestId('review.step.refunds.fail').click();
     await page.getByTestId('review.step.refunds.note').fill('Second order stays paid');
+    await page.getByTestId('review.step.refunds.note').blur();
     await page.screenshot({ path: testInfo.outputPath(`review-session-${theme}.png`) });
     await finish(page);
-    await expect(page.getByTestId('review.finish.text.review')).toBeVisible();
+    await expect(page.getByTestId('review.finish.post')).toBeEnabled();
     await page.screenshot({ path: testInfo.outputPath(`review-finish-${theme}.png`) });
     await page.getByTestId('review.finish.close').click();
     await openPull(page, 131);

@@ -1,57 +1,84 @@
 <script setup lang="ts">
 import { CommonButton } from '@suite/ui-kit';
-import { computed, onMounted, shallowRef, useId, watch } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onMounted, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { useConnectionsStore } from '#app/shell/stores/connections';
+import { useSettingsStore } from '#app/shell/stores/settings';
+import { useWorkspaceStore } from '#app/shell/stores/workspace';
 import { useCore, useShell } from '#app/shell/use-shell';
 import { connectionActions } from '../composables/actions';
-import {
-  layoutTree,
-  matches,
-  useConnectionsTreeStore,
-  type DropPosition,
-  type TreeFilter,
-  type TreeRow,
-} from '../stores/tree';
+import { useProjectSections } from '../composables/projects';
+import { layoutTree, useConnectionsTreeStore, type DropPosition, type TreeRow } from '../stores/tree';
+import { useConnectionsUiStore } from '../stores/ui';
 import ConnectionTree from './ConnectionTree.vue';
 import ConnectionsOverlay from './ConnectionsOverlay.vue';
-import ProjectSection from './ProjectSection.vue';
 import FirstRun from './start/FirstRun.vue';
-import ImportPanel from './start/ImportPanel.vue';
-import KeyboardPanel from './start/KeyboardPanel.vue';
-import RecentCards from './start/RecentCards.vue';
+import ImportNotice from './start/ImportNotice.vue';
 import StartFilter from './start/StartFilter.vue';
 import StartHeader from './start/StartHeader.vue';
 import { LINK } from './start/styles';
 
-// The database applet's start page (WP 1.11 scope item 1, spec 03 §4; redesigned to the approved design of
-// 2026-10-18): the header, search and the environment filter, "Jump back in", every saved connection in its groups, and
-// a side column (This project, Bring your connections, Keyboard). With no connections and no groups it is the first
-// run instead. It also hosts the feature's dialogs while no connection is open.
+// The database applet's start page (WP 1.11 scope item 1, spec 03 §4; UI design pass UI-4a, board NebList): the list
+// of databases, grouped by project, under a page header and "Find a database", with a quiet notice when other apps
+// have connections to bring in. With no connections and no groups it is the first run instead. While the connection
+// form is open, the form is the page (board NebAdd). It also hosts the feature's dialogs while no connection is open.
+const ConnectionForm = defineAsyncComponent(() => import('./ConnectionForm.vue'));
+
 const ctx = useShell();
 const core = useCore();
 const { t } = useI18n();
 const store = useConnectionsStore();
 const tree = useConnectionsTreeStore();
+const ui = useConnectionsUiStore();
+const settings = useSettingsStore();
+const workspace = useWorkspaceStore();
 const actions = connectionActions(ctx);
 const now = shallowRef(new Date());
-const listTitleId = useId();
+const projects = useProjectSections(core);
+const engineNames = shallowRef<ReadonlyMap<string, string>>(new Map());
 
-const filter = computed<TreeFilter>(() => ({ query: tree.query, environment: tree.environment }));
-const filtering = computed(() => tree.query.trim() !== '' || tree.environment !== null);
-const rows = computed(() => layoutTree(store.connections, store.groups, tree.collapsed, filter.value));
-const matching = computed(() => store.connections.filter((c) => matches(c, filter.value)).length);
+const rows = computed(() =>
+  layoutTree(store.connections, store.groups, tree.collapsed, { query: tree.query }, projects.value),
+);
 const isEmpty = computed(() => store.connections.length === 0 && store.groups.length === 0);
 const groupChoices = computed(() => [...store.groups].sort((a, b) => a.name.localeCompare(b.name)));
 
-// An environment filter whose last connection went away would hide everything with no chip to undo it.
+/** "4 saved connections.", then how many belong to the window's Project when it has one. */
+const summary = computed(() => {
+  const saved = t(
+    'connections.welcome.summary',
+    { count: store.connections.length },
+    store.connections.length,
+  );
+  const active = settings.settings['labs.projects'] ? workspace.activeProject : null;
+  const project = active ? projects.value.find((p) => p.id === active.projectId) : undefined;
+  if (!project) return saved;
+  const count = project.connectionIds.filter((id) => store.byId(id) !== null).length;
+  return `${saved} ${t('connections.welcome.inProject', { count, project: project.name }, count)}`;
+});
+
+// The form is a page, not a dialog: closing it gives focus back to what opened it, as the dialog did, or else to Add a
+// database.
+let opener: string | null = null;
 watch(
-  () => tree.environment !== null && !store.connections.some((c) => c.environment === tree.environment),
-  (gone) => {
-    if (gone) tree.environment = null;
+  () => ui.form !== null,
+  async (open) => {
+    if (open) {
+      opener =
+        document.activeElement instanceof HTMLElement
+          ? (document.activeElement.dataset['testid'] ?? null)
+          : null;
+      return;
+    }
+    await nextTick();
+    const back = opener === null ? null : document.querySelector(`[data-testid="${CSS.escape(opener)}"]`);
+    opener = null;
+    (back instanceof HTMLElement
+      ? back
+      : document.querySelector<HTMLElement>('[data-testid="connections.welcome.new"]')
+    )?.focus();
   },
-  { immediate: true },
 );
 
 onMounted(() => {
@@ -60,6 +87,10 @@ onMounted(() => {
   if (performance.getEntriesByName('welcome-interactive').length === 0)
     requestAnimationFrame(() => performance.mark('welcome-interactive'));
   void tree.load(core).catch(() => undefined);
+  void core.drivers
+    .list()
+    .then((drivers) => (engineNames.value = new Map(drivers.map((d) => [d.engine, d.displayName]))))
+    .catch(() => undefined);
 });
 
 const open = (connectionId: string): void => {
@@ -68,7 +99,6 @@ const open = (connectionId: string): void => {
 const edit = (connectionId: string): void => void ctx.commands.execute('connections.edit', { connectionId });
 const clearFilters = (): void => {
   tree.query = '';
-  tree.environment = null;
 };
 const create = (groupId?: string): void =>
   void ctx.commands.execute('connections.new', groupId === undefined ? {} : { groupId });
@@ -85,7 +115,7 @@ function lastUngrouped(except: string): string | undefined {
 function drop(target: TreeRow, position: DropPosition): void {
   const dragged = tree.dragging;
   tree.dragging = null;
-  if (!dragged) return;
+  if (!dragged || target.kind === 'project' || target.kind === 'unlinked') return;
   if (target.kind === 'ungrouped') {
     const anchor = dragged.kind === 'connection' ? lastUngrouped(dragged.id) : undefined;
     if (anchor) void actions.moveConnection(dragged.id, { kind: 'connection', id: anchor }, 'after');
@@ -101,70 +131,46 @@ function drop(target: TreeRow, position: DropPosition): void {
 
 <template>
   <div class="flex min-h-0 flex-1 overflow-auto" data-testid="connections.welcome">
-    <FirstRun v-if="isEmpty" />
-    <div v-else class="mx-auto flex w-full max-w-[1200px] flex-col gap-[22px] px-10 py-[26px]">
-      <StartHeader />
+    <ConnectionForm v-if="ui.form" />
+    <FirstRun v-else-if="isEmpty" />
+    <div v-else class="mx-auto flex w-full max-w-[720px] flex-col gap-8 self-start px-6 pt-12 pb-14 sm:px-12">
+      <StartHeader :summary="summary" />
       <StartFilter />
-      <RecentCards v-if="!filtering" />
-      <div class="flex flex-col items-start gap-6 lg:flex-row">
-        <section :aria-labelledby="listTitleId" class="w-full min-w-0 flex-1">
-          <div class="mb-3 flex h-[22px] items-center gap-2">
-            <h2
-              :id="listTitleId"
-              class="m-0 text-[length:var(--suite-ui-font-size)] font-semibold"
-              data-testid="connections.list.title"
-            >
-              {{ filtering ? t('connections.list.results') : t('connections.list.all') }}
-            </h2>
-            <span class="text-text-3 text-xs tabular-nums" data-testid="connections.list.count">{{
-              filtering
-                ? t('connections.list.count', { shown: matching, total: store.connections.length })
-                : store.connections.length
-            }}</span>
-          </div>
-          <ConnectionTree
-            :rows="rows"
-            :groups="groupChoices"
-            :actions="actions"
-            :now="now"
-            @open="open"
-            @edit="edit"
-            @new-connection="create"
-            @toggle="(id) => tree.toggle(core, id)"
-            @drag-start="
-              (row) => (tree.dragging = { kind: row.kind === 'group' ? 'group' : 'connection', id: row.id })
-            "
-            @drag-end="tree.dragging = null"
-            @drop="drop"
+      <ConnectionTree
+        :rows="rows"
+        :groups="groupChoices"
+        :actions="actions"
+        :engine-names="engineNames"
+        :now="now"
+        @open="open"
+        @edit="edit"
+        @new-connection="create"
+        @toggle="(id) => tree.toggle(core, id)"
+        @drag-start="
+          (row) => (tree.dragging = { kind: row.kind === 'group' ? 'group' : 'connection', id: row.id })
+        "
+        @drag-end="tree.dragging = null"
+        @drop="drop"
+      >
+        <p class="text-text-3 m-0 px-4 py-7 text-center text-sm" data-testid="connections.tree.noMatches">
+          {{ t('connections.welcome.noMatches') }}
+          <CommonButton
+            variant="ghost"
+            :class="LINK"
+            data-testid="connections.tree.noMatches.clear"
+            @click="clearFilters"
+            >{{ t('connections.welcome.clearFilters') }}</CommonButton
           >
-            <p class="text-text-3 m-0 px-4 py-7 text-center text-sm" data-testid="connections.tree.noMatches">
-              {{ t('connections.welcome.noMatches') }}
-              <CommonButton
-                variant="ghost"
-                :class="LINK"
-                data-testid="connections.tree.noMatches.clear"
-                @click="clearFilters"
-                >{{ t('connections.welcome.clearFilters') }}</CommonButton
-              >
-              <CommonButton
-                variant="ghost"
-                :class="LINK"
-                data-testid="connections.tree.noMatches.new"
-                @click="create()"
-                >{{ t('connections.welcome.new') }}</CommonButton
-              >
-            </p>
-          </ConnectionTree>
-        </section>
-        <aside
-          :aria-label="t('connections.welcome.aside')"
-          class="flex w-full flex-none flex-col gap-3.5 lg:w-[300px]"
-        >
-          <ProjectSection @open="open" />
-          <ImportPanel variant="side" />
-          <KeyboardPanel />
-        </aside>
-      </div>
+          <CommonButton
+            variant="ghost"
+            :class="LINK"
+            data-testid="connections.tree.noMatches.new"
+            @click="create()"
+            >{{ t('connections.welcome.new') }}</CommonButton
+          >
+        </p>
+      </ConnectionTree>
+      <ImportNotice />
     </div>
     <ConnectionsOverlay />
   </div>

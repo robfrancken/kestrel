@@ -16,20 +16,21 @@ Projects are personal: they live on your computer. A team can share a Project's 
 
 {brand} only reads the folder: it never runs the project's code, and it never writes to the folder unless you ask it to save the [project file](#the-project-file). Under **Detected** it lists what it found: the framework (such as Laravel), the PHP and Node.js versions the project asks for, its Git remote and default branch.
 
-## The pickers
+## The Project switcher
 
-The title bar shows the window's Project and environment, and lets you change them. Each window has its own, so you can work on production in one window and on your local copy in another.
+The button at the top of the sidebar shows the window's Project and environment, such as **shop · Local**, with a small dot in the environment's colour. Click it to change them. Each window has its own, so you can work on production in one window and on your local copy in another.
 
-<DocsScreenshot name="project-picker" alt="The Project picker open, with No Project, the Projects shop, broken and old-shop (Folder missing), Open folder as Project… and Manage Projects…" caption="The Project picker" light-only />
+<DocsScreenshot name="project-picker" alt="The Project switcher open, with No Project, the Projects shop, broken and old-shop (Folder missing), Open folder as Project… and Manage Projects…" caption="The Project switcher" light-only />
 
-- **The Project picker** lists **No Project** and your Projects, then **Open folder as Project…** and **Manage Projects…**. A Project whose folder has gone shows **Folder missing** and can't be chosen until you [locate it](#when-a-folder-moves). Press <kbd>⌥⌘P</kbd> / <kbd>Ctrl+Alt+P</kbd> to **Switch Project…** from the keyboard.
-- **The environment picker**, next to it, shows once a Project is chosen. Its pill is the Project environment; the status bar's pill in {applet.database} is the open connection's, and the window colour follows the connection while one is open. It lists the Project's environments, each with its tag, and **Edit environments…**. Press <kbd>⌥⌘N</kbd> / <kbd>Ctrl+Alt+N</kbd> to **Switch environment…**.
+- **Projects** lists **No Project** and your Projects. A Project whose folder has gone shows **Folder missing** and can't be chosen until you [locate it](#when-a-folder-moves). Press <kbd>⌥⌘P</kbd> / <kbd>Ctrl+Alt+P</kbd> to open the switcher from the keyboard.
+- **Environments** shows once a Project is chosen: the Project's environments, each with its tag, and **Edit environments…**. The status bar's pill in {applet.database} is the open connection's environment, and the window colour follows the connection while one is open. <kbd>⌥⌘N</kbd> / <kbd>Ctrl+Alt+N</kbd> opens the switcher too.
+- **Open folder as Project…** and **Manage Projects…** close the menu.
 
-<DocsScreenshot name="environment-picker" alt="The environment picker open on shop, listing Local, Staging and Production with their tags, and Edit environments…" caption="The environment picker" light-only />
+<DocsScreenshot name="environment-picker" alt="The Project switcher open on shop, listing the Projects, then Local, Staging and Production with their tags, and Edit environments…" caption="The Project switcher with a Project chosen" light-only />
 
 The environment you choose decides:
 
-- **What comes first.** {applet.database}'s start page shows a **This project** card with the environment's connections, and {applet.code} lists the Project's scratchpads under **This project**. Nothing else is hidden.
+- **What comes first.** {applet.database}'s start page lists each Project's connections first, under the Project's name, and {applet.code} lists the Project's scratchpads under **This project**. Nothing else is hidden.
 - **Where the [command palette](./command-palette.md#verbs)'s verbs act**: `connect`, `open`, `timeline` and `tinker here` use this environment.
 - **How careful {brand} is.** Risky actions follow [the safety ladder](./safety.md) for the environment's tag, made stricter by any [team floor](./safety.md#team-floors) in the project file.
 - **How the window looks.** On staging and production the title bar takes the environment's colour, and production is always red. See [The window](./window.md#the-title-bar).

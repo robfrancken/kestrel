@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 
 import { openApp, test, type MockApp } from './_harness';
+import { siteTab } from './_harness/sites';
 
 // WP 13.17c (local sites Phase 3 plan §3.3, PR 12): the native services panel on the mock's `sites` scenario, a Mac
 // where Postgres 18 is installed and running, MySQL and Mailpit can be installed, and MariaDB and Redis have no build.
@@ -56,6 +57,7 @@ test('Postgres runs, and Open in database fills quick connect with its loopback 
   await expect(page.getByTestId('connections.form.body')).toBeVisible();
   await expect(page.getByTestId('connections.form.engine.postgres')).toHaveAttribute('aria-checked', 'true');
   await expect(page.getByTestId('connections.form.field.host')).toHaveValue('127.0.0.1');
+  await page.getByTestId('connections.form.more.toggle').click();
   await expect(page.getByTestId('connections.form.field.port')).toHaveValue('5432');
   await expect(page.getByTestId('connections.form.field.user')).toHaveValue('postgres');
 });
@@ -105,7 +107,7 @@ test('deleting an instance’s data needs its id typed', async ({ page }) => {
 test('shop’s Services tab lists the native MySQL its .env points at', async ({ page }) => {
   await openSites(page);
   await page.getByTestId(`sites.sidebar.site.${SHOP}`).click();
-  await page.getByTestId('sites.tabs.services').click();
+  await siteTab(page, 'services');
   await expect(page.getByTestId('sites.services.native.mysql-8.4')).toContainText('MySQL 8.4');
   await page.getByTestId('sites.services.native.open').click();
   await expect(page.getByTestId('sites.native.panel')).toBeVisible();

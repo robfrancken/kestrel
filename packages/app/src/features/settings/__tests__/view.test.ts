@@ -50,16 +50,20 @@ describe('settings view', () => {
     expect(byTestId('settings.section.fixture.settings')).not.toBeNull();
   });
 
-  it('opens with Mod+, and closes with Escape', async () => {
+  it('opens with Mod+, as a page in the main area, and Escape goes back (UI design pass §2)', async () => {
     app = await mountSettingsApp();
     key(',', { code: 'Comma', ctrlKey: true });
     await waitFor('settings.view');
     expect(app.shell.keymap.value.chordFor('settings.open')).toMatchObject({ ctrl: true, key: ',' });
+    expect(app.shell.workspace.page?.id).toBe('settings');
+    expect(byTestId('shell.page')?.contains(byTestId('settings.view'))).toBe(true);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
     byTestId('settings.search')?.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
     );
     await settle(50);
     expect(byTestId('settings.view')).toBeNull();
+    expect(app.shell.workspace.page).toBeNull();
     expect(app.shell.context.view.focus).toBe('other');
   });
 

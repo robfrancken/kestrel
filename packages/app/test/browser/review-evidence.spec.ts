@@ -184,7 +184,7 @@ test('exports the evidence into the folder typed in a browser, and names it in a
     { name: 'refund.png', mimeType: 'image/png', buffer: await drawn(page, 'image/png') },
   ]);
   await expect(thumbs(page, REFUNDS)).toHaveCount(1);
-  await page.getByTestId('review.session.menu').click();
+  await page.getByTestId('review.session.header.more').click();
   await page.getByTestId('review.evidence.export').click();
   await page.getByTestId('shell.dialog.input').fill('/Users/ana/Desktop');
   await page.getByTestId('shell.dialog.confirm').click();

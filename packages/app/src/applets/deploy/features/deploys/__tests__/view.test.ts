@@ -23,6 +23,7 @@ import {
   recipeCommands,
   runTone,
   shortSha,
+  targetWhere,
   stepName,
 } from '../composables/view';
 import { envSummary, isEnvName, onServer, preferredHostKey } from '../composables/env';
@@ -252,5 +253,18 @@ describe('the environment’s .env and deploy key', () => {
     expect(preferredHostKey([rsa, ed25519, ecdsa])).toEqual(ed25519);
     expect(preferredHostKey([rsa, ecdsa])).toEqual(ecdsa);
     expect(preferredHostKey([])).toBeNull();
+  });
+});
+
+describe('where a target deploys to', () => {
+  const t = (key: string, params?: Record<string, unknown>): string =>
+    `${key}${JSON.stringify(params ?? {})}`;
+  it('names the server and path, the server alone, or that none is linked', () => {
+    const server = { id: 's', name: 'shop-prod' };
+    expect(targetWhere({ server, settings: { path: '/var/www/shop' } }, t)).toBe(
+      'deploy.sidebar.where{"server":"shop-prod","path":"/var/www/shop"}',
+    );
+    expect(targetWhere({ server, settings: null }, t)).toBe('shop-prod');
+    expect(targetWhere({ server: null, settings: null }, t)).toBe('deploy.sidebar.noServer{}');
   });
 });

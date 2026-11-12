@@ -81,8 +81,8 @@ describe('hand-offs', () => {
     });
     await app.shell.commands.execute('deploy.openDeploy', { payload: { deployId } });
     await waitFor('deploy.run');
-    await until(() => textOf('deploy.run.state') === 'Waiting for approval', 15_000);
-    expect(textOf('deploy.plan')).toContain('Ready to deploy to Staging');
+    await until(() => byTestId('deploy.plan') !== null, 15_000);
+    expect(textOf('deploy.plan')).toContain('Deploy develop to Staging');
   });
 });
 
@@ -118,7 +118,7 @@ async function prepareStaging(target: TestApp): Promise<void> {
   await showDeploy(target, 'deploy.target.staging');
   await click('deploy.toolbar.deploy');
   await click('deploy.sheet.start');
-  await until(() => textOf('deploy.run.state') === 'Waiting for approval', 15_000);
+  await until(() => byTestId('deploy.plan') !== null, 15_000);
   await waitFor('deploy.plan');
 }
 

@@ -39,7 +39,7 @@ Click a thumbnail, or press <kbd>↩</kbd> / <kbd>Enter</kbd> on it, to open the
 
 ## Export evidence
 
-**Export evidence…**, in the session's **More actions** menu (also in the command palette), saves the session's screenshots and a report into a folder you choose. {applet.review} makes a new folder there, named after the pull request and the commit, such as `acme-shop-128-3f2a1c0`, and never writes into one that exists: a second export of the same session goes to `acme-shop-128-3f2a1c0-2`.
+**Export evidence…**, in the pull request page's **···** menu (also in the command palette), saves the session's screenshots and a report into a folder you choose. {applet.review} makes a new folder there, named after the pull request and the commit, such as `acme-shop-128-3f2a1c0`, and never writes into one that exists: a second export of the same session goes to `acme-shop-128-3f2a1c0-2`.
 
 The folder holds:
 

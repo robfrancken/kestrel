@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { appletName, brand, type BrandAppletId } from '@suite/brand';
+import { brand } from '@suite/brand';
 import {
   CommonBreadcrumb,
   CommonBreadcrumbItem,
@@ -13,18 +13,19 @@ import { Slash } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { appletLabel } from '../applet-label';
 import { DATABASE_APPLET } from '../stores/workspace';
 import { titleIsName, titleOf } from '../tabs/title';
 import { useShellInternal } from '../use-shell';
 
 // The title bar's breadcrumb (design-language design §3 item 1): the applet, the active connection, the active tab; on
-// Home, just the product's name. Segments truncate in a narrow window before anything else does; the tooltip shows
-// the whole path.
+// Home, just the product's name; on a page, its name. Segments truncate in a narrow window before anything else does;
+// the tooltip shows the whole path.
 const shell = useShellInternal();
 const { t } = useI18n();
 
 interface Crumb {
-  key: 'home' | 'applet' | 'connection' | 'tab';
+  key: 'home' | 'page' | 'applet' | 'connection' | 'tab';
   text: string;
   class: string;
   /** A name (the product's, an applet's, a connection's, an object's): never translated (WP 5.22). */
@@ -33,17 +34,14 @@ interface Crumb {
 
 const CURRENT = 'text-accent-strong font-semibold';
 const crumbs = computed((): Crumb[] => {
+  const page = shell.workspace.page && shell.registry.pages.get(shell.workspace.page.id);
+  if (page) return [{ key: 'page', text: t(page.title), class: CURRENT }];
   if (shell.workspace.home) return [{ key: 'home', text: brand.name, class: CURRENT, name: true }];
   const id = shell.workspace.activeApplet;
   const applet = shell.registry.applets.find((a) => a.id === id);
-  // The applet's name as brand.json has it; a test's own applet has only its title.
-  const name = Object.hasOwn(brand.applets, id)
-    ? appletName(id as BrandAppletId)
-    : applet
-      ? t(applet.title)
-      : '';
+  const label = applet ? appletLabel(applet, t) : null;
   const list: Crumb[] = [
-    { key: 'applet', text: name, class: CURRENT, name: Object.hasOwn(brand.applets, id) },
+    { key: 'applet', text: label?.name ?? '', class: CURRENT, name: label?.isName ?? false },
   ];
   const connection = id === DATABASE_APPLET ? shell.connections.active : null;
   if (connection) list.push({ key: 'connection', text: connection.name, class: 'text-text-2', name: true });

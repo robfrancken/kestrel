@@ -295,6 +295,15 @@ describe('the run view', () => {
     await openScratchpad(app, 'users');
     await app.shell.commands.execute('code.openRun', { runId: OLDER });
     expect((await waitFor('code.runView.banner')).textContent).toContain('read-only');
+    // Its code can't be edited, but the keyboard still reaches it (axe scrollable-region-focusable), as the
+    // scratchpad's editor does.
+    const content = (): Element | null => document.querySelector('[data-testid="code.runView"] .cm-content');
+    await until(() => content() !== null);
+    expect(content()?.getAttribute('contenteditable')).toBe('false');
+    expect(content()?.getAttribute('tabindex')).toBe('0');
+    expect(document.querySelector('[data-testid="code.editor"] .cm-content')?.getAttribute('tabindex')).toBe(
+      '0',
+    );
     await waitFor('code.value.root.summary');
     expect(byTestId('code.value.root.summary')?.textContent).toBe('3');
     expect(useWorkbenchTabsStore().activeRun?.runId).toBe(OLDER);

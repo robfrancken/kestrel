@@ -1,6 +1,6 @@
 # @suite/brand
 
-The product's identity: its name, its applets' names and its app icon. `brand.json` is the only file in the repository that names the product or an applet (`pnpm brand:check`). Code reads it through this package (`brand`, `appletName(id)`, `withBrand(text)`); text writes `{brand}` and `{applet.<id>}`.
+The product's identity: its name, its applets' names and its app icon. `brand.json` is the only file in the repository that names the product or an applet (`pnpm brand:check`). Code reads it through this package (`brand`, `appletName(id)`, `appletDescriptor(id)`, `withBrand(text)`); text writes `{brand}` and `{applet.<id>}`.
 
 ## The app icon
 

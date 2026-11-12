@@ -7,19 +7,20 @@ import type {
   CommandDefinition,
   FeatureDefinition,
   MenuContribution,
+  PageDefinition,
   PanelDefinition,
   ResultViewDefinition,
   SettingsSectionDefinition,
   StatusBarItemDefinition,
+  SidebarItemDefinition,
   TabTypeDefinition,
-  TitleBarItemDefinition,
 } from './types';
 import { isResultViewId } from './types';
 
 // The applet and feature registry (WP 0.4 item 3, spec 01 §3.2–3.3). Applets are discovered from
 // `applets/*/applet.ts`; features from `applets/<applet>/features/*/feature.ts` (they belong to that applet) and
 // `features/*/feature.ts` (suite-wide). A duplicate applet, feature, command, tab type, panel, result view, status bar
-// item or settings section throws at startup.
+// item, sidebar item, page or settings section throws at startup.
 
 /** A feature and the applet whose folder holds it (null: suite-wide). */
 export interface FeatureEntry {
@@ -40,7 +41,9 @@ export interface Registry {
   resultViews: readonly ResultViewDefinition[];
   statusBarItems: readonly StatusBarItemDefinition[];
   /** Sorted by `order`, then id. */
-  titleBarItems: readonly TitleBarItemDefinition[];
+  sidebarItems: readonly SidebarItemDefinition[];
+  /** By id. */
+  pages: ReadonlyMap<string, PageDefinition>;
   /** Suite-wide dialogs' hosts, in registration order. */
   overlays: readonly AsyncComponentLoader[];
   settingsSections: readonly SettingsSectionDefinition[];
@@ -92,7 +95,8 @@ export function buildRegistry(
   const panels: PanelDefinition[] = [];
   const resultViews: ResultViewDefinition[] = [];
   const statusBarItems: StatusBarItemDefinition[] = [];
-  const titleBarItems: TitleBarItemDefinition[] = [];
+  const sidebarItems: SidebarItemDefinition[] = [];
+  const pages = new Map<string, PageDefinition>();
   const overlays: AsyncComponentLoader[] = [];
   const settingsSections: SettingsSectionDefinition[] = [];
   const menus: MenuContribution[] = [];
@@ -143,9 +147,13 @@ export function buildRegistry(
       statusBarItems.push(item);
       appletOf.statusBarItem.set(item.id, applet);
     }
-    for (const item of feature.titleBarItems ?? []) {
-      claim('title bar item', item.id, feature.id);
-      titleBarItems.push(item);
+    for (const item of feature.sidebarItems ?? []) {
+      claim('sidebar item', item.id, feature.id);
+      sidebarItems.push(item);
+    }
+    for (const page of feature.pages ?? []) {
+      claim('page', page.id, feature.id);
+      pages.set(page.id, page);
     }
     overlays.push(...(feature.overlays ?? []));
     for (const section of feature.settingsSections ?? []) {
@@ -177,7 +185,8 @@ export function buildRegistry(
     panels: panels.sort(byOrder),
     resultViews: resultViews.sort(byOrder),
     statusBarItems: statusBarItems.sort(byOrder),
-    titleBarItems: titleBarItems.sort(byOrder),
+    sidebarItems: sidebarItems.sort(byOrder),
+    pages,
     overlays,
     settingsSections: settingsSections.sort(byOrder),
     menus,

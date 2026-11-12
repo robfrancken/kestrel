@@ -7,7 +7,6 @@ import {
   CAPTURE_LIMITS,
   EVIDENCE_PER_SESSION_MAX,
   EVIDENCE_TOTAL_MAX_BYTES,
-  suiteError,
   type BrowserChangeSchema,
   type EgressSource,
   type MainCaptureSchema,
@@ -18,7 +17,7 @@ import type { z } from 'zod';
 
 import { createBrowsers, type BrowserDeps, type ReviewProxy } from '../browser/service';
 import { base64, fixture } from '../evidence/__tests__/images';
-import { captureRow, harness, sha, shop, type Harness } from './fakes';
+import { captureRow, harness, projectData, sha, shop, type Harness } from './fakes';
 
 // Review Phase 3 plan §3.1 (PR 8, REVIEW-18): the review window's core side, with a fake main, proxy and gate. Opening
 // builds the window's lists from the session's target (and the hosts remembered for the repository), adds the window
@@ -36,15 +35,27 @@ interface World {
     calls: { method: string; params: Record<string, unknown> }[];
     capture: z.infer<typeof MainCaptureSchema>;
   };
-  proxy: { opened: string[]; closed: string[]; updated: [string, readonly string[]][]; stopped: number };
+  proxy: {
+    opened: string[];
+    closed: string[];
+    updated: [string, readonly string[]][];
+    stopped: number;
+    /** What the core gave the proxy to call with a refusal. */
+    blocked: (windowId: string, target: { host: string; port: number }) => void;
+  };
   rules: Map<string, { host: string; port: number }[]>;
   emitted: { origin: OriginPort; change: z.infer<typeof BrowserChangeSchema> }[];
   /** What `sites` answers per site id, and the ids the window asked it. */
   served: Record<string, string | null>;
   asked: string[];
+  /** The Project the pull request runs in, with its environment `local`. */
+  projectId: string;
 }
 
 const windowOf = (owner: EgressSource): string => (owner.kind === 'reviewWindow' ? owner.id : '');
+
+/** Lets the closes the core started on its own finish. */
+const settled = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 let roots: string[] = [];
 afterEach(() => {
@@ -74,7 +85,13 @@ function world(options: { openFails?: Error } = {}): World {
     return Promise.resolve(null);
   };
   const { openFails } = options;
-  const proxyState: World['proxy'] = { opened: [], closed: [], updated: [], stopped: 0 };
+  const proxyState: World['proxy'] = {
+    opened: [],
+    closed: [],
+    updated: [],
+    stopped: 0,
+    blocked: () => undefined,
+  };
   const proxy: ReviewProxy = {
     port: 54_321,
     open: (window) => void proxyState.opened.push(window.id),
@@ -91,11 +108,7 @@ function world(options: { openFails?: Error } = {}): World {
   const asked: string[] = [];
   const deps: BrowserDeps = {
     store: h.store,
-    session: (sessionId) => {
-      const row = h.store.reviewSessions.get(sessionId);
-      if (row === null) throw suiteError('NOT_FOUND', `Session ${sessionId} not found`);
-      return row;
-    },
+    session: (sessionId) => h.service.sessions.live(sessionId),
     evidence: h.service.evidence,
     main: {
       open: openFails === undefined ? call('open') : () => Promise.reject(openFails),
@@ -108,7 +121,10 @@ function world(options: { openFails?: Error } = {}): World {
         return Promise.resolve(main.capture);
       },
     },
-    startProxy: () => Promise.resolve(proxy),
+    startProxy: (blocked) => {
+      proxyState.blocked = blocked;
+      return Promise.resolve(proxy);
+    },
     siteUrl: (siteId) => {
       asked.push(siteId);
       return Promise.resolve(served[siteId] ?? null);
@@ -128,12 +144,19 @@ function world(options: { openFails?: Error } = {}): World {
     })(),
     now: () => h.clock.now,
   };
-  return { h, browsers: createBrowsers(deps), main, proxy: proxyState, rules, emitted, served, asked };
+  const browsers = createBrowsers(deps);
+  h.service.sessions.onChanged((sessionId) => browsers.sessionChanged(sessionId));
+  const projectId = h.store.projects.insert({ rootPath: '/work/shop', data: projectData() }).id;
+  return { h, browsers, main, proxy: proxyState, rules, emitted, served, asked, projectId };
 }
 
-async function sessionAt(w: World, url: string | null) {
+async function sessionAt(
+  w: World,
+  url: string | null,
+  where: { projectId?: string; environmentKey?: string } = {},
+) {
   const session = await w.h.service.sessions.start(
-    { repository: shop, number: 128, checklist: { kind: 'builtIn' } },
+    { repository: shop, number: 128, checklist: { kind: 'builtIn' }, ...where },
     w.h.signal,
   );
   if (url !== null) w.h.service.sessions.update(session.id, { target: { kind: 'url', url } });
@@ -274,14 +297,23 @@ describe('opening a review window', () => {
   });
 });
 
-/** A site in the store, serving at `url` (or not, for null): a branch site of `branch`, or a main site for null. */
-function siteOf(w: World, id: string, branch: string | null, url: string | null): string {
+/**
+ * A site in the store, serving at `url` (or not, for null): a branch site of `branch`, or a main site for null, in the
+ * world's Project and its `local` environment unless `where` says otherwise.
+ */
+function siteOf(
+  w: World,
+  id: string,
+  branch: string | null,
+  url: string | null,
+  where: { projectId?: string | null; environmentKey?: string | null } = {},
+): string {
   const site = w.h.store.sites.insert({
     name: `shop · ${branch ?? 'main'}`,
     slug: id,
     rootPath: `/work/${id}`,
-    projectId: null,
-    environmentKey: null,
+    projectId: where.projectId === undefined ? w.projectId : where.projectId,
+    environmentKey: where.environmentKey === undefined ? 'local' : where.environmentKey,
     phpSetting: '',
     processes: {},
     branch:
@@ -302,8 +334,16 @@ function siteOf(w: World, id: string, branch: string | null, url: string | null)
   return site.id;
 }
 
-async function sessionAtSite(w: World, branch: string, siteId: string | null) {
-  const session = await sessionAt(w, null);
+async function sessionAtSite(
+  w: World,
+  branch: string,
+  siteId: string | null,
+  where: { projectId?: string; environmentKey?: string } = {
+    projectId: w.projectId,
+    environmentKey: 'local',
+  },
+) {
+  const session = await sessionAt(w, null, where);
   w.h.service.sessions.update(session.id, { target: { kind: 'site', branch, siteId } });
   return session;
 }
@@ -357,6 +397,36 @@ describe('opening a review window on a branch site', () => {
     }
     expect(w.asked).toEqual([]);
     expect(w.main.calls).toEqual([]);
+  });
+
+  it('never opens a branch site but the pull request’s own, pr-<number> (security review of #585)', async () => {
+    const w = world();
+    const siteId = siteOf(w, 'feature', 'feature', 'http://feature.shop.localhost:8180');
+    const session = await sessionAtSite(w, 'feature', siteId);
+    await expect(w.browsers.open(session.id, app)).rejects.toMatchObject({ data: { reason: 'noTarget' } });
+    expect(w.asked).toEqual([]);
+  });
+
+  it('never opens a branch site outside the session’s Project and environment (security review of #585)', async () => {
+    const w = world();
+    const elsewhere = w.h.store.projects.insert({ rootPath: '/work/other', data: projectData() }).id;
+    const sites = [
+      siteOf(w, 'other-project', 'pr-128', 'http://a.shop.localhost:8180', { projectId: elsewhere }),
+      siteOf(w, 'other-env', 'pr-128', 'http://b.shop.localhost:8180', { environmentKey: 'staging' }),
+    ];
+    for (const siteId of sites) {
+      const session = await sessionAtSite(w, 'pr-128', siteId);
+      await expect(w.browsers.open(session.id, app)).rejects.toMatchObject({ data: { reason: 'noTarget' } });
+    }
+    // A session with no Project has no branch site of its own.
+    const site = siteOf(w, 'feature', 'pr-128', 'http://pr-128.shop.localhost:8180');
+    const restarted = await w.h.service.sessions.start(
+      { repository: shop, number: 128, checklist: { kind: 'builtIn' }, restart: true },
+      w.h.signal,
+    );
+    w.h.service.sessions.update(restarted.id, { target: { kind: 'site', branch: 'pr-128', siteId: site } });
+    await expect(w.browsers.open(restarted.id, app)).rejects.toMatchObject({ data: { reason: 'noTarget' } });
+    expect(w.asked).toEqual([]);
   });
 
   it('judges the URL sites gives as it judges a typed one: never a metadata address or plain http off this machine', async () => {
@@ -500,6 +570,47 @@ describe('driving a review window', () => {
       ['app', 'blocked', null],
       ['app', 'navigated', 'http://shop.localhost:8180/a?code=…'],
     ]);
+  });
+
+  it('lists an IPv6 address the proxy refused with its brackets (security review of #586)', async () => {
+    const { w, browser } = await opened();
+    w.proxy.blocked(browser.id, { host: '::1', port: 8025 });
+    w.proxy.blocked(browser.id, { host: 'cdn.acme.example', port: 443 });
+    expect(w.browsers.list(app)[0]?.blocked).toEqual([
+      { host: 'cdn.acme.example', port: 443, count: 1 },
+      { host: '[::1]', port: 8025, count: 1 },
+    ]);
+  });
+
+  it('closes the window when its session starts over, and tells the window that opened it', async () => {
+    const { w, browser } = await opened();
+    const restarted = await w.h.service.sessions.start(
+      { repository: shop, number: 128, checklist: { kind: 'builtIn' }, restart: true },
+      w.h.signal,
+    );
+    await settled();
+    expect(w.browsers.list(app)).toEqual([]);
+    expect(w.main.calls.at(-1)).toEqual({ method: 'close', params: { browserId: browser.id } });
+    expect(w.proxy.closed).toEqual([browser.id]);
+    expect(w.rules.has(browser.id)).toBe(false);
+    expect(w.emitted.at(-1)?.change).toEqual({ browserId: browser.id, reason: 'closed' });
+    w.h.service.sessions.update(restarted.id, {
+      target: { kind: 'url', url: 'http://shop.localhost:8180/' },
+    });
+    expect((await w.browsers.open(restarted.id, app)).sessionId).toBe(restarted.id);
+  });
+
+  it('closes the window when its session’s target changes, so opening it again goes to the new one', async () => {
+    const { w, session, browser } = await opened();
+    w.h.service.sessions.update(session.id, { environment: { browser: 'Chromium' } });
+    await settled();
+    expect(w.browsers.list(app).map((b) => b.id)).toEqual([browser.id]);
+    w.h.service.sessions.update(session.id, { target: { kind: 'url', url: 'http://shop.localhost:9000/' } });
+    await settled();
+    expect(w.browsers.list(app)).toEqual([]);
+    expect(w.emitted.at(-1)?.change).toEqual({ browserId: browser.id, reason: 'closed' });
+    const again = await w.browsers.open(session.id, app);
+    expect(again).toMatchObject({ url: 'http://shop.localhost:9000/', loopback: ['shop.localhost:9000'] });
   });
 
   it('forgets a window main says closed even when the rest of the event fails its schema', async () => {

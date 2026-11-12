@@ -59,8 +59,13 @@ export interface FeatureDefinition {
   /** Views of a query result, shown as sub-tabs of the query tab's results area (WP 5.15). */
   resultViews?: ResultViewDefinition[];
   statusBarItems?: StatusBarItemDefinition[];
-  /** Items at the left of the title bar (suite integration §5.1); the projects feature's show only with `labs.projects` on. */
-  titleBarItems?: TitleBarItemDefinition[];
+  /**
+   * Items at the top of the app's sidebar, above Home (UI design pass §1.1): the projects feature's Project switcher,
+   * which shows only with `labs.projects` on.
+   */
+  sidebarItems?: SidebarItemDefinition[];
+  /** Full pages in the main area, in front of Home or the applet (UI design pass §1.6): Settings, Projects. */
+  pages?: PageDefinition[];
   /** Rendered next to the app at all times, for a suite-wide feature's dialogs (no connection or applet needed). */
   overlays?: AsyncComponentLoader[];
   settingsSections?: SettingsSectionDefinition[];
@@ -309,9 +314,10 @@ export interface StatusBarItemDefinition {
   when?(ctx: ContextKeys): boolean;
 }
 
-export interface TitleBarItemDefinition {
+export interface SidebarItemDefinition {
   id: string;
   order: number;
+  /** Receives the prop `collapsed`: true while the sidebar shows icons only (a narrow window). */
   component: AsyncComponentLoader;
 }
 
@@ -320,6 +326,34 @@ export interface TitleBarItemDefinition {
  * AI. An applet's sections are listed under Tools instead, together on that applet's page.
  */
 export type SettingsGroup = 'you' | 'safety' | 'projects' | 'ai';
+
+/** A page in the main area (UI design pass §1.6): something you spend time in, with a way back. */
+export interface PageDefinition {
+  /** 'feature' or 'feature.page', e.g. 'settings'. */
+  id: string;
+  /** i18n key: the page's name, for the main landmark and the title bar. */
+  title: string;
+  /** Receives the prop `params`: what `pages.open` was given. */
+  component: AsyncComponentLoader;
+}
+
+/** The page on screen and what it was opened with. */
+export interface OpenPage {
+  id: string;
+  params: unknown;
+}
+
+export interface PageService {
+  /**
+   * Shows a page in the main area, in front of Home or the applet, which stay as they were behind it; it replaces a
+   * page already open. Throws NOT_FOUND for an id no feature registered.
+   */
+  open(id: string, params?: unknown): void;
+  /** Back to where you were: Home or the applet behind the page. Does nothing without a page. */
+  back(): void;
+  /** Reactive: the page on screen, or null. */
+  current(): OpenPage | null;
+}
 
 export interface SettingsSectionDefinition {
   id: string;
@@ -415,6 +449,8 @@ export interface FeatureContext {
   links: LinkService;
   /** Home's sections (home design §2). */
   home: HomeService;
+  /** Full pages in the main area (UI design pass §1.6). */
+  pages: PageService;
 }
 
 export interface TabService {
@@ -428,7 +464,8 @@ export interface TabService {
   find(predicate: (tab: TabState) => boolean): TabState | null;
   /**
    * Reactive. The tab is on screen (WP 5.14): the front tab of a pane that shows, in the active connection, with the
-   * database applet on screen and Home closed. The active tab is one of these; with split panes there can be more.
+   * database applet on screen and neither Home nor a page in front. The active tab is one of these; with split panes
+   * there can be more.
    */
   visible(tabId: string): boolean;
 }

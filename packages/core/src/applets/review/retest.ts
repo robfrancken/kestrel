@@ -70,7 +70,7 @@ export interface Retest {
 }
 
 export function createRetest(deps: ReviewDeps, sessions: Sessions): Retest {
-  const { store, events } = deps;
+  const { store } = deps;
   const comparisons = new Map<string, RawComparison>();
 
   /** GitHub's comparison of two commits, from memory when it was asked before (at most COMPARISONS_MAX kept). */
@@ -211,8 +211,8 @@ export function createRetest(deps: ReviewDeps, sessions: Sessions): Retest {
         current.id,
         carried.map((kept) => ({ ...kept, updatedAt: at })),
       );
-      events.broadcast('review.sessions.changed', { sessionId: current.id, reason: 'superseded' });
-      events.broadcast('review.sessions.changed', { sessionId: next.id, reason: 'created' });
+      sessions.announce(current.id, 'superseded');
+      sessions.announce(next.id, 'created');
       return sessions.view(next);
     },
   };

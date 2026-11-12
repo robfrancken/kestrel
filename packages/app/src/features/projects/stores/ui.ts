@@ -17,9 +17,8 @@ export const useProjectsUiStore = defineStore('projects.ui', () => {
   const timelineFilter = shallowRef<TimelineFilter>({});
   /** The folder picked for "Open folder as Project…", while its dialog is open. */
   const openFolder = shallowRef<string | null>(null);
-  /** The Project picker's and the environment picker's menus. */
-  const projectMenu = shallowRef(false);
-  const environmentMenu = shallowRef(false);
+  /** The sidebar's Project switcher menu: the Projects, then the active Project's environments. */
+  const switcherMenu = shallowRef(false);
   /** The Server form: null closed, 'new' to create, else a Server id. Linking: the environment a new Server joins. */
   const serverForm = shallowRef<{
     serverId: string | null;
@@ -47,8 +46,7 @@ export const useProjectsUiStore = defineStore('projects.ui', () => {
     timelineFilter,
     showTimeline,
     openFolder,
-    projectMenu,
-    environmentMenu,
+    switcherMenu,
     serverForm,
     showOverview,
   };

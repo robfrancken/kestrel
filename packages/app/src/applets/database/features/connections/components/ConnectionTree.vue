@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { EnvironmentTag } from '@suite/contracts';
 import { CommonButton } from '@suite/ui-kit';
-import { ChevronDown, ChevronRight, Folder, Plus } from '@lucide/vue';
+import { ChevronDown, ChevronRight, Plus } from '@lucide/vue';
 import { computed, nextTick, shallowRef, useId } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -13,16 +13,19 @@ import { useCount } from './start/count';
 import ConnectionCells from './tree/ConnectionCells.vue';
 import TreeRowMenu from './tree/TreeRowMenu.vue';
 
-// The saved connections as a WAI-ARIA tree (spec 03 §9) laid out in columns (start-page design): Name, Where, Safety,
-// Last used. Arrows move, Right/Left expand and collapse, Enter connects (or toggles a group), F2 edits or renames,
-// Delete deletes, Shift+F10 or the context-menu key opens the row's menu. A click on a connection's name or a double
-// click on its row connects; a click on a group's header toggles it. Rows drag onto groups and "Not in a group" (move
-// inside) and onto connections (place before or after). The column headers are for sighted users only: each row is
-// named by its own text (1.0 audit SR-1), and a group's count and environments are its description.
+// The saved connections as a WAI-ARIA tree (spec 03 §9), as calm rows over hairlines (UI-4a, board NebList): each
+// Project's databases under its name, then the rest under "Not in a project" in the user's groups. Arrows move,
+// Right/Left expand and collapse, Enter connects (or toggles a heading), F2 edits or renames, Delete deletes, Shift+F10
+// or the context-menu key opens the row's menu. A click on a connection's name or a double click on its row connects;
+// a click on a heading toggles it. Rows drag onto groups and "Not in a group" (move inside) and onto connections
+// (place before or after); a Project's heading and "Not in a project" take no drops. Each row is named by its own text
+// (1.0 audit SR-1), and a heading's count and environments are its description.
 const props = defineProps<{
   rows: readonly TreeRow[];
   groups: readonly { id: string; name: string }[];
   actions: ConnectionActions;
+  /** Engine display names by id (drivers.list). */
+  engineNames: ReadonlyMap<string, string>;
   now: Date;
 }>();
 const emit = defineEmits<{
@@ -38,23 +41,31 @@ const emit = defineEmits<{
 const { t } = useI18n();
 const count = useCount();
 
-/** The columns after the name; the header and every connection row share them (tree/ConnectionCells.vue). */
-const COLUMNS = 'grid-cols-[minmax(0,1.3fr)_minmax(0,1.45fr)_148px_78px_28px]';
-
 const summary = (row: { count: number; environments: EnvironmentTag[] }): string =>
   t('connections.tree.summary', {
     connections: count(row.count),
     environments: row.environments.map((e) => t(`shell.environment.${e}`)).join(', '),
   });
-/** A connection's name lines up under its group's chevron; a nested group steps in. */
-const indent = (row: TreeRow): string =>
-  `${(row.kind === 'connection' ? Math.max(0, row.depth - 2) : row.depth - 1) * 16}px`;
-const rowName = (row: TreeRow): string =>
-  row.kind === 'group'
-    ? row.group.name
-    : row.kind === 'connection'
-      ? row.connection.name
-      : t('connections.tree.ungrouped');
+/** A connection lines up under its group's name; a nested group steps in. A Project's heading takes no step. */
+const sectioned = computed(() => props.rows[0]?.kind === 'project');
+const indent = (row: TreeRow): string => {
+  const depth = row.depth - (sectioned.value ? 1 : 0);
+  return `${(row.kind === 'connection' ? Math.max(0, depth - 2) : Math.max(0, depth - 1)) * 16}px`;
+};
+const rowName = (row: TreeRow): string => {
+  switch (row.kind) {
+    case 'project':
+      return row.name;
+    case 'unlinked':
+      return t('connections.tree.unlinked');
+    case 'group':
+      return row.group.name;
+    case 'ungrouped':
+      return t('connections.tree.ungrouped');
+    case 'connection':
+      return row.connection.name;
+  }
+};
 
 const focusedId = shallowRef<string | null>(null);
 const menuFor = shallowRef<string | null>(null);
@@ -71,7 +82,7 @@ const treeId = useId();
 const partId = (index: number, part: string): string => `${treeId}-${index}-${part}`;
 const labelledBy = (row: TreeRow, index: number): string =>
   row.kind === 'connection'
-    ? ['name', 'environment', 'target'].map((part) => partId(index, part)).join(' ')
+    ? ['name', 'about', 'target'].map((part) => partId(index, part)).join(' ')
     : partId(index, 'name');
 
 const rowEl = (id: string): HTMLElement | null =>
@@ -90,6 +101,11 @@ function activate(row: TreeRow): void {
 }
 
 const isHeader = (row: TreeRow): row is Exclude<TreeRow, { kind: 'connection' }> => row.kind !== 'connection';
+/** A Project's heading or "Not in a project": a section, not a group of the user's. */
+const isSection = (row: TreeRow): boolean => row.kind === 'project' || row.kind === 'unlinked';
+/** Rows with a menu: connections and the user's groups. */
+const hasMenu = (row: TreeRow): row is Extract<TreeRow, { kind: 'connection' | 'group' }> =>
+  row.kind === 'connection' || row.kind === 'group';
 
 function onKey(event: KeyboardEvent, row: TreeRow, index: number): void {
   // Keys inside the row (its menu button) are the button's.
@@ -134,10 +150,10 @@ function onKey(event: KeyboardEvent, row: TreeRow, index: number): void {
       return;
     case 'ContextMenu':
       event.preventDefault();
-      if (row.kind !== 'ungrouped') menuFor.value = row.id;
+      if (hasMenu(row)) menuFor.value = row.id;
       return;
     case 'F10':
-      if (event.shiftKey && row.kind !== 'ungrouped') {
+      if (event.shiftKey && hasMenu(row)) {
         event.preventDefault();
         menuFor.value = row.id;
       }
@@ -160,6 +176,7 @@ function onDragStart(event: DragEvent, row: TreeRow): void {
 }
 
 function onDragOver(event: DragEvent, row: TreeRow): void {
+  if (isSection(row)) return;
   event.preventDefault();
   dropTarget.value = { id: row.id, position: positionOf(event, row) };
 }
@@ -167,6 +184,7 @@ function onDragOver(event: DragEvent, row: TreeRow): void {
 function onDrop(event: DragEvent, row: TreeRow): void {
   event.preventDefault();
   dropTarget.value = null;
+  if (isSection(row)) return;
   emit('drop', row, positionOf(event, row));
 }
 
@@ -181,138 +199,123 @@ const setMenu = (id: string, open: boolean): void => {
 </script>
 
 <template>
-  <div class="border-line bg-surface-1 overflow-hidden rounded-lg border">
+  <slot v-if="rows.length === 0" />
+  <div
+    v-else
+    role="tree"
+    :aria-label="t('connections.tree.label')"
+    class="grid"
+    data-testid="connections.tree"
+  >
     <div
-      class="border-line text-text-3 grid h-[34px] items-center gap-3 border-b pr-2.5 pl-3.5 text-[calc(var(--suite-ui-font-size)*11.5/13)] font-medium"
-      :class="COLUMNS"
-      aria-hidden="true"
-      data-testid="connections.tree.columns"
+      v-for="(row, index) in rows"
+      :key="row.id"
+      role="treeitem"
+      :aria-level="row.depth"
+      :aria-expanded="isHeader(row) ? row.expanded : undefined"
+      :aria-labelledby="labelledBy(row, index)"
+      :aria-describedby="isHeader(row) ? partId(index, 'summary') : undefined"
+      :tabindex="row.id === tabStop ? 0 : -1"
+      :draggable="hasMenu(row)"
+      class="group/row text-text-2 focus-visible:ring-ring flex min-w-0 cursor-default items-center outline-none focus-visible:ring-2 focus-visible:ring-inset"
+      :class="[
+        row.kind === 'connection'
+          ? 'border-line-faint hover:bg-surface-3 h-14 gap-4 rounded-sm border-b px-2'
+          : isSection(row)
+            ? 'h-9 items-end gap-2 px-2 pb-1.5 not-first:mt-5'
+            : 'border-line-faint hover:bg-surface-3 h-10 gap-2 border-b px-2',
+        {
+          'border-t-primary border-t-2': dropTarget?.id === row.id && dropTarget.position === 'before',
+          'border-b-primary border-b-2': dropTarget?.id === row.id && dropTarget.position === 'after',
+          'bg-accent-soft': dropTarget?.id === row.id && dropTarget.position === 'inside',
+        },
+      ]"
+      :data-testid="`connections.tree.row.${row.id}`"
+      @focus="focusedId = row.id"
+      @keydown="onKey($event, row, index)"
+      @click="isHeader(row) && emit('toggle', row.id)"
+      @dblclick="row.kind === 'connection' && emit('open', row.id)"
+      @contextmenu.prevent="hasMenu(row) && (menuFor = row.id)"
+      @dragstart="onDragStart($event, row)"
+      @dragover="onDragOver($event, row)"
+      @dragleave="dropTarget = null"
+      @drop="onDrop($event, row)"
+      @dragend="onDragEnd"
     >
-      <span class="pl-9">{{ t('connections.tree.columns.name') }}</span>
-      <span>{{ t('connections.tree.columns.where') }}</span>
-      <span>{{ t('connections.tree.columns.safety') }}</span>
-      <span class="text-right">{{ t('connections.tree.columns.lastUsed') }}</span>
-      <span />
-    </div>
-    <slot v-if="rows.length === 0" />
-    <div
-      v-else
-      role="tree"
-      :aria-label="t('connections.tree.label')"
-      class="grid"
-      data-testid="connections.tree"
-    >
-      <div
-        v-for="(row, index) in rows"
-        :key="row.id"
-        role="treeitem"
-        :aria-level="row.depth"
-        :aria-expanded="isHeader(row) ? row.expanded : undefined"
-        :aria-labelledby="labelledBy(row, index)"
-        :aria-describedby="isHeader(row) ? partId(index, 'summary') : undefined"
-        :tabindex="row.id === tabStop ? 0 : -1"
-        :draggable="row.kind !== 'ungrouped'"
-        class="group/row border-line-faint text-text-2 focus-visible:ring-ring min-w-0 cursor-default border-t outline-none focus-visible:ring-2 focus-visible:ring-inset"
-        :class="[
-          row.kind === 'connection'
-            ? `hover:bg-surface-3 grid h-10 items-center gap-3 pr-2.5 pl-3.5 ${COLUMNS}`
-            : 'hover:bg-accent-soft flex h-9 items-center gap-2 pr-2.5 pl-2',
-          {
-            'border-t-primary border-t-2': dropTarget?.id === row.id && dropTarget.position === 'before',
-            'border-b-primary border-b-2': dropTarget?.id === row.id && dropTarget.position === 'after',
-            'bg-accent-soft': dropTarget?.id === row.id && dropTarget.position === 'inside',
-          },
-        ]"
-        :data-testid="`connections.tree.row.${row.id}`"
-        @focus="focusedId = row.id"
-        @keydown="onKey($event, row, index)"
-        @click="isHeader(row) && emit('toggle', row.id)"
-        @dblclick="row.kind === 'connection' && emit('open', row.id)"
-        @contextmenu.prevent="row.kind !== 'ungrouped' && (menuFor = row.id)"
-        @dragstart="onDragStart($event, row)"
-        @dragover="onDragOver($event, row)"
-        @dragleave="dropTarget = null"
-        @drop="onDrop($event, row)"
-        @dragend="onDragEnd"
-      >
-        <template v-if="isHeader(row)">
-          <span class="flex min-w-0 items-center gap-2" :style="{ paddingLeft: indent(row) }">
-            <CommonButton
-              variant="ghost"
-              size="icon-xs"
-              tabindex="-1"
-              class="text-text-3"
-              :aria-label="row.expanded ? t('connections.tree.collapse') : t('connections.tree.expand')"
-              :title="row.expanded ? t('connections.tree.collapse') : t('connections.tree.expand')"
-              :data-testid="`connections.tree.toggle.${row.id}`"
-              @click.stop="emit('toggle', row.id)"
-            >
-              <ChevronDown v-if="row.expanded" class="size-3.5" />
-              <ChevronRight v-else class="size-3.5" />
-            </CommonButton>
-            <Folder v-if="row.kind === 'group'" class="text-text-3 size-3.5 shrink-0" aria-hidden="true" />
-            <span
-              :id="partId(index, 'name')"
-              :translate="row.kind === 'group' ? 'no' : undefined"
-              class="text-text truncate text-[calc(var(--suite-ui-font-size)*12.5/13)] font-semibold"
-              >{{ rowName(row) }}</span
-            >
-          </span>
+      <template v-if="isHeader(row)">
+        <span class="flex min-w-0 items-center gap-1.5" :style="{ paddingLeft: indent(row) }">
           <span
-            class="text-text-3 text-xs tabular-nums"
-            aria-hidden="true"
-            data-testid="connections.tree.count"
-            >{{ row.count }}</span
+            :id="partId(index, 'name')"
+            :translate="row.kind === 'group' || row.kind === 'project' ? 'no' : undefined"
+            class="truncate"
+            :class="isSection(row) ? 'text-text-3 text-xs font-medium' : 'text-text font-medium'"
+            >{{ rowName(row) }}</span
           >
-          <span class="ml-1 flex gap-[3px]" aria-hidden="true" data-testid="connections.tree.environments">
-            <span
-              v-for="environment in row.environments"
-              :key="environment"
-              class="size-1.5 rounded-full"
-              :style="{ background: `var(--env-${environment})` }"
-            />
-          </span>
-          <span :id="partId(index, 'summary')" class="sr-only">{{ summary(row) }}</span>
-          <span class="flex-1" />
           <CommonButton
             variant="ghost"
             size="icon-xs"
             tabindex="-1"
             class="text-text-3"
-            :aria-label="t('connections.tree.newConnectionIn', { name: rowName(row) })"
-            :title="t('connections.tree.newConnectionIn', { name: rowName(row) })"
-            :data-testid="`connections.tree.add.${row.id}`"
-            @click.stop="emit('newConnection', row.kind === 'group' ? row.id : undefined)"
+            :class="
+              isSection(row) ? 'opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100' : ''
+            "
+            :aria-label="row.expanded ? t('connections.tree.collapse') : t('connections.tree.expand')"
+            :title="row.expanded ? t('connections.tree.collapse') : t('connections.tree.expand')"
+            :data-testid="`connections.tree.toggle.${row.id}`"
+            @click.stop="emit('toggle', row.id)"
           >
-            <Plus class="size-3.5" />
+            <ChevronDown v-if="row.expanded" class="size-3.5" />
+            <ChevronRight v-else class="size-3.5" />
           </CommonButton>
-        </template>
-        <ConnectionCells
-          v-else
-          :connection="row.connection"
-          :now="now"
-          :indent="indent(row)"
-          :ids="{
-            name: partId(index, 'name'),
-            environment: partId(index, 'environment'),
-            target: partId(index, 'target'),
-          }"
-          @open="emit('open', row.id)"
-        />
-        <TreeRowMenu
-          v-if="row.kind !== 'ungrouped'"
-          :open="menuFor === row.id"
-          :row="row"
-          :name="rowName(row)"
-          :groups="groups"
-          :actions="actions"
-          @update:open="(open: boolean) => setMenu(row.id, open)"
-          @new-connection="(groupId) => emit('newConnection', groupId)"
-          @failure="(failure) => (menuFailure = failure)"
-        />
-        <span v-else />
-      </div>
-      <ErrorDialog v-model:failure="menuFailure" />
+        </span>
+        <span :id="partId(index, 'summary')" class="sr-only">{{ summary(row) }}</span>
+        <span class="flex-1" />
+        <span
+          v-if="!isSection(row)"
+          class="text-text-3 text-xs tabular-nums"
+          aria-hidden="true"
+          data-testid="connections.tree.count"
+          >{{ row.count }}</span
+        >
+        <CommonButton
+          v-if="!isSection(row)"
+          variant="ghost"
+          size="icon-xs"
+          tabindex="-1"
+          class="text-text-3 opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100"
+          :aria-label="t('connections.tree.newConnectionIn', { name: rowName(row) })"
+          :title="t('connections.tree.newConnectionIn', { name: rowName(row) })"
+          :data-testid="`connections.tree.add.${row.id}`"
+          @click.stop="emit('newConnection', row.kind === 'group' ? row.id : undefined)"
+        >
+          <Plus class="size-3.5" />
+        </CommonButton>
+      </template>
+      <ConnectionCells
+        v-else
+        :connection="row.connection"
+        :engine-name="engineNames.get(row.connection.engine) ?? row.connection.engine"
+        :now="now"
+        :indent="indent(row)"
+        :ids="{
+          name: partId(index, 'name'),
+          about: partId(index, 'about'),
+          target: partId(index, 'target'),
+        }"
+        @open="emit('open', row.id)"
+      />
+      <TreeRowMenu
+        v-if="hasMenu(row)"
+        :open="menuFor === row.id"
+        :row="row"
+        :name="rowName(row)"
+        :groups="groups"
+        :actions="actions"
+        @update:open="(open: boolean) => setMenu(row.id, open)"
+        @new-connection="(groupId) => emit('newConnection', groupId)"
+        @failure="(failure) => (menuFailure = failure)"
+      />
     </div>
+    <ErrorDialog v-model:failure="menuFailure" />
   </div>
 </template>
