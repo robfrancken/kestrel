@@ -1,0 +1,23 @@
+{
+  "throughApp": {
+    "category": "Through the app",
+    "command": {
+      "inspectRowAsModel": "Open this row as a model",
+      "fixThroughApp": "Fix this through the app"
+    },
+    "name": {
+      "inspect": "Row of {table}",
+      "fix": "Fix in {table}"
+    },
+    "comment": {
+      "inspect": "Loads the row through its Eloquent model, so you can look at its relations and accessors.",
+      "fix": "Applies the staged change through the Eloquent model, so its mutators, events and observers run.",
+      "model": "The model class is a guess from the table name: change it if the app names it differently.",
+      "dryRun": "It starts as a dry run: check the writes it shows before you apply them. Model observers can still send mail, queue jobs and make HTTP calls for real."
+    },
+    "error": {
+      "place": "This can't run through the app",
+      "code": "This can't be written as PHP: a key or value is binary or cut off, or a JSON or time-zone value the model's casts would change"
+    }
+  }
+}

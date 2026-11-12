@@ -9,6 +9,7 @@ import { useI18n } from 'vue-i18n';
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
 import { dialectOf } from '#app/shared/dialect';
 import { ReviewDialog, type ReviewLabels } from '#app/shared/edits';
+import { fixAction } from '#app/shared/through-app';
 import { useSettingsStore } from '#app/shell/stores/settings';
 import type { TabOf } from '#app/shell/types';
 import { foreignKeyLabels } from '#app/shared/foreign-keys';
@@ -74,6 +75,15 @@ const pickerColumns = computed(() => [...foreignKeys.pickerColumns.value]);
 const pickerLabels = computed(() => foreignKeyLabels(t, 'tableBrowser.foreignKeys.picker'));
 
 const pending = computed(() => edits.pending.value);
+// Workflow #4, beside Review: the staged change through the Project's Laravel app.
+const fix = computed(() =>
+  pending.value > 0
+    ? fixAction(shell, edits, () => ({
+        ref: controller.payload.value.ref,
+        keyColumns: controller.keyColumns.value ?? [],
+      }))
+    : null,
+);
 const reviewLabels = computed<ReviewLabels>(() => ({
   title: t('tableBrowser.review.title'),
   description: t('tableBrowser.review.description', { table: table.value }),
@@ -181,6 +191,7 @@ onBeforeUnmount(() => {
       :edit-disabled-reason="editDisabledReason"
       :row-edits="notEditable !== 'asyncMutations'"
       :has-selection="hasSelection"
+      :fix="fix"
       @refresh="controller.refresh()"
       @toggle-filters="controller.setFiltersOpen(!controller.payload.value.filtersOpen)"
       @add-row="editing.addRow()"

@@ -7,7 +7,7 @@ import ShortcutHint from '#app/shared/components/ShortcutHint.vue';
 import type { ResultEditing } from './use-result-editing';
 
 // An editable result's actions in its header bar (WP 3.1): add and delete rows, the pending-changes badge, review &
-// commit and discard.
+// commit, Fix this through the app (workflow #4) and discard.
 const props = defineProps<{ editing: ResultEditing; resultId: string }>();
 const { t } = useI18n();
 const pending = computed(() => props.editing.edits.pending.value);
@@ -40,6 +40,16 @@ const deleteBlocked = computed(() => {
       <CommonButton class="h-6 text-xs" :data-testid="id('review')" @click="editing.review.start()">
         {{ t('query.edits.review') }}
         <ShortcutHint command-id="query.commitEdits" aria-hidden="true" />
+      </CommonButton>
+      <CommonButton
+        v-if="editing.fix.value"
+        variant="ghost"
+        class="h-6 text-xs"
+        :disabled-reason="editing.fix.value.reason"
+        :data-testid="id('fixThroughApp')"
+        @click="editing.fix.value.run()"
+      >
+        {{ t('database.throughApp.fix') }}
       </CommonButton>
       <CommonButton
         variant="ghost"
