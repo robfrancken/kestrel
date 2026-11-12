@@ -132,11 +132,16 @@ describe('the store', () => {
   let next: SystemPreview;
   let listed: SystemChange[];
   let applied: SystemChange;
+  /** What the ports toggle's confirm answers. */
+  let confirmed: boolean;
+  let confirms: string[];
 
   beforeEach(() => {
     setActivePinia(createPinia());
     calls = [];
     next = preview();
+    confirmed = true;
+    confirms = [];
     const record =
       (name: string, answer: () => unknown) =>
       (params: unknown): Promise<unknown> => {
@@ -159,14 +164,21 @@ describe('the store', () => {
         },
       },
       toasts: { show: () => undefined },
+      dialogs: {
+        confirm: ({ title }: { title: string }) => {
+          confirms.push(title);
+          return Promise.resolve(confirmed);
+        },
+      },
       i18n: { t: (key: string) => key },
     } as unknown as FeatureContext);
   });
 
-  it('toggles ports without a system change straight from its preview’s hash', async () => {
+  it('toggles ports without a system change from its preview’s hash, once confirmed', async () => {
     const store = useSystemStore();
     await store.load();
     await store.toggle('lowPorts');
+    expect(confirms).toEqual(['sites.system.ports.confirmTitle.on']);
     expect(calls).toEqual([
       'list {}',
       'preview {"kind":"lowPorts"}',
@@ -174,6 +186,17 @@ describe('the store', () => {
       'list {}',
     ]);
     expect(store.dialog).toBeNull();
+  });
+
+  it('changes nothing when the ports toggle’s confirm is cancelled', async () => {
+    confirmed = false;
+    const store = useSystemStore();
+    await store.load();
+    await store.toggle('lowPorts');
+    expect(confirms).toEqual(['sites.system.ports.confirmTitle.on']);
+    expect(calls).toEqual(['list {}', 'preview {"kind":"lowPorts"}']);
+    expect(store.dialog).toBeNull();
+    expect(store.changes[0]?.state).toBe('off');
   });
 
   it('opens the preview instead when a toggle’s preview has steps: nothing runs unseen', async () => {

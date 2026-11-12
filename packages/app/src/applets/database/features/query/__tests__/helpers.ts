@@ -12,6 +12,7 @@ import {
   waitFor as waitForTestId,
   type TestApp,
 } from '#app/shell/__tests__/harness';
+import type { FeatureDefinition } from '#app/shell/types';
 import type { QueryTab } from '../composables/tab-controller';
 import feature, { type NewTabArgs } from '../feature';
 import catalog from '../locales/en.json';
@@ -27,10 +28,12 @@ export async function mountQuery(
     storage?: StorageLike;
     scenario?: 'default' | 'huge' | 'files';
     open?: boolean;
+    /** Mounted beside the query feature. */
+    features?: FeatureDefinition[];
   } = {},
 ): Promise<TestApp> {
   const app = await mountTestApp({
-    features: [{ feature, applet: 'database' }],
+    features: [{ feature, applet: 'database' }, ...(options.features ?? [])],
     catalogs: [catalog],
     ...(options.storage ? { storage: options.storage } : {}),
     ...(options.scenario ? { scenario: options.scenario } : {}),
