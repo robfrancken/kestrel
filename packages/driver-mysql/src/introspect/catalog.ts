@@ -29,6 +29,17 @@ export type CatalogSession = Pick<MysqlSession, 'server' | 'connection' | 'curre
   readonly introspect?: IntrospectOptions;
 };
 
+/** The session, reporting each query to `opts.onStatement` when there is one. */
+export const reporting = (session: CatalogSession, opts?: IntrospectOptions): CatalogSession =>
+  opts?.onStatement
+    ? {
+        server: session.server,
+        connection: session.connection,
+        currentDatabase: () => session.currentDatabase(),
+        introspect: opts,
+      }
+    : session;
+
 export function queryText(session: CatalogSession, sql: string): Promise<TextRow[]> {
   return reportStatement(
     session.introspect,
@@ -49,18 +60,6 @@ export function queryRecords(session: CatalogSession, sql: string): Promise<Reco
     },
     (rows) => rows.length,
   );
-}
-
-/** The session, reporting each query to `opts.onStatement` when there is one. */
-export function reportingSession(session: CatalogSession, opts?: IntrospectOptions): CatalogSession {
-  return opts?.onStatement
-    ? {
-        server: session.server,
-        connection: session.connection,
-        currentDatabase: () => session.currentDatabase(),
-        introspect: opts,
-      }
-    : session;
 }
 
 function rawQuery(session: CatalogSession, sql: string): Promise<{ rows: TextRow[]; names: string[] }> {

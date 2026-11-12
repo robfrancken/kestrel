@@ -5,6 +5,7 @@ import type { Flavor } from '../flavor';
 import { killSql } from './kill';
 import { literal, stringLiteral } from './literals';
 import { quoteIdentifier, qualify } from './quote';
+import { securityMysql } from '../security/ddl';
 import { rowChangesSql } from './row-changes';
 import { countSql, selectSql } from './select';
 import { structureSql, type StructureContext } from './structure';
@@ -21,6 +22,10 @@ export interface MysqlDialectOptions {
   version: number | null;
   noBackslashEscapes: boolean | null;
   managed?: ServerInfo['managed'];
+  /** WP 5.11: `@@partial_revokes` as the session read it at connect; null or absent when unknown. */
+  partialRevokes?: boolean | null;
+  /** WP 5.11: whether the session's sql_mode has NO_AUTO_CREATE_USER; null or absent when unknown. */
+  noAutoCreateUser?: boolean | null;
 }
 
 export function createMysqlDialect({
@@ -28,6 +33,8 @@ export function createMysqlDialect({
   version,
   noBackslashEscapes,
   managed = null,
+  partialRevokes = null,
+  noAutoCreateUser = null,
 }: MysqlDialectOptions): Dialect {
   const lit = (value: Parameters<Dialect['literal']>[0]) => literal(value, noBackslashEscapes);
   const ctx: StructureContext = {
@@ -53,6 +60,7 @@ export function createMysqlDialect({
     explain: (sql) => `EXPLAIN ${sql}`,
     typeCatalog: () => typeCatalog(flavor),
     kill: (target) => killSql(target, { rds: managed === 'rds', literal: lit }),
+    security: (op) => securityMysql(op, { flavor, version, str: ctx.str, partialRevokes, noAutoCreateUser }),
     parameterStyle: 'questionMark',
   };
 }

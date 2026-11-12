@@ -1,3 +1,4 @@
+import { appletName, type BrandAppletId } from '@suite/brand';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import databaseApplet from '#app/applets/database/applet';
@@ -105,6 +106,18 @@ describe('keymap editor', () => {
     expect(row('fixture.hello', 'binding')?.textContent).toContain('Ctrl+Alt+H');
     expect(row('fixture.hello', 'source')?.textContent).toContain('Default');
     expect(row('app.toggleTheme', 'binding')?.textContent).toContain('Not bound');
+  });
+
+  it('names the applet each Switch applet row goes to, so the nine rows differ', async () => {
+    app = await mountSettingsApp();
+    await openKeymap(app);
+    const titles = Array.from({ length: 9 }, (_, i) =>
+      row(`app.switchApplet${i + 1}`, 'title')?.textContent?.trim(),
+    );
+    expect(new Set(titles).size).toBe(9);
+    const first = app.shell.registry.applets[0]!.id as BrandAppletId;
+    expect(titles[0]).toBe(`Switch to ${appletName(first)}`);
+    expect(titles[8]).toBe('Switch to applet 9');
   });
 
   it('draws a binding as a keycap', async () => {
@@ -237,7 +250,9 @@ describe('keymap editor', () => {
       applets: discoverApplets(),
       features: discoverFeatures(),
       catalogs: discoverFeatureLocales(),
-      settings: { 'keymap.overrides': { 'query.cancel': { key: 'Mod+Enter' }, 'app.closeTab': { key: 'Mod+R' } } },
+      settings: {
+        'keymap.overrides': { 'query.cancel': { key: 'Mod+Enter' }, 'app.closeTab': { key: 'Mod+R' } },
+      },
     });
     const keymap = app.shell.keymap.value;
     expect(keymap.clashing('query.cancel')).toContain('query.run');

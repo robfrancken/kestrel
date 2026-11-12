@@ -24,6 +24,8 @@ interface PacketTap {
 }
 
 const EMPTY_FIELD: FieldInfo = { columnType: 6, characterSet: 63, flags: 0, columnLength: 0 };
+/** MySQL 8.0.16 added partial_revokes. */
+const PARTIAL_REVOKES_SINCE = 80016;
 
 export class MysqlSession implements DriverSession {
   server: MysqlServerInfo;
@@ -108,8 +110,23 @@ export class MysqlSession implements DriverSession {
       typeof v === 'string' || typeof v === 'number' ? String(v) : '',
     );
     const info = serverInfoFor(version ?? '', comment ?? '', basedir ?? '');
+    const { partialRevokes } = this.server;
     this.server = { ...info, flavor: flavorOf(info, this.flavor), sqlMode: sqlMode ?? '' };
+    this.server.partialRevokes =
+      partialRevokes === undefined ? await this.readPartialRevokes() : partialRevokes;
     this.backendId = id ?? null;
+  }
+
+  /** `@@partial_revokes`, which only MySQL 8.0.16 and later has (connect.ts, MysqlServerInfo). */
+  private async readPartialRevokes(): Promise<boolean | null> {
+    if (this.server.flavor !== 'mysql' || (this.server.versionNumber ?? 0) < PARTIAL_REVOKES_SINCE)
+      return false;
+    try {
+      const value = (await this.query('SELECT @@GLOBAL.partial_revokes'))[0]?.[0];
+      return value === 1 || value === '1' || value === true || value === 'ON';
+    } catch {
+      return null;
+    }
   }
 
   /** Runs one internal statement and returns its rows as CellValues (introspection, session setup). */

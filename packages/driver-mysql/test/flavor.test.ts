@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import type { Connection } from 'mysql2';
+import { describe, expect, it, vi } from 'vitest';
 
 import { detectFlavor, parseVersionNumber, serverInfoFor } from '../src/flavor';
+import { MysqlSession } from '../src/session';
 
 // `@@version` and `@@version_comment` as the five test servers report them (test/env).
 describe('detectFlavor', () => {
@@ -39,5 +41,51 @@ describe('detectFlavor', () => {
     ).toBe('rds');
     expect(serverInfoFor('8.0.43', 'MySQL Community Server - GPL', '/usr/').managed).toBeNull();
     expect(serverInfoFor('8.0.43', 'MySQL Community Server - GPL').managed).toBeNull();
+  });
+});
+
+// WP 5.11 (plan §2.2): MySQL 8.0.16 and later can read `%` and `_` in a grant's database name literally
+// (partial_revokes), so the security DDL needs to know. Read once, at connect.
+describe('MysqlSession.readServer: partial_revokes', () => {
+  const sessionAnswering = (version: string, comment: string, partialRevokes: string | Error) => {
+    const connection = { on: () => undefined, handlePacket: () => undefined };
+    const session = new MysqlSession(connection as unknown as Connection, 'mysql');
+    const sent: string[] = [];
+    vi.spyOn(session, 'query').mockImplementation((sql: string) => {
+      sent.push(sql);
+      if (sql.includes('partial_revokes'))
+        return partialRevokes instanceof Error
+          ? Promise.reject(partialRevokes)
+          : Promise.resolve([[partialRevokes]]);
+      return Promise.resolve([[version, comment, 'STRICT_TRANS_TABLES', '7']]);
+    });
+    return { session, sent };
+  };
+
+  it.each([
+    ['1', true],
+    ['0', false],
+  ])('reads it on MySQL 8.0.16 and later (%s)', async (value, expected) => {
+    const { session, sent } = sessionAnswering('8.4.6', 'MySQL Community Server - GPL', value);
+    await session.readServer();
+    expect(session.server.partialRevokes).toBe(expected);
+    await session.readServer();
+    expect(sent.filter((sql) => sql.includes('partial_revokes'))).toHaveLength(1);
+    expect(session.server.partialRevokes).toBe(expected);
+  });
+
+  it('has none before 8.0.16, on MariaDB, or when the server won’t say', async () => {
+    for (const [version, comment] of [
+      ['8.0.15', 'MySQL Community Server - GPL'],
+      ['11.8.3-MariaDB-ubu2404', 'mariadb.org binary distribution'],
+    ]) {
+      const { session, sent } = sessionAnswering(version ?? '', comment ?? '', '1');
+      await session.readServer();
+      expect(session.server.partialRevokes).toBe(false);
+      expect(sent.some((sql) => sql.includes('partial_revokes'))).toBe(false);
+    }
+    const { session } = sessionAnswering('8.4.6', '', new Error('no'));
+    await session.readServer();
+    expect(session.server.partialRevokes).toBeNull();
   });
 });

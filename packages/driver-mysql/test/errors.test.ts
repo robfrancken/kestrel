@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   mapConnectionError,
   mapQueryError,
+  PASSWORD_POLICY_HINT,
   PREPARED_UNSUPPORTED_HINT,
   syntaxErrorPosition,
 } from '../src/errors';
@@ -216,6 +217,72 @@ describe('mapQueryError: server activity (WP 5.10)', () => {
       code: 'NOT_FOUND',
       engineCode: '1094',
       data: { reason: 'processGone' },
+    });
+  });
+});
+
+// WP 5.11 (plan §2.2): an account statement the user lacks the privilege for names it, and a drop that a definer
+// stops says so.
+describe('mapQueryError: privileges and dependents', () => {
+  it.each([
+    [
+      1227,
+      '42000',
+      'Access denied; you need (at least one of) the CREATE USER privilege(s) for this operation',
+      'CREATE USER',
+    ],
+    [
+      1227,
+      '42000',
+      'Access denied; you need (at least one of) the SYSTEM_USER privilege(s) for this operation',
+      'SYSTEM_USER',
+    ],
+    [1410, '42000', 'You are not allowed to create a user with GRANT', 'CREATE USER'],
+    [1142, '42000', "SELECT command denied to user 'shop_app'@'%' for table 'user'", 'SELECT'],
+  ])('%i names the missing privilege', (errno, sqlState, message, privilege) => {
+    expect(mapQueryError(server(errno, sqlState, message), 'CREATE USER x')).toMatchObject({
+      code: 'QUERY_ERROR',
+      message,
+      data: { reason: 'missingPrivilege', privilege },
+    });
+  });
+
+  it('1044 on a statement is a missing privilege, not a failed sign-in', () => {
+    const message = "Access denied for user 'shop_app'@'%' to database 'mysql'";
+    expect(mapQueryError(server(1044, '42000', message), 'SELECT 1 FROM mysql.user')).toMatchObject({
+      code: 'QUERY_ERROR',
+      data: { reason: 'missingPrivilege', privilege: 'access to database mysql' },
+    });
+    expect(mapConnectionError(server(1044, '42000', message)).code).toBe('AUTH_FAILED');
+  });
+
+  it('1819 says the password policy refused the password', () => {
+    const message = 'Your password does not satisfy the current policy requirements';
+    expect(mapQueryError(server(1819, 'HY000', message), 'ALTER USER x')).toMatchObject({
+      code: 'QUERY_ERROR',
+      message,
+      hint: PASSWORD_POLICY_HINT,
+    });
+  });
+
+  it('a 1227 whose message names no privilege carries none', () => {
+    expect(mapQueryError(server(1227, '42000', 'Access denied'), 'X').data).toBeUndefined();
+  });
+
+  it('4006 has dependents', () => {
+    const message = "User 'x'@'%' is referenced as a definer account in a stored routine.";
+    expect(mapQueryError(server(4006, 'HY000', message), 'DROP USER x')).toMatchObject({
+      code: 'QUERY_ERROR',
+      message,
+      data: { reason: 'hasDependents' },
+    });
+  });
+
+  it('1396 keeps its message', () => {
+    const message = "Operation DROP USER failed for 'x'@'%'";
+    expect(mapQueryError(server(1396, 'HY000', message), 'DROP USER x')).toMatchObject({
+      code: 'QUERY_ERROR',
+      message,
     });
   });
 });

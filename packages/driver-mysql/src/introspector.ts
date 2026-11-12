@@ -1,6 +1,6 @@
 import type { IntrospectOptions, Introspector } from '@suite/driver-api';
 
-import { databaseOf, reportingSession } from './introspect/catalog';
+import { databaseOf, reporting } from './introspect/catalog';
 import { readCompletion } from './introspect/completion';
 import { databaseNodes, listDatabases } from './introspect/databases';
 import { readDdl } from './introspect/ddl';
@@ -14,7 +14,7 @@ import type { MysqlSession } from './session';
 // for the console log (SQL-12).
 
 export function createMysqlIntrospector(session: MysqlSession): Introspector {
-  const on = (opts?: IntrospectOptions) => reportingSession(session, opts);
+  const on = (opts?: IntrospectOptions) => reporting(session, opts);
   return {
     databases: (opts) => listDatabases(on(opts)),
     schemas: () => Promise.resolve([]),

@@ -1,7 +1,7 @@
 import { suiteError } from '@suite/contracts';
 import type { DriverDescriptor, DriverSession, IntrospectOptions } from '@suite/driver-api';
 
-import { reportingSession, type CatalogSession } from '../introspect/catalog';
+import { reporting, type CatalogSession } from '../introspect/catalog';
 import { MysqlSession } from '../session';
 import { listLocks } from './locks';
 import { listProcesses } from './processes';
@@ -20,7 +20,7 @@ type Descriptor = Required<
 function catalogOf(session: DriverSession, opts?: IntrospectOptions): CatalogSession {
   if (!(session instanceof MysqlSession))
     throw suiteError('INTERNAL', 'The MySQL driver was handed a session it did not open');
-  return reportingSession(session, opts);
+  return reporting(session, opts);
 }
 
 export const processListMysql: Descriptor['processList'] = (session, opts) =>

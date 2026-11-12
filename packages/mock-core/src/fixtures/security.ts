@@ -119,13 +119,14 @@ const SERVER_PRIVILEGES = [
   'REPLICATION SLAVE',
 ];
 
-/** A MySQL resource limit, where 0 means no limit. */
-const limit = (key: string, label: string): PrincipalAttributeSpec => ({
+/** A MySQL resource limit, where 0 means no limit, up to `max` (an unsigned int; a password's lifetime a smallint). */
+const limit = (key: string, label: string, max = 4_294_967_295): PrincipalAttributeSpec => ({
   key,
   label,
   kind: 'integer',
   principals: ['user'],
   min: 0,
+  max,
   unlimited: 0,
 });
 
@@ -183,7 +184,8 @@ function mysqlFamily(flavor: 'mysql' | 'mariadb'): SecurityCapabilities {
       limit('maxUpdatesPerHour', 'Updates per hour'),
       limit('maxConnectionsPerHour', 'Connections per hour'),
       limit('maxUserConnections', 'Simultaneous connections'),
-      limit('passwordLifetimeDays', 'Password lifetime (days)'),
+      // Not `passwordLifetimeDays`: the drivers' conformance group takes any key with "pass" in it for a password.
+      limit('expiresAfterDays', 'Password lifetime (days)', 65_535),
     ],
     membership: { admin: true, inherit: false, set: false },
     config: false,

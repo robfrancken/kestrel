@@ -45,6 +45,8 @@ const KILL_DENIED = 1095;
 const PRIVILEGE_DENIED = 1227;
 /** ER_UNSUPPORTED_PS: the statement can't run as a prepared statement. */
 const UNSUPPORTED_PREPARED = 1295;
+/** ER_CANNOT_USER_REFERENCED_AS_DEFINER: a view, routine, trigger or event names the account as its definer. */
+const DEFINER_DEPENDENTS = 4006;
 
 const SOCKET_CODES: Record<string, SuiteErrorCode> = {
   ECONNREFUSED: 'CONNECTION_REFUSED',
@@ -156,17 +158,36 @@ export function syntaxErrorPosition(sql: string, message: string): SyntaxPositio
   return at(covering ?? found[0] ?? 0);
 }
 
+/** ER_DBACCESS_DENIED_ERROR: a statement on a database the account has no privilege on (AUTH_FAILED at login only). */
+const DATABASE_DENIED = 1044;
+/** ER_NOT_VALID_PASSWORD: the server's password policy (validate_password, simple_password_check) refused it. */
+const PASSWORD_POLICY = 1819;
+export const PASSWORD_POLICY_HINT =
+  "The server's password policy refused this password: choose a longer one that mixes letters, digits and symbols.";
+
 /**
- * The privilege a refusal names (WP 5.10): what killing another account's thread needs (1095, in each flavour's
- * name for it), or the one a 1227 asks for. Of several, the first that isn't SUPER, which both engines deprecate.
+ * The privilege a refusal names, as the server names it:
+ * - 1095, killing another account's thread (WP 5.10): CONNECTION_ADMIN, in each flavour's name for it;
+ * - 1227 "you need (at least one of) the CREATE USER privilege(s)": of several, the first that isn't SUPER, which both
+ *   engines deprecate;
+ * - 1142 "SELECT command denied to user …", 1044 "Access denied for user … to database 'shop'", and 1410, creating an
+ *   account with GRANT (WP 5.11).
  */
 export function missingPrivilege(errno: number, message: string, flavor: Flavor): string | null {
   if (errno === KILL_DENIED) return flavor === 'mariadb' ? 'CONNECTION ADMIN' : 'CONNECTION_ADMIN';
-  if (errno !== PRIVILEGE_DENIED) return null;
-  const named = /you need \(at least one of\) the (.+?) privilege\(s\)/i.exec(message)?.[1];
-  if (!named) return null;
-  const privileges = named.split(/\s*,\s*|\s+or\s+/).filter((name) => name !== '');
-  return privileges.find((name) => name !== 'SUPER') ?? privileges[0] ?? null;
+  if (errno === PRIVILEGE_DENIED) {
+    const named = /the (.+?) privilege\(s\)/.exec(message)?.[1];
+    if (!named) return null;
+    const privileges = named.split(/\s*,\s*|\s+or\s+/).filter((name) => name !== '');
+    return privileges.find((name) => name !== 'SUPER') ?? privileges[0] ?? null;
+  }
+  if (errno === DATABASE_DENIED) {
+    const database = /to database '(.*)'/.exec(message)?.[1];
+    return database === undefined ? 'access to the database' : `access to database ${database}`;
+  }
+  if (errno === 1142) return /^([A-Z][A-Z ]*?) command denied/.exec(message)?.[1] ?? null;
+  if (errno === 1410) return 'CREATE USER';
+  return null;
 }
 
 /**
@@ -195,5 +216,11 @@ export function mapQueryError(
     return suiteError('NOT_FOUND', message, { ...extras, data: { reason: 'processGone' } });
   const privilege = missingPrivilege(errno, message, flavor);
   if (privilege !== null) extras.data = { reason: 'missingPrivilege', privilege };
-  return suiteError(ERRNO_CODES[errno] ?? 'QUERY_ERROR', message, extras);
+  if (errno === DEFINER_DEPENDENTS) extras.data = { reason: 'hasDependents' };
+  if (errno === PASSWORD_POLICY) extras.hint = PASSWORD_POLICY_HINT;
+  return suiteError(
+    errno === DATABASE_DENIED ? 'QUERY_ERROR' : (ERRNO_CODES[errno] ?? 'QUERY_ERROR'),
+    message,
+    extras,
+  );
 }
