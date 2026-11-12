@@ -13,6 +13,7 @@ import {
   CommonMoreFold,
 } from '@suite/ui-kit';
 import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 
 import ErrorBlock from '../components/ErrorBlock.vue';
 import SqlPreview from '../components/SqlPreview.vue';
@@ -39,6 +40,7 @@ const props = withDefaults(
   { changes: () => [], warnings: () => [], error: null, loading: false, busy: false, settings: undefined },
 );
 const emit = defineEmits<{ commit: []; discard: []; cancel: [] }>();
+const { t } = useI18n();
 
 const DEFAULT_SETTINGS: EditorSettings = {
   fontFamily: '',
@@ -80,12 +82,12 @@ const inWords = computed(() => props.changes.length > 0);
             <span class="min-w-0 flex-1 break-words">
               <span v-if="line.op === 'delete'">{{ labels.deleted }}</span>
               <template v-for="(cell, j) in line.cells" :key="cell.column">
-                <span v-if="j > 0">, </span>
+                <span v-if="j > 0">{{ `${t('shell.edits.separator')} ` }}</span>
                 <span translate="no">{{ cell.column }}</span
                 >{{ ' '
                 }}<template v-if="cell.before !== null"
                   ><del class="text-text-3" translate="no">{{ cell.before }}</del
-                  ><span> → </span></template
+                  ><span>{{ ` ${t('shell.edits.becomes')} ` }}</span></template
                 ><span :translate="cell.after === null ? undefined : 'no'">{{
                   cell.after ?? labels.defaultValue
                 }}</span>

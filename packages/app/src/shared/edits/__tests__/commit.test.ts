@@ -4,7 +4,9 @@ import type { CoreClient } from '@suite/rpc';
 import { mount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 import { defineComponent, h, nextTick } from 'vue';
+import { createI18n } from 'vue-i18n';
 
+import en from '#app/shell/locales/en.json';
 import type { ExecutionConfirmService, ServiceRegistry } from '#app/shell/types';
 import { createEditCommit } from '../commit';
 import ReviewDialog from '../ReviewDialog.vue';
@@ -172,6 +174,8 @@ describe('createEditCommit', () => {
 });
 
 describe('ReviewDialog', () => {
+  // Its punctuation (", ", "→") is the shell's.
+  const i18n = createI18n({ legacy: false, locale: 'en', messages: { en } });
   const labels = {
     title: 'Review changes',
     description: 'These statements run in one transaction.',
@@ -202,6 +206,7 @@ describe('ReviewDialog', () => {
       {
         attachTo: document.body,
         global: {
+          plugins: [i18n],
           stubs: {
             ErrorBlock: {
               props: ['error'],
@@ -239,6 +244,14 @@ describe('ReviewDialog', () => {
             changes: [
               { op: 'update', key: '10482', cells: [{ column: 'status', before: 'paid', after: 'shipped' }] },
               { op: 'update', key: '10480', cells: [{ column: 'total', before: '5', after: null }] },
+              {
+                op: 'update',
+                key: '10478',
+                cells: [
+                  { column: 'status', before: 'paid', after: 'shipped' },
+                  { column: 'total', before: '5', after: '6' },
+                ],
+              },
               { op: 'insert', key: '', cells: [{ column: 'status', before: null, after: 'new' }] },
               { op: 'delete', key: '10479', cells: [] },
             ],
@@ -252,7 +265,7 @@ describe('ReviewDialog', () => {
             },
           }),
       }),
-      { attachTo: document.body },
+      { attachTo: document.body, global: { plugins: [i18n] } },
     );
     await nextTick();
     const rows = [...document.querySelectorAll('[data-testid="edits.review.change"]')].map((li) =>
@@ -265,6 +278,7 @@ describe('ReviewDialog', () => {
     expect(rows).toEqual([
       '10482 status paid → shipped',
       '10480 total 5 → default',
+      '10478 status paid → shipped, total 5 → 6',
       'New row status new',
       '10479 Deleted',
     ]);
