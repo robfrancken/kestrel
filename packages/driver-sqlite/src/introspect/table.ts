@@ -64,11 +64,17 @@ const FOREIGN_KEY_COLUMNS =
 const INDEX_COLUMNS = 'l.name, l."unique" AS is_unique, l.origin, l.partial, x.sql';
 const KEY_COLUMNS = 'k.cid, k.name, k."desc" AS descending';
 const XINFO_COLUMNS = 'c.cid, c.name, c.type, c."notnull" AS not_null, c.dflt_value, c.pk, c.hidden';
+/** One table's or view's columns. */
+const COLUMNS_OF_ONE = `SELECT ${XINFO_COLUMNS} FROM pragma_table_xinfo(?) c WHERE c.hidden <> 1 ORDER BY c.cid`;
 
 /** `rows` grouped by `key`, in their order. */
 function groupBy(rows: QueryRow[], key: (row: QueryRow) => string): Map<string, QueryRow[]> {
   const out = new Map<string, QueryRow[]>();
-  for (const row of rows) out.set(key(row), [...(out.get(key(row)) ?? []), row]);
+  for (const row of rows) {
+    const group = out.get(key(row));
+    if (group) group.push(row);
+    else out.set(key(row), [row]);
+  }
   return out;
 }
 
@@ -261,10 +267,7 @@ export async function tableStructure(
   const isView = stored.type === 'view';
   const facts = parseTableSql(isView ? '' : stored.sql);
   const [shape] = isView ? [] : await run('SELECT wr, strict FROM pragma_table_list(?)', [ref.name]);
-  const columns = await run(
-    `SELECT ${XINFO_COLUMNS} FROM pragma_table_xinfo(?) c WHERE c.hidden <> 1 ORDER BY c.cid`,
-    [ref.name],
-  );
+  const columns = await run(COLUMNS_OF_ONE, [ref.name]);
   const foreignKeys = isView ? [] : await foreignKeysOf(run, ref.name, facts);
   const indexes = isView
     ? []
@@ -299,29 +302,50 @@ export async function tableStructure(
   return structureOf(ref, rows, info);
 }
 
-/** The tables `m` objects() lists, joined to `pragmas`. */
-const joined = (pragmas: string): string => `sqlite_schema m ${pragmas} WHERE m.type = 'table' AND ${LISTED}`;
+/** The tables (or views) `m` objects() lists, joined to `pragmas`. */
+const joined = (pragmas: string, type: 'table' | 'view' = 'table'): string =>
+  `sqlite_schema m ${pragmas} WHERE m.type = '${type}' AND ${LISTED}`;
+
+const columnsSql = (type: 'table' | 'view'): string =>
+  `SELECT m.name AS tbl, ${XINFO_COLUMNS} FROM ${joined('JOIN pragma_table_xinfo(m.name) c', type)} ` +
+  'AND c.hidden <> 1 ORDER BY m.name, c.cid';
+
+/**
+ * The views' columns, in one statement. A view whose table or column is gone fails that statement (`no such table`),
+ * so then each view is read alone and the broken ones are left out of the result.
+ */
+async function viewColumns(run: Run, views: string[]): Promise<Map<string, QueryRow[]>> {
+  if (views.length === 0) return new Map();
+  try {
+    return groupBy(await run(columnsSql('view')), (row) => text(row['tbl']));
+  } catch {
+    const out = new Map<string, QueryRow[]>();
+    for (const view of views) {
+      const rows = await run(COLUMNS_OF_ONE, [view]).catch(() => null);
+      if (rows) out.set(view, rows);
+    }
+    return out;
+  }
+}
 
 /**
  * Every table and view objects() lists (WP 5.12), in a fixed number of statements however many there are: each
  * pragma joined to sqlite_schema once.
  */
 export async function tableStructures(run: Run, info: Record<string, string>): Promise<TableStructure[]> {
-  const stored = await run(
+  const listed = await run(
     `SELECT m.type, m.name, m.sql FROM sqlite_schema m WHERE m.type IN ('table', 'view') AND ${LISTED} ORDER BY m.name`,
   );
-  if (stored.length === 0) return [];
+  if (listed.length === 0) return [];
   const shapes = groupBy(
     await run("SELECT name, wr, strict FROM pragma_table_list() WHERE schema = 'main'"),
     (row) => text(row['name']),
   );
-  const columns = groupBy(
-    await run(
-      `SELECT m.name AS tbl, ${XINFO_COLUMNS} FROM sqlite_schema m JOIN pragma_table_xinfo(m.name) c ` +
-        `WHERE m.type IN ('table', 'view') AND ${LISTED} AND c.hidden <> 1 ORDER BY m.name, c.cid`,
-    ),
-    (row) => text(row['tbl']),
-  );
+  const columns = groupBy(await run(columnsSql('table')), (row) => text(row['tbl']));
+  const views = listed.filter((row) => text(row['type']) === 'view').map((row) => text(row['name']));
+  for (const [view, rows] of await viewColumns(run, views)) columns.set(view, rows);
+  // A view viewColumns() couldn't read is left out: table() fails for it too.
+  const stored = listed.filter((row) => text(row['type']) === 'table' || columns.has(text(row['name'])));
   const fkRows = groupBy(
     await run(
       `SELECT m.name AS tbl, ${FOREIGN_KEY_COLUMNS} FROM ${joined('JOIN pragma_foreign_key_list(m.name) f')} ` +
@@ -367,10 +391,10 @@ export async function tableStructures(run: Run, info: Record<string, string>): P
     foreignKeys.set(name, keysOfTable);
     for (const fk of keysOfTable) {
       const parent = fk.referencedTable.toLowerCase();
-      referencedBy.set(parent, [
-        ...(referencedBy.get(parent) ?? []),
-        { schema: null, table: name, name: fk.name, columns: fk.columns },
-      ]);
+      const child = { schema: null, table: name, name: fk.name, columns: fk.columns };
+      const children = referencedBy.get(parent);
+      if (children) children.push(child);
+      else referencedBy.set(parent, [child]);
     }
   }
 

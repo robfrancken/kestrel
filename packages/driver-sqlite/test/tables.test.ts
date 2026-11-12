@@ -46,18 +46,31 @@ const label = (ref: ObjectRef) => `${ref.kind}:${ref.name}`;
 
 const scope = { database: null, schema: null };
 
+/** A view whose table was dropped: reading its columns fails with `no such table`. */
+const BROKEN_VIEW = `
+CREATE TABLE gone (a INTEGER);
+CREATE VIEW broken AS SELECT a FROM gone;
+DROP TABLE gone;
+`;
+
 let small: SqliteSession;
 let large: SqliteSession;
+let broken: SqliteSession;
 beforeAll(async () => {
   small = await connectSqlite(params({ file: seedFile(SCHEMA, 'tables.db', 'file') }), signal());
   large = await connectSqlite(
     params({ file: seedFile(SCHEMA + extraTables(500), 'tables-large.db', 'file') }),
     signal(),
   );
+  broken = await connectSqlite(
+    params({ file: seedFile(SCHEMA + BROKEN_VIEW, 'tables-broken.db', 'file') }),
+    signal(),
+  );
 });
 afterAll(async () => {
   await small.close();
   await large.close();
+  await broken.close();
 });
 
 describe('SqliteIntrospector.tables', () => {
@@ -86,6 +99,23 @@ describe('SqliteIntrospector.tables', () => {
     expect(byName.get('ghost')?.foreignKeys[0]?.referencedColumns).toEqual([]);
     expect(byName.get('pairs')?.info['Without rowid']).toBe('yes');
     expect(byName.get('big_orders')?.definition).toBe('SELECT id, note FROM orders WHERE id > 100');
+  });
+
+  it('skips a view whose table is gone, and reads every other table and view', async () => {
+    const { introspector } = broken;
+    await expect(
+      introspector.table({ ...scope, connectionId: '', name: 'broken', kind: 'view' }),
+    ).rejects.toThrow(/no such table/);
+    const structures = await introspector.tables!(scope);
+    const listed = await introspector.objects(scope, ['table', 'view']);
+    expect(structures.map((s) => label(s.ref)).sort()).toEqual(
+      listed
+        .map((n) => label(n.ref))
+        .filter((l) => l !== 'view:broken')
+        .sort(),
+    );
+    for (const structure of structures)
+      expect(structure, label(structure.ref)).toEqual(await introspector.table(structure.ref));
   });
 
   it('sends as many statements with 500 more tables (DIFF-4)', async () => {
