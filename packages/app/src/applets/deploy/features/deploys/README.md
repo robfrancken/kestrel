@@ -29,7 +29,9 @@ window keeps its choice (environment, sub-tab, open run) in `applets.deploy.data
   500 ms.
 - `stores/recent.ts`: the newest runs for Home's row (`deploy.runs.recent`, twenty), read again at most once a second
   as runs change. `composables/home.ts` is the row: the window's Project's newest run in words, and a notice while it
-  failed or waits for approval.
+  failed or waits for approval. Once that run has gone out (or was cancelled or discarded), the row says how far its
+  environment is behind ("Staging is 2 commits behind", `deploy.pending`), asked once per Home visit since it reads
+  the Server; without an answer that can say, it keeps the run's line.
 - `composables/view.ts`: pure rules (tones, step names, the plan's "Then:" line, flagged statements first, the commands
   a recipe approval covers, ages, the project file's path). `composables/recipe-form.ts`: the Recipe form as text
   fields, validated by the contract's own schema; saving keeps unknown keys and each environment's overrides. An

@@ -1,7 +1,7 @@
 import type { DeployPending, DeployPendingCommit } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { destructiveMigrations, pendingNote } from '../composables/pending';
+import { commitsBehind, destructiveMigrations, pendingNote } from '../composables/pending';
 
 // UI-8 follow-up (board OrbEnv): what "Waiting to go out from <branch>" says, as plain functions of deploy.pending.
 
@@ -63,5 +63,19 @@ describe('a commit’s destructive migrations', () => {
         ]),
       ),
     ).toEqual({ name: 'drop_y', n: 2 });
+  });
+});
+
+describe('how far behind (Home’s row)', () => {
+  it('counts the listed commits and the ones past the list', () => {
+    expect(commitsBehind(pending({}))).toBe(1);
+    expect(commitsBehind(pending({ moreCommits: 4 }))).toBe(5);
+    expect(commitsBehind(pending({ commits: [] }))).toBe(0);
+  });
+
+  it('can’t say without a list, or with nothing live', () => {
+    expect(commitsBehind(pending({ status: 'noBranch', commits: [] }))).toBeNull();
+    expect(commitsBehind(pending({ status: 'liveUnknown', commits: [] }))).toBeNull();
+    expect(commitsBehind(pending({ live: null }))).toBeNull();
   });
 });

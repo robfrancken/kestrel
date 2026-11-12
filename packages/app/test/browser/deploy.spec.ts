@@ -336,7 +336,8 @@ test('a run on several Servers that fails after the switch offers Roll back all'
 test("Home's deploy row says how shop's newest run went, and opens the applet", async ({ page }) => {
   await openDeploy(page);
   await page.getByTestId('shell.rail.home').click();
-  await expect(page.getByTestId('home.tool.deploy.state')).toHaveText(/deploy/i);
+  // The run's line, or once it has gone out, how far its environment is behind (UI-3b).
+  await expect(page.getByTestId('home.tool.deploy.state')).toHaveText(/deploy|up to date|behind/i);
   expect(await serious(page)).toEqual([]);
   await page.getByTestId('home.tool.deploy').click();
   await expect(page.getByTestId('deploy.workbench')).toBeVisible();

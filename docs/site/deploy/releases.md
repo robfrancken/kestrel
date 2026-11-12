@@ -32,4 +32,4 @@ Under the releases, **History from every machine** lists every deploy and rollba
 
 ## On Home
 
-[Home](../guide/home.md)'s {applet.deploy} row says how the Project's latest deploy from this computer went, such as **Last deployed to Staging** or **The last deploy to Staging failed**. When the last deploy failed or waits for your approval, a notice at the top of Home says so, and its button opens the deploy. Click the row to open {applet.deploy}.
+[Home](../guide/home.md)'s {applet.deploy} row says how the Project's latest deploy from this computer went, such as **Last deployed to Staging** or **The last deploy to Staging failed**. Once that deploy has gone out, the row says how far its environment is behind its branch instead, such as **Staging is 2 commits behind** or **Staging is up to date**, counting from this computer's copy of the Project. When the last deploy failed or waits for your approval, a notice at the top of Home says so, and its button opens the deploy. Click the row to open {applet.deploy}.

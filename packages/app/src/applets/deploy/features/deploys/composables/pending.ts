@@ -21,6 +21,15 @@ export function pendingNote(pending: DeployPending): string | null {
   return pending.commits.length === 0 ? 'deploy.pending.nothing' : null;
 }
 
+/**
+ * How many commits the environment is behind its branch (Home's row), counting those past the list; null when the
+ * list can't say: no branch, no live commit on it, or nothing live yet.
+ */
+export function commitsBehind(pending: DeployPending): number | null {
+  if (pending.status !== 'listed' || pending.live === null) return null;
+  return pending.commits.length + pending.moreCommits;
+}
+
 /** A commit's migrations that can delete data: the first one's name and how many; null without one. */
 export function destructiveMigrations(commit: DeployPendingCommit): { name: string; n: number } | null {
   const flagged = commit.migrations.filter((migration) => migration.destructive);
