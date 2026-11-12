@@ -1,4 +1,4 @@
-import { brand } from '@suite/brand';
+import { appletName, brand, type BrandAppletId } from '@suite/brand';
 import { suiteError } from '@suite/contracts';
 import { House } from '@lucide/vue';
 
@@ -59,9 +59,17 @@ function appletCommands(deps: AppFeatureDeps): CommandDefinition<unknown>[] {
     palette: false,
     run: ({ appletId }) => deps.switchApplet(appletId),
   };
+  // Each names the applet it goes to, in rail order, so the keymap editor's rows differ; a number with no applet the
+  // brand names keeps its number.
+  const positionTitle = (i: number): Pick<CommandDefinition<unknown>, 'title' | 'titleParams'> => {
+    const id = deps.applets[i]?.id;
+    return id !== undefined && Object.hasOwn(brand.applets, id)
+      ? { title: 'shell.command.switchToApplet', titleParams: { applet: appletName(id as BrandAppletId) } }
+      : { title: 'shell.command.switchToAppletN', titleParams: { n: i + 1 } };
+  };
   const byPosition = Array.from({ length: 9 }, (_, i): CommandDefinition<unknown> => ({
     id: `app.switchApplet${i + 1}`,
-    title: 'shell.command.switchApplet',
+    ...positionTitle(i),
     category: 'shell.category.app',
     palette: false,
     keybinding: { mac: `Mod+Alt+${i + 1}`, key: `Ctrl+Alt+${i + 1}` },

@@ -18,8 +18,7 @@ function linkLabel(ctx: FeatureContext, link: string): string {
   } catch {
     return ctx.i18n.t('notifications.open');
   }
-  const title = ctx.commands.titleOf(commandId);
-  return ctx.i18n.t(title ?? 'notifications.open');
+  return ctx.commands.titleOf(commandId) ?? ctx.i18n.t('notifications.open');
 }
 
 /**
