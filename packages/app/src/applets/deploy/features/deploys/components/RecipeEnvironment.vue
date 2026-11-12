@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CommonSwitch } from '@suite/ui-kit';
+import { CommonLabel, CommonNativeSelect, CommonNativeSelectOption, CommonSwitch } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -10,11 +10,15 @@ import RecipeField from './RecipeField.vue';
 // deploys (path and branch), then, under a disclosure, its Servers, site, workers, scheduler and cron, each list one
 // entry per line. The Server page applies the site, workers and cron from here; the worker and cron command lines run
 // on the Server as the recipe's do, so this machine approves them with the recipe. Deploys never apply them, which the
-// disclosure says first (UI clarity audit 38).
+// disclosure says first (UI clarity audit 38). With the zero-downtime strategy, a second disclosure holds what the
+// environment overrides of the recipe (WP 15.5): its build and switch commands and its health check, each empty for
+// the recipe's.
 const props = defineProps<{
   environment: { key: string; name: string };
   errorOf: (field: string) => string | undefined;
   defaultBranch: string;
+  /** The zero-downtime strategy, whose build, switch and health check an environment can override. */
+  releases: boolean;
 }>();
 /** The environment's entry of the parent's reactive draft, edited in place. */
 const form = defineModel<EnvironmentForm>('form', { required: true });
@@ -32,6 +36,18 @@ const open = computed(
     form.value.cron !== '' ||
     ['servers', 'workers', 'cron'].some((list) => props.errorOf(`${list}.${key.value}`) !== undefined),
 );
+
+const OVERRIDE_LISTS = ['build', 'beforeSwitch', 'afterSwitch'] as const;
+const HEALTH_FIELDS = ['healthUrl', 'healthStatus', 'healthTimeout'] as const;
+/** Open from the start when the environment overrides anything, or an override is wrong. */
+const overridesOpen = computed(() => {
+  const overrides = form.value.overrides;
+  return (
+    overrides.health !== 'recipe' ||
+    OVERRIDE_LISTS.some((list) => overrides[list] !== '') ||
+    [...OVERRIDE_LISTS, ...HEALTH_FIELDS].some((field) => props.errorOf(`overrides.${key.value}.${field}`))
+  );
+});
 
 function toggle(field: 'siteOn' | 'tls' | 'schedule', on: boolean): void {
   form.value[field] = on;
@@ -141,6 +157,70 @@ function toggle(field: 'siteOn' | 'tls' | 'schedule', on: boolean): void {
           :hint="t('deploy.recipe.cronHint')"
           :error="errorOf(`cron.${key}`)"
         />
+      </div>
+    </details>
+    <details v-if="releases" class="group sm:ml-[8.75rem]" :open="overridesOpen">
+      <summary
+        class="text-text-2 focus-visible:ring-ring cursor-pointer rounded text-xs font-medium outline-none focus-visible:ring-2"
+        :data-testid="`deploy.recipe.env.${key}.overrides`"
+      >
+        {{ t('deploy.recipe.overrides', { environment: environment.name }) }}
+      </summary>
+      <div class="grid gap-3 pt-2">
+        <p class="text-text-3 text-xs">{{ t('deploy.recipe.overridesHint') }}</p>
+        <RecipeField
+          v-for="list in OVERRIDE_LISTS"
+          :key="list"
+          v-model="form.overrides[list]"
+          :field="`overrides.${key}.${list}`"
+          kind="lines"
+          :label="t(`deploy.recipe.${list}`)"
+          :hint="t('deploy.recipe.overrideHint')"
+          :error="errorOf(`overrides.${key}.${list}`)"
+        />
+        <div class="grid content-start gap-1">
+          <CommonLabel
+            :for="`deploy-recipe-overrides-${key}-health`"
+            class="text-text-2 text-xs font-medium"
+            >{{ t('deploy.recipe.health') }}</CommonLabel
+          >
+          <CommonNativeSelect
+            :id="`deploy-recipe-overrides-${key}-health`"
+            v-model="form.overrides.health"
+            class="h-8 text-xs"
+            :data-testid="`deploy.recipe.overrides.${key}.health`"
+          >
+            <CommonNativeSelectOption
+              v-for="health in ['recipe', 'off', 'on']"
+              :key="health"
+              :value="health"
+              >{{ t(`deploy.recipe.healthOverride.${health}`) }}</CommonNativeSelectOption
+            >
+          </CommonNativeSelect>
+        </div>
+        <div v-if="form.overrides.health === 'on'" class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_7rem_9rem]">
+          <RecipeField
+            v-model="form.overrides.healthUrl"
+            :field="`overrides.${key}.healthUrl`"
+            :label="t('deploy.recipe.healthUrl')"
+            :hint="t('deploy.recipe.healthUrlHint')"
+            :error="errorOf(`overrides.${key}.healthUrl`)"
+          />
+          <RecipeField
+            v-model="form.overrides.healthStatus"
+            :field="`overrides.${key}.healthStatus`"
+            kind="number"
+            :label="t('deploy.recipe.healthStatus')"
+            :error="errorOf(`overrides.${key}.healthStatus`)"
+          />
+          <RecipeField
+            v-model="form.overrides.healthTimeout"
+            :field="`overrides.${key}.healthTimeout`"
+            kind="number"
+            :label="t('deploy.recipe.healthTimeout')"
+            :error="errorOf(`overrides.${key}.healthTimeout`)"
+          />
+        </div>
       </div>
     </details>
   </div>

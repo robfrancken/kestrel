@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { blankEnvironment, blankSmokeCheck, formErrors, fromForm, toForm } from '../composables/recipe-form';
 
 // WP 15.5 (deploy applet design §3.2, §4.1 "Recipe"): the Recipe tab's form and the project file's `deploy` key. Saving
-// keeps what the form doesn't edit (unknown keys, each environment's overrides), and validation is the contract's own
+// keeps what the form doesn't edit (unknown keys), and validation is the contract's own
 // schema, reported per field.
 
 const section: DeployProjectSection = {
@@ -30,7 +30,7 @@ const section: DeployProjectSection = {
 };
 
 describe('the recipe form', () => {
-  it('round-trips a section, keeping keys and overrides it does not edit', () => {
+  it('round-trips a section, keeping keys it does not edit', () => {
     expect(fromForm(toForm(section), section)).toEqual(section);
   });
 
@@ -318,5 +318,72 @@ describe('smoke checks', () => {
     const repeated = toForm(smoke);
     repeated.smoke[2]!.id = 'paid';
     expect(formErrors(repeated, smoke)).toEqual({ smoke: 'deploy.recipe.invalid.smoke' });
+  });
+});
+
+// WP 15.5 (deploy applet design §3.2): each environment's overrides of the recipe. An empty field uses the recipe's;
+// the health check can also be turned off for one environment.
+describe('environment overrides', () => {
+  const overridden: DeployProjectSection = {
+    ...section,
+    environments: {
+      staging: {
+        path: '/var/www/staging',
+        overrides: {
+          build: ['composer install'],
+          afterSwitch: ['php artisan horizon:terminate'],
+          healthCheck: { url: 'https://staging.example.com/up', expectStatus: 204, timeoutSeconds: 10 },
+        },
+      },
+      production: { path: '/var/www/shop', overrides: { healthCheck: null } },
+    },
+  };
+
+  it('shows each override, empty for the recipe’s, and round-trips the section', () => {
+    const form = toForm(overridden);
+    expect(form.environments['staging']!.overrides).toEqual({
+      build: 'composer install',
+      beforeSwitch: '',
+      afterSwitch: 'php artisan horizon:terminate',
+      health: 'on',
+      healthUrl: 'https://staging.example.com/up',
+      healthStatus: '204',
+      healthTimeout: '10',
+    });
+    expect(form.environments['production']!.overrides.health).toBe('off');
+    expect(fromForm(form, overridden)).toEqual(overridden);
+    expect(formErrors(form, overridden)).toEqual({});
+  });
+
+  it('leaves out overrides left empty, and the key with none', () => {
+    const form = toForm(overridden);
+    Object.assign(form.environments['staging']!.overrides, { build: ' ', afterSwitch: '', health: 'recipe' });
+    form.environments['production']!.overrides.health = 'recipe';
+    const saved = fromForm(form, overridden);
+    expect(saved.environments['staging']).toEqual({ path: '/var/www/staging' });
+    expect(saved.environments['production']).toEqual({ path: '/var/www/shop' });
+  });
+
+  it('adds an override to an environment without any', () => {
+    const form = toForm(section);
+    form.environments['staging']!.overrides.beforeSwitch = 'php artisan down';
+    expect(fromForm(form, section).environments['staging']!.overrides).toEqual({
+      afterSwitch: ['echo hi'],
+      beforeSwitch: ['php artisan down'],
+    });
+  });
+
+  it('names each override the contract refuses', () => {
+    const form = toForm(overridden);
+    Object.assign(form.environments['staging']!.overrides, {
+      build: 'composer install\u0007',
+      healthUrl: 'ftp://staging',
+      healthTimeout: '0',
+    });
+    expect(formErrors(form, overridden)).toEqual({
+      'overrides.staging.build': 'deploy.recipe.invalid.build',
+      'overrides.staging.healthUrl': 'deploy.recipe.invalid.healthUrl',
+      'overrides.staging.healthTimeout': 'deploy.recipe.invalid.healthTimeout',
+    });
   });
 });

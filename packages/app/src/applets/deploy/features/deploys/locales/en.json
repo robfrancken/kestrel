@@ -295,7 +295,15 @@
       "cron": "Cron jobs",
       "cronHint": "One per line: a name, five schedule fields and the command. For example: report 0 3 * * 1-5 php artisan report:daily",
       "keepReleasesHint": "Older releases are deleted after each deploy; you can only roll back to these.",
-      "serverSettingsHint": "Saved in the project file only: deploys don’t change these. Apply them from the server’s Sites, Workers and Cron tabs."
+      "serverSettingsHint": "Saved in the project file only: deploys don’t change these. Apply them from the server’s Sites, Workers and Cron tabs.",
+      "overrides": "Overrides for {environment}",
+      "overridesHint": "Each one replaces the recipe’s for this environment only. Leave it empty to use the recipe’s.",
+      "overrideHint": "One command per line. Empty: the recipe’s.",
+      "healthOverride": {
+        "recipe": "The recipe’s",
+        "off": "Off for this environment",
+        "on": "This environment’s own"
+      }
     },
     "checks": {
       "run": "Run checks",

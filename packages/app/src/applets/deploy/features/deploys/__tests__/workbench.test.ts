@@ -332,6 +332,33 @@ describe('the recipe’s smoke checks', () => {
   });
 });
 
+describe('the recipe’s environment overrides', () => {
+  it('shows each environment’s overrides in its fold, and saves the ones set', async () => {
+    app = await mountDeploy();
+    await showDeploy(app, 'deploy.target.staging');
+    await showTab('recipe');
+    expect(textOf('deploy.recipe.env.staging.overrides')).toBe('Overrides for Staging');
+    expect(((await waitFor('deploy.recipe.overrides.staging.health')) as HTMLSelectElement).value).toBe('on');
+    expect(((await waitFor('deploy.recipe.overrides.staging.healthUrl')) as HTMLInputElement).value).toBe(
+      'https://staging.shop.example.com/up',
+    );
+    await type('deploy.recipe.overrides.staging.build', 'composer install');
+    await type('deploy.recipe.overrides.staging.health', 'off');
+    expect(byTestId('deploy.recipe.overrides.staging.healthUrl')).toBeNull();
+    await type('deploy.recipe.overrides.production.afterSwitch', 'php artisan up\u0007');
+    expect(textOf('deploy.recipe.overrides.production.afterSwitch.error')).not.toBe('');
+    await type('deploy.recipe.overrides.production.afterSwitch', '');
+    const saved = watchParams(app, 'deploy.recipe.save');
+    await click('deploy.recipe.save');
+    await until(() => saved.length === 1);
+    const { environments } = (
+      saved[0] as { section: { environments: Record<string, { overrides?: unknown }> } }
+    ).section;
+    expect(environments['staging']?.overrides).toEqual({ build: ['composer install'], healthCheck: null });
+    expect(environments['production']?.overrides).toBeUndefined();
+  });
+});
+
 describe('checks', () => {
   it('runs the read-only checks and breaks an abandoned lock', async () => {
     app = await mountDeploy({ environment: 'production' });

@@ -5,6 +5,7 @@ import {
   type DeployEnvironmentSettings,
   type DeployHealthCheck,
   type DeployMigratePreview,
+  type DeployOverrides,
   type DeployProjectSection,
   type DeployRecipe,
   type DeploySmokeCheck,
@@ -15,17 +16,32 @@ import {
 } from '@suite/contracts';
 
 // The Recipe tab's form (deploy applet design §3.2, §4.1 "Recipe") as text fields, and the project file's `deploy` key
-// it writes. Saving starts from the section as it was read, so keys this version doesn't know and each environment's
-// overrides stay as they are. Validation is the contract's own schema; each refused field gets its locale message.
+// it writes. Saving starts from the section as it was read, so keys this version doesn't know stay as they are. Validation is the contract's own schema; each refused field gets its locale message.
 // Phase 2's environment settings (deploy Phase 2 plan §3.4, §3.7) are lines too: a Server's host, `migrate` after the
 // one that runs migrations; a worker's name, process count and command; a cron job's name, five fields and command.
 // A line the form can't split reaches the schema as it is, so it is refused like any other bad value. The source
 // (deploy Phase 2 plan PR 18) is a fetch unless the recipe says `upload`: the form writes `upload` only when chosen.
 // The smoke checks (deploy Phase 4 plan §3.1.1, WP 15.22) are a list of checks, each with the schema's fields; none
-// leaves the `smoke` key out.
+// leaves the `smoke` key out. Each environment's overrides (WP 15.5) are its own lists and health check: an empty list
+// uses the recipe's, and the health check is the recipe's, off, or the environment's own.
+
+/** What an environment does about the recipe's health check: uses it, turns it off, or checks its own URL. */
+export type HealthOverride = 'recipe' | 'off' | 'on';
+
+export interface OverridesForm {
+  /** Each list one line per entry; empty uses the recipe's. */
+  build: string;
+  beforeSwitch: string;
+  afterSwitch: string;
+  health: HealthOverride;
+  healthUrl: string;
+  healthStatus: string;
+  healthTimeout: string;
+}
 
 export interface EnvironmentForm {
   path: string;
+  overrides: OverridesForm;
   branch: string;
   servers: string;
   siteOn: boolean;
@@ -38,8 +54,19 @@ export interface EnvironmentForm {
   cron: string;
 }
 
+const DEFAULT_HEALTH = { expectStatus: 200, timeoutSeconds: 30 };
+
+export const blankOverrides = (): OverridesForm => ({
+  build: '',
+  beforeSwitch: '',
+  afterSwitch: '',
+  health: 'recipe',
+  ...healthFields(null),
+});
+
 export const blankEnvironment = (): EnvironmentForm => ({
   path: '',
+  overrides: blankOverrides(),
   branch: '',
   servers: '',
   siteOn: false,
@@ -102,8 +129,6 @@ export interface RecipeForm {
   environments: Record<string, EnvironmentForm>;
 }
 
-const DEFAULT_HEALTH = { expectStatus: 200, timeoutSeconds: 30 };
-
 const lines = (list: readonly string[]): string => list.join('\n');
 const unlines = (text: string): string[] =>
   text
@@ -113,10 +138,53 @@ const unlines = (text: string): string[] =>
 /** A number field as typed: blank is no number, so the schema refuses it. */
 const numberOf = (text: string): number => (text.trim() === '' ? Number.NaN : Number(text));
 
+/** A health check's fields as text, the defaults without one. */
+type HealthFields = Pick<OverridesForm, 'healthUrl' | 'healthStatus' | 'healthTimeout'>;
+
+function healthFields(health: DeployHealthCheck | null | undefined): HealthFields {
+  return {
+    healthUrl: health?.url ?? '',
+    healthStatus: String(health?.expectStatus ?? DEFAULT_HEALTH.expectStatus),
+    healthTimeout: String(health?.timeoutSeconds ?? DEFAULT_HEALTH.timeoutSeconds),
+  };
+}
+
+/** A health check from its fields as typed. */
+const healthOf = (fields: HealthFields): DeployHealthCheck => ({
+  url: fields.healthUrl.trim(),
+  expectStatus: numberOf(fields.healthStatus),
+  timeoutSeconds: numberOf(fields.healthTimeout),
+});
+
+const OVERRIDE_LISTS = ['build', 'beforeSwitch', 'afterSwitch'] as const;
+
+function overridesForm(overrides: DeployOverrides | undefined): OverridesForm {
+  const health = overrides?.healthCheck;
+  return {
+    build: lines(overrides?.build ?? []),
+    beforeSwitch: lines(overrides?.beforeSwitch ?? []),
+    afterSwitch: lines(overrides?.afterSwitch ?? []),
+    health: health === undefined ? 'recipe' : health === null ? 'off' : 'on',
+    ...healthFields(health),
+  };
+}
+
+/** The overrides the form sets, leaving out the empty ones; undefined with none. */
+function overridesOf(form: OverridesForm): DeployOverrides | undefined {
+  const overrides: DeployOverrides = {};
+  for (const list of OVERRIDE_LISTS) {
+    const entries = unlines(form[list]);
+    if (entries.length > 0) overrides[list] = entries;
+  }
+  if (form.health !== 'recipe') overrides.healthCheck = form.health === 'off' ? null : healthOf(form);
+  return Object.keys(overrides).length > 0 ? overrides : undefined;
+}
+
 function environmentForm(env: DeployEnvironmentSettings): EnvironmentForm {
   const site = env.site;
   return {
     path: env.path,
+    overrides: overridesForm(env.overrides),
     branch: env.branch ?? '',
     servers: lines(
       (env.servers ?? []).map((server) => (server.migrate ? `${server.host} migrate` : server.host)),
@@ -208,7 +276,6 @@ function applyPhase2(next: DeployEnvironmentSettings, env: EnvironmentForm): voi
 
 export function toForm(section: DeployProjectSection): RecipeForm {
   const { recipe } = section;
-  const health = recipe.healthCheck;
   return {
     strategy: recipe.strategy,
     source: recipe.source ?? 'fetch',
@@ -223,10 +290,8 @@ export function toForm(section: DeployProjectSection): RecipeForm {
     migrateOn: recipe.migrate !== null,
     migrateRun: recipe.migrate?.run ?? '',
     migratePreview: recipe.migrate?.preview ?? 'laravel',
-    healthOn: health !== null,
-    healthUrl: health?.url ?? '',
-    healthStatus: String(health?.expectStatus ?? DEFAULT_HEALTH.expectStatus),
-    healthTimeout: String(health?.timeoutSeconds ?? DEFAULT_HEALTH.timeoutSeconds),
+    healthOn: recipe.healthCheck !== null,
+    ...healthFields(recipe.healthCheck),
     timeoutMinutes: String(recipe.timeoutMinutes),
     smoke: (recipe.smoke?.checks ?? []).map(smokeCheckForm),
     environments: Object.fromEntries(
@@ -242,13 +307,7 @@ function optional<T extends object, K extends keyof T>(target: T, key: K, value:
 }
 
 export function fromForm(form: RecipeForm, base: DeployProjectSection): DeployProjectSection {
-  const health: DeployHealthCheck | null = form.healthOn
-    ? {
-        url: form.healthUrl.trim(),
-        expectStatus: numberOf(form.healthStatus),
-        timeoutSeconds: numberOf(form.healthTimeout),
-      }
-    : null;
+  const health: DeployHealthCheck | null = form.healthOn ? healthOf(form) : null;
   const recipe: DeployRecipe = {
     ...base.recipe,
     strategy: form.strategy,
@@ -287,6 +346,7 @@ export function fromForm(form: RecipeForm, base: DeployProjectSection): DeployPr
     }
     const next: DeployEnvironmentSettings = { ...known, path };
     optional(next, 'branch', env.branch.trim() || undefined);
+    optional(next, 'overrides', overridesOf(env.overrides));
     applyPhase2(next, env);
     environments[key] = next;
   }
@@ -295,10 +355,18 @@ export function fromForm(form: RecipeForm, base: DeployProjectSection): DeployPr
 
 const SITE_FIELDS: Readonly<Record<string, string>> = { php: 'sitePhp', clientMaxBodySize: 'bodySize' };
 
+/** The form field of a health check's part (`url` is healthUrl), which names its message too. */
+const healthField = (part: string | undefined): string =>
+  part === 'expectStatus' ? 'healthStatus' : part === 'timeoutSeconds' ? 'healthTimeout' : 'healthUrl';
+
 /** An environment's field a schema issue points at, and the name of its message. */
 function environmentFieldOf(key: string, path: readonly string[]): { field: string; message: string } | null {
-  const [sub, part] = path;
+  const [sub, part, detail] = path;
   if (sub === 'path' || sub === 'branch') return { field: `environments.${key}.${sub}`, message: sub };
+  if (sub === 'overrides' && part !== undefined) {
+    const message = part === 'healthCheck' ? healthField(detail) : part;
+    return { field: `overrides.${key}.${message}`, message };
+  }
   if (sub === 'servers' || sub === 'workers' || sub === 'cron')
     return { field: `${sub}.${key}`, message: sub };
   if (sub !== 'site') return null;
@@ -333,8 +401,7 @@ function fieldOf(path: readonly PropertyKey[]): { field: string; message: string
   if (key === 'smoke') return smokeFieldOf([sub ?? '', ...rest]);
   if (key === 'migrate') return { field: 'migrateRun', message: 'migrateRun' };
   if (key === 'healthCheck') {
-    const field =
-      sub === 'expectStatus' ? 'healthStatus' : sub === 'timeoutSeconds' ? 'healthTimeout' : 'healthUrl';
+    const field = healthField(sub);
     return { field, message: field };
   }
   return { field: key, message: key };
@@ -342,7 +409,8 @@ function fieldOf(path: readonly PropertyKey[]): { field: string; message: string
 
 /**
  * The fields the contract refuses, each with the i18n key of its message (`deploy.recipe.invalid.<name>`). An
- * environment's path and branch are `environments.<key>.path`; its Phase 2 settings are `servers.<key>`,
+ * environment's path and branch are `environments.<key>.path`; its overrides are `overrides.<key>.<list>` and
+ * `overrides.<key>.healthUrl` (`healthStatus`, `healthTimeout`); its Phase 2 settings are `servers.<key>`,
  * `site.<key>.domains`, `site.<key>.php`, `site.<key>.bodySize`, `workers.<key>` and `cron.<key>`; a smoke check's are
  * `smoke.<index>.id`, `.name`, `.text` and `.value`, and the list's own (ids repeated) is `smoke`. Empty when the form
  * saves as it is.
