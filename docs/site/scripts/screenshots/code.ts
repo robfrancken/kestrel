@@ -35,14 +35,14 @@ const DELETE = "User::where('email', 'linus@example.test')->delete();";
 const SEEDED_RUN = 'code-run-seed-users-2';
 
 /** The scratchpad's header and the top of the editor and output, under the tab strip. */
-const HEADER = { x: 318, y: 86, width: 952 };
+const HEADER = { x: 471, y: 86, width: 801 };
 
 /** Where the split between the editor and the output goes in the scenes that need a wider output. */
-const WIDE_SPLIT = 560;
+const WIDE_SPLIT = 700;
 
 /** The output pane right of the editor, at the default split and at WIDE_SPLIT. */
-const OUTPUT = { x: 838, y: 176, width: 420 };
-const WIDE_OUTPUT = { x: WIDE_SPLIT + 4, y: 176, width: 1262 - WIDE_SPLIT - 4 };
+const OUTPUT = { x: 910, y: 202, width: 345 };
+const WIDE_OUTPUT = { x: WIDE_SPLIT + 4, y: 202, width: 1262 - WIDE_SPLIT - 4 };
 
 /** On the `code` scenario: makes shop · Local the window's Project and switches to the code applet. */
 async function openCode(page: Page): Promise<void> {
@@ -159,7 +159,7 @@ export const SCENES: Scene[] = [
     lightOnly: true,
     scenario: 'code',
     liveClock: true,
-    clip: { x: 0, y: 0, width: 480, height: 300 },
+    clip: { x: 204, y: 40, width: 520, height: 300 },
     async run(page) {
       await openCode(page);
       await page.getByTestId(`code.sidebar.item.${USERS_SCRATCHPAD}`).hover();
@@ -190,7 +190,7 @@ export const SCENES: Scene[] = [
     lightOnly: true,
     scenario: 'code',
     liveClock: true,
-    clip: { x: 318, y: 86, width: 520, height: 330 },
+    clip: { x: 471, y: 86, width: 440, height: 330 },
     async run(page) {
       await openCode(page);
       await openScratchpad(page, USERS_SCRATCHPAD);
@@ -308,7 +308,7 @@ export const SCENES: Scene[] = [
     scenario: 'code',
     liveClock: true,
     // Clear of the split's handle, which sits beside the output halfway down.
-    clip: { x: WIDE_SPLIT + 12, y: 176, width: 1262 - WIDE_SPLIT - 12, height: 340 },
+    clip: { x: WIDE_SPLIT + 12, y: 202, width: 1262 - WIDE_SPLIT - 12, height: 340 },
     async run(page) {
       await openCode(page);
       await openScratchpad(page, USERS_SCRATCHPAD);
