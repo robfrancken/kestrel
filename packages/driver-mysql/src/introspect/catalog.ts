@@ -29,6 +29,17 @@ export type CatalogSession = Pick<MysqlSession, 'server' | 'connection' | 'curre
   readonly introspect?: IntrospectOptions;
 };
 
+/** The session, reporting each query to `opts.onStatement` when there is one. */
+export const reporting = (session: MysqlSession, opts?: IntrospectOptions): CatalogSession =>
+  opts?.onStatement
+    ? {
+        server: session.server,
+        connection: session.connection,
+        currentDatabase: () => session.currentDatabase(),
+        introspect: opts,
+      }
+    : session;
+
 export function queryText(session: CatalogSession, sql: string): Promise<TextRow[]> {
   return reportStatement(
     session.introspect,

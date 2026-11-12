@@ -79,7 +79,7 @@
       "maxUpdatesPerHour": "Updates per hour",
       "maxConnectionsPerHour": "Connections per hour",
       "maxUserConnections": "Simultaneous connections",
-      "passwordLifetimeDays": "Password lifetime (days)"
+      "expiresAfterDays": "Password lifetime (days)"
     },
     "attributeHelp": {
       "superuser": "Skips every permission check on this server.",

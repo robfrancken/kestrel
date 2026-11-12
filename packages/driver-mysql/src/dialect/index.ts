@@ -4,6 +4,7 @@ import { hasReturning } from '../capabilities';
 import type { Flavor } from '../flavor';
 import { literal, stringLiteral } from './literals';
 import { quoteIdentifier, qualify } from './quote';
+import { securityMysql } from '../security/ddl';
 import { rowChangesSql } from './row-changes';
 import { countSql, selectSql } from './select';
 import { structureSql, type StructureContext } from './structure';
@@ -19,9 +20,19 @@ export interface MysqlDialectOptions {
   flavor: Flavor;
   version: number | null;
   noBackslashEscapes: boolean | null;
+  /** WP 5.11: `@@partial_revokes` as the session read it at connect; null or absent when unknown. */
+  partialRevokes?: boolean | null;
+  /** WP 5.11: whether the session's sql_mode has NO_AUTO_CREATE_USER; null or absent when unknown. */
+  noAutoCreateUser?: boolean | null;
 }
 
-export function createMysqlDialect({ flavor, version, noBackslashEscapes }: MysqlDialectOptions): Dialect {
+export function createMysqlDialect({
+  flavor,
+  version,
+  noBackslashEscapes,
+  partialRevokes = null,
+  noAutoCreateUser = null,
+}: MysqlDialectOptions): Dialect {
   const lit = (value: Parameters<Dialect['literal']>[0]) => literal(value, noBackslashEscapes);
   const ctx: StructureContext = {
     flavor,
@@ -45,6 +56,7 @@ export function createMysqlDialect({ flavor, version, noBackslashEscapes }: Mysq
     structure: (op, current) => structureSql(op, current, ctx),
     explain: (sql) => `EXPLAIN ${sql}`,
     typeCatalog: () => typeCatalog(flavor),
+    security: (op) => securityMysql(op, { flavor, version, str: ctx.str, partialRevokes, noAutoCreateUser }),
     parameterStyle: 'questionMark',
   };
 }
