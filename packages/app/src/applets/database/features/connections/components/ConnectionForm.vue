@@ -274,7 +274,7 @@ async function save(restore = true): Promise<string | null> {
   <div
     ref="page"
     tabindex="-1"
-    class="mx-auto flex w-full max-w-[600px] flex-col gap-7 px-6 pt-9 pb-12 outline-none sm:px-12"
+    class="mx-auto flex w-full max-w-[600px] flex-col gap-7 self-start px-6 pt-9 pb-12 outline-none sm:px-12"
     data-testid="connections.form"
     @keydown.esc="(event: KeyboardEvent) => !event.defaultPrevented && ui.closeForm()"
   >

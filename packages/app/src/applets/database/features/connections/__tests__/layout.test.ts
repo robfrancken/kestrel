@@ -152,6 +152,27 @@ describe('layoutTree with projects', () => {
     expect(rows[5]).toMatchObject({ depth: 3 });
   });
 
+  it('leaves out the groups left empty under "Not in a project", and the heading with them', () => {
+    const linked = { id: 'p-shop', name: 'shop', connectionIds: [prodEu, stagingShop] };
+    const rows = layoutTree(FIXTURE_CONNECTIONS, FIXTURE_GROUPS, new Set(), ALL, [linked]);
+    expect(ids(rows)).toEqual([
+      'project:p-shop',
+      prodEu,
+      stagingShop,
+      UNLINKED,
+      GROUP_IDS.local,
+      devMaria,
+      localSqlite,
+    ]);
+    const all = { ...linked, connectionIds: FIXTURE_CONNECTIONS.map((c) => c.id) };
+    expect(ids(layoutTree(FIXTURE_CONNECTIONS, FIXTURE_GROUPS, new Set(), ALL, [all]))).not.toContain(
+      UNLINKED,
+    );
+    // Without projects an empty group still shows: it is where a new one starts.
+    const empty = { ...FIXTURE_GROUPS[0]!, id: 'g-empty', name: 'Empty' };
+    expect(ids(layoutTree([], [empty], new Set(), ALL))).toEqual(['g-empty']);
+  });
+
   it('shows a connection linked to two projects under the first one only', () => {
     const rows = layoutTree([scratch, FIXTURE_CONNECTIONS[3]!], [], new Set(), ALL, [shop, blog]);
     expect(ids(rows)).toEqual(['project:p-shop', localSqlite, 'project:p-blog', 'scratch']);

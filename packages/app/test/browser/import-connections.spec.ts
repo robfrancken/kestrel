@@ -44,7 +44,9 @@ test('imports TablePlus connections with the keyboard alone', async ({ page }, t
   await tabTo(page, 'import-connections.next');
   await page.keyboard.press('Enter');
 
-  await expect(page.getByTestId('import-connections.passwords')).toContainText('keychain');
+  await expect(page.getByTestId('import-connections.passwords')).toContainText(
+    "keeps passwords in your system's secret storage",
+  );
   await page.screenshot({ path: testInfo.outputPath('import-3-passwords.png') });
   await tabTo(page, 'import-connections.next');
   await page.keyboard.press('Enter');
@@ -80,8 +82,10 @@ test('the first run imports from Sequel Ace through a chosen file, and the wizar
   await openApp(page, app, { scenario: 'empty', errors });
   const chooseFile = page.getByTestId('connections.import.app.sequelAce.chooseFile');
   await expect(chooseFile).toHaveText('Import from Sequel Ace…');
-  await chooseFile.focus();
-  await page.keyboard.press('Enter');
+  // The panel shows all its rows: squeezed by the page, it clipped them and their buttons took no clicks.
+  const panel = page.getByTestId('connections.import');
+  expect(await panel.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true);
+  await chooseFile.click();
   // In the browser the import dialog is a path prompt; the wizard behind it says where the file usually is.
   await expect(page.getByTestId('import-connections.source.sequelAce.hint')).toContainText(
     'com.sequel-ace.sequel-ace',

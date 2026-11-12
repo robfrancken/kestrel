@@ -14,8 +14,8 @@ prompt dialogs the core relies on while connecting (WP 1.11).
   - **Find a database:** filters by name, host, database, file or environment; while set, every section opens.
   - **The list:** a WAI-ARIA tree. Each Project's linked connections first, under its name (`composables/projects.ts`
     reads `projects.list` and `projects.resolve`, core data only, and follows `projects.changed`); a connection linked
-    to several Projects shows under the first. The rest under "Not in a project", in nested groups, then "Not in a
-    group". A row is a dot in the environment's colour (below staging, the connection's own, as the pill does), the name, one line in words
+    to several Projects shows under the first. The rest under "Not in a project", in nested groups (those with none of them
+    left out there, though Move to group still lists them), then "Not in a group". A row is a dot in the environment's colour (below staging, the connection's own, as the pill does), the name, one line in words
     ("PostgreSQL · Production · through SSH · read-only", read-only from the effective `safeMode`, `'default'` read
     from `safety.defaultLevels`) and when it was last opened; where it points is in its tooltip and accessible name.
     Group headers show their count and a New connection button. Collapse state is kept in `uiState`

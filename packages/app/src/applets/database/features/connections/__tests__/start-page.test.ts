@@ -162,14 +162,13 @@ describe('grouped by project', () => {
   it("lists each Project's databases first, then the rest under Not in a project", async () => {
     app = await mountConnections({ scenario: 'projects', settings: { 'labs.projects': true } });
     await until(() => visibleRows()[0] === shop);
-    // The user's groups stay under it, the Shop group empty now its databases show under the project.
+    // The user's groups follow under it; Shop, emptied by the project, is left out.
     expect(visibleRows()).toEqual([
       shop,
       localSqlite,
       prodEu,
       stagingShop,
       'unlinked',
-      GROUP_IDS.shop,
       GROUP_IDS.local,
       devMaria,
     ]);
@@ -177,7 +176,7 @@ describe('grouped by project', () => {
     expect(text('connections.tree.row.unlinked')).toMatch(/^Not in a project/);
     // A heading collapses like a group.
     await click(`connections.tree.row.${shop}`);
-    expect(visibleRows()).toEqual([shop, 'unlinked', GROUP_IDS.shop, GROUP_IDS.local, devMaria]);
+    expect(visibleRows()).toEqual([shop, 'unlinked', GROUP_IDS.local, devMaria]);
   });
 
   it('has no project headings with the Projects lab off', async () => {
@@ -197,17 +196,9 @@ describe('grouped by project', () => {
       kind: 'connection',
       targetId: devMaria,
     });
+    // Every database is in the project now: no "Not in a project", and no empty groups.
     await until(() => visibleRows()[1] === devMaria);
-    expect(visibleRows()).toEqual([
-      shop,
-      devMaria,
-      localSqlite,
-      prodEu,
-      stagingShop,
-      'unlinked',
-      GROUP_IDS.shop,
-      GROUP_IDS.local,
-    ]);
+    expect(visibleRows()).toEqual([shop, devMaria, localSqlite, prodEu, stagingShop]);
   });
 });
 

@@ -69,7 +69,7 @@ const summarize = (connections: readonly ConnectionConfig[]): Summary => ({
 /**
  * The rows on screen. Each project with a matching linked connection comes first, its connections flat under it; a
  * connection linked to several shows under the first. The rest follow in their groups, under "Not in a project" when
- * there are project rows (the groups stay, even emptied, as places to drop on): depth first, a group's subgroups, then its connections; connections outside any group last,
+ * there are project rows, where groups with none of them are left out (Move to group still lists them): depth first, a group's subgroups, then its connections; connections outside any group last,
  * under "Not in a group" when there are groups. While filtering, only matching connections and their ancestor groups
  * show, all expanded.
  */
@@ -107,7 +107,7 @@ export function layoutTree(
   return expanded ? [...rows, ...groupRows] : rows;
 }
 
-/** `visible` in the user's groups, `offset` levels in. */
+/** `visible` in the user's groups, `offset` levels in; under "Not in a project" (offset 1) empty groups are left out. */
 function layoutGroups(
   visible: readonly ConnectionConfig[],
   groups: readonly ConnectionGroup[],
@@ -135,7 +135,7 @@ function layoutGroups(
     for (const group of groups.filter((g) => parentOf(g) === parentId).sort(byOrder)) {
       if (seen.has(group.id)) continue;
       const summary = summarize(inside(group.id));
-      if (filtering && summary.count === 0) continue;
+      if ((filtering || offset > 0) && summary.count === 0) continue;
       const expanded = open(group.id);
       rows.push({ kind: 'group', id: group.id, depth, group, expanded, ...summary });
       if (expanded) walk(group.id, depth + 1, new Set([...seen, group.id]));

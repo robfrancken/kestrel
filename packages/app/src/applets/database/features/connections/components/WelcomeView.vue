@@ -133,7 +133,7 @@ function drop(target: TreeRow, position: DropPosition): void {
   <div class="flex min-h-0 flex-1 overflow-auto" data-testid="connections.welcome">
     <ConnectionForm v-if="ui.form" />
     <FirstRun v-else-if="isEmpty" />
-    <div v-else class="mx-auto flex w-full max-w-[720px] flex-col gap-8 px-6 pt-12 pb-14 sm:px-12">
+    <div v-else class="mx-auto flex w-full max-w-[720px] flex-col gap-8 self-start px-6 pt-12 pb-14 sm:px-12">
       <StartHeader :summary="summary" />
       <StartFilter />
       <ConnectionTree
