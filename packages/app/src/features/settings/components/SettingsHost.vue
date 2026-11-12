@@ -7,7 +7,8 @@ import { useShellInternal } from '#app/shell/use-shell';
 import { useSettingsUi } from '../composables/state';
 import SettingsView from './SettingsView.vue';
 
-// The settings window: a large dialog (WP 2.7 item 1). Escape closes it.
+// Settings, until the shell can show it as a page (UI design pass §2, UI-1): a dialog as large as the window. Escape
+// closes it.
 const ui = useSettingsUi();
 const shell = useShellInternal();
 const { t } = useI18n();
@@ -18,7 +19,7 @@ watch(ui.open, (open) => shell.context.set('focus', open ? 'dialog' : 'other'));
 <template>
   <CommonDialog :open="ui.open.value" @update:open="(open: boolean) => (ui.open.value = open)">
     <CommonDialogContent
-      class="flex h-[min(80vh,720px)] flex-col gap-0 p-0 sm:max-w-6xl"
+      class="flex h-[calc(100vh-2rem)] max-w-[calc(100vw-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[calc(100vw-2rem)]"
       data-testid="settings.dialog"
     >
       <CommonDialogTitle class="sr-only">{{ t('settings.title') }}</CommonDialogTitle>

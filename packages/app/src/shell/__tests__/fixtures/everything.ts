@@ -97,7 +97,7 @@ export const fixtureFeature = defineFeature({
     { id: 'fixture.status', align: 'right', order: 1, component: () => import('./FixtureStatus.vue') },
   ],
   settingsSections: [
-    { id: 'fixture.settings', title: 'fixture.settings', order: 1, keys: ['grid.nullText'] },
+    { id: 'fixture.settings', title: 'fixture.settings', order: 1, group: 'you', keys: ['grid.nullText'] },
   ],
   setup(ctx) {
     ctx.services.register('executionConfirm', {

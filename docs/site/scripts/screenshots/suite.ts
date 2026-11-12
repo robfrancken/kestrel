@@ -25,9 +25,10 @@ const SCHEME = (
   }
 ).executableName;
 
-// Dialogs are clipped to themselves, so they stay readable at the docs' width: the settings dialog is 1152 px wide and
-// the Projects overview 896 px, both centred, and 80 % of the window's height at most (720 and 768 px).
-const SETTINGS_DIALOG = { x: 64, y: 80, width: 1152, height: 640 };
+// Dialogs are clipped to themselves, so they stay readable at the docs' width: Settings fills the window but a 16 px
+// margin (UI design pass §2, until it is a page), the Projects overview is 896 px wide, centred, and 80 % of the
+// window's height at most (768 px).
+const SETTINGS_DIALOG = { x: 16, y: 16, width: 1248, height: 768 };
 const PROJECTS_OVERVIEW = { x: 192, y: 80, width: 896, height: 640 };
 const PICKER_MENU = { x: 0, y: 0, width: 480, height: 240 };
 
@@ -40,13 +41,20 @@ async function showOverview(page: Page): Promise<void> {
   await page.getByTestId('projects.overview.environment.production').waitFor();
 }
 
-/** Opens Settings at a section, its first row in view. */
+/** Opens Settings at a section: its page, scrolled to the section when the page holds several (UI design pass §2). */
 async function showSettings(page: Page, section: string): Promise<void> {
   await page.keyboard.press('ControlOrMeta+Comma');
   await page.getByTestId('settings.view').waitFor();
   // A click, so the focus leaves the search field without drawing a focus ring.
-  await page.getByTestId(`settings.sections.${section}`).click();
-  await page.getByTestId(`settings.section.${section}`).waitFor();
+  await page
+    .locator(
+      `[data-testid="settings.sections.${section}"], [data-testid^="settings.sections."][data-sections~="${section}"]`,
+    )
+    .first()
+    .click();
+  const body = page.getByTestId(`settings.section.${section}`);
+  await body.waitFor();
+  await body.evaluate((el) => el.scrollIntoView({ block: 'start' }));
 }
 
 /** One scene per Settings section, named settings-<section id>. */

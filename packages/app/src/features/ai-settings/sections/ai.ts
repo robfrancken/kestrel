@@ -5,6 +5,7 @@ export const aiSection: SettingsSectionDefinition = {
   id: 'ai',
   title: 'ai-settings.settings.title',
   order: 77,
+  group: 'ai',
   keys: ['ai.maxContextTokens', 'ai.maxOutputTokens'],
   component: () => import('../components/AiSection.vue'),
 };

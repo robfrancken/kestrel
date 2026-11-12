@@ -51,15 +51,22 @@ describe('Settings → Protected environments', () => {
     await waitFor('settings.protection');
     const select = byTestId('settings.protection.rung.production.write') as HTMLSelectElement;
     expect(select.value).toBe('preview');
-    expect(byTestId('settings.protection.rung.local.execute')).not.toBeNull();
+    // One environment at a time (UI design pass §2): Production first, the others from the segmented control.
+    expect(byTestId('settings.protection.rung.local.execute')).toBeNull();
+    expect(byTestId('settings.protection.env.production')?.getAttribute('data-state')).toBe('on');
     await typeInto(select, 'typed');
     await until(() => ladder().production.write === 'typed');
     expect(ladder()).toEqual(withChange('production', { write: 'typed' }));
+    byTestId('settings.protection.env.local')?.click();
+    await waitFor('settings.protection.rung.local.execute');
+    expect(byTestId('settings.protection.rung.production.write')).toBeNull();
+    expect(byTestId('settings.protection.lead')?.textContent).toContain('In Local, before');
   });
 
   it('switches readOnlyByDefault per tag', async () => {
     app = await mountSettingsApp();
     await openSettings(app, 'protection');
+    (await waitFor('settings.protection.env.staging')).click();
     const toggle = await waitFor('settings.protection.readOnly.staging');
     expect(toggle.getAttribute('aria-checked')).toBe('false');
     toggle.click();
@@ -80,17 +87,26 @@ describe('Settings → Protected environments', () => {
     expect(ladder()).toEqual(DEFAULT_SAFETY_LADDER);
   });
 
-  it('names the read-only column, and notes it looser than the default when turned off for Production', async () => {
+  it('names each row as a sentence, and notes read-only looser than the default when turned off for Production', async () => {
     app = await mountSettingsApp();
     await openSettings(app, 'protection');
     await waitFor('settings.protection');
-    expect(byTestId('settings.protection.ladder')?.textContent).toContain('Database read-only for code runs');
-    expect(byTestId('settings.protection.help')?.textContent).toContain('until you allow writes');
+    expect(byTestId('settings.protection.lead')?.textContent).toContain('In Production, before');
+    expect(byTestId('settings.protection.row.production')?.textContent).toContain(
+      'deletes or drops something',
+    );
+    expect(byTestId('settings.protection.ladder')?.textContent).toContain('Code runs start read-only');
+    // What each choice means folds under "More"; the helper opened it.
+    expect(byTestId('settings.protection.help')?.textContent).toContain(
+      'Shows exactly what will happen first',
+    );
     expect(byTestId('settings.protection.looser.production.readOnly')).toBeNull();
     byTestId('settings.protection.readOnly.production')?.click();
     await until(() => !ladder().production.readOnlyByDefault);
     await waitFor('settings.protection.looser.production.readOnly');
     // Off is the default for staging: turning it on there is stricter, and off again is no looser than the default.
+    byTestId('settings.protection.env.staging')?.click();
+    await waitFor('settings.protection.readOnly.staging');
     expect(byTestId('settings.protection.looser.staging.readOnly')).toBeNull();
   });
 

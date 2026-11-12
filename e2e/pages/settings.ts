@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
-// Settings (WP 2.7, Mod+,): sections, a row per setting key, search.
+// Settings (WP 2.7, Mod+,): pages of sections, a row per setting key, search. A suite-wide section is a page of its
+// own; an applet's sections share its page (UI design pass §2), and rarely changed settings fold under "More: …".
 
 export class Settings {
   readonly dialog: Locator;
@@ -21,11 +22,24 @@ export class Settings {
     await expect(this.dialog).toBeHidden();
   }
 
+  /** Opens the page that holds a section, and the section's "More" folds. */
   async section(id: string): Promise<Locator> {
-    await this.page.getByTestId(`settings.sections.${id}`).click();
+    await this.page
+      .locator(
+        `[data-testid="settings.sections.${id}"], [data-testid^="settings.sections."][data-sections~="${id}"]`,
+      )
+      .first()
+      .click();
     const body = this.page.getByTestId(`settings.section.${id}`);
     await expect(body).toBeVisible();
+    await this.openFolds(body);
     return body;
+  }
+
+  /** Opens every closed "More: …" fold inside `scope`. */
+  async openFolds(scope: Locator): Promise<void> {
+    const closed = scope.locator('[data-testid$=".more.toggle"][aria-expanded="false"]');
+    while ((await closed.count()) > 0) await closed.first().click();
   }
 
   /** The control of one setting, e.g. `editor.tabSize`. */
@@ -67,22 +81,23 @@ export class Settings {
     return binding;
   }
 
-  /** Every setting key some section edits (`data-setting-key`), visiting each section in turn. */
+  /** Every setting key some section edits (`data-setting-key`), visiting each page in turn. */
   async keysShown(): Promise<string[]> {
-    const sections = await this.page
+    const pages = await this.page
       .locator('[data-testid^="settings.sections."]')
       .evaluateAll((els) => els.map((el) => el.getAttribute('data-testid') ?? ''));
     const keys = new Set<string>();
-    for (const section of sections) {
-      await this.page.getByTestId(section).click();
-      const id = section.slice('settings.sections.'.length);
-      const body = this.page.getByTestId(`settings.section.${id}`);
-      await expect(body).toBeVisible();
+    const content = this.page.getByTestId('settings.content');
+    for (const entry of pages) {
+      await this.page.getByTestId(entry).click();
+      const id = entry.slice('settings.sections.'.length);
+      await expect(this.page.getByTestId(`settings.page.${id}`)).toBeVisible();
       // Some sections are lazy components (safety, keymap): wait for their first setting before reading the keys.
-      // A section with no settings of its own times out quietly.
-      await expect(body.locator('[data-setting-key]').first())
+      // A page with no settings of its own times out quietly.
+      await expect(content.locator('[data-setting-key]').first())
         .toBeAttached({ timeout: 5_000 })
         .catch(() => undefined);
+      await this.openFolds(content);
       const shown = await this.dialog
         .locator('[data-setting-key]')
         .evaluateAll((els) => els.map((el) => el.getAttribute('data-setting-key') ?? ''));

@@ -315,15 +315,34 @@ export interface TitleBarItemDefinition {
   component: AsyncComponentLoader;
 }
 
+/**
+ * Where a suite-wide section is listed in Settings (UI design pass §2): You, Safety and privacy, Projects and servers,
+ * AI. An applet's sections are listed under Tools instead, together on that applet's page.
+ */
+export type SettingsGroup = 'you' | 'safety' | 'projects' | 'ai';
+
 export interface SettingsSectionDefinition {
   id: string;
   /** i18n key. */
   title: string;
+  /** Sorts the pages of a group, and the sections of an applet's page. */
   order: number;
+  /**
+   * A suite-wide section's group: it is a page of its own there. A section of an applet leaves it out: it is a part
+   * of that applet's page, under Tools.
+   */
+  group?: SettingsGroup;
+  /**
+   * The applet whose page lists the section, when a suite-wide feature owns it (the settings feature's Data grid is
+   * {applet.database}'s). An applet's own features leave it out: the registry knows their applet from the folder.
+   */
+  applet?: string;
   /** Shown only while this returns true (a section behind a hidden setting). Default: always. */
   when?(settings: Settings): boolean;
   /** Auto-rendered from the settings schema. */
   keys?: SettingKey[];
+  /** Of `keys`, the rarely changed ones: they fold under a "More: …" line that names them. */
+  more?: SettingKey[];
   /** A custom section. */
   component?: AsyncComponentLoader;
 }

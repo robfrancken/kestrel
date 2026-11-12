@@ -2,7 +2,9 @@
 // Written by hand (UI design pass, UI-1b): one setting, its label and an optional sentence of help on the left, its
 // control on the right. Rows sit 14–16 px apart (the density's spacing) over a hairline, not in boxes. The default
 // slot gets `{ id, labelId, describedBy }`: a labelable control takes `id` (the label's `for`), any other takes
-// `labelId` as its aria-labelledby, and both take `describedBy` as their aria-describedby.
+// `labelId` as its aria-labelledby, and both take `describedBy` as their aria-describedby. `stacked` puts a wide
+// control (a list, a key/value editor) under the label instead (UI-2), and the `message` slot shows a line under the
+// row, across its width: an error, or a warning about the value.
 import { computed, useId } from 'vue';
 
 const props = defineProps<{
@@ -10,6 +12,7 @@ const props = defineProps<{
   help?: string;
   /** The control's id; one is made up without it. */
   id?: string;
+  stacked?: boolean;
 }>();
 
 const ownId = useId();
@@ -21,16 +24,20 @@ const helpId = computed(() => `${controlId.value}-help`);
 <template>
   <div
     data-slot="setting-row"
-    class="border-line-faint flex items-center justify-between gap-6 border-b py-2 last:border-b-0"
+    :data-stacked="stacked || undefined"
+    class="border-line-faint flex flex-col gap-1 border-b py-2 last:border-b-0"
   >
-    <div class="min-w-0 flex-1">
-      <label :id="labelId" :for="controlId" class="text-text text-sm font-medium">{{ label }}</label>
-      <p v-if="help" :id="helpId" data-slot="setting-row-help" class="text-text-2 mt-0.5 text-xs">
-        {{ help }}
-      </p>
+    <div :class="stacked ? 'flex flex-col gap-2' : 'flex items-center justify-between gap-6'">
+      <div class="min-w-0 flex-1">
+        <label :id="labelId" :for="controlId" class="text-text text-sm font-medium">{{ label }}</label>
+        <p v-if="help" :id="helpId" data-slot="setting-row-help" class="text-text-2 mt-0.5 text-xs">
+          {{ help }}
+        </p>
+      </div>
+      <div data-slot="setting-row-control" :class="stacked ? 'min-w-0' : 'shrink-0'">
+        <slot v-bind="{ id: controlId, labelId, describedBy: help ? helpId : undefined }" />
+      </div>
     </div>
-    <div data-slot="setting-row-control" class="shrink-0">
-      <slot v-bind="{ id: controlId, labelId, describedBy: help ? helpId : undefined }" />
-    </div>
+    <slot name="message" />
   </div>
 </template>

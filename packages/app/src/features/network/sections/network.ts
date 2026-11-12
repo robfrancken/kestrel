@@ -5,5 +5,6 @@ export const networkSection: SettingsSectionDefinition = {
   id: 'network',
   title: 'network.settings.title',
   order: 75,
+  group: 'safety',
   component: () => import('../components/NetworkSection.vue'),
 };

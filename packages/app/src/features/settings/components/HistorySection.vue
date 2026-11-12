@@ -34,12 +34,12 @@ async function clearAll(): Promise<void> {
 </script>
 
 <template>
-  <div class="flex flex-col gap-4" data-testid="settings.history">
+  <div class="flex flex-col" data-testid="settings.history">
     <SettingRow setting-key="history.retentionDays" />
     <SettingRow setting-key="history.maxEntries" />
     <CommonButton
       variant="destructive"
-      class="self-start"
+      class="mt-3 self-start"
       data-testid="settings.history.clear"
       @click="clearAll().catch(() => undefined)"
     >

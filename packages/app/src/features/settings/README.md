@@ -4,27 +4,45 @@ Settings, keymap and themes (WP 2.7, APP-3, APP-4, APP-7, APP-8): a suite-wide f
 
 | Command                    | Shortcut    | What it does                                                                |
 | -------------------------- | ----------- | --------------------------------------------------------------------------- |
-| `settings.open`            | ⌘, / Ctrl+, | Opens settings; `{ section?: string }` opens at a section id                |
+| `settings.open`            | ⌘, / Ctrl+, | Opens settings; `{ section?: string }` opens at a section id (or page id)   |
 | `settings.copyDiagnostics` | —           | Copies `app.diagnostics` (palette, Help menu, the Privacy section's button) |
 
-## The settings window
+## The settings page
 
-A large dialog, not a tab: shell tabs belong to a connection, and settings must open without one. The shell has no
-place where a suite-wide feature can put a dialog while no connection is open, so `composables/host.ts` renders
-`SettingsHost.vue` next to the app on first use, with the app's own context (i18n, Pinia, shell). A shell overlay hook
-would replace that file.
+Settings is a page (UI design pass §2). Until the shell can show pages (UI-1), `composables/host.ts` renders
+`SettingsHost.vue` next to the app on first use, with the app's own context (i18n, Pinia, shell): a dialog as large as
+the window.
 
-The left side lists every feature's `settingsSections` (sorted by `order`), a search box that filters settings by
-label and key across sections, and export and import.
+The left side is the index of pages under "Find a setting", which filters settings by label and key across every page,
+and export and import at the bottom. `composables/pages.ts` builds the pages from every feature's `settingsSections`:
+
+- A suite-wide section names its `group` (`you`, `safety`, `projects`, `ai`) and is a page of its own there, its pages
+  sorted by `order`.
+- Every section of an applet makes one page for that applet under Tools, its sections in `order` under an "On this
+  page" line of anchors. The registry knows an applet's sections from the feature's folder
+  (`registry.appletOf.settingsSection`); a suite-wide feature's section about one applet names it with `applet` (the
+  Data grid, Connections and History are {applet.database}'s).
+- Page entries are `settings.sections.<page id>` (a section's id, or the applet's), with the ids of the sections they
+  hold in `data-sections`; each section is `settings.section.<id>`. `settings.open { section }` takes either id: a
+  section on a shared page is scrolled to and highlighted for a moment.
 
 ## Contributing a section
 
 ```ts
 settingsSections: [
-  { id: 'safety', title: 'safety.settings.title', order: 80, keys: ['safety.defaultLevels'] },
+  {
+    id: 'privacy',
+    title: 'settings.section.privacy',
+    order: 70,
+    group: 'safety',
+    keys: ['privacy.logLevel'],
+  },
 ];
 ```
 
+- **`group` or `applet`:** where the section is listed, as above. A section of an applet's own feature needs neither.
+- **`more`:** of `keys`, the rarely changed ones; they fold under "More: …", which names them (`CommonMoreFold`). A
+  search shows matching keys unfolded.
 - **`keys` only:** the settings feature renders a control for each key from the contracts' zod schema
   (`composables/schema.ts`): boolean → switch, enum → select, number → number input with its range, string → input,
   string record → key/value editor, object of those → one control per field (a select per environment for
@@ -33,7 +51,8 @@ settingsSections: [
   locale that owns the key) shows that text, as `sites.dnsPort` does while .test names is on.
 - **`component`:** the component renders the section; `keys`, if given, say which settings it edits (search and the
   coverage test use them). Mark the element that edits a key with `data-setting-key="<key>"`, or render
-  `controls/SettingRow.vue`'s pattern yourself.
+  `controls/SettingRow.vue`'s pattern yourself. Every row is a `CommonSettingRow`: label, one sentence of help, the
+  control on the right (under the label with `stacked`), and errors or warnings in its `message` slot.
 - Labels and descriptions of every key in the schema live here, under `settings.setting.<key>.label` and
   `.description`; option labels under `settings.option.<value>`; object field names under `settings.field.<name>`.
 
