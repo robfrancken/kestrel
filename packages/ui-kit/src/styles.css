@@ -92,9 +92,6 @@
   --env-production-soft: #dc262612;
   --env-production-border: #dc262647;
   --env-production-text: #b91c1c;
-  /* How much of the cue colour tints the title bar for production and staging ([data-env-tint] below); not a theme
-     token: each theme's tint comes from its own colours. */
-  --env-tint-amount: 30%;
 
   /* Data grid. */
   --grid-header: #ffffff;
@@ -247,7 +244,6 @@
   --env-production-soft: #ff5a6a1a;
   --env-production-border: #ff5a6a4d;
   --env-production-text: #ff9aa4;
-  --env-tint-amount: 32%;
 
   /* Data grid. */
   --grid-header: #151517;
@@ -271,22 +267,6 @@
   --editor-function: #a9c9f5;
   --editor-current-statement: #1e1e21;
   --editor-error: #fca5a5;
-}
-
-/*
- * A region the environment cue tints (the title bar for production and staging, design-language design §3 item 5)
- * sets data-env-tint and --env-tint-color, the cue colour. It is painted in that colour mixed into the frame, and its
- * text tiers, current crumb and focus ring all take the text colour, which keeps WCAG AA on the tint in every built-in
- * theme, for the environments' colours and the connection form's swatches (test/contrast.test.ts). Unlayered, so it
- * beats the region's own bg-frame.
- */
-[data-env-tint] {
-  --env-tint: color-mix(in oklab, var(--env-tint-color) var(--env-tint-amount), var(--sidebar));
-  --accent-strong: var(--foreground);
-  --muted-foreground: var(--foreground);
-  --text-3: var(--foreground);
-  --ring: var(--foreground);
-  background-color: var(--env-tint);
 }
 
 @theme inline {

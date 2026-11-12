@@ -11,20 +11,18 @@ import TitleBreadcrumb from './TitleBreadcrumb.vue';
 // The title bar (suite integration §5.1, design-language design §3 item 1), always shown. It keeps only what the
 // sidebar doesn't hold (UI design pass §1.1, UI-1): the breadcrumb, centred; the Project switcher and Search moved to
 // the sidebar. It is the window's drag region except for its controls; on macOS it starts after the traffic lights.
-// Production and staging tint the whole bar in their cue colour (§3 item 5): data-env-tint and --env-tint-color, which
-// the ui-kit's styles.css turns into the tint and text that stays readable on it. On Windows and Linux it sits under
-// the native frame. A tint that comes from a connection also shows the cue pill, so the bar says why it is tinted in
-// every applet and on Home, where the breadcrumb and the status bar don't name the connection (UI clarity audit 2,
-// item 5): neutral text on the normal surface with a dot in the cue colour. The Project switcher already names a
-// Project environment.
+// On Windows and Linux it sits under the native frame. Production and staging no longer tint the bar: their cue is the
+// 2 px line along the top (EnvironmentHairline; UI design pass §1.1). A cue that comes from a connection shows its
+// pill here, so the window says why it has the line in every applet and on Home, where the breadcrumb and the status
+// bar don't name the connection (UI clarity audit 2, item 5): neutral text on the normal surface with a dot in the cue
+// colour. The Project switcher already names a Project environment.
 const shell = useShellInternal();
 const { t } = useI18n();
 const cue = useEnvironmentCue();
 const insetForTrafficLights = computed(
   () => shell.platform.isElectron && shell.platform.platform === 'darwin',
 );
-const tint = computed(() => cue.value?.color ?? null);
-const connectionCue = computed(() => (tint.value && cue.value?.fromConnection ? cue.value : null));
+const connectionCue = computed(() => (cue.value?.color && cue.value.fromConnection ? cue.value : null));
 </script>
 
 <template>
@@ -32,8 +30,6 @@ const connectionCue = computed(() => (tint.value && cue.value?.fromConnection ? 
     class="bg-frame flex h-[44px] shrink-0 items-center gap-2 overflow-hidden pr-3 whitespace-nowrap"
     :class="insetForTrafficLights ? 'pl-[80px]' : 'pl-3'"
     style="-webkit-app-region: drag"
-    :style="tint ? { '--env-tint-color': tint } : undefined"
-    :data-env-tint="tint ? '' : undefined"
     data-testid="shell.titlebar"
   >
     <CommonTooltipProvider :delay-duration="400">

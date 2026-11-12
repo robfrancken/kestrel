@@ -116,14 +116,14 @@ describe('environment cue', () => {
   const line = (): HTMLElement | null => byTestId('shell.envCue.hairline');
   const bar = (): HTMLElement | null => byTestId('shell.titlebar');
   const pill = (): HTMLElement | null => byTestId('shell.titlebar.envCue');
-  /** The colour the title bar is tinted in ([data-env-tint] in the ui-kit's styles.css); null when it isn't. */
-  const tint = (): string | null =>
-    bar()?.hasAttribute('data-env-tint') ? (bar()?.style.getPropertyValue('--env-tint-color') ?? '') : null;
+  /** The title bar keeps its own surface: the line is the only cue (UI design pass §1.1). */
+  const untinted = (): boolean =>
+    !bar()?.hasAttribute('data-env-tint') && !bar()?.getAttribute('style')?.includes('--env');
 
-  it('draws the top line and tints the bar for production, red whatever the colour, and drops both for local', async () => {
+  it('draws the top line for production, red whatever the colour, and drops it for local; the bar stays untinted', async () => {
     app = await mountTestApp();
     expect(line()).toBeNull();
-    expect(tint()).toBeNull();
+    expect(untinted()).toBe(true);
     // The SQLite fixture opens without prompts; saved as production with a green colour of its own.
     const config = await app.shell.core.client.connections.get({ id: CONNECTION_IDS.localSqlite });
     const save = async (fields: Partial<typeof config>): Promise<void> => {
@@ -141,15 +141,15 @@ describe('environment cue', () => {
       `${config.name} · Production: this window has a connection open in that environment. Its colour shows in every applet.`,
     );
     expect(line()?.style.backgroundImage).toBe('');
-    expect(tint()).toBe('var(--env-production)');
+    expect(untinted()).toBe(true);
     await save({ environment: 'staging', color: '#7c3aed' });
     expect(line()?.style.backgroundColor).toMatch(/#7c3aed|rgb\(124, 58, 237\)/);
-    expect(tint()).toMatch(/#7c3aed|rgb\(124, 58, 237\)/);
+    expect(pill()?.textContent).toContain(`${config.name} · Staging`);
+    expect(untinted()).toBe(true);
     await save({ environment: 'local', color: null });
     expect(line()).toBeNull();
-    expect(tint()).toBeNull();
     expect(pill()).toBeNull();
-    expect(bar()?.getAttribute('style') ?? '').not.toContain('--env-tint-color');
+    expect(untinted()).toBe(true);
   });
 
   it("uses the Project environment's cue without a connection", async () => {
@@ -158,7 +158,7 @@ describe('environment cue', () => {
     app.shell.workspace.scopeLabel = 'shop · Staging';
     await settle();
     expect(line()?.style.backgroundColor).toBe('var(--env-staging)');
-    expect(tint()).toBe('var(--env-staging)');
+    expect(untinted()).toBe(true);
     // The environment picker names the Project environment, so the bar adds no second pill.
     expect(pill()).toBeNull();
   });

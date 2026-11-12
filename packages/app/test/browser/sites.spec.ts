@@ -48,7 +48,10 @@ async function showSite(page: Page, siteId: string, name: string): Promise<void>
   await expect(page.getByTestId('sites.header.name')).toHaveText(name);
 }
 
+// Without motion: the api fixture's crash notification can be fading in or out while axe reads the page, and a
+// half-faded toast fails colour contrast for no real reason.
 const serious = async (page: Page): Promise<string[]> => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   const results = await new AxeBuilder({ page }).analyze();
   return results.violations
     .filter((v) => v.impact === 'serious' || v.impact === 'critical')

@@ -67,9 +67,9 @@ When a statement needs your OK, {brand} shows a dialog before anything runs.
 
 <DocsScreenshot name="safety-confirm" alt="The confirmation dialog on prod-eu (production): an UPDATE, and a DELETE without a WHERE clause marked destructive, with a box to type the connection name before Run 2 statements is enabled" caption="The confirmation dialog" light-only />
 
-- The heading names the connection and its environment, such as "Run 3 statements on prod-eu (production)?". For grid edits it reads "Commit changes to …", for structure changes "Apply structure changes to …", and so on.
+- The heading names the connection and its environment, such as "Run 3 statements on prod-eu (production)?". For grid edits it reads "Save changes to …", for structure changes "Apply structure changes to …", and so on.
 - It lists every statement exactly as it will run, with its kind, and marks destructive ones with the reason in plain words.
-- The button says what will happen: **Run 3 statements**, **Commit changes**, **Apply changes**, **Import**, **Run file** or **Restore**.
+- The button says what will happen: **Run 3 statements**, **Save changes**, **Apply changes**, **Import**, **Run file** or **Restore**.
 - **Cancel** has the focus, so pressing Enter by accident doesn't run anything.
 
 What you review is exactly what runs: {brand} runs the statements you saw, byte for byte, or nothing.
@@ -99,7 +99,7 @@ On a SQLite connection, {brand} refuses `ATTACH` and `VACUUM INTO` at every safe
 {brand} makes the connection you're working on hard to miss:
 
 - **The environment badge** in the status bar shows the environment. On staging and production it is outlined in the environment's colour, with a ringed dot; on production it is always red and reads **PRODUCTION**. On the other environments its dot takes the connection's colour, if you picked one.
-- **The title bar.** On staging and production the whole title bar is tinted in the environment's colour, with a solid line along the top of the window. Production is always red; a staging connection's own colour, if you picked one, takes the environment's place.
+- **The top line.** On staging and production a solid line in the environment's colour runs along the top of the window. Production is always red; a staging connection's own colour, if you picked one, takes the environment's place.
 - **The window title** names the connection, then "— production" on a production connection and "(read-only)" when safe mode is read-only.
 
 ## Every change shows its SQL first

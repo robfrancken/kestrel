@@ -12,7 +12,7 @@ Your results and notes are saved on your computer as you go. Quit {brand}, come 
 
 ## Run locally
 
-With the pull request's repository open as a [Project](../guide/projects.md) and [{applet.sites}](../sites/index.md) there, **Run locally** under **Where are you testing?** runs the pull request on your computer as a branch site of that Project:
+With the pull request's repository open as a [Project](../guide/projects.md) and [{applet.sites}](../sites/index.md) there, **Run locally** runs the pull request on your computer as a branch site of that Project. While the session has nowhere to test yet, it's the page's main button, and **Finish testing** waits beside it:
 
 1. **Run locally** opens {applet.sites}'s **Run branch** dialog, filled in with the pull request: a branch such as `pr-128`, fetched from GitHub's `refs/pull/128/head`. The dialog shows what it will do, and warns first when the pull request comes from a fork, whose code you haven't seen.
 2. Nothing runs until you press **Run** there. While {applet.sites} sets the branch up, the target bar shows the step it's on, such as **Installing Composer packages…**, with its progress.

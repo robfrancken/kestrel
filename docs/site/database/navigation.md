@@ -6,7 +6,7 @@ The rest of the window, such as the title bar, the status bar, the panels and no
 
 ## The object tree
 
-The sidebar's **Objects** panel shows what's in the database. At the top are the connection's name, its environment badge, the engine and server version, and where it points.
+The sidebar's **Objects** panel shows what's in the database. At the top are the connection's name, its environment in words after a coloured dot, the engine and server version, and where it points.
 
 <DocsScreenshot name="explorer" alt="The Objects panel for prod-eu: the connection's header, the database switcher, Filter objects, and the public schema with its tables folded and its views, materialized views, functions, procedures, triggers, sequences and types listed" caption="The object tree" />
 
