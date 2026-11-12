@@ -61,8 +61,8 @@ export interface BrowserDeps {
   session(sessionId: string): ReviewSessionRow;
   evidence: Pick<Evidence, 'add'>;
   main: Pick<WindowCalls, 'open' | 'navigate' | 'allow' | 'capture' | 'overlay' | 'close'>;
-  /** Starts the proxy with the first window; null until review Phase 3 PR 7 brings it (UNSUPPORTED meanwhile). */
-  startProxy: (() => Promise<ReviewProxy>) | null;
+  /** Starts the proxy with the first window; it tells `blocked` what it refused a window's page. */
+  startProxy(blocked: (windowId: string, target: BrowserHost) => void): Promise<ReviewProxy>;
   gate: Pick<EgressGate, 'allowFor' | 'revokeOwner'>;
   /** review.browser.changed to the window that opened it. */
   emit(origin: OriginPort, change: BrowserChange): void;
@@ -115,7 +115,12 @@ interface Window {
   hosts: BrowserHost[];
   blocked: (BrowserHost & { count: number })[];
   overlay: boolean;
+  /** The proxy's refusals listed in the current second (`proxyBlocked`). */
+  notices: { second: number; count: number };
 }
+
+/** The proxy's refusals listed per window per second, as main limits its own: a page can't flood the core. */
+const PROXY_NOTICES_PER_SECOND = 10;
 
 const owner = (id: string): EgressSource => ({ kind: 'reviewWindow', id });
 const refused = (reason: 'noTarget' | 'notCovered' | 'tooMany', message: string, host?: string) =>
@@ -167,8 +172,8 @@ export function createBrowsers(deps: BrowserDeps): Browsers {
     );
 
   /** The running proxy, started if no window has it yet. */
-  function running(start: () => Promise<ReviewProxy>): Promise<ReviewProxy> {
-    starting ??= start().then(
+  function running(): Promise<ReviewProxy> {
+    starting ??= deps.startProxy(proxyBlocked).then(
       (started) => (proxy = started),
       (error: unknown) => {
         starting = null;
@@ -229,6 +234,37 @@ export function createBrowsers(deps: BrowserDeps): Browsers {
     return { evidence, capture: captureSummary(capture) };
   }
 
+  /** Main's main.reviewWindow.changed, or a refusal of the proxy's (proxyBlocked). */
+  function changed(raw: unknown): void {
+    const change: BrowserChange | undefined =
+      BrowserChangeSchema.safeParse(raw).data ?? ChangeCoreSchema.safeParse(raw).data;
+    const w = change === undefined ? undefined : windows.get(change.browserId);
+    if (change === undefined || !w) return;
+    // What reaches a renderer has its query values elided.
+    const url = change.url === undefined ? undefined : elideUrl(change.url);
+    if (change.reason === 'navigated' && url !== undefined) w.url = url;
+    if (change.reason === 'blocked' && change.host !== undefined && change.port !== undefined) {
+      const tried = { host: change.host, port: change.port };
+      const seen = w.blocked.find(sameHost(tried));
+      w.blocked = [
+        { ...tried, count: (seen?.count ?? 0) + 1 },
+        ...w.blocked.filter((b) => !sameHost(tried)(b)),
+      ].slice(0, BROWSER_BLOCKED_MAX);
+    }
+    if (change.reason === 'closed') void drop(w).catch(() => undefined);
+    deps.emit(w.origin, { ...change, ...(url === undefined ? {} : { url }) });
+  }
+
+  /** What the proxy refused a window's page, listed as main's notices are, at most ten a second per window. */
+  function proxyBlocked(windowId: string, target: BrowserHost): void {
+    const w = windows.get(windowId);
+    if (!w) return;
+    const second = Math.floor(deps.now().getTime() / 1_000);
+    if (w.notices.second !== second) w.notices = { second, count: 0 };
+    if (++w.notices.count > PROXY_NOTICES_PER_SECOND) return;
+    changed({ browserId: windowId, reason: 'blocked', ...target });
+  }
+
   return {
     async open(sessionId, origin) {
       const row = deps.session(sessionId);
@@ -256,11 +292,9 @@ export function createBrowsers(deps: BrowserDeps): Browsers {
           `Plain http never leaves this machine: ${target.host} needs https`,
           target.host,
         );
-      if (deps.startProxy === null)
-        throw suiteError('UNSUPPORTED', 'The review window arrives with its proxy (review Phase 3 PR 7)');
-      let started = await running(deps.startProxy);
+      let started = await running();
       // The last window closed while this one waited: its proxy is stopping, so start another.
-      while (started !== proxy) started = await running(deps.startProxy);
+      while (started !== proxy) started = await running();
       // Checked once the proxy runs, so two opens at once still make one window.
       const raced = opened();
       if (raced) return raced;
@@ -282,6 +316,7 @@ export function createBrowsers(deps: BrowserDeps): Browsers {
         hosts,
         blocked: [],
         overlay: false,
+        notices: { second: 0, count: 0 },
       };
       // 32 random bytes for the password, compared in constant time by the proxy; never logged or sent to a renderer.
       const credentials = {
@@ -409,25 +444,7 @@ export function createBrowsers(deps: BrowserDeps): Browsers {
 
     list: (origin) => [...windows.values()].filter((w) => w.origin.id === origin.id).map(view),
 
-    changed(raw) {
-      const change: BrowserChange | undefined =
-        BrowserChangeSchema.safeParse(raw).data ?? ChangeCoreSchema.safeParse(raw).data;
-      const w = change === undefined ? undefined : windows.get(change.browserId);
-      if (change === undefined || !w) return;
-      // What reaches a renderer has its query values elided.
-      const url = change.url === undefined ? undefined : elideUrl(change.url);
-      if (change.reason === 'navigated' && url !== undefined) w.url = url;
-      if (change.reason === 'blocked' && change.host !== undefined && change.port !== undefined) {
-        const tried = { host: change.host, port: change.port };
-        const seen = w.blocked.find(sameHost(tried));
-        w.blocked = [
-          { ...tried, count: (seen?.count ?? 0) + 1 },
-          ...w.blocked.filter((b) => !sameHost(tried)(b)),
-        ].slice(0, BROWSER_BLOCKED_MAX);
-      }
-      if (change.reason === 'closed') void drop(w).catch(() => undefined);
-      deps.emit(w.origin, { ...change, ...(url === undefined ? {} : { url }) });
-    },
+    changed,
 
     async releaseOrigin(origin) {
       for (const w of [...windows.values()].filter((found) => found.origin.id === origin.id)) {

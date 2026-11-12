@@ -5,6 +5,7 @@ import { egressOf } from '#core/runtime/internals';
 import { onLifecycle } from '#core/runtime/lifecycle';
 import type { CoreServices } from '#core/services';
 import { reviewService } from '../service';
+import { reviewProxy } from './proxy';
 import { createBrowsers, type Browsers } from './service';
 
 // Review Phase 3 plan §3.1 (PR 8): one set of review windows per core, made on first use. Main's events about a window
@@ -24,8 +25,8 @@ export function reviewBrowsers(core: CoreServices): Browsers {
     session: (sessionId) => review.sessions.live(sessionId),
     evidence: review.evidence,
     main: core.main.main.reviewWindow,
-    // The proxy (egress's browse/proxy.ts) arrives with review Phase 3's PR 7: until then a window answers UNSUPPORTED.
-    startProxy: null,
+    // Main forks the core with its environment, so a development run names the dev server here as it does to main.
+    startProxy: reviewProxy(gate, process.env),
     gate,
     emit: (origin, change) => core.events.toOrigin(origin, 'review.browser.changed', change),
     newId: () => uuidv7(),
