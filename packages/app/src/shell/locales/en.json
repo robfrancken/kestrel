@@ -108,6 +108,10 @@
       "title": "{brand}",
       "body": "Open a connection to start."
     },
+    "edits": {
+      "separator": ",",
+      "becomes": "→"
+    },
     "dialog": {
       "ok": "OK",
       "cancel": "Cancel",
