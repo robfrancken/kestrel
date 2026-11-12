@@ -4,7 +4,7 @@ The server's accounts and what they may do: one **Users & roles** tab per connec
 
 ## Layout
 
-- **Toolbar:** search, All / Users / Roles, "Show built-in roles", New user, New role, Refresh and the one primary action, **Review changes (n)**.
+- **Toolbar:** search, All / Users / Roles, "Show built-in roles", New user, New role, From template…, Refresh and the one primary action, **Review changes (n)**.
 - **Lines** under it say what the list leaves out: the privilege that limits it to the connection's own account (`DbPrincipalList.limitedBy`), a cut list, a driver that can't change accounts.
 - **Account list** (`components/PrincipalList.vue`): a virtualised listbox. The connection's own account says **You**; an account with staged changes says **Changed**.
 - **Detail** (`components/PrincipalDetail.vue`), in four views:
@@ -13,6 +13,7 @@ The server's accounts and what they may do: one **Users & roles** tab per connec
   - **Settings** (`ConfigEditor.vue`, Postgres): the role's own settings, set or reset.
   - **Privileges** (`PrivilegeMatrix.vue`, `composables/matrix.ts`): a grid of one row per target (database, schema, everything in the schema, each table, view and sequence) and one cell per privilege the driver lists for that level. A cell says its state in words and a mark: granted ✓, can grant ✓+, through a role (✓) with the role named, will be granted +, will be revoked −. Opened on an object (`users.privileges`), it shows that object by account. The grants come from one database-scoped `users.privileges` call; a database switch with grants staged elsewhere asks first, because one batch runs in one database.
 - **Changes tray** (`ChangesTray.vue`): each staged change in words, removable one by one, or Discard all.
+- **From template…** (`TemplateDialog.vue`, `composables/templates.ts`): the driver's templates (`capabilities.security.templates`). A preset ("Read-only app user", "Read/write app user", "Migration user") creates a login account with a name, a host where accounts have one, and a password. A bundle ("Backup admin", …) grants to the account selected in the list. The grants land in the scope the privileges view shows (its database, and on Postgres its schema), staged one per matrix cell, so the matrix shows them and toggling one unstages it. Nothing runs before the review. A preset that grants on every object in a schema says that objects created later aren't covered.
 
 ## Changes and passwords
 
@@ -45,8 +46,8 @@ Server text (account names, hosts, settings, warnings, the statements) is someon
 
 ## Commands
 
-`users.open { connectionId?, principal?, object? }` (palette, Connection menu, the connection's context menu), `users.privileges` (an object's context menu), `users.refresh` (and `refreshF5`), `users.review`, `users.newUser`, `users.newRole`.
+`users.open { connectionId?, principal?, object? }` (palette, Connection menu, the connection's context menu), `users.privileges` (an object's context menu), `users.refresh` (and `refreshF5`), `users.review`, `users.newUser`, `users.newRole`, `users.fromTemplate`.
 
 ## Tests
 
-`pnpm test:unit packages/app/src/applets/database/features/users`; browser specs `packages/app/test/browser/users.spec.ts` and `a11y/keyboard-users.spec.ts`, and the `users and roles` screen in `a11y/screens.ts`. The e2e spec (`e2e/specs/users.spec.ts`) comes with the account templates and runs in the daily dev run.
+`pnpm test:unit packages/app/src/applets/database/features/users`; browser specs `packages/app/test/browser/users.spec.ts` and `a11y/keyboard-users.spec.ts`, and the `users and roles` screen in `a11y/screens.ts`. The e2e spec (`e2e/specs/users.spec.ts`, page object `e2e/pages/users.ts`) runs in the daily dev run against the Docker Postgres and MySQL servers.

@@ -24,7 +24,7 @@ import { createSecretBox, type SecretBox } from './secrets';
 export type DetailView = 'attributes' | 'membership' | 'settings' | 'privileges';
 export type AccountFilter = 'all' | 'users' | 'roles';
 export type MatrixMode = 'byAccount' | 'byObject';
-export type UsersDialog = 'review' | 'newUser' | 'newRole' | 'password' | 'drop' | null;
+export type UsersDialog = 'review' | 'newUser' | 'newRole' | 'template' | 'password' | 'drop' | null;
 
 export interface UsersPayload {
   view: DetailView;

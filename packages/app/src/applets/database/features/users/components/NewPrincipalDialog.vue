@@ -7,11 +7,11 @@ import {
   CommonDialogFooter,
   CommonDialogHeader,
   CommonDialogTitle,
-  CommonInput,
-  CommonLabel,
 } from '@suite/ui-kit';
-import { computed, shallowRef, useId, watch } from 'vue';
+import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+
+import AccountFields from './AccountFields.vue';
 
 // A new user or role (WP 5.11 plan §2.9): a name, a host where accounts have hosts (`%` by default), and for a user an
 // optional password typed twice. Create stages it; the password goes to the secret box as for any new password.
@@ -22,7 +22,6 @@ const emit = defineEmits<{
   close: [];
 }>();
 const { t } = useI18n();
-const prefix = useId();
 
 const name = shallowRef('');
 const host = shallowRef('%');
@@ -70,48 +69,15 @@ function create(): void {
         }}</CommonDialogTitle>
       </CommonDialogHeader>
       <form class="grid gap-3" @submit.prevent="create">
-        <div class="grid gap-1">
-          <CommonLabel :for="`${prefix}-name`">{{ t('users.new.name') }}</CommonLabel>
-          <CommonInput
-            :id="`${prefix}-name`"
-            v-model="name"
-            spellcheck="false"
-            data-testid="users.new.name"
-          />
-        </div>
-        <div v-if="hosts" class="grid gap-1">
-          <CommonLabel :for="`${prefix}-host`">{{ t('users.new.host') }}</CommonLabel>
-          <CommonInput
-            :id="`${prefix}-host`"
-            v-model="host"
-            spellcheck="false"
-            data-testid="users.new.host"
-          />
-        </div>
-        <template v-if="kind === 'user'">
-          <div class="grid gap-1">
-            <CommonLabel :for="`${prefix}-password`">{{ t('users.password.value') }}</CommonLabel>
-            <CommonInput
-              :id="`${prefix}-password`"
-              v-model="password"
-              type="password"
-              autocomplete="new-password"
-              data-testid="users.new.password"
-            />
-          </div>
-          <div class="grid gap-1">
-            <CommonLabel :for="`${prefix}-confirm`">{{ t('users.password.confirm') }}</CommonLabel>
-            <CommonInput
-              :id="`${prefix}-confirm`"
-              v-model="confirm"
-              type="password"
-              autocomplete="new-password"
-              :aria-invalid="mismatch"
-              data-testid="users.new.confirm"
-            />
-            <p v-if="mismatch" class="text-danger text-xs" role="alert">{{ t('users.password.mismatch') }}</p>
-          </div>
-        </template>
+        <AccountFields
+          v-model:name="name"
+          v-model:host="host"
+          v-model:password="password"
+          v-model:confirm="confirm"
+          :hosts="hosts"
+          :with-password="kind === 'user'"
+          test-id-prefix="users.new"
+        />
         <p class="text-text-2 text-xs" data-testid="users.new.staged">{{ t('users.staged') }}</p>
         <p v-if="createBlocked" class="text-text-2 text-xs" data-testid="users.new.disabledReason">
           {{ createBlocked }}

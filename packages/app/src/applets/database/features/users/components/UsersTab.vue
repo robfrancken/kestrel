@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { RefreshCw } from '@lucide/vue';
-import type { DbPrincipal } from '@suite/contracts';
+import type { DbPrincipal, PrincipalRef, SecurityTemplateSpec } from '@suite/contracts';
 import {
   CommonButton,
   CommonCheckbox,
@@ -9,7 +9,7 @@ import {
   CommonToggleGroup,
   CommonToggleGroupItem,
 } from '@suite/ui-kit';
-import { computed, onMounted, useId, useTemplateRef } from 'vue';
+import { computed, onMounted, useId, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import EmptyState from '#app/shared/components/EmptyState.vue';
@@ -19,6 +19,7 @@ import type { TabOf } from '#app/shell/types';
 import { useShell } from '#app/shell/use-shell';
 import { principalKey, unstage } from '../composables/changes';
 import { stageCreate, stageDropOf, stagePassword } from '../composables/edits';
+import { stageTemplate } from '../composables/templates';
 import { accountLabel } from '../composables/format';
 import { refOf, type AccountFilter, type UsersPayload } from '../composables/tab';
 import { usersTab } from '../stores/users';
@@ -29,9 +30,10 @@ import PasswordDialog from './PasswordDialog.vue';
 import PrincipalDetail from './PrincipalDetail.vue';
 import PrincipalList from './PrincipalList.vue';
 import ReviewDialog from './ReviewDialog.vue';
+import TemplateDialog from './TemplateDialog.vue';
 
 // The Users & roles tab (WP 5.11 plan §2.9): the toolbar (search, Users / Roles, built-in roles, New user, New role,
-// Refresh and the one primary action, Review changes), the lines that say what the list leaves out, then the account
+// From template…, Refresh and the one primary action, Review changes), the lines that say what the list leaves out, then the account
 // list and the selected account's detail, and the tray of staged changes. Its state lives in stores/users.ts, so it
 // survives the tab going off screen; its staged passwords live in that state's secret box only.
 
@@ -117,6 +119,40 @@ function create(kind: 'user' | 'role', account: { name: string; host?: string; p
   close();
 }
 
+const templates = computed(() => security.value?.templates ?? []);
+// The template's scope is the privileges view's: its database and schema lists load when the dialog opens.
+watch(
+  () => dialog.value === 'template',
+  (open) => {
+    if (open && users.databases.value.length === 0) void users.loadScope();
+  },
+);
+
+/** Stages a template: a preset for its new account, a bundle for the selected one. */
+function fromTemplate(
+  template: SecurityTemplateSpec,
+  account: { name: string; host?: string; password?: string } | null,
+): void {
+  const target: PrincipalRef | null = account
+    ? account.host === undefined
+      ? { name: account.name }
+      : { name: account.name, host: account.host }
+    : users.selected.value && refOf(users.selected.value);
+  if (target === null) return;
+  const secretId = account?.password === undefined ? null : users.box.put(account.password);
+  const { database, schema } = payload.value;
+  users.setChanges(
+    stageTemplate(
+      users.changes.value,
+      template,
+      { scope: { database, schema }, account: target, secretId },
+      security.value,
+      users.box,
+    ),
+  );
+  close();
+}
+
 onMounted(() => {
   if (!users.principals.value) void users.refresh();
 });
@@ -173,6 +209,14 @@ onMounted(() => {
           data-testid="users.toolbar.newRole"
           @click="users.dialog.value = 'newRole'"
           >{{ t('users.toolbar.newRole') }}</CommonButton
+        >
+        <CommonButton
+          v-if="templates.length > 0"
+          size="sm"
+          variant="outline"
+          data-testid="users.toolbar.template"
+          @click="users.dialog.value = 'template'"
+          >{{ t('users.toolbar.template') }}</CommonButton
         >
       </template>
       <CommonButton
@@ -303,6 +347,20 @@ onMounted(() => {
       :kind="dialog === 'newRole' ? 'role' : 'user'"
       :hosts="security?.hosts === true"
       @create="(account) => create(dialog === 'newRole' ? 'role' : 'user', account)"
+      @close="close"
+    />
+    <TemplateDialog
+      :open="dialog === 'template'"
+      :templates="templates"
+      :hosts="security?.hosts === true"
+      :databases="users.databases.value"
+      :schemas="users.schemas.value"
+      :database="payload.database"
+      :schema="payload.schema"
+      :account="users.selected.value ? accountLabel(users.selected.value) : null"
+      @stage="fromTemplate"
+      @database="(name) => users.setScope({ database: name, schema: null })"
+      @schema="(name) => users.setScope({ schema: name })"
       @close="close"
     />
   </div>

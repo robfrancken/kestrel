@@ -169,6 +169,14 @@ export default defineFeature({
       when: changesAccounts,
       run: () => showDialog('newRole'),
     },
+    {
+      id: 'users.fromTemplate',
+      title: 'users.command.fromTemplate',
+      category: 'users.category',
+      icon: UserPlus,
+      when: changesAccounts,
+      run: () => showDialog('template'),
+    },
   ],
   menus: [
     { menu: 'app.connection', command: 'users.open', group: '5-server', order: 2 },

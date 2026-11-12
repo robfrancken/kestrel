@@ -1214,6 +1214,36 @@
     "text": "Light and dark screenshots, a keyboard-only walkthrough spec, an axe screen with no serious or critical violation, strings in the locale file. (v2, [WP 5.10](wp/5.10-server-activity.md))"
   },
   {
+    "id": "USR-1",
+    "area": "Users and privileges",
+    "title": "Creating, altering and dropping users and roles; granting and revoking on databases, schemas, all tables of a schema, tables, views and sequences",
+    "text": "Creating, altering and dropping users and roles; granting and revoking on databases, schemas, all tables of a schema, tables, views and sequences (and on MySQL and MariaDB globally and on wildcard database patterns); and role membership with its options work on Postgres 14 and 18, MySQL 8.0, 8.4 and 9, and MariaDB 10.11 and 11.8. (v2, [WP 5.11](wp/5.11-users-privileges.md))"
+  },
+  {
+    "id": "USR-2",
+    "area": "Users and privileges",
+    "title": "Passwords never appear in a preview, a confirmation, history, the console log, an error, the core's log, the timeline or the tab's saved state; Postgres and MariaDB never receive the password itself; a test scans every sink",
+    "text": "Passwords never appear in a preview, a confirmation, history, the console log, an error, the core's log, the timeline or the tab's saved state; Postgres and MariaDB never receive the password itself; a test scans every sink. (v2, [WP 5.11](wp/5.11-users-privileges.md))"
+  },
+  {
+    "id": "USR-3",
+    "area": "Users and privileges",
+    "title": "The listings match the database's own views",
+    "text": "The listings match the database's own views (Postgres `information_schema.table_privileges` and `has_*_privilege`; MySQL and MariaDB `SHOW GRANTS`), including for an account that can't read the catalog. (v2, [WP 5.11](wp/5.11-users-privileges.md))"
+  },
+  {
+    "id": "USR-4",
+    "area": "Users and privileges",
+    "title": "Drops, revokes and narrowing changes ask on production with the typed name and are rejected at `readOnly`; the connection's own account can't be dropped or locked out; a missing privilege is named",
+    "text": "Drops, revokes and narrowing changes ask on production with the typed name and are rejected at `readOnly`; the connection's own account can't be dropped or locked out; a missing privilege is named. (v2, [WP 5.11](wp/5.11-users-privileges.md))"
+  },
+  {
+    "id": "USR-5",
+    "area": "Users and privileges",
+    "title": "Light and dark screenshots, a keyboard-only walkthrough spec, an axe screen with no serious or critical violation, strings in the locale file",
+    "text": "Light and dark screenshots, a keyboard-only walkthrough spec, an axe screen with no serious or critical violation, strings in the locale file. (v2, [WP 5.11](wp/5.11-users-privileges.md))"
+  },
+  {
     "id": "PARAM-1",
     "area": "Query parameters",
     "title": "Parameter detection passes a corpus of 100+ cases across every dialect, including casts, quoted text, comments, dollar-quoted bodies, array slices and the jsonb `?` operators, and never mistakes `::type` for a parameter",
