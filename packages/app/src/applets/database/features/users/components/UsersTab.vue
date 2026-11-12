@@ -16,6 +16,7 @@ import EmptyState from '#app/shared/components/EmptyState.vue';
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
 import { visibleControls } from '#app/shared/controls';
 import type { TabOf } from '#app/shell/types';
+import { useConnectionsStore } from '#app/shell/stores/connections';
 import { useShell } from '#app/shell/use-shell';
 import { principalKey, unstage } from '../composables/changes';
 import { stageCreate, stageDropOf, stagePassword } from '../composables/edits';
@@ -39,6 +40,7 @@ import TemplateDialog from './TemplateDialog.vue';
 
 const props = defineProps<{ tab: TabOf<UsersPayload> }>();
 const shell = useShell();
+const connections = useConnectionsStore();
 const { t } = useI18n();
 const prefix = useId();
 const users = usersTab({
@@ -358,6 +360,7 @@ onMounted(() => {
       :database="payload.database"
       :schema="payload.schema"
       :account="users.selected.value ? accountLabel(users.selected.value) : null"
+      :server="connections.infos[users.connectionId] ?? null"
       @stage="fromTemplate"
       @database="(name) => users.setScope({ database: name, schema: null })"
       @schema="(name) => users.setScope({ schema: name })"

@@ -81,7 +81,8 @@ async function dropAccount(
   database: string,
   name: string,
 ): Promise<void> {
-  const admin = engine === 'postgres' ? await postgresConnection(core, database) : await mysqlConnection(core);
+  const admin =
+    engine === 'postgres' ? await postgresConnection(core, database) : await mysqlConnection(core);
   const statements =
     engine === 'postgres'
       ? [`DROP OWNED BY "${name}"`, `DROP ROLE IF EXISTS "${name}"`]
@@ -202,7 +203,8 @@ for (const target of ENGINES) {
         // Dropped, again after the typed name.
         await users.select(label);
         await users.view('attributes');
-        await users.drop();
+        // Postgres: the role still holds CONNECT, USAGE and SELECT, which DROP OWNED revokes first.
+        await users.drop({ dropOwned: true });
         await users.openReview();
         await users.apply();
         await reviewSql.confirm(db.connection.name);

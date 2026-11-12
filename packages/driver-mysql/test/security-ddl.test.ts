@@ -172,6 +172,27 @@ describe('passwords', () => {
     ).toEqual(["CREATE USER 'u'@'%' ACCOUNT LOCK"]);
   });
 
+  it('a socket account needs no password: it stays unlocked, without the warning, and refuses one', () => {
+    for (const [context, using, sql] of [
+      [ctx(), 'auth_socket', "CREATE USER 'u'@'localhost' IDENTIFIED WITH auth_socket"],
+      [mariadb(), 'unix_socket', "CREATE USER 'u'@'localhost' IDENTIFIED VIA unix_socket"],
+    ] as const) {
+      const principal = {
+        name: 'u',
+        host: 'localhost',
+        kind: 'user' as const,
+        canLogin: true,
+        attributes: { plugin: using },
+      };
+      const built = securityMysql({ kind: 'createPrincipal', principal }, context);
+      expect(built.statements.map((statement) => statement.sql)).toEqual([sql]);
+      expect(built.warnings.join(' ')).not.toMatch(/no password/);
+      expect(() =>
+        securityMysql({ kind: 'createPrincipal', principal: { ...principal, password: 'pencil' } }, context),
+      ).toThrow(/takes no password/);
+    }
+  });
+
   it('refuses a plugin the server doesn’t offer', () => {
     expect(() =>
       securityMysql(

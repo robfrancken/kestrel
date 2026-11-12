@@ -10,7 +10,7 @@ import {
 
 import { qualify, quoteIdentifier } from '../dialect/quote';
 import type { Flavor } from '../flavor';
-import { LIFETIME_MAX, LIMITS, pluginsOf, securityCapabilitiesMysql } from './capabilities';
+import { LIFETIME_MAX, LIMITS, pluginsOf, securityCapabilitiesMysql, SOCKET_PLUGINS } from './capabilities';
 import { nativeHash } from './native-hash';
 
 // Dialect.security on MySQL and MariaDB (WP 5.11 plan §2.2 and §2.6): the statements of one security operation. An
@@ -245,18 +245,24 @@ export function securityMysql(op: SecurityOperation, ctx: SecurityContext): Buil
       }
       const head = `CREATE USER ${account(principal.name, principal.host ?? '%')}`;
       const using = plugin(principal.attributes['plugin']);
-      // An account with no password would let anyone sign in to it: it is created locked instead.
-      const passwordless = !principal.password;
-      if (passwordless && principal.canLogin)
+      // A socket plugin signs in as the operating-system user of the same name, so it takes no password.
+      const socket = using !== null && SOCKET_PLUGINS.includes(using);
+      if (socket && principal.password)
+        throw invalid(
+          `${using} signs in as the operating-system user of the same name: it takes no password.`,
+        );
+      // Any other account with no password would let anyone sign in to it: it is created locked instead.
+      const locked = !socket && !principal.password;
+      if (locked && principal.canLogin)
         warnings.push(
           'This account has no password, so it is created locked: set a password, then unlock it.',
         );
-      const auth: Statement | null = !passwordless
-        ? identified(principal.password ?? '', using)
+      const auth: Statement | null = principal.password
+        ? identified(principal.password, using)
         : using === null
           ? null
           : same(`IDENTIFIED ${mariadb ? 'VIA' : 'WITH'} ${using}`);
-      const rest = options(passwordless ? { ...principal, canLogin: false } : principal, true);
+      const rest = options(locked ? { ...principal, canLogin: false } : principal, true);
       const join = (part: 'sql' | 'display') => [head, ...(auth ? [auth[part]] : []), ...rest].join(' ');
       statements.push({ sql: join('sql'), display: join('display') });
       break;

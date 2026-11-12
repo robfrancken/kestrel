@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { TestApp } from '#app/shell/__tests__/harness';
 import { cellKey, operationsOf } from '../composables/changes';
 import { createSecretBox } from '../composables/secrets';
-import { missingScope, stageTemplate, templateOperations } from '../composables/templates';
+import { missingScope, stageTemplate, templateOperations, templateWarning } from '../composables/templates';
 import { disposeUsersTabs } from '../stores/users';
 import { byTestId, CONNECTION_IDS, mountUsers, one, openUsers, until } from './helpers';
 import { off } from '#app/shell/__tests__/tooltip';
@@ -28,10 +28,13 @@ const POSTGRES = security([
   { on: 'schema', privileges: ['USAGE', 'CREATE'] },
   { on: 'schemaObjects', privileges: ['SELECT', 'INSERT', 'USAGE'] },
 ]);
-const MYSQL = { ...security([
-  { on: 'global', privileges: ['PROCESS', 'RELOAD', 'SELECT'] },
-  { on: 'database', privileges: ['SELECT', 'SHOW VIEW', 'INSERT'] },
-]), hosts: true };
+const MYSQL = {
+  ...security([
+    { on: 'global', privileges: ['PROCESS', 'RELOAD', 'SELECT'] },
+    { on: 'database', privileges: ['SELECT', 'SHOW VIEW', 'INSERT'] },
+  ]),
+  hosts: true,
+};
 
 const readOnlyPostgres: SecurityTemplateSpec = {
   id: 'readOnly',
@@ -118,7 +121,11 @@ describe('templateOperations', () => {
   it('a bundle grants to an existing account, leaving out what the server doesn’t list', () => {
     const account = { name: 'ops', host: 'localhost' };
     expect(
-      templateOperations(processAdmin, { scope: { database: null, schema: null }, account, secretId: null }, MYSQL),
+      templateOperations(
+        processAdmin,
+        { scope: { database: null, schema: null }, account, secretId: null },
+        MYSQL,
+      ),
     ).toEqual([
       { kind: 'grant', grants: [grant(account, 'PROCESS', { kind: 'global', name: null, pattern: null })] },
     ]);
@@ -132,6 +139,23 @@ describe('missingScope', () => {
     expect(missingScope(readOnlyPostgres, { database: 'shop', schema: 'public' })).toBeNull();
     expect(missingScope(readOnlyMysql, { database: 'shop', schema: null })).toBeNull();
     expect(missingScope(processAdmin, { database: null, schema: null })).toBeNull();
+  });
+});
+
+describe('templateWarning', () => {
+  const server = (engine: string, serverVersionNumber: number | null) => ({ engine, serverVersionNumber });
+
+  it('warns that PUBLIC can still create in public and run functions on Postgres 14 and older', () => {
+    expect(templateWarning(readOnlyPostgres, server('postgres', 140011))).toBe('publicCanCreate');
+    expect(templateWarning(readOnlyPostgres, server('postgres', 90624))).toBe('publicCanCreate');
+  });
+
+  it('says nothing from Postgres 15, on another engine, for another template or an unknown version', () => {
+    expect(templateWarning(readOnlyPostgres, server('postgres', 150000))).toBeNull();
+    expect(templateWarning(readOnlyMysql, server('mysql', 80036))).toBeNull();
+    expect(templateWarning(processAdmin, server('postgres', 140011))).toBeNull();
+    expect(templateWarning(readOnlyPostgres, server('postgres', null))).toBeNull();
+    expect(templateWarning(readOnlyPostgres, null)).toBeNull();
   });
 });
 
@@ -188,12 +212,21 @@ describe('From template… in the tab', () => {
     expect(off('users.template.stage')).toBe(true);
     expect(one('users.template.disabledReason').textContent).toContain('Type a name first');
     type('users.template.name', 'shop_reader');
+    await flushPromises();
+    // A preset creates a login account: never without a password.
+    expect(off('users.template.stage')).toBe(true);
+    expect(one('users.template.disabledReason').textContent).toContain('Type or generate a password first');
     type('users.template.password', PASSWORD);
     type('users.template.confirm', PASSWORD);
     await flushPromises();
     one('users.template.stage').click();
     await until(() => byTestId('users.template.dialog').length === 0);
-    expect(tab.changes.value.map((change) => change.op.kind)).toEqual(['createPrincipal', 'grant', 'grant', 'grant']);
+    expect(tab.changes.value.map((change) => change.op.kind)).toEqual([
+      'createPrincipal',
+      'grant',
+      'grant',
+      'grant',
+    ]);
     tab.dialog.value = 'review';
     await until(() => (byTestId('users.review.statements')[0]?.textContent ?? '') !== '');
     const statements = one('users.review.statements').textContent ?? '';
@@ -225,7 +258,10 @@ describe('From template… in the tab', () => {
     await until(() => tab.changes.value.length > 0);
     expect(tab.changes.value.map((change) => change.op)).toEqual([
       expect.objectContaining({ kind: 'grant', grants: [expect.objectContaining({ privilege: 'PROCESS' })] }),
-      expect.objectContaining({ kind: 'grant', grants: [expect.objectContaining({ privilege: 'CONNECTION ADMIN' })] }),
+      expect.objectContaining({
+        kind: 'grant',
+        grants: [expect.objectContaining({ privilege: 'CONNECTION ADMIN' })],
+      }),
     ]);
   });
 });

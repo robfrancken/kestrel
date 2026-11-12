@@ -262,6 +262,9 @@
       "grantsTo": "Grants to {account}:",
       "grantsToSelected": "Grants to the account selected in the list:",
       "later": "Covers the tables and sequences that exist now: ones created later need their own grants.",
+      "warning": {
+        "publicCanCreate": "On PostgreSQL 14 and older, every role can still create objects in the public schema and run functions through PUBLIC. Revoke CREATE ON SCHEMA public and EXECUTE ON ALL FUNCTIONS from PUBLIC to keep this account read-only."
+      },
       "grantLine": "{level}: {privileges}",
       "level": {
         "global": "Server",

@@ -40,7 +40,10 @@ export class Users {
    * Stages a preset from From template… for a new account, in the scope the privileges view shows. `host` is for the
    * engines whose accounts have one.
    */
-  async fromTemplate(template: string, account: { name: string; host?: string; password: string }): Promise<void> {
+  async fromTemplate(
+    template: string,
+    account: { name: string; host?: string; password: string },
+  ): Promise<void> {
     await this.page.getByTestId('users.toolbar.template').click();
     const dialog = this.page.getByTestId('users.template.dialog');
     await expect(dialog).toBeVisible();
@@ -66,10 +69,15 @@ export class Users {
     await this.page.keyboard.press('Space');
   }
 
-  /** Stages the selected account's drop. */
-  async drop(): Promise<void> {
+  /**
+   * Stages the selected account's drop. `dropOwned` ticks "drop what it owns" where the driver offers it (Postgres),
+   * which also revokes the role's privileges, so the drop doesn't fail on what it still holds.
+   */
+  async drop(options: { dropOwned?: boolean } = {}): Promise<void> {
     await this.page.getByTestId('users.attributes.drop').click();
     await expect(this.page.getByTestId('users.drop.dialog')).toBeVisible();
+    const dropOwned = this.page.getByTestId('users.drop.dropOwned');
+    if (options.dropOwned === true && (await dropOwned.count()) > 0) await dropOwned.click();
     await this.page.getByTestId('users.drop.confirm').click();
   }
 

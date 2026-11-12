@@ -50,6 +50,20 @@ export function missingScope(
   return null;
 }
 
+/**
+ * A caveat the template's preview can't show, or null: Postgres 14 and older let PUBLIC create in the `public` schema
+ * and run functions, so a read-only account made there can still do both until PUBLIC's grants are revoked (15 took
+ * CREATE away from PUBLIC; EXECUTE stays). An unknown server version says nothing.
+ */
+export function templateWarning(
+  template: SecurityTemplateSpec,
+  server: { engine: string; serverVersionNumber: number | null } | null,
+): 'publicCanCreate' | null {
+  if (template.id !== 'readOnly' || server?.engine !== 'postgres') return null;
+  const version = server.serverVersionNumber;
+  return version !== null && version < 150000 ? 'publicCanCreate' : null;
+}
+
 /** The operations a template stages: the new account first (a preset), then one grant of everything it lists. */
 export function templateOperations(
   template: SecurityTemplateSpec,

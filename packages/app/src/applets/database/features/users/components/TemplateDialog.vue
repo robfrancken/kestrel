@@ -15,7 +15,7 @@ import { computed, shallowRef, useId, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { visibleControls } from '#app/shared/controls';
-import { missingScope } from '../composables/templates';
+import { missingScope, templateWarning } from '../composables/templates';
 import AccountFields from './AccountFields.vue';
 
 // From template… (WP 5.11 plan §2.9, Task 7.1): the driver's presets, which create a login account, and its
@@ -34,6 +34,8 @@ const props = defineProps<{
   schema: string | null;
   /** The selected account as the list shows it (accountLabel), for a bundle; null when none is selected. */
   account: string | null;
+  /** The connection's engine and server version, for caveats a template's preview can't show. */
+  server: { engine: string; serverVersionNumber: number | null } | null;
 }>();
 const emit = defineEmits<{
   /** A preset's new account, or null for a bundle (it grants to the selected account). */
@@ -69,6 +71,7 @@ const needsDatabase = computed(
 );
 const needsSchema = computed(() => levels.value.has('schema') || levels.value.has('schemaObjects'));
 const mismatch = computed(() => confirm.value !== password.value);
+const warning = computed(() => (template.value ? templateWarning(template.value, props.server) : null));
 const nameOf = (spec: SecurityTemplateSpec): string =>
   i18n.te(`users.template.names.${spec.id}`) ? t(`users.template.names.${spec.id}`) : spec.label;
 
@@ -81,7 +84,10 @@ const stageBlocked = computed(() => {
   if (missing === 'schema') return t('users.blocked.chooseSchema');
   if (!spec.createsUser) return props.account === null ? t('users.blocked.chooseAccount') : null;
   if (name.value.trim() === '') return t('users.blocked.name');
-  if (name.value.length > PRINCIPAL_NAME_MAX) return t('users.blocked.nameTooLong', { max: PRINCIPAL_NAME_MAX });
+  if (name.value.length > PRINCIPAL_NAME_MAX)
+    return t('users.blocked.nameTooLong', { max: PRINCIPAL_NAME_MAX });
+  // A preset creates a login account, which must never sign in without a password.
+  if (password.value === '') return t('users.blocked.noPassword');
   return null;
 });
 const ready = computed(() => stageBlocked.value === null && !mismatch.value);
@@ -96,7 +102,7 @@ function stage(): void {
       ? {
           name: name.value.trim(),
           ...(props.hosts ? { host: host.value.trim() || '%' } : {}),
-          ...(password.value !== '' ? { password: password.value } : {}),
+          password: password.value,
         }
       : null,
   );
@@ -114,11 +120,7 @@ function stage(): void {
       <form class="grid gap-3" @submit.prevent="stage">
         <div class="grid gap-1">
           <CommonLabel :for="`${prefix}-template`">{{ t('users.template.template') }}</CommonLabel>
-          <CommonNativeSelect
-            :id="`${prefix}-template`"
-            v-model="chosen"
-            data-testid="users.template.list"
-          >
+          <CommonNativeSelect :id="`${prefix}-template`" v-model="chosen" data-testid="users.template.list">
             <CommonNativeSelectOption v-for="spec in templates" :key="spec.id" :value="spec.id">{{
               nameOf(spec)
             }}</CommonNativeSelectOption>
@@ -167,7 +169,15 @@ function stage(): void {
             }}</CommonNativeSelectOption>
           </CommonNativeSelect>
         </div>
-        <p v-if="levels.has('schemaObjects')" class="text-text-2 text-xs" role="note" data-testid="users.template.later">
+        <p v-if="warning" class="text-warning text-xs" role="note" data-testid="users.template.warning">
+          {{ t(`users.template.warning.${warning}`) }}
+        </p>
+        <p
+          v-if="levels.has('schemaObjects')"
+          class="text-text-2 text-xs"
+          role="note"
+          data-testid="users.template.later"
+        >
           {{ t('users.template.later') }}
         </p>
         <AccountFields
@@ -185,9 +195,13 @@ function stage(): void {
           {{ stageBlocked }}
         </p>
         <CommonDialogFooter>
-          <CommonButton type="button" variant="outline" data-testid="users.template.cancel" @click="emit('close')">{{
-            t('users.cancel')
-          }}</CommonButton>
+          <CommonButton
+            type="button"
+            variant="outline"
+            data-testid="users.template.cancel"
+            @click="emit('close')"
+            >{{ t('users.cancel') }}</CommonButton
+          >
           <CommonButton
             type="submit"
             :disabled="!ready"
