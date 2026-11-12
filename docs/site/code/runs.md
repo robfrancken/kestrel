@@ -1,12 +1,12 @@
 # Runs and their output
 
-A run sends the whole scratchpad to PHP where its [target](./targets.md) says, at the [run level](./query-lens.md#run-levels) chosen in the toolbar, and shows what came back: the returned value, dumps, echoed output and the SQL queries it made.
+A run sends the whole scratchpad to PHP where its [target](./targets.md) says, at the [run level](./query-lens.md#run-levels) chosen in its header, and shows what came back: the returned value, dumps, echoed output and the SQL queries it made.
 
 ## Run and cancel
 
-Click the run button, or press <kbd>⌘↩</kbd> on macOS or <kbd>Ctrl+Enter</kbd> on Windows and Linux, wherever the focus is in the scratchpad. The button names the [run level](./query-lens.md#run-levels): **Run read-only**, **Dry run** or **Run and commit**. The output appears on the right of the editor; drag the divider between them to resize them.
+Click **Run**, or press <kbd>⌘↩</kbd> on macOS or <kbd>Ctrl+Enter</kbd> on Windows and Linux, wherever the focus is in the scratchpad. **Changes to data** beside it sets the [run level](./query-lens.md#run-levels), and Run's tooltip names it: **Run read-only**, **Dry run** or **Run and commit**. The output appears on the right of the editor; drag the divider between them to resize them.
 
-<DocsScreenshot name="code-run" alt="A run of the users scratchpad on the Local environment at Write: the code on the left, with 3 queries marked on line 1, the returned User #42 model on the Result tab with its attributes and its three posts, and Done, Write, 301 ms, PHP 8.3.12, Local and 3 queries in the status line" caption="A run, on the Result tab" />
+<DocsScreenshot name="code-run" alt="A run of the users scratchpad on the Local environment at Write: the code on the left, with 3 queries marked on line 1, the returned User #42 model on the Result tab with its attributes and its three posts, and the status line saying Finished in 301 ms · 3 queries · 2.94 ms · changes to data were kept" caption="A run, on the Result tab" />
 
 - **Each run starts afresh.** Every run is a new PHP process, so nothing carries over from one run to the next: set up what you need in the scratchpad itself.
 - **Your app is booted for you.** In a Laravel app, models, facades and helpers work as they do in `php artisan tinker`, and the app's classes need no `use` statement. Any other folder with Composer's `vendor` folder gets its autoloader; anywhere else, the code runs as plain PHP.
@@ -20,17 +20,15 @@ A run that takes longer than the time limit is stopped, and ends as **Timed out*
 
 ## The status line
 
-Under the output, the status line says how the last run went:
+Under the output, the status line says how the last run went in one sentence, such as "Finished in 301 ms · 3 queries · 2.94 ms · changes to data were kept":
 
-- how it ended: **Done**, **Exception**, **Failed**, **Cancelled** or **Timed out**;
-- its [run level](./query-lens.md#run-levels): **Read-only**, **Dry run**, **Write** or **Apply**;
-- how long it took;
-- the PHP version it ran on;
-- where it ran: the environment, the folder, or **Plain PHP**;
+- how it ended and how long it took: **Finished in**, **Stopped with an exception after**, **Failed after**, **Cancelled after** or **Timed out after**, with a dot in green, red or amber;
 - the [query lens](./query-lens.md#badges-and-the-summary)'s summary, such as `3 queries · 2.94 ms`, when it made queries;
-- **rolled back** when its database changes were undone, and **applied** or **not applied** after an [Apply](./query-lens.md#apply).
+- what became of the data, by its [run level](./query-lens.md#run-levels): **no data was changed** (Read-only), **changes to data were rolled back** (Dry run), **changes to data were kept** (Write), and **the changes were applied** or **the changes weren't applied** after an [Apply](./query-lens.md#apply).
 
-When a run finishes, the output tab with something to show comes to the front: **Result** for a value, an exception or a failure, else **Dumps**, **Output** or **Queries**, in that order. The tabs show how many dumps and queries the run made, and a run that wrote adds a [Writes](./query-lens.md#dry-run-and-the-writes-tab) tab.
+Point at it to see the PHP version the run used. Where it ran is the sentence under the scratchpad's name.
+
+When a run finishes, the output tab with something to show comes to the front: **Result** for a value, an exception or a failure, else **Dumps**, **Output** or **Queries**, in that order. The tabs show how many dumps and queries the run made, when it made any, and a run that wrote adds a [Writes](./query-lens.md#dry-run-and-the-writes-tab) tab.
 
 ## Result
 
@@ -109,7 +107,7 @@ The levels cover the database only. Mail, jobs, HTTP calls, files and the cache 
 
 Runs are stored on your computer, for each scratchpad, so they're still there after you quit. The panel reads them again when it opens and after each run.
 
-**Run log**, under **This project** in the sidebar, opens the Project's [timeline](../guide/projects.md#the-project-timeline) with only {applet.code}'s entries: its runs in protected environments, and its Dry runs and Applies.
+**Past runs**, at the bottom of the scratchpads list, opens the Project's [timeline](../guide/projects.md#the-project-timeline) with only {applet.code}'s entries: its runs in protected environments, and its Dry runs and Applies.
 
 <DocsScreenshot name="code-history-panel" alt="The History panel beside the output of the users scratchpad: Clear history… at the top, then five runs, newest first, each with its date and time, its outcome, Local, Write, its duration and its query count, and the newest run's menu open with View, Compare…, Replace the scratchpad’s code with this run’s, Copy as Markdown, Save as Markdown… and Delete…" caption="The History panel, with a run's menu" light-only />
 

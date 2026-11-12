@@ -140,17 +140,43 @@ export async function editorView(): Promise<EditorView> {
   return view as unknown as EditorView;
 }
 
-/** The level the toolbar's control shows as selected, or null before it renders. */
+/** The level the header's "Changes to data" select shows, or null before it renders. */
 export function shownLevel(): string | null {
-  const on = document.querySelector('[data-testid="code.level.group"] [data-state="on"]');
-  return on?.getAttribute('data-testid')?.replace('code.level.', '') ?? null;
+  const select = byTestId('code.level.group') as HTMLSelectElement | null;
+  return select?.value || null;
 }
 
-/** Whether the level control offers a level (plain PHP offers only Write). */
+/** Whether the level select offers a level (plain PHP offers only Write). */
 export function levelOffered(level: string): boolean {
-  const item = byTestId(`code.level.${level}`);
-  return item !== null && !item.hasAttribute('disabled') && item.getAttribute('data-disabled') === null;
+  const option = byTestId(`code.level.${level}`) as HTMLOptionElement | null;
+  return option !== null && !option.disabled;
 }
+
+/** Picks a level in the header's "Changes to data" select. */
+export async function chooseLevel(level: string): Promise<void> {
+  const select = (await waitFor('code.level.group')) as HTMLSelectElement;
+  select.value = level;
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+  await flushPromises();
+}
+
+/** Picks where the shown scratchpad runs: Change, one of the dialog's cards, then Choose. */
+export async function chooseTarget(card: string): Promise<void> {
+  await click('code.target.trigger');
+  await click(card);
+  await click('code.target.apply');
+  await settle(20);
+}
+
+/** Opens Configure target… for the shown scratchpad's environment, from the place dialog. */
+export async function configureTarget(): Promise<void> {
+  await click('code.target.trigger');
+  await click('code.target.configure');
+  await settle(20);
+}
+
+/** The header's sentence saying where the shown scratchpad runs. */
+export const targetText = (): string => byTestId('code.target')?.textContent ?? '';
 
 /** A second window's client on the same mock core, for changes made elsewhere. */
 export const otherWindow = (app: TestApp) => app.mock.createClient();

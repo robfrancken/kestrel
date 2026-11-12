@@ -6,17 +6,17 @@ A scratchpad is a piece of PHP you keep in {brand}: a few lines to look at a mod
 
 With no scratchpad open, {applet.code} shows its start page: **New scratchpad**, and under **Recent** the five scratchpads you changed last. Click one to open it.
 
-<DocsScreenshot name="code-start" alt="{applet.code} with no scratchpad open: the Scratchpads sidebar with users and orders under This project, top-customers.php under Shared and scratch under Global, and the start page with New scratchpad and three recent scratchpads" caption="The start page" />
+<DocsScreenshot name="code-start" alt="{applet.code} with no scratchpad open: the Scratchpads list with users and orders under Mine, top-customers.php under Shared in the project folder and scratch under Not in a project, and the start page with New scratchpad and three recent scratchpads" caption="The start page" />
 
-## The sidebar
+## The scratchpads list
 
-The **Scratchpads** sidebar lists your scratchpads in three groups:
+The **Scratchpads** list on the left has your scratchpads in three groups:
 
-- **This project**: the scratchpads of the Project chosen in the title bar. Choose another Project and the list follows.
-- **Shared**: the scratchpads saved as files in the Project's folder, for everyone on the Project. They're marked **shared**: a file in the Project folder, whose edits stay in {brand} until you choose **Save shared file**. See [Shared scratchpads](#shared-scratchpads).
-- **Global**: scratchpads that belong to no Project. They're there whichever Project you're in.
+- **Mine**: your scratchpads in the Project chosen in the title bar. Choose another Project and the list follows.
+- **Shared in the project folder**: the scratchpads saved as files in the Project's folder, for everyone on the Project. They're marked **shared**: a file in the Project folder, whose edits stay in {brand} until you choose **Save shared file**. See [Shared scratchpads](#shared-scratchpads).
+- **Not in a project**: scratchpads that belong to no Project. They're there whichever Project you're in.
 
-With **No Project** chosen, only **Global** shows. Show or hide the sidebar with <kbd>⌘B</kbd> / <kbd>Ctrl+B</kbd>, and drag its edge to make it wider.
+At the bottom, **Past runs** opens the Project timeline's runs (see [History](./runs.md#history)), and **New scratchpad** starts one. With **No Project** chosen, the scratchpads in no Project show as **Mine**. Show or hide the sidebar with <kbd>⌘B</kbd> / <kbd>Ctrl+B</kbd>, and drag its edge to make it wider.
 
 Click a scratchpad to open it in a tab; one that's already open comes to the front. Close a tab with its **×**, a middle click, or <kbd>⌘W</kbd> / <kbd>Ctrl+W</kbd>. The left and right arrow keys move between tabs. Your open tabs belong to the window, and come back with it.
 
@@ -45,17 +45,17 @@ Your scratchpads are kept in {brand}'s own storage, not in your project. Each ch
 
 A scratchpad that's useful to your whole team can live in the repository:
 
-1. In the sidebar, open the **⋯** menu of a scratchpad under **This project**.
+1. In the sidebar, open the **⋯** menu of a scratchpad under **Mine**.
 2. Choose **Save to the Project folder as a file**.
 
 {brand} writes it as a `.php` file named after the scratchpad, in a `code` folder next to the Project's [project file](../guide/projects.md#the-project-file), and says "Saved to the Project folder". If a file of that name is already there, it asks before replacing it. {brand} never stages or commits the file: that's up to you, as with any other change to your project.
 
-Everyone who opens the Project sees the files there under **Shared**, including the ones a teammate committed. Opening one shows "Shared from the Project folder: edits are saved only when you choose Save." You can edit it and run it as it is. Once you've changed it, the toolbar offers:
+Everyone who opens the Project sees the files there under **Shared in the project folder**, including the ones a teammate committed. Opening one shows "Shared from the Project folder: edits are saved only when you choose Save shared file." under its name. You can edit it and run it as it is. Once you've changed it, two buttons follow that line:
 
 - **Save shared file** writes your changes to the file in the Project folder. Teammates get them once you commit it.
-- **Save as personal copy** leaves the file as it was and turns your version into a scratchpad of your own, under **This project**, in the same tab.
+- **Save as personal copy** leaves the file as it was and turns your version into a scratchpad of your own, under **Mine**, in the same tab.
 
-<DocsScreenshot name="code-shared" alt="The shared top-customers.php scratchpad with one line edited, the banner saying edits are saved only when you choose Save, and Save shared file and Save as personal copy in the toolbar" caption="A shared scratchpad, edited" light-only />
+<DocsScreenshot name="code-shared" alt="The shared top-customers.php scratchpad with one line edited, the line under its name saying edits are saved only when you choose Save shared file, followed by Save shared file and Save as personal copy" caption="A shared scratchpad, edited" light-only />
 
 Closing the tab without saving asks whether to discard your changes; the file in the Project folder stays as it is.
 

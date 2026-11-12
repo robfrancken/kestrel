@@ -49,9 +49,9 @@
     },
     "sidebar": {
       "label": "Scratchpads",
-      "project": "This project",
-      "shared": "Shared",
-      "global": "Global",
+      "project": "Mine",
+      "shared": "Shared in the project folder",
+      "global": "Not in a project",
       "projectEmpty": "No scratchpads for this Project yet.",
       "sharedEmpty": "A Project scratchpad saved to the Project folder as a file shows here.",
       "globalEmpty": "No global scratchpads yet.",
@@ -62,7 +62,8 @@
       "open": "Open",
       "rename": "Rename…",
       "delete": "Delete…",
-      "runLog": "Run log"
+      "runLog": "Past runs",
+      "globalAlone": "Mine"
     },
     "tabs": {
       "label": "Open scratchpads",
@@ -112,26 +113,28 @@
       "save": "Save shared file",
       "saveHint": "Writes it to the Project folder. Teammates get it once it’s committed.",
       "saveCopy": "Save as personal copy",
-      "lint": "{n} lint finding | {n} lint findings"
+      "lint": "{n} lint finding | {n} lint findings",
+      "run": "Run"
     },
     "editor": {
       "label": "PHP code of {name}"
     },
     "target": {
-      "label": "Runs in {target}",
-      "describeEnvironment": "{environment} · {kind}",
-      "none": "Plain PHP",
-      "site": "Site",
-      "describeSite": "Site · {name}",
+      "trigger": "Change",
+      "triggerLabel": "Change where {name} runs",
       "pickFolder": "Local folder…",
       "folderPath": "Folder path",
-      "noServer": "no Server",
-      "kind": {
-        "local": "local",
-        "server": "server {name}",
-        "docker": "docker {service}",
-        "sites": "sites"
+      "noServer": "an unlinked Server",
+      "sentence": {
+        "local": "Runs on this computer, in {environment} for {project}.",
+        "docker": "Runs in Docker ({service}), in {environment} for {project}.",
+        "server": "Runs on {server} over SSH, in {environment} for {project}.",
+        "sites": "Runs in the local site, in {environment} for {project}.",
+        "folder": "Runs on this computer, in the folder {folder}.",
+        "none": "Runs as plain PHP on this computer, with no app.",
+        "site": "Runs in the local site {name}."
       },
+      "fix": "Change",
       "problem": {
         "noServer": "Link a Server to this environment to run on it.",
         "severalServers": "Link only one Server to this environment to run on it.",
@@ -139,6 +142,33 @@
         "unsupportedTarget": "This target isn’t supported yet.",
         "folderMissing": "The Project folder is missing.",
         "noSite": "No site on this computer answers for this target, or its PHP isn’t usable."
+      },
+      "dialog": {
+        "title": "Where should {name} run?",
+        "description": "Your code runs there, with that app’s classes and database.",
+        "label": "Where it runs",
+        "none": {
+          "title": "Plain PHP on this computer",
+          "help": "No app, just PHP."
+        },
+        "environment": {
+          "local": "On this computer, in the project folder.",
+          "docker": "In Docker, in the {service} container.",
+          "server": "On {server} over SSH.",
+          "sites": "In the project’s local site."
+        },
+        "askFirst": "Changes to data ask first.",
+        "folder": {
+          "title": "A folder on this computer",
+          "help": "Pick a folder: your code runs with what’s in it."
+        },
+        "site": {
+          "title": "The local site {name}",
+          "help": "With the site’s own PHP."
+        },
+        "configure": "Set up where {environment} runs…",
+        "cancel": "Cancel",
+        "apply": "Choose"
       }
     },
     "targetDialog": {
@@ -175,10 +205,19 @@
       "starting": "Starting…",
       "running": "Running",
       "php": "PHP {version}",
-      "rolledBack": "rolled back",
       "separator": "·",
-      "applied": "applied",
-      "notApplied": "not applied"
+      "outcome": {
+        "ok": "Finished in {duration}",
+        "exception": "Stopped with an exception after {duration}",
+        "failed": "Failed after {duration}",
+        "cancelled": "Cancelled after {duration}",
+        "timeout": "Timed out after {duration}"
+      },
+      "unchanged": "no data was changed",
+      "kept": "changes to data were kept",
+      "rolledBack": "changes to data were rolled back",
+      "applied": "the changes were applied",
+      "notApplied": "the changes weren’t applied"
     },
     "outcome": {
       "ok": "Done",
@@ -270,12 +309,12 @@
       "tabs": {
         "result": "Result",
         "dumps": "Dumps",
-        "dumpsCount": "Dumps ({n})",
+        "dumpsCount": "Dumps {n}",
         "output": "Output",
         "queries": "Queries",
-        "queriesCount": "Queries ({n})",
+        "queriesCount": "Queries {n}",
         "writes": "Writes",
-        "writesCount": "Writes ({n})"
+        "writesCount": "Writes {n}"
       },
       "empty": "Nothing was echoed.",
       "stderr": "Written to stderr"
@@ -385,11 +424,11 @@
       "sideEffect": "Has effects outside the database (mail, jobs, events, HTTP calls, files or the cache) that no level rolls back."
     },
     "level": {
-      "label": "Safety level",
+      "label": "Changes to data",
       "readOnly": "Read-only",
       "dryRun": "Dry run",
       "write": "Write",
-      "help": "About the safety levels",
+      "help": "About changes to data",
       "current": "(selected)",
       "plainPhp": "Read-only and Dry run need Laravel’s database layer, so plain PHP runs only at Write.",
       "guard": "These checks guard against accidents; they aren’t a sandbox. The code runs with the app’s own credentials and can still reach the database directly.",
@@ -403,7 +442,17 @@
         "dryRun": "Not covered: the same as Read-only. The writes also hold row locks until the run ends.",
         "write": "Nothing is protected."
       },
-      "apply": "Apply"
+      "apply": "Apply",
+      "option": {
+        "write": "Are kept",
+        "dryRun": "Are rolled back",
+        "readOnly": "Aren’t allowed"
+      },
+      "sentence": {
+        "write": "Changes to data are kept",
+        "dryRun": "Changes to data are rolled back",
+        "readOnly": "Changes to data aren’t allowed"
+      }
     },
     "refusal": {
       "previewRequired": "This environment needs a dry run first.",

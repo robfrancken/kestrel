@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { CodeScratchpadRef } from '@suite/contracts';
-import { Ellipsis, FileCode } from '@lucide/vue';
+import { Ellipsis } from '@lucide/vue';
 import {
   CommonBadge,
   CommonButton,
@@ -37,22 +37,16 @@ const id = (): string => (props.scratchpadRef.source === 'personal' ? props.scra
 
 <template>
   <li class="group relative flex items-center">
-    <span
-      v-if="active"
-      class="bg-selection-bar absolute inset-y-1 left-0 w-[2px] rounded-[2px]"
-      aria-hidden="true"
-    />
     <button
       type="button"
-      class="focus-visible:ring-ring flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-[var(--suite-radius-control)] pr-1 pl-3 text-left text-xs outline-none focus-visible:ring-2"
+      class="focus-visible:ring-ring flex h-[30px] min-w-0 flex-1 items-center gap-1.5 rounded-md pr-1 pl-2 text-left outline-none focus-visible:ring-2"
       :class="
-        active ? 'bg-accent-soft text-text font-medium' : 'text-text-2 hover:bg-surface-3 hover:text-text'
+        active ? 'bg-surface-3 text-text font-medium' : 'text-text-2 hover:bg-surface-3 hover:text-text'
       "
       :aria-current="active ? 'true' : undefined"
       :data-testid="testId"
       @click="run('code.openScratchpad', { ref: scratchpadRef })"
     >
-      <FileCode class="text-text-3 size-[13px] shrink-0" aria-hidden="true" />
       <span class="min-w-0 flex-1 truncate" :data-testid="`${testId}.name`">{{ name }}</span>
       <CommonBadge
         v-if="scratchpadRef.source === 'shared'"

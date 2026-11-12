@@ -34,15 +34,15 @@ const DELETE = "User::where('email', 'linus@example.test')->delete();";
 /** The newer of the two runs the mock seeds in the users scratchpad's history; it returns 2, the older one 3. */
 const SEEDED_RUN = 'code-run-seed-users-2';
 
-/** The toolbar and the top of the editor and output, wide enough for the run levels and their help button. */
-const TOOLBAR = { x: 318, y: 44, width: 560 };
+/** The scratchpad's header and the top of the editor and output, under the tab strip. */
+const HEADER = { x: 318, y: 86, width: 952 };
 
 /** Where the split between the editor and the output goes in the scenes that need a wider output. */
 const WIDE_SPLIT = 560;
 
 /** The output pane right of the editor, at the default split and at WIDE_SPLIT. */
-const OUTPUT = { x: 843, y: 124, width: 427 };
-const WIDE_OUTPUT = { x: WIDE_SPLIT + 2, y: 124, width: 1270 - WIDE_SPLIT - 2 };
+const OUTPUT = { x: 838, y: 176, width: 420 };
+const WIDE_OUTPUT = { x: WIDE_SPLIT + 4, y: 176, width: 1262 - WIDE_SPLIT - 4 };
 
 /** On the `code` scenario: makes shop · Local the window's Project and switches to the code applet. */
 async function openCode(page: Page): Promise<void> {
@@ -125,11 +125,12 @@ function historyRuns(page: Page) {
   return page.locator('[data-testid="code.history.panel"] li[data-testid^="code.history.run."]');
 }
 
-/** Points the target chip at one of shop's environments. */
+/** Runs the shown scratchpad in one of shop's environments: Change, its card, then Choose. */
 async function chooseTarget(page: Page, environment: 'local' | 'production'): Promise<void> {
   await page.getByTestId('code.target.trigger').click();
   await page.getByTestId(`code.target.environment.${environment}`).click();
-  await page.getByTestId(`code.target.environment.${environment}`).waitFor({ state: 'detached' });
+  await page.getByTestId('code.target.apply').click();
+  await page.getByTestId('code.target.dialog').waitFor({ state: 'detached' });
 }
 
 /** The canned N+1 run in users, on its Queries tab with the output widened. */
@@ -189,7 +190,7 @@ export const SCENES: Scene[] = [
     lightOnly: true,
     scenario: 'code',
     liveClock: true,
-    clip: { ...TOOLBAR, height: 220 },
+    clip: { x: 318, y: 86, width: 520, height: 330 },
     async run(page) {
       await openCode(page);
       await openScratchpad(page, USERS_SCRATCHPAD);
@@ -280,7 +281,7 @@ export const SCENES: Scene[] = [
     lightOnly: true,
     scenario: 'code',
     liveClock: true,
-    clip: { x: 318, y: 44, width: 962, height: 360 },
+    clip: { ...HEADER, height: 420 },
     async run(page) {
       await history(page);
       await historyRuns(page).first().locator('[data-testid$=".menu"]').click();
@@ -292,7 +293,7 @@ export const SCENES: Scene[] = [
     lightOnly: true,
     scenario: 'code',
     liveClock: true,
-    clip: { x: 318, y: 44, width: 962, height: 360 },
+    clip: { ...HEADER, height: 420 },
     async run(page) {
       await history(page);
       // The panel lists the newest run first: the third is the one from 09:41:00.
@@ -307,7 +308,7 @@ export const SCENES: Scene[] = [
     scenario: 'code',
     liveClock: true,
     // Clear of the split's handle, which sits beside the output halfway down.
-    clip: { x: WIDE_SPLIT + 8, y: 124, width: 1270 - WIDE_SPLIT - 8, height: 340 },
+    clip: { x: WIDE_SPLIT + 12, y: 176, width: 1262 - WIDE_SPLIT - 12, height: 340 },
     async run(page) {
       await openCode(page);
       await openScratchpad(page, USERS_SCRATCHPAD);
@@ -325,7 +326,7 @@ export const SCENES: Scene[] = [
     name: 'code-lens',
     scenario: 'code',
     liveClock: true,
-    clip: { x: 318, y: 44, width: 962, height: 400 },
+    clip: { ...HEADER, height: 420 },
     async run(page) {
       await nPlusOne(page);
       await page.getByTestId('code.queries.group.0.toggle').click();
@@ -338,7 +339,7 @@ export const SCENES: Scene[] = [
     lightOnly: true,
     scenario: 'code',
     liveClock: true,
-    clip: { ...TOOLBAR, width: 850, height: 460 },
+    clip: { ...HEADER, height: 560 },
     async run(page) {
       await openCode(page);
       await openScratchpad(page, USERS_SCRATCHPAD);
@@ -353,13 +354,13 @@ export const SCENES: Scene[] = [
     scenario: 'code',
     liveClock: true,
     // Without the status line: the run's duration differs from one take to the next.
-    clip: { x: 318, y: 44, width: 962, height: 260 },
+    clip: { ...HEADER, height: 300 },
     async run(page) {
       await openCode(page);
       await openScratchpad(page, USERS_SCRATCHPAD);
       await chooseTarget(page, 'production');
       await setCode(page, DELETE);
-      await page.getByTestId('code.level.dryRun').click();
+      await page.getByTestId('code.level.group').selectOption('dryRun');
       await page.getByTestId('code.toolbar.run').click();
       await page.getByTestId('projects.confirm.run').click();
       await page.getByTestId('code.status.rolledBack').waitFor();
@@ -387,15 +388,18 @@ export const SCENES: Scene[] = [
     },
   },
   {
-    name: 'code-target-menu',
+    name: 'code-target-place',
     scenario: 'code',
     liveClock: true,
-    clip: { ...TOOLBAR, height: 320 },
+    frame: { testIds: ['code.target.dialog'], pad: 24 },
     async run(page) {
       await openCode(page);
       await openScratchpad(page, USERS_SCRATCHPAD);
       await page.getByTestId('code.target.trigger').click();
-      await page.getByTestId('code.target.environment.production').waitFor();
+      await page
+        .getByTestId('code.target.environment.production.help')
+        .filter({ hasText: 'ask first' })
+        .waitFor();
     },
   },
   {
@@ -403,7 +407,7 @@ export const SCENES: Scene[] = [
     lightOnly: true,
     scenario: 'code',
     liveClock: true,
-    clip: { x: 397, y: 193, width: 486, height: 414 },
+    frame: { testIds: ['code.targetDialog'], pad: 24 },
     async run(page) {
       await openCode(page);
       await openScratchpad(page, USERS_SCRATCHPAD);

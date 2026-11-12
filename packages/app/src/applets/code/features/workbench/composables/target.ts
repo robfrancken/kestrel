@@ -140,7 +140,31 @@ export function runParams(
   }
 }
 
-/** The last segment of a folder path, for the chip. */
+/** How an environment runs its code, with what the sentences about it name. */
+export interface EnvironmentPlace {
+  kind: 'local' | 'docker' | 'server' | 'sites';
+  params: Record<string, string>;
+}
+
+/** Where an environment's runs go, as its target settings say (Local until they say otherwise). */
+export function environmentPlace(
+  info: CodeEnvironmentInfo | null | undefined,
+  noServer: string,
+): EnvironmentPlace {
+  const settings = info?.settings ?? { target: 'local' as const };
+  switch (settings.target) {
+    case 'server':
+      return { kind: 'server', params: { server: info?.serverName ?? noServer } };
+    case 'docker':
+      return { kind: 'docker', params: { service: settings.service } };
+    case 'sites':
+      return { kind: 'sites', params: {} };
+    default:
+      return { kind: 'local', params: {} };
+  }
+}
+
+/** The last segment of a folder path, for the header's sentence. */
 export function folderName(path: string): string {
   return (
     path

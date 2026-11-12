@@ -7,18 +7,20 @@ import { useTargetsStore } from '../stores/targets';
 import { useWorkbenchTabsStore } from '../stores/tabs';
 import {
   byTestId,
+  chooseTarget,
   click,
+  configureTarget,
   mountCode,
-  openMenu,
   openScratchpad,
   otherWindow,
   PROJECT_IDS,
   settle,
+  targetText,
+  type TestApp,
   until,
   waitFor,
   watchParams,
   watchToasts,
-  type TestApp,
 } from './helpers';
 
 // Run-code C4 task 4, Review Focus 4: the target chip and what Run sends for each choice, confirmation in production,
@@ -33,13 +35,7 @@ afterEach(() => {
 
 const shownTab = () => useWorkbenchTabsStore().active;
 
-async function choose(item: string): Promise<void> {
-  await openMenu('code.target.trigger');
-  await click(item);
-  await settle(20);
-}
-
-describe('the target chip', () => {
+describe('where it runs', () => {
   it('the code folder picker grants project', async () => {
     app = await mountCode();
     Object.assign(app.shell.platform, { isElectron: true });
@@ -47,7 +43,7 @@ describe('the target chip', () => {
       .spyOn(app.shell.platform, 'openDirectory')
       .mockResolvedValue('/Users/dev/Code/blog');
     await openScratchpad(app, 'users');
-    await choose('code.target.folder');
+    await chooseTarget('code.target.folder');
     expect(openDirectory).toHaveBeenCalledWith(expect.objectContaining({ grant: 'project' }));
     expect(shownTab()?.target).toEqual({ kind: 'folder', path: '/Users/dev/Code/blog' });
   });
@@ -55,17 +51,17 @@ describe('the target chip', () => {
   it("starts on the window's environment for the active Project's scratchpad and names its target", async () => {
     app = await mountCode();
     await openScratchpad(app, 'users');
-    await until(() => (byTestId('code.target.trigger')?.textContent ?? '').includes('docker laravel.test'));
-    expect(byTestId('code.target.trigger')?.textContent).toContain('Local');
+    await until(() => targetText().includes('in Docker (laravel.test)'));
+    expect(targetText()).toContain('Local');
     app.shell.workspace.setActiveProject({ projectId: PROJECT_IDS.shop, environmentKey: 'production' });
-    await until(() => (byTestId('code.target.trigger')?.textContent ?? '').includes('server shop-prod'));
-    expect(byTestId('code.target.trigger')?.textContent).toContain('Production');
+    await until(() => targetText().includes('on shop-prod over SSH'));
+    expect(targetText()).toContain('Production');
   });
 
   it("starts on a global scratchpad's own place: no folder", async () => {
     app = await mountCode();
     await openScratchpad(app, 'scratch');
-    await until(() => (byTestId('code.target.trigger')?.textContent ?? '').includes('Plain PHP'));
+    await until(() => targetText().includes('plain PHP'));
   });
 
   it('warns when the environment cannot run', async () => {
@@ -78,8 +74,8 @@ describe('the target chip', () => {
       targetId: (await otherWindow(app).servers.list())[0]?.id ?? '',
     });
     await openScratchpad(app, 'users');
-    await choose('code.target.environment.production');
-    expect((await waitFor('code.target.warning')).getAttribute('title')).toContain('Server');
+    await chooseTarget('code.target.environment.production');
+    expect((await waitFor('code.target.warning')).textContent).toContain('Server');
   });
 });
 
@@ -99,7 +95,7 @@ describe('Run', () => {
     await until(() => !useRunsStore().running(shownTab()?.id ?? ''));
 
     vi.spyOn(app.shell.dialogs, 'prompt').mockResolvedValueOnce('/Users/dev/Code/blog');
-    await choose('code.target.folder');
+    await chooseTarget('code.target.folder');
     expect(shownTab()?.target).toEqual({ kind: 'folder', path: '/Users/dev/Code/blog' });
     await click('code.toolbar.run');
     await until(() => sent.length === 2);
@@ -107,7 +103,7 @@ describe('Run', () => {
     expect(sent[1]).not.toHaveProperty('projectId');
     await until(() => !useRunsStore().running(shownTab()?.id ?? ''));
 
-    await choose('code.target.none');
+    await chooseTarget('code.target.none');
     await click('code.toolbar.run');
     await until(() => sent.length === 3);
     expect(sent[2]).not.toHaveProperty('projectId');
@@ -147,7 +143,7 @@ describe('Run', () => {
     app = await mountCode();
     const toasts = watchToasts(app);
     await openScratchpad(app, 'orders');
-    await choose('code.target.environment.production');
+    await chooseTarget('code.target.environment.production');
     await click('code.toolbar.run');
     expect((await waitFor('projects.confirm')).textContent).toContain('Production');
     await click('projects.confirm.cancel');
@@ -162,8 +158,8 @@ describe('Configure target…', () => {
   it("writes the environment's target into the project file", async () => {
     app = await mountCode();
     await openScratchpad(app, 'users');
-    await choose('code.target.environment.staging');
-    await choose('code.target.configure');
+    await chooseTarget('code.target.environment.staging');
+    await configureTarget();
     const kind = (await waitFor('code.targetDialog.kind')) as HTMLSelectElement;
     kind.value = 'docker';
     kind.dispatchEvent(new Event('change', { bubbles: true }));
@@ -193,8 +189,8 @@ describe('Configure target…', () => {
       settings: { target: 'sites' },
     });
     await openScratchpad(app, 'users');
-    await choose('code.target.environment.staging');
-    await choose('code.target.configure');
+    await chooseTarget('code.target.environment.staging');
+    await configureTarget();
     const kind = (await waitFor('code.targetDialog.kind')) as HTMLSelectElement;
     await until(() => kind.value === 'sites');
     expect(byTestId('code.targetDialog.sitesHint')?.textContent).toContain('replaces it for everyone');
@@ -213,9 +209,9 @@ describe('Configure target…', () => {
       settings: { target: 'sites' },
     });
     await openScratchpad(app, 'users');
-    await choose('code.target.environment.staging');
+    await chooseTarget('code.target.environment.staging');
     vi.spyOn(useTargetsStore(), 'environments').mockRejectedValue(new Error('offline'));
-    await choose('code.target.configure');
+    await configureTarget();
     expect((await waitFor('code.targetDialog.unread')).textContent).toContain('couldn’t be read');
     expect(inert('code.targetDialog.save')).toBe(true);
     await click('code.targetDialog.save');
@@ -230,7 +226,7 @@ describe('Configure target…', () => {
     await settle(50);
     await app.shell.commands.execute('code.newScratchpad');
     await waitFor('code.toolbar');
-    await choose('code.target.configure');
+    await configureTarget();
     expect((await waitFor('code.targetDialog.noFile')).textContent).toContain('project file');
     expect(inert('code.targetDialog.save')).toBe(true);
     await click('code.targetDialog.writeFile');
