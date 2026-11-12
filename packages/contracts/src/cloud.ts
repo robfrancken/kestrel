@@ -105,12 +105,13 @@ const SIGN_IN_TLS = new Set(['require', 'verify-ca', 'verify-full']);
  */
 export function cloudConflict(draft: {
   ssh: unknown;
+  sshServerId?: string | null | undefined;
   tunnel?: TunnelConfig | null | undefined;
   auth?: AuthConfig | null | undefined;
   preConnect?: { output: string } | null | undefined;
   ssl?: { mode: string } | undefined;
 }): { reason: CloudConflictReason; field: 'tunnel' | 'auth' | 'ssl.mode'; message: string } | null {
-  if (draft.ssh !== null && draft.ssh !== undefined && draft.tunnel)
+  if (((draft.ssh !== null && draft.ssh !== undefined) || draft.sshServerId) && draft.tunnel)
     return {
       reason: 'tunnelConflict',
       field: 'tunnel',

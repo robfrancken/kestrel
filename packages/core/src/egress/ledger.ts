@@ -1,10 +1,9 @@
-import { defaultAccountHost, type EgressSource, type LedgerEntry } from '@suite/contracts';
+import { defaultAccountHost, serverHops, type EgressSource, type LedgerEntry } from '@suite/contracts';
 import { ruleCovers, sourceKey } from '@suite/egress';
 
 import { hostEndpoints } from '../accounts/hosts';
 import { providerIdOf, providerRules } from '../ai/egress';
 import { egressOf, runtimeInternals } from '../runtime/internals';
-import { hopsOf } from '../servers/service';
 import type { CoreServices } from '../services';
 import { endpointRules, firstHopRule, type HostRule } from './owners';
 
@@ -41,7 +40,10 @@ async function ownerOf(
     case 'connection': {
       const config = store.connections.get(source.id);
       if (!config) return { name: null, needs: [] };
-      const hops = config.ssh?.hops ?? [];
+      // 2.55.0: through a saved Server, the Server's route; one that's gone allows nothing (the open fails).
+      const server = config.sshServerId ? store.servers.get(config.sshServerId) : null;
+      if (config.sshServerId && !server) return { name: config.name, needs: [] };
+      const hops = server ? serverHops(server) : (config.ssh?.hops ?? []);
       const needs =
         hops.length > 0
           ? await firstHopRule(hops, resolveHops)
@@ -51,7 +53,7 @@ async function ownerOf(
     case 'server': {
       const server = store.servers.get(source.id);
       if (!server) return { name: null, needs: [] };
-      return { name: server.name, needs: await firstHopRule(hopsOf(server), resolveHops) };
+      return { name: server.name, needs: await firstHopRule(serverHops(server), resolveHops) };
     }
     case 'account': {
       // Review design §3.12: a saved sign-in keeps its host's rules; one in progress (a flow id) has no record.

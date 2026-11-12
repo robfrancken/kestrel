@@ -93,6 +93,7 @@ describe('endpointOf', () => {
         },
       },
       { auth: { kind: 'awsRdsIam' as const, accessKeyId: null, profile: null, region: 'eu-west-1' } },
+      { sshServerId: 's1' },
     ])
       expect(endpointOf(portable({ ...base, ...patch })), JSON.stringify(patch)).not.toBe(before);
     for (const patch of [
@@ -100,8 +101,14 @@ describe('endpointOf', () => {
       { environment: 'production' as const },
       { options: { sslrootcert: '/etc/ca.pem' } },
       { database: 'other' },
+      // 2.55.0: a row without a Server keeps the fingerprint its sealed secrets were bound to.
+      { sshServerId: null },
     ])
       expect(endpointOf(portable({ ...base, ...patch })), JSON.stringify(patch)).toBe(before);
+  });
+
+  it('carries the Server a connection tunnels through to the folder (2.55.0)', () => {
+    expect(portable({ ...base, sshServerId: 's1' }).sshServerId).toBe('s1');
   });
 });
 

@@ -1,6 +1,8 @@
 import {
   cloudConflict,
   endpointData,
+  serverHops,
+  sshRouteConflict,
   suiteError,
   SuiteErrorException,
   isSuiteError,
@@ -14,6 +16,7 @@ import {
   type SuiteError,
   type SessionKey,
   type SessionState,
+  type SshHop,
   type TestResult,
   type TestStep,
   type TunnelConfig,
@@ -193,15 +196,34 @@ function reachesThisComputer(config: Pick<ConnectionDraft, 'host' | 'socketPath'
 }
 
 /**
+ * Like the core (2.55.0): the connection's own hops, or its saved Server's route (the jump hosts, then the Server). A
+ * connection with both is INVALID_INPUT, and one whose Server is gone NOT_FOUND: it never connects directly instead.
+ */
+export function sshHopsOf(mock: MockState, config: Pick<ConnectionDraft, 'ssh' | 'sshServerId'>): SshHop[] {
+  const conflict = sshRouteConflict(config);
+  if (conflict) throw suiteError('INVALID_INPUT', conflict, { data: { field: 'sshServerId' } });
+  if (!config.sshServerId) return config.ssh?.hops ?? [];
+  const server = mock.savedServers.get(config.sshServerId);
+  if (!server) throw suiteError('NOT_FOUND', `Server ${config.sshServerId} not found`);
+  return serverHops(server);
+}
+
+/**
  * Like the core's Postgres driver (WP 5.6): an Amazon Redshift connection without TLS goes only to this computer, so
  * to a remote host it is INVALID_INPUT before anything connects. Through an SSH or cloud tunnel the driver connects to
  * the tunnel's local end, which is this computer.
  */
 function plaintextRefusal(
-  config: Pick<ConnectionDraft, 'engine' | 'host' | 'socketPath' | 'ssl' | 'ssh' | 'tunnel'>,
+  config: Pick<ConnectionDraft, 'engine' | 'host' | 'socketPath' | 'ssl' | 'ssh' | 'sshServerId' | 'tunnel'>,
 ): SuiteError | null {
   if (config.engine !== 'redshift' || config.ssl.mode !== 'disable') return null;
-  if ((config.ssh?.hops.length ?? 0) > 0 || config.tunnel || reachesThisComputer(config)) return null;
+  if (
+    (config.ssh?.hops.length ?? 0) > 0 ||
+    config.sshServerId ||
+    config.tunnel ||
+    reachesThisComputer(config)
+  )
+    return null;
   return toSuiteError(
     suiteError(
       'INVALID_INPUT',
@@ -277,7 +299,7 @@ async function doOpen(
       setState(mock, open, 'tunnelConnecting', tunnelLabel(connection.tunnel));
       await step();
     }
-    const hops = connection.ssh?.hops ?? [];
+    const hops = sshHopsOf(mock, connection);
     for (const [hop, config] of hops.entries()) {
       const { host, port } = hostOf(config);
       setState(mock, open, 'sshConnecting', `Hop ${hop + 1} of ${hops.length}: ${host}`);
@@ -460,7 +482,7 @@ export function refuseCloudProblems(
 function secretEndpoint(
   config: Pick<
     ConnectionDraft,
-    'engine' | 'host' | 'port' | 'socketPath' | 'ssl' | 'ssh' | 'options' | 'tunnel' | 'auth'
+    'engine' | 'host' | 'port' | 'socketPath' | 'ssl' | 'ssh' | 'sshServerId' | 'options' | 'tunnel' | 'auth'
   >,
 ): string {
   const files = new Set(
@@ -479,6 +501,8 @@ function secretEndpoint(
     options,
     config.tunnel ?? null,
     config.auth ?? null,
+    // 2.55.0, only when set, as the core's.
+    ...(config.sshServerId ? [config.sshServerId] : []),
   ]);
 }
 
@@ -528,6 +552,7 @@ export async function testConnection(
   origin: OriginPort,
   signal: AbortSignal,
 ): Promise<TestResult> {
+  const hops = sshHopsOf(mock, draft);
   refuseCloudProblems(draft);
   const engine = asMockEngine(draft.engine);
   const steps: TestStep[] = [];
@@ -580,7 +605,7 @@ export async function testConnection(
         message: failure.message,
         error: failure,
       });
-      for (const [hop] of (draft.ssh?.hops ?? []).entries())
+      for (const [hop] of hops.entries())
         steps.push({ step: 'sshHop', hop, status: 'skipped', durationMs: 0 });
       const later: TestStep['step'][] = [
         ...(draft.tunnel ? (['tunnel'] as const) : []),
@@ -595,7 +620,7 @@ export async function testConnection(
       return { ok: false, steps, serverVersion: null };
     }
   }
-  for (const [hop] of (draft.ssh?.hops ?? []).entries()) ok &&= await run('sshHop', null, hop);
+  for (const [hop] of hops.entries()) ok &&= await run('sshHop', null, hop);
   // WP 4.1 for 5.19: the mock pretends a cloud tunnel opened and a sign-in token arrived; the core refuses both.
   if (ok && draft.tunnel) ok &&= await run('tunnel', null, undefined, tunnelLabel(draft.tunnel));
   // The core's test reports a driver's refusal at `ready`, and the steps before it as passed (startup never ran).

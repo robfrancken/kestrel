@@ -35,6 +35,7 @@ describe('secretEndpoint', () => {
       { socketPath: '/tmp/.s.PGSQL.5432' },
       { ssl: { ...TLS_OFF, mode: 'require' } },
       { ssh: { hops: [hop()] } },
+      { sshServerId: 's1' },
       { options: { flavour: 'other' } },
     ];
     for (const changed of changes) expect(at(changed), JSON.stringify(changed)).not.toBe(base);

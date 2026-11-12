@@ -28,7 +28,8 @@ import type { PortableConnection } from './entities/connections';
 /**
  * Where a connection reaches, as a SHA-256 of its portable fields: engine, host, port, user, TLS mode, every option
  * but those of kind file (the portable data has none), each hop's identity, the tunnel without its kubeconfig (the
- * portable data has none), and the sign-in. A sealed secret is bound to it (crypto.ts secretAad).
+ * portable data has none), the sign-in, and the saved Server it tunnels through. A sealed secret is bound to it
+ * (crypto.ts secretAad).
  */
 export function endpointOf(config: PortableConnection): string {
   return createHash('sha256')
@@ -43,6 +44,8 @@ export function endpointOf(config: PortableConnection): string {
         (config.ssh?.hops ?? []).map((hop) => [hop.alias, hop.host, hop.port, hop.user]),
         config.tunnel ?? null,
         config.auth ?? null,
+        // 2.55.0: only when set, so the secrets sealed for every other connection still open.
+        ...(config.sshServerId ? [config.sshServerId] : []),
       ]),
     )
     .digest('base64url');
