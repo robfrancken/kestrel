@@ -7,6 +7,7 @@ import {
 } from '@suite/contracts';
 
 import { postNotification } from '#mock-core/runtime/notifications';
+import { projectView } from '#mock-core/runtime/projects';
 import type { MockState } from '#mock-core/runtime/state';
 import { appendTimeline, type TimelineInput } from '#mock-core/runtime/timeline';
 import { DEPLOY_USER } from './canned';
@@ -14,6 +15,18 @@ import type { FakeDeployFolder, RunRecord } from './store';
 
 // What a run leaves behind (deploy applet design §3.3, §3.9): the Project timeline's start and finish entries, the
 // notifications, and the line in the server's history.jsonl.
+
+/** `text`, then the Project environment it is for, as a notification names it: "site apply · web-1 · shop · Staging". */
+export function withEnvironment(
+  mock: MockState,
+  text: string,
+  projectId: string | null,
+  environmentKey: string | null,
+): string {
+  const record = projectId === null ? undefined : mock.projectRecords.get(projectId);
+  const environment = record && projectView(mock, record).environments.find((e) => e.key === environmentKey);
+  return record && environment ? `${text} · ${record.name} · ${environment.name}` : text;
+}
 
 /** deploy.openDeploy for the run, in its Project environment. */
 export function deployLink(record: Pick<RunRecord, 'run' | 'labels'>): string {

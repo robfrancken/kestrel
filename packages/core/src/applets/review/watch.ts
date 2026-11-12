@@ -77,13 +77,15 @@ export function createWatcher(deps: ReviewDeps, parts: WatchParts): Watcher {
     }
   }
 
+  /** Posts about a session's pull request, its title opening with the repository and number: `acme/shop#128 …`. */
   function notify(row: ReviewSessionRow, title: string, body: string, to: string | null): void {
+    const { owner, name } = row.repository;
     try {
       // GitHub's title is clamped and kept plain text by the notification service.
       deps.notifications.post({
         applet: 'review',
         level: 'info',
-        title,
+        title: `${owner}/${name}#${row.number} ${title}`,
         body,
         link: to,
         projectId: row.projectId,
@@ -161,7 +163,7 @@ export function createWatcher(deps: ReviewDeps, parts: WatchParts): Watcher {
         // A limit pauses the account; anything else (a checklist gone from the base) still notifies, without counts.
         if (codeOf(error) === 'RATE_LIMITED') throw error;
       }
-      notify(current, `#${current.number} ${title} has new commits`, newCommits(current, comparison), open);
+      notify(current, `${title} has new commits`, newCommits(current, comparison), open);
       current = noted(current, { notifiedSha: headSha });
     }
     if (base !== current.baseRef && base !== current.notifiedBase) {
@@ -169,7 +171,7 @@ export function createWatcher(deps: ReviewDeps, parts: WatchParts): Watcher {
         current.state === 'submitted'
           ? `You signed it off for ${current.baseRef}.`
           : `You tested it against ${current.baseRef}.`;
-      notify(current, `#${current.number} ${title} now targets ${base}`, was, open);
+      notify(current, `${title} now targets ${base}`, was, open);
       noted(current, { notifiedBase: base });
     }
   }
@@ -181,7 +183,7 @@ export function createWatcher(deps: ReviewDeps, parts: WatchParts): Watcher {
     if (pull.state !== 'closed' || !pull.merged) return;
     const approval = pull.mergeSha === null ? null : link('review.approvalFor', { sha: pull.mergeSha });
     const title = cut(pull.title, PULL_TITLE_MAX);
-    notify(row, `#${row.number} ${title} was merged`, `You tested ${short(row.testedSha)}.`, approval);
+    notify(row, `${title} was merged`, `You tested ${short(row.testedSha)}.`, approval);
     noted(row, { notifiedMerged: true });
   }
 

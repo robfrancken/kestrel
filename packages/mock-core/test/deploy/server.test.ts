@@ -120,6 +120,9 @@ describe('change sets', () => {
       filter: { kind: 'serverChange' },
     });
     expect(timeline[0]).toMatchObject({ outcome: 'ok', data: { jobId, area: 'site', action: 'apply' } });
+    // Its notification names the Server and the Project environment.
+    const [notification] = await core.notifications.list();
+    expect(notification?.body).toBe(`site apply · ${job.serverName} · shop · Staging`);
     // A change set is used once.
     await expect(
       core.deploy.changes.apply({ changeSetId: changes.changeSetId, hash: changes.hash }),

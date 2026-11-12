@@ -15,8 +15,10 @@ import {
 import type { NotificationsService } from '#core/notifications/service';
 import { redact } from '#core/server/logger';
 import type { Logger } from '#core/services';
+import type { AppStore } from '#core/store/types';
 import type { TimelineService } from '#core/timeline/service';
 import { summaryLine } from '#core/timeline/text';
+import { withEnvironment } from '../timeline';
 import type { JobOutcome, RevertState } from './protocol';
 
 // What a Server change job is as a record (deploy Phase 2 plan §2 choice 8, §5.6): its steps, the change set it
@@ -272,6 +274,8 @@ export function timelineData(job: ServerJob): ServerChangeTimelineData {
 export function createJobRecorder(deps: {
   timeline: Pick<TimelineService, 'append'>;
   notifications: Pick<NotificationsService, 'post'>;
+  /** Names the job's Project environment in its notification. */
+  store: Pick<AppStore, 'projects'>;
   logger: Logger;
 }): (job: ServerJob) => void {
   const warn = (what: string, job: ServerJob, error: unknown): void =>
@@ -291,7 +295,7 @@ export function createJobRecorder(deps: {
               : job.state === 'reverted'
                 ? `${subject} were reverted`
                 : `${subject} failed`,
-        body: what,
+        body: withEnvironment(deps.store, what, job.projectId, job.environmentKey),
         link: jobLink(job),
         projectId: job.projectId,
         environmentKey: job.environmentKey,

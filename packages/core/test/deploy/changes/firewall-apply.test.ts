@@ -268,6 +268,7 @@ function jobsSetup(
     record: createJobRecorder({
       timeline: { append: (input) => input as never },
       notifications: { post: (input) => input as never },
+      store,
       logger,
     }),
     open: (_serverId, _origin, _signal, login) => {

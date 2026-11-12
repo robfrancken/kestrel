@@ -137,6 +137,7 @@ function setup(
     record: createJobRecorder({
       timeline: { append: (input) => (timeline.push(input as TimelineEvent), input as TimelineEvent) },
       notifications: { post: (input) => (notifications.push(input), input as never) },
+      store,
       logger,
     }),
     open: () => Promise.resolve(session),

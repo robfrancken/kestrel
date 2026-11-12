@@ -344,14 +344,14 @@ function seedTimeline(mock: MockState): void {
     notification(30, {
       level: 'error',
       title: 'Restore shop-staging from shop.sql failed',
-      body: 'psql failed (exit code 3)',
+      body: 'shop-staging · shop · psql failed (exit code 3)',
       link: timelineLink('staging', {}),
       projectId: PROJECT_IDS.shop,
       environmentKey: 'staging',
     }),
     notification(120, {
       title: 'Back up prod-eu to shop.sql finished',
-      body: 'shop backed up with pg_dump',
+      body: 'prod-eu · shop · shop backed up with pg_dump',
       read: true,
     }),
   ];
