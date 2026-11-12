@@ -94,7 +94,9 @@ const PRESETS: SecurityTemplateSpec[] = [
     label: 'Read/write app user',
     scope: 'database',
     createsUser: true,
-    grants: [{ on: 'database', privileges: ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'SHOW VIEW', 'EXECUTE'] }],
+    grants: [
+      { on: 'database', privileges: ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'SHOW VIEW', 'EXECUTE'] },
+    ],
   },
   {
     id: 'migration',
@@ -163,7 +165,11 @@ export function securityCapabilitiesMysql(flavor: Flavor, version: number | null
       ]),
       bundle('processAdmin', 'Process admin', ['PROCESS', mysql ? 'CONNECTION_ADMIN' : 'CONNECTION ADMIN']),
       bundle('userAdmin', 'User admin', ['CREATE USER', 'RELOAD', ...(mysql ? ['ROLE_ADMIN'] : [])]),
-      bundle('monitorAdmin', 'Monitor admin', ['PROCESS', 'SHOW DATABASES', ...(mysql ? [] : ['SLAVE MONITOR'])]),
+      bundle('monitorAdmin', 'Monitor admin', [
+        'PROCESS',
+        'SHOW DATABASES',
+        ...(mysql ? [] : ['SLAVE MONITOR']),
+      ]),
     ],
   };
 }

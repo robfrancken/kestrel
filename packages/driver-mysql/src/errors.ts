@@ -150,12 +150,24 @@ export function syntaxErrorPosition(sql: string, message: string): SyntaxPositio
   return at(covering ?? found[0] ?? 0);
 }
 
+/** ER_DBACCESS_DENIED_ERROR: a statement on a database the account has no privilege on (AUTH_FAILED at login only). */
+const DATABASE_DENIED = 1044;
+/** ER_NOT_VALID_PASSWORD: the server's password policy (validate_password, simple_password_check) refused it. */
+const PASSWORD_POLICY = 1819;
+export const PASSWORD_POLICY_HINT =
+  "The server's password policy refused this password: choose a longer one that mixes letters, digits and symbols.";
+
 /**
  * The privilege a refusal names, as the server names it (WP 5.11): 1227 "you need (at least one of) the CREATE USER
- * privilege(s)", 1142 "SELECT command denied to user …", and 1410, creating an account with GRANT.
+ * privilege(s)", 1142 "SELECT command denied to user …", 1044 "Access denied for user … to database 'shop'", and
+ * 1410, creating an account with GRANT.
  */
 function missingPrivilege(errno: number, message: string): string | null {
   if (errno === 1227) return /the (.+?) privilege\(s\)/.exec(message)?.[1] ?? null;
+  if (errno === DATABASE_DENIED) {
+    const database = /to database '(.*)'/.exec(message)?.[1];
+    return database === undefined ? 'access to the database' : `access to database ${database}`;
+  }
   if (errno === 1142) return /^([A-Z][A-Z ]*?) command denied/.exec(message)?.[1] ?? null;
   if (errno === 1410) return 'CREATE USER';
   return null;
@@ -178,5 +190,10 @@ export function mapQueryError(error: unknown, statement: string, prepared = fals
   const privilege = missingPrivilege(errno, message);
   if (privilege !== null) extras.data = { reason: 'missingPrivilege', privilege };
   if (errno === DEFINER_DEPENDENTS) extras.data = { reason: 'hasDependents' };
-  return suiteError(ERRNO_CODES[errno] ?? 'QUERY_ERROR', message, extras);
+  if (errno === PASSWORD_POLICY) extras.hint = PASSWORD_POLICY_HINT;
+  return suiteError(
+    errno === DATABASE_DENIED ? 'QUERY_ERROR' : (ERRNO_CODES[errno] ?? 'QUERY_ERROR'),
+    message,
+    extras,
+  );
 }

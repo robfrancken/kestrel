@@ -30,6 +30,8 @@ export interface SecurityContext {
   str: (value: string) => string;
   /** @@partial_revokes as the session read it at connect (false before MySQL 8.0.16 and on MariaDB); null if unknown. */
   partialRevokes: boolean | null;
+  /** Whether the session's sql_mode has NO_AUTO_CREATE_USER (MariaDB); null or absent when unknown. */
+  noAutoCreateUser?: boolean | null;
 }
 
 type Statement = { sql: string; display: string };
@@ -48,8 +50,14 @@ const KNOWN_ATTRIBUTES = new Set<string>(['plugin', 'expiresAfterDays', ...LIMIT
 const invalid = (message: string) => suiteError('INVALID_INPUT', message);
 const same = (sql: string): Statement => ({ sql, display: sql });
 
-/** `_` and `%` escaped, so a database name in a grant matches only itself. */
-const escapeWildcards = (name: string): string => name.replace(/[_%]/g, '\\$&');
+/** `_`, `%` and the escape character itself escaped, so a database name in a grant matches only itself. */
+const escapeWildcards = (name: string): string => name.replace(/[\\_%]/g, '\\$&');
+/**
+ * What a password can't hold: a literal writes these as escapes the core's redaction doesn't look for, so a syntax
+ * error quoting the statement could show part of the password.
+ */
+// eslint-disable-next-line no-control-regex -- control characters are exactly what is refused
+const PASSWORD_CONTROLS = /[\0\n\r\x1a]/;
 
 export function securityMysql(op: SecurityOperation, ctx: SecurityContext): Built {
   const { flavor, str } = ctx;
@@ -61,7 +69,8 @@ export function securityMysql(op: SecurityOperation, ctx: SecurityContext): Buil
 
   function checked(text: string, max: number, what: string): string {
     if (text.includes('\0')) throw invalid(`A ${what} can’t hold a NUL character.`);
-    if ([...text].length > max) throw invalid(`"${text}" is longer than the ${max} characters ${engine} allows in a ${what}.`);
+    if ([...text].length > max)
+      throw invalid(`"${text}" is longer than the ${max} characters ${engine} allows in a ${what}.`);
     return text;
   }
 
@@ -117,18 +126,19 @@ export function securityMysql(op: SecurityOperation, ctx: SecurityContext): Buil
     return parts;
   }
 
-  /** `IDENTIFIED …` for a password, with the plugin when one is named. */
+  /** `IDENTIFIED …` for a password (never empty), with the plugin when one is named. */
   function identified(password: string, using: string | null): Statement {
-    if (password === '') {
-      warnings.push('An empty password lets anyone sign in to this account without one.');
-      return same(mariadb || using === null ? "IDENTIFIED BY ''" : `IDENTIFIED WITH ${using} BY ''`);
-    }
+    if (password === '') throw invalid('Type a password: an empty one lets anyone sign in to the account.');
+    if (PASSWORD_CONTROLS.test(password)) throw invalid('A password can’t hold a NUL, a line break or ^Z.');
     if (!mariadb) {
       const head = using === null ? 'IDENTIFIED BY' : `IDENTIFIED WITH ${using} BY`;
       return { sql: `${head} ${str(password)}`, display: `${head} ${PASSWORD_MASK}` };
     }
     if (using === null || using === NATIVE)
-      return { sql: `IDENTIFIED BY PASSWORD ${str(nativeHash(password))}`, display: `IDENTIFIED BY PASSWORD ${PASSWORD_MASK}` };
+      return {
+        sql: `IDENTIFIED BY PASSWORD ${str(nativeHash(password))}`,
+        display: `IDENTIFIED BY PASSWORD ${PASSWORD_MASK}`,
+      };
     warnings.push(
       `MariaDB hashes a password for ${using} itself, so it goes to the server as text. A server that logs ` +
         'statements can log it.',
@@ -159,11 +169,16 @@ export function securityMysql(op: SecurityOperation, ctx: SecurityContext): Buil
             );
           const [database, rest] = object.pattern.split('.');
           if (!database || database === '*' || (rest !== undefined && rest !== '*'))
-            throw invalid('A database pattern names databases, such as shop\\_%: use a global grant for all of them.');
+            throw invalid(
+              'A database pattern names databases, such as shop\\_%: use a global grant for all of them.',
+            );
           [level, on] = ['database', `${quoteIdentifier(database)}.*`];
         } else {
           if (object.name === null) throw invalid('A database grant needs the database’s name.');
-          [level, on] = ['database', `${quoteIdentifier(wildcards ? escapeWildcards(object.name) : object.name)}.*`];
+          [level, on] = [
+            'database',
+            `${quoteIdentifier(wildcards ? escapeWildcards(object.name) : object.name)}.*`,
+          ];
         }
         break;
       case 'object': {
@@ -194,13 +209,23 @@ export function securityMysql(op: SecurityOperation, ctx: SecurityContext): Buil
     }
     return [...groups.values()].map(({ on, to, grantable, privileges }) => {
       if (kind === 'grant')
-        return same(`GRANT ${privileges.join(', ')} ON ${on} TO ${to}${grantable ? ' WITH GRANT OPTION' : ''}`);
+        return same(
+          `GRANT ${privileges.join(', ')} ON ${on} TO ${to}${grantable ? ' WITH GRANT OPTION' : ''}`,
+        );
       // The grant option belongs to the level, not to one privilege.
+      if (grantable)
+        warnings.push(
+          'REVOKE GRANT OPTION takes the grant option away for every privilege the account holds at that level, ' +
+            'not only the ones listed.',
+        );
       return same(`REVOKE ${grantable ? 'GRANT OPTION' : privileges.join(', ')} ON ${on} FROM ${to}`);
     });
   }
 
-  function noOptions(op: { inherit?: boolean; set?: boolean }, given: (value: boolean | undefined) => boolean): void {
+  function noOptions(
+    op: { inherit?: boolean; set?: boolean },
+    given: (value: boolean | undefined) => boolean,
+  ): void {
     if (given(op.inherit) || given(op.set)) throw invalid(`${engine} roles have no INHERIT or SET option.`);
   }
 
@@ -212,19 +237,26 @@ export function securityMysql(op: SecurityOperation, ctx: SecurityContext): Buil
         if (mariadb && principal.host) warnings.push('MariaDB roles have no host; it is ignored.');
         if (principal.password !== undefined) warnings.push('A role has no password; it isn’t set.');
         statements.push(
-          same(`CREATE ROLE ${mariadb ? role(principal.name) : account(principal.name, principal.host ?? undefined)}`),
+          same(
+            `CREATE ROLE ${mariadb ? role(principal.name) : account(principal.name, principal.host ?? undefined)}`,
+          ),
         );
         break;
       }
       const head = `CREATE USER ${account(principal.name, principal.host ?? '%')}`;
       const using = plugin(principal.attributes['plugin']);
-      const auth: Statement | null =
-        principal.password !== undefined
-          ? identified(principal.password, using)
-          : using === null
-            ? null
-            : same(`IDENTIFIED ${mariadb ? 'VIA' : 'WITH'} ${using}`);
-      const rest = options(principal, true);
+      // An account with no password would let anyone sign in to it: it is created locked instead.
+      const passwordless = !principal.password;
+      if (passwordless && principal.canLogin)
+        warnings.push(
+          'This account has no password, so it is created locked: set a password, then unlock it.',
+        );
+      const auth: Statement | null = !passwordless
+        ? identified(principal.password ?? '', using)
+        : using === null
+          ? null
+          : same(`IDENTIFIED ${mariadb ? 'VIA' : 'WITH'} ${using}`);
+      const rest = options(passwordless ? { ...principal, canLogin: false } : principal, true);
       const join = (part: 'sql' | 'display') => [head, ...(auth ? [auth[part]] : []), ...rest].join(' ');
       statements.push({ sql: join('sql'), display: join('display') });
       break;
@@ -252,14 +284,25 @@ export function securityMysql(op: SecurityOperation, ctx: SecurityContext): Buil
     }
     case 'dropPrincipal':
       if (op.reassignTo !== undefined || op.dropOwned)
-        throw invalid(`${engine} has no REASSIGN OWNED or DROP OWNED: what an account defined keeps its definer.`);
+        throw invalid(
+          `${engine} has no REASSIGN OWNED or DROP OWNED: what an account defined keeps its definer.`,
+        );
       statements.push(
-        same(mariadb && op.host === undefined ? `DROP ROLE ${role(op.name)}` : `DROP USER ${account(op.name, op.host)}`),
+        same(
+          mariadb && op.host === undefined
+            ? `DROP ROLE ${role(op.name)}`
+            : `DROP USER ${account(op.name, op.host)}`,
+        ),
       );
       break;
     case 'grant':
     case 'revoke':
       statements.push(...grants(op.kind, op.grants));
+      if (op.kind === 'grant' && mariadb && ctx.noAutoCreateUser !== true)
+        warnings.push(
+          'MariaDB creates an account a grant names when it doesn’t exist, with no password, unless sql_mode has ' +
+            'NO_AUTO_CREATE_USER.',
+        );
       break;
     case 'grantRole':
       noOptions(op, (value) => value !== undefined);
@@ -287,7 +330,7 @@ export function securityMysql(op: SecurityOperation, ctx: SecurityContext): Buil
     case 'setPassword': {
       const head = `ALTER USER ${account(op.name, op.host)} `;
       const password = identified(op.password, null);
-      if (mariadb && op.password !== '')
+      if (mariadb)
         warnings.push(
           'MariaDB stores this password for mysql_native_password: an account that signs in with another plugin ' +
             'switches to it.',

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   mapConnectionError,
   mapQueryError,
+  PASSWORD_POLICY_HINT,
   PREPARED_UNSUPPORTED_HINT,
   syntaxErrorPosition,
 } from '../src/errors';
@@ -192,6 +193,24 @@ describe('mapQueryError: privileges and dependents', () => {
       code: 'QUERY_ERROR',
       message,
       data: { reason: 'missingPrivilege', privilege },
+    });
+  });
+
+  it('1044 on a statement is a missing privilege, not a failed sign-in', () => {
+    const message = "Access denied for user 'shop_app'@'%' to database 'mysql'";
+    expect(mapQueryError(server(1044, '42000', message), 'SELECT 1 FROM mysql.user')).toMatchObject({
+      code: 'QUERY_ERROR',
+      data: { reason: 'missingPrivilege', privilege: 'access to database mysql' },
+    });
+    expect(mapConnectionError(server(1044, '42000', message)).code).toBe('AUTH_FAILED');
+  });
+
+  it('1819 says the password policy refused the password', () => {
+    const message = 'Your password does not satisfy the current policy requirements';
+    expect(mapQueryError(server(1819, 'HY000', message), 'ALTER USER x')).toMatchObject({
+      code: 'QUERY_ERROR',
+      message,
+      hint: PASSWORD_POLICY_HINT,
     });
   });
 

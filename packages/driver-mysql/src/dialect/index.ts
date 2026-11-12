@@ -22,6 +22,8 @@ export interface MysqlDialectOptions {
   noBackslashEscapes: boolean | null;
   /** WP 5.11: `@@partial_revokes` as the session read it at connect; null or absent when unknown. */
   partialRevokes?: boolean | null;
+  /** WP 5.11: whether the session's sql_mode has NO_AUTO_CREATE_USER; null or absent when unknown. */
+  noAutoCreateUser?: boolean | null;
 }
 
 export function createMysqlDialect({
@@ -29,6 +31,7 @@ export function createMysqlDialect({
   version,
   noBackslashEscapes,
   partialRevokes = null,
+  noAutoCreateUser = null,
 }: MysqlDialectOptions): Dialect {
   const lit = (value: Parameters<Dialect['literal']>[0]) => literal(value, noBackslashEscapes);
   const ctx: StructureContext = {
@@ -53,7 +56,7 @@ export function createMysqlDialect({
     structure: (op, current) => structureSql(op, current, ctx),
     explain: (sql) => `EXPLAIN ${sql}`,
     typeCatalog: () => typeCatalog(flavor),
-    security: (op) => securityMysql(op, { flavor, version, str: ctx.str, partialRevokes }),
+    security: (op) => securityMysql(op, { flavor, version, str: ctx.str, partialRevokes, noAutoCreateUser }),
     parameterStyle: 'questionMark',
   };
 }

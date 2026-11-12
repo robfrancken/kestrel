@@ -44,7 +44,9 @@ describe('MysqlSession.readServer: partial_revokes', () => {
     vi.spyOn(session, 'query').mockImplementation((sql: string) => {
       sent.push(sql);
       if (sql.includes('partial_revokes'))
-        return partialRevokes instanceof Error ? Promise.reject(partialRevokes) : Promise.resolve([[partialRevokes]]);
+        return partialRevokes instanceof Error
+          ? Promise.reject(partialRevokes)
+          : Promise.resolve([[partialRevokes]]);
       return Promise.resolve([[version, comment, 'STRICT_TRANS_TABLES', '7']]);
     });
     return { session, sent };

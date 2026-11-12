@@ -111,13 +111,15 @@ export class MysqlSession implements DriverSession {
     const info = serverInfoFor(version ?? '', comment ?? '');
     const { partialRevokes } = this.server;
     this.server = { ...info, flavor: flavorOf(info, this.flavor), sqlMode: sqlMode ?? '' };
-    this.server.partialRevokes = partialRevokes === undefined ? await this.readPartialRevokes() : partialRevokes;
+    this.server.partialRevokes =
+      partialRevokes === undefined ? await this.readPartialRevokes() : partialRevokes;
     this.backendId = id ?? null;
   }
 
   /** `@@partial_revokes`, which only MySQL 8.0.16 and later has (connect.ts, MysqlServerInfo). */
   private async readPartialRevokes(): Promise<boolean | null> {
-    if (this.server.flavor !== 'mysql' || (this.server.versionNumber ?? 0) < PARTIAL_REVOKES_SINCE) return false;
+    if (this.server.flavor !== 'mysql' || (this.server.versionNumber ?? 0) < PARTIAL_REVOKES_SINCE)
+      return false;
     try {
       const value = (await this.query('SELECT @@GLOBAL.partial_revokes'))[0]?.[0];
       return value === 1 || value === '1' || value === true || value === 'ON';

@@ -42,7 +42,10 @@ function granteesOf(principal: PrincipalRef, flavor: Flavor): string[] {
 /** The database an object ref is in: its own, else the session's. */
 const databaseSql = (database: string | null): string => (database === null ? 'DATABASE()' : lit(database));
 
-export function privilegesSql(scope: { principal?: PrincipalRef; object?: ObjectRef }, flavor: Flavor): string {
+export function privilegesSql(
+  scope: { principal?: PrincipalRef; object?: ObjectRef },
+  flavor: Flavor,
+): string {
   const { principal, object } = scope;
   const grantee = (column: string): string =>
     principal ? ` AND ${column} IN (${granteesOf(principal, flavor).map(lit).join(', ')})` : '';
@@ -79,7 +82,11 @@ export function parseGrantee(grantee: string): PrincipalRef {
 const hasWildcard = (name: string): boolean => /(?:^|[^\\])(?:\\\\)*[%_]/.test(name);
 const unescape = (name: string): string => name.replace(/\\([\\%_])/g, '$1');
 
-const KIND_OF_TYPE: Record<string, ObjectRef['kind']> = { VIEW: 'view', 'SYSTEM VIEW': 'view', SEQUENCE: 'sequence' };
+const KIND_OF_TYPE: Record<string, ObjectRef['kind']> = {
+  VIEW: 'view',
+  'SYSTEM VIEW': 'view',
+  SEQUENCE: 'sequence',
+};
 
 export function toPrivilegeGrant(row: GrantRow, partialRevokes: boolean): PrivilegeGrant {
   const base = {
@@ -116,10 +123,26 @@ const grantRow = (cells: TextRow): GrantRow => ({
   grantable: cells[6] === 'YES',
 });
 
-/** The grant is on `database`, or is one that applies there (global, or a pattern). */
+const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Whether a grant's database pattern matches `database`: `%` any run of characters, `_` one, `\\x` the x itself. */
+export function patternMatches(pattern: string, database: string): boolean {
+  let source = '';
+  for (let i = 0; i < pattern.length; i++) {
+    const char = pattern[i] ?? '';
+    if (char === '\\' && i + 1 < pattern.length) source += escapeRegExp(pattern[++i] ?? '');
+    else if (char === '%') source += '[\\s\\S]*';
+    else if (char === '_') source += '[\\s\\S]';
+    else source += escapeRegExp(char);
+  }
+  return new RegExp(`^${source}$`, 'u').test(database);
+}
+
+/** The grant is on `database`, or is one that applies there (global, or a pattern that matches it). */
 function appliesIn(grant: PrivilegeGrant, database: string): boolean {
   const { object } = grant;
-  return object.kind !== 'database' || object.pattern !== null || object.name === database;
+  if (object.kind !== 'database') return true;
+  return object.pattern !== null ? patternMatches(object.pattern, database) : object.name === database;
 }
 
 /** The grantee is exactly `principal` (information_schema compares names without case). */

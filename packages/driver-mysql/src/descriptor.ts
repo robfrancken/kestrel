@@ -83,6 +83,10 @@ function descriptorFor(info: DriverInfo, flavor: Flavor): DriverDescriptor {
             ? null
             : /\bNO_BACKSLASH_ESCAPES\b/i.test((server as { sqlMode?: string }).sqlMode ?? ''),
         partialRevokes: (server as Partial<MysqlServerInfo> | null)?.partialRevokes ?? null,
+        noAutoCreateUser:
+          server === null
+            ? null
+            : /\bNO_AUTO_CREATE_USER\b/i.test((server as { sqlMode?: string }).sqlMode ?? ''),
       }),
     connect: (params, signal) => connectMysql(params, signal, flavor),
     cancel: cancelMysql,

@@ -8,4 +8,6 @@ import { createHash } from 'node:crypto';
 const sha1 = (data: Buffer | string): Buffer => createHash('sha1').update(data).digest();
 
 export const nativeHash = (password: string): string =>
-  `*${sha1(sha1(Buffer.from(password, 'utf8'))).toString('hex').toUpperCase()}`;
+  `*${sha1(sha1(Buffer.from(password, 'utf8')))
+    .toString('hex')
+    .toUpperCase()}`;

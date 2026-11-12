@@ -20,6 +20,7 @@ import {
 import {
   listPrivileges,
   parseGrantee,
+  patternMatches,
   privilegesSql,
   toPrivilegeGrant,
   type GrantRow,
@@ -134,9 +135,11 @@ describe('toDbPrincipal', () => {
   });
 
   it('on MariaDB, a role is is_role, with no host', () => {
-    expect(
-      toDbPrincipal(account({ user: 'readers', host: '', isRole: true }), [], 'mariadb'),
-    ).toMatchObject({ kind: 'role', host: null, canLogin: false });
+    expect(toDbPrincipal(account({ user: 'readers', host: '', isRole: true }), [], 'mariadb')).toMatchObject({
+      kind: 'role',
+      host: null,
+      canLogin: false,
+    });
     expect(toDbPrincipal(account({ isRole: false }), [], 'mariadb').kind).toBe('user');
   });
 
@@ -152,17 +155,20 @@ describe('toDbPrincipal', () => {
     ]);
     // A MariaDB role's own memberships have an empty member host.
     expect(
-      toDbPrincipal(account({ user: 'r', host: '', isRole: true }), [edge({ member: 'r', memberHost: '' })], 'mariadb')
-        .memberOf,
+      toDbPrincipal(
+        account({ user: 'r', host: '', isRole: true }),
+        [edge({ member: 'r', memberHost: '' })],
+        'mariadb',
+      ).memberOf,
     ).toEqual([{ role: 'readers', admin: false, inherit: null, set: null }]);
   });
 
   it('works out when a password expires, from the lifetime and the last change', () => {
     const changed = Date.UTC(2026, 0, 1) / 1000;
     const iso = (seconds: number) => new Date(seconds * 1000).toISOString();
-    expect(toDbPrincipal(account({ lastChanged: changed, lifetime: 30 }), [], 'mysql').passwordExpiresAt).toBe(
-      iso(changed + 30 * DAY),
-    );
+    expect(
+      toDbPrincipal(account({ lastChanged: changed, lifetime: 30 }), [], 'mysql').passwordExpiresAt,
+    ).toBe(iso(changed + 30 * DAY));
     // No lifetime of its own: the server's default_password_lifetime.
     expect(
       toDbPrincipal(account({ lastChanged: changed, defaultLifetime: 10 }), [], 'mysql').passwordExpiresAt,
@@ -189,11 +195,17 @@ describe('toDbPrincipal', () => {
 
 describe('principals SQL', () => {
   it('never reads a password column', () => {
-    for (const flavor of ['mysql', 'mariadb'] as const) {
-      const sql = principalsSql(flavor);
-      expect(sql).toContain('mysql.user');
-      expect(sql.replace("authentication_string = ''", '')).not.toMatch(/authentication_string|\bPassword\b/);
-    }
+    const mysql = principalsSql('mysql');
+    expect(mysql).toContain('mysql.user');
+    expect(mysql.replace("authentication_string = ''", '')).not.toMatch(/authentication_string|\bPassword\b/);
+    // MariaDB 10.4+: mysql.user is a view without the lock and lifetime columns; the accounts are global_priv's JSON.
+    const mariadb = principalsSql('mariadb');
+    expect(mariadb).toContain('FROM mysql.global_priv');
+    expect(
+      mariadb.replace("COALESCE(JSON_VALUE(g.Priv, '$.authentication_string'), '') = ''", ''),
+    ).not.toMatch(/authentication_string|\bPassword\b/);
+    // Priv is only ever read one named field at a time.
+    expect(mariadb.replace(/JSON_VALUE\(g\.Priv, '\$\.\w+'\)/g, '')).not.toContain('Priv');
   });
 
   it('reads is_role on MariaDB only', () => {
@@ -235,6 +247,54 @@ describe('listPrincipals and currentAccount', () => {
     });
   });
 
+  it('reads MariaDB’s answer from global_priv: a role, and a locked account whose password has expired', async () => {
+    // The cells MariaDB 11.8 gives principalsSql('mariadb'): JSON_VALUE text, comparisons as 1 or 0, NULL for a key the
+    // document doesn't have (a role has no plugin or limits). Built from the global_priv keys, as Docker is down here.
+    const { run } = fakeRun((sql) =>
+      sql.includes('roles_mapping')
+        ? [['readers', '', 'shop_app', '%', 'N']]
+        : [
+            ['readers', '', null, '0', '0', null, null, null, null, null, null, '1', '0', '1'],
+            [
+              'shop_app',
+              '%',
+              'mysql_native_password',
+              '1',
+              '1',
+              null,
+              '0',
+              '0',
+              '0',
+              '0',
+              '5',
+              '0',
+              '180',
+              '0',
+            ],
+          ],
+    );
+    const [role, user] = await listPrincipals(run, 'mariadb');
+    expect(role).toMatchObject({
+      name: 'readers',
+      host: null,
+      kind: 'role',
+      canLogin: false,
+      passwordExpiresAt: null,
+    });
+    expect(user).toMatchObject({
+      name: 'shop_app',
+      host: '%',
+      kind: 'user',
+      canLogin: false,
+      locked: true,
+      // password_last_changed 0: expired.
+      passwordExpiresAt: new Date(0).toISOString(),
+      attributes: { plugin: 'mysql_native_password', maxUserConnections: 5, expiresAfterDays: null },
+      memberOf: [{ role: 'readers', admin: false, inherit: null, set: null }],
+    });
+    for (const principal of [role, user]) DbPrincipalSchema.parse(principal);
+  });
+
   it('reads roles_mapping on MariaDB', async () => {
     const { run, sent } = fakeRun(() => []);
     await listPrincipals(run, 'mariadb');
@@ -242,7 +302,7 @@ describe('listPrincipals and currentAccount', () => {
   });
 
   it('without mysql.user, lists only the current account', async () => {
-    const { run } = fakeRun((sql) => (sql.includes('mysql.user') ? denied() : [["shop_app@%"]]));
+    const { run } = fakeRun((sql) => (sql.includes('mysql.user') ? denied() : [['shop_app@%']]));
     expect(await listPrincipals(run, 'mysql')).toEqual([
       {
         name: 'shop_app',
@@ -264,15 +324,20 @@ describe('listPrincipals and currentAccount', () => {
 
   it('splits CURRENT_USER() at its last @, and says what limits the list', async () => {
     const full = fakeRun((sql) => (sql.includes('CURRENT_USER') ? [['a@b@localhost']] : []));
-    expect(await currentAccount(full.run)).toEqual({
+    expect(await currentAccount(full.run, 'mysql')).toEqual({
       principal: { name: 'a@b', host: 'localhost' },
       limitedBy: null,
     });
     const limited = fakeRun((sql) => (sql.includes('CURRENT_USER') ? [['shop_app@%']] : denied()));
-    expect(await currentAccount(limited.run)).toEqual({
+    expect(await currentAccount(limited.run, 'mysql')).toEqual({
       principal: { name: 'shop_app', host: '%' },
       limitedBy: 'SELECT on mysql.user',
     });
+    // MariaDB's probe reads the table its list reads.
+    expect(await currentAccount(limited.run, 'mariadb')).toMatchObject({
+      limitedBy: 'SELECT on mysql.global_priv',
+    });
+    expect(limited.sent.at(-1)).toBe('SELECT 1 FROM mysql.global_priv LIMIT 0');
   });
 });
 
@@ -346,6 +411,7 @@ describe('listPrivileges', () => {
         grantRow({ level: 'database', database: 'shop', name: null }),
         grantRow({ level: 'database', database: 'other', name: null }),
         grantRow({ level: 'database', database: 'sh%', name: null }),
+        grantRow({ level: 'database', database: 'other\\_%', name: null }),
         grantRow(),
       ].map(cells),
     );
@@ -356,16 +422,21 @@ describe('listPrivileges', () => {
       { kind: 'global', name: null, pattern: null },
       { kind: 'database', name: 'shop', pattern: null },
       { kind: 'database', name: null, pattern: 'sh%' },
-      { kind: 'object', ref: { connectionId: '', database: 'shop', schema: null, name: 'orders', kind: 'table' } },
+      {
+        kind: 'object',
+        ref: { connectionId: '', database: 'shop', schema: null, name: 'orders', kind: 'table' },
+      },
     ]);
     expect(sent[0]).toContain('USER_PRIVILEGES');
   });
 
   it('scopes an account to its own grants, by name and host', async () => {
     const { run } = fakeRun(() =>
-      [grantRow(), grantRow({ grantee: "'Shop_App'@'%'" }), grantRow({ grantee: "'shop_app'@'localhost'" })].map(
-        cells,
-      ),
+      [
+        grantRow(),
+        grantRow({ grantee: "'Shop_App'@'%'" }),
+        grantRow({ grantee: "'shop_app'@'localhost'" }),
+      ].map(cells),
     );
     const grants = await listPrivileges(run, 'mysql', false, { principal: { name: 'shop_app', host: '%' } });
     expect(grants.map((grant) => grant.principal)).toEqual([{ name: 'shop_app', host: '%' }]);
@@ -374,6 +445,20 @@ describe('listPrivileges', () => {
   it('drops a privilege the contract can’t carry', async () => {
     const { run } = fakeRun(() => [cells(grantRow({ privilege: 'select' }))]);
     expect(await listPrivileges(run, 'mysql', false, {})).toEqual([]);
+  });
+});
+
+describe('patternMatches', () => {
+  it.each([
+    ['sh%', 'shop', true],
+    ['shop\\_%', 'shop_eu', true],
+    ['shop\\_%', 'shopXeu', false],
+    ['shop_db', 'shopXdb', true],
+    ['shop\\_db', 'shopXdb', false],
+    ['a.b%', 'aXbc', false],
+    ['other\\_%', 'shop', false],
+  ])('%s against %s: %s', (pattern, database, expected) => {
+    expect(patternMatches(pattern, database)).toBe(expected);
   });
 });
 
@@ -411,7 +496,9 @@ describe('the security descriptor', () => {
       ['mariadb', 110803],
       ['mysql', null],
     ] as const)
-      expect(SecurityCapabilitiesSchema.safeParse(securityCapabilitiesMysql(flavor, version)).success).toBe(true);
+      expect(SecurityCapabilitiesSchema.safeParse(securityCapabilitiesMysql(flavor, version)).success).toBe(
+        true,
+      );
     const plugins = (flavor: 'mysql' | 'mariadb', version: number) =>
       securityCapabilitiesMysql(flavor, version).attributes.find((spec) => spec.key === 'plugin')?.choices;
     expect(plugins('mysql', 80043)).toContain('mysql_native_password');
@@ -422,7 +509,9 @@ describe('the security descriptor', () => {
   it('has no attribute key a password scan would flag', () => {
     for (const flavor of ['mysql', 'mariadb'] as const)
       expect(
-        securityCapabilitiesMysql(flavor, null).attributes.filter((spec) => /pass|hash|verifier/i.test(spec.key)),
+        securityCapabilitiesMysql(flavor, null).attributes.filter((spec) =>
+          /pass|hash|verifier/i.test(spec.key),
+        ),
       ).toEqual([]);
   });
 
@@ -434,7 +523,9 @@ describe('the security descriptor', () => {
       expect(info.capabilities.security?.hosts).toBe(true);
     }
     const server = { version: '', versionNumber: 80406, flavor: 'mysql' };
-    expect(mysqlDescriptor.capabilitiesFor(server).security).toEqual(securityCapabilitiesMysql('mysql', 80406));
+    expect(mysqlDescriptor.capabilitiesFor(server).security).toEqual(
+      securityCapabilitiesMysql('mysql', 80406),
+    );
     for (const descriptor of [mysqlDescriptor, mariadbDescriptor]) {
       expect(typeof descriptor.principals).toBe('function');
       expect(typeof descriptor.currentAccount).toBe('function');

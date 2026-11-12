@@ -69,16 +69,29 @@ describe('passwords', () => {
 
   it('MariaDB native passwords are sent hashed', () => {
     const op: SecurityOperation = { kind: 'setPassword', name: 'shop_app', host: '%', password: 'pencil' };
-    expect(sqlOf(op, mariadb())).toEqual([`ALTER USER 'shop_app'@'%' IDENTIFIED BY PASSWORD '${PENCIL_HASH}'`]);
-    expect(displayOf(op, mariadb())).toEqual([`ALTER USER 'shop_app'@'%' IDENTIFIED BY PASSWORD ${PASSWORD_MASK}`]);
+    expect(sqlOf(op, mariadb())).toEqual([
+      `ALTER USER 'shop_app'@'%' IDENTIFIED BY PASSWORD '${PENCIL_HASH}'`,
+    ]);
+    expect(displayOf(op, mariadb())).toEqual([
+      `ALTER USER 'shop_app'@'%' IDENTIFIED BY PASSWORD ${PASSWORD_MASK}`,
+    ]);
     const created = securityMysql(
       {
         kind: 'createPrincipal',
-        principal: { name: 'u', host: 'localhost', kind: 'user', canLogin: true, attributes: {}, password: 'pencil' },
+        principal: {
+          name: 'u',
+          host: 'localhost',
+          kind: 'user',
+          canLogin: true,
+          attributes: {},
+          password: 'pencil',
+        },
       },
       mariadb(),
     );
-    expect(created.statements[0]?.sql).toBe(`CREATE USER 'u'@'localhost' IDENTIFIED BY PASSWORD '${PENCIL_HASH}'`);
+    expect(created.statements[0]?.sql).toBe(
+      `CREATE USER 'u'@'localhost' IDENTIFIED BY PASSWORD '${PENCIL_HASH}'`,
+    );
     expect(JSON.stringify(created)).not.toContain('pencil');
   });
 
@@ -100,7 +113,10 @@ describe('passwords', () => {
     ]);
     expect(viaPlugin.warnings.join(' ')).toMatch(/as text/);
     const mysql = securityMysql(
-      { kind: 'createPrincipal', principal: { ...principal, attributes: { plugin: 'caching_sha2_password' } } },
+      {
+        kind: 'createPrincipal',
+        principal: { ...principal, attributes: { plugin: 'caching_sha2_password' } },
+      },
       ctx(),
     );
     expect(mysql.statements).toEqual([
@@ -128,12 +144,43 @@ describe('passwords', () => {
     },
   );
 
+  it('refuses an empty password, and control characters the redaction wouldn’t find', () => {
+    expect(() => sqlOf({ kind: 'setPassword', name: 'u', password: '' })).toThrow(/empty/);
+    for (const password of ['a\0b', 'line\nbreak', 'cr\rhere', 'ctrl\x1az'])
+      expect(() => sqlOf({ kind: 'setPassword', name: 'u', password })).toThrow(/NUL/);
+  });
+
+  it('a new account without a password is created locked, and the preview says so', () => {
+    for (const context of [ctx(), mariadb()]) {
+      const built = securityMysql(
+        {
+          kind: 'createPrincipal',
+          principal: { name: 'u', host: '%', kind: 'user', canLogin: true, attributes: {} },
+        },
+        context,
+      );
+      expect(built.statements.map((statement) => statement.sql)).toEqual([
+        "CREATE USER 'u'@'%' ACCOUNT LOCK",
+      ]);
+      expect(built.warnings.join(' ')).toMatch(/no password, so it is created locked/);
+    }
+    expect(
+      sqlOf({
+        kind: 'createPrincipal',
+        principal: { name: 'u', kind: 'user', canLogin: true, attributes: {}, password: '' },
+      }),
+    ).toEqual(["CREATE USER 'u'@'%' ACCOUNT LOCK"]);
+  });
+
   it('refuses a plugin the server doesn’t offer', () => {
     expect(() =>
-      securityMysql({
-        kind: 'createPrincipal',
-        principal: { name: 'u', kind: 'user', canLogin: true, attributes: { plugin: 'x; DROP' } },
-      }, ctx()),
+      securityMysql(
+        {
+          kind: 'createPrincipal',
+          principal: { name: 'u', kind: 'user', canLogin: true, attributes: { plugin: 'x; DROP' } },
+        },
+        ctx(),
+      ),
     ).toThrow(/plugin/);
   });
 });
@@ -188,7 +235,11 @@ describe('accounts', () => {
       sqlOf({ kind: 'alterPrincipal', name: 'u', patch: { attributes: { expiresAfterDays: null } } }),
     ).toEqual(["ALTER USER 'u'@'%' PASSWORD EXPIRE DEFAULT"]);
     expect(() =>
-      sqlOf({ kind: 'alterPrincipal', name: 'u', patch: { attributes: { plugin: 'mysql_native_password' } } }),
+      sqlOf({
+        kind: 'alterPrincipal',
+        name: 'u',
+        patch: { attributes: { plugin: 'mysql_native_password' } },
+      }),
     ).toThrow(/plugin/);
     expect(() =>
       sqlOf({ kind: 'alterPrincipal', name: 'u', patch: { attributes: { maxUserConnections: -1 } } }),
@@ -197,7 +248,10 @@ describe('accounts', () => {
 
   it('MariaDB roles have no host', () => {
     const role = securityMysql(
-      { kind: 'createPrincipal', principal: { name: 'readers', host: '%', kind: 'role', canLogin: false, attributes: {} } },
+      {
+        kind: 'createPrincipal',
+        principal: { name: 'readers', host: '%', kind: 'role', canLogin: false, attributes: {} },
+      },
       mariadb(),
     );
     expect(role.statements.map((statement) => statement.sql)).toEqual(["CREATE ROLE 'readers'"]);
@@ -206,7 +260,10 @@ describe('accounts', () => {
     expect(sqlOf({ kind: 'dropPrincipal', name: 'u', host: '%' }, mariadb())).toEqual(["DROP USER 'u'@'%'"]);
     // A MySQL role is an account: user@host.
     expect(
-      sqlOf({ kind: 'createPrincipal', principal: { name: 'readers', kind: 'role', canLogin: false, attributes: {} } }),
+      sqlOf({
+        kind: 'createPrincipal',
+        principal: { name: 'readers', kind: 'role', canLogin: false, attributes: {} },
+      }),
     ).toEqual(["CREATE ROLE 'readers'@'%'"]);
   });
 
@@ -247,11 +304,47 @@ describe('grants', () => {
     };
     expect(sqlOf(op)).toEqual(["GRANT SELECT ON `shop\\_db`.* TO 'shop_app'@'%'"]);
     expect(sqlOf(op, mariadb())).toEqual(["GRANT SELECT ON `shop\\_db`.* TO 'shop_app'@'%'"]);
-    expect(sqlOf(op, ctx({ partialRevokes: true }))).toEqual(["GRANT SELECT ON `shop_db`.* TO 'shop_app'@'%'"]);
+    expect(sqlOf(op, ctx({ partialRevokes: true }))).toEqual([
+      "GRANT SELECT ON `shop_db`.* TO 'shop_app'@'%'",
+    ]);
     // A schema is a database here.
     expect(
       sqlOf({ kind: 'grant', grants: [grant({ object: { kind: 'schema', name: 'a%b', pattern: null } })] }),
     ).toEqual(["GRANT SELECT ON `a\\%b`.* TO 'shop_app'@'%'"]);
+  });
+
+  it('database names escape the escape character too', () => {
+    const on = (name: string) =>
+      sqlOf({ kind: 'grant', grants: [grant({ object: { kind: 'database', name, pattern: null } })] });
+    expect(on('a\\_b')).toEqual(["GRANT SELECT ON `a\\\\\\_b`.* TO 'shop_app'@'%'"]);
+    expect(on('a\\b')).toEqual(["GRANT SELECT ON `a\\\\b`.* TO 'shop_app'@'%'"]);
+  });
+
+  it('a backtick in a database or table name is doubled', () => {
+    expect(
+      sqlOf({
+        kind: 'grant',
+        grants: [
+          grant({ object: { kind: 'database', name: 'we`ird', pattern: null } }),
+          grant({
+            object: {
+              kind: 'object',
+              ref: { connectionId: 'c', database: 'sh`op', schema: null, name: 'or`ders', kind: 'table' },
+            },
+          }),
+        ],
+      }),
+    ).toEqual([
+      "GRANT SELECT ON `we``ird`.* TO 'shop_app'@'%'",
+      "GRANT SELECT ON `sh``op`.`or``ders` TO 'shop_app'@'%'",
+    ]);
+  });
+
+  it('MariaDB grants warn that they create a missing account, unless NO_AUTO_CREATE_USER is on', () => {
+    const op: SecurityOperation = { kind: 'grant', grants: [grant()] };
+    expect(securityMysql(op, mariadb()).warnings.join(' ')).toMatch(/NO_AUTO_CREATE_USER/);
+    expect(securityMysql(op, mariadb({ noAutoCreateUser: true })).warnings).toEqual([]);
+    expect(securityMysql(op, ctx()).warnings).toEqual([]);
   });
 
   it('patterns keep their wildcards, and are refused while partial_revokes is on', () => {
@@ -276,37 +369,56 @@ describe('grants', () => {
     expect(
       sqlOf({
         kind: 'revoke',
-        grants: [grant(), grant({ privilege: 'INSERT', grantable: true }), grant({ privilege: 'UPDATE', grantable: true })],
+        grants: [
+          grant(),
+          grant({ privilege: 'INSERT', grantable: true }),
+          grant({ privilege: 'UPDATE', grantable: true }),
+        ],
       }),
-    ).toEqual(["REVOKE SELECT ON `shop`.* FROM 'shop_app'@'%'", "REVOKE GRANT OPTION ON `shop`.* FROM 'shop_app'@'%'"]);
+    ).toEqual([
+      "REVOKE SELECT ON `shop`.* FROM 'shop_app'@'%'",
+      "REVOKE GRANT OPTION ON `shop`.* FROM 'shop_app'@'%'",
+    ]);
+    expect(
+      securityMysql({ kind: 'revoke', grants: [grant({ grantable: true })] }, ctx()).warnings.join(' '),
+    ).toMatch(/every privilege the account holds at that level/);
   });
 });
 
 describe('roles', () => {
   it('granting a role warns that it is inactive until a default role', () => {
-    const built = securityMysql({
-      kind: 'grantRole',
-      role: { name: 'readers' },
-      member: { name: 'shop_app', host: '%' },
-      admin: true,
-    }, ctx());
+    const built = securityMysql(
+      {
+        kind: 'grantRole',
+        role: { name: 'readers' },
+        member: { name: 'shop_app', host: '%' },
+        admin: true,
+      },
+      ctx(),
+    );
     expect(built.statements.map((statement) => statement.sql)).toEqual([
       "GRANT 'readers'@'%' TO 'shop_app'@'%' WITH ADMIN OPTION",
     ]);
     expect(built.warnings.join(' ')).toMatch(/SET DEFAULT ROLE/);
-    expect(sqlOf({ kind: 'grantRole', role: { name: 'readers' }, member: { name: 'r2' } }, mariadb())).toEqual([
-      "GRANT 'readers' TO 'r2'",
-    ]);
+    expect(
+      sqlOf({ kind: 'grantRole', role: { name: 'readers' }, member: { name: 'r2' } }, mariadb()),
+    ).toEqual(["GRANT 'readers' TO 'r2'"]);
   });
 
   it('inherit and set are refused', () => {
     for (const flavor of ['mysql', 'mariadb'] as Flavor[]) {
       const context = flavor === 'mysql' ? ctx() : mariadb();
       expect(() =>
-        sqlOf({ kind: 'grantRole', role: { name: 'r' }, member: { name: 'u', host: '%' }, inherit: true }, context),
+        sqlOf(
+          { kind: 'grantRole', role: { name: 'r' }, member: { name: 'u', host: '%' }, inherit: true },
+          context,
+        ),
       ).toThrow();
       expect(() =>
-        sqlOf({ kind: 'revokeRole', role: { name: 'r' }, member: { name: 'u', host: '%' }, set: true }, context),
+        sqlOf(
+          { kind: 'revokeRole', role: { name: 'r' }, member: { name: 'u', host: '%' }, set: true },
+          context,
+        ),
       ).toThrow();
     }
   });
@@ -316,7 +428,10 @@ describe('roles', () => {
       "REVOKE 'r'@'%' FROM 'u'@'%'",
     ]);
     expect(
-      sqlOf({ kind: 'revokeRole', role: { name: 'r' }, member: { name: 'u', host: '%' }, admin: true }, mariadb()),
+      sqlOf(
+        { kind: 'revokeRole', role: { name: 'r' }, member: { name: 'u', host: '%' }, admin: true },
+        mariadb(),
+      ),
     ).toEqual(["REVOKE ADMIN OPTION FOR 'r' FROM 'u'@'%'"]);
     expect(() =>
       sqlOf({ kind: 'revokeRole', role: { name: 'r' }, member: { name: 'u', host: '%' }, admin: true }),

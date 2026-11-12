@@ -1,13 +1,22 @@
-import { PRINCIPALS_MAX, isSuiteError, suiteError, type DbPrincipal, type PrincipalRef } from '@suite/contracts';
+import {
+  PRINCIPALS_MAX,
+  isSuiteError,
+  suiteError,
+  type DbPrincipal,
+  type PrincipalRef,
+} from '@suite/contracts';
 
 import type { TextRow } from '../introspect/catalog';
 import type { Flavor } from '../flavor';
 
-// DriverDescriptor.principals and currentAccount on MySQL and MariaDB (WP 5.11 plan §2.2): mysql.user, never its
-// authentication_string or Password (only `authentication_string = ''`, a boolean), and the role grants from
-// mysql.role_edges (MySQL) or mysql.roles_mapping (MariaDB). On MySQL a role is an account: one granted to another
-// account, or one CREATE ROLE made (locked, with no password). On MariaDB it is `is_role`, with no host. An account
-// that can't read mysql.user (error 1142) is shown only itself, and currentAccount says what it lacks.
+// DriverDescriptor.principals and currentAccount on MySQL and MariaDB (WP 5.11 plan §2.2): MySQL's mysql.user, never
+// its authentication_string (only `authentication_string = ''`, a boolean), and the role grants from mysql.role_edges.
+// MariaDB 10.4 and later keep accounts in mysql.global_priv, a JSON document per account (mysql.user is a view over it
+// without the lock and password-lifetime columns), so its fields are read one by one with JSON_VALUE, the
+// authentication string again only as `<> ''`; its role grants come from mysql.roles_mapping. On MySQL a role is an
+// account: one granted to another account, or one CREATE ROLE made (locked, with no password). On MariaDB it is
+// `is_role`, with no host. An account that can't read the accounts table (error 1142) is shown only itself, and
+// currentAccount says what it lacks.
 
 /** Runs one catalog statement, every cell as text. */
 export type Run = (sql: string) => Promise<TextRow[]>;
@@ -43,17 +52,31 @@ export interface RoleEdge {
   admin: boolean;
 }
 
-export const LIMITED_BY = 'SELECT on mysql.user';
+/** The table the account list reads, and so the privilege a limited account lacks. */
+const ACCOUNTS_TABLE: Record<Flavor, string> = { mysql: 'mysql.user', mariadb: 'mysql.global_priv' };
+export const limitedBy = (flavor: Flavor): string => `SELECT on ${ACCOUNTS_TABLE[flavor]}`;
 /** Table access denied (1142), or access denied to the mysql database (1044). */
 const ACCESS_DENIED = new Set(['1142', '1044']);
 const DAY_SECONDS = 86_400;
 const BUILT_IN = /^(?:mysql|mariadb)\./;
 
+/** One field of a MariaDB account's Priv document. */
+const priv = (key: string): string => `JSON_VALUE(g.Priv, '$.${key}')`;
+
 export function principalsSql(flavor: Flavor): string {
+  if (flavor === 'mariadb')
+    // password_last_changed 0 means expired; password_lifetime missing or -1 means the server's default.
+    return `SELECT g.User, g.Host, ${priv('plugin')}, ${priv('account_locked')} = 'true',
+  ${priv('password_last_changed')} = '0', NULLIF(${priv('password_lifetime')}, '-1'),
+  ${priv('password_last_changed')}, ${priv('max_questions')}, ${priv('max_updates')},
+  ${priv('max_connections')}, ${priv('max_user_connections')},
+  COALESCE(${priv('authentication_string')}, '') = '', @@default_password_lifetime, ${priv('is_role')} = 'true'
+FROM mysql.global_priv g
+ORDER BY g.User, g.Host
+LIMIT ${PRINCIPALS_MAX + 1}`;
   return `SELECT u.User, u.Host, u.plugin, u.account_locked, u.password_expired, u.password_lifetime,
   UNIX_TIMESTAMP(u.password_last_changed), u.max_questions, u.max_updates, u.max_connections,
-  u.max_user_connections, u.authentication_string = '', @@default_password_lifetime,
-  ${flavor === 'mariadb' ? 'u.is_role' : 'NULL'}
+  u.max_user_connections, u.authentication_string = '', @@default_password_lifetime, NULL
 FROM mysql.user u
 ORDER BY u.User, u.Host
 LIMIT ${PRINCIPALS_MAX + 1}`;
@@ -65,7 +88,7 @@ const EDGES_SQL: Record<Flavor, string> = {
 };
 
 const CURRENT_SQL = 'SELECT CURRENT_USER()';
-const PROBE_SQL = 'SELECT 1 FROM mysql.user LIMIT 0';
+const probeSql = (flavor: Flavor): string => `SELECT 1 FROM ${ACCOUNTS_TABLE[flavor]} LIMIT 0`;
 
 const yes = (cell: string | null | undefined): boolean => cell === 'Y' || cell === '1';
 const count = (cell: string | null | undefined): number => Number(cell ?? 0) || 0;
@@ -152,7 +175,8 @@ function splitAccount(text: string): PrincipalRef {
 async function signedInAs(run: Run): Promise<PrincipalRef> {
   const [row] = await run(CURRENT_SQL);
   const text = row?.[0];
-  if (typeof text !== 'string') throw suiteError('INTERNAL', 'The server answered CURRENT_USER() without a row');
+  if (typeof text !== 'string')
+    throw suiteError('INTERNAL', 'The server answered CURRENT_USER() without a row');
   return splitAccount(text);
 }
 
@@ -187,14 +211,17 @@ export async function listPrincipals(run: Run, flavor: Flavor): Promise<DbPrinci
 }
 
 /** The account the session signs in as (CURRENT_USER()), and what keeps it from listing every account. */
-export async function currentAccount(run: Run): Promise<{ principal: PrincipalRef; limitedBy: string | null }> {
+export async function currentAccount(
+  run: Run,
+  flavor: Flavor,
+): Promise<{ principal: PrincipalRef; limitedBy: string | null }> {
   const principal = await signedInAs(run);
-  const limitedBy = await run(PROBE_SQL).then(
+  const limited = await run(probeSql(flavor)).then(
     () => null,
     (error: unknown) => {
-      if (isAccessDenied(error)) return LIMITED_BY;
+      if (isAccessDenied(error)) return limitedBy(flavor);
       throw error;
     },
   );
-  return { principal, limitedBy };
+  return { principal, limitedBy: limited };
 }

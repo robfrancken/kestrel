@@ -33,7 +33,11 @@ describe.each(SERVERS)('accounts and privileges on $label', (server: TestServer)
   let admin: MysqlSession;
 
   const open = async (overrides: Parameters<typeof params>[1] = {}): Promise<MysqlSession> => {
-    const session = await connectMysql(params(server, overrides), new AbortController().signal, server.flavor);
+    const session = await connectMysql(
+      params(server, overrides),
+      new AbortController().signal,
+      server.flavor,
+    );
     sessions.push(session);
     return session;
   };
@@ -144,10 +148,18 @@ describe.each(SERVERS)('accounts and privileges on $label', (server: TestServer)
     for (const entry of grants) PrivilegeGrantSchema.parse(entry);
     const shown = await showGrants(app);
     expect(shown).toMatch(/GRANT PROCESS ON \*\.\*/);
-    expect(grants).toContainEqual(expect.objectContaining({ privilege: 'PROCESS', object: { kind: 'global', name: null, pattern: null } }));
+    expect(grants).toContainEqual(
+      expect.objectContaining({
+        privilege: 'PROCESS',
+        object: { kind: 'global', name: null, pattern: null },
+      }),
+    );
     expect(shown).toMatch(/GRANT SELECT, INSERT ON `sec\\_\w+\\_db`\.\* TO .*WITH GRANT OPTION/);
     expect(grants).toContainEqual(
-      expect.objectContaining({ privilege: 'SELECT', object: { kind: 'database', name: database, pattern: null } }),
+      expect.objectContaining({
+        privilege: 'SELECT',
+        object: { kind: 'database', name: database, pattern: null },
+      }),
     );
     expect(grants.filter((entry) => entry.grantable).map((entry) => entry.privilege)).toEqual(
       expect.arrayContaining(['INSERT']),
@@ -182,7 +194,7 @@ describe.each(SERVERS)('accounts and privileges on $label', (server: TestServer)
     const limited = await open({ user: plain, password });
     expect(await currentAccountMysql(limited)).toEqual({
       principal: { name: plain, host: '%' },
-      limitedBy: 'SELECT on mysql.user',
+      limitedBy: mariadb ? 'SELECT on mysql.global_priv' : 'SELECT on mysql.user',
     });
     expect((await principalsMysql(limited)).map((principal) => principal.name)).toEqual([plain]);
     expect(await privilegesMysql(limited, {})).toEqual([]);

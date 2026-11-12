@@ -29,8 +29,10 @@ export const principalsMysql: Descriptor['principals'] = (session, opts) => {
   return listPrincipals(runOn(own, opts), own.server.flavor);
 };
 
-export const currentAccountMysql: Descriptor['currentAccount'] = (session, opts) =>
-  currentAccount(runOn(mysqlSession(session), opts));
+export const currentAccountMysql: Descriptor['currentAccount'] = (session, opts) => {
+  const own = mysqlSession(session);
+  return currentAccount(runOn(own, opts), own.server.flavor);
+};
 
 export const privilegesMysql: Descriptor['privileges'] = (session, scope, opts) => {
   const own = mysqlSession(session);
