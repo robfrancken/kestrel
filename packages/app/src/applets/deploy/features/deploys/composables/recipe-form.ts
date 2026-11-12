@@ -7,9 +7,11 @@ import {
   type DeployMigratePreview,
   type DeployProjectSection,
   type DeployRecipe,
+  type DeploySmokeCheck,
   type DeploySource,
   type DeployStrategy,
   type DeployWorker,
+  type SmokeScalarOp,
 } from '@suite/contracts';
 
 // The Recipe tab's form (deploy applet design §3.2, §4.1 "Recipe") as text fields, and the project file's `deploy` key
@@ -19,6 +21,8 @@ import {
 // one that runs migrations; a worker's name, process count and command; a cron job's name, five fields and command.
 // A line the form can't split reaches the schema as it is, so it is refused like any other bad value. The source
 // (deploy Phase 2 plan PR 18) is a fetch unless the recipe says `upload`: the form writes `upload` only when chosen.
+// The smoke checks (deploy Phase 4 plan §3.1.1, WP 15.22) are a list of checks, each with the schema's fields; none
+// leaves the `smoke` key out.
 
 export interface EnvironmentForm {
   path: string;
@@ -48,6 +52,31 @@ export const blankEnvironment = (): EnvironmentForm => ({
   cron: '',
 });
 
+/** What a smoke check expects: a SQL check's rows, no rows or a comparison, or a code check's outcome. */
+export type SmokeExpectForm = 'rows' | 'noRows' | 'compare' | 'noException' | 'truthy';
+
+export interface SmokeCheckForm {
+  id: string;
+  name: string;
+  kind: 'sql' | 'code';
+  /** The SQL or the code. */
+  text: string;
+  expect: SmokeExpectForm;
+  /** A comparison's operator and value as typed: a number, true or false, else text. */
+  op: SmokeScalarOp;
+  value: string;
+}
+
+export const blankSmokeCheck = (): SmokeCheckForm => ({
+  id: '',
+  name: '',
+  kind: 'sql',
+  text: '',
+  expect: 'rows',
+  op: 'eq',
+  value: '',
+});
+
 export interface RecipeForm {
   strategy: DeployStrategy;
   source: DeploySource;
@@ -69,6 +98,7 @@ export interface RecipeForm {
   healthStatus: string;
   healthTimeout: string;
   timeoutMinutes: string;
+  smoke: SmokeCheckForm[];
   environments: Record<string, EnvironmentForm>;
 }
 
@@ -100,6 +130,35 @@ function environmentForm(env: DeployEnvironmentSettings): EnvironmentForm {
     schedule: env.schedule === true,
     cron: lines((env.cron ?? []).map((job) => `${job.name} ${job.schedule} ${job.command}`)),
   };
+}
+
+function smokeCheckForm(check: DeploySmokeCheck): SmokeCheckForm {
+  const base = { ...blankSmokeCheck(), id: check.id, name: check.name };
+  if (check.kind === 'code') return { ...base, kind: 'code', text: check.code, expect: check.expect };
+  const { expect } = check;
+  return typeof expect === 'object'
+    ? { ...base, text: check.sql, expect: 'compare', op: expect.op, value: String(expect.value) }
+    : { ...base, text: check.sql, expect };
+}
+
+/** A compared value as typed: a number, true or false, else the text itself. */
+function scalarOf(text: string): string | number | boolean {
+  const trimmed = text.trim();
+  if (trimmed === 'true' || trimmed === 'false') return trimmed === 'true';
+  return trimmed !== '' && Number.isFinite(Number(trimmed)) ? Number(trimmed) : text;
+}
+
+/** A check as the schema reads it; an expectation that doesn't fit its kind reaches the schema, which refuses it. */
+function smokeCheckOf(check: SmokeCheckForm): DeploySmokeCheck {
+  const base = { id: check.id.trim(), name: check.name.trim() };
+  const text = check.text.trim();
+  if (check.kind === 'code')
+    return { ...base, kind: 'code', code: text, expect: check.expect as 'noException' };
+  const expect =
+    check.expect === 'compare'
+      ? { op: check.op, value: scalarOf(check.value) }
+      : (check.expect as 'rows' | 'noRows');
+  return { ...base, kind: 'sql', sql: text, expect };
 }
 
 function serverOf(line: string): DeployEnvironmentServer {
@@ -169,6 +228,7 @@ export function toForm(section: DeployProjectSection): RecipeForm {
     healthStatus: String(health?.expectStatus ?? DEFAULT_HEALTH.expectStatus),
     healthTimeout: String(health?.timeoutSeconds ?? DEFAULT_HEALTH.timeoutSeconds),
     timeoutMinutes: String(recipe.timeoutMinutes),
+    smoke: (recipe.smoke?.checks ?? []).map(smokeCheckForm),
     environments: Object.fromEntries(
       Object.entries(section.environments).map(([key, env]) => [key, environmentForm(env)]),
     ),
@@ -207,6 +267,7 @@ export function fromForm(form: RecipeForm, base: DeployProjectSection): DeployPr
     'source',
     form.source === 'upload' ? 'upload' : base.recipe.source === 'fetch' ? 'fetch' : undefined,
   );
+  optional(recipe, 'smoke', form.smoke.length > 0 ? { checks: form.smoke.map(smokeCheckOf) } : undefined);
   optional(recipe, 'repository', form.repository.trim() || undefined);
   optional(recipe, 'php', form.php.trim() || undefined);
   const run = form.migrateRun.trim();
@@ -245,11 +306,31 @@ function environmentFieldOf(key: string, path: readonly string[]): { field: stri
   return { field: `site.${key}.${message === 'sitePhp' ? 'php' : message}`, message };
 }
 
+const SMOKE_FIELDS: Readonly<Record<string, string>> = {
+  id: 'id',
+  name: 'name',
+  sql: 'text',
+  code: 'text',
+  expect: 'value',
+};
+
+/** A smoke check's field (`smoke.<index>.<field>`) a schema issue points at; the list itself (ids repeated) is `smoke`. */
+function smokeFieldOf(path: readonly string[]): { field: string; message: string } {
+  const [, index, part] = path;
+  const field = SMOKE_FIELDS[part ?? ''];
+  if (index === undefined || field === undefined) return { field: 'smoke', message: 'smoke' };
+  return {
+    field: `smoke.${index}.${field}`,
+    message: `smoke${field.charAt(0).toUpperCase()}${field.slice(1)}`,
+  };
+}
+
 /** The form field a schema issue's path points at (`recipe.healthCheck.url` is healthUrl), and its message's name. */
 function fieldOf(path: readonly PropertyKey[]): { field: string; message: string } | null {
   const [root, key, sub, ...rest] = path.map(String);
   if (root === 'environments' && key !== undefined) return environmentFieldOf(key, [sub ?? '', ...rest]);
   if (root !== 'recipe' || key === undefined) return null;
+  if (key === 'smoke') return smokeFieldOf([sub ?? '', ...rest]);
   if (key === 'migrate') return { field: 'migrateRun', message: 'migrateRun' };
   if (key === 'healthCheck') {
     const field =
@@ -262,7 +343,8 @@ function fieldOf(path: readonly PropertyKey[]): { field: string; message: string
 /**
  * The fields the contract refuses, each with the i18n key of its message (`deploy.recipe.invalid.<name>`). An
  * environment's path and branch are `environments.<key>.path`; its Phase 2 settings are `servers.<key>`,
- * `site.<key>.domains`, `site.<key>.php`, `site.<key>.bodySize`, `workers.<key>` and `cron.<key>`. Empty when the form
+ * `site.<key>.domains`, `site.<key>.php`, `site.<key>.bodySize`, `workers.<key>` and `cron.<key>`; a smoke check's are
+ * `smoke.<index>.id`, `.name`, `.text` and `.value`, and the list's own (ids repeated) is `smoke`. Empty when the form
  * saves as it is.
  */
 export function formErrors(form: RecipeForm, base: DeployProjectSection): Record<string, string> {

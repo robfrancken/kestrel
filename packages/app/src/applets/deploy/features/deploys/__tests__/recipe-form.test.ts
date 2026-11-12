@@ -1,7 +1,7 @@
 import type { DeployProjectSection } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { blankEnvironment, formErrors, fromForm, toForm } from '../composables/recipe-form';
+import { blankEnvironment, blankSmokeCheck, formErrors, fromForm, toForm } from '../composables/recipe-form';
 
 // WP 15.5 (deploy applet design §3.2, §4.1 "Recipe"): the Recipe tab's form and the project file's `deploy` key. Saving
 // keeps what the form doesn't edit (unknown keys, each environment's overrides), and validation is the contract's own
@@ -217,5 +217,106 @@ describe('Phase 2 environment settings', () => {
       'site.staging.domains',
       'workers.staging',
     ]);
+  });
+});
+
+// WP 15.22 (deploy Phase 4 plan §3.1.1): the recipe's smoke checks as a list of checks in the form, each with the
+// schema's fields, validated by the same schema before save.
+describe('smoke checks', () => {
+  const smoke: DeployProjectSection = {
+    ...section,
+    recipe: {
+      ...section.recipe,
+      smoke: {
+        checks: [
+          {
+            id: 'users',
+            name: 'Users answer',
+            kind: 'sql',
+            sql: 'select count(*) from users',
+            expect: { op: 'gt', value: 0 },
+          },
+          {
+            id: 'paid',
+            name: 'No unpaid',
+            kind: 'sql',
+            sql: 'select 1 from orders where paid = 0',
+            expect: 'noRows',
+          },
+          {
+            id: 'mode',
+            name: 'Mode',
+            kind: 'sql',
+            sql: 'select mode from settings',
+            expect: { op: 'eq', value: 'live' },
+          },
+          {
+            id: 'queue',
+            name: 'Queue set',
+            kind: 'code',
+            code: "return config('queue.default');",
+            expect: 'truthy',
+          },
+        ],
+      },
+    },
+  };
+
+  it('shows each check’s fields, and round-trips the section', () => {
+    const form = toForm(smoke);
+    expect(form.smoke[0]).toEqual({
+      id: 'users',
+      name: 'Users answer',
+      kind: 'sql',
+      text: 'select count(*) from users',
+      expect: 'compare',
+      op: 'gt',
+      value: '0',
+    });
+    expect(form.smoke[3]).toMatchObject({
+      kind: 'code',
+      text: "return config('queue.default');",
+      expect: 'truthy',
+    });
+    expect(fromForm(form, smoke)).toEqual(smoke);
+    expect(formErrors(form, smoke)).toEqual({});
+  });
+
+  it('adds a check, and leaves out the smoke key with none', () => {
+    const form = toForm(section);
+    expect(form.smoke).toEqual([]);
+    expect('smoke' in fromForm(form, section).recipe).toBe(false);
+    form.smoke.push({ ...blankSmokeCheck(), id: 'up', name: 'Up', text: 'select 1' });
+    expect(fromForm(form, section).recipe.smoke).toEqual({
+      checks: [{ id: 'up', name: 'Up', kind: 'sql', sql: 'select 1', expect: 'rows' }],
+    });
+    const removed = toForm(smoke);
+    removed.smoke = [];
+    expect('smoke' in fromForm(removed, smoke).recipe).toBe(false);
+  });
+
+  it('reads a compared value as a number, true or false, else as text', () => {
+    const form = toForm(section);
+    const check = (value: string) => {
+      form.smoke = [{ ...blankSmokeCheck(), id: 'v', name: 'V', text: 'select 1', expect: 'compare', value }];
+      return fromForm(form, section).recipe.smoke?.checks[0];
+    };
+    expect(check('-2.5')).toMatchObject({ expect: { op: 'eq', value: -2.5 } });
+    expect(check('true')).toMatchObject({ expect: { op: 'eq', value: true } });
+    expect(check('live')).toMatchObject({ expect: { op: 'eq', value: 'live' } });
+  });
+
+  it('names each smoke field the contract refuses, and repeated ids', () => {
+    const form = toForm(smoke);
+    Object.assign(form.smoke[0]!, { id: 'Bad Id', name: '', text: ' ', op: 'gt', value: 'many' });
+    expect(formErrors(form, smoke)).toEqual({
+      'smoke.0.id': 'deploy.recipe.invalid.smokeId',
+      'smoke.0.name': 'deploy.recipe.invalid.smokeName',
+      'smoke.0.text': 'deploy.recipe.invalid.smokeText',
+      'smoke.0.value': 'deploy.recipe.invalid.smokeValue',
+    });
+    const repeated = toForm(smoke);
+    repeated.smoke[2]!.id = 'paid';
+    expect(formErrors(repeated, smoke)).toEqual({ smoke: 'deploy.recipe.invalid.smoke' });
   });
 });
