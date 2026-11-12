@@ -1,12 +1,12 @@
 # Pull requests
 
-{applet.review}'s sidebar lists a repository's open pull requests. Choose the repository at the top, then a pull request to test.
+{applet.review} opens on a page listing a repository's open pull requests. Choose the repository, then a pull request to test.
 
-<DocsScreenshot name="review-list" alt="The sidebar with the repository acme/shop, the account chip and Show set to All open, listing #128 Tested · Approved, #131 Tested an earlier commit, #132 Draft and #134 Testing" caption="The pull-request list" light-only />
+<DocsScreenshot name="review-list" alt="The Pull requests page for acme/shop, grouped into Waiting for you and Everything else, each row with what to do next" caption="The pull-request list" light-only />
 
 ## Choose a repository
 
-Click the repository picker at the top of the sidebar (it reads **Choose repository** until you do):
+Click **Another repository** beside the page's title (it reads **Choose a repository** until you do):
 
 - **This project** is the repository of the [Project](../guide/projects.md) you're in: the one named under `review.repository` in its [project file](../guide/projects.md#the-project-file), such as `"github.com/acme/shop"`, or else its Git remote.
 - **Recent** lists the last eight repositories you chose.
@@ -14,28 +14,31 @@ Click the repository picker at the top of the sidebar (it reads **Choose reposit
 
 Each window remembers its repository, its filter and the pull request you opened.
 
-Beside the picker, the account chip shows who you're signed in as on the repository's host. Its menu offers **Sign in to GitHub** or **Settings → Accounts**. It turns to a warning when the sign-in has expired.
+The page's **···** menu shows who you're signed in as on the repository's host, and offers **Sign in to GitHub** or **Settings → Accounts**. It says so when the sign-in has expired.
 
 ## The list
 
-The sidebar shows the repository's 100 most recently updated open pull requests. **Show** filters them:
+The page shows the repository's 100 most recently updated open pull requests. Its title line says how many are open and how many wait for you. **Show**, in the **···** menu, filters them:
 
 - **All open**: every open pull request.
 - **Requested**: the ones waiting for your review, including requests to a team you're on.
 - **Mine**: the ones you opened.
 
-Each row shows the pull request's number and title, its author and how long ago it was updated, **fork** for one from a fork, and what you've done with it:
+The list comes in two groups. **Waiting for you** holds the pull requests you were asked to review and haven't signed off, and the ones with a [session](./testing.md#sessions) open on their latest commit. **Everything else** holds the rest.
 
-| Mark                                                                          | Means                                                                  |
-| ----------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| **Draft**                                                                     | It's a draft on GitHub.                                                |
-| **Testing**                                                                   | You have a [session](./testing.md#sessions) open on its latest commit. |
-| **Tested · Approved**, **Tested · Changes requested**, **Tested · Commented** | You signed off its latest commit.                                      |
-| **Tested an earlier commit**                                                  | Your last session was on a commit the pull request has moved on from.  |
+Each row shows the pull request's number and title, its author (**from a fork** for one from a fork), how long ago it was updated, why it's where it is, and one word on what to do next:
+
+| Row says                                                            | Next          |
+| ------------------------------------------------------------------- | ------------- |
+| **asks you to review**, or nothing                                  | Start testing |
+| **you started testing it**                                          | Continue      |
+| **new commits since you tested it**                                 | Test again    |
+| **you approved it**, **you asked for changes**, **you left a note** | Open          |
+| **draft**                                                           |               |
 
 Move through the list with <kbd>↑</kbd> and <kbd>↓</kbd>, and press <kbd>↩</kbd> / <kbd>Enter</kbd> to open one. Type while the list has the focus to filter it by number or title; <kbd>Escape</kbd> or **Clear the filter** shows them all again.
 
-The list refreshes every 5 minutes while {applet.review} is on screen, when you come back to the window, and when you click **Refresh pull requests**. Change how often in [Settings](../guide/settings.md#review).
+The list refreshes every 5 minutes while {applet.review} is on screen, when you come back to the window, and when you click **Refresh pull requests** in the **···** menu. Change how often in [Settings](../guide/settings.md#review).
 
 When there's nothing to list, {applet.review} says why, with what to do:
 
@@ -45,13 +48,13 @@ When there's nothing to list, {applet.review} says why, with what to do:
 
 ## Open a pull request
 
-Click a pull request to open it on the right. Its header shows its number and title, **Open on GitHub**, its author, its branches (such as `ana/refunds → main`), the commit it's at, and how many commits and files it changes. **Description** shows what the author wrote, as plain text.
+Click a pull request to open its page; **← Pull requests** goes back to the list. The page's header shows its number and title and, in a sentence, where testing stands. Its **···** menu holds **Copy link** and **Open on GitHub**. **More** shows its author, its branches (such as `ana/refunds → main`), the commit it's at, how many commits and files it changes, and what the author wrote, as plain text.
 
 To test it, [start a session](./testing.md#sessions). You can also open a pull request from [Home, the command palette or a link](./links.md).
 
 ## Before you test
 
-When you open a pull request, {applet.review} reads the repository's settings and the base branch's rules on GitHub, and warns about anything that would make your sign-off count for less, before you spend time testing:
+When you open a pull request, {applet.review} reads the repository's settings and the base branch's rules on GitHub, and says what would make your sign-off count for less, before you spend time testing. The one that needs you most shows at the top of the page; the rest are in the line at its foot:
 
 | Warning                                                                                   | What to do                                                                                                             |
 | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |

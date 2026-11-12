@@ -6,7 +6,7 @@ You test a pull request in a **session**: the commit you test, where you test it
 
 Open a pull request and click **Start testing** with its commit, such as **Start testing 3f2a1c0**. Choose the checklist first, if you want another one than the one offered (see [Checklists](./checklists.md)).
 
-A session pins that commit: every result you record is about it, even if someone pushes while you test. The footer shows what you're testing, such as **Testing 3f2a1c0 · Smoke test**.
+A session pins that commit: every result you record is about it, even if someone pushes while you test. The page's header says what you're testing, such as **You're testing 3f2a1c0. 3 of 7 steps done.**
 
 Your results and notes are saved on your computer as you go. Quit {brand}, come back to the pull request later, and the session is as you left it.
 
@@ -36,9 +36,9 @@ The address goes with your sign-off, on its **Tested by** line, without anything
 
 ## Work through the checklist
 
-The checklist lists the steps to test. Above it, {applet.review} fills in your operating system, such as **macOS 26**; choose the **Browser** you test in, and it's remembered for your next session. The progress, such as **4/7**, counts the steps with a result.
+The checklist lists the steps to test, under a thin bar that shows how far you are. Under **More**, {applet.review} fills in your operating system, such as **macOS 26**; choose the **Browser** you test in, and it's remembered for your next session.
 
-For each step, choose its result:
+The next step to test shows **Pass** and **Fail**, with **Blocked** and **N/A** in its **···** menu; any other step shows them when you point at it. Once a step has a result, it reads as a word, such as **Passed**. The results:
 
 | Result      | Means                                                        |
 | ----------- | ------------------------------------------------------------ |
@@ -47,10 +47,10 @@ For each step, choose its result:
 | **Blocked** | You couldn't test it, such as when something else is broken. |
 | **N/A**     | It doesn't apply to this pull request.                       |
 
-<DocsScreenshot name="review-checklist" alt="The Smoke test checklist with Pass, Fail, Blocked and N/A on each step: Sign in as the seeded admin passed, Refund two orders at once failed with the note The second order stays paid, and Add a step below" caption="The checklist" light-only />
+<DocsScreenshot name="review-checklist" alt="The Smoke test checklist: Sign in as the seeded admin Passed, Refund two orders at once Failed with the note The second order stays paid, Pass and Fail on the next step, and Add a step below" caption="The checklist" light-only />
 
 - **Show details** opens a step's detail, when the checklist gives one.
-- **Notes**: a note field (**What did you see?**) opens when you choose **Fail** or **Blocked**; **Add a note** opens one on any step. Notes save as you type.
+- **Notes**: a note field (**What did you see?**) opens when you choose **Fail** or **Blocked**; **Add a note** opens one on any step. Notes save as you type, and show as their first line once you leave them; click it to edit.
 - **Add a step** adds a step of your own, marked **Added by the tester** here and on GitHub.
 
 The checklist works from the keyboard too. With a step in focus:
@@ -62,11 +62,11 @@ The checklist works from the keyboard too. With a step in focus:
 | <kbd>↩</kbd> / <kbd>Enter</kbd>                        | Edits the step's note                    |
 | <kbd>Escape</kbd>                                      | Leaves the note                          |
 
-Choosing another checklist during a session starts over: {applet.review} asks first, then starts a new session at the pull request's current commit. Your results don't carry over.
+**Change the checklist**, at the foot of the page, starts over: {applet.review} asks first, then starts a new session at the pull request's current commit. Your results don't carry over.
 
 ## New commits
 
-When someone pushes to the pull request after you tested it, a banner says what changed since, such as **3 new commits since you tested 3f2a1c0, now at 9b8e7d1 · 2 steps to re-test**. You also get a [notification](./links.md#notifications), even while {applet.review} isn't on screen. Then choose:
+When someone pushes to the pull request after you tested it, a notice at the top says what changed since, such as **3 new commits since you tested 3f2a1c0, now at 9b8e7d1 · 2 steps to re-test**. You also get a [notification](./links.md#notifications), even while {applet.review} isn't on screen. Then choose:
 
 - **Move to 9b8e7d1, keep results** starts a new session at the new commit, and keeps the results of the steps the changes don't affect:
   - a step whose [`paths`](./checklists.md#the-team-s-checklists) match a file the new commits changed, or whose title changed on the base branch, is marked **To re-test**, with what it was, such as **Was Pass at 3f2a1c0**;
@@ -75,19 +75,19 @@ When someone pushes to the pull request after you tested it, a banner says what 
 
   Test the steps marked **To re-test**: giving a step a result clears its marks. With [Run locally](#run-locally), **Update the branch site** in the target bar moves the branch site to the new commit; with an address, make sure it serves the new commit.
 
-- **Start over at 9b8e7d1 without results…** (also **Start over at the new head** in the command palette) tests the new commit from the beginning, after asking. The session you leave stays in your history, but its results don't carry over.
+- **Start over at 9b8e7d1 without results…**, in the page's **···** menu (also **Start over at the new head** in the command palette), tests the new commit from the beginning, after asking. The session you leave stays in your history, but its results don't carry over.
 - Or [sign off](./signing-off.md) what you tested. GitHub shows that review as outdated.
 
-**Move to … keep results** re-tests every step when it can't tell what changed: when the new commits change more than 300 files, or when the base changed (below). When the pull request's history was rewritten, such as by a force-push, the banner says **its history changed since you tested**, and the button is **Move to** _head_**, show earlier results**: every step is tested again, and each shows its earlier result.
+**Move to … keep results** re-tests every step when it can't tell what changed: when the new commits change more than 300 files, or when the base changed (below). When the pull request's history was rewritten, such as by a force-push, the notice says **its history changed since you tested**, and the button is **Move to** _head_**, show earlier results**: every step is tested again, and each shows its earlier result.
 
 When you sign off an updated session, what's posted says which results were carried, such as `Passed (carried from 3f2a1c0)`.
 
 ## A new base
 
-When the pull request's base branch changes after you tested it, such as from `release` to `main`, a banner says **This pull request now targets main. You tested it against release.** Your results were about the other base, so:
+When the pull request's base branch changes after you tested it, such as from `release` to `main`, a notice says **This pull request now targets main. You tested it against release.** Your results were about the other base, so:
 
 - **Approve** waits until you choose **Update for main, keep results**, which tests the pull request against the new base with that base's checklist, every step again. **Request changes** and **Comment only** stay available.
-- If you approved it, **Withdraw the QA check…** (named after your check) takes the approval back. A check belongs to a commit, so your success would otherwise still count on the new base. The dialog shows exactly what it posts, a failing check run titled **Base changed: test again** (or a failing commit status, with a token), and nothing is posted until you press **Withdraw**. A branch that requires the check then waits for a new sign-off.
+- If you approved it, **Withdraw the QA check…** (named after your check, in the page's **···** menu) takes the approval back. A check belongs to a commit, so your success would otherwise still count on the new base. The dialog shows exactly what it posts, a failing check run titled **Base changed: test again** (or a failing commit status, with a token), and nothing is posted until you press **Withdraw**. A branch that requires the check then waits for a new sign-off.
 
 {applet.review} never withdraws anything by itself.
 

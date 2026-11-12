@@ -255,13 +255,40 @@ defineExpose({ focus });
           />
         </CommonButton>
       </div>
-      <span
-        v-if="word"
-        class="shrink-0 text-xs"
-        :class="TONES[step.result ?? 'na']"
-        :data-testid="`review.step.${step.id}.word`"
-        >{{ word }}</span
+      <div
+        v-if="!readOnly"
+        class="flex shrink-0 items-center opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
       >
+        <CommonButton
+          variant="ghost"
+          size="icon-xs"
+          class="text-text-3 focus-visible:opacity-100"
+          :class="editing || note !== '' ? 'invisible' : ''"
+          :aria-label="t('review.step.addNoteTo', { title: step.title })"
+          :title="t('review.step.addNoteTo', { title: step.title })"
+          :data-testid="`review.step.${step.id}.addNote`"
+          @click="editNote"
+        >
+          <MessageSquarePlus class="size-3.5" aria-hidden="true" />
+        </CommonButton>
+        <AddScreenshot
+          :step-id="step.id"
+          :title="step.title"
+          class="text-text-3 focus-visible:opacity-100"
+          @add="(files) => emit('evidence', files)"
+        />
+        <CommonButton
+          variant="ghost"
+          size="icon-xs"
+          class="text-text-3 focus-visible:opacity-100"
+          :aria-label="t('review.step.fileFinding', { title: step.title })"
+          :title="t('review.step.fileFinding', { title: step.title })"
+          :data-testid="`review.step.${step.id}.finding`"
+          @click="emit('finding')"
+        >
+          <Bug class="size-3.5" aria-hidden="true" />
+        </CommonButton>
+      </div>
       <div
         v-if="!readOnly"
         role="group"
@@ -306,40 +333,13 @@ defineExpose({ focus });
           </CommonDropdownMenuContent>
         </CommonDropdownMenu>
       </div>
-      <div
-        v-if="!readOnly"
-        class="flex shrink-0 items-center opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
+      <span
+        v-if="word"
+        class="shrink-0 text-xs"
+        :class="TONES[step.result ?? 'na']"
+        :data-testid="`review.step.${step.id}.word`"
+        >{{ word }}</span
       >
-        <CommonButton
-          variant="ghost"
-          size="icon-xs"
-          class="text-text-3 focus-visible:opacity-100"
-          :class="editing || note !== '' ? 'invisible' : ''"
-          :aria-label="t('review.step.addNoteTo', { title: step.title })"
-          :title="t('review.step.addNoteTo', { title: step.title })"
-          :data-testid="`review.step.${step.id}.addNote`"
-          @click="editNote"
-        >
-          <MessageSquarePlus class="size-3.5" aria-hidden="true" />
-        </CommonButton>
-        <AddScreenshot
-          :step-id="step.id"
-          :title="step.title"
-          class="text-text-3 focus-visible:opacity-100"
-          @add="(files) => emit('evidence', files)"
-        />
-        <CommonButton
-          variant="ghost"
-          size="icon-xs"
-          class="text-text-3 focus-visible:opacity-100"
-          :aria-label="t('review.step.fileFinding', { title: step.title })"
-          :title="t('review.step.fileFinding', { title: step.title })"
-          :data-testid="`review.step.${step.id}.finding`"
-          @click="emit('finding')"
-        >
-          <Bug class="size-3.5" aria-hidden="true" />
-        </CommonButton>
-      </div>
     </div>
     <p
       v-if="step.detail && expanded"
