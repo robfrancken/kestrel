@@ -2,7 +2,13 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { CAPTURE_REDACTED, type CapturedRequest } from '@suite/contracts';
+import {
+  CAPTURE_PAGE_MAX,
+  CAPTURE_REDACTED,
+  suiteError,
+  type CapturedRequest,
+  type CapturedRequestSummary,
+} from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createPinia, setActivePinia } from 'pinia';
@@ -25,6 +31,7 @@ import {
   textOf,
   until,
   waitFor,
+  watchParams,
   type TestApp,
 } from './helpers';
 
@@ -131,6 +138,65 @@ describe('the review of #366', () => {
   });
 });
 
+describe('Export… (13.20)', () => {
+  const summary = (n: number) =>
+    ({ requestId: `r_0192f3a47b2c7d4e8f901a2b3c4d${n.toString(16).padStart(4, '0')}` }) as CapturedRequestSummary;
+
+  function attach(exported: (params: unknown) => Promise<{ file: string }>) {
+    setActivePinia(createPinia());
+    const show = vi.fn();
+    const sent: unknown[] = [];
+    attachManager({
+      core: {
+        capture: {
+          requests: {
+            list: () =>
+              Promise.resolve({ items: Array.from({ length: 250 }, (_, n) => summary(n)), next: null, dropped: 0 }),
+          },
+          mode: { get: () => Promise.resolve({ mode: 'http', appSupported: true, reason: null }) },
+          export: (params: unknown) => {
+            sent.push(params);
+            return exported(params);
+          },
+        },
+      },
+      platform: { isElectron: false },
+      dialogs: { prompt: () => Promise.resolve('/Users/dev/Exports') },
+      toasts: { show },
+      i18n: { t: (key: string) => key },
+    } as unknown as FeatureContext);
+    return { show, sent };
+  }
+
+  it('exports the requests shown, at most a page of them, into the folder picked', async () => {
+    const { show, sent } = attach(() => Promise.resolve({ file: '/Users/dev/Exports/shop-requests.ndjson' }));
+    const store = useRequestsStore();
+    await store.load('s1');
+
+    await store.exportShown();
+
+    expect(sent).toEqual([
+      {
+        requestIds: Array.from({ length: CAPTURE_PAGE_MAX }, (_, n) => summary(n).requestId),
+        path: '/Users/dev/Exports',
+      },
+    ]);
+    expect(show).toHaveBeenCalledWith(expect.objectContaining({ kind: 'success' }));
+  });
+
+  it('says nothing when the folder wasn’t chosen in the dialog', async () => {
+    const { show } = attach(() =>
+      Promise.reject(suiteError('INVALID_INPUT', 'Exports wasn’t chosen', { data: { reason: 'notChosen' } })),
+    );
+    const store = useRequestsStore();
+    await store.load('s1');
+
+    await store.exportShown();
+
+    expect(show).not.toHaveBeenCalled();
+  });
+});
+
 describe('explained: true', () => {
   it('is sent only by the inspector’s press component', () => {
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -225,6 +291,26 @@ describe('the Requests tab', () => {
     expect((await waitFor('sites.requests.stopApp', 5_000)).textContent?.trim()).toBe(
       'Stop recording the app (restarts PHP)',
     );
+  });
+
+  it('exports the requests shown from the ··· menu, and says where the file went', async () => {
+    await openRequests();
+    const shown = rows().length;
+    const sent = watchParams(app, 'capture.export');
+    vi.spyOn(app.shell.dialogs, 'prompt').mockResolvedValueOnce('/Users/dev/Exports');
+    const toast = vi.spyOn(app.shell.toasts, 'show');
+    const trigger = await waitFor('sites.requests.menu');
+    trigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+    trigger.click();
+    (await waitFor('sites.requests.export')).click();
+    await until(() => toast.mock.calls.length > 0);
+
+    expect(sent).toHaveLength(1);
+    expect((sent[0] as { requestIds: string[] }).requestIds).toHaveLength(shown);
+    expect(toast.mock.calls[0]?.[0]).toMatchObject({
+      kind: 'success',
+      description: expect.stringMatching(/^\/Users\/dev\/Exports\/.*\.ndjson$/) as string,
+    });
   });
 
   it('hands a query to the database applet’s plan on a connection the user picks, values as captured (13.20e)', async () => {

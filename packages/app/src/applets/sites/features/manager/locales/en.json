@@ -1098,7 +1098,8 @@
         "mode": "Couldn’t change what is recorded",
         "list": "Couldn’t list the recorded requests",
         "get": "Couldn’t read the request",
-        "clear": "Couldn’t clear the recorded requests"
+        "clear": "Couldn’t clear the recorded requests",
+        "export": "Couldn’t export the requests"
       },
       "recordApp": "Record queries, logs and mail",
       "recordAppTitle": "Record what {name}’s app does?",
@@ -1179,6 +1180,14 @@
       "clearTitle": "Delete all recorded requests of {name}?",
       "clearMessage": "Every request recorded for {name} goes, not only the ones shown. This can’t be undone.",
       "clearConfirm": "Delete all requests",
+      "menu": "More request actions",
+      "export": {
+        "action": "Export…",
+        "title": "Choose a folder for the export",
+        "path": "Folder path",
+        "done": "Requests exported",
+        "showInFolder": "Show in folder"
+      },
       "filter": {
         "text": "Filter by path or route",
         "status": "Status",

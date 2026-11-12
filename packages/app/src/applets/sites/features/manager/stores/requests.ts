@@ -1,9 +1,15 @@
-import type { CapturedRequest, CapturedRequestSummary, CaptureModeState } from '@suite/contracts';
+import {
+  CAPTURE_PAGE_MAX,
+  type CapturedRequest,
+  type CapturedRequestSummary,
+  type CaptureModeState,
+} from '@suite/contracts';
 import { defineStore } from 'pinia';
 import { shallowRef } from 'vue';
 
 import type { FeatureContext } from '#app/shell/types';
 import { manager, tryCore } from '../composables/context';
+import { pickExportFolder } from '../composables/pick';
 import { isRequestId } from '../composables/requests';
 import { useManagerUiStore } from './ui';
 
@@ -105,6 +111,37 @@ export const useRequestsStore = defineStore('sites.manager.requests', () => {
     }
   }
 
+  /**
+   * Export… (capture design §8.2): the requests shown, at most a page of them, as one NDJSON file, redacted as stored,
+   * in a folder the user picks. A folder main's dialog didn't grant (`notChosen`) says nothing more.
+   */
+  async function exportShown(): Promise<void> {
+    const requestIds = items.value.slice(0, CAPTURE_PAGE_MAX).map((item) => item.requestId);
+    if (requestIds.length === 0) return;
+    const ctx = manager();
+    const path = await pickExportFolder(ctx);
+    if (path === null) return;
+    const done = await tryCore(
+      'sites.requests.error.export',
+      () => core().export({ requestIds, path }),
+      (error) => error.code === 'INVALID_INPUT' && error.data?.['reason'] === 'notChosen',
+    );
+    if (done === undefined) return;
+    ctx.toasts.show({
+      kind: 'success',
+      title: ctx.i18n.t('sites.requests.export.done'),
+      description: done.file,
+      ...(ctx.platform.isElectron
+        ? {
+            action: {
+              label: ctx.i18n.t('sites.requests.export.showInFolder'),
+              run: () => ctx.platform.showItemInFolder(done.file),
+            },
+          }
+        : {}),
+    });
+  }
+
   /** Off, or back to requests only (which stops the app side). */
   async function setMode(id: string, next: 'off' | 'http'): Promise<void> {
     const done = await tryCore('sites.requests.error.mode', async () => {
@@ -159,6 +196,7 @@ export const useRequestsStore = defineStore('sites.manager.requests', () => {
     setFilter,
     select,
     clear,
+    exportShown,
     setMode,
     readMode,
     open,
