@@ -11,7 +11,7 @@
     "login": "{'@'}{login}",
     "separator": "·",
     "section": {
-      "intro": "Sign-ins to GitHub and GitLab that {brand} uses to read pull and merge requests and post your sign-offs under your own name. Tokens stay encrypted on this computer and are never shown again.",
+      "intro": "Sign-ins {brand} uses to read pull and merge requests and post your sign-offs. Tokens stay encrypted on this computer.",
       "signIn": "Sign in",
       "empty": "You aren’t signed in to GitHub or GitLab.",
       "loadFailed": "Couldn’t load your accounts"

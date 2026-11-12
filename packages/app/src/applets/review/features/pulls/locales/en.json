@@ -862,17 +862,18 @@
       "review": {
         "refreshMinutes": {
           "label": "Refresh pull requests every (minutes)",
-          "description": "While this applet is on screen. 0 refreshes only when you ask or come back to the window."
+          "description": "While this applet is on screen; 0 refreshes only when you ask or return."
         },
         "evidence": {
           "retentionDays": {
             "label": "Keep screenshots of closed pull requests (days)",
-            "description": "Screenshots stay on this computer only. They are deleted this many days after their pull request closes."
+            "description": "Screenshots stay on this computer, and go this long after their pull request closes."
           }
         },
         "mode": {
           "label": "Mode for new sessions",
-          "description": "Which checklist steps a new session keeps: the ones the checklist marks for this role, and the ones for everyone. QA keeps testers’ steps; Design keeps design steps and shows the mock-up overlay; Product keeps product steps, in plain words with the details open. It applies to the sessions you start from now on, in every repository, and you can pick another mode when you start one."
+          "description": "Which checklist steps a new session keeps, for your role.",
+          "details": "The steps the checklist marks for this role, and the ones for everyone. QA keeps testers’ steps; Design keeps design steps and shows the mock-up overlay; Product keeps product steps, in plain words with the details open. It applies to sessions you start from now on, in every repository, and you can pick another mode when you start one."
         }
       }
     },

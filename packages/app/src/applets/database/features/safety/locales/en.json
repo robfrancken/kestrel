@@ -125,7 +125,7 @@
       "defaultsHint": "Connections set to “Environment default” use these levels.",
       "levelIn": "Safe mode in {environment}",
       "typedConfirmation": "Type the connection name for destructive statements on production",
-      "typedConfirmationHint": "Asks you to type the connection name before a destructive statement runs on a production connection.",
+      "typedConfirmationHint": "Asks you to type the connection's name before a destructive statement runs on production.",
       "saveFailed": "Couldn't save the safety settings"
     },
     "environment": {

@@ -552,7 +552,7 @@
       "noVisualExplain": "Visual explain can’t take parameters yet. Explain as text asks for their values.",
       "settings": {
         "title": "Query parameters",
-        "hint": "Which placeholders are parameters. Before a run, the editor asks for their values and sends them separately from the SQL.",
+        "hint": "Placeholders that are parameters: a run asks for their values and sends them apart from the SQL.",
         "saveFailed": "Couldn’t save the parameter styles.",
         "style": {
           "colonName": ":name, and {'@'}name or $name where the database reads them",
@@ -588,7 +588,7 @@
       "query": {
         "parameterStyles": {
           "label": "Query parameters",
-          "description": "Which placeholders in a query tab's SQL are parameters. Before a run, the editor asks for their values and sends them separately from the SQL, where the driver supports it. With none ticked, every placeholder is sent as written."
+          "description": "Which placeholders in a query tab's SQL are parameters."
         }
       }
     }

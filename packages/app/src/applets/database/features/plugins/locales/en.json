@@ -159,7 +159,7 @@
     },
     "registryUrl": {
       "label": "Registry address",
-      "note": "Leave empty for the default. Another address must serve the same signed list, such as a mirror."
+      "note": "Empty uses the default; another address must serve the same signed list, such as a mirror."
     }
   },
   "settings": {
@@ -167,7 +167,7 @@
       "plugins": {
         "registryUrl": {
           "label": "Driver registry address",
-          "description": "Where this computer downloads the list of database drivers from. Empty uses the default registry. Another address must serve the same signed list, such as a mirror, over https (or http on this computer)."
+          "description": "Where this computer downloads the list of database drivers from."
         }
       }
     }

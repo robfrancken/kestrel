@@ -55,6 +55,9 @@ settingsSections: [
   control on the right (under the label with `stacked`), and errors or warnings in its `message` slot.
 - Labels and descriptions of every key in the schema live here, under `settings.setting.<key>.label` and
   `.description`; option labels under `settings.option.<value>`; object field names under `settings.field.<name>`.
+- A description is one sentence of at most about 15 words saying what the setting does (`__tests__/copy.test.ts`
+  holds it to 16). Edge cases, platform notes, ranges and examples go in `settings.setting.<key>.details`, which the
+  row shows in its own "Details" fold under the help.
 
 ## Sections owned here
 

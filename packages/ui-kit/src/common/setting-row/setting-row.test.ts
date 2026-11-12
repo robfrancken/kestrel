@@ -76,6 +76,42 @@ describe('CommonSettingRow', () => {
     expect(row({ label: 'x' }).attributes('data-stacked')).toBeUndefined();
   });
 
+  it('shows details under the help, beside the control rather than in it', () => {
+    const wrapper = mount(CommonSettingRow, {
+      props: { label: 'Check for updates', help: 'Looks for a new version now and then.' },
+      slots: { default: () => h('input'), details: () => h('p', { class: 'more' }, 'Flatpak never checks.') },
+    });
+    const help = wrapper.get('[data-slot="setting-row-help"]');
+    const details = wrapper.get('[data-slot="setting-row-details"]');
+    expect(details.text()).toBe('Flatpak never checks.');
+    expect(help.element.parentElement).toBe(details.element.parentElement);
+    expect(wrapper.get('[data-slot="setting-row-control"]').find('.more').exists()).toBe(false);
+    expect(row({ label: 'x' }).find('[data-slot="setting-row-details"]').exists()).toBe(false);
+  });
+
+  it('reveals the details only while the row is hovered or holds the focus, or while they are open', () => {
+    const wrapper = mount(CommonSettingRow, {
+      props: { label: 'Update channel', help: 'Beta gets new versions sooner.' },
+      slots: {
+        default: () => h('select'),
+        details: () => h('button', { type: 'button', 'data-state': 'closed' }, 'Details'),
+      },
+    });
+    expect(wrapper.classes()).toContain('group/setting');
+    const details = wrapper.get('[data-slot="setting-row-details"]');
+    // Faded rather than hidden, so Tab still reaches the toggle, and tabbing into the row shows it.
+    expect(details.classes()).toEqual(
+      expect.arrayContaining([
+        'opacity-0',
+        'group-hover/setting:opacity-100',
+        'group-focus-within/setting:opacity-100',
+        'has-[[data-state=open]]:opacity-100',
+      ]),
+    );
+    expect(details.classes()).not.toEqual(expect.arrayContaining(['hidden', 'invisible']));
+    expect(details.get('button').attributes('tabindex')).toBeUndefined();
+  });
+
   it('shows a message under the row, across its width', () => {
     const wrapper = mount(CommonSettingRow, {
       props: { label: 'Rows per page' },
