@@ -81,6 +81,8 @@ function entrySchema(allowLoopback: boolean) {
       // Only Linux ships `xz` (the #331 note): macOS and Windows builds come as tar.gz or zip.
       if (entry.archive === 'tar.xz' && entry.os !== 'linux')
         ctx.addIssue({ code: 'custom', path: ['archive'], message: 'Only Linux has xz to unpack a tar.xz' });
+      if (entry.archive === 'binary' && (entry.strip !== 0 || entry.bin.includes('/')))
+        ctx.addIssue({ code: 'custom', path: ['bin'], message: 'A bare executable is one file, unstripped' });
       if (entry.signer !== undefined && entry.os !== 'win32')
         ctx.addIssue({
           code: 'custom',

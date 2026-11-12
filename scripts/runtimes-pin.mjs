@@ -4,6 +4,8 @@
 // the URL redirects through, https only. It prefers the checksums upstream publishes (Node's SHASUMS256.txt): the size
 // then comes from a HEAD request, and nothing is downloaded. Only where upstream publishes none (static-php-cli) does
 // it download a build to hash it, one at a time, into a temporary folder it removes. It never runs what it downloads.
+// cloudflared's checksums are in its GitHub release's notes, and for each macOS .tgz they hash the executable inside:
+// those builds are downloaded and unpacked, and the executable's hash is checked against the notes.
 // `--codesign` (macOS) also prints `codesign -dv` for each darwin-arm64 binary, from a copy unpacked into that folder:
 // codesign reads the signature, it doesn't run the binary.
 //
@@ -14,8 +16,8 @@
 // manifest; without it they are printed.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { createWriteStream } from 'node:fs';
-import { lstat, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { createReadStream, createWriteStream } from 'node:fs';
+import { copyFile, lstat, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { Readable, Transform } from 'node:stream';
@@ -31,7 +33,13 @@ const MIB = 1024 ** 2;
  * releases' growth. Node's archives unpack to under 300 MiB, theseus-rs's Postgres to under 400 MiB, MariaDB 11.8's
  * Linux tarball to 1.4 GB (its Windows zip to 310 MB), Valkey's to 93 MB.
  */
-const UNPACKED_MAX = { node: 512 * MIB, postgres: 1024 * MIB, mariadb: 2048 * MIB, redis: 256 * MIB };
+const UNPACKED_MAX = {
+  node: 512 * MIB,
+  postgres: 1024 * MIB,
+  mariadb: 2048 * MIB,
+  redis: 256 * MIB,
+  cloudflared: 128 * MIB, // one executable of about 55 MB
+};
 const MAX_REDIRECTS = 5;
 
 const STATIC_PHP = 'https://dl.static-php.dev/static-php-cli';
@@ -77,6 +85,14 @@ const VALKEY_TARGETS = /** @type {const} */ ([
   ['linux', 'arm64', 'jammy-arm64'],
   ['linux', 'x64', 'jammy-x86_64'],
 ]);
+// cloudflared's GitHub releases: a .tgz holding the executable for macOS, the bare executable for Linux and Windows.
+const CLOUDFLARED_TARGETS = /** @type {const} */ ([
+  ['darwin', 'arm64', 'darwin-arm64.tgz', 'tar.gz'],
+  ['darwin', 'x64', 'darwin-amd64.tgz', 'tar.gz'],
+  ['linux', 'arm64', 'linux-arm64', 'binary'],
+  ['linux', 'x64', 'linux-amd64', 'binary'],
+  ['win32', 'x64', 'windows-amd64.exe', 'binary'],
+]);
 const NODE_TARGETS = /** @type {const} */ ([
   ['darwin', 'arm64', 'darwin-arm64', 'tar.gz'],
   ['darwin', 'x64', 'darwin-x64', 'tar.gz'],
@@ -87,9 +103,10 @@ const NODE_TARGETS = /** @type {const} */ ([
 ]);
 
 /**
- * @typedef {{ kind: 'php' | 'node' | 'postgres' | 'mailpit' | 'mysql' | 'mariadb' | 'redis', version: string,
+ * @typedef {{ kind: 'php' | 'node' | 'postgres' | 'mailpit' | 'mysql' | 'mariadb' | 'redis' | 'cloudflared',
+ *   version: string,
  *   line: string, os: 'darwin' | 'win32' | 'linux',
- *   arch: 'arm64' | 'x64', url: string, archive: 'tar.gz' | 'tar.xz' | 'zip', strip: number, bin: string,
+ *   arch: 'arm64' | 'x64', url: string, archive: 'tar.gz' | 'tar.xz' | 'zip' | 'binary', strip: number, bin: string,
  *   licence: string,
  *   upstream: { checksums: string | null, signature: 'gpg' | 'authenticode' | null }, signer?: string }} Target
  * @typedef {Target & { hosts: string[], size: number, sha256: string, unpackedMax: number }} Entry
@@ -231,18 +248,48 @@ export function targetsFor(kind, version) {
         upstream: { checksums: `${url}.sha256`, signature: null },
       };
     });
+  if (kind === 'cloudflared') {
+    const releases = `https://github.com/cloudflare/cloudflared/releases/download/${version}`;
+    const notes = `https://api.github.com/repos/cloudflare/cloudflared/releases/tags/${version}`;
+    return CLOUDFLARED_TARGETS.map(([os, arch, name, archive]) => ({
+      kind,
+      version,
+      line: major,
+      os,
+      arch,
+      url: `${releases}/cloudflared-${name}`,
+      archive,
+      strip: 0,
+      bin: os === 'win32' ? 'cloudflared.exe' : 'cloudflared',
+      licence: 'Apache-2.0',
+      upstream: { checksums: notes, signature: os === 'win32' ? 'authenticode' : null },
+      ...(os === 'win32' ? { signer: 'Cloudflare, Inc.' } : {}),
+    }));
+  }
   throw new Error(
-    `The pin script doesn’t know ${kind}: php, node, postgres, mailpit, mysql, mariadb and redis only`,
+    `The pin script doesn’t know ${kind}: php, node, postgres, mailpit, mysql, mariadb, redis and cloudflared only`,
   );
 }
 
-/** A SHASUMS256.txt's lines (`<hex>  <file>`) as file → lowercase hash. */
-export function parseShasums(text) {
+/** Whether upstream's listed hash is of the executable inside the archive: cloudflared's macOS .tgz builds. */
+export function hashesTheBinary(target) {
+  return target.kind === 'cloudflared' && target.archive !== 'binary';
+}
+
+/**
+ * A SHASUMS256.txt's lines (`<hex>  <file>`) as file → lowercase hash; from a GitHub release (`url` on api.github.com),
+ * its notes' `<file>: <hex>` lines (cloudflared's).
+ */
+export function parseShasums(text, url = null) {
+  const github = url !== null && new URL(url).hostname === 'api.github.com';
+  const listing = github ? String(JSON.parse(text).body ?? '') : text;
   const sums = new Map();
-  for (const line of text.split(/\r?\n/)) {
+  for (const line of listing.split(/\r?\n/)) {
     // MariaDB's Windows list names its files from the current folder: `./mariadb-11.8.9-winx64.zip`.
-    const match = /^([0-9a-fA-F]{64}) [ *]?(?:\.\/)?(\S+)$/.exec(line.trim());
-    if (match) sums.set(match[2], match[1].toLowerCase());
+    const match = github
+      ? /^(\S+): ([0-9a-fA-F]{64})$/.exec(line.trim())?.slice(1).reverse()
+      : /^([0-9a-fA-F]{64}) [ *]?(?:\.\/)?(\S+)$/.exec(line.trim())?.slice(1);
+    if (match) sums.set(match[1], match[0].toLowerCase());
   }
   return sums;
 }
@@ -368,12 +415,23 @@ async function treeBytes(dir) {
   return total;
 }
 
-/** Unpacks with the system tar (bsdtar reads zip too) into a new folder in `tmp`; never runs anything in it. */
-async function unpack(archive, tmp) {
+/**
+ * Unpacks with the system tar (bsdtar reads zip too) into a new folder in `tmp`, or copies a bare executable there
+ * under `bin`; never runs anything in it.
+ */
+async function unpack(archive, tmp, target) {
   const dir = path.join(tmp, 'unpacked');
   await mkdir(dir);
-  execFileSync('tar', ['-xf', archive, '-C', dir, '--no-same-owner']);
+  if (target.archive === 'binary') await copyFile(archive, path.join(dir, target.bin));
+  else execFileSync('tar', ['-xf', archive, '-C', dir, '--no-same-owner']);
   return dir;
+}
+
+/** A file's SHA-256, streamed. */
+async function sha256Of(file) {
+  const hash = createHash('sha256');
+  await pipeline(createReadStream(file), hash);
+  return hash.digest('hex');
 }
 
 /** What `codesign -dv` says of a darwin binary (it prints to stderr): the signature, or why there is none. */
@@ -386,7 +444,8 @@ function codesignOf(binary) {
 async function pin(target, { sums, codesign, log }) {
   const signNeeded = codesign && target.os === 'darwin' && target.arch === 'arm64';
   const listed = upstreamHash(sums, target.url);
-  if (listed !== null && !signNeeded) {
+  const binHashed = hashesTheBinary(target);
+  if (listed !== null && !signNeeded && !binHashed) {
     const found = await head(target.url);
     if (found === null) return null;
     return {
@@ -402,14 +461,19 @@ async function pin(target, { sums, codesign, log }) {
     const file = path.join(tmp, `download.${target.archive}`);
     const got = await download(target.url, file);
     if (got === null) return null;
-    if (listed !== null && listed !== got.sha256)
-      throw new Error(`${target.url}: the download’s SHA-256 isn’t the one SHASUMS256.txt lists`);
-    if (listed !== null) log(`  ${target.os}-${target.arch}: the download matches upstream’s checksum`);
-    const dir = await unpack(file, tmp);
+    if (listed !== null && !binHashed && listed !== got.sha256)
+      throw new Error(`${target.url}: the download’s SHA-256 isn’t the one upstream lists`);
+    const dir = await unpack(file, tmp, target);
     const top = target.strip === 1 ? (await readdir(dir))[0] : '';
     const bin = path.join(dir, top, target.bin);
     if (!(await lstat(bin).catch(() => null))?.isFile())
       throw new Error(`${target.url}: no ${target.bin} inside`);
+    if (binHashed && listed !== (await sha256Of(bin)))
+      throw new Error(`${target.url}: its ${target.bin}’s SHA-256 isn’t the one upstream lists`);
+    if (listed !== null)
+      log(
+        `  ${target.os}-${target.arch}: ${binHashed ? `its ${target.bin}` : 'the download'} matches upstream’s checksum`,
+      );
     if (signNeeded)
       log(
         `  codesign ${target.kind} ${target.version} ${target.os}-${target.arch}:\n    ${codesignOf(bin).split('\n').join('\n    ')}`,
@@ -434,7 +498,7 @@ async function checksumsOf(url) {
   if (sums === undefined) {
     const listing = await follow(url, 'GET');
     if (listing === null) throw new Error(`${url}: not found`);
-    sums = parseShasums(await listing.response.text());
+    sums = parseShasums(await listing.response.text(), url);
     checksumFiles.set(url, sums);
   }
   return sums;

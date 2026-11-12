@@ -108,7 +108,7 @@ export async function installManaged(entry: ManifestEntry, deps: InstallDeps): P
     await extractArchive(
       download,
       unpacked,
-      { archive: entry.archive, strip: entry.strip, unpackedMax: entry.unpackedMax },
+      { archive: entry.archive, strip: entry.strip, unpackedMax: entry.unpackedMax, bin: entry.bin },
       deps.unxz === undefined ? {} : { unxz: deps.unxz },
       deps.signal,
     );

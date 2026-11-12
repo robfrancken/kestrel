@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   entryProblem,
+  hashesTheBinary,
   mergeEntries,
   parseShasums,
   parseSpec,
@@ -166,10 +167,52 @@ describe('targetsFor', () => {
     });
   });
 
+  it('names cloudflared’s release files: macOS .tgz, the bare Linux and Windows executables', () => {
+    const targets = targetsFor('cloudflared', '2026.10.7');
+    expect(targets.map((t) => `${t.os}-${t.arch}`)).toEqual([
+      'darwin-arm64',
+      'darwin-x64',
+      'linux-arm64',
+      'linux-x64',
+      'win32-x64',
+    ]);
+    const notes = 'https://api.github.com/repos/cloudflare/cloudflared/releases/tags/2026.10.7';
+    expect(targets[1]).toMatchObject({
+      version: '2026.10.7',
+      line: '2026',
+      url: 'https://github.com/cloudflare/cloudflared/releases/download/2026.10.7/cloudflared-darwin-amd64.tgz',
+      archive: 'tar.gz',
+      strip: 0,
+      bin: 'cloudflared',
+      licence: 'Apache-2.0',
+      upstream: { checksums: notes, signature: null },
+    });
+    expect(targets[3]).toMatchObject({
+      url: 'https://github.com/cloudflare/cloudflared/releases/download/2026.10.7/cloudflared-linux-amd64',
+      archive: 'binary',
+      bin: 'cloudflared',
+    });
+    expect(targets[4]).toMatchObject({
+      url: 'https://github.com/cloudflare/cloudflared/releases/download/2026.10.7/cloudflared-windows-amd64.exe',
+      archive: 'binary',
+      bin: 'cloudflared.exe',
+      upstream: { checksums: notes, signature: 'authenticode' },
+      signer: 'Cloudflare, Inc.',
+    });
+  });
+
+  // Cloudflare's release notes list each macOS .tgz by the hash of the cloudflared inside it, not of the .tgz.
+  it('checks cloudflared’s macOS builds by the executable inside, and every other build by its download', () => {
+    const [darwin, , linux] = targetsFor('cloudflared', '2026.10.7');
+    expect(hashesTheBinary(darwin)).toBe(true);
+    expect(hashesTheBinary(linux)).toBe(false);
+    expect(targetsFor('node', '24.22.1').some(hashesTheBinary)).toBe(false);
+  });
+
   it('refuses anything but a full version, and kinds it doesn’t know', () => {
     expect(() => targetsFor('php', '8.4')).toThrow(/Not a version/);
     expect(() => targetsFor('php', '8.4.23/../x')).toThrow(/Not a version/);
-    expect(() => targetsFor('cloudflared', '2026.10.3')).toThrow(/doesn’t know cloudflared/);
+    expect(() => targetsFor('caddy', '2.10.2')).toThrow(/doesn’t know caddy/);
   });
 });
 
@@ -204,6 +247,21 @@ describe('parseShasums', () => {
     expect(
       parseShasums(`${'c'.repeat(64)}  ./mariadb-11.8.9-winx64.zip\n`).get('mariadb-11.8.9-winx64.zip'),
     ).toBe('c'.repeat(64));
+  });
+});
+
+describe('parseShasums on release notes', () => {
+  it('reads cloudflared’s `file: hash` lines from a GitHub release’s notes', () => {
+    const notes = JSON.stringify({
+      body: `### SHA256 Checksums:\n\`\`\`\ncloudflared-linux-amd64: ${'D'.repeat(64)}\ncloudflared-windows-amd64.exe: ${'e'.repeat(64)}\n\`\`\`\n`,
+    });
+    const sums = parseShasums(
+      notes,
+      'https://api.github.com/repos/cloudflare/cloudflared/releases/tags/2026.10.7',
+    );
+    expect(sums.get('cloudflared-linux-amd64')).toBe('d'.repeat(64));
+    expect(sums.get('cloudflared-windows-amd64.exe')).toBe('e'.repeat(64));
+    expect(sums.size).toBe(2);
   });
 });
 

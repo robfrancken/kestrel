@@ -151,6 +151,31 @@ describe.skipIf(!POSIX)('installing a managed runtime', () => {
     expect(server.requests[0]?.['accept-encoding']).toBe('identity');
   });
 
+  // cloudflared's Linux build is the bare executable: it lands under its name, checked and probed the same way.
+  it('lands a bare executable under the name the manifest gives it', async () => {
+    const bytes = Buffer.from('#!/bin/sh\necho "cloudflared version 2026.10.7 (built 2026-10-30)"\n');
+    server.serve('cloudflared-linux-amd64', bytes);
+    const { deps, dataDir } = setup({ platform: 'linux' });
+    const installed = await installManaged(
+      entryFor('cloudflared-linux-amd64', bytes, {
+        kind: 'cloudflared',
+        version: '2026.10.7',
+        line: '2026',
+        os: 'linux',
+        arch: 'x64',
+        archive: 'binary',
+        strip: 0,
+        bin: 'cloudflared',
+        licence: 'Apache-2.0',
+      }),
+      deps,
+    );
+    const folder = path.join(dataDir, 'runtimes', 'cloudflared', '2026.10.7');
+    expect(installed.bin).toBe(path.join(folder, 'cloudflared'));
+    expect(readdirSync(folder).sort()).toEqual(['.installed', 'cloudflared']);
+    expect(readdirSync(path.join(dataDir, 'runtimes', '.partial'))).toEqual([]);
+  });
+
   it('lets two installs of one runtime run at once: one lands it, and both give it', async () => {
     const bytes = tarGzOf(phpArchive());
     server.serve('php.tar.gz', bytes);

@@ -7,7 +7,18 @@ import { attachManager } from '../composables/context';
 import { keyedUrl, minutesLeft, shareActive, usesVite } from '../composables/shares';
 import catalog from '../locales/en.json';
 import { useSharesStore } from '../stores/shares';
-import { byTestId, menuItem, mountSites, showSites, SITE_IDS, waitFor, type TestApp } from './helpers';
+import {
+  byTestId,
+  menuItem,
+  mountSites,
+  otherWindow,
+  showSites,
+  SITE_IDS,
+  textOf,
+  until,
+  waitFor,
+  type TestApp,
+} from './helpers';
 
 // The Share dialog's logic (local sites Phase 3 plan §3.4, PR 15): the key rides only in the URL the dialog builds for
 // Copy and the QR code; minutes left count up to the next minute; a site with Vite's dev server gets the warning. A
@@ -27,7 +38,7 @@ const share = (patch: Partial<SiteShare> = {}): SiteShare => ({
 });
 
 describe('a missing tunnel tool', () => {
-  it('says how to get cloudflared onto PATH: Runtimes has no build of it', () => {
+  it('says how to get cloudflared onto PATH where {brand} has no build of it for this computer', () => {
     const text = catalog.sites.share.toolMissing.cloudflare;
     expect(text).toContain('cloudflared');
     expect(text).toContain('PATH');
@@ -181,5 +192,29 @@ describe('the Share dialog', () => {
 
     byTestId('sites.share.requireKey')!.click();
     await waitFor('sites.share.keyOffWarning');
+  });
+
+  // Round 6 (sites 13.18, Q13): with no cloudflared found, the dialog says {brand} will download its own, and the
+  // download asks first as every managed runtime does; once it lands, the tunnel can share.
+  it('offers to download cloudflared when none is found, asks first, then shares with it', async () => {
+    app = await mountSites();
+    // The `sites` scenario has cloudflared installed: take it away first.
+    await otherWindow(app).sites.managed.remove({ kind: 'cloudflared', version: '2026.10.3' });
+    await showSites(app);
+    byTestId(`sites.sidebar.site.${SITE_IDS.shop}`)!.click();
+    await menuItem('sites.header.share');
+    await waitFor('sites.share.dialog');
+
+    await waitFor('sites.share.cloudflaredDownload');
+    expect(textOf('sites.share.cloudflaredNote')).toContain('github.com');
+    expect(textOf('sites.share.cloudflaredNote')).toContain('download');
+
+    byTestId('sites.share.cloudflaredDownload')!.click();
+    (await waitFor('sites.runtimes.confirm')).click();
+
+    await until(() => byTestId('sites.share.cloudflaredNote') === null);
+    expect(byTestId('sites.share.cloudflaredDownload')).toBeNull();
+    // The button sits in the Share form: pressing it downloads, and never starts a share.
+    expect(byTestId('sites.share.live')).toBeNull();
   });
 });
