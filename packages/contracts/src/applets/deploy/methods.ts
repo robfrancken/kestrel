@@ -43,6 +43,7 @@ import { DeployProjectSectionSchema, DeployRefSchema, DeployReleaseIdSchema } fr
 import {
   DEPLOY_LOG_CHUNK_MAX_BYTES,
   DeployIdSchema,
+  DeployPendingSchema,
   DeployPlanSchema,
   DeployRecordIdSchema,
   DeployRunSchema,
@@ -234,6 +235,10 @@ export const DEPLOY_METHODS = {
     }),
     '15.3',
   ),
+  // Read-only (UI-8): the commits on the environment's branch, in this machine's Project folder, that aren't live on
+  // its Server yet, each with the migrations it adds and whether one looks destructive. Reads the Server's live release
+  // as deploy.releases.list does, and runs no recipe line. INVALID_INPUT `noReleases` for the script strategy.
+  'deploy.pending': method(z.object(onServer), DeployPendingSchema, '15.3'),
   // `deployId` must name the lock's owner, and the lock must be breakable; walks the `write` rung, with the lock's
   // details as its preview.
   'deploy.lock.break': method(z.object({ ...onServer, deployId: DeployIdSchema }), VoidResult, '15.3'),

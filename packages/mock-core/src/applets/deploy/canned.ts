@@ -1,4 +1,4 @@
-import type { DeployBinding, DeployCommit, DeployStatement } from '@suite/contracts';
+import type { DeployBinding, DeployCommit, DeployPendingMigration, DeployStatement } from '@suite/contracts';
 import { classify } from '@suite/sql-tools';
 
 import { sqlDialect, type MockEngine } from '#mock-core/fixtures/engines';
@@ -60,6 +60,7 @@ export function commitOn(branch: string | null, sha: string, now: number): Deplo
 
 interface CannedMigration {
   name: string;
+  subject: string; // the canned commit that adds it
   statements: { sql: string; bindings: DeployBinding[] }[];
 }
 
@@ -67,6 +68,7 @@ interface CannedMigration {
 export const CANNED_MIGRATIONS: readonly CannedMigration[] = [
   {
     name: '2026_10_14_101500_add_shipped_at_to_orders',
+    subject: 'Add shipped_at to orders',
     statements: [
       { sql: 'alter table orders add shipped_at timestamp null', bindings: [] },
       { sql: 'insert into shipping_rules (region, free_over) values (?, ?)', bindings: ['eu', 5000] },
@@ -74,6 +76,7 @@ export const CANNED_MIGRATIONS: readonly CannedMigration[] = [
   },
   {
     name: '2026_10_19_084200_drop_legacy_sessions_table',
+    subject: 'Drop the legacy sessions table',
     statements: [{ sql: 'drop table legacy_sessions', bindings: [] }],
   },
 ];
@@ -114,6 +117,15 @@ export function previewMigrations(names: readonly string[], driver: string) {
       bindings: [...statement.bindings],
       flags: classify(statement.sql, dialect).reasons,
     })),
+  }));
+}
+
+/** The migrations a canned commit adds, destructive when the classifier flags a statement, as the plan warns. */
+export function commitMigrations(subject: string, driver: string): DeployPendingMigration[] {
+  const names = CANNED_MIGRATIONS.filter((m) => m.subject === subject).map((m) => m.name);
+  return previewMigrations(names, driver).map(({ name, statements }) => ({
+    name,
+    destructive: statements.some((statement) => statement.flags.length > 0),
   }));
 }
 

@@ -37,6 +37,10 @@ const QUERY_TIMEOUT_MS = 30_000;
 const SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 /** A commit as `git log` prints it for the plan, the fields apart, the subject last. */
 const COMMIT_FORMAT = '--format=%H%x1f%cI%x1f%an%x1f%s';
+/** Each commit of a `git log -p` on its own line after a record separator. */
+const ADDED_FORMAT = '--format=%x1e%H';
+/** The added files' text deploy.pending reads at most, every listed commit's together. */
+const PATCH_MAX_BYTES = 16 * 1024 * 1024;
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f]/g;
 
@@ -56,6 +60,23 @@ export interface LocalSource {
   commits(sha: string, previous: string | null): Promise<UploadCommits>;
   /** `git archive` of `sha`, checked as it streams, handed to `send`; resolves with its size and SHA-256. */
   send(sha: string, send: (archive: Readable) => Promise<void>): Promise<TarSummary>;
+  /**
+   * deploy.pending: the commits `sha` has and `live` hasn't (the newest of `sha`'s without `live`), at most
+   * DEPLOY_PLAN_COMMITS_MAX, each with the files it adds below `folder` (none when null) and their text; null when this
+   * repository hasn't `live`.
+   */
+  unreleased(sha: string, live: string | null, folder: string | null): Promise<UnreleasedCommits | null>;
+}
+
+/** A file a commit adds, as committed. */
+export interface AddedFile {
+  path: string;
+  text: string;
+}
+
+export interface UnreleasedCommits {
+  commits: (DeployCommit & { added: AddedFile[] })[];
+  more: number;
 }
 
 const notFound = (what: string, root: string) =>
@@ -71,15 +92,40 @@ function commitOf(line: string): DeployCommit | null {
   return { sha, at, author: clean(author, 256), subject: clean(subject.join(' '), 1000) };
 }
 
+/**
+ * Each commit's added files and their text, from `git log -p` with ADDED_FORMAT: a file's text is its `+` lines after
+ * the `@@` of its one hunk, so a line of the file that starts with `++` is never taken for a header.
+ */
+function addedFiles(patch: string): Map<string, AddedFile[]> {
+  const bySha = new Map<string, AddedFile[]>();
+  for (const chunk of patch.split('\u001e').slice(1)) {
+    const [sha = '', ...lines] = chunk.split('\n');
+    const files: { path: string; lines: string[] }[] = [];
+    let file: { path: string; lines: string[] } | null = null;
+    let header = false;
+    for (const line of lines) {
+      if (line.startsWith('diff --git ')) [file, header] = [null, true];
+      else if (header && line.startsWith('+++ b/')) files.push((file = { path: line.slice(6), lines: [] }));
+      else if (header && line.startsWith('@@')) header = false;
+      else if (!header && file !== null && line.startsWith('+')) file.lines.push(line.slice(1));
+    }
+    bySha.set(
+      sha.trim(),
+      files.map(({ path, lines: text }) => ({ path, text: text.join('\n') })),
+    );
+  }
+  return bySha;
+}
+
 /** The upload source of the Project folder `root`, with the git on this machine (TOOL_NOT_FOUND without one). */
 export function localSource(root: string, binary: string | null = findGit()): LocalSource {
   const missing = () =>
     suiteError('TOOL_NOT_FOUND', 'git was not found', { hint: 'Install git.', data: { ...toolData('git') } });
   if (binary === null) throw missing();
-  const git = async (args: string[]): Promise<string | null> => {
+  const git = async (args: string[], maxBuffer = 1024 * 1024): Promise<string | null> => {
     const { code, stdout } = await runGit(binary, args, root, {
       timeoutMs: QUERY_TIMEOUT_MS,
-      maxBuffer: 1024 * 1024,
+      maxBuffer,
       missing,
       env: deployGitEnv(),
     });
@@ -93,6 +139,18 @@ export function localSource(root: string, binary: string | null = findGit()): Lo
   const exactRef = async (refname: string): Promise<string | null> => {
     const id = await git(['show-ref', '--verify', '--hash', '--', refname]);
     return id !== null && SHA.test(id) ? commit(id) : null;
+  };
+  /** The newest commits `revs` names, at most DEPLOY_PLAN_COMMITS_MAX, and how many more it has. */
+  const newest = async (revs: string): Promise<{ commits: DeployCommit[]; more: number }> => {
+    const total = Number((await git(['rev-list', '--count', '--end-of-options', revs, '--'])) ?? '0');
+    const commits = (
+      (await git(['log', `-n${DEPLOY_PLAN_COMMITS_MAX}`, COMMIT_FORMAT, '--end-of-options', revs, '--'])) ??
+      ''
+    )
+      .split('\n')
+      .map(commitOf)
+      .filter((c): c is DeployCommit => c !== null);
+    return { commits, more: Math.max(0, total - commits.length) };
   };
   return {
     root,
@@ -127,22 +185,40 @@ export function localSource(root: string, binary: string | null = findGit()): Lo
       if (head === null) throw notFound(sha, root);
       const since = previous !== null && SHA.test(previous) ? await commit(previous) : null;
       if (since === null) return { commit: head, commits: [], more: 0 };
-      const range = `${since}..${sha}`;
-      const total = Number((await git(['rev-list', '--count', '--end-of-options', range, '--'])) ?? '0');
-      const listed = (
-        (await git([
+      return { commit: head, ...(await newest(`${since}..${sha}`)) };
+    },
+
+    async unreleased(sha, live, folder) {
+      const since = live === null ? null : SHA.test(live) ? await commit(live) : null;
+      if (live !== null && since === null) return null;
+      const { commits, more } = await newest(since === null ? sha : `${since}..${sha}`);
+      if (folder === null || commits.length === 0)
+        return { commits: commits.map((c) => ({ ...c, added: [] })), more };
+      // Only the listed commits, each on its own (no walk, so a merge shows nothing it merged), only files they add.
+      const patch = await git(
+        [
+          '-c',
+          'core.quotePath=false',
           'log',
-          `-n${DEPLOY_PLAN_COMMITS_MAX}`,
-          COMMIT_FORMAT,
+          '--no-walk=unsorted',
+          '--diff-filter=A',
+          '--no-renames',
+          '--no-ext-diff',
+          '--no-textconv',
+          '--no-color',
+          '-p',
+          ADDED_FORMAT,
           '--end-of-options',
-          range,
+          ...commits.map((c) => c.sha),
           '--',
-        ])) ?? ''
-      )
-        .split('\n')
-        .map(commitOf)
-        .filter((c): c is DeployCommit => c !== null);
-      return { commit: head, commits: listed, more: Math.max(0, total - listed.length) };
+          folder,
+        ],
+        PATCH_MAX_BYTES,
+      );
+      if (patch === null)
+        throw suiteError('TOOL_FAILED', `git couldn’t list the files the commits add in ${root}`);
+      const added = addedFiles(patch);
+      return { commits: commits.map((c) => ({ ...c, added: added.get(c.sha) ?? [] })), more };
     },
 
     async send(sha, send) {

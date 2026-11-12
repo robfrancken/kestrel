@@ -3,6 +3,7 @@ import {
   type DeployCheck,
   type DeployHistoryEntry,
   type DeployLock,
+  type DeployPending,
   type DeployProjectSection,
   type DeployRelease,
   type DeployTarget,
@@ -23,6 +24,7 @@ import { probeServer } from '#core/servers/probe';
 import type { CoreServices, EventBus, OriginPort } from '#core/services';
 import { createServerAudits, type ServerAudits } from './audit/audit';
 import { deployBackend, deployer, type DeployBackend } from './backend';
+import { liveReleaseOf } from './active';
 import { createDeployCi, type DeployCi } from './ci/ci';
 import { listBackups } from './changes/areas/backup-read';
 import { createServerChanges, type ServerChanges } from './changes/plan';
@@ -33,6 +35,7 @@ import { createServerJobs, type ServerJobs } from './jobs/jobs';
 import { createJobRunner } from './jobs/protocol';
 import { requireRoot } from './jobs/privilege';
 import { createJobRecorder } from './jobs/records';
+import { pendingCommits } from './pending';
 import { createProvisionCheck } from './provision/check';
 import { createProvisionPlanner } from './provision/plan';
 import { createProvisionRuns, type ProvisionRuns } from './provision/run';
@@ -45,6 +48,7 @@ import { createDeployRuns, type DeployRuns } from './runs';
 import { releasesView } from './server';
 import { createDeploySmoke, type DeploySmoke } from './smoke/service';
 import { createDeployRecorder } from './timeline';
+import { localSource } from './upload';
 import {
   onOneServer,
   rungInfo,
@@ -85,6 +89,8 @@ export interface DeployService {
     releases: Bounded<DeployRelease>;
     history: Bounded<DeployHistoryEntry>;
   }>;
+  /** deploy.pending (UI-8): what waits on the environment's branch, in this machine's Project folder. */
+  pending(params: Environment, origin: OriginPort, signal: AbortSignal): Promise<DeployPending>;
   breakLock(
     params: Environment & { deployId: string },
     origin: OriginPort,
@@ -308,6 +314,16 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
     }
   }
 
+  /** The Server's releases, over one session closed after: the script strategy keeps none. */
+  async function readReleases(params: Environment, origin: OriginPort, signal: AbortSignal) {
+    const target = await oneServer(params);
+    if (target.recipe.strategy === 'script')
+      throw refusal('INVALID_INPUT', 'noReleases', 'The script strategy keeps no releases');
+    const { session, state } = await readServer(params, origin, signal);
+    await session.close();
+    return { target, state };
+  }
+
   return {
     recipe: {
       async get(projectId) {
@@ -363,12 +379,17 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
     },
 
     async releases(params, origin, signal) {
-      const target = await oneServer(params);
-      if (target.recipe.strategy === 'script')
-        throw refusal('INVALID_INPUT', 'noReleases', 'The script strategy keeps no releases');
-      const { session, state } = await readServer(params, origin, signal);
-      await session.close();
-      return releasesView(state);
+      return releasesView((await readReleases(params, origin, signal)).state);
+    },
+
+    async pending(params, origin, signal) {
+      const { target, state } = await readReleases(params, origin, signal);
+      return pendingCommits(
+        localSource(target.project.rootPath),
+        target.branch,
+        liveReleaseOf(state),
+        target.recipe.migrate !== null,
+      );
     },
 
     async breakLock(params, origin, signal) {

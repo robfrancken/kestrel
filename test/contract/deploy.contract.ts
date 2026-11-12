@@ -305,6 +305,20 @@ contract('deploy', ({ test }) => {
     });
   });
 
+  test('says what waits to go out against the live release, and changes nothing', async ({ core }) => {
+    const { dev } = await deployable(core);
+    const before = await core.deploy.pending(dev);
+    expect(before.live).toBeNull();
+    const { deployId } = await core.deploy.start(dev);
+    const run = await reach(core, deployId, 'succeeded');
+    const after = await core.deploy.pending(dev);
+    expect(after).toMatchObject({ branch: before.branch, live: { releaseId: run.releaseId } });
+    // The core reads the Project folder's repository, and an empty folder has no branch; the mock's canned history has
+    // every branch.
+    expect(['listed', 'noBranch']).toContain(after.status);
+    expect((await core.deploy.releases.list(dev)).current).toBe(run.releaseId);
+  });
+
   test('prepares, streaming steps and output to its window only, then waits with a plan', async ({
     core,
     openWindow,
