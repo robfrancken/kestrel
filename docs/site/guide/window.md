@@ -26,6 +26,7 @@ The column on the left switches between the parts of {brand}. From top to bottom
 | **{applet.review}** {applet.review.descriptor}     | The [{applet.review.title}](../review/index.md) applet                                                                                     | <kbd>⌥⌘4</kbd> / <kbd>Ctrl+Alt+4</kbd> |
 | **{applet.deploy}** {applet.deploy.descriptor}     | The [{applet.deploy.title}](../deploy/index.md) applet                                                                                     | <kbd>⌥⌘5</kbd> / <kbd>Ctrl+Alt+5</kbd> |
 | **Search**, at the bottom                          | Opens the [command palette](./command-palette.md)                                                                                          | <kbd>⌘K</kbd> / <kbd>Ctrl+K</kbd>      |
+| **Notifications**                                  | Lists your [notifications](#notifications), with the number you haven't read                                                               |                                        |
 | **Settings**                                       | Opens [Settings](./settings.md)                                                                                                            | <kbd>⌘,</kbd> / <kbd>Ctrl+,</kbd>      |
 
 The line you're on has a grey fill. Each applet keeps its state while you're away from it, so switching back finds everything as you left it. The applets are also in the command palette, under **Go to**. In a window narrower than about 900 pixels the sidebar shows icons only; point at one to see its name.
@@ -78,15 +79,16 @@ The bar along the bottom of the applet's panel shows the state of what you're wo
 | **The environment badge** | Left  | The open connection's environment. On staging and production it's outlined in the environment's colour, with a ringed dot; on production it's always red and reads **PRODUCTION**. On the others its dot takes the connection's own colour, if it has one. Point at it for the connection's environment, which safe mode's default and the window colour follow. |
 | **The safe mode level**   | Left  | A lock and the connection's safe mode level, such as **Confirm writes**. Click it to change the level for this connection. See [Safe mode](../database/safety.md).                                                                                                                                                                                               |
 | **Jobs**                  | Right | How many imports, exports or backups are running. Click it for the **Jobs** panel. It's hidden while nothing runs.                                                                                                                                                                                                                                               |
-| **Notifications**         | Right | A bell, with the number of notifications you haven't read. Click it for the list (see below).                                                                                                                                                                                                                                                                    |
 
 The environment badge and the safe mode level belong to {applet.database} and show while a connection is open there.
 
-<DocsScreenshot name="status-bar" alt="The bottom of the window: the status bar with the PRODUCTION badge and Confirm writes on the left, and the notifications list open above the bell on the right" caption="The status bar, with the notifications list open" light-only />
+<DocsScreenshot name="status-bar" alt="The bottom of the window: the status bar with the PRODUCTION badge and Confirm writes on the left" caption="The status bar" light-only />
 
 ## Notifications
 
-When a long job such as a backup or a restore finishes, {brand} lists it under the bell in the status bar, with the number you haven't read. Click the bell to see the list, newest first. Click a notification to mark it read and, when it points at something (it shows a chevron), to open it; **Mark all read** clears the count. Run **Show notifications** from the command palette to see the list from anywhere.
+When a long job such as a backup or a restore finishes, {brand} lists it under **Notifications** at the bottom of the sidebar, with the number you haven't read; while the sidebar shows icons only, a dot on the bell says there's something unread. Click **Notifications** to see the list, newest first, from any screen. Click a notification to mark it read and, when it points at something (it shows a chevron), to open it; **Mark all read** clears the count. **Show notifications** in the command palette opens the list too.
+
+<DocsScreenshot name="notifications" alt="The bottom of the sidebar: Search, Notifications with the number unread, and Settings, with the notifications list open beside it" caption="The notifications list" light-only />
 
 While the window has the focus, a new notification also shows for a moment in the corner, with **Open** when it points at something. While no {brand} window is focused, your operating system shows it instead; turn that off with **System notifications** in **Settings → General**. Notifications never contain passwords.
 

@@ -3,8 +3,9 @@ import { CommonButton, CommonTooltip, CommonTooltipContent, CommonTooltipTrigger
 import type { Component } from 'vue';
 
 // One line of the app's sidebar (UI design pass §1.1): its name, then what it is for in grey; the current one has a
-// soft grey fill. Collapsed (a narrow window), its icon alone, with the name in a tooltip and as its accessible name.
-// A `name` (an applet's, from brand.json) is never translated (WP 5.22).
+// soft grey fill. Collapsed (a narrow window), its icon alone, with the name in a tooltip and as its accessible name;
+// the `badge` slot marks the icon (Notifications' unread dot). A `name` (an applet's, from brand.json) is never
+// translated (WP 5.22). A popover or menu trigger's attrs land on the button itself, so it anchors there.
 defineProps<{
   label: string;
   descriptor?: string | null;
@@ -42,7 +43,10 @@ const CURRENT = 'bg-surface-3 text-text font-medium dark:bg-surface-3';
         v-bind="$attrs"
         @click="$emit('select')"
       >
-        <component :is="icon" v-if="collapsed" aria-hidden="true" />
+        <span v-if="collapsed" class="relative flex">
+          <component :is="icon" aria-hidden="true" />
+          <slot name="badge" />
+        </span>
         <template v-else>
           <span class="truncate" :translate="name ? 'no' : undefined">{{ label }}</span>
           <span
@@ -55,6 +59,10 @@ const CURRENT = 'bg-surface-3 text-text font-medium dark:bg-surface-3';
         </template>
       </CommonButton>
     </CommonTooltipTrigger>
-    <CommonTooltipContent side="right">{{ tooltip ?? label }}</CommonTooltipContent>
+    <CommonTooltipContent
+      side="right"
+      :data-testid="$attrs['data-testid'] ? `${$attrs['data-testid']}.tooltip` : undefined"
+      >{{ tooltip ?? label }}</CommonTooltipContent
+    >
   </CommonTooltip>
 </template>

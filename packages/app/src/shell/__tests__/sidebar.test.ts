@@ -1,5 +1,6 @@
 import { appletDescriptor, appletName } from '@suite/brand';
 import { afterEach, describe, expect, it } from 'vitest';
+import { h } from 'vue';
 
 import databaseApplet from '#app/applets/database/applet';
 import sitesApplet from '#app/applets/sites/applet';
@@ -8,7 +9,8 @@ import { fixtureCatalog, fixtureFeature } from './fixtures/everything';
 import { byTestId, mountTestApp, settle, type TestApp } from './harness';
 
 // The app's sidebar (UI design pass §1.1, UI-1): the icon rail with words. Home, then each applet's name and
-// descriptor, then Search and Settings; a soft grey fill on the current line; icons only below 900 px.
+// descriptor, then Search, features' bottom items (Notifications, UI-10) and Settings; a soft grey fill on the current
+// line; icons only below 900 px.
 
 /** Resizes happy-dom's window; its media queries follow. */
 const viewport = (width: number): void =>
@@ -34,10 +36,27 @@ const settingsFeature = defineFeature({
     },
   ],
 });
-const mount = (): Promise<TestApp> =>
+/** A feature's line in the bottom group, which says whether the sidebar is collapsed. */
+const bottomFeature = defineFeature({
+  id: 'bottom-test',
+  sidebarItems: [
+    {
+      id: 'bottom-test.item',
+      order: 10,
+      group: 'bottom',
+      component: () =>
+        Promise.resolve({
+          props: { collapsed: Boolean },
+          setup: (props: { collapsed: boolean }) => () =>
+            h('button', { 'data-testid': 'bottom-test.item', 'data-collapsed': String(props.collapsed) }),
+        }),
+    },
+  ],
+});
+const mount = (features = [fixtureFeature, settingsFeature]): Promise<TestApp> =>
   mountTestApp({
     applets: [databaseApplet, sitesApplet],
-    features: [fixtureFeature, settingsFeature],
+    features,
     catalogs: [fixtureCatalog],
   });
 const lines = (): string[] =>
@@ -66,6 +85,13 @@ describe('the sidebar', () => {
     // Words, not icons, while the window is wide.
     expect(database?.querySelector('svg')).toBeNull();
     expect(byTestId('shell.switcher')?.hasAttribute('data-collapsed')).toBe(false);
+  });
+
+  it("puts a feature's bottom item between Search and Settings", async () => {
+    app = await mount([fixtureFeature, settingsFeature, bottomFeature]);
+    await settle();
+    expect(lines().slice(-3)).toEqual(['shell.nav.search', 'bottom-test.item', 'shell.switcher.settings']);
+    expect(byTestId('bottom-test.item')?.dataset['collapsed']).toBe('false');
   });
 
   it('opens the palette from Search, which shows its shortcut', async () => {

@@ -124,7 +124,18 @@ export const SCENES: Scene[] = [
     async run(page) {
       await page.setViewportSize({ width: 720, height: 800 });
       await openProdEu(page);
-      await page.getByTestId('notifications.bell').click();
+      await rest(page);
+    },
+  },
+  {
+    // The sidebar's Notifications line (UI-10), with its list open beside it.
+    name: 'notifications',
+    lightOnly: true,
+    scenario: 'projects',
+    clip: { x: 0, y: 360, width: 600, height: 440 },
+    async run(page) {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.getByTestId('shell.nav.notifications').click();
       await page.getByTestId('notifications.list').waitFor();
       await rest(page);
     },

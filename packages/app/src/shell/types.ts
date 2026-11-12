@@ -60,8 +60,8 @@ export interface FeatureDefinition {
   resultViews?: ResultViewDefinition[];
   statusBarItems?: StatusBarItemDefinition[];
   /**
-   * Items at the top of the app's sidebar, above Home (UI design pass §1.1): the projects feature's Project switcher,
-   * which shows only with `labs.projects` on.
+   * Items in the app's sidebar (UI design pass §1.1): at the top, above Home, the projects feature's Project switcher,
+   * which shows only with `labs.projects` on; at the bottom, between Search and Settings, Notifications (UI-10).
    */
   sidebarItems?: SidebarItemDefinition[];
   /** Full pages in the main area, in front of Home or the applet (UI design pass §1.6): Settings, Projects. */
@@ -317,6 +317,8 @@ export interface StatusBarItemDefinition {
 export interface SidebarItemDefinition {
   id: string;
   order: number;
+  /** Above Home, or between Search and Settings. Default: 'top'. */
+  group?: 'top' | 'bottom';
   /** Receives the prop `collapsed`: true while the sidebar shows icons only (a narrow window). */
   component: AsyncComponentLoader;
 }
