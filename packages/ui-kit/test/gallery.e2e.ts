@@ -71,3 +71,32 @@ test('the shape and reduced-motion toggles switch the gallery live', async ({ pa
   await expect(page.locator('html')).toHaveAttribute('data-reduced-motion', '');
   expect(parseFloat(await motion())).toBeLessThanOrEqual(0.00001);
 });
+
+// UI design pass (14 px body): a native select fits its text, descenders included, and stands as tall as the input and
+// the select trigger it sits beside in a form, at the default size and the largest (appearance.uiFontSize).
+for (const size of ['14px', '16px']) {
+  test(`a native select fits its text and matches the other fields' height at ${size}`, async ({ page }) => {
+    await page.goto(`${baseUrl}?theme=graphite`);
+    await expect(page.getByTestId('gallery.ready')).toBeVisible();
+    await page.evaluate((px) => document.documentElement.style.setProperty('--suite-ui-font-size', px), size);
+    const measure = (selector: string) =>
+      page
+        .locator(selector)
+        .first()
+        .evaluate((el) => {
+          const style = getComputedStyle(el);
+          return {
+            height: el.getBoundingClientRect().height,
+            content: el.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom),
+            line: parseFloat(style.lineHeight),
+          };
+        });
+    const select = await measure('[data-testid="gallery.native-select"] [data-slot="native-select"]');
+    const input = await measure('[data-testid="gallery.input"] [data-slot="input"]');
+    const trigger = await measure('[data-testid="gallery.select"] [data-slot="select-trigger"]');
+    expect(select.line).toBeGreaterThan(0);
+    expect(select.content).toBeGreaterThanOrEqual(select.line);
+    expect(select.height).toBe(input.height);
+    expect(select.height).toBe(trigger.height);
+  });
+}

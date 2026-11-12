@@ -19,7 +19,7 @@ const emits = defineEmits<{
 const forwarded = useForwardPropsEmits(props, emits);
 const bound = computed(() => ({
   ...forwarded.value,
-  class: cn('border-line-strong bg-surface-1 dark:bg-surface-1', props.class),
+  class: cn('h-8 py-0 border-line-strong bg-surface-1 dark:bg-surface-1', props.class),
 }));
 </script>
 
