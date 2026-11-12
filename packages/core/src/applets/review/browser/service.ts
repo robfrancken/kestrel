@@ -8,6 +8,7 @@ import {
   BROWSERS_MAX,
   BrowserChangeSchema,
   CAPTURE_LIMITS,
+  type CORE_METHODS,
   EVIDENCE_PER_SESSION_MAX,
   MainCaptureSchema,
   repoSlug,
@@ -15,6 +16,7 @@ import {
   toSuiteError,
   type BrowserHost,
   type EgressSource,
+  type ParsedParamsOf,
   type RepoRef,
   type ReviewBrowser,
   type ReviewCaptureSummary,
@@ -91,15 +93,7 @@ export interface Browsers {
     origin: OriginPort,
   ): Promise<{ evidence: ReviewEvidence; capture: ReviewCaptureSummary }>;
   overlay(
-    params:
-      | { browserId: string; off: true }
-      | {
-          browserId: string;
-          image: string;
-          opacity: number;
-          offset: { x: number; y: number };
-          follow: boolean;
-        },
+    params: ParsedParamsOf<typeof CORE_METHODS, 'review.browser.overlay'>,
     origin: OriginPort,
   ): Promise<void>;
   close(browserId: string, origin: OriginPort): Promise<void>;

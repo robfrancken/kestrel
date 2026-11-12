@@ -56,6 +56,8 @@ const SHOW = {
   opacity: 0.5,
   offset: { x: 10, y: -20 },
   follow: false,
+  blend: 'normal',
+  visible: true,
 } as const;
 
 describe('the overlay window', () => {

@@ -1,6 +1,6 @@
 import type { BrowserWindow, BrowserWindowConstructorOptions, WebContentsView } from 'electron';
 
-import type { EvidenceMime } from '@suite/contracts';
+import type { EvidenceMime, OverlayBlend } from '@suite/contracts';
 
 import { OVERLAY_CHANNELS, type OverlayImage } from '../overlay/message';
 import { OVERLAY_URL } from '../overlay/page';
@@ -29,6 +29,8 @@ export interface OverlayParams {
   opacity: number;
   offset: { x: number; y: number };
   follow: boolean;
+  blend: OverlayBlend;
+  visible: boolean;
 }
 
 export interface SiteOverlay {
