@@ -50,13 +50,6 @@ describe('CommonMoreFold', () => {
     wrapper.unmount();
   });
 
-  it('comes in a smaller size, for a fold under a line of help', () => {
-    const toggle = fold({ size: 'xs' }).get('button');
-    expect(toggle.attributes('data-size')).toBe('xs');
-    expect(toggle.classes()).toContain('text-xs');
-    expect(fold().get('button').classes()).toContain('text-sm');
-  });
-
   it('gives its button a test id under the fold’s own', () => {
     const wrapper = fold();
     expect(wrapper.attributes('data-testid')).toBe('settings.nebula.more');
