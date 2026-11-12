@@ -120,13 +120,13 @@ function alterDisplay(
   const limits = MYSQL_LIMITS.filter(([key]) => has(key)).map(
     ([key, word]) => `${word} ${String(attributes[key] ?? 0)}`,
   );
-  const lifetime = attributes['passwordLifetimeDays'];
+  const lifetime = attributes['expiresAfterDays'];
   return [
     ...(patch.canLogin === undefined
       ? []
       : [`ALTER USER ${who} ACCOUNT ${patch.canLogin ? 'UNLOCK' : 'LOCK'}`]),
     ...(limits.length === 0 ? [] : [`ALTER USER ${who} WITH ${limits.join(' ')}`]),
-    ...(has('passwordLifetimeDays')
+    ...(has('expiresAfterDays')
       ? [
           `ALTER USER ${who} PASSWORD EXPIRE ${typeof lifetime === 'number' ? `INTERVAL ${lifetime} DAY` : 'DEFAULT'}`,
         ]
