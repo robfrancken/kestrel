@@ -9,7 +9,7 @@ import { silentLogger } from '#core/server/logger';
 import { startCore, type CoreHandle } from '#core/start';
 import { createMemoryStore } from '#core/store/memory';
 import { fakeMain } from '../runtime/fakes';
-import { connection, id, machine, sharedFolder, tempDir } from './harness';
+import { clock, connection, id, machine, sharedFolder, tempDir } from './harness';
 
 // WP 5.20 Review focus 3 (PR 6 owns it, review of #515): a synced host change to a connection that sends a password
 // is held, and until the user applies it, opening the connection reaches only the old host; after Apply, the new one.
@@ -69,7 +69,11 @@ describe('a held host change', () => {
     });
     await client.sync.now();
 
-    // The other computer moves the connection to another host.
+    // The other computer moves the connection to another host, a minute after this computer's export. The core runs on
+    // the real clock and the other computer on the harness's: left at its fixed start, the other's edit would predate
+    // the base this computer wrote, and the engine would take it for a stale file put back (a conflict, not a hold).
+    clock.now = new Date();
+    clock.tick();
     const other = machine('other', root);
     await other.run();
     other.store.connections.save({ ...other.store.connections.get(id(1))!, host: NEW_HOST });

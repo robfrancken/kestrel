@@ -13,7 +13,7 @@ import path from 'node:path';
 import { suiteError, type SyncScope, type SyncSecretsMode } from '@suite/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createSavedPathGrants, UNHELD_GRANT_MS } from '#core/files/saved-grants';
+import { createSavedPathGrants, UNHELD_GRANT_MS, type SavedPathGrants } from '#core/files/saved-grants';
 import { silentLogger } from '#core/server/logger';
 import { createSqliteStore } from '#core/store/sqlite';
 import type { AppStore } from '#core/store/types';
@@ -81,6 +81,8 @@ function harness(
     findGit?: () => string | null;
     /** Runs throw these, one each, before they succeed. */
     failWith?: Error[];
+    /** The service's grant checks answer from memory after the first (see `rememberedGrants`). */
+    rememberGrants?: boolean;
   } = {},
 ): Harness {
   const dataDir = tempDir();
@@ -104,7 +106,7 @@ function harness(
     store,
     events: { broadcast: (event, payload) => void h.events.push({ event, payload }) },
     logger: silentLogger,
-    grants,
+    grants: options.rememberGrants ? rememberedGrants(grants) : grants,
     secrets: {
       status: () => Promise.resolve({ available: true, backend: 'test', weak: options.weak ?? false }),
       encrypt: (plaintext) => {
@@ -148,6 +150,24 @@ function harness(
   return h;
 }
 
+/**
+ * `grants`, with each path's `require` answered by its first answer, which configure gets. A run a fake timer starts
+ * then reaches `run` without real I/O (require's realpath goes to libuv's pool, which lags on a loaded machine), so
+ * advancing the timers settles it.
+ */
+function rememberedGrants(grants: SavedPathGrants): SavedPathGrants {
+  const answers = new Map<string, Promise<string>>();
+  return {
+    ...grants,
+    require(kind, input, hint) {
+      const key = `${kind}:${input}`;
+      const answer = answers.get(key) ?? grants.require(kind, input, hint);
+      answers.set(key, answer);
+      return answer;
+    },
+  };
+}
+
 /** A folder chosen in main's dialog with grant `sync`. */
 async function chosen(h: Harness, files: Record<string, string> = {}): Promise<string> {
   const dir = tempDir('suite-sync-target-');
@@ -166,18 +186,13 @@ const configure = (
   secrets: SyncSecretsMode = 'exclude',
 ) => h.service.configure({ target: { kind: 'folder', path: dir }, scopes, secrets });
 
-/** Moves the fake clock by `ms`, then lets real file I/O settle (fake timers don't cover it). */
+/**
+ * Moves the fake clock by `ms`, then lets the runs it started finish. With `rememberGrants` they do no real I/O, so one
+ * real turn of the event loop (setImmediate isn't faked) drains them.
+ */
 async function advance(ms: number): Promise<void> {
   await vi.advanceTimersByTimeAsync(ms);
-  // performance.now and setImmediate aren't faked: spin for a slice of real time.
-  const until = performance.now() + 60;
-  while (performance.now() < until) await new Promise((resolve) => setImmediate(resolve));
-}
-
-/** Spins (in real time) until `check` holds, for at most 3 s: a run's file I/O can lag on a loaded machine. */
-async function until(check: () => boolean): Promise<void> {
-  const end = performance.now() + 3000;
-  while (!check() && performance.now() < end) await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => setImmediate(resolve));
 }
 
 const folderBytes = (dir: string): Record<string, string> => {
@@ -267,7 +282,7 @@ describe('scheduling', () => {
   );
 
   it('off starts no watcher and touches no file', async () => {
-    const h = harness();
+    const h = harness({ rememberGrants: true });
     await h.service.start();
     h.store.connections.save(connection(id(1)));
     await advance(10 * 60_000);
@@ -277,7 +292,7 @@ describe('scheduling', () => {
   });
 
   it('a local change exports after 5 s', async () => {
-    const h = harness();
+    const h = harness({ rememberGrants: true });
     await configure(h, await chosen(h));
     await advance(0);
     const first = h.runs;
@@ -291,7 +306,7 @@ describe('scheduling', () => {
   });
 
   it('a folder event imports after 2 s', async () => {
-    const h = harness();
+    const h = harness({ rememberGrants: true });
     await configure(h, await chosen(h));
     await advance(0);
     const first = h.runs;
@@ -304,7 +319,7 @@ describe('scheduling', () => {
   });
 
   it('polls a folder that sends no events', async () => {
-    const h = harness();
+    const h = harness({ rememberGrants: true });
     await configure(h, await chosen(h));
     await advance(0);
     const first = h.runs;
@@ -313,7 +328,7 @@ describe('scheduling', () => {
   });
 
   it('a request during a run queues one more', async () => {
-    const h = harness();
+    const h = harness({ rememberGrants: true });
     let release: () => void = () => undefined;
     h.gate = new Promise((resolve) => (release = resolve));
     await configure(h, await chosen(h));
@@ -335,7 +350,7 @@ describe('scheduling', () => {
   });
 
   it('errors back off 1, 2, 5, 15 minutes; sync.now always runs', async () => {
-    const h = harness();
+    const h = harness({ rememberGrants: true });
     h.failing = true;
     await configure(h, await chosen(h));
     await advance(0);
@@ -348,7 +363,6 @@ describe('scheduling', () => {
       await advance(minutes * 60_000 - 1);
       expect(h.runs, `${minutes} min`).toBe(before);
       await advance(1);
-      await until(() => h.runs > before && h.service.status().state === 'error');
       expect(h.runs, `${minutes} min`).toBe(before + 1);
     }
     const before = h.runs;
@@ -358,7 +372,7 @@ describe('scheduling', () => {
   });
 
   it('sync.now is refused while off', async () => {
-    const h = harness();
+    const h = harness({ rememberGrants: true });
     await expect(h.service.now()).rejects.toMatchObject({ code: 'UNSUPPORTED' });
   });
 });
