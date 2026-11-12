@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>dev.acme.Tools</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Acme Tools</name>
+  <summary>Free desktop developer tools</summary>
+  <developer id="io.github.acme">
+    <name>acme</name>
+  </developer>
+  <description>
+    <p>Acme Tools is a free, open-source suite of desktop developer tools.</p>
+    <ul>
+      <li>Ledger: Databases</li>
+      <li>Sketch: Run code</li>
+      <li>Harbor: Local sites</li>
+      <li>Launch: Servers &amp; deploys</li>
+      <li>Gate: Test &amp; approve</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">dev.acme.Tools.desktop</launchable>
+  <url type="homepage">https://acme.example</url>
+  <url type="bugtracker">https://github.com/acme/tools/issues</url>
+  <url type="vcs-browser">https://github.com/acme/tools</url>
+  <provides>
+    <binary>acme-tools</binary>
+  </provides>
+  <categories>
+    <category>Development</category>
+    <category>Database</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <screenshots>
+    <screenshot type="default">
+      <image>https://raw.githubusercontent.com/acme/tools/v1.2.0/docs/site/public/screenshots/home-light.png</image>
+      <caption>Acme Tools: every tool, one click away</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/acme/tools/v1.2.0/docs/site/public/screenshots/query-results-light.png</image>
+      <caption>Ledger: Databases</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/acme/tools/v1.2.0/docs/site/public/screenshots/code-run-light.png</image>
+      <caption>Sketch: Run code</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/acme/tools/v1.2.0/docs/site/public/screenshots/sites-overview-light.png</image>
+      <caption>Harbor: Local sites</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/acme/tools/v1.2.0/docs/site/public/screenshots/deploy-plan-light.png</image>
+      <caption>Launch: Servers &amp; deploys</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/acme/tools/v1.2.0/docs/site/public/screenshots/review-session-light.png</image>
+      <caption>Gate: Test &amp; approve</caption>
+    </screenshot>
+  </screenshots>
+  <releases>
+    <release version="1.2.0" date="2026-11-13">
+      <url type="details">https://github.com/acme/tools/releases/tag/v1.2.0</url>
+      <description>
+        <ul>
+          <li>Branch sites get their own address</li>
+          <li>Plans show &lt;every&gt; migration &amp; its risk</li>
+        </ul>
+      </description>
+    </release>
+  </releases>
+</component>

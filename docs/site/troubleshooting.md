@@ -95,6 +95,14 @@ Ubuntu 24.04 restricts the sandbox that Electron apps use, so the AppImage may e
 sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 ```
 
+### Flatpak
+
+In a Flatpak, {brand} starts the programs it uses (backup tools, `git`, PHP, Docker, the pre-connect command, your editor) on your computer, outside the sandbox, and looks for them on your session's `PATH`.
+
+- **A program isn't found.** {brand} sees the programs in `/usr`, `/bin` and your home folder. For one in another folder, such as `/opt` or `/snap/bin`, enter its full path in Settings, and let {brand} see the folder: `flatpak override --user --filesystem=/opt:ro <app id>`.
+- **A file outside your home folder can't be opened.** Let {brand} see its folder the same way: `flatpak override --user --filesystem=/srv/data <app id>`.
+- **Connections and settings are gone after switching to the Flatpak.** The Flatpak keeps its data in `~/.var/app/<app id>/config/`. With {brand} closed, copy your old folder from `~/.config/` there.
+
 ### "Reconnecting to the core…"
 
 {brand} runs your queries in a separate background process. If it crashes, {brand} restarts it automatically: your tabs and drafts are kept, and queries that were running stop with an error, so run them again. If it keeps crashing, {brand} shows **Copy diagnostics**; please report it.

@@ -43,6 +43,7 @@ The installer installs {brand} for your user only and doesn't need administrator
 | `.deb` package (Debian, Ubuntu)         | Coming soon |
 | `.rpm` package (Fedora, RHEL, openSUSE) | Coming soon |
 | AUR package (Arch Linux)                | Coming soon |
+| Flatpak (Flathub)                       | Planned     |
 
 To run the AppImage, make it executable and start it:
 
@@ -54,6 +55,8 @@ chmod +x ./<file>.AppImage
 If it closes straight away on Ubuntu 24.04 or later, see [Troubleshooting](./troubleshooting.md#the-app-closes-at-once-on-ubuntu-24-04-or-later).
 
 Saved passwords are encrypted with your desktop's keyring, such as GNOME Keyring or KWallet. If there's none, {brand} warns you and asks for passwords each time instead. See [secret storage on Linux](./troubleshooting.md#secret-storage-on-linux).
+
+In a Flatpak, {brand} still runs the programs installed on your computer (`pg_dump`, `git`, PHP, Docker, your editor), the same ones it would run outside the sandbox. It keeps its data in `~/.var/app/<app id>/config/` instead of `~/.config/`. See [Flatpak](./troubleshooting.md#flatpak) if a program or a folder isn't found.
 
 ## Command-line tool
 

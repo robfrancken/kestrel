@@ -1,5 +1,3 @@
-import { spawn as nodeSpawn } from 'node:child_process';
-import { statSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -9,8 +7,9 @@ import { suiteError } from '@suite/contracts';
 import { inMagicFolder, looseName, pathOf, remoteLocation } from '../files/paths';
 import type { ApproveProgram } from '../programs/approve';
 import type { AppStore } from '../store/types';
+import { spawn as nodeSpawn } from '../util/host';
 import { resolveInside } from '../util/inside-root';
-import { hasSeparator, isAbsoluteProgram } from '../util/which';
+import { hasSeparator, isAbsoluteProgram, realFileSystem } from '../util/which';
 import { editorArgv, editorNotSet, posixProgram, windowsLaunch, type Launch } from './argv';
 
 // app.openInEditor (suite principles §5.3, shell.openInEditor's core side): opens a file in the user's editor command.
@@ -51,13 +50,7 @@ export interface EditorDeps {
   exists?: (file: string) => boolean;
 }
 
-const isFile = (file: string): boolean => {
-  try {
-    return statSync(file).isFile();
-  } catch {
-    return false;
-  }
-};
+const isFile = realFileSystem.isFile;
 
 const outside = () => suiteError('INVALID_INPUT', 'The path leaves the Project folder');
 

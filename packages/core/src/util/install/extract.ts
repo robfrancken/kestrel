@@ -1,4 +1,3 @@
-import { spawn } from 'node:child_process';
 import { createWriteStream } from 'node:fs';
 import { chmod, lstat, mkdir, readdir, realpath, rm } from 'node:fs/promises';
 import path from 'node:path';
@@ -9,6 +8,7 @@ import * as tar from 'tar';
 import yauzl from 'yauzl';
 
 import { childEnv } from '#core/runtimes/env';
+import { spawn } from '../host';
 import { resolveInside } from '../inside-root';
 import { InstallError } from './errors';
 import { isInsidePath, type ArchiveKind } from './paths';

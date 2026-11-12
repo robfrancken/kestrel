@@ -2,6 +2,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import {
+  adoptHostPath,
+  coreTempDir,
+  currentSandbox,
   enableQueryTimings,
   keyIdOf,
   queryTimings,
@@ -57,12 +60,17 @@ if (process.env['SUITE_TEST'] === '1') {
   if (gitlab) useTestGitLab(gitlab);
 }
 
+// WP 5.21: from a Flatpak, the programs the core starts run on the host, found on the host's PATH, and the files it
+// writes for them sit in a temp folder the host sees too.
+const sandbox = currentSandbox();
+adoptHostPath(sandbox);
+
 const core = startCore({
   parentPort: process.parentPort,
   logLevel: args.logLevel,
   paths: {
     dataDir: args.dataDir,
-    tempDir: path.join(tmpdir(), `suite-${process.pid}`),
+    tempDir: coreTempDir({ sandbox, env: process.env, tmpdir: tmpdir(), pid: process.pid }),
     logsDir: path.join(args.dataDir, 'logs'),
     appDirs: args.appDirs,
   },

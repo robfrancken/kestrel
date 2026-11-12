@@ -135,6 +135,22 @@ export default defineConfig([
   { files: ['packages/*/src/**/*.{ts,vue}', 'apps/*/src/**/*.{ts,vue}'], ...noRawColors },
   { files: ['packages/*/src/**/*.{ts,vue}', 'apps/*/src/**/*.{ts,vue}'], ...noRawNetwork },
   {
+    // WP 5.21: the core starts every program through util/host.ts, which runs it on the host from a Flatpak. The one
+    // exception reads this core's own processes (jobs/identity.ts), whose pids only the sandbox can see.
+    files: ['packages/core/src/**/*.ts'],
+    ignores: ['packages/core/src/util/host.ts', 'packages/core/src/jobs/identity.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        ...['node:child_process', 'child_process'].map((name) => ({
+          name,
+          allowTypeImports: true,
+          message: 'Start programs through #core/util/host, which runs them on the host from a Flatpak.',
+        })),
+      ],
+    },
+  },
+  {
     files: ['packages/app/src/**/*.vue'],
     plugins: { '@intlify/vue-i18n': vueI18n },
     rules: { '@intlify/vue-i18n/no-raw-text': 'warn' },

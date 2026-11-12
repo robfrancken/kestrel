@@ -1,9 +1,9 @@
-import { execFile } from 'node:child_process';
 import { homedir } from 'node:os';
 
 import { suiteError, toolData } from '@suite/contracts';
 
 import { childEnv } from '#core/runtimes';
+import { execFile } from '#core/util/host';
 import { GUI_EXTRA_DIRS, isAbsoluteProgram, programPath, realFileSystem, which } from '#core/util/which';
 
 // The user's own git on this machine, for every applet that runs it (local sites design §9.1, deploy Phase 2 plan PR

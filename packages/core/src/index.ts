@@ -1,5 +1,6 @@
 // @suite/core: the core process (spec 01 §2.2). apps/desktop's core-entry calls startCore().
 export { startCore } from './start';
+export { adoptHostPath, coreTempDir, currentSandbox } from './util/host';
 export type { CoreHandle, StartCoreOptions } from './start';
 export {
   FILE_GRANT_ACCESS,

@@ -1,4 +1,3 @@
-import { execFile } from 'node:child_process';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -6,6 +5,7 @@ import { processIdentity } from '#core/jobs/identity';
 import { spawnInGroup } from '#core/jobs/process-tree';
 import { childEnv } from '#core/runtimes';
 import { installedRuntimes } from '#core/runtimes/managed';
+import { execFile } from '#core/util/host';
 import { readLines } from '#core/util/lines';
 import type { SiteLogs } from '../logs';
 import { findProgram } from '../view';
