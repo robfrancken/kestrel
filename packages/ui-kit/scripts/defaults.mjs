@@ -16,7 +16,7 @@ export const WRAPPER_DEFAULTS = {
   CommonButton: { props: { size: "'sm'" } },
   CommonInput: { class: `h-8 ${FIELD}` },
   CommonTextarea: { class: FIELD },
-  CommonNativeSelect: { class: FIELD },
+  CommonNativeSelect: { class: `h-8 py-0 ${FIELD}` },
   CommonInputGroup: { class: FIELD },
   CommonSelectTrigger: { props: { size: "'sm'" }, class: `${FIELD} dark:hover:bg-surface-3` },
   CommonToggle: { props: { size: "'sm'" } },
