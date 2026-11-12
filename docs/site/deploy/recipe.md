@@ -69,6 +69,7 @@ You can also edit the project file yourself: {brand} notices the change.
 | Key                         | In the form                     | What it does                                                                                                                                                                                                              |
 | --------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `repository`                | **Repository**                  | Where the server fetches the code: `user@host:path`, `ssh://…`, `https://…` without a password, or a path on the server. Left out, it's the Project's Git remote.                                                         |
+| `source`                    | **Code comes from**             | `fetch`, the default: the server fetches the commit from the repository. `upload`: your computer [uploads it](./upload.md). Uploading needs the zero-downtime strategy.                                                   |
 | `php`                       | **PHP version**                 | Such as `8.3`: the server's `php8.3` runs as `php` in every command. Left out, the server's own `php` runs.                                                                                                               |
 | `keepReleases`              | **Releases kept on the server** | How many releases stay on the server, from 2 to 50: 5 by default. The live one and the one before it are always kept.                                                                                                     |
 | `shared`                    | **Shared paths**                | Files and folders that live in `shared/` and are linked into every release, so they outlast it: `.env` and `storage` by default.                                                                                          |
@@ -127,7 +128,7 @@ Anyone who can change the repository can change the recipe, and the recipe runs 
 The first time, the target shows **Allow this recipe to run**, with its command lines. Click **Review and allow…** (or **Deploy**, which asks too) and {brand} shows a **Run a program?** dialog of your system's own: it says which Project and environment it will deploy, on which server, and lists everything that will run there:
 
 - **In:** the path on the server;
-- **Fetches from:** the repository, as the server will fetch it;
+- **Fetches from:** the repository, as the server will fetch it, or **Uploads from:** the Project folder, when [your computer uploads the code](./upload.md);
 - **Health check:** the URL, when there is one;
 - **Commands:** every command, in the order they run.
 

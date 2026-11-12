@@ -42,6 +42,11 @@ Open it from the bar on the left of the window, or with <kbd>⌥⌘1</kbd> / <kb
 - [Query tabs](./sql-editor.md#query-tabs), each with its own session, [database and schema, and transaction state](./sql-editor.md#database-schema-and-transactions).
 - [Writing SQL](./sql-editor.md#writing-sql) with highlighting and completion from your schema, and [Vim mode](./sql-editor.md#vim-mode) if you like.
 - [Run queries](./sql-editor.md#run-queries): the statement at the cursor or the whole tab, with [results](./sql-editor.md#results) that stream in, a tab for each statement, and [errors](./sql-editor.md#errors) marked where they are.
+- [Query parameters](./query-parameters.md): placeholders such as `:id`, with their values asked for and sent apart from the SQL.
+- [Query plans](./query-plans.md): how the database runs a statement, as a tree or a flame graph, with the likely problems marked.
+- [Charts](./charts.md) of a result: bar, line, area, scatter or pie.
+- [Snippets](./snippets.md): SQL you use often, inserted by a short prefix.
+- [Split panes](../guide/window.md#split-panes): up to four panes of tabs side by side.
 
 ## SQL files
 
@@ -56,6 +61,13 @@ Open it from the bar on the left of the window, or with <kbd>⌥⌘1</kbd> / <kb
 - [View a table's structure](./structure.md#view-a-table-s-structure): its columns, keys, indexes and more.
 - [Change a table](./structure.md#change-a-table) in place, then [review the DDL and apply it](./structure.md#review-and-apply).
 - [Create a table](./structure.md#create-a-table), and work with [other objects](./structure.md#other-objects): rename, truncate, drop, and edit the definition of views and routines.
+- [ER diagrams](./er-diagrams.md): a schema's tables and foreign keys, drawn for you, to export as an image or Mermaid.
+- [Schema diff](./schema-diff.md): compare two schemas, and get the SQL or a Laravel migration that makes one match the other.
+
+## The server
+
+- [Server activity](./server-activity.md): sessions, blocking queries, locks and the server's status, and stopping a query.
+- [Users and privileges](./users.md): accounts and roles, and what they may do, changed after you review the SQL.
 
 ## Import, export and backup
 

@@ -29,6 +29,7 @@ Open it from the applet rail on the left of the window, or with <kbd>⌥⌘4</kb
 - [New commits](./testing.md#new-commits): **Move to** _head_**, keep results** keeps what still holds and marks the steps to test again.
 - [A new base](./testing.md#a-new-base): test it again, and withdraw an approval made for the old base.
 - [Screenshots](./evidence.md): paste or drop them on a step, view them, and export them with a report. They stay on your computer.
+- [Findings](./findings.md): a bug report filed from a step, with its own copy of what you saw, posted as a comment or an issue.
 - [The review window](./review-window.md): the site inside {brand}, reaching only what you allow, with a capture of its console and network for each step.
 - [Exploratory sessions](./exploratory.md): a charter, a timer and notes, wrapped up in one comment.
 - [Modes and roles](./modes.md): QA, Design or Product, each with its own steps; a design mock-up over the running site.

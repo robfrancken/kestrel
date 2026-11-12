@@ -20,6 +20,7 @@ Open it from the applet rail on the left of the window, or with <kbd>⌥⌘5</kb
 - [Zero downtime or a script](./recipe.md#zero-downtime-or-a-script): a new release folder for each deploy, or your own steps in place.
 - [The Recipe tab](./recipe.md#the-recipe-tab): a form for every field, starting from what {brand} detects.
 - [Run a program?](./recipe.md#run-a-program): nothing in the recipe runs on a server until you allow it, on your computer.
+- [Uploading the code](./upload.md) from your computer, when the server shouldn't fetch it from the repository.
 
 ## Deploying
 

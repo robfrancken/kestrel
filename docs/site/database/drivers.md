@@ -10,6 +10,10 @@ A driver runs on your computer as you. It runs with your permissions: it can rea
 
 ## Where drivers come from
 
+::: info The driver registry isn't set up yet
+Until the {brand} project publishes the registry, **Settings → Drivers** says **The driver registry isn't set up yet. Installed drivers keep working.**, and **Available** is empty, so there's nothing to install or update from it. [Installing from a file](#installing-from-a-file) works now. The sections about the registry below say how it will work once it's set up.
+:::
+
 **Settings → Drivers** shows two lists:
 
 - **Installed**: the drivers on this computer, each with its version, where it came from, and whether it's ready.
