@@ -98,7 +98,7 @@ const resetTip = computed(() =>
       </div>
     </template>
     <template v-if="details" #details>
-      <CommonMoreFold :label="t('settings.details')" :data-testid="`${base}.details`">
+      <CommonMoreFold size="xs" :label="t('settings.details')" :data-testid="`${base}.details`">
         <p class="text-text-2 text-xs whitespace-pre-line">{{ details }}</p>
       </CommonMoreFold>
     </template>

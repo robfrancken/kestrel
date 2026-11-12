@@ -24,7 +24,7 @@ import { CommonSettingRow } from '#ui-kit/common/setting-row';
         <CommonSwitch :id="id" :aria-describedby="describedBy" :default-value="true" />
       </template>
       <template #details>
-        <CommonMoreFold label="Details">
+        <CommonMoreFold size="xs" label="Details">
           <p class="text-text-2 text-xs">
             Package-managed installs never check: their package manager updates them.
           </p>
