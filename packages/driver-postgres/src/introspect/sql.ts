@@ -275,3 +275,37 @@ WHERE t.typname = $2 AND (t.typtype IN ('e', 'd') OR (t.typtype = 'c' AND r.relk
 
 /** A profile's catalog queries, by name: Postgres's, or a copy with some replaced. */
 export type CatalogSql = { readonly [K in keyof typeof POSTGRES_CATALOG_SQL]: string };
+
+/** `sql` with `from` replaced by `to`; throws when `from` isn't in it, so a query edit can't silently skip it. */
+function edited(sql: string, from: string, to: string): string {
+  if (!sql.includes(from)) throw new Error(`The catalog query no longer contains: ${from}`);
+  return sql.replace(from, to);
+}
+
+/** One table's query (filtered on `column = $1::oid`) for every relation in `$1::oid[]`, each row naming it in `rel`. */
+const forRelations = (sql: string, column: string): string =>
+  edited(sql, `${column} = $1::oid`, `${column} = ANY($1::oid[])`).replace(
+    /^SELECT /,
+    `SELECT ${column}::text AS rel, `,
+  );
+
+/**
+ * The queries of `tables(scope)` (WP 5.12): `table()`'s own, for every table, view and materialized view of a scope
+ * at once (not partitions or foreign tables, as `objects()` lists them). They are derived from `sql`'s text, so both
+ * read the same facts the same way.
+ */
+export function tablesSql(sql: CatalogSql) {
+  const byName = sql.RELATION.indexOf('\nWHERE c.relname = $2');
+  if (byName < 0) throw new Error('The catalog query no longer contains: WHERE c.relname = $2');
+  return {
+    RELATIONS: `${sql.RELATION.slice(0, byName)}
+WHERE c.relkind IN ('r', 'p', 'v', 'm') AND NOT c.relispartition AND ${schemaFilter()}
+ORDER BY n.nspname, c.relname`,
+    COLUMNS: forRelations(sql.COLUMNS, 'a.attrelid'),
+    CONSTRAINTS: forRelations(sql.CONSTRAINTS, 'con.conrelid'),
+    INDEXES: forRelations(sql.INDEXES, 'i.indrelid'),
+    TABLE_TRIGGERS: forRelations(sql.TABLE_TRIGGERS, 't.tgrelid'),
+    REFERENCED_BY: forRelations(sql.REFERENCED_BY, 'con.confrelid'),
+    SEQUENCES: forRelations(sql.SEQUENCES, 'd.refobjid'),
+  };
+}

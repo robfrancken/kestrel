@@ -9,7 +9,7 @@ import type {
 } from '@suite/contracts';
 
 import { checkDatabase, notFound, ref, relationKind, type Catalog } from './catalog';
-import type { CatalogSql } from './sql';
+import { tablesSql, type CatalogSql } from './sql';
 
 // `table()` (WP 1.1 item 7): one query finds the relation, one more fetches everything else as JSON. The catalog
 // rows are kept as they are (TableCatalog) because ddl.ts assembles CREATE TABLE from the same rows.
@@ -164,6 +164,53 @@ export async function loadTableCatalog(
     catalog.rows<SequenceRow>(sql.SEQUENCES, params),
   ]);
   return { relation, columns, constraints, indexes, triggers, referencedBy, sequences };
+}
+
+/** A bulk query's row: one relation's row, naming the relation's oid in `rel`. */
+type Related<T> = T & { rel: string };
+
+/** Rows grouped by their relation, without `rel`, in their order. */
+function byRelation<T>(rows: Related<T>[]): Map<string, T[]> {
+  const out = new Map<string, T[]>();
+  for (const { rel, ...row } of rows) {
+    const list = out.get(rel) ?? [];
+    list.push(row as T);
+    out.set(rel, list);
+  }
+  return out;
+}
+
+/**
+ * The catalogs of every table, view and materialized view in `scope` (WP 5.12), in seven queries however many there
+ * are: the relations, then `loadTableCatalog`'s six for all of them at once.
+ */
+export async function loadScopeCatalogs(
+  catalog: Catalog,
+  sql: CatalogSql,
+  scope: { database: string | null; schema: string | null },
+): Promise<TableCatalog[]> {
+  checkDatabase(catalog, scope.database);
+  const bulk = tablesSql(sql);
+  const relations = await catalog.rows<RelationFacts>(bulk.RELATIONS, [scope.schema]);
+  if (relations.length === 0) return [];
+  const params = [relations.map((r) => r.oid)];
+  const [columns, constraints, indexes, triggers, referencedBy, sequences] = await Promise.all([
+    catalog.rows<Related<ColumnRow>>(bulk.COLUMNS, params).then(byRelation),
+    catalog.rows<Related<ConstraintRow>>(bulk.CONSTRAINTS, params).then(byRelation),
+    catalog.rows<Related<IndexRow>>(bulk.INDEXES, params).then(byRelation),
+    catalog.rows<Related<TriggerRow>>(bulk.TABLE_TRIGGERS, params).then(byRelation),
+    catalog.rows<Related<ReferenceRow>>(bulk.REFERENCED_BY, params).then(byRelation),
+    catalog.rows<Related<SequenceRow>>(bulk.SEQUENCES, params).then(byRelation),
+  ]);
+  return relations.map((relation) => ({
+    relation,
+    columns: columns.get(relation.oid) ?? [],
+    constraints: constraints.get(relation.oid) ?? [],
+    indexes: indexes.get(relation.oid) ?? [],
+    triggers: triggers.get(relation.oid) ?? [],
+    referencedBy: referencedBy.get(relation.oid) ?? [],
+    sequences: sequences.get(relation.oid) ?? [],
+  }));
 }
 
 const FK_ACTIONS: Record<string, FkAction> = {
