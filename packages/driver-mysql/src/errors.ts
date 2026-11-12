@@ -6,6 +6,8 @@ import {
   type SuiteErrorException,
 } from '@suite/contracts';
 
+import type { Flavor } from './flavor';
+
 // Native errors → SuiteError (spec 02 §3, WP 1.2 item 8). Messages are the server's or the socket's own text, which
 // never contains the password.
 
@@ -35,6 +37,12 @@ const ERRNO_CODES: Record<number, SuiteErrorCode> = {
   3024: 'TIMEOUT', // MySQL ER_QUERY_TIMEOUT (max_execution_time)
 };
 const SYNTAX_ERROR = 1064;
+/** ER_NO_SUCH_THREAD: KILL of a thread that has ended (WP 5.10). */
+const UNKNOWN_THREAD = 1094;
+/** ER_KILL_DENIED_ERROR: "You are not owner of thread …", killing another account's thread. */
+const KILL_DENIED = 1095;
+/** ER_SPECIFIC_ACCESS_DENIED_ERROR: "… you need (at least one of) the X or Y privilege(s) …". */
+const PRIVILEGE_DENIED = 1227;
 /** ER_UNSUPPORTED_PS: the statement can't run as a prepared statement. */
 const UNSUPPORTED_PREPARED = 1295;
 
@@ -148,8 +156,29 @@ export function syntaxErrorPosition(sql: string, message: string): SyntaxPositio
   return at(covering ?? found[0] ?? 0);
 }
 
-/** Errors from running `statement`; `prepared` when it ran as a prepared statement with bound values (WP 5.13). */
-export function mapQueryError(error: unknown, statement: string, prepared = false): SuiteErrorException {
+/**
+ * The privilege a refusal names (WP 5.10): what killing another account's thread needs (1095, in each flavour's
+ * name for it), or the one a 1227 asks for. Of several, the first that isn't SUPER, which both engines deprecate.
+ */
+export function missingPrivilege(errno: number, message: string, flavor: Flavor): string | null {
+  if (errno === KILL_DENIED) return flavor === 'mariadb' ? 'CONNECTION ADMIN' : 'CONNECTION_ADMIN';
+  if (errno !== PRIVILEGE_DENIED) return null;
+  const named = /you need \(at least one of\) the (.+?) privilege\(s\)/i.exec(message)?.[1];
+  if (!named) return null;
+  const privileges = named.split(/\s*,\s*|\s+or\s+/).filter((name) => name !== '');
+  return privileges.find((name) => name !== 'SUPER') ?? privileges[0] ?? null;
+}
+
+/**
+ * Errors from running `statement`; `prepared` when it ran as a prepared statement with bound values (WP 5.13). The
+ * flavour names the privilege a refused kill needs.
+ */
+export function mapQueryError(
+  error: unknown,
+  statement: string,
+  prepared = false,
+  flavor: Flavor = 'mysql',
+): SuiteErrorException {
   if (isSuiteError(error)) return error as SuiteErrorException;
   const n = native(error);
   const errno = typeof n.errno === 'number' && text(n.sqlState) ? n.errno : undefined;
@@ -162,5 +191,9 @@ export function mapQueryError(error: unknown, statement: string, prepared = fals
     else if (position) extras.data = { line: position.line };
   }
   if (prepared && errno === UNSUPPORTED_PREPARED) extras.hint = PREPARED_UNSUPPORTED_HINT;
+  if (errno === UNKNOWN_THREAD)
+    return suiteError('NOT_FOUND', message, { ...extras, data: { reason: 'processGone' } });
+  const privilege = missingPrivilege(errno, message, flavor);
+  if (privilege !== null) extras.data = { reason: 'missingPrivilege', privilege };
   return suiteError(ERRNO_CODES[errno] ?? 'QUERY_ERROR', message, extras);
 }

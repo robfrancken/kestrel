@@ -98,15 +98,16 @@ export class MysqlSession implements DriverSession {
   /**
    * Reads the server facts the dialect needs, with the thread id: at connect, and again after a statement that may
    * have changed sql_mode (execute.ts), so the dialect escapes literals for the session as it reads them now.
+   * `@@basedir` tells RDS and Aurora (WP 5.10, K2).
    */
   async readServer(): Promise<void> {
     const [row] = await this.query(
-      'SELECT @@version, @@version_comment, @@SESSION.sql_mode, CONNECTION_ID()',
+      'SELECT @@version, @@version_comment, @@SESSION.sql_mode, CONNECTION_ID(), @@basedir',
     );
-    const [version, comment, sqlMode, id] = (row ?? []).map((v) =>
+    const [version, comment, sqlMode, id, basedir] = (row ?? []).map((v) =>
       typeof v === 'string' || typeof v === 'number' ? String(v) : '',
     );
-    const info = serverInfoFor(version ?? '', comment ?? '');
+    const info = serverInfoFor(version ?? '', comment ?? '', basedir ?? '');
     this.server = { ...info, flavor: flavorOf(info, this.flavor), sqlMode: sqlMode ?? '' };
     this.backendId = id ?? null;
   }
@@ -115,7 +116,7 @@ export class MysqlSession implements DriverSession {
   query(sql: string): Promise<CellValue[][]> {
     return new Promise((resolve, reject) => {
       this.connection.query({ sql, rowsAsArray: true }, (error, rows, fields) => {
-        if (error) return reject(mapQueryError(error, sql));
+        if (error) return reject(mapQueryError(error, sql, false, this.server.flavor));
         if (!Array.isArray(rows) || !Array.isArray(fields)) return resolve([]);
         const info = fields as unknown as FieldInfo[];
         resolve(

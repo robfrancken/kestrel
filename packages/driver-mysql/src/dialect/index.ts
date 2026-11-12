@@ -1,7 +1,8 @@
-import type { Dialect } from '@suite/driver-api';
+import type { Dialect, ServerInfo } from '@suite/driver-api';
 
 import { hasReturning } from '../capabilities';
 import type { Flavor } from '../flavor';
+import { killSql } from './kill';
 import { literal, stringLiteral } from './literals';
 import { quoteIdentifier, qualify } from './quote';
 import { rowChangesSql } from './row-changes';
@@ -13,15 +14,21 @@ import { typeCatalog } from './types';
 // NO_BACKSLASH_ESCAPES as it last read it (at connect, and after a statement that may change sql_mode), or null when
 // there is no session to read it from: the dialect then writes values that read the same under every sql_mode, for SQL
 // text that leaves the session it was written for (ROB-100). `version` is ServerInfo.versionNumber (major × 10000 +
-// minor × 100 + patch).
+// minor × 100 + patch). `managed` is ServerInfo.managed: on RDS and Aurora a kill calls the service's procedures.
 
 export interface MysqlDialectOptions {
   flavor: Flavor;
   version: number | null;
   noBackslashEscapes: boolean | null;
+  managed?: ServerInfo['managed'];
 }
 
-export function createMysqlDialect({ flavor, version, noBackslashEscapes }: MysqlDialectOptions): Dialect {
+export function createMysqlDialect({
+  flavor,
+  version,
+  noBackslashEscapes,
+  managed = null,
+}: MysqlDialectOptions): Dialect {
   const lit = (value: Parameters<Dialect['literal']>[0]) => literal(value, noBackslashEscapes);
   const ctx: StructureContext = {
     flavor,
@@ -45,6 +52,7 @@ export function createMysqlDialect({ flavor, version, noBackslashEscapes }: Mysq
     structure: (op, current) => structureSql(op, current, ctx),
     explain: (sql) => `EXPLAIN ${sql}`,
     typeCatalog: () => typeCatalog(flavor),
+    kill: (target) => killSql(target, { rds: managed === 'rds', literal: lit }),
     parameterStyle: 'questionMark',
   };
 }

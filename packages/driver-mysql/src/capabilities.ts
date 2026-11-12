@@ -3,7 +3,8 @@ import type { ServerInfo } from '@suite/driver-api';
 
 import { flavorOf, type Flavor } from './flavor';
 
-// `capabilitiesFor` (WP 1.2 item 1): MariaDB 10.5 added INSERT/DELETE … RETURNING; MySQL has none.
+// `capabilitiesFor` (WP 1.2 item 1): MariaDB 10.5 added INSERT/DELETE … RETURNING; MySQL has none. The server
+// activity features (WP 5.10) read catalog views every supported version has, falling back where an account can't.
 
 const MARIADB_RETURNING = 100500;
 
@@ -29,6 +30,7 @@ export function staticCapabilities(
         ? { kind: 'external', dump: ['mariadb-dump', 'mysqldump'], restore: ['mariadb', 'mysql'] }
         : { kind: 'external', dump: ['mysqldump'], restore: ['mysql'] },
     identifierMaxLength: 64,
+    features: ['processList', 'locks', 'killProcess', 'serverStatus', 'serverVariables'],
   };
 }
 

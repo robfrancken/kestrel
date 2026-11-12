@@ -1,6 +1,7 @@
 import type { DriverInfo } from '@suite/contracts';
 import type { DriverDescriptor } from '@suite/driver-api';
 
+import { locksMysql, processListMysql, serverStatusMysql, serverVariablesMysql } from './activity';
 import { cancelMysql } from './cancel';
 import { mysqlCapabilitiesFor, staticCapabilities } from './capabilities';
 import { connectMysql } from './connect';
@@ -80,10 +81,15 @@ function descriptorFor(info: DriverInfo, flavor: Flavor): DriverDescriptor {
           server === null
             ? null
             : /\bNO_BACKSLASH_ESCAPES\b/i.test((server as { sqlMode?: string }).sqlMode ?? ''),
+        managed: server?.managed ?? null,
       }),
     connect: (params, signal) => connectMysql(params, signal, flavor),
     cancel: cancelMysql,
     capabilitiesFor: (server) => mysqlCapabilitiesFor(server, flavor),
+    processList: processListMysql,
+    locks: locksMysql,
+    serverStatus: serverStatusMysql,
+    serverVariables: serverVariablesMysql,
   };
 }
 
