@@ -46,12 +46,12 @@ const NAMED: Partial<Record<string, Named>> = {
   SERVER_IN_USE: (data) => {
     const names = [
       ...new Set(
-        ServerInUseDataSchema.safeParse(data).data?.uses.flatMap((use) =>
-          use.kind === 'projectLink' ? [use.projectName] : [],
+        ServerInUseDataSchema.safeParse(data).data?.uses.map((use) =>
+          use.kind === 'projectLink' ? use.projectName : use.connectionName,
         ),
       ),
     ];
-    return names.length === 0 ? null : { projects: names.join(', ') };
+    return names.length === 0 ? null : { uses: names.join(', ') };
   },
 };
 

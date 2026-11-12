@@ -31,7 +31,8 @@ the sidebar has no Project switcher, the palette no Project commands, and Settin
   at a time, live from `timeline.appended`; an entry with a link opens it as an in-app link; **Export…** writes Markdown
   or JSON through `timeline.export`. Test ids `projects.timeline.*`.
 - **Commands:** `projects.open`, `projects.switch` (⌥⌘P / Ctrl+Alt+P), `projects.switchEnvironment` (⌥⌘N / Ctrl+Alt+N),
-  `projects.manage`, `projects.showOverview` (optionally `{ projectId }`), `projects.editEnvironments`, and
+  `projects.manage`, `projects.showOverview` (optionally `{ projectId }`), `projects.editEnvironments`, `projects.newServer` (the
+  Server form, which the connection form's "Add a server…" opens), and
   `shell.openTimeline`: the envelope's Project (else the active one) on its timeline, filtered by the payload's filter
   and the link's environment; its palette verb is "timeline", and links open it whatever `labs.projects` says.
 

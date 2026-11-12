@@ -98,6 +98,14 @@ export default defineFeature({
       run: () => manageProjects(feature()),
     },
     {
+      // The Server form, from Settings → Servers or another feature (the connection form's "Add a server…").
+      id: 'projects.newServer',
+      title: 'projects.command.newServer',
+      category: 'projects.category',
+      when: flagOn,
+      run: () => void (useProjectsUiStore().serverForm = { serverId: null, linkTo: null }),
+    },
+    {
       id: 'projects.showOverview',
       title: 'projects.command.showOverview',
       category: 'projects.category',

@@ -36,7 +36,8 @@ prompt dialogs the core relies on while connecting (WP 1.11).
   (`stores/ui.ts` `openForm`) leaves Home and shows the start page in front of the window's connection, which stays
   open; "← Databases" (or "← <name>" when it opened over a connection, which it shows again), Escape, Save and "Save
   and open" close it. The engine from `drivers.list` (four common ones, then "More…"), the name and the main fields
-  from `DriverInfo.fields`, SSH hops (1–5, with `~/.ssh/config` aliases from `ssh.configHosts`) behind a setting row,
+  from `DriverInfo.fields`, SSH behind a setting row (a saved Server to tunnel through, `sshServerId`; its own hops,
+  1–5, with `~/.ssh/config` aliases from `ssh.configHosts`; or "Add a server…", command `projects.newServer`),
   the environment with a sentence of what its protection does, and under "More" (`CommonMoreFold`, open while a field
   in it shows an error) the port and advanced fields, TLS, safe mode, group and colour, and Startup. Inline
   validation, URL paste into the host field or "Fill in from a URL" (`connections.parseUrl`), and "Test"
@@ -103,7 +104,7 @@ open transaction; one refusal keeps the connection open), then shows the welcome
 
 ## Services used
 
-`useCore()` / `FeatureContext.core` (drivers, connections, groups, ssh, knownHosts, prompts, uiState, app.info),
+`useCore()` / `FeatureContext.core` (drivers, connections, groups, ssh, servers, knownHosts, prompts, uiState, app.info),
 `useConnectionsStore` (`refresh`, `upsert`, `opened`, `closed`), `useWorkspaceStore().setActiveConnection`,
 `DialogService` (confirm, prompt), `ToastService`, `PlatformService` (file dialogs, `newWindow`), and the shell's
 registry for rendering `welcomeActions` and `connectionContext` contributions (`composables/menus.ts`).

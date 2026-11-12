@@ -7,6 +7,7 @@ import {
   type PreConnectCommand,
   type SecretKey,
   type SecretPolicy,
+  type Server,
   type SshConfigHost,
   type SshHop,
   type SslConfig,
@@ -133,6 +134,7 @@ export function draftFromConfig(config: ConnectionConfig): FormDraft {
     file: copy.file,
     ssl: copy.ssl,
     ssh: copy.ssh,
+    sshServerId: copy.sshServerId ?? null,
     options: copy.options,
     secretPolicy: copy.secretPolicy,
     // Saving replaces the stored connection, so both travel with every edit (database 1.x §7.2).
@@ -197,6 +199,8 @@ export const useConnectionDraftStore = defineStore('connections.draft', () => {
   /** The secret store can't protect secrets (Linux without a keyring): new secrets default to "ask". */
   const weak = shallowRef(false);
   const sshHosts = shallowRef<SshConfigHost[]>([]);
+  /** The saved Servers a connection can tunnel through (2.55.0), kept current by `servers.changed`. */
+  const servers = shallowRef<Server[]>([]);
   /** For each hop on screen, its index when the form opened (null = added since): stored hop secrets follow it. */
   const hopOrigins = ref<(number | null)[]>([]);
   /** The pre-connect command's variables on screen; the draft's `env` follows them. */
@@ -208,14 +212,16 @@ export const useConnectionDraftStore = defineStore('connections.draft', () => {
     draft.value = null;
     original.value = null;
     // Listed each time the form opens: a driver installed or removed since (WP 5.2) shows as it is now.
-    const [list, info, hosts] = await Promise.all([
+    const [list, info, hosts, saved] = await Promise.all([
       core.drivers.list(),
       core.app.info(),
       core.ssh.configHosts().catch(() => []),
+      core.servers.list().catch(() => []),
     ]);
     drivers.value = list;
     weak.value = info.secretStorage.weak || !info.secretStorage.available;
     sshHosts.value = hosts;
+    servers.value = saved;
     if (request.connectionId !== null) {
       const config = await core.connections.get({ id: request.connectionId });
       original.value = config;
@@ -287,9 +293,30 @@ export const useConnectionDraftStore = defineStore('connections.draft', () => {
     [order[index], order[to]] = [to, index];
     return permute(order);
   }
-  /** Turns SSH on (one empty hop) or off (no hops). */
-  const setSsh = (on: boolean): number[] =>
-    on ? (hopCount() === 0 ? permute([-1]) : identity()) : permute([]);
+  /** Whether the connection tunnels through SSH: its own hops or a saved Server. */
+  const sshOn = computed(() => hopCount() > 0 || Boolean(draft.value?.sshServerId));
+
+  /**
+   * Tunnels through the saved Server `serverId`, or through the connection's own hops (one empty hop when it has none)
+   * for null. The two never go together (`sshRouteConflict`). Returns the hop order for the secret bag.
+   */
+  function setRoute(serverId: string | null): number[] {
+    if (!draft.value) return [];
+    draft.value.sshServerId = serverId;
+    if (serverId !== null) return permute([]);
+    return hopCount() === 0 ? permute([-1]) : identity();
+  }
+
+  /** Turns SSH on (the first saved Server, else one empty hop) or off (neither). */
+  function setSsh(on: boolean): number[] {
+    if (on) return sshOn.value ? identity() : setRoute(servers.value[0]?.id ?? null);
+    if (draft.value) draft.value.sshServerId = null;
+    return permute([]);
+  }
+
+  async function refreshServers(core: CoreClient): Promise<void> {
+    servers.value = await core.servers.list().catch(() => servers.value);
+  }
 
   /** Turns the pre-connect command on (a blank one) or off (none). */
   function setPreConnect(on: boolean): void {
@@ -331,6 +358,8 @@ export const useConnectionDraftStore = defineStore('connections.draft', () => {
     driver,
     weak,
     sshHosts,
+    servers,
+    sshOn,
     hopOrigins,
     envRows,
     passwordFromCommand,
@@ -344,6 +373,8 @@ export const useConnectionDraftStore = defineStore('connections.draft', () => {
     removeHop,
     moveHop,
     setSsh,
+    setRoute,
+    refreshServers,
     setPreConnect,
     addEnv,
     removeEnv,
