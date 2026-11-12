@@ -17,7 +17,7 @@ describe('settings (spec 02 §11)', () => {
       'appearance.lightTheme': 'graphite-light',
       'appearance.darkTheme': 'graphite',
       'appearance.density': 'compact',
-      'appearance.uiFontSize': 13,
+      'appearance.uiFontSize': 14,
       'appearance.shape': 'crisp',
       'appearance.reducedMotion': false,
       'startup.restoreTabs': true,

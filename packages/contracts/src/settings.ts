@@ -39,7 +39,8 @@ export const SettingsSchema = z.object({
   'appearance.lightTheme': ThemeIdSchema.default(DEFAULT_THEME_FOR_KIND.light),
   'appearance.darkTheme': ThemeIdSchema.default(DEFAULT_THEME_FOR_KIND.dark),
   'appearance.density': z.enum(['compact', 'comfortable']).default('compact'),
-  'appearance.uiFontSize': int(11, 16).default(13),
+  // The UI design pass (2026-11-12): body text is 14 px, secondary text 13 px (the type scale's 12/13 step).
+  'appearance.uiFontSize': int(11, 16).default(14),
   // Design-language design §2.3 (DL4): corner radii, independent of the theme.
   'appearance.shape': z.enum(['crisp', 'soft']).default('crisp'),
   // Design-language design §2.4: no motion even when the OS doesn't ask for it (the OS setting is always honoured too).
