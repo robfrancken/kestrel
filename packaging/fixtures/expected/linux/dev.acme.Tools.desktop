@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Acme Tools
+GenericName=Developer Tools
+Comment=Free desktop developer tools
+Exec=acme-tools %U
+Icon=dev.acme.Tools
+Terminal=false
+StartupWMClass=acme-tools
+Categories=Development;Database;
+Keywords=database;sql;ssh;server;deploy;
+MimeType=application/vnd.sqlite3;x-scheme-handler/acme-tools;

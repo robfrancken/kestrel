@@ -1,4 +1,3 @@
-import { execFile } from 'node:child_process';
 import { constants } from 'node:fs';
 import { access, lstat, mkdir, readdir, readFile, realpath, rm, unlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
@@ -10,6 +9,7 @@ import { listenLoopback, listenLoopbackDns, type DnsListener } from '@suite/egre
 import { runtimeInternals } from '#core/runtime/internals';
 import { childEnv } from '#core/runtimes';
 import type { CoreServices } from '#core/services';
+import { execFile } from '#core/util/host';
 import type { SiteCa } from './ca';
 import { systemPaths, systemService, type SystemService } from './changes';
 import { runElevated, type ElevationRunner } from './elevate';

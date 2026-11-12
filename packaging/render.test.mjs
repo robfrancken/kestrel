@@ -7,7 +7,7 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { parseChecksums, renderManifests, writeManifests } from './render.mjs';
+import { parseChecksums, renderLinuxAppData, renderManifests, writeManifests } from './render.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const expectedDir = path.join(here, 'fixtures', 'expected');
@@ -36,6 +36,38 @@ const release = {
   licenseText,
 };
 const manifests = renderManifests(release);
+
+const linuxBrand = {
+  ...brand,
+  appId: 'dev.acme.Tools',
+  applets: {
+    database: { name: 'Ledger', descriptor: 'Databases' },
+    code: { name: 'Sketch', descriptor: 'Run code' },
+    sites: { name: 'Harbor', descriptor: 'Local sites' },
+    deploy: { name: 'Launch', descriptor: 'Servers & deploys' },
+    review: { name: 'Gate', descriptor: 'Test & approve' },
+  },
+};
+const notes = `## Features
+
+- **sites:** Branch sites get their own address (#12)
+- Plans show <every> migration & its risk
+
+## Other changes
+
+- docs: a typo
+`;
+const linuxRelease = {
+  brand: linuxBrand,
+  version: '1.2.0',
+  date: '2026-11-13',
+  owner: 'acme',
+  repo: 'tools',
+  notes,
+};
+const linuxAppData = renderLinuxAppData(linuxRelease);
+const DESKTOP = 'linux/dev.acme.Tools.desktop';
+const METAINFO = 'linux/dev.acme.Tools.metainfo.xml';
 
 const BASE = 'https://github.com/acme/tools/releases/download/v1.2.0';
 const WINGET_ID = 'acme.AcmeTools';
@@ -247,12 +279,13 @@ describe('renderManifests', () => {
     );
   });
 
-  it('matches the reviewed fixtures', () => {
+  it('matches the reviewed fixtures, with the Linux desktop entry and metainfo', () => {
+    const rendered = { ...manifests, ...linuxAppData };
     if (process.env.UPDATE_FIXTURES === '1') {
       rmSync(expectedDir, { recursive: true, force: true });
-      writeManifests(manifests, expectedDir);
+      writeManifests(rendered, expectedDir);
     }
-    for (const [file, content] of Object.entries(manifests))
+    for (const [file, content] of Object.entries(rendered))
       assert.equal(content, readFileSync(path.join(expectedDir, file), 'utf8'), file);
   });
 
@@ -268,5 +301,84 @@ describe('renderManifests', () => {
     } finally {
       rmSync(out, { recursive: true, force: true });
     }
+  });
+});
+
+describe('renderLinuxAppData', () => {
+  const desktop = linuxAppData[DESKTOP];
+  const metainfo = linuxAppData[METAINFO];
+  const entry = (key) =>
+    desktop
+      .split('\n')
+      .find((line) => line.startsWith(`${key}=`))
+      ?.slice(key.length + 1);
+
+  it('names both files after the app id', () => {
+    assert.deepEqual(Object.keys(linuxAppData).sort(), [DESKTOP, METAINFO]);
+  });
+
+  it('starts the app from its desktop entry, under its own icon and window class', () => {
+    assert.equal(entry('Name'), 'Acme Tools');
+    assert.equal(entry('Exec'), 'acme-tools %U');
+    assert.equal(entry('Icon'), 'dev.acme.Tools');
+    assert.equal(entry('StartupWMClass'), 'acme-tools');
+    assert.equal(entry('Categories'), 'Development;Database;');
+  });
+
+  it('opens the files and links electron-builder registers', () => {
+    assert.equal(entry('MimeType'), 'application/vnd.sqlite3;x-scheme-handler/acme-tools;');
+  });
+
+  it('describes the app for software centres', () => {
+    assert.match(metainfo, /<id>dev\.acme\.Tools<\/id>/);
+    assert.match(metainfo, /<launchable type="desktop-id">dev\.acme\.Tools\.desktop<\/launchable>/);
+    assert.match(metainfo, /<metadata_license>CC0-1\.0<\/metadata_license>/);
+    assert.match(metainfo, /<project_license>MIT<\/project_license>/);
+    assert.match(metainfo, /<developer id="io\.github\.acme">/);
+    assert.match(metainfo, /<url type="homepage">https:\/\/acme\.example<\/url>/);
+    assert.match(metainfo, /<url type="bugtracker">https:\/\/github\.com\/acme\/tools\/issues<\/url>/);
+    assert.match(metainfo, /<url type="vcs-browser">https:\/\/github\.com\/acme\/tools<\/url>/);
+    assert.match(metainfo, /<content_rating type="oars-1\.1"\/>/);
+    assert.match(metainfo, /<li>Harbor: Local sites<\/li>/);
+  });
+
+  it('shows screenshots from the tagged repository, by absolute URL', () => {
+    const images = [...metainfo.matchAll(/<image>([^<]+)<\/image>/g)].map((match) => match[1]);
+    assert.equal(images.length, 6);
+    for (const image of images)
+      assert.match(
+        image,
+        /^https:\/\/raw\.githubusercontent\.com\/acme\/tools\/v1\.2\.0\/docs\/site\/public\/screenshots\/[a-z-]+-light\.png$/,
+      );
+    assert.match(metainfo, /<screenshot type="default">/);
+  });
+
+  it('lists the release with its features and fixes, escaped', () => {
+    assert.match(metainfo, /<release version="1\.2\.0" date="2026-11-13">/);
+    assert.match(metainfo, /<li>Branch sites get their own address<\/li>/);
+    assert.match(metainfo, /<li>Plans show &lt;every&gt; migration &amp; its risk<\/li>/);
+    assert.doesNotMatch(metainfo, /a typo/);
+    assert.doesNotMatch(
+      renderLinuxAppData({ ...linuxRelease, notes: undefined })[METAINFO],
+      /<description>\s*<ul>\s*<li>Branch/,
+    );
+  });
+
+  it('escapes every brand value in the XML', () => {
+    const odd = renderLinuxAppData({ ...linuxRelease, brand: { ...linuxBrand, name: 'A & <B>' } })[METAINFO];
+    assert.match(odd, /<name>A &amp; &lt;B&gt;<\/name>/);
+    assert.doesNotMatch(odd, /<B>/);
+  });
+
+  it('refuses values that would break either file', () => {
+    assert.throws(() =>
+      renderLinuxAppData({ ...linuxRelease, brand: { ...linuxBrand, name: 'A\nExec=evil' } }),
+    );
+    assert.throws(() => renderLinuxAppData({ ...linuxRelease, version: '1.2.0"/>' }));
+    assert.throws(() => renderLinuxAppData({ ...linuxRelease, date: 'today' }));
+    assert.throws(() => renderLinuxAppData({ ...linuxRelease, owner: 'a/b' }));
+    assert.throws(() =>
+      renderLinuxAppData({ ...linuxRelease, brand: { ...linuxBrand, appId: 'not an id' } }),
+    );
   });
 });

@@ -1,4 +1,3 @@
-import { spawn } from 'node:child_process';
 import { chmod, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -47,6 +46,7 @@ import { redact } from '#core/server/logger';
 import type { CoreServices, Logger } from '#core/services';
 import type { SiteRecord } from '#core/store/types';
 import { writeAtomically } from '#core/util/atomic-write';
+import { spawn } from '#core/util/host';
 import { redactTexts } from '#core/util/redact';
 import { cutUtf8 } from '#core/util/utf8';
 import { nativeServiceOf } from '../native/service';

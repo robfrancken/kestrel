@@ -1,9 +1,9 @@
-import { execFile } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 
 import type { NodeSource, PhpSource, RuntimeWrapper } from '@suite/contracts';
 
+import { execFile } from '#core/util/host';
 import { isAbsoluteProgram } from '#core/util/which';
 import { compareVersions } from './constraints';
 import { childEnv } from './env';

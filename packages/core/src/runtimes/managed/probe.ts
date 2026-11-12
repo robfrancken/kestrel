@@ -1,7 +1,6 @@
-import { execFile } from 'node:child_process';
-
 import type { ManagedRuntimeKind } from '@suite/contracts';
 
+import { execFile } from '#core/util/host';
 import { windowsSystemProgram } from '#core/util/which';
 
 import { childEnv } from '../env';

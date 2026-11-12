@@ -1,10 +1,10 @@
-import { execFile } from 'node:child_process';
 import { homedir } from 'node:os';
 import path from 'node:path';
 
 import type { ContainerRuntimeState, ContainerTool } from '@suite/contracts';
 
 import { childEnv, withRuntimePath } from '#core/runtimes';
+import { execFile } from '#core/util/host';
 import { realFileSystem, which, type ToolFileSystem } from '#core/util/which';
 
 // The user's own container runtime (local sites design §8, plan §3.4), for `code`'s docker target and a site's

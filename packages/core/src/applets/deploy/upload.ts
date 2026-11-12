@@ -1,8 +1,8 @@
-import { spawn } from 'node:child_process';
 import type { Readable } from 'node:stream';
 
 import { DEPLOY_PLAN_COMMITS_MAX, suiteError, toolData, type DeployCommit } from '@suite/contracts';
 
+import { spawn } from '#core/util/host';
 import { findGit, gitEnv, rawBlobOptions, runGit } from '#core/util/local-git';
 import { TarCheck, type TarSummary } from './tar-check';
 

@@ -1,5 +1,6 @@
-import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
+import type { ChildProcess, SpawnOptions } from 'node:child_process';
 
+import { cancelSignal, currentSandbox, spawn } from '#core/util/host';
 import { windowsSystemProgram } from '#core/util/which';
 
 // Child processes a job can cancel as a whole (spec 01 §4.9): a tool like pg_dump may start helpers of its own, so
@@ -29,8 +30,9 @@ function signalGroup(pid: number, signal: NodeJS.Signals): void {
 }
 
 /**
- * Kills `child` and its descendants: SIGTERM to the process group, then SIGKILL after `graceMs` if it hasn't exited.
- * On Windows, `taskkill /T /F`.
+ * Kills `child` and its descendants: SIGTERM to the process group (SIGINT from a Flatpak, which flatpak-spawn passes on
+ * to the host program's group: cancelSignal), then SIGKILL after `graceMs` if it hasn't exited. On Windows,
+ * `taskkill /T /F`.
  */
 export function killProcessTree(child: ChildProcess, graceMs = 500): void {
   if (child.pid !== undefined) killPidTree(child.pid, graceMs);
@@ -50,7 +52,7 @@ export function killPidTree(pid: number, graceMs = 500): void {
     taskkill(pid);
     return;
   }
-  signalGroup(pid, 'SIGTERM');
+  signalGroup(pid, cancelSignal(currentSandbox()));
   // The group may outlive the leader, so the follow-up SIGKILL goes to the group either way.
   const timer = setTimeout(() => signalGroup(pid, 'SIGKILL'), graceMs);
   timer.unref();

@@ -1,6 +1,8 @@
 import { readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 
+import { currentSandbox, sandboxView } from './host';
+
 // One PATH search for every local program the core starts (the backup and restore tools, the pre-connect command, PHP,
 // the editor), and what a program path a user configured may be (ROB-121).
 
@@ -10,17 +12,18 @@ export interface ToolFileSystem {
   list: (dir: string) => string[];
 }
 
+/** This machine's file system, as the programs the core starts see it: from a Flatpak, the host's (host.ts). */
 export const realFileSystem: ToolFileSystem = {
   isFile: (file) => {
     try {
-      return statSync(file).isFile();
+      return statSync(sandboxView(file, currentSandbox())).isFile();
     } catch {
       return false;
     }
   },
   list: (dir) => {
     try {
-      return readdirSync(dir);
+      return readdirSync(sandboxView(dir, currentSandbox()));
     } catch {
       return [];
     }
