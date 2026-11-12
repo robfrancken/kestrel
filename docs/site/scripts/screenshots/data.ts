@@ -11,6 +11,7 @@ import {
   runCommand,
   showOpenAnything,
   typeInto,
+  waitOutToast,
   type Scene,
 } from './harness.ts';
 
@@ -114,13 +115,6 @@ async function openSqlFile(page: Page, path: string): Promise<void> {
   await page.getByTestId('shell.dialog.input').fill(path);
   await press(page, 'shell.dialog.confirm');
   await page.getByTestId('query.file.bar.format').waitFor();
-}
-
-/** Waits for the toast that just appeared to time out, so it doesn't cover the screen. */
-async function waitOutToast(page: Page): Promise<void> {
-  const toast = page.locator('[data-sonner-toast]').first();
-  await toast.waitFor();
-  await toast.waitFor({ state: 'detached', timeout: 30_000 });
 }
 
 /** Puts `text` on the clipboard, as a copy from a spreadsheet would. */
