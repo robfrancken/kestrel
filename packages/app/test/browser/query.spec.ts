@@ -152,7 +152,7 @@ test(
     await focusEditorAt(page, 'end');
     const started = Date.now();
     await page.keyboard.press('ControlOrMeta+Shift+Enter');
-    await expect(page.getByTestId('query.results.summary')).toContainText('Finished', { timeout: 60_000 });
+    await expect(page.getByTestId('query.results.summary')).toContainText(' rows in ', { timeout: 60_000 });
     const streamMs = Date.now() - started;
     const counts = new Set(await page.evaluate(() => (window as unknown as TestWindow).__liveCounts ?? []));
     await expect(page.locator('[data-testid$=".count"]').first()).toContainText('1,000,000 rows');

@@ -57,6 +57,7 @@ const SCENES: Scene[] = [
     open: async (page) => {
       await openSqlite(page);
       await openTable(page, 'customers');
+      await page.getByTestId('tableBrowser.header.more').click();
       await page.getByTestId('tableBrowser.toolbar.structure').click();
       await expect(page.getByTestId('structure.loaded')).toBeAttached();
     },

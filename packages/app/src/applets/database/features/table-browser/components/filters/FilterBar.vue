@@ -75,7 +75,7 @@ function clear(): void {
 
 <template>
   <section
-    class="bg-surface-2 flex max-h-64 flex-col gap-2 overflow-auto border-line border-b px-2 py-2"
+    class="bg-surface-2 mx-5 mb-2 flex max-h-64 flex-col gap-2 overflow-auto rounded-lg px-3 py-2"
     :aria-label="t('tableBrowser.filters.label')"
     data-testid="tableBrowser.filters"
   >

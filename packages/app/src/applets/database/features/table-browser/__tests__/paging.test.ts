@@ -258,10 +258,13 @@ describe('toolbar', () => {
   it('has its buttons, the Structure button and the tableToolbar contributions', async () => {
     app = await mountTable({ features: [{ feature: toolbarFeature, applet: 'database' }] });
     await openTable(app, sqliteRef('orders'));
-    for (const id of ['refresh', 'filters', 'columns', 'addRow', 'duplicate', 'delete', 'structure'])
+    for (const id of ['refresh', 'filters', 'columns', 'addRow', 'duplicate', 'delete'])
       expect(byTestId(`tableBrowser.toolbar.${id}`), id).not.toBeNull();
-    expect(byTestId('tableBrowser.toolbar.contribution.transfer.export')).not.toBeNull();
     expect(byTestId('tableBrowser.toolbar.pending')).toBeNull();
+    // UI-4b: Structure and the contributions sit in the header's ··· menu.
+    await click('tableBrowser.header.more');
+    await waitFor('tableBrowser.toolbar.structure');
+    expect(byTestId('tableBrowser.toolbar.contribution.transfer.export')).not.toBeNull();
   });
 
   // #79: the contributions see the applied filters and sort, as plain data that can cross the message port.
@@ -292,6 +295,7 @@ describe('toolbar', () => {
   it('hides Structure when structure.open is missing', async () => {
     app = await mountTable();
     await openTable(app, sqliteRef('orders'));
+    expect(byTestId('tableBrowser.header.more')).toBeNull();
     expect(byTestId('tableBrowser.toolbar.structure')).toBeNull();
   });
 

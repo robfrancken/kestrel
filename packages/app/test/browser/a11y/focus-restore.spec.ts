@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 
 import { openApp, test, type MockApp } from '../_harness';
-import { activate, isFocused, openByKeyboard, openTableByKeyboard, tabTo } from './keyboard';
+import { activate, activateMenuItem, isFocused, openByKeyboard, openTableByKeyboard, tabTo } from './keyboard';
 
 test.describe.configure({ timeout: 150_000 });
 
@@ -58,12 +58,12 @@ test('dialogs, menus and Open Anything give focus back in a workspace', async ({
   await focused(page, 'explorer.tree');
 
   await openTableByKeyboard(page, 'customers');
-  // The export dialog from the table toolbar.
-  await activate(page, 'tableBrowser.toolbar.contribution.transfer.export');
+  // The export dialog from the table header's ··· menu (UI-4b): the focus goes back to the menu's button.
+  await activateMenuItem(page, 'tableBrowser.header.more', 'tableBrowser.toolbar.contribution.transfer.export');
   await expect(page.getByTestId('transfer.export.dialog')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('transfer.export.dialog')).toBeHidden();
-  await focused(page, 'tableBrowser.toolbar.contribution.transfer.export');
+  await focused(page, 'tableBrowser.header.more');
 
   // The filter SQL dialog.
   await activate(page, 'tableBrowser.toolbar.filters');

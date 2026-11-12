@@ -6,11 +6,12 @@ import { computed, onBeforeUnmount, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import {
+  describeChanges,
   PasteRowsDialog,
   pasteRowsLabels,
   ReviewDialog,
+  reviewLabels,
   visibleEditColumns,
-  type ReviewLabels,
 } from '#app/shared/edits';
 import {
   applyLayout,
@@ -20,6 +21,7 @@ import {
   type ColumnLayout,
 } from '#app/shared/grid/column-layout';
 import { gridLabels } from '#app/shared/grid/labels';
+import { useConnectionsStore } from '#app/shell/stores/connections';
 import type { MenuContext } from '#app/shell/types';
 import { useShellInternal } from '#app/shell/use-shell';
 import { formatCount } from '../composables/display';
@@ -102,17 +104,20 @@ function runAction(id: string, args: unknown): void {
 
 const pending = computed(() => editing.edits.pending.value);
 const filterLocked = computed(() => !complete.value || editing.locksView.value);
-const reviewLabels = computed<ReviewLabels>(() => ({
-  title: t('query.edits.reviewDialog.title'),
-  description: t('query.edits.reviewDialog.description', {
+const connections = useConnectionsStore();
+const labelsOfReview = computed(() => {
+  const config = connections.byId(props.tab.connectionId);
+  return reviewLabels(t, 'query.edits.reviewDialog', {
+    count: pending.value,
     table: props.entry.info.editable?.table.name ?? '',
-  }),
-  commit: t('query.edits.reviewDialog.commit', { count: formatCount(pending.value) }, pending.value),
-  discard: t('query.edits.reviewDialog.discard', { count: formatCount(pending.value) }, pending.value),
-  cancel: t('query.edits.reviewDialog.cancel'),
-  warnings: t('query.edits.reviewDialog.warnings'),
-  loading: t('query.edits.reviewDialog.loading'),
-}));
+    database: config?.name ?? '',
+    environment: config?.environment ?? null,
+  });
+});
+const reviewChanges = computed(() => {
+  const state = editing.review.review.value;
+  return state ? describeChanges(state, editing.edits.columns()) : [];
+});
 const warnings = computed(() =>
   (editing.review.review.value?.warnings ?? []).map((warning) =>
     t(`query.edits.reviewDialog.warning.${warning.code}`, {
@@ -301,10 +306,11 @@ onBeforeUnmount(() => {
     <ReviewDialog
       :open="editing.review.open.value"
       :statements="editing.review.review.value?.statements ?? []"
+      :changes="reviewChanges"
       :warnings="warnings"
       :error="editing.review.error.value"
       :dialect="tab.dialect()"
-      :labels="reviewLabels"
+      :labels="labelsOfReview"
       :loading="editing.review.loading.value"
       :busy="editing.review.busy.value"
       @commit="editing.commit()"

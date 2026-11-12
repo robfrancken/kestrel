@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Pin, PinOff } from '@lucide/vue';
-import { CommonButton, CommonSpinner } from '@suite/ui-kit';
+import { CommonButton, CommonSpinner, CommonStatusLine, type CommonStatusTone } from '@suite/ui-kit';
 import { computed, defineAsyncComponent, onBeforeUnmount, shallowRef, watch } from 'vue';
 import { I18nT, useI18n } from 'vue-i18n';
 
@@ -14,9 +14,10 @@ import { PLAN_TAB } from '../plan/flow';
 import MessagesTab from './MessagesTab.vue';
 import ResultTab from './ResultTab.vue';
 
-// The results area (WP 2.3 item 4): a sub-tab per row-returning statement (pinned ones from earlier runs first), the
-// open result views other features contribute (WP 5.15), the visual plan once there is one (WP 5.9), and Messages; a
-// live row count and elapsed time while the run streams, and why a run couldn't start.
+// The results area (WP 2.3 item 4): the run's status line first (UI-4b: a live row count and elapsed time while the
+// run streams, then "3 rows in 34 ms"), a sub-tab per row-returning statement (pinned ones from earlier runs first),
+// the open result views other features contribute (WP 5.15), the visual plan once there is one (WP 5.9), and
+// Messages; and why a run couldn't start.
 const props = withDefaults(
   defineProps<{
     tab: QueryTab;
@@ -86,7 +87,20 @@ const TAB_CLASS = {
 } as const;
 
 /** The finished run's dot: success, danger for errors, warning when cancelled. */
-const DOT: Record<string, string> = { ok: 'bg-success', error: 'bg-danger', cancelled: 'bg-warning' };
+const TONE: Record<string, CommonStatusTone> = { ok: 'success', error: 'danger', cancelled: 'warning' };
+
+/** The finished run in words (UI-4b, board NebQuery): "3 rows in 34 ms" for one result, else how it ended. */
+const summary = computed(() => {
+  const finished = run.value;
+  const results = finished?.results ?? [];
+  const only = results.length === 1 ? results[0] : undefined;
+  if (finished?.status === 'ok' && only) {
+    const n = only.source.rowCount.value;
+    return { key: 'query.results.summary.rows', rows: t('query.results.rows', { n: formatCount(n) }, n) };
+  }
+  const status = finished?.status === 'error' || finished?.status === 'cancelled' ? finished.status : 'ok';
+  return { key: `query.results.summary.${status}`, rows: '' };
+});
 
 const select = (id: string): void => {
   props.tab.flow.select(id);
@@ -113,7 +127,32 @@ function onKey(event: KeyboardEvent): void {
 
 <template>
   <div class="flex h-full min-h-0 flex-col" data-testid="query.resultsArea">
-    <div class="border-line flex h-9 shrink-0 items-center gap-2 border-b px-2">
+    <div
+      v-if="running || run?.finished"
+      class="text-text-2 flex min-h-9 shrink-0 items-center gap-2 px-6 pt-2 tabular-nums"
+    >
+      <template v-if="running">
+        <CommonSpinner class="size-3.5" aria-hidden="true" />
+        <span role="status" data-testid="query.results.progress">
+          {{
+            liveRows === null
+              ? t('query.results.running')
+              : t('query.results.runningRows', { n: formatCount(liveRows) }, liveRows)
+          }}
+        </span>
+        <span v-if="readProgress" data-testid="query.run.progress">{{ readProgress }}</span>
+        <span class="font-mono" data-testid="query.results.elapsed">{{ elapsed }}</span>
+      </template>
+      <CommonStatusLine v-else-if="run" :tone="TONE[run.status] ?? 'neutral'">
+        <I18nT :keypath="summary.key" tag="span" scope="global" data-testid="query.results.summary">
+          <template #rows>{{ summary.rows }}</template>
+          <template #duration>
+            <span class="font-mono">{{ formatDuration(run.durationMs ?? 0, t) }}</span>
+          </template>
+        </I18nT>
+      </CommonStatusLine>
+    </div>
+    <div class="border-line flex h-9 shrink-0 items-center gap-2 border-b px-4">
       <div
         class="flex h-full min-w-0 flex-1 items-stretch gap-3 overflow-x-auto"
         role="tablist"
@@ -190,41 +229,6 @@ function onKey(event: KeyboardEvent): void {
         <PinOff v-if="activeEntry.pinned" class="size-3" aria-hidden="true" />
         <Pin v-else class="size-3" aria-hidden="true" />
       </CommonButton>
-      <div class="text-text-2 text-data flex shrink-0 items-center gap-2 px-2 tabular-nums">
-        <template v-if="running">
-          <CommonSpinner class="size-3.5" aria-hidden="true" />
-          <span role="status" data-testid="query.results.progress">
-            {{
-              liveRows === null
-                ? t('query.results.running')
-                : t('query.results.runningRows', { n: formatCount(liveRows) }, liveRows)
-            }}
-          </span>
-          <span v-if="readProgress" data-testid="query.run.progress">{{ readProgress }}</span>
-          <span class="font-mono" data-testid="query.results.elapsed">{{ elapsed }}</span>
-        </template>
-        <template v-else-if="run?.finished">
-          <span
-            class="size-[7px] shrink-0 rounded-full"
-            :class="DOT[run.status] ?? 'bg-neutral'"
-            aria-hidden="true"
-          />
-          <I18nT
-            keypath="query.results.summary"
-            tag="span"
-            scope="global"
-            data-testid="query.results.summary"
-          >
-            <template #status>{{ t(`query.results.finished.${run.status}`) }}</template>
-            <template #separator>
-              <span class="text-text-3" aria-hidden="true">{{ t('query.results.separator') }}</span>
-            </template>
-            <template #duration>
-              <span class="font-mono">{{ formatDuration(run.durationMs ?? 0, t) }}</span>
-            </template>
-          </I18nT>
-        </template>
-      </div>
     </div>
     <div v-if="tab.failure.value" class="grid gap-2 p-3" data-testid="query.runError">
       <p v-if="tab.failure.value.code === 'READ_ONLY_VIOLATION'" class="text-sm">

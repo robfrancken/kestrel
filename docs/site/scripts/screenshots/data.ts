@@ -205,6 +205,8 @@ export const SCENES: Scene[] = [
       await stageEdits(page);
       await page.getByTestId('grid.viewport').focus();
       await page.keyboard.press('ControlOrMeta+S');
+      await page.getByTestId('edits.review.change').first().waitFor();
+      await page.getByTestId('edits.review.sqlFold.toggle').click();
       await page.getByTestId('edits.review.sql').getByText('DELETE').first().waitFor();
     },
   },
@@ -467,6 +469,7 @@ export const SCENES: Scene[] = [
       await openProdEu(page);
       await openTable(page, 'public', 'orders');
       await sortBy(page, 'ordered_at', 'DESC');
+      await page.getByTestId('tableBrowser.header.more').click();
       await page.getByTestId('tableBrowser.toolbar.contribution.transfer.export').click();
       await page.getByTestId('transfer.export.dialog').waitFor();
     },
@@ -500,6 +503,7 @@ export const SCENES: Scene[] = [
     async run(page) {
       await openProdEu(page);
       await openTable(page, 'public', 'orders');
+      await page.getByTestId('tableBrowser.header.more').click();
       await page.getByTestId('tableBrowser.toolbar.contribution.transfer.export').click();
       await typeInto(page, 'transfer.export.path', '/Users/me/exports/orders.csv');
       await press(page, 'transfer.export.start');

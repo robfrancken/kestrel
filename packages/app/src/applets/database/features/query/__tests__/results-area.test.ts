@@ -108,12 +108,24 @@ describe('results area', () => {
     expect(w.find('[data-testid="query.run.progress"]').exists()).toBe(false);
   });
 
-  it('builds the finished summary from query.results.summary, the separator hidden from screen readers', () => {
-    const run = { results: [], messages: [], finished: true, startedAt: 0, status: 'ok', durationMs: 12 };
-    const summary = render(run).get('[data-testid="query.results.summary"]');
-    expect(text(summary)).toBe('Finished · 12 ms');
-    const separator = summary.findAll('[aria-hidden="true"]').filter((el) => el.text().trim() === '·');
-    expect(separator).toHaveLength(1);
+  it('says how the run ended in words, with its tone (UI-4b: "3 rows in 34 ms")', () => {
+    const finished = { messages: [], finished: true, startedAt: 0, durationMs: 34 };
+    const result = { info: { resultId: 'r2' }, pinned: false, title: 'SELECT … orders', source: { rowCount: { value: 3 } } };
+    const summary = (run: RunLike): string => text(render(run).get('[data-testid="query.results.summary"]'));
+    const tone = (): string | undefined => wrapper?.get('[data-slot="status-line"]').attributes('data-tone');
+
+    expect(summary({ ...finished, results: [result], status: 'ok' })).toBe('3 rows in 34 ms');
+    expect(tone()).toBe('success');
+    wrapper?.unmount();
+    expect(summary({ ...finished, results: [], status: 'ok' })).toBe('Finished in 34 ms');
+    wrapper?.unmount();
+    expect(summary({ ...finished, results: [result, result], status: 'ok' })).toBe('Finished in 34 ms');
+    wrapper?.unmount();
+    expect(summary({ ...finished, results: [], status: 'error' })).toBe('Finished with errors in 34 ms');
+    expect(tone()).toBe('danger');
+    wrapper?.unmount();
+    expect(summary({ ...finished, results: [], status: 'cancelled' })).toBe('Cancelled after 34 ms');
+    expect(tone()).toBe('warning');
     wrapper?.unmount();
 
     // The word order is the translation's.
@@ -121,12 +133,14 @@ describe('results area', () => {
       ...catalog,
       query: {
         ...catalog.query,
-        results: { ...catalog.query.results, summary: '{duration} {separator} {status}' },
+        results: {
+          ...catalog.query.results,
+          summary: { ...catalog.query.results.summary, ok: '{duration}: finished' },
+        },
       },
     };
-    expect(text(render(run, reordered).get('[data-testid="query.results.summary"]'))).toBe(
-      '12 ms · Finished',
-    );
+    const run = { ...finished, results: [], status: 'ok' };
+    expect(text(render(run, reordered).get('[data-testid="query.results.summary"]'))).toBe('34 ms: finished');
   });
 
   it('gives the underline tabs no hover fill, in light or dark themes', () => {
