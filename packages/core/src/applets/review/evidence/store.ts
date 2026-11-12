@@ -98,9 +98,9 @@ export function decodeImage(data: string): Uint8Array {
 
 export function createEvidence(
   deps: ReviewDeps,
-  sessions: Pick<Sessions, 'live' | 'changed' | 'view'>,
+  sessions: Pick<Sessions, 'live' | 'changed' | 'view' | 'announce'>,
 ): Evidence {
-  const { store, events, logger, evidenceDir } = deps;
+  const { store, logger, evidenceDir } = deps;
   const notFound = () => suiteError('NOT_FOUND', 'That screenshot was not found');
 
   let queue: Promise<unknown> = Promise.resolve();
@@ -118,8 +118,7 @@ export function createEvidence(
   };
 
   const changed = (sessionIds: Iterable<string>): void => {
-    for (const sessionId of new Set(sessionIds))
-      events.broadcast('review.sessions.changed', { sessionId, reason: 'updated' });
+    for (const sessionId of new Set(sessionIds)) sessions.announce(sessionId, 'updated');
   };
 
   /** Removes the rows, then their files, and tells the windows their sessions changed. */

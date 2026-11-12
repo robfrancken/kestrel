@@ -36,10 +36,13 @@ export function reviewBrowsers(core: CoreServices): Browsers {
   });
   services.set(core, browsers);
   const unsubscribe = core.main.on('main.reviewWindow.changed', (change) => browsers.changed(change));
+  // A window closes once its session is started over or its target changes, so it never shows a stale one.
+  const unsubscribeSessions = review.sessions.onChanged((sessionId) => browsers.sessionChanged(sessionId));
   onLifecycle(core, {
     releaseOrigin: (origin) => browsers.releaseOrigin(origin),
     close: () => {
       unsubscribe();
+      unsubscribeSessions();
       void browsers.closeAll().catch(() => undefined);
     },
   });

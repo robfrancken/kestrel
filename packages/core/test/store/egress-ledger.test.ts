@@ -72,6 +72,9 @@ describe.each(STORES)('%s store: egress ledger', (_name, make) => {
       { kind: 'update' },
       { kind: 'tunnel', id: 't1' },
       { kind: 'site', id: 'site-1' },
+      { kind: 'reviewWindow', id: 'w1' },
+      { kind: 'sync', id: 'sync-1' },
+      { kind: 'registry', id: 'registry-1' },
     ];
     for (const source of sources) f.store.egressLedger.record(use({ purpose: purpose(source) }));
     expect(

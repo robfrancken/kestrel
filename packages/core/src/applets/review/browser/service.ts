@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { isIPv6 } from 'node:net';
 
 import {
   BROWSER_BLOCKED_MAX,
@@ -18,6 +19,7 @@ import {
   type ReviewBrowser,
   type ReviewCaptureSummary,
   type ReviewEvidence,
+  type ReviewTarget,
 } from '@suite/contracts';
 import type { EgressGate } from '@suite/egress';
 import type { z } from 'zod';
@@ -104,6 +106,8 @@ export interface Browsers {
   list(origin: OriginPort): ReviewBrowser[];
   /** Main's main.reviewWindow.changed. */
   changed(change: unknown): void;
+  /** A session changed (Sessions.onChanged): its window closes once the session is started over or retargeted. */
+  sessionChanged(sessionId: string): void;
   releaseOrigin(origin: OriginPort): Promise<void>;
   closeAll(): Promise<void>;
 }
@@ -113,6 +117,8 @@ interface Window {
   sessionId: string;
   origin: OriginPort;
   repository: RepoRef;
+  /** The session's target the window was opened for: it closes when the session's changes. */
+  sessionTarget: ReviewTarget;
   /** The target's own host, which the repository's remembered hosts never take away. */
   target: BrowserHost;
   url: string;
@@ -128,6 +134,14 @@ interface Window {
 const PROXY_NOTICES_PER_SECOND = 10;
 
 const owner = (id: string): EgressSource => ({ kind: 'reviewWindow', id });
+/** The branch sites' Run locally runs a pull request as (review's pullBranch). */
+const pullBranch = (number: number): string => `pr-${number}`;
+
+const sameTarget = (a: ReviewTarget, b: ReviewTarget): boolean => {
+  if (a.kind === 'url' && b.kind === 'url') return a.url === b.url;
+  if (a.kind === 'site' && b.kind === 'site') return a.branch === b.branch && a.siteId === b.siteId;
+  return a.kind === b.kind;
+};
 const refused = (reason: 'noTarget' | 'notCovered' | 'tooMany', message: string, host?: string) =>
   suiteError('INVALID_INPUT', message, { data: { reason, ...(host === undefined ? {} : { host }) } });
 
@@ -241,13 +255,23 @@ export function createBrowsers(deps: BrowserDeps): Browsers {
 
   /**
    * Where the session tests: its URL, or its branch site's while it serves. A site target is the session's own branch
-   * site only: a site of another branch, a main site or an unknown id is no target.
+   * site only: its pull request's branch, in the session's Project (and its environment, when it names one). The
+   * renderer chose both the branch and the site, so a site of another branch, Project or environment, a main site or
+   * an unknown id is no target (security review of #585).
    */
   async function targetUrl(row: ReviewSessionRow): Promise<URL | null> {
     const { target } = row;
     if (target.kind === 'url') return URL.parse(target.url);
-    if (target.kind !== 'site' || target.siteId === null) return null;
-    if (deps.store.sites.get(target.siteId)?.branch?.name !== target.branch) return null;
+    if (target.kind !== 'site' || target.siteId === null || target.branch !== pullBranch(row.number))
+      return null;
+    const site = deps.store.sites.get(target.siteId);
+    if (
+      site?.branch?.name !== target.branch ||
+      row.projectId === null ||
+      site.projectId !== row.projectId ||
+      (row.environmentKey !== null && site.environmentKey !== row.environmentKey)
+    )
+      return null;
     const served = await deps.siteUrl(target.siteId);
     return served === null ? null : URL.parse(served);
   }
@@ -280,7 +304,17 @@ export function createBrowsers(deps: BrowserDeps): Browsers {
     const second = Math.floor(deps.now().getTime() / 1_000);
     if (w.notices.second !== second) w.notices = { second, count: 0 };
     if (++w.notices.count > PROXY_NOTICES_PER_SECOND) return;
-    changed({ browserId: windowId, reason: 'blocked', ...target });
+    // The proxy gives an IPv6 address bare; the window lists it as a URL writes it, in brackets.
+    const host = isIPv6(target.host) ? `[${target.host}]` : target.host;
+    changed({ browserId: windowId, reason: 'blocked', host, port: target.port });
+  }
+
+  /** Closes a window the core stopped serving, and tells the app window that opened it. */
+  async function retire(w: Window): Promise<void> {
+    const dropped = drop(w);
+    await deps.main.close({ browserId: w.id }).catch(() => undefined);
+    await dropped;
+    deps.emit(w.origin, { browserId: w.id, reason: 'closed' });
   }
 
   return {
@@ -331,6 +365,7 @@ export function createBrowsers(deps: BrowserDeps): Browsers {
         sessionId: row.id,
         origin,
         repository: row.repository,
+        sessionTarget: row.target,
         target,
         url: elideUrl(url.href),
         loopback: loopback ? [`${target.host}:${target.port}`] : [],
@@ -466,6 +501,19 @@ export function createBrowsers(deps: BrowserDeps): Browsers {
     list: (origin) => [...windows.values()].filter((w) => w.origin.id === origin.id).map(view),
 
     changed,
+
+    sessionChanged(sessionId) {
+      for (const w of [...windows.values()].filter((found) => found.sessionId === sessionId)) {
+        let row: ReviewSessionRow | null;
+        try {
+          row = deps.session(sessionId);
+        } catch {
+          // Started over or removed.
+          row = null;
+        }
+        if (row === null || !sameTarget(row.target, w.sessionTarget)) void retire(w).catch(() => undefined);
+      }
+    },
 
     async releaseOrigin(origin) {
       for (const w of [...windows.values()].filter((found) => found.origin.id === origin.id)) {
