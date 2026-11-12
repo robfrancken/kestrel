@@ -22,6 +22,7 @@
     },
     "onThisPage": "On this page:",
     "more": "More: {names}",
+    "details": "Details",
     "pageDescription": {
       "general": "How {brand} starts, updates and talks to you. These apply to this computer.",
       "appearance": "Themes, colours and how dense things look.",
@@ -114,29 +115,29 @@
       "general": {
         "language": {
           "label": "Language",
-          "description": "The language of menus, dialogs and messages, in every window, from the moment you pick it. Anything not yet translated shows in English. Data from your databases and servers is never translated."
+          "description": "Menus, dialogs and messages; your data is never translated."
         }
       },
       "appearance": {
         "theme": {
           "label": "Theme",
-          "description": "Light or dark, in every window. System follows your operating system's light or dark mode, and switches when it does."
+          "description": "Light, dark, or the same as your operating system."
         },
         "density": {
           "label": "Density",
-          "description": "Spacing of rows, lists and controls in every window. Compact fits more on screen; Comfortable gives each row more room."
+          "description": "How much room rows, lists and controls get."
         },
         "shape": {
           "label": "Shape",
-          "description": "Corners of controls, menus and dialogs in every window. Crisp keeps them tight; Soft rounds them more."
+          "description": "How round the corners of controls, menus and dialogs are."
         },
         "uiFontSize": {
           "label": "Interface font size",
-          "description": "Text size of menus, lists and dialogs in every window, in pixels. The SQL editor and the data grid have their own font sizes."
+          "description": "Text size of menus, lists and dialogs; editors and grids have their own."
         },
         "reducedMotion": {
           "label": "Reduce motion",
-          "description": "Turns off animations in every window, even when your operating system allows them. Off follows your operating system's reduce-motion setting."
+          "description": "Turn off animations; off follows your operating system's setting."
         },
         "lightTheme": {
           "label": "Light theme",
@@ -150,57 +151,59 @@
       "startup": {
         "restoreTabs": {
           "label": "Restore tabs on startup",
-          "description": "When {brand} starts, reopen the tabs each window had open when it last closed. Off starts each window without tabs, except query files with unsaved changes: those always come back."
+          "description": "Pick up where you left off in each window."
         }
       },
       "updates": {
         "autoCheck": {
           "label": "Check for updates",
-          "description": "Ask GitHub for a newer version shortly after {brand} starts and every 6 hours. Where {brand} can update itself, it downloads the new version in the background and offers a restart; other installs get a notification with a link to the release. Off means {brand} never checks. Flatpak and AUR installs never check: their package manager updates them."
+          "description": "Look for a new version when {brand} starts and every 6 hours.",
+          "details": "It asks GitHub. Where {brand} can update itself, it downloads the new version in the background and offers a restart; other installs get a notification with a link to the release. Flatpak and AUR installs never check: their package manager updates them."
         },
         "channel": {
           "label": "Update channel",
-          "description": "Beta gets new versions earlier, with more risk of bugs. Applies to this computer only. Going back to Stable keeps the beta you have until a newer stable version comes out."
+          "description": "Beta gets new versions sooner, with more rough edges.",
+          "details": "Applies to this computer only. Going back to Stable keeps the beta you have until a newer stable version comes out."
         }
       },
       "editor": {
         "fontFamily": {
           "label": "Editor font family",
-          "description": "Font of the SQL editor, the DDL views in {applet.database} and the {applet.code} PHP editor: the name of a font installed on this computer. Leave empty to use Geist Mono, the default."
+          "description": "A font on this computer for the code editors; empty uses Geist Mono."
         },
         "fontSize": {
           "label": "Editor font size",
-          "description": "Text size in the SQL editor, the DDL views in {applet.database} and the {applet.code} PHP editor, in pixels."
+          "description": "Text size in the SQL editor, DDL views and PHP editor, in pixels."
         },
         "tabSize": {
           "label": "Tab size",
-          "description": "Spaces per indentation level in the SQL editor and the {applet.code} PHP editor, and how far Format SQL indents."
+          "description": "Spaces per indent in the code editors, and how far Format SQL indents."
         },
         "lineNumbers": {
           "label": "Line numbers",
-          "description": "Show line numbers in the SQL editor, the DDL views in {applet.database} and the {applet.code} PHP editor."
+          "description": "Show line numbers in the SQL editor, DDL views and PHP editor."
         },
         "wordWrap": {
           "label": "Word wrap",
-          "description": "Wrap long lines in the SQL editor and the {applet.code} PHP editor instead of scrolling sideways."
+          "description": "Wrap long lines in the code editors instead of scrolling sideways."
         },
         "autocomplete": {
           "label": "Autocomplete",
-          "description": "Suggest completions as you type: keywords and the connected database's tables and columns in the SQL editor; keywords, functions and the Project's classes in the {applet.code} PHP editor."
+          "description": "Suggest keywords, tables, columns and classes as you type."
         },
         "keyBindings": {
           "label": "Key bindings",
-          "description": "Vim gives the SQL editor normal, insert and visual modes. Shortcuts bound to commands keep working."
+          "description": "Vim adds normal, insert and visual modes to the SQL editor."
         },
         "formatKeywordCase": {
           "label": "Keyword case when formatting",
-          "description": "How Format SQL writes keywords such as SELECT. It applies the next time you format; text already in the editor stays as it is."
+          "description": "How Format SQL writes keywords such as SELECT."
         }
       },
       "grid": {
         "fontFamily": {
           "label": "Grid font family",
-          "description": "Font of the data grid in query results and table tabs: the name of a font installed on this computer. Leave empty to use Geist Mono, the default."
+          "description": "A font on this computer for the data grid; empty uses Geist Mono."
         },
         "fontSize": {
           "label": "Grid font size",
@@ -208,11 +211,11 @@
         },
         "nullText": {
           "label": "NULL text",
-          "description": "What a NULL cell shows in query results and table tabs. Only the display changes: the value stays NULL."
+          "description": "What a NULL cell shows; the value itself stays NULL."
         },
         "pageSize": {
           "label": "Page size",
-          "description": "Rows loaded per page when you browse a table. A table tab whose page size you changed keeps its own."
+          "description": "Rows loaded per page when you browse a table."
         },
         "rowNumbers": {
           "label": "Row numbers",
@@ -226,43 +229,49 @@
       "query": {
         "maxResultRows": {
           "label": "Maximum result rows",
-          "description": "Stop reading a query result after this many rows, on every connection; the rest stays on the server. 0 means no limit, which can use a lot of memory on a large result."
+          "description": "Stop reading a query result after this many rows; 0 means no limit.",
+          "details": "Applies to every connection, and the rest stays on the server. No limit can use a lot of memory on a large result."
         },
         "stopOnError": {
           "label": "Stop on error",
-          "description": "When you run several statements at once, stop at the first one that fails. Off runs the rest anyway. Applies to every connection."
+          "description": "When you run several statements, stop at the first that fails."
         },
         "statementTimeoutSeconds": {
           "label": "Statement timeout",
-          "description": "Cancel a statement still running after this many seconds, on every connection. 0 means no limit: statements run until they finish or the server stops them. A lower limit applies from the next statement; a higher one, or 0, applies to sessions opened after the change."
+          "description": "A long statement is cancelled so it can't lock things up; 0 never cancels.",
+          "details": "Applies to every connection. With 0, statements run until they finish or the server stops them. A lower limit applies from the next statement; a higher one, or 0, applies to sessions opened after the change."
         },
         "confirmCloseWithTransaction": {
           "label": "Confirm closing a tab with an open transaction",
-          "description": "Ask before closing a query tab whose transaction hasn't been committed or rolled back. Off closes the tab without asking, and the server rolls the transaction back."
+          "description": "Ask before closing a query tab whose transaction is still open.",
+          "details": "Off closes the tab without asking, and the server rolls the transaction back."
         }
       },
       "history": {
         "maxEntries": {
           "label": "Query history: maximum entries",
-          "description": "Applies to every connection. Lowering it deletes the oldest entries for good, at the next start or within a day. 0 means no limit."
+          "description": "The most queries kept; 0 means no limit.",
+          "details": "Applies to every connection. Lowering it deletes the oldest entries for good, at the next start or within a day."
         },
         "retentionDays": {
           "label": "Query history: keep for",
-          "description": "Days to keep entries, for every connection. Lowering it deletes older entries for good, at the next start or within a day. 0 keeps them forever."
+          "description": "Older ones are removed for good; 0 keeps them forever.",
+          "details": "Applies to every connection, at the next start or within a day."
         }
       },
       "connections": {
         "connectTimeoutSeconds": {
           "label": "Connect timeout",
-          "description": "Seconds to wait for a database or SSH host to answer before connecting fails. Applies to every connection, from its next connect or test."
+          "description": "For every database and SSH server."
         },
         "sshKeepaliveSeconds": {
           "label": "SSH keepalive",
-          "description": "Seconds between keepalive messages on SSH tunnels, so firewalls don't drop a tunnel that sits idle. Applies to tunnels opened after the change."
+          "description": "Keeps an idle SSH tunnel open through firewalls."
         },
         "maxSessions": {
           "label": "Maximum sessions per connection",
-          "description": "Database sessions one open connection keeps at once; each query tab uses its own. At the limit, the session of the query tab idle the longest closes, with its temporary tables and session settings. One that is running or in a transaction never closes. If every session is busy, a new one opens anyway."
+          "description": "Sessions one open connection keeps at once; each query tab uses its own.",
+          "details": "At the limit, the session of the query tab idle the longest closes, with its temporary tables and session settings. One that is running or in a transaction never closes. If every session is busy, a new one opens anyway."
         }
       },
       "safety": {
@@ -288,37 +297,40 @@
       "keymap": {
         "overrides": {
           "label": "Keyboard shortcuts",
-          "description": "Your changes to the default shortcuts, in every window, from the moment you make them. A removed shortcut leaves its command without one until you reset it."
+          "description": "Your changes to the default shortcuts, in every window."
         }
       },
       "privacy": {
         "logLevel": {
           "label": "Log level",
-          "description": "How much detail {brand} writes to the log files on this computer: Errors only writes the least, Debug the most. Secrets are never logged at any level. A change applies the next time {brand} starts."
+          "description": "How much detail {brand} writes to its logs; secrets are never logged.",
+          "details": "Errors only writes the least, Debug the most. A change applies the next time {brand} starts."
         }
       },
       "protection": {
         "confirmTags": {
           "label": "Ask before risky actions in",
-          "description": "Applets ask before running code, deploying and other risky actions in environments with these tags. Database statements have their own safety settings."
+          "description": "Applets ask before risky actions in environments with these tags."
         }
       },
       "shell": {
         "editorCommand": {
           "label": "Editor command",
-          "description": "Opens files from hand-offs and links in your editor, without a shell: {'{'}path{'}'}, {'{'}line{'}'} and {'{'}column{'}'} are replaced. VS Code: code -g {'{'}path{'}'}:{'{'}line{'}'}:{'{'}column{'}'}. PhpStorm: phpstorm --line {'{'}line{'}'} {'{'}path{'}'}. Sublime Text: subl {'{'}path{'}'}:{'{'}line{'}'}. While it's empty, links that open a file in your editor don't work. Applies to this computer only."
+          "description": "The command that opens a file from a link, an error or a log.",
+          "details": "It runs without a shell, and {'{'}path{'}'}, {'{'}line{'}'} and {'{'}column{'}'} are replaced.\nVS Code: code -g {'{'}path{'}'}:{'{'}line{'}'}:{'{'}column{'}'}\nPhpStorm: phpstorm --line {'{'}line{'}'} {'{'}path{'}'}\nSublime Text: subl {'{'}path{'}'}:{'{'}line{'}'}\nWhile it's empty, links that open a file in your editor don't work. Applies to this computer only."
         }
       },
       "notifications": {
         "os": {
           "label": "System notifications",
-          "description": "When a long job such as a backup finishes while no {brand} window is focused, your system shows a notification. Off still lists them in the app."
+          "description": "Tell me when a long job finishes while I'm in another app."
         }
       },
       "timeline": {
         "retention": {
           "label": "Project timeline",
-          "description": "Each Project keeps its timeline of approvals and changes for this many days, and at most this many entries. It stays on this computer. Lowering either deletes older entries for good."
+          "description": "How long each Project keeps its timeline of approvals and changes.",
+          "details": "It stays on this computer, with at most this many entries. Lowering either deletes older entries for good."
         }
       },
       "explain": {
@@ -328,11 +340,12 @@
         },
         "widthBy": {
           "label": "Plan bars by",
-          "description": "What the bars of a plan measure. Time needs EXPLAIN ANALYZE; without it, cost is used."
+          "description": "What the bars of a plan measure.",
+          "details": "Time needs EXPLAIN ANALYZE; without it, cost is used."
         },
         "estimateMissFactor": {
           "label": "Estimate miss factor",
-          "description": "Flag a step whose actual rows differ from the estimate by this factor or more, either way."
+          "description": "Flag a plan step whose actual rows are off from the estimate by this factor."
         }
       }
     },

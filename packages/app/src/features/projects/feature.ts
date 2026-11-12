@@ -4,6 +4,7 @@ import { FolderOpen, FolderKanban, History, Layers } from '@lucide/vue';
 import { defineFeature, type FeatureContext, type HandoffArgs } from '#app/shell/types';
 import { manageProjects, openFolderAsProject } from './composables/actions';
 import { useProjectsFlag } from './composables/flag';
+import { PROJECTS_PAGE, showProject } from './composables/page';
 import { listenForProjectsPrompts } from './composables/prompts';
 import { startProjects } from './composables/session';
 import { registerHome } from './home/register';
@@ -11,7 +12,7 @@ import { serversSection } from './sections/servers';
 import { useProjectsStore } from './stores/projects';
 import { useProjectsUiStore } from './stores/ui';
 
-// Projects (suite integration I4, §5): the sidebar's Project switcher (UI design pass, UI-1), the Project overview,
+// Projects (suite integration I4, §5): the sidebar's Project switcher (UI design pass, UI-1), the Projects page (UI-9),
 // Settings → Servers, and the `confirm` and Server-secret prompts. Everything but the prompts sits behind the hidden
 // setting `labs.projects`. See README.md.
 
@@ -36,13 +37,20 @@ function openTimeline(ctx: FeatureContext, args: HandoffArgs<{ filter?: Timeline
     return;
   }
   const environment = args.environmentKey === undefined ? {} : { environmentKey: args.environmentKey };
-  useProjectsUiStore().showTimeline(projectId, { ...environment, ...args.payload.filter });
+  showProject(ctx.pages, projectId, { timeline: { ...environment, ...args.payload.filter } });
 }
 
 export default defineFeature({
   id: 'projects',
   sidebarItems: [
     { id: 'projects.switcher', order: 10, component: () => import('./components/ProjectSwitcher.vue') },
+  ],
+  pages: [
+    {
+      id: PROJECTS_PAGE,
+      title: 'projects.overview.title',
+      component: () => import('./components/ProjectsPage.vue'),
+    },
   ],
   overlays: [() => import('./components/ProjectsOverlay.vue')],
   settingsSections: [serversSection],
@@ -98,7 +106,7 @@ export default defineFeature({
       run: (args) => {
         const projectId =
           (args as { projectId?: string } | undefined)?.projectId ?? useProjectsStore().active?.project.id;
-        if (projectId !== undefined) useProjectsUiStore().showOverview(projectId);
+        if (projectId !== undefined) showProject(feature().pages, projectId);
       },
     },
     {
@@ -126,7 +134,7 @@ export default defineFeature({
       when: hasActive,
       run: () => {
         const active = useProjectsStore().active;
-        if (active) useProjectsUiStore().showOverview(active.project.id, true);
+        if (active) showProject(feature().pages, active.project.id, { environments: true });
       },
     },
   ],

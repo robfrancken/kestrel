@@ -241,7 +241,7 @@ describe('safety executionConfirm', () => {
 
   const wording: Record<(typeof ORIGINS)[number], { heading: string; confirm: string }> = {
     editor: { heading: 'Run 3 statements on prod-eu (production)?', confirm: 'Run 3 statements' },
-    grid: { heading: 'Commit changes to prod-eu (production)?', confirm: 'Commit changes' },
+    grid: { heading: 'Save changes to prod-eu (production)?', confirm: 'Save changes' },
     structure: { heading: 'Apply structure changes to prod-eu (production)?', confirm: 'Apply changes' },
     import: { heading: 'Import data into prod-eu (production)?', confirm: 'Import' },
     sqlFile: { heading: 'Run the SQL file on prod-eu (production)?', confirm: 'Run file' },

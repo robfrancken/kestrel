@@ -90,12 +90,12 @@ test(
       branch: server.branch,
     });
 
-    // No Server yet: Link server… opens the Project overview's link step.
+    // No Server yet: Link server… opens the Project page, where Staging's empty Server row offers Link one.
     await deploy.empty('noServer.action').click();
-    await page.getByTestId('projects.overview.linkExisting.staging').click();
+    await page.getByTestId('projects.overview.linkOne.staging.shared.server').click();
     await page.getByTestId(`projects.overview.linkTarget.staging.${project.serverId}`).click();
     await expect(page.getByTestId(`projects.overview.link.shared.server.${project.serverId}`)).toBeVisible();
-    await page.keyboard.press('Escape');
+    await page.getByTestId('projects.overview').press('Escape');
     await expect(page.getByTestId('projects.overview')).toBeHidden();
 
     // Nothing runs on the server until main's box allows the recipe: it lists what the server fetches, the URL it

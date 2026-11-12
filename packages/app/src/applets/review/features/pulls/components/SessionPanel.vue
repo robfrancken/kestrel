@@ -31,6 +31,7 @@ import {
 import { useEvidenceStore } from '../stores/evidence';
 import { useReviewStore } from '../stores/review';
 import { useSessionStore } from '../stores/session';
+import { useBranchSiteStore } from '../stores/site';
 import ChecklistPicker from './ChecklistPicker.vue';
 import ChecklistSection from './ChecklistSection.vue';
 import ExplorePanel from './ExplorePanel.vue';
@@ -51,12 +52,15 @@ import WindowStrip from './WindowStrip.vue';
 // the tester's Approve is on the head), new commits came (Phase 2 plan §3.1–§3.2, PR 9: what changed, and Update,
 // which keeps the results that still hold; Start over, which asks first, is in the menu), the checklist file is
 // invalid, or a preflight warning needs the tester.
+// While the session has nowhere to test yet and sites can run the pull request, Run locally is the main button and
+// Finish testing waits beside it, quiet; once there's an address, Finish testing is the main button again.
 const { t, locale } = useI18n();
 const shell = useShell();
 const ht = useHostText();
 const store = useReviewStore();
 const sessions = useSessionStore();
 const evidence = useEvidenceStore();
+const sites = useBranchSiteStore();
 
 const session = computed(() => sessions.session);
 const moved = computed(() => session.value !== null && headMoved(session.value));
@@ -64,6 +68,8 @@ const retargeted = computed(() => session.value !== null && baseChanged(session.
 const withdrawable = computed(() => session.value !== null && canWithdraw(session.value));
 const readOnly = computed(() => session.value?.state === 'superseded');
 const plain = computed(() => session.value?.mode === 'product');
+/** No address to test at yet, and Run locally can give it one: the page's main action. */
+const runFirst = computed(() => session.value?.target.kind === 'none' && !readOnly.value && sites.canRun());
 
 /** The comparison with the session's head, once it is in. */
 const compared = computed(() => {
@@ -238,6 +244,7 @@ const finish = (): void => store.runCommand('review.finish');
         </template>
         <template v-if="session" #actions>
           <CommonButton
+            :variant="runFirst ? 'outline' : 'default'"
             :disabled-reason="readOnly ? t('review.why.superseded') : undefined"
             data-testid="review.finish"
             @click="finish"
@@ -245,6 +252,9 @@ const finish = (): void => store.runCommand('review.finish');
             {{ session.explore ? t('review.explore.wrapUpOpen') : t('review.finish.open') }}
             <ShortcutHint command-id="review.finish" />
           </CommonButton>
+          <CommonButton v-if="runFirst" data-testid="review.target.runLocally" @click="sites.runLocally()">{{
+            t('review.target.runLocally')
+          }}</CommonButton>
         </template>
         <template #menu>
           <CommonDropdownMenuItem data-testid="review.session.copyLink" @select="sessions.copyLink()">{{

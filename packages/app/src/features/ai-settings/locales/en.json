@@ -3,12 +3,12 @@
     "settings": {
       "title": "AI"
     },
-    "intro": "Ask an AI model for help where you write SQL: write a query from a description, explain one, fix an error or find out why a plan is slow. You bring your own key. AI is off until you turn it on, and it reads only the connections you turn on here.",
+    "intro": "AI helps where you write SQL: it writes, explains and fixes queries. Bring your own key; AI is off until you turn it on.",
     "loadFailed": "Couldn't load the AI settings",
     "saveFailed": "Couldn't change the AI settings",
     "switch": {
       "label": "Use AI",
-      "description": "Turning it off stops every request and closes the providers' network access. Providers, keys and connections stay."
+      "description": "Off stops every request and network access; providers, keys and connections stay."
     },
     "policy": {
       "heading": "What is sent",
@@ -109,7 +109,7 @@
     },
     "connections": {
       "heading": "Connections",
-      "description": "AI reads a connection's schema only after you turn it on here. A protected connection asks for its name, and its rows are never sent.",
+      "description": "AI reads a connection's schema only once you turn it on; a protected one's rows are never sent.",
       "noProject": "No Project",
       "empty": "There are no connections yet.",
       "use": "Use with AI",
@@ -141,11 +141,11 @@
       "ai": {
         "maxContextTokens": {
           "label": "Context limit (tokens)",
-          "description": "The most one AI request sends to the provider, estimated in tokens. Rows, then schema, then the plan are cut to fit, so a low limit gives the model less to go on (1,000–200,000)."
+          "description": "The most one request sends; rows, then schema, then the plan are cut to fit."
         },
         "maxOutputTokens": {
           "label": "Answer limit (tokens)",
-          "description": "The longest answer an AI provider may give to one request, for every AI feature in {brand}. A low limit can cut an answer off before it ends (256–32,000)."
+          "description": "The longest answer a provider may give; a low limit can cut answers short."
         }
       }
     }

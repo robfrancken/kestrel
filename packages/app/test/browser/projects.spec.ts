@@ -122,12 +122,13 @@ test('a long folder path stays inside the Open folder dialog and the Project ove
   await expect(dialog).toBeHidden();
   await expect(page.getByTestId('projects.picker.trigger')).toContainText('project-shop-01');
 
-  // The overview's path line doesn't push its controls out of the window either.
+  // The Project page's folder sentence doesn't push its actions out of the window either.
   await runFromPalette(page, 'Show Project overview');
   const overview = page.getByTestId('projects.overview');
-  await expect(overview).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId('projects.overview.folder')).toContainText('project-shop-01');
   expect(await overflows(overview)).toBe(false);
-  await expect(page.getByTestId('projects.file.save')).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId('projects.overview.editEnvironments')).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId('projects.page.header.more')).toBeInViewport({ ratio: 1 });
 });
 
 test('switching environment changes the accent; the start page lists the Project with its databases', async ({

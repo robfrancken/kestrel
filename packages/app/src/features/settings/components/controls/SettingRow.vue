@@ -3,6 +3,7 @@ import { RotateCcw } from '@lucide/vue';
 import type { SettingKey } from '@suite/contracts';
 import {
   CommonButton,
+  CommonMoreFold,
   CommonSettingRow,
   CommonTooltip,
   CommonTooltipContent,
@@ -18,7 +19,8 @@ import SettingControl from './SettingControl.vue';
 
 // One setting (WP 2.7 item 2, acceptance criterion 2; UI design pass §2): its label and one sentence of help on the
 // left, its schema-driven control and a quiet "Reset to default" on the right, and an inline error under the row. A
-// list, a key/value editor or an object's fields sit under the label instead.
+// list, a key/value editor or an object's fields sit under the label instead. What doesn't fit the one sentence (edge
+// cases, platform notes, examples) folds under the help as "Details".
 const props = defineProps<{ settingKey: SettingKey }>();
 const text = useSettingText();
 const { t } = useI18n();
@@ -27,6 +29,7 @@ const id = `settings-${useId()}`;
 const base = `settings.setting.${props.settingKey}`;
 const label = computed(() => text.label(props.settingKey));
 const description = computed(() => text.description(props.settingKey));
+const details = computed(() => text.details(props.settingKey));
 // A record, object or list of checkboxes has no single control a label can point at.
 const single = !['record', 'object', 'enumList'].includes(setting.descriptor.kind);
 // UI clarity, pass 2: Reset's tooltip says what it resets, or that there is nothing to reset.
@@ -93,6 +96,11 @@ const resetTip = computed(() =>
           </CommonTooltip>
         </CommonTooltipProvider>
       </div>
+    </template>
+    <template v-if="details" #details>
+      <CommonMoreFold size="xs" :label="t('settings.details')" :data-testid="`${base}.details`">
+        <p class="text-text-2 text-xs whitespace-pre-line">{{ details }}</p>
+      </CommonMoreFold>
     </template>
     <template v-if="setting.error.value" #message>
       <p role="alert" class="text-danger text-xs" :data-testid="`${base}.error`">

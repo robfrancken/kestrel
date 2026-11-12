@@ -2,7 +2,16 @@ import { brand } from '@suite/brand';
 import type { TimelineEvent } from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { byTestId, mountProjects, PROJECT_IDS, settle, until, waitFor, type TestApp } from './helpers';
+import {
+  byTestId,
+  mountProjects,
+  openMenu,
+  PROJECT_IDS,
+  settle,
+  until,
+  waitFor,
+  type TestApp,
+} from './helpers';
 
 // Suite principles §6 and F4 task 10: the Timeline tab of the Project overview, opened by shell.openTimeline. Entries
 // come newest first from the mock's seeded timeline for shop (four events: a staging structure change, then three
@@ -143,19 +152,21 @@ describe('the Timeline tab', () => {
   });
 });
 
-describe('environment hand-offs in the overview', () => {
+describe("environment hand-offs in the Project page's ··· menu", () => {
   it('offer the timeline and Copy link for the environment', async () => {
     app = await mountProjects();
     await app.shell.commands.execute('projects.switch', { projectId: PROJECT_IDS.shop });
     await app.shell.commands.execute('projects.showOverview');
     const { clipboard } = app.shell.platform;
     const write = vi.spyOn(clipboard, 'writeText').mockResolvedValue(undefined);
+    await openMenu('projects.overview.environment.production.more');
     (await waitFor('projects.overview.copyLink.shell.openTimeline.production')).click();
     await until(() => write.mock.calls.length > 0);
     expect(write).toHaveBeenCalledWith(
       `${brand.executableName}://shell/openTimeline?project=shop&env=production`,
     );
-    byTestId('projects.overview.envHandoff.shell.openTimeline.production')?.click();
+    await openMenu('projects.overview.environment.production.more');
+    (await waitFor('projects.overview.envHandoff.shell.openTimeline.production')).click();
     await waitFor('projects.timeline');
     await until(() => entryIds().length === 3);
     expect(entryIds()).toEqual(['tl_seed_12', 'tl_seed_40', 'tl_seed_95']);

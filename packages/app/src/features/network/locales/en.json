@@ -3,7 +3,7 @@
     "settings": {
       "title": "Network"
     },
-    "intro": "Every host {brand} has connected to or tried to reach, and what configured it. {brand} connects only to what you configured or explicitly started, and blocks anything else. This list stays on this computer.",
+    "intro": "Every host {brand} has reached or tried to reach, and what set it up. Anything else is blocked.",
     "refresh": "Refresh",
     "refreshing": "Refreshing…",
     "export": "Export…",

@@ -55,15 +55,17 @@ test('a Project: environments, links, the accent, the project file and a missing
   await expect(page.getByTestId('projects.picker.trigger')).toHaveAccessibleName(/environment: Local/);
   await expect.poll(() => accent(page)).toBe('var(--env-local)');
 
-  // Link the connection to Local in the overview.
+  // Link the connection to Local on the Project page, from the environment's ··· menu.
   await shell.runCommand('Show Project overview', 'projects.showOverview');
+  await page.getByTestId('projects.overview.environment.local.more').click();
   await page.getByTestId('projects.overview.linkExisting.local').click();
   await page.getByTestId(`projects.overview.linkTarget.local.${connection.id}`).click();
   await expect(page.getByTestId(`projects.overview.link.database.connection.${connection.id}`)).toBeVisible();
 
-  // Write project file, then edit the file outside the app: the overview follows.
+  // Write project file (in the page's ··· menu), then edit the file outside the app: the page follows.
+  await page.getByTestId('projects.page.header.more').click();
   await page.getByTestId('projects.file.save').click();
-  await expect(page.getByTestId('projects.file.ok')).toBeVisible();
+  await expect(page.getByTestId('projects.overview.folder')).toHaveAttribute('data-file-state', 'ok');
   const file = path.join(root, `.${brand.executableName}`, 'project.json');
   const written = JSON.parse(readFileSync(file, 'utf8')) as { environments: { key: string; name: string }[] };
   expect(written.environments.map((e) => e.key)).toEqual(['local', 'new-environment']);
@@ -72,7 +74,7 @@ test('a Project: environments, links, the accent, the project file and a missing
     `${JSON.stringify({ ...written, environments: written.environments.map((e) => (e.key === 'local' ? { ...e, name: 'Laptop' } : e)) }, null, 2)}\n`,
   );
   await expect(page.getByTestId('projects.overview.environment.local')).toContainText('Laptop');
-  await page.keyboard.press('Escape');
+  await page.getByTestId('projects.overview').press('Escape');
   await expect(page.getByTestId('projects.overview')).toBeHidden();
 
   // The start page lists the linked connection under the Project, first; switching environment moves the accent.

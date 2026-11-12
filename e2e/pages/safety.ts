@@ -1,12 +1,12 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
-// Safety cues and controls (WP 2.6, design language D3): the environment's top line and title-bar tint, the
+// Safety cues and controls (WP 2.6, design language D3): the environment's top line, the untinted title bar, the
 // environment badge, the safe-mode status and its menu, and the dialog that confirms lowering the level.
 
 export class Safety {
   /** The solid 2 px line across the top of the window, for production and staging only. */
   readonly hairline: Locator;
-  /** The title bar, which production and staging tint in their cue colour. */
+  /** The title bar, which keeps its own surface: the line is the cue (UI design pass §1.1). */
   readonly titleBar: Locator;
   readonly badge: Locator;
   readonly statusLabel: Locator;
@@ -22,11 +22,6 @@ export class Safety {
   async lineColor(): Promise<string> {
     if ((await this.hairline.count()) === 0) return '';
     return this.hairline.evaluate((el) => getComputedStyle(el).backgroundColor);
-  }
-
-  /** The title bar's background as it computes when tinted in `color` (styles.css, [data-env-tint]). */
-  tintOf(color: string): Promise<string> {
-    return this.cssColor(`color-mix(in oklab, ${color} var(--env-tint-amount), var(--sidebar))`);
   }
 
   /** The colour a CSS colour expression computes to here, e.g. var(--env-production) → 'rgb(255, 90, 106)'. */

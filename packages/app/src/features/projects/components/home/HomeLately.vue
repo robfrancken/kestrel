@@ -5,16 +5,17 @@ import { useI18n } from 'vue-i18n';
 
 import { formatDateTime } from '#app/shared/dates';
 import { homeAge, useNow } from '#app/shell/components/home/age';
+import { useShell } from '#app/shell/use-shell';
+import { showProject } from '#app/features/projects/composables/page';
 import { useActivityStore } from '#app/features/projects/stores/activity';
 import { useProjectsStore } from '#app/features/projects/stores/projects';
-import { useProjectsUiStore } from '#app/features/projects/stores/ui';
 
 // Home's "Lately" (UI design pass §3, board Home): the window's Project's three newest events as plain lines, what
 // happened, where and when, then a link to everything on its Timeline.
 const { t } = useI18n();
 const activity = useActivityStore();
 const projects = useProjectsStore();
-const ui = useProjectsUiStore();
+const ctx = useShell();
 const now = useNow();
 /** Between what happened, where and when. */
 const SEPARATOR = ' · ';
@@ -33,7 +34,7 @@ const lines = computed(() =>
 );
 
 function showTimeline(): void {
-  if (project.value) ui.showTimeline(project.value.id, {});
+  if (project.value) showProject(ctx.pages, project.value.id, { timeline: {} });
 }
 </script>
 

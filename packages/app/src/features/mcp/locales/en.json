@@ -3,7 +3,7 @@
     "settings": {
       "title": "Agents"
     },
-    "intro": "Let AI coding agents, such as Claude Code and Cursor, use what you set up in {brand}, through one MCP server on this computer. An agent sees only the connections and sources you turn on here, for the Project it works in. Nothing is turned on until you do it.",
+    "intro": "Let AI coding agents such as Claude Code and Cursor use what you set up in {brand}, through an MCP server on this computer. They see only what you turn on here.",
     "provider": "What an agent reads is sent to its AI provider.",
     "loadFailed": "Couldn't load the agent settings",
     "saveFailed": "Couldn't change the agent settings",
@@ -40,7 +40,7 @@
     },
     "connections": {
       "heading": "Connections",
-      "description": "An agent can read a connection only after you turn it on. Reads are read-only. Writes, when you allow them, are limited to local, development and testing connections.",
+      "description": "Agents read only the connections you turn on; writes can be allowed on local, development and testing ones.",
       "noProject": "No Project",
       "empty": "There are no connections yet.",
       "read": "Read",
@@ -74,20 +74,20 @@
       "notOptedIn": "It can include rows and bindings from connections that aren't turned on above.",
       "findings": {
         "label": "Review findings",
-        "description": "The findings of this Project's review sessions: title, description, steps, captured requests, the diff and the screenshot."
+        "description": "This Project's review findings, with their steps, captured requests, diff and screenshot."
       },
       "requests": {
         "label": "Captured requests",
-        "description": "Requests recorded for this Project's sites, with their queries and bindings, logs, exceptions and mail. Never the requests of a share's visitors."
+        "description": "Requests recorded for this Project's sites, with queries, logs and exceptions; never a share's visitors."
       },
       "deploys": {
         "label": "Deploy history",
-        "description": "This Project's deploy records: when, the commit, the outcome and the failed step's one-line error. Never logs."
+        "description": "This Project's deploys: when, the commit, the outcome and a failed step's error; never logs."
       }
     },
     "token": {
       "heading": "Token",
-      "description": "Agents prove they hold the token in the server's token file. A new token disconnects every agent; each reconnects with the new one.",
+      "description": "Agents use the token in the server's token file; a new token makes each reconnect.",
       "rotate": "Rotate token",
       "rotateOff": "The bridge isn't listening: turn it on above to rotate its token."
     },
@@ -98,7 +98,7 @@
     },
     "activity": {
       "heading": "Activity",
-      "description": "The last 100 calls agents made. The console log shows each statement under the agent's name.",
+      "description": "The last 100 calls agents made; the console log shows each statement.",
       "empty": "No agent has called {brand} yet.",
       "column": {
         "at": "When",
@@ -137,15 +137,15 @@
       "mcp": {
         "maxRows": {
           "label": "Rows per agent query",
-          "description": "The most rows an agent's query through the MCP bridge returns, on every connection the agent can read. A low limit gives the agent less to work with (1–5,000)."
+          "description": "The most rows an agent's query returns, on every connection it can read."
         },
         "timeoutSeconds": {
           "label": "Agent query timeout (seconds)",
-          "description": "How long an agent's statement may run, on every connection, before {brand} cancels it. A short timeout stops slow queries sooner (1–300)."
+          "description": "How long an agent's statement may run before {brand} cancels it."
         },
         "writeRowsMax": {
           "label": "Rows per agent write",
-          "description": "The most rows one agent write may change, on the connections where writes are allowed. A write that changes more is rolled back (1–100,000)."
+          "description": "The most rows one agent write may change; a bigger write is rolled back."
         }
       }
     }

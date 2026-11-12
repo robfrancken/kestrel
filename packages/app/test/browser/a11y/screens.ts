@@ -85,11 +85,17 @@ export async function openProductionConfirmation(page: Page): Promise<void> {
   await expect(page.getByTestId('safety.confirm.dialog')).toBeVisible({ timeout: 20_000 });
 }
 
-/** The Project overview, reached from the Project switcher's Manage Projects… (labs.projects on). */
+/**
+ * The Projects page on shop, the healthy Project with its three environments: the Project switcher's Manage Projects…
+ * (labs.projects on) opens the list, and its shop row opens shop's page.
+ */
 export async function openProjectOverview(page: Page): Promise<void> {
   await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId('projects.picker.manage').click();
-  await expect(page.getByTestId('projects.overview')).toBeVisible();
+  await expect(page.getByTestId('projects.list')).toBeVisible();
+  // shop's id in the mock's projects scenario.
+  await page.getByTestId('projects.overview.project.0191f0a0-0000-7000-8000-00000000b001').click();
+  await expect(page.getByTestId('projects.overview.name')).toHaveText('shop');
 }
 
 /** Settings → Agents (WP 5.18) with the bridge on and the connections loaded. */

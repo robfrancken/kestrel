@@ -15,8 +15,12 @@ const PAUSE_AT = new Date('2026-10-14T09:41:00Z');
 /** The request lines shop's web process writes in the Logs picture. */
 const LOG_REQUESTS = 6;
 
-/** Shows the sites applet, with shop · Local as the window's Project when asked. */
+/**
+ * Shows the sites applet, with shop · Local as the window's Project when asked. The toasts are hidden: api's crashes
+ * notify at times of their own ("api's worker exited"), and no picture here is about a toast.
+ */
 async function openSites(page: Page, project = false): Promise<void> {
+  await page.addStyleTag({ content: '[data-sonner-toaster] { display: none !important; }' });
   if (project) {
     await chooseShop(page);
     await page.getByTestId('projects.switcher.environment').filter({ hasText: 'Local' }).waitFor();

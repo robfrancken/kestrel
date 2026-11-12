@@ -16,7 +16,7 @@ describe('native-select wrappers', () => {
   it('CommonNativeSelect applies its defaults from DEFAULTS.md', () => {
     expectWrapperDefaults(CommonNativeSelect, InnerNativeSelect, {
       props: {},
-      class: 'border-line-strong bg-surface-1 dark:bg-surface-1',
+      class: 'h-8 py-0 border-line-strong bg-surface-1 dark:bg-surface-1',
     });
   });
   it('CommonNativeSelectOptGroup forwards props, attrs, events and slots', () => {

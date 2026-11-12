@@ -16,6 +16,7 @@ import ConnectionColorDot from '#app/shared/components/ConnectionColorDot.vue';
 import { useShell } from '#app/shell/use-shell';
 import { manageProjects, openFolderAsProject } from '../composables/actions';
 import { useProjectsFlag } from '../composables/flag';
+import { showProject } from '../composables/page';
 import { useProjectsStore } from '../stores/projects';
 import { useProjectsUiStore } from '../stores/ui';
 import SwitcherTrigger from './SwitcherTrigger.vue';
@@ -149,7 +150,7 @@ const label = computed(() =>
           </CommonDropdownMenuItem>
           <CommonDropdownMenuItem
             data-testid="projects.environment.edit"
-            @select="store.active && ui.showOverview(store.active.project.id, true)"
+            @select="store.active && showProject(ctx.pages, store.active.project.id, { environments: true })"
           >
             {{ t('projects.command.editEnvironments') }}
           </CommonDropdownMenuItem>

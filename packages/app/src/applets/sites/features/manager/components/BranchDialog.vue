@@ -12,7 +12,7 @@ import {
   CommonLabel,
   CommonMoreFold,
   CommonNotice,
-  CommonRadioGroup,
+  CommonRadioCardGroup,
   CommonSpinner,
 } from '@suite/ui-kit';
 import { computed, shallowRef, watch } from 'vue';
@@ -184,19 +184,13 @@ function showSite(): void {
           </div>
           <div v-if="kind !== 'update'" class="grid gap-2">
             <p id="sites-branch-database" class="text-sm font-medium">{{ t('sites.branch.database') }}</p>
-            <CommonRadioGroup
+            <CommonRadioCardGroup
               :model-value="form.database"
               aria-labelledby="sites-branch-database"
-              class="grid gap-2"
               data-testid="sites.branch.database"
               @update:model-value="(mode) => onDatabase(String(mode))"
             >
-              <BranchDatabaseCard
-                v-for="mode in cards.cards"
-                :key="mode"
-                :mode="mode"
-                :selected="form.database === mode"
-              />
+              <BranchDatabaseCard v-for="mode in cards.cards" :key="mode" :mode="mode" />
               <CommonMoreFold
                 v-if="cards.more.length > 0"
                 v-model:open="moreOpen"
@@ -204,15 +198,10 @@ function showSite(): void {
                 data-testid="sites.branch.database.more"
               >
                 <div class="grid gap-2">
-                  <BranchDatabaseCard
-                    v-for="mode in cards.more"
-                    :key="mode"
-                    :mode="mode"
-                    :selected="form.database === mode"
-                  />
+                  <BranchDatabaseCard v-for="mode in cards.more" :key="mode" :mode="mode" />
                 </div>
               </CommonMoreFold>
-            </CommonRadioGroup>
+            </CommonRadioCardGroup>
           </div>
         </form>
 

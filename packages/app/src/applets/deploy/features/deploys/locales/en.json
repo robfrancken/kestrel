@@ -894,7 +894,8 @@
       "deploy": {
         "historyLimit": {
           "label": "Deploys kept per Project",
-          "description": "How many deploy runs this computer keeps for each Project, and how many provisioning runs and server jobs for each server, from 10 to 10,000. The oldest go when a newer run starts or finishes, so lowering it deletes nothing until then. The servers keep their own history."
+          "description": "How many runs this computer keeps for each Project and each server.",
+          "details": "Deploy runs for each Project; provisioning runs and server jobs for each server. From 10 to 10,000. The oldest go when a newer run starts or finishes, so lowering it deletes nothing until then. The servers keep their own history."
         }
       }
     }

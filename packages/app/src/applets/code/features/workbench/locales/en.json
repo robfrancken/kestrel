@@ -652,26 +652,28 @@
       "code": {
         "timeoutSeconds": {
           "label": "Run time limit (seconds)",
-          "description": "Stops any run, of every scratchpad and on every target (this computer, a server, Docker or a site), once it takes longer than this. From 1 to 3,600 seconds: 0 isn’t allowed, so every run has a limit."
+          "description": "Stops any run that takes longer than this, wherever it runs."
         },
         "phpBinary": {
           "label": "PHP binary",
-          "description": "The php to run local scratchpads with. Leave it empty to find one on PATH, in Herd, Homebrew or /usr/bin/php."
+          "description": "The php that runs local scratchpads; empty finds one for you.",
+          "details": "It looks on PATH, in Herd, in Homebrew, then at /usr/bin/php."
         },
         "lens": {
           "slowQueryMs": {
             "label": "Slow query threshold (ms)",
-            "description": "A query that takes at least this long is marked slow: in a run’s Queries tab and its Slow filter, the run’s summary line, a comparison of two runs, and the queries of a request in {applet.sites}’ request inspector. From 1 ms (every query is slow) to 600,000 ms; 0 isn’t allowed. A change re-marks open runs without running them again."
+            "description": "A query that takes at least this long is marked slow."
           }
         },
         "history": {
           "maxRuns": {
             "label": "Runs kept per scratchpad",
-            "description": "Each scratchpad keeps its newest runs, up to 500; 0 keeps none. A lower number removes older runs at the scratchpad’s next run."
+            "description": "How many runs each scratchpad keeps, up to 500; 0 keeps none."
           },
           "keepOutput": {
             "label": "Keep run values",
-            "description": "Whether stored runs keep their result, dumps, output, bindings and exception messages. A change applies to runs from now on: runs already stored keep what they kept. Clearing a scratchpad’s history leaves the Project timeline’s entries of protected runs, with the first 2 KB of their code."
+            "description": "Whether stored runs keep their result, output, dumps, bindings and exception messages.",
+            "details": "A change applies to runs from now on: runs already stored keep what they kept. Clearing a scratchpad’s history leaves the Project timeline’s entries of protected runs, with the first 2 KB of their code."
           }
         }
       }

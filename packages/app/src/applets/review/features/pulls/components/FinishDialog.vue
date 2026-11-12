@@ -21,8 +21,8 @@ import {
   CommonDialogTitle,
   CommonLabel,
   CommonMoreFold,
-  CommonRadioGroup,
-  CommonRadioGroupItem,
+  CommonRadioCard,
+  CommonRadioCardGroup,
   CommonSpinner,
   CommonStatusLine,
   CommonTabs,
@@ -142,10 +142,6 @@ const tally = computed(() => {
   return t('review.steps.sentence', { total: counts.total, parts: list }, counts.total);
 });
 const previewShown = shallowRef(false);
-const describedBy = (value: Verdict): string =>
-  [`review-verdict-${value}-hint`, ...(blocks.value?.[value] ? [`review-verdict-${value}-why`] : [])].join(
-    ' ',
-  );
 const recordLabel = computed(() =>
   preview.value?.record.kind === 'status' ? t('review.finish.tab.status') : t('review.finish.tab.checkRun'),
 );
@@ -256,48 +252,27 @@ const links = computed(() => {
           <span id="review-verdict-label" class="text-text text-sm font-medium">{{
             t('review.finish.verdictLabel')
           }}</span>
-          <CommonRadioGroup
-            class="grid gap-2"
+          <CommonRadioCardGroup
             :model-value="verdict"
             aria-labelledby="review-verdict-label"
             @update:model-value="choose"
           >
-            <label
+            <CommonRadioCard
               v-for="value in VERDICTS"
               :key="value"
-              :for="`review-verdict-${value}`"
-              class="flex items-start gap-3 rounded-[10px] px-3.5 py-3"
-              :class="[
-                verdict === value ? 'bg-surface-1 ring-text ring-[1.5px]' : 'bg-surface-3/60',
-                blocks[value] ? 'cursor-default opacity-60' : 'cursor-pointer',
-              ]"
+              :value="value"
+              :disabled="blocks[value] !== null"
+              :data-testid="`review.finish.verdict.${value}`"
             >
-              <CommonRadioGroupItem
-                :id="`review-verdict-${value}`"
-                :value="value"
-                :disabled="blocks[value] !== null"
-                :aria-describedby="describedBy(value)"
-                class="mt-0.5"
-                :data-testid="`review.finish.verdict.${value}`"
-              />
-              <span class="grid gap-0.5">
-                <span class="text-text text-sm font-medium">{{ t(`review.finish.choice.${value}`) }}</span>
-                <span
-                  :id="`review-verdict-${value}-hint`"
-                  class="text-text-2 text-xs"
-                  :data-testid="`review.finish.verdict.${value}.hint`"
-                  >{{ ht(`review.finish.verdictHint.${value}`) }}</span
-                >
-                <span
-                  v-if="blocks[value]"
-                  :id="`review-verdict-${value}-why`"
-                  class="text-text-3 text-xs"
-                  :data-testid="`review.finish.verdict.${value}.why`"
-                  >{{ ht(`review.finish.block.${blocks[value]}`) }}</span
-                >
-              </span>
-            </label>
-          </CommonRadioGroup>
+              <template #title>{{ t(`review.finish.choice.${value}`) }}</template>
+              <span class="block" :data-testid="`review.finish.verdict.${value}.hint`">{{
+                ht(`review.finish.verdictHint.${value}`)
+              }}</span>
+              <span v-if="blocks[value]" class="block" :data-testid="`review.finish.verdict.${value}.why`">{{
+                ht(`review.finish.block.${blocks[value]}`)
+              }}</span>
+            </CommonRadioCard>
+          </CommonRadioCardGroup>
         </div>
 
         <div class="grid gap-2">

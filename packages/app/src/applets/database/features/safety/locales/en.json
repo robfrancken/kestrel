@@ -32,7 +32,7 @@
       "heading": {
         "editor": "Run {count} statement on {connection} ({environment})? | Run {count} statements on {connection} ({environment})?",
         "app": "Run {count} statement on {connection} ({environment})? | Run {count} statements on {connection} ({environment})?",
-        "grid": "Commit changes to {connection} ({environment})?",
+        "grid": "Save changes to {connection} ({environment})?",
         "structure": "Apply structure changes to {connection} ({environment})?",
         "import": "Import data into {connection} ({environment})?",
         "sqlFile": "Run the SQL file on {connection} ({environment})?",
@@ -43,7 +43,7 @@
       "action": {
         "editor": "Run {count} statement | Run {count} statements",
         "app": "Run {count} statement | Run {count} statements",
-        "grid": "Commit changes",
+        "grid": "Save changes",
         "structure": "Apply changes",
         "import": "Import",
         "sqlFile": "Run file",
@@ -125,7 +125,7 @@
       "defaultsHint": "Connections set to “Environment default” use these levels.",
       "levelIn": "Safe mode in {environment}",
       "typedConfirmation": "Type the connection name for destructive statements on production",
-      "typedConfirmationHint": "Asks you to type the connection name before a destructive statement runs on a production connection.",
+      "typedConfirmationHint": "Asks you to type the connection's name before a destructive statement runs on production.",
       "saveFailed": "Couldn't save the safety settings"
     },
     "environment": {

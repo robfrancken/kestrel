@@ -37,46 +37,46 @@ The environment you choose decides:
 
 ## The Projects overview
 
-Open it with **Manage Projects…** in the Project picker, **Show Project overview** in the command palette, or **All Projects** on Home; with no Projects yet, it opens on **Open folder as Project…**. Your Projects are listed on the left; the one you pick shows on the right, with its folder, **Delete Project…**, and two tabs: **Overview** and **Timeline**.
+The overview is a page in the main area. Open it with **Manage Projects…** in the Project picker or **All Projects** on Home, which show **All projects**: every Project with its folder (with none yet, it offers **Open folder as Project…**). Pick one to see its page. **Show Project overview** in the command palette, and the cards on Home, open the Project's page directly. **← All projects** goes back to the list; <kbd>Esc</kbd>, Home or an applet in the sidebar leave the page.
 
-<DocsScreenshot name="projects-overview" alt="The Projects overview on shop, scrolled to its environments: what was detected in its folder, the database in .env, and Local, Staging and Production with their linked connections and the server shop-prod, each with New scratchpad, Show the Project timeline, Link existing… and Create new…" caption="The Projects overview" light-only />
+<DocsScreenshot name="projects-overview" alt="The Projects overview on shop: its folder as a sentence, Edit environments, a notice naming the database in .env, and Local, Staging and Production, each with its protection in words and its Database and Server rows with Open or Link one" caption="The Projects overview" light-only />
 
-The **Overview** tab shows, from the top:
+A Project's page shows, from the top:
 
-- **The project file's state:** **Environments come from the project file in the repository.**, or **Local only: environments are stored on this computer.** with **Write project file**, or **The project file is invalid** with the line and the problem. See [The project file](#the-project-file).
-- **Detected:** what {brand} found in the folder.
-- **Database in .env:** when the project's `.env` names a database, its driver, host, port, database and user (never the password), with a button to copy them. {brand} never creates a connection from it on its own; use the details in **New connection**.
-- **Environments:** one card per environment, with its tag.
+- **Its name and folder**, and where its environments come from: **shared through its project file**, or **kept on this computer**. See [The project file](#the-project-file).
+- **Edit environments**, the main button. The **···** menu beside it has **Timeline**, **Write project file** (when the Project has no project file yet) and **Delete Project…**.
+- **At most one notice:** the folder was moved or deleted (with **Locate…**), the project file can't be read (with the line and the problem), or the database the project's `.env` names: its driver, host, port, database and user (never the password), with **Copy the database details**. {brand} never creates a connection from it on its own; use the details in **New connection**.
+- **One section per environment:** its name with its colour, then what its protection does, in words (for example **Changes and deploys ask you to confirm. Deletions need you to type the name.**), from [the safety ladder](./safety.md) and any [team floor](./safety.md#team-floors).
+- **More: what was found in the folder**, folded: what {brand} detected there.
 
 ### Links
 
-Each environment card lists what's **linked** to it, grouped by applet: connections under **{applet.database}**, servers under **Servers**. A connection or server can be linked to any number of Projects and environments. For each link:
+Each environment lists what's **linked** to it, one row each: **Database**, **Site**, **Server** and so on. A connection or server can be linked to any number of Projects and environments.
 
 - **Open** opens it: a connection in {applet.database}, a scratchpad in {applet.code}, a server in its [server form](./servers.md).
-- **Unlink** (the broken-chain icon) removes the link. The connection or server itself stays.
+- A row's **···** menu has its other hand-offs, **Copy link** for each, and **Unlink**, which removes the link. The connection or server itself stays.
+- When nothing of a kind is linked yet, its row says so (**No server yet**) and offers **Link one**: pick one you already have, or **Create new…**.
 
-The card's header has **hand-offs** for the environment as a whole: **New scratchpad** starts a scratchpad there in {applet.code}, and **Show the Project timeline** opens the [timeline](#the-project-timeline) filtered to it. Running a hand-off switches to the applet it belongs to. **Copy link** (the chain icon beside a hand-off) puts a [link](./command-palette.md#links) to it on the clipboard, to share with someone who has the same Project.
+The environment's own **···** menu has **hand-offs** for the environment as a whole: **New scratchpad** starts a scratchpad there in {applet.code}, **Deploy…** deploys to it, and **Show the Project timeline** opens the [timeline](#the-project-timeline) filtered to it. Running a hand-off switches to the applet it belongs to. **Copy link** puts a [link](./command-palette.md#links) to a hand-off on the clipboard, to share with someone who has the same Project. The same menu has:
 
-Under the links:
-
-- **Link existing…** links a connection or server you already have.
-- **Create new…** creates one and links it: a new connection opens the connection form, a new server opens the [server form](./servers.md).
+- **Link existing…**, to link another connection or server you already have.
+- **Create new…**, which creates one and links it: a new connection opens the connection form, a new server opens the [server form](./servers.md).
 
 When you delete a connection or a server, its links go too.
 
 ### When a folder moves
 
-If a Project's folder is moved or deleted, Home and the overview say **Folder not found**. Click **Locate…** (or **Locate folder…** on Home) and choose where the folder is now. The Project keeps its environments and links.
+If a Project's folder is moved or deleted, Home says **Folder not found** and the overview says **The Project's folder was moved or deleted.** Click **Locate…** (or **Locate folder…** on Home) and choose where the folder is now. The Project keeps its environments and links.
 
 ### Deleting a Project
 
-**Delete Project…** deletes the Project from {brand}, after asking. It deletes the Project's links, its timeline (approvals and blocks), its deploy history and its code runs on this computer, and it can't be undone. The folder and its project file are left as they are.
+**Delete Project…**, in the **···** menu of the Project's page, deletes the Project from {brand}, after asking. It deletes the Project's links, its timeline (approvals and blocks), its deploy history and its code runs on this computer, and it can't be undone. The folder and its project file are left as they are.
 
 ## Editing environments
 
-Click **Edit environments…** in the overview or in the environment picker. Each environment has a name and a tag; change them, **Add environment**, or remove one with its bin button. Then click **Save**.
+Click **Edit environments** on the Project's page, or **Edit environments…** in the environment picker. Each environment has a name and a tag; change them, **Add environment**, or remove one with its bin button. Then click **Save**.
 
-<DocsScreenshot name="projects-environments" alt="The Environments editor in the Projects overview, with Local, Staging and Production rows, each with a name, a tag and a remove button, and Add environment" caption="Editing environments" light-only />
+<DocsScreenshot name="projects-environments" alt="The Environments editor on the Projects overview, with Local, Staging and Production rows, each with a name, a tag and a remove button, and Add environment" caption="Editing environments" light-only />
 
 - The tag, shown as **Environment**, decides the environment's colour and how careful {brand} is before risky actions on everything linked to the environment. Production is the strictest. It's saved with the Project, and in its project file when it has one.
 - A tag that makes {brand} less careful than before shows **Looser than before**, and **Save** asks first (**Lower protection**). You can raise it again later.
@@ -102,19 +102,19 @@ A Project's environments can live in a file committed to the repository, so the 
 }
 ```
 
-- **Write project file**, in the overview, writes the file from the environments you set up. It never commits or stages anything; that's up to you.
+- **Write project file**, in the **···** menu of the Project's page, writes the file from the environments you set up. It never commits or stages anything; that's up to you.
 - Once the file exists, it's where the environments come from. Edit them in {brand} or in the file: {brand} notices changes to the file and keeps the parts it doesn't know as they are.
 - Each applet keeps its own settings for the Project in its own key: `safety` holds the [team floors](./safety.md#team-floors), `code` says where {applet.code} runs scratchpads in each environment (see [Targets](../code/targets.md)), `review` holds the team's [checklists](../review/checklists.md), and `deploy` holds the [deploy recipe](../deploy/recipe.md).
 - **No secrets.** The file must not contain passwords, tokens, passphrases, private keys, user names, or connection and server ids, at any depth: a file that does is invalid. Host names are fine. Each person links their own connections and servers.
-- If the file is invalid, the overview says **The project file is invalid** with the line and the problem, and the Project keeps working with the last good version.
+- If the file is invalid, the overview says **The project file can’t be read** with the line and the problem, and the Project keeps working with the last good version.
 
 ## The Project timeline
 
 Each Project keeps a timeline of what happened on its protected environments: every confirmation you approved or cancelled, every action [the safety ladder](./safety.md) blocked, code runs and structure changes on linked connections. Each entry says who did it, when, in which environment and applet, and which rung of the ladder applied and where that rung came from: **default**, **you**, or the **team**'s project file.
 
-Open it from the overview's **Timeline** tab, from **Recent activity** on Home, or with `timeline` or **Show the Project timeline** in the command palette.
+Open it with **Timeline** in the **···** menu of the Project's page (**← shop** goes back), from **Recent activity** on Home, or with `timeline` or **Show the Project timeline** in the command palette.
 
-<DocsScreenshot name="projects-timeline" alt="The Timeline tab of shop, with filters for environment, applet, actor and kind, and entries for a deploy, a DROP TABLE, an UPDATE and a structure change" caption="The Project timeline" light-only />
+<DocsScreenshot name="projects-timeline" alt="The timeline of shop, with filters for environment, applet, actor and kind, and entries for a deploy, a DROP TABLE, an UPDATE and a structure change" caption="The Project timeline" light-only />
 
 - Filter it by **Environment**, **Applet**, **Actor** (**Everyone**, **You** or **Agents**) and **Kind** (such as **Approval**, **Code run** or **Structure change**). **Load more** shows older entries.
 - An entry that points at something opens it.
