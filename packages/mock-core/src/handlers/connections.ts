@@ -13,7 +13,13 @@ import { AWS_PROFILES, cloudTools, KUBE_CONTEXTS, KUBE_NAMESPACES, KUBE_TARGETS 
 import { FIXTURE_EXTERNAL, FIXTURE_EXTERNAL_UNAVAILABLE } from '../fixtures/connections';
 import { driverInfo, driversFor } from '../fixtures/drivers';
 import { asMockEngine, sqlDialect } from '../fixtures/engines';
-import { closeConnection, openConnection, refuseCloudProblems, testConnection } from '../runtime/connections';
+import {
+  closeConnection,
+  openConnection,
+  refuseCloudProblems,
+  sshHopsOf,
+  testConnection,
+} from '../runtime/connections';
 import { defineMockHandlers } from '../runtime/define';
 import type { MockState } from '../runtime/state';
 import { omit } from '../runtime/omit';
@@ -38,6 +44,8 @@ function saveDraft(mock: MockState, draft: ConnectionDraft): ConnectionConfig {
   if (draft.id !== undefined && !existing) throw suiteError('NOT_FOUND', `Connection ${draft.id} not found`);
   if (draft.groupId !== null && !mock.groups.has(draft.groupId))
     throw suiteError('INVALID_INPUT', `Group ${draft.groupId} not found`);
+  // 2.55.0, like the core: never with its own hops, and only through a Server saved here.
+  sshHopsOf(mock, draft);
   refuseCloudProblems(draft);
   if (draft.startupSql?.trim()) {
     // Like the core: session settings and reads only (database 1.x §7.3). The pre-connect rules that need the OS are the core's.
@@ -119,7 +127,10 @@ export default defineMockHandlers({
   },
   'connections.parseUrl': ({ url }) => {
     const parsed = parseConnectionUrl(url);
-    return { ...parsed, draft: omit(parsed.draft, 'startupSql', 'preConnect', 'tunnel', 'auth') };
+    return {
+      ...parsed,
+      draft: omit(parsed.draft, 'startupSql', 'preConnect', 'tunnel', 'auth', 'sshServerId'),
+    };
   },
   'connections.exportFile': ({ ids, filePath }, { mock }) => {
     const connections = ids.map((id) =>

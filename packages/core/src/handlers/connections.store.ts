@@ -66,6 +66,10 @@ async function saveDraft(services: CoreServices, draft: ConnectionDraft): Promis
   if (draft.groupId !== null && !store.groups.list().some((g) => g.id === draft.groupId))
     throw suiteError('INVALID_INPUT', `Group ${draft.groupId} not found`);
   validateRunnable(services, draft);
+  // 2.55.0: the Server it tunnels through is one saved here. Sync carries the id as it is, and opening a connection
+  // whose Server is gone fails with NOT_FOUND.
+  if (draft.sshServerId && !store.servers.get(draft.sshServerId))
+    throw suiteError('NOT_FOUND', `Server ${draft.sshServerId} not found`);
 
   const { secrets = {}, order } = draft;
   const fields = omit(draft, 'secrets', 'id', 'order');
@@ -118,12 +122,16 @@ function parseUrl(services: CoreServices, url: string): ReturnType<DriverDescrip
         ? 'That is not a connection URL or a database file'
         : `${scheme}:// URLs are not supported`,
     );
-  // None is ever set from a URL, whatever a driver returns (database 1.x §7.3, E16; tunnel and auth: WP 4.1). The
+  // None is ever set from a URL, whatever a driver returns (database 1.x §7.3, E16; tunnel and auth: WP 4.1; a saved
+  // Server: 2.55.0). The
   // draft names the engine the URL routed to, whatever the driver set (WP 5.1: an external driver sets none).
   const parsed = services.drivers.get(info.engine).parseUrl(text);
   return {
     ...parsed,
-    draft: { ...omit(parsed.draft, 'startupSql', 'preConnect', 'tunnel', 'auth'), engine: info.engine },
+    draft: {
+      ...omit(parsed.draft, 'startupSql', 'preConnect', 'tunnel', 'auth', 'sshServerId'),
+      engine: info.engine,
+    },
   };
 }
 

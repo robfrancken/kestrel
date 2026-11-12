@@ -1,7 +1,7 @@
 import { SuiteErrorException, suiteError } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { withEndpoint } from '#core/runtime/endpoint';
+import { endpointChanged, withEndpoint } from '#core/runtime/endpoint';
 
 // 02 §5.az and the review of #561: a connect's refusal names the saved host and port, unless it went to a socket.
 
@@ -33,5 +33,16 @@ describe('withEndpoint', () => {
     expect(named).not.toBe(refused);
     expect(named.cause).toBe(native);
     expect(named.stack).toBe(refused.stack);
+  });
+});
+
+describe('endpointChanged', () => {
+  const saved = { host: 'db.internal', port: 5432, socketPath: null, ssh: null };
+
+  it('sees a connection start or stop going through a saved Server, or change Server (2.55.0)', () => {
+    expect(endpointChanged(saved, { ...saved, sshServerId: 's1' })).toBe(true);
+    expect(endpointChanged({ ...saved, sshServerId: 's1' }, { ...saved, sshServerId: 's2' })).toBe(true);
+    expect(endpointChanged({ ...saved, sshServerId: 's1' }, saved)).toBe(true);
+    expect(endpointChanged(saved, { ...saved, sshServerId: null })).toBe(false);
   });
 });

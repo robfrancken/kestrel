@@ -461,6 +461,73 @@ describe('connection manager: SSH', () => {
   });
 });
 
+// 2.55.0: a connection through a saved Server goes along the Server's route, with the Server's own secrets.
+describe('connection manager: through a saved Server', () => {
+  const server = {
+    name: 'web',
+    host: 'web1',
+    port: 2222,
+    user: 'deploy',
+    auth: 'password' as const,
+    keyPath: null,
+    jumpHosts: [{ ...hop('jump'), auth: 'password' as const }],
+    environment: 'production' as const,
+    color: null,
+    secretPolicy: 'store' as const,
+  };
+  const known = (store: ReturnType<typeof setup>['store']) => {
+    for (const [index, host] of ['jump', 'web1'].entries())
+      store.knownHosts.add({
+        host,
+        port: host === 'web1' ? 2222 : 22,
+        keyType: 'ssh-ed25519',
+        fingerprintSha256: `SHA256:KEY${index}`,
+      });
+  };
+
+  it("tunnels through the Server's jump hosts and the Server, reading the Server's secrets", async () => {
+    const { manager, ssh, store, connectParams } = setup();
+    const { id } = store.servers.insert(server);
+    store.connections.save(connectionConfig({ sshServerId: id }));
+    store.serverSecrets.set(id, 'password', { ciphertext: 'enc:server-pw', backend: 'keychain' });
+    store.serverSecrets.set(id, 'hopPassword:0', { ciphertext: 'enc:jump-pw', backend: 'keychain' });
+    store.secrets.set('conn-1', 'sshPassword:1', { ciphertext: 'enc:not-this-one', backend: 'keychain' });
+    known(store);
+    await manager.open('conn-1', windowA);
+    const [tunnel] = ssh.tunnels;
+    expect(tunnel?.options).toMatchObject({
+      hops: [
+        { host: 'jump', port: 22 },
+        { host: 'web1', port: 2222, user: 'deploy' },
+      ],
+      target: { host: 'db.internal', port: 5432 },
+    });
+    await expect(tunnel?.options.getSecret(0, 'password')).resolves.toBe('jump-pw');
+    await expect(tunnel?.options.getSecret(1, 'password')).resolves.toBe('server-pw');
+    expect(connectParams).toEqual([{ host: '127.0.0.1', port: 40001, database: 'postgres' }]);
+  });
+
+  it('fails with NOT_FOUND when the Server is gone, and never connects directly', async () => {
+    const { manager, ssh, store, connectParams, states } = setup();
+    store.connections.save(connectionConfig({ sshServerId: 'gone' }));
+    await expect(manager.open('conn-1', windowA)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    expect(ssh.tunnels).toEqual([]);
+    expect(connectParams).toEqual([]);
+    expect(states().at(-1)).toBe('error');
+  });
+
+  it('refuses a stored row with its own hops and a Server', async () => {
+    const { manager, store, connectParams } = setup();
+    const { id } = store.servers.insert(server);
+    store.connections.save(connectionConfig({ ssh: { hops: [hop('jump')] }, sshServerId: id }));
+    await expect(manager.open('conn-1', windowA)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { field: 'sshServerId' },
+    });
+    expect(connectParams).toEqual([]);
+  });
+});
+
 describe('connection manager: dialect, structure, tool endpoint', () => {
   it('creates the dialect once', async () => {
     const { manager } = setup();

@@ -1,11 +1,10 @@
 import {
+  serverHops,
   suiteError,
   type Server,
   type ServerDraft,
-  type ServerSecretKey,
   type ServerTestResult,
   type ServerUse,
-  type SshHop,
 } from '@suite/contracts';
 import type { EgressGate } from '@suite/egress';
 import type { SshSession } from '@suite/ssh';
@@ -18,6 +17,7 @@ import { requireHopKeys } from '../runtime/connection-files';
 import { createHostKeyVerifier } from '../runtime/host-keys';
 import type { PromptManager } from '../runtime/prompts';
 import type { RuntimeSecretBroker } from '../runtime/secrets';
+import { serverSecretKey } from '../runtime/server-route';
 import type { SshApi } from '../runtime/ssh-api';
 import { firstHopSockets, sshChainBasics, sshFailure } from '../runtime/tunnel';
 
@@ -60,12 +60,6 @@ export interface ServersDeps {
   savedGrants: SavedPathGrants;
 }
 
-/** The secret a hop asks for: the Server's own for the last hop, else the jump host's. */
-function secretKeyFor(hop: number, last: number, kind: 'password' | 'passphrase'): ServerSecretKey {
-  if (hop === last) return kind;
-  return kind === 'password' ? `hopPassword:${hop}` : `hopPassphrase:${hop}`;
-}
-
 /**
  * Another user on the Server's last hop, by key only (deploy Phase 3 plan §2 choice 7): the sshd guard's proof that the
  * deploy user logs in. The record's jump hosts, host keys and key passphrases stay as they are; the last hop tries the
@@ -76,20 +70,6 @@ export interface ServerLogin {
   user: string;
   keysOnly: true;
 }
-
-/** The Server's hops: its jump hosts, then the Server itself. */
-export const hopsOf = (server: Server): SshHop[] => [
-  ...server.jumpHosts,
-  {
-    alias: null,
-    host: server.host,
-    port: server.port,
-    // An empty user lets ~/.ssh/config or the OS user fill it in.
-    user: server.user === '' ? null : server.user,
-    auth: server.auth,
-    keyFile: server.keyPath,
-  },
-];
 
 export function createServersService(deps: ServersDeps): ServersService {
   const { store, events, ssh, prompts, secrets, egress, savedGrants } = deps;
@@ -118,7 +98,7 @@ export function createServersService(deps: ServersDeps): ServersService {
       );
     const server = login === undefined ? record : { ...record, user: login.user };
     // ROB-121: a key the user never chose is refused here, before @suite/ssh could read it.
-    const hops = await ssh.resolveHops(await requireHopKeys(hopsOf(server), savedGrants));
+    const hops = await ssh.resolveHops(await requireHopKeys(serverHops(server), savedGrants));
     // The Server's rule (its resolved first hop), replaced on each connect and revoked when it changes or goes.
     const grant = standingGrant(egress, serverOwner(serverId), applet);
     const last = hops.length - 1;
@@ -140,7 +120,7 @@ export function createServersService(deps: ServersDeps): ServersService {
         getSecret: (hop, kind) =>
           keysOnly(hop) && kind === 'password'
             ? Promise.resolve(null)
-            : secrets.getForServer(serverId, secretKeyFor(hop, last, kind), origin, signal),
+            : secrets.getForServer(serverId, serverSecretKey(hop, last, kind), origin, signal),
       });
     } catch (error) {
       throw sshFailure(verifier, error, 'The SSH connection failed');

@@ -207,9 +207,10 @@ export const CORE_METHODS = {
   'connections.move': method(connectionMoves, VoidResult, '1.7'),
   'connections.parseUrl': method(
     z.object({ url: z.string() }),
-    // Neither a cloud tunnel nor cloud sign-in is ever set from a URL (WP 4.1, E16): the schema drops them.
+    // Neither a cloud tunnel, cloud sign-in nor a saved Server is ever set from a URL (WP 4.1, E16; 2.55.0): the
+    // schema drops them.
     z.object({
-      draft: ConnectionDraftSchema.omit({ tunnel: true, auth: true }).partial(),
+      draft: ConnectionDraftSchema.omit({ tunnel: true, auth: true, sshServerId: true }).partial(),
       warnings: z.array(z.string()),
     }),
     '1.7',

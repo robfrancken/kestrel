@@ -224,6 +224,48 @@ describe('connections.test', () => {
     expect(ssh.tunnels[0]?.closed).toBe(true);
   });
 
+  // 2.55.0: through a saved Server, its route and its own secrets; a draft's sshPassword never goes there.
+  it("goes through a saved Server's route, with the Server's secrets", async () => {
+    const { tester, ssh, store } = setup();
+    const { id } = store.servers.insert({
+      name: 'inner',
+      host: 'inner',
+      port: 22,
+      user: 'deploy',
+      auth: 'password',
+      keyPath: null,
+      jumpHosts: [hop('jump')],
+      environment: 'production',
+      color: null,
+      secretPolicy: 'store',
+    });
+    store.serverSecrets.set(id, 'password', { ciphertext: 'enc:server-pw', backend: 'keychain' });
+    const result = await tester.test(
+      draftOf({ sshServerId: id, secrets: { dbPassword: PASSWORD, 'sshPassword:1': 'draft-pw' } }),
+      windowA,
+    );
+    expect(shape(result.steps)).toEqual([
+      'sshHop0:ok',
+      'sshHop1:ok',
+      'tcp:ok',
+      'tls:skipped',
+      'auth:ok',
+      'ready:ok',
+    ]);
+    const [tunnel] = ssh.tunnels;
+    expect(tunnel?.options.hops).toMatchObject([{ host: 'jump' }, { host: 'inner', user: 'deploy' }]);
+    await expect(tunnel?.options.getSecret(1, 'password')).resolves.toBe('server-pw');
+  });
+
+  it('refuses a draft whose Server is gone, before anything connects', async () => {
+    const { tester, ssh, signIns } = setup();
+    await expect(tester.test(draftOf({ sshServerId: 'gone' }), windowA)).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+    expect(ssh.tunnels).toEqual([]);
+    expect(signIns).toEqual([]);
+  });
+
   it.each([
     ['CONNECTION_REFUSED', ['tcp:error', 'tls:skipped', 'auth:skipped', 'ready:skipped']],
     ['CONNECTION_TIMEOUT', ['tcp:error', 'tls:skipped', 'auth:skipped', 'ready:skipped']],

@@ -6,16 +6,18 @@ import { refuseCloudProblems } from '../tunnels/validate';
 import { refuseCloudConflict } from './connection-manager';
 import { preConnectProblems } from './pre-connect';
 import { engineDialect } from './safety';
+import { refuseSshRouteConflict } from './server-route';
 
 // The checks a connection must pass before it is stored (database 1.x §7.3; WP 5.19's cloud checks): connections.save
 // runs them on a draft, and sync (WP 5.20 plan §3.5) on each version it would apply, so the folder can't store what a
 // window couldn't.
 
 /**
- * Refuses startup SQL that does more than change session settings or read, and a pre-connect command that breaks the
- * rules (database 1.x §7.3), before anything is encrypted or stored.
+ * Refuses its own SSH hops with a saved Server (2.55.0), startup SQL that does more than change session settings or
+ * read, and a pre-connect command that breaks the rules (database 1.x §7.3), before anything is encrypted or stored.
  */
 export function validateRunnable(services: Pick<CoreServices, 'drivers'>, draft: ConnectionDraft): void {
+  refuseSshRouteConflict(draft);
   refuseCloudConflict(draft);
   refuseCloudProblems(draft);
   if (draft.startupSql?.trim()) {

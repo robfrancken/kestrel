@@ -102,6 +102,11 @@ export interface ConnectionConfig {
   // or an imported file; the core refuses both until 5.19.
   tunnel?: TunnelConfig | null;
   auth?: AuthConfig | null;
+  // 2.55.0: a saved Server (servers.ts) to tunnel through instead of `ssh`: its jump hosts, then the Server itself
+  // (`serverHops`), signing in with the Server's own secrets, which never become the connection's. Absent or null =
+  // none. Never with `ssh` (`sshRouteConflict`) or a cloud tunnel (`cloudConflict`); never set from a URL. A Server
+  // that is gone fails the open or test with NOT_FOUND: the connection never falls back to connecting directly.
+  sshServerId?: string | null;
 }
 
 export type ConnectionDraft = Omit<
@@ -245,6 +250,20 @@ export const SshHopSchema = z.object({
 
 export const SshConfigSchema = z.object({ hops: z.array(SshHopSchema).min(1).max(5) });
 
+/**
+ * 2.55.0: a connection tunnels through its own SSH hops or through a saved Server (`sshServerId`), never both. The core
+ * and the mock reject both in `connections.save`, `.test` and `.open` as INVALID_INPUT with
+ * `data: { field: 'sshServerId' }`. Returns the message, or null.
+ */
+export function sshRouteConflict(draft: {
+  ssh: unknown;
+  sshServerId?: string | null | undefined;
+}): string | null {
+  return draft.ssh !== null && draft.ssh !== undefined && draft.sshServerId
+    ? "A connection can't use its own SSH hops and a saved SSH server together."
+    : null;
+}
+
 const NO_NUL = /^[^\0]*$/;
 const ONE_LINE = /^[^\0\r\n]*$/;
 
@@ -299,6 +318,7 @@ const connectionFields = {
   preConnect: PreConnectCommandSchema.nullable().optional(),
   tunnel: TunnelConfigSchema.nullable().optional(),
   auth: AuthConfigSchema.nullable().optional(),
+  sshServerId: z.string().min(1).nullable().optional(),
 };
 
 export const ConnectionConfigSchema = z.object({

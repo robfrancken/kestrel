@@ -15,6 +15,8 @@ export interface Endpoint {
   /** Absent from a portable connection: this computer's own. */
   socketPath?: ConnectionConfig['socketPath'];
   ssh: unknown;
+  /** 2.55.0: the saved Server it tunnels through. */
+  sshServerId?: ConnectionConfig['sshServerId'];
 }
 
 /** Whether a saved connection now reaches a different host: its egress rule no longer fits. */
@@ -22,7 +24,8 @@ export const endpointChanged = (before: Endpoint, after: Endpoint): boolean =>
   before.host !== after.host ||
   before.port !== after.port ||
   (before.socketPath ?? null) !== (after.socketPath ?? null) ||
-  JSON.stringify(before.ssh) !== JSON.stringify(after.ssh);
+  JSON.stringify(before.ssh) !== JSON.stringify(after.ssh) ||
+  (before.sshServerId ?? null) !== (after.sshServerId ?? null);
 
 /**
  * A connect's CONNECTION_REFUSED or CONNECTION_TIMEOUT naming where it went (02 §5.az): the host and port the

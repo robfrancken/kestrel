@@ -352,6 +352,41 @@ contract('connections.store', ({ test }) => {
     }
   });
 
+  // 2.55.0: a connection can name a saved Server to tunnel through; the id is all it keeps of the Server.
+  test('saves a connection through a saved Server, and refuses an unknown one or one with its own hops too', async ({
+    core,
+  }) => {
+    const server = await core.servers.create({
+      draft: {
+        name: 'contract-bastion',
+        host: 'bastion.example.com',
+        port: 22,
+        user: 'ops',
+        auth: 'password',
+        keyPath: null,
+        jumpHosts: [],
+        environment: 'production',
+        color: null,
+        secretPolicy: 'store',
+      },
+    });
+    const saved = await core.connections.save({ draft: draft({ sshServerId: server.id }) });
+    expect(saved).toMatchObject({ sshServerId: server.id, ssh: null, storedSecrets: [] });
+    expect(await core.connections.get({ id: saved.id })).toEqual(saved);
+    expect((await core.connections.duplicate({ id: saved.id })).sshServerId).toBe(server.id);
+    await expect(
+      core.connections.save({ draft: draft({ sshServerId: 'no-such-server' }) }),
+    ).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+    const hops = [{ alias: 'b', host: null, port: null, user: null, auth: 'agent' as const, keyFile: null }];
+    for (const call of [core.connections.save, core.connections.test])
+      await expect(call({ draft: draft({ sshServerId: server.id, ssh: { hops } }) })).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+        data: { field: 'sshServerId' },
+      });
+  });
+
   // WP 5.20 (2.47.0): every writer says so to every window, so sync's imports reach open lists too.
   test('connections.save broadcasts connections.changed', async ({ core, openWindow }) => {
     const other = openWindow('w2');

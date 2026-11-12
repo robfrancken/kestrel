@@ -49,6 +49,27 @@ export interface ServerUse {
 /** What locates a Server: its address and its route. Two records with the same are the same machine. */
 export type ServerRoute = Pick<ServerDraft, 'host' | 'port' | 'jumpHosts'>;
 
+/**
+ * A Server's SSH route: its jump hosts, then the Server itself with its own login. `servers.open` and a connection
+ * through the Server (`ConnectionConfig.sshServerId`, 2.55.0) both connect along it.
+ */
+export function serverHops(
+  server: Pick<ServerDraft, 'host' | 'port' | 'user' | 'auth' | 'keyPath' | 'jumpHosts'>,
+): SshHop[] {
+  return [
+    ...server.jumpHosts,
+    {
+      alias: null,
+      host: server.host,
+      port: server.port,
+      // An empty user lets ~/.ssh/config or the OS user fill it in.
+      user: server.user === '' ? null : server.user,
+      auth: server.auth,
+      keyFile: server.keyPath,
+    },
+  ];
+}
+
 const sameHop = (a: SshHop, b: SshHop): boolean =>
   a.alias === b.alias &&
   a.host?.toLowerCase() === b.host?.toLowerCase() &&

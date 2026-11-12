@@ -24,6 +24,7 @@ import { cloudSignIn, signInRules, tokenMessage } from './cloud-session';
 import { requireConnectionFiles, usesFile } from './connection-files';
 import { withEndpoint } from './endpoint';
 import { secretEndpoint } from './secret-endpoint';
+import { serverRouteSecret, withServerRoute } from './server-route';
 import { createTunnelOpener } from './tunnel';
 import { effectiveLevel } from './levels';
 import { buildConnectParams } from './params';
@@ -133,9 +134,14 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
       const descriptor = drivers.get(draft.engine);
       // ROB-121: before anything runs, the files the user chose for it, by their real paths, for the tunnel and the
       // connect.
-      const files = await requireConnectionFiles(draft, deps.savedGrants, descriptor.info);
+      // 2.55.0: a Server's route stands in for the draft's own hops (NOT_FOUND once the Server is gone).
+      const files = await requireConnectionFiles(
+        withServerRoute(draft, store.servers),
+        deps.savedGrants,
+        descriptor.info,
+      );
       const steps: TestStep[] = [];
-      const hops = draft.ssh?.hops ?? [];
+      const hops = files.ssh?.hops ?? [];
       const tls = usesTls(descriptor.info, draft);
       const startupSql = draft.startupSql ?? '';
       const dbSteps: DbStep[] = [
@@ -264,14 +270,16 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
               grant,
               alsoAllow: signInRules(draft.auth),
               ...(signal ? { signal } : {}),
-              getSecret: (hop, kind) =>
-                secretOf(
-                  draft,
-                  kind === 'password' ? `sshPassword:${hop}` : `sshPassphrase:${hop}`,
-                  descriptor.info,
-                  origin,
-                  signal,
-                ),
+              getSecret:
+                serverRouteSecret(secrets, files, origin, signal) ??
+                ((hop, kind) =>
+                  secretOf(
+                    draft,
+                    kind === 'password' ? `sshPassword:${hop}` : `sshPassphrase:${hop}`,
+                    descriptor.info,
+                    origin,
+                    signal,
+                  )),
               onEvent: (event) => {
                 if (event.type === 'hopConnecting') {
                   current = event.hop;

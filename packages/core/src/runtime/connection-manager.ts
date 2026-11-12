@@ -51,6 +51,7 @@ import {
 import type { PromptManager } from './prompts';
 import { seal, unseal } from './sealed';
 import type { RuntimeSecretBroker } from './secrets';
+import { refuseSshRouteConflict, serverRouteSecret, withServerRoute } from './server-route';
 import type { SshApi } from './ssh-api';
 import { createSessionOpener } from './startup';
 import { createConnectionTester } from './test-connection';
@@ -209,7 +210,12 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
       runtime.openerWindowId = origin.windowId;
       // ROB-121: the tunnel, every session's params and the tools' endpoint use the files the user chose for it, by
       // their real paths, for this whole connection life.
-      const files = await requireConnectionFiles(config, deps.savedGrants, descriptor.info);
+      // 2.55.0: a Server's route stands in for the connection's own hops (NOT_FOUND once the Server is gone).
+      const files = await requireConnectionFiles(
+        withServerRoute(config, store.servers),
+        deps.savedGrants,
+        descriptor.info,
+      );
       runtime.config = files;
       stillWanted();
       // Database 1.x §7.1 "When it runs": the pre-connect command runs first, before SSH, once per opening (this
@@ -228,7 +234,7 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
       }
       /** The credentials when the command's output signs in (output 'password' or 'credentials'). */
       const signIn = credentials?.signsIn ? credentials : null;
-      const hops = config.ssh?.hops ?? [];
+      const hops = files.ssh?.hops ?? [];
       const socketFactory = () => egress.socket(grant.purpose(EGRESS_REASONS.database));
       const cloudSecret = () => secrets.get(config.id, 'cloudSecret', origin, attempt);
       // WP 5.19 §3.7: one rule set per open, in one `allow` (each replaces the last): Entra's host joins the endpoint's,
@@ -277,7 +283,9 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
           grant,
           alsoAllow,
           signal: attempt,
-          getSecret: (hop, kind) => secrets.get(config.id, hopSecret(hop, kind), origin, attempt),
+          getSecret:
+            serverRouteSecret(secrets, files, origin, attempt) ??
+            ((hop, kind) => secrets.get(config.id, hopSecret(hop, kind), origin, attempt)),
           onEvent: (event) => {
             if (
               event.type === 'hopConnecting' &&
@@ -527,6 +535,7 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
         config = configOf(connectionId);
         descriptor = drivers.get(config.engine);
         // Rows saved since 2.14.0 never passed these (WP 5.19, approval change 3).
+        refuseSshRouteConflict(config);
         refuseCloudConflict(config);
         refuseCloudProblems(config);
         refuseUnsupportedCloud(config);
@@ -562,6 +571,7 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
     },
 
     async test(draft, origin, signal) {
+      refuseSshRouteConflict(draft);
       refuseCloudConflict(draft);
       refuseCloudProblems(draft);
       refuseUnsupportedCloud(draft);
