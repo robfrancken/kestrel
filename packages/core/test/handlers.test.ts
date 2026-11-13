@@ -9,6 +9,7 @@ function specFile(method: string): string {
   if (method.startsWith('sites.')) return `applets/sites/handlers/${sitesFile(method)}`;
   if (method.startsWith('review.')) return `applets/review/handlers/${reviewFile(method)}`;
   if (method.startsWith('deploy.')) return `applets/deploy/handlers/${deployFile(method)}`;
+  if (method.startsWith('monitor.')) return `applets/monitor/handlers/${monitorFile(method)}`;
   if (method.startsWith('connections.external.')) return 'connections.external.ts';
   // WP 5.19 (2.45.0): each picker's file belongs to the PR that implements it (tools, AWS, Kubernetes).
   if (method === 'connections.cloud.tools') return 'connections.cloud-tools.ts';
@@ -66,6 +67,12 @@ function reviewFile(method: string): string {
   return 'submit.ts';
 }
 
+// Monitor applet design §4.13 (WP 16.1): a file per sub-namespace; alerts.ts holds the rules' switches too.
+function monitorFile(method: string): string {
+  const ns = method.split('.')[1] ?? '';
+  return ns === 'rules' ? 'alerts.ts' : `${ns}.ts`;
+}
+
 // Deploy applet design §3.8 and deploy Phase 2 plan §5: the deploy applet's handler files.
 function deployFile(method: string): string {
   if (method.startsWith('deploy.recipe.')) return 'recipe.ts';
@@ -92,8 +99,8 @@ describe('handler discovery', () => {
     for (const method of methods) expect(handlers.get(method)?.file, method).toBe(specFile(method));
   });
 
-  it("finds the 23 handler files of spec 02 §6.4, the 2 of suite integration design §4, themes.ts, the code applet's 7, the 3 of suite principles §3–§7, sqlFiles.ts (database 1.x §6.2), WP 4.1's 4 stubs, the sites applet's 11, accounts.ts, the review applet's 13 (findings.ts, 2.35.0), the deploy applet's 15 (6 of them deploy Phase 4's, 2.36.0), WP 5.13's snippets.ts, WP 5.8's diagram.ts, WP 5.15's chart.ts, capture.ts and snapshots.ts (2.34.0), mcp.ts (WP 5.18, 2.39.0), ai.ts (WPs 5.16 and 5.17, 2.42.0), WP 5.19's 3 cloud files (2.45.0) and sync.ts (WP 5.20, 2.47.0) and plugins.ts (WP 5.2, 2.48.0)", () => {
-    expect(new Set([...handlers.values()].map((h) => h.file)).size).toBe(93);
+  it("finds the 23 handler files of spec 02 §6.4, the 2 of suite integration design §4, themes.ts, the code applet's 7, the 3 of suite principles §3–§7, sqlFiles.ts (database 1.x §6.2), WP 4.1's 4 stubs, the sites applet's 11, accounts.ts, the review applet's 13 (findings.ts, 2.35.0), the deploy applet's 15 (6 of them deploy Phase 4's, 2.36.0), WP 5.13's snippets.ts, WP 5.8's diagram.ts, WP 5.15's chart.ts, capture.ts and snapshots.ts (2.34.0), mcp.ts (WP 5.18, 2.39.0), ai.ts (WPs 5.16 and 5.17, 2.42.0), WP 5.19's 3 cloud files (2.45.0) and sync.ts (WP 5.20, 2.47.0) and plugins.ts (WP 5.2, 2.48.0), and the monitor applet's 7 (WP 16.1, 2.58.0)", () => {
+    expect(new Set([...handlers.values()].map((h) => h.file)).size).toBe(100);
   });
 
   it('throws when two files register the same method, naming both', () => {
@@ -110,12 +117,12 @@ describe('handler discovery', () => {
     expect(() => collectHandlers({ './y.ts': {} })).toThrow(/y\.ts has no default export/);
   });
 
-  it('finds applet handler files only for the code, sites, review and deploy applets: the database applet is grandfathered in src/handlers/', () => {
+  it('finds applet handler files only for the code, sites, review, deploy and monitor applets: the database applet is grandfathered in src/handlers/', () => {
     const applets = Object.keys(loadHandlerModules()).filter((path) => !path.startsWith('../handlers/'));
     expect(
-      applets.every((path) => /^\.\.\/applets\/(?:code|sites|review|deploy)\/handlers\//.test(path)),
+      applets.every((path) => /^\.\.\/applets\/(?:code|sites|review|deploy|monitor)\/handlers\//.test(path)),
     ).toBe(true);
-    expect(applets).toHaveLength(46);
+    expect(applets).toHaveLength(53);
   });
 
   it('accepts an applet folder registering its own namespace, and names the file with its applet', () => {

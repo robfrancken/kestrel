@@ -8,6 +8,7 @@ import {
   defaultSettings,
   NON_PORTABLE_SETTINGS,
   parseSettingValue,
+  SYNC_SETTING_KEYS,
 } from '../index';
 
 describe('settings (spec 02 §11)', () => {
@@ -91,6 +92,25 @@ describe('settings (spec 02 §11)', () => {
       'review.evidence.retentionDays': 90,
       'review.mode': 'qa',
       'deploy.historyLimit': 200,
+      'monitor.focusedSeconds': 60,
+      'monitor.backgroundMinutes': 5,
+      'monitor.concurrency': 4,
+      'monitor.maxSessions': 16,
+      'monitor.logs.retentionDays': 7,
+      'monitor.logs.maxMiB': 200,
+      'monitor.logs.accessLines': 'errors',
+      'monitor.notifications.perServerPerHour': 6,
+      'monitor.rules': {
+        securityUpdates: { enabled: true, days: 3, reminderDays: 7 },
+        kernel: { enabled: true, reminderDays: 7 },
+        serviceDown: { enabled: true },
+        unreachable: { enabled: true },
+        errorSpike: { enabled: true, minCount: 20, factor: 3 },
+        newErrorGroup: { enabled: true, allSources: false },
+        disk: { enabled: true, pct: 90 },
+        memory: { enabled: true, availablePct: 10, samples: 3 },
+        newLoginAddress: { enabled: true, days: 30 },
+      },
       'capture.retentionHours': 24,
       'capture.siteMiB': 256,
       'capture.bodyKiB': 64,
@@ -104,7 +124,22 @@ describe('settings (spec 02 §11)', () => {
       'ai.maxOutputTokens': 2048,
       'plugins.registryUrl': '',
     });
-    expect(SETTING_KEYS).toHaveLength(84);
+    expect(SETTING_KEYS).toHaveLength(93);
+  });
+
+  it("bounds the monitor applet's settings, fills a rule a saved value lacks, and syncs them all (monitor §4.13)", () => {
+    expect(() => parseSettingValue('monitor.focusedSeconds', 14)).toThrow();
+    expect(parseSettingValue('monitor.focusedSeconds', 15)).toBe(15);
+    expect(() => parseSettingValue('monitor.logs.maxMiB', 4097)).toThrow();
+    expect(() => parseSettingValue('monitor.logs.accessLines', '5xx')).toThrow();
+    const rules = parseSettingValue('monitor.rules', { disk: { enabled: false, pct: 80 } });
+    expect(rules.disk).toEqual({ enabled: false, pct: 80 });
+    expect(rules.serviceDown).toEqual({ enabled: true });
+    expect(() => parseSettingValue('monitor.rules', { disk: { enabled: true, pct: 100 } })).toThrow();
+    expect(() => parseSettingValue('monitor.rules', { hostKeyChanged: { enabled: false } })).toThrow();
+    const monitor = SETTING_KEYS.filter((key) => key.startsWith('monitor.'));
+    expect(monitor).toHaveLength(9);
+    for (const key of monitor) expect(SYNC_SETTING_KEYS, key).toContain(key);
   });
 
   it('names the settings an import or sync never carries, all of them real keys (WP 4.1)', () => {
