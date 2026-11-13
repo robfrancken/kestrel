@@ -88,7 +88,8 @@ describe('the PHP editor', () => {
   });
 
   it('runs with ⌘↵ and cancels with ⌘. in the code applet, also from inside the editor', async () => {
-    app = await mountCode();
+    // scratch is in no Project, so it shows under No project (UI-19).
+    app = await mountCode({ project: null });
     const sent = watchParams(app, 'code.run');
     await openScratchpad(app, 'scratch');
     const view = await editorView();

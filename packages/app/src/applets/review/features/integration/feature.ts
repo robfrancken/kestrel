@@ -25,6 +25,17 @@ export default defineFeature({
           const count = toTest.items.length;
           return { text: ctx.i18n.t('review.home.waiting', { count }, count) };
         },
+        stat: () => {
+          if (!toTest.shown) return null;
+          const count = toTest.items.length;
+          return {
+            value: count,
+            label: ctx.i18n.t('review.home.stat', { count }, count),
+            ...(count > 0
+              ? { badge: { text: ctx.i18n.t('review.home.statWaiting'), tone: 'warning' as const } }
+              : {}),
+          };
+        },
       }),
     ];
     return () => {

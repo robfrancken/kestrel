@@ -10,8 +10,7 @@ import type {
 import { defineStore } from 'pinia';
 import { computed, shallowRef, watch } from 'vue';
 
-import { useSettingsStore } from '#app/shell/stores/settings';
-import { useWorkspaceStore } from '#app/shell/stores/workspace';
+import { inProjectScope, scopedProjectId, useProjectScope } from '#app/shared/composables/project-scope';
 import type { FeatureContext } from '#app/shell/types';
 import { manager, tryCore } from '../composables/context';
 
@@ -30,18 +29,18 @@ export const servingOf = (runtime: SiteRuntime): string =>
   );
 
 export const useSitesStore = defineStore('sites.manager', () => {
-  const workspace = useWorkspaceStore();
-  const settings = useSettingsStore();
   const sites = shallowRef<Site[]>([]);
   const loaded = shallowRef(false);
   /** Why the last list failed, until one succeeds: the manager shows it with Retry instead of a blank pane. */
   const loadError = shallowRef<SuiteError | null>(null);
   const runtimes = shallowRef<{ php: PhpRuntime[]; node: NodeRuntime[] } | null>(null);
 
-  /** The window's Project, while Projects are on (as the code applet reads it). */
-  const projectId = computed(() =>
-    settings.settings['labs.projects'] ? (workspace.activeProject?.projectId ?? null) : null,
-  );
+  /** The window's Project scope (UI-19): its Project, No project, or everything with the Projects lab off. */
+  const scope = useProjectScope();
+  /** The window's Project, while Projects are on. */
+  const projectId = computed(() => scopedProjectId(scope.value));
+  /** The sites the window lists: its Project's, or under No project those in no Project (principle 9). */
+  const shown = computed(() => sites.value.filter((site) => inProjectScope(scope.value, [site.projectId])));
 
   const byId = (siteId: string | null): Site | null =>
     siteId === null ? null : (sites.value.find((site) => site.id === siteId) ?? null);
@@ -159,6 +158,7 @@ export const useSitesStore = defineStore('sites.manager', () => {
 
   return {
     sites,
+    shown,
     loaded,
     loadError,
     runtimes,

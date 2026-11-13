@@ -97,6 +97,21 @@ describe('the .env keys', () => {
     expect(stores()).not.toContain(SECRET);
   });
 
+  // UI design pass v2 (board OrbEnvFile): each key says Set, Empty or Will change; Undo drops every edit.
+  it('says what will change, tints the row, and Undo drops the edits', async () => {
+    app = await environmentTab();
+    expect(textOf('deploy.env.key.DB_PASSWORD')).toContain('Set');
+    await click('deploy.env.key.DB_PASSWORD.set');
+    await type('deploy.env.key.DB_PASSWORD.value', SECRET);
+    expect(textOf('deploy.env.key.DB_PASSWORD')).toContain('Will change');
+    expect(byTestId('deploy.env.key.DB_PASSWORD')?.className).toContain('bg-warning-soft');
+    await click('deploy.env.undo');
+    expect(byTestId('deploy.env.key.DB_PASSWORD.value')).toBeNull();
+    expect(byTestId('deploy.env.summary')).toBeNull();
+    expect(byTestId('deploy.env.undo')).toBeNull();
+    expect(document.body.textContent).not.toContain(SECRET);
+  });
+
   it('adds a key, and clears the typed value even when the core refuses it', async () => {
     app = await environmentTab();
     const toasts = watchToasts(app);
@@ -118,6 +133,8 @@ describe('the .env keys', () => {
     expect(textOf('deploy.env.save')).toBe('Write to .env on shop-staging');
     await click('deploy.env.key.OLD_FLAG.remove');
     await click('deploy.env.key.MAIL_HOST.remove');
+    // UI design pass v2 (board OrbEnvFile): the button counts the changes and still names the Server.
+    expect(textOf('deploy.env.save')).toBe('Write 2 changes to shop-staging');
 
     const sent = watchParams(app, 'deploy.env.set');
     await click('deploy.env.save');

@@ -57,7 +57,7 @@ A project's [recipe](./recipe.md) can change these processes and add its own, fo
 
 ## Sites and Projects
 
-A site added from the folder of the Project you're in belongs to that Project: it's listed under **This project** in the sidebar, and on the Project's environment in the [Projects overview](../guide/projects.md#links). A site from any other folder is listed under **Other sites**.
+A site added from the folder of the Project you're in belongs to that Project: the sidebar lists it while that Project is open, and the [Projects overview](../guide/projects.md#links) shows it on the Project's environment. A site from any other folder belongs to no Project, and the sidebar lists it under **No Project**.
 
 A site belongs to one environment, tagged **local**, **development** or **testing**: a site is your own copy, never staging or production. {applet.sites} picks the environment chosen in the title bar when it has one of those tags, else the Project's first local one, else its first development or testing one. Change it on the site's **Settings** tab.
 

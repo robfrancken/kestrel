@@ -35,12 +35,15 @@ async function showApplet(target: TestApp): Promise<void> {
 }
 
 describe('the sidebar’s Servers', () => {
-  it('lists every saved Server, and one opens its page in place of the environment', async () => {
+  it("lists the Project's Servers, and one opens its page in place of the environment", async () => {
     app = await mountServers();
     await showApplet(app);
     await waitFor(`deploy.sidebar.server.${STAGING}`);
     expect(textOf(`deploy.sidebar.server.${STAGING}`)).toContain('shop-staging');
-    expect(textOf(`deploy.sidebar.server.${STAGING}`)).toContain('deploy@staging.shop.example.com');
+    // UI design pass (board OrbEnv): the name in the row, the SSH address as its tooltip.
+    expect(byTestId(`deploy.sidebar.server.${STAGING}`)?.getAttribute('title')).toBe(
+      'deploy@staging.shop.example.com',
+    );
     expect(byTestId(`deploy.sidebar.server.${PROD}`)).not.toBeNull();
     expect(byTestId(`deploy.sidebar.server.${SAVED_SERVER_IDS.web1}`)).not.toBeNull();
 
@@ -58,11 +61,59 @@ describe('the sidebar’s Servers', () => {
     expect(byTestId(`deploy.sidebar.server.${STAGING}`)?.getAttribute('aria-current')).toBeNull();
   });
 
+  // UI design pass principle 9 (UI-19): a Project is a workspace, so its sidebar lists only its Servers; under No
+  // project the sidebar lists those in no Project, and the main area says deploys need a Project.
+  it('lists only the Servers in no Project under No project', async () => {
+    app = await mountServers();
+    await showApplet(app);
+    await waitFor(`deploy.sidebar.server.${STAGING}`);
+    expect(byTestId(`deploy.sidebar.server.${SAVED_SERVER_IDS.fresh1}`)).toBeNull();
+    app.shell.workspace.setActiveProject(null);
+    await waitFor(`deploy.sidebar.server.${SAVED_SERVER_IDS.fresh1}`);
+    expect(byTestId(`deploy.sidebar.server.${STAGING}`)).toBeNull();
+    expect(byTestId('deploy.sidebar.section.project')).toBeNull();
+    expect(await waitFor('deploy.empty.noProject.action')).not.toBeNull();
+    await click(`deploy.sidebar.server.${SAVED_SERVER_IDS.fresh1}`);
+    expect(await waitFor('deploy.server')).not.toBeNull();
+  });
+
   it('deploy.openServer shows the deploy applet at the Server from anywhere', async () => {
     app = await mountServers();
     await openServer(app, STAGING);
     expect(app.shell.workspace.activeApplet).toBe('deploy');
     expect(textOf('deploy.server.address')).toBe('deploy@staging.shop.example.com:22');
+  });
+});
+
+describe('the Server page as drawn (UI design pass v2, board OrbServer)', () => {
+  it('says the Server is reachable, offers Run checks, and opens the environment it serves', async () => {
+    app = await mountServers();
+    await openServer(app, STAGING);
+    await until(() => textOf('deploy.server.reach') === 'Reachable');
+    expect(textOf('deploy.server.probe.refresh')).toBe('Run checks');
+    expect(textOf('deploy.server.overview.card.nginx')).toContain('Installed');
+    const serves = await waitFor('deploy.server.overview.serves');
+    expect(serves.textContent).toContain('staging');
+    await click('deploy.server.overview.open.staging');
+    await waitFor('deploy.target.staging');
+    expect(byTestId('deploy.server')).toBeNull();
+  });
+
+  it('opens an environment’s Backups and heartbeats from its ··· menu, with its figures, and goes back', async () => {
+    app = await mountServers();
+    await showApplet(app);
+    await waitFor('deploy.target.staging');
+    await click('deploy.toolbar.more');
+    await click('deploy.toolbar.backups');
+    await waitFor('deploy.server.backupsPage');
+    expect(textOf('deploy.server.backupsPage.back')).toBe('Staging');
+    await waitFor('deploy.server.backupsPage.stat.kept');
+    expect(byTestId('deploy.server.backups')).not.toBeNull();
+    expect(byTestId('deploy.server.heartbeats')).not.toBeNull();
+    expect(byTestId('deploy.server.tabs.overview')).toBeNull();
+    await click('deploy.server.backupsPage.back');
+    await waitFor('deploy.target.staging');
+    expect(byTestId('deploy.server')).toBeNull();
   });
 });
 

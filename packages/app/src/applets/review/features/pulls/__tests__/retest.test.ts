@@ -64,7 +64,7 @@ describe('Update on new commits', () => {
 describe('a retargeted pull request', () => {
   async function openGuide(): Promise<void> {
     app = await mountReview({ project: false });
-    useReviewStore().chooseRepository({ host: 'github.com', owner: 'acme', name: 'docs' });
+    await useReviewStore().chooseRepository({ host: 'github.com', owner: 'acme', name: 'docs' });
     await waitFor('review.pulls.item.12');
     await openPull(12);
     await waitFor('review.banner.baseChanged');

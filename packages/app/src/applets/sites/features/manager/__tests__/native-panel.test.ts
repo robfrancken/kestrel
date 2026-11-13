@@ -190,7 +190,8 @@ describe('a site’s services', () => {
   });
 
   it('Add services offers the native services too', async () => {
-    app = await mountSites();
+    // The site is in no Project, so it shows under No project (UI-19).
+    app = await mountSites({ project: null });
     await showSites(app);
     await click(`sites.sidebar.site.${SITE_IDS.blog}`);
     await showTab('services');

@@ -43,18 +43,20 @@ async function projectWithoutSite(running: TestApp): Promise<string> {
 }
 
 describe('the sidebar', () => {
-  it('lists This project first, with its branch site, then the other sites', async () => {
+  // UI design pass principle 9 (UI-19): a Project is a workspace, so the sidebar lists only its sites.
+  it("lists only the window's Project's sites, its branch site under its main site", async () => {
     app = await mountSites();
     await showSites(app);
-    await until(() => sidebarIds('other').length === 2);
+    await until(() => sidebarIds('project').length === 2);
     expect(sidebarIds('project')).toEqual([SITE_IDS.shop, SITE_IDS.featureX]);
-    expect(sidebarIds('other')).toEqual([SITE_IDS.api, SITE_IDS.blog]);
+    expect(byTestId('sites.sidebar.section.other')).toBeNull();
   });
 
-  it('lists every site under Other sites without an active Project', async () => {
+  it('lists only the sites in no Project under No project', async () => {
     app = await mountSites({ project: null });
     await showSites(app);
-    await until(() => sidebarIds('other').length === 4);
+    await until(() => sidebarIds('other').length === 2);
+    expect(sidebarIds('other')).toEqual([SITE_IDS.api, SITE_IDS.blog]);
     expect(byTestId('sites.sidebar.section.project')).toBeNull();
   });
 });
@@ -75,7 +77,8 @@ describe('the site view', () => {
   });
 
   it('starts a stopped site, which gets a URL, and stops it again', async () => {
-    app = await mountSites();
+    // The site is in no Project, so it shows under No project (UI-19).
+    app = await mountSites({ project: null });
     await showSites(app);
     await click(`sites.sidebar.site.${SITE_IDS.blog}`);
     await until(() => textOf('sites.header.name') === 'blog');
@@ -89,7 +92,8 @@ describe('the site view', () => {
   });
 
   it("shows a crashed process's last lines with Restart", async () => {
-    app = await mountSites();
+    // The site is in no Project, so it shows under No project (UI-19).
+    app = await mountSites({ project: null });
     await showSites(app);
     await click(`sites.sidebar.site.${SITE_IDS.api}`);
     await until(() => textOf('sites.process.web.state') === 'Crashed', 15_000);
@@ -186,7 +190,8 @@ describe('empty states and Add site', () => {
 
 describe('hand-offs', () => {
   it('sites.openSite shows the site in the sites applet', async () => {
-    app = await mountSites();
+    // The site is in no Project, so it shows under No project (UI-19).
+    app = await mountSites({ project: null });
     await app.shell.commands.execute('sites.openSite', {
       projectId: PROJECT_IDS.shop,
       environmentKey: 'local',

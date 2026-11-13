@@ -47,10 +47,7 @@
     },
     "sidebar": {
       "label": "Sites",
-      "project": "This project",
-      "other": "Other sites",
       "projectEmpty": "No site yet",
-      "otherEmpty": "No other sites",
       "empty": "No sites yet",
       "start": "Start {name}",
       "stop": "Stop {name}",
@@ -683,6 +680,7 @@
     },
     "home": {
       "none": "No site yet",
+      "stat": "Site running | Sites running",
       "running": "Running",
       "runningAt": "Running at {host}",
       "runningMany": "{count} sites running",

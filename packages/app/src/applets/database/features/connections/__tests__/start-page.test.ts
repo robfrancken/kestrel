@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { primaryButtons } from '#app/shared/components/__tests__/buttons';
 import type { FeatureDefinition } from '#app/shell/types';
+import { linkToWindowProject } from '../composables/project-link';
 import { useConnectionsUiStore } from '../stores/ui';
 import {
   byTestId,
@@ -92,11 +93,11 @@ describe('header', () => {
     expect(text('connections.welcome.summary')).toBe('4 saved connections.');
   });
 
-  it("says how many belong to the window's Project", async () => {
+  it("says how many databases the window's Project has", async () => {
     app = await mountConnections({ scenario: 'projects', settings: { 'labs.projects': true } });
     app.shell.workspace.setActiveProject({ projectId: PROJECT_IDS.shop, environmentKey: 'local' });
     await until(() => text('connections.welcome.summary').includes('shop'));
-    expect(text('connections.welcome.summary')).toBe('4 saved connections. 3 belong to shop.');
+    expect(text('connections.welcome.summary')).toBe('3 databases in shop.');
   });
 
   it('keeps one main action, Add a database, with its shortcut', async () => {
@@ -158,37 +159,34 @@ describe('search', () => {
   });
 });
 
-describe('grouped by project', () => {
-  it("lists each Project's databases first, then the rest under Not in a project", async () => {
+// UI design pass principle 9 (UI-19): a Project is a workspace. With one open, the page lists its databases, flat;
+// under No project, the databases in no Project, in their groups; with the Projects lab off, every one.
+describe('scoped to the Project', () => {
+  it("lists only the window's Project's databases, flat", async () => {
     app = await mountConnections({ scenario: 'projects', settings: { 'labs.projects': true } });
-    await until(() => visibleRows()[0] === shop);
-    // The user's groups follow under it; Shop, emptied by the project, is left out.
-    expect(visibleRows()).toEqual([
-      shop,
-      localSqlite,
-      prodEu,
-      stagingShop,
-      'unlinked',
-      GROUP_IDS.local,
-      devMaria,
-    ]);
-    expect(text(`connections.tree.row.${shop}`)).toMatch(/^shop/);
-    expect(text('connections.tree.row.unlinked')).toMatch(/^Not in a project/);
-    // A heading collapses like a group.
-    await click(`connections.tree.row.${shop}`);
-    expect(visibleRows()).toEqual([shop, 'unlinked', GROUP_IDS.local, devMaria]);
+    app.shell.workspace.setActiveProject({ projectId: PROJECT_IDS.shop, environmentKey: 'local' });
+    await until(() => visibleRows().length === 3);
+    expect([...visibleRows()].sort()).toEqual([localSqlite, prodEu, stagingShop].sort());
+    expect(byTestId('connections.tree.row.unlinked')).toBeNull();
+    expect(byTestId(`connections.tree.row.${shop}`)).toBeNull();
   });
 
-  it('has no project headings with the Projects lab off', async () => {
+  it('lists only the databases in no Project under No project, leaving out groups the Projects emptied', async () => {
+    app = await mountConnections({ scenario: 'projects', settings: { 'labs.projects': true } });
+    await until(() => visibleRows().length === 2);
+    expect(visibleRows()).toEqual([GROUP_IDS.local, devMaria]);
+  });
+
+  it('lists every database in its group with the Projects lab off', async () => {
     app = await mountConnections({ scenario: 'projects', settings: { 'labs.projects': false } });
     await settle(50);
     expect(visibleRows()[0]).toBe(GROUP_IDS.shop);
-    expect(byTestId('connections.tree.row.unlinked')).toBeNull();
+    expect(visibleRows()).toContain(devMaria);
   });
 
   it('follows links changed in another window', async () => {
     app = await mountConnections({ scenario: 'projects', settings: { 'labs.projects': true } });
-    await until(() => visibleRows()[0] === shop);
+    await until(() => visibleRows().includes(devMaria));
     await app.mock.createClient({ windowId: 'w-other' }).projects.link({
       projectId: PROJECT_IDS.shop,
       environmentKey: 'local',
@@ -196,9 +194,26 @@ describe('grouped by project', () => {
       kind: 'connection',
       targetId: devMaria,
     });
-    // Every database is in the project now: no "Not in a project", and no empty groups.
-    await until(() => visibleRows()[1] === devMaria);
-    expect(visibleRows()).toEqual([shop, devMaria, localSqlite, prodEu, stagingShop]);
+    // Every database is in the Project now: nothing is left under No project.
+    await until(() => visibleRows().length === 0);
+  });
+
+  it('links a database created while a Project is open to it, in the environment with its tag', async () => {
+    app = await mountConnections({ scenario: 'projects', settings: { 'labs.projects': true } });
+    app.shell.workspace.setActiveProject({ projectId: PROJECT_IDS.shop, environmentKey: 'local' });
+    await until(() => visibleRows().length === 3);
+    const config = await app.shell.core.client.connections.get({ id: devMaria });
+    const { id, ...rest } = config;
+    const created = await app.shell.core.client.connections.save({
+      draft: { ...rest, name: 'shop-prod-copy', environment: 'production' },
+    });
+    expect(created.id).not.toBe(id);
+    await linkToWindowProject(app.shell.core.client, created);
+    const production = await app.shell.core.client.projects.resolve({
+      projectId: PROJECT_IDS.shop,
+      environmentKey: 'production',
+    });
+    expect(production.links.map((link) => link.targetId)).toContain(created.id);
   });
 });
 

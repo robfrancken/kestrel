@@ -34,7 +34,7 @@ test("a Project's Home names it, lists its tools and opens its settings", async 
   const project = await core.projects.create({ rootPath: root, name: 'shop' });
   await home.useProject(project.id);
   await expect(home.title).toHaveText('shop');
-  await expect(home.section('tools')).toContainText('Your tools for shop');
+  await expect(home.section('tools')).toContainText('Jump back in');
   await expect(home.toolState('database')).toHaveText('No databases linked yet');
   await page.getByTestId('home.action.projectSettings').click();
   await expect(page.getByTestId('projects.overview')).toBeVisible();

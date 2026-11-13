@@ -43,11 +43,11 @@ async function ready(options: Parameters<typeof mountCode>[0] = {}): Promise<Tes
 }
 
 describe('the scratchpads sidebar', () => {
-  it('lists This project, Shared and Global', async () => {
+  it("lists only the Project's own scratchpads and its shared ones, never those in no Project (UI-19)", async () => {
     app = await ready();
     expect(itemNames('project')).toEqual(['users', 'orders']);
     expect(itemNames('shared')).toEqual(['top-customers.php']);
-    expect(itemNames('global')).toEqual(['scratch']);
+    expect(byTestId('code.sidebar.section.global')).toBeNull();
     // UI clarity audit item 59: a shared scratchpad is editable, so its badge says shared, not read-only.
     const badge = byTestId('code.sidebar.shared.top-customers.php.readOnly');
     expect(badge?.textContent?.trim()).toBe('shared');
@@ -99,6 +99,9 @@ describe('the scratchpads sidebar', () => {
     expect(await waitFor(`code.sidebar.item.${idOf('users')}.saveToRepository`)).not.toBeNull();
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await settle(20);
+    // scratch is in no Project, so it shows under No project (UI-19).
+    app.shell.workspace.setActiveProject(null);
+    await until(() => byTestId(`code.sidebar.item.${idOf('scratch')}`) !== null);
     await openMenu(`code.sidebar.item.${idOf('scratch')}.menu`);
     await waitFor(`code.sidebar.item.${idOf('scratch')}.rename`);
     expect(byTestId(`code.sidebar.item.${idOf('scratch')}.saveToRepository`)).toBeNull();
@@ -108,9 +111,9 @@ describe('the scratchpads sidebar', () => {
     app = await ready();
     const tabs = useWorkbenchTabsStore();
     await click(`code.sidebar.item.${idOf('users')}`);
-    await click(`code.sidebar.item.${idOf('scratch')}`);
+    await click(`code.sidebar.item.${idOf('orders')}`);
     await click(`code.sidebar.item.${idOf('users')}`);
-    expect(tabs.tabs.map((tab) => tab.title)).toEqual(['users', 'scratch']);
+    expect(tabs.tabs.map((tab) => tab.title)).toEqual(['users', 'orders']);
     expect(tabs.active?.title).toBe('users');
     expect(byTestId(`code.tab.${tabs.active?.id ?? ''}`)?.getAttribute('aria-selected')).toBe('true');
   });
@@ -135,7 +138,7 @@ describe('the workbench with nothing open', () => {
       [...document.querySelectorAll('[data-testid^="code.welcome.recent."]')].map((el) =>
         el.textContent?.trim(),
       ),
-    ).toEqual(['users', 'orders', 'scratch']);
+    ).toEqual(['users', 'orders']);
     await click('shared.emptyState.action');
     await until(() => useWorkbenchTabsStore().active?.title === 'Scratchpad 1');
     expect(byTestId('code.welcome')).toBeNull();

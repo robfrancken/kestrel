@@ -47,7 +47,7 @@ export const SCENES: Scene[] = [
     lightOnly: true,
     async run(page) {
       await showServer(page);
-      await page.getByTestId('deploy.server.overview.tools').waitFor();
+      await page.getByTestId('deploy.server.overview.card.nginx').waitFor();
       await settle(page);
     },
   },

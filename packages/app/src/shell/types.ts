@@ -400,16 +400,25 @@ export interface SettingsSectionDefinition {
   actions?: AsyncComponentLoader;
 }
 
+/** One of the Project's environments, as Home's environment strip shows it (board Home v2). */
+export interface HomeEnvironment {
+  key: string;
+  name: string;
+  tag: EnvironmentTag;
+  /** The window's environment: the one you're working in. */
+  current: boolean;
+}
+
 /** The Project Home is about (UI design pass §3, board Home), set by the projects feature. */
 export interface HomeProjectDefinition {
   /**
-   * Reactive. The window's Project: its name and one sentence about its environments, in words. null (no Project, or
-   * Projects off) shows the welcome instead (board FirstRun).
+   * Reactive. The window's Project: its name, its folder and its environments. null (no Project, or Projects off) shows
+   * the welcome instead (board FirstRun).
    */
-  current(): { name: string; summary: string } | null;
-  /** The header's quiet Project settings button. */
+  current(): { name: string; folder: string; environments: HomeEnvironment[] } | null;
+  /** The header's Project button: the Project's settings. */
   openSettings(): unknown;
-  /** Below the tools: the Project's recent work ("Lately"), with its own heading. Receives no props. */
+  /** Beside the tools: the Project's recent work ("Activity"), in its own list card. Receives no props. */
   activity?: AsyncComponentLoader;
 }
 
@@ -417,6 +426,17 @@ export interface HomeProjectDefinition {
 export interface HomeLine {
   text: string;
   tone?: 'success' | 'warning' | 'danger' | 'neutral';
+}
+
+/**
+ * An applet's count on Home (board Home v2): a stat tile with the number, a short label and, under them, a status badge
+ * or a fact (a host, in mono). Only what the core can say: an applet without one has no tile.
+ */
+export interface HomeStat {
+  value: number;
+  label: string;
+  badge?: HomeLine;
+  fact?: string;
 }
 
 /** What needs you in an applet (UI design pass principle 5): one sentence in words and the one button that helps. */
@@ -438,6 +458,8 @@ export interface HomeToolDefinition {
   state(): HomeLine | null;
   /** Reactive. What needs you there, if anything. Home shows one notice: a failure first, then by applet order. */
   notice?(): HomeNotice | null;
+  /** Reactive. The applet's count in the window's Project, as a stat tile; null or absent shows none. */
+  stat?(): HomeStat | null;
 }
 
 export interface HomeService {

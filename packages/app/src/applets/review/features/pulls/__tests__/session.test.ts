@@ -1,3 +1,4 @@
+import { PROJECT_IDS } from '@suite/mock-core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { whyNot } from '#app/shell/__tests__/harness';
@@ -102,11 +103,11 @@ describe('the pull request list', () => {
     app = await mountReview();
     await waitFor('review.pulls.item.128');
     const store = useReviewStore();
-    store.chooseRepository({ host: 'github.com', owner: 'acme', name: 'legacy' });
+    await store.chooseRepository({ host: 'github.com', owner: 'acme', name: 'legacy' });
     expect(await waitFor('review.empty.notInstalled')).not.toBeNull();
-    store.chooseRepository({ host: 'github.com', owner: 'acme', name: 'limits' });
+    await store.chooseRepository({ host: 'github.com', owner: 'acme', name: 'limits' });
     expect(await waitFor('review.empty.rateLimited')).not.toBeNull();
-    store.chooseRepository({ host: 'github.com', owner: 'acme', name: 'blog' });
+    await store.chooseRepository({ host: 'github.com', owner: 'acme', name: 'blog' });
     expect((await waitFor('review.empty.noPulls')).textContent).toContain(
       'acme/blog has no open pull requests',
     );
@@ -118,6 +119,24 @@ describe('the pull request list', () => {
     );
     await click('review.empty.action');
     await until(() => store.filter === 'all');
+  });
+
+  // UI design pass principle 9 (UI-19): a Project is a workspace, so the list is its repository's; another
+  // repository opens in its own Project, or under No project, and a toast says the window switched.
+  it("shows only the Project's repository, and opens another one under No project", async () => {
+    app = await mountReview();
+    await waitFor('review.pulls.item.128');
+    const store = useReviewStore();
+    const show = vi.spyOn(app.shell.toasts, 'show');
+    await store.chooseRepository({ host: 'github.com', owner: 'acme', name: 'blog' });
+    await until(() => app?.shell.workspace.activeProject === null);
+    expect(show).toHaveBeenCalledWith({ kind: 'info', title: 'Switched to No Project to show acme/blog.' });
+    expect((await waitFor('review.empty.noPulls')).textContent).toContain(
+      'acme/blog has no open pull requests',
+    );
+    await app.shell.commands.execute('projects.switch', { projectId: PROJECT_IDS.shop });
+    await waitFor('review.pulls.item.128');
+    expect(store.repository).toEqual(expect.objectContaining({ owner: 'acme', name: 'shop' }));
   });
 
   it('chooses a repository typed as owner/name, and remembers it as recent', async () => {

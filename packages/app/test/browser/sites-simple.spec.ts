@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 
-import { openApp, test, type MockApp } from './_harness';
+import { chooseProject, type MockApp, openApp, test } from './_harness';
 
 // WP 13.22b (local sites Phase 3 plan §3.6, PR 19): simple mode, the idle setting and adopting worktrees on the mock.
 // With simple mode on, blog shows one sentence and one action, and Start walks the ladder's steps, each with its own
@@ -43,6 +43,7 @@ test('blog shows one sentence and one action, and Start walks each step with its
 }) => {
   // No PHP on this computer, and blog has no vendor folder.
   await openSites(page, {}, 'sites-nophp');
+  await chooseProject(page, null);
   await page.getByTestId(`sites.sidebar.site.${BLOG}`).click();
   await expect(page.getByTestId('sites.simple')).toBeVisible();
   await expect(page.getByTestId('sites.simple.problem')).toHaveCount(1);
@@ -81,11 +82,14 @@ test('the worktree made outside shows under “Worktrees not running here”, an
 
 test('works from the keyboard alone', async ({ page }) => {
   await openSites(page);
+  await chooseProject(page, null);
   await page.getByTestId(`sites.sidebar.site.${BLOG}`).focus();
   await page.keyboard.press('Enter');
   await page.getByTestId('sites.simple.details').focus();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('sites.overview')).toBeVisible();
+  // The worktree is shop's, so it shows with shop open (UI-19).
+  await chooseProject(page, SHOP_PROJECT);
   await page.getByTestId('sites.worktree.hotfix-login.adopt').focus();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('sites.worktrees')).toHaveCount(0);
@@ -100,6 +104,7 @@ for (const [theme, kind] of [
     await page.emulateMedia({ colorScheme: kind, reducedMotion: 'reduce' });
     const pick = kind === 'dark' ? 'appearance.darkTheme' : 'appearance.lightTheme';
     await openSites(page, { 'appearance.theme': kind, [pick]: theme }, 'sites-nophp');
+    await chooseProject(page, null);
     await page.getByTestId(`sites.sidebar.site.${BLOG}`).click();
     await expect(page.getByTestId('sites.simple.problem')).toBeVisible();
     expect(await serious(page)).toEqual([]);

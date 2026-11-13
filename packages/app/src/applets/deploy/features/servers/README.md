@@ -68,7 +68,12 @@ the navigation: the sidebar's Servers group runs `deploy.openServer`, its UI sto
   and the deploy user's record).
   `composables/context.ts`: the feature context for the stores, and refusals worded from the locale by `data.reason`
   (a firewall lockout's address and port, an unsafe value's field, never the value).
-- `components/`: `ServerView` (header, Refresh, the ten tabs, the sheet), `OverviewTab`, the sections, `ActivityTab`
+- `components/`: `ServerView` (the header as drawn in the UI design pass v2, board OrbServer: the name, Reachable,
+  the login and system as chips, Run checks and Edit in Settings; the tabs; the sheet), `BackupsPage` (an
+  environment's Backups and heartbeats, board OrbBackups: the payload's `section: 'backups'`, opened from the
+  environment's ··· menu, with "← <environment>" back through `deploy.openTarget`, the last backup in figures and the
+  Backups and Heartbeats sections), `OverviewTab` (What runs here as cards, Serves with Open, how it was set up, the
+  machine's facts), the sections, `ActivityTab`
   (its runs and jobs, each an `ActivityRow`) and `JobView`, `ChangeSetSheet` with `OperationList` and `UnifiedDiff`.
   Diffs, job output and the failed tail are the Server's own text: they render as text nodes, never HTML, and are
   never logged.

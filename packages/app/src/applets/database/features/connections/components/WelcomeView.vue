@@ -1,11 +1,11 @@
 <script setup lang="ts">
+import type { ConnectionConfig } from '@suite/contracts';
 import { CommonButton } from '@suite/ui-kit';
 import { computed, defineAsyncComponent, nextTick, onMounted, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { useConnectionsStore } from '#app/shell/stores/connections';
-import { useSettingsStore } from '#app/shell/stores/settings';
-import { useWorkspaceStore } from '#app/shell/stores/workspace';
+import { inProjectScope, useProjectScope } from '#app/shared/composables/project-scope';
 import { useCore, useShell } from '#app/shell/use-shell';
 import { connectionActions } from '../composables/actions';
 import { useProjectSections } from '../composables/projects';
@@ -19,7 +19,7 @@ import StartHeader from './start/StartHeader.vue';
 import { LINK } from './start/styles';
 
 // The database applet's start page (WP 1.11 scope item 1, spec 03 §4; UI design pass UI-4a and UI-21, board NebList):
-// the databases as cards, grouped by project, under a page header with "Find a database", with a quiet card when other apps
+// the window's Project's databases (UI-19) as cards, under a page header with "Find a database", with a quiet card when other apps
 // have connections to bring in. With no connections and no groups it is the first run instead. While the connection
 // form is open, the form is the page (board NebAdd). It also hosts the feature's dialogs while no connection is open.
 const ConnectionForm = defineAsyncComponent(() => import('./ConnectionForm.vue'));
@@ -30,31 +30,40 @@ const { t } = useI18n();
 const store = useConnectionsStore();
 const tree = useConnectionsTreeStore();
 const ui = useConnectionsUiStore();
-const settings = useSettingsStore();
-const workspace = useWorkspaceStore();
 const actions = connectionActions(ctx);
 const now = shallowRef(new Date());
 const projects = useProjectSections(core);
 const engineNames = shallowRef<ReadonlyMap<string, string>>(new Map());
 
+// A Project is a workspace (UI design pass principle 9, UI-19): with one open, the page lists its databases, flat (the
+// user's groups belong to no Project); under No project, those linked to no Project, in their groups; with the
+// Projects lab off, every one.
+const scope = useProjectScope();
+const scopedProject = computed(() => {
+  const current = scope.value;
+  return current.kind === 'project' ? (projects.value.find((p) => p.id === current.projectId) ?? null) : null;
+});
+const listed = (connection: ConnectionConfig): boolean =>
+  inProjectScope(
+    scope.value,
+    projects.value.filter((p) => p.connectionIds.includes(connection.id)).map((p) => p.id),
+  );
+const shown = computed(() => store.connections.filter(listed));
 const rows = computed(() =>
-  layoutTree(store.connections, store.groups, tree.collapsed, { query: tree.query }, projects.value),
+  layoutTree(store.connections, scope.value.kind === 'project' ? [] : store.groups, tree.collapsed, {
+    query: tree.query,
+    listed,
+  }),
 );
 const isEmpty = computed(() => store.connections.length === 0 && store.groups.length === 0);
 const groupChoices = computed(() => [...store.groups].sort((a, b) => a.name.localeCompare(b.name)));
 
-/** "4 saved connections.", then how many belong to the window's Project when it has one. */
+/** "3 databases in shop." with a Project open, else "4 saved connections.": what the list holds. */
 const summary = computed(() => {
-  const saved = t(
-    'connections.welcome.summary',
-    { count: store.connections.length },
-    store.connections.length,
-  );
-  const active = settings.settings['labs.projects'] ? workspace.activeProject : null;
-  const project = active ? projects.value.find((p) => p.id === active.projectId) : undefined;
-  if (!project) return saved;
-  const count = project.connectionIds.filter((id) => store.byId(id) !== null).length;
-  return `${saved} ${t('connections.welcome.inProject', { count, project: project.name }, count)}`;
+  const count = shown.value.length;
+  return scopedProject.value
+    ? t('connections.welcome.summaryProject', { count, project: scopedProject.value.name }, count)
+    : t('connections.welcome.summary', { count }, count);
 });
 
 // The form is a page, not a dialog: closing it gives focus back to what opened it, as the dialog did, or else to Add a
@@ -114,7 +123,7 @@ function lastUngrouped(except: string): string | undefined {
 function drop(target: TreeRow, position: DropPosition): void {
   const dragged = tree.dragging;
   tree.dragging = null;
-  if (!dragged || target.kind === 'project' || target.kind === 'unlinked') return;
+  if (!dragged) return;
   if (target.kind === 'ungrouped') {
     const anchor = dragged.kind === 'connection' ? lastUngrouped(dragged.id) : undefined;
     if (anchor) void actions.moveConnection(dragged.id, { kind: 'connection', id: anchor }, 'after');

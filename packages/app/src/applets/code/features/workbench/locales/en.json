@@ -54,7 +54,6 @@
       "label": "Scratchpads",
       "project": "Mine",
       "shared": "Shared in the project folder",
-      "global": "Not in a project",
       "projectEmpty": "No scratchpads for this Project yet.",
       "sharedEmpty": "A Project scratchpad saved to the Project folder as a file shows here.",
       "globalEmpty": "No scratchpads here yet.",

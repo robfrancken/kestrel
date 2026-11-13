@@ -79,7 +79,7 @@ const status = computed(() => {
               }}</CommonDropdownMenuLabel>
               <CommonDropdownMenuItem
                 :data-testid="`review.repo.item.${repoSlug(store.projectRepo)}`"
-                @select="store.chooseRepository(store.projectRepo)"
+                @select="void store.chooseRepository(store.projectRepo)"
                 >{{ repoSlug(store.projectRepo) }}</CommonDropdownMenuItem
               >
             </template>
@@ -91,7 +91,7 @@ const status = computed(() => {
                 v-for="repo in others"
                 :key="repoKey(repo)"
                 :data-testid="`review.repo.item.${repoSlug(repo)}`"
-                @select="store.chooseRepository(repo)"
+                @select="void store.chooseRepository(repo)"
                 >{{ repoSlug(repo) }}</CommonDropdownMenuItem
               >
             </template>

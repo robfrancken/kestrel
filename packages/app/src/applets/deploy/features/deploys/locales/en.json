@@ -147,7 +147,8 @@
       "menu": "More for {environment}",
       "liveBy": "{what} is live, deployed by {by} {age} ago.",
       "nothingLive": "Nothing is live here yet.",
-      "envFile": ".env on the server…"
+      "envFile": ".env on the server…",
+      "backups": "Backups and heartbeats…"
     },
     "tabs": {
       "activity": "Overview",
@@ -624,7 +625,7 @@
       "noFile": "No .env yet at {file}: Save creates it.",
       "empty": "Empty",
       "removedOnSave": "Removed on save",
-      "setValue": "Set value",
+      "setValue": "Change",
       "remove": "Remove {name}",
       "keep": "Keep {name}",
       "valueOf": "New value of {name}",
@@ -634,7 +635,7 @@
       "truncated": "The file has more keys than shown here.",
       "badName": "Use letters, digits and _, not starting with a digit.",
       "exists": "That key exists: use its Set value.",
-      "add": "Add key",
+      "add": "Add a key",
       "save": "Write to .env on {server}",
       "summarySet": "Set {names}",
       "summaryRemove": "remove {names}",
@@ -645,7 +646,13 @@
         "titleAny": "Remove {n} key from .env? | Remove {n} keys from .env?",
         "message": "{names} and its value are deleted from the live .env and can’t be recovered. The other keys stay. | {names} and their values are deleted from the live .env and can’t be recovered. The other keys stay.",
         "confirm": "Remove {n} key and save | Remove {n} keys and save"
-      }
+      },
+      "set": "Set",
+      "willChange": "Will change",
+      "dots": "••••••",
+      "undo": "Undo",
+      "writeN": "Write {n} change to {server} | Write {n} changes to {server}",
+      "writeNAny": "Write {n} change | Write {n} changes"
     },
     "repoKey": {
       "title": "Deploy key",
@@ -663,6 +670,7 @@
     },
     "home": {
       "none": "No deploys yet",
+      "stat": "Commit behind | Commits behind",
       "state": {
         "preparing": "Getting a deploy to {environment} ready",
         "awaitingApproval": "A deploy to {environment} is waiting for your approval",
@@ -929,7 +937,7 @@
     },
     "envPage": {
       "title": ".env on {server}",
-      "status": "Values are never shown or kept here."
+      "status": "Values never shown or kept"
     }
   },
   "settings": {

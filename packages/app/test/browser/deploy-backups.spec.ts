@@ -98,3 +98,27 @@ test('the tab and its form pass axe', async ({ page }) => {
     .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
   expect(serious).toEqual([]);
 });
+
+// UI design pass v2 (board OrbBackups): the environment's ··· menu opens Backups and heartbeats as a page, with its
+// figures and "← Staging" back.
+test('Staging’s Backups and heartbeats page shows the last backup and goes back, and passes axe', async ({
+  page,
+}) => {
+  await openApp(page, app, { scenario: 'deploy' });
+  await page.getByTestId('projects.picker.trigger').click();
+  await page.getByTestId(`projects.picker.project.${SHOP}`).click();
+  await page.getByTestId('projects.environment.trigger').click();
+  await page.getByTestId('projects.environment.staging').click();
+  await page.getByTestId('shell.switcher.deploy').click();
+  await page.getByTestId('deploy.toolbar.more').click();
+  await page.getByTestId('deploy.toolbar.backups').click();
+  await expect(page.getByTestId('deploy.server.backupsPage.stat.kept')).toBeVisible();
+  await expect(page.getByTestId('deploy.server.backups.shop')).toBeVisible();
+  const results = await new AxeBuilder({ page }).exclude('[data-testid="projects.picker.trigger"]').analyze();
+  const serious = results.violations
+    .filter((v) => v.impact === 'serious' || v.impact === 'critical')
+    .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
+  expect(serious).toEqual([]);
+  await page.getByTestId('deploy.server.backupsPage.back').click();
+  await expect(page.getByTestId('deploy.target.staging')).toBeVisible();
+});
