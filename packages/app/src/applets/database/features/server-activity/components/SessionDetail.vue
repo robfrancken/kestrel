@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { ServerProcess } from '@suite/contracts';
-import { CommonBadge, CommonButton, CommonCard, CommonIconTile } from '@suite/ui-kit';
-import { Activity, Copy, ExternalLink, Gauge, Square, X } from '@lucide/vue';
+import { CommonBadge, CommonButton, CommonCard } from '@suite/ui-kit';
+import { Copy, ExternalLink, Gauge, Square, X } from '@lucide/vue';
 import { computed, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -13,7 +13,7 @@ import type { RowAction } from '../composables/actions';
 // The selected session's details (WP 5.10 plan §2.9): its whole statement, the actions, and the facts, with each
 // blocker and each session it blocks a button that selects that row. Another session wrote all of it: text only,
 // bidi and control characters shown as escapes, the statement in an isolated left-to-right block. Escape returns focus
-// to the row. UI-27 (board NebActivity): a card with a tile in the state's tone, "Session N", its user and client and
+// to the row. UI-27 (board NebActivity): a card with "Session N", its user and client and
 // how long it has run as a badge; the statement on a soft block; who it blocks and waits on as amber badges that select
 // that session; the facts; then the actions with their icons, End session in red.
 
@@ -99,9 +99,6 @@ defineExpose({ focus });
     </p>
     <CommonCard v-else class="gap-3 px-4 py-4">
       <div class="flex items-start gap-3">
-        <CommonIconTile :size="36" :tone="TONE[process.state]"
-          ><Activity aria-hidden="true"
-        /></CommonIconTile>
         <div class="flex min-w-0 flex-1 flex-col">
           <h3 class="m-0 text-sm font-semibold" translate="no">
             {{ t('serverActivity.detail.title', { id: shown(process.id) }) }}

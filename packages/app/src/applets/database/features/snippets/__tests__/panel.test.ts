@@ -69,8 +69,8 @@ describe('snippets panel', () => {
     expect(text('snippets.item.selall')).toContain('Select all');
     expect(text('snippets.item.selall')).toContain('selall');
     expect(text('snippets.item.selall')).toContain('Every column');
-    // UI-27 (board NebSnippets): each snippet leads with a file tile.
-    expect(byTestId('snippets.item.selall')?.querySelector('[data-slot="icon-tile"]')).not.toBeNull();
+    // A snippet's row is its words: no icon tile (UI design pass "Icon tiles").
+    expect(byTestId('snippets.item.selall')?.querySelector('[data-slot="icon-tile"]')).toBeNull();
     await type('snippets.panel.search', 'column');
     await until(() => byTestId('snippets.item.cnt') === null);
     expect(byTestId('snippets.item.selall')).not.toBeNull();

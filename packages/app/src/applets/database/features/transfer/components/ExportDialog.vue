@@ -11,7 +11,6 @@ import {
   CommonDialogFooter,
   CommonDialogHeader,
   CommonDialogTitle,
-  CommonIconTile,
   CommonLabel,
 } from '@suite/ui-kit';
 import { Braces, Database, Download, List, Sheet } from '@lucide/vue';
@@ -134,8 +133,7 @@ async function start(): Promise<void> {
 <template>
   <CommonDialog :open="source !== null" @update:open="(open: boolean) => !open && ui.close()">
     <CommonDialogContent v-if="source" class="sm:max-w-xl" data-testid="transfer.export.dialog">
-      <CommonDialogHeader class="flex-row items-start gap-3">
-        <CommonIconTile :size="40" applet="database"><Download aria-hidden="true" /></CommonIconTile>
+      <CommonDialogHeader>
         <div class="flex min-w-0 flex-col gap-1.5">
           <CommonDialogTitle>{{ t('transfer.export.title') }}</CommonDialogTitle>
           <CommonDialogDescription

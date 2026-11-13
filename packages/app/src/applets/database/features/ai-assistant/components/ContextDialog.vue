@@ -9,10 +9,9 @@ import {
   CommonDialogHeader,
   CommonDialogTitle,
   CommonChip,
-  CommonIconTile,
   CommonMoreFold,
 } from '@suite/ui-kit';
-import { ExternalLink, Eye, ShieldCheck } from '@lucide/vue';
+import { ExternalLink, ShieldCheck } from '@lucide/vue';
 import type { AiContextPart } from '@suite/contracts';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -24,7 +23,7 @@ import { useAssistant } from '../composables/assistant';
 // What is sent to the AI (WP 5.17 plan §3.3.4, AI-4; security row 4): the provider and host, each part with its size,
 // and the exact `system` and `user` text the core will send for this context, as text only. It shows before the first
 // send for a connection and provider host, before every request with rows, and from the context chip. UI-27 (board
-// NebAISent): a tile, the provider, host and model as chips, the parts as badges (rows in amber), the message in mono
+// NebAISent): the provider, host and model as chips, the parts as badges (rows in amber), the message in mono
 // with the instructions folded, and a line saying when it asks.
 const assistant = useAssistant();
 const { t } = useI18n();
@@ -78,8 +77,7 @@ function openPolicy(): void {
       :data-mode="review.mode"
       data-testid="aiAssistant.context.dialog"
     >
-      <CommonDialogHeader class="flex-row items-start gap-3">
-        <CommonIconTile :size="40" tone="info"><Eye aria-hidden="true" /></CommonIconTile>
+      <CommonDialogHeader>
         <div class="flex min-w-0 flex-col gap-1.5">
           <CommonDialogTitle>{{ t('aiAssistant.context.title') }}</CommonDialogTitle>
           <CommonDialogDescription class="sr-only" data-testid="aiAssistant.context.where">{{

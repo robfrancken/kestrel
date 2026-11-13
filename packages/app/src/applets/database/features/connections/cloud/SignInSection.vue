@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { SslConfig } from '@suite/contracts';
 import {
-  CommonIconTile,
   CommonInput,
   CommonLabel,
   CommonNativeSelect,
@@ -25,20 +24,13 @@ import { useCloudFormStore } from './store';
 // password field (DriverFields says why) and needs TLS: choosing one moves TLS mode `disable` or `prefer` to `require`,
 // or anything below `verify-full` to that for Azure Entra ID, and says so. With an SSM tunnel too, AWS IAM uses the
 // tunnel's profile, region and access key (one `cloudSecret` per connection). UI-27 (board NebCloud): the choices are
-// pick cards with a tile and one line each; Google Cloud IAM shows as coming later.
+// pick cards with a small icon and one line each; Google Cloud IAM shows as coming later.
 defineProps<{ errors: Record<string, string> }>();
 const store = useConnectionDraftStore();
 const cloud = useCloudFormStore();
 const { t } = useI18n();
 
 const kinds = computed(() => signInKinds(store.draft?.engine ?? ''));
-/** Each card's tile tone. */
-const TONE = {
-  password: 'neutral',
-  awsRdsIam: 'warning',
-  azureEntra: 'info',
-  gcpCloudSqlIam: 'success',
-} as const;
 const auth = computed(() => store.draft?.auth ?? null);
 const kind = computed<SignInKind | 'password'>(() => auth.value?.kind ?? 'password');
 const entra = computed(() => (auth.value?.kind === 'azureEntra' ? auth.value : null));
@@ -101,9 +93,11 @@ function setEntra(field: 'tenantId' | 'clientId', value: string | number): void 
           :data-testid="`connections.cloud.signIn.kind.${option}`"
         >
           <template #title>
-            <CommonIconTile :size="30" :tone="TONE[option as keyof typeof TONE]"
-              ><component :is="option === 'password' ? KeyRound : Cloud" aria-hidden="true"
-            /></CommonIconTile>
+            <component
+              :is="option === 'password' ? KeyRound : Cloud"
+              class="text-text-2 size-4 shrink-0"
+              aria-hidden="true"
+            />
             {{ t(`connections.cloud.signIn.kinds.${option}`) }}
           </template>
           {{ t(`connections.cloud.signIn.help.${option}`) }}
@@ -115,7 +109,7 @@ function setEntra(field: 'tenantId' | 'clientId', value: string | number): void 
           data-testid="connections.cloud.signIn.kind.gcpCloudSqlIam"
         >
           <template #title>
-            <CommonIconTile :size="30" tone="success"><Cloud aria-hidden="true" /></CommonIconTile>
+            <Cloud class="text-text-2 size-4 shrink-0" aria-hidden="true" />
             {{ t('connections.cloud.signIn.kinds.gcpCloudSqlIam') }}
           </template>
           {{ t('connections.cloud.signIn.help.gcpCloudSqlIam') }}

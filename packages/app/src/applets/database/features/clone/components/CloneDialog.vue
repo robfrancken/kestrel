@@ -13,13 +13,12 @@ import {
   CommonDialogFooter,
   CommonDialogHeader,
   CommonDialogTitle,
-  CommonIconTile,
   CommonInput,
   CommonLabel,
   CommonNotice,
   CommonSpinner,
 } from '@suite/ui-kit';
-import { ArrowRight, ChevronRight, Copy, Database } from '@lucide/vue';
+import { ArrowRight, ChevronRight, Copy } from '@lucide/vue';
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -131,8 +130,7 @@ async function apply(): Promise<void> {
       class="max-h-[calc(100vh-2rem)] overflow-y-auto sm:max-w-2xl"
       data-testid="clone.dialog"
     >
-      <CommonDialogHeader class="flex-row items-start gap-3">
-        <CommonIconTile :size="40" applet="database"><Copy aria-hidden="true" /></CommonIconTile>
+      <CommonDialogHeader>
         <div class="flex min-w-0 flex-col gap-1.5">
           <CommonDialogTitle>{{ t('clone.title') }}</CommonDialogTitle>
           <CommonDialogDescription class="sr-only" data-testid="clone.source">
@@ -161,7 +159,6 @@ async function apply(): Promise<void> {
             :class="i === 1 ? 'col-start-3' : ''"
             :data-testid="i === 0 ? 'clone.from' : 'clone.into'"
           >
-            <CommonIconTile :size="32" applet="database"><Database aria-hidden="true" /></CommonIconTile>
             <span class="flex min-w-0 flex-col items-start gap-1">
               <span class="truncate font-semibold" translate="no">{{
                 i === 0 ? nameOf(side.connectionId) : database || nameOf(side.connectionId)

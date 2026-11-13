@@ -1,9 +1,7 @@
 <script setup lang="ts">
-import { Sparkles, Wrench } from '@lucide/vue';
 import { AI_ROWS_MAX, toSuiteError } from '@suite/contracts';
 import {
   CommonBadge,
-  CommonIconTile,
   CommonButton,
   CommonInput,
   CommonLabel,
@@ -21,7 +19,7 @@ import ContextChip from './ContextChip.vue';
 // The Ask box (WP 5.17 plan §3.7.3, AI-6): above the cursor, a text area, the context chip, Send and Cancel. While the
 // AI writes it shows the answer so far, as text; once done, the SQL goes to the editor as a suggestion and the box
 // steps aside. Fix with AI uses the same box without the text area. Escape closes it; nothing in it runs anything.
-// UI-27 (board NebAI): a floating card with a sparkle tile, the rows attached as a blue badge, and Cancel and Send.
+// UI-27 (board NebAI): a floating card, the rows attached as a blue badge, and Cancel and Send.
 const props = defineProps<{ state: AskState }>();
 const assistant = useAssistant();
 const { t } = useI18n();
@@ -97,9 +95,6 @@ function onRows(value: string | number): void {
     @keydown.esc.stop.prevent="assistant?.closeAsk()"
   >
     <div class="flex items-center gap-2">
-      <CommonIconTile :size="30" applet="code"
-        ><component :is="generating ? Sparkles : Wrench" aria-hidden="true"
-      /></CommonIconTile>
       <h2 id="ai-ask-title" class="m-0 text-sm font-semibold">
         {{ generating ? t('aiAssistant.ask.title') : t('aiAssistant.ask.fixTitle') }}
       </h2>
