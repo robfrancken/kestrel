@@ -8,16 +8,18 @@ import { useI18n } from 'vue-i18n';
 import { useShell } from '#app/shell/use-shell';
 import { refKey, useScratchpadsStore } from '../stores/scratchpads';
 import { useWorkbenchTabsStore } from '../stores/tabs';
+import { useWorkbenchUiStore } from '../stores/ui';
 import ScratchpadItem from './ScratchpadItem.vue';
 
 // The scratchpads sidebar (run-code design §6; UI design pass v2, board "ComRun"): with a Project on screen, Mine (its
 // personal scratchpads) and Shared in <the Project> (the files in its folder); without one, Mine is those in no Project.
-// Then History, whose Past runs opens the Project timeline's code entries (query-lens design amendment 4), when there is
-// one, and at the foot New scratchpad.
+// Then History, whose Past runs shows this window's runs (UI design pass v2, board "ComHistory"), and at the foot New
+// scratchpad.
 const { t } = useI18n();
 const shell = useShell();
 const scratchpads = useScratchpadsStore();
 const tabs = useWorkbenchTabsStore();
+const ui = useWorkbenchUiStore();
 
 const project = computed(() => scratchpads.projectId);
 const projectPads = computed(() => (project.value === null ? [] : scratchpads.listed));
@@ -43,12 +45,6 @@ const EMPTY = 'text-text-3 px-2.5 py-1 text-xs';
 
 function newScratchpad(): void {
   void shell.commands.execute('code.newScratchpad').catch(() => undefined);
-}
-
-const hasRunLog = computed(() => shell.commands.exists('shell.openTimeline'));
-function runLog(): void {
-  if (project.value !== null)
-    void shell.commands.execute('code.showRunLog', { projectId: project.value }).catch(() => undefined);
 }
 </script>
 
@@ -106,15 +102,25 @@ function runLog(): void {
         </ul>
         <p v-if="globalPads.length === 0" :class="EMPTY">{{ t('code.sidebar.globalEmpty') }}</p>
       </section>
-      <section v-if="project !== null && hasRunLog" data-testid="code.sidebar.section.history">
+      <section data-testid="code.sidebar.section.history">
         <h3 :class="HEADING">{{ t('code.sidebar.history') }}</h3>
         <button
           type="button"
-          class="focus-visible:ring-ring text-text-2 hover:bg-surface-3 hover:text-text flex h-[34px] w-full items-center gap-[9px] rounded-[9px] px-2.5 text-left outline-none focus-visible:ring-2"
+          class="focus-visible:ring-ring flex h-[34px] w-full items-center gap-[9px] rounded-[9px] px-2.5 text-left outline-none focus-visible:ring-2"
+          :class="
+            ui.pastRuns
+              ? 'bg-background text-text font-medium shadow-[0_0_0_1px_var(--border),0_1px_2px_var(--line-faint)] dark:bg-surface-3'
+              : 'text-text-2 hover:bg-surface-3 hover:text-text'
+          "
+          :aria-current="ui.pastRuns ? 'true' : undefined"
           data-testid="code.sidebar.runLog"
-          @click="runLog"
+          @click="ui.pastRuns = true"
         >
-          <History class="text-text-3 size-[15px] shrink-0" aria-hidden="true" />
+          <History
+            class="size-[15px] shrink-0"
+            :class="ui.pastRuns ? 'text-applet-code' : 'text-text-3'"
+            aria-hidden="true"
+          />
           <span class="min-w-0 flex-1 truncate">{{ t('code.sidebar.runLog') }}</span>
         </button>
       </section>
