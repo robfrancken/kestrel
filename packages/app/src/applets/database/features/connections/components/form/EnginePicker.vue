@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import { CommonButton } from '@suite/ui-kit';
+import { CommonButton, CommonIconTile } from '@suite/ui-kit';
+import { Database } from '@lucide/vue';
 import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import EngineIcon from '#app/shared/components/EngineIcon.vue';
 import { useConnectionDraftStore } from '#app/applets/database/features/connections/stores/draft';
 import { useShell } from '#app/shell/use-shell';
 
-// The kind of database, from drivers.list (WP 1.11 scope item 2): a row of choice buttons (UI-4a, board NebAdd), the
-// four common engines first and "More…" for the rest, which shows every engine once picked or once the chosen one is
+// The kind of database, from drivers.list (WP 1.11 scope item 2): a row of engine cards (UI-27, board NebAdd: a tile
+// over the name, the chosen one ringed), the four common engines first and "+N more" for the rest, which shows every engine once picked or once the chosen one is
 // another. A radio group: arrows move between the engines shown. An external driver that can't be connected (WP 5.1)
 // stays listed but disabled, with its reason and the core's message as plain text. "Get more drivers…" goes to
 // Settings → Drivers (WP 5.2).
@@ -31,6 +31,7 @@ const preview = computed(() => {
   return engine === undefined ? null : (PREVIEWS[engine] ?? null);
 });
 
+const hidden = computed(() => store.drivers.length - shown.value.length);
 const unavailable = computed(() => shown.value.filter((driver) => driver.unavailable));
 
 function choose(engine: string): void {
@@ -62,7 +63,11 @@ function onKey(event: KeyboardEvent, index: number): void {
 
 <template>
   <div class="flex flex-col gap-1.5">
-    <div role="radiogroup" :aria-label="t('connections.form.engine')" class="flex flex-wrap gap-2">
+    <div
+      role="radiogroup"
+      :aria-label="t('connections.form.engine')"
+      class="grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-2"
+    >
       <CommonButton
         v-for="(driver, index) in shown"
         :key="driver.engine"
@@ -70,23 +75,25 @@ function onKey(event: KeyboardEvent, index: number): void {
         role="radio"
         :aria-checked="store.draft?.engine === driver.engine"
         :tabindex="store.draft?.engine === driver.engine ? 0 : -1"
-        :variant="store.draft?.engine === driver.engine ? 'default' : 'secondary'"
+        variant="outline"
+        class="bg-background h-auto flex-col gap-2 rounded-[12px] py-4 font-medium aria-checked:ring-2 aria-checked:ring-[var(--applet-database)]"
         :disabled="driver.unavailable !== undefined"
         :aria-describedby="driver.unavailable ? `connections-engine-unavailable-${driver.engine}` : undefined"
         :data-testid="`connections.form.engine.${driver.engine}`"
         @click="choose(driver.engine)"
         @keydown="onKey($event, index)"
       >
-        <EngineIcon :engine="driver.engine" :size="14" /><span translate="no">{{ driver.displayName }}</span>
+        <CommonIconTile :size="36" applet="database"><Database aria-hidden="true" /></CommonIconTile
+        ><span class="max-w-full truncate" translate="no">{{ driver.displayName }}</span>
       </CommonButton>
       <CommonButton
         v-if="!showAll"
         type="button"
         variant="ghost"
-        class="text-text-2"
+        class="bg-neutral-soft text-text-2 h-auto rounded-[12px] py-4"
         data-testid="connections.form.engine.more"
         @click="more = true"
-        >{{ t('connections.form.moreEngines') }}</CommonButton
+        >{{ t('connections.form.moreEngines', { count: hidden }) }}</CommonButton
       >
     </div>
     <CommonButton

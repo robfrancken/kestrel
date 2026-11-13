@@ -81,22 +81,25 @@
       "menu": "More for the pull requests",
       "loading": "Loading the pull requests",
       "stillLoading": "Still asking GitHub for the pull requests…",
-      "status": {
-        "all": "{n} open in {repository} on GitHub.",
-        "reviewRequested": "{n} asking for your review in {repository} on GitHub.",
-        "mine": "{n} of yours open in {repository} on GitHub."
-      },
-      "waiting": "Nothing is waiting for you. | {n} is waiting for you. | {n} are waiting for you.",
       "group": {
         "waiting": "Waiting for you",
         "other": "Everything else"
+      },
+      "host": "GitHub",
+      "count": {
+        "all": "{n} open",
+        "reviewRequested": "{n} asking for your review",
+        "mine": "{n} of yours open"
+      },
+      "stat": {
+        "waiting": "Waiting for you",
+        "asks": "{n} asks you | {n} ask you",
+        "testing": "Testing now",
+        "retest": "New commits to test"
       }
     },
     "pull": {
       "number": "#{n}",
-      "byline": "{author} · {age}",
-      "fork": "{author}, from a fork · {age}",
-      "withReason": "{byline} · {reason}",
       "reason": {
         "requested": "asks you to review",
         "testing": "you started testing it",
@@ -112,6 +115,18 @@
         "continue": "Continue",
         "testAgain": "Test again",
         "open": "Open"
+      },
+      "fromFork": "From a fork",
+      "forkBranch": "fork:{branch}",
+      "badge": {
+        "requested": "Asks you",
+        "testing": "Testing",
+        "newCommits": "New commits",
+        "approved": "Approved",
+        "changesRequested": "Changes asked",
+        "commented": "Noted",
+        "draft": "Draft",
+        "mine": "Yours"
       }
     },
     "empty": {
@@ -616,11 +631,7 @@
         "menu": "More for the merge requests",
         "loading": "Loading the merge requests",
         "stillLoading": "Still asking GitLab for the merge requests…",
-        "status": {
-          "all": "{n} open in {repository} on GitLab.",
-          "reviewRequested": "{n} asking for your review in {repository} on GitLab.",
-          "mine": "{n} of yours open in {repository} on GitLab."
-        }
+        "host": "GitLab"
       },
       "pull": {
         "number": "!{n}"

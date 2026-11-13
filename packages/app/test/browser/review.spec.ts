@@ -110,9 +110,9 @@ test('lists the Project’s pull requests in groups and filters them', async ({ 
   await expect(page.getByTestId('review.pulls.status')).toContainText('acme/shop');
   await expect(items(page)).toHaveCount(4);
   await expect(page.getByTestId('review.pulls.group.waiting')).toContainText('Waiting for you');
-  await expect(page.getByTestId('review.pulls.item.131')).toContainText('new commits since you tested it');
+  await expect(page.getByTestId('review.pulls.item.131.reason')).toHaveText('New commits');
   await expect(page.getByTestId('review.pulls.item.131.action')).toHaveText('Test again');
-  await expect(page.getByTestId('review.pulls.item.132')).toContainText('draft');
+  await expect(page.getByTestId('review.pulls.item.132')).toContainText('Draft');
 
   await filter(page, 'reviewRequested');
   await expect(items(page)).toHaveCount(2);
@@ -213,7 +213,7 @@ test('approves, then signs off again with Request changes', async ({ page }) => 
   await page.getByTestId('review.finish.close').click();
   await expect(page.getByTestId('review.session.signedOff')).toContainText('Approve');
   await page.getByTestId('review.session.back').click();
-  await expect(page.getByTestId('review.pulls.item.128')).toContainText('you approved it');
+  await expect(page.getByTestId('review.pulls.item.128.reason')).toHaveText('Approved');
 
   await openPull(page, 128);
   await page.getByTestId('review.step.refunds').hover();
@@ -229,7 +229,7 @@ test('approves, then signs off again with Request changes', async ({ page }) => 
   await expect(page.getByTestId('review.finish.result')).toContainText('Request changes');
   await page.getByTestId('review.finish.close').click();
   await page.getByTestId('review.session.back').click();
-  await expect(page.getByTestId('review.pulls.item.128')).toContainText('you asked for changes');
+  await expect(page.getByTestId('review.pulls.item.128.reason')).toHaveText('Changes asked');
 });
 
 test('offers only Comment only on your own pull request', async ({ page }) => {

@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { PULL_FILTERS, repoSlug, type PullFilter } from '@suite/contracts';
-import { ChevronDown } from '@lucide/vue';
+import { ChevronDown, ClipboardCheck, Clock, Folder, GitBranch, RotateCw } from '@lucide/vue';
 import {
+  CommonBadge,
   CommonButton,
+  CommonChip,
   CommonDropdownMenu,
   CommonDropdownMenuContent,
   CommonDropdownMenuItem,
@@ -11,22 +13,24 @@ import {
   CommonDropdownMenuRadioItem,
   CommonDropdownMenuSeparator,
   CommonDropdownMenuTrigger,
+  CommonIconTile,
   CommonPageHeader,
   CommonLoadingRows,
-  CommonStatusLine,
+  CommonStatTile,
 } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { useHostText } from '../composables/nouns';
-import { groupPulls, repoKey, sameRepo, type EmptyState } from '../composables/model';
+import { groupPulls, pullRow, repoKey, sameRepo, type EmptyState } from '../composables/model';
 import { useReviewStore } from '../stores/review';
 import EmptyView from './EmptyView.vue';
 import PullList from './PullList.vue';
 
-// The page of pull requests (UI design pass, board AirList; review design §4.1): its header says how many are open and
-// how many wait for you, with Another repository (This project, recent, Choose repository…) and a ··· menu for Refresh,
-// the filter and the account. Under it, the list, or §4.2's empty state in its place.
+// The page of pull requests (UI design pass v2, board AirList; review design §4.1): its header has the review tile, the
+// repository and its host as chips and how many are open, with Another repository (This project, recent, Choose
+// repository…) and a ··· menu for Refresh, the filter and the account. Under it, three stat tiles (waiting for you, how
+// many of those ask you; testing now; new commits to test again), then the list, or §4.2's empty state in its place.
 const props = defineProps<{ state: EmptyState }>();
 const { t } = useI18n();
 const ht = useHostText();
@@ -41,33 +45,52 @@ const refreshWhy = computed(() => {
 const listed = computed(() => props.state === 'noSelection' || props.state === 'noPulls');
 const loading = computed(() => props.state === 'noPulls' && store.loadingPulls);
 
-const status = computed(() => {
-  const repo = store.repository;
-  if (!listed.value || loading.value || repo === null) return '';
-  const n = store.pulls.length;
-  const waiting = groupPulls(store.pulls).waiting.length;
-  const open = ht(`review.pulls.status.${store.filter}`, { n, repository: repoSlug(repo) });
-  return `${open} ${t('review.pulls.waiting', { n: waiting }, waiting)}`;
+/** Whether the header shows the repository's facts. */
+const counted = computed(() => listed.value && !loading.value && store.repository !== null);
+/** The stat tiles' counts, from the list's rows. */
+const stats = computed(() => {
+  const rows = store.pulls.map(pullRow);
+  return {
+    waiting: groupPulls(store.pulls).waiting.length,
+    asks: rows.filter((row) => row.reason === 'requested').length,
+    testing: rows.filter((row) => row.reason === 'testing').length,
+    retest: rows.filter((row) => row.reason === 'newCommits').length,
+  };
 });
 </script>
 
 <template>
   <div
-    class="mx-auto flex w-full max-w-[720px] flex-col gap-8 px-6 pt-12 pb-14 sm:px-12"
+    class="mx-auto flex w-full max-w-[980px] flex-col gap-5 px-6 pt-7 pb-14 sm:px-8"
     data-testid="review.pulls"
   >
     <CommonPageHeader
-      :title="ht('review.pulls.title')"
       :menu-label="ht('review.pulls.menu')"
+      class="items-center"
       data-testid="review.pulls.header"
     >
-      <template v-if="status" #status>
-        <CommonStatusLine data-testid="review.pulls.status">{{ status }}</CommonStatusLine>
+      <template #lead>
+        <CommonIconTile applet="review" :size="44"><ClipboardCheck aria-hidden="true" /></CommonIconTile>
+      </template>
+      <template #title>
+        <span class="text-[calc(var(--suite-ui-font-size)*22/14)]">{{ ht('review.pulls.title') }}</span>
+      </template>
+      <template v-if="counted && store.repository" #status>
+        <div
+          class="text-text-2 mt-1 flex flex-wrap items-center gap-2 text-sm"
+          data-testid="review.pulls.status"
+        >
+          <GitBranch class="text-text-3 size-3.5 shrink-0" aria-hidden="true" />
+          <CommonChip mono translate="no">{{ repoSlug(store.repository) }}</CommonChip>
+          <CommonChip>{{ ht('review.pulls.host') }}</CommonChip>
+          <span>{{ ht(`review.pulls.count.${store.filter}`, { n: store.pulls.length }) }}</span>
+        </div>
       </template>
       <template #actions>
         <CommonDropdownMenu>
           <CommonDropdownMenuTrigger as-child>
-            <CommonButton variant="secondary" data-testid="review.repo.picker">
+            <CommonButton variant="outline" data-testid="review.repo.picker">
+              <Folder aria-hidden="true" />
               {{ store.repository ? t('review.repo.another') : t('review.repo.none') }}
               <ChevronDown class="text-text-3 size-3.5 shrink-0" aria-hidden="true" />
             </CommonButton>
@@ -173,7 +196,38 @@ const status = computed(() => {
       :waiting-for="ht('review.pulls.stillLoading')"
       data-testid="review.pulls.loading"
     />
-    <PullList v-else-if="state === 'noSelection'" />
+    <template v-else-if="state === 'noSelection'">
+      <div class="grid gap-4 sm:grid-cols-3" data-testid="review.pulls.stats">
+        <CommonStatTile
+          :value="stats.waiting"
+          :label="t('review.pulls.stat.waiting')"
+          applet="review"
+          data-testid="review.pulls.stat.waiting"
+        >
+          <template #icon><Clock aria-hidden="true" /></template>
+          <CommonBadge v-if="stats.asks > 0" tone="warning">{{
+            t('review.pulls.stat.asks', { n: stats.asks }, stats.asks)
+          }}</CommonBadge>
+        </CommonStatTile>
+        <CommonStatTile
+          :value="stats.testing"
+          :label="t('review.pulls.stat.testing')"
+          tone="success"
+          data-testid="review.pulls.stat.testing"
+        >
+          <template #icon><ClipboardCheck aria-hidden="true" /></template>
+        </CommonStatTile>
+        <CommonStatTile
+          :value="stats.retest"
+          :label="t('review.pulls.stat.retest')"
+          tone="warning"
+          data-testid="review.pulls.stat.retest"
+        >
+          <template #icon><RotateCw aria-hidden="true" /></template>
+        </CommonStatTile>
+      </div>
+      <PullList />
+    </template>
     <EmptyView v-else :state="state" />
   </div>
 </template>

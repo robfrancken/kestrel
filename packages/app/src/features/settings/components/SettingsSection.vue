@@ -7,6 +7,7 @@ import { useI18n } from 'vue-i18n';
 import LazyFeatureComponent from '#app/shell/components/LazyFeatureComponent.vue';
 import type { SettingsSectionDefinition } from '#app/shell/types';
 import { useGroupHeadings } from '../composables/headings';
+import { groupIcon, rowIcon } from '../composables/icons';
 import { useSettingText } from '../composables/search';
 import SettingRow from './controls/SettingRow.vue';
 import GroupHeading from './GroupHeading.vue';
@@ -72,18 +73,18 @@ const moreLabel = computed(() =>
         <GroupHeading
           v-if="group.heading"
           :text="group.heading"
-          :icon="icon"
+          :icon="groupIcon(section.headings?.[group.start] ?? '') ?? icon"
           :nested="heading !== undefined"
           :data-testid="`settings.section.${section.id}.heading.${group.start}`"
         />
-        <SettingRow v-for="key in group.keys" :key="key" :setting-key="key" :icon="icon" />
+        <SettingRow v-for="key in group.keys" :key="key" :setting-key="key" :icon="rowIcon(key) ?? icon" />
         <CommonMoreFold
           v-if="index === groups.length - 1 && folded.length > 0"
           :label="moreLabel"
           class="border-line-faint border-t py-3"
           :data-testid="`settings.section.${section.id}.more`"
         >
-          <SettingRow v-for="key in folded" :key="key" :setting-key="key" :icon="icon" />
+          <SettingRow v-for="key in folded" :key="key" :setting-key="key" :icon="rowIcon(key) ?? icon" />
         </CommonMoreFold>
       </CommonCard>
     </template>
