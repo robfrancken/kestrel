@@ -1,14 +1,18 @@
 <script setup lang="ts">
-import { RefreshCw } from '@lucide/vue';
+import { Activity, Clock, RefreshCw, TriangleAlert } from '@lucide/vue';
 import type { ObjectRef, ServerProcess } from '@suite/contracts';
 import {
   CommonButton,
+  CommonCard,
   CommonCheckbox,
+  CommonIconTile,
   CommonInput,
   CommonLabel,
   CommonNativeSelect,
   CommonNativeSelectOption,
   CommonPageHeader,
+  CommonProgressRing,
+  CommonStatTile,
   CommonStatusLine,
   CommonTabs,
   CommonTabsContent,
@@ -88,6 +92,19 @@ const status = computed(() => {
   );
   return { tone: waiting > 0 ? ('warning' as const) : ('neutral' as const), text: parts.join(' · ') };
 });
+/** The sessions by state, as stat tiles (UI-27, board NebActivity). */
+const STATS = [
+  { state: 'active', tone: 'success', icon: Activity },
+  { state: 'waiting', tone: 'warning', icon: Clock },
+  { state: 'idleInTransaction', tone: 'neutral', icon: TriangleAlert },
+] as const;
+const stats = computed(() => {
+  const items = activity.sessions.value?.items;
+  return items
+    ? STATS.map((stat) => ({ ...stat, count: items.filter((p) => p.state === stat.state).length }))
+    : null;
+});
+const pool = computed(() => activity.status.value?.connections ?? null);
 const features = computed(() => shell.context.get('connection.capabilities')?.features ?? []);
 const readOnly = computed(() => shell.context.get('safety.level') === 'readOnly');
 const mac = shell.platform.platform === 'darwin';
@@ -195,6 +212,9 @@ onMounted(() => {
       class="px-6 pt-5 pb-3"
       data-testid="serverActivity.header"
     >
+      <template #lead>
+        <CommonIconTile :size="44" applet="database"><Activity aria-hidden="true" /></CommonIconTile>
+      </template>
       <template #breadcrumb>
         <span translate="no">{{ connectionName }}</span>
       </template>
@@ -205,7 +225,7 @@ onMounted(() => {
         }}</CommonStatusLine>
       </template>
       <template #actions>
-        <CommonTabsList :aria-label="t('serverActivity.view.label')">
+        <CommonTabsList variant="segmented" :aria-label="t('serverActivity.view.label')">
           <CommonTabsTrigger
             v-for="view in VIEWS"
             :key="view"
@@ -230,6 +250,39 @@ onMounted(() => {
         </CommonButton>
       </template>
     </CommonPageHeader>
+    <div v-if="stats" class="grid shrink-0 grid-cols-2 gap-3 px-6 pb-3 md:grid-cols-4">
+      <CommonStatTile
+        v-for="stat in stats"
+        :key="stat.state"
+        :value="stat.count"
+        :label="t(`serverActivity.stat.${stat.state}`)"
+        :tone="stat.tone"
+        :data-testid="`serverActivity.stat.${stat.state}`"
+      >
+        <template #icon><component :is="stat.icon" aria-hidden="true" /></template>
+      </CommonStatTile>
+      <CommonCard
+        v-if="pool && pool.max !== null"
+        class="flex-row items-center gap-3 px-4 py-4"
+        data-testid="serverActivity.stat.connections"
+      >
+        <CommonProgressRing
+          :value="pool.current"
+          :max="pool.max"
+          :size="44"
+          applet="database"
+          :label="t('serverActivity.stat.connectionsOf', { current: pool.current, max: pool.max })"
+        />
+        <span class="grid min-w-0">
+          <span class="text-text truncate text-sm font-semibold">{{
+            t('serverActivity.stat.connections')
+          }}</span>
+          <span class="text-text-2 truncate text-xs">{{
+            t('serverActivity.stat.connectionsOf', { current: pool.current, max: pool.max })
+          }}</span>
+        </span>
+      </CommonCard>
+    </div>
     <div class="border-line-faint text-text-2 flex flex-wrap items-center gap-3 border-b px-6 pb-3 text-sm">
       <CommonLabel :for="`${uid}-interval`" class="text-text-2 text-sm font-normal">{{
         t('serverActivity.toolbar.interval')
