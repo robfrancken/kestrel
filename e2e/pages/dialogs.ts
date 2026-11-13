@@ -84,6 +84,8 @@ export class EditsReview {
   async showSql(): Promise<void> {
     await expect(this.root).toBeVisible();
     const toggle = this.page.getByTestId('edits.review.sqlFold.toggle');
+    // The dialog loads its words first: wait for the fold or the bare SQL, or a count would find neither.
+    await expect(toggle.or(this.sql).first()).toBeVisible();
     if ((await toggle.count()) > 0 && (await toggle.getAttribute('aria-expanded')) !== 'true')
       await toggle.click();
   }
