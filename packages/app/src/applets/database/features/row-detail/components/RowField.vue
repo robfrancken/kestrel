@@ -269,16 +269,19 @@ async function save(): Promise<void> {
 <template>
   <div
     ref="root"
-    class="flex flex-col gap-1 border-line border-b px-3 py-2"
+    class="flex flex-col gap-1 px-4 py-2"
     :data-testid="testId"
     @focusin="onFocusIn"
     @focusout="onFocusOut"
   >
     <div class="flex items-center gap-2">
-      <CommonLabel class="min-w-0 flex-1 truncate font-medium" :for="`${testId}-value`" translate="no">{{
-        column.name
-      }}</CommonLabel>
-      <span class="text-text-2 font-mono text-xs" translate="no" :data-testid="`${testId}.type`">{{
+      <CommonLabel
+        class="text-text-3 min-w-0 flex-1 truncate text-xs font-normal"
+        :for="`${testId}-value`"
+        translate="no"
+        >{{ column.name }}</CommonLabel
+      >
+      <span class="text-text-3 font-mono text-xs" translate="no" :data-testid="`${testId}.type`">{{
         column.typeName
       }}</span>
       <FkPickButton
@@ -294,7 +297,7 @@ async function save(): Promise<void> {
         v-if="editable && !large"
         size="xs"
         variant="ghost"
-        class="font-mono"
+        class="text-text-2"
         :title="t('rowDetail.field.setDefault')"
         :aria-label="t('rowDetail.field.setDefault')"
         :data-testid="`${testId}.default`"
@@ -303,7 +306,7 @@ async function save(): Promise<void> {
         {{ t('rowDetail.field.default') }}
       </CommonButton>
       <label
-        class="text-text-2 flex items-center gap-1 text-xs"
+        class="text-text-3 flex items-center gap-1 text-xs"
         :title="nullBlocked ?? undefined"
         :data-testid="`${testId}.null.reason`"
       >

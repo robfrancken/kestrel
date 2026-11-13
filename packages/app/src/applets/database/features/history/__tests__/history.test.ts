@@ -219,15 +219,16 @@ describe('history panel', () => {
 
   it('filters by status', async () => {
     await openPanel();
-    // Theming design §6: an ok entry's icon takes the theme's success colour.
-    const icon = byTestId(`history.entry.${FIRST}`)?.querySelector('[role="img"]');
-    expect(icon?.classList.contains('text-success')).toBe(true);
+    // UI-15: an ok entry says nothing about its status; a failed one says so first, in the danger colour.
+    expect(byTestId(`history.entry.${FIRST}.status`)).toBeNull();
     const select = (await waitFor('history.filter.status')) as HTMLSelectElement;
     select.value = 'error';
     select.dispatchEvent(new Event('change'));
     await settle(150);
     expect(byTestId(`history.entry.${SECOND}`)).not.toBeNull();
     expect(byTestId(`history.entry.${FIRST}`)).toBeNull();
+    expect(byTestId(`history.entry.${SECOND}.status`)?.textContent).toContain('Failed');
+    expect(byTestId(`history.entry.${SECOND}.status`)?.classList.contains('text-danger')).toBe(true);
   });
 
   // WP 3.6, CONS-2: "No history yet" contradicted "No statements match these filters".

@@ -41,21 +41,21 @@ async function openTable(connectionId: string, name: string): Promise<TestApp> {
 }
 
 describe('editing', () => {
-  it('starts with no changes and a disabled review button', async () => {
+  it('starts with no changes: Done instead of Review (UI-15)', async () => {
     await openTable(CONNECTION_IDS.localSqlite, 'customers');
     expect(pending()).toEqual([]);
-    expect(inert('structure.toolbar.review')).toBe(true);
+    expect(byTestId('structure.toolbar.review')).toBeNull();
+    expect(byTestId('structure.toolbar.done')).not.toBeNull();
     // Re-rendering a section doesn't stage anything.
     await showSection('indexes');
     await showSection('columns');
     expect(pending()).toEqual([]);
   });
 
-  it('says why Review and Discard all are disabled, and drops the reasons once a change is staged', async () => {
+  it('shows Review and Undo changes, enabled, once a change is staged', async () => {
     await openTable(CONNECTION_IDS.localSqlite, 'customers');
     const reason = (id: string): string | null => reasonOf(`structure.toolbar.${id}`);
-    expect(reason('review')).toBe('No changes to review');
-    expect(reason('discard')).toBe('No changes to discard');
+    expect(byTestId('structure.toolbar.discard')).toBeNull();
     await type('structure.column.phone.comment', 'Mobile number');
     expect(reason('review')).toBeNull();
     expect(reason('discard')).toBeNull();
@@ -107,9 +107,7 @@ describe('editing', () => {
     expect(pending()).toEqual(['addColumn']);
 
     const confirm = vi.spyOn(mounted.shell.dialogs, 'confirm').mockResolvedValueOnce(false);
-    expect(byTestId('structure.toolbar.discard')?.textContent?.trim()).toBe(
-      'Discard all changes to this table',
-    );
+    expect(byTestId('structure.toolbar.discard')?.textContent?.trim()).toBe('Undo changes');
     await click('structure.toolbar.discard');
     expect(confirm).toHaveBeenCalledWith(
       expect.objectContaining({ confirmLabel: 'Discard 1 change', destructive: true }),
@@ -283,9 +281,9 @@ describe('editing', () => {
   it('keeps generated and view columns read-only', async () => {
     app = await mountStructure(CONNECTION_IDS.localSqlite);
     await openStructure(app, await findRef(app, CONNECTION_IDS.localSqlite, 'active_products'));
-    await showSection('columns');
+    expect(byTestId('structure.edit')).toBeNull();
     expect(byTestId('structure.columns.add')).toBeNull();
-    expect(document.querySelector('[data-testid="structure.columns"] input')).toBeNull();
+    expect(document.querySelector('[data-testid="structure.overview"] input')).toBeNull();
   });
 });
 

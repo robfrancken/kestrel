@@ -59,6 +59,21 @@ export function share(node: ExplainNode, by: WidthBy, plan: ExplainPlan): number
   return whole > 0 ? Math.min(1, Math.max(0, amountOf(node, measure) / whole)) : 0;
 }
 
+/** The step whose own part of what `by` measures is largest, with that part's share of the whole; null without
+ *  numbers. The plan's notice says where the time goes from it, and the tree draws its bar in amber (UI-15). */
+export function costliest(plan: ExplainPlan, by: WidthBy): { node: ExplainNode; share: number } | null {
+  const measure = measureOf(plan, by);
+  const whole = amountOf(plan.root, measure);
+  if (whole <= 0) return null;
+  let best: ExplainNode | null = null;
+  let most = 0;
+  for (const node of allNodes(plan.root)) {
+    const own = selfAmount(node, measure);
+    if (own > most) [best, most] = [node, own];
+  }
+  return best ? { node: best, share: Math.min(1, most / whole) } : null;
+}
+
 /** A table as the plan shows it: its schema and name. */
 export const relationName = (ref: ObjectRef | null): string =>
   ref ? [ref.schema, ref.name].filter((part) => part !== null).join('.') : '';

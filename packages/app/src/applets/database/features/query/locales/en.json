@@ -411,22 +411,24 @@
       "analyzeNote": "EXPLAIN ANALYZE runs the statement, then rolls it back. Sequences, non-transactional tables and anything outside the database keep their changes.",
       "truncated": "This plan was too big to show in full: some steps or some of the raw text were cut.",
       "summary": {
-        "planned": "Plan only",
-        "analyzed": "Analyzed",
+        "planned": "Estimated, without running it",
+        "analyzed": "Measured",
         "planning": "Planning {ms}",
         "execution": "Execution {ms}",
-        "steps": "{n} step | {n} steps"
+        "steps": "{n} step | {n} steps",
+        "measured": "Measured: {ms} in total"
       },
       "toolbar": {
         "label": "Plan actions",
-        "analyze": "Run and time it (ANALYZE)",
+        "analyze": "Run and time it",
         "analyzeHelp": "Runs the statement, then rolls it back; sequences and non-transactional tables keep changes.",
         "analyzeBlocked": "Wait for the query to finish",
-        "whySlow": "Why is this slow?",
+        "whySlow": "Ask AI why",
         "layout": "Layout",
         "widthBy": "Bars by",
         "copy": "Copy",
-        "export": "Export"
+        "export": "Export",
+        "more": "More for the plan"
       },
       "layout": {
         "tree": "Tree",
@@ -452,10 +454,10 @@
       },
       "view": {
         "label": "View",
-        "diagram": "Diagram",
-        "raw": "Raw",
-        "byType": "By step type",
-        "byTable": "By table"
+        "diagram": "Plan",
+        "raw": "Text",
+        "byType": "Steps by type",
+        "byTable": "Steps by table"
       },
       "raw": {
         "label": "The engine’s plan ({format})"
@@ -533,6 +535,13 @@
           "rows": "Rows read",
           "empty": "No step in this plan reads a table."
         }
+      },
+      "notice": {
+        "time": "Most of the time ({share}) goes to {step}.",
+        "cost": "Most of the estimated cost ({share}) is in {step}.",
+        "scanTime": "Most of the time ({share}) goes to reading every row of {table}. An index on the columns it filters by would let it jump straight to the rows it needs.",
+        "scanCost": "Most of the estimated cost ({share}) is reading every row of {table}. An index on the columns it filters by would let it jump straight to the rows it needs.",
+        "step": "{type} on {table}"
       }
     },
     "params": {

@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import { CommonButton, CommonSpinner } from '@suite/ui-kit';
+import { CommonButton, CommonSpinner, CommonStatusLine } from '@suite/ui-kit';
 import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import EmptyState from '#app/shared/components/EmptyState.vue';
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
-import StatusPill from '#app/shared/components/StatusPill.vue';
 import type { ResultViewHost } from '#app/shell/types';
 import { useShell } from '#app/shell/use-shell';
 import { plotLabels } from '../composables/labels';
@@ -17,8 +16,8 @@ import ChartPlot from './ChartPlot.vue';
 import ChartTable from './ChartTable.vue';
 import ChartToolbar from './ChartToolbar.vue';
 
-// The Chart sub-tab (WP 5.15 plan §2.6, §2.7): the toolbar, the notices, the settings at the left, and the plot or its
-// data as a table, or the state the chart is in. Its session outlives the sub-tab's component, which mounts only while
+// The Chart sub-tab (WP 5.15 plan §2.6, §2.7; UI-15, board NebCharts): the toolbar, the notices as quiet lines in
+// words, the plot or its data as a table (or the state the chart is in), and the settings at the right. Its session outlives the sub-tab's component, which mounts only while
 // it shows.
 const props = defineProps<{ host: ResultViewHost }>();
 const { t, locale } = useI18n();
@@ -50,17 +49,16 @@ const rows = computed(() => source.value?.rowCount ?? 0);
 <template>
   <div class="flex h-full min-h-0 flex-col" data-testid="charts.view" :data-status="status">
     <ChartToolbar :session="session" :config-open="configOpen" @toggle-config="configOpen = !configOpen" />
-    <div v-if="shown.length > 0" class="flex flex-wrap gap-2 px-3 pb-1.5">
-      <StatusPill
+    <div v-if="shown.length > 0" class="flex flex-col gap-1 px-4 pb-2">
+      <CommonStatusLine
         v-for="notice in shown"
         :key="notice.kind"
         :tone="notice.kind === 'skipped' || notice.kind === 'pieNegative' ? 'warning' : 'neutral'"
-        :label="noticeText(notice)"
         :data-testid="`charts.notice.${notice.kind}`"
-      />
+        >{{ noticeText(notice) }}</CommonStatusLine
+      >
     </div>
     <div class="flex min-h-0 flex-1">
-      <ChartConfig v-if="configOpen && source && spec" :session="session" class="w-60 shrink-0 border-r" />
       <div class="min-w-0 flex-1">
         <EmptyState
           v-if="status === 'noResult'"
@@ -144,6 +142,11 @@ const rows = computed(() => source.value?.rowCount ?? 0);
           />
         </template>
       </div>
+      <ChartConfig
+        v-if="configOpen && source && spec"
+        :session="session"
+        class="border-line w-56 shrink-0 border-l"
+      />
     </div>
   </div>
 </template>

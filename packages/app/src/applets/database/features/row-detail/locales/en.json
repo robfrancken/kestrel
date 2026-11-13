@@ -12,8 +12,8 @@
       "readOnly": "Read-only"
     },
     "field": {
-      "null": "NULL",
-      "notNull": "This column can't be NULL",
+      "null": "Empty",
+      "notNull": "This column can't be empty",
       "invalidJson": "Not valid JSON: {message}",
       "invalid": {
         "required": "A value is required",
@@ -37,7 +37,7 @@
       "notStored": "Save this new row first",
       "rerun": "Run the query again to load the full value.",
       "pick": "Choose…",
-      "default": "DEFAULT",
+      "default": "Default",
       "setDefault": "Set to the column's DEFAULT value"
     },
     "pick": {
@@ -59,7 +59,7 @@
     },
     "referencedBy": {
       "title": "Referenced by",
-      "item": "{table} · {columns}",
+      "item": "{table}.{columns} points here",
       "open": "Open rows",
       "count": "Count rows",
       "cancel": "Cancel",

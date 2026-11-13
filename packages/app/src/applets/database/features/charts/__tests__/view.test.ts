@@ -41,6 +41,14 @@ async function chartOf(sql: string, spec?: ChartSpec): Promise<{ chart: ChartSes
 }
 
 const plot = () => byTestId('charts.plot') as unknown as SVGSVGElement;
+const EXPORTS = ['charts.export.svg', 'charts.export.png', 'charts.copy.image', 'charts.copy.data'];
+/** Opens a Reka dropdown menu: they open on pointerdown, not click. */
+const openMenu = async (id: string) => {
+  const trigger = byTestId(id) as HTMLElement;
+  trigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+  trigger.click();
+  await settle(20);
+};
 const press = async (key: string) => {
   plot().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
   await settle(200);
@@ -149,19 +157,18 @@ describe('disabled reasons', () => {
     expect(inert('charts.config.series.0.remove')).toBe(false);
   });
 
-  it('says why Export and Copy are disabled before a chart is drawn, and drops the reason once it is', async () => {
+  it('keeps Export and Copy off in the ··· menu until a chart is drawn (UI-15)', async () => {
     mounted = await mountChart();
-    const reason = (id: string): string | null => reasonOf(`charts.toolbar.${id}`);
     await until(() => byTestId('charts.empty') !== null);
-    expect(reason('export')).toBe('No chart is drawn yet');
-    expect(reason('copy')).toBe('No chart is drawn yet');
+    await openMenu('charts.toolbar.more');
+    for (const id of EXPORTS) expect(byTestId(id)?.hasAttribute('data-disabled'), id).toBe(true);
     const { host, core } = mounted;
     const result = await run(core, 'SELECT * FROM orders');
     host.results.value = [result];
     host.openedFrom.value = result.id;
-    await until(() => reason('export') === null);
-    expect(reason('copy')).toBeNull();
-    expect(inert('charts.toolbar.export')).toBe(false);
+    await until(() => byTestId('charts.config.saveImage') !== null && reasonOf('charts.config.saveImage') === null);
+    // The menu is still open: its items wake as the chart is drawn.
+    await until(() => EXPORTS.every((id) => byTestId(id)?.hasAttribute('data-disabled') === false));
   });
 });
 
@@ -212,8 +219,8 @@ describe('the plot', () => {
 describe('export', () => {
   it('offers Export and Copy once the chart is drawn, at the size the plot is drawn', async () => {
     const { chart } = await chartOf('SELECT * FROM orders');
-    for (const id of ['charts.toolbar.export', 'charts.toolbar.copy'])
-      expect(byTestId(id)?.hasAttribute('disabled'), id).toBe(false);
+    await openMenu('charts.toolbar.more');
+    for (const id of EXPORTS) expect(byTestId(id)?.hasAttribute('data-disabled'), id).toBe(false);
     expect(chart.drawn.value).toEqual({
       size: { width: Number(plot().getAttribute('width')), height: Number(plot().getAttribute('height')) },
       locale: 'en',

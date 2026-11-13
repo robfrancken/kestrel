@@ -56,7 +56,7 @@ async function openWizard(
   app = await mountTransfer(connectionId);
   prepare(app);
   void run(app, 'transfer.importCsv', ref ? { ref } : {});
-  await waitFor('transfer.import.dialog');
+  await waitFor('transfer.import.page');
   return app;
 }
 
@@ -73,7 +73,7 @@ const value = (id: string): string =>
 describe('import wizard: file and preview', () => {
   it('starts on the file step and needs a path to continue', async () => {
     await openWizard(CONNECTION_IDS.prodEu);
-    expect(text('transfer.import.step')).toContain('File');
+    expect(byTestId('transfer.import.stage.file')?.getAttribute('aria-current')).toBe('step');
     expect(off('transfer.import.next')).toBe(true);
     await type('transfer.import.file', '/data/people.csv');
     expect(off('transfer.import.next')).toBe(false);
@@ -370,7 +370,7 @@ describe('import wizard: options, confirmation and job', () => {
     expect(sent[0]?.confirmationToken).toBeUndefined();
     expect(sent[1]?.confirmationToken).toBeTruthy();
     expect(sent[1]?.options).toMatchObject({ batchRows: 250, onError: 'skip', useTransaction: false });
-    expect(byTestId('transfer.import.dialog')).toBeNull();
+    expect(byTestId('transfer.import.page')).toBeNull();
     expect(useJobsStore().jobs.some((j) => j.kind === 'importCsv')).toBe(true);
   });
 
@@ -382,7 +382,7 @@ describe('import wizard: options, confirmation and job', () => {
     await click('edits.review.commit');
     await settle(30);
     expect(paramsOf(calls, 'transfer.importCsv')).toHaveLength(1);
-    expect(byTestId('transfer.import.dialog')).not.toBeNull();
+    expect(byTestId('transfer.import.page')).not.toBeNull();
     expect(useJobsStore().jobs.some((j) => j.kind === 'importCsv')).toBe(false);
   });
 
@@ -393,7 +393,7 @@ describe('import wizard: options, confirmation and job', () => {
       value: { ...DEFAULT_SAFE_MODE_LEVELS, production: 'readOnly' },
     });
     void run(app, 'transfer.importCsv', {});
-    await waitFor('transfer.import.dialog');
+    await waitFor('transfer.import.page');
     const confirm = answerConfirm(app, true);
     await toPreview();
     await click('transfer.import.next');
@@ -405,6 +405,6 @@ describe('import wizard: options, confirmation and job', () => {
     expect(byTestId('edits.review')).toBeNull();
     expect(confirm).not.toHaveBeenCalled();
     expect(text('transfer.import.readOnly')).toContain('read-only');
-    expect(byTestId('transfer.import.dialog')).not.toBeNull();
+    expect(byTestId('transfer.import.page')).not.toBeNull();
   });
 });

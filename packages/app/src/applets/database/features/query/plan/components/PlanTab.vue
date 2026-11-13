@@ -1,15 +1,25 @@
 <script setup lang="ts">
 import { PanelRightOpen } from '@lucide/vue';
 import type { ExplainExportFormat, ExplainNode, ObjectRef } from '@suite/contracts';
-import { CommonButton, CommonSpinner } from '@suite/ui-kit';
+import { CommonButton, CommonNotice, CommonSpinner } from '@suite/ui-kit';
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
-import { useShell } from '#app/shell/use-shell';
+import { useShell, useShellInternal } from '#app/shell/use-shell';
 import type { QueryTab } from '#app/applets/database/features/query/composables/tab-controller';
 import { savePlan } from '../export';
-import { findNode, highlightsByNode, planJson, type PlanLayout, type PlanView, type WidthBy } from '../model';
+import {
+  costliest,
+  findNode,
+  highlightsByNode,
+  measureOf,
+  planJson,
+  relationName,
+  type PlanLayout,
+  type PlanView,
+  type WidthBy,
+} from '../model';
 import PlanDetails from './PlanDetails.vue';
 import PlanFlame from './PlanFlame.vue';
 import PlanRaw from './PlanRaw.vue';
@@ -18,7 +28,9 @@ import PlanToolbar from './PlanToolbar.vue';
 import PlanTree from './PlanTree.vue';
 
 // The Plan sub-tab (WP 5.9 plan §2.5): the plan of the tab's last explain, or why there is none. The view, the
-// selected step and the details panel live here, not in the tab: a new plan starts at its root.
+// selected step and the details panel live here, not in the tab: a new plan starts at its root. UI-15 (board
+// NebPlan): one notice says in words where the time goes (and, for a full scan, what would help), with "Ask AI why"
+// (WP 5.17) while the assistant's command is enabled, so never while AI is off.
 const props = defineProps<{ tab: QueryTab }>();
 const { t } = useI18n();
 const shell = useShell();
@@ -44,6 +56,23 @@ const canAnalyze = computed(
 const canOpenTable = computed(() => shell.commands.exists('tableBrowser.open'));
 const layout = computed(() => settings.settings['explain.layout']);
 const widthBy = computed(() => settings.settings['explain.widthBy']);
+
+const commands = useShellInternal().commands;
+const canAskAi = computed(() => commands.enabled('ai.explainPlan'));
+const whySlow = (): void => void shell.commands.execute('ai.explainPlan').catch(() => undefined);
+const percent = new Intl.NumberFormat(undefined, { style: 'percent' });
+const notice = computed(() => {
+  const current = plan.value;
+  const top = current ? costliest(current, widthBy.value) : null;
+  if (!current || !top) return null;
+  const by = measureOf(current, widthBy.value);
+  const share = percent.format(top.share);
+  const table = relationName(top.node.relation);
+  if (top.node.fullScan && table)
+    return t(by === 'time' ? 'query.plan.notice.scanTime' : 'query.plan.notice.scanCost', { share, table });
+  const step = table ? t('query.plan.notice.step', { type: top.node.type, table }) : top.node.type;
+  return t(by === 'time' ? 'query.plan.notice.time' : 'query.plan.notice.cost', { share, step });
+});
 
 /** ANALYZE of the statement on show, wherever the cursor is now. */
 function analyze(): void {
@@ -121,10 +150,18 @@ const setWidthBy = (value: WidthBy): void =>
         @copy="copy"
         @export="exportPlan"
       />
+      <CommonNotice v-if="notice" tone="needsYou" class="mx-4 mb-2 shrink-0" data-testid="query.plan.notice">
+        {{ notice }}
+        <template v-if="canAskAi" #action>
+          <CommonButton variant="outline" data-testid="query.plan.toolbar.whySlow" @click="whySlow">
+            {{ t('query.plan.toolbar.whySlow') }}
+          </CommonButton>
+        </template>
+      </CommonNotice>
       <p
         v-if="plan.truncated"
         role="note"
-        class="bg-warning-soft text-text mx-3 mt-2 shrink-0 rounded-sm px-2 py-1.5 text-xs"
+        class="text-text-2 mx-4 mb-2 shrink-0 text-sm"
         data-testid="query.plan.truncated"
       >
         {{ t('query.plan.truncated') }}

@@ -15,7 +15,6 @@ import { useTransferUiStore, type TransferDialog } from '../stores/ui';
 
 const DIALOGS = {
   export: defineAsyncComponent(() => import('./ExportDialog.vue')),
-  importCsv: defineAsyncComponent(() => import('./import/ImportWizard.vue')),
   runSqlFile: defineAsyncComponent(() => import('./RunSqlFileDialog.vue')),
   backup: defineAsyncComponent(() => import('./BackupDialog.vue')),
   restore: defineAsyncComponent(() => import('./RestoreDialog.vue')),

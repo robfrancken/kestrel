@@ -402,9 +402,9 @@ export const SCREENS: Screen[] = [
     open: async (page) => {
       await openSqlite(page);
       await openTable(page, 'customers');
-      await page.getByTestId('tableBrowser.header.more').click();
-      await page.getByTestId('tableBrowser.toolbar.structure').click();
+      await page.getByTestId('tableBrowser.header.view.structure').click();
       await expect(page.getByTestId('structure.loaded')).toBeAttached();
+      await page.getByTestId('structure.edit').click();
     },
   },
   {

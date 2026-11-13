@@ -4,7 +4,7 @@
     "command": {
       "ask": "Ask AI…",
       "explainQuery": "Explain query with AI",
-      "explainPlan": "Why is this slow? (AI)",
+      "explainPlan": "Ask AI why the plan is slow",
       "fixError": "Fix error with AI",
       "viewContext": "View what is sent to the AI"
     },

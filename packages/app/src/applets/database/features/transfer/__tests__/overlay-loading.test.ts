@@ -22,7 +22,6 @@ function stub(name: string) {
 }
 
 vi.mock('../components/ExportDialog.vue', () => stub('export'));
-vi.mock('../components/import/ImportWizard.vue', () => stub('importCsv'));
 vi.mock('../components/RunSqlFileDialog.vue', () => stub('runSqlFile'));
 vi.mock('../components/BackupDialog.vue', () => stub('backup'));
 vi.mock('../components/RestoreDialog.vue', () => stub('restore'));

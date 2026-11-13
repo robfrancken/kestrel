@@ -119,13 +119,25 @@ export async function fixtureRelations(app: TestApp, connectionId: string): Prom
   return refs;
 }
 
-/** Opens the structure tab for `ref` and waits for it to load. */
-export async function openStructure(app: TestApp, ref: ObjectRef): Promise<HTMLElement> {
+/**
+ * Opens the structure tab for `ref` and waits for it to load; then, unless `overview`, opens its editor ("Change the
+ * structure…", UI-15) when it has one.
+ */
+export async function openStructure(
+  app: TestApp,
+  ref: ObjectRef,
+  { overview = false }: { overview?: boolean } = {},
+): Promise<HTMLElement> {
   await app.shell.featureContext.commands.execute('structure.open', { ref });
   await eventually(() => {
     if (byTestId('structure.loaded')?.getAttribute('data-ref') !== ref.name)
       throw new Error(`${ref.name} not shown`);
   }, 20_000);
+  const edit = byTestId('structure.edit');
+  if (!overview && edit) {
+    edit.click();
+    await waitFor('structure.toolbar', 20_000);
+  }
   return byTestId('structure.tab') as HTMLElement;
 }
 

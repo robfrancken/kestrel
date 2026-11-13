@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { ChevronDown, ClipboardCopy, FileDown, Save, SlidersHorizontal, X } from '@lucide/vue';
+import { MoreHorizontal, SlidersHorizontal } from '@lucide/vue';
 import {
   CommonButton,
   CommonDropdownMenu,
   CommonDropdownMenuContent,
   CommonDropdownMenuItem,
+  CommonDropdownMenuSeparator,
   CommonDropdownMenuTrigger,
   CommonLabel,
   CommonNativeSelect,
@@ -19,9 +20,10 @@ import { visibleControls } from '#app/shared/controls';
 import { useShell } from '#app/shell/use-shell';
 import type { ChartSession } from '../composables/session';
 
-// The chart's toolbar (WP 5.15 plan §2.6, §2.8): the settings' toggle, which result it draws (with two or more), the
-// chart or its data, Export ▾ and Copy ▾ (through the commands), Save chart (when the tab edits a saved query whose
-// chart this isn't), and Close. No primary action.
+// The chart's toolbar (WP 5.15 plan §2.6, §2.8; UI-15, board NebCharts): the settings' toggle, which result it draws
+// (with two or more), the chart or its data, and a ··· menu with Export and Copy (through the commands), Save chart
+// (when the tab edits a saved query whose chart this isn't) and Close. No primary action; "Save as an image…" sits
+// under the settings.
 const props = defineProps<{ session: ChartSession; configOpen: boolean }>();
 const emit = defineEmits<{ 'toggle-config': [] }>();
 const { t } = useI18n();
@@ -48,7 +50,7 @@ function pickShow(value: unknown): void {
 
 <template>
   <div
-    class="flex h-10 shrink-0 items-center gap-2 px-3"
+    class="flex h-10 shrink-0 items-center gap-2 px-4"
     role="toolbar"
     :aria-label="t('charts.toolbar.label')"
   >
@@ -94,66 +96,58 @@ function pickShow(value: unknown): void {
         {{ t('charts.toolbar.data') }}
       </CommonToggleGroupItem>
     </CommonToggleGroup>
-    <div class="ml-auto flex items-center gap-2">
-      <CommonDropdownMenu>
-        <CommonDropdownMenuTrigger as-child>
-          <CommonButton
-            variant="outline"
-            size="sm"
-            :disabled-reason="exportBlocked"
-            data-testid="charts.toolbar.export"
-          >
-            <FileDown class="size-3.5" />{{ t('charts.toolbar.export') }}<ChevronDown class="size-3" />
-          </CommonButton>
-        </CommonDropdownMenuTrigger>
-        <CommonDropdownMenuContent align="end">
-          <CommonDropdownMenuItem data-testid="charts.export.svg" @select="run('charts.exportSvg')">
-            {{ t('charts.export.svg') }}
+    <CommonDropdownMenu>
+      <CommonDropdownMenuTrigger as-child>
+        <CommonButton
+          variant="ghost"
+          size="icon-sm"
+          class="ml-auto"
+          :aria-label="t('charts.toolbar.more')"
+          data-testid="charts.toolbar.more"
+        >
+          <MoreHorizontal aria-hidden="true" />
+        </CommonButton>
+      </CommonDropdownMenuTrigger>
+      <CommonDropdownMenuContent align="end" class="min-w-52">
+        <CommonDropdownMenuItem
+          :disabled="!!exportBlocked"
+          data-testid="charts.export.svg"
+          @select="run('charts.exportSvg')"
+        >
+          {{ t('charts.export.svg') }}
+        </CommonDropdownMenuItem>
+        <CommonDropdownMenuItem
+          :disabled="!!exportBlocked"
+          data-testid="charts.export.png"
+          @select="run('charts.exportPng')"
+        >
+          {{ t('charts.export.png') }}
+        </CommonDropdownMenuItem>
+        <CommonDropdownMenuItem
+          :disabled="!!exportBlocked"
+          data-testid="charts.copy.image"
+          @select="run('charts.copyImage')"
+        >
+          {{ t('charts.copy.image') }}
+        </CommonDropdownMenuItem>
+        <CommonDropdownMenuItem
+          :disabled="!!exportBlocked"
+          data-testid="charts.copy.data"
+          @select="run('charts.copyData')"
+        >
+          {{ t('charts.copy.data') }}
+        </CommonDropdownMenuItem>
+        <template v-if="canSave">
+          <CommonDropdownMenuSeparator />
+          <CommonDropdownMenuItem data-testid="charts.toolbar.save" @select="session.saveToQuery()">
+            {{ t('charts.toolbar.save') }}
           </CommonDropdownMenuItem>
-          <CommonDropdownMenuItem data-testid="charts.export.png" @select="run('charts.exportPng')">
-            {{ t('charts.export.png') }}
-          </CommonDropdownMenuItem>
-        </CommonDropdownMenuContent>
-      </CommonDropdownMenu>
-      <CommonDropdownMenu>
-        <CommonDropdownMenuTrigger as-child>
-          <CommonButton
-            variant="outline"
-            size="sm"
-            :disabled-reason="exportBlocked"
-            data-testid="charts.toolbar.copy"
-          >
-            <ClipboardCopy class="size-3.5" />{{ t('charts.toolbar.copy') }}<ChevronDown class="size-3" />
-          </CommonButton>
-        </CommonDropdownMenuTrigger>
-        <CommonDropdownMenuContent align="end">
-          <CommonDropdownMenuItem data-testid="charts.copy.image" @select="run('charts.copyImage')">
-            {{ t('charts.copy.image') }}
-          </CommonDropdownMenuItem>
-          <CommonDropdownMenuItem data-testid="charts.copy.data" @select="run('charts.copyData')">
-            {{ t('charts.copy.data') }}
-          </CommonDropdownMenuItem>
-        </CommonDropdownMenuContent>
-      </CommonDropdownMenu>
-      <CommonButton
-        v-if="canSave"
-        variant="outline"
-        size="sm"
-        data-testid="charts.toolbar.save"
-        @click="session.saveToQuery()"
-      >
-        <Save class="size-3.5" />{{ t('charts.toolbar.save') }}
-      </CommonButton>
-      <CommonButton
-        variant="ghost"
-        size="icon-sm"
-        :aria-label="t('charts.toolbar.close')"
-        :title="t('charts.toolbar.close')"
-        data-testid="charts.toolbar.close"
-        @click="session.close()"
-      >
-        <X class="size-3.5" />
-      </CommonButton>
-    </div>
+        </template>
+        <CommonDropdownMenuSeparator />
+        <CommonDropdownMenuItem data-testid="charts.toolbar.close" @select="session.close()">
+          {{ t('charts.toolbar.close') }}
+        </CommonDropdownMenuItem>
+      </CommonDropdownMenuContent>
+    </CommonDropdownMenu>
   </div>
 </template>

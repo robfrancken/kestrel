@@ -32,9 +32,14 @@ export class Charts {
   }
 
   /** Sets the chart's x axis (a column, or '' for the row number), aggregation and type. */
-  async configure(options: { x?: string; aggregate?: 'none' | 'sum' | 'avg' | 'count'; type?: string }): Promise<void> {
+  async configure(options: {
+    x?: string;
+    aggregate?: 'none' | 'sum' | 'avg' | 'count';
+    type?: string;
+  }): Promise<void> {
     if (options.x !== undefined) await this.page.getByTestId('charts.config.x').selectOption(options.x);
-    if (options.aggregate) await this.page.getByTestId('charts.config.aggregate').selectOption(options.aggregate);
+    if (options.aggregate)
+      await this.page.getByTestId('charts.config.aggregate').selectOption(options.aggregate);
     if (options.type) {
       await this.page.getByTestId(`charts.config.type.${options.type}`).click();
       await expect(this.plot).toHaveAttribute('data-type', options.type);
@@ -52,14 +57,17 @@ export class Charts {
     await expect(this.table).toBeVisible();
   }
 
-  /** Export ▾, then SVG or PNG: the save dialog (stubbed in the spec) picks the file. */
+  /** ···, then Save as SVG or as an image: the save dialog (stubbed in the spec) picks the file. */
   async export(format: 'svg' | 'png'): Promise<void> {
-    await this.page.getByTestId('charts.toolbar.export').click();
+    await this.page.getByTestId('charts.toolbar.more').click();
     await this.page.getByTestId(`charts.export.${format}`).click();
   }
 
   async save(): Promise<void> {
+    await this.page.getByTestId('charts.toolbar.more').click();
     await this.page.getByTestId('charts.toolbar.save').click();
+    await this.page.getByTestId('charts.toolbar.more').click();
     await expect(this.page.getByTestId('charts.toolbar.save')).toHaveCount(0);
+    await this.page.keyboard.press('Escape');
   }
 }

@@ -30,7 +30,9 @@ import SnippetDialog from './SnippetDialog.vue';
 type Row = { kind: 'header'; group: 'connection' | 'global' } | { kind: 'snippet'; snippet: Snippet };
 
 const HEADER_HEIGHT = 28;
-const ROW_HEIGHT = 48;
+const ROW_HEIGHT = 52;
+/** The body's start on one line (UI-15, board NebSnippets), under a snippet without a description. */
+const preview = (body: string): string => visibleControls(body.replace(/\s+/g, ' ').trim());
 
 const shell = useShell();
 const store = useSnippets();
@@ -293,7 +295,7 @@ onMounted(() => handle(takeRequest()));
           <div
             v-if="item.data.kind === 'header'"
             role="listitem"
-            class="text-text-2 flex items-end px-3 pb-1 text-xs font-medium"
+            class="text-text-3 flex items-end px-3 pb-1 text-xs"
             :style="{ height: `${HEADER_HEIGHT}px` }"
             :data-testid="`snippets.group.${item.data.group}`"
           >
@@ -319,9 +321,14 @@ onMounted(() => handle(takeRequest()));
             @keydown="onRowKeydown($event, item.data.snippet)"
             @dblclick="insert(item.data.snippet)"
           >
-            <div class="min-w-0 flex-1">
+            <div
+              class="min-w-0 flex-1"
+              :title="
+                item.data.snippet.description ? visibleControls(item.data.snippet.description) : undefined
+              "
+            >
               <div class="flex min-w-0 items-center gap-2">
-                <span class="truncate text-sm" translate="no">{{
+                <span class="truncate text-sm font-medium" translate="no">{{
                   visibleControls(item.data.snippet.name)
                 }}</span>
                 <CommonKbd v-if="item.data.snippet.prefix" class="shrink-0">{{
@@ -331,12 +338,20 @@ onMounted(() => handle(takeRequest()));
               <div v-if="item.data.snippet.description" class="text-text-2 truncate text-xs" translate="no">
                 {{ visibleControls(item.data.snippet.description) }}
               </div>
+              <div
+                v-else
+                class="text-text-3 truncate font-mono text-xs"
+                translate="no"
+                :data-testid="`snippets.preview.${item.data.snippet.id}`"
+              >
+                {{ preview(item.data.snippet.body) }}
+              </div>
             </div>
             <!-- Off, Insert takes the row's roving tab stop, so keyboards reach its reason. -->
             <CommonButton
               size="icon"
               variant="ghost"
-              class="size-7 shrink-0"
+              class="size-7 shrink-0 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100"
               :tabindex="insertBlocked !== null && item.data.snippet.id === tabStop ? 0 : -1"
               :disabled-reason="insertBlocked"
               :aria-label="t('snippets.item.insert')"
@@ -349,7 +364,7 @@ onMounted(() => handle(takeRequest()));
             <CommonButton
               size="icon"
               variant="ghost"
-              class="size-7 shrink-0"
+              class="size-7 shrink-0 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
               tabindex="-1"
               :aria-label="t('snippets.item.edit')"
               :title="t('snippets.item.edit')"
@@ -361,7 +376,7 @@ onMounted(() => handle(takeRequest()));
             <CommonButton
               size="icon"
               variant="ghost"
-              class="size-7 shrink-0"
+              class="size-7 shrink-0 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
               tabindex="-1"
               :aria-label="t('snippets.item.delete')"
               :title="t('snippets.item.delete')"

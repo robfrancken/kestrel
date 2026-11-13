@@ -360,7 +360,7 @@ test('explains a captured query, opens failing SQL, and compares and exports run
   const { plan } = pagesFor(page);
   await plan.shown();
   await expect(plan.rows().first()).toBeVisible();
-  await expect(plan.summary).toContainText('Plan only');
+  await expect(plan.summary).toContainText('Estimated, without running it');
 
   // After unlinking, Explain shows the picker, which links the connection and opens the tab.
   await core.projects.unlink(link);
