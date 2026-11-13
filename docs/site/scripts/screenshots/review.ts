@@ -136,10 +136,10 @@ export const SCENES: Scene[] = [
         await page.getByTestId('review.finish.close').click();
         await startSession(page, 134);
         await backToList(page);
-        await page.getByTestId('review.pulls.item.128').filter({ hasText: 'you approved it' }).waitFor();
+        await page.getByTestId('review.pulls.item.128').filter({ hasText: 'Approved' }).waitFor();
         await page
           .getByTestId('review.pulls.item.134')
-          .filter({ hasText: 'you started testing it' })
+          .filter({ hasText: 'Testing' })
           .waitFor();
         await settle(page);
       },

@@ -24,17 +24,21 @@ The page shows the repository's 100 most recently updated open pull requests. It
 - **Requested**: the ones waiting for your review, including requests to a team you're on.
 - **Mine**: the ones you opened.
 
-The list comes in two groups. **Waiting for you** holds the pull requests you were asked to review and haven't signed off, and the ones with a [session](./testing.md#sessions) open on their latest commit. **Everything else** holds the rest.
+Over the list, three tiles count what waits: **Waiting for you** (with how many ask you for a review), **Testing now** (sessions you've started and not signed off), and **New commits to test** (ones you tested that moved on since). The page's header names the repository, its host and how many pull requests are open.
 
-Each row shows the pull request's number and title, its author (**from a fork** for one from a fork), how long ago it was updated, why it's where it is, and one word on what to do next:
+The list comes in two cards. **Waiting for you** holds the pull requests you were asked to review and haven't signed off, and the ones with a [session](./testing.md#sessions) open on their latest commit. **Everything else** holds the rest.
 
-| Row says                                                            | Next          |
-| ------------------------------------------------------------------- | ------------- |
-| **asks you to review**, or nothing                                  | Start testing |
-| **you started testing it**                                          | Continue      |
-| **new commits since you tested it**                                 | Test again    |
-| **you approved it**, **you asked for changes**, **you left a note** | Open          |
-| **draft**                                                           |               |
+Each row shows the pull request's number and title, its author, its branch (**fork:** and the branch for one from a fork), how long ago it was updated, a badge saying why it's where it is, and what to do next:
+
+| Badge                                      | Next          |
+| ------------------------------------------ | ------------- |
+| **Asks you**, **Yours**, or none           | Start testing |
+| **Testing**                                | Continue      |
+| **New commits**                            | Test again    |
+| **Approved**, **Changes asked**, **Noted** | Open          |
+| **Draft**                                  |               |
+
+Point at a badge for the whole reason, such as "new commits since you tested it". Click a row to open its pull request.
 
 Move through the list with <kbd>↑</kbd> and <kbd>↓</kbd>, and press <kbd>↩</kbd> / <kbd>Enter</kbd> to open one. Type while the list has the focus to filter it by number or title; <kbd>Escape</kbd> or **Clear the filter** shows them all again.
 
