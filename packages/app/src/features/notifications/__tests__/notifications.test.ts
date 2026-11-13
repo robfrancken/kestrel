@@ -191,6 +191,28 @@ describe('the notifications list', () => {
     expect(byTestId('notifications.bell.count')?.className).toContain('rounded-full');
   });
 
+  // v2 (board ShellNotifications): a 400px panel; a tile in the applet's colour, a dot while unread, the status as a
+  // badge, a failure's detail as a mono line and Open when it has a link.
+  it('draws each entry as v2: tile, unread dot, status badge, mono failure line and Open', async () => {
+    const mounted = await mount();
+    app = mounted.app;
+    const failed = post(app, {
+      id: 'ntf_failed',
+      level: 'error',
+      title: 'Back up failed',
+      body: 'pg_dump: timeout',
+    });
+    await settle();
+    await openList();
+    expect(byTestId('notifications.popover')?.className).toContain('w-[400px]');
+    const row = byTestId(`notifications.item.${failed.id}`);
+    expect(row?.querySelector('[data-slot="icon-tile"]')?.getAttribute('data-applet')).toBe('database');
+    expect(byTestId(`notifications.item.${failed.id}.unread`)).not.toBeNull();
+    expect(byTestId(`notifications.item.${failed.id}.level`)?.textContent?.trim()).toBe('Failed');
+    expect(row?.querySelector('.font-mono')?.textContent).toBe('pg_dump: timeout');
+    expect(byTestId('notifications.item.ntf_seed_30.opens')?.textContent).toContain('Open');
+  });
+
   it('marks everything read, and Mark all read says how many it marks, then why it is off', async () => {
     const mounted = await mount();
     app = mounted.app;

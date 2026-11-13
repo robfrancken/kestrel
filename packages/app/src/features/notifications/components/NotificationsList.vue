@@ -1,28 +1,39 @@
 <script setup lang="ts">
 import { NOTIFICATIONS_KEPT, type SuiteNotification } from '@suite/contracts';
 import {
+  CommonBadge,
   CommonButton,
+  CommonIconTile,
+  type CommonStatusTone,
   CommonTooltip,
   CommonTooltipContent,
   CommonTooltipProvider,
   CommonTooltipTrigger,
 } from '@suite/ui-kit';
-import { ChevronRight, CircleAlert, CircleCheck, Info } from '@lucide/vue';
+import { Bell, ChevronRight } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { useShell } from '#app/shell/use-shell';
+import { useShell, useShellInternal } from '#app/shell/use-shell';
 import { openNotification } from '../composables/notifications';
 import { useNotificationsStore } from '../stores/notifications';
 
 // The notification list (suite principles §7): newest first, with level, title, body and how long ago, as plain text.
 // An entry with a link opens it in this window and is marked read, and shows a chevron (UI clarity audit 2, item 24);
-// Mark all read clears the count everywhere.
+// Mark all read clears the count everywhere. v2 (board ShellNotifications): a 400px panel; each entry has a tile in its
+// applet's colour, a bold title with a dot while unread and the time, then its status as a badge, a failure's detail as
+// a mono line, and Open when it has a link.
 const ctx = useShell();
+const { registry } = useShellInternal();
 const store = useNotificationsStore();
 const { t } = useI18n();
 
-const ICONS = { info: Info, success: CircleCheck, error: CircleAlert } as const;
+const TONES: Record<SuiteNotification['level'], CommonStatusTone> = {
+  info: 'info',
+  success: 'success',
+  error: 'danger',
+};
+const appletIcon = (id: string) => registry.applets.find((applet) => applet.id === id)?.icon ?? Bell;
 
 /** "3 min ago", from the minutes since it was posted. */
 function ago(at: string): string {
@@ -49,7 +60,7 @@ const markAllTip = computed(() =>
 
 <template>
   <section class="grid" data-testid="notifications.list">
-    <header class="border-line-faint flex items-center gap-2 border-b px-3 py-2">
+    <header class="border-line-faint flex items-center gap-2 border-b px-4 py-3">
       <h2 class="text-text flex-1 text-lg font-semibold">{{ t('notifications.title') }}</h2>
       <CommonTooltipProvider :delay-duration="400">
         <CommonTooltip>
@@ -73,7 +84,7 @@ const markAllTip = computed(() =>
     <p v-if="store.items.length === 0" class="text-text-2 p-4 text-center text-sm">
       {{ t('notifications.empty', { count: NOTIFICATIONS_KEPT }) }}
     </p>
-    <ol v-else class="max-h-96 overflow-y-auto">
+    <ol v-else class="max-h-[28rem] overflow-y-auto">
       <li
         v-for="notification in store.items"
         :key="notification.id"
@@ -81,33 +92,50 @@ const markAllTip = computed(() =>
       >
         <button
           type="button"
-          class="hover:bg-surface-3 focus-visible:ring-accent-ring grid w-full grid-cols-[auto_1fr_auto] gap-x-2 px-3 py-2 text-left text-sm focus-visible:ring-2 focus-visible:outline-none"
+          class="hover:bg-surface-3 focus-visible:ring-accent-ring grid w-full grid-cols-[auto_1fr] gap-x-3 px-4 py-3 text-left text-sm focus-visible:ring-2 focus-visible:outline-none"
           :class="notification.read ? 'text-text-2' : 'text-text'"
           :data-testid="`notifications.item.${notification.id}`"
           @click="choose(notification)"
         >
-          <component
-            :is="ICONS[notification.level]"
-            class="mt-0.5 size-4"
-            :class="notification.level === 'error' ? 'text-danger' : 'text-text-2'"
-            :aria-label="t(`notifications.level.${notification.level}`)"
-          />
-          <span class="grid min-w-0">
-            <span class="truncate" :class="notification.read ? '' : 'font-medium'">{{
-              notification.title
-            }}</span>
-            <span v-if="notification.body" class="text-text-2 line-clamp-2 text-xs break-words">{{
+          <CommonIconTile :size="32" :applet="notification.applet">
+            <component :is="appletIcon(notification.applet)" aria-hidden="true" />
+          </CommonIconTile>
+          <span class="grid min-w-0 gap-1.5">
+            <span class="flex min-w-0 items-center gap-2">
+              <span class="truncate font-semibold">{{ notification.title }}</span>
+              <span
+                v-if="!notification.read"
+                class="bg-accent-strong size-2 shrink-0 rounded-full"
+                :data-testid="`notifications.item.${notification.id}.unread`"
+                ><span class="sr-only">{{ t('notifications.unread') }}</span></span
+              >
+              <time class="text-text-3 ml-auto shrink-0 text-xs" :datetime="notification.at">{{
+                ago(notification.at)
+              }}</time>
+            </span>
+            <span class="flex flex-wrap items-center gap-1.5">
+              <CommonBadge
+                :tone="TONES[notification.level]"
+                :data-testid="`notifications.item.${notification.id}.level`"
+                >{{ t(`notifications.level.${notification.level}`) }}</CommonBadge
+              >
+            </span>
+            <span
+              v-if="notification.body && notification.level === 'error'"
+              class="bg-danger-soft text-danger line-clamp-2 rounded-[6px] px-2 py-1 font-mono text-xs break-words"
+              >{{ notification.body }}</span
+            >
+            <span v-else-if="notification.body" class="text-text-2 line-clamp-2 text-xs break-words">{{
               notification.body
             }}</span>
-            <time class="text-text-3 text-xs" :datetime="notification.at">{{ ago(notification.at) }}</time>
-          </span>
-          <span
-            v-if="notification.link !== null"
-            class="text-text-3 self-center"
-            :data-testid="`notifications.item.${notification.id}.opens`"
-          >
-            <ChevronRight class="size-4" aria-hidden="true" />
-            <span class="sr-only">{{ t('notifications.opens') }}</span>
+            <span
+              v-if="notification.link !== null"
+              class="bg-neutral-soft text-text inline-flex h-7 items-center gap-1 justify-self-start rounded-[8px] px-2.5 text-xs font-medium"
+              :data-testid="`notifications.item.${notification.id}.opens`"
+            >
+              {{ t('notifications.open') }}<ChevronRight class="size-3.5" aria-hidden="true" />
+              <span class="sr-only">{{ t('notifications.opens') }}</span>
+            </span>
           </span>
         </button>
       </li>
