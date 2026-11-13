@@ -151,7 +151,8 @@
       "wantsFork": "{author} wants to merge {head} from a fork into {base}.",
       "footer": "Signing off on GitHub records your result.",
       "changeChecklist": "Change the checklist",
-      "more": "More: browser, mode and details"
+      "more": "More: browser, mode and details",
+      "testedLabel": "Tested commit"
     },
     "target": {
       "none": "Where are you testing?",
@@ -202,8 +203,9 @@
       "updateSite": "Update the branch site",
       "reset": "Reset database…",
       "openDatabase": "Open database",
-      "openWindow": "Open in review window",
-      "keepsServing": "The branch site keeps serving {served} until you update it."
+      "openWindow": "Review window",
+      "keepsServing": "The branch site keeps serving {served} until you update it.",
+      "heading": "Testing on"
     },
     "checklist": {
       "label": "Checklist",
@@ -219,7 +221,7 @@
       "customUse": "Use these steps",
       "browserLabel": "Browser",
       "browserNone": "Browser…",
-      "progress": "{done} of {total} steps done.",
+      "progress": "{done} of {total} done",
       "switchTitle": "Start over with another checklist?",
       "switchMessage": "A new session starts at the pull request’s current head. This session stays in your history, but its results don’t carry over.",
       "switchConfirm": "Start over",
@@ -833,7 +835,8 @@
         "noSite": "The session’s target isn’t a branch site, so there are no site records.",
         "omitted": "{n} more request left out | {n} more requests left out",
         "invalid": "{n} record couldn’t be read and was left out | {n} records couldn’t be read and were left out"
-      }
+      },
+      "stepChip": "Step {n}"
     },
     "why": {
       "superseded": "A newer session replaced this one, so it can’t change.",

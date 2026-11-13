@@ -108,7 +108,7 @@ describe('results area', () => {
     expect(w.find('[data-testid="query.run.progress"]').exists()).toBe(false);
   });
 
-  it('says how the run ended in words, with its tone (UI-4b: "3 rows in 34 ms")', () => {
+  it('says how the run ended in words, with its tone (UI-4b, UI-21: "3 rows in 34 ms")', () => {
     const finished = { messages: [], finished: true, startedAt: 0, durationMs: 34 };
     const result = {
       info: { resultId: 'r2' },
@@ -117,7 +117,8 @@ describe('results area', () => {
       source: { rowCount: { value: 3 } },
     };
     const summary = (run: RunLike): string => text(render(run).get('[data-testid="query.results.summary"]'));
-    const tone = (): string | undefined => wrapper?.get('[data-slot="status-line"]').attributes('data-tone');
+    // UI-21 (board NebQuery): the tone is the result card's tile, beside the words.
+    const tone = (): string | undefined => wrapper?.get('[data-slot="icon-tile"]').attributes('data-tone');
 
     expect(summary({ ...finished, results: [result], status: 'ok' })).toBe('3 rows in 34 ms');
     expect(tone()).toBe('success');
@@ -148,7 +149,7 @@ describe('results area', () => {
     expect(text(render(run, reordered).get('[data-testid="query.results.summary"]'))).toBe('34 ms: finished');
   });
 
-  it('gives the underline tabs no hover fill, in light or dark themes', () => {
+  it('draws the sub-tabs as a segmented control, the shown one raised (UI-21, board NebQuery)', () => {
     const w = render({
       results: [],
       messages: [],
@@ -157,12 +158,10 @@ describe('results area', () => {
       status: 'ok',
       durationMs: 1,
     });
-    for (const id of ['query.results.tab.r1', 'query.results.tab.messages']) {
-      const classes = w.get(`[data-testid="${id}"]`).classes();
-      expect(classes, id).toContain('hover:bg-transparent');
-      expect(classes, id).toContain('dark:hover:bg-transparent');
-      expect(classes, id).not.toContain('dark:hover:bg-surface-3');
-    }
+    const shown = w.get('[data-testid="query.results.tab.messages"]');
+    expect(shown.attributes('aria-selected')).toBe('true');
+    expect(shown.classes()).toContain('bg-background');
+    expect(w.get('[role="tablist"]').classes()).toContain('bg-neutral-soft');
   });
 
   it('puts the Plan sub-tab after the results and before Messages, once there is a plan', () => {

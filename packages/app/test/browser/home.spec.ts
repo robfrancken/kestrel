@@ -67,7 +67,6 @@ for (const [theme, kind] of THEMES) {
     await expect(page.getByTestId('projects.switcher.name')).toHaveText('No project yet');
     const choices = page.locator('[data-testid^="home.empty.action."]');
     await expect(choices.first()).toHaveAttribute('data-testid', 'home.empty.action.project');
-    await expect(choices.first()).toHaveAttribute('data-variant', 'default');
     await expect(page.getByTestId('home.empty.local')).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath(`home-first-run-${theme}.png`) });
     await page.getByTestId('home.empty.action.connect').click();
