@@ -61,6 +61,16 @@ describe('database.openSnapshotDiff', () => {
     expect(notes).toContain('NULL');
     expect(notes).toContain('equal numbers');
     expect(notes).toContain('kept on disk');
+    // UI-27 (board NebSnapshot): stat tiles add up the tables' counts, and inserted rows are green lines.
+    const stat = (id: string): string =>
+      byTestId(`snapshotDiff.stat.${id}`)
+        ?.querySelector('[data-slot="stat-tile-value"]')
+        ?.textContent?.trim() ?? '';
+    expect(stat('tables')).toBe('4');
+    expect(Number(stat('inserted'))).toBeGreaterThan(0);
+    expect(refunds.querySelector('[data-testid="snapshotDiff.inserted"] li')?.className).toContain(
+      'bg-success-soft',
+    );
     // Nothing to run, and no markup from the diff.
     expect(byTestId('snapshotDiff.tab')?.querySelectorAll('button')).toHaveLength(0);
   });

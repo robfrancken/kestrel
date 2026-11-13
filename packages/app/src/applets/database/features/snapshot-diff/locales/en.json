@@ -23,10 +23,6 @@
     "inserted": "Inserted rows",
     "updated": "Updated rows",
     "deleted": "Deleted rows",
-    "key": "Key",
-    "column": "Column",
-    "before": "Before",
-    "after": "After",
     "redacted": "Hidden: this column looks like it holds a secret",
     "cut": "Cut at 1 KiB of {size} bytes",
     "notes": {
@@ -36,7 +32,16 @@
     },
     "settings": {
       "title": "Snapshots"
-    }
+    },
+    "readOnly": "Read only",
+    "becomes": "becomes",
+    "stat": {
+      "tables": "Tables changed",
+      "inserted": "Inserted",
+      "updated": "Updated",
+      "deleted": "Deleted"
+    },
+    "separator": "·"
   },
   "settings": {
     "setting": {
