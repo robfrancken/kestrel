@@ -75,6 +75,10 @@ export default defineFeature({
       canClose: (tab: TabOf<TablePayload>) =>
         useTableBrowserStore().controller(tab.id)?.settlePending() ?? true,
       onClose: (tab: TabOf<TablePayload>) => useTableBrowserStore().dispose(tab.id),
+      status: (tab: TabOf<TablePayload>) => {
+        const count = useTableBrowserStore().controller(tab.id)?.edits.pending.value ?? 0;
+        return count > 0 ? { modified: true, count } : null;
+      },
     },
   ],
   commands: [

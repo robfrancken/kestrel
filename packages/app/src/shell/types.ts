@@ -92,8 +92,11 @@ export interface TabTypeDefinition<P> {
   canClose?(tab: TabOf<P>): boolean | Promise<boolean>;
   onClose?(tab: TabOf<P>): void | Promise<void>;
   // Database 1.x §6.2 (WP 10.4): file-backed tabs.
-  /** Reactive. `modified` shows the tab strip's dot; `description` is its tooltip (a file's path). */
-  status?(tab: TabOf<P>): { modified: boolean; description?: string } | null;
+  /**
+   * Reactive. `modified` shows the tab strip's dot; `description` is its tooltip (a file's path); `count`, when the tab
+   * can say how many changes wait, is the badge beside it in the explorer's Open list (UI-21, board NebTable).
+   */
+  status?(tab: TabOf<P>): { modified: boolean; description?: string; count?: number } | null;
   /** `workspace.hydrate` keeps the tab even when `startup.restoreTabs` is off (unsaved file text). */
   restoreAlways?(tab: TabOf<P>): boolean;
 }
