@@ -26,6 +26,7 @@ describe('@suite/ui-kit entry', () => {
       'CommonSegmented',
       'CommonSparkline',
       'CommonStatTile',
+      'CommonTypeToConfirm',
     ] as const)
       expect(uiKit[name], name).toBeDefined();
     expect(typeof uiKit.commonButtonVariants).toBe('function');

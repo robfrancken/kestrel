@@ -7,10 +7,13 @@ import {
   CommonAlertDialogFooter,
   CommonAlertDialogHeader,
   CommonAlertDialogTitle,
+  CommonBadge,
   CommonButton,
-  CommonInput,
-  CommonLabel,
+  CommonChip,
+  CommonIconTile,
+  CommonTypeToConfirm,
 } from '@suite/ui-kit';
+import { ShieldAlert, ShieldCheck } from '@lucide/vue';
 import { SECRET_NAME_PATTERN } from '@suite/contracts';
 import { computed, shallowRef, watch } from 'vue';
 
@@ -28,7 +31,10 @@ import StatementList from './StatementList.vue';
 // floor that asked for more (suite principles §4.3) gets one line naming the Project environment. A caller's `note`
 // shows under the origin line, as text, and its `action` names the confirm button. A kill (WP 5.10) names the session
 // it stops: its id, user, database and statement, which another session wrote, so they show as text with their bidi
-// and control characters made visible.
+// and control characters made visible. UI-33 (board PatDialogs, Production): a shield tile (red when it is destructive
+// or on production), the environment, the statement count and "Destructive" as badges, and the name typed into
+// CommonTypeToConfirm (red ring, N/M counter). The gate's rules are unchanged: what must be typed, and when, come from
+// the request.
 const props = defineProps<{ queue: ConfirmQueue<ExecutionRequest> }>();
 const ctx = useSafetyContext();
 const t = (key: string, params?: Record<string, unknown>): string => ctx.i18n.t(key, params);
@@ -91,6 +97,9 @@ const confirmBlocked = computed(() => {
     ? t('safety.confirm.blocked.typeName', { name: r.connectionName })
     : t('safety.confirm.blocked.mismatch', { name: r.connectionName });
 });
+const anyDestructive = computed(
+  () => request.value?.statements.some((s) => s.classification.destructive) ?? false,
+);
 const destructive = computed(
   () =>
     request.value !== null &&
@@ -132,12 +141,30 @@ function focusCancel(event: Event): void {
       @open-auto-focus="focusCancel"
     >
       <CommonAlertDialogHeader>
-        <CommonAlertDialogTitle class="flex flex-wrap items-center gap-2">
+        <CommonIconTile
+          :size="40"
+          :tone="destructive ? 'danger' : undefined"
+          :applet="destructive ? undefined : 'database'"
+          ><component :is="destructive ? ShieldAlert : ShieldCheck" aria-hidden="true"
+        /></CommonIconTile>
+        <CommonAlertDialogTitle>
           <span data-testid="safety.confirm.heading">{{ t(headingKey(request.origin), params) }}</span>
+        </CommonAlertDialogTitle>
+        <div class="flex flex-wrap items-center gap-1.5">
           <span class="inline-flex" data-testid="safety.confirm.environment"
             ><EnvironmentBadge :environment="request.environment"
           /></span>
-        </CommonAlertDialogTitle>
+          <CommonChip data-testid="safety.confirm.count">{{
+            t(request.statements.length === 1 ? 'safety.confirm.countOne' : 'safety.confirm.count', params)
+          }}</CommonChip>
+          <CommonBadge
+            v-if="anyDestructive"
+            tone="danger"
+            :dot="false"
+            data-testid="safety.confirm.destructiveBadge"
+            >{{ t('safety.confirm.destructive') }}</CommonBadge
+          >
+        </div>
         <CommonAlertDialogDescription class="text-text-2" data-testid="safety.confirm.origin">{{
           t(originKey(request.origin))
         }}</CommonAlertDialogDescription>
@@ -195,12 +222,11 @@ function focusCancel(event: Event): void {
             )
           }}
         </p>
-        <CommonLabel for="safety-confirm-typed">{{ t('safety.confirm.typedLabel') }}</CommonLabel>
-        <CommonInput
+        <CommonTypeToConfirm
           id="safety-confirm-typed"
           v-model="typed"
-          autocomplete="off"
-          spellcheck="false"
+          :expected="request.connectionName"
+          :label="t('safety.confirm.typedLabel')"
           :placeholder="request.connectionName"
           data-testid="safety.confirm.typedName"
           @keydown.enter.prevent="confirm()"
