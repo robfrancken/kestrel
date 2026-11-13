@@ -75,6 +75,10 @@ describe('database.cloneTables', () => {
     const masked = rows('clone.masking.row').map((row) => row.textContent ?? '');
     expect(masked.some((text) => text.includes('email'))).toBe(true);
     expect(rows('clone.step').length).toBeGreaterThan(0);
+    // UI-27 (board NebClone): source → target as pills with their environments, each masked column with its badge.
+    expect(byTestId('clone.from')?.querySelector('[data-testid^="shared.environmentBadge."]')).not.toBeNull();
+    expect(byTestId('clone.into')?.querySelector('[data-testid^="shared.environmentBadge."]')).not.toBeNull();
+    expect(rows('clone.masking.row')[0]?.querySelector('[data-tone="info"]')).not.toBeNull();
     expect(sent.map((s) => s.method)).toEqual(['snapshots.plan']);
     expect(sent[0]?.params).toMatchObject({
       action: 'clone',
