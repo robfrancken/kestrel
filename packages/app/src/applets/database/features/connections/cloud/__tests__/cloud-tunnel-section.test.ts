@@ -13,7 +13,7 @@ import {
   type TestApp,
 } from '#app/applets/database/features/connections/__tests__/helpers';
 import { useConnectionsUiStore } from '#app/applets/database/features/connections/stores/ui';
-import { chooseTunnel, input, newPostgres, savedNamed } from './helpers';
+import { chooseTunnel, chosen, input, newPostgres, offered, savedNamed } from './helpers';
 import { off } from '#app/shell/__tests__/tooltip';
 
 // WP 5.19 PR 7 (plan §3.10): the cloud tunnel section of the connection form, and its AWS SSM fields.
@@ -40,7 +40,7 @@ describe('the cloud tunnel section', () => {
   it('shows the SSM fields when chosen, disables SSH with a note, and saves the tunnel', async () => {
     app = await mountConnections();
     await newPostgres('via-ssm');
-    expect(input('connections.cloud.tunnel.kind').value).toBe('none');
+    expect(chosen('connections.cloud.tunnel.kind')).toBe('none');
     await chooseTunnel('awsSsm');
     for (const field of SSM_FIELDS) expect(byTestId(`connections.cloud.ssm.${field}`), field).not.toBeNull();
     expect(byTestId('connections.cloud.explain.awsSsm')?.textContent).toContain('~/.aws');
@@ -66,10 +66,10 @@ describe('the cloud tunnel section', () => {
     app = await mountConnections();
     await newPostgres();
     await click('connections.form.ssh.enabled');
-    expect(input('connections.cloud.tunnel.kind').disabled).toBe(true);
+    expect(offered('connections.cloud.tunnel.kind')).toEqual([]);
     expect(byTestId('connections.cloud.tunnel.conflict')).not.toBeNull();
     await click('connections.form.ssh.enabled');
-    expect(input('connections.cloud.tunnel.kind').disabled).toBe(false);
+    expect(offered('connections.cloud.tunnel.kind')).toEqual(['none', 'awsSsm', 'kubernetes']);
   });
 
   it('keeps the remote host and port in step with Host and Port until they are edited', async () => {
@@ -154,7 +154,7 @@ describe('the cloud tunnel section', () => {
     await click('connections.form.engine.sqlite');
     expect(byTestId('connections.cloud.tunnel.kind')).toBeNull();
     await click('connections.form.engine.postgres');
-    expect(input('connections.cloud.tunnel.kind').value).toBe('none');
+    expect(chosen('connections.cloud.tunnel.kind')).toBe('none');
   });
 
   // The ClickHouse brief (item 5): through a tunnel, ClickHouse speaks plain HTTP to the server's HTTP port.

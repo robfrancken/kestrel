@@ -30,11 +30,30 @@ export async function newPostgres(name = 'cloud-db'): Promise<void> {
   await openMore();
 }
 
-/** Chooses a cloud tunnel kind in the form. */
+/** Chooses a cloud tunnel kind in the form: a pick card (UI-27, board NebCloud). */
 export async function chooseTunnel(kind: 'none' | 'awsSsm' | 'kubernetes'): Promise<void> {
-  await type(await waitFor('connections.cloud.tunnel.kind'), kind);
+  await waitFor('connections.cloud.tunnel.kind');
+  await click(`connections.cloud.tunnel.kind.${kind}`);
   await settle(20);
 }
+
+const radios = (group: string): HTMLElement[] => [
+  ...document.querySelectorAll<HTMLElement>(`[role="radio"][data-testid^="${group}."]`),
+];
+const valueOf = (group: string, radio: HTMLElement): string =>
+  (radio.dataset['testid'] ?? '').slice(group.length + 1);
+
+/** The values a pick-card group offers: its cards that can be picked. */
+export const offered = (group: string): string[] =>
+  radios(group)
+    .filter((radio) => !radio.hasAttribute('disabled'))
+    .map((radio) => valueOf(group, radio));
+
+/** The value a pick-card group has picked. */
+export const chosen = (group: string): string | undefined => {
+  const radio = radios(group).find((r) => r.getAttribute('aria-checked') === 'true');
+  return radio ? valueOf(group, radio) : undefined;
+};
 
 /** The values of a select's options. */
 export const optionValues = (id: string): string[] =>

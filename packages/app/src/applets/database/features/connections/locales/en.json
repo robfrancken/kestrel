@@ -476,7 +476,12 @@
           "kubernetes": "Kubernetes port-forward"
         },
         "sshSet": "SSH is on. A connection can't use SSH and a cloud tunnel together: turn SSH off to choose a cloud tunnel.",
-        "cloudSet": "A cloud tunnel is chosen. A connection can't use SSH and a cloud tunnel together: choose None as the cloud tunnel to use SSH."
+        "cloudSet": "A cloud tunnel is chosen. A connection can't use SSH and a cloud tunnel together: choose None as the cloud tunnel to use SSH.",
+        "help": {
+          "none": "Direct",
+          "awsSsm": "No SSH needed",
+          "kubernetes": "port-forward"
+        }
       },
       "ssm": {
         "target": "Instance or ECS task",
@@ -521,7 +526,13 @@
         },
         "replacesPassword": "Signs in with {method}: no password is needed.",
         "tlsMoved": "TLS mode changed from {from} to {to}: sign-in sends a token as the password, so it needs TLS.",
-        "sharedAws": "Uses the SSM tunnel's AWS profile, region and access key."
+        "sharedAws": "Uses the SSM tunnel's AWS profile, region and access key.",
+        "help": {
+          "password": "Kept in your keychain",
+          "awsRdsIam": "Short-lived token",
+          "azureEntra": "Your Microsoft sign-in",
+          "gcpCloudSqlIam": "Coming later"
+        }
       },
       "entra": {
         "method": "Entra sign-in",
