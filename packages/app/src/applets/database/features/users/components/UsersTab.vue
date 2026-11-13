@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { RefreshCw } from '@lucide/vue';
 import type { DbPrincipal, PrincipalRef, SecurityTemplateSpec } from '@suite/contracts';
 import {
   CommonButton,
   CommonCheckbox,
+  CommonDropdownMenuItem,
   CommonInput,
   CommonLabel,
+  CommonPageHeader,
+  CommonStatusLine,
   CommonToggleGroup,
   CommonToggleGroupItem,
 } from '@suite/ui-kit';
@@ -33,9 +35,10 @@ import PrincipalList from './PrincipalList.vue';
 import ReviewDialog from './ReviewDialog.vue';
 import TemplateDialog from './TemplateDialog.vue';
 
-// The Users & roles tab (WP 5.11 plan §2.9): the toolbar (search, Users / Roles, built-in roles, New user, New role,
-// From template…, Refresh and the one primary action, Review changes), the lines that say what the list leaves out, then the account
-// list and the selected account's detail, and the tray of staged changes. Its state lives in stores/users.ts, so it
+// The Users & roles tab (WP 5.11 plan §2.9; UI-15, board NebUsers): the page header (the connection, "Users and
+// privileges", how many accounts and staged changes, Add an account, and Review N changes as the main button while
+// there are some; Add a role, From a template… and Refresh in its ··· menu), a quiet line of search and filters, the
+// lines that say what the list leaves out, then the account list and the selected account's detail, and the tray of staged changes. Its state lives in stores/users.ts, so it
 // survives the tab going off screen; its staged passwords live in that state's secret box only.
 
 const props = defineProps<{ tab: TabOf<UsersPayload> }>();
@@ -63,10 +66,10 @@ const selectedKey = computed(() => (payload.value.selected ? principalKey(payloa
 const changed = computed(() => new Set(users.changes.value.flatMap((change) => change.principals)));
 const roles = computed(() => (list.value?.items ?? []).filter((principal) => principal.kind === 'role'));
 const dialog = computed(() => users.dialog.value);
-// UI clarity: why Review changes is disabled, or null when it isn't.
-const reviewBlocked = computed(() =>
-  users.changes.value.length === 0 ? t('users.blocked.noChanges') : null,
-);
+/** Staged changes: Review is the main button only while there are some (UI-15). */
+const staged = computed(() => users.changes.value.length);
+const accounts = computed(() => list.value?.items.length ?? 0);
+const connectionName = computed(() => connections.byId(users.connectionId)?.name ?? '');
 const close = (): void => {
   users.dialog.value = null;
 };
@@ -162,7 +165,53 @@ onMounted(() => {
 
 <template>
   <div class="flex h-full min-h-0 flex-col" data-testid="users.tab">
-    <div class="border-line flex flex-wrap items-center gap-2 border-b px-3 py-2">
+    <CommonPageHeader :menu-label="t('users.toolbar.more')" class="px-6 pt-5 pb-3" data-testid="users.header">
+      <template #breadcrumb>
+        <span translate="no">{{ connectionName }}</span>
+      </template>
+      <template #title>{{ t('users.header.title') }}</template>
+      <template #status>
+        <CommonStatusLine :tone="staged > 0 ? 'warning' : 'neutral'" data-testid="users.header.status">
+          {{ t('users.header.accounts', { count: accounts }, accounts)
+          }}<template v-if="staged > 0">{{ ' · ' + t('users.header.staged', { count: staged }) }}</template>
+        </CommonStatusLine>
+      </template>
+      <template #actions>
+        <CommonButton
+          v-if="canChange"
+          :variant="staged > 0 ? 'secondary' : 'default'"
+          data-testid="users.toolbar.newUser"
+          @click="users.dialog.value = 'newUser'"
+          >{{ t('users.toolbar.newUser') }}</CommonButton
+        >
+        <CommonButton
+          v-if="canChange && staged > 0"
+          data-testid="users.toolbar.review"
+          @click="users.dialog.value = 'review'"
+          >{{ t('users.toolbar.review', { count: staged }) }}</CommonButton
+        >
+      </template>
+      <template #menu>
+        <template v-if="canChange">
+          <CommonDropdownMenuItem data-testid="users.toolbar.newRole" @select="users.dialog.value = 'newRole'">{{
+            t('users.toolbar.newRole')
+          }}</CommonDropdownMenuItem>
+          <CommonDropdownMenuItem
+            v-if="templates.length > 0"
+            data-testid="users.toolbar.template"
+            @select="users.dialog.value = 'template'"
+            >{{ t('users.toolbar.template') }}</CommonDropdownMenuItem
+          >
+        </template>
+        <CommonDropdownMenuItem
+          :disabled="users.loading.value"
+          data-testid="users.toolbar.refresh"
+          @select="users.refresh()"
+          >{{ t('users.toolbar.refresh') }}</CommonDropdownMenuItem
+        >
+      </template>
+    </CommonPageHeader>
+    <div class="border-line-faint flex flex-wrap items-center gap-3 border-b px-6 pb-3">
       <CommonInput
         v-model="users.search.value"
         class="h-8 w-56"
@@ -172,6 +221,7 @@ onMounted(() => {
       />
       <CommonToggleGroup
         type="single"
+        variant="outline"
         :model-value="payload.filter"
         :aria-label="t('users.toolbar.filter')"
         data-testid="users.toolbar.filter"
@@ -184,6 +234,7 @@ onMounted(() => {
           v-for="filter in FILTERS"
           :key="filter"
           :value="filter"
+          class="px-3"
           :data-testid="`users.toolbar.filter.${filter}`"
           >{{ t(`users.toolbar.filter.${filter}`) }}</CommonToggleGroupItem
         >
@@ -195,55 +246,10 @@ onMounted(() => {
           data-testid="users.toolbar.builtIn"
           @update:model-value="(value) => users.update({ showBuiltIn: value === true })"
         />
-        <CommonLabel :for="`${prefix}-builtin`" class="text-xs">{{ t('users.toolbar.builtIn') }}</CommonLabel>
+        <CommonLabel :for="`${prefix}-builtin`" class="text-text-2 text-sm font-normal">{{
+          t('users.toolbar.builtIn')
+        }}</CommonLabel>
       </div>
-      <template v-if="canChange">
-        <CommonButton
-          size="sm"
-          variant="outline"
-          data-testid="users.toolbar.newUser"
-          @click="users.dialog.value = 'newUser'"
-          >{{ t('users.toolbar.newUser') }}</CommonButton
-        >
-        <CommonButton
-          size="sm"
-          variant="outline"
-          data-testid="users.toolbar.newRole"
-          @click="users.dialog.value = 'newRole'"
-          >{{ t('users.toolbar.newRole') }}</CommonButton
-        >
-        <CommonButton
-          v-if="templates.length > 0"
-          size="sm"
-          variant="outline"
-          data-testid="users.toolbar.template"
-          @click="users.dialog.value = 'template'"
-          >{{ t('users.toolbar.template') }}</CommonButton
-        >
-      </template>
-      <CommonButton
-        size="sm"
-        variant="outline"
-        :disabled="users.loading.value"
-        data-testid="users.toolbar.refresh"
-        @click="users.refresh()"
-      >
-        <RefreshCw
-          class="size-3.5"
-          :class="users.loading.value ? 'motion-safe:animate-spin' : ''"
-          aria-hidden="true"
-        />
-        {{ t('users.toolbar.refresh') }}
-      </CommonButton>
-      <CommonButton
-        v-if="canChange"
-        size="sm"
-        class="ml-auto"
-        :disabled-reason="reviewBlocked"
-        data-testid="users.toolbar.review"
-        @click="users.dialog.value = 'review'"
-        >{{ t('users.toolbar.review', { count: users.changes.value.length }) }}</CommonButton
-      >
     </div>
 
     <p

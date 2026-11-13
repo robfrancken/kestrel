@@ -1,4 +1,4 @@
-import type { PrincipalRef, PrivilegeGrant, SecurityOperation } from '@suite/contracts';
+import type { DbPrincipal, PrincipalRef, PrivilegeGrant, SecurityOperation } from '@suite/contracts';
 
 import { visibleControls } from '#app/shared/controls';
 import type { StagedChange } from './changes';
@@ -9,6 +9,21 @@ import type { StagedChange } from './changes';
 /** `name` or `name@host`, as text. */
 export const accountLabel = (ref: { name: string; host?: string | null | undefined }): string =>
   visibleControls(ref.host === undefined || ref.host === null ? ref.name : `${ref.name}@${ref.host}`);
+
+/**
+ * An account in a few words (UI-15, board NebUsers), in place of a row of pills: "Account · signs in · superuser",
+ * "Role · you", "Account · can't sign in · locked". The `users.list.*` keys, joined by " · ".
+ */
+export function principalWords(principal: DbPrincipal, t: (key: string) => string): string {
+  const keys = [
+    principal.kind === 'role' ? 'users.list.role' : 'users.list.user',
+    principal.canLogin ? 'users.list.canLogin' : principal.kind === 'role' ? null : 'users.list.cantLogin',
+    principal.attributes['superuser'] === true ? 'users.list.superuser' : null,
+    principal.locked === true ? 'users.list.locked' : null,
+    principal.current ? 'users.list.you' : null,
+  ];
+  return keys.flatMap((key) => (key === null ? [] : [t(key)])).join(' · ');
+}
 
 /** A grant target, as text, with the locale keys for the ones that have no name of their own. */
 export function targetLabel(

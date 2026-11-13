@@ -4,16 +4,16 @@ import { useVirtualizer } from '@tanstack/vue-virtual';
 import { computed, useId, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import StatusPill from '#app/shared/components/StatusPill.vue';
 import { useSidebarRowHeight } from '#app/shared/row-height';
 import { principalKey } from '../composables/changes';
-import { accountLabel } from '../composables/format';
+import { accountLabel, principalWords } from '../composables/format';
 
 // The account list (WP 5.11 plan §2.9): a virtualised WAI-ARIA listbox. Focus stays on the list and
 // aria-activedescendant names the current account: ↑ ↓, Page Up/Down, Home and End move it (the detail follows),
 // typing jumps to the next name that starts with what was typed, Enter moves focus to the detail, and Delete or
 // Mod+Backspace asks to drop it. Names come from the server and show through visibleControls. The selected account
-// carries the selection bar and ring, not a fill: its pills keep their contrast in every theme.
+// carries the selection bar and ring, not a fill. Each row says what the account is in a few quiet words (UI-15, board
+// NebUsers), not a row of pills.
 
 const props = defineProps<{
   principals: DbPrincipal[];
@@ -91,14 +91,6 @@ function onKeydown(event: KeyboardEvent): void {
   event.preventDefault();
 }
 
-const pills = (principal: DbPrincipal) =>
-  [
-    principal.current ? { tone: 'success', key: 'users.list.you' } : null,
-    principal.kind === 'role' ? { tone: 'neutral', key: 'users.list.role' } : null,
-    principal.canLogin ? { tone: 'neutral', key: 'users.list.canLogin' } : null,
-    principal.locked === true ? { tone: 'warning', key: 'users.list.locked' } : null,
-    principal.attributes['superuser'] === true ? { tone: 'warning', key: 'users.list.superuser' } : null,
-  ].filter((pill): pill is { tone: 'success' | 'neutral' | 'warning'; key: string } => pill !== null);
 </script>
 
 <template>
@@ -119,7 +111,7 @@ const pills = (principal: DbPrincipal) =>
         :key="String(item.key)"
         role="option"
         :aria-selected="item.index === index"
-        class="border-line absolute inset-x-0 flex cursor-default flex-col justify-center gap-0.5 border-b px-3"
+        class="border-line-faint absolute inset-x-0 flex cursor-default flex-col justify-center gap-0.5 border-b px-3"
         :class="
           item.index === index
             ? 'shadow-[inset_3px_0_0_var(--selection-bar),inset_0_0_0_1px_var(--accent-ring)]'
@@ -131,7 +123,7 @@ const pills = (principal: DbPrincipal) =>
         @click="emit('select', principals[item.index]!)"
       >
         <span class="flex min-w-0 items-center gap-1.5 text-sm" dir="ltr" style="unicode-bidi: isolate">
-          <span class="truncate" translate="no">{{ accountLabel(principals[item.index]!) }}</span>
+          <span class="truncate font-medium" translate="no">{{ accountLabel(principals[item.index]!) }}</span>
           <span
             v-if="changed.has(keyOf(principals[item.index]!))"
             class="text-warning flex shrink-0 items-center gap-1 text-xs"
@@ -141,14 +133,9 @@ const pills = (principal: DbPrincipal) =>
             }}</span
           >
         </span>
-        <span class="flex flex-wrap gap-1">
-          <StatusPill
-            v-for="pill in pills(principals[item.index]!)"
-            :key="pill.key"
-            :tone="pill.tone"
-            :label="t(pill.key)"
-          />
-        </span>
+        <span class="text-text-3 truncate text-xs" data-testid="users.list.words">{{
+          principalWords(principals[item.index]!, t)
+        }}</span>
       </div>
     </div>
   </div>
