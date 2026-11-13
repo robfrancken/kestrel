@@ -195,13 +195,24 @@ export function targetState(
   if (last.state === 'succeeded') {
     const when = age(last.finishedAt, now);
     return when === null
-      ? { text: t('deploy.state.succeeded'), tone: 'neutral' }
+      ? { text: t('deploy.state.succeeded'), tone: 'success' }
       : {
           text: t('deploy.sidebar.state.deployed', { age: t(`deploy.age.${when.unit}`, { n: when.n }) }),
-          tone: 'neutral',
+          tone: 'success',
         };
   }
   return { text: t(`deploy.state.${last.state}`), tone: runTone(last.state) };
+}
+
+/** A person's initials for their avatar: the first letters of two words, or the first two letters of one. */
+export function initialsOf(name: string): string {
+  const words = name
+    .trim()
+    .split(/\s+/)
+    .filter((word) => word !== '');
+  if (words.length === 0) return '?';
+  const letters = words.length === 1 ? words[0]!.slice(0, 2) : `${words[0]![0]}${words[1]![0]}`;
+  return letters.toUpperCase();
 }
 
 /** The project file the recipe lives in, as Save to project file names it (suite integration §3.2). */

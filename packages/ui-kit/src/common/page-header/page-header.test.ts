@@ -36,6 +36,18 @@ describe('CommonPageHeader', () => {
     expect(wrapper.attributes('data-testid')).toBe('home.header');
   });
 
+  // UI design pass v2 (section 1b): a page may lead with its icon tile, to the left of the title and the status.
+  it('puts the lead slot before the title and status, and leaves it out when not given', () => {
+    const wrapper = header({
+      lead: () => h('span', { 'data-testid': 'tile' }),
+      status: () => 'Live',
+    });
+    const lead = wrapper.get('[data-slot="page-header-lead"]');
+    expect(lead.find('[data-testid="tile"]').exists()).toBe(true);
+    expect(lead.element.nextElementSibling?.querySelector('h1')).not.toBeNull();
+    expect(header({}).find('[data-slot="page-header-lead"]').exists()).toBe(false);
+  });
+
   it('takes the title from a slot too, and leaves out the parts it was not given', () => {
     const wrapper = mount(CommonPageHeader, {
       props: { menuLabel: 'More actions' },

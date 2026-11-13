@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { DeployRunSummary, DeployTarget, SuiteError } from '@suite/contracts';
 import { History } from '@lucide/vue';
-import { CommonButton } from '@suite/ui-kit';
+import { CommonButton, CommonListCard } from '@suite/ui-kit';
 import { computed, onScopeDispose, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -14,10 +14,10 @@ import { useDeployUiStore } from '../stores/ui';
 import DeployEmpty from './DeployEmpty.vue';
 import RunRow from './RunRow.vue';
 
-// Recent deploys (deploy applet design §4.1 Activity; UI design pass, board OrbEnv): this machine's runs to the
+// Recent deploys (deploy applet design §4.1 Activity; UI design pass v2, board OrbEnv), a list card: this machine's runs to the
 // environment, newest first, a page at a time, kept current by deploy.run.changed; each opens its run. "Show in timeline" opens the Project timeline at the deploy
 // applet's entries. The server's history from every machine is in Releases.
-const props = defineProps<{ target: DeployTarget }>();
+const props = defineProps<{ target: DeployTarget; liveReleaseId?: string | null }>();
 const { t } = useI18n();
 const ctx = useShell();
 const store = useTargetsStore();
@@ -90,13 +90,13 @@ const deploy = (): void =>
 </script>
 
 <template>
-  <section class="flex flex-col" aria-labelledby="deploy-activity-title" data-testid="deploy.activity">
-    <div class="flex items-center gap-2 pb-1.5">
-      <h2 id="deploy-activity-title" class="text-text-3 flex-1 text-xs font-medium">
-        {{ t('deploy.page.recent') }}
-      </h2>
+  <CommonListCard
+    :title="t('deploy.page.recent')"
+    :count="loaded ? runs.length : undefined"
+    data-testid="deploy.activity"
+  >
+    <template v-if="ctx.commands.exists('shell.openTimeline')" #action>
       <CommonButton
-        v-if="ctx.commands.exists('shell.openTimeline')"
         size="xs"
         variant="ghost"
         class="text-text-2"
@@ -106,7 +106,7 @@ const deploy = (): void =>
         <History class="size-3.5" aria-hidden="true" />
         {{ t('deploy.activity.timeline') }}
       </CommonButton>
-    </div>
+    </template>
     <EmptyState
       v-if="loadError && runs.length === 0"
       :title="t('deploy.activity.loadFailed')"
@@ -123,18 +123,19 @@ const deploy = (): void =>
       :reason="off"
       @action="deploy"
     />
-    <ul v-else class="flex flex-col" aria-labelledby="deploy-activity-title">
+    <ul v-else class="flex flex-col">
       <RunRow
         v-for="run in runs"
         :key="run.deployId"
         :run="run"
+        :live-release-id="liveReleaseId ?? null"
         @open="ui.openRun(run.deployId, run.environmentKey)"
       />
     </ul>
-    <div v-if="next !== null" class="pt-2">
+    <div v-if="next !== null" class="px-3 pt-1">
       <CommonButton size="xs" variant="ghost" data-testid="deploy.activity.more" @click="load(next)">{{
         t('deploy.activity.more')
       }}</CommonButton>
     </div>
-  </section>
+  </CommonListCard>
 </template>
