@@ -91,6 +91,12 @@ describe('database.openSqlReview', () => {
       connectionId: CONNECTION_IDS.localSqlite,
     });
     expect(runs).toEqual([]);
+    // UI-27 (board NebSqlReview): stat tiles count the statements and the flagged ones; a flagged card is ringed.
+    const stat = (id: string): string =>
+      byTestId(`sqlReview.stat.${id}`)?.querySelector('[data-slot="stat-tile-value"]')?.textContent?.trim() ??
+      '';
+    expect([stat('statements'), stat('flagged')]).toEqual(['3', '2']);
+    expect(statements()[1]?.querySelector('[data-slot="card"]')?.className).toContain('var(--danger)');
   });
 
   it('has no control that runs the SQL', async () => {
