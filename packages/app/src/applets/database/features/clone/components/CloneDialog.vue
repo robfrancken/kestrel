@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { toSuiteError, type SnapshotPlan, type SuiteError } from '@suite/contracts';
 import {
-  CommonAlert,
-  CommonAlertDescription,
   CommonBadge,
   CommonButton,
+  CommonChip,
   CommonCollapsible,
   CommonCollapsibleContent,
   CommonCollapsibleTrigger,
@@ -14,20 +13,17 @@ import {
   CommonDialogFooter,
   CommonDialogHeader,
   CommonDialogTitle,
+  CommonIconTile,
   CommonInput,
   CommonLabel,
+  CommonNotice,
   CommonSpinner,
-  CommonTable,
-  CommonTableBody,
-  CommonTableCell,
-  CommonTableHead,
-  CommonTableHeader,
-  CommonTableRow,
 } from '@suite/ui-kit';
-import { ChevronRight, TriangleAlert } from '@lucide/vue';
+import { ArrowRight, ChevronRight, Copy, Database } from '@lucide/vue';
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
 import { useConnectionsStore } from '#app/shell/stores/connections';
 import { useCore, useShell } from '#app/shell/use-shell';
@@ -132,27 +128,48 @@ async function apply(): Promise<void> {
   <CommonDialog :open="request !== null" @update:open="(open: boolean) => !open && ui.close()">
     <CommonDialogContent
       v-if="request"
-      class="max-h-[calc(100vh-2rem)] overflow-y-auto sm:max-w-3xl"
+      class="max-h-[calc(100vh-2rem)] overflow-y-auto sm:max-w-2xl"
       data-testid="clone.dialog"
     >
-      <CommonDialogHeader>
-        <CommonDialogTitle>{{ t('clone.title') }}</CommonDialogTitle>
-        <CommonDialogDescription data-testid="clone.source">
-          {{
-            t('clone.source', {
-              connection: nameOf(request.from.connectionId),
-              environment: request.from.environment,
-              database: request.from.database,
-            })
-          }}
-        </CommonDialogDescription>
+      <CommonDialogHeader class="flex-row items-start gap-3">
+        <CommonIconTile :size="40" applet="database"><Copy aria-hidden="true" /></CommonIconTile>
+        <div class="flex min-w-0 flex-col gap-1.5">
+          <CommonDialogTitle>{{ t('clone.title') }}</CommonDialogTitle>
+          <CommonDialogDescription class="sr-only" data-testid="clone.source">
+            {{
+              t('clone.source', {
+                connection: nameOf(request.from.connectionId),
+                environment: request.from.environment,
+                database: request.from.database,
+              })
+            }}
+          </CommonDialogDescription>
+          <div class="flex flex-wrap items-center gap-1" :aria-label="t('clone.tables')">
+            <CommonChip v-for="table in request.tables" :key="table" mono translate="no">{{
+              table
+            }}</CommonChip>
+          </div>
+        </div>
       </CommonDialogHeader>
 
       <div class="grid min-w-0 gap-4">
-        <div class="flex flex-wrap items-center gap-1" :aria-label="t('clone.tables')">
-          <CommonBadge v-for="table in request.tables" :key="table" variant="secondary" class="font-mono">
-            {{ table }}
-          </CommonBadge>
+        <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-3" aria-hidden="true">
+          <div
+            v-for="(side, i) in [request.from, request.into]"
+            :key="i"
+            class="bg-neutral-soft/60 flex min-w-0 items-center gap-3 rounded-[12px] px-3 py-3"
+            :class="i === 1 ? 'col-start-3' : ''"
+            :data-testid="i === 0 ? 'clone.from' : 'clone.into'"
+          >
+            <CommonIconTile :size="32" applet="database"><Database aria-hidden="true" /></CommonIconTile>
+            <span class="flex min-w-0 flex-col items-start gap-1">
+              <span class="truncate font-semibold" translate="no">{{
+                i === 0 ? nameOf(side.connectionId) : database || nameOf(side.connectionId)
+              }}</span>
+              <EnvironmentBadge :environment="side.tag" :label="side.environment" />
+            </span>
+          </div>
+          <ArrowRight class="text-text-3 col-start-2 row-start-1 size-4" />
         </div>
 
         <form class="flex items-end gap-2" @submit.prevent="makePlan">
@@ -182,89 +199,90 @@ async function apply(): Promise<void> {
         <ErrorBlock v-if="error" :error="error" :title="t('clone.failed')" />
 
         <template v-if="plan">
-          <CommonAlert v-if="plan.target?.replaced" variant="destructive" data-testid="clone.replaced">
-            <TriangleAlert class="size-4" aria-hidden="true" />
-            <CommonAlertDescription>{{
-              t('clone.replaced', { database: plan.target.database })
-            }}</CommonAlertDescription>
-          </CommonAlert>
-
-          <section class="grid gap-1">
-            <h3 class="text-sm font-semibold">{{ t('clone.masking.title') }}</h3>
-            <!-- The hand-off always masks by the project file: an empty table means nothing needed it. -->
+          <section class="grid gap-1.5">
+            <h3 class="text-text-3 m-0 text-xs font-medium tracking-wide uppercase">
+              {{ t('clone.masking.title') }}
+            </h3>
+            <!-- The hand-off always masks by the project file: an empty list means nothing needed it. -->
             <p
               v-if="plan.masking.length === 0"
-              class="text-muted-foreground text-sm"
+              class="text-muted-foreground m-0 text-sm"
               data-testid="clone.masking.none"
             >
               {{ t('clone.masking.noneFound') }}
             </p>
-            <CommonTable v-else>
-              <CommonTableHeader>
-                <CommonTableRow>
-                  <CommonTableHead>{{ t('clone.masking.table') }}</CommonTableHead>
-                  <CommonTableHead>{{ t('clone.masking.column') }}</CommonTableHead>
-                  <CommonTableHead>{{ t('clone.masking.fn') }}</CommonTableHead>
-                  <CommonTableHead>{{ t('clone.masking.reason') }}</CommonTableHead>
-                </CommonTableRow>
-              </CommonTableHeader>
-              <CommonTableBody>
-                <CommonTableRow
-                  v-for="entry in plan.masking"
-                  :key="`${entry.table}.${entry.column}`"
-                  data-testid="clone.masking.row"
-                >
-                  <CommonTableCell class="font-mono text-xs">{{ entry.table }}</CommonTableCell>
-                  <CommonTableCell class="font-mono text-xs">{{ entry.column }}</CommonTableCell>
-                  <CommonTableCell>{{ t(`clone.fn.${entry.fn}`) }}</CommonTableCell>
-                  <CommonTableCell class="text-muted-foreground">{{
-                    t(`clone.reason.${entry.reason}`)
-                  }}</CommonTableCell>
-                </CommonTableRow>
-              </CommonTableBody>
-            </CommonTable>
-          </section>
-
-          <section v-if="plan.checkByHand.length > 0" class="grid gap-1" data-testid="clone.checkByHand">
-            <h3 class="text-sm font-semibold">{{ t('clone.checkByHand.title') }}</h3>
-            <p class="text-muted-foreground text-sm">{{ t('clone.checkByHand.description') }}</p>
-            <ul class="flex flex-wrap gap-1">
+            <ul v-else class="border-line divide-line-faint m-0 list-none divide-y rounded-[12px] border p-0">
               <li
-                v-for="entry in plan.checkByHand"
+                v-for="entry in plan.masking"
                 :key="`${entry.table}.${entry.column}`"
-                data-testid="clone.checkByHand.row"
+                class="flex min-w-0 items-center gap-3 px-3 py-2"
+                data-testid="clone.masking.row"
               >
-                <CommonBadge variant="outline" class="font-mono">{{
+                <span class="min-w-0 flex-1 truncate font-mono text-xs" translate="no">{{
                   `${entry.table}.${entry.column}`
+                }}</span>
+                <span class="text-text-3 truncate text-xs">{{ t(`clone.reason.${entry.reason}`) }}</span>
+                <ArrowRight class="text-text-3 size-3.5 shrink-0" aria-hidden="true" />
+                <span class="sr-only">{{ t('clone.masking.fn') }}</span>
+                <CommonBadge tone="info" :dot="false" class="font-mono">{{
+                  t(`clone.fn.${entry.fn}`)
                 }}</CommonBadge>
               </li>
             </ul>
           </section>
 
-          <p class="text-muted-foreground text-xs" data-testid="clone.limits">{{ t('clone.limits') }}</p>
+          <div class="flex flex-wrap items-center gap-2">
+            <ul
+              v-if="plan.checkByHand.length > 0"
+              class="m-0 flex list-none flex-wrap gap-1.5 p-0"
+              :title="t('clone.checkByHand.description')"
+              data-testid="clone.checkByHand"
+            >
+              <li
+                v-for="entry in plan.checkByHand"
+                :key="`${entry.table}.${entry.column}`"
+                data-testid="clone.checkByHand.row"
+              >
+                <CommonBadge tone="warning">{{
+                  t('clone.checkByHand.badge', { column: `${entry.table}.${entry.column}` })
+                }}</CommonBadge>
+              </li>
+            </ul>
+            <span class="flex-1" />
+            <CommonCollapsible class="contents">
+              <CommonCollapsibleTrigger as-child>
+                <CommonButton
+                  variant="ghost"
+                  size="sm"
+                  class="group text-text-2 w-fit"
+                  data-testid="clone.stepsToggle"
+                >
+                  <ChevronRight
+                    class="size-4 transition-transform group-data-[state=open]:rotate-90"
+                    aria-hidden="true"
+                  />
+                  {{ t('clone.steps', { count: plan.steps.length }) }}
+                </CommonButton>
+              </CommonCollapsibleTrigger>
+              <CommonCollapsibleContent force-mount class="basis-full data-[state=closed]:hidden">
+                <ol class="grid gap-2 pt-2">
+                  <li v-for="(step, n) in plan.steps" :key="n" class="grid gap-1" data-testid="clone.step">
+                    <span class="text-sm">{{ step.title }}</span>
+                    <pre
+                      v-if="step.sql || step.argv"
+                      class="bg-muted overflow-x-auto rounded p-2 font-mono text-xs whitespace-pre-wrap"
+                      >{{ step.sql ?? step.argv?.join(' ') }}</pre>
+                  </li>
+                </ol>
+              </CommonCollapsibleContent>
+            </CommonCollapsible>
+          </div>
 
-          <CommonCollapsible>
-            <CommonCollapsibleTrigger as-child>
-              <CommonButton variant="ghost" size="sm" class="group w-fit" data-testid="clone.stepsToggle">
-                <ChevronRight
-                  class="size-4 transition-transform group-data-[state=open]:rotate-90"
-                  aria-hidden="true"
-                />
-                {{ t('clone.steps', { count: plan.steps.length }) }}
-              </CommonButton>
-            </CommonCollapsibleTrigger>
-            <CommonCollapsibleContent force-mount class="data-[state=closed]:hidden">
-              <ol class="grid gap-2 pt-2">
-                <li v-for="(step, n) in plan.steps" :key="n" class="grid gap-1" data-testid="clone.step">
-                  <span class="text-sm">{{ step.title }}</span>
-                  <pre
-                    v-if="step.sql || step.argv"
-                    class="bg-muted overflow-x-auto rounded p-2 font-mono text-xs whitespace-pre-wrap"
-                    >{{ step.sql ?? step.argv?.join(' ') }}</pre>
-                </li>
-              </ol>
-            </CommonCollapsibleContent>
-          </CommonCollapsible>
+          <p class="text-muted-foreground m-0 text-xs" data-testid="clone.limits">{{ t('clone.limits') }}</p>
+
+          <CommonNotice v-if="plan.target?.replaced" tone="failed" data-testid="clone.replaced">
+            {{ t('clone.replaced', { database: plan.target.database }) }}
+          </CommonNotice>
         </template>
       </div>
 
@@ -287,6 +305,7 @@ async function apply(): Promise<void> {
           data-testid="clone.apply"
           @click="apply"
         >
+          <Copy aria-hidden="true" />
           {{ applyLabel }}
         </CommonButton>
       </CommonDialogFooter>

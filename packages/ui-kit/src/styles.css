@@ -584,6 +584,61 @@
   box-shadow: var(--suite-shadow-overlay);
 }
 
+/*
+ * Toasts as drawn (UI-33, board PatToasts v2): a pill on the primary fill (near-black, near-white in dark mode), the
+ * kind's icon in a 26px square of its tone's colour, one line, at most one action as a translucent button, and the
+ * close button (errors only) on the same fill. In the components layer after vue-sonner's stylesheet, so these win.
+ */
+@layer components {
+  [data-sonner-toaster] [data-sonner-toast][data-styled='true'] {
+    background: var(--primary);
+    color: var(--primary-foreground);
+    border-color: transparent;
+    border-radius: 12px;
+    padding: 10px 10px 10px 12px;
+    gap: 12px;
+  }
+  [data-sonner-toaster] [data-sonner-toast] [data-title] {
+    font-weight: 400;
+  }
+  [data-sonner-toaster] [data-sonner-toast] [data-icon] {
+    width: 26px;
+    height: 26px;
+    margin: 0;
+    border-radius: 8px;
+    display: grid;
+    place-items: center;
+    flex: none;
+    color: var(--primary-foreground);
+    background: var(--muted-foreground);
+  }
+  [data-sonner-toaster] [data-sonner-toast][data-type='success'] [data-icon] {
+    background: var(--success);
+  }
+  [data-sonner-toaster] [data-sonner-toast][data-type='info'] [data-icon] {
+    background: var(--info);
+  }
+  [data-sonner-toaster] [data-sonner-toast][data-type='warning'] [data-icon] {
+    background: var(--warning);
+  }
+  [data-sonner-toaster] [data-sonner-toast][data-type='error'] [data-icon] {
+    background: var(--danger);
+  }
+  [data-sonner-toaster] [data-sonner-toast] [data-button] {
+    height: 30px;
+    padding: 0 12px;
+    border-radius: 9px;
+    font-weight: 500;
+    background: color-mix(in srgb, var(--primary-foreground) 12%, transparent);
+    color: var(--primary-foreground);
+  }
+  [data-sonner-toaster] [data-sonner-toast] [data-close-button] {
+    background: var(--primary);
+    color: var(--primary-foreground);
+    border-color: color-mix(in srgb, var(--primary-foreground) 20%, transparent);
+  }
+}
+
 /* @unovis draws axes and the crosshair in its own greys unless told otherwise. */
 [data-slot='chart'] {
   --vis-axis-tick-color: var(--border);

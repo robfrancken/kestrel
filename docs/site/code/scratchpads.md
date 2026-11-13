@@ -16,7 +16,7 @@ The **Scratchpads** list on the left has the window's Project's scratchpads:
 - **Shared in the project folder**: the scratchpads saved as files in the Project's folder, for everyone on the Project. They're marked **shared**: a file in the Project folder, whose edits stay in {brand} until you choose **Save shared file**. See [Shared scratchpads](#shared-scratchpads).
 - With **No Project** chosen, **Mine** lists the scratchpads that belong to no Project instead. A Project is a workspace, so they don't show in a Project.
 
-At the bottom, **Past runs** opens the Project timeline's runs (see [History](./runs.md#history)), and **New scratchpad** starts one. With **No Project** chosen, the scratchpads in no Project show as **Mine**. Show or hide the sidebar with <kbd>⌘B</kbd> / <kbd>Ctrl+B</kbd>, and drag its edge to make it wider.
+Under **History**, **Past runs** shows the runs kept of these scratchpads (see [History](./runs.md#history)), and **New scratchpad**, at the bottom, starts one. With **No Project** chosen, the scratchpads in no Project show as **Mine**. Show or hide the sidebar with <kbd>⌘B</kbd> / <kbd>Ctrl+B</kbd>, and drag its edge to make it wider.
 
 Click a scratchpad to open it in a tab; one that's already open comes to the front. Close a tab with its **×**, a middle click, or <kbd>⌘W</kbd> / <kbd>Ctrl+W</kbd>. The left and right arrow keys move between tabs. Your open tabs belong to the window, and come back with it.
 
