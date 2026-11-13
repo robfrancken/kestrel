@@ -2,7 +2,9 @@
 import type { Site } from '@suite/contracts';
 import { Ellipsis, Trash2 } from '@lucide/vue';
 import {
+  CommonBadge,
   CommonButton,
+  CommonCard,
   CommonCheckbox,
   CommonDropdownMenu,
   CommonDropdownMenuContent,
@@ -18,13 +20,16 @@ import { useI18n } from 'vue-i18n';
 
 import EmptyState from '#app/shared/components/EmptyState.vue';
 import { useShell } from '#app/shell/use-shell';
+import { methodClass, statusTone } from '../composables/requests';
 import { useRequestsStore, type RequestFilter } from '../stores/requests';
 import RecordAppPress from './RecordAppPress.vue';
 import RequestDetail from './RequestDetail.vue';
+import SiteNumbers from './SiteNumbers.vue';
 
-// A site's Requests tab (capture and snapshot design §8.4, WP 13.20e): its recorded requests, newest first, assets
-// hidden by default, with the method, path, status, time, query count and error and mail badges; the request picked,
-// whole. The mode: requests recorded (the default) or off, and the press that records the app side too. Delete all
+// A site's Requests tab (capture and snapshot design §8.4, WP 13.20e; UI design pass v2, board OutRequests): the site's
+// request numbers (SiteNumbers, as on the Overview), then its recorded requests in a card, newest first, assets hidden
+// by default, with the method in its colour, path, status as a badge, time, and query, error and mail counts; the
+// request picked, whole, in a card beside it. The mode: requests recorded (the default) or off, and the press that records the app side too. Delete all
 // requests… deletes the site's records, whatever the filters show, once confirmed; the ··· menu's Export… writes the
 // ones shown to a file (§8.2). The records the router dropped while busy are said, never hidden.
 const props = defineProps<{ site: Site }>();
@@ -55,14 +60,6 @@ async function clear(): Promise<void> {
   });
   if (confirmed) await store.clear();
 }
-const tone = (status: number | null) =>
-  status === null
-    ? 'text-text-3'
-    : status >= 500
-      ? 'text-danger'
-      : status >= 400
-        ? 'text-warning'
-        : 'text-text-2';
 </script>
 
 <template>
@@ -186,60 +183,74 @@ const tone = (status: number | null) =>
     >
       {{ t('sites.requests.dropped', { n: store.dropped }, store.dropped) }}
     </p>
-    <div class="flex min-h-0 flex-1">
-      <ul
-        class="border-line min-h-0 w-[26rem] shrink-0 overflow-auto border-r"
-        data-testid="sites.requests.list"
-      >
-        <li v-if="store.loaded && store.items.length === 0 && filtered" data-testid="sites.requests.noMatch">
-          <EmptyState :title="t('sites.requests.noMatch')" :clear="clearFilters" />
-        </li>
-        <li v-else-if="store.loaded && store.items.length === 0" data-testid="sites.requests.empty">
-          <EmptyState
-            :title="t('sites.requests.empty')"
-            :action="{ label: t('sites.command.openInBrowser'), commandId: 'sites.openInBrowser' }"
-          />
-        </li>
-        <li v-for="item in store.items" :key="item.requestId">
-          <button
-            type="button"
-            class="focus-visible:ring-ring hover:bg-surface-3 grid w-full grid-cols-[3.5rem_1fr_auto] items-center gap-x-2 px-3 py-1.5 text-left text-xs outline-none focus-visible:ring-2"
-            :class="store.detail?.requestId === item.requestId ? 'bg-accent-soft' : ''"
-            :aria-current="store.detail?.requestId === item.requestId ? 'true' : undefined"
-            :data-testid="`sites.requests.row.${item.requestId}`"
-            :data-path="item.path"
-            @click="store.select(item.requestId)"
+    <SiteNumbers :site="site" class="shrink-0 px-4 pt-3" />
+    <div class="flex min-h-0 flex-1 gap-3 p-4">
+      <CommonCard class="min-h-0 w-[26rem] shrink-0 gap-0 overflow-auto p-1.5">
+        <ul data-testid="sites.requests.list">
+          <li
+            v-if="store.loaded && store.items.length === 0 && filtered"
+            data-testid="sites.requests.noMatch"
           >
-            <span class="font-mono font-semibold">{{ item.method }}</span>
-            <span class="min-w-0 truncate font-mono" :title="item.path">{{ item.path }}</span>
-            <span :class="tone(item.status)">{{ item.status ?? t('sites.requests.noStatus') }}</span>
-            <span class="text-text-3 col-span-3 flex flex-wrap gap-2">
-              <span v-if="item.ms !== null">{{ t('sites.requests.ms', { ms: Math.round(item.ms) }) }}</span>
-              <span v-if="item.app">{{
-                t('sites.requests.queryCount', { n: item.counts.queries }, item.counts.queries)
+            <EmptyState :title="t('sites.requests.noMatch')" :clear="clearFilters" />
+          </li>
+          <li v-else-if="store.loaded && store.items.length === 0" data-testid="sites.requests.empty">
+            <EmptyState
+              :title="t('sites.requests.empty')"
+              :action="{ label: t('sites.command.openInBrowser'), commandId: 'sites.openInBrowser' }"
+            />
+          </li>
+          <li v-for="item in store.items" :key="item.requestId">
+            <button
+              type="button"
+              class="focus-visible:ring-ring hover:bg-surface-3 grid w-full grid-cols-[3.25rem_minmax(0,1fr)_auto_auto] items-center gap-x-3 rounded-[10px] px-3 py-2 text-left text-sm outline-none focus-visible:ring-2"
+              :class="store.detail?.requestId === item.requestId ? 'bg-accent-soft' : ''"
+              :aria-current="store.detail?.requestId === item.requestId ? 'true' : undefined"
+              :data-testid="`sites.requests.row.${item.requestId}`"
+              :data-path="item.path"
+              @click="store.select(item.requestId)"
+            >
+              <span class="font-mono text-xs font-semibold" :class="methodClass(item.method)">{{
+                item.method
               }}</span>
-              <span v-if="item.counts.errors > 0" class="text-danger">{{
-                t('sites.requests.errorCount', { n: item.counts.errors }, item.counts.errors)
+              <span class="min-w-0 truncate font-mono text-[13px]" :title="item.path">{{ item.path }}</span>
+              <CommonBadge :tone="statusTone(item.status)" :dot="false">{{
+                item.status ?? t('sites.requests.noStatus')
+              }}</CommonBadge>
+              <span class="text-text-3 w-14 text-right text-xs tabular-nums">{{
+                item.ms === null ? '' : t('sites.requests.ms', { ms: Math.round(item.ms) })
               }}</span>
-              <span v-if="item.counts.mail > 0">{{
-                t('sites.requests.mailCount', { n: item.counts.mail }, item.counts.mail)
-              }}</span>
-              <span v-if="item.via === 'share'">{{ t('sites.requests.viaShare') }}</span>
-            </span>
-          </button>
-        </li>
-        <li v-if="store.next !== null" class="p-2">
-          <CommonButton
-            size="sm"
-            variant="ghost"
-            class="w-full"
-            data-testid="sites.requests.more"
-            @click="store.more()"
-            >{{ t('sites.requests.more') }}</CommonButton
-          >
-        </li>
-      </ul>
-      <RequestDetail v-if="store.detail" :key="store.detail.requestId" :request="store.detail" :site="site" />
+              <span
+                v-if="item.app || item.counts.errors > 0 || item.counts.mail > 0 || item.via === 'share'"
+                class="text-text-3 col-span-3 col-start-2 flex flex-wrap gap-2 text-xs"
+              >
+                <span v-if="item.app">{{
+                  t('sites.requests.queryCount', { n: item.counts.queries }, item.counts.queries)
+                }}</span>
+                <span v-if="item.counts.errors > 0" class="text-danger">{{
+                  t('sites.requests.errorCount', { n: item.counts.errors }, item.counts.errors)
+                }}</span>
+                <span v-if="item.counts.mail > 0">{{
+                  t('sites.requests.mailCount', { n: item.counts.mail }, item.counts.mail)
+                }}</span>
+                <span v-if="item.via === 'share'">{{ t('sites.requests.viaShare') }}</span>
+              </span>
+            </button>
+          </li>
+          <li v-if="store.next !== null" class="p-2">
+            <CommonButton
+              size="sm"
+              variant="ghost"
+              class="w-full"
+              data-testid="sites.requests.more"
+              @click="store.more()"
+              >{{ t('sites.requests.more') }}</CommonButton
+            >
+          </li>
+        </ul>
+      </CommonCard>
+      <CommonCard v-if="store.detail" class="flex min-h-0 min-w-0 flex-1 flex-col gap-0 p-0">
+        <RequestDetail :key="store.detail.requestId" :request="store.detail" :site="site" />
+      </CommonCard>
       <p v-else class="text-text-3 p-4 text-xs">{{ t('sites.requests.pick') }}</p>
     </div>
   </div>

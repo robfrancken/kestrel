@@ -376,8 +376,8 @@
       "deploy": "Deploy {sha}…",
       "choice": {
         "approve": "It works",
-        "requestChanges": "It needs changes",
-        "comment": "Just leave a note"
+        "requestChanges": "Needs changes",
+        "comment": "Just a note"
       },
       "previewToggle": "See exactly what’s posted"
     },
@@ -890,7 +890,8 @@
       "blocked": "{n} blocked",
       "na": "{n} not applicable",
       "left": "{n} to go",
-      "untested": "{n} wasn’t tested | {n} weren’t tested"
+      "untested": "{n} wasn’t tested | {n} weren’t tested",
+      "notTested": "{n} not tested"
     }
   },
   "settings": {

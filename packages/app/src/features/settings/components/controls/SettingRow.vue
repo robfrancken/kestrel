@@ -18,6 +18,7 @@ import { useSetting } from '#app/features/settings/composables/setting';
 import EditorCommandControl from './EditorCommandControl.vue';
 import SegmentedControl from './SegmentedControl.vue';
 import SettingControl from './SettingControl.vue';
+import { rowIcon } from '#app/features/settings/composables/icons';
 
 // One setting (WP 2.7 item 2, acceptance criterion 2; UI design pass §2): its label and one sentence of help on the
 // left, its schema-driven control and a quiet "Reset to default" on the right, and an inline error under the row. A
@@ -43,6 +44,8 @@ const INLINE: Partial<Record<SettingKey, Component>> = {
   'editor.formatKeywordCase': SegmentedControl,
 };
 const picker = PICKERS[props.settingKey];
+/** The row's tile: the icon it is given, else its own from the map (a custom section's rows, such as History). */
+const tile = computed(() => props.icon ?? rowIcon(props.settingKey));
 const inline = INLINE[props.settingKey];
 // A record, object or list of checkboxes has no single control a label can point at; a picker sits under its label.
 const single = !picker && !['record', 'object', 'enumList'].includes(setting.descriptor.kind);
@@ -64,8 +67,8 @@ const resetTip = computed(() =>
     :data-testid="base"
     :data-setting-key="settingKey"
   >
-    <template v-if="icon" #lead>
-      <CommonIconTile :size="30"><component :is="icon" aria-hidden="true" /></CommonIconTile>
+    <template v-if="tile" #lead>
+      <CommonIconTile :size="30"><component :is="tile" aria-hidden="true" /></CommonIconTile>
     </template>
     <template #default="{ labelId, describedBy }">
       <div class="flex items-start gap-1">
