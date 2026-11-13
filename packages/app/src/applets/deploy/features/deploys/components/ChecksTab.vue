@@ -1,6 +1,17 @@
 <script setup lang="ts">
 import type { DeployCheck, DeployTarget } from '@suite/contracts';
-import { CommonButton, CommonMoreFold, CommonSpinner } from '@suite/ui-kit';
+import { Check, ListChecks, RotateCw, X } from '@lucide/vue';
+import {
+  CommonButton,
+  CommonCard,
+  CommonChip,
+  CommonIconTile,
+  CommonListCard,
+  CommonListRow,
+  CommonMoreFold,
+  CommonProgressRing,
+  CommonSpinner,
+} from '@suite/ui-kit';
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -14,9 +25,9 @@ import { useTargetsStore } from '../stores/targets';
 import { useDeployUiStore } from '../stores/ui';
 import SmokeChecks from './SmokeChecks.vue';
 
-// Checks (deploy applet design §2.1 step 4, §4.1; UI design pass, board OrbChecks): read-only checks run on the server
-// (deploy.inspect). One line says how many pass and when they ran, with Check again; the ones that don't pass come
-// first, each with the server's detail and its short fix (Clear stale deploy lock, with what it does, while the lock
+// Checks (deploy applet design §2.1 step 4, §4.1; UI design pass v2, board OrbChecks): read-only checks run on the
+// server (deploy.inspect). A summary card says how many pass as a ring and in words, when they ran, with Check again;
+// the ones that don't pass come first as red cards, each with the server's detail and its short fix (Clear stale deploy lock, with what it does, while the lock
 // check reports a breakable lock; it walks the `write` rung with the lock's details as its preview); the ones that pass
 // fold into one line. Then the smoke checks against the live release (deploy Phase 4 plan §3.1.2). A check's detail is
 // the server's own text: shown as text, never logged.
@@ -32,7 +43,6 @@ const running = shallowRef(false);
 /** Why Run checks is off: the checks are running. */
 const runOff = computed(() => (running.value ? t('deploy.off.checks') : null));
 
-const DOT = { ok: 'bg-success', warn: 'bg-warning', fail: 'bg-danger' } as const;
 const lock = computed(() => checks.value?.find((check) => check.id === 'lock')?.lock ?? null);
 /** When the checks on screen ran. */
 const checkedAt = computed(() => result.value?.at ?? null);
@@ -43,18 +53,25 @@ const problems = computed(() =>
     .sort((a, b) => (a.status === b.status ? 0 : a.status === 'fail' ? -1 : 1)),
 );
 const passing = computed(() => (checks.value ?? []).filter((check) => check.status === 'ok'));
+/** "11 of 12 pass", or what the checks do before any ran. */
 const summary = computed(() => {
   const all = checks.value;
-  if (all === null) return t('deploy.checks.none');
+  return all === null
+    ? t('deploy.checks.none')
+    : t('deploy.checks.summary', { pass: passing.value.length, total: all.length });
+});
+/** When they ran, and that they only read. */
+const checked = computed(() => {
   const when = age(checkedAt.value, Date.now());
-  const counts = t('deploy.checks.summary', { pass: passing.value.length, total: all.length });
-  if (when === null) return counts;
-  const checked =
+  if (when === null) return t('deploy.checks.readOnly');
+  const at =
     when.unit === 'minutes' && when.n === 0
       ? t('deploy.checks.checkedNow')
       : t('deploy.checks.checked', { age: t(`deploy.age.${when.unit}`, { n: when.n }) });
-  return `${counts} ${checked}`;
+  return `${at} ${t('deploy.checks.readOnly')}`;
 });
+/** The passing checks the card shows; the rest fold into "N more pass". */
+const SHOWN = 4;
 
 async function run(): Promise<void> {
   const projectId = store.projectId;
@@ -97,106 +114,139 @@ watch(
 <template>
   <div class="grid gap-8">
     <section class="grid gap-4" data-testid="deploy.checks">
-      <div class="flex flex-wrap items-center gap-3">
-        <p
-          class="text-text-2 flex-1"
-          :data-testid="checks === null && !running ? 'deploy.checks.none' : 'deploy.checks.summary'"
-        >
-          {{ summary }}
-        </p>
+      <CommonCard class="flex-row items-center gap-4 px-4 py-3.5">
+        <CommonProgressRing
+          v-if="checks"
+          :value="passing.length"
+          :max="checks.length"
+          :size="52"
+          :tone="
+            problems.some((check) => check.status === 'fail')
+              ? 'danger'
+              : problems.length > 0
+                ? 'warning'
+                : 'success'
+          "
+          :aria-label="t('deploy.overview.ring', { pass: passing.length, total: checks.length })"
+        />
+        <CommonIconTile v-else :size="44" tone="neutral"><ListChecks aria-hidden="true" /></CommonIconTile>
+        <span class="grid min-w-0 flex-1 gap-0.5">
+          <span
+            class="text-text font-semibold"
+            :data-testid="checks === null && !running ? 'deploy.checks.none' : 'deploy.checks.summary'"
+            >{{ summary }}</span
+          >
+          <span v-if="checks" class="text-text-3 text-xs" data-testid="deploy.checks.checked">{{
+            checked
+          }}</span>
+        </span>
         <CommonSpinner v-if="running" class="text-text-3 size-3.5" aria-hidden="true" />
         <CommonButton
-          size="sm"
-          :variant="checks === null ? 'default' : 'secondary'"
+          :variant="checks === null ? 'default' : 'outline'"
           :disabled-reason="runOff"
           data-testid="deploy.checks.run"
           @click="run"
         >
+          <RotateCw v-if="checks" class="size-3.5" aria-hidden="true" />
           {{ t(checks === null ? 'deploy.checks.run' : 'deploy.checks.again') }}
         </CommonButton>
-      </div>
+      </CommonCard>
       <p v-if="runOff" class="text-text-3 text-xs" data-testid="deploy.checks.run.disabledReason">
         {{ runOff }}
       </p>
       <template v-if="checks">
-        <ul
-          v-if="problems.length > 0"
-          class="divide-line-faint grid divide-y"
-          :aria-label="t('deploy.checks.problems')"
-        >
-          <li
-            v-for="check in problems"
-            :key="check.id"
-            class="flex min-h-14 items-start gap-3 py-2.5"
-            :data-testid="`deploy.checks.row.${check.id}`"
-          >
-            <span
-              class="mt-2 size-[7px] shrink-0 rounded-full"
-              :class="DOT[check.status]"
-              aria-hidden="true"
-            />
-            <span class="grid min-w-0 flex-1 gap-0.5">
-              <span class="text-text font-medium">
-                {{ t(`deploy.checks.id.${check.id}`) }}
-                <span class="sr-only">{{ t(`deploy.checks.status.${check.status}`) }}</span>
-              </span>
-              <span
-                class="text-text-2 font-mono text-xs break-words whitespace-pre-wrap"
-                v-text="check.detail"
-              />
-              <span
-                v-if="check.lock"
-                class="text-text-2 text-xs"
-                :data-testid="`deploy.checks.row.${check.id}.lock`"
-                >{{
-                  t('deploy.checks.lockHeld', {
-                    by: check.lock.by,
-                    state: t(`deploy.lockState.${check.lock.state}`),
-                    since: formatDateTime(check.lock.since),
-                  })
-                }}</span
-              >
-              <span v-if="check.hint" class="text-text-3 text-xs" v-text="check.hint" />
-              <span
-                v-if="check.id === 'lock' && lock?.breakable"
-                class="text-text-3 text-xs"
-                data-testid="deploy.checks.breakLockHint"
-                >{{ t('deploy.checks.breakLockHint') }}</span
-              >
-            </span>
-            <CommonButton
-              v-if="check.id === 'lock' && lock?.breakable"
-              size="sm"
-              variant="secondary"
-              data-testid="deploy.checks.breakLock"
-              @click="breakLock"
+        <ul v-if="problems.length > 0" class="grid gap-3" :aria-label="t('deploy.checks.problems')">
+          <li v-for="check in problems" :key="check.id" :data-testid="`deploy.checks.row.${check.id}`">
+            <CommonCard
+              class="flex-row items-start gap-3 px-4 py-3.5 ring-1"
+              :class="
+                check.status === 'fail' ? 'bg-danger-soft ring-danger/30' : 'bg-warning-soft ring-warning/30'
+              "
             >
-              {{ t('deploy.checks.breakLock') }}
-            </CommonButton>
+              <CommonIconTile :size="36" :tone="check.status === 'fail' ? 'danger' : 'warning'"
+                ><X aria-hidden="true"
+              /></CommonIconTile>
+              <span class="grid min-w-0 flex-1 gap-1">
+                <span class="text-text font-semibold">
+                  {{ t(`deploy.checks.id.${check.id}`) }}
+                  <span class="sr-only">{{ t(`deploy.checks.status.${check.status}`) }}</span>
+                </span>
+                <span
+                  class="text-text-2 font-mono text-xs break-words whitespace-pre-wrap"
+                  v-text="check.detail"
+                />
+                <span
+                  v-if="check.lock"
+                  class="text-text-2 text-xs"
+                  :data-testid="`deploy.checks.row.${check.id}.lock`"
+                  >{{
+                    t('deploy.checks.lockHeld', {
+                      by: check.lock.by,
+                      state: t(`deploy.lockState.${check.lock.state}`),
+                      since: formatDateTime(check.lock.since),
+                    })
+                  }}</span
+                >
+                <span v-if="check.hint" class="text-text-2 text-xs" v-text="check.hint" />
+                <span
+                  v-if="check.id === 'lock' && lock?.breakable"
+                  class="text-text-2 text-xs"
+                  data-testid="deploy.checks.breakLockHint"
+                  >{{ t('deploy.checks.breakLockHint') }}</span
+                >
+              </span>
+              <CommonButton
+                v-if="check.id === 'lock' && lock?.breakable"
+                size="sm"
+                data-testid="deploy.checks.breakLock"
+                @click="breakLock"
+              >
+                {{ t('deploy.checks.breakLock') }}
+              </CommonButton>
+            </CommonCard>
           </li>
         </ul>
-        <CommonMoreFold
-          v-if="passing.length > 0"
-          :label="t('deploy.checks.passFold', { n: passing.length }, passing.length)"
-          data-testid="deploy.checks.passed"
-        >
-          <ul class="grid gap-0.5" :aria-label="t('deploy.checks.passing')">
+        <CommonListCard v-if="passing.length > 0" :title="t('deploy.checks.passing')" :count="passing.length">
+          <ul>
             <li
-              v-for="check in passing"
+              v-for="check in passing.slice(0, SHOWN)"
               :key="check.id"
-              class="flex items-baseline gap-3 py-1 text-sm"
               :data-testid="`deploy.checks.row.${check.id}`"
             >
-              <span
-                class="bg-success size-[7px] shrink-0 translate-y-[-1px] rounded-full"
-                aria-hidden="true"
-              />
-              <span class="text-text">{{ t(`deploy.checks.id.${check.id}`) }}</span>
-              <span class="text-text-3 min-w-0 truncate font-mono text-xs" v-text="check.detail" />
+              <CommonListRow :title="t(`deploy.checks.id.${check.id}`)">
+                <template #lead>
+                  <CommonIconTile :size="30" tone="success"><Check aria-hidden="true" /></CommonIconTile>
+                </template>
+                <template v-if="check.detail" #meta>
+                  <CommonChip mono class="max-w-full">{{ check.detail }}</CommonChip>
+                </template>
+              </CommonListRow>
             </li>
           </ul>
-        </CommonMoreFold>
-        <p class="text-text-3 text-xs">{{ t('deploy.checks.readOnly') }}</p>
+          <CommonMoreFold
+            v-if="passing.length > SHOWN"
+            class="px-3 pt-1"
+            :label="t('deploy.checks.passFold', { n: passing.length - SHOWN }, passing.length - SHOWN)"
+            data-testid="deploy.checks.passed"
+          >
+            <ul>
+              <li
+                v-for="check in passing.slice(SHOWN)"
+                :key="check.id"
+                :data-testid="`deploy.checks.row.${check.id}`"
+              >
+                <CommonListRow :title="t(`deploy.checks.id.${check.id}`)">
+                  <template #lead>
+                    <CommonIconTile :size="30" tone="success"><Check aria-hidden="true" /></CommonIconTile>
+                  </template>
+                  <template v-if="check.detail" #meta>
+                    <CommonChip mono class="max-w-full">{{ check.detail }}</CommonChip>
+                  </template>
+                </CommonListRow>
+              </li>
+            </ul>
+          </CommonMoreFold>
+        </CommonListCard>
       </template>
     </section>
     <SmokeChecks history :environment-key="target.environmentKey" :deploy-id="liveDeployId(releases)" />
