@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { SqlEditor, type EditorSettings, type ExCommandEvent, type SqlEditorApi } from '@suite/sql-editor';
 import {
+  CommonCard,
   CommonNotice,
   CommonResizableHandle,
   CommonResizablePanel,
@@ -28,7 +29,8 @@ import Toolbar from './Toolbar.vue';
 
 // The query tab (WP 2.3 items 1–2): the page header (UI-4b: its name, where it runs, Run and the ··· menu), a
 // read-only notice, the toolbar, a file tab's bar and banners (database 1.x §6.1), a hand-off's banner (code C8b), and
-// the editor over the results (their status line first) in a split whose size persists in the tab payload.
+// the editor over the results (their status line first) in a split whose size persists in the tab payload. UI-21
+// (board NebQuery): the editor and the results each sit in a card.
 const props = defineProps<{ tab: TabOf<QueryTabPayload> }>();
 const { t } = useI18n();
 const shell = useShell();
@@ -113,7 +115,7 @@ function onLayout(sizes: number[]): void {
 <template>
   <div v-if="controller" class="flex h-full min-h-0 flex-col" data-testid="query.tab">
     <QueryHeader :tab="controller" :title="title" :title-is-name="titleIsName" />
-    <CommonNotice v-if="readOnly" class="mx-5 mb-1" data-testid="query.readOnlyBanner">
+    <CommonNotice v-if="readOnly" class="mx-8 mb-1" data-testid="query.readOnlyBanner">
       {{ t('query.readOnlyBanner') }}
     </CommonNotice>
     <Toolbar :tab="controller" />
@@ -123,14 +125,14 @@ function onLayout(sizes: number[]): void {
     <CommonResizablePanelGroup
       :key="orientation"
       :direction="orientation"
-      class="border-line-faint min-h-0 flex-1 border-t"
+      class="min-h-0 flex-1 px-8 pb-6"
       :data-orientation="orientation"
       data-testid="query.split"
       @layout="onLayout"
     >
       <CommonResizablePanel :default-size="payload?.split ?? 50" :min-size="10">
-        <div
-          class="h-full min-h-0"
+        <CommonCard
+          class="h-full min-h-0 gap-0 overflow-hidden py-2"
           data-testid="query.editor"
           @focusin="shell.context.set('focus', 'editor')"
           @keydown.capture="onEditorKey"
@@ -158,13 +160,18 @@ function onLayout(sizes: number[]): void {
             @format="formatTab(controller)"
             @ex-command="void onExCommand($event)"
           />
-        </div>
+        </CommonCard>
       </CommonResizablePanel>
-      <CommonResizableHandle with-handle data-testid="query.split.handle" />
+      <CommonResizableHandle
+        with-handle
+        :class="orientation === 'vertical' ? 'my-1.5' : 'mx-1.5'"
+        class="bg-transparent"
+        data-testid="query.split.handle"
+      />
       <CommonResizablePanel :min-size="10">
-        <div class="h-full min-h-0" data-testid="query.results">
+        <CommonCard class="h-full min-h-0 gap-0 overflow-hidden py-0" data-testid="query.results">
           <ResultsArea :tab="controller" :views="resultViews" />
-        </div>
+        </CommonCard>
       </CommonResizablePanel>
     </CommonResizablePanelGroup>
     <PendingEditsDialog :tab-id="controller.id" />

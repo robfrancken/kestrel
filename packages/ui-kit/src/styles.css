@@ -112,7 +112,7 @@
   --grid-selection: #0a0a0c0f;
   --grid-selection-border: #111113;
   --grid-active-cell: #111113;
-  --grid-dirty: #ca8a0433;
+  --grid-dirty: #fef3c7; /* board NebTable v2: a changed cell, amber */
   --grid-inserted: #16a34a26;
   --grid-deleted: #dc262626;
   --grid-null: #52525b;
@@ -274,7 +274,7 @@
   --grid-selection: #ffffff14;
   --grid-selection-border: #f4f4f5;
   --grid-active-cell: #f4f4f5;
-  --grid-dirty: #facc1538;
+  --grid-dirty: #78350f59;
   --grid-inserted: #4ade802e;
   --grid-deleted: #f8717138;
   --grid-null: #a3a3a8;

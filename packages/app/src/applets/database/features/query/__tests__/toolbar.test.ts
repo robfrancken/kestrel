@@ -21,6 +21,8 @@ describe('query header and toolbar', () => {
     const header = await waitFor('query.header');
     expect(primaryButtons(header).map((b) => b.getAttribute('data-testid'))).toEqual(['query.toolbar.run']);
     expect(byTestId('query.toolbar.run')?.textContent).toContain('Run');
+    // UI-21 (board NebQuery): Save sits beside Run, outlined, not in the ··· menu.
+    expect(byTestId('query.toolbar.save')?.getAttribute('data-variant')).toBe('outline');
     const toolbar = await waitFor('query.toolbar');
     expect(primaryButtons(toolbar)).toEqual([]);
     expect(toolbar.className).toContain('min-h-11');

@@ -3,6 +3,8 @@ import type { DeployRun } from '@suite/contracts';
 import {
   Activity,
   ArrowLeft,
+  ArrowRight,
+  Check,
   ChevronDown,
   Clock,
   Database,
@@ -14,6 +16,7 @@ import {
   RotateCw,
   Rocket,
   ShieldCheck,
+  TriangleAlert,
 } from '@lucide/vue';
 import {
   CommonBadge,
@@ -32,7 +35,6 @@ import {
   CommonListRow,
   CommonPageHeader,
   CommonStatTile,
-  CommonStatusLine,
   type CommonStatusTone,
 } from '@suite/ui-kit';
 import { computed, shallowRef, watch } from 'vue';
@@ -217,7 +219,10 @@ const review = computed(() =>
   >
     <CommonPageHeader :menu-label="t('deploy.plan.title', { ref: plan.ref, environment })">
       <template #lead>
-        <CommonIconTile applet="deploy" :size="44"><Rocket aria-hidden="true" /></CommonIconTile>
+        <CommonIconTile applet="deploy" :size="44">
+          <RotateCcw v-if="rollback" aria-hidden="true" />
+          <Rocket v-else aria-hidden="true" />
+        </CommonIconTile>
       </template>
       <template #breadcrumb>
         <CommonButton
@@ -282,7 +287,58 @@ const review = computed(() =>
       t(stale ? 'deploy.plan.changed' : 'deploy.plan.expired')
     }}</CommonNotice>
 
-    <div class="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="deploy.plan.stats">
+    <template v-if="rollback">
+      <div
+        class="grid items-center gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]"
+        data-testid="deploy.plan.rollbackFrom"
+      >
+        <CommonCard class="gap-2 px-4 py-3.5">
+          <span class="text-text-3 text-xs">{{ t('deploy.live.label') }}</span>
+          <span class="flex min-w-0 items-center gap-2">
+            <CommonIconTile :size="30" tone="success"><Check aria-hidden="true" /></CommonIconTile>
+            <span class="text-text min-w-0 truncate font-semibold">{{
+              plan.previous?.releaseId ?? t('deploy.toolbar.nothingLive')
+            }}</span>
+            <CommonChip v-if="plan.previous?.sha" mono>{{ shortSha(plan.previous.sha) }}</CommonChip>
+          </span>
+        </CommonCard>
+        <span
+          class="bg-neutral-soft text-text-2 grid size-8 place-items-center justify-self-center rounded-full"
+        >
+          <ArrowRight class="size-4" aria-hidden="true" />
+        </span>
+        <CommonCard class="gap-2 px-4 py-3.5">
+          <span class="text-text-3 text-xs">{{ t('deploy.plan.goesLive') }}</span>
+          <span class="flex min-w-0 items-center gap-2">
+            <CommonIconTile :size="30" applet="deploy"><Layers aria-hidden="true" /></CommonIconTile>
+            <span class="text-text min-w-0 truncate font-semibold">{{
+              plan.commit?.subject ?? plan.releaseId ?? plan.ref
+            }}</span>
+            <CommonChip v-if="plan.commit" mono>{{ shortSha(plan.commit.sha) }}</CommonChip>
+          </span>
+        </CommonCard>
+      </div>
+      <CommonCard class="px-2 py-2" data-testid="deploy.plan.happens">
+        <ol class="grid gap-0.5" data-testid="deploy.plan.steps">
+          <li
+            v-for="(step, n) in happens"
+            :key="`${step.key}-${n}`"
+            class="flex min-h-[38px] items-center gap-3 rounded-[10px] px-2.5 py-1.5 text-sm"
+            :data-testid="`deploy.plan.step.${step.key}`"
+          >
+            <span
+              class="border-line-strong size-[22px] shrink-0 rounded-full border-[1.5px]"
+              aria-hidden="true"
+            />
+            <span class="text-text-2 min-w-0 flex-1">{{ step.text }}</span>
+            <CommonBadge v-if="step.key === 'switch'" tone="success" :dot="false">{{
+              t('deploy.plan.instant')
+            }}</CommonBadge>
+          </li>
+        </ol>
+      </CommonCard>
+    </template>
+    <div v-else class="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="deploy.plan.stats">
       <CommonStatTile
         :value="commitCount"
         :label="t('deploy.plan.stat.commits', commitCount)"
@@ -309,7 +365,7 @@ const review = computed(() =>
 
     <RunServers v-if="run.servers.length > 0" :run="run" />
 
-    <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+    <div v-if="!rollback" class="grid items-start gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
       <CommonCard class="gap-3 px-5 py-4" data-testid="deploy.plan.happens">
         <h2 id="deploy-plan-happens" class="text-text text-sm font-semibold">
           {{ t('deploy.plan.whatHappens') }}
@@ -470,11 +526,19 @@ const review = computed(() =>
       </CommonListCard>
     </div>
 
-    <ul v-if="warnings.length > 0" class="grid gap-1.5" data-testid="deploy.plan.warnings">
-      <li v-for="warning in warnings" :key="warning" :data-testid="`deploy.plan.warning.${warning}`">
-        <CommonStatusLine tone="warning" class="text-text">{{
-          t(`deploy.warning.${warning}`)
-        }}</CommonStatusLine>
+    <ul
+      v-if="warnings.length > 0"
+      class="grid justify-items-start gap-1.5"
+      data-testid="deploy.plan.warnings"
+    >
+      <li
+        v-for="warning in warnings"
+        :key="warning"
+        class="bg-warning-soft text-warning flex items-center gap-2 rounded-[10px] px-3 py-2 text-xs font-medium"
+        :data-testid="`deploy.plan.warning.${warning}`"
+      >
+        <TriangleAlert class="size-3.5 shrink-0" aria-hidden="true" />
+        {{ t(`deploy.warning.${warning}`) }}
       </li>
     </ul>
 
