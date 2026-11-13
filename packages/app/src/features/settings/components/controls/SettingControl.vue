@@ -16,6 +16,8 @@ defineProps<{
   descriptor: ControlDescriptor;
   modelValue: unknown;
   invalid?: boolean;
+  /** A number's unit (Settings v2). */
+  unit?: string;
 }>();
 const emit = defineEmits<{ update: [value: unknown] }>();
 </script>
@@ -53,6 +55,7 @@ const emit = defineEmits<{ update: [value: unknown] }>();
     :min="descriptor.min"
     :max="descriptor.max"
     :invalid="invalid"
+    :unit="unit"
     @update="emit('update', $event)"
   />
   <TextControl

@@ -17,6 +17,8 @@ export interface SettingText {
   description(key: SettingKey): string;
   /** What doesn't fit the description's one sentence: edge cases, platform notes, examples; empty when none. */
   details(key: SettingKey): string;
+  /** A number's unit, shown in grey beside it ("px", "seconds"; Settings v2); empty when none. */
+  unit(key: SettingKey): string;
   title(section: SettingsSectionDefinition): string;
 }
 
@@ -49,6 +51,7 @@ export function useSettingText(): SettingText {
     label: (key) => message(`settings.setting.${key}.label`, key),
     description: (key) => message(`settings.setting.${key}.description`, ''),
     details: (key) => message(`settings.setting.${key}.details`, ''),
+    unit: (key) => message(`settings.setting.${key}.unit`, ''),
     title: (section) => message(section.title, section.title),
   };
 }

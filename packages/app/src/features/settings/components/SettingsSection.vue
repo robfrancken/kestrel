@@ -53,6 +53,7 @@ const moreLabel = computed(() =>
     :data-testid="`settings.section.${section.id}`"
   >
     <h3 v-if="heading" class="text-text-3 mb-0 text-xs font-medium">{{ heading }}</h3>
+    <LazyFeatureComponent v-if="section.preview && !searching" :loader="section.preview" />
     <LazyFeatureComponent v-if="section.component" :loader="section.component" />
     <template v-else>
       <CommonCard
