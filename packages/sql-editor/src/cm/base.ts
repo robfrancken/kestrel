@@ -1,4 +1,4 @@
-import { autocompletion, closeBrackets } from '@codemirror/autocomplete';
+import { autocompletion, closeBrackets, closeCompletion, completionStatus } from '@codemirror/autocomplete';
 import { history } from '@codemirror/commands';
 import {
   bracketMatching,
@@ -52,12 +52,25 @@ export const dialectExtensions = (dialect: SqlDialect): Extension => [
   sqlDialect.of(dialect),
 ];
 
+/**
+ * CodeMirror closes the completion list on blur only once it shows. A request still on its way when the editor loses
+ * the focus (Mod+Enter right after typing opens the values dialog) would open the list over an editor nobody is in,
+ * where it stays and covers the text once the focus comes back. Closing it on blur drops the request too.
+ */
+const dropPendingCompletionOnBlur = EditorView.domEventHandlers({
+  blur: (_event, view) => {
+    if (completionStatus(view.state) === 'pending') closeCompletion(view);
+  },
+});
+
 export const settingsExtensions = (settings: EditorSettings): Extension => [
   settings.lineNumbers ? [lineNumbers(), highlightActiveLineGutter()] : [],
   settings.wordWrap ? EditorView.lineWrapping : [],
   EditorState.tabSize.of(settings.tabSize),
   indentUnit.of(' '.repeat(Math.max(1, settings.tabSize))),
-  settings.autocomplete ? autocompletion({ override: [sqlCompletionSource, snippetSource] }) : [],
+  settings.autocomplete
+    ? [autocompletion({ override: [sqlCompletionSource, snippetSource] }), dropPendingCompletionOnBlur]
+    : [],
   themeExtensions(settings),
 ];
 
