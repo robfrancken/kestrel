@@ -1,0 +1,71 @@
+[
+  {
+    "at": "2026-11-14T10:00:00.001Z",
+    "approx": false,
+    "level": 1,
+    "message": "spawned: 'shop-worker_00' with pid 77",
+    "detail": null,
+    "unit": "shop-worker_00",
+    "fingerprint": null
+  },
+  {
+    "at": "2026-11-14T10:00:01.002Z",
+    "approx": false,
+    "level": 1,
+    "message": "success: shop-worker_00 entered RUNNING state, process has stayed up for > than 1 seconds (startsecs)",
+    "detail": null,
+    "unit": "shop-worker_00",
+    "fingerprint": null
+  },
+  {
+    "at": "2026-11-14T10:00:02.003Z",
+    "approx": false,
+    "level": 4,
+    "message": "exited: shop-worker_00 (exit status 1; not expected)",
+    "detail": null,
+    "unit": "shop-worker_00",
+    "fingerprint": {
+      "key": "8966d38498e32c0d3a67e32c51462e8e",
+      "title": "exited: shop-worker_<n> (exit status <n>; not expected)",
+      "culprit": null,
+      "release": null
+    }
+  },
+  {
+    "at": "2026-11-14T10:00:03.004Z",
+    "approx": false,
+    "level": 4,
+    "message": "gave up: shop-worker_00 entered FATAL state, too many start retries too quickly",
+    "detail": null,
+    "unit": "shop-worker_00",
+    "fingerprint": {
+      "key": "64edd46848962b8a22bef258c1ce85a7",
+      "title": "gave up: shop-worker_<n> entered FATAL state, too many start retries too quickly",
+      "culprit": null,
+      "release": null
+    }
+  },
+  {
+    "at": "2026-11-14T10:00:04.005Z",
+    "approx": false,
+    "level": 5,
+    "message": "Supervisor is running as root.  Privileges were not dropped because no user is specified in the config file.",
+    "detail": null,
+    "unit": null,
+    "fingerprint": {
+      "key": "1677d672b98b6418c3ca23edef6da086",
+      "title": "Supervisor is running as root.  Privileges were not dropped because no user is specified in the config file.",
+      "culprit": null,
+      "release": null
+    }
+  },
+  {
+    "at": "2026-11-14T10:00:05.006Z",
+    "approx": false,
+    "level": 3,
+    "message": "received SIGTERM indicating exit request",
+    "detail": null,
+    "unit": null,
+    "fingerprint": null
+  }
+]
