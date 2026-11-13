@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { RotateCw } from '@lucide/vue';
+import { Check, RotateCw, Server as ServerIcon } from '@lucide/vue';
 import {
   CommonBadge,
   CommonButton,
+  CommonChip,
   CommonDropdownMenuItem,
+  CommonIconTile,
   CommonPageHeader,
-  CommonStatusLine,
   CommonTabs,
   CommonTabsContent,
   CommonTabsList,
@@ -45,7 +46,7 @@ import SitesTab from './SitesTab.vue';
 import WorkersTab from './WorkersTab.vue';
 
 // The Server page (tab type `deploy.server`; design §4.1, plan PR 14; UI design pass v2, board OrbServer): the header
-// names the Server, whether it answered in a status line, its login and system as chips, and Run checks (the probe and
+// has the server tile, the Server's name, whether it answered as a badge, its login and system as chips, and Run checks (the probe and
 // the managed state again) as the main action, with Edit in Settings in its ··· menu. Then Overview, Provision (deploy
 // Phase 3), Sites, PHP, Services, Workers, Cron, Firewall, Backups, Heartbeats and Audit (deploy Phase 4), and
 // Activity. The deploys workbench mounts it once per Server; a payload with a job opens Activity at that job, and one
@@ -153,20 +154,14 @@ function refresh(): void {
           <template #title>
             <span data-testid="deploy.server.name">{{ server?.name ?? '' }}</span>
           </template>
+          <template #lead>
+            <CommonIconTile applet="deploy" :size="44"><ServerIcon aria-hidden="true" /></CommonIconTile>
+          </template>
           <template #status>
-            <div class="flex flex-wrap items-center gap-2">
-              <CommonStatusLine :tone="reach.tone" data-testid="deploy.server.reach">{{
-                reach.text
-              }}</CommonStatusLine>
-              <CommonBadge
-                variant="secondary"
-                class="font-mono font-normal"
-                data-testid="deploy.server.address"
-                >{{ address }}</CommonBadge
-              >
-              <CommonBadge v-if="page.probe?.os" variant="secondary" class="font-normal">{{
-                page.probe.os.pretty
-              }}</CommonBadge>
+            <div class="mt-0.5 flex flex-wrap items-center gap-1.5">
+              <CommonBadge :tone="reach.tone" data-testid="deploy.server.reach">{{ reach.text }}</CommonBadge>
+              <CommonChip mono data-testid="deploy.server.address">{{ address }}</CommonChip>
+              <CommonChip v-if="page.probe?.os">{{ page.probe.os.pretty }}</CommonChip>
               <EnvironmentBadge v-if="server" :environment="server.environment" :color="server.color" />
               <span v-if="page.probe" class="text-text-3 text-xs" data-testid="deploy.server.probedAt">{{
                 t('deploy.server.probedAt', { time: formatDateTime(page.probe.probedAt) })
@@ -187,10 +182,11 @@ function refresh(): void {
               @click="refresh"
             >
               <RotateCw
-                class="size-3.5"
-                :class="page.probing ? 'animate-spin motion-reduce:animate-none' : ''"
+                v-if="page.probing"
+                class="size-3.5 animate-spin motion-reduce:animate-none"
                 aria-hidden="true"
               />
+              <Check v-else class="size-3.5" aria-hidden="true" />
               {{ t('deploy.server.refresh') }}
             </CommonButton>
           </template>
