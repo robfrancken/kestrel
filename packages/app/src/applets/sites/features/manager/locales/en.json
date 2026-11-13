@@ -683,6 +683,7 @@
     },
     "home": {
       "none": "No site yet",
+      "stat": "Site running | Sites running",
       "running": "Running",
       "runningAt": "Running at {host}",
       "runningMany": "{count} sites running",

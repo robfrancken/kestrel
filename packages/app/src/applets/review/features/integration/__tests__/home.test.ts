@@ -22,6 +22,11 @@ describe("Home's review row", () => {
     await until(() => useToTestStore().items.length > 0);
     const count = useToTestStore().items.length;
     await until(() => state() === `${count} pull requests are waiting for you to test`);
+    expect(app.shell.home.tools.get('review')?.stat?.()).toEqual({
+      value: count,
+      label: 'Pull requests',
+      badge: { text: 'Waiting for you', tone: 'warning' },
+    });
   });
 
   it('says so when nothing waits', async () => {
@@ -30,6 +35,7 @@ describe("Home's review row", () => {
     useToTestStore().items = [];
     await settle();
     expect(state()).toBe('Nothing waiting for you to test');
+    expect(app.shell.home.tools.get('review')?.stat?.()).toEqual({ value: 0, label: 'Pull requests' });
   });
 
   it('asks for an account when there is none', async () => {
@@ -38,6 +44,7 @@ describe("Home's review row", () => {
     expect(app.shell.home.tools.get('review')?.state()?.text).toBe(
       'Add a GitHub account in Settings to see what waits for you',
     );
+    expect(app.shell.home.tools.get('review')?.stat?.()).toBeNull();
   });
 
   it('opens the applet', async () => {

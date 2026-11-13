@@ -218,6 +218,13 @@ describe('Home and the palette (§10.5)', () => {
       tone: 'success',
     });
     expect(row.notice?.()).toBeNull();
+    // The stat tile: how many main sites run, and where the first answers.
+    expect(row.stat?.()).toEqual({ value: 1, label: 'sites.home.stat {}', fact: 'shop.localhost:8180' });
+    expect(homeRow([site('shop', { projectId: SHOP })]).row.stat?.()).toEqual({
+      value: 0,
+      label: 'sites.home.stat {}',
+    });
+    expect(homeRow([site('blog', { state: 'running' })]).row.stat?.()).toBeNull();
     expect(homeRow([site('blog', { state: 'running' })]).row.state()?.text).toBe('sites.home.none {}');
     expect(homeRow([site('shop', { projectId: SHOP })]).row.state()).toEqual({
       text: 'sites.home.stopped {"count":1}',
@@ -238,6 +245,7 @@ describe('Home and the palette (§10.5)', () => {
     const { row } = homeRow([site('shop', { projectId: SHOP, state: 'running' })]);
     useWorkspaceStore().setActiveProject(null);
     expect(row.state()).toBeNull();
+    expect(row.stat?.()).toBeNull();
   });
 
   it('acts on the main site linked to the environment, never a branch site or another Project’s', () => {

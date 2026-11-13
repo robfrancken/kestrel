@@ -29,7 +29,15 @@ import {
 // Home (UI design pass §3): the Project and the applets' rows features contribute, and the window's start screen.
 
 const project = (over: Partial<HomeProjectDefinition> = {}): HomeProjectDefinition => ({
-  current: () => ({ name: 'shop', summary: '3 environments: Local, Staging and Production.' }),
+  current: () => ({
+    name: 'shop',
+    folder: '/Users/ana/Code/shop',
+    environments: [
+      { key: 'local', name: 'Local', tag: 'local', current: true },
+      { key: 'staging', name: 'Staging', tag: 'staging', current: false },
+      { key: 'production', name: 'Production', tag: 'production', current: false },
+    ],
+  }),
   openSettings: () => undefined,
   ...over,
 });
@@ -291,24 +299,71 @@ describe('the Home view', () => {
     expect(ran).toEqual([undefined]);
   });
 
-  it("shows the window's Project: its name, its environments in words and Project settings", async () => {
+  it("shows the window's Project: its name, its folder, how many environments, and the Project button", async () => {
     let opened = 0;
     app = await withHome(contribute(project({ openSettings: () => void opened++ })));
     expect(byTestId('home.empty')).toBeNull();
     expect(byTestId('home.title')?.closest('h1')).not.toBeNull();
     expect(byTestId('home.title')?.textContent).toBe('shop');
-    expect(byTestId('home.summary')?.textContent).toBe('3 environments: Local, Staging and Production.');
+    expect(byTestId('home.folder')?.textContent).toBe('/Users/ana/Code/shop');
+    expect(byTestId('home.summary')?.textContent?.trim()).toBe('3 environments');
     const settings = byTestId('home.action.projectSettings');
-    expect(settings?.textContent?.trim()).toBe('Project settings');
-    expect(settings?.getAttribute('data-variant')).toBe('secondary');
+    expect(settings?.textContent?.trim()).toBe('Project');
+    expect(settings?.getAttribute('data-variant')).toBe('outline');
     settings?.click();
     expect(opened).toBe(1);
+  });
+
+  it('shows one card per environment, the one you work in marked', async () => {
+    app = await withHome(contribute(project()));
+    const cards = [...document.querySelectorAll<HTMLElement>('[data-testid^="home.environment."]')].filter(
+      (el) => el.dataset['testid']?.split('.').length === 3,
+    );
+    expect(cards.map((card) => card.dataset['testid'])).toEqual([
+      'home.environment.local',
+      'home.environment.staging',
+      'home.environment.production',
+    ]);
+    expect(cards[0]?.textContent).toContain('Local');
+    expect(byTestId('home.environment.local.current')?.textContent?.trim()).toBe('Working here');
+    expect(byTestId('home.environment.staging.current')).toBeNull();
+  });
+
+  it('shows a stat tile for each applet that counts something, and it opens the applet', async () => {
+    app = await withHome(
+      contribute(
+        project(),
+        tool('database', {
+          stat: () => ({ value: 3, label: 'Databases', badge: { text: 'All reachable', tone: 'success' } }),
+        }),
+        tool('sites', { stat: () => ({ value: 1, label: 'Site running', fact: 'shop.localhost' }) }),
+      ),
+    );
+    const tiles = [...document.querySelectorAll<HTMLElement>('[data-testid^="home.stat."]')];
+    expect(tiles.map((tile) => tile.dataset['testid'])).toEqual(['home.stat.database', 'home.stat.sites']);
+    expect(tiles[0]?.textContent).toContain('3');
+    expect(tiles[0]?.textContent).toContain('Databases');
+    expect(tiles[0]?.querySelector('[data-tone="success"]')?.textContent?.trim()).toBe('All reachable');
+    expect(tiles[1]?.querySelector('[data-slot="chip"]')?.textContent).toBe('shop.localhost');
+    tiles[1]?.click();
+    await settle();
+    expect(app.shell.workspace.home).toBe(false);
+    expect(app.shell.workspace.activeApplet).toBe('sites');
+  });
+
+  it('shows no stat tiles when no applet counts anything', async () => {
+    app = await withHome(contribute(project(), tool('sites', { stat: () => null })));
+    expect(byTestId('home.stats')).toBeNull();
   });
 
   it('welcomes again once the Project goes', async () => {
     const shown = ref(true);
     app = await withHome(
-      contribute(project({ current: () => (shown.value ? { name: 'shop', summary: '' } : null) })),
+      contribute(
+        project({
+          current: () => (shown.value ? { name: 'shop', folder: '/shop', environments: [] } : null),
+        }),
+      ),
     );
     expect(byTestId('home.header')).not.toBeNull();
     shown.value = false;
@@ -324,18 +379,18 @@ describe('the Home view', () => {
         tool('sites', { state: () => ({ text: 'Running at shop.localhost', tone: 'success' }) }),
       ),
     );
-    expect(byTestId('home.section.tools')?.querySelector('h2')?.textContent?.trim()).toBe(
-      'Your tools for shop',
-    );
+    expect(byTestId('home.section.tools')?.querySelector('h2')?.textContent?.trim()).toBe('Jump back in');
     const rows = [...document.querySelectorAll<HTMLElement>('[data-testid^="home.tool."]')].filter(
       (el) => el.dataset['testid']?.split('.').length === 3,
     );
     expect(rows.map((row) => row.dataset['testid'])).toEqual(['home.tool.database', 'home.tool.sites']);
     expect(rows.map((row) => row.tagName)).toEqual(['BUTTON', 'BUTTON']);
     expect(rows[0]?.textContent).toContain(appletName('database'));
-    // No row from the applet: what it is for, without a dot.
+    // No row from the applet: what it is for, as a fact without a dot.
     expect(byTestId('home.tool.database.state')?.textContent).toBe(appletDescriptor('database'));
-    expect(byTestId('home.tool.database.state')?.querySelector('[data-slot="status-dot"]')).toBeNull();
+    expect(byTestId('home.tool.database.state')?.querySelector('[data-slot="badge-dot"]')).toBeNull();
+    // The applet's icon, in its tile.
+    expect(rows[0]?.querySelector('[data-slot="icon-tile"]')?.getAttribute('data-applet')).toBe('database');
     const sites = byTestId('home.tool.sites.state');
     expect(sites?.textContent?.trim()).toBe('Running at shop.localhost');
     expect(sites?.getAttribute('data-tone')).toBe('success');
@@ -388,7 +443,7 @@ describe('the Home view', () => {
     expect(byTestId('home.notice')?.textContent).toContain('A change waits for review.');
   });
 
-  it("shows the Project's recent work below the tools", async () => {
+  it("shows the Project's recent work after the tools", async () => {
     app = await withHome(contribute(project({ activity: () => import('./fixtures/HomeBody.vue') })));
     const body = await waitFor('test.body');
     expect(byTestId('home.section.tools')?.compareDocumentPosition(body)).toBe(

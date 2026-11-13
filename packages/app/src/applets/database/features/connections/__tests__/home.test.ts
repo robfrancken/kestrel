@@ -29,12 +29,14 @@ describe("Home's database row", () => {
     app = await mountConnections({ scenario: 'projects', settings: { 'labs.projects': true } });
     app.shell.workspace.setActiveProject({ projectId: PROJECT_IDS.shop, environmentKey: 'local' });
     expect(await stateOf(app)).toBe('3 databases');
+    expect(app.shell.home.tools.get('database')?.stat?.()).toEqual({ value: 3, label: 'Databases' });
   });
 
   it('says nothing of its own without a Project', async () => {
     app = await mountConnections({ scenario: 'projects', settings: { 'labs.projects': true } });
     await settle();
     expect(app.shell.home.tools.get('database')?.state()).toBeNull();
+    expect(app.shell.home.tools.get('database')?.stat?.()).toBeNull();
   });
 
   it("opens the connection form from the welcome's Add a database", async () => {

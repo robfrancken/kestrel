@@ -420,6 +420,7 @@
     },
     "home": {
       "state": "No databases linked yet | 1 database | {count} databases",
+      "stat": "Database | Databases",
       "via": "{address} via {host}"
     },
     "count": {
