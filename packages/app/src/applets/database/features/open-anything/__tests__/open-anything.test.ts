@@ -250,6 +250,11 @@ describe('on the shared palette frame', () => {
     expect(table?.closest('[role="group"]')?.getAttribute('aria-label')).toBe('Objects');
     expect(table?.querySelector('[data-testid="shared.palette.icon"]')).not.toBeNull();
     expect(table?.textContent).toContain('public · Table');
+    // v2 (board ShellOpen): the tile in the applet's accent, where and what on the right.
+    expect(table?.querySelector<HTMLElement>('[data-testid="shared.palette.icon"]')?.style.color).toContain(
+      '--applet-database',
+    );
+    expect(table?.lastElementChild?.textContent?.trim()).toBe('public · Table');
     expect([...(table?.querySelectorAll('[data-match]') ?? [])].map((m) => m.textContent)).toEqual([
       'ord',
       'it',
