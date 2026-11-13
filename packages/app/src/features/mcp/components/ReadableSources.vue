@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { Eye } from '@lucide/vue';
 import { MCP_SOURCES, type McpSource, type McpStatus } from '@suite/contracts';
-import { CommonSwitch } from '@suite/ui-kit';
+import { CommonSwitch, CommonCard } from '@suite/ui-kit';
 import { useI18n } from 'vue-i18n';
 
 // Also readable (plan §3.8 item 4, Q6): review findings, captured requests and deploy history, each off until turned
@@ -14,8 +15,10 @@ const CARRIES_ROWS: ReadonlySet<McpSource> = new Set(['findings', 'requests']);
 </script>
 
 <template>
-  <section class="flex flex-col gap-3" data-testid="mcp.sources">
-    <h4 class="text-text text-sm font-medium">{{ t('mcp.sources.heading') }}</h4>
+  <CommonCard class="gap-3 p-4" data-testid="mcp.sources">
+    <h4 class="text-text m-0 flex items-center gap-2 text-sm font-semibold">
+      <Eye class="text-text-3 size-4 shrink-0" aria-hidden="true" />{{ t('mcp.sources.heading') }}
+    </h4>
     <div v-for="source in MCP_SOURCES" :key="source" class="flex items-start gap-3">
       <CommonSwitch
         :id="`mcp-source-${source}`"
@@ -39,5 +42,5 @@ const CARRIES_ROWS: ReadonlySet<McpSource> = new Set(['findings', 'requests']);
         </p>
       </div>
     </div>
-  </section>
+  </CommonCard>
 </template>

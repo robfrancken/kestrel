@@ -1,16 +1,20 @@
 <script setup lang="ts">
 import {
-  CommonAlert,
-  CommonAlertDescription,
-  CommonAlertTitle,
   CommonBadge,
   CommonButton,
+  CommonCard,
+  CommonChip,
+  CommonIconTile,
+  CommonNotice,
+  CommonPageHeader,
+  CommonStatTile,
 } from '@suite/ui-kit';
-import { ClipboardCopy, SquareTerminal, TriangleAlert } from '@lucide/vue';
+import { ClipboardCheck, ClipboardCopy, List, SquareTerminal, TriangleAlert } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import EmptyState from '#app/shared/components/EmptyState.vue';
+import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
 import SqlPreview from '#app/shared/components/SqlPreview.vue';
 import { dialectOf } from '#app/shared/dialect';
 import { useConnectionsStore } from '#app/shell/stores/connections';
@@ -20,6 +24,9 @@ import type { SqlReviewPayload } from '../types';
 
 // The SQL review tab (deploy Phase 2 plan §3.8): the banner that says where this SQL runs, each statement read-only
 // with its flags, and Copy and Open as a query. There is no Run. The SQL is text in a read-only editor, never HTML.
+// UI-27 (board NebSqlReview): a page header (a tile, where it comes from as a chip, the environment), the blue
+// "runs on deploy" strip, stat tiles for the statements and the flagged ones, and a numbered card per statement, a
+// flagged one ringed red with its flags as badges.
 const props = defineProps<{ tab: { id: string; payload: SqlReviewPayload } }>();
 const { t } = useI18n();
 const shell = useShell();
@@ -55,71 +62,102 @@ async function openAsQuery(): Promise<void> {
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 flex-col gap-3 overflow-auto p-3" data-testid="sqlReview.tab">
-    <header class="flex flex-wrap items-center gap-2">
-      <h2 class="text-sm font-semibold">{{ t('sqlReview.tab.title') }}</h2>
-      <span v-if="payload.context" class="text-muted-foreground text-sm" data-testid="sqlReview.context">
-        {{ payload.context }}
-      </span>
-      <span class="text-muted-foreground text-sm" data-testid="sqlReview.summary">
-        {{ t('sqlReview.summary', { count: statements.length, flagged }, statements.length) }}
-      </span>
-      <div class="ml-auto flex gap-2">
+  <div class="flex h-full min-h-0 flex-col gap-4 overflow-auto px-8 pt-7 pb-8" data-testid="sqlReview.tab">
+    <CommonPageHeader :menu-label="t('sqlReview.tab.title')">
+      <template #lead>
+        <CommonIconTile :size="44" applet="database"><ClipboardCheck aria-hidden="true" /></CommonIconTile>
+      </template>
+      <template #title>{{ t('sqlReview.tab.title') }}</template>
+      <template #status>
+        <div class="flex flex-wrap items-center gap-2">
+          <CommonChip v-if="payload.context" mono translate="no" data-testid="sqlReview.context">{{
+            payload.context
+          }}</CommonChip>
+          <EnvironmentBadge
+            v-if="connection"
+            :environment="connection.environment"
+            :color="connection.color"
+          />
+          <span class="sr-only" data-testid="sqlReview.summary">{{
+            t('sqlReview.summary', { count: statements.length, flagged }, statements.length)
+          }}</span>
+        </div>
+      </template>
+      <template #actions>
         <CommonButton variant="outline" data-testid="sqlReview.copy" @click="copy">
-          <ClipboardCopy class="size-4" aria-hidden="true" />
+          <ClipboardCopy aria-hidden="true" />
           {{ t('sqlReview.copy') }}
         </CommonButton>
-        <CommonButton
-          variant="outline"
-          :disabled-reason="openBlocked"
-          data-testid="sqlReview.openAsQuery"
-          @click="openAsQuery"
-        >
-          <SquareTerminal class="size-4" aria-hidden="true" />
+        <CommonButton :disabled-reason="openBlocked" data-testid="sqlReview.openAsQuery" @click="openAsQuery">
+          <SquareTerminal aria-hidden="true" />
           {{ t('sqlReview.openAsQuery') }}
         </CommonButton>
-      </div>
-    </header>
+      </template>
+    </CommonPageHeader>
 
-    <CommonAlert data-testid="sqlReview.banner">
-      <TriangleAlert class="size-4" aria-hidden="true" />
-      <CommonAlertTitle>{{ t('sqlReview.banner.title') }}</CommonAlertTitle>
-      <CommonAlertDescription>{{ t('sqlReview.banner.description') }}</CommonAlertDescription>
-    </CommonAlert>
+    <CommonNotice tone="info" class="self-start" data-testid="sqlReview.banner">
+      <span :title="t('sqlReview.banner.description')">{{ t('sqlReview.banner.title') }}</span>
+      <span class="sr-only">{{ t('sqlReview.banner.description') }}</span>
+    </CommonNotice>
 
-    <CommonAlert v-if="payload.connectionId === null" data-testid="sqlReview.noConnection">
-      <CommonAlertDescription>{{ t('sqlReview.noConnection') }}</CommonAlertDescription>
-    </CommonAlert>
+    <CommonNotice v-if="payload.connectionId === null" tone="needsYou" data-testid="sqlReview.noConnection">
+      {{ t('sqlReview.noConnection') }}
+    </CommonNotice>
 
     <EmptyState v-if="statements.length === 0" :title="t('sqlReview.empty')" />
 
-    <ol v-else class="flex flex-col gap-3" :aria-label="t('sqlReview.statements')">
-      <li
-        v-for="statement in statements"
-        :key="statement.index"
-        class="flex flex-col gap-1"
-        data-testid="sqlReview.statement"
-        :data-flagged="statement.reasons.length > 0 ? 'true' : 'false'"
-      >
-        <div class="flex flex-wrap items-center gap-2 text-xs">
-          <span class="text-muted-foreground">{{
-            t('sqlReview.statement', { n: statement.index + 1 })
-          }}</span>
-          <CommonBadge
-            v-for="reason in statement.reasons"
-            :key="reason"
-            variant="destructive"
-            data-testid="sqlReview.flag"
+    <template v-else>
+      <div class="grid grid-cols-2 gap-3">
+        <CommonStatTile
+          :value="statements.length"
+          :label="t('sqlReview.stat.statements')"
+          applet="database"
+          data-testid="sqlReview.stat.statements"
+        >
+          <template #icon><List aria-hidden="true" /></template>
+        </CommonStatTile>
+        <CommonStatTile
+          :value="flagged"
+          :label="t('sqlReview.stat.flagged')"
+          :tone="flagged > 0 ? 'danger' : 'neutral'"
+          data-testid="sqlReview.stat.flagged"
+        >
+          <template #icon><TriangleAlert aria-hidden="true" /></template>
+        </CommonStatTile>
+      </div>
+      <ol class="m-0 flex list-none flex-col gap-3 p-0" :aria-label="t('sqlReview.statements')">
+        <li
+          v-for="statement in statements"
+          :key="statement.index"
+          data-testid="sqlReview.statement"
+          :data-flagged="statement.reasons.length > 0 ? 'true' : 'false'"
+        >
+          <CommonCard
+            class="gap-3 px-4 py-4"
+            :class="statement.reasons.length > 0 ? 'shadow-[0_0_0_1.5px_var(--danger)]' : ''"
           >
-            {{ t(`sqlReview.reason.${reason}`) }}
-          </CommonBadge>
-        </div>
-        <SqlPreview
-          :sql="statement.text"
-          :dialect="dialect"
-          :label="t('sqlReview.statement', { n: statement.index + 1 })"
-        />
-      </li>
-    </ol>
+            <div class="flex flex-wrap items-center gap-2">
+              <CommonChip mono :aria-label="t('sqlReview.statement', { n: statement.index + 1 })">{{
+                statement.index + 1
+              }}</CommonChip>
+              <span class="flex-1" />
+              <CommonBadge
+                v-for="reason in statement.reasons"
+                :key="reason"
+                tone="danger"
+                data-testid="sqlReview.flag"
+              >
+                {{ t(`sqlReview.reason.${reason}`) }}
+              </CommonBadge>
+            </div>
+            <SqlPreview
+              :sql="statement.text"
+              :dialect="dialect"
+              :label="t('sqlReview.statement', { n: statement.index + 1 })"
+            />
+          </CommonCard>
+        </li>
+      </ol>
+    </template>
   </div>
 </template>

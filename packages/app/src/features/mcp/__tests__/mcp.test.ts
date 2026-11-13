@@ -154,6 +154,15 @@ const accessOf = async (id: string): Promise<McpAccess | undefined> =>
   (await app!.mock.createClient().mcp.access.list()).find((a) => a.connectionId === id);
 
 describe('Settings → Agents', () => {
+  it('leads with the master switch as a card, and groups the rest in cards (Settings v2, board SetAgents)', async () => {
+    await openAgents();
+    const bridge = byTestId('mcp.bridge');
+    expect(bridge?.getAttribute('data-slot')).toBe('card');
+    expect(bridge?.querySelector('[data-slot="icon-tile"]')).not.toBeNull();
+    for (const id of ['mcp.connections', 'mcp.token', 'mcp.limits'])
+      expect(byTestId(id)?.getAttribute('data-slot'), id).toBe('card');
+  });
+
   it('turns the bridge on and off, saying whether it listens', async () => {
     const opened = await openAgents();
     expect(text('mcp.bridge.status')).toContain(t.bridge.off);
