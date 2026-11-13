@@ -2,14 +2,14 @@ import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-import type { CoreEvents, PromptRequest } from '@suite/contracts';
+import type { CoreEvents } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 import type { Page } from '@playwright/test';
 
 import { expect, reloadApp, test } from '../fixtures/app';
 import type { PickPaths } from '../fixtures/dialogs';
 import { pagesFor } from '../pages';
-import { userFolder } from './helpers';
+import { confirmPrompts, userFolder } from './helpers';
 
 // Capture and snapshot design §8.4 (WP 13.20e, SITES-20): the request inspector against the real core. A plain PHP
 // site started and opened through the router is recorded: its request shows in the Requests tab with its status, the
@@ -146,17 +146,6 @@ function laravelRepository(name: string): string {
     ].join('\n'),
   );
   return root;
-}
-
-/** Confirms what the ladder asks this client, as a person would. */
-function confirmPrompts(core: CoreClient): () => void {
-  return core.on('prompt.request', (request: PromptRequest) => {
-    if (request.kind === 'confirm')
-      void core.prompts.respond({
-        promptId: request.promptId,
-        response: { kind: 'confirm', confirmed: true, typedText: request.typed?.expected ?? '' },
-      });
-  });
 }
 
 /** Applies a branch plan and resolves with the run's finished event. */

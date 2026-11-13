@@ -70,11 +70,14 @@ export class ReviewApplet {
     return this.page.getByTestId(`review.pulls.item.${number}`);
   }
 
-  /** Opens a pull request's page from the list (going back to the list first from another one's page). */
+  /**
+   * Opens a pull request's page from the list (going back to the list first from another one's page). The header
+   * numbers it as its host does: #128 on GitHub, !12 for a GitLab merge request.
+   */
   async open(number: number): Promise<void> {
     await this.backToList();
     await this.item(number).click();
-    await expect(this.header).toContainText(`#${number}`);
+    await expect(this.header).toContainText(new RegExp(`[#!]${number}\\b`));
   }
 
   /** Starts a session at the pull request's head, or carries on with the current one. */
@@ -240,10 +243,13 @@ export class ReviewApplet {
     return this.page.getByTestId('review.window.strip');
   }
 
-  /** Open in review window, from the target bar; the strip shows while the window is open. */
+  /**
+   * Open in review window, from the target bar; the strip shows once the window is open. Opening starts the core's
+   * proxy, then main's window and its debugger, so it gets the time main's overlay window gets.
+   */
   async openWindow(): Promise<void> {
     await this.page.getByTestId('review.target.openWindow').click();
-    await expect(this.strip).toBeVisible();
+    await expect(this.strip).toBeVisible({ timeout: 20_000 });
   }
 
   /** The strip's Blocked (n) list, opened. */
