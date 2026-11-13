@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { CommonButton, CommonPageHeader, CommonStatusLine } from '@suite/ui-kit';
-import { Check } from '@lucide/vue';
+import { CommonButton, CommonCard, CommonChip, CommonIconTile, CommonPageHeader } from '@suite/ui-kit';
+import { ArrowRight, Check, Upload } from '@lucide/vue';
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
 import { dialectOf } from '#app/shared/dialect';
 import { ReviewDialog, type ReviewLabels } from '#app/shared/edits';
 import { useConnectionsStore } from '#app/shell/stores/connections';
@@ -140,6 +141,9 @@ async function commit(): Promise<void> {
 <template>
   <div class="flex h-full min-h-0 flex-col overflow-auto" data-testid="transfer.import.page">
     <CommonPageHeader :menu-label="t('transfer.import.title')" class="px-6 pt-5 pb-3">
+      <template #lead>
+        <CommonIconTile :size="44" applet="database"><Upload aria-hidden="true" /></CommonIconTile>
+      </template>
       <template v-if="initialRef" #breadcrumb>
         <span translate="no">{{ initialRef.name }}</span>
       </template>
@@ -151,43 +155,50 @@ async function commit(): Promise<void> {
         }}</span>
       </template>
       <template #status>
-        <CommonStatusLine>{{ t('transfer.import.page.status') }}</CommonStatusLine>
+        <div class="flex flex-wrap items-center gap-2" data-testid="transfer.import.status">
+          <CommonChip v-if="config" translate="no">{{ config.name }}</CommonChip>
+          <EnvironmentBadge v-if="config" :environment="config.environment" :color="config.color" />
+          <span class="text-text-2 text-xs">{{ t('transfer.import.page.status') }}</span>
+        </div>
       </template>
     </CommonPageHeader>
 
     <form class="flex max-w-[52rem] flex-col gap-5 px-6 pb-6" @submit.prevent="primary">
-      <ol
-        class="flex flex-col gap-2"
-        :aria-label="t('transfer.import.page.steps')"
-        data-testid="transfer.import.step"
-      >
-        <li
-          v-for="(each, index) in STAGES"
-          :key="each.id"
-          class="flex items-center gap-2.5"
-          :class="index < stage ? 'text-text-2' : index === stage ? 'text-text font-medium' : 'text-text-3'"
-          :aria-current="index === stage ? 'step' : undefined"
-          :data-testid="`transfer.import.stage.${each.id}`"
+      <CommonCard class="px-5 py-4">
+        <ol
+          class="m-0 flex list-none flex-wrap items-center gap-3 p-0"
+          :aria-label="t('transfer.import.page.steps')"
+          data-testid="transfer.import.step"
         >
-          <span
-            aria-hidden="true"
-            class="flex size-[22px] shrink-0 items-center justify-center rounded-full text-xs"
-            :class="
-              index < stage
-                ? 'bg-success-soft text-success'
-                : index === stage
-                  ? 'bg-primary text-primary-foreground'
-                  : 'bg-surface-3 text-text-3'
-            "
+          <li
+            v-for="(each, index) in STAGES"
+            :key="each.id"
+            class="flex min-w-0 items-center gap-2.5 not-last:flex-1"
+            :class="index < stage ? 'text-text-2' : index === stage ? 'text-text font-medium' : 'text-text-3'"
+            :aria-current="index === stage ? 'step' : undefined"
+            :data-testid="`transfer.import.stage.${each.id}`"
           >
-            <Check v-if="index < stage" class="size-3" />
-            <template v-else>{{ index + 1 }}</template>
-          </span>
-          <span translate="no">{{
-            index < stage ? doneText(index) : t(`transfer.import.page.stage.${each.id}`)
-          }}</span>
-        </li>
-      </ol>
+            <span
+              aria-hidden="true"
+              class="flex size-[22px] shrink-0 items-center justify-center rounded-full text-xs"
+              :class="
+                index < stage
+                  ? 'bg-success-soft text-success'
+                  : index === stage
+                    ? 'bg-primary text-primary-foreground'
+                    : 'bg-surface-3 text-text-3'
+              "
+            >
+              <Check v-if="index < stage" class="size-3" />
+              <template v-else>{{ index + 1 }}</template>
+            </span>
+            <span class="truncate" translate="no">{{
+              index < stage ? doneText(index) : t(`transfer.import.page.stage.${each.id}`)
+            }}</span>
+            <span v-if="index < STAGES.length - 1" class="bg-line h-px min-w-6 flex-1" aria-hidden="true" />
+          </li>
+        </ol>
+      </CommonCard>
 
       <FileStep v-if="step === 'file'" :wizard="wizard" />
       <PreviewStep v-else-if="step === 'preview'" :wizard="wizard" />
@@ -214,7 +225,7 @@ async function commit(): Promise<void> {
         <CommonButton
           v-if="step !== 'file'"
           type="button"
-          variant="secondary"
+          variant="outline"
           :disabled="busy"
           data-testid="transfer.import.back"
           @click="wizard.back()"
@@ -226,7 +237,7 @@ async function commit(): Promise<void> {
           :disabled="!canContinue"
           :disabled-reason="continueBlocked"
           data-testid="transfer.import.next"
-          >{{ nextLabel }}</CommonButton
+          ><ArrowRight aria-hidden="true" />{{ nextLabel }}</CommonButton
         >
         <CommonButton
           v-else
