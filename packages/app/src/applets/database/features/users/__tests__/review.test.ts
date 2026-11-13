@@ -82,7 +82,9 @@ describe('review and apply', () => {
     await until(() => tab.changes.value.length === 0);
     expect(asked).toEqual([expect.objectContaining({ origin: 'admin', action: 'Apply 1 statement' })]);
     expect(tab.box.size).toBe(0);
-  });
+    // A fresh users tab plus the review's and the apply's round trips: past 5 s on a loaded machine (daily run of
+    // 2026-11-14), as the first test; the checks stay as they are.
+  }, 15_000);
 
   it('asks for the typed name before a revoke on production', async () => {
     app = await mountUsers();
