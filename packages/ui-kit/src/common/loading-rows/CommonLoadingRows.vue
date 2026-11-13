@@ -35,7 +35,9 @@ const WIDTHS = ['w-2/5', 'w-1/3', 'w-1/2', 'w-1/4'];
       class="flex h-14 items-center gap-3"
       aria-hidden="true"
     >
-      <CommonSkeleton data-slot="loading-row-tile" class="size-9 shrink-0 rounded-[10px]" />
+      <!-- Marked with its own attribute: a data-slot here would replace the skeleton's, and with it the rule that stops
+           the skeleton pulsing (styles.css). -->
+      <CommonSkeleton data-loading-row-tile class="size-9 shrink-0 rounded-[10px]" />
       <span class="flex min-w-0 flex-1 flex-col gap-2">
         <CommonSkeleton class="h-3" :class="WIDTHS[(index - 1) % WIDTHS.length]" />
         <CommonSkeleton class="h-2.5 w-1/5" />

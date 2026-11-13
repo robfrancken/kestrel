@@ -1,7 +1,14 @@
+import { readdirSync } from 'node:fs';
+
 import { expect, test } from '@playwright/test';
 
 import { BUILTIN_THEMES } from '../src/themes';
 import { startGallery, type Gallery } from './gallery-server';
+
+/** One section per demo file (src/gallery/demos.ts), so a new part's demo needs no edit here. */
+const FAMILIES = readdirSync(new URL('../src/gallery/demos/', import.meta.url)).filter((file) =>
+  file.endsWith('Demo.vue'),
+).length;
 
 let gallery: Gallery;
 let baseUrl: string;
@@ -30,7 +37,7 @@ for (const { id: theme, kind } of Object.values(BUILTIN_THEMES)) {
 
       await page.goto(`${baseUrl}?theme=${theme}&shape=${shape}`);
       await expect(page.getByTestId('gallery.ready')).toBeVisible();
-      await expect(page.locator('section[data-testid^="gallery."]')).toHaveCount(75);
+      await expect(page.locator('section[data-testid^="gallery."]')).toHaveCount(FAMILIES);
       expect(await page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(
         kind === 'dark',
       );
