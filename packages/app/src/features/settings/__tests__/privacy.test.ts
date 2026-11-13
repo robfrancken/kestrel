@@ -32,9 +32,21 @@ describe('privacy section', () => {
   it('states plainly what the app sends', async () => {
     app = await mountSettingsApp();
     await openPrivacy(app);
-    expect(byTestId('settings.privacy.statement')?.textContent?.trim()).toBe(
+    // Settings v2 (board SetPrivacy): a green card says it in five words, the whole statement its tooltip.
+    const statement = byTestId('settings.privacy.statement');
+    expect(statement?.textContent).toContain('Sends nothing about you');
+    expect(statement?.querySelector('[title]')?.getAttribute('title')).toBe(
       `${brand.name} has no telemetry. It connects only to what you configured or explicitly started: your databases, your SSH hosts and Servers, and GitHub to check for updates (if enabled). Settings → Network lists every host it has connected to.`,
     );
+  });
+
+  it('goes to Network from the green card', async () => {
+    app = await mountSettingsApp();
+    await openPrivacy(app);
+    const run = vi.spyOn(app.shell.commands, 'execute');
+    byTestId('settings.privacy.network')?.click();
+    await settle();
+    expect(run).toHaveBeenCalledWith('settings.open', { section: 'network' });
   });
 
   it('changes the log level', async () => {

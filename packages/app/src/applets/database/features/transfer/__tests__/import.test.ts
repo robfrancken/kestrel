@@ -74,6 +74,9 @@ describe('import wizard: file and preview', () => {
   it('starts on the file step and needs a path to continue', async () => {
     await openWizard(CONNECTION_IDS.prodEu);
     expect(byTestId('transfer.import.stage.file')?.getAttribute('aria-current')).toBe('step');
+    // UI-27 (board NebImport): the steps run across a card, under a header tile.
+    expect(byTestId('transfer.import.step')?.closest('[data-slot="card"]')).not.toBeNull();
+    expect(byTestId('transfer.import.page')?.querySelector('[data-slot="icon-tile"]')).not.toBeNull();
     expect(off('transfer.import.next')).toBe(true);
     await type('transfer.import.file', '/data/people.csv');
     expect(off('transfer.import.next')).toBe(false);
@@ -181,6 +184,18 @@ describe('import wizard: target and mapping', () => {
     // No column called "name" or "signed_up": skipped until the user maps them.
     expect(value('transfer.import.mapping.1')).toBe('');
     expect(value('transfer.import.mapping.3')).toBe('');
+    // UI-27 (board NebImport): a badge says how each column was matched, and the tiles count them.
+    const badge = (i: number): string =>
+      byTestId(`transfer.import.mapping.${i}.how`)?.textContent?.trim() ?? '';
+    expect([badge(0), badge(1), badge(2), badge(3)]).toEqual(['By name', 'Left out', 'By name', 'Left out']);
+    await type('transfer.import.mapping.1', 'email');
+    expect(badge(1)).toBe('You chose');
+    const stat = (id: string): string =>
+      byTestId(`transfer.import.stat.${id}`)
+        ?.querySelector('[data-slot="stat-tile-value"]')
+        ?.textContent?.trim() ?? '';
+    expect(stat('matched')).toBe('4 → 3');
+    expect(stat('leftOut')).toBe('1');
   });
 
   it('sends the edited table definition and skips unmapped columns', async () => {
