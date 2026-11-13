@@ -159,7 +159,9 @@ test('runs code on a Project environment, asks and dry-runs in production, cance
   await reloadApp(page);
   await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId(`projects.picker.project.${projectId}`).click();
-  await expect(page.getByTestId('projects.picker.trigger')).toHaveAccessibleName(/environment: Local/);
+  await expect(page.getByTestId('projects.environment.trigger')).toHaveAccessibleName(
+    'Environment: Local (Local)',
+  );
 
   const { code } = pagesFor(page);
   await code.show();
@@ -222,7 +224,9 @@ test('the query lens and graded safety on the fixture app', async ({ page, core 
   await reloadApp(page);
   await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId(`projects.picker.project.${projectId}`).click();
-  await expect(page.getByTestId('projects.picker.trigger')).toHaveAccessibleName(/environment: Local/);
+  await expect(page.getByTestId('projects.environment.trigger')).toHaveAccessibleName(
+    'Environment: Local (Local)',
+  );
 
   const { code } = pagesFor(page);
   await code.show();
@@ -334,7 +338,9 @@ test('explains a captured query, opens failing SQL, and compares and exports run
   await reloadApp(page);
   await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId(`projects.picker.project.${projectId}`).click();
-  await expect(page.getByTestId('projects.picker.trigger')).toHaveAccessibleName(/environment: Local/);
+  await expect(page.getByTestId('projects.environment.trigger')).toHaveAccessibleName(
+    'Environment: Local (Local)',
+  );
 
   const { code } = pagesFor(page);
   await code.show();

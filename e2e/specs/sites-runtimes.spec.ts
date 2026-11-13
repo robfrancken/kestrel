@@ -77,8 +77,11 @@ test(
     const projectId = (await core.projects.create({ rootPath: root })).id;
     await reloadApp(page);
     await page.getByTestId('projects.picker.trigger').click();
-    await page.getByTestId(`projects.picker.project.${projectId}`).click();
-    await expect(page.getByTestId('projects.picker.trigger')).toHaveAccessibleName(/environment: Local/);
+    const item = page.getByTestId(`projects.picker.project.${projectId}`);
+    const name = (await item.innerText()).trim();
+    await item.click();
+    // A Local-only Project has no environment switcher, so the Project's name says the pick took.
+    await expect(page.getByTestId('projects.switcher.name')).toHaveText(name);
     const { sites } = pagesFor(page);
     await sites.show();
     await sites.addActiveProject('PHP');

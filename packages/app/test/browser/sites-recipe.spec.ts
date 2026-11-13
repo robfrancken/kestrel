@@ -30,8 +30,11 @@ async function openSites(
   await openApp(page, app, { scenario: 'sites', settings: options.settings ?? {} });
   if (options.project) {
     await page.getByTestId('projects.picker.trigger').click();
-    await page.getByTestId(`projects.picker.project.${options.project}`).click();
-    await expect(page.getByTestId('projects.picker.trigger')).toHaveAccessibleName(/environment: Local/);
+    const item = page.getByTestId(`projects.picker.project.${options.project}`);
+    const name = (await item.innerText()).trim();
+    await item.click();
+    // The environment switcher shows only when there is a choice (not for broken), so the Project's name says the pick took.
+    await expect(page.getByTestId('projects.switcher.name')).toHaveText(name);
   }
   await page.getByTestId('shell.switcher.sites').click();
   await expect(page.getByTestId('sites.sidebar')).toBeVisible();
