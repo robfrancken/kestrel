@@ -17,12 +17,15 @@ The window opens beside the app window, titled after the pull request, such as *
 
 While the window is open, a strip above the checklist drives it:
 
-- **Back**, **Forward**, **Reload**, and the address with **Go** (or <kbd>↩</kbd> / <kbd>Enter</kbd>). The address shows each query value as `…`.
-- **Capture**: see [Captures](#captures).
-- **Blocked (3)**: the hosts the page tried to reach and couldn't, each with how many times. See [Allow a host](#allow-a-host).
+- **Back**, **Forward**, **Reload**, and the address with **Go** (or <kbd>↩</kbd> / <kbd>Enter</kbd>), with a lock for an `https://` address. The address shows each query value as `…`.
+- A badge such as **#128 · step 5** names the step a screenshot or finding goes to: the step you last worked on, else the first without a result.
+- **Screenshot**: see [Captures](#captures).
+- **File a finding** files one from that step. See [Findings](./findings.md).
 - **Close** closes the window.
 
-An address the window may not reach yet says so, such as **This window may not reach cdn.example.com yet. Allow it from Blocked first.** If the page stops responding, the strip says **The page stopped responding.**, with **Reload**.
+Under it, while the page has tried to reach hosts it couldn't, an amber line says how many, such as **3 hosts blocked**, with the first few hosts. Click it, or **Allow…**, for the list, each with how many times. See [Allow a host](#allow-a-host).
+
+An address the window may not reach yet says so, such as **This window may not reach cdn.example.com yet. Allow it from the blocked hosts first.** If the page stops responding, the strip says **The page stopped responding.**, with **Reload**.
 
 ## What the site can reach
 
@@ -39,7 +42,7 @@ The site can't use your camera, microphone, location, notifications, clipboard, 
 
 ### Allow a host
 
-Open **Blocked (n)** and choose, for each host:
+Click **Allow…** on the amber line and choose, for each host:
 
 - **Allow for this window**: until the window closes.
 - **Always allow for acme/shop**: for every review window of the repository from now on. Hosts on your computer can only be allowed per window.
@@ -50,7 +53,7 @@ A port that usually belongs to a database or a service, such as `3306` or `8025`
 
 ## Captures
 
-**Capture** takes, for one step:
+**Screenshot** takes, for one step:
 
 - a screenshot of the visible page, added to the step's [screenshots](./evidence.md);
 - the console (messages, errors, and the browser's own warnings) and the network requests since the last capture.
@@ -82,11 +85,13 @@ Captures stay on your computer. What you post counts them per step, such as `1 c
 
 ## A mock-up over the site
 
-In [design mode](./modes.md#design-mode), the strip also offers **Overlay a mock-up…**: pick a PNG, JPEG or WebP image, such as a design export, and {brand} shows it over the site, without stopping your clicks or scrolling from reaching it.
+In [design mode](./modes.md#design-mode), an **Overlay** panel beside the strip offers **Overlay a mock-up…**: pick a PNG, JPEG or WebP image, such as a design export, and {brand} shows it over the site, without stopping your clicks or scrolling from reaching it.
 
+- The panel names the image's file, and the eye hides or shows it (or <kbd>O</kbd>).
 - **Opacity** fades it, from 10% to 90%.
-- The arrow keys, with the overlay's controls in focus, nudge it a pixel at a time, or 10 with <kbd>⇧</kbd>.
+- **Normal** or **Difference** chooses how it blends with the page.
+- The arrow keys, with the panel in focus, nudge it a pixel at a time, or 10 with <kbd>⇧</kbd>.
 - **Follow the page** keeps it aligned as the page scrolls.
-- **Another mock-up…** replaces it, and **Remove** takes it away.
+- **Pick another** replaces it, and **Remove** takes it away.
 
 The image is shown and never stored, posted, or shown to the site.

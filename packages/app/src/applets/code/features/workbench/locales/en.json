@@ -425,7 +425,12 @@
       }
     },
     "settings": {
-      "title": "{applet.code}"
+      "title": "{applet.code}",
+      "heading": {
+        "running": "Running code",
+        "history": "Past runs",
+        "queries": "Queries a run makes"
+      }
     },
     "lintList": {
       "note": "The lint is advisory: it can miss dynamic calls and code in app files.",
@@ -675,28 +680,31 @@
     "setting": {
       "code": {
         "timeoutSeconds": {
-          "label": "Run time limit (seconds)",
-          "description": "Stops any run that takes longer than this, wherever it runs."
+          "label": "Time limit",
+          "description": "Wherever it runs",
+          "unit": "seconds"
         },
         "phpBinary": {
           "label": "PHP binary",
-          "description": "The php that runs local scratchpads; empty finds one for you.",
+          "description": "Empty finds one for you",
           "details": "It looks on PATH, in Herd, in Homebrew, then at /usr/bin/php."
         },
         "lens": {
           "slowQueryMs": {
-            "label": "Slow query threshold (ms)",
-            "description": "A query that takes at least this long is marked slow."
+            "label": "Slow from",
+            "description": "Marked in the Queries tab",
+            "unit": "ms"
           }
         },
         "history": {
           "maxRuns": {
-            "label": "Runs kept per scratchpad",
-            "description": "How many runs each scratchpad keeps, up to 500; 0 keeps none."
+            "label": "Keep the last",
+            "description": "Per scratchpad; 0 keeps none",
+            "unit": "runs"
           },
           "keepOutput": {
-            "label": "Keep run values",
-            "description": "Whether stored runs keep their result, output, dumps, bindings and exception messages.",
+            "label": "Keep their output",
+            "description": "Results, dumps and errors",
             "details": "A change applies to runs from now on: runs already stored keep what they kept. Clearing a scratchpad’s history leaves the Project timeline’s entries of protected runs, with the first 2 KB of their code."
           }
         }

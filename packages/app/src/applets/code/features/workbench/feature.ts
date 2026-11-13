@@ -25,12 +25,18 @@ export default defineFeature({
       title: 'code.settings.title',
       order: 70,
       keys: [
-        'code.timeoutSeconds',
         'code.phpBinary',
-        'code.lens.slowQueryMs',
+        'code.timeoutSeconds',
         'code.history.maxRuns',
         'code.history.keepOutput',
+        'code.lens.slowQueryMs',
       ],
+      // Settings v2 (board SetComet): Running code, Past runs, and the queries a run makes.
+      headings: {
+        'code.phpBinary': 'code.settings.heading.running',
+        'code.history.maxRuns': 'code.settings.heading.history',
+        'code.lens.slowQueryMs': 'code.settings.heading.queries',
+      },
     },
   ],
   setup(ctx) {

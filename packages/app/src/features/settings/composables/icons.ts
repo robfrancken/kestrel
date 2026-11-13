@@ -10,6 +10,7 @@ import {
   Code,
   Download,
   Flag,
+  Gauge,
   History,
   LayoutGrid,
   Layers,
@@ -18,6 +19,7 @@ import {
   Play,
   RotateCw,
   Rows3,
+  ScrollText,
   Globe,
   HardDrive,
   Keyboard,
@@ -103,6 +105,11 @@ const ROWS: Partial<Readonly<Record<SettingKey, Component>>> = {
   'snapshots.autoKeep': Camera,
   'transfer.toolPaths': Wrench,
   'query.parameterStyles': Braces,
+  'code.phpBinary': SquareCode,
+  'code.timeoutSeconds': Timer,
+  'code.history.maxRuns': History,
+  'code.history.keepOutput': ScrollText,
+  'code.lens.slowQueryMs': Gauge,
 };
 
 /** A group's icon, by its heading's locale key; a group without one takes its page's. */
@@ -118,6 +125,9 @@ const GROUPS: Readonly<Record<string, Component>> = {
   'settings.heading.text': Type,
   'settings.heading.typing': PenLine,
   'settings.heading.runSql': Play,
+  'code.settings.heading.running': Play,
+  'code.settings.heading.history': History,
+  'code.settings.heading.queries': Gauge,
 };
 
 export const rowIcon = (key: SettingKey): Component | undefined => ROWS[key];
