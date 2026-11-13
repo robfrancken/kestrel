@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test';
 
 import { openApp, test, type MockApp } from '../_harness';
-import { activate, expectFocusRing, openByKeyboard, palette, tabTo } from './keyboard';
+import { activateMenuItem, expectFocusRing, openByKeyboard, palette, tabTo } from './keyboard';
 
 test.describe.configure({ timeout: 150_000 });
 
@@ -63,10 +63,8 @@ test('keyboard only: find a table, move, follow keys, move it, related tables, o
   await expect(page.getByTestId('erDiagram.toolbar.breadcrumb')).not.toContainText('Related to');
   await expect(page.getByTestId('erDiagram.root')).toHaveAttribute('data-status', 'ready');
 
-  // Export ▾ opens with the keyboard; its first item exports the view, through the browser's path prompt.
-  await activate(page, 'erDiagram.toolbar.export');
-  await expect(page.getByTestId('erDiagram.export.svgView')).toBeFocused();
-  await page.keyboard.press('Enter');
+  // The ··· menu opens with the keyboard; its Export item for the view goes through the browser's path prompt.
+  await activateMenuItem(page, 'erDiagram.toolbar.more', 'erDiagram.export.svgView');
   const path = page.getByTestId('shell.dialog.input');
   await expect(path).toBeVisible();
   // The prompt puts the focus on its Cancel button; Tab reaches the path.

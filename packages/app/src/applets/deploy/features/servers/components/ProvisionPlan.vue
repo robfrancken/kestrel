@@ -1,23 +1,24 @@
 <script setup lang="ts">
 import { ChevronRight } from '@lucide/vue';
 import type { ProvisionModulePlan } from '@suite/contracts';
-import { CommonButton } from '@suite/ui-kit';
+import { CommonBadge, CommonButton, CommonStatusLine } from '@suite/ui-kit';
 import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import StatusPill from '#app/shared/components/StatusPill.vue';
 import { useNow } from '#app/shell/components/home/age';
 import { requestLabel, rungLine, type Tone } from '../composables/view';
 import { useProvisionStore } from '../stores/provision';
 import OperationList from './OperationList.vue';
 import WarningList from './WarningList.vue';
 
-// The provisioning plan (deploy Phase 3 plan §3.3, §3.8; DEPLOY-33): one row per module with its state and what its
+// The provisioning plan (deploy Phase 3 plan §3.3, §3.8; DEPLOY-33; UI design pass v2, board OrbProvision): numbered
+// steps, "Nothing runs until you approve", the firewall's step carrying its lock-out warning, the confirm strip, then
+// Discard and Run on <server>. One row per module with its state and what its
 // check found (the Server's words, as text), each module's change sets on demand, exactly as they will run (the Phase 2
 // operation list, with each file's diff as text), the warnings, the hosts the Server will reach and the rung. Provision
 // approves this plan (its hash) once; each change set then runs only if planning it again gives the same operations.
-// A plan past its 15 minutes, or one the core no longer holds, swaps Provision for Plan again. Provision says how many
-// change sets it runs on which Server, and that modules which finish stay applied (UI clarity audit 35).
+// A plan past its 15 minutes, or one the core no longer holds, swaps Run on <server> for Plan again. The line above it
+// says how many change sets it runs on which Server, and that modules which finish stay applied (UI clarity audit 35).
 const { t } = useI18n();
 const provision = useProvisionStore();
 const now = useNow();
@@ -47,35 +48,52 @@ const TONES: Readonly<Record<ProvisionModulePlan['state'], Tone>> = {
 
 <template>
   <section
-    class="grid max-w-4xl gap-3"
+    class="grid max-w-4xl gap-4"
     aria-labelledby="deploy-provision-plan"
     data-testid="deploy.provision.planView"
   >
-    <h3 id="deploy-provision-plan" class="text-text text-sm font-medium">
-      {{ t('deploy.provision.planTitle', { server: plan.serverName }) }}
-    </h3>
+    <div class="flex flex-wrap items-center gap-2">
+      <h3 id="deploy-provision-plan" class="text-text text-base font-semibold">
+        {{ t('deploy.provision.planTitle', { server: plan.serverName }) }}
+      </h3>
+      <CommonBadge variant="secondary" class="font-normal">{{
+        t('deploy.provision.nothingYet')
+      }}</CommonBadge>
+    </div>
     <WarningList
       :warnings="plan.warnings"
       prefix="deploy.provision.warning"
       text="deploy.provision.warning"
     />
-    <ol class="grid gap-1.5" :aria-label="t('deploy.provision.modules')">
+    <ol class="grid" :aria-label="t('deploy.provision.modules')">
       <li
-        v-for="module in plan.modules"
+        v-for="(module, n) in plan.modules"
         :key="module.id"
-        class="border-line grid gap-2 rounded-[var(--suite-radius-card)] border px-3 py-2 text-sm"
+        class="border-line-faint grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 border-b py-3 text-sm last:border-b-0"
         :data-state="module.state"
         :data-testid="`deploy.provision.module.${module.id}`"
       >
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span class="text-text font-medium">{{ t(`deploy.provision.module.${module.id}`) }}</span>
-          <StatusPill
-            :tone="TONES[module.state]"
-            :label="t(`deploy.provision.moduleState.${module.state}`)"
-          />
-          <span v-if="module.found !== ''" class="text-text-2 min-w-0 text-xs break-words">{{
-            module.found
+        <span class="text-text-3 pt-0.5 text-right text-xs tabular-nums" aria-hidden="true">{{ n + 1 }}</span>
+        <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <span class="text-text font-medium" :class="module.state === 'off' ? 'text-text-3' : ''">{{
+            t(`deploy.provision.module.${module.id}`)
           }}</span>
+          <CommonStatusLine :tone="TONES[module.state]" class="text-xs">{{
+            t(`deploy.provision.moduleState.${module.state}`)
+          }}</CommonStatusLine>
+          <CommonBadge
+            v-if="module.id === 'firewall' && module.state === 'apply'"
+            variant="secondary"
+            class="bg-danger-soft text-danger font-medium"
+            data-testid="deploy.provision.module.firewall.lockout"
+            >{{ t('deploy.provision.lockout') }}</CommonBadge
+          >
+          <CommonBadge
+            v-if="module.found !== ''"
+            variant="secondary"
+            class="max-w-full font-normal break-words whitespace-normal"
+            >{{ module.found }}</CommonBadge
+          >
           <CommonButton
             v-if="module.changeSets.length > 0"
             size="sm"
@@ -94,7 +112,17 @@ const TONES: Readonly<Record<ProvisionModulePlan['state'], Tone>> = {
             {{ t('deploy.provision.changeSets', { n: module.changeSets.length }, module.changeSets.length) }}
           </CommonButton>
         </div>
-        <div v-if="expanded.has(module.id)" :id="`deploy-provision-module-${module.id}`" class="grid gap-3">
+        <p
+          v-if="module.id === 'firewall' && module.state === 'apply'"
+          class="bg-danger-soft text-danger col-start-2 rounded-md px-2.5 py-1.5 text-xs"
+        >
+          {{ t('deploy.provision.lockoutHint') }}
+        </p>
+        <div
+          v-if="expanded.has(module.id)"
+          :id="`deploy-provision-module-${module.id}`"
+          class="col-start-2 grid gap-3"
+        >
           <section
             v-for="(changeSet, k) in module.changeSets"
             :key="changeSet.changeSetId"
@@ -134,8 +162,11 @@ const TONES: Readonly<Record<ProvisionModulePlan['state'], Tone>> = {
     >
       {{ t(expired ? 'deploy.provision.expired' : 'deploy.provision.changed') }}
     </p>
-    <p class="text-text-2 text-xs" data-testid="deploy.provision.applyHint">
-      {{ t('deploy.provision.applyHint', { server: plan.serverName }) }}
+    <p
+      class="bg-warning-soft text-text rounded-[var(--suite-radius-card)] px-3 py-2 text-xs"
+      data-testid="deploy.provision.applyHint"
+    >
+      {{ t('deploy.provision.applyHint', { n: changeSets, server: plan.serverName }, changeSets) }}
     </p>
     <p v-if="busyOff" class="text-text-3 text-xs" data-testid="deploy.provision.apply.disabledReason">
       {{ busyOff }}
@@ -158,9 +189,7 @@ const TONES: Readonly<Record<ProvisionModulePlan['state'], Tone>> = {
         :disabled-reason="busyOff"
         data-testid="deploy.provision.apply"
         @click="provision.apply()"
-        >{{
-          t('deploy.provision.apply', { n: changeSets, server: plan.serverName }, changeSets)
-        }}</CommonButton
+        >{{ t('deploy.provision.runOn', { server: plan.serverName }) }}</CommonButton
       >
     </div>
   </section>

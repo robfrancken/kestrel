@@ -58,22 +58,24 @@ describe('the plan tree', () => {
     await nextTick();
     const el = grid(w).element as HTMLElement;
     expect(el.tabIndex).toBe(0);
-    el.scrollTop = 28 * 2_000;
+    el.scrollTop = 32 * 2_000;
     el.dispatchEvent(new Event('scroll'));
     await nextTick();
     const first = Math.min(...rows(w).map((row) => Number(row.attributes('aria-rowindex'))));
     expect(first).toBeGreaterThan(1_900);
   });
 
-  it('shows each step’s numbers in their columns', async () => {
+  it('leads each step with what it does, in words, then its rows (UI-15)', async () => {
     const w = render(analyzedPlan());
     await nextTick();
     const scan = w.get('[data-testid="query.plan.row.n3"]');
     expect(scan.attributes('aria-level')).toBe('3');
-    expect(scan.text()).toContain('Seq Scan');
-    expect(scan.text()).toContain('orders');
-    expect(scan.text()).toContain('50,000');
-    expect(scan.text()).toContain('48,000');
+    expect(w.get('[data-testid="query.plan.words.n3"]').text()).toBe('Read every row of public.orders');
+    // The engine's name stays as the tooltip; loops, times and costs are in the details panel.
+    expect(w.get('[data-testid="query.plan.words.n3"]').attributes('title')).toBe('Seq Scan');
+    expect(scan.text()).toContain('48,000 rows');
+    expect(scan.text()).not.toContain('Seq Scan');
+    expect(w.get('[data-testid="query.plan.words.n1"]').text()).toBe('Sort the rows');
   });
 
   it('moves, expands and collapses from the keyboard, and selects on Enter', async () => {

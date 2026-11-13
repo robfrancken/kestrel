@@ -12,7 +12,7 @@ The line above the plan says whether it is an estimate (**Estimated, without run
 
 ## Read the plan
 
-- **Plan** shows the steps as a **Tree**, with each step's operation, table, estimated rows and cost, or as a **Flame graph**. **Bars by** sizes the bars by **Time** or **Cost**; the step that costs most has an amber bar. The layout and the bars are in the plan's **···** menu.
+- **Plan** shows the steps as a **Tree**, each leading with what it does in words ("Read every row of public.orders, keep status = 'paid'", "Join on c.id = o.customer_id", "Sort by ordered_at") with its rows, or as a **Flame graph**. The database's own step names, loops, times and costs are in **Step details** and the **Text** view. **Bars by** sizes the bars by **Time** or **Cost**; the step that costs most has an amber bar. The layout and the bars are in the plan's **···** menu.
 - Steps with a likely problem are marked: **Full scan**, **Estimate off ×**_n_ (after **Run and time it**: the real row count was far from the database's guess), **Spilled to disk** and **Many loops**.
 - Select a step to see everything about it in **Step details**, and **Open table** to open its table.
 - **Text** shows the engine's own plan. **Steps by type** and **Steps by table**, in the **···** menu, add up the steps.

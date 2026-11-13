@@ -12,7 +12,7 @@ It works on PostgreSQL, MySQL and MariaDB.
 
 ## Add or change an account
 
-- **New user** and **New role** add an account. **From template…** starts from a common one, such as **Read-only app user**, **Read/write app user** or **Migration user**.
+- **Add an account**, and **Add a role** in the **···** menu, add an account. **From a template…**, in the same menu, starts from a common one, such as **Read-only app user**, **Read/write app user** or **Migration user**.
 - Select an account to change it:
   - **Attributes**: **Set password…**, **Rename account…** and **Drop account…**.
   - **Membership**: the roles it belongs to, with **Add role**.
@@ -21,6 +21,6 @@ It works on PostgreSQL, MySQL and MariaDB.
 
 ## Review and apply
 
-Changes are staged, not run: **Review changes** shows the count. Open it, or press <kbd>⌘S</kbd> / <kbd>Ctrl+S</kbd>, to see every statement, with passwords shown as `<password>`, then **Copy SQL** or **Apply**. Applying goes through the connection's [safe mode](./safety.md). On production, a revoke, a rename, a new password or a drop asks you to type the connection's name.
+Each account says what it is in a few words, such as "Account · signs in · superuser". Changes are staged, not run: **Review _n_ changes** appears at the top once there are some. Open it, or press <kbd>⌘S</kbd> / <kbd>Ctrl+S</kbd>, to see every statement, with passwords shown as `<password>`, then **Copy SQL** or **Apply**. Applying goes through the connection's [safe mode](./safety.md). On production, a revoke, a rename, a new password or a drop asks you to type the connection's name.
 
 {brand} refuses a change that would lock you out of your own account, or drop an account that still owns objects, and a read-only connection can't change anything.

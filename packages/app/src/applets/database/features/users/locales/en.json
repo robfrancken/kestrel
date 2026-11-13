@@ -26,24 +26,26 @@
         "roles": "Roles"
       },
       "builtIn": "Show built-in roles",
-      "newUser": "New user",
-      "newRole": "New role",
-      "template": "From template…",
+      "newUser": "Add an account",
+      "newRole": "Add a role",
+      "template": "From a template…",
       "refresh": "Refresh",
-      "review": "Review changes ({count})"
+      "review": "Review 1 change | Review {count} changes",
+      "more": "More for users"
     },
     "list": {
       "label": "Accounts",
-      "you": "You",
-      "user": "User",
+      "you": "you",
+      "user": "Account",
       "role": "Role",
-      "canLogin": "Can log in",
-      "locked": "Locked",
-      "superuser": "Superuser",
+      "canLogin": "signs in",
+      "locked": "locked",
+      "superuser": "superuser",
       "changed": "Changed",
       "limited": "Only this account is shown. Listing every account needs {privilege}.",
       "truncated": "Showing the first {count} accounts.",
-      "listsOnly": "This driver lists accounts but can't change them."
+      "listsOnly": "This driver lists accounts but can't change them.",
+      "cantLogin": "can't sign in"
     },
     "detail": {
       "label": "Account",
@@ -87,7 +89,6 @@
       "ignoresRowSecurity": "Sees and changes every row, ignoring row policies."
     },
     "blocked": {
-      "noChanges": "No changes to review",
       "readOnly": "This connection is read-only",
       "previewFailed": "These changes couldn't be prepared: see the error above",
       "loading": "Wait for the statements to load",
@@ -282,6 +283,33 @@
         "userAdmin": "User admin",
         "monitorAdmin": "Monitor admin"
       }
+    },
+    "header": {
+      "title": "Users and privileges",
+      "accounts": "No accounts | 1 account on this server | {count} accounts on this server",
+      "staged": "1 change isn't saved yet | {count} changes aren't saved yet"
+    },
+    "can": {
+      "title": "What it can do",
+      "none": "Nothing is granted to it here directly; what it holds through its roles shows below.",
+      "read": "Read {target}",
+      "readWrite": "Read and change {target}",
+      "all": "Do anything with {target}",
+      "use": "Use {target}",
+      "connect": "Connect to {target}",
+      "create": "Create objects in {target}",
+      "other": "{privileges} on {target}",
+      "target": {
+        "server": "the whole server",
+        "database": "database {name}",
+        "pattern": "databases matching {pattern}",
+        "schema": "schema {name}",
+        "schemaObjects": "every table in {name}"
+      },
+      "insert": "Add rows to {target}",
+      "update": "Change rows in {target}",
+      "delete": "Delete rows from {target}",
+      "write": "Change the rows of {target}"
     }
   }
 }

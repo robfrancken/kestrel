@@ -44,6 +44,7 @@ export class Users {
     template: string,
     account: { name: string; host?: string; password: string },
   ): Promise<void> {
+    await this.page.getByTestId('users.header.more').click();
     await this.page.getByTestId('users.toolbar.template').click();
     const dialog = this.page.getByTestId('users.template.dialog');
     await expect(dialog).toBeVisible();

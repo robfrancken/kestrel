@@ -19,7 +19,9 @@ import type { ScriptFormat } from '../types';
 import ScriptText from './ScriptText.vue';
 
 // The script for the checked differences (WP 5.12 §2.7): SQL or a Laravel migration, its warnings, and Copy, Save as
-// file, Open in query tab (SQL only, while that command exists) and Apply, the toolbar's one primary action.
+// file, Run changes (Apply, behind its review) and Open the script (SQL only, while that command exists). UI-15
+// (board NebDiff): opening the script in a query tab on the target is the main action, where the target's safe mode
+// applies; a line under the actions says so. Without the query feature, Run changes is the main action again.
 const props = defineProps<{
   script: ScriptResult | null;
   format: ScriptFormat;
@@ -64,7 +66,7 @@ const pickFormat = (value: unknown) => {
     <div
       role="toolbar"
       :aria-label="t('schemaDiff.script.label')"
-      class="flex flex-wrap items-center gap-1 border-b px-2 py-1"
+      class="border-line-faint flex flex-wrap items-center gap-1 border-b px-3 py-1.5"
     >
       <CommonToggleGroup
         type="single"
@@ -88,7 +90,7 @@ const pickFormat = (value: unknown) => {
       <CommonSpinner v-if="scripting" class="size-3.5" :aria-label="t('schemaDiff.script.scripting')" />
       <div class="ml-auto flex items-center gap-1">
         <CommonButton
-          variant="outline"
+          variant="ghost"
           size="sm"
           :disabled-reason="scriptBlocked"
           data-testid="schemaDiff.script.copy"
@@ -97,7 +99,7 @@ const pickFormat = (value: unknown) => {
           <ClipboardCopy class="size-3.5" />{{ t('schemaDiff.script.copy') }}
         </CommonButton>
         <CommonButton
-          variant="outline"
+          variant="ghost"
           size="sm"
           :disabled-reason="scriptBlocked"
           data-testid="schemaDiff.script.save"
@@ -106,16 +108,7 @@ const pickFormat = (value: unknown) => {
           <FileDown class="size-3.5" />{{ t('schemaDiff.script.save') }}
         </CommonButton>
         <CommonButton
-          v-if="canOpenInQuery"
-          variant="outline"
-          size="sm"
-          :disabled-reason="openBlocked"
-          data-testid="schemaDiff.script.openInQuery"
-          @click="emit('openInQuery')"
-        >
-          <SquareTerminal class="size-3.5" />{{ t('schemaDiff.script.openInQuery') }}
-        </CommonButton>
-        <CommonButton
+          :variant="canOpenInQuery ? 'secondary' : 'default'"
           size="sm"
           :disabled-reason="scriptBlocked"
           :title="scriptBlocked ? undefined : t('schemaDiff.script.applyHelp')"
@@ -125,8 +118,24 @@ const pickFormat = (value: unknown) => {
           <Play class="size-3.5" />{{ t('schemaDiff.script.apply', { target: targetLabel }) }}
         </CommonButton>
         <ShortcutHint command-id="schemaDiff.apply" />
+        <CommonButton
+          v-if="canOpenInQuery"
+          size="sm"
+          :disabled-reason="openBlocked"
+          data-testid="schemaDiff.script.openInQuery"
+          @click="emit('openInQuery')"
+        >
+          <SquareTerminal class="size-3.5" />{{ t('schemaDiff.script.openInQuery') }}
+        </CommonButton>
       </div>
     </div>
+    <p
+      v-if="canOpenInQuery && !empty"
+      class="text-text-3 px-3 pt-2 text-sm"
+      data-testid="schemaDiff.script.where"
+    >
+      {{ t('schemaDiff.script.where', { target: targetLabel }) }}
+    </p>
     <CommonAlert
       v-if="script && script.warnings.length > 0"
       class="m-2"

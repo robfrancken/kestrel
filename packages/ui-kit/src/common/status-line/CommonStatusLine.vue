@@ -10,6 +10,7 @@ const DOT: Record<StatusTone, string> = {
   success: 'bg-success',
   warning: 'bg-warning',
   danger: 'bg-danger',
+  info: 'bg-info',
 };
 </script>
 

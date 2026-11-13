@@ -50,6 +50,7 @@ const serious = async (page: Page): Promise<string[]> => {
 
 test('the sidebar’s Servers open the Server page, whose Overview reads the probe', async ({ page }) => {
   await openDeploy(page);
+  // The name in the row, the SSH address as its tooltip (board OrbEnv).
   await expect(page.getByTestId(`deploy.sidebar.server.${STAGING}`)).toHaveAttribute(
     'title',
     'deploy@staging.shop.example.com',

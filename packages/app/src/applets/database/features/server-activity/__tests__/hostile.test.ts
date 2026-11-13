@@ -83,7 +83,7 @@ describe('hostile text from another session', () => {
     await nextTick();
     const row = wrapper.get('[data-testid="serverActivity.sessions.row"]');
     expect(row.text()).toContain('eve\\u{202E}gnp.exe');
-    expect(row.text()).toContain('<b data-testid="injected-app">app</b>');
+    // UI-15: the application name is in the detail pane now, not the row.
     expect(row.text()).toContain('\\u{202E}drop');
     expect(row.find('img').exists()).toBe(false);
     expect(row.find('b').exists()).toBe(false);

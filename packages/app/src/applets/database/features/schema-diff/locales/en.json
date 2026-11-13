@@ -25,7 +25,6 @@
     "toolbar": {
       "label": "Schema diff",
       "compare": "Compare",
-      "swap": "Swap source and target",
       "swapHelp": "The target is the database the changes run on.",
       "options": "Options"
     },
@@ -60,23 +59,6 @@
       "sequence": "Sequences",
       "enum": "Enums"
     },
-    "kindOne": {
-      "table": "Table",
-      "column": "Column",
-      "index": "Index",
-      "constraint": "Constraint",
-      "foreignKey": "Foreign key",
-      "view": "View",
-      "routine": "Routine",
-      "trigger": "Trigger",
-      "sequence": "Sequence",
-      "enum": "Enum"
-    },
-    "change": {
-      "added": "Added",
-      "removed": "Removed",
-      "changed": "Changed"
-    },
     "destructive": "Destructive",
     "empty": "Pick a source and a target, then compare.",
     "comparing": "Comparing…",
@@ -110,14 +92,15 @@
       "copy": "Copy",
       "copied": "Script copied",
       "save": "Save as file…",
-      "openInQuery": "Open in query tab",
+      "openInQuery": "Open the script",
       "apply": "Run changes on {target}…",
       "applyHelp": "Runs the SQL for the checked differences. Laravel mode only changes what you copy.",
       "failed": "Couldn’t write the script",
       "nothingChecked": "Check at least one difference first",
       "noStatements": "The checked differences need no statements",
       "writing": "Wait for the script to be written",
-      "sqlOnly": "Switch the script format to SQL first"
+      "sqlOnly": "Switch the script format to SQL first",
+      "where": "The script opens in a query tab on {target}, where its safe mode asks before anything runs."
     },
     "save": {
       "title": "Save the script",
@@ -151,6 +134,34 @@
     "applyFailed": {
       "title": "The schema diff wasn’t applied",
       "partial": "{executed} of {total} statements ran before an error."
+    },
+    "words": {
+      "added": "New {kind}: {name}",
+      "changed": "Changed {kind}: {name}",
+      "removed": "Dropped {kind}: {name}"
+    },
+    "kindWord": {
+      "table": "table",
+      "column": "column",
+      "index": "index",
+      "constraint": "constraint",
+      "foreignKey": "foreign key",
+      "view": "view",
+      "routine": "routine",
+      "trigger": "trigger",
+      "sequence": "sequence",
+      "enum": "enum"
+    },
+    "header": {
+      "title": "{source} compared with {target}",
+      "menu": "More for the comparison",
+      "notYet": "Not compared yet. Pick what to compare, then Compare.",
+      "comparing": "Comparing…",
+      "none": "No differences: {target} matches {source}.",
+      "count": "1 difference | {count} differences",
+      "destructive": "{count} would drop or narrow something on {target}",
+      "swap": "Swap sides",
+      "compareAgain": "Compare again"
     }
   }
 }

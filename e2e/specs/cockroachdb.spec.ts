@@ -130,7 +130,7 @@ test.describe('against the test environment’s CockroachDB node', () => {
         await editor.type("SELECT * FROM suite_items WHERE name = 'Ada'");
         await page.keyboard.press('ControlOrMeta+Alt+E');
         await plan.shown();
-        await expect(plan.row(/scan/)).not.toHaveCount(0);
+        await expect(plan.row(/^(Read|Look up) /)).not.toHaveCount(0);
         await expect(plan.summary).toContainText('Estimated, without running it');
 
         // Another session sleeps; cancelling its query from the Activity tab stops it well before its 30 s.

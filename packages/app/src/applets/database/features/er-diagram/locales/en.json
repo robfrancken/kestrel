@@ -47,8 +47,6 @@
       "zoomLevel": "{n} %",
       "fit": "Fit the whole diagram in view",
       "relayout": "Re-layout",
-      "export": "Export",
-      "copy": "Copy",
       "blocked": {
         "loading": "Wait for the diagram to load",
         "empty": "This schema has no tables to draw",
@@ -156,6 +154,17 @@
       "imageDone": "Copied the diagram as an image",
       "mermaidDone": "Copied the diagram as Mermaid",
       "failed": "The diagram couldn’t be copied"
+    },
+    "header": {
+      "title": "ER diagram",
+      "menu": "More for the diagram",
+      "loading": "Loading the tables…",
+      "tables": "No tables | 1 table | {n} tables",
+      "around": "No tables, around {name} | 1 table, around {name} | {n} tables, around {name}",
+      "hint": "Drag to move, scroll to zoom."
+    },
+    "controls": {
+      "label": "Zoom and layout"
     }
   }
 }

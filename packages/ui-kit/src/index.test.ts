@@ -17,10 +17,19 @@ describe('@suite/ui-kit entry', () => {
       'CommonStatusLine',
       'CommonEmptyState',
       'CommonLoadingRows',
+      'CommonActionPill',
+      'CommonChip',
+      'CommonIconTile',
+      'CommonListCard',
+      'CommonListRow',
+      'CommonProgressRing',
+      'CommonSparkline',
+      'CommonStatTile',
     ] as const)
       expect(uiKit[name], name).toBeDefined();
     expect(typeof uiKit.commonButtonVariants).toBe('function');
     expect(typeof uiKit.useCommonSidebar).toBe('function');
+    expect(uiKit.commonAppletAccent('deploy')).toBe('var(--applet-deploy)');
     expect(uiKit.cn('px-2', 'px-4')).toBe('px-4');
     const names = Object.keys(uiKit).filter((name) => name !== 'cn');
     const bare = names.filter((name) => !/^(Common|common|useCommon|COMMON_)/.test(name));

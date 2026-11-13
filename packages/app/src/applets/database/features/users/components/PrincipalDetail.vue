@@ -5,11 +5,10 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
-import StatusPill from '#app/shared/components/StatusPill.vue';
 import { useShell } from '#app/shell/use-shell';
 import { attributeSpecs } from '../composables/attributes';
 import { stageAlter, stagedPatch, stageMembership, stageSetting } from '../composables/edits';
-import { accountLabel, targetLabel } from '../composables/format';
+import { accountLabel, principalWords, targetLabel, whatItCanDo } from '../composables/format';
 import {
   accountRows,
   objectRows,
@@ -24,8 +23,8 @@ import ConfigEditor from './ConfigEditor.vue';
 import MembershipEditor from './MembershipEditor.vue';
 import PrivilegeMatrix from './PrivilegeMatrix.vue';
 
-// The selected account (WP 5.11 plan §2.9): its name and pills, then Attributes, Membership, Settings (where the
-// driver has role settings) and Privileges (where it lists them). Every edit stages a change on the tab.
+// The selected account (WP 5.11 plan §2.9; UI-15, board NebUsers): its name as a heading and what it is in words, then Attributes, Membership, Settings (where the
+// driver has role settings) and Privileges (where it lists them; "What it can do" in words above the grid). Every edit stages a change on the tab.
 
 const props = defineProps<{ tab: UsersTab; mac: boolean }>();
 const emit = defineEmits<{ back: []; dialog: [dialog: 'password' | 'drop'] }>();
@@ -33,6 +32,10 @@ const { t } = useI18n();
 const shell = useShell();
 
 const principal = computed(() => props.tab.selected.value);
+/** What the selected account may do in the chosen database, in words (UI-15, board NebUsers). */
+const can = computed(() =>
+  principal.value ? whatItCanDo(props.tab.grants.value ?? [], principal.value, t) : [],
+);
 const payload = computed(() => props.tab.payload.value);
 const security = computed(() => props.tab.security());
 const features = computed(() => shell.context.get('connection.capabilities')?.features ?? []);
@@ -123,13 +126,6 @@ async function rename(account: DbPrincipal): Promise<void> {
   });
   if (name !== null && name.trim() !== '') stageAlter(props.tab, account, { name: name.trim() });
 }
-
-const pills = (account: DbPrincipal) =>
-  [
-    account.current ? { tone: 'success' as const, key: 'users.list.you' } : null,
-    { tone: 'neutral' as const, key: account.kind === 'role' ? 'users.list.role' : 'users.list.user' },
-    account.locked === true ? { tone: 'warning' as const, key: 'users.list.locked' } : null,
-  ].filter((pill) => pill !== null);
 </script>
 
 <template>
@@ -153,22 +149,20 @@ const pills = (account: DbPrincipal) =>
       data-testid="users.detail.tabs"
       @update:model-value="(view) => setView(String(view))"
     >
-      <div class="border-line flex flex-wrap items-center gap-2 border-b px-3 py-2">
-        <h2
-          v-if="principal"
-          class="min-w-0 truncate text-sm font-medium"
-          dir="ltr"
-          translate="no"
-          style="unicode-bidi: isolate"
-        >
-          {{ accountLabel(principal) }}
-        </h2>
-        <StatusPill
-          v-for="pill in principal ? pills(principal) : []"
-          :key="pill.key"
-          :tone="pill.tone"
-          :label="t(pill.key)"
-        />
+      <div class="flex flex-wrap items-end gap-x-4 gap-y-2 px-5 pt-4 pb-2">
+        <div v-if="principal" class="flex min-w-0 flex-col gap-0.5">
+          <h2
+            class="min-w-0 truncate text-lg font-semibold"
+            dir="ltr"
+            translate="no"
+            style="unicode-bidi: isolate"
+          >
+            {{ accountLabel(principal) }}
+          </h2>
+          <p class="text-text-2 text-sm" data-testid="users.detail.words">
+            {{ principalWords(principal, t) }}
+          </p>
+        </div>
         <CommonTabsList class="ml-auto" :aria-label="t('users.detail.views')">
           <CommonTabsTrigger
             v-for="view in views"
@@ -220,8 +214,28 @@ const pills = (account: DbPrincipal) =>
           :error="tab.scopeError.value"
           :title="t('users.error.privileges')"
         />
+        <section
+          v-if="!tab.scopeError.value && principal && payload.mode === 'byAccount' && tab.grants.value"
+          class="mb-4"
+          :aria-label="t('users.can.title')"
+          data-testid="users.can"
+        >
+          <h3 class="text-text-3 mb-1 text-sm font-medium">{{ t('users.can.title') }}</h3>
+          <ul v-if="can.length > 0" class="divide-line-faint divide-y">
+            <li
+              v-for="line in can"
+              :key="line.key"
+              class="flex min-h-10 items-center justify-between gap-4 py-1.5"
+              data-testid="users.can.line"
+            >
+              <span translate="no">{{ line.words }}</span>
+              <span class="text-text-3 shrink-0 text-sm" translate="no">{{ line.privileges }}</span>
+            </li>
+          </ul>
+          <p v-else class="text-text-2 text-sm">{{ t('users.can.none') }}</p>
+        </section>
         <PrivilegeMatrix
-          v-else
+          v-if="!tab.scopeError.value"
           :rows="rows"
           :ctx="ctx"
           :mode="payload.mode"
