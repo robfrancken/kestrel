@@ -55,12 +55,11 @@ export class Welcome {
   }
 
   /**
-   * Opens a saved connection in this window, as a double-click on its card does. The double-click goes to the card's
-   * icon tile, away from the name: a click on the name opens the connection already, and the opening dialog then
-   * takes the second click as a click outside it, which cancels the open.
+   * Opens a saved connection in this window, as a double-click on its card does. A double-click on the name works too:
+   * its first click opens the connection, and the opening dialog ignores the second.
    */
   async connect(name: string): Promise<void> {
-    await this.named(name).getByTestId('connections.tree.engineTile').dblclick();
+    await this.named(name).locator(NAME_CELL).dblclick();
   }
 
   /** Opens a saved connection with a click on its name in the list. */

@@ -76,7 +76,7 @@ const STATS = [
 ] as const;
 /** Changes (board NebDiff: what applying the script changes, one row each) or Details (the tree, DDL and script). */
 const view = shallowRef<'changes' | 'details'>('changes');
-const TONE = { added: 'success', changed: 'info', removed: 'warning' } as const;
+const TEXT = { added: 'text-success', changed: 'text-info', removed: 'text-warning' } as const;
 const ICON = { added: Plus, changed: Pencil, removed: Minus } as const;
 /** "orders.status" for a column or an index, by its table's name when the table is in the diff too. */
 const qualified = (item: { name: string; parentId: string | null }): string => {
@@ -267,9 +267,12 @@ async function openDefinitions(): Promise<void> {
               <li v-for="item in items" :key="item.id">
                 <CommonListRow :data-testid="`schemaDiff.changes.row.${item.id}`">
                   <template #lead>
-                    <CommonIconTile :size="32" :tone="TONE[item.change]"
-                      ><component :is="ICON[item.change]" aria-hidden="true"
-                    /></CommonIconTile>
+                    <component
+                      :is="ICON[item.change]"
+                      class="size-4 shrink-0"
+                      :class="TEXT[item.change]"
+                      aria-hidden="true"
+                    />
                   </template>
                   <template #title
                     ><span class="font-mono" translate="no">{{ qualified(item) }}</span></template

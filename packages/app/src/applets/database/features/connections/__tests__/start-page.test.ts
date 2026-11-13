@@ -244,9 +244,8 @@ describe('a row', () => {
     expect(
       row?.querySelector('[data-testid="shared.environmentBadge.production"]')?.textContent?.trim(),
     ).toBe('Production');
-    expect(
-      row?.querySelector('[data-testid="connections.tree.engineTile"]')?.getAttribute('style'),
-    ).toContain('--tile: var(--applet-database)');
+    // The card is its words: no icon tile (UI design pass "Icon tiles").
+    expect(row?.querySelector('[data-slot="icon-tile"]')).toBeNull();
     expect(row?.querySelector('[data-testid="connections.tree.target"]')?.textContent).toBe(
       'shop_ro@db-eu-private.internal:5432 via bastion-eu',
     );

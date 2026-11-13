@@ -120,7 +120,6 @@ const STATS = [
         :data-table="table.name"
       >
         <div class="flex flex-wrap items-center gap-3">
-          <CommonIconTile :size="32" applet="database"><Table2 aria-hidden="true" /></CommonIconTile>
           <h3 class="m-0 flex-1 truncate font-mono text-sm font-semibold" translate="no">{{ table.name }}</h3>
           <template v-if="!table.keyless">
             <CommonBadge v-if="table.counts.inserted > 0" tone="success">
