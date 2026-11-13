@@ -59,9 +59,7 @@ test('choosing a repository shows the git sentence with its host', async ({ page
   await page.getByTestId('sync.chooseRepo').click();
   await answerPrompt(page, '/Users/dev/Code/settings-repo');
   await expect(page.getByTestId('sync.target.sentence')).toContainText('git connects to github.com itself');
-  await expect(page.getByTestId('sync.target.sentence')).toContainText(
-    "can't check or block git's connections",
-  );
+  await expect(page.getByTestId('sync.target.sentence')).toContainText("lists the host but can't block it");
 });
 
 test('the scope checkboxes save', async ({ page }) => {
