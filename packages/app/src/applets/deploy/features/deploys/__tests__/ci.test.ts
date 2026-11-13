@@ -375,7 +375,9 @@ describe('a plan or workflow that changed', () => {
     const planned = watchResults(app, 'deploy.ci.plan') as DeployCiPlan[];
     await install(app);
     await waitFor('deploy.ci.workflow.write');
-    // The text the applied plan held, while its hash is the one the status names (review of #418).
+    // The text the applied plan held, while its hash is the one the status names (review of #418), behind Show the file.
+    expect(byTestId('deploy.ci.workflow.text')).toBeNull();
+    await click('deploy.ci.workflow.show');
     const shown = await waitFor('deploy.ci.workflow.text');
     expect(shown.tagName).toBe('PRE');
     expect(shown.textContent).toBe(planned[0]?.workflow?.text);
@@ -403,6 +405,7 @@ describe('a plan or workflow that changed', () => {
     expect((await client.deploy.ci.status(STAGING)).workflow.state).toBe('absent');
     // Another hash: the text the tab kept isn't the workflow's any more.
     await until(() => byTestId('deploy.ci.workflow.text') === null);
+    expect(byTestId('deploy.ci.workflow.show')).toBeNull();
   });
 });
 

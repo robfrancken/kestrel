@@ -187,7 +187,7 @@ test.describe('logs on php-app', () => {
       await deploy.approve();
       await deploy.expectState('Succeeded');
       await deploy.back();
-      await deploy.tab('logs');
+      await deploy.logs();
 
       const view = page.getByTestId('deploy.logs.view');
       const follow = page.getByTestId('deploy.logs.follow');

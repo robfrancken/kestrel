@@ -80,19 +80,17 @@ export class DeployApplet {
   }
 
   /**
-   * A sub-tab. Activity is the environment's own page (its Recent deploys), reached by its row in the sidebar; the
-   * rest are on its details page, opened by "Releases, recipe, logs and checks".
+   * A tab of the environment's page (UI design pass, boards OrbEnv and OrbEnvFile): Overview (`activity`), Releases,
+   * Recipe, Checks, Logs and Push to deploy (`ci`); `environment` is the .env page its ··· menu opens.
    */
   async tab(name: DeployTab): Promise<void> {
-    if (name === 'activity') {
-      const shown = this.page.locator('[data-testid^="deploy.sidebar.target."][aria-current="true"]');
-      if (!(await this.page.getByTestId('deploy.activity').isVisible())) await shown.click();
-      await expect(this.page.getByTestId('deploy.activity')).toBeVisible();
+    if (name === 'environment') {
+      await this.page.getByTestId('deploy.toolbar.more').click();
+      await this.page.getByTestId('deploy.toolbar.envFile').click();
+      await expect(this.page.getByTestId('deploy.environment')).toBeVisible();
       return;
     }
-    const trigger = this.page.getByTestId(`deploy.tabs.${name}`);
-    if (!(await trigger.isVisible())) await this.page.getByTestId('deploy.target.details').click();
-    await trigger.click();
+    await this.page.getByTestId(`deploy.tabs.${name}`).click();
     await expect(this.page.getByTestId(`deploy.tabs.${name}`)).toHaveAttribute('data-state', 'active');
   }
 
@@ -123,6 +121,17 @@ export class DeployApplet {
 
   check(id: string): Locator {
     return this.page.getByTestId(`deploy.checks.row.${id}`);
+  }
+
+  /** Opens the line the passing checks fold into, once the checks have run. */
+  async showPassingChecks(): Promise<void> {
+    await this.page.getByTestId('deploy.checks.passed.toggle').click({ timeout: 60_000 });
+  }
+
+  /** Logs → The app or nginx (board OrbLogs); the tab opens on Deploys. */
+  async logs(view: 'app' | 'nginx' = 'app'): Promise<void> {
+    await this.tab('logs');
+    await this.page.getByTestId(`deploy.logs.segment.${view}`).click();
   }
 
   /**
@@ -215,9 +224,13 @@ export class DeployApplet {
     return this.page.getByTestId(`deploy.releases.row.${releaseId}`);
   }
 
-  /** The server's history line of a deploy, from every machine. */
+  /** The server's history line of a deploy, from every machine; it folds under "More" on Releases. */
   historyEntry(deployId: string): Locator {
     return this.page.getByTestId(`deploy.releases.history.${deployId}`);
+  }
+
+  async showHistory(): Promise<void> {
+    await this.page.getByTestId('deploy.releases.historyFold.toggle').click();
   }
 
   /** Releases → Roll back on a kept release, which prepares its plan. */

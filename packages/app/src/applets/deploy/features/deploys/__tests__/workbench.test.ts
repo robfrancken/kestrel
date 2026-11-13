@@ -40,9 +40,9 @@ describe('the sidebar', () => {
     app = await mountDeploy();
     await showDeploy(app);
     await waitFor('deploy.sidebar.target.production');
-    expect(textOf('deploy.sidebar.target.staging')).toContain('shop-staging · /var/www/shop-staging');
-    expect(textOf('deploy.sidebar.target.production')).toContain('shop-prod · /var/www/shop');
-    expect(textOf('deploy.sidebar.target.staging')).toContain('Failed');
+    // UI design pass (board OrbEnv): each environment's state in words; where it deploys to is on its page.
+    expect(textOf('deploy.sidebar.target.staging.state')).toBe('Last deploy failed');
+    expect(textOf('deploy.sidebar.target.local.state')).toBe('No server');
     expect(byTestId('deploy.sidebar.target.local')).not.toBeNull();
   });
 
@@ -54,7 +54,9 @@ describe('the sidebar', () => {
     expect(staging.querySelector('[data-testid^="shared.environmentBadge"]')).toBeNull();
     expect(staging.querySelector('.rounded-full')?.getAttribute('style')).toContain('var(--env-staging)');
     expect(textOf('deploy.sidebar.target.staging')).toMatch(/^Staging/);
-    expect(byTestId('deploy.sidebar.target.local')?.querySelector('.rounded-full')).toBeNull();
+    expect(
+      byTestId('deploy.sidebar.target.local')?.querySelector('.rounded-full')?.getAttribute('style'),
+    ).toContain('var(--color-text-3)');
   });
 
   it('shows the window’s own environment first (the status bar’s rung is in the browser spec)', async () => {
@@ -65,18 +67,20 @@ describe('the sidebar', () => {
 });
 
 describe('the environment page', () => {
-  it('says the last deploy failed, with See what happened, and opens the details from its footer line', async () => {
+  it('says the last deploy failed, with See what happened, under its tabs, Overview first', async () => {
     app = await mountDeploy();
     await showDeploy(app, 'deploy.target.staging');
     expect(textOf('deploy.target.failed')).toContain('The last deploy failed at Build 2');
     expect(textOf('deploy.target.footer')).toContain('shop-staging · /var/www/shop-staging');
-    expect(byTestId('deploy.tabs.releases')).toBeNull();
-    await click('deploy.target.details');
-    expect(await waitFor('deploy.tabs.releases')).not.toBeNull();
-    expect(byTestId('deploy.tabs.activity')).toBeNull();
-    // {applet.deploy} polish (from #603): no "← Staging" on Staging's own page; its row in the list comes back.
+    const tabs = [...document.querySelectorAll('[data-testid^="deploy.tabs."]')].map((tab) =>
+      tab.textContent?.trim(),
+    );
+    expect(tabs).toEqual(['Overview', 'Releases', 'Recipe', 'Checks', 'Logs', 'Push to deploy']);
+    // {applet.deploy} polish (from #603): no "← Staging" on Staging's own page.
     expect(byTestId('deploy.target.back')).toBeNull();
-    await click('deploy.sidebar.target.staging');
+    await showTab('releases');
+    await waitFor('deploy.releases');
+    await showTab('activity');
     await waitFor('deploy.activity');
     await click('deploy.target.failed.open');
     await waitFor('deploy.run');
@@ -323,7 +327,7 @@ describe('releases', () => {
     const [live, older] = releases.items;
     await showTab('releases');
     await waitFor(`deploy.releases.row.${live!.releaseId}`);
-    expect(textOf(`deploy.releases.row.${live!.releaseId}`)).toContain('Current');
+    expect(textOf(`deploy.releases.row.${live!.releaseId}`)).toContain('Live');
     expect(byTestId(`deploy.releases.rollback.${live!.releaseId}`)).toBeNull();
     expect(textOf('deploy.toolbar.live')).toContain('develop');
     await click(`deploy.releases.rollback.${older!.releaseId}`);
@@ -431,7 +435,11 @@ describe('checks', () => {
     await click('deploy.toolbar.more');
     await click('deploy.toolbar.checks');
     await waitFor('deploy.checks.row.lock');
-    expect(textOf('deploy.checks.row.git')).toContain('OK');
+    // UI design pass (board OrbChecks): the ones that don't pass first; those that pass fold into one line.
+    expect(textOf('deploy.checks.summary')).toMatch(/^\d+ of \d+ pass\. Checked just now\.$/);
+    expect(byTestId('deploy.checks.row.git')).toBeNull();
+    await click('deploy.checks.passed.toggle');
+    expect(textOf('deploy.checks.row.git')).toContain('git');
     expect(textOf('deploy.checks.row.lock.lock')).toContain('prepared');
     const broken = watchParams(app, 'deploy.lock.break');
     await click('deploy.checks.breakLock');

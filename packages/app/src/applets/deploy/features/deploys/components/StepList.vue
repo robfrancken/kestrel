@@ -3,7 +3,7 @@ import type { DeployStep } from '@suite/contracts';
 import { CircleCheck, CircleDashed, CircleSlash, CircleX, LoaderCircle } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
 
-import { formatDuration, stepName } from '../composables/view';
+import { formatDuration, stepLabel } from '../composables/view';
 
 // The run's steps (deploy applet design §4.1 "Step list"): a status icon, the built-in's name or the command line (cut,
 // with a tooltip), and the duration. A list, with each state in words for assistive technology.
@@ -27,11 +27,7 @@ const TONE = {
   cancelled: 'text-text-3',
 } as const;
 
-function label(step: DeployStep): string {
-  if (step.command !== null) return step.command;
-  const name = stepName(step.id);
-  return t(`deploy.step.${name.key}`, { n: name.n ?? 0 });
-}
+const label = (step: DeployStep): string => stepLabel(step, t);
 function took(step: DeployStep): string {
   const d = formatDuration(step.durationMs);
   return d === null ? '' : t('deploy.duration', d);

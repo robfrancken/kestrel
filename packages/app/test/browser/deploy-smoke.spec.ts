@@ -63,13 +63,12 @@ test('a live deploy lists its checks unrun; Run shows each result as text, and a
   await expect(page.getByTestId('deploy.run')).toHaveCount(0);
 });
 
-test('the Smoke checks tab lists the environment’s runs, and runs against its live release', async ({
+test('the Checks tab lists the environment’s smoke-check runs, and runs them against its live release', async ({
   page,
 }) => {
   await openDeploy(page);
-  // The tabs are on the environment's details page (UI design pass, board OrbEnv).
-  await page.getByTestId('deploy.target.details').click();
-  await page.getByTestId('deploy.tabs.smoke').click();
+  // The smoke checks are on the environment page's Checks tab (UI design pass, boards OrbEnv and OrbChecks).
+  await page.getByTestId('deploy.tabs.checks').click();
   await expect(page.getByTestId('deploy.smoke.none')).toContainText(
     'No smoke checks have run in Staging yet.',
   );
@@ -99,8 +98,7 @@ for (const [theme, kind] of [
     expect(await serious(page)).toEqual([]);
     await page.screenshot({ path: testInfo.outputPath(`deploy-smoke-run-${theme}.png`) });
     await page.getByTestId('deploy.run.back').click();
-    await page.getByTestId('deploy.target.details').click();
-    await page.getByTestId('deploy.tabs.smoke').click();
+    await page.getByTestId('deploy.tabs.checks').click();
     await expect(page.locator('[data-testid^="deploy.smoke.history."]')).toHaveCount(1);
     expect(await serious(page)).toEqual([]);
     await page.screenshot({ path: testInfo.outputPath(`deploy-smoke-tab-${theme}.png`), fullPage: true });
