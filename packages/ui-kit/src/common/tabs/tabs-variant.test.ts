@@ -27,9 +27,7 @@ describe('CommonTabsList variant', () => {
     expect(list.classes()).toEqual(expect.arrayContaining(['bg-neutral-soft', 'rounded-[12px]']));
     expect(list.classes()).not.toContain('border-b');
     const tab = wrapper.get('[data-testid="tab.data"]');
-    expect(tab.classes()).toEqual(
-      expect.arrayContaining(['rounded-[9px]', 'data-[state=active]:bg-background']),
-    );
+    expect(tab.classes()).toEqual(expect.arrayContaining(['rounded-[9px]', 'segment-chosen:bg-background']));
     expect(tab.classes()).not.toContain('border-b-2');
   });
 
