@@ -83,4 +83,38 @@ describe('DialogHost', () => {
     await click('shell.dialog.confirm');
     await expect(renamed).resolves.toBe('');
   });
+
+  // UI design pass v2 (board PatDialogs): a confirm has a tile over its question and its action named on the button; a
+  // destructive one has a red bin tile and a red button. A prompt has no tile.
+  it('shows a confirm with its tile and named action, and a destructive one in red with a bin', async () => {
+    app = await mountTestApp();
+    const saved = app.shell.dialogs.confirm({
+      title: 'Save 3 changes?',
+      message: 'To orders.',
+      confirmLabel: 'Save',
+    });
+    const tile = await waitFor('shell.dialog.tile');
+    expect(tile.querySelector('svg')?.getAttribute('class')).toContain('circle-question');
+    expect(byTestId('shell.dialog.confirm')?.textContent?.trim()).toBe('Save');
+    await click('shell.dialog.confirm');
+    await expect(saved).resolves.toBe(true);
+
+    const removed = app.shell.dialogs.confirm({
+      title: 'Delete “seed orders”?',
+      message: 'Its code and runs go.',
+      confirmLabel: 'Delete',
+      destructive: true,
+    });
+    await waitFor('shell.dialog.tile');
+    expect(byTestId('shell.dialog.tile')?.querySelector('svg')?.getAttribute('class')).toContain('trash');
+    const button = byTestId('shell.dialog.confirm')!;
+    expect(button.querySelector('svg')?.getAttribute('class')).toContain('trash');
+    expect(button.className).toContain('bg-destructive');
+    await click('shell.dialog.cancel');
+    await expect(removed).resolves.toBe(false);
+
+    void app.shell.dialogs.prompt({ title: 'Rename', label: 'Name', confirmLabel: 'Rename' });
+    await waitFor('shell.dialog.input');
+    expect(byTestId('shell.dialog.tile')).toBeNull();
+  });
 });

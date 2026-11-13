@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Check, CircleHelp, Trash2 } from '@lucide/vue';
 import {
   CommonAlertDialog,
   CommonAlertDialogAction,
@@ -8,6 +9,7 @@ import {
   CommonAlertDialogFooter,
   CommonAlertDialogHeader,
   CommonAlertDialogTitle,
+  CommonIconTile,
   CommonInput,
   CommonLabel,
   commonButtonVariants,
@@ -18,7 +20,9 @@ import { useI18n } from 'vue-i18n';
 import type { DialogRequest } from '#app/services/dialogs';
 import { useShellInternal } from '../use-shell';
 
-// Shows the DialogService's requests one at a time (spec 02 §9.3), including the default execution confirmation.
+// Shows the DialogService's requests one at a time (spec 02 §9.3), including the default execution confirmation. A
+// confirm (UI design pass v2, board PatDialogs) has a tile over its question, Cancel and a button that names the
+// action; a destructive one has a red bin tile and a red button.
 const shell = useShellInternal();
 const { t } = useI18n();
 const current = computed<DialogRequest | null>(() => shell.dialogs.queue.value[0] ?? null);
@@ -91,7 +95,17 @@ function dismissed(): void {
           <CommonInput id="shell-dialog-typed" v-model="text" data-testid="shell.dialog.typedName" />
         </div>
       </template>
-      <CommonAlertDialogHeader v-else>
+      <CommonAlertDialogHeader v-else class="text-left">
+        <CommonIconTile
+          v-if="current.kind === 'confirm'"
+          :size="40"
+          :tone="current.destructive ? 'danger' : 'info'"
+          class="mb-1 self-start"
+          data-testid="shell.dialog.tile"
+        >
+          <Trash2 v-if="current.destructive" aria-hidden="true" />
+          <CircleHelp v-else aria-hidden="true" />
+        </CommonIconTile>
         <CommonAlertDialogTitle>{{ current.title }}</CommonAlertDialogTitle>
         <CommonAlertDialogDescription v-if="current.kind !== 'prompt'">{{
           current.message
@@ -124,6 +138,10 @@ function dismissed(): void {
           data-testid="shell.dialog.confirm"
           @click="answer(true)"
         >
+          <template v-if="current.kind === 'confirm'">
+            <Trash2 v-if="current.destructive" class="size-3.5" aria-hidden="true" />
+            <Check v-else class="size-3.5" aria-hidden="true" />
+          </template>
           {{
             current.kind === 'confirm' || current.kind === 'prompt'
               ? current.confirmLabel
