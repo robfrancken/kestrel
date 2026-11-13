@@ -2,6 +2,7 @@ import { defineFeature } from '#app/shell/types';
 import { managerCommands } from './composables/commands';
 import { attachManager } from './composables/context';
 import { registerHomeTool } from './composables/home';
+import { registerSearch } from './composables/search';
 import { useBranchStore } from './stores/branch';
 import { useSiteLogsStore } from './stores/logs';
 import { useManagedStore } from './stores/managed';
@@ -68,6 +69,8 @@ export default defineFeature({
       useSiteSnapshotsStore().listen(ctx),
       // Home's row for the sites applet (UI design pass §3).
       registerHomeTool(ctx),
+      // Search's sites (UI-19).
+      registerSearch(ctx),
     ];
     return () => {
       for (const stop of stops.reverse()) stop();

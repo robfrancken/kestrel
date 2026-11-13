@@ -3,6 +3,7 @@ import { scratchpadCommands } from './composables/commands';
 import { attachWorkbench } from './composables/context';
 import { historyCommands } from './composables/history';
 import { runCommands } from './composables/run';
+import { registerSearch } from './composables/search';
 import { explainCommands } from './explain/handoff';
 import { useRunsStore } from './stores/runs';
 import { useScratchpadsStore } from './stores/scratchpads';
@@ -51,6 +52,8 @@ export default defineFeature({
           return { text: ctx.i18n.t('code.home.state', { count }, count) };
         },
       }),
+      // Search's scratchpads (UI-19).
+      registerSearch(ctx),
     ];
     return () => {
       for (const stop of stops.reverse()) stop();

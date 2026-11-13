@@ -37,6 +37,8 @@ export interface CommandRegistry extends Omit<CommandService, 'titleOf'> {
   /** Whether the command is in scope and its `when` passes now. */
   enabled(id: string): boolean;
   get(id: string): CommandDefinition<unknown> | undefined;
+  /** The applet a command belongs to (a hand-off's, by its id); null for the shell's own and suite-wide ones. */
+  appletOf(id: string): string | null;
   /** Commands the palette offers right now. */
   paletteCommands(): CommandDefinition<unknown>[];
   /**
@@ -212,6 +214,10 @@ export function createCommands(
     inScope,
     enabled,
     get: (id) => registry.commands.get(id),
+    appletOf: (id) => {
+      const command = registry.commands.get(id);
+      return command?.handoff ? handoffApplet(command) : ownerOf(id);
+    },
     paletteCommands: () =>
       [...registry.commands.values()].filter((c) => c.palette !== false && enabled(c.id)),
     unavailableCommands: () =>

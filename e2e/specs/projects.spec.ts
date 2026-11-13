@@ -13,7 +13,7 @@ import { stubFileDialogs, userFolder } from './helpers';
 // environment, link a connection (the start page lists it under the Project, UI-4a), switch environments (the accent
 // follows), save the project file and edit it outside the app, and restore a window whose Project's folder is gone.
 
-/** The start page's Project headings. */
+/** The start page's Project headings: gone since a Project is a workspace (UI-19). */
 const PROJECT_HEADINGS = '[data-testid^="connections.tree.row.project:"]';
 
 const accent = (page: Page): Promise<string> =>
@@ -79,17 +79,18 @@ test('a Project: environments, links, the accent, the project file and a missing
   await page.getByTestId('projects.overview').press('Escape');
   await expect(page.getByTestId('projects.overview')).toBeHidden();
 
-  // The start page lists the linked connection under the Project, first; switching environment moves the accent.
-  await expect(page.locator(PROJECT_HEADINGS)).toContainText('shop');
-  await expect(page.getByTestId('connections.tree').getByRole('treeitem').nth(1)).toHaveAttribute(
+  // The start page lists only the Project's databases (UI-19: a Project is a workspace); switching environment moves
+  // the accent.
+  await expect(page.locator(PROJECT_HEADINGS)).toHaveCount(0);
+  await expect(page.getByTestId('connections.tree').getByRole('treeitem').first()).toHaveAttribute(
     'data-testid',
     `connections.tree.row.${connection.id}`,
   );
-  await expect(page.getByTestId('connections.welcome.summary')).toContainText('1 belongs to shop.');
+  await expect(page.getByTestId('connections.welcome.summary')).toContainText('1 database in shop.');
   await page.getByTestId('projects.environment.trigger').click();
   await page.getByTestId('projects.environment.new-environment').click();
   await expect.poll(() => accent(page)).toBe('var(--env-production)');
-  await expect(page.locator(PROJECT_HEADINGS)).toContainText('shop');
+  await expect(page.getByTestId(`connections.tree.row.${connection.id}`)).toBeVisible();
 
   // A window restored on a Project whose folder is gone shows No project.
   rmSync(root, { recursive: true, force: true });

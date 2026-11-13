@@ -314,7 +314,7 @@
       "privacy": {
         "logLevel": {
           "label": "Log level",
-          "description": "How much detail {brand} writes to its logs; secrets are never logged.",
+          "description": "Never passwords or results",
           "details": "Errors only writes the least, Debug the most. A change applies the next time {brand} starts."
         }
       },
@@ -424,12 +424,17 @@
       }
     },
     "privacy": {
-      "statement": "{brand} has no telemetry. It connects only to what you configured or explicitly started: your databases, your SSH hosts and Servers, and GitHub to check for updates (if enabled). Settings → Network lists every host it has connected to.",
-      "logsTitle": "Logs",
+      "heroTitle": "Sends nothing about you",
+    "heroHint": "Only the hosts in Network",
+    "network": "Network",
+    "logsGroup": "Logs",
+    "reportGroup": "Reporting a problem",
+    "statement": "{brand} has no telemetry. It connects only to what you configured or explicitly started: your databases, your SSH hosts and Servers, and GitHub to check for updates (if enabled). Settings → Network lists every host it has connected to.",
+      "logsTitle": "Log files",
       "logsPath": "Log files are in {path}",
       "openLogs": "Open logs folder",
       "diagnosticsTitle": "Diagnostics",
-      "diagnosticsHint": "Text for bug reports. Passwords and other secrets are removed.",
+      "diagnosticsHint": "Versions, settings, recent errors",
       "copyDiagnostics": "Copy diagnostics",
       "copied": "Diagnostics copied to the clipboard",
       "copyFailed": "Couldn't copy diagnostics",
@@ -530,7 +535,6 @@
       }
     },
     "protection": {
-      "intro": "How careful {brand} is before something risky. A project’s own file can ask for more care than this, never less.",
       "environment": "Environment",
       "lead": "In {environment}, before {brand}…",
       "action": {
@@ -541,14 +545,14 @@
         "provision": "sets up a server"
       },
       "actionHelp": {
-        "write": "Saving edits in a table, an UPDATE or INSERT, or a change to a server’s settings.",
-        "destructive": "DELETE without a filter, DROP, TRUNCATE, restoring a backup.",
-        "execute": "A scratchpad in {applet.code}, or a command on a server.",
-        "deploy": "Puts a new release live on the server.",
-        "provision": "Installing software, the firewall, SSH access."
+        "write": "Saving edits, UPDATE, INSERT",
+        "destructive": "DELETE all, DROP, TRUNCATE, restore",
+        "execute": "A scratchpad, a server command",
+        "deploy": "A new release goes live",
+        "provision": "Software, firewall, SSH"
       },
       "readOnly": "Code runs start read-only",
-      "readOnlyHelp": "The database stays read-only until you allow writes. On by default for Production.",
+      "readOnlyHelp": "On by default for Production",
       "rung": {
         "allow": "Allow",
         "confirm": "Confirm",
