@@ -197,7 +197,7 @@ async function saveRegistryUrl(): Promise<void> {
       data-testid="plugins.tabs"
       @update:model-value="chosen = $event as Tab"
     >
-      <CommonTabsList :aria-label="t('plugins.tab.label')">
+      <CommonTabsList variant="segmented" :aria-label="t('plugins.tab.label')">
         <CommonTabsTrigger value="installed" data-testid="plugins.tab.installed">{{
           updates > 0
             ? t('plugins.tab.installedUpdates', { count: updates }, updates)
@@ -208,7 +208,10 @@ async function saveRegistryUrl(): Promise<void> {
         }}</CommonTabsTrigger>
       </CommonTabsList>
       <CommonTabsContent v-for="which in ['installed', 'available'] as const" :key="which" :value="which">
-        <ul v-if="lists[which].length > 0" class="flex flex-col">
+        <ul
+          v-if="lists[which].length > 0"
+          class="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-3 p-0"
+        >
           <DriverRow v-for="row in lists[which]" :key="row.id" :row="row" :actions="actions" />
         </ul>
         <p v-else class="text-text-2 flex items-center gap-2 py-3 text-sm" data-testid="plugins.empty">

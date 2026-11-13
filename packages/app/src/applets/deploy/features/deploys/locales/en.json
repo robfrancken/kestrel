@@ -36,7 +36,10 @@
       "runSmokeChecks": "the deploy’s smoke checks, ready to run"
     },
     "settings": {
-      "title": "{applet.deploy}"
+      "title": "{applet.deploy}",
+      "heading": {
+        "deploys": "Deploys"
+      }
     },
     "sidebar": {
       "label": "Deploy targets",
@@ -984,9 +987,10 @@
     "setting": {
       "deploy": {
         "historyLimit": {
-          "label": "Deploys kept per Project",
-          "description": "How many runs this computer keeps for each Project and each server.",
-          "details": "Deploy runs for each Project; provisioning runs and server jobs for each server. From 10 to 10,000. The oldest go when a newer run starts or finishes, so lowering it deletes nothing until then. The servers keep their own history."
+          "label": "Keep history of the last",
+          "description": "Per Project and per server",
+          "details": "Deploy runs for each Project; provisioning runs and server jobs for each server. From 10 to 10,000. The oldest go when a newer run starts or finishes, so lowering it deletes nothing until then. The servers keep their own history.",
+          "unit": "runs"
         }
       }
     }

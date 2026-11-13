@@ -1,3 +1,4 @@
+import { History, Rocket } from '@lucide/vue';
 import { watch } from 'vue';
 
 import { defineFeature } from '#app/shell/types';
@@ -20,7 +21,18 @@ export default defineFeature({
   commands: deploysCommands(),
   // §3.9: how many runs this machine keeps per Project.
   settingsSections: [
-    { id: 'deploy', title: 'deploy.settings.title', order: 85, keys: ['deploy.historyLimit'] },
+    // Settings v2 (board SetOrbit): one Deploys card, its row with its tile and unit.
+    {
+      id: 'deploy',
+      title: 'deploy.settings.title',
+      order: 85,
+      keys: ['deploy.historyLimit'],
+      headings: { 'deploy.historyLimit': 'deploy.settings.heading.deploys' },
+      icons: {
+        rows: { 'deploy.historyLimit': History },
+        groups: { 'deploy.settings.heading.deploys': Rocket },
+      },
+    },
   ],
   setup(ctx) {
     const ui = useDeployUiStore();
