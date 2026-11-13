@@ -1,4 +1,5 @@
 import type { MenuModel, PreloadApi } from '@suite/contracts';
+import { PanelRight } from '@lucide/vue';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { defineFeature } from '../types';
@@ -71,6 +72,40 @@ describe('extension points (criterion 1)', () => {
     app.shell.panels.close('right');
     await settle();
     expect(byTestId('shell.panel.right')).toBeNull();
+  });
+
+  // UI design pass v2, board NebSnippets: two features' right panels are tabs of one card (as Snippets and History),
+  // joined by the shell, so neither feature imports the other; the bottom panel keeps its underlined tabs.
+  it('draws the right panel as a card whose segmented tabs come from different features', async () => {
+    const other = defineFeature({
+      id: 'other-panel',
+      panels: [
+        {
+          id: 'other.notes',
+          location: 'right',
+          title: 'fixture.log',
+          icon: PanelRight,
+          component: () => import('./fixtures/FixturePanel.vue'),
+        },
+      ],
+    });
+    app = await mountTestApp({ features: [fixtureFeature, other] });
+    await openConnection(app, CONNECTION_IDS.localSqlite);
+    app.shell.panels.open('fixture.detail');
+    await waitFor('shell.panel.right.fixture.detail');
+    const tabs = byTestId('shell.panel.right')?.querySelector('[role="tablist"]');
+    expect(tabs?.className).toContain('bg-neutral-soft');
+    expect(
+      [...(tabs?.querySelectorAll('[role="tab"]') ?? [])].map((tab) => tab.getAttribute('data-testid')),
+    ).toEqual(['shell.panel.right.tab.fixture.detail', 'shell.panel.right.tab.other.notes']);
+    byTestId('shell.panel.right.tab.other.notes')?.click();
+    await waitFor('shell.panel.right.other.notes');
+    expect(byTestId('shell.panel.right.tab.other.notes')?.getAttribute('aria-selected')).toBe('true');
+    app.shell.panels.open('fixture.log');
+    await waitFor('shell.panel.bottom.fixture.log');
+    expect(byTestId('shell.panel.bottom')?.querySelector('[role="tablist"]')?.className).not.toContain(
+      'bg-neutral-soft',
+    );
   });
 
   it('runs the command from its keybinding, lists the settings section, and uses the replaced service', async () => {
