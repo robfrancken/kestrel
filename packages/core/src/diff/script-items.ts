@@ -18,9 +18,19 @@ export async function scriptItem(
   const itemIds = [item.id];
   const what = `${item.kind} ${item.name}`;
   switch (plan.type) {
-    case 'createTable':
-      await b.structure({ phase: 5, rank: 0, itemIds }, { kind: 'createTable', table: plan.table });
+    case 'createTable': {
+      // Where keys are written inside CREATE TABLE (SQLite), a table goes after the new tables its keys reference;
+      // elsewhere they are added last (phase 8), so the name order stands.
+      const T = plan.table;
+      const requires = rules.inlineForeignKeys
+        ? new Set(T.foreignKeys.map((fk) => fk.referencedTable))
+        : new Set<string>();
+      await b.structure(
+        { phase: 5, rank: 0, itemIds, name: T.name, requires },
+        { kind: 'createTable', table: T },
+      );
       return;
+    }
     case 'dropTable': {
       const T = plan.table;
       // Keys into the table go first: a cycle of keys between two dropped tables can't be dropped otherwise.
