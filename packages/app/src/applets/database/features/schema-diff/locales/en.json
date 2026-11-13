@@ -167,6 +167,18 @@
       "added": "New",
       "changed": "Changed",
       "removed": "Removed"
+    },
+    "view": {
+      "label": "Changes or details",
+      "changes": "Changes",
+      "details": "Details"
+    },
+    "changes": {
+      "title": "What changes on {target}",
+      "added": "new",
+      "changed": "changed",
+      "removed": "removed",
+      "sql": "SQL"
     }
   }
 }

@@ -10,9 +10,17 @@ import {
   CommonResizablePanelGroup,
   CommonSpinner,
   CommonStatTile,
+  CommonBadge,
+  CommonChip,
+  CommonListCard,
+  CommonListRow,
+  CommonTabs,
+  CommonTabsContent,
+  CommonTabsList,
+  CommonTabsTrigger,
 } from '@suite/ui-kit';
-import { ArrowLeftRight, Minus, Pencil, Plus } from '@lucide/vue';
-import { computed, nextTick, useTemplateRef } from 'vue';
+import { ArrowLeftRight, Code, Minus, Pencil, Plus } from '@lucide/vue';
+import { computed, nextTick, shallowRef, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import EmptyState from '#app/shared/components/EmptyState.vue';
@@ -66,6 +74,19 @@ const STATS = [
   { change: 'changed', tone: 'info', icon: Pencil },
   { change: 'removed', tone: 'warning', icon: Minus },
 ] as const;
+/** Changes (board NebDiff: what applying the script changes, one row each) or Details (the tree, DDL and script). */
+const view = shallowRef<'changes' | 'details'>('changes');
+const TONE = { added: 'success', changed: 'info', removed: 'warning' } as const;
+const ICON = { added: Plus, changed: Pencil, removed: Minus } as const;
+/** "orders.status" for a column or an index, by its table's name when the table is in the diff too. */
+const qualified = (item: { name: string; parentId: string | null }): string => {
+  const parent = item.parentId ? items.value.find((i) => i.id === item.parentId) : undefined;
+  return parent ? `${parent.name}.${item.name}` : item.name;
+};
+function showSql(id: string): void {
+  session.focus(id);
+  view.value = 'details';
+}
 const stats = computed(() =>
   STATS.map((stat) => ({
     ...stat,
@@ -219,50 +240,114 @@ async function openDefinitions(): Promise<void> {
           warning
         }}</span>
       </div>
-      <CommonResizablePanelGroup direction="horizontal" class="min-h-0 flex-1">
-        <CommonResizablePanel :default-size="35" :min-size="20">
-          <DiffTree
-            :items="items"
-            :checked="state.checked"
-            :focused-id="state.focusedId"
-            :filter="state.filter"
-            @toggle="session.setChecked(toggled($event, state.checked))"
-            @check="session.setChecked($event)"
-            @focus="session.focus($event)"
-            @update:filter="state.filter = $event"
-            @open="openDefinitions"
-          />
-        </CommonResizablePanel>
-        <CommonResizableHandle />
-        <CommonResizablePanel :default-size="65">
-          <CommonResizablePanelGroup direction="vertical">
-            <CommonResizablePanel :default-size="50" :min-size="15">
-              <DdlDiff
-                :item="focused"
-                :source-label="scopeLabel(payload.source)"
-                :target-label="scopeLabel(payload.target)"
-                :dialect="dialect"
+      <CommonTabs
+        :model-value="view"
+        class="flex min-h-0 flex-1 flex-col"
+        @update:model-value="(value) => (view = value as 'changes' | 'details')"
+      >
+        <CommonTabsList variant="segmented" class="mx-6 my-3" :aria-label="t('schemaDiff.view.label')">
+          <CommonTabsTrigger value="changes" data-testid="schemaDiff.view.changes">{{
+            t('schemaDiff.view.changes')
+          }}</CommonTabsTrigger>
+          <CommonTabsTrigger value="details" data-testid="schemaDiff.view.details">{{
+            t('schemaDiff.view.details')
+          }}</CommonTabsTrigger>
+        </CommonTabsList>
+        <CommonTabsContent
+          value="changes"
+          force-mount
+          class="min-h-0 flex-1 overflow-auto px-6 pb-6 data-[state=inactive]:hidden"
+        >
+          <CommonListCard
+            :title="t('schemaDiff.changes.title', { target: targetName })"
+            :count="items.length"
+            data-testid="schemaDiff.changes"
+          >
+            <ul class="m-0 list-none p-0">
+              <li v-for="item in items" :key="item.id">
+                <CommonListRow :data-testid="`schemaDiff.changes.row.${item.id}`">
+                  <template #lead>
+                    <CommonIconTile :size="32" :tone="TONE[item.change]"
+                      ><component :is="ICON[item.change]" aria-hidden="true"
+                    /></CommonIconTile>
+                  </template>
+                  <template #title
+                    ><span class="font-mono" translate="no">{{ qualified(item) }}</span></template
+                  >
+                  <template #meta>
+                    <span class="flex flex-wrap gap-1">
+                      <CommonChip>{{ t(`schemaDiff.kindWord.${item.kind}`) }}</CommonChip>
+                      <CommonChip>{{ t(`schemaDiff.changes.${item.change}`) }}</CommonChip>
+                    </span>
+                  </template>
+                  <template #trailing>
+                    <CommonBadge v-if="item.destructive" tone="danger">{{
+                      t('schemaDiff.destructive')
+                    }}</CommonBadge>
+                    <CommonButton
+                      variant="ghost"
+                      size="sm"
+                      :data-testid="`schemaDiff.changes.sql.${item.id}`"
+                      @click="showSql(item.id)"
+                      ><Code aria-hidden="true" />{{ t('schemaDiff.changes.sql') }}</CommonButton
+                    >
+                  </template>
+                </CommonListRow>
+              </li>
+            </ul>
+          </CommonListCard>
+        </CommonTabsContent>
+        <CommonTabsContent
+          value="details"
+          force-mount
+          class="flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden"
+        >
+          <CommonResizablePanelGroup direction="horizontal" class="min-h-0 flex-1">
+            <CommonResizablePanel :default-size="35" :min-size="20">
+              <DiffTree
+                :items="items"
+                :checked="state.checked"
+                :focused-id="state.focusedId"
+                :filter="state.filter"
+                @toggle="session.setChecked(toggled($event, state.checked))"
+                @check="session.setChecked($event)"
+                @focus="session.focus($event)"
+                @update:filter="state.filter = $event"
+                @open="openDefinitions"
               />
             </CommonResizablePanel>
             <CommonResizableHandle />
-            <CommonResizablePanel :default-size="50" :min-size="15">
-              <ScriptPane
-                :script="state.script"
-                :format="state.format"
-                :scripting="state.scripting"
-                :dialect="dialect"
-                :can-open-in-query="canOpenInQuery"
-                :target-label="scopeLabel(payload.target)"
-                @format="session.setFormat($event)"
-                @copy="session.copy()"
-                @save="session.save()"
-                @open-in-query="session.openInQuery()"
-                @apply="session.review()"
-              />
+            <CommonResizablePanel :default-size="65">
+              <CommonResizablePanelGroup direction="vertical">
+                <CommonResizablePanel :default-size="50" :min-size="15">
+                  <DdlDiff
+                    :item="focused"
+                    :source-label="scopeLabel(payload.source)"
+                    :target-label="scopeLabel(payload.target)"
+                    :dialect="dialect"
+                  />
+                </CommonResizablePanel>
+                <CommonResizableHandle />
+                <CommonResizablePanel :default-size="50" :min-size="15">
+                  <ScriptPane
+                    :script="state.script"
+                    :format="state.format"
+                    :scripting="state.scripting"
+                    :dialect="dialect"
+                    :can-open-in-query="canOpenInQuery"
+                    :target-label="scopeLabel(payload.target)"
+                    @format="session.setFormat($event)"
+                    @copy="session.copy()"
+                    @save="session.save()"
+                    @open-in-query="session.openInQuery()"
+                    @apply="session.review()"
+                  />
+                </CommonResizablePanel>
+              </CommonResizablePanelGroup>
             </CommonResizablePanel>
           </CommonResizablePanelGroup>
-        </CommonResizablePanel>
-      </CommonResizablePanelGroup>
+        </CommonTabsContent>
+      </CommonTabs>
     </template>
 
     <ReviewDialog
