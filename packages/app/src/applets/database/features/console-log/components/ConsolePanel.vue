@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ConsoleEntry, SafetyOrigin } from '@suite/contracts';
-import { CommonButton, CommonNativeSelect, CommonNativeSelectOption } from '@suite/ui-kit';
+import { CommonButton, CommonChip, CommonNativeSelect, CommonNativeSelectOption } from '@suite/ui-kit';
 import { Copy } from '@lucide/vue';
 import { useVirtualList } from '@vueuse/core';
 import { computed, nextTick, ref, watch } from 'vue';
@@ -15,7 +15,8 @@ import { useConsoleLogStore } from '../stores/console';
 
 // The console log panel (WP 2.3 item 9): the active connection's statements, newest last, filtered by origin and
 // status, virtualized. It follows new entries while scrolled to the bottom. An agent's statement (origin `mcp`, WP 5.18)
-// shows its agent's name in the origin pill.
+// shows its agent's name beside its origin's dot. UI-27 (board NebConsole): the count as a chip, each origin as a
+// coloured dot and its name in that colour, and a failed row tinted red.
 const shell = useShell();
 const store = useConsoleLogStore();
 const { t, locale } = useI18n();
@@ -34,6 +35,16 @@ const ORIGINS: SafetyOrigin[] = [
   'ai',
 ];
 const STATUSES: ConsoleEntry['status'][] = ['ok', 'error', 'cancelled'];
+/** An origin's colour, from the applet accents and the status tones; the rest stay grey. */
+const ORIGIN_COLORS: Partial<Record<SafetyOrigin, { dot: string; text: string }>> = {
+  editor: { dot: 'bg-applet-database', text: 'text-applet-database' },
+  grid: { dot: 'bg-applet-sites', text: 'text-applet-sites' },
+  ai: { dot: 'bg-applet-code', text: 'text-applet-code' },
+  mcp: { dot: 'bg-applet-review', text: 'text-applet-review' },
+  import: { dot: 'bg-warning', text: 'text-warning' },
+  restore: { dot: 'bg-warning', text: 'text-warning' },
+};
+const colorOf = (origin: SafetyOrigin) => ORIGIN_COLORS[origin] ?? { dot: 'bg-text-3', text: 'text-text-2' };
 const STATUS_CLASSES = {
   ok: 'text-success',
   error: 'text-destructive',
@@ -140,7 +151,8 @@ function clear(): void {
 
 <template>
   <div class="flex h-full min-h-0 flex-col" data-testid="console-log.panel">
-    <div class="flex shrink-0 items-center gap-1 border-line border-b px-2 py-1 text-xs">
+    <div class="border-line-faint flex shrink-0 items-center gap-1.5 border-b px-3 py-1.5 text-xs">
+      <CommonChip class="mr-auto tabular-nums" data-testid="console-log.count">{{ count }}</CommonChip>
       <CommonNativeSelect
         v-model="origin"
         class="h-6 py-0 text-xs"
@@ -163,9 +175,6 @@ function clear(): void {
           {{ t(`console-log.status.${s}`) }}
         </CommonNativeSelectOption>
       </CommonNativeSelect>
-      <span class="text-muted-foreground ml-auto tabular-nums" data-testid="console-log.count">{{
-        count
-      }}</span>
       <CommonButton
         size="icon"
         variant="ghost"
@@ -205,7 +214,8 @@ function clear(): void {
         <div
           v-for="{ data: entry } in list"
           :key="entry.id"
-          class="group hover:bg-surface-3 flex items-center gap-2 px-2"
+          class="group flex items-center gap-3 px-3"
+          :class="entry.status === 'error' ? 'bg-danger-soft' : 'hover:bg-surface-3'"
           :style="{ height: `${rowHeight}px` }"
           :data-origin="entry.origin"
           :data-status="entry.status"
@@ -215,9 +225,15 @@ function clear(): void {
             time.format(new Date(entry.startedAt))
           }}</span>
           <span
-            class="bg-surface-3 text-text-2 max-w-48 shrink-0 truncate rounded-sm px-1 font-sans"
+            class="flex max-w-48 shrink-0 items-center gap-1.5 truncate font-sans"
+            :class="colorOf(entry.origin).text"
             data-testid="console-log.entry.origin"
-            >{{ originLabel(entry) }}</span
+            ><span
+              class="size-1.5 shrink-0 rounded-full"
+              :class="colorOf(entry.origin).dot"
+              aria-hidden="true"
+              data-testid="console-log.entry.dot"
+            /><span class="truncate">{{ originLabel(entry) }}</span></span
           >
           <component
             :is="STATUS_ICONS[entry.status]"
