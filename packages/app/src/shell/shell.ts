@@ -8,6 +8,7 @@ import { availableLanguages, languageLoaders, withPseudoLanguages } from '../i18
 import { applyLanguage } from '../i18n/language';
 import { createLanguageSwitcher } from '../i18n/switcher';
 import type { ShellPlatform } from '../platform';
+import { switchProjectFirst } from '#app/shared/composables/switch-project';
 import { commandTitle, createCommands, type CommandRegistry } from '../services/commands';
 import { createContextKeys } from '../services/context-keys';
 import { createCoreConnection, type CoreConnection, type CoreConnector } from '../services/core';
@@ -193,7 +194,12 @@ export function createShell(options: ShellOptions): Shell {
   };
   const pages = createPageService(workspace, registry);
   const context = createContextKeys(platform.platform, (id) => registry.commands.has(id));
-  const commands = createCommands(registry, context.view, switchApplet);
+  // A hand-off for another Project's thing switches the window there first (UI-19), through the projects feature.
+  const commands = createCommands(registry, context.view, switchApplet, {
+    current: () =>
+      settings.settings['labs.projects'] ? (workspace.activeProject?.projectId ?? null) : undefined,
+    switchTo: (projectId, command) => switchProjectFirst(featureContext, projectId, commandTitle(command, t)),
+  });
   const services = createServiceRegistry({
     executionConfirm: { confirm: (request) => dialogs.confirmExecution(request) },
     activeRow: createActiveRow(),
