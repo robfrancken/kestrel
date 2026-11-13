@@ -40,6 +40,11 @@ async function openServers(options: Parameters<typeof mountProjects>[0] = {}): P
   await settle(20);
 }
 
+/** Runs one of shop-prod's ··· menu items (Settings v2: Test, Edit and Delete sit in the card's menu). */
+async function serverAction(action: 'edit' | 'test' | 'remove'): Promise<void> {
+  await openMenu(`projects.servers.more.${SAVED_SERVER_IDS.shopProd}`);
+  await click(`projects.servers.${action}.${SAVED_SERVER_IDS.shopProd}`);
+}
 describe('Settings → Servers', () => {
   it('is listed only with labs.projects on', async () => {
     app = await mountProjects({ settings: { 'labs.projects': false } });
@@ -108,18 +113,20 @@ describe('Settings → Servers', () => {
     expect(byTestId('projects.servers.form.save')?.matches(PRIMARY_BUTTON)).toBe(true);
   });
 
-  it('lists Servers as cards on surface-1 with New server as the only default button', async () => {
+  it('lists Servers as cards, with Add a server in the page header (Settings v2, board SetServers)', async () => {
     await openServers();
-    const list = await waitFor('projects.servers');
-    expect(list.querySelectorAll(PRIMARY_BUTTON)).toHaveLength(1);
-    expect(byTestId(`projects.servers.item.${SAVED_SERVER_IDS.shopProd}`)?.className).toContain(
-      'bg-surface-1',
+    await waitFor('projects.servers');
+    expect(byTestId('settings.page.actions')?.contains(byTestId('projects.servers.new'))).toBe(true);
+    const item = byTestId(`projects.servers.item.${SAVED_SERVER_IDS.shopProd}`);
+    expect(item?.querySelector('[data-slot="card"]')).not.toBeNull();
+    expect(byTestId(`projects.servers.state.${SAVED_SERVER_IDS.shopProd}`)?.textContent?.trim()).toBe(
+      'Not checked',
     );
   });
 
   it('edits a Server', async () => {
     await openServers();
-    await click(`projects.servers.edit.${SAVED_SERVER_IDS.shopProd}`);
+    await serverAction('edit');
     await type('projects.servers.form.port', '2222');
     await click('projects.servers.form.save');
     await until(() => useServersStore().servers[0]?.port === 2222);
@@ -127,7 +134,7 @@ describe('Settings → Servers', () => {
 
   it('warns, then asks on Save, when a Server’s environment gets looser', async () => {
     await openServers();
-    await click(`projects.servers.edit.${SAVED_SERVER_IDS.shopProd}`);
+    await serverAction('edit');
     expect(byTestId('projects.servers.form')?.textContent).toContain('How careful');
     expect(byTestId('projects.servers.form.looser')).toBeNull();
     const select = (await waitFor('projects.servers.form.environment')) as HTMLSelectElement;
@@ -154,7 +161,7 @@ describe('Settings → Servers', () => {
 
   it('tests a Server and shows the round trip', async () => {
     await openServers();
-    await click(`projects.servers.test.${SAVED_SERVER_IDS.shopProd}`);
+    await serverAction('test');
     expect((await waitFor(`projects.servers.testOk.${SAVED_SERVER_IDS.shopProd}`)).textContent).toMatch(
       /\d+ ms/,
     );
@@ -162,7 +169,7 @@ describe('Settings → Servers', () => {
 
   it('refuses to delete a Server in use and shows its uses', async () => {
     await openServers();
-    void click(`projects.servers.remove.${SAVED_SERVER_IDS.shopProd}`);
+    void serverAction('remove');
     await waitFor('shell.dialog');
     await click('shell.dialog.confirm');
     const uses = await waitFor(`projects.servers.inUse.${SAVED_SERVER_IDS.shopProd}`);
@@ -177,7 +184,7 @@ describe('Settings → Servers', () => {
     const [connection] = [...(app?.mock.state.connections.values() ?? [])];
     if (!connection) throw new Error('No fixture connection');
     connection.sshServerId = SAVED_SERVER_IDS.shopProd;
-    void click(`projects.servers.remove.${SAVED_SERVER_IDS.shopProd}`);
+    void serverAction('remove');
     await waitFor('shell.dialog');
     await click('shell.dialog.confirm');
     const uses = await waitFor(`projects.servers.inUse.${SAVED_SERVER_IDS.shopProd}`);
@@ -194,6 +201,7 @@ describe('Settings → Servers', () => {
   it('deletes a Server nothing uses, after a confirm that names it', async () => {
     await openServers();
     app?.mock.state.projectLinks.splice(0);
+    await openMenu(`projects.servers.more.${SAVED_SERVER_IDS.shopProd}`);
     const button = byTestId(`projects.servers.remove.${SAVED_SERVER_IDS.shopProd}`);
     expect(button?.textContent?.trim()).toBe('Delete server…');
     void click(`projects.servers.remove.${SAVED_SERVER_IDS.shopProd}`);
@@ -248,6 +256,7 @@ describe('Settings → Servers', () => {
   it('asks once when Remove is pressed twice, and Cancel keeps the Server', async () => {
     await openServers();
     const confirm = vi.spyOn(app!.shell.dialogs, 'confirm');
+    await openMenu(`projects.servers.more.${SAVED_SERVER_IDS.shopProd}`);
     const remove = await waitFor(`projects.servers.remove.${SAVED_SERVER_IDS.shopProd}`);
     remove.click();
     remove.click();
