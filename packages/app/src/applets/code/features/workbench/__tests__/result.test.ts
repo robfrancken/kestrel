@@ -243,7 +243,12 @@ describe('the output tabs', () => {
     await click('code.output.tab.output');
     expect((await waitFor('code.output.text')).textContent).toContain('Loaded 1 user');
     await click('code.output.tab.dumps');
-    expect(await waitFor('code.dumps.0')).not.toBeNull();
+    // UI design pass v2, board ComResults: a dump is a card; a list shows its first fields as chips, then Show all.
+    const dump = await waitFor('code.dumps.0');
+    expect(dump.querySelectorAll('[data-slot="chip"]').length).toBeGreaterThan(1);
+    expect(dump.querySelector('[data-testid="code.result.tree"]')).toBeNull();
+    await click('code.dumps.0.showAll');
+    expect(dump.querySelector('[data-testid="code.result.tree"]')).not.toBeNull();
     await click('code.output.tab.queries');
     expect((await waitFor('code.queries.1.sql')).textContent).toContain('select * from `posts`');
     expect(byTestId('code.queries.1.bindings')?.textContent).toContain('42');
