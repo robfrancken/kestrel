@@ -128,6 +128,11 @@ describe('title bar', () => {
     await openConnection(app, CONNECTION_IDS.localSqlite);
     expect(crumbTexts()).toHaveLength(2);
     expect(currentCrumbs()).toEqual(['local.sqlite']);
+    // v2 (board PatTitleBar): the breadcrumb starts at the left, the applet's crumb leads with its icon, the last is
+    // semibold.
+    expect(byTestId('shell.titlebar.breadcrumb')?.className).toContain('justify-start');
+    expect(byTestId('shell.titlebar.crumb.applet')?.querySelector('svg')).not.toBeNull();
+    expect(crumbs().at(-1)?.className).toContain('font-semibold');
   });
 });
 
@@ -183,7 +188,7 @@ describe('environment cue', () => {
     expect(untinted()).toBe(true);
   });
 
-  it('puts the chip right of the centred breadcrumb, only while the connected applet is on screen', async () => {
+  it('puts the chip right of the breadcrumb, only while the connected applet is on screen', async () => {
     app = await mountTestApp({
       applets: [databaseApplet, labsApplet],
       features: [fixtureFeature, labsFeature],
