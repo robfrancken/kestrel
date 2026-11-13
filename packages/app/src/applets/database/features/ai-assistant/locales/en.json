@@ -55,7 +55,9 @@
       "tokens": "About {count} token in all | About {count} tokens in all",
       "system": "Instructions",
       "user": "Message",
-      "policy": "Data policy (Settings → AI)",
+      "policy": "Data policy",
+      "noPasswords": "No passwords",
+      "when": "Asked once per connection, and each time rows are attached",
       "send": "Send",
       "cancel": "Cancel",
       "close": "Close"
