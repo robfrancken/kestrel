@@ -1363,7 +1363,8 @@
       },
       "why": {
         "starting": "Wait while the site starts."
-      }
+      },
+      "open": "Open"
     },
     "worktrees": {
       "title": "Worktrees not running here",

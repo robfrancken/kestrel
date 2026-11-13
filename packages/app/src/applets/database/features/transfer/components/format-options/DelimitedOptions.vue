@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {
-  CommonCheckbox,
+  CommonSwitch,
   CommonInput,
   CommonLabel,
   CommonNativeSelect,
@@ -94,20 +94,20 @@ const lineEnding = computed({
       />
     </div>
     <div class="flex items-center gap-2">
-      <CommonCheckbox
+      <CommonSwitch
         id="transfer-export-header"
         :model-value="model.header"
         data-testid="transfer.export.csv.header"
-        @update:model-value="(v) => set('header', v === true)"
+        @update:model-value="(v: boolean) => set('header', v)"
       />
       <CommonLabel for="transfer-export-header">{{ t('transfer.export.csv.header') }}</CommonLabel>
     </div>
     <div class="flex items-center gap-2">
-      <CommonCheckbox
+      <CommonSwitch
         id="transfer-export-bom"
         :model-value="model.bom"
         data-testid="transfer.export.csv.bom"
-        @update:model-value="(v) => set('bom', v === true)"
+        @update:model-value="(v: boolean) => set('bom', v)"
       />
       <CommonLabel for="transfer-export-bom">{{ t('transfer.export.csv.bom') }}</CommonLabel>
     </div>
