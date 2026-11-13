@@ -24,6 +24,7 @@ import { accentSource, applyAccent, applyTheme, builtinResolver, chainResolvers 
 import { createToasts } from '../services/toasts';
 import { appFeature } from './app-feature';
 import { createHome, keepFocusAcrossHome, leaveHomeOnActivation, type Home } from './home';
+import { createSearch, type Search } from './search';
 import { createPageService } from './pages';
 import { autosaveWorkspace, loadWorkspace } from './persistence';
 import { buildRegistry, type FeatureEntry, type Registry } from './registry';
@@ -84,6 +85,8 @@ export interface Shell {
   paneUi: PaneUi;
   /** Home's Project and applet rows (UI design pass §3). */
   home: Home;
+  /** What Search finds besides commands (UI-19). */
+  search: Search;
   /** What every feature's `setup` receives. */
   featureContext: FeatureContext;
   workspace: ReturnType<typeof useWorkspaceStore>;
@@ -123,6 +126,7 @@ export function createShell(options: ShellOptions): Shell {
     workspace.setActiveApplet(appletId);
   };
   const home = createHome();
+  const search = createSearch();
 
   // The registry needs the tab service, and the tab service needs the registry: the app feature reads them lazily.
   const registry = buildRegistry(
@@ -246,6 +250,7 @@ export function createShell(options: ShellOptions): Shell {
       project: (definition) => home.project(definition),
       tool: (definition) => home.tool(definition),
     },
+    search: { source: (definition) => search.source(definition) },
     pages,
   };
 
@@ -483,6 +488,7 @@ export function createShell(options: ShellOptions): Shell {
     palette,
     paneUi,
     home,
+    search,
     featureContext,
     workspace,
     connections,
