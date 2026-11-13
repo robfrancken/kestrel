@@ -84,18 +84,18 @@ describe('DialogHost', () => {
     await expect(renamed).resolves.toBe('');
   });
 
-  // UI design pass v2 (board PatDialogs): a confirm has a tile over its question and its action named on the button; a
-  // destructive one has a red bin tile and a red button. A prompt has no tile.
-  it('shows a confirm with its tile and named action, and a destructive one in red with a bin', async () => {
+  // UI design pass v2 (board PatDialogs): a confirm names its action on the button; a destructive one has a red bin
+  // tile and a red button. A plain confirm and a prompt have no tile (the icon rule: a tile only where it says
+  // something).
+  it('shows a confirm with its named action, and a destructive one in red with a bin', async () => {
     app = await mountTestApp();
     const saved = app.shell.dialogs.confirm({
       title: 'Save 3 changes?',
       message: 'To orders.',
       confirmLabel: 'Save',
     });
-    const tile = await waitFor('shell.dialog.tile');
-    expect(tile.querySelector('svg')?.getAttribute('class')).toContain('circle-question');
-    expect(byTestId('shell.dialog.confirm')?.textContent?.trim()).toBe('Save');
+    expect((await waitFor('shell.dialog.confirm')).textContent?.trim()).toBe('Save');
+    expect(byTestId('shell.dialog.tile')).toBeNull();
     await click('shell.dialog.confirm');
     await expect(saved).resolves.toBe(true);
 

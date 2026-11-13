@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Project } from '@suite/contracts';
-import { CommonBadge, CommonButton, CommonIconTile, CommonPageHeader } from '@suite/ui-kit';
-import { Database, Folder, FolderOpen, Globe, Server, Share2, TriangleAlert } from '@lucide/vue';
+import { CommonBadge, CommonButton, CommonPageHeader } from '@suite/ui-kit';
+import { Database, FolderOpen, Globe, Server, Share2, TriangleAlert } from '@lucide/vue';
 import { shallowRef, watch, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -11,7 +11,7 @@ import { showProject } from '../composables/page';
 import { useProjectsStore } from '../stores/projects';
 
 // "All projects" (UI design pass v2, board ProjList; principle 3, lists first): every Project as a card, opening its
-// page: a folder tile, the name and folder, a dot per environment in its tag's colour, and how many databases, sites and
+// page: the name and folder, a dot per environment in its tag's colour, and how many databases, sites and
 // servers its environments link, as pills in those applets' accents. The footer says the window has it open, its folder
 // is missing, or its project file has an error (Fix it, on its page); else Open. Under them, the grey line on where
 // the settings live. With none, the one way in is Open folder as Project… (UI clarity audit 2, item 18).
@@ -57,9 +57,6 @@ watch(
 <template>
   <div class="flex flex-col gap-5" data-testid="projects.list">
     <CommonPageHeader :menu-label="t('projects.page.listMore')" class="items-center">
-      <template #lead>
-        <CommonIconTile :size="44"><Folder aria-hidden="true" /></CommonIconTile>
-      </template>
       <template #title>
         <span class="text-[calc(var(--suite-ui-font-size)*22/14)]">{{ t('projects.overview.title') }}</span>
       </template>
@@ -85,7 +82,6 @@ watch(
             @click="showProject(ctx.pages, item.id)"
           >
             <span class="flex min-w-0 items-center gap-3">
-              <CommonIconTile :size="36"><Folder aria-hidden="true" /></CommonIconTile>
               <span class="grid min-w-0">
                 <span class="text-text truncate font-semibold" translate="no">{{ item.name }}</span>
                 <span class="text-text-3 truncate font-mono text-xs" translate="no" :title="item.rootPath">{{

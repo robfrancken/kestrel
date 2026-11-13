@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Check, CircleHelp, Trash2 } from '@lucide/vue';
+import { Check, Trash2 } from '@lucide/vue';
 import {
   CommonAlertDialog,
   CommonAlertDialogAction,
@@ -24,11 +24,11 @@ import { executionDanger } from '#app/shared/execution-danger';
 import { useShellInternal } from '../use-shell';
 
 // Shows the DialogService's requests one at a time (spec 02 §9.3), including the default execution confirmation. A
-// confirm (UI design pass v2, board PatDialogs) has a tile over its question, Cancel and a button that names the
-// action; a destructive one has a red bin tile and a red button. The execution confirm (board PatDialogs, Production,
-// as the database's own ConfirmDialog draws it) has a shield tile, red on production or for a destructive statement,
-// the environment, the statement count and "Destructive" as badges, and the name typed into CommonTypeToConfirm; Run
-// stays pale until it matches.
+// confirm (UI design pass v2, board PatDialogs) has its question, Cancel and a button that names the action; a
+// destructive one also has a red bin tile, the one tile that says something here, and a red button. The execution
+// confirm (board PatDialogs, Production, as the database's own ConfirmDialog draws it) has a shield tile, red on
+// production or for a destructive statement, the environment, the statement count and "Destructive" as badges, and
+// the name typed into CommonTypeToConfirm; Run stays pale until it matches.
 const shell = useShellInternal();
 const { t } = useI18n();
 const current = computed<DialogRequest | null>(() => shell.dialogs.queue.value[0] ?? null);
@@ -118,14 +118,13 @@ function dismissed(): void {
       </template>
       <CommonAlertDialogHeader v-else class="text-left">
         <CommonIconTile
-          v-if="current.kind === 'confirm'"
+          v-if="current.kind === 'confirm' && current.destructive"
           :size="40"
-          :tone="current.destructive ? 'danger' : 'info'"
+          tone="danger"
           class="mb-1 self-start"
           data-testid="shell.dialog.tile"
         >
-          <Trash2 v-if="current.destructive" aria-hidden="true" />
-          <CircleHelp v-else aria-hidden="true" />
+          <Trash2 aria-hidden="true" />
         </CommonIconTile>
         <CommonAlertDialogTitle>{{ current.title }}</CommonAlertDialogTitle>
         <CommonAlertDialogDescription v-if="current.kind !== 'prompt'">{{

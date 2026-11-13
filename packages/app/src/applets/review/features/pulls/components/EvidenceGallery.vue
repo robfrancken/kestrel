@@ -5,7 +5,6 @@ import {
   CommonButton,
   CommonCard,
   CommonChip,
-  CommonIconTile,
   CommonPageHeader,
   CommonTabs,
   CommonTabsList,
@@ -25,7 +24,7 @@ import CaptureViewer from './CaptureViewer.vue';
 import EvidenceViewer from './EvidenceViewer.vue';
 
 // A session's evidence on one page (review Phase 2 plan §3.4, Phase 3 plan §3.1.1; UI design pass v2, board
-// AirEvidence), in place of the session: Back, the camera tile, "Evidence" with the pull request, how many items and how
+// AirEvidence), in place of the session: Back, "Evidence" with the pull request, how many items and how
 // long screenshots are kept, Export evidence…; All, Screenshots and Captures as tabs with counts; then a card for each,
 // newest first: a light tile for a screenshot, a dark one with play for the review window's capture, its step, its kind
 // and the time. A card opens its viewer. One grey line says what stays on this computer.
@@ -118,9 +117,6 @@ function open(card: Card): void {
           <ArrowLeft class="size-3.5" aria-hidden="true" />
           {{ ht('review.pull.number', { n: session.number }) }}
         </CommonButton>
-      </template>
-      <template #lead>
-        <CommonIconTile applet="review" :size="44"><Camera aria-hidden="true" /></CommonIconTile>
       </template>
       <template #title>
         <span class="text-[calc(var(--suite-ui-font-size)*22/14)]">{{
