@@ -1407,7 +1407,9 @@
         },
         "why": {
           "typed": "Type {name} above first."
-        }
+        },
+        "replacesBadge": "Replaces the whole database",
+        "whatRuns": "What runs"
       },
       "error": {
         "list": "The snapshots couldn’t be read",
@@ -1418,7 +1420,9 @@
       },
       "why": {
         "interrupted": "An interrupted snapshot left this copy: it can only be removed."
-      }
+      },
+      "count": "Snapshots",
+      "onDisk": "On disk"
     },
     "why": {
       "busy": "Wait for the change in progress to finish."
