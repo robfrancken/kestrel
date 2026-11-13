@@ -165,6 +165,14 @@ describe('the AI assistant (WP 5.17)', () => {
     expect(review.mode).toBe('send');
     expect(review.preview.user).toContain('customers with two orders');
     expect((await waitFor('aiAssistant.context.user')).textContent).toBe(review.preview.user);
+    // UI-27 (board NebAISent): a tile, the parts as badges, and "No passwords".
+    const dialog = byTestId('aiAssistant.context.dialog');
+    expect(dialog?.querySelector('[data-slot="icon-tile"]')).not.toBeNull();
+    expect(
+      dialog
+        ?.querySelector('[data-testid="aiAssistant.context.parts"] [data-tone="success"]')
+        ?.textContent?.trim(),
+    ).toBe('No passwords');
     review.answer(true);
     await until(() => suggestions.length === 1);
     expect(suggestions[0]?.suggestion).toEqual({

@@ -8,7 +8,11 @@ import {
   CommonDialogFooter,
   CommonDialogHeader,
   CommonDialogTitle,
+  CommonChip,
+  CommonIconTile,
+  CommonMoreFold,
 } from '@suite/ui-kit';
+import { ExternalLink, Eye, ShieldCheck } from '@lucide/vue';
 import type { AiContextPart } from '@suite/contracts';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -19,7 +23,9 @@ import { useAssistant } from '../composables/assistant';
 
 // What is sent to the AI (WP 5.17 plan §3.3.4, AI-4; security row 4): the provider and host, each part with its size,
 // and the exact `system` and `user` text the core will send for this context, as text only. It shows before the first
-// send for a connection and provider host, before every request with rows, and from the context chip.
+// send for a connection and provider host, before every request with rows, and from the context chip. UI-27 (board
+// NebAISent): a tile, the provider, host and model as chips, the parts as badges (rows in amber), the message in mono
+// with the instructions folded, and a line saying when it asks.
 const assistant = useAssistant();
 const { t } = useI18n();
 const shell = useShell();
@@ -41,6 +47,9 @@ const where = computed(() => {
     model: visibleControls(value.model ?? ''),
   });
 });
+
+/** Rows are the part to look at twice: amber; the rest blue. */
+const toneOf = (part: AiContextPart) => (part.kind === 'rows' ? ('warning' as const) : ('info' as const));
 
 /** A part's line: its name, size, how many tables or rows it holds, and whether it was cut. */
 function partLabel(part: AiContextPart): string {
@@ -69,45 +78,61 @@ function openPolicy(): void {
       :data-mode="review.mode"
       data-testid="aiAssistant.context.dialog"
     >
-      <CommonDialogHeader>
-        <CommonDialogTitle>{{ t('aiAssistant.context.title') }}</CommonDialogTitle>
-        <CommonDialogDescription class="text-text" data-testid="aiAssistant.context.where">{{
-          where
-        }}</CommonDialogDescription>
+      <CommonDialogHeader class="flex-row items-start gap-3">
+        <CommonIconTile :size="40" tone="info"><Eye aria-hidden="true" /></CommonIconTile>
+        <div class="flex min-w-0 flex-col gap-1.5">
+          <CommonDialogTitle>{{ t('aiAssistant.context.title') }}</CommonDialogTitle>
+          <CommonDialogDescription class="sr-only" data-testid="aiAssistant.context.where">{{
+            where
+          }}</CommonDialogDescription>
+          <div v-if="preview.provider" class="flex flex-wrap gap-1.5" aria-hidden="true">
+            <CommonChip translate="no">{{ visibleControls(preview.provider.name) }}</CommonChip>
+            <CommonChip mono translate="no">{{ visibleControls(preview.provider.host) }}</CommonChip>
+            <CommonChip v-if="preview.model" translate="no">{{ visibleControls(preview.model) }}</CommonChip>
+          </div>
+        </div>
       </CommonDialogHeader>
       <div class="grid min-h-0 gap-3 overflow-auto text-sm">
-        <p data-testid="aiAssistant.context.data">{{ t('aiAssistant.context.data') }}</p>
-        <section class="grid gap-1">
-          <h3 class="text-xs font-medium">{{ t('aiAssistant.context.parts') }}</h3>
-          <ul class="flex flex-wrap gap-1.5" data-testid="aiAssistant.context.parts">
-            <li
-              v-for="part in preview.parts"
-              :key="part.kind"
-              :data-testid="`aiAssistant.context.part.${part.kind}`"
-            >
-              <CommonBadge variant="outline">{{ partLabel(part) }}</CommonBadge>
-            </li>
-          </ul>
-          <p class="text-text-2 text-xs" data-testid="aiAssistant.context.tokens">
-            {{ t('aiAssistant.context.tokens', { count: preview.estimatedTokens }, preview.estimatedTokens) }}
-          </p>
-        </section>
-        <section class="grid gap-1">
-          <h3 class="text-xs font-medium">{{ t('aiAssistant.context.system') }}</h3>
+        <ul
+          class="m-0 flex list-none flex-wrap gap-1.5 p-0"
+          :aria-label="t('aiAssistant.context.parts')"
+          data-testid="aiAssistant.context.parts"
+        >
+          <li
+            v-for="part in preview.parts"
+            :key="part.kind"
+            :data-testid="`aiAssistant.context.part.${part.kind}`"
+          >
+            <CommonBadge :tone="toneOf(part)">{{ partLabel(part) }}</CommonBadge>
+          </li>
+          <li>
+            <CommonBadge tone="success">{{ t('aiAssistant.context.noPasswords') }}</CommonBadge>
+          </li>
+        </ul>
+        <p class="text-text-2 m-0 text-xs" data-testid="aiAssistant.context.data">
+          {{ t('aiAssistant.context.data') }}
+        </p>
+        <section class="grid gap-1" :aria-label="t('aiAssistant.context.user')">
           <pre
-            class="border-line bg-surface-1 max-h-40 overflow-auto rounded-md border p-2 font-mono text-xs whitespace-pre-wrap"
-            tabindex="0"
-            data-testid="aiAssistant.context.system"
-            >{{ preview.system }}</pre>
-        </section>
-        <section class="grid gap-1">
-          <h3 class="text-xs font-medium">{{ t('aiAssistant.context.user') }}</h3>
-          <pre
-            class="border-line bg-surface-1 max-h-72 overflow-auto rounded-md border p-2 font-mono text-xs whitespace-pre-wrap"
+            class="bg-neutral-soft text-text m-0 max-h-72 overflow-auto rounded-[12px] p-3 font-mono text-xs whitespace-pre-wrap"
             tabindex="0"
             data-testid="aiAssistant.context.user"
             >{{ preview.user }}</pre>
         </section>
+        <CommonMoreFold :label="t('aiAssistant.context.system')" data-testid="aiAssistant.context.systemFold">
+          <pre
+            class="bg-neutral-soft text-text m-0 max-h-40 overflow-auto rounded-[12px] p-3 font-mono text-xs whitespace-pre-wrap"
+            tabindex="0"
+            data-testid="aiAssistant.context.system"
+            >{{ preview.system }}</pre>
+        </CommonMoreFold>
+        <p class="text-text-3 m-0 flex items-center gap-1.5 text-xs" data-testid="aiAssistant.context.tokens">
+          <ShieldCheck class="size-3.5 shrink-0" aria-hidden="true" />
+          <span>{{ t('aiAssistant.context.when') }}</span>
+          <span class="ml-auto">{{
+            t('aiAssistant.context.tokens', { count: preview.estimatedTokens }, preview.estimatedTokens)
+          }}</span>
+        </p>
       </div>
       <CommonDialogFooter class="items-center">
         <CommonButton
@@ -116,6 +141,7 @@ function openPolicy(): void {
           data-testid="aiAssistant.context.policy"
           @click="openPolicy"
         >
+          <ExternalLink aria-hidden="true" />
           {{ t('aiAssistant.context.policy') }}
         </CommonButton>
         <template v-if="review.mode === 'send'">
