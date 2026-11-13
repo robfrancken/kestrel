@@ -1,3 +1,5 @@
+import { Camera, ClipboardCheck, GitPullRequest, RefreshCw } from '@lucide/vue';
+
 import { defineFeature } from '#app/shell/types';
 import { pullsCommands } from './composables/commands';
 import { useFindingsStore } from './stores/findings';
@@ -20,7 +22,25 @@ export default defineFeature({
       id: 'review',
       title: 'review.settings.title',
       order: 75,
-      keys: ['review.refreshMinutes', 'review.evidence.retentionDays', 'review.mode'],
+      keys: ['review.mode', 'review.refreshMinutes', 'review.evidence.retentionDays'],
+      // Settings v2 (board SetAirlock): Sessions, Pull requests and Evidence as cards, each with its icon.
+      headings: {
+        'review.mode': 'review.settings.heading.sessions',
+        'review.refreshMinutes': 'review.settings.heading.pulls',
+        'review.evidence.retentionDays': 'review.settings.heading.evidence',
+      },
+      icons: {
+        rows: {
+          'review.mode': ClipboardCheck,
+          'review.refreshMinutes': RefreshCw,
+          'review.evidence.retentionDays': Camera,
+        },
+        groups: {
+          'review.settings.heading.sessions': ClipboardCheck,
+          'review.settings.heading.pulls': GitPullRequest,
+          'review.settings.heading.evidence': Camera,
+        },
+      },
     },
     // Phase 3 plan §3.1.4: the hosts every review window of the repository may reach, with Remove.
     {

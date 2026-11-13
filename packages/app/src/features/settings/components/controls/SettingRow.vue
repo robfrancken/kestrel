@@ -15,6 +15,7 @@ import { useI18n } from 'vue-i18n';
 
 import { useSettingText } from '#app/features/settings/composables/search';
 import { useSetting } from '#app/features/settings/composables/setting';
+import CardChoiceControl from './CardChoiceControl.vue';
 import EditorCommandControl from './EditorCommandControl.vue';
 import SegmentedControl from './SegmentedControl.vue';
 import SettingControl from './SettingControl.vue';
@@ -35,7 +36,10 @@ const label = computed(() => text.label(props.settingKey));
 const description = computed(() => text.description(props.settingKey));
 const details = computed(() => text.details(props.settingKey));
 /** Settings v2's visual pickers, in place of the schema's control (board SetGeneral: "Your code editor"). */
-const PICKERS: Partial<Record<SettingKey, Component>> = { 'shell.editorCommand': EditorCommandControl };
+const PICKERS: Partial<Record<SettingKey, Component>> = {
+  'shell.editorCommand': EditorCommandControl,
+  'review.mode': CardChoiceControl,
+};
 /** Settings v2's controls for a choice of two or three, beside the label (boards SetAppearance and on). */
 const INLINE: Partial<Record<SettingKey, Component>> = {
   'appearance.theme': SegmentedControl,
@@ -94,6 +98,7 @@ const resetTip = computed(() =>
         >
           <component
             :is="picker ?? SettingControl"
+            v-bind="picker ? { settingKey } : {}"
             :id="id"
             :testid="`${base}.control`"
             :descriptor="setting.descriptor"

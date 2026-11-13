@@ -32,6 +32,11 @@
         "remove": "Remove",
         "removeLabel": "Remove {host}",
         "error": "Couldn't remove the host"
+      },
+      "heading": {
+        "sessions": "Sessions",
+        "pulls": "Pull requests",
+        "evidence": "Evidence"
       }
     },
     "error": {
@@ -900,19 +905,35 @@
     "setting": {
       "review": {
         "refreshMinutes": {
-          "label": "Refresh pull requests every (minutes)",
-          "description": "While this applet is on screen; 0 refreshes only when you ask or return."
+          "label": "Look for new ones every",
+          "description": "While this applet shows; 0 when you ask",
+          "unit": "min"
         },
         "evidence": {
           "retentionDays": {
-            "label": "Keep screenshots of closed pull requests (days)",
-            "description": "Screenshots stay on this computer, and go this long after their pull request closes."
+            "label": "Keep screenshots and recordings",
+            "description": "After the pull request closes",
+            "unit": "days"
           }
         },
         "mode": {
-          "label": "Mode for new sessions",
-          "description": "Which checklist steps a new session keeps, for your role.",
-          "details": "The steps the checklist marks for this role, and the ones for everyone. QA keeps testers’ steps; Design keeps design steps and shows the mock-up overlay; Product keeps product steps, in plain words with the details open. It applies to sessions you start from now on, in every repository, and you can pick another mode when you start one."
+          "label": "Sessions start in",
+          "description": "Which checklist steps a session keeps",
+          "details": "The steps the checklist marks for this role, and the ones for everyone. QA keeps testers’ steps; Design keeps design steps and shows the mock-up overlay; Product keeps product steps, in plain words with the details open. It applies to sessions you start from now on, in every repository, and you can pick another mode when you start one.",
+          "choices": {
+            "qa": {
+              "label": "QA",
+              "hint": "Steps and findings"
+            },
+            "design": {
+              "label": "Design",
+              "hint": "Overlays, screenshots"
+            },
+            "product": {
+              "label": "Product",
+              "hint": "Plain words"
+            }
+          }
         }
       }
     },
