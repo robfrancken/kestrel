@@ -119,14 +119,19 @@ function openPolicy(): void {
           {{ t('aiAssistant.context.policy') }}
         </CommonButton>
         <template v-if="review.mode === 'send'">
-          <CommonButton variant="outline" data-testid="aiAssistant.context.cancel" @click="answer(false)">
+          <CommonButton variant="secondary" data-testid="aiAssistant.context.cancel" @click="answer(false)">
             {{ t('aiAssistant.context.cancel') }}
           </CommonButton>
           <CommonButton data-testid="aiAssistant.context.send" @click="answer(true)">
             {{ t('aiAssistant.context.send') }}
           </CommonButton>
         </template>
-        <CommonButton v-else variant="outline" data-testid="aiAssistant.context.close" @click="answer(false)">
+        <CommonButton
+          v-else
+          variant="secondary"
+          data-testid="aiAssistant.context.close"
+          @click="answer(false)"
+        >
           {{ t('aiAssistant.context.close') }}
         </CommonButton>
       </CommonDialogFooter>

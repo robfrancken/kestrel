@@ -98,9 +98,12 @@ const why = computed(() => {
         />
       </div>
       <CommonDialogFooter>
-        <CommonButton variant="outline" data-testid="sites.snapshots.dialog.cancel" @click="store.close()">{{
-          t('sites.snapshots.dialog.cancel')
-        }}</CommonButton>
+        <CommonButton
+          variant="secondary"
+          data-testid="sites.snapshots.dialog.cancel"
+          @click="store.close()"
+          >{{ t('sites.snapshots.dialog.cancel') }}</CommonButton
+        >
         <CommonButton
           :variant="shown.action === 'remove' || shown.plan.target?.replaced ? 'destructive' : 'default'"
           :disabled-reason="why"

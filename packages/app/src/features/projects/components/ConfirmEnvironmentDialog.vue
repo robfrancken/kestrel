@@ -134,7 +134,7 @@ function run(): void {
       </div>
       <CommonDialogFooter>
         <CommonButton
-          variant="outline"
+          variant="secondary"
           data-testid="projects.confirm.cancel"
           @click="emit('answer', false)"
           >{{ t('projects.confirm.cancel') }}</CommonButton

@@ -264,7 +264,7 @@ function showTimeline(): void {
         </p>
         <CommonButton
           size="sm"
-          variant="outline"
+          variant="secondary"
           data-testid="projects.environments.cancel"
           @click="cancelEdit"
           >{{ t('projects.action.cancel') }}</CommonButton

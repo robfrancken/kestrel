@@ -49,7 +49,7 @@ function focusDownload(event: Event): void {
       </CommonAlertDialogHeader>
       <CommonAlertDialogFooter>
         <CommonButton
-          variant="outline"
+          variant="secondary"
           data-testid="sites.runtimes.confirm.cancel"
           @click="store.asking = null"
           >{{ t('sites.runtimes.cancel') }}</CommonButton

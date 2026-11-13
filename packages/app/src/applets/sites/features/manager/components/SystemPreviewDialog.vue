@@ -182,7 +182,7 @@ async function copy(script: string): Promise<void> {
         </section>
       </div>
       <CommonDialogFooter>
-        <CommonButton variant="outline" data-testid="sites.system.dialog.cancel" @click="store.close()">{{
+        <CommonButton variant="secondary" data-testid="sites.system.dialog.cancel" @click="store.close()">{{
           t(runnable ? 'sites.system.dialog.cancel' : 'sites.system.dialog.close')
         }}</CommonButton>
         <CommonButton

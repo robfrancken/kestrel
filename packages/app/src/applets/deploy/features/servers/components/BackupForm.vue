@@ -170,7 +170,7 @@ const TEXT = ['slug', 'database', 'keep'] as const;
       <CommonButton
         type="button"
         size="sm"
-        variant="ghost"
+        variant="secondary"
         data-testid="deploy.server.backups.form.cancel"
         @click="emit('close')"
         >{{ t('deploy.server.backups.cancel') }}</CommonButton

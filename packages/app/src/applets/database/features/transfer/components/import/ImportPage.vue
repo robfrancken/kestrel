@@ -219,7 +219,7 @@ async function commit(): Promise<void> {
         >
           {{ continueBlocked ?? t('transfer.import.page.nothingYet') }}
         </p>
-        <CommonButton type="button" variant="ghost" data-testid="transfer.import.cancel" @click="close">{{
+        <CommonButton type="button" variant="secondary" data-testid="transfer.import.cancel" @click="close">{{
           t('transfer.cancel')
         }}</CommonButton>
         <CommonButton

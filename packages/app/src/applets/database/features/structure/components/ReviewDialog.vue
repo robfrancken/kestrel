@@ -137,7 +137,7 @@ onBeforeUnmount(() => {
         {{ applyBlocked }}
       </p>
       <CommonDialogFooter>
-        <CommonButton variant="outline" data-testid="structure.review.cancel" @click="emit('close')">
+        <CommonButton variant="secondary" data-testid="structure.review.cancel" @click="emit('close')">
           {{ failure ? t('structure.review.close') : t('structure.review.cancel') }}
         </CommonButton>
         <CommonButton
