@@ -262,10 +262,12 @@
       "switchTitle": "Start over with another checklist?",
       "switchMessage": "A new session starts at the pull request’s current head. This session stays in your history, but its results don’t carry over.",
       "switchConfirm": "Start over",
-      "pullSteps": "Add its checkbox as a step | Add its {n} checkboxes as steps",
       "fromPull": "From the pull request",
       "explore": "Exploratory session…",
-      "exploreChosen": "Exploratory session · {minutes} min"
+      "exploreChosen": "Exploratory session · {minutes} min",
+      "fromPullTitle": "From the pull request",
+      "pullCheckboxes": "No checkboxes in its description | 1 checkbox in its description | {n} checkboxes in its description",
+      "addAsSteps": "Add as steps"
     },
     "step": {
       "addedByTester": "Added by the tester",
@@ -508,7 +510,19 @@
       "install": "Install on GitHub",
       "rulesHint": "You’re an admin of this repository.",
       "rules": "Recommended branch rules…",
-      "openSettings": "Open the repository’s settings"
+      "openSettings": "Open the repository’s settings",
+      "hero": {
+        "counts": "Your sign-off will count",
+        "wontCount": "Your sign-off won’t count as it should yet",
+        "recorded": "Recorded on GitHub",
+        "branchRules": "Branch rules"
+      },
+      "before": "Before you start",
+      "ok": {
+        "notMine": "You didn’t open this pull request",
+        "canPush": "You can push to {repository}, so your approval counts",
+        "checkRequired": "{branch} requires the {check} check"
+      }
     },
     "rules": {
       "title": "Recommended branch rules for {branch}",
@@ -723,7 +737,8 @@
       },
       "checklist": {
         "switchMessage": "A new session starts at the merge request’s current head. This session stays in your history, but its results don’t carry over.",
-        "fromPull": "From the merge request"
+        "fromPull": "From the merge request",
+        "fromPullTitle": "From the merge request"
       },
       "banner": {
         "baseChanged": "This merge request now targets {now}. You tested it against {was}."
@@ -762,7 +777,13 @@
         "warning": {
           "ownPullRequest": "You opened this merge request: you can post results but not approve."
         },
-        "openSettings": "Open merge request settings"
+        "openSettings": "Open merge request settings",
+        "hero": {
+          "recorded": "Recorded on GitLab"
+        },
+        "ok": {
+          "notMine": "You didn’t open this merge request"
+        }
       },
       "finding": {
         "post": {

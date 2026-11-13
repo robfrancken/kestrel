@@ -346,7 +346,7 @@ const id = `ai-provider-${useId()}`;
             {{ saveBlocked }}
           </p>
           <CommonButton
-            variant="outline"
+            variant="secondary"
             type="button"
             data-testid="ai-settings.provider.cancel"
             @click="emit('close')"

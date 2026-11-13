@@ -276,7 +276,7 @@ async function apply(): Promise<void> {
         >
           {{ applyBlocked }}
         </p>
-        <CommonButton variant="outline" data-testid="clone.cancel" @click="ui.close()">
+        <CommonButton variant="secondary" data-testid="clone.cancel" @click="ui.close()">
           {{ t('clone.cancel') }}
         </CommonButton>
         <CommonButton

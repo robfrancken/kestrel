@@ -53,9 +53,12 @@ async function confirm(): Promise<void> {
         }}</CommonDialogDescription>
       </CommonDialogHeader>
       <CommonDialogFooter>
-        <CommonButton variant="ghost" data-testid="sites.requests.recordApp.cancel" @click="open = false">{{
-          t('sites.requests.cancel')
-        }}</CommonButton>
+        <CommonButton
+          variant="secondary"
+          data-testid="sites.requests.recordApp.cancel"
+          @click="open = false"
+          >{{ t('sites.requests.cancel') }}</CommonButton
+        >
         <CommonButton
           :disabled-reason="busy ? t('sites.why.busy') : undefined"
           data-testid="sites.requests.recordApp.confirm"

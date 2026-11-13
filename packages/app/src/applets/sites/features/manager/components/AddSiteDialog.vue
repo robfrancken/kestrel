@@ -338,7 +338,7 @@ async function submit(andStart: boolean): Promise<void> {
         </template>
       </form>
       <CommonDialogFooter>
-        <CommonButton variant="ghost" data-testid="sites.add.cancel" @click="close">{{
+        <CommonButton variant="secondary" data-testid="sites.add.cancel" @click="close">{{
           t('sites.add.cancel')
         }}</CommonButton>
         <CommonButton

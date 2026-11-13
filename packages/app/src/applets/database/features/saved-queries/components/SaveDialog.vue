@@ -166,7 +166,7 @@ function onOpenChange(open: boolean): void {
           </p>
           <CommonButton
             type="button"
-            variant="outline"
+            variant="secondary"
             data-testid="saved-queries.save.cancel"
             @click="close(null)"
           >

@@ -12,3 +12,7 @@ export const TEXT_SMALL = 'text-[calc(var(--suite-ui-font-size)*12/14)]';
 
 // The keyboard focus of a v2 part that is itself a button (an interactive stat tile or list row).
 export const FOCUS_RING = 'focus-visible:ring-ring/50 focus-visible:ring-3 focus-visible:outline-none';
+
+// The secondary button's look on the ladder (soft grey surface-3), which CommonButton's `secondary` and every dialog's
+// Cancel draw (UI-12 item 1: one look for backing out).
+export const SECONDARY = 'bg-surface-3 text-text hover:bg-surface-3/80';

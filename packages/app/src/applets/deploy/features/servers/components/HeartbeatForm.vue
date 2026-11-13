@@ -269,7 +269,7 @@ const ROW = 'grid gap-1.5 sm:grid-cols-[9rem_minmax(0,24rem)] sm:items-start sm:
       <CommonButton
         type="button"
         size="sm"
-        variant="ghost"
+        variant="secondary"
         data-testid="deploy.server.heartbeats.form.cancel"
         @click="emit('close')"
         >{{ t('deploy.server.heartbeats.cancel') }}</CommonButton

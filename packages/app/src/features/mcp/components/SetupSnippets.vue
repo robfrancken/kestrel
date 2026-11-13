@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import type { McpLauncher, McpSnippet } from '@suite/contracts';
-import { Copy } from '@lucide/vue';
+import { Copy, Bot } from '@lucide/vue';
 import {
   CommonButton,
   CommonTabs,
   CommonTabsContent,
   CommonTabsList,
   CommonTabsTrigger,
+  CommonCard,
 } from '@suite/ui-kit';
 import { useI18n } from 'vue-i18n';
 
@@ -38,8 +39,10 @@ async function copy(snippet: McpSnippet): Promise<void> {
 </script>
 
 <template>
-  <section class="flex flex-col gap-3" data-testid="mcp.snippets">
-    <h4 class="text-text text-sm font-medium">{{ t('mcp.snippets.heading') }}</h4>
+  <CommonCard class="gap-3 p-4" data-testid="mcp.snippets">
+    <h4 class="text-text m-0 flex items-center gap-2 text-sm font-semibold">
+      <Bot class="text-text-3 size-4 shrink-0" aria-hidden="true" />{{ t('mcp.snippets.heading') }}
+    </h4>
     <p
       v-if="launcher === null || snippets.length === 0"
       class="text-text-2 text-sm"
@@ -52,7 +55,7 @@ async function copy(snippet: McpSnippet): Promise<void> {
     </p>
     <template v-else>
       <CommonTabs :default-value="snippets[0]?.client" class="flex flex-col gap-2">
-        <CommonTabsList :aria-label="t('mcp.snippets.label')">
+        <CommonTabsList variant="segmented" :aria-label="t('mcp.snippets.label')">
           <CommonTabsTrigger
             v-for="snippet in snippets"
             :key="snippet.client"
@@ -88,5 +91,5 @@ async function copy(snippet: McpSnippet): Promise<void> {
       </CommonTabs>
       <p class="text-text-2 text-xs" data-testid="mcp.snippets.scope">{{ t('mcp.snippets.scope') }}</p>
     </template>
-  </section>
+  </CommonCard>
 </template>

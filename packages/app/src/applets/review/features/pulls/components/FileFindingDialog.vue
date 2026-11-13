@@ -56,7 +56,11 @@ const stepTitle = computed(
 const valid = computed(() => FindingTitleSchema.safeParse(title.value).success);
 // Why File is off (UI clarity, pass 2), the first reason that holds: its tooltip says so.
 const submitWhy = computed(() =>
-  valid.value ? (findings.busy ? t('review.why.busy') : undefined) : textWhy(t, title.value, FINDING_TITLE_MAX),
+  valid.value
+    ? findings.busy
+      ? t('review.why.busy')
+      : undefined
+    : textWhy(t, title.value, FINDING_TITLE_MAX),
 );
 
 /** What the database part of it will be: the step's diff once its snapshot is ready, else why there is none. */
@@ -140,7 +144,7 @@ async function file(): Promise<void> {
         <CommonDialogFooter>
           <CommonButton
             type="button"
-            variant="outline"
+            variant="secondary"
             data-testid="review.finding.file.cancel"
             @click="open = false"
             >{{ t('review.finding.file.cancel') }}</CommonButton

@@ -229,7 +229,7 @@ function onOpenFocus(event: Event): void {
       </template>
 
       <CommonDialogFooter>
-        <CommonButton variant="ghost" data-testid="edits.pasteRows.cancel" @click="emit('cancel')">
+        <CommonButton variant="secondary" data-testid="edits.pasteRows.cancel" @click="emit('cancel')">
           {{ labels.cancel }}
         </CommonButton>
         <CommonButton

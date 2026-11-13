@@ -99,8 +99,15 @@ describe('preflight', () => {
     };
     sessions.preflight = all;
     await settle();
-    // The warning that most needs the tester is the page's notice; every other one is a sentence in its footer line.
-    expect(byTestId('review.preflight.appNotInstalled')?.getAttribute('data-slot')).toBe('notice');
+    // UI design pass v2, board AirPreflight: before a session starts, the warning that most needs the tester leads
+    // "Before you start", and the hero says the sign-off won't count as it should.
+    const list = byTestId('review.preflight.list');
+    expect(
+      list
+        ?.querySelector('[data-testid^="review.preflight."][data-testid$="Installed"]')
+        ?.getAttribute('data-testid'),
+    ).toBe('review.preflight.appNotInstalled');
+    expect(text('review.preflight.hero')).toContain('Your sign-off won’t count as it should yet');
     expect(banners().sort()).toEqual(
       PREFLIGHT_WARNINGS.map((warning) => `review.preflight.${warning}`).sort(),
     );
@@ -131,7 +138,8 @@ describe("the pull request's checkboxes", () => {
     await openPull(134);
     const toggle = await waitFor('review.checklist.pullSteps');
     expect(toggle.getAttribute('aria-checked') ?? toggle.getAttribute('data-state')).toMatch(/true|checked/);
-    expect(text('review.session.startCard')).toContain('Add its 2 checkboxes as steps');
+    expect(text('review.session.pullSteps')).toContain('2 checkboxes in its description');
+    expect(text('review.session.pullSteps')).toContain('Add as steps');
     await click('review.session.start');
     await waitFor('review.checklist.fromPull');
     const ids = useSessionStore().session!.steps.map((step) => step.id);

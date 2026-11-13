@@ -58,7 +58,7 @@ To test it, [start a session](./testing.md#sessions). You can also open a pull r
 
 ## Before you test
 
-When you open a pull request, {applet.review} reads the repository's settings and the base branch's rules on GitHub, and says what would make your sign-off count for less, before you spend time testing. The one that needs you most shows at the top of the page; the rest are in the line at its foot:
+When you open a pull request, {applet.review} reads the repository's settings and the base branch's rules on GitHub, and says what would make your sign-off count for less, before you spend time testing. Before you start a session, a card says **Your sign-off will count** (green) or that it won't yet (amber), with the base branch and **Branch rules**; under it, **Before you start** lists what holds, with a tick, and each warning, the one that needs you most first, with its fix. Once you're testing, the one that needs you most shows at the top of the page and the rest are in the line at its foot:
 
 | Warning                                                                                   | What to do                                                                                                             |
 | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |

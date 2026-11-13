@@ -33,7 +33,7 @@ Screenshots and captures belong to the session as a whole: add them under **Scre
 
 ## Wrap up
 
-Click **Wrap up…**, or **Wrap up…** in the footer (<kbd>⌘↩</kbd> / <kbd>Ctrl+Enter</kbd>). Write a **Summary**, and check the preview below it: it's exactly the comment that will be posted.
+Click **Wrap up…** at the top of the page (<kbd>⌘↩</kbd> / <kbd>Ctrl+Enter</kbd>). Write a **Summary**, and check the preview below it: it's exactly the comment that will be posted.
 
 The comment says how long you explored and on which commit, such as `Exploratory session · 45 of 60 min · 3f2a1c0 (base main)`, then the charter, your notes grouped as Bugs, Questions, Ideas and Notes with their times and screenshot and capture counts, and your summary.
 
