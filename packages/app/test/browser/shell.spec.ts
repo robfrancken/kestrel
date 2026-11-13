@@ -78,7 +78,7 @@ test('title bar at 640 px: one 44 px row, the breadcrumb truncates, the sidebar 
   await page.getByTestId('shell.dialog.confirm').click();
   await page.getByTestId('projects.openFolder.name').fill(LONG);
   await page.getByTestId('projects.environments.name.local').fill('Production with a long environment name');
-  await page.getByTestId('projects.environments.tag.local').selectOption('production');
+  await page.getByTestId('projects.environments.tag.local.production').click();
   await page.getByTestId('projects.openFolder.create').click();
   await expect(page.getByTestId('projects.openFolder')).toBeHidden();
   await openSqlite(page);
