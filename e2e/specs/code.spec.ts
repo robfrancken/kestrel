@@ -179,7 +179,7 @@ test('runs code on a Project environment, asks and dry-runs in production, cance
 
   // Production asks first and starts Read-only; a Dry run rolls back.
   await code.runIn('production');
-  await expect(code.level).toHaveValue('readOnly');
+  await expect(code.level).toHaveAttribute('data-value', 'readOnly');
   await code.setLevel('dryRun');
   await code.type('User::query()->delete(); return User::count();');
   await code.run.click();
@@ -192,7 +192,7 @@ test('runs code on a Project environment, asks and dry-runs in production, cance
 
   // Nothing was deleted.
   await code.runIn('local');
-  await expect(code.level).toHaveValue('write');
+  await expect(code.level).toHaveAttribute('data-value', 'write');
   await code.type('return User::count();');
   await code.runWithKeys();
   await code.finished('ok');
@@ -232,7 +232,7 @@ test('the query lens and graded safety on the fixture app', async ({ page, core 
   await code.show();
   await code.newScratchpad();
   await expect(code.target).toContainText('Local');
-  await expect(code.level).toHaveValue('write');
+  await expect(code.level).toHaveAttribute('data-value', 'write');
 
   // §1: the N+1 run's summary, its group row and the gutter marker on line 1.
   await code.type('User::all()->each(fn ($u) => $u->posts->count());');
@@ -247,7 +247,7 @@ test('the query lens and graded safety on the fixture app', async ({ page, core 
 
   // Production starts Read-only, and the database refuses the write.
   await code.runIn('production');
-  await expect(code.level).toHaveValue('readOnly');
+  await expect(code.level).toHaveAttribute('data-value', 'readOnly');
   const remove = "User::where('email', 'linus@example.test')->delete();";
   await code.type(remove);
   await code.run.click();

@@ -32,25 +32,35 @@ const shownTab = () => useWorkbenchTabsStore().active;
 const finished = (): boolean => useRunsStore().current(shownTab()?.id ?? '')?.finished != null;
 
 describe('the scratchpad header', () => {
-  it('titles the page with the scratchpad and says where it runs, with Change', async () => {
+  // UI design pass v2, board "ComRun": the name with its language and owner chips, then "Runs in" and a pill naming the
+  // target, which the whole sentence describes for screen readers.
+  it('titles the page with the scratchpad, its chips, and a "Runs in" pill that opens the place dialog', async () => {
     app = await mountCode();
     await openScratchpad(app, 'users');
     const header = await waitFor('code.header');
     expect(header.querySelector('h1')?.textContent).toContain('users');
+    expect(byTestId('code.header.language')?.textContent?.trim()).toBe('PHP');
+    expect(byTestId('code.header.owner')?.textContent?.trim()).toBe('Mine');
     await until(() => targetText().includes('in Docker (laravel.test)'));
-    expect(targetText()).toContain('Local');
-    expect(byTestId('code.target.trigger')?.textContent?.trim()).toBe('Change');
+    expect(byTestId('code.target.name')?.textContent).toBe('shop');
+    expect(byTestId('code.target.detail')?.textContent).toContain('Local');
+    expect(byTestId('code.target.detail')?.textContent).toContain('Docker');
+    expect(byTestId('code.target.trigger')?.getAttribute('aria-label')).toBe('Change where users runs');
+    await click('code.target.trigger');
+    await waitFor('code.target.dialog');
   });
 
   it('labels the level "Changes to data", with the three answers', async () => {
     app = await mountCode();
     await openScratchpad(app, 'users');
-    const select = (await waitFor('code.level.group')) as HTMLSelectElement;
-    expect(document.querySelector(`label[for="${select.id}"]`)?.textContent?.trim()).toBe('Changes to data');
-    expect([...select.options].map((option) => [option.value, option.textContent?.trim()])).toEqual([
-      ['write', 'Are kept'],
-      ['dryRun', 'Are rolled back'],
-      ['readOnly', 'Aren’t allowed'],
+    const group = await waitFor('code.level.group');
+    const label = group.getAttribute('aria-labelledby') ?? '';
+    expect(document.getElementById(label)?.textContent?.trim()).toBe('Changes to data');
+    const segments = [...group.querySelectorAll<HTMLElement>('[role="radio"]')];
+    expect(segments.map((segment) => [segment.dataset['level'], segment.textContent?.trim()])).toEqual([
+      ['write', 'Kept'],
+      ['dryRun', 'Rolled back'],
+      ['readOnly', 'Blocked'],
     ]);
     await chooseLevel('dryRun');
     await until(() => shownLevel() === 'dryRun');
@@ -104,33 +114,39 @@ describe('the place dialog', () => {
 });
 
 describe('the run’s output', () => {
-  it('has quiet tabs with counts, and says how the run went in one sentence', async () => {
+  // UI design pass v2, board "ComRun": a tile and the outcome in one word, then badges for the time, the queries and the
+  // data; segmented tabs with counts.
+  it('has segmented tabs with counts, and says how the run went in a word and badges', async () => {
     app = await mountCode();
     await openScratchpad(app, 'users');
     await click('code.toolbar.run');
     await until(finished);
     const summary = await waitFor('code.status.summary');
-    expect(summary.textContent).toMatch(/^Finished in .+ · changes to data were kept$/);
+    expect(byTestId('code.status.outcome')?.textContent).toBe('Finished');
     expect(byTestId('code.status.outcome')?.getAttribute('data-outcome')).toBe('ok');
+    expect(byTestId('code.status.duration')?.textContent?.trim()).toMatch(/ms$/);
+    expect(byTestId('code.status.kept')?.textContent?.trim()).toBe('Changes kept');
+    expect(summary.getAttribute('role')).toBe('status');
     expect(byTestId('code.output.tab.queries')?.textContent?.trim()).toMatch(/^Queries \d+$/);
 
     await chooseLevel('readOnly');
     const before = useRunsStore().current(shownTab()?.id ?? '')?.runId;
     await click('code.toolbar.run');
     await until(() => useRunsStore().current(shownTab()?.id ?? '')?.runId !== before && finished());
-    await until(() => (byTestId('code.status.summary')?.textContent ?? '').endsWith('no data was changed'));
+    await until(() => (byTestId('code.status.summary')?.textContent ?? '').endsWith('Nothing changed'));
     expect(byTestId('code.status.unchanged')).not.toBeNull();
   });
 });
 
 describe('the scratchpads list', () => {
-  it('reads Mine, Shared in the project folder and Past runs, with New scratchpad at the bottom', async () => {
+  it('reads Mine, Shared in the Project, and History’s Past runs, with New scratchpad at the bottom', async () => {
     app = await mountCode();
     await openScratchpad(app, 'users');
     const heading = (section: string): string =>
       byTestId(`code.sidebar.section.${section}`)?.querySelector('h3')?.textContent?.trim() ?? '';
     expect(heading('project')).toBe('Mine');
-    expect(heading('shared')).toBe('Shared in the project folder');
+    await until(() => heading('shared') === 'Shared in shop');
+    expect(heading('history')).toBe('History');
     expect(byTestId('code.sidebar.runLog')?.textContent?.trim()).toBe('Past runs');
     expect(byTestId('code.sidebar.new')?.textContent?.trim()).toBe('New scratchpad');
   });

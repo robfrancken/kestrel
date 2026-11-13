@@ -360,7 +360,7 @@ export const SCENES: Scene[] = [
       await openScratchpad(page, USERS_SCRATCHPAD);
       await chooseTarget(page, 'production');
       await setCode(page, DELETE);
-      await page.getByTestId('code.level.group').selectOption('dryRun');
+      await page.getByTestId('code.level.dryRun').click();
       await page.getByTestId('code.toolbar.run').click();
       await page.getByTestId('projects.confirm.run').click();
       await page.getByTestId('code.status.rolledBack').waitFor();

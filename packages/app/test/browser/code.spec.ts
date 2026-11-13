@@ -60,9 +60,9 @@ async function chooseEnvironment(page: Page, key: string): Promise<void> {
   await expect(page.getByTestId('code.target')).toContainText(key === 'production' ? 'Production' : 'Local');
 }
 
-/** Picks a level in the header's "Changes to data" select. */
+/** Picks a level in the header's "Changes to data" control. */
 async function chooseLevel(page: Page, level: 'readOnly' | 'dryRun' | 'write'): Promise<void> {
-  await page.getByTestId('code.level.group').selectOption(level);
+  await page.getByTestId(`code.level.${level}`).click();
 }
 
 const N_PLUS_ONE = 'User::all()->each(fn ($u) => $u->posts->count());';
@@ -117,7 +117,7 @@ test('the showcase run renders the model tree, three queries and a dump', async 
   await expect(page.getByTestId('code.status.summary')).toHaveAttribute('title', /8\.3\.12/);
 });
 
-test('at 640 px the header keeps its actions on one line, under the title', async ({ page }, testInfo) => {
+test('at 640 px the header keeps its actions on one line, beside the title', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 640, height: 600 });
   await openCode(page);
   await openScratchpad(page, USERS);
@@ -126,7 +126,7 @@ test('at 640 px the header keeps its actions on one line, under the title', asyn
   await expect(page.getByTestId('code.toolbar.lint')).toBeVisible();
   // One line: every control sits inside the actions' single row, side by side, none over another.
   const toolbar = await page.getByTestId('code.toolbar').boundingBox();
-  const controls = ['code.toolbar.lint', 'code.level.group', 'code.level.help', 'code.toolbar.run'];
+  const controls = ['code.toolbar.lint', 'code.toolbar.run'];
   let right = (toolbar?.x ?? 0) - 1;
   for (const id of controls) {
     const box = await page.getByTestId(id).boundingBox();
@@ -141,7 +141,7 @@ test('at 640 px the header keeps its actions on one line, under the title', asyn
     (toolbar?.x ?? 0) + (toolbar?.width ?? 0) + 1,
   );
   expect(toolbar?.height ?? 0).toBeLessThan(48);
-  // Where it runs stays a sentence above them, with Change.
+  // Where it runs is the "Runs in" pill under them, which opens the place dialog.
   await expect(page.getByTestId('code.target')).toContainText('laravel.test');
   await expect(page.getByTestId('code.target.trigger')).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('code-640.png') });
@@ -190,15 +190,15 @@ test('the lens sums up the N+1 run, folds its group and marks line 1', async ({ 
 test('production starts Read-only and local at Write', async ({ page }) => {
   await openCode(page);
   await openScratchpad(page, USERS);
-  await expect(page.getByTestId('code.level.group')).toHaveValue('write');
+  await expect(page.getByTestId('code.level.group')).toHaveAttribute('data-value', 'write');
   await chooseEnvironment(page, 'production');
-  await expect(page.getByTestId('code.level.group')).toHaveValue('readOnly');
+  await expect(page.getByTestId('code.level.group')).toHaveAttribute('data-value', 'readOnly');
   await page.getByTestId('code.level.help').click();
   await expect(page.getByTestId('code.level.helpPanel')).toBeVisible();
   expect(await serious(page)).toEqual([]);
   await page.keyboard.press('Escape');
   await chooseEnvironment(page, 'local');
-  await expect(page.getByTestId('code.level.group')).toHaveValue('write');
+  await expect(page.getByTestId('code.level.group')).toHaveAttribute('data-value', 'write');
 });
 
 test("a Dry run lists its writes, and Apply goes through the ladder's dialog", async ({ page }) => {
@@ -210,7 +210,7 @@ test("a Dry run lists its writes, and Apply goes through the ladder's dialog", a
   await page.getByTestId('code.apply').click();
   await expect(page.getByTestId('projects.confirm')).toBeVisible();
   await page.getByTestId('projects.confirm.run').click();
-  await expect(page.getByTestId('code.status.applied')).toHaveText('the changes were applied');
+  await expect(page.getByTestId('code.status.applied')).toHaveText('Applied');
   await page.getByTestId('code.output.tab.writes').click();
   await expect(page.getByTestId('code.writes.0.text')).toHaveText('deleted 1 row in users');
 });
@@ -226,7 +226,7 @@ test('a Write on production says it needs a dry run first, and starts nothing', 
   await expect(page.getByTestId('projects.confirm')).toHaveCount(0);
   await expect(page.getByTestId('code.status.outcome')).toHaveCount(0);
   await page.getByTestId('code.refusal.dryRun').click();
-  await expect(page.getByTestId('code.level.group')).toHaveValue('dryRun');
+  await expect(page.getByTestId('code.level.group')).toHaveAttribute('data-value', 'dryRun');
   await expect(page.getByTestId('projects.confirm')).toBeVisible();
 });
 

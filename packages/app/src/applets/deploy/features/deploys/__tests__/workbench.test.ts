@@ -309,8 +309,15 @@ describe('a deploy', () => {
     expect(textOf('deploy.activity.row.dep_seed_staging_2')).toContain('Failed · Build 2');
     await click('deploy.activity.row.dep_seed_staging_2');
     await waitFor('deploy.run.failure');
-    expect(textOf('deploy.run.failure')).toContain('Failed at Build 2 · exit code 1');
+    // v2 (board OrbDeployFail): "Failed at <step>", the exit code as a chip, and whether anything went live.
+    expect(textOf('deploy.run.failure')).toContain('Failed at Build 2');
+    expect(textOf('deploy.run.failure')).toContain('exit code 1');
     expect(byTestId('deploy.run.failedTail')).not.toBeNull();
+    expect(byTestId('deploy.run.investigate')).not.toBeNull();
+    expect(byTestId('deploy.run.log')).toBeNull();
+    await click('deploy.run.showLog');
+    expect(byTestId('deploy.run.log')).not.toBeNull();
+    expect(byTestId('deploy.run.again')).not.toBeNull();
     await click('deploy.run.back');
     expect(await waitFor('deploy.target.staging')).not.toBeNull();
   });

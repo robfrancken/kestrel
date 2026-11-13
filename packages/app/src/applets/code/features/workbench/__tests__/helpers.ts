@@ -140,23 +140,21 @@ export async function editorView(): Promise<EditorView> {
   return view as unknown as EditorView;
 }
 
-/** The level the header's "Changes to data" select shows, or null before it renders. */
+/** The level the header's "Changes to data" control shows, or null before it renders. */
 export function shownLevel(): string | null {
-  const select = byTestId('code.level.group') as HTMLSelectElement | null;
-  return select?.value || null;
+  return byTestId('code.level.group')?.getAttribute('data-value') || null;
 }
 
-/** Whether the level select offers a level (plain PHP offers only Write). */
+/** Whether the level control offers a level (plain PHP offers only Write). */
 export function levelOffered(level: string): boolean {
-  const option = byTestId(`code.level.${level}`) as HTMLOptionElement | null;
-  return option !== null && !option.disabled;
+  const segment = byTestId(`code.level.${level}`) as HTMLButtonElement | null;
+  return segment !== null && !segment.disabled;
 }
 
-/** Picks a level in the header's "Changes to data" select. */
+/** Picks a level in the header's "Changes to data" control. */
 export async function chooseLevel(level: string): Promise<void> {
-  const select = (await waitFor('code.level.group')) as HTMLSelectElement;
-  select.value = level;
-  select.dispatchEvent(new Event('change', { bubbles: true }));
+  await waitFor('code.level.group');
+  await click(`code.level.${level}`);
   await flushPromises();
 }
 

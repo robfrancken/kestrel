@@ -18,7 +18,7 @@ Open it from the sidebar on the left of the window, or with <kbd>⌥⌘2</kbd> /
 ## Runs and their output
 
 - [Run and cancel](./runs.md#run-and-cancel) with <kbd>⌘↩</kbd> / <kbd>Ctrl+Enter</kbd> and <kbd>⌘.</kbd> / <kbd>Ctrl+.</kbd>, within a [time limit](./runs.md#the-time-limit).
-- [The status line](./runs.md#the-status-line): one sentence saying how the run ended, how long it took, its queries and what became of the data.
+- [The status line](./runs.md#the-status-line): the head of the result card: how the run ended, how long it took, its queries and what became of the data.
 - [Result](./runs.md#result): the returned value as a tree, with models, collections and their relations, and [View as table](./runs.md#view-as-table) for a list of models.
 - [Exceptions](./runs.md#exceptions) with their trace and the failing line marked, and [runs that can't start](./runs.md#when-a-run-can-t-start), with what to do.
 - [Dumps](./runs.md#dumps), [Output](./runs.md#output) and [Queries](./runs.md#queries).
@@ -34,7 +34,7 @@ Open it from the sidebar on the left of the window, or with <kbd>⌥⌘2</kbd> /
 
 ## Targets
 
-- [Where it runs](./targets.md#where-it-runs): the sentence under the scratchpad's name, and **Change** to run it somewhere else.
+- [Where it runs](./targets.md#where-it-runs): the **Runs in** pill under the scratchpad's name; click it to run the code somewhere else.
 - [Kinds of target](./targets.md#kinds-of-target): this computer, a Docker Compose service, or the environment's Server over SSH.
 - [Configure a target](./targets.md#configure-a-target) for an environment, kept in the project file for everyone on the Project.
 - [A local folder](./targets.md#a-local-folder), for code outside a Project.
