@@ -6,15 +6,7 @@ import { fixtureCatalog, fixtureFeature } from '#app/shell/__tests__/fixtures/ev
 import { mountTestApp, type TestApp } from '#app/shell/__tests__/harness';
 import settingsFeature from '../feature';
 import settingsCatalog from '../locales/en.json';
-import {
-  byTestId,
-  mountSettingsApp,
-  openSettings,
-  resetDocument,
-  settle,
-  typeInto,
-  waitFor,
-} from './helpers';
+import { byTestId, mountSettingsApp, openSettings, resetDocument, settle, waitFor } from './helpers';
 
 // Settings → Protected environments edits the safety ladder (suite principles §4.2, F3 task 7): one rung per tag and
 // risk class, the read-only-by-default flag, Reset, and the active Project's team floors.
@@ -49,12 +41,17 @@ describe('Settings → Protected environments', () => {
     app = await mountSettingsApp();
     await openSettings(app, 'protection');
     await waitFor('settings.protection');
-    const select = byTestId('settings.protection.rung.production.write') as HTMLSelectElement;
-    expect(select.value).toBe('preview');
+    // Settings v2 (board SetProtection): the rung is a level control; the chosen step fills with its colour.
+    const level = byTestId('settings.protection.rung.production.write');
+    expect(level?.getAttribute('role')).toBe('radiogroup');
+    expect(byTestId('settings.protection.rung.production.write.preview')?.getAttribute('aria-checked')).toBe(
+      'true',
+    );
+    expect(byTestId('settings.protection.rung.production.write.preview')?.dataset['tone']).toBe('info');
     // One environment at a time (UI design pass §2): Production first, the others from the segmented control.
     expect(byTestId('settings.protection.rung.local.execute')).toBeNull();
     expect(byTestId('settings.protection.env.production')?.getAttribute('data-state')).toBe('on');
-    await typeInto(select, 'typed');
+    byTestId('settings.protection.rung.production.write.typed')?.click();
     await until(() => ladder().production.write === 'typed');
     expect(ladder()).toEqual(withChange('production', { write: 'typed' }));
     byTestId('settings.protection.env.local')?.click();
@@ -79,7 +76,7 @@ describe('Settings → Protected environments', () => {
     await openSettings(app, 'protection');
     await waitFor('settings.protection');
     expect(byTestId('settings.protection.looser.production.write')).toBeNull();
-    await typeInto(byTestId('settings.protection.rung.production.write'), 'allow');
+    byTestId('settings.protection.rung.production.write.allow')?.click();
     await waitFor('settings.protection.looser.production.write');
     expect(byTestId('settings.protection.looser.production.destructive')).toBeNull();
     byTestId('settings.protection.reset')?.click();

@@ -1,8 +1,13 @@
 <script setup lang="ts">
 import type { ResolvedEnvironment } from '@suite/contracts';
+import { CommonBadge, CommonChip } from '@suite/ui-kit';
 import { computed, shallowRef, watch, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { brandAppletName } from '#app/shared/applet-name';
+import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
+import { inProjectScope, useProjectScope } from '#app/shared/composables/project-scope';
+import { switchProjectFirst } from '#app/shared/composables/switch-project';
 import { errorText } from '#app/shared/error-text';
 import { commandTitle, rankCommands, rankVerbs, type Translate } from '#app/services/commands';
 import { fuzzyMatch } from '#app/services/fuzzy';
@@ -13,19 +18,29 @@ import PaletteItem from '#app/shared/components/palette/PaletteItem.vue';
 import type { PaletteHint, PaletteScope } from '#app/shared/components/palette/types';
 import ShortcutHint from '#app/shared/components/ShortcutHint.vue';
 import { useEnvironmentCue } from '../cue';
-import type { CommandReason } from '../types';
+import type { CommandReason, SearchItem, SearchSourceDefinition } from '../types';
 import { useShellInternal } from '../use-shell';
 
-// The command palette (WP 0.4 item 7): fuzzy search over every available command, then its keywords, grouped by
-// category, with shortcuts. Arrow keys move, Enter runs, Escape closes. With labs.projects on and a Project active, the Project's verbs
-// come first (suite principles §5.4): a verb runs with the window's Project and environment, and a verb whose link the
-// environment lacks offers the link step instead. It draws on the shared palette frame (design-language design §3 item
-// 6); its scope pill names the Project environment the verbs act on, else the window's environment cue.
+// The command palette (WP 0.4 item 7; UI design pass v2, board ShellPalette): fuzzy search over every available
+// command, then its keywords, with shortcuts, and over the things features let Search find by name (databases, sites,
+// scratchpads, Servers). A Project is a workspace (UI design pass principle 9, UI-19): the window's Project's things
+// come first, under Go to; another Project's (or, in a Project, those in none) come under In other projects, and
+// choosing one switches the window's Project first, with a toast. Arrow keys move, Enter runs, Escape closes; a query
+// starting with ">" asks for commands only. The applets' commands are one group, Actions, each tile in its applet's accent and its category on
+// the right; the shell's own keep their groups (Window, Tabs, View…). With labs.projects on and a Project active, the
+// Project's verbs come first in Actions (suite principles §5.4), with the environment they act in: a verb runs with the
+// window's Project and environment, and a verb whose link the environment lacks offers the link step instead. It draws
+// on the shared palette frame (design-language design §3 item 6); its scope pill names the Project environment the
+// verbs act on, else the window's environment cue.
 const shell = useShellInternal();
 const cue = useEnvironmentCue();
 const i18n = useI18n();
 const { t } = i18n;
 const query = shallowRef('');
+/** What the matching sees: the query without a leading ">", which only asks for commands. */
+const search = computed(() => query.value.replace(/^\s*>\s*/, ''));
+const commandsOnly = computed(() => /^\s*>/.test(query.value));
+const projectScope = useProjectScope();
 const highlighted = shallowRef(0);
 /** The window's Project environment and its links, fetched when the palette opens. */
 const scope = shallowRef<ResolvedEnvironment | null>(null);
@@ -41,6 +56,14 @@ interface Entry {
   /** The command's own title under a verb. */
   detail: string | null;
   icon: Component | undefined;
+  /** The applet whose accent tints the tile; null for the shell's own. */
+  applet: string | null;
+  /** Grey words on the right: the command's category. */
+  note: string | null;
+  /** The environment a verb acts in, as a badge on the right. */
+  environment: boolean;
+  /** The Project another Project's thing belongs to, as a chip on the right; choosing it switches there. */
+  elsewhere: string | null;
   /** For the shortcut hint. */
   commandId: string | null;
   run(): void;
@@ -58,7 +81,7 @@ const verbEntries = computed((): Entry[] => {
   if (!shell.palette.value || current === null) return [];
   const where = { project: current.project.name, environment: current.environment.name };
   const envelope = { projectId: current.project.id, environmentKey: current.environment.key, payload: {} };
-  return rankVerbs(shell.commands.verbs(), query.value, label).map(({ command, phrase, argument }) => {
+  return rankVerbs(shell.commands.verbs(), search.value, label).map(({ command, phrase, argument }) => {
     const needs = command.verb?.needs;
     const title = commandTitle(command, label);
     if (needs && !current.links.some((l) => l.applet === needs.applet && l.kind === needs.kind))
@@ -69,6 +92,10 @@ const verbEntries = computed((): Entry[] => {
         matched: [],
         detail: phrase,
         icon: command.icon,
+        applet: shell.commands.appletOf(command.id),
+        note: null,
+        environment: true,
+        elsewhere: null,
         commandId: null,
         run: () =>
           void shell.commands
@@ -86,9 +113,12 @@ const verbEntries = computed((): Entry[] => {
         : command.verb?.argument
           ? t('shell.palette.argument', { phrase, placeholder: label(command.verb.argument.placeholder) })
           : phrase,
-      matched: argument ? [] : (fuzzyMatch(phrase, query.value)?.indexes ?? []),
+      matched: argument ? [] : (fuzzyMatch(phrase, search.value)?.indexes ?? []),
       detail: title,
       icon: command.icon,
+      applet: shell.commands.appletOf(command.id),
+      note: null,
+      environment: true,
       commandId: command.id,
       run: () =>
         void shell.commands
@@ -98,31 +128,121 @@ const verbEntries = computed((): Entry[] => {
   });
 });
 
+/** One thing Search found, with its source. */
+interface Found {
+  source: SearchSourceDefinition;
+  item: SearchItem;
+}
+/** The sources' things, read when the palette opens. */
+const found = shallowRef<readonly Found[]>([]);
+/** The Projects' names, for the In other projects chips. */
+const projectNames = shallowRef<ReadonlyMap<string, string>>(new Map());
+
+async function loadItems(): Promise<void> {
+  const lists = await Promise.all(
+    [...shell.search.sources.values()].map((source) =>
+      source
+        .items()
+        .then((items) => items.map((item) => ({ source, item })))
+        .catch(() => []),
+    ),
+  );
+  const projects = shell.settings.settings['labs.projects']
+    ? await shell.core.client.projects.list().catch(() => [])
+    : [];
+  if (!shell.palette.value) return;
+  found.value = lists.flat();
+  projectNames.value = new Map(projects.map((project) => [project.id, project.name]));
+}
+
+/** How many of each group show: the best matches. */
+const GO_TO_SHOWN = 6;
+const ELSEWHERE_SHOWN = 4;
+
+/** The things that match a typed query: the window's Project's (Go to), then the rest (In other projects). */
+const itemEntries = computed((): { here: Entry[]; elsewhere: Entry[] } => {
+  const text = search.value.trim();
+  if (!shell.palette.value || commandsOnly.value || text === '') return { here: [], elsewhere: [] };
+  const scope = projectScope.value;
+  const ranked = found.value
+    .map((each) => ({ ...each, match: fuzzyMatch(each.item.title, text) }))
+    .filter((each) => each.match !== null)
+    .sort(
+      (a, b) => (b.match?.score ?? 0) - (a.match?.score ?? 0) || a.item.title.localeCompare(b.item.title),
+    );
+  const entry = ({ source, item, match }: (typeof ranked)[number], here: boolean): Entry => {
+    const target = item.projectIds[0] ?? null;
+    const key = `${source.id}.${item.id}`;
+    return {
+      key: `${here ? 'goTo' : 'elsewhere'}:${key}`,
+      testId: `shell.palette.${here ? 'goTo' : 'elsewhere'}.${key}`,
+      title: item.title,
+      matched: match?.indexes ?? [],
+      detail: null,
+      icon: source.icon,
+      applet: source.applet,
+      note: here ? brandAppletName(source.applet) : null,
+      environment: false,
+      elsewhere: here
+        ? null
+        : target === null
+          ? t('shell.palette.noProject')
+          : (projectNames.value.get(target) ?? ''),
+      commandId: null,
+      run: here
+        ? () => void Promise.resolve(item.open()).catch(failed(item.title))
+        : () =>
+            void switchProjectFirst(shell.featureContext, target, item.title)
+              .then(() => item.open())
+              .catch(failed(item.title)),
+    };
+  };
+  const here = ranked.filter((each) => inProjectScope(scope, each.item.projectIds));
+  const elsewhere = ranked.filter((each) => !inProjectScope(scope, each.item.projectIds));
+  return {
+    here: here.slice(0, GO_TO_SHOWN).map((each) => entry(each, true)),
+    elsewhere: elsewhere.slice(0, ELSEWHERE_SHOWN).map((each) => entry(each, false)),
+  };
+});
+
 const matches = computed(() =>
-  shell.palette.value ? rankCommands(shell.commands.paletteCommands(), query.value, label) : [],
+  shell.palette.value ? rankCommands(shell.commands.paletteCommands(), search.value, label) : [],
 );
 
 const groups = computed(() => {
-  const byCategory = new Map<string, Entry[]>();
-  if (verbEntries.value.length > 0) byCategory.set(t('shell.palette.verbs'), verbEntries.value);
+  const actions = t('shell.palette.group.actions');
+  // Go to, then Actions (the verbs, then the applets' commands), then In other projects, then the shell's own groups.
+  const byCategory = new Map<string, Entry[]>([
+    [t('shell.palette.group.goTo'), itemEntries.value.here],
+    [actions, [...verbEntries.value]],
+    [t('shell.palette.group.otherProjects'), itemEntries.value.elsewhere],
+  ]);
   for (const { command, title, category } of matches.value) {
+    const applet = shell.commands.appletOf(command.id);
     const entry: Entry = {
       key: command.id,
       testId: `shell.palette.item.${command.id}`,
       title,
-      matched: fuzzyMatch(title, query.value)?.indexes ?? [],
+      matched: fuzzyMatch(title, search.value)?.indexes ?? [],
       detail: null,
       icon: command.icon,
+      applet,
+      note: applet === null ? null : category || null,
+      environment: false,
+      elsewhere: null,
       commandId: command.id,
       run: () => void shell.commands.run(command.id, undefined, 'palette').catch(failed(title)),
     };
-    byCategory.set(category, [...(byCategory.get(category) ?? []), entry]);
+    const group = applet === null ? category : actions;
+    byCategory.set(group, [...(byCategory.get(group) ?? []), entry]);
   }
   let index = 0;
-  return [...byCategory.entries()].map(([category, items]) => ({
-    category,
-    items: items.map((item) => ({ ...item, index: index++ })),
-  }));
+  return [...byCategory.entries()]
+    .filter(([, items]) => items.length > 0)
+    .map(([category, items]) => ({
+      category,
+      items: items.map((item) => ({ ...item, index: index++ })),
+    }));
 });
 const flat = computed(() => groups.value.flatMap((g) => g.items));
 
@@ -143,12 +263,12 @@ const UNAVAILABLE_SHOWN = 5;
  * runs.
  */
 const unavailable = computed(() => {
-  if (!shell.palette.value || query.value.trim() === '' || flat.value.length > 0) return [];
+  if (!shell.palette.value || search.value.trim() === '' || flat.value.length > 0) return [];
   const off = shell.commands.unavailableCommands();
   const byId = new Map(off.map((entry) => [entry.command.id, entry]));
   return rankCommands(
     off.map(({ command }) => command),
-    query.value,
+    search.value,
     label,
   )
     .slice(0, UNAVAILABLE_SHOWN)
@@ -178,10 +298,14 @@ const paletteScope = computed((): PaletteScope | null => {
     };
   return cue.value ? { tag: cue.value.tag, label: cue.value.label } : null;
 });
-/** Every entry runs on Enter; with nothing highlighted there is nothing to show. */
-const hints = computed((): PaletteHint[] =>
-  activeId.value ? [{ keys: '↵', label: t('shell.palette.hint.run'), testid: 'shell.palette.hint.run' }] : [],
-);
+/** The keys the palette answers: move, open (while something is highlighted) and ">" for commands only. */
+const hints = computed((): PaletteHint[] => [
+  { keys: '↑ ↓', label: t('shell.palette.hint.move'), testid: 'shell.palette.hint.move' },
+  ...(activeId.value
+    ? [{ keys: '↵', label: t('shell.palette.hint.run'), testid: 'shell.palette.hint.run' }]
+    : []),
+  { keys: '>', label: t('shell.palette.hint.commands'), testid: 'shell.palette.hint.commands' },
+]);
 
 /** The window's Project and environment, when labs.projects is on and one is active. */
 async function loadScope(): Promise<void> {
@@ -203,11 +327,13 @@ watch(
   () => shell.palette.value,
   (open) => {
     scope.value = null;
+    found.value = [];
     if (open) {
       query.value = '';
       highlighted.value = 0;
       shell.context.set('focus', 'palette');
       void loadScope();
+      void loadItems();
     } else if (shell.context.get('focus') === 'palette') shell.context.set('focus', 'other');
   },
 );
@@ -249,14 +375,28 @@ function onKeydown(event: KeyboardEvent): void {
         :key="item.key"
         :selected="item.index === highlighted"
         :icon="item.icon"
+        :applet="item.applet"
         :subtitle="item.detail"
         :data-testid="item.testId"
         @highlight="highlighted = item.index"
         @choose="run(item.index)"
       >
         <HighlightedText :text="item.title" :indexes="item.matched" />
-        <template v-if="item.commandId" #trailing>
-          <ShortcutHint :command-id="item.commandId" />
+        <template
+          v-if="item.commandId || item.note || item.elsewhere !== null || (item.environment && scope)"
+          #trailing
+        >
+          <span v-if="item.note" class="text-text-3 text-xs">{{ item.note }}</span>
+          <template v-if="item.elsewhere !== null">
+            <CommonChip v-if="item.elsewhere" translate="no">{{ item.elsewhere }}</CommonChip>
+            <CommonBadge tone="neutral" :dot="false">{{ t('shell.palette.switchesProject') }}</CommonBadge>
+          </template>
+          <EnvironmentBadge
+            v-if="item.environment && scope"
+            :environment="scope.environment.tag"
+            :label="scope.environment.name"
+          />
+          <ShortcutHint v-if="item.commandId" :command-id="item.commandId" />
         </template>
       </PaletteItem>
     </PaletteGroup>

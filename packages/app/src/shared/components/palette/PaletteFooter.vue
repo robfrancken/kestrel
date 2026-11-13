@@ -3,24 +3,23 @@ import { CommonKbd } from '@suite/ui-kit';
 
 import type { PaletteHint } from './types';
 
-// The palette's footer (design-language design §3 item 6): a keycap for each action the highlighted item supports; with
-// more than one, the last sits at the right.
+// The palette's footer (design-language design §3 item 6; UI design pass v2, board ShellPalette): keycaps for the keys
+// the palette answers, each with what it does, on one grey line.
 defineProps<{ hints: readonly PaletteHint[] }>();
 </script>
 
 <template>
   <div
     v-if="hints.length > 0"
-    class="border-line text-text-3 flex flex-wrap items-center gap-[14px] border-t px-4 py-2.5 text-xs"
+    class="border-line-faint text-text-3 mt-1.5 flex flex-wrap items-center gap-3.5 border-t px-3 pt-2.5 pb-1 text-xs"
   >
     <span
-      v-for="(hint, index) in hints"
+      v-for="hint in hints"
       :key="hint.testid"
       class="flex items-center gap-1.5"
-      :class="{ 'ml-auto': hints.length > 1 && index === hints.length - 1 }"
       :data-testid="hint.testid"
     >
-      <CommonKbd>{{ hint.keys }}</CommonKbd>
+      <CommonKbd v-for="key in hint.keys.split(' ')" :key="key">{{ key }}</CommonKbd>
       {{ hint.label }}
     </span>
   </div>

@@ -4,17 +4,22 @@ Every action in {brand} is a command, and every command can have a keyboard shor
 
 ## The command palette
 
-Press <kbd>⌘K</kbd> on macOS or <kbd>Ctrl+K</kbd> on Windows and Linux, or click **Search** at the bottom of the sidebar. Type part of a command's name; the match is fuzzy, so `newq` finds **New query tab**. Commands are grouped by category, and each shows its shortcut, if it has one.
+Press <kbd>⌘K</kbd> on macOS or <kbd>Ctrl+K</kbd> on Windows and Linux, or click **Search** at the bottom of the sidebar. Type part of a name; the match is fuzzy, so `newq` finds **New query tab**. The applets' commands come under **Actions**, each with its category on the right; {brand}'s own keep their groups, such as **Window** and **Tabs**. Each shows its shortcut, if it has one.
 
 <DocsScreenshot name="command-palette" alt="The command palette with the scope shop · Staging at the top, the verbs connect, open name, timeline and tinker here first, then commands by category" caption="The command palette" />
 
-- <kbd>↑</kbd> and <kbd>↓</kbd> move, <kbd>Enter</kbd> runs the highlighted command, <kbd>Escape</kbd> closes the palette.
+- <kbd>↑</kbd> and <kbd>↓</kbd> move, <kbd>Enter</kbd> runs or opens the highlighted row, <kbd>Escape</kbd> closes the palette.
+- Start with `>` to list commands only.
 - The palette lists only commands that make sense where you are. Commands that need an open connection, for example, appear once one is open.
 - At the top, the palette names where its commands act: the window's Project and environment, such as **shop · Staging**, or the open connection's environment.
 
+### Things, by name
+
+Type a name and the palette finds your databases, sites, scratchpads and Servers too. A [Project is a workspace](./projects.md): the window's Project's things come first, under **Go to**, with their applet on the right. Those that belong to another Project, or, with a Project open, to none, come under **In other projects**, with the Project's name and **Switches project**. Choose one and the window switches to that Project first, a message says so, and then it opens.
+
 ### Verbs
 
-When the window has a Project, the palette lists **verbs** first: short words that act on the window's Project environment. The environment is the one in the sidebar's [Project switcher](./projects.md#the-project-switcher).
+When the window has a Project, the palette lists **verbs** first under **Actions**, each with the environment it acts in: short words that act on the window's Project environment. The environment is the one in the sidebar's [Project switcher](./projects.md#the-project-switcher).
 
 | Verb          | What it does                                                                                                            |
 | ------------- | ----------------------------------------------------------------------------------------------------------------------- |

@@ -33,4 +33,21 @@ describe('CommonSegmented', () => {
     await control.get('[data-testid="theme.dark"]').trigger('click');
     expect(control.emitted('update:modelValue')?.at(-1)).toEqual(['dark']);
   });
+
+  it('fills a chosen option that has a tone with that tone', () => {
+    const control = mount(CommonSegmented, {
+      props: {
+        modelValue: 'allow',
+        options: [
+          { value: 'allow', label: 'Allow', tone: 'success' },
+          { value: 'confirm', label: 'Confirm', tone: 'warning' },
+        ],
+      },
+      attrs: { 'data-testid': 'rung' },
+    });
+    const allow = control.get('[data-testid="rung.allow"]');
+    expect(allow.attributes('data-tone')).toBe('success');
+    expect(allow.attributes('style')).toContain('--segment: var(--success)');
+    expect(allow.classes()).toContain('data-[state=checked]:bg-(--segment)');
+  });
 });
