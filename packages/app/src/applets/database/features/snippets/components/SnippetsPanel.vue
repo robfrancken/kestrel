@@ -31,7 +31,7 @@ type Row = { kind: 'header'; group: 'connection' | 'global' } | { kind: 'snippet
 
 const HEADER_HEIGHT = 28;
 const ROW_HEIGHT = 52;
-/** The body's start on one line (UI-15, board NebSnippets): what the snippet does, read at a glance. */
+/** The body's start on one line (UI-15, board NebSnippets), under a snippet without a description. */
 const preview = (body: string): string => visibleControls(body.replace(/\s+/g, ' ').trim());
 
 const shell = useShell();
@@ -323,7 +323,9 @@ onMounted(() => handle(takeRequest()));
           >
             <div
               class="min-w-0 flex-1"
-              :title="item.data.snippet.description ? visibleControls(item.data.snippet.description) : undefined"
+              :title="
+                item.data.snippet.description ? visibleControls(item.data.snippet.description) : undefined
+              "
             >
               <div class="flex min-w-0 items-center gap-2">
                 <span class="truncate text-sm font-medium" translate="no">{{
@@ -333,10 +335,14 @@ onMounted(() => handle(takeRequest()));
                   item.data.snippet.prefix
                 }}</CommonKbd>
               </div>
+              <div v-if="item.data.snippet.description" class="text-text-2 truncate text-xs" translate="no">
+                {{ visibleControls(item.data.snippet.description) }}
+              </div>
               <div
+                v-else
                 class="text-text-3 truncate font-mono text-xs"
                 translate="no"
-                :data-testid="`snippets.item.${item.data.snippet.id}.preview`"
+                :data-testid="`snippets.preview.${item.data.snippet.id}`"
               >
                 {{ preview(item.data.snippet.body) }}
               </div>

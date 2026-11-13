@@ -154,6 +154,7 @@ describe('the Plan sub-tab', () => {
   it('draws the flame graph in the flame layout, and selecting a rect shows its details', async () => {
     await planned(CONNECTION_IDS.localSqlite);
     expect(byTestId('query.plan.flame')).toBeNull();
+    await openMenu('query.plan.toolbar.more');
     (await waitFor('query.plan.toolbar.layout.flame')).click();
     await waitFor('query.plan.flame');
     expect(byTestId('query.plan.tree')).toBeNull();
@@ -163,10 +164,12 @@ describe('the Plan sub-tab', () => {
 
   it('shows statistics by step type and by table', async () => {
     await planned(CONNECTION_IDS.localSqlite);
+    await openMenu('query.plan.toolbar.more');
     (await waitFor('query.plan.view.byType')).click();
     await waitFor('query.plan.stats.byType');
     expect(text('query.plan.stats.byType')).toContain('SEARCH');
     expect(byTestId('query.plan.toolbar.layout')).toBeNull();
+    await openMenu('query.plan.toolbar.more');
     (await waitFor('query.plan.view.byTable')).click();
     await waitFor('query.plan.stats.byTable');
     const byTableText = text('query.plan.stats.byTable');

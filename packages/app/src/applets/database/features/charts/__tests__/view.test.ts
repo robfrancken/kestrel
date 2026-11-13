@@ -166,10 +166,9 @@ describe('disabled reasons', () => {
     const result = await run(core, 'SELECT * FROM orders');
     host.results.value = [result];
     host.openedFrom.value = result.id;
-    await until(() => byTestId('charts.config.saveImage') !== null);
-    expect(reasonOf('charts.config.saveImage')).toBeNull();
-    await openMenu('charts.toolbar.more');
-    for (const id of EXPORTS) expect(byTestId(id)?.hasAttribute('data-disabled'), id).toBe(false);
+    await until(() => byTestId('charts.config.saveImage') !== null && reasonOf('charts.config.saveImage') === null);
+    // The menu is still open: its items wake as the chart is drawn.
+    await until(() => EXPORTS.every((id) => byTestId(id)?.hasAttribute('data-disabled') === false));
   });
 });
 

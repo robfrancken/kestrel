@@ -109,16 +109,32 @@ function pickShow(value: unknown): void {
         </CommonButton>
       </CommonDropdownMenuTrigger>
       <CommonDropdownMenuContent align="end" class="min-w-52">
-        <CommonDropdownMenuItem :disabled="!!exportBlocked" data-testid="charts.export.svg" @select="run('charts.exportSvg')">
+        <CommonDropdownMenuItem
+          :disabled="!!exportBlocked"
+          data-testid="charts.export.svg"
+          @select="run('charts.exportSvg')"
+        >
           {{ t('charts.export.svg') }}
         </CommonDropdownMenuItem>
-        <CommonDropdownMenuItem :disabled="!!exportBlocked" data-testid="charts.export.png" @select="run('charts.exportPng')">
+        <CommonDropdownMenuItem
+          :disabled="!!exportBlocked"
+          data-testid="charts.export.png"
+          @select="run('charts.exportPng')"
+        >
           {{ t('charts.export.png') }}
         </CommonDropdownMenuItem>
-        <CommonDropdownMenuItem :disabled="!!exportBlocked" data-testid="charts.copy.image" @select="run('charts.copyImage')">
+        <CommonDropdownMenuItem
+          :disabled="!!exportBlocked"
+          data-testid="charts.copy.image"
+          @select="run('charts.copyImage')"
+        >
           {{ t('charts.copy.image') }}
         </CommonDropdownMenuItem>
-        <CommonDropdownMenuItem :disabled="!!exportBlocked" data-testid="charts.copy.data" @select="run('charts.copyData')">
+        <CommonDropdownMenuItem
+          :disabled="!!exportBlocked"
+          data-testid="charts.copy.data"
+          @select="run('charts.copyData')"
+        >
           {{ t('charts.copy.data') }}
         </CommonDropdownMenuItem>
         <template v-if="canSave">

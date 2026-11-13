@@ -1,4 +1,4 @@
-import type { ColumnDef, TableStructure } from '@suite/contracts';
+import type { ColumnDef, IndexDef, TableStructure } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { columnDefault, columnType, indexColumns, referencedBy } from '../composables/words';
@@ -69,13 +69,13 @@ describe('a structure in words', () => {
     expect(columnDefault(column('id', { identity: 'always' }), t)).toBe('structure.words.nextNumber');
     expect(columnDefault(column('total', { default: '0' }), t)).toBe('0');
     expect(columnDefault(column('note'), t)).toBe('');
-    expect(
-      columnDefault(column('sum', { generated: { expression: 'a + b', stored: true } } as Partial<ColumnDef>), t),
-    ).toBe('structure.columns.generatedStored(a + b)');
+    expect(columnDefault(column('sum', { generated: { expression: 'a + b', stored: true } }), t)).toBe(
+      'structure.columns.generatedStored(a + b)',
+    );
   });
 
   it('lists an index’s columns, and says when it is unique', () => {
-    const index = {
+    const index: IndexDef = {
       name: 'orders_pkey',
       columns: [
         { name: 'id', expression: null, order: null },
@@ -85,16 +85,18 @@ describe('a structure in words', () => {
       primary: true,
       method: null,
       where: null,
-    } as const;
+    };
     expect(indexColumns(index, t, 'en')).toBe('structure.words.unique(id and lower(email) desc)');
-    expect(indexColumns({ ...index, unique: false, columns: [index.columns[0]] }, t, 'en')).toBe('id');
+    expect(indexColumns({ ...index, unique: false, columns: index.columns.slice(0, 1) }, t, 'en')).toBe('id');
   });
 
   it('puts the tables that point here in one sentence', () => {
     expect(referencedBy(structure, t, 'en')).toBe(
       'structure.words.referencedBy(order_items.order_id and refunds.order_id)',
     );
-    expect(referencedBy({ ...structure, referencedBy: [] }, t, 'en')).toBe('structure.words.referencedByNone');
+    expect(referencedBy({ ...structure, referencedBy: [] }, t, 'en')).toBe(
+      'structure.words.referencedByNone',
+    );
     expect(referencedBy({ ...structure, referencedBy: structure.referencedBy.slice(1) }, t, 'en')).toBe(
       'structure.words.referencedByOne(refunds.order_id)',
     );

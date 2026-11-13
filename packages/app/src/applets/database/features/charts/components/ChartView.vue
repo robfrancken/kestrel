@@ -142,7 +142,11 @@ const rows = computed(() => source.value?.rowCount ?? 0);
           />
         </template>
       </div>
-      <ChartConfig v-if="configOpen && source && spec" :session="session" class="border-line w-56 shrink-0 border-l" />
+      <ChartConfig
+        v-if="configOpen && source && spec"
+        :session="session"
+        class="border-line w-56 shrink-0 border-l"
+      />
     </div>
   </div>
 </template>

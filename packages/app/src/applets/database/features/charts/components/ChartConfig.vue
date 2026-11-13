@@ -146,7 +146,9 @@ const seriesModels = computed(() =>
     </div>
 
     <div class="flex flex-col gap-1.5">
-      <CommonLabel :for="`${id}-x`" class="text-text-3 text-xs font-normal">{{ t('charts.config.x') }}</CommonLabel>
+      <CommonLabel :for="`${id}-x`" class="text-text-3 text-xs font-normal">{{
+        t('charts.config.x')
+      }}</CommonLabel>
       <CommonNativeSelect :id="`${id}-x`" v-model="xModel" data-testid="charts.config.x">
         <CommonNativeSelectOption
           v-for="name in xChoices"
@@ -159,7 +161,9 @@ const seriesModels = computed(() =>
     </div>
 
     <div class="flex flex-col gap-1.5">
-      <CommonLabel :for="`${id}-aggregate`" class="text-text-3 text-xs font-normal">{{ t('charts.config.aggregate') }}</CommonLabel>
+      <CommonLabel :for="`${id}-aggregate`" class="text-text-3 text-xs font-normal">{{
+        t('charts.config.aggregate')
+      }}</CommonLabel>
       <CommonNativeSelect
         :id="`${id}-aggregate`"
         v-model="aggregateModel"

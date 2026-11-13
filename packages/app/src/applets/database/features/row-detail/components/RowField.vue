@@ -279,9 +279,8 @@ async function save(): Promise<void> {
         class="text-text-3 min-w-0 flex-1 truncate text-xs font-normal"
         :for="`${testId}-value`"
         translate="no"
-        >{{
-        column.name
-      }}</CommonLabel>
+        >{{ column.name }}</CommonLabel
+      >
       <span class="text-text-3 font-mono text-xs" translate="no" :data-testid="`${testId}.type`">{{
         column.typeName
       }}</span>

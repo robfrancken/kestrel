@@ -57,7 +57,8 @@ const canOpenTable = computed(() => shell.commands.exists('tableBrowser.open'));
 const layout = computed(() => settings.settings['explain.layout']);
 const widthBy = computed(() => settings.settings['explain.widthBy']);
 
-const canAskAi = computed(() => useShellInternal().commands.enabled('ai.explainPlan'));
+const commands = useShellInternal().commands;
+const canAskAi = computed(() => commands.enabled('ai.explainPlan'));
 const whySlow = (): void => void shell.commands.execute('ai.explainPlan').catch(() => undefined);
 const percent = new Intl.NumberFormat(undefined, { style: 'percent' });
 const notice = computed(() => {

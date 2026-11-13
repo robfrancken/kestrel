@@ -38,7 +38,7 @@ function openImport(ref: ObjectRef | null): void {
     ctx.tabs.open(existing, { replaceId: existing.id, activate: true });
     return;
   }
-  const payload: ImportPayload = { ref: ref ? JSON.parse(JSON.stringify(ref)) : null };
+  const payload: ImportPayload = { ref: ref ? { ...ref } : null };
   ctx.tabs.open(
     { type: IMPORT_TAB, title: ctx.i18n.t('transfer.import.page.tab'), connectionId, pinned: false, payload },
     { activate: true },
@@ -279,7 +279,7 @@ export default defineFeature({
       order: 3,
     },
   ],
-  tabs: [
+  tabTypes: [
     {
       type: IMPORT_TAB,
       component: () => import('./components/import/ImportPage.vue'),

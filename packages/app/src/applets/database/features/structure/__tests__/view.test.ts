@@ -164,7 +164,8 @@ describe('structure tab', () => {
       expect(text(`structure.column.${fk.columns[0]}`)).toContain(
         `→ ${fk.referencedTable}.${fk.referencedColumns[0]}`,
       );
-    for (const from of structure.referencedBy) expect(text('structure.overview.referencedBy')).toContain(from.table);
+    for (const from of structure.referencedBy)
+      expect(text('structure.overview.referencedBy')).toContain(from.table);
     expect(byTestId('structure.section.columns')).toBeNull();
     await click('structure.edit');
     await waitFor('structure.section.columns');

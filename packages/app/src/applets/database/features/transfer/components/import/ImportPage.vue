@@ -72,7 +72,9 @@ const STAGES = [
   { id: 'check', steps: ['options'] },
 ] as const satisfies readonly { id: string; steps: readonly ImportStep[] }[];
 const step = computed(() => wizard.step.value);
-const stage = computed(() => STAGES.findIndex((s) => (s.steps as readonly ImportStep[]).includes(step.value)));
+const stage = computed(() =>
+  STAGES.findIndex((s) => (s.steps as readonly ImportStep[]).includes(step.value)),
+);
 
 const fileName = computed(() => wizard.filePath.value.split(/[\\/]/).pop() ?? '');
 const target = computed(() =>
@@ -143,7 +145,9 @@ async function commit(): Promise<void> {
       </template>
       <template #title>
         <span data-testid="transfer.import.title">{{
-          initialRef ? t('transfer.import.page.titleInto', { table: initialRef.name }) : t('transfer.import.title')
+          initialRef
+            ? t('transfer.import.page.titleInto', { table: initialRef.name })
+            : t('transfer.import.title')
         }}</span>
       </template>
       <template #status>
@@ -152,7 +156,11 @@ async function commit(): Promise<void> {
     </CommonPageHeader>
 
     <form class="flex max-w-[52rem] flex-col gap-5 px-6 pb-6" @submit.prevent="primary">
-      <ol class="flex flex-col gap-2" :aria-label="t('transfer.import.page.steps')" data-testid="transfer.import.step">
+      <ol
+        class="flex flex-col gap-2"
+        :aria-label="t('transfer.import.page.steps')"
+        data-testid="transfer.import.step"
+      >
         <li
           v-for="(each, index) in STAGES"
           :key="each.id"
@@ -175,7 +183,9 @@ async function commit(): Promise<void> {
             <Check v-if="index < stage" class="size-3" />
             <template v-else>{{ index + 1 }}</template>
           </span>
-          <span translate="no">{{ index < stage ? doneText(index) : t(`transfer.import.page.stage.${each.id}`) }}</span>
+          <span translate="no">{{
+            index < stage ? doneText(index) : t(`transfer.import.page.stage.${each.id}`)
+          }}</span>
         </li>
       </ol>
 

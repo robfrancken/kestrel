@@ -32,9 +32,14 @@ export class Charts {
   }
 
   /** Sets the chart's x axis (a column, or '' for the row number), aggregation and type. */
-  async configure(options: { x?: string; aggregate?: 'none' | 'sum' | 'avg' | 'count'; type?: string }): Promise<void> {
+  async configure(options: {
+    x?: string;
+    aggregate?: 'none' | 'sum' | 'avg' | 'count';
+    type?: string;
+  }): Promise<void> {
     if (options.x !== undefined) await this.page.getByTestId('charts.config.x').selectOption(options.x);
-    if (options.aggregate) await this.page.getByTestId('charts.config.aggregate').selectOption(options.aggregate);
+    if (options.aggregate)
+      await this.page.getByTestId('charts.config.aggregate').selectOption(options.aggregate);
     if (options.type) {
       await this.page.getByTestId(`charts.config.type.${options.type}`).click();
       await expect(this.plot).toHaveAttribute('data-type', options.type);

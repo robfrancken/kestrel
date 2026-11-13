@@ -95,9 +95,18 @@ function run(command: string, args: unknown): void {
       </CommonStatusLine>
     </template>
     <template v-if="pending > 0 || hasStructure" #actions>
-      <TableViewSwitch v-if="hasStructure" current="data" :table-ref="ref" test-id-prefix="tableBrowser.header" />
+      <TableViewSwitch
+        v-if="hasStructure"
+        current="data"
+        :table-ref="ref"
+        test-id-prefix="tableBrowser.header"
+      />
       <CommonButton
-        v-if="pending > 0" variant="secondary" data-testid="tableBrowser.toolbar.discard" @click="emit('discard')">
+        v-if="pending > 0"
+        variant="secondary"
+        data-testid="tableBrowser.toolbar.discard"
+        @click="emit('discard')"
+      >
         {{ t('tableBrowser.header.undo') }}
       </CommonButton>
       <CommonButton v-if="pending > 0" data-testid="tableBrowser.toolbar.review" @click="emit('review')">

@@ -52,14 +52,13 @@ const hasRules = computed(() => props.structure.checks.length > 0 || props.struc
         >
           <dt class="truncate pr-3 font-medium" translate="no">{{ column.name }}</dt>
           <dd class="truncate pr-3" translate="no" :title="columnType(column, structure, t)">
-            <span class="sr-only">{{ t('structure.overview.type') }}: </span>{{ columnType(column, structure, t) }}
+            {{ columnType(column, structure, t) }}
           </dd>
           <dd>
-            <span class="sr-only">{{ t('structure.overview.emptyAllowed') }}: </span
-            >{{ column.nullable ? t('structure.columns.yes') : t('structure.columns.no') }}
+            {{ column.nullable ? t('structure.columns.yes') : t('structure.columns.no') }}
           </dd>
           <dd class="text-text-2 truncate" translate="no" :title="columnDefault(column, t)">
-            <span class="sr-only">{{ t('structure.overview.default') }}: </span>{{ columnDefault(column, t) }}
+            {{ columnDefault(column, t) }}
           </dd>
         </div>
       </dl>
@@ -80,7 +79,9 @@ const hasRules = computed(() => props.structure.checks.length > 0 || props.struc
           :data-testid="`structure.overview.index.${index.name}`"
         >
           <span class="truncate" translate="no">{{ index.name }}</span>
-          <span class="text-text-2 truncate text-sm" translate="no">{{ indexColumns(index, t, locale) }}</span>
+          <span class="text-text-2 truncate text-sm" translate="no">{{
+            indexColumns(index, t, locale)
+          }}</span>
         </li>
       </ul>
     </section>
@@ -94,7 +95,9 @@ const hasRules = computed(() => props.structure.checks.length > 0 || props.struc
       <p class="text-text-2" translate="no">{{ referencedBy(structure, t, locale) }}</p>
     </section>
 
-    <p v-if="relation" class="text-text-3 text-sm" data-testid="structure.overview.triggers">{{ triggersText }}</p>
+    <p v-if="relation" class="text-text-3 text-sm" data-testid="structure.overview.triggers">
+      {{ triggersText }}
+    </p>
 
     <CommonMoreFold
       :label="relation ? t('structure.overview.more') : t('structure.overview.moreView')"

@@ -96,7 +96,9 @@ const reviewBlocked = computed(() => (changes.value.length === 0 ? t('structure.
 const reviewing = shallowRef(false);
 /** "Change the structure…" was chosen; staged changes (or a stale table) keep the editor open too. */
 const editing = shallowRef(false);
-const showEditor = computed(() => editor.value !== null && (editing.value || changes.value.length > 0 || stale.value));
+const showEditor = computed(
+  () => editor.value !== null && (editing.value || changes.value.length > 0 || stale.value),
+);
 const database = computed(() =>
   ref.value ? (connections.byId(ref.value.connectionId)?.name ?? ref.value.database ?? '') : '',
 );
@@ -268,7 +270,12 @@ watch(
         </CommonStatusLine>
       </template>
       <template #actions>
-        <TableViewSwitch v-if="editable" current="structure" :table-ref="ref" test-id-prefix="structure.header" />
+        <TableViewSwitch
+          v-if="editable"
+          current="structure"
+          :table-ref="ref"
+          test-id-prefix="structure.header"
+        />
         <template v-if="showEditor">
           <CommonButton
             v-if="changes.length === 0 && !stale"
