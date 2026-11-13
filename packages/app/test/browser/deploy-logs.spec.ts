@@ -28,7 +28,7 @@ async function openLogs(
   await openApp(page, app, { scenario: 'deploy', settings });
   await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId(`projects.picker.project.${SHOP}`).click();
-  await page.getByTestId('projects.picker.trigger').click();
+  await page.getByTestId('projects.environment.trigger').click();
   await page.getByTestId(`projects.environment.${environment}`).click();
   await page.getByTestId('shell.switcher.deploy').click();
   await expect(page.getByTestId('deploy.workbench')).toBeVisible();

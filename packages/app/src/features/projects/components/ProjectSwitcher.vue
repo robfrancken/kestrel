@@ -2,7 +2,6 @@
 import {
   CommonDropdownMenu,
   CommonDropdownMenuContent,
-  CommonDropdownMenuGroup,
   CommonDropdownMenuItem,
   CommonDropdownMenuLabel,
   CommonDropdownMenuSeparator,
@@ -12,20 +11,18 @@ import { Check, ChevronsUpDown, FolderKanban } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import ConnectionColorDot from '#app/shared/components/ConnectionColorDot.vue';
 import { useShell } from '#app/shell/use-shell';
 import { manageProjects, openFolderAsProject } from '../composables/actions';
 import { useProjectsFlag } from '../composables/flag';
-import { showProject } from '../composables/page';
 import { useProjectsStore } from '../stores/projects';
 import { useProjectsUiStore } from '../stores/ui';
 import SwitcherTrigger from './SwitcherTrigger.vue';
 
 // The Project switcher at the top of the app's sidebar (UI design pass §1.1, UI-1; suite integration §5.1): a white
-// button showing "<Project> · <environment>", with the environment's colour as a small dot, the one place the sidebar
-// uses colour. Its menu holds what the title bar's Project and environment pickers held: No Project, the Projects,
-// Open folder as Project… and Manage Projects…, then the active Project's environments and Edit environments….
-// Collapsed (a narrow window), it is an icon with the same words in its tooltip. Only with labs.projects on.
+// button showing the Project's name across its full width. Its menu holds only Projects: No Project and the Projects,
+// a check on the active one, then Open a project folder… and Manage Projects…. The environment has its own switcher
+// just under it (EnvironmentSwitcher.vue). Collapsed (a narrow window), it is an icon with the name in its tooltip.
+// Only with labs.projects on.
 const props = defineProps<{ collapsed?: boolean }>();
 const ctx = useShell();
 const flag = useProjectsFlag();
@@ -38,18 +35,7 @@ const name = computed(
   () => store.active?.project.name ?? t(noneYet.value ? 'projects.picker.noneYet' : 'projects.picker.none'),
 );
 const activeId = computed(() => store.active?.project.id ?? null);
-const environment = computed(() => store.active?.environment ?? null);
-/** The active environment's tag, in words: the dot shows it only as a colour. */
-const tagName = computed(() => (environment.value ? t(`shell.environment.${environment.value.tag}`) : ''));
-const label = computed(() =>
-  environment.value
-    ? t('projects.picker.switcherLabel', {
-        name: name.value,
-        environment: environment.value.name,
-        tag: tagName.value,
-      })
-    : t('projects.picker.projectLabel', { name: name.value }),
-);
+const label = computed(() => t('projects.picker.projectLabel', { name: name.value }));
 </script>
 
 <template>
@@ -61,39 +47,16 @@ const label = computed(() =>
         :aria-label="label"
         data-testid="projects.picker.trigger"
       >
-        <template v-if="props.collapsed">
-          <span class="relative">
-            <FolderKanban class="text-text-2 size-[18px]" aria-hidden="true" />
-            <ConnectionColorDot
-              v-if="environment"
-              class="ring-surface-2 absolute -right-1 -bottom-1 size-2 ring-2"
-              :color="null"
-              :environment="environment.tag"
-            />
-          </span>
-        </template>
+        <FolderKanban v-if="props.collapsed" class="text-text-2 size-[18px]" aria-hidden="true" />
         <template v-else>
-          <ConnectionColorDot
-            v-if="environment"
-            class="size-2"
-            :color="null"
-            :environment="environment.tag"
-          />
-          <span class="min-w-0 flex-1 truncate text-left">
-            <span
-              :class="noneYet ? 'text-text-3' : 'font-semibold'"
-              :translate="noneYet ? undefined : 'no'"
-              data-testid="projects.switcher.name"
-              >{{ name }}</span
-            >
-            <span
-              v-if="environment"
-              class="text-text-3"
-              translate="no"
-              data-testid="projects.switcher.environment"
-              >{{ ` · ${environment.name}` }}</span
-            >
-          </span>
+          <span
+            class="min-w-0 flex-1 truncate text-left"
+            :class="noneYet ? 'text-text-3' : 'font-semibold'"
+            :title="name"
+            :translate="noneYet ? undefined : 'no'"
+            data-testid="projects.switcher.name"
+            >{{ name }}</span
+          >
           <ChevronsUpDown class="text-text-3 size-3 shrink-0" aria-hidden="true" />
         </template>
       </SwitcherTrigger>
@@ -125,37 +88,6 @@ const label = computed(() =>
           t('projects.picker.missing')
         }}</span>
       </CommonDropdownMenuItem>
-      <template v-if="store.active">
-        <CommonDropdownMenuSeparator />
-        <CommonDropdownMenuGroup data-testid="projects.environment.menu">
-          <CommonDropdownMenuLabel class="text-text-3 text-xs font-normal">{{
-            t('projects.picker.environments')
-          }}</CommonDropdownMenuLabel>
-          <CommonDropdownMenuItem
-            v-for="item in store.active.project.environments"
-            :key="item.key"
-            :data-testid="`projects.environment.${item.key}`"
-            @select="store.selectEnvironment(item.key)"
-          >
-            <Check
-              class="size-3.5"
-              :class="store.active.environment.key === item.key ? '' : 'invisible'"
-              aria-hidden="true"
-            />
-            <ConnectionColorDot class="size-2" :color="null" :environment="item.tag" />
-            <span class="truncate" translate="no">{{ item.name }}</span>
-            <span class="text-muted-foreground ml-auto text-xs">{{
-              t(`shell.environment.${item.tag}`)
-            }}</span>
-          </CommonDropdownMenuItem>
-          <CommonDropdownMenuItem
-            data-testid="projects.environment.edit"
-            @select="store.active && showProject(ctx.pages, store.active.project.id, { environments: true })"
-          >
-            {{ t('projects.command.editEnvironments') }}
-          </CommonDropdownMenuItem>
-        </CommonDropdownMenuGroup>
-      </template>
       <CommonDropdownMenuSeparator />
       <CommonDropdownMenuItem data-testid="projects.picker.openFolder" @select="openFolderAsProject(ctx)">
         {{ t('projects.command.open') }}

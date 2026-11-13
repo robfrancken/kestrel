@@ -24,7 +24,7 @@ async function openSites(page: Page, project = false): Promise<void> {
   await page.addStyleTag({ content: '[data-sonner-toaster] { display: none !important; }' });
   if (project) {
     await chooseShop(page);
-    await page.getByTestId('projects.switcher.environment').filter({ hasText: 'Local' }).waitFor();
+    await page.getByTestId('projects.environment.name').filter({ hasText: 'Local' }).waitFor();
   }
   await page.getByTestId('shell.switcher.sites').click();
   await page.getByTestId('sites.sidebar').waitFor();

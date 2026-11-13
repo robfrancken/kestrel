@@ -13,9 +13,10 @@ import LazyFeatureComponent from './LazyFeatureComponent.vue';
 import SidebarLink from './SidebarLink.vue';
 
 // The app's sidebar (UI design pass §1.1, UI-1; it replaces the icon rail): features' items at the top (the Project
-// switcher), then Home and one line per applet in switcher order, each with what it is for; Search (the command
-// palette), features' bottom items (Notifications, UI-10) and Settings at the bottom. The current line (a page, else Home, else the active applet) has a soft grey
-// fill; colour shows only on the Project switcher's environment dot. Below 900 px the sidebar collapses to icons, with
+// and environment switchers), then Home and one line per applet in switcher order, each with its rail icon and what it
+// is for; Search (the command palette), features' bottom items (Notifications, UI-10) and Settings at the bottom. The current line (a page, else Home, else the active applet) has a soft grey
+// fill; colour shows only on the environment switcher's dot. It is 232 px wide at the default 14 px text and grows with
+// the text size, so every line stays on one line. Below 900 px the sidebar collapses to icons, with
 // the names in tooltips. It keeps the rail's test ids.
 const shell = useShellInternal();
 const { t } = useI18n();
@@ -44,7 +45,7 @@ function run(commandId: string, args?: unknown): void {
 <template>
   <nav
     class="bg-frame flex shrink-0 flex-col gap-0.5 pt-1 pb-3"
-    :class="collapsed ? 'w-[56px] px-2' : 'w-[210px] px-3'"
+    :class="collapsed ? 'w-[56px] px-2' : 'w-[calc(var(--suite-ui-font-size)*232/14)] px-3'"
     :aria-label="t('shell.switcher.label')"
     :data-collapsed="collapsed ? '' : undefined"
     data-testid="shell.switcher"

@@ -76,15 +76,41 @@ describe('the sidebar', () => {
       'shell.switcher.settings',
     ]);
     const database = byTestId('shell.switcher.database');
-    const [name, descriptor] = [...(database?.querySelectorAll('span') ?? [])];
+    const [name, descriptor] = [...(database?.querySelectorAll('span[translate="no"]') ?? [])];
     expect(name?.textContent).toBe(appletName('database'));
     expect(descriptor?.textContent).toBe(appletDescriptor('database'));
     expect(descriptor?.className).toContain('text-text-3');
     // Names from brand.json are never translated.
     expect(name?.getAttribute('translate')).toBe('no');
-    // Words, not icons, while the window is wide.
-    expect(database?.querySelector('svg')).toBeNull();
     expect(byTestId('shell.switcher')?.hasAttribute('data-collapsed')).toBe(false);
+  });
+
+  it('puts an icon before the words on every line, 16 px in the text colour, 10 px before them', async () => {
+    app = await mount();
+    for (const id of lines()) {
+      const line = byTestId(id);
+      const icon = line?.firstElementChild;
+      expect(icon?.querySelector('svg') ?? icon, id).not.toBeNull();
+      expect(icon?.getAttribute('aria-hidden'), id).toBe('true');
+      expect(line?.className, id).toContain('gap-[10px]');
+      expect(line?.className, id).toContain('[&_svg:not([class*=size-])]:size-[16px]');
+      // The words come after the icon.
+      expect(line?.textContent?.trim(), id).not.toBe('');
+    }
+    expect(byTestId('shell.rail.mark')).not.toBeNull();
+    // The selected line keeps its grey fill.
+    expect(byTestId('shell.rail.home')?.className).toContain('bg-surface-3');
+  });
+
+  it('shows the same icons collapsed as wide', async () => {
+    app = await mount();
+    const icons = (): string[] =>
+      lines().map((id) => byTestId(id)?.querySelector('svg')?.innerHTML ?? `no icon on ${id}`);
+    const wide = icons();
+    viewport(800);
+    await settle();
+    expect(byTestId('shell.switcher')?.hasAttribute('data-collapsed')).toBe(true);
+    expect(icons()).toEqual(wide);
   });
 
   it("puts a feature's bottom item between Search and Settings", async () => {
