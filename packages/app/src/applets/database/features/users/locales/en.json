@@ -56,7 +56,8 @@
         "membership": "Membership",
         "settings": "Settings",
         "privileges": "Privileges"
-      }
+      },
+      "resetPassword": "Reset the password"
     },
     "attributes": {
       "canLogin": "Can log in",
@@ -316,6 +317,10 @@
       "schema": "Schema",
       "readWrite": "Read & write",
       "readOnly": "Read only"
+    },
+    "cannot": {
+      "changeAnything": "Change data or the schema",
+      "changeSchema": "Change the schema"
     }
   }
 }
