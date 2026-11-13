@@ -80,31 +80,13 @@ test('"← Databases" goes back to the list with the connection open, and the fo
   expect(errors).toEqual([]);
 });
 
-test('the first run: an engine tile opens the form with that engine', async ({ page }) => {
-  await openApp(page, app, { scenario: 'empty' });
-  await expect(page.getByTestId('connections.firstRun.title')).toHaveText('Connect your first database');
-  const tile = page.getByTestId('connections.firstRun.engine.sqlite');
-  await expect(tile).toContainText('SQLite');
-  await tile.focus();
-  await page.keyboard.press('Enter');
-  await expect(page.getByTestId('connections.form.body')).toBeVisible();
-  await expect(page.getByTestId('connections.form.field.file')).toBeVisible();
-});
-
-test('the first run: a pasted URL opens the form filled in, its password asked for, not stored', async ({
+test('the first run: No databases yet, and Add a database opens the form (board PatEmpty v2)', async ({
   page,
 }) => {
   await openApp(page, app, { scenario: 'empty' });
-  const url = page.getByTestId('connections.firstRun.url');
-  await url.fill('gopher://nowhere');
+  await expect(page.getByTestId('connections.firstRun').locator('h3')).toHaveText('No databases yet');
+  const add = page.getByTestId('connections.firstRun.add');
+  await add.focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByTestId('connections.firstRun.urlError')).toBeVisible();
-  await expect(page.getByTestId('connections.form.body')).toHaveCount(0);
-
-  await url.fill('postgres://bob:s3cret@db.example.com:5433/shop');
-  await page.getByTestId('connections.firstRun.continue').click();
   await expect(page.getByTestId('connections.form.body')).toBeVisible();
-  await expect(page.getByTestId('connections.form.field.host')).toHaveValue('db.example.com');
-  await expect(page.getByTestId('connections.form.field.database')).toHaveValue('shop');
-  await expect(page.getByTestId('connections.form.secret.dbPassword.policy')).toHaveValue('ask');
 });

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { primaryButtons } from '#app/shared/components/__tests__/buttons';
 import type { FeatureDefinition } from '#app/shell/types';
 import { linkToWindowProject } from '../composables/project-link';
+import { openFormFromUrl } from '../composables/quick-connect';
 import { useConnectionsUiStore } from '../stores/ui';
 import {
   byTestId,
@@ -369,28 +370,40 @@ describe("other apps' connections", () => {
 });
 
 describe('the first run', () => {
-  it('invites the first connection with one tile per installed driver', async () => {
+  // UI-12 item 3, board PatEmpty v2: the applet's tile and name, "No databases yet", and one main action.
+  it('says No databases yet with one main action, Add a database, which opens a blank form', async () => {
     app = await mountConnections({ scenario: 'empty' });
-    expect(text('connections.firstRun.title')).toBe('Connect your first database');
-    await waitFor('connections.firstRun.engine.sqlite');
-    const tiles = [
-      ...document.querySelectorAll<HTMLElement>('[data-testid^="connections.firstRun.engine."]'),
-    ];
-    const drivers = await app.shell.core.client.drivers.list();
-    expect(tiles.map((t) => t.dataset.testid?.slice('connections.firstRun.engine.'.length))).toEqual(
-      drivers.map((d) => d.engine),
+    const empty = await waitFor('connections.firstRun');
+    expect(empty.querySelector('h3')?.textContent?.trim()).toBe('No databases yet');
+    expect(empty.querySelector('[data-slot="icon-tile"]')?.getAttribute('data-applet')).toBe('database');
+    expect(primaryButtons(byTestId('connections.welcome')).map((b) => b.getAttribute('data-testid'))).toEqual(
+      ['connections.firstRun.add'],
     );
-    expect(text('connections.firstRun.engine.postgres')).toContain('Host, port and database');
-    expect(text('connections.firstRun.engine.sqlite')).toContain('A file on this computer');
-    await click('connections.firstRun.engine.mysql');
-    expect(useConnectionsUiStore().form).toMatchObject({ connectionId: null, initial: { engine: 'mysql' } });
+    await click('connections.firstRun.add');
+    expect(useConnectionsUiStore().form).toMatchObject({ connectionId: null });
   });
 
-  it('opens the form filled in from a pasted URL, and never stores its password unless asked', async () => {
+  it('counts the connections other apps have, and brings them in', async () => {
+    const ran: [string, unknown][] = [];
+    app = await mountConnections({
+      scenario: 'empty',
+      extra: [
+        recorder(['importConnections.detect', 'connections.importExternal'], ran, {
+          'importConnections.detect': APPS,
+        }),
+      ],
+      catalogs: [{ x: { command: 'X' } }],
+    });
+    const found = await waitFor('connections.firstRun.found');
+    expect(found.getAttribute('data-tone')).toBe('info');
+    await click('connections.firstRun.import');
+    expect(ran.map(([id]) => id)).toContain('connections.importExternal');
+  });
+
+  it('opens the form filled in from a URL, and never stores its password unless asked', async () => {
     app = await mountConnections({ scenario: 'empty' });
     const ui = useConnectionsUiStore();
-    await type(await waitFor('connections.firstRun.url'), 'postgres://bob:s3cret@db.example.com:5433/shop');
-    await click('connections.firstRun.continue');
+    await openFormFromUrl(app.shell.featureContext, 'postgres://bob:s3cret@db.example.com:5433/shop');
     expect(ui.form).toMatchObject({
       connectionId: null,
       initial: {
@@ -405,44 +418,9 @@ describe('the first run', () => {
     expect(JSON.stringify(ui.form)).not.toContain('s3cret');
   });
 
-  it("says why a URL can't be read, and opens nothing", async () => {
+  it("refuses a URL it can't read, and opens nothing", async () => {
     app = await mountConnections({ scenario: 'empty' });
-    await type(await waitFor('connections.firstRun.url'), 'gopher://nope');
-    await click('connections.firstRun.continue');
-    expect(text('connections.firstRun.urlError')).not.toBe('');
+    await expect(openFormFromUrl(app.shell.featureContext, 'gopher://nope')).rejects.toBeTruthy();
     expect(useConnectionsUiStore().form).toBeNull();
-  });
-
-  it('lists every app the import feature checked, and the two shortcuts', async () => {
-    app = await mountConnections({
-      scenario: 'empty',
-      extra: [recorder(['importConnections.detect'], [], { 'importConnections.detect': APPS })],
-      catalogs: [{ x: { command: 'X' } }],
-    });
-    await waitFor('connections.import.app.dbeaver');
-    expect(text('connections.import.app.dbeaver')).toContain('Not found');
-    expect(byTestId('connections.import.app.dbeaver.import')).toBeNull();
-    expect(text('connections.import.app.beekeeper.reason')).toBe("app.db didn't answer within 5 seconds");
-    expect(text('connections.import.app.sequelAce.chooseFile')).toBe('Import from Sequel Ace…');
-    expect(byTestId('connections.import.file')).not.toBeNull();
-    const keys = byTestId('connections.firstRun.keys');
-    expect(keys?.querySelector('[data-testid="shared.shortcut.connections.new"]')).not.toBeNull();
-    expect(keys?.querySelector('[data-testid="shared.shortcut.app.commandPalette"]')).not.toBeNull();
-  });
-
-  it('keeps New connection, as the first shortcut, opening a blank form', async () => {
-    app = await mountConnections({ scenario: 'empty' });
-    const button = await waitFor('connections.welcome.new');
-    expect(byTestId('connections.firstRun.keys')?.contains(button)).toBe(true);
-    await click('connections.welcome.new');
-    expect(useConnectionsUiStore().form).toMatchObject({ connectionId: null });
-  });
-
-  it('has one primary action: Continue', async () => {
-    app = await mountConnections({ scenario: 'empty' });
-    await waitFor('connections.firstRun.continue');
-    expect(primaryButtons(byTestId('connections.welcome')).map((b) => b.getAttribute('data-testid'))).toEqual(
-      ['connections.firstRun.continue'],
-    );
   });
 });
