@@ -113,8 +113,8 @@ describe('Apply', () => {
     const apply = useRunsStore().current(tabId());
     expect(apply?.applyOf).toBe(dryRun?.runId);
     expect(apply?.finished?.outcome).toBe('ok');
-    expect((await waitFor('code.status.applied')).textContent).toBe('the changes were applied');
-    expect(byTestId('code.status.outcome')?.textContent).toContain('Finished in');
+    expect((await waitFor('code.status.applied')).textContent).toBe('Applied');
+    expect(byTestId('code.status.outcome')?.textContent).toBe('Finished');
     await click('code.output.tab.writes');
     expect((await waitFor('code.writes.0.text')).textContent).toBe('deleted 1 row in users');
     expect(byTestId('code.apply')).toBeNull();
@@ -130,7 +130,7 @@ describe('Apply', () => {
     await click('projects.confirm.run');
     await until(() => useRunsStore().current(tabId())?.level === 'apply' && finished());
     expect(useRunsStore().current(tabId())?.finished?.outcome).toBe('failed');
-    expect((await waitFor('code.status.notApplied')).textContent).toBe('the changes weren’t applied');
+    expect((await waitFor('code.status.notApplied')).textContent).toBe('Not applied');
     expect(byTestId('code.result.failure')?.textContent).toContain('Nothing was applied');
     await click('code.output.tab.writes');
     expect((await waitFor('code.writes.mismatch')).textContent).toContain('didn’t match');

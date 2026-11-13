@@ -33,7 +33,7 @@ Plain PHP, without Laravel's database layer, makes no queries {applet.code} can 
 
 ## Run levels
 
-The run level decides what a run may do to the database. In the scratchpad's header it's **Changes to data**: **Are kept** (Write), **Are rolled back** (Dry run) or **Aren't allowed** (Read-only). The help button beside it says what each one does and doesn't cover.
+The run level decides what a run may do to the database. In the scratchpad's header it's **Changes to data**: **Kept** (Write), **Rolled back** (Dry run) or **Blocked** (Read-only). The help button beside it says what each one does and doesn't cover.
 
 <DocsScreenshot name="code-levels" alt="The users scratchpad on shop · Production, with Changes to data set to Aren't allowed, and the help for the levels open: what the database does when changes to data are kept, rolled back or not allowed, and what isn't covered" caption="The run levels and their help, on production" light-only />
 
@@ -47,9 +47,9 @@ The run level decides what a run may do to the database. In the scratchpad's hea
 
 - **Production starts at Read-only**, and every other environment at **Write**. That's the **Code runs start read-only** switch for each environment tag in **Settings → Protected environments** (see [The safety ladder](../guide/safety.md#protected-environments)), which is on only for production out of the box.
 - **A run outside a Project**, in a local folder or in no folder, starts at **Write**.
-- **Plain PHP has only Write**: Read-only and Dry run need Laravel's database layer, so **Are kept** is the only answer on offer. When {applet.code} can't tell beforehand, on a server or in a container, a Read-only run or a Dry run of plain PHP stops before the code runs and says so.
+- **Plain PHP has only Write**: Read-only and Dry run need Laravel's database layer, so **Kept** is the only answer on offer. When {applet.code} can't tell beforehand, on a server or in a container, a Read-only run or a Dry run of plain PHP stops before the code runs and says so.
 
-The level you choose holds for that tab while it runs in the same place. Choose another environment with **Change** and the run starts at that environment's default. In a protected environment, **Are kept** is drawn in the environment's colour.
+The level you choose holds for that tab while it runs in the same place. Choose another environment with the **Runs in** pill and the run starts at that environment's default. In a protected environment, **Kept** is drawn in the environment's colour.
 
 ### What asks first
 
@@ -76,7 +76,7 @@ These are guards against accidents, not a sandbox: the code runs with the app's 
 
 ## Dry run and the Writes tab
 
-A Dry run makes its changes inside transactions, lists them, and rolls them back. The status line then says **changes to data were rolled back**, and a **Writes** tab after **Queries** lists what the run changed: one line for each connection, table and kind of write, such as "would delete 1 row in users", with how many statements made it and on which connection. "rows unknown" means the database didn't say how many rows a statement changed.
+A Dry run makes its changes inside transactions, lists them, and rolls them back. The result card then says **Rolled back**, and a **Writes** tab after **Queries** lists what the run changed: one line for each connection, table and kind of write, such as "would delete 1 row in users", with how many statements made it and on which connection. "rows unknown" means the database didn't say how many rows a statement changed.
 
 After a Write or an Apply, the same tab says what happened: "deleted 1 row in users".
 
@@ -90,8 +90,8 @@ When a Dry run finishes with at least one write, its Writes tab offers **Apply t
 
 1. **It runs the code of the dry run**, where the dry run ran: not what's in the editor now.
 2. **It asks first**, as a Write on [the safety ladder](../guide/safety.md) that the dry run previewed. On production, the confirmation shows how old the dry run is.
-3. **It commits only if the writes match** the dry run's: the same connections, tables, kinds of write and numbers of rows. Then the status line says **the changes were applied**, and the Writes tab says what was written.
-4. **Otherwise it rolls everything back**, the status line says **the changes weren't applied**, and the run fails with "Nothing was applied: the code made other changes than its dry run. See Writes." The Writes tab shows the dry run's writes beside the Apply's.
+3. **It commits only if the writes match** the dry run's: the same connections, tables, kinds of write and numbers of rows. Then the result card says **Applied**, and the Writes tab says what was written.
+4. **Otherwise it rolls everything back**, the result card says **Not applied**, and the run fails with "Nothing was applied: the code made other changes than its dry run. See Writes." The Writes tab shows the dry run's writes beside the Apply's.
 
 Mind these:
 

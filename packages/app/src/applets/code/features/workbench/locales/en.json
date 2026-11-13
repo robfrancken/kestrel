@@ -65,7 +65,9 @@
       "rename": "Rename…",
       "delete": "Delete…",
       "runLog": "Past runs",
-      "globalAlone": "Mine"
+      "globalAlone": "Mine",
+      "sharedIn": "Shared in {project}",
+      "history": "History"
     },
     "tabs": {
       "label": "Open scratchpads",
@@ -118,7 +120,8 @@
       "saveHint": "Writes it to the Project folder. Teammates get it once it’s committed.",
       "saveCopy": "Save as personal copy",
       "lint": "{n} lint finding | {n} lint findings",
-      "run": "Run"
+      "run": "Run",
+      "more": "More actions"
     },
     "editor": {
       "label": "PHP code of {name}"
@@ -174,6 +177,19 @@
         "configure": "Set up where {environment} runs…",
         "cancel": "Cancel",
         "apply": "Choose"
+      },
+      "runsIn": "Runs in",
+      "pill": {
+        "plain": "Plain PHP",
+        "laravel": "Laravel",
+        "runner": {
+          "local": "This computer",
+          "docker": "Docker",
+          "server": "{server} over SSH",
+          "sites": "Local site",
+          "folder": "This computer",
+          "site": "Local site"
+        }
       }
     },
     "targetDialog": {
@@ -212,17 +228,17 @@
       "php": "PHP {version}",
       "separator": "·",
       "outcome": {
-        "ok": "Finished in {duration}",
-        "exception": "Stopped with an exception after {duration}",
-        "failed": "Failed after {duration}",
-        "cancelled": "Cancelled after {duration}",
-        "timeout": "Timed out after {duration}"
+        "ok": "Finished",
+        "exception": "Exception",
+        "failed": "Failed",
+        "cancelled": "Cancelled",
+        "timeout": "Timed out"
       },
-      "unchanged": "no data was changed",
-      "kept": "changes to data were kept",
-      "rolledBack": "changes to data were rolled back",
-      "applied": "the changes were applied",
-      "notApplied": "the changes weren’t applied"
+      "unchanged": "Nothing changed",
+      "kept": "Changes kept",
+      "rolledBack": "Rolled back",
+      "applied": "Applied",
+      "notApplied": "Not applied"
     },
     "outcome": {
       "ok": "Done",
@@ -314,12 +330,9 @@
       "tabs": {
         "result": "Result",
         "dumps": "Dumps",
-        "dumpsCount": "Dumps {n}",
         "output": "Output",
         "queries": "Queries",
-        "queriesCount": "Queries {n}",
-        "writes": "Writes",
-        "writesCount": "Writes {n}"
+        "writes": "Writes"
       },
       "empty": "Nothing was echoed.",
       "stderr": "Written to stderr"
@@ -449,15 +462,15 @@
         "write": "Nothing is protected."
       },
       "apply": "Apply",
-      "option": {
-        "write": "Are kept",
-        "dryRun": "Are rolled back",
-        "readOnly": "Aren’t allowed"
-      },
       "sentence": {
         "write": "Changes to data are kept",
         "dryRun": "Changes to data are rolled back",
         "readOnly": "Changes to data aren’t allowed"
+      },
+      "short": {
+        "write": "Kept",
+        "dryRun": "Rolled back",
+        "readOnly": "Blocked"
       }
     },
     "refusal": {
@@ -650,6 +663,12 @@
       "path": "Give a folder that starts with /, and for Docker a service.",
       "invalidFile": "Fix the project file first.",
       "noFile": "Save the project file first: targets are kept in it."
+    },
+    "header": {
+      "php": "PHP {version}",
+      "phpPlain": "PHP",
+      "mine": "Mine",
+      "shared": "Shared"
     }
   },
   "settings": {

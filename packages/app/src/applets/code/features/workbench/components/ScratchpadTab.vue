@@ -3,6 +3,7 @@ import { toSuiteError, type SuiteError } from '@suite/contracts';
 import { History } from '@lucide/vue';
 import {
   CommonButton,
+  CommonCard,
   CommonNotice,
   CommonResizableHandle,
   CommonResizablePanel,
@@ -31,10 +32,9 @@ import HistoryPanel from './HistoryPanel.vue';
 import OutputPanel from './OutputPanel.vue';
 import RunDiffView from './RunDiffView.vue';
 import ScratchpadHeader from './ScratchpadHeader.vue';
-import StatusLine from './StatusLine.vue';
 
-// A scratchpad's tab (run-code design §6; UI design pass, UI-5 board "ComRun"): the header, the PHP editor beside the
-// run's output, and the status line under the output.
+// A scratchpad's tab (run-code design §6; UI design pass v2, board "ComRun"): the header, then the PHP editor in a card
+// above the run's result card, which starts with how the run ended (the status line).
 // A shared scratchpad says it saves only on request. Query-lens design §3.1, §5.6 and amendment 5: the editor shows the
 // lint's findings and the latest run's lens; a Write the environment refuses without a dry run says so here. §6.1–§6.2:
 // the History panel beside the output, a stored run shown read-only in the output, and the comparison of two runs.
@@ -140,7 +140,10 @@ function close(): void {
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 flex-col gap-4 px-4 pt-6 pb-5 @xl:px-7" data-testid="code.scratchpad">
+  <div
+    class="mx-auto flex h-full min-h-0 w-full max-w-[980px] flex-col gap-5 px-4 pt-7 pb-6 @xl:px-8"
+    data-testid="code.scratchpad"
+  >
     <div v-if="failure" class="grid gap-2" data-testid="code.scratchpad.loadFailed">
       <ErrorBlock :error="failure" :title="t('code.error.load')" />
       <span class="flex gap-2">
@@ -169,13 +172,11 @@ function close(): void {
         :levels="facts.levels.value"
         :is-protected="facts.isProtected.value"
         :findings="findings"
+        :laravel="facts.laravel.value"
       />
-      <CommonResizablePanelGroup direction="horizontal" class="min-h-0 flex-1" data-testid="code.split">
-        <CommonResizablePanel :default-size="55" :min-size="20">
-          <div
-            class="bg-surface-2 ring-line-faint h-full min-h-0 overflow-hidden rounded-[10px] ring-1"
-            data-testid="code.scratchpad.editor"
-          >
+      <CommonResizablePanelGroup direction="vertical" class="min-h-0 flex-1" data-testid="code.split">
+        <CommonResizablePanel :default-size="45" :min-size="15">
+          <CommonCard class="h-full min-h-0 gap-0 overflow-hidden py-2" data-testid="code.scratchpad.editor">
             <PhpEditor
               v-if="text !== undefined"
               ref="editor"
@@ -188,9 +189,9 @@ function close(): void {
               :label="t('code.editor.label', { name: tab.title })"
               @update:model-value="scratchpads.editCode(tab.ref, $event)"
             />
-          </div>
+          </CommonCard>
         </CommonResizablePanel>
-        <CommonResizableHandle class="mx-2 bg-transparent" data-testid="code.split.handle" />
+        <CommonResizableHandle class="my-2.5 bg-transparent" data-testid="code.split.handle" />
         <CommonResizablePanel :min-size="20">
           <div class="flex h-full min-h-0 gap-3" data-testid="code.output">
             <div class="flex min-w-0 flex-1 flex-col gap-3">
@@ -247,7 +248,11 @@ function close(): void {
                   </template>
                 </CommonNotice>
                 <div class="min-h-0 flex-1">
-                  <OutputPanel :record="record" :environment="facts.environment.value">
+                  <OutputPanel
+                    :record="record"
+                    :environment="facts.environment.value"
+                    :starting="runs.starting(tab.id)"
+                  >
                     <template #actions>
                       <CommonButton
                         variant="ghost"
@@ -264,7 +269,6 @@ function close(): void {
                   </OutputPanel>
                 </div>
               </template>
-              <StatusLine :record="record" :starting="runs.starting(tab.id)" />
             </div>
             <HistoryPanel
               v-if="historyOpen"

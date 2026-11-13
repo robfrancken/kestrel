@@ -60,8 +60,8 @@ export class CodeApplet {
 
   /** Sets "Changes to data": its value is the level the next run uses. */
   async setLevel(level: 'readOnly' | 'dryRun' | 'write'): Promise<void> {
-    await this.level.selectOption(level);
-    await expect(this.level).toHaveValue(level);
+    await this.page.getByTestId(`code.level.${level}`).click();
+    await expect(this.level).toHaveAttribute('data-value', level);
   }
 
   /** Runs with ⌘↵ and returns once the run has started (the status shows it running or done). */
