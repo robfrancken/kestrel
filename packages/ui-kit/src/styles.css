@@ -11,6 +11,8 @@
 
 /* Dark mode puts .dark on <html>; the app sets it from the theme setting or prefers-color-scheme. */
 @custom-variant dark (&:is(.dark *));
+/* The chosen item of a segmented part (lib/variants.ts SEGMENTED_ITEM): an active tab, a checked radio, a selected tab. */
+@custom-variant segment-chosen (&:is([data-state='active'], [data-state='checked'], [aria-selected='true']));
 
 /* Tailwind scans the wrappers and the shadcn parts for class names. */
 @source './ui';

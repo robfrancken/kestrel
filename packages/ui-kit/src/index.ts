@@ -28,3 +28,7 @@ export {
   type AccentedApplet as CommonAccentedApplet,
 } from './lib/accents';
 export { cn } from './lib/utils';
+export {
+  SEGMENTED_ITEM as COMMON_SEGMENTED_ITEM,
+  SEGMENTED_TRACK as COMMON_SEGMENTED_TRACK,
+} from './lib/variants';

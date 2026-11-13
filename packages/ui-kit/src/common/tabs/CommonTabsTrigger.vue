@@ -8,6 +8,7 @@ import { useForwardProps } from 'reka-ui';
 import { computed, inject } from 'vue';
 
 import { cn } from '#ui-kit/lib/utils';
+import { SEGMENTED_ITEM } from '#ui-kit/lib/variants';
 import Inner from '#ui-kit/ui/tabs/TabsTrigger.vue';
 import { TABS_VARIANT, type TabsVariant } from './variant';
 
@@ -17,8 +18,8 @@ const forwarded = useForwardProps(props);
 const variant = inject(TABS_VARIANT, null);
 const LOOK: Record<TabsVariant, string> = {
   line: 'rounded-none border-0 border-b-2 border-transparent bg-transparent text-text-2 shadow-none data-[state=active]:border-selection-bar data-[state=active]:bg-transparent data-[state=active]:text-text data-[state=active]:shadow-none dark:text-text-2 dark:data-[state=active]:border-selection-bar dark:data-[state=active]:bg-transparent dark:data-[state=active]:text-text',
-  segmented:
-    'h-[32px] flex-none rounded-[9px] border-0 px-3 text-xs text-text-2 shadow-none data-[state=active]:bg-background data-[state=active]:text-text data-[state=active]:shadow-[0_0_0_1px_var(--border),0_1px_2px_var(--line-faint)] dark:text-text-2 dark:data-[state=active]:border-0 dark:data-[state=active]:bg-surface-3 dark:data-[state=active]:text-text',
+  // dark:text-text-2 over the shadcn part's dark:text-muted-foreground.
+  segmented: `h-[32px] flex-none border-0 text-xs shadow-none dark:text-text-2 ${SEGMENTED_ITEM}`,
 };
 const bound = computed(() => ({
   ...forwarded.value,
