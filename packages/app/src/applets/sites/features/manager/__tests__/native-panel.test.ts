@@ -185,7 +185,7 @@ describe('a site’s services', () => {
     const row = await waitFor('sites.services.native.mysql-8.4');
     expect(row.textContent).toContain('MySQL 8.4');
     expect(row.textContent).toContain('Not installed');
-    await click('sites.services.native.open');
+    await click('sites.services.native.mysql-8.4.open');
     await waitFor('sites.native.panel');
   });
 

@@ -9,13 +9,13 @@ An exploratory session tests with a charter and a time box instead of a checklis
 3. Choose the **Time box**: 15, 30, 45, 60, 90 or 120 minutes.
 4. Click **Use**, then **Start testing**.
 
-The session pins the pull request's commit, as any session does. Instead of steps, it shows the charter, the timer, the session's screenshots and captures, and your notes.
+The session pins the pull request's commit, as any session does. Instead of steps, it shows the charter, your notes, and the session's screenshots and captures; the timer and **Wrap up…** are at the top, beside the title.
 
 <DocsScreenshot name="review-explore" alt="An exploratory session on #128: the charter Explore refunds with partial payments to find rounding errors, the timer at 12:40 of 30 min with Pause, a bug at 4:12 and a question at 9:05, and Wrap up…" caption="An exploratory session" light-only />
 
 ## The timer
 
-**Start the timer** when you begin, **Pause** for a break, and **Resume**. The timer shows the time spent, such as **12:40 of 30 min**. {brand} keeps it, so two windows show the same time, and quitting doesn't lose it.
+**Start the timer** when you begin, **Pause** for a break, and **Resume**. The timer shows the minutes spent as a ring, such as **12/30 min**. {brand} keeps it, so two windows show the same time, and quitting doesn't lose it.
 
 At the time box, the panel says **Time's up: wrap up when you're ready.**, and the timer keeps counting, such as **+4 min**. Nothing happens by itself: you decide when you're done.
 
@@ -23,11 +23,11 @@ At the time box, the panel says **Time's up: wrap up when you're ready.**, and t
 
 Take a note whenever you find something:
 
-1. Click **New note**, or press <kbd>N</kbd> anywhere in the panel.
-2. Choose its kind: **Bug**, **Question**, **Idea** or **Note**.
-3. Write it, and press <kbd>⌘↩</kbd> / <kbd>Ctrl+Enter</kbd> or click **Add note**.
+1. Click the **What did you notice?** line, or press <kbd>N</kbd> anywhere in the panel.
+2. Choose its kind beside it: **Finding**, **Question**, **Idea** or **Note**.
+3. Write it, and press <kbd>↩</kbd> / <kbd>Enter</kbd> or click **Add**.
 
-Each note shows its kind and when you took it on the timer, such as **Bug 12:40**. To change a note's kind, focus it and press <kbd>1</kbd> to <kbd>4</kbd> (Bug, Question, Idea, Note). A session keeps up to 200 notes of up to 4,000 characters each.
+The notes form a timeline: each shows when you took it on the timer, such as **12:40**, and its kind as a badge (a finding red, a question blue). To change a note's kind, focus it and press <kbd>1</kbd> to <kbd>4</kbd> (Finding, Question, Idea, Note). A session keeps up to 200 notes of up to 4,000 characters each.
 
 Screenshots and captures belong to the session as a whole: add them under **Screenshots and captures**, or [capture](./review-window.md#captures) from the review window.
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { BUILT_IN_CHECKLIST, type ChecklistChoice } from '@suite/contracts';
-import { ArrowLeft, GitPullRequest } from '@lucide/vue';
+import { ArrowLeft, Check, GitPullRequest, Search } from '@lucide/vue';
 import {
   CommonAvatar,
   CommonAvatarFallback,
@@ -36,12 +36,14 @@ import {
   sha7,
 } from '../composables/model';
 import { useEvidenceStore } from '../stores/evidence';
+import { useExploreStore } from '../stores/explore';
 import { useReviewStore } from '../stores/review';
 import { useSessionStore } from '../stores/session';
 import { useBranchSiteStore } from '../stores/site';
 import ChecklistPicker from './ChecklistPicker.vue';
 import ChecklistSection from './ChecklistSection.vue';
 import ExplorePanel from './ExplorePanel.vue';
+import ExploreTimer from './ExploreTimer.vue';
 import FindingsSection from './FindingsSection.vue';
 import ModePicker from './ModePicker.vue';
 import PreflightBanners from './PreflightBanners.vue';
@@ -71,6 +73,7 @@ const ht = useHostText();
 const store = useReviewStore();
 const sessions = useSessionStore();
 const evidence = useEvidenceStore();
+const explore = useExploreStore();
 const sites = useBranchSiteStore();
 
 const session = computed(() => sessions.session);
@@ -194,7 +197,8 @@ const finish = (): void => store.runCommand('review.finish');
       >
         <template #lead>
           <CommonIconTile applet="review" :size="44">
-            <GitPullRequest aria-hidden="true" />
+            <Search v-if="session?.explore" aria-hidden="true" />
+            <GitPullRequest v-else aria-hidden="true" />
           </CommonIconTile>
         </template>
         <template #breadcrumb>
@@ -240,7 +244,10 @@ const finish = (): void => store.runCommand('review.finish');
                 ><span class="sr-only">{{ t('review.session.testedLabel') }} </span
                 >{{ sha7(session.testedSha) }}</CommonChip
               >
-              <CommonBadge tone="info" :dot="false" data-testid="review.session.mode">{{
+              <CommonChip v-if="session.explore" data-testid="review.explore.noteCount">{{
+                t('review.explore.noteCount', { n: explore.notes.length }, explore.notes.length)
+              }}</CommonChip>
+              <CommonBadge v-else tone="info" :dot="false" data-testid="review.session.mode">{{
                 t(`review.mode.${session.mode}`)
               }}</CommonBadge>
               <CommonBadge
@@ -267,12 +274,14 @@ const finish = (): void => store.runCommand('review.finish');
           </div>
         </template>
         <template v-if="session" #actions>
+          <ExploreTimer v-if="session.explore" :session="session" :read-only="readOnly" />
           <CommonButton
             :variant="runFirst ? 'outline' : 'default'"
             :disabled-reason="readOnly ? t('review.why.superseded') : undefined"
-            data-testid="review.finish"
+            :data-testid="session.explore ? 'review.explore.wrapUp' : 'review.finish'"
             @click="finish"
           >
+            <Check v-if="session.explore" class="size-3.5" aria-hidden="true" />
             {{ session.explore ? t('review.explore.wrapUpOpen') : t('review.finish.open') }}
             <ShortcutHint command-id="review.finish" />
           </CommonButton>

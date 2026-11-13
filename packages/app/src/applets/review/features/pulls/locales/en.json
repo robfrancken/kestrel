@@ -565,18 +565,16 @@
       "screenshots": "Screenshots and captures",
       "notes": "Notes ({n})",
       "kind": {
-        "bug": "Bug",
+        "bug": "Finding",
         "question": "Question",
         "idea": "Idea",
         "note": "Note"
       },
       "note": {
-        "add": "New note",
         "kindLabel": "Kind",
         "textLabel": "The note",
-        "placeholder": "What did you find? ⌘↵ adds it.",
-        "cancel": "Cancel",
-        "save": "Add note",
+        "placeholder": "What did you notice?",
+        "save": "Add",
         "remove": "Delete the note",
         "rowLabel": "{kind} at {at}. 1 to 4 change its kind."
       },
@@ -609,7 +607,11 @@
         "remove": "Couldn’t delete the note",
         "preview": "Couldn’t preview the wrap-up",
         "post": "Couldn’t post the wrap-up"
-      }
+      },
+      "noteCount": "{n} note | {n} notes",
+      "ring": "{spent}/{box}",
+      "min": "min",
+      "timerLabel": "Time spent of the time box"
     },
     "overlay": {
       "label": "Mock-up overlay",

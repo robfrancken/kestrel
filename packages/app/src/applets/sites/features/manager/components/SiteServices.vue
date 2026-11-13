@@ -1,28 +1,54 @@
 <script setup lang="ts">
 import type { Site, SiteServicePort } from '@suite/contracts';
-import { CircleAlert, Container, Play, Plus, ScrollText, Server, Square, X } from '@lucide/vue';
 import {
+  CircleAlert,
+  Container,
+  Database,
+  Layers,
+  Mail,
+  Play,
+  Plus,
+  ScrollText,
+  Search,
+  Server,
+  Square,
+  X,
+  type LucideIcon,
+} from '@lucide/vue';
+import {
+  CommonBadge,
   CommonButton,
+  CommonCard,
+  CommonChip,
   CommonDialog,
   CommonDialogContent,
   CommonDialogDescription,
   CommonDialogFooter,
   CommonDialogHeader,
   CommonDialogTitle,
+  CommonIconTile,
+  type CommonStatusTone,
 } from '@suite/ui-kit';
 import { computed, onBeforeUnmount, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import StatusPill from '#app/shared/components/StatusPill.vue';
 import { nativeTone, siteNativeName } from '../composables/native';
-import { canAddServices, isUp, serviceTone, startable } from '../composables/services';
+import {
+  canAddServices,
+  isUp,
+  serviceKind,
+  serviceTone,
+  startable,
+  type ServiceKind,
+} from '../composables/services';
 import { useNativeStore } from '../stores/native';
 import { useServicesStore } from '../stores/services';
 import AddServicesDialog from './AddServicesDialog.vue';
 
-// The Services tab (local sites design §8, §11.1, SITES-12): the container runtime and where the services come from,
-// each service with its state, ports, Start or Stop and its logs, Start all, and Add services for a site whose project
-// has no compose file; then the native instances its .env points at (Phase 3 plan §3.3). Container output is untrusted
+// The Services tab (local sites design §8, §11.1, SITES-12; UI design pass v2, board OutServices): the container
+// runtime and where the services come from, Start all, then a grid of cards: each service with its tile, state badge,
+// image and port chips, and its logs and Start or Stop in a footer; the native instances its .env points at (Phase 3
+// plan §3.3); and Add services as a dashed card for a site whose project has no compose file. Container output is untrusted
 // text: it renders as text, never HTML.
 const props = defineProps<{ site: Site }>();
 const { t } = useI18n();
@@ -40,6 +66,14 @@ const listed = computed(() => (store.siteId === props.site.id ? store.services :
 const ready = computed(() => listed.value?.runtime.state === 'ready');
 const toStart = computed(() => (listed.value ? startable(listed.value) : []));
 const adding = shallowRef(false);
+/** Each kind of service's tile: its icon and colour. */
+const KIND: Readonly<Record<ServiceKind, { icon: LucideIcon; tone: CommonStatusTone }>> = {
+  database: { icon: Database, tone: 'warning' },
+  cache: { icon: Layers, tone: 'danger' },
+  mail: { icon: Mail, tone: 'info' },
+  search: { icon: Search, tone: 'info' },
+  other: { icon: Container, tone: 'neutral' },
+};
 // Why the buttons are off (UI clarity, pass 2): their tooltip says so.
 const why = computed(() => (store.busy ? t('sites.why.busy') : undefined));
 
@@ -108,49 +142,52 @@ const portText = (port: SiteServicePort): string =>
           <Play class="size-3.5" aria-hidden="true" />
           {{ t('sites.services.startAll') }}
         </CommonButton>
-        <CommonButton
-          v-if="canAddServices(listed)"
-          size="sm"
-          variant="outline"
-          :disabled-reason="why"
-          data-testid="sites.services.add"
-          @click="adding = true"
-        >
-          <Plus class="size-3.5" aria-hidden="true" />
-          {{ t('sites.services.addServices') }}
-        </CommonButton>
       </div>
 
-      <section v-if="listed.services.length > 0" class="grid gap-1" :aria-label="t('sites.services.title')">
-        <h3 class="text-text-3 text-caption font-medium tracking-wide uppercase">
-          {{ t('sites.services.title') }}
-        </h3>
-        <ul class="divide-line-faint grid divide-y">
-          <li
-            v-for="service in listed.services"
-            :key="service.name"
-            class="flex min-w-0 items-center gap-3 py-1.5 text-xs"
-            :data-testid="`sites.services.${service.name}`"
-          >
-            <span class="w-24 shrink-0 truncate font-mono font-medium">{{ service.name }}</span>
-            <StatusPill
-              :tone="serviceTone(service)"
-              :label="
-                t(`sites.services.state.${service.health === 'unhealthy' ? 'unhealthy' : service.state}`)
-              "
-            />
-            <span class="text-text-3 min-w-0 truncate font-mono" :title="service.image ?? ''">{{
-              service.image ?? ''
-            }}</span>
-            <span
-              class="text-text-2 ml-auto shrink-0 font-mono"
-              :data-testid="`sites.services.${service.name}.ports`"
-              >{{ service.ports.map(portText).join(', ') }}</span
-            >
+      <section
+        v-if="listed.services.length > 0 || listed.native.length > 0 || canAddServices(listed)"
+        class="grid gap-3 sm:grid-cols-2"
+        :aria-label="t('sites.services.title')"
+      >
+        <CommonCard
+          v-for="service in listed.services"
+          :key="service.name"
+          class="gap-3 px-4 py-3.5"
+          :data-testid="`sites.services.${service.name}`"
+        >
+          <div class="flex items-center gap-3">
+            <CommonIconTile :size="36" :tone="KIND[serviceKind(service.image ?? service.name)].tone"
+              ><component :is="KIND[serviceKind(service.image ?? service.name)].icon" aria-hidden="true"
+            /></CommonIconTile>
+            <span class="text-text min-w-0 flex-1 truncate font-mono font-semibold">{{ service.name }}</span>
+            <CommonBadge :tone="serviceTone(service)">{{
+              t(`sites.services.state.${service.health === 'unhealthy' ? 'unhealthy' : service.state}`)
+            }}</CommonBadge>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <CommonChip v-if="service.image" mono class="max-w-full" :title="service.image">{{
+              service.image
+            }}</CommonChip>
+            <span :data-testid="`sites.services.${service.name}.ports`" class="contents">
+              <CommonChip v-for="port in service.ports" :key="portText(port)" mono>{{
+                portText(port)
+              }}</CommonChip>
+            </span>
+          </div>
+          <div class="border-line-faint flex items-center justify-end gap-1.5 border-t pt-2.5">
             <CommonButton
               size="sm"
               variant="ghost"
-              class="h-6 shrink-0"
+              :aria-label="t('sites.services.logsOf', { name: service.name })"
+              :data-testid="`sites.services.${service.name}.logs`"
+              @click="store.readLogs(service.name)"
+            >
+              <ScrollText class="size-3.5" aria-hidden="true" />
+              {{ t('sites.services.logs') }}
+            </CommonButton>
+            <CommonButton
+              size="sm"
+              :variant="isUp(service) ? 'outline' : 'default'"
               :disabled-reason="why"
               :aria-label="
                 t(isUp(service) ? 'sites.services.stopOne' : 'sites.services.startOne', {
@@ -163,19 +200,54 @@ const portText = (port: SiteServicePort): string =>
               <component :is="isUp(service) ? Square : Play" class="size-3.5" aria-hidden="true" />
               {{ t(isUp(service) ? 'sites.services.stop' : 'sites.services.start') }}
             </CommonButton>
+          </div>
+        </CommonCard>
+        <CommonCard
+          v-for="service in listed.native"
+          :key="service.id"
+          class="gap-3 px-4 py-3.5"
+          :data-testid="`sites.services.native.${service.id}`"
+        >
+          <div class="flex items-center gap-3">
+            <CommonIconTile :size="36" :tone="KIND[serviceKind(service.kind)].tone"
+              ><component :is="KIND[serviceKind(service.kind)].icon" aria-hidden="true"
+            /></CommonIconTile>
+            <span class="text-text min-w-0 flex-1 truncate font-semibold">{{
+              siteNativeName(t, service)
+            }}</span>
+            <CommonBadge :tone="nativeTone(service.state)">{{
+              t(`sites.native.state.${service.state}`)
+            }}</CommonBadge>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <CommonBadge tone="success" :dot="false">{{ t('sites.services.native.envPoints') }}</CommonBadge>
+            <CommonChip v-if="service.port !== null" mono>{{
+              t('sites.native.address', { port: service.port })
+            }}</CommonChip>
+          </div>
+          <div class="border-line-faint flex items-center justify-end gap-1.5 border-t pt-2.5">
             <CommonButton
               size="sm"
               variant="ghost"
-              class="h-6 shrink-0"
-              :aria-label="t('sites.services.logsOf', { name: service.name })"
-              :data-testid="`sites.services.${service.name}.logs`"
-              @click="store.readLogs(service.name)"
+              :data-testid="`sites.services.native.${service.id}.open`"
+              @click="native.show()"
             >
-              <ScrollText class="size-3.5" aria-hidden="true" />
-              {{ t('sites.services.logs') }}
+              <Server class="size-3.5" aria-hidden="true" />
+              {{ t('sites.services.native.open') }}
             </CommonButton>
-          </li>
-        </ul>
+          </div>
+        </CommonCard>
+        <CommonButton
+          v-if="canAddServices(listed)"
+          variant="outline"
+          class="text-text-2 h-auto min-h-32 rounded-[14px] border-dashed text-sm"
+          :disabled-reason="why"
+          data-testid="sites.services.add"
+          @click="adding = true"
+        >
+          <Plus class="size-4" aria-hidden="true" />
+          {{ t('sites.services.addServices') }}
+        </CommonButton>
       </section>
       <p
         v-else-if="ready && listed.source.kind === 'none'"
@@ -184,43 +256,6 @@ const portText = (port: SiteServicePort): string =>
       >
         {{ t('sites.services.none') }}
       </p>
-
-      <section
-        v-if="listed.native.length > 0"
-        class="grid gap-1"
-        :aria-label="t('sites.services.native.title')"
-        data-testid="sites.services.native"
-      >
-        <div class="flex items-center gap-2">
-          <h3 class="text-text-3 text-caption font-medium tracking-wide uppercase">
-            {{ t('sites.services.native.title') }}
-          </h3>
-          <CommonButton
-            size="sm"
-            variant="ghost"
-            class="ml-auto h-6"
-            data-testid="sites.services.native.open"
-            @click="native.show()"
-          >
-            <Server class="size-3.5" aria-hidden="true" />
-            {{ t('sites.services.native.open') }}
-          </CommonButton>
-        </div>
-        <ul class="divide-line-faint grid divide-y">
-          <li
-            v-for="service in listed.native"
-            :key="service.id"
-            class="flex min-w-0 items-center gap-3 py-1.5 text-xs"
-            :data-testid="`sites.services.native.${service.id}`"
-          >
-            <span class="w-24 shrink-0 truncate font-medium">{{ siteNativeName(t, service) }}</span>
-            <StatusPill :tone="nativeTone(service.state)" :label="t(`sites.native.state.${service.state}`)" />
-            <span v-if="service.port !== null" class="text-text-2 ml-auto shrink-0 font-mono">{{
-              t('sites.native.address', { port: service.port })
-            }}</span>
-          </li>
-        </ul>
-      </section>
 
       <section
         v-if="store.log"
