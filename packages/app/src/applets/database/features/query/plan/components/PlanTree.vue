@@ -218,7 +218,7 @@ const percent = (node: ExplainNode): string => `${Math.round(share(node, measure
                 class="truncate"
                 translate="no"
                 :title="row.node.detail ? `${row.node.type}: ${row.node.detail}` : row.node.type"
-                :data-testid="`query.plan.row.${row.node.id}.words`"
+                :data-testid="`query.plan.words.${row.node.id}`"
                 >{{ words(row.node) }}</span
               >
               <HighlightPill

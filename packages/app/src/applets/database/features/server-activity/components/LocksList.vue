@@ -6,11 +6,11 @@ import { computed, useId, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import EmptyState from '#app/shared/components/EmptyState.vue';
-import StatusPill from '#app/shared/components/StatusPill.vue';
 import { visibleControls } from '#app/shared/controls';
 import { useSidebarRowHeight } from '#app/shared/row-height';
 
-// The Locks view (WP 5.10 plan §2.9): the server's locks, virtualised (up to LOCKS_MAX), with "Only waiting". A lock's
+// The Locks view (WP 5.10 plan §2.9): the server's locks, virtualised (up to LOCKS_MAX), with "Only waiting". UI-15
+// (board NebActivity): each lock reads in words, "Holds RowExclusiveLock" or, in amber, "Waiting for ShareLock". A lock's
 // session selects that session in the Sessions view; its relation reveals the table in the explorer.
 
 const props = defineProps<{ locks: ServerLock[]; onlyWaiting: boolean; canReveal: boolean }>();
@@ -23,7 +23,7 @@ const emit = defineEmits<{
 }>();
 const { t } = useI18n();
 const rowHeight = useSidebarRowHeight();
-const COLUMNS = 'grid-cols-[7rem_9rem_minmax(10rem,1fr)_7rem_minmax(12rem,1.5fr)]';
+const COLUMNS = 'grid-cols-[7rem_minmax(14rem,1.5fr)_9rem_minmax(12rem,1.5fr)]';
 
 const shown = computed(() => (props.onlyWaiting ? props.locks.filter((lock) => !lock.granted) : props.locks));
 const scroller = useTemplateRef<HTMLElement>('scroller');
@@ -94,9 +94,8 @@ const relationName = (ref: ObjectRef): string =>
           :style="{ height: `${rowHeight}px` }"
         >
           <span role="columnheader">{{ t('serverActivity.locks.column.session') }}</span>
+          <span role="columnheader">{{ t('serverActivity.locks.column.lock') }}</span>
           <span role="columnheader">{{ t('serverActivity.locks.column.type') }}</span>
-          <span role="columnheader">{{ t('serverActivity.locks.column.mode') }}</span>
-          <span role="columnheader">{{ t('serverActivity.locks.column.granted') }}</span>
           <span role="columnheader">{{ t('serverActivity.locks.column.relation') }}</span>
         </div>
         <div
@@ -119,14 +118,18 @@ const relationName = (ref: ObjectRef): string =>
               {{ visibleControls(lock.processId) }}
             </button>
           </span>
-          <span role="cell" class="truncate">{{ visibleControls(lock.lockType) }}</span>
-          <span role="cell" class="truncate font-mono text-xs">{{ visibleControls(lock.mode) }}</span>
-          <span role="cell">
-            <StatusPill
-              :tone="lock.granted ? 'success' : 'danger'"
-              :label="t(lock.granted ? 'serverActivity.locks.granted' : 'serverActivity.locks.waiting')"
-            />
-          </span>
+          <span
+            role="cell"
+            class="truncate"
+            :class="lock.granted ? 'text-text-2' : 'text-warning'"
+            :data-granted="lock.granted ? 'true' : 'false'"
+            >{{
+              t(lock.granted ? 'serverActivity.locks.holds' : 'serverActivity.locks.waitsFor', {
+                mode: visibleControls(lock.mode),
+              })
+            }}</span
+          >
+          <span role="cell" class="text-text-3 truncate">{{ visibleControls(lock.lockType) }}</span>
           <span role="cell" class="truncate">
             <button
               v-if="lock.relation && canReveal"

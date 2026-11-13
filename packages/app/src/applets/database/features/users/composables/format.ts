@@ -25,11 +25,73 @@ export function principalWords(principal: DbPrincipal, t: (key: string) => strin
   return keys.flatMap((key) => (key === null ? [] : [t(key)])).join(' · ');
 }
 
+type Translate = (key: string, params?: Record<string, unknown>) => string;
+
+/** What an account may do on one thing, in words, with the privileges it holds there. */
+export interface CanLine {
+  key: string;
+  words: string;
+  privileges: string;
+}
+
+const WRITES = ['INSERT', 'UPDATE', 'DELETE'];
+
+/** A grant target inside a sentence: "every table in public", "database shop", "analytics.daily_sales". */
+function targetWords(object: PrivilegeGrant['object'], t: Translate): string {
+  if (object.kind === 'object') return targetLabel(object, t);
+  if (object.kind === 'global') return t('users.can.target.server');
+  if (object.kind === 'database')
+    return object.pattern !== null
+      ? t('users.can.target.pattern', { pattern: visibleControls(object.pattern) })
+      : t('users.can.target.database', { name: visibleControls(object.name ?? '') });
+  return t(object.pattern === '*' ? 'users.can.target.schemaObjects' : 'users.can.target.schema', {
+    name: visibleControls(object.name ?? ''),
+  });
+}
+
+/** One privilege set as a verb: read, read and change, do anything, use, connect, or the privileges themselves. */
+function verb(privileges: string[]): string | null {
+  const set = new Set(privileges);
+  if (set.has('ALL PRIVILEGES') || set.has('ALL')) return 'all';
+  if (set.has('SELECT') && WRITES.some((p) => set.has(p))) return 'readWrite';
+  if (set.size !== 1) return null;
+  return { SELECT: 'read', USAGE: 'use', CONNECT: 'connect', CREATE: 'create' }[privileges[0] ?? ''] ?? null;
+}
+
+/**
+ * What `principal` may do, one line per thing it holds privileges on (UI-15, board NebUsers): "Read every table in
+ * public", "Read and change analytics.daily_sales", with "SELECT, INSERT, UPDATE" beside it. Its own grants only;
+ * what it holds through a role shows in the grid.
+ */
+export function whatItCanDo(
+  grants: readonly PrivilegeGrant[],
+  principal: { name: string; host?: string | null },
+  t: Translate,
+): CanLine[] {
+  const byTarget = new Map<string, { object: PrivilegeGrant['object']; privileges: string[] }>();
+  for (const grant of grants) {
+    if (grant.principal.name !== principal.name || (grant.principal.host ?? null) !== (principal.host ?? null))
+      continue;
+    const key = JSON.stringify(grant.object.kind === 'object' ? grant.object.ref : grant.object);
+    const entry = byTarget.get(key) ?? { object: grant.object, privileges: [] };
+    if (!entry.privileges.includes(grant.privilege)) entry.privileges.push(grant.privilege);
+    byTarget.set(key, entry);
+  }
+  return [...byTarget].map(([key, { object, privileges }]) => {
+    const target = targetWords(object, t);
+    const kind = verb(privileges);
+    return {
+      key,
+      words: kind
+        ? t(`users.can.${kind}`, { target })
+        : t('users.can.other', { privileges: privileges.join(', '), target }),
+      privileges: privileges.join(', '),
+    };
+  });
+}
+
 /** A grant target, as text, with the locale keys for the ones that have no name of their own. */
-export function targetLabel(
-  object: PrivilegeGrant['object'],
-  t: (key: string, params?: Record<string, unknown>) => string,
-): string {
+export function targetLabel(object: PrivilegeGrant['object'], t: Translate): string {
   switch (object.kind) {
     case 'global':
       return t('users.target.server');

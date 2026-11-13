@@ -70,12 +70,12 @@ describe('the plan tree', () => {
     await nextTick();
     const scan = w.get('[data-testid="query.plan.row.n3"]');
     expect(scan.attributes('aria-level')).toBe('3');
-    expect(w.get('[data-testid="query.plan.row.n3.words"]').text()).toBe('Read every row of public.orders');
+    expect(w.get('[data-testid="query.plan.words.n3"]').text()).toBe('Read every row of public.orders');
     // The engine's name stays as the tooltip; loops, times and costs are in the details panel.
-    expect(w.get('[data-testid="query.plan.row.n3.words"]').attributes('title')).toBe('Seq Scan');
+    expect(w.get('[data-testid="query.plan.words.n3"]').attributes('title')).toBe('Seq Scan');
     expect(scan.text()).toContain('48,000 rows');
     expect(scan.text()).not.toContain('Seq Scan');
-    expect(w.get('[data-testid="query.plan.row.n1.words"]').text()).toBe('Sort the rows');
+    expect(w.get('[data-testid="query.plan.words.n1"]').text()).toBe('Sort the rows');
   });
 
   it('moves, expands and collapses from the keyboard, and selects on Enter', async () => {

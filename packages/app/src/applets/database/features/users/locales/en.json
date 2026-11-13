@@ -288,6 +288,24 @@
       "title": "Users and privileges",
       "accounts": "No accounts | 1 account on this server | {count} accounts on this server",
       "staged": "1 change isn't saved yet | {count} changes aren't saved yet"
+    },
+    "can": {
+      "title": "What it can do",
+      "none": "Nothing is granted to it here directly; what it holds through its roles shows below.",
+      "read": "Read {target}",
+      "readWrite": "Read and change {target}",
+      "all": "Do anything with {target}",
+      "use": "Use {target}",
+      "connect": "Connect to {target}",
+      "create": "Create objects in {target}",
+      "other": "{privileges} on {target}",
+      "target": {
+        "server": "the whole server",
+        "database": "database {name}",
+        "pattern": "databases matching {pattern}",
+        "schema": "schema {name}",
+        "schemaObjects": "every table in {name}"
+      }
     }
   }
 }

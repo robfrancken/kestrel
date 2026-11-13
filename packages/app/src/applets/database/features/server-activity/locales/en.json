@@ -138,13 +138,12 @@
       "column": {
         "session": "Session",
         "type": "Lock type",
-        "mode": "Mode",
-        "granted": "Granted",
-        "relation": "Relation"
+        "relation": "Table",
+        "lock": "Lock"
       },
-      "granted": "Granted",
-      "waiting": "Waiting",
-      "noRelation": "—"
+      "noRelation": "—",
+      "holds": "Holds {mode}",
+      "waitsFor": "Waiting for {mode}"
     },
     "server": {
       "label": "Server status",
