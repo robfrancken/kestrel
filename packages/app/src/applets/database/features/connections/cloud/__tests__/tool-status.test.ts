@@ -67,7 +67,7 @@ describe('the cloud tool status', () => {
     await chooseTunnel('kubernetes');
     await waitFor('connections.cloud.tools.kubectl');
     expect(byTestId('connections.cloud.tools.aws')).toBeNull();
-    await type(input('connections.cloud.signIn.kind'), 'azureEntra');
+    await click('connections.cloud.signIn.kind.azureEntra');
     await waitFor('connections.cloud.tools.az');
     expect(calls.filter((method) => method === 'connections.cloud.tools')).toHaveLength(1);
   });

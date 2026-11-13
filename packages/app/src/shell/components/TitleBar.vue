@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ChevronRight } from '@lucide/vue';
 import { CommonButton, CommonTooltipProvider } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -10,7 +11,7 @@ import { useShellInternal } from '../use-shell';
 import TitleBreadcrumb from './TitleBreadcrumb.vue';
 
 // The title bar (suite integration §5.1, design-language design §3 item 1; board PatTitleBar), always shown. It keeps
-// only what the sidebar doesn't hold (UI design pass §1.1, UI-1): the breadcrumb, centred, and on the right the chip
+// only what the sidebar doesn't hold (UI design pass §1.1, UI-1): the breadcrumb, at the left (v2), and on the right the chip
 // naming what the applet on screen is connected to ("prod-eu · Production"), with the environment's dot. Home, pages and
 // applets that aren't connected show no chip. It is the window's drag region except for its controls; on macOS it
 // starts after the traffic lights. On Windows and Linux it sits under the native frame. Production and staging don't
@@ -32,7 +33,7 @@ const chip = computed(() =>
 const SWITCH_ENVIRONMENT = 'projects.switchEnvironment';
 const canSwitch = computed(() => shell.commands.enabled(SWITCH_ENVIRONMENT));
 const CHIP =
-  'bg-surface-2 text-text flex h-6 max-w-56 shrink-0 items-center gap-1.5 rounded-md border-0 px-2.5 text-xs shadow-[0_0_0_1px_var(--line-faint)]';
+  'bg-neutral-soft text-text flex h-7 max-w-56 shrink-0 items-center gap-2 rounded-[8px] border-0 px-2.5 text-xs font-medium shadow-none';
 </script>
 
 <template>
@@ -43,8 +44,6 @@ const CHIP =
     data-testid="shell.titlebar"
   >
     <CommonTooltipProvider :delay-duration="400">
-      <!-- Equal sides keep the breadcrumb in the middle; the chip's side grows only when it needs the room. -->
-      <div class="min-w-0 flex-1 basis-0" />
       <TitleBreadcrumb />
       <div
         class="flex flex-1 basis-0 justify-end"
@@ -55,17 +54,14 @@ const CHIP =
         <component
           :is="canSwitch ? CommonButton : 'span'"
           v-if="chip"
-          v-bind="
-            canSwitch
-              ? { variant: 'outline', class: [CHIP, 'hover:bg-surface-3 font-normal'] }
-              : { class: CHIP }
-          "
+          v-bind="canSwitch ? { variant: 'secondary', class: [CHIP, 'hover:bg-surface-3'] } : { class: CHIP }"
           :title="t('shell.envCue.tooltip', { label: chip.label })"
           data-testid="shell.titlebar.envCue"
           @click="canSwitch && void shell.commands.execute(SWITCH_ENVIRONMENT).catch(() => undefined)"
         >
           <ConnectionColorDot class="size-2" :color="chip.color" :environment="chip.tag" />
           <span class="truncate" translate="no">{{ chip.label }}</span>
+          <ChevronRight v-if="canSwitch" class="text-text-3 size-3.5 shrink-0" aria-hidden="true" />
         </component>
       </div>
     </CommonTooltipProvider>

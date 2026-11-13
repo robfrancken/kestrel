@@ -10,7 +10,7 @@ import {
   CommonTooltipTrigger,
 } from '@suite/ui-kit';
 import { Slash } from '@lucide/vue';
-import { computed } from 'vue';
+import { computed, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { appletLabel } from '../applet-label';
@@ -21,7 +21,8 @@ import { useShellInternal } from '../use-shell';
 // The title bar's breadcrumb (design-language design §3 item 1; board PatTitleBar): the applet, the active connection,
 // the active tab; on Home, just the product's name; on a page, its name and the part of it on screen. The last part is
 // where you are, in the text colour; the parts before it are grey. Segments truncate in a narrow window before anything
-// else does; the tooltip shows the whole path.
+// else does; the tooltip shows the whole path. v2 (board PatTitleBar): it starts at the left, the applet's crumb leads
+// with the applet's icon, and the last part is semibold.
 const shell = useShellInternal();
 const { t } = useI18n();
 
@@ -30,6 +31,8 @@ interface Crumb {
   text: string;
   /** A name (the product's, an applet's, a connection's, an object's): never translated (WP 5.22). */
   name?: boolean;
+  /** The applet's icon, before its name. */
+  icon?: Component;
 }
 
 const crumbs = computed((): Crumb[] => {
@@ -44,7 +47,14 @@ const crumbs = computed((): Crumb[] => {
   const id = shell.workspace.activeApplet;
   const applet = shell.registry.applets.find((a) => a.id === id);
   const label = applet ? appletLabel(applet, t) : null;
-  const list: Crumb[] = [{ key: 'applet', text: label?.name ?? '', name: label?.isName ?? false }];
+  const list: Crumb[] = [
+    {
+      key: 'applet',
+      text: label?.name ?? '',
+      name: label?.isName ?? false,
+      ...(applet ? { icon: applet.icon } : {}),
+    },
+  ];
   const connection = id === DATABASE_APPLET ? shell.connections.active : null;
   if (connection) list.push({ key: 'connection', text: connection.name, name: true });
   const tab = shell.workspace.activeTab;
@@ -59,7 +69,7 @@ const path = computed(() => crumbs.value.map((crumb) => crumb.text).join(' / '))
   <CommonTooltip>
     <CommonTooltipTrigger as-child>
       <CommonBreadcrumb
-        class="flex min-w-0 justify-center"
+        class="flex min-w-0 justify-start"
         :aria-label="t('shell.titlebar.location')"
         data-testid="shell.titlebar.breadcrumb"
       >
@@ -72,10 +82,16 @@ const path = computed(() => crumbs.value.map((crumb) => crumb.text).join(' / '))
             <CommonBreadcrumbSeparator v-if="index > 0" class="text-text-3/50 [&>svg]:size-3">
               <Slash />
             </CommonBreadcrumbSeparator>
-            <CommonBreadcrumbItem class="min-w-0" :data-testid="`shell.titlebar.crumb.${crumb.key}`">
+            <CommonBreadcrumbItem class="min-w-0 gap-1.5" :data-testid="`shell.titlebar.crumb.${crumb.key}`">
+              <component
+                :is="crumb.icon"
+                v-if="crumb.icon"
+                class="text-text-3 size-3.5 shrink-0"
+                aria-hidden="true"
+              />
               <span
                 class="truncate"
-                :class="index === crumbs.length - 1 ? 'text-text font-medium' : 'text-text-3'"
+                :class="index === crumbs.length - 1 ? 'text-text font-semibold' : 'text-text-3'"
                 :aria-current="index === crumbs.length - 1 ? 'page' : undefined"
                 :translate="crumb.name ? 'no' : undefined"
                 >{{ crumb.text }}</span

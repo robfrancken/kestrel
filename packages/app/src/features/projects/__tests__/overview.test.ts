@@ -62,6 +62,9 @@ describe('the Projects page', () => {
     expect(byTestId(`projects.overview.project.${PROJECT_IDS.oldShop}`)?.textContent).toContain(
       'Folder missing',
     );
+    // UI design pass v2, board ProjList: each card counts what its environments link, in the applets' accents.
+    await until(() => byTestId(`projects.list.${PROJECT_IDS.shop}.databases`) !== null);
+    expect(byTestId(`projects.list.${PROJECT_IDS.shop}.databases`)?.textContent).toMatch(/database/);
     await click(`projects.overview.project.${PROJECT_IDS.broken}`);
     await until(() => byTestId('projects.overview.name')?.textContent === 'broken');
   });
