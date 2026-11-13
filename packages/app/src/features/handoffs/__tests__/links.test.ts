@@ -102,7 +102,7 @@ describe('the link sheet', () => {
     await open(app, url('database.openSqlAtError', 'shop', 'staging', SQL), true, 'notification');
     const text = await sheetText();
     expect(byTestId('handoffs.sheet.title')?.textContent).toBe(`Open in ${appletName('database')}?`);
-    expect(byTestId('handoffs.sheet.source')?.textContent?.trim()).toBe(`From a ${brand.name} notification.`);
+    expect(byTestId('handoffs.sheet.source')?.textContent?.trim()).toBe(`From a ${brand.name} notification`);
     expect(text).toContain(': a query tab at the error.');
     expect(byTestId('handoffs.sheet.preview')?.textContent).toContain('WHERE id = 1');
     expect(runs).toEqual([]);
@@ -116,7 +116,14 @@ describe('the link sheet', () => {
     await open(app, url('database.openSqlAtError', 'shop', 'staging', SQL), true, 'external');
     await sheetText();
     expect(byTestId('handoffs.sheet.title')?.textContent).toBe('Open this link?');
-    expect(byTestId('handoffs.sheet.source')).toBeNull();
+    expect(byTestId('handoffs.sheet.source')?.textContent?.trim()).toBe('From a link');
+    // v2 (board ShellLink): the applet's tile, the Project and environment as chips, and the green strip.
+    expect(byTestId('handoffs.sheet.tile')?.getAttribute('data-applet')).toBe('database');
+    expect(byTestId('handoffs.sheet.chip.project')?.textContent?.trim()).toBe('shop');
+    expect(
+      byTestId('handoffs.sheet.chips')?.querySelector('[data-testid^="shared.environmentBadge."]'),
+    ).not.toBeNull();
+    expect(byTestId('handoffs.sheet.nothingRuns')?.className).toContain('bg-success-soft');
   });
 
   it('refuses a bad link from a notification exactly as it refuses any other', async () => {
@@ -127,13 +134,13 @@ describe('the link sheet', () => {
     expect(byTestId('handoffs.sheet.open')).toBeNull();
   });
 
-  it("has Open as the sheet's only default button, on a surface-1 preview", async () => {
+  it("has Open as the sheet's only default button, on a surface-2 preview (v2, board ShellLink)", async () => {
     app = await mount();
     await open(app, url('database.openSqlAtError', 'shop', 'staging', SQL));
     const sheet = await waitFor('handoffs.sheet', 10_000);
     const defaults = sheet.querySelectorAll(PRIMARY_BUTTON);
     expect([...defaults].map((el) => el.getAttribute('data-testid'))).toEqual(['handoffs.sheet.open']);
-    expect(byTestId('handoffs.sheet.preview')?.className).toContain('bg-surface-1');
+    expect(byTestId('handoffs.sheet.preview')?.className).toContain('bg-surface-2');
   });
 
   it('runs nothing on Cancel', async () => {

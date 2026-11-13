@@ -1,11 +1,13 @@
 <script setup lang="ts">
+import { CommonBadge } from '@suite/ui-kit';
 import { Lock } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import type { EditHint } from './use-result-editing';
 
-// Why a result can't be edited (WP 3.1 scope item 1): a small note in the result's header bar. A reason whose full
+// Why a result can't be edited (WP 3.1 scope item 1): a small note in the result's header bar, as a grey badge with a
+// lock (UI-27, board NebQuery's "Read only"). A reason whose full
 // sentence is long (WP 5.5's asyncMutations) shows a short one, with the full sentence as its tooltip.
 const props = defineProps<{ reason: EditHint; resultId: string; engine?: string }>();
 const i18n = useI18n();
@@ -20,12 +22,13 @@ const short = computed(() =>
 </script>
 
 <template>
-  <span
-    class="text-muted-foreground flex items-center gap-1"
+  <CommonBadge
+    tone="neutral"
+    :dot="false"
     :title="full"
     :data-testid="`query.result.${resultId}.notEditable`"
   >
-    <Lock class="size-3" />
+    <Lock class="size-3" aria-hidden="true" />
     {{ short }}
-  </span>
+  </CommonBadge>
 </template>

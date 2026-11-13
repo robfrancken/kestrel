@@ -1,3 +1,4 @@
+import { Download } from '@lucide/vue';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { GRID_LABEL_KEYS } from '#app/shared/grid/labels';
@@ -332,7 +333,7 @@ describe('results area', () => {
     const run = vi.fn();
     const exporter = defineFeature({
       id: 'exporter',
-      commands: [{ id: 'exporter.export', title: 'query.category', run }],
+      commands: [{ id: 'exporter.export', title: 'query.category', icon: Download, run }],
       menus: [
         {
           menu: 'resultToolbar',
@@ -353,6 +354,9 @@ describe('results area', () => {
     await runAll(app, tab);
     const resultId = tab.run.value?.results[0]?.info.resultId ?? '';
     const button = await waitFor(`query.result.${resultId}.action.exporter.export`);
+    // UI-27 (board NebQuery): an action with an icon is an icon button named by its label.
+    expect(button.getAttribute('aria-label')).toBeTruthy();
+    expect(button.querySelector('svg')).not.toBeNull();
     button.click();
     await settle();
     expect(run).toHaveBeenCalledOnce();
