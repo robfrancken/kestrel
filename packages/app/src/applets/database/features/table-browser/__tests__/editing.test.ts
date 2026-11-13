@@ -50,7 +50,7 @@ describe('staging from grid events', () => {
     await c.editing.onPaste({ anchor: { row: 4, column: 'name' }, matrix: [['Pasted']] });
     expect(c.edits.pending.value).toBe(6);
     await settle();
-    expect(text('tableBrowser.toolbar.pending')).toBe("6 changes aren't saved yet.");
+    expect(text('tableBrowser.toolbar.pending')).toBe('6 unsaved changes');
     c.editing.undo();
     expect(c.edits.pending.value).toBe(5);
     c.editing.redo();
@@ -64,7 +64,7 @@ describe('staging from grid events', () => {
     const code = c.source.value?.getRow(0)?.[0];
     c.editing.onEdit({ row: 0, column: 'name', value: 'Committed name' });
     await settle();
-    await click('tableBrowser.toolbar.review');
+    await click('tableBrowser.changes.action');
     await waitFor('edits.review');
     await eventually(() => expect(c.review.review.value?.statements[0]).toMatch(/^UPDATE/));
     expect(byTestId('edits.review.commit')?.textContent).toContain('Save 1 change');
@@ -82,14 +82,14 @@ describe('staging from grid events', () => {
     c.editing.onEdit({ row: 1, column: 'name', value: 'gone' });
     await settle();
     const confirm = vi.spyOn(app.shell.dialogs, 'confirm').mockResolvedValueOnce(false);
-    expect(byTestId('tableBrowser.toolbar.discard')?.textContent?.trim()).toBe('Undo changes');
-    await click('tableBrowser.toolbar.discard');
+    expect(byTestId('tableBrowser.changes.undo')?.textContent?.trim()).toBe('Undo');
+    await click('tableBrowser.changes.undo');
     expect(confirm).toHaveBeenCalledWith(
       expect.objectContaining({ confirmLabel: 'Undo 1 change', destructive: true }),
     );
     expect(c.edits.pending.value).toBe(1);
     confirm.mockResolvedValueOnce(true);
-    await click('tableBrowser.toolbar.discard');
+    await click('tableBrowser.changes.undo');
     expect(c.edits.pending.value).toBe(0);
   });
 

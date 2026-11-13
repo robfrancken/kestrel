@@ -28,7 +28,7 @@ export class TableBrowser {
 
   /** Opens the review of the staged changes ("Review N changes"). */
   async review(): Promise<void> {
-    await this.page.getByTestId('tableBrowser.toolbar.review').click();
+    await this.page.getByTestId('tableBrowser.changes.action').click();
   }
 
   readonly count = (): Locator => this.page.getByTestId('tableBrowser.status.count');
@@ -82,7 +82,7 @@ export class TableBrowser {
 
   /** Discard, then the confirmation naming how many changes go. */
   async discard(): Promise<void> {
-    await this.page.getByTestId('tableBrowser.toolbar.discard').click();
+    await this.page.getByTestId('tableBrowser.changes.undo').click();
     await this.page.getByTestId('shell.dialog.confirm').click();
   }
 

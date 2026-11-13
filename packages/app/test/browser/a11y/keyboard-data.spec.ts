@@ -39,7 +39,7 @@ test('keyboard only: filter a table, edit a cell, review and commit', async ({ p
   await page.keyboard.type('Keyboard');
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('tableBrowser.toolbar.pending')).toBeVisible();
-  await activate(page, 'tableBrowser.toolbar.review', 'Enter');
+  await activate(page, 'tableBrowser.changes.action', 'Enter');
   await expect(page.getByTestId('edits.review')).toBeVisible();
   await activate(page, 'edits.review.commit');
   await expect(page.getByTestId('edits.review')).toBeHidden();

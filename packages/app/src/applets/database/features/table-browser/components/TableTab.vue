@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import type { SortSpec } from '@suite/contracts';
 import { DataGrid, type GridLabels } from '@suite/grid';
-import { CommonBadge, CommonNotice, CommonSpinner } from '@suite/ui-kit';
+import { CommonActionPill, CommonBadge, CommonCard, CommonNotice, CommonSpinner } from '@suite/ui-kit';
 import { Lock } from '@lucide/vue';
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
+import TableViewSwitch from '#app/shared/components/TableViewSwitch.vue';
 import { dialectOf } from '#app/shared/dialect';
 import { describeChanges, ReviewDialog, reviewLabels } from '#app/shared/edits';
 import { fixAction } from '#app/shared/through-app';
@@ -31,10 +32,11 @@ import TableHeader from './TableHeader.vue';
 import TablePager from './TablePager.vue';
 import TableToolbar from './TableToolbar.vue';
 
-// The `table` tab (WP 2.2): the page header (UI-4b: the name, the rows and changes in words, Review), the toolbar,
-// filters, the grid over the current page (in the user's column layout, with staged edits drawn over it), the status
-// line and the pager, plus the review (each change in words, the SQL folded), pending-changes and paste-as-new-rows
-// dialogs. Its state is the tab's controller (stores/table-tabs.ts), which outlives this component when another tab
+// The `table` tab (WP 2.2; UI-21, board NebTable): the page header (the name, chips for the connection and the rows,
+// the environment), the Data / Structure switch beside the toolbar, filters, the grid in a card over the current page
+// (in the user's column layout, with staged edits drawn over it), the floating pill while changes aren't saved
+// ("N unsaved changes · Undo · Review"), the status line and the pager, plus the review (each change in words, the SQL
+// folded), pending-changes and paste-as-new-rows dialogs. Its state is the tab's controller (stores/table-tabs.ts), which outlives this component when another tab
 // is shown.
 const props = defineProps<{ tab: TabOf<TablePayload> }>();
 const internal = useShellInternal();
@@ -78,6 +80,7 @@ const pickerColumns = computed(() => [...foreignKeys.pickerColumns.value]);
 const pickerLabels = computed(() => foreignKeyLabels(t, 'tableBrowser.foreignKeys.picker'));
 
 const pending = computed(() => edits.pending.value);
+const hasStructure = computed(() => shell.commands.exists('structure.open'));
 // Workflow #4, beside Review: the staged change through the Project's Laravel app.
 const fix = computed(() =>
   pending.value > 0
@@ -194,23 +197,26 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="flex h-full min-h-0 flex-col" data-testid="tableBrowser.tab" @focusin="onFocusIn">
-    <TableHeader
-      :controller="controller"
-      :fix="fix"
-      @review="review.start()"
-      @discard="confirmDiscard(shell, controller)"
-    />
-    <TableToolbar
-      :controller="controller"
-      :edit-disabled-reason="editDisabledReason"
-      :row-edits="notEditable !== 'asyncMutations'"
-      :has-selection="hasSelection"
-      @refresh="controller.refresh()"
-      @toggle-filters="controller.setFiltersOpen(!controller.payload.value.filtersOpen)"
-      @add-row="editing.addRow()"
-      @duplicate="editing.duplicateSelected()"
-      @delete="editing.deleteSelected()"
-    />
+    <TableHeader :controller="controller" :fix="fix" />
+    <div class="flex flex-wrap items-center justify-between gap-2 px-8 pb-3">
+      <TableViewSwitch
+        v-if="hasStructure"
+        current="data"
+        :table-ref="controller.payload.value.ref"
+        test-id-prefix="tableBrowser.header"
+      />
+      <TableToolbar
+        :controller="controller"
+        :edit-disabled-reason="editDisabledReason"
+        :row-edits="notEditable !== 'asyncMutations'"
+        :has-selection="hasSelection"
+        @refresh="controller.refresh()"
+        @toggle-filters="controller.setFiltersOpen(!controller.payload.value.filtersOpen)"
+        @add-row="editing.addRow()"
+        @duplicate="editing.duplicateSelected()"
+        @delete="editing.deleteSelected()"
+      />
+    </div>
     <FilterBar
       v-if="controller.payload.value.filtersOpen"
       :controller="controller"
@@ -218,60 +224,75 @@ onBeforeUnmount(() => {
     />
     <CommonNotice
       v-if="notEditable === 'noKey' || notEditable === 'notTable' || notEditable === 'asyncMutations'"
-      class="mx-5 mb-2"
+      class="mx-8 mb-2"
       :data-testid="`tableBrowser.banner.${notEditable}`"
     >
       {{ editDisabledReason }}
     </CommonNotice>
-    <div
-      class="border-line-faint relative mx-5 min-h-0 flex-1 overflow-hidden rounded-lg border"
-      data-testid="tableBrowser.grid"
-      @keydown="editing.onKeydown"
-      @focusout="onGridFocusOut"
-    >
-      <ErrorBlock v-if="controller.error.value" :error="controller.error.value" class="m-2" />
-      <DataGrid
-        v-else-if="source"
-        :source="source"
-        :sort="sort"
-        :edit-state="edits.state.value"
-        :read-only="notEditable !== null || controller.loading.value"
-        :null-text="settings.get('grid.nullText')"
-        :row-numbers="settings.get('grid.rowNumbers')"
-        :alternate-rows="settings.get('grid.alternateRows')"
-        :labels="labels"
-        pinnable
-        :context-menu="editing.contextMenu"
-        @sort-change="(event) => controller.setSort(event.sort)"
-        @header-filter="(event) => controller.headerFilter(event.column)"
-        @column-resize="controller.columns.onResize"
-        @column-reorder="controller.columns.onReorder"
-        @column-visibility="controller.columns.onVisibility"
-        @column-pin="controller.columns.onPin"
-        @selection-change="editing.onSelection"
-        @edit="editing.onEdit"
-        @set-null="editing.onSetNull"
-        @insert-row="editing.onInsertRow"
-        @delete-rows="editing.onDeleteRows"
-        @paste="editing.onPaste"
-        @copy="editing.onCopy"
-        @follow-fk="editing.onFollowFk"
-        @open-cell="shell.commands.exists('rowDetail.toggle') && shell.commands.execute('rowDetail.toggle')"
+    <div class="relative mx-8 flex min-h-0 flex-1 flex-col">
+      <CommonCard
+        class="relative min-h-0 flex-1 gap-0 overflow-hidden py-0"
+        data-testid="tableBrowser.grid"
+        @keydown="editing.onKeydown"
+        @focusout="onGridFocusOut"
       >
-        <template v-for="key in pickerColumns" :key="key" #[`editor-${key}`]="editor">
-          <FkCellEditor :editor="editor" :foreign-keys="foreignKeys" :labels="pickerLabels" />
-        </template>
-      </DataGrid>
-      <div
-        v-if="controller.loading.value"
-        class="text-text-2 bg-background/80 absolute top-0 right-0 flex items-center gap-2 p-2 text-xs"
-        data-testid="tableBrowser.loading"
+        <ErrorBlock v-if="controller.error.value" :error="controller.error.value" class="m-2" />
+        <DataGrid
+          v-else-if="source"
+          :source="source"
+          :sort="sort"
+          :edit-state="edits.state.value"
+          :read-only="notEditable !== null || controller.loading.value"
+          :null-text="settings.get('grid.nullText')"
+          :row-numbers="settings.get('grid.rowNumbers')"
+          :alternate-rows="settings.get('grid.alternateRows')"
+          :labels="labels"
+          pinnable
+          :context-menu="editing.contextMenu"
+          @sort-change="(event) => controller.setSort(event.sort)"
+          @header-filter="(event) => controller.headerFilter(event.column)"
+          @column-resize="controller.columns.onResize"
+          @column-reorder="controller.columns.onReorder"
+          @column-visibility="controller.columns.onVisibility"
+          @column-pin="controller.columns.onPin"
+          @selection-change="editing.onSelection"
+          @edit="editing.onEdit"
+          @set-null="editing.onSetNull"
+          @insert-row="editing.onInsertRow"
+          @delete-rows="editing.onDeleteRows"
+          @paste="editing.onPaste"
+          @copy="editing.onCopy"
+          @follow-fk="editing.onFollowFk"
+          @open-cell="shell.commands.exists('rowDetail.toggle') && shell.commands.execute('rowDetail.toggle')"
+        >
+          <template v-for="key in pickerColumns" :key="key" #[`editor-${key}`]="editor">
+            <FkCellEditor :editor="editor" :foreign-keys="foreignKeys" :labels="pickerLabels" />
+          </template>
+        </DataGrid>
+        <div
+          v-if="controller.loading.value"
+          class="text-text-2 bg-background/80 absolute top-0 right-0 flex items-center gap-2 p-2 text-xs"
+          data-testid="tableBrowser.loading"
+        >
+          <CommonSpinner class="size-3" />
+          {{ t('tableBrowser.tab.loading') }}
+        </div>
+      </CommonCard>
+      <CommonActionPill
+        v-if="pending > 0"
+        class="absolute bottom-4 left-1/2 z-10 -translate-x-1/2"
+        :undo-label="t('tableBrowser.header.undo')"
+        :action-label="t('tableBrowser.header.review')"
+        data-testid="tableBrowser.changes"
+        @undo="confirmDiscard(shell, controller)"
+        @action="review.start()"
       >
-        <CommonSpinner class="size-3" />
-        {{ t('tableBrowser.tab.loading') }}
-      </div>
+        <span data-testid="tableBrowser.toolbar.pending">{{
+          t('tableBrowser.header.pending', { count: formatCount(pending) }, pending)
+        }}</span>
+      </CommonActionPill>
     </div>
-    <div class="flex items-center justify-between gap-2 px-6 py-2">
+    <div class="flex items-center justify-between gap-2 px-8 py-2">
       <StatusLine :controller="controller" />
       <CommonBadge
         v-if="notEditable === 'readOnly'"

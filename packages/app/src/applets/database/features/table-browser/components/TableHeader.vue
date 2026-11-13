@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { CommonButton, CommonDropdownMenuItem, CommonPageHeader, CommonStatusLine } from '@suite/ui-kit';
+import { CommonButton, CommonChip, CommonDropdownMenuItem, CommonPageHeader } from '@suite/ui-kit';
+import { Layers } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
 import ShortcutHint from '#app/shared/components/ShortcutHint.vue';
-import TableViewSwitch from '#app/shared/components/TableViewSwitch.vue';
 import type { FixAction } from '#app/shared/through-app';
 import { useConnectionsStore } from '#app/shell/stores/connections';
 import { useShellInternal } from '#app/shell/use-shell';
@@ -12,34 +13,33 @@ import { formatCount } from '../composables/format';
 import type { TableTabController } from '../stores/table-tabs';
 import { plain } from '../types';
 
-// The table's page header (UI-4b, board NebTable): its name; one line of status in words, the rows in the database
-// and the changes that aren't saved yet; "Review N changes" as the main button, with "Undo changes" beside it, once
-// there are changes. UI-15 (boards NebStructure, NebRowDetail): the Data / Structure switch sits before them while
-// the structure feature is there. "Fix this through the app" and every feature's `tableToolbar` items (Export… from
-// 2.5) sit in the ··· menu.
+// The table's page header (UI-4b; UI-21, board NebTable): its name over chips for its connection and its rows, and the
+// connection's environment badge; "Open in ER diagram" on the right while the ER diagram feature is there. Pending
+// changes show in the floating pill under the grid (TableTab.vue), not here. "Fix this through the app" and every
+// feature's `tableToolbar` items (Export… from 2.5) sit in the ··· menu.
 const props = defineProps<{
   controller: TableTabController;
   /** "Fix this through the app" (workflow #4); null leaves it out. */
   fix: FixAction | null;
 }>();
-const emit = defineEmits<{ review: []; discard: [] }>();
 const shell = useShellInternal();
 const connections = useConnectionsStore();
 const i18n = useI18n();
 const { t } = i18n;
 
-const pending = computed(() => props.controller.edits.pending.value);
 const ref = computed(() => props.controller.payload.value.ref);
-const database = computed(() => connections.byId(ref.value.connectionId)?.name ?? ref.value.database ?? '');
+const connection = computed(() => connections.byId(ref.value.connectionId));
+const database = computed(() => connection.value?.name ?? ref.value.database ?? '');
+/** "48,210 rows", "About 2,000 rows", or null until the count arrives. */
 const rows = computed(() => {
   const counted = props.controller.count.value;
-  if (!counted) return t('tableBrowser.header.rowsUnknown', { database: database.value });
+  if (!counted) return null;
   const count = formatCount(counted.count);
   return counted.exact
-    ? t('tableBrowser.header.rows', { count, database: database.value }, counted.count)
-    : t('tableBrowser.header.rowsAbout', { count, database: database.value });
+    ? t('tableBrowser.header.rows', { count }, counted.count)
+    : t('tableBrowser.header.rowsAbout', { count });
 });
-const hasStructure = computed(() => shell.commands.exists('structure.open'));
+const hasEr = computed(() => shell.commands.exists('erDiagram.open'));
 
 const contributions = computed(() => {
   const context = {
@@ -69,6 +69,10 @@ const contributions = computed(() => {
 });
 const hasMenu = computed(() => props.fix !== null || contributions.value.length > 0);
 
+function openEr(): void {
+  void shell.commands.execute('erDiagram.open', { ref: plain(ref.value) }).catch(() => undefined);
+}
+
 function run(command: string, args: unknown): void {
   void shell.commands.run(command, args, 'menu').catch(() => undefined);
 }
@@ -77,41 +81,23 @@ function run(command: string, args: unknown): void {
 <template>
   <CommonPageHeader
     :menu-label="t('tableBrowser.header.menu', { table: ref.name })"
-    class="px-6 pt-5 pb-3"
+    class="px-8 pt-7 pb-4"
     data-testid="tableBrowser.header"
   >
     <template #title>
       <span translate="no" data-testid="tableBrowser.header.title">{{ ref.name }}</span>
     </template>
     <template #status>
-      <CommonStatusLine :tone="pending > 0 ? 'warning' : 'neutral'" data-testid="tableBrowser.header.status">
-        <span data-testid="tableBrowser.header.rows">{{ rows }}</span>
-        <template v-if="pending > 0">
-          {{ ' '
-          }}<span data-testid="tableBrowser.toolbar.pending">{{
-            t('tableBrowser.header.pending', { count: formatCount(pending) }, pending)
-          }}</span>
-        </template>
-      </CommonStatusLine>
+      <div class="flex flex-wrap items-center gap-2" data-testid="tableBrowser.header.status">
+        <CommonChip translate="no" data-testid="tableBrowser.header.connection">{{ database }}</CommonChip>
+        <CommonChip v-if="rows" data-testid="tableBrowser.header.rows">{{ rows }}</CommonChip>
+        <EnvironmentBadge v-if="connection" :environment="connection.environment" :color="connection.color" />
+      </div>
     </template>
-    <template v-if="pending > 0 || hasStructure" #actions>
-      <TableViewSwitch
-        v-if="hasStructure"
-        current="data"
-        :table-ref="ref"
-        test-id-prefix="tableBrowser.header"
-      />
-      <CommonButton
-        v-if="pending > 0"
-        variant="secondary"
-        data-testid="tableBrowser.toolbar.discard"
-        @click="emit('discard')"
-      >
-        {{ t('tableBrowser.header.undo') }}
-      </CommonButton>
-      <CommonButton v-if="pending > 0" data-testid="tableBrowser.toolbar.review" @click="emit('review')">
-        {{ t('tableBrowser.toolbar.review', { count: formatCount(pending) }, pending) }}
-        <ShortcutHint command-id="tableBrowser.commit" class="ml-1" aria-hidden="true" />
+    <template v-if="hasEr" #actions>
+      <CommonButton variant="ghost" data-testid="tableBrowser.header.erDiagram" @click="openEr">
+        <Layers aria-hidden="true" />
+        {{ t('tableBrowser.header.erDiagram') }}
       </CommonButton>
     </template>
     <template v-if="hasMenu" #menu>

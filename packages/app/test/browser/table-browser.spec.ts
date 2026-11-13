@@ -159,14 +159,14 @@ test('keyboard only: browse, filter, edit, review and commit; discard; light and
   await page.keyboard.type('Country Atlantis');
   await page.keyboard.press('Enter');
   await expect(cell(page, 0, 'name')).toHaveText('Country Atlantis');
-  await expect(page.getByTestId('tableBrowser.toolbar.pending')).toContainText('1 change');
+  await expect(page.getByTestId('tableBrowser.toolbar.pending')).toContainText('1 unsaved change');
 
   // Add a row (Mod+I), then undo it (Mod+Z) with the grid focused.
   await page.keyboard.press('ControlOrMeta+I');
-  await expect(page.getByTestId('tableBrowser.toolbar.pending')).toContainText('2 changes');
+  await expect(page.getByTestId('tableBrowser.toolbar.pending')).toContainText('2 unsaved changes');
   await page.getByTestId('grid.viewport').focus();
   await page.keyboard.press('ControlOrMeta+Z');
-  await expect(page.getByTestId('tableBrowser.toolbar.pending')).toContainText('1 change');
+  await expect(page.getByTestId('tableBrowser.toolbar.pending')).toContainText('1 unsaved change');
 
   // The row detail panel shows the active row (Space), with the staged value.
   await page.keyboard.press(' ');
@@ -198,7 +198,7 @@ test('keyboard only: browse, filter, edit, review and commit; discard; light and
   await page.keyboard.press('ArrowRight');
   await page.keyboard.type('Lemuria');
   await page.keyboard.press('Enter');
-  await expect(page.getByTestId('tableBrowser.toolbar.pending')).toContainText('1 change');
+  await expect(page.getByTestId('tableBrowser.toolbar.pending')).toContainText('1 unsaved change');
   await page.screenshot({ path: testInfo.outputPath('table-browser-edit-dark.png') });
   await page.keyboard.press('ControlOrMeta+S');
   await expect(page.getByTestId('edits.review.change')).toContainText('→ Lemuria');
@@ -227,7 +227,7 @@ test('a table without a key is read-only and says why; closing with changes asks
   await openTable(page, 'countries');
   await page.getByTestId('grid.viewport').focus();
   await page.keyboard.press('ControlOrMeta+I');
-  await expect(page.getByTestId('tableBrowser.toolbar.pending')).toContainText('1 change');
+  await expect(page.getByTestId('tableBrowser.toolbar.pending')).toContainText('1 unsaved change');
   await page.keyboard.press('ControlOrMeta+W');
   await expect(page.getByTestId('tableBrowser.pending')).toBeVisible();
   await tabTo(page, 'tableBrowser.pending.cancel');
@@ -288,7 +288,7 @@ test('foreign keys: pick a customer by name with the keyboard, review one UPDATE
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('foreignKeys.picker')).toBeHidden();
   await expect(cell(page, 0, 'customer_id')).toHaveText(keyShown);
-  await expect(page.getByTestId('tableBrowser.toolbar.pending')).toContainText('1 change');
+  await expect(page.getByTestId('tableBrowser.toolbar.pending')).toContainText('1 unsaved change');
 
   // The review shows exactly one UPDATE; commit from the keyboard.
   await page.getByTestId('grid.viewport').focus();
@@ -535,7 +535,7 @@ test('bulk edit: set a value on 3 rows in row detail, review 3 UPDATEs, one undo
   const currency = page.getByTestId('rowDetail.field.currency.value');
   await currency.fill('GBP');
   await currency.press('Tab');
-  await expect(page.getByTestId('tableBrowser.toolbar.pending')).toContainText('3 changes');
+  await expect(page.getByTestId('tableBrowser.toolbar.pending')).toContainText('3 unsaved changes');
   await expect(currency).toHaveValue('GBP');
   for (const row of [0, 1, 2]) await expect(cell(page, row, 'currency')).toHaveText('GBP');
 
@@ -595,7 +595,7 @@ test('paste as new rows: 25 rows with a header from a spreadsheet, ⇧⌘V, Ente
 
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('edits.pasteRows')).toBeHidden();
-  await expect(page.getByTestId('tableBrowser.toolbar.pending')).toContainText('25 changes');
+  await expect(page.getByTestId('tableBrowser.toolbar.pending')).toContainText('25 unsaved changes');
   await page.getByTestId('grid.viewport').focus();
   await page.keyboard.press('ControlOrMeta+S');
   // One line in words per new row (UI-4b); the SQL editor draws only the lines in view, so count the list.
