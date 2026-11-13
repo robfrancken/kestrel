@@ -3,7 +3,6 @@
     "settings": {
       "title": "Sync"
     },
-    "intro": "The same connections, saved queries, snippets and settings on each of your computers, through a folder or git repository you choose. No account, no server.",
     "state": {
       "label": "Status",
       "off": "Off",
