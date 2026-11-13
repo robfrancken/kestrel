@@ -215,7 +215,7 @@ export const SCREENS: Screen[] = [
       await page.keyboard.press('ControlOrMeta+A');
       await page.keyboard.type('Changed');
       await page.keyboard.press('Enter');
-      await page.getByTestId('tableBrowser.toolbar.review').click();
+      await page.getByTestId('tableBrowser.changes.action').click();
       await expect(page.getByTestId('edits.review')).toBeVisible();
     },
   },

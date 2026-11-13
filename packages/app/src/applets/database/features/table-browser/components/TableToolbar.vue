@@ -35,7 +35,7 @@ const selectionBlocked = computed(
 <template>
   <CommonTooltipProvider :delay-duration="400">
     <div
-      class="flex min-h-11 flex-wrap items-center gap-2 px-5 py-1"
+      class="ml-auto flex flex-wrap items-center gap-1"
       role="toolbar"
       :aria-label="t('tableBrowser.toolbar.label')"
       data-testid="tableBrowser.toolbar"

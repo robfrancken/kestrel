@@ -156,7 +156,7 @@ describe('structure tab', () => {
     expect(text('structure.header.status')).toBe(
       `${structure.columns.length} columns · ${structure.indexes.length} indexes`,
     );
-    expect(byTestId('structure.header.view.structure')?.getAttribute('data-state')).toBe('on');
+    expect(byTestId('structure.header.view.structure')?.getAttribute('data-state')).toBe('active');
     const key = structure.columns.find((c) => c.isPrimaryKey);
     if (key) expect(text(`structure.column.${key.name}`)).toContain(`${key.dataType} · primary key`);
     const fk = structure.foreignKeys.find((f) => f.columns.length === 1);

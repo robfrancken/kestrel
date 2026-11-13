@@ -14,9 +14,9 @@ import {
 } from './helpers';
 import { inert, off, reasonOf } from '#app/shell/__tests__/tooltip';
 
-// D4 and UI-4b (board NebTable): the table's page header names it and says, in words, how many rows it has and what
-// isn't saved yet. It has no main button until there are pending edits; then "Review N changes" is the only one,
-// with "Undo changes" beside it. The toolbar under it keeps only the row and view buttons.
+// D4, UI-4b and UI-21 (board NebTable): the table's page header names it, with chips for its connection and its rows
+// and the environment badge, and has no main button. Pending edits show in the floating pill instead: "N unsaved
+// changes · Undo · Review". The Data / Structure switch and the toolbar share the row under the header.
 
 let app: TestApp | null = null;
 afterEach(() => {
@@ -34,20 +34,21 @@ describe('table header and toolbar', () => {
     await c.source.value?.ensureRange(0, 10);
     const header = await waitFor('tableBrowser.header');
     expect(text('tableBrowser.header.title')).toBe('countries');
-    await eventually(() => expect(text('tableBrowser.header.rows')).toMatch(/rows in local\.sqlite\.$/));
+    await eventually(() => expect(text('tableBrowser.header.rows')).toMatch(/^(About )?[\d,]+ rows$/));
+    expect(text('tableBrowser.header.connection')).toBe('local.sqlite');
+    expect(byTestId('shared.environmentBadge.local')).not.toBeNull();
     expect(primaries(header)).toEqual([]);
-    expect(byTestId('tableBrowser.toolbar.review')).toBeNull();
+    expect(byTestId('tableBrowser.changes')).toBeNull();
     const toolbar = await waitFor('tableBrowser.toolbar');
     expect(primaries(toolbar)).toEqual([]);
-    expect(toolbar.className).toContain('min-h-11');
 
     c.editing.onEdit({ row: 0, column: 'name', value: 'Renamed' });
     await settle();
-    expect(text('tableBrowser.toolbar.pending')).toBe("1 change isn't saved yet.");
-    expect(byTestId('tableBrowser.header.status')?.getAttribute('data-tone')).toBe('warning');
-    expect(primaries(byTestId('tableBrowser.header'))).toEqual(['tableBrowser.toolbar.review']);
-    expect(text('tableBrowser.toolbar.review')).toContain('Review 1 change');
-    expect(byTestId('tableBrowser.toolbar.discard')?.getAttribute('data-variant')).toBe('secondary');
+    expect(text('tableBrowser.toolbar.pending')).toBe('1 unsaved change');
+    expect(byTestId('tableBrowser.changes')?.getAttribute('role')).toBe('status');
+    expect(text('tableBrowser.changes.undo')).toBe('Undo');
+    expect(text('tableBrowser.changes.action')).toBe('Review');
+    expect(primaries(byTestId('tableBrowser.header'))).toEqual([]);
     expect(primaries(byTestId('tableBrowser.toolbar'))).toEqual([]);
   });
 
