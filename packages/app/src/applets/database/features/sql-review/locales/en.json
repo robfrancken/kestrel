@@ -33,6 +33,10 @@
       "dataLoss": "Can lose data",
       "revokesAccess": "Revokes access",
       "ambiguousSql": "Read two ways"
+    },
+    "stat": {
+      "statements": "Statements",
+      "flagged": "Flagged"
     }
   }
 }

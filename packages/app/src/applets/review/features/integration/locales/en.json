@@ -67,11 +67,11 @@
         "unknownLive": "Can’t tell what is live on this environment, so the pull requests merged since the last deploy weren’t checked."
       },
       "open": {
-        "pull": "Open pull request",
+        "pull": "Open the pull request",
         "record": "Open check",
         "review": "Open review"
       },
-      "test": "Test this pull request",
+      "test": "Test #{number}",
       "close": "Close",
       "openFailed": "The page couldn’t be opened"
     }
