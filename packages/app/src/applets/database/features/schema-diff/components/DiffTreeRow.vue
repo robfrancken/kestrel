@@ -3,20 +3,23 @@ import { CommonCheckbox } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import StatusPill from '#app/shared/components/StatusPill.vue';
 import type { CheckState, TreeRow } from '../composables/tree-model';
 
-// One row of the diff tree: its check (tri-state for a group or a table with parts), its name, a status pill for the
-// change, and "Destructive" in words where applying it loses data, never by colour alone. The focused row is marked by
+// One row of the diff tree: its check (tri-state for a group or a table with parts), and what the script does to the
+// target in words ("New table: gift_cards", "Changed column: status", "Dropped index: orders_legacy_idx", UI-15, board
+// NebDiff) after a dot coloured by risk (new green, changed amber, dropped red), and "Destructive" in words where
+// applying it loses data, never by colour alone. The focused row is marked by
 // its bar and ring, not a fill: the pills keep their contrast on the plain background in every theme.
 const props = defineProps<{ row: TreeRow; check: CheckState; focused: boolean; domId: string }>();
 const emit = defineEmits<{ toggle: []; focus: [] }>();
 const { t } = useI18n();
 
-const TONES = { added: 'success', removed: 'danger', changed: 'warning' } as const;
-const label = computed(() =>
-  props.row.item ? props.row.item.name : t(`schemaDiff.kind.${props.row.group}`),
-);
+const DOTS = { added: 'bg-success', removed: 'bg-danger', changed: 'bg-warning' } as const;
+const label = computed(() => {
+  const item = props.row.item;
+  if (!item) return t(`schemaDiff.kind.${props.row.group}`);
+  return t(`schemaDiff.words.${item.change}`, { kind: t(`schemaDiff.kindWord.${item.kind}`), name: item.name });
+});
 const checkValue = computed(() => (props.check === 'mixed' ? 'indeterminate' : props.check === 'true'));
 </script>
 
@@ -47,19 +50,17 @@ const checkValue = computed(() => (props.check === 'mixed' ? 'indeterminate' : p
       @click.stop="emit('focus')"
     />
     <span
+      v-if="row.item"
+      aria-hidden="true"
+      class="size-[7px] shrink-0 rounded-full"
+      :class="DOTS[row.item.change]"
+      :data-change="row.item.change"
+    />
+    <span
       class="min-w-0 flex-1 truncate"
-      :class="{ 'font-medium': row.level === 1 }"
-      :translate="row.item ? 'no' : undefined"
+      :class="row.level === 1 ? 'text-text-3 text-xs' : ''"
       >{{ label }}</span
     >
-    <span v-if="row.level > 1 && row.item" class="text-text-2 text-xs">{{
-      t(`schemaDiff.kindOne.${row.item.kind}`)
-    }}</span>
-    <StatusPill
-      v-if="row.item"
-      :tone="TONES[row.item.change]"
-      :label="t(`schemaDiff.change.${row.item.change}`)"
-    />
     <span
       v-if="row.item?.destructive"
       class="text-danger border-danger rounded-sm border px-1 text-xs font-medium"

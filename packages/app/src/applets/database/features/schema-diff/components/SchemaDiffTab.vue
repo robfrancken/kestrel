@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import {
-  CommonAlert,
-  CommonAlertDescription,
   CommonButton,
+  CommonNotice,
+  CommonPageHeader,
+  CommonStatusLine,
   CommonResizableHandle,
   CommonResizablePanel,
   CommonResizablePanelGroup,
   CommonSpinner,
 } from '@suite/ui-kit';
-import { ArrowLeftRight, GitCompareArrows } from '@lucide/vue';
 import { computed, nextTick, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -29,8 +29,10 @@ import ReviewDialog from './ReviewDialog.vue';
 import ScopePicker from './ScopePicker.vue';
 import ScriptPane from './ScriptPane.vue';
 
-// The Schema diff tab (WP 5.12 §2.7): the two pickers, swap, options and Compare in the toolbar; then the difference
-// tree, the focused difference's definitions and the script for the checked ones, with Apply behind a review.
+// The Schema diff tab (WP 5.12 §2.7; UI-15, board NebDiff): the page header ("staging-shop compared with prod-eu", the
+// differences in words, Swap sides and Compare), the two pickers and the options under it, then the difference tree
+// (what the script does to the target, in words, coloured by risk), the focused difference's definitions, and the
+// script for the checked ones, opened in a query tab on the target or run with Apply behind a review.
 const props = defineProps<{ tab: { id: string; payload: SchemaDiffPayload } }>();
 const { t } = useI18n();
 const shell = useShell();
@@ -68,6 +70,22 @@ const summary = computed(() => {
 });
 const total = computed(() => state.script?.statements.length ?? 0);
 
+const sourceName = computed(() => connections.byId(payload.value.source.connectionId)?.name ?? '');
+const targetName = computed(() => connections.byId(payload.value.target.connectionId)?.name ?? '');
+/** The header's line in words, and its dot: amber while anything differs. */
+const status = computed(() => {
+  const names = { source: sourceName.value, target: targetName.value };
+  if (state.comparing) return { tone: 'neutral' as const, text: t('schemaDiff.header.comparing') };
+  const diff = state.diff;
+  if (!diff) return { tone: 'neutral' as const, text: t('schemaDiff.header.notYet') };
+  const count = diff.items.length;
+  if (count === 0) return { tone: 'success' as const, text: t('schemaDiff.header.none', names) };
+  const drops = diff.items.filter((i) => i.destructive).length;
+  const parts = [t('schemaDiff.header.count', { count }, count)];
+  if (drops > 0) parts.push(t('schemaDiff.header.destructive', { count: drops, target: names.target }));
+  return { tone: 'warning' as const, text: parts.join(' · ') };
+});
+
 const root = useTemplateRef<HTMLElement>('root');
 
 /** Enter in the tree: this tab's definitions take the focus (another diff tab can be on screen, WP 5.14). */
@@ -79,10 +97,35 @@ async function openDefinitions(): Promise<void> {
 
 <template>
   <div ref="root" class="flex h-full min-h-0 flex-col" data-testid="schemaDiff.tab">
+    <CommonPageHeader :menu-label="t('schemaDiff.header.menu')" class="px-6 pt-5 pb-3" data-testid="schemaDiff.header">
+      <template #breadcrumb>
+        <span translate="no">{{ scopeLabel(payload.target) }}</span>
+      </template>
+      <template #title>
+        <span translate="no">{{ t('schemaDiff.header.title', { source: sourceName, target: targetName }) }}</span>
+      </template>
+      <template #status>
+        <CommonStatusLine :tone="status.tone" data-testid="schemaDiff.header.status">{{ status.text }}</CommonStatusLine>
+      </template>
+      <template #actions>
+        <CommonButton
+          variant="secondary"
+          :title="t('schemaDiff.toolbar.swapHelp')"
+          data-testid="schemaDiff.swap"
+          @click="session.swap()"
+        >
+          {{ t('schemaDiff.header.swap') }}
+        </CommonButton>
+        <CommonButton :disabled="state.comparing" data-testid="schemaDiff.compare" @click="session.compare()">
+          {{ state.diff ? t('schemaDiff.header.compareAgain') : t('schemaDiff.toolbar.compare') }}
+          <ShortcutHint command-id="schemaDiff.compare" class="ml-1" aria-hidden="true" />
+        </CommonButton>
+      </template>
+    </CommonPageHeader>
     <div
       role="toolbar"
       :aria-label="t('schemaDiff.toolbar.label')"
-      class="flex flex-wrap items-end gap-2 border-b px-3 py-2"
+      class="border-line-faint flex flex-wrap items-end gap-2 border-b px-6 pb-3"
     >
       <ScopePicker
         side="source"
@@ -90,16 +133,6 @@ async function openDefinitions(): Promise<void> {
         :engine="engine"
         @update:model-value="(source) => session.update({ source })"
       />
-      <CommonButton
-        variant="outline"
-        size="icon-sm"
-        :aria-label="t('schemaDiff.toolbar.swap')"
-        :title="`${t('schemaDiff.toolbar.swap')}. ${t('schemaDiff.toolbar.swapHelp')}`"
-        data-testid="schemaDiff.swap"
-        @click="session.swap()"
-      >
-        <ArrowLeftRight class="size-3.5" />
-      </CommonButton>
       <ScopePicker
         side="target"
         fixed
@@ -108,32 +141,16 @@ async function openDefinitions(): Promise<void> {
         @update:model-value="(target) => session.update({ target })"
       />
       <OptionsPopover :options="payload.options" @update="(options) => session.update({ options })" />
-      <div class="ml-auto flex items-center gap-2">
-        <CommonButton
-          size="sm"
-          :disabled="state.comparing"
-          data-testid="schemaDiff.compare"
-          @click="session.compare()"
-        >
-          <GitCompareArrows class="size-3.5" />{{ t('schemaDiff.toolbar.compare') }}
-        </CommonButton>
-        <ShortcutHint command-id="schemaDiff.compare" />
-      </div>
     </div>
 
-    <CommonAlert v-if="state.banner" class="m-2 flex items-center gap-2" data-testid="schemaDiff.banner">
-      <CommonAlertDescription class="flex-1">{{
-        t(`schemaDiff.banner.${state.banner}`)
-      }}</CommonAlertDescription>
-      <CommonButton
-        size="sm"
-        variant="outline"
-        data-testid="schemaDiff.banner.compare"
-        @click="session.compare()"
-      >
-        {{ t('schemaDiff.banner.compare') }}
-      </CommonButton>
-    </CommonAlert>
+    <CommonNotice v-if="state.banner" tone="needsYou" class="mx-6 mt-3" data-testid="schemaDiff.banner">
+      {{ t(`schemaDiff.banner.${state.banner}`) }}
+      <template #action>
+        <CommonButton variant="outline" data-testid="schemaDiff.banner.compare" @click="session.compare()">
+          {{ t('schemaDiff.banner.compare') }}
+        </CommonButton>
+      </template>
+    </CommonNotice>
     <div v-if="state.applyError" class="m-2 grid gap-1" data-testid="schemaDiff.applyError">
       <p v-if="state.applyError.executed !== null" class="text-sm font-medium">
         {{ t('schemaDiff.applyFailed.partial', { executed: state.applyError.executed, total }) }}
@@ -155,7 +172,7 @@ async function openDefinitions(): Promise<void> {
       :action="{ label: t('schemaDiff.toolbar.compare'), commandId: 'schemaDiff.compare' }"
     />
     <template v-else-if="state.diff">
-      <div class="text-text-2 flex flex-wrap items-center gap-x-3 border-b px-3 py-1 text-xs">
+      <div class="text-text-3 border-line-faint flex flex-wrap items-center gap-x-3 border-b px-6 py-1.5 text-xs">
         <span data-testid="schemaDiff.summary">{{ summary }}</span>
         <span v-for="warning in state.diff.warnings ?? []" :key="warning" data-testid="schemaDiff.warning">{{
           warning
