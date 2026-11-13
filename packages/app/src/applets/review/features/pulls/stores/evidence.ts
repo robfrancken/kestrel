@@ -20,6 +20,12 @@ export const useEvidenceStore = defineStore('review.evidence', () => {
   const items = shallowRef<ReviewEvidence[]>([]);
   /** The screenshot the viewer shows. */
   const viewing = shallowRef<string | null>(null);
+  /** The session's evidence page (UI design pass v2, board AirEvidence) is shown in place of the session. */
+  const gallery = shallowRef(false);
+  watch(
+    () => sessions.session?.id,
+    () => (gallery.value = false),
+  );
   let loads = 0;
 
   async function load(): Promise<void> {
@@ -171,5 +177,5 @@ export const useEvidenceStore = defineStore('review.evidence', () => {
     if (next) viewing.value = next.id;
   }
 
-  return { items, viewing, shown, load, forStep, add, read, copy, remove, exportAll, view, step };
+  return { items, viewing, gallery, shown, load, forStep, add, read, copy, remove, exportAll, view, step };
 });

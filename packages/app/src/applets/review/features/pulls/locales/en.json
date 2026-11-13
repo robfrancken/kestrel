@@ -451,6 +451,30 @@
         "copy": "The screenshot couldn’t be copied",
         "remove": "The screenshot couldn’t be deleted",
         "export": "The evidence couldn’t be exported"
+      },
+      "page": {
+        "title": "Evidence",
+        "items": "No items | 1 item | {n} items",
+        "kept": "Screenshots kept {n} days",
+        "export": "Export…",
+        "kinds": "Kinds of evidence",
+        "tab": {
+          "all": "All",
+          "screenshots": "Screenshots",
+          "captures": "Captures"
+        },
+        "empty": "No screenshots or captures yet.",
+        "step": "Step {n} · {title}",
+        "open": {
+          "menu": "Evidence",
+          "screenshot": "Open the screenshot of {step}",
+          "capture": "Open the capture of {step}"
+        },
+        "kind": {
+          "screenshot": "Screenshot",
+          "capture": "Capture | Capture · 1 request | Capture · {n} requests"
+        },
+        "privacy": "Evidence stays on this computer: what you post only counts it, and Export writes a copy where you choose."
       }
     },
     "preflight": {
