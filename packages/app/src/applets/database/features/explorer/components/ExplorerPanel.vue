@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { CommonButton, CommonInput } from '@suite/ui-kit';
-import { Search } from '@lucide/vue';
+import { Plus, Search } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
 
 import EmptyState from '#app/shared/components/EmptyState.vue';
@@ -43,15 +43,11 @@ const newQuery = (): void => void shell.commands.execute('query.newTab').catch((
         </div>
         <OpenItems />
         <ObjectTree />
-        <div v-if="shell.commands.exists('query.newTab')" class="border-line-faint border-t p-2">
-          <CommonButton
-            variant="secondary"
-            size="sm"
-            class="w-full"
-            data-testid="explorer.newQuery"
-            @click="newQuery"
-            >{{ t('explorer.newQuery') }}</CommonButton
-          >
+        <div v-if="shell.commands.exists('query.newTab')" class="p-3">
+          <CommonButton variant="outline" class="w-full" data-testid="explorer.newQuery" @click="newQuery">
+            <Plus aria-hidden="true" />
+            {{ t('explorer.newQuery') }}
+          </CommonButton>
         </div>
       </template>
     </template>

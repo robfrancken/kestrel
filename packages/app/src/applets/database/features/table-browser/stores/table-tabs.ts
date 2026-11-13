@@ -9,7 +9,7 @@ import {
   type TableStructure,
 } from '@suite/contracts';
 import { defineStore } from 'pinia';
-import { computed, markRaw, shallowRef, type ComputedRef, type ShallowRef } from 'vue';
+import { computed, markRaw, shallowReactive, shallowRef, type ComputedRef, type ShallowRef } from 'vue';
 
 import {
   createEditCommit,
@@ -461,7 +461,8 @@ function findGroup(root: FilterGroup, id: string): FilterGroup | null {
 
 export const useTableBrowserStore = defineStore('tableBrowser', () => {
   let feature: FeatureContext | null = null;
-  const controllers = new Map<string, TableTabController>();
+  // Reactive, so a tab's status (its unsaved count) follows a controller created after it was first read.
+  const controllers = shallowReactive(new Map<string, TableTabController>());
 
   return {
     bind(ctx: FeatureContext): () => void {
