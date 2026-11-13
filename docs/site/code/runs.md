@@ -12,7 +12,7 @@ Click **Run**, or press <kbd>⌘↩</kbd> on macOS or <kbd>Ctrl+Enter</kbd> on W
 - **Your app is booted for you.** In a Laravel app, models, facades and helpers work as they do in `php artisan tinker`, and the app's classes need no `use` statement. Any other folder with Composer's `vendor` folder gets its autoloader; anywhere else, the code runs as plain PHP.
 - **Nothing is installed or written.** {brand} pipes the code to `php` on the target. It adds nothing to your project, the container or the server.
 
-While a run is going, the status line shows **Running** and the time so far, and **Cancel** stops it: click it, or press <kbd>⌘.</kbd> / <kbd>Ctrl+.</kbd>. The run ends as **Cancelled**.
+While a run is going, the result card shows **Running** and the time so far, and **Cancel** stops it: click it, or press <kbd>⌘.</kbd> / <kbd>Ctrl+.</kbd>. The run ends as **Cancelled**.
 
 ### The time limit
 
@@ -20,13 +20,13 @@ A run that takes longer than the time limit is stopped, and ends as **Timed out*
 
 ## The status line
 
-Under the output, the status line says how the last run went in one sentence, such as "Finished in 301 ms · 3 queries · 2.94 ms · changes to data were kept":
+The result card starts with how the last run went: a tile in green, red or amber, the outcome in a word, then badges, such as "Finished · 301 ms · 3 queries · 2.94 ms · Changes kept":
 
-- how it ended and how long it took: **Finished in**, **Stopped with an exception after**, **Failed after**, **Cancelled after** or **Timed out after**, with a dot in green, red or amber;
+- how it ended: **Finished**, **Exception**, **Failed**, **Cancelled** or **Timed out**, then how long it took;
 - the [query lens](./query-lens.md#badges-and-the-summary)'s summary, such as `3 queries · 2.94 ms`, when it made queries;
-- what became of the data, by its [run level](./query-lens.md#run-levels): **no data was changed** (Read-only), **changes to data were rolled back** (Dry run), **changes to data were kept** (Write), and **the changes were applied** or **the changes weren't applied** after an [Apply](./query-lens.md#apply).
+- what became of the data, by its [run level](./query-lens.md#run-levels): **Nothing changed** (Read-only), **Rolled back** (Dry run), **Changes kept** (Write), and **Applied** or **Not applied** after an [Apply](./query-lens.md#apply).
 
-Point at it to see the PHP version the run used. Where it ran is the sentence under the scratchpad's name.
+Point at it to see the PHP version the run used; the header's language chip shows it too. Where it ran is the **Runs in** pill under the scratchpad's name.
 
 When a run finishes, the output tab with something to show comes to the front: **Result** for a value, an exception or a failure, else **Dumps**, **Output** or **Queries**, in that order. The tabs show how many dumps and queries the run made, when it made any, and a run that wrote adds a [Writes](./query-lens.md#dry-run-and-the-writes-tab) tab.
 

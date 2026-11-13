@@ -109,10 +109,10 @@ describe('the sidebar', () => {
     site('api'),
   ];
 
-  it("shows the active Project's first site, its empty state when it has none, else the first site", () => {
+  it("shows the active Project's first site, its empty state when it has none, and the list under No project", () => {
     expect(defaultSiteId(sites, SHOP)).toBe('shop');
     expect(defaultSiteId(sites, 'project-other')).toBeNull();
-    expect(defaultSiteId(sites, null)).toBe('blog');
+    expect(defaultSiteId(sites, null)).toBeNull();
     expect(defaultSiteId([], null)).toBeNull();
   });
 });

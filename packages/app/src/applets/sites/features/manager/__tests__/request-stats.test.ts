@@ -1,7 +1,7 @@
 import type { CapturedRequestSummary } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { errorsToday, perMinute, slowest, TREND_MINUTES } from '../composables/request-stats';
+import { errorsToday, perMinute, slowest, today, TREND_MINUTES } from '../composables/request-stats';
 
 // Board OutSite v2: the Overview's request numbers, from the newest page of recorded requests.
 
@@ -73,5 +73,21 @@ describe('slowest', () => {
     ];
     expect(slowest(items)).toEqual({ ms: 184, path: '/orders', slowQueries: 2 });
     expect(slowest([request({ ms: null })])).toBeNull();
+  });
+});
+
+describe('today', () => {
+  it('counts the requests since midnight, one point an hour so far', () => {
+    const items = [
+      request({ agoMs: 60_000 }), // 14:59
+      request({ agoMs: 2 * 3_600_000 }), // 13:00
+      request({ agoMs: 16 * 3_600_000 }), // yesterday
+      request({ agoMs: -60_000 }), // ahead of the clock
+    ];
+    const { count, trend } = today(items, NOW);
+    expect(count).toBe(2);
+    expect(trend).toHaveLength(16);
+    expect(trend[14]).toBe(1);
+    expect(trend[13]).toBe(1);
   });
 });

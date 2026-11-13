@@ -280,7 +280,8 @@ test(
     await deploy.allowRecipe();
     await deploy.startDeploy();
     await deploy.expectState('Failed');
-    await expect(deploy.failure).toContainText('Failed at Build 2 · exit code 7');
+    await expect(deploy.failure).toContainText('Failed at Build 2');
+    await expect(deploy.failure).toContainText('exit code 7');
     await expect(deploy.failedTail).toContainText('boom');
     await expect(deploy.step('build:1')).toHaveAttribute('data-state', 'ok');
     await expect(deploy.step('build:2')).toHaveAttribute('data-state', 'failed');

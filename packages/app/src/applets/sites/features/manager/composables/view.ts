@@ -56,11 +56,11 @@ export function processActions(state: ProcessState): ('start' | 'restart' | 'sto
 
 /**
  * The site shown when the window hasn't picked one: the active Project's first site; none when that Project has no
- * site yet (its empty state offers to add it); else the first site.
+ * site yet (its empty state offers to add it). Under No project, none: the applet opens on its list of sites (UI design
+ * pass principle 3, board OutSites v2).
  */
 export function defaultSiteId(sites: readonly Site[], projectId: string | null): string | null {
-  if (projectId !== null) return sites.find((site) => site.projectId === projectId)?.id ?? null;
-  return sites[0]?.id ?? null;
+  return projectId === null ? null : (sites.find((site) => site.projectId === projectId)?.id ?? null);
 }
 
 /**
