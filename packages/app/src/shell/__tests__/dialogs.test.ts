@@ -117,4 +117,47 @@ describe('DialogHost', () => {
     await waitFor('shell.dialog.input');
     expect(byTestId('shell.dialog.tile')).toBeNull();
   });
+
+  // UI design pass v2 (board PatDialogs, Production): the default execution confirm has a red shield tile on
+  // production, the environment, the count and "Destructive" as badges, and the typed name; Run waits for the name.
+  it('asks for the connection name on production, with its shield, badges and a Run that waits for the name', async () => {
+    app = await mountTestApp();
+    const asked = app.shell.dialogs.confirmExecution({
+      status: 'needsConfirmation',
+      token: 't',
+      level: 'confirmWrites',
+      environment: 'production',
+      connectionName: 'prod-eu',
+      statements: [
+        {
+          index: 0,
+          sql: 'DROP TABLE legacy_sessions',
+          start: 0,
+          end: 26,
+          classification: { kind: 'ddl', destructive: true, reasons: [], returnsRows: false },
+        },
+      ],
+      requireTypedName: true,
+      origin: 'editor',
+    });
+    const tile = await waitFor('shell.dialog.tile');
+    expect(tile.querySelector('svg')?.getAttribute('class')).toContain('shield-alert');
+    const badges = byTestId('shell.dialog.badges')?.textContent ?? '';
+    for (const word of ['Production', '1 statement', 'Destructive']) expect(badges).toContain(word);
+    const run = byTestId('shell.dialog.confirm')!;
+    expect(run.className).toContain('bg-destructive');
+    expect(run.hasAttribute('disabled')).toBe(true);
+
+    const input = byTestId('shell.dialog.typedName') as HTMLInputElement;
+    input.value = 'prod-e';
+    input.dispatchEvent(new Event('input'));
+    await settle(10);
+    expect(run.hasAttribute('disabled')).toBe(true);
+    input.value = 'prod-eu';
+    input.dispatchEvent(new Event('input'));
+    await settle(10);
+    expect(run.hasAttribute('disabled')).toBe(false);
+    await click('shell.dialog.confirm');
+    await expect(asked).resolves.toBe(true);
+  });
 });
