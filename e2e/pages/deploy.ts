@@ -189,10 +189,10 @@ export class DeployApplet {
     return this.page.getByTestId(`deploy.run.step.${id}`);
   }
 
-  /** Unfolds the plan page's commits, the steps so far and the build log. */
+  /** Opens the plan page's Build log: the steps so far and the log, under the Commits card. */
   async showPlanDetails(): Promise<void> {
-    const list = this.page.getByTestId('deploy.plan.commitList');
-    if (!(await list.isVisible())) await this.page.getByTestId('deploy.plan.commits.toggle').click();
+    if (!(await this.page.getByTestId('deploy.plan.log').isVisible()))
+      await this.page.getByTestId('deploy.plan.buildLog').click();
   }
 
   /** Unfolds the SQL of the plan's migrations, under their step. */

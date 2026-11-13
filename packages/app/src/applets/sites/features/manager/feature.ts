@@ -6,6 +6,7 @@ import { useBranchStore } from './stores/branch';
 import { useSiteLogsStore } from './stores/logs';
 import { useManagedStore } from './stores/managed';
 import { useNativeStore } from './stores/native';
+import { useRequestStatsStore } from './stores/request-stats';
 import { useRequestsStore } from './stores/requests';
 import { useRecipeStore } from './stores/recipe';
 import { useSitesStore } from './stores/sites';
@@ -62,6 +63,7 @@ export default defineFeature({
       useManagedStore().listen(ctx),
       useNativeStore().listen(ctx),
       useRequestsStore().listen(ctx),
+      useRequestStatsStore().listen(ctx),
       useSystemStore().listen(ctx),
       useSiteSnapshotsStore().listen(ctx),
       // Home's row for the sites applet (UI design pass §3).
