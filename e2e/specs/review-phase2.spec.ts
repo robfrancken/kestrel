@@ -8,7 +8,7 @@ import { formatDeepLink } from '@suite/contracts';
 
 import { expect } from '../fixtures/app';
 import { pagesFor } from '../pages';
-import { stubFileDialogs, userFolder } from './helpers';
+import { recordClipboard, stubFileDialogs, userFolder } from './helpers';
 import {
   body,
   bodyText,
@@ -201,7 +201,8 @@ test(
 
     github.push('shop', 128, sha('9b8e7d2'));
     github.retarget('shop', 128, 'release/1.x');
-    // The watcher's first tick is a minute after the core starts (watch.ts), then every review.refreshMinutes.
+    // The watcher's first tick is a minute after the core starts (watch.ts), then every review.refreshMinutes. A title
+    // names the repository too (071ea11f3).
     const titles = async (): Promise<string[]> =>
       (await core.notifications.list())
         .filter((n) => n.applet === 'review')
@@ -209,7 +210,10 @@ test(
         .sort();
     await expect
       .poll(titles, { timeout: 150_000, intervals: [2_000] })
-      .toEqual(['#128 Add bulk refunds has new commits', '#128 Add bulk refunds now targets release/1.x']);
+      .toEqual([
+        'acme/shop#128 Add bulk refunds has new commits',
+        'acme/shop#128 Add bulk refunds now targets release/1.x',
+      ]);
     const notes = (await core.notifications.list()).filter((n) => n.applet === 'review');
     expect(notes.find((n) => n.title.endsWith('now targets release/1.x'))?.body).toBe(
       'You signed it off for main.',
@@ -429,7 +433,7 @@ test(
 test(
   'Copy link, the test verb and a review.testPullRequest link open the pull request, and post nothing',
   { tag: ['@REVIEW-17'] },
-  async ({ app, page, core, github, pick, mainHook }) => {
+  async ({ app, page, core, github, pick }) => {
     const { review, shell, links } = pagesFor(page);
     await signIn(core);
     const projectId = await seedProject(core, pick);
@@ -437,12 +441,13 @@ test(
     await page.getByTestId(`projects.picker.project.${projectId}`).click();
     await review.show();
     await review.open(128);
+    // Copy link writes from the renderer (navigator.clipboard): main's clipboardText hook only sees what main copies.
+    const clipboard = await recordClipboard(page);
+    const copiedLast = async (): Promise<string> => (await clipboard()).at(-1) ?? '';
     await page.getByTestId('review.session.header.more').click();
     await page.getByTestId('review.session.copyLink').click();
-    await expect
-      .poll(() => mainHook('clipboardText'))
-      .toMatch(new RegExp(`^${scheme}://review/testPullRequest\\?`));
-    const copied = await mainHook('clipboardText');
+    await expect.poll(copiedLast).toMatch(new RegExp(`^${scheme}://review/testPullRequest\\?`));
+    const copied = await copiedLast();
     expect(copied).toContain('project=shop');
 
     await review.open(131);

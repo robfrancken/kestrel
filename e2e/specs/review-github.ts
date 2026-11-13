@@ -23,10 +23,13 @@ export const test = base.extend<{ github: FakeGitHub }>({
   github: async ({}, use) => {
     const fake = await startFakeGitHub();
     process.env['SUITE_TEST_GITHUB_URL'] = fake.url;
+    // The fake is on loopback, which the Network ledger lists only in a test build that asks for it (egress README).
+    process.env['SUITE_EGRESS_LOOPBACK'] = 'listed';
     try {
       await use(fake);
     } finally {
       delete process.env['SUITE_TEST_GITHUB_URL'];
+      delete process.env['SUITE_EGRESS_LOOPBACK'];
       await fake.close();
     }
   },
