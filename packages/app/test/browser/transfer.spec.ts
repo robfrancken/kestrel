@@ -155,8 +155,9 @@ test('export, import, SQL file, backup and restore from the keyboard, with the j
   await expect(page.getByTestId('transfer.export.dialog')).toBeVisible();
   await expect(page.getByTestId('transfer.export.source')).toContainText('public.orders');
   await shoot(page, testInfo, 'export');
-  await page.getByTestId('transfer.export.format').focus();
-  await page.getByTestId('transfer.export.format').selectOption('sql');
+  // UI-27: the formats are picks in a radio group; the arrows move between them.
+  await page.getByTestId('transfer.export.format.csv').focus();
+  await page.getByTestId('transfer.export.format.sql').click();
   await press(page, 'transfer.export.sql.includeCreate', 'Space');
   await expect(page.getByTestId('transfer.export.sql.includeCreate')).toHaveAttribute('aria-checked', 'true');
   await typeInto(page, 'transfer.export.path', '/tmp/orders.sql');

@@ -77,7 +77,7 @@ If PHP couldn't run your code at all, the run ends as **Failed** and **Result** 
 
 ## Dumps
 
-**Dumps** shows each `dump()` call's values, numbered in the order they ran, as trees like the result. `dd()` dumps its values and ends the run there, as a normal run.
+**Dumps** shows each `dump()` call's value as a card, side by side and numbered in the order they ran: a number or `true` big, an object, model, collection or array as its class and its first fields, with **Show all** for the whole tree. The copy button beside the number copies the value as text. `dd()` dumps its values and ends the run there, as a normal run.
 
 <DocsScreenshot name="code-dumps" alt="The Dumps tab with Dump 1: an array of two items, orders 3 and active true" caption="The Dumps tab" light-only />
 
