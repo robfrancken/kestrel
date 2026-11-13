@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import type { Project, ProjectEnvironment } from '@suite/contracts';
-import { Folder } from '@lucide/vue';
+import { Clock, Folder } from '@lucide/vue';
 import {
   CommonBadge,
+  CommonChip,
   CommonButton,
   CommonDropdownMenuItem,
   CommonIconTile,
@@ -139,9 +140,19 @@ function showTimeline(): void {
           >{{ t('projects.page.back', { name: project.name }) }}</CommonButton
         >
       </template>
-      <template #title>{{ t('projects.overview.tab.timeline') }}</template>
+      <template #lead>
+        <CommonIconTile :size="44"><Clock aria-hidden="true" /></CommonIconTile>
+      </template>
+      <template #title>
+        <span class="text-[calc(var(--suite-ui-font-size)*22/14)]">{{
+          t('projects.overview.tab.timeline')
+        }}</span>
+      </template>
       <template #status>
-        <p class="text-text-2 m-0 text-[15px]">{{ t('projects.timeline.local') }}</p>
+        <p class="text-text-2 m-0 mt-1 flex flex-wrap items-center gap-2 text-sm">
+          <CommonChip translate="no">{{ project.name }}</CommonChip>
+          {{ t('projects.timeline.local') }}
+        </p>
       </template>
     </CommonPageHeader>
     <TimelineTab :project="project" />

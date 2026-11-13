@@ -120,7 +120,8 @@ Open it with **Timeline** in the **···** menu of the Project's page (**← sh
 
 <DocsScreenshot name="projects-timeline" alt="The timeline of shop, with filters for environment, applet, actor and kind, and entries for a deploy, a DROP TABLE, an UPDATE and a structure change" caption="The Project timeline" light-only />
 
-- Filter it by **Environment**, **Applet**, **Actor** (**Everyone**, **You** or **Agents**) and **Kind** (such as **Approval**, **Code run** or **Structure change**). **Load more** shows older entries.
+- The entries sit in one card, newest first, under **Today**, **Yesterday** or the date: each with its time, its applet's icon, what happened, who, the kind, how it ended, and the environment on the right.
+- Pick **Every environment** or one environment above it, and narrow it further by **Applet**, **Actor** (**Everyone**, **You** or **Agents**) and **Kind** (such as **Approval**, **Code run** or **Structure change**). **Load more** shows older entries. A line at the bottom says how many days this computer keeps it (**Settings**).
 - An entry that points at something opens it.
 - **Export…** saves the timeline, as filtered, as Markdown (one table) or JSON, for an audit.
 

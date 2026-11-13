@@ -162,5 +162,8 @@ test('palette verbs act on the Project and environment (suite principles §5.4)'
   await expect(page.getByTestId('shell.palette.verb.shell.openTimeline')).toBeVisible();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('projects.timeline')).toBeVisible();
-  await expect(page.getByTestId('projects.timeline.filter.environment')).toHaveValue('staging');
+  await expect(page.getByTestId('projects.timeline.filter.environment')).toHaveAttribute(
+    'data-value',
+    'staging',
+  );
 });

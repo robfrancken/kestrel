@@ -42,7 +42,10 @@ test('a link shows the sheet, and Open shows the Timeline filtered to its enviro
   await page.getByTestId('handoffs.sheet.open').click();
   await expect(sheet).toBeHidden();
   await expect(page.getByTestId('projects.timeline')).toBeVisible();
-  await expect(page.getByTestId('projects.timeline.filter.environment')).toHaveValue('production');
+  await expect(page.getByTestId('projects.timeline.filter.environment')).toHaveAttribute(
+    'data-value',
+    'production',
+  );
   await expect(page.getByTestId('projects.timeline.entry.tl_seed_12')).toBeVisible();
   await expect(page.getByTestId('projects.timeline.entry.tl_seed_180')).toHaveCount(0);
   await shoot(page, testInfo.outputPath('timeline-light.png'), 'light');
