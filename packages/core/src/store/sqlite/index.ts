@@ -35,6 +35,7 @@ import { createSavedQueriesRepo } from './saved-queries';
 import { createSecretsRepo } from './secrets';
 import { createProvisionRunsRepo } from './provision-runs';
 import { createServerAuditsRepo } from './server-audits';
+import { createMonitorAlertsRepo, createMonitorServersRepo } from './monitor';
 import { createServerJobsRepo } from './server-jobs';
 import { createServerSecretsRepo } from './server-secrets';
 import { createServersRepo } from './servers';
@@ -97,6 +98,8 @@ export function createSqliteStore(file: string, options: SqliteStoreOptions = {}
     serverJobs: createServerJobsRepo(ctx),
     provisionRuns: createProvisionRunsRepo(ctx),
     serverAudits: createServerAuditsRepo(ctx),
+    monitorServers: createMonitorServersRepo(ctx),
+    monitorAlerts: createMonitorAlertsRepo(ctx),
     codeScratchpads: createCodeScratchpadsRepo(ctx),
     codeRuns: createCodeRunsRepo(ctx),
     sites: createSitesRepo(ctx),
