@@ -5,7 +5,8 @@
 //   2 drop views and routines    5 create tables, rename, then alter       8 add foreign keys
 //
 // Inside a phase, parts keep the item order (`seq`), except where objects depend on each other: drops of views and
-// routines (2) and of tables (3) go dependents first, creates of views and routines (6) dependencies first. A
+// routines (2) and of tables (3) go dependents first, creates of tables (5: SQLite's keys are inside CREATE TABLE)
+// and of views and routines (6) dependencies first. A
 // dependency is a name the part's DDL mentions (an over-approximation, which only adds edges). A cycle keeps the
 // item order, and the caller is told.
 
@@ -21,7 +22,7 @@ export interface Ordered {
 }
 
 const DEPENDENTS_FIRST = new Set([2, 3]);
-const DEPENDENCIES_FIRST = new Set([6]);
+const DEPENDENCIES_FIRST = new Set([5, 6]);
 
 function sortGroup<T extends Ordered>(
   group: T[],
