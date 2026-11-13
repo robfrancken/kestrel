@@ -133,6 +133,17 @@ describe('the Network section', () => {
     expect(text[2]).toContain(catalog.network.owner.update);
   });
 
+  it('counts the hosts this week and the blocked ones in stat tiles (Settings v2, board SetNetwork)', async () => {
+    await openNetwork();
+    const hosts = byTestId('network.stat.hosts');
+    expect(hosts?.querySelector('[data-slot="stat-tile-label"]')?.textContent).toBe('Hosts this week');
+    expect(
+      byTestId('network.stat.blocked')?.querySelector('[data-slot="stat-tile-value"]')?.textContent,
+    ).toBe('0');
+    // Each applet's hosts are a list card.
+    expect(byTestId('network.group.database')?.getAttribute('data-slot')).toBe('list-card');
+  });
+
   it('shows a deleted connection’s host as no longer allowed after Refresh', async () => {
     const opened = await openNetwork();
     await opened.mock
@@ -186,7 +197,7 @@ describe('the Network section’s reasons', () => {
     const i18n = createI18n({ legacy: false, locale: 'en', messages: { en: catalog } });
     const shell = {
       core: { client: { egress: { ledger: () => Promise.resolve([tunnelRow]) } } },
-      registry: { settingsSections: [] },
+      registry: { settingsSections: [], applets: [] },
       featureContext: {
         commands: { execute: vi.fn(), exists: () => false },
         platform: { isElectron: false },

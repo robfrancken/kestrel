@@ -50,3 +50,13 @@ export function appendLines(
 export function atBottom(el: { scrollTop: number; clientHeight: number; scrollHeight: number }): boolean {
   return el.scrollHeight - el.scrollTop - el.clientHeight <= 4;
 }
+
+/** Whether a log line reads as an error (UI design pass v2, board OutLogs): a log level, an exception or a 5xx response. */
+export const isErrorLine = (text: string): boolean =>
+  /\b(?:ERROR|CRITICAL|ALERT|EMERGENCY)\b|\bFatal error\b|\bException\b|\s5\d\d\s/.test(text);
+
+/** The lines that contain the filter's text, ignoring case; every line for an empty filter. */
+export function filterLines<T extends { text: string }>(lines: readonly T[], filter: string): readonly T[] {
+  const wanted = filter.trim().toLowerCase();
+  return wanted === '' ? lines : lines.filter((line) => line.text.toLowerCase().includes(wanted));
+}

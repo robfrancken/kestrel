@@ -143,7 +143,8 @@ test('the Logs tab follows the web process, pauses when scrolled up and follows 
   const view = page.getByTestId('sites.logs.view');
   const follow = page.getByTestId('sites.logs.follow');
   await expect(view).toContainText('GET /');
-  await expect(follow).toHaveAttribute('aria-pressed', 'true');
+  // v2 (board OutLogs): the toggle is Pause, pressed while paused.
+  await expect(follow).toHaveAttribute('aria-pressed', 'false');
   // A request line every 500 ms: wait until the view scrolls.
   await expect
     .poll(() => view.evaluate((el) => el.scrollHeight > el.clientHeight + 60), { timeout: 60_000 })
@@ -152,15 +153,15 @@ test('the Logs tab follows the web process, pauses when scrolled up and follows 
   await expect.poll(atEnd).toBe(true);
   await view.hover();
   await page.mouse.wheel(0, -400);
-  await expect(follow).toHaveAttribute('aria-pressed', 'false');
+  await expect(follow).toHaveAttribute('aria-pressed', 'true');
   const top = await view.evaluate((el) => el.scrollTop);
   await page.waitForTimeout(1200);
   expect(await view.evaluate((el) => el.scrollTop)).toBe(top);
   await follow.click();
-  await expect(follow).toHaveAttribute('aria-pressed', 'true');
+  await expect(follow).toHaveAttribute('aria-pressed', 'false');
   await expect.poll(atEnd).toBe(true);
   // Another process has its own log.
-  await page.getByTestId('sites.logs.process').selectOption('vite');
+  await page.getByTestId('sites.logs.process.vite').click();
   await expect(view).toContainText('— started');
 });
 

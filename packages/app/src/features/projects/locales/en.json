@@ -138,8 +138,13 @@
       "continue": "Continue"
     },
     "servers": {
+      "state": {
+        "reachable": "Reachable",
+        "unreachable": "Not reachable",
+        "notChecked": "Not checked"
+      },
+      "inUseNote": "A server in use can’t be removed until you move things off it",
       "title": "Servers",
-      "description": "SSH servers every applet can use. Passwords are asked for when needed, never typed here.",
       "new": "New server",
       "empty": "No servers yet.",
       "edit": "Edit",
@@ -170,18 +175,19 @@
       "form": {
         "newTitle": "New server",
         "editTitle": "Edit server",
-        "description": "Host, user and how to sign in. Jump hosts are tried in order.",
+        "description": "Every applet can use it",
         "name": "Name",
         "host": "Host",
         "port": "Port",
         "user": "User",
-        "auth": "Authentication",
+        "auth": "Sign in with",
         "keyPath": "Key file",
         "environment": "Environment",
-        "environmentHint": "How careful {brand} is before risky actions on this server.",
+        "environmentHint": "How careful {brand} is here",
         "secretPolicy": "Secrets",
         "jumpHost": "Jump host {n}",
         "alias": "SSH config alias",
+        "jumpHosts": "Jump hosts",
         "addJump": "Add jump host",
         "removeJump": "Remove jump host",
         "removeJumpTip": "Remove jump host {n}",

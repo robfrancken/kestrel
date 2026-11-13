@@ -152,7 +152,7 @@
       "page": {
         "tab": "Import",
         "titleInto": "Import into {table}",
-        "status": "From a CSV file. Nothing is written until the last step.",
+        "status": "Nothing is written until the last step",
         "steps": "Steps",
         "stage": {
           "file": "Choose the file",
@@ -165,7 +165,19 @@
         },
         "fileDone": "{file} · 1 row | {file} · {rows} rows",
         "matchDone": "Into {table}",
-        "nothingYet": "Nothing is written until you import."
+        "nothingYet": "Nothing is written until you import.",
+        "mapping": {
+          "inFile": "In the file",
+          "inTable": "In {table}",
+          "inTableNew": "In the new table",
+          "byName": "By name",
+          "chosen": "You chose",
+          "leftOut": "Left out",
+          "rows": "Rows to import",
+          "matched": "Columns matched",
+          "matchedValue": "{file} → {table}",
+          "leftOutColumns": "Columns left out"
+        }
       }
     },
     "target": {
