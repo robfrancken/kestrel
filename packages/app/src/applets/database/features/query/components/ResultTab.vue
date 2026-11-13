@@ -93,6 +93,8 @@ const actions = computed(() => {
       return {
         id: m.command,
         label: t(m.title ?? shell.commands.get(m.command)?.title ?? m.command),
+        // UI-27 (board NebQuery): an action with an icon is an icon button, named by its label.
+        icon: shell.commands.get(m.command)?.icon ?? null,
         args: { ...(args && typeof args === 'object' ? args : {}), resultId },
       };
     });
@@ -260,12 +262,16 @@ onBeforeUnmount(() => {
         <CommonButton
           v-for="action in actions"
           :key="action.id"
-          variant="outline"
-          class="h-6 text-xs"
+          :variant="action.icon ? 'ghost' : 'outline'"
+          :size="action.icon ? 'icon-xs' : undefined"
+          :class="action.icon ? 'text-text-2' : 'h-6 text-xs'"
+          :aria-label="action.icon ? action.label : undefined"
+          :title="action.icon ? action.label : undefined"
           :data-testid="`query.result.${resultId}.action.${action.id}`"
           @click="runAction(action.id, action.args)"
         >
-          {{ action.label }}
+          <component :is="action.icon" v-if="action.icon" aria-hidden="true" />
+          <template v-else>{{ action.label }}</template>
         </CommonButton>
       </div>
     </div>
