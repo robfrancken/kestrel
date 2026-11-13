@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { toSuiteError } from '@suite/contracts';
 import { CommonButton, CommonProgress } from '@suite/ui-kit';
+import { FolderOpen, Square } from '@lucide/vue';
 import { shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -102,7 +103,7 @@ const hasLog = (job: JobEntry): boolean =>
             :title="stopBlocked(job) ? undefined : t('transfer.jobs.stopHelp')"
             :data-testid="`transfer.jobs.row.${job.jobId}.cancel`"
             @click="cancel(job)"
-            >{{ t('transfer.jobs.stop') }}</CommonButton
+            ><Square aria-hidden="true" />{{ t('transfer.jobs.stop') }}</CommonButton
           >
           <CommonButton
             v-if="job.status === 'ok' && job.outputPath"
@@ -110,7 +111,7 @@ const hasLog = (job: JobEntry): boolean =>
             variant="outline"
             :data-testid="`transfer.jobs.row.${job.jobId}.reveal`"
             @click="ctx.platform.showItemInFolder(job.outputPath)"
-            >{{ t('transfer.jobs.reveal') }}</CommonButton
+            ><FolderOpen aria-hidden="true" />{{ t('transfer.jobs.reveal') }}</CommonButton
           >
           <CommonButton
             v-if="hasLog(job)"
