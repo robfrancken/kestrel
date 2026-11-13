@@ -30,6 +30,10 @@
       "tokenExpired": "The token expired on {date}"
     },
     "expired": "Expired",
+    "state": {
+      "working": "Working",
+      "expired": "Expired"
+    },
     "signInAgain": "Sign in again",
     "test": "Test",
     "testing": "Testing…",

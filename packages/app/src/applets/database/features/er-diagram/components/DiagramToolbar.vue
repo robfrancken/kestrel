@@ -3,13 +3,14 @@ import {
   CommonDropdownMenuCheckboxItem,
   CommonDropdownMenuItem,
   CommonDropdownMenuSeparator,
+  CommonIconTile,
   CommonLabel,
   CommonNativeSelect,
   CommonNativeSelectOption,
   CommonPageHeader,
   CommonStatusLine,
 } from '@suite/ui-kit';
-import { ArrowLeft, ChevronRight } from '@lucide/vue';
+import { ArrowLeft, ChevronRight, Layers } from '@lucide/vue';
 import { computed, useId } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -72,6 +73,9 @@ const depth = computed({
     :aria-label="t('erDiagram.toolbar.label')"
     data-testid="erDiagram.toolbar"
   >
+    <template #lead>
+      <CommonIconTile :size="44" applet="database"><Layers aria-hidden="true" /></CommonIconTile>
+    </template>
     <template #breadcrumb>
       <nav class="flex min-w-0 items-center gap-1" data-testid="erDiagram.toolbar.breadcrumb">
         <template v-if="payload.mode === 'related' && payload.start !== null">
