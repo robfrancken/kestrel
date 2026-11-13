@@ -15,6 +15,7 @@ import { useI18n } from 'vue-i18n';
 
 import { useSettingText } from '#app/features/settings/composables/search';
 import { useSetting } from '#app/features/settings/composables/setting';
+import EditorCommandControl from './EditorCommandControl.vue';
 import SettingControl from './SettingControl.vue';
 
 // One setting (WP 2.7 item 2, acceptance criterion 2; UI design pass §2): its label and one sentence of help on the
@@ -31,8 +32,11 @@ const base = `settings.setting.${props.settingKey}`;
 const label = computed(() => text.label(props.settingKey));
 const description = computed(() => text.description(props.settingKey));
 const details = computed(() => text.details(props.settingKey));
-// A record, object or list of checkboxes has no single control a label can point at.
-const single = !['record', 'object', 'enumList'].includes(setting.descriptor.kind);
+/** Settings v2's visual pickers, in place of the schema's control (board SetGeneral: "Your code editor"). */
+const PICKERS: Partial<Record<SettingKey, Component>> = { 'shell.editorCommand': EditorCommandControl };
+const picker = PICKERS[props.settingKey];
+// A record, object or list of checkboxes has no single control a label can point at; a picker sits under its label.
+const single = !picker && !['record', 'object', 'enumList'].includes(setting.descriptor.kind);
 // UI clarity, pass 2: Reset's tooltip says what it resets, or that there is nothing to reset.
 const resetTip = computed(() =>
   setting.isDefault.value
@@ -73,7 +77,8 @@ const resetTip = computed(() =>
           :aria-labelledby="labelId"
           :aria-describedby="describedBy"
         >
-          <SettingControl
+          <component
+            :is="picker ?? SettingControl"
             :id="id"
             :testid="`${base}.control`"
             :descriptor="setting.descriptor"
