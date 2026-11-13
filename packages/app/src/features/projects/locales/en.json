@@ -82,6 +82,7 @@
       "errorAtLine": "Line {line}: {message}"
     },
     "overview": {
+      "seeAll": "See all",
       "title": "Projects",
       "list": "Projects",
       "empty": "No Project to show. Pick a codebase's folder to group its databases, servers and environments.",

@@ -304,6 +304,15 @@ describe('the Projects page', () => {
     expect(byTestId('projects.overview')).toBeNull();
   });
 
+  it('ends with a Timeline card of the three newest events, whose See all shows the Timeline', async () => {
+    await overviewOf(PROJECT_IDS.shop);
+    const card = await waitFor('projects.overview.timelineCard');
+    await until(() => card.querySelectorAll('[data-testid^="projects.overview.event."]').length === 3);
+    expect(card.querySelector('h2')?.textContent).toContain('Timeline');
+    await click('projects.overview.timelineAll');
+    await waitFor('projects.timeline');
+  });
+
   it('shows the timeline as a view of the page, with the Project as its way back', async () => {
     await overviewOf(PROJECT_IDS.shop);
     await openMenu('projects.page.header.more');
