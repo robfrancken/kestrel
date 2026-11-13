@@ -218,7 +218,7 @@ describe('scoped to the Project', () => {
 });
 
 describe('a row', () => {
-  it('says what the database is in words: engine, environment, SSH and read-only', async () => {
+  it('shows the engine, the environment as a badge, and SSH, where and read-only as chips (board NebList)', async () => {
     app = await mountConnections({
       settings: {
         'safety.defaultLevels': {
@@ -230,12 +230,22 @@ describe('a row', () => {
         },
       },
     });
-    await until(() => text(`connections.tree.about.${prodEu}`).startsWith('PostgreSQL'));
-    expect(text(`connections.tree.about.${prodEu}`)).toBe(
-      'PostgreSQL · Production · through SSH · read-only',
-    );
-    expect(text(`connections.tree.about.${devMaria}`)).toBe('MariaDB · Development');
+    await until(() => text(`connections.tree.about.${prodEu}`) === 'PostgreSQL');
+    const chips = (id: string): string[] =>
+      [...(byTestId(`connections.tree.chips.${id}`)?.querySelectorAll('[data-slot="chip"]') ?? [])].map(
+        (chip) => chip.textContent?.trim() ?? '',
+      );
+    expect(chips(prodEu)).toEqual(['through bastion-eu', 'SSH', 'read-only']);
+    expect(text(`connections.tree.about.${devMaria}`)).toBe('MariaDB');
+    expect(chips(devMaria)).toEqual(['root@localhost:3306']);
+    expect(chips(localSqlite)).toEqual(['~/Projects/shop/local.sqlite']);
     const row = byTestId(`connections.tree.row.${prodEu}`);
+    expect(
+      row?.querySelector('[data-testid="shared.environmentBadge.production"]')?.textContent?.trim(),
+    ).toBe('Production');
+    expect(
+      row?.querySelector('[data-testid="connections.tree.engineTile"]')?.getAttribute('style'),
+    ).toContain('--tile: var(--applet-database)');
     expect(row?.querySelector('[data-testid="connections.tree.target"]')?.textContent).toBe(
       'shop_ro@db-eu-private.internal:5432 via bastion-eu',
     );
@@ -252,10 +262,10 @@ describe('a row', () => {
     expect(lastUsed(localSqlite)).toBe('Never opened');
   });
 
-  it("dots the row in its environment's colour, or the connection's own", async () => {
+  it("dots the environment badge in its environment's colour, or the connection's own", async () => {
     app = await mountConnections();
     const dot = byTestId(`connections.tree.row.${prodEu}`)?.querySelector<HTMLElement>(
-      '[data-testid="connections.tree.dot"]',
+      '[data-testid="shared.environmentBadge.dot"]',
     );
     expect(dot?.getAttribute('style')).toContain('var(--env-production)');
   });
@@ -314,7 +324,9 @@ describe("other apps' connections", () => {
       catalogs: [{ x: { command: 'X' } }],
     });
     const notice = await waitFor('connections.importNotice');
-    expect(notice.textContent).toContain('Found 8 connections in TablePlus and DBeaver on this computer.');
+    expect(notice.textContent?.replace(/\s+/g, ' ')).toContain(
+      '8 connections found in TablePlus and DBeaver',
+    );
     await click('connections.importNotice.action');
     expect(ran.at(-1)).toEqual(['connections.importExternal', undefined]);
     // Once asked, it stays quiet until another app turns up.
@@ -331,8 +343,8 @@ describe("other apps' connections", () => {
       ],
       catalogs: [{ x: { command: 'X' } }],
     });
-    expect((await waitFor('connections.importNotice')).textContent).toContain(
-      'Found 6 connections in TablePlus on this computer.',
+    expect((await waitFor('connections.importNotice')).textContent?.replace(/\s+/g, ' ')).toContain(
+      '6 connections found in TablePlus',
     );
     await click('connections.importNotice.action');
     expect(ran.at(-1)).toEqual(['connections.importExternal', { source: 'tableplus' }]);
