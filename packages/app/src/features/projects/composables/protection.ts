@@ -10,6 +10,14 @@ const SUBJECTS: readonly (readonly [RiskClass, string])[] = [
   ['deploy', 'deploys'],
 ];
 
+/** The protection in two words (board ProjPage v2): code runs start read-only, changes run freely, or they ask first. */
+export type ProtectionLevel = 'readOnly' | 'free' | 'asks';
+
+export function protectionLevel(policy: Pick<EffectiveSafetyPolicy, 'rungs' | 'flags'>): ProtectionLevel {
+  if (policy.flags.readOnlyByDefault) return 'readOnly';
+  return policy.rungs.write === 'allow' ? 'free' : 'asks';
+}
+
 type Translate = (key: string, params?: Record<string, unknown>) => string;
 
 export function protectionSentence(

@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import type { Project, ProjectEnvironment } from '@suite/contracts';
+import { Folder } from '@lucide/vue';
 import {
+  CommonBadge,
   CommonButton,
   CommonDropdownMenuItem,
+  CommonIconTile,
   CommonMoreFold,
   CommonNotice,
   CommonPageHeader,
@@ -22,10 +25,10 @@ import EnvironmentSection from './EnvironmentSection.vue';
 import EnvironmentsEditor from './EnvironmentsEditor.vue';
 import TimelineTab from './TimelineTab.vue';
 
-// One Project on the Projects page (suite integration §5.3; UI design pass, UI-9, board ProjPage): "← All projects",
-// its name, its folder and where its environments live as a sentence, Edit environments as the main action and the
-// rest in ···. At most one notice: a missing folder, an unreadable project file, else the database the folder's .env
-// names. Then one section per environment, or their editor, and what detection found under "More". Its timeline
+// One Project on the Projects page (suite integration §5.3; board ProjPage v2): "← All projects", a folder tile, its
+// name, its folder in mono with how many environments it has and where they live as badges, Edit environments as the
+// main action and the rest in ···. At most one notice: a missing folder, an unreadable project file, else the database
+// the folder's .env names. Then one card per environment, or their editor, and what detection found under "More". Its timeline
 // (suite principles §6) is a view of the same page, with the Project as its way back.
 const props = defineProps<{ project: Project }>();
 const ctx = useShell();
@@ -47,13 +50,14 @@ watch(
 const editEnvironments = (): void => void (ui.editingEnvironments = true);
 const cancelEdit = (): void => void (ui.editingEnvironments = false);
 
-/** Where the environments live, as the status sentence's end. */
-const folder = computed(() => {
-  const params = { path: props.project.rootPath, count: props.project.environments.length };
-  const state =
-    props.project.fileState === 'ok' ? 'shared' : props.project.fileState === 'absent' ? 'local' : 'plain';
-  return t(`projects.page.folder.${state}`, params, params.count);
-});
+/** Where the environments live, as a badge: shared through the project file, or kept on this computer. */
+const where = computed(() =>
+  props.project.fileState === 'ok'
+    ? t('projects.page.where.shared')
+    : props.project.fileState === 'absent'
+      ? t('projects.page.where.local')
+      : null,
+);
 
 const envSuggestion = computed(() => {
   const db = props.project.detected.envDatabase;
@@ -155,17 +159,32 @@ function showTimeline(): void {
           >{{ t('projects.page.allProjects') }}</CommonButton
         >
       </template>
+      <template #lead>
+        <CommonIconTile :size="44"><Folder aria-hidden="true" /></CommonIconTile>
+      </template>
       <template #title>
-        <span translate="no" data-testid="projects.overview.name">{{ project.name }}</span>
+        <span
+          class="text-[calc(var(--suite-ui-font-size)*22/14)]"
+          translate="no"
+          data-testid="projects.overview.name"
+          >{{ project.name }}</span
+        >
       </template>
       <template #status>
-        <p
-          class="text-text-2 m-0 text-[15px] break-words"
+        <div
+          class="text-text-2 mt-1 flex flex-wrap items-center gap-2 text-xs"
           :data-file-state="project.fileState"
           data-testid="projects.overview.folder"
         >
-          {{ folder }}
-        </p>
+          <Folder class="text-text-3 size-3.5 shrink-0" aria-hidden="true" />
+          <span class="font-mono break-all" translate="no">{{ project.rootPath }}</span>
+          <CommonBadge tone="neutral" :dot="false">{{
+            t('projects.page.environments', project.environments.length)
+          }}</CommonBadge>
+          <CommonBadge v-if="where" tone="info" :dot="false" data-testid="projects.overview.where">{{
+            where
+          }}</CommonBadge>
+        </div>
       </template>
       <template v-if="draft === null" #actions>
         <CommonButton data-testid="projects.overview.editEnvironments" @click="editEnvironments">{{
@@ -257,14 +276,14 @@ function showTimeline(): void {
         >
       </div>
     </section>
-    <template v-else>
+    <div v-else class="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-4">
       <EnvironmentSection
         v-for="environment in project.environments"
         :key="environment.key"
         :project="project"
         :environment="environment"
       />
-    </template>
+    </div>
 
     <CommonMoreFold :label="t('projects.page.detected')" data-testid="projects.overview.detected">
       <DetectedFacts :facts="project.detected" />
