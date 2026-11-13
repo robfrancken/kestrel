@@ -33,7 +33,7 @@ async function newConnectionForm(page: Page): Promise<void> {
   // The colour, TLS and startup fold under "More".
   await press(page, 'connections.form.more.toggle');
   await press(page, 'connections.form.color.#7c3aed');
-  await page.getByTestId('connections.form.environment').selectOption('production');
+  await page.getByTestId('connections.form.environment.production').click();
   await typeInto(page, 'connections.form.field.host', 'db-eu-private.internal');
   await typeInto(page, 'connections.form.field.database', 'shop');
   await typeInto(page, 'connections.form.field.user', 'shop_rw');

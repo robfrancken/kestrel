@@ -59,7 +59,7 @@ async function markAll(page: Page, result: 'pass' | 'fail'): Promise<void> {
   const buttons = page.locator(`[data-testid^="review.step."][data-testid$=".${result}"]`);
   const count = await buttons.count();
   for (let i = 0; i < count; i++) await buttons.nth(i).click();
-  await expect(page.getByTestId('review.checklist.progress')).toHaveText(`${count} of ${count} steps done.`);
+  await expect(page.getByTestId('review.checklist.progress')).toHaveText(`${count} of ${count} done`);
 }
 
 /** Refresh pull requests, from the palette (a pull request's page has no list menu). */
@@ -184,7 +184,7 @@ test('walks the checklist from the keyboard', async ({ page }) => {
   );
   await expect(page.locator('[data-testid^="review.step."][data-result="blocked"]')).toHaveCount(1);
   await expect(page.locator('[data-testid^="review.step."][data-result="na"]')).toHaveCount(1);
-  await expect(page.getByTestId('review.checklist.progress')).toHaveText('4 of 7 steps done.');
+  await expect(page.getByTestId('review.checklist.progress')).toHaveText('4 of 7 done');
   await expect(page.getByTestId('review.step.refunds.word')).toHaveText('Failed');
   // The note was saved: it is still there, as its first line, after the session is read again.
   await refresh(page);

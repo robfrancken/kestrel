@@ -3,24 +3,27 @@ import { RotateCcw } from '@lucide/vue';
 import type { SettingKey } from '@suite/contracts';
 import {
   CommonButton,
+  CommonIconTile,
   CommonSettingRow,
   CommonTooltip,
   CommonTooltipContent,
   CommonTooltipProvider,
   CommonTooltipTrigger,
 } from '@suite/ui-kit';
-import { computed, useId } from 'vue';
+import { computed, useId, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { useSettingText } from '#app/features/settings/composables/search';
 import { useSetting } from '#app/features/settings/composables/setting';
+import EditorCommandControl from './EditorCommandControl.vue';
 import SettingControl from './SettingControl.vue';
 
 // One setting (WP 2.7 item 2, acceptance criterion 2; UI design pass §2): its label and one sentence of help on the
 // left, its schema-driven control and a quiet "Reset to default" on the right, and an inline error under the row. A
 // list, a key/value editor or an object's fields sit under the label instead. What doesn't fit the one sentence (edge
-// cases, platform notes, examples) opens under the help from a "Details" toggle at the end of the label's line.
-const props = defineProps<{ settingKey: SettingKey }>();
+// cases, platform notes, examples) opens under the help from a "Details" toggle at the end of the label's line. In
+// Settings v2 the row leads with a 30px grey tile in `icon`.
+const props = defineProps<{ settingKey: SettingKey; icon?: Component }>();
 const text = useSettingText();
 const { t } = useI18n();
 const setting = useSetting(props.settingKey);
@@ -29,8 +32,11 @@ const base = `settings.setting.${props.settingKey}`;
 const label = computed(() => text.label(props.settingKey));
 const description = computed(() => text.description(props.settingKey));
 const details = computed(() => text.details(props.settingKey));
-// A record, object or list of checkboxes has no single control a label can point at.
-const single = !['record', 'object', 'enumList'].includes(setting.descriptor.kind);
+/** Settings v2's visual pickers, in place of the schema's control (board SetGeneral: "Your code editor"). */
+const PICKERS: Partial<Record<SettingKey, Component>> = { 'shell.editorCommand': EditorCommandControl };
+const picker = PICKERS[props.settingKey];
+// A record, object or list of checkboxes has no single control a label can point at; a picker sits under its label.
+const single = !picker && !['record', 'object', 'enumList'].includes(setting.descriptor.kind);
 // UI clarity, pass 2: Reset's tooltip says what it resets, or that there is nothing to reset.
 const resetTip = computed(() =>
   setting.isDefault.value
@@ -49,6 +55,9 @@ const resetTip = computed(() =>
     :data-testid="base"
     :data-setting-key="settingKey"
   >
+    <template v-if="icon" #lead>
+      <CommonIconTile :size="30"><component :is="icon" aria-hidden="true" /></CommonIconTile>
+    </template>
     <template #default="{ labelId, describedBy }">
       <div class="flex items-start gap-1">
         <SettingControl
@@ -68,7 +77,8 @@ const resetTip = computed(() =>
           :aria-labelledby="labelId"
           :aria-describedby="describedBy"
         >
-          <SettingControl
+          <component
+            :is="picker ?? SettingControl"
             :id="id"
             :testid="`${base}.control`"
             :descriptor="setting.descriptor"

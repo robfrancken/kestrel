@@ -110,7 +110,12 @@
     },
     "edits": {
       "separator": ",",
-      "becomes": "→"
+      "becomes": "→",
+      "updated": "updated",
+      "added": "added",
+      "deleted": "deleted",
+      "statements": "{count} statement | {count} statements",
+      "rowKey": "#{key}"
     },
     "dialog": {
       "ok": "OK",

@@ -1,15 +1,21 @@
 <script setup lang="ts">
 import { BUILT_IN_CHECKLIST, type ChecklistChoice } from '@suite/contracts';
-import { ArrowLeft } from '@lucide/vue';
+import { ArrowLeft, GitPullRequest } from '@lucide/vue';
 import {
+  CommonAvatar,
+  CommonAvatarFallback,
+  CommonBadge,
   CommonButton,
+  CommonCard,
   CommonCheckbox,
+  CommonChip,
   CommonDropdownMenuItem,
+  CommonIconTile,
   CommonLabel,
   CommonNotice,
   CommonPageHeader,
+  CommonProgressRing,
   CommonSkeleton,
-  CommonStatusLine,
 } from '@suite/ui-kit';
 import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -42,11 +48,13 @@ import SessionMore from './SessionMore.vue';
 import TargetBar from './TargetBar.vue';
 import WindowStrip from './WindowStrip.vue';
 
-// A pull request's page (UI design pass, board AirSession; review design §4.1): "← Pull requests", its header (the
-// title, where testing stands in words, Finish testing (⌘↵) as the one main button, and a ··· menu for Copy link
+// A pull request's page (UI design pass v2, board AirSession; review design §4.1): "← Pull requests", its header (the
+// review tile, the title, then the author, the branch and the tested commit as chips and the mode as a badge; Finish
+// testing (⌘↵) as the one main button, and a ··· menu for Copy link
 // (Phase 2 plan §3.8), Open on GitHub, Export evidence… (§3.4), Start over and Withdraw), at most one notice, then
 // either a start card (a session pins the head as the tested commit; it offers the pull request's checkboxes as steps,
-// §3.6) or the session's target, checklist and findings (WP 14.14b). The rest folds under "More", and one footer line
+// §3.6) or the session: a bar of the results, the checklist in a card, and beside it how far it got (a ring and
+// badges), where it's tested and the findings (WP 14.14b). The rest folds under "More", and one footer line
 // says what signing off does, with preflight's facts (§3.5) and Change the checklist.
 // The notice, most important first: the pull request was retargeted (Update, and Withdraw the check… in the menu while
 // the tester's Approve is on the head), new commits came (Phase 2 plan §3.1–§3.2, PR 9: what changed, and Update,
@@ -129,13 +137,23 @@ const barLabel = computed(() => {
     .map((key) => t(`review.steps.${key}`, { n: counts.value[key] }));
   return new Intl.ListFormat(locale.value, { type: 'unit' }).format(parts);
 });
-const SEGMENT = {
-  pass: 'bg-success',
-  fail: 'bg-danger',
-  blocked: 'bg-warning',
-  na: 'bg-text-3',
-  none: 'bg-line',
-};
+/** The bar's segments, in the order the board draws them: passed, failed, blocked, not applicable, then to do. */
+const SEGMENTS = [
+  { key: 'pass', colour: 'bg-success' },
+  { key: 'fail', colour: 'bg-danger' },
+  { key: 'blocked', colour: 'bg-warning' },
+  { key: 'na', colour: 'bg-text-3' },
+  { key: 'left', colour: 'bg-neutral-soft' },
+] as const;
+/** The tested results as badges beside the ring. */
+const BADGES = [
+  { key: 'pass', tone: 'success' },
+  { key: 'fail', tone: 'danger' },
+  { key: 'blocked', tone: 'warning' },
+  { key: 'na', tone: 'neutral' },
+] as const;
+/** The author's initials, for the avatar: the login is the name the host gives. */
+const initials = (login: string): string => login.slice(0, 2).toUpperCase();
 
 function choiceLabel(choice: ChecklistChoice): string {
   if (choice.kind === 'file')
@@ -162,7 +180,7 @@ const finish = (): void => store.runCommand('review.finish');
 
 <template>
   <section
-    class="mx-auto flex w-full max-w-[720px] flex-col gap-7 px-6 pt-9 pb-12 sm:px-12"
+    class="mx-auto flex w-full max-w-[980px] flex-col gap-5 px-6 pt-7 pb-12 sm:px-8"
     :aria-label="t('review.session.label')"
     data-testid="review.session"
   >
@@ -189,8 +207,14 @@ const finish = (): void => store.runCommand('review.finish');
         :menu-label="
           t('review.session.menuOf', { number: ht('review.pull.number', { n: sessions.detail.number }) })
         "
+        class="items-center"
         data-testid="review.session.header"
       >
+        <template #lead>
+          <CommonIconTile applet="review" :size="44">
+            <GitPullRequest aria-hidden="true" />
+          </CommonIconTile>
+        </template>
         <template #breadcrumb>
           <CommonButton
             variant="link"
@@ -204,43 +228,61 @@ const finish = (): void => store.runCommand('review.finish');
           </CommonButton>
         </template>
         <template #title>
-          <span class="text-text-3 font-medium">{{
-            ht('review.pull.number', { n: sessions.detail.number })
-          }}</span>
-          {{ sessions.detail.title }}
+          <span class="text-[calc(var(--suite-ui-font-size)*22/14)]"
+            >{{ ht('review.pull.number', { n: sessions.detail.number }) }} {{ sessions.detail.title }}</span
+          >
         </template>
         <template #status>
-          <CommonStatusLine>
+          <div class="mt-1 flex flex-wrap items-center gap-2" data-testid="review.session.facts">
+            <span class="text-text-2 flex items-center gap-1.5 text-xs" data-testid="review.session.author">
+              <CommonAvatar class="size-[18px] shrink-0" aria-hidden="true">
+                <CommonAvatarFallback class="bg-info text-background text-[8px] font-semibold">{{
+                  initials(sessions.detail.author.login)
+                }}</CommonAvatarFallback>
+              </CommonAvatar>
+              <span class="font-mono" translate="no">{{ sessions.detail.author.login }}</span>
+            </span>
+            <CommonChip
+              mono
+              translate="no"
+              :title="sessions.detail.headRef"
+              data-testid="review.session.branch"
+              >{{ sessions.detail.headRef }}</CommonChip
+            >
             <template v-if="session">
-              <span v-if="!plain" data-testid="review.session.tested">{{
-                t('review.session.tested', { sha: sha7(session.testedSha) })
-              }}</span>
-              <template v-if="!session.explore">
-                {{ ' '
-                }}<span data-testid="review.checklist.progress">{{
-                  t('review.checklist.progress', { done: counts.total - counts.left, total: counts.total })
-                }}</span>
-              </template>
-              <template v-if="latest">
-                {{ ' '
-                }}<span data-testid="review.session.signedOff">{{
+              <CommonChip
+                v-if="!plain"
+                mono
+                :title="t('review.session.tested', { sha: sha7(session.testedSha) })"
+                data-testid="review.session.tested"
+                ><span class="sr-only">{{ t('review.session.testedLabel') }} </span
+                >{{ sha7(session.testedSha) }}</CommonChip
+              >
+              <CommonBadge tone="info" :dot="false" data-testid="review.session.mode">{{
+                t(`review.mode.${session.mode}`)
+              }}</CommonBadge>
+              <CommonBadge
+                v-if="latest"
+                :tone="latest.state === 'partial' ? 'neutral' : 'success'"
+                data-testid="review.session.signedOff"
+                >{{
                   latest.state === 'partial'
                     ? t('review.session.partial', { sha: sha7(latest.sha) })
                     : t('review.session.signedOffOn', {
                         sha: sha7(latest.sha),
                         verdict: t(`review.verdict.${latest.verdict}`),
                       })
-                }}</span>
-              </template>
+                }}</CommonBadge
+              >
             </template>
-            <template v-else>{{
+            <span v-else class="text-text-2 text-xs">{{
               t(sessions.detail.fork ? 'review.session.wantsFork' : 'review.session.wants', {
                 author: sessions.detail.author.login,
                 head: sessions.detail.headRef,
                 base: sessions.detail.baseRef,
               })
-            }}</template>
-          </CommonStatusLine>
+            }}</span>
+          </div>
         </template>
         <template v-if="session" #actions>
           <CommonButton
@@ -361,21 +403,58 @@ const finish = (): void => store.runCommand('review.finish');
           v-if="!session.explore && counts.total > 0"
           role="img"
           :aria-label="barLabel"
-          class="flex gap-1"
+          class="bg-neutral-soft flex h-1 gap-0.5 overflow-hidden rounded-full"
           data-testid="review.checklist.bar"
         >
           <span
-            v-for="step in session.steps"
-            :key="step.id"
-            class="h-1 flex-1 rounded-full"
-            :class="SEGMENT[step.result ?? 'none']"
+            v-for="segment in SEGMENTS.filter((s) => counts[s.key] > 0)"
+            :key="segment.key"
+            class="h-full"
+            :class="segment.colour"
+            :style="{ flexGrow: counts[segment.key] }"
           />
         </div>
-        <TargetBar :session="session" />
-        <WindowStrip />
-        <ExplorePanel v-if="session.explore" :session="session" />
-        <ChecklistSection v-else :session="session" />
-        <FindingsSection :session="session" />
+        <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+          <div class="grid min-w-0 gap-4">
+            <WindowStrip />
+            <ExplorePanel v-if="session.explore" :session="session" />
+            <ChecklistSection v-else :session="session" />
+          </div>
+          <div class="grid min-w-0 gap-4">
+            <CommonCard
+              v-if="!session.explore && counts.total > 0"
+              class="flex-row items-center gap-3.5 px-4 py-4"
+              data-testid="review.session.progressCard"
+            >
+              <CommonProgressRing
+                :value="counts.total - counts.left"
+                :max="counts.total"
+                :size="52"
+                applet="review"
+                :aria-label="barLabel"
+              />
+              <div class="grid min-w-0 gap-1.5">
+                <p class="text-text font-semibold" data-testid="review.checklist.progress">
+                  {{
+                    t('review.checklist.progress', { done: counts.total - counts.left, total: counts.total })
+                  }}
+                </p>
+                <div class="flex flex-wrap gap-1.5">
+                  <template v-for="badge in BADGES" :key="badge.key">
+                    <CommonBadge
+                      v-if="counts[badge.key] > 0"
+                      :tone="badge.tone"
+                      :data-testid="`review.session.count.${badge.key}`"
+                      >{{ t(`review.steps.${badge.key}`, { n: counts[badge.key] }) }}</CommonBadge
+                    >
+                  </template>
+                </div>
+              </div>
+            </CommonCard>
+            <TargetBar :session="session" />
+            <FindingsSection :session="session" />
+          </div>
+        </div>
       </template>
       <div
         v-else

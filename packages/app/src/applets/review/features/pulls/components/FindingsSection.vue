@@ -1,7 +1,14 @@
 <script setup lang="ts">
 import type { ReviewSession } from '@suite/contracts';
-import { Bug } from '@lucide/vue';
-import { CommonButton, CommonProgress, CommonSwitch } from '@suite/ui-kit';
+import { Bug, TriangleAlert } from '@lucide/vue';
+import {
+  CommonButton,
+  CommonCard,
+  CommonChip,
+  CommonIconTile,
+  CommonProgress,
+  CommonSwitch,
+} from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -14,7 +21,8 @@ import FindingView from './FindingView.vue';
 
 // The session's findings (capture and snapshot design §8.3, §14; WP 14.14b): Track database changes with its estimate,
 // the step snapshot's progress and Cancel while its job runs, and the findings filed from this session's steps, each
-// by its title, step and counts, which open the finding view. Filing starts from a step's row.
+// by its title, step and counts, which open the finding view. Filing starts from a step's row. UI design pass v2, board
+// AirSession: a side card, each finding a row with an alert tile, its title and its step as a chip.
 const props = defineProps<{ session: ReviewSession }>();
 const { t, locale } = useI18n();
 const findings = useFindingsStore();
@@ -27,12 +35,22 @@ const line = computed(() =>
 );
 const stepTitle = (stepId: string): string =>
   props.session.steps.find((each) => each.id === stepId)?.title ?? stepId;
+/** The step's place in the checklist, for its chip ("Step 3"); null for a step that's gone. */
+const stepNumber = (stepId: string): number | null => {
+  const index = props.session.steps.findIndex((each) => each.id === stepId);
+  return index < 0 ? null : index + 1;
+};
 </script>
 
 <template>
-  <section class="grid gap-2" :aria-label="t('review.finding.heading')" data-testid="review.findings">
-    <div class="flex flex-wrap items-center gap-2">
-      <h3 class="text-text-2 text-xs font-medium">{{ t('review.finding.heading') }}</h3>
+  <CommonCard
+    role="region"
+    class="gap-2 px-2.5 py-4"
+    :aria-label="t('review.finding.heading')"
+    data-testid="review.findings"
+  >
+    <div class="flex flex-wrap items-center gap-2 px-1.5">
+      <h3 class="text-text font-semibold">{{ t('review.finding.heading') }}</h3>
       <span class="flex-1" />
       <template v-if="tracking?.available">
         <CommonSwitch
@@ -48,7 +66,7 @@ const stepTitle = (stepId: string): string =>
         }}</label>
       </template>
     </div>
-    <div v-if="tracking" class="flex flex-wrap items-center gap-2 text-xs" role="status">
+    <div v-if="tracking" class="flex flex-wrap items-center gap-2 px-1.5 text-xs" role="status">
       <span class="text-text-3 min-w-0 flex-1" data-testid="review.findings.tracking">{{ line }}</span>
       <template v-if="step?.state === 'snapshotting'">
         <CommonProgress
@@ -68,29 +86,40 @@ const stepTitle = (stepId: string): string =>
         >
       </template>
     </div>
-    <p v-if="findings.findings.length === 0" class="text-text-3 text-xs" data-testid="review.findings.empty">
+    <p
+      v-if="findings.findings.length === 0"
+      class="text-text-3 px-1.5 text-xs"
+      data-testid="review.findings.empty"
+    >
       <Bug class="mr-1 inline size-3" aria-hidden="true" />{{ t('review.finding.empty') }}
     </p>
-    <ul v-else class="grid gap-1" data-testid="review.findings.list">
+    <ul v-else class="grid gap-0.5" data-testid="review.findings.list">
       <li
         v-for="finding in findings.findings"
         :key="finding.id"
-        class="border-line flex min-w-0 items-center gap-2 rounded-[var(--suite-radius-card)] border px-2 py-1.5"
+        class="flex min-w-0 items-start gap-3 rounded-[9px] px-1.5 py-2"
         :data-testid="`review.findings.${finding.id}`"
       >
-        <div class="min-w-0 flex-1">
+        <CommonIconTile :size="30" tone="danger"><TriangleAlert aria-hidden="true" /></CommonIconTile>
+        <div class="grid min-w-0 flex-1 justify-items-start gap-1">
           <CommonButton
             variant="link"
             size="xs"
-            class="h-auto max-w-full justify-start truncate p-0 text-sm"
+            class="text-text h-auto max-w-full justify-start truncate p-0 text-sm font-medium"
             :data-testid="`review.findings.${finding.id}.open`"
             @click="findings.open(finding.id)"
             >{{ finding.title }}</CommonButton
           >
-          <p class="text-text-3 truncate text-xs">
-            {{ stepTitle(finding.stepId)
-            }}{{ countsLine(finding.counts, t) ? ` · ${countsLine(finding.counts, t)}` : '' }}
-          </p>
+          <div class="flex min-w-0 flex-wrap items-center gap-1.5">
+            <CommonChip :title="stepTitle(finding.stepId)">{{
+              stepNumber(finding.stepId) === null
+                ? stepTitle(finding.stepId)
+                : t('review.finding.stepChip', { n: stepNumber(finding.stepId) })
+            }}</CommonChip>
+            <span v-if="countsLine(finding.counts, t)" class="text-text-3 truncate text-xs">{{
+              countsLine(finding.counts, t)
+            }}</span>
+          </div>
         </div>
         <StatusPill
           v-if="finding.posted.length > 0"
@@ -101,5 +130,5 @@ const stepTitle = (stepId: string): string =>
     </ul>
     <FileFindingDialog :session="session" />
     <FindingView :session="session" />
-  </section>
+  </CommonCard>
 </template>

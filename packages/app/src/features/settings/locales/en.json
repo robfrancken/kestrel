@@ -23,12 +23,20 @@
     "onThisPage": "On this page:",
     "more": "More: {names}",
     "details": "Details",
+    "editorCommand": {
+      "other": "Other…"
+    },
     "pageDescription": {
-      "general": "How {brand} starts, updates and talks to you. These apply to this computer.",
-      "appearance": "How {brand} looks on this computer.",
-      "editor": "The SQL and PHP editors in {applet.database} and {applet.code}.",
-      "keymap": "Click a shortcut to change it. Your changes apply in every window.",
-      "database": "How databases connect, how queries and results look, and what {applet.database} keeps."
+      "general": "This computer",
+      "appearance": "How it looks on this computer",
+      "editor": "{applet.database} and {applet.code} editors",
+      "keymap": "Click one to change it",
+      "database": "Databases, queries, results",
+      "protection": "A project can ask for more care, never less",
+      "servers": "Every server, in every project",
+      "sync": "Through a folder you already sync",
+      "network": "Every host it talked to, and why",
+      "ai": "Nothing is sent until you ask"
     },
     "reset": "Reset to default",
     "resetLabel": "Reset {name} to its default",
@@ -115,7 +123,7 @@
       "general": {
         "language": {
           "label": "Interface language",
-          "description": "Menus and messages; your data is never translated."
+          "description": "Your data is never translated"
         }
       },
       "appearance": {
@@ -151,18 +159,18 @@
       "startup": {
         "restoreTabs": {
           "label": "Reopen my tabs",
-          "description": "Pick up where you left off in each window."
+          "description": "Where you left off, per window"
         }
       },
       "updates": {
         "autoCheck": {
           "label": "Check for updates",
-          "description": "When one is ready, {brand} asks before it restarts.",
+          "description": "Asks before it restarts",
           "details": "It asks GitHub. Where {brand} can update itself, it downloads the new version in the background and offers a restart; other installs get a notification with a link to the release. Flatpak and AUR installs never check: their package manager updates them."
         },
         "channel": {
           "label": "Which versions",
-          "description": "Beta gets new things sooner, with more rough edges.",
+          "description": "Beta is sooner, rougher",
           "details": "Applies to this computer only. Going back to Stable keeps the beta you have until a newer stable version comes out."
         }
       },
@@ -243,7 +251,7 @@
         },
         "confirmCloseWithTransaction": {
           "label": "Confirm closing a tab with an open transaction",
-          "description": "Ask before closing a query tab whose transaction is still open.",
+          "description": "While its transaction is open",
           "details": "Off closes the tab without asking, and the server rolls the transaction back."
         }
       },
@@ -316,20 +324,20 @@
       "shell": {
         "editorCommand": {
           "label": "Open files in",
-          "description": "The command that opens a file from a link, an error or a log.",
+          "description": "Opens files from links and logs",
           "details": "It runs without a shell, and {'{'}path{'}'}, {'{'}line{'}'} and {'{'}column{'}'} are replaced.\nVS Code: code -g {'{'}path{'}'}:{'{'}line{'}'}:{'{'}column{'}'}\nPhpStorm: phpstorm --line {'{'}line{'}'} {'{'}path{'}'}\nSublime Text: subl {'{'}path{'}'}:{'{'}line{'}'}\nWhile it's empty, links that open a file in your editor don't work. Applies to this computer only."
         }
       },
       "notifications": {
         "os": {
-          "label": "Tell me when a long job finishes",
-          "description": "A backup, a deploy or a test run, while you're in another app."
+          "label": "When a long job finishes",
+          "description": "Backups, deploys, test runs"
         }
       },
       "timeline": {
         "retention": {
           "label": "Project timeline",
-          "description": "How long each Project keeps its timeline of approvals and changes.",
+          "description": "How long each Project keeps it",
           "details": "It stays on this computer, with at most this many entries. Lowering either deletes older entries for good."
         }
       },

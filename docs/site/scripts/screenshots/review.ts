@@ -54,7 +54,7 @@ async function passAll(page: Page): Promise<void> {
   for (let i = 0; i < count; i++) await passes.nth(i).click();
   await page
     .getByTestId('review.checklist.progress')
-    .filter({ hasText: `${count} of ${count} steps done.` })
+    .filter({ hasText: `${count} of ${count} done` })
     .waitFor();
 }
 

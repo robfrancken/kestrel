@@ -176,7 +176,7 @@ describe('a session', () => {
     pass.focus();
     press(pass, 'p');
     await until(() => sessions.session?.steps[0]?.result === 'pass');
-    expect(byTestId('review.checklist.progress')?.textContent).toBe('1 of 7 steps done.');
+    expect(byTestId('review.checklist.progress')?.textContent).toBe('1 of 7 done');
     // The step reads as a word, and the next one to test is the second.
     expect(byTestId('review.step.sign-in-as-the-seeded-admin.word')?.textContent).toBe('Passed');
     expect(first.getAttribute('data-next')).toBeNull();

@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { appletDescriptor, type BrandAppletId } from '@suite/brand';
-import { CommonInput } from '@suite/ui-kit';
+import { CommonIconTile, CommonInput } from '@suite/ui-kit';
 import { useEventListener } from '@vueuse/core';
-import { computed, nextTick, onBeforeUnmount, shallowRef, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, shallowRef, useTemplateRef, watch, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { brandAppletName } from '#app/shared/applet-name';
 import LazyFeatureComponent from '#app/shell/components/LazyFeatureComponent.vue';
 import { useShellInternal } from '#app/shell/use-shell';
+import { pageIconOf } from '../composables/icons';
 import { pageOf, settingsPages, type SettingsPage } from '../composables/pages';
 import { searchSettings, useSettingText } from '../composables/search';
 import { useSettingsUi } from '../composables/state';
@@ -69,6 +70,12 @@ function resultHeading(id: string): string {
     ? `${pageTitle(page)} › ${text.title(section)}`
     : pageTitle(page);
 }
+
+const iconOf = (page: SettingsPage): Component => pageIconOf(page, shell.registry.applets);
+const iconOfSection = (id: string): Component | undefined => {
+  const page = pageOf(pages.value, id);
+  return page ? iconOf(page) : undefined;
+};
 
 function select(id: string): void {
   ui.query.value = '';
@@ -145,7 +152,7 @@ function jump(id: string): void {
       class="min-h-0 flex-1 overflow-y-auto px-12 pt-10 pb-14"
       data-testid="settings.content"
     >
-      <div class="flex max-w-[600px] flex-col gap-9">
+      <div class="mx-auto flex max-w-[760px] flex-col gap-6">
         <template v-if="searching">
           <p v-if="matches.length === 0" class="text-text-2 text-sm" data-testid="settings.search.empty">
             {{ t('settings.search.empty', { query: ui.query.value.trim() }) }}
@@ -156,18 +163,31 @@ function jump(id: string): void {
             :section="match.section"
             :keys="match.keys"
             :heading="resultHeading(match.section.id)"
+            :icon="iconOfSection(match.section.id)"
           />
         </template>
         <template v-else-if="active">
           <header class="flex flex-col gap-1.5" :data-testid="`settings.page.${active.id}`">
-            <div class="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-              <div class="flex min-w-64 flex-1 flex-col gap-1.5">
-                <h2 class="text-text text-2xl font-semibold tracking-tight" data-testid="settings.page.title">
-                  {{ pageTitle(active) }}
-                </h2>
-                <p v-if="description" class="text-text-2 text-sm" data-testid="settings.page.description">
-                  {{ description }}
-                </p>
+            <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+              <div class="flex min-w-64 flex-1 items-center gap-3.5">
+                <CommonIconTile :applet="active.applet ?? undefined" :size="44"
+                  ><component :is="iconOf(active)" aria-hidden="true"
+                /></CommonIconTile>
+                <div class="flex min-w-0 flex-col gap-1">
+                  <h2
+                    class="text-text m-0 text-[calc(var(--suite-ui-font-size)*22/14)] font-semibold tracking-tight"
+                    data-testid="settings.page.title"
+                  >
+                    {{ pageTitle(active) }}
+                  </h2>
+                  <p
+                    v-if="description"
+                    class="text-text-2 m-0 text-xs"
+                    data-testid="settings.page.description"
+                  >
+                    {{ description }}
+                  </p>
+                </div>
               </div>
               <div v-if="actions" class="flex items-center gap-2" data-testid="settings.page.actions">
                 <LazyFeatureComponent :loader="actions" />
@@ -197,6 +217,7 @@ function jump(id: string): void {
             :section="section"
             :heading="active.sections.length > 1 ? text.title(section) : undefined"
             :highlighted="highlighted === section.id"
+            :icon="iconOf(active)"
           />
         </template>
       </div>

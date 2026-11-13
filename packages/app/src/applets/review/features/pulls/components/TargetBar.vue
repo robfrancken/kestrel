@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { repoSlug, TargetUrlSchema, type ReviewSession } from '@suite/contracts';
-import { AppWindow, Copy, ExternalLink, Globe } from '@lucide/vue';
-import { CommonButton, CommonInput } from '@suite/ui-kit';
+import { Copy, ExternalLink, Eye, Globe } from '@lucide/vue';
+import { CommonButton, CommonCard, CommonInput } from '@suite/ui-kit';
 import { computed, nextTick, shallowRef, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -13,7 +13,7 @@ import { useBranchSiteStore } from '../stores/site';
 import { useReviewWindowStore } from '../stores/window';
 import SiteTarget from './SiteTarget.vue';
 
-// The target bar (review design §4.1): where the tester tests. Run locally (WP 14.7) is the page header's main button
+// The target card (review design §4.1; UI design pass v2, board AirSession): "Testing on", where the tester tests. Run locally (WP 14.7) is the page header's main button
 // while there's no target (SessionPanel); it needs sites to register sites.runBranch and a Project for the
 // repository: without one the bar offers Open folder as Project….
 // Test at a URL… is the standalone path (§2.1): the URL, Open (what main opens: https, or a local site over http;
@@ -69,10 +69,8 @@ function onKeydown(event: KeyboardEvent): void {
 </script>
 
 <template>
-  <div
-    class="bg-surface-2 border-line flex min-h-10 flex-wrap items-center gap-2 rounded-[var(--suite-radius-card)] border px-3 py-1.5"
-    data-testid="review.target"
-  >
+  <CommonCard class="flex-row flex-wrap items-center gap-2 px-4 py-4" data-testid="review.target">
+    <h3 class="text-text w-full pb-1 font-semibold">{{ t('review.target.heading') }}</h3>
     <Globe class="text-text-3 size-3.5 shrink-0" aria-hidden="true" />
     <template v-if="editing">
       <label for="review-target-url" class="sr-only">{{ t('review.target.urlLabel') }}</label>
@@ -105,13 +103,16 @@ function onKeydown(event: KeyboardEvent): void {
       </p>
     </template>
     <template v-else-if="url">
-      <span class="text-text min-w-0 flex-1 truncate font-mono text-xs" data-testid="review.target.value">{{
-        url
-      }}</span>
+      <span
+        class="text-text min-w-0 flex-1 basis-[calc(100%-2rem)] truncate font-mono text-[calc(var(--suite-ui-font-size)*13/14)]"
+        :title="url"
+        data-testid="review.target.value"
+        >{{ url }}</span
+      >
       <CommonButton
         v-if="targetAction(url) === 'open'"
         variant="outline"
-        size="xs"
+        size="sm"
         data-testid="review.target.open"
         @click="store.openLink(url)"
       >
@@ -121,7 +122,7 @@ function onKeydown(event: KeyboardEvent): void {
       <CommonButton
         v-else
         variant="outline"
-        size="xs"
+        size="sm"
         data-testid="review.target.copy"
         @click="store.copy(url)"
       >
@@ -131,7 +132,7 @@ function onKeydown(event: KeyboardEvent): void {
       <CommonButton
         v-if="!readOnly"
         variant="ghost"
-        size="xs"
+        size="sm"
         data-testid="review.target.change"
         @click="edit"
         >{{ t('review.target.change') }}</CommonButton
@@ -150,13 +151,13 @@ function onKeydown(event: KeyboardEvent): void {
         <CommonButton
           v-if="!sites.canRun() && sites.available()"
           variant="outline"
-          size="xs"
+          size="sm"
           :title="openProjectTip"
           data-testid="review.target.openProject"
           @click="sites.openProject()"
           >{{ t('review.target.openProject') }}</CommonButton
         >
-        <CommonButton variant="outline" size="xs" data-testid="review.target.url" @click="edit">{{
+        <CommonButton variant="outline" size="sm" data-testid="review.target.url" @click="edit">{{
           t('review.target.testAtUrl')
         }}</CommonButton>
       </template>
@@ -164,12 +165,12 @@ function onKeydown(event: KeyboardEvent): void {
     <CommonButton
       v-if="canOpenWindow"
       variant="outline"
-      size="xs"
+      size="sm"
       data-testid="review.target.openWindow"
       @click="windows.open()"
     >
-      <AppWindow class="size-3.5" aria-hidden="true" />
+      <Eye class="size-3.5" aria-hidden="true" />
       {{ t('review.target.openWindow') }}
     </CommonButton>
-  </div>
+  </CommonCard>
 </template>

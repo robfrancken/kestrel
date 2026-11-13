@@ -6,7 +6,7 @@ You test a pull request in a **session**: the commit you test, where you test it
 
 Open a pull request and click **Start testing** with its commit, such as **Start testing 3f2a1c0**. Choose the checklist first, if you want another one than the one offered (see [Checklists](./checklists.md)).
 
-A session pins that commit: every result you record is about it, even if someone pushes while you test. The page's header says what you're testing, such as **You're testing 3f2a1c0. 3 of 7 steps done.**
+A session pins that commit: every result you record is about it, even if someone pushes while you test. The page's header shows the commit you're testing, such as **3f2a1c0**, beside the branch, and the card beside the checklist says how far you are, such as **3 of 7 done**, with a ring and a badge for each result.
 
 Your results and notes are saved on your computer as you go. Quit {brand}, come back to the pull request later, and the session is as you left it.
 
@@ -15,10 +15,10 @@ Your results and notes are saved on your computer as you go. Quit {brand}, come 
 With the pull request's repository open as a [Project](../guide/projects.md) and [{applet.sites}](../sites/index.md) there, **Run locally** runs the pull request on your computer as a branch site of that Project. While the session has nowhere to test yet, it's the page's main button, and **Finish testing** waits beside it:
 
 1. **Run locally** opens {applet.sites}'s **Run branch** dialog, filled in with the pull request: a branch such as `pr-128`, fetched from GitHub's `refs/pull/128/head`. The dialog shows what it will do, and warns first when the pull request comes from a fork, whose code you haven't seen.
-2. Nothing runs until you press **Run** there. While {applet.sites} sets the branch up, the target bar shows the step it's on, such as **Installing Composer packages…**, with its progress.
-3. When the site is ready, the target bar shows its address, **Open site**, and a menu with **Open in {applet.sites}**, **Reset database…** (a fresh copy of the branch's database), **Open database**, and **Update the branch site** when the site serves an older commit than the one you test. **Start over at** _head_ **without results…** there starts a new session at the pull request's head; when the branch site serves another commit, a note says it keeps serving that one until you update it.
+2. Nothing runs until you press **Run** there. While {applet.sites} sets the branch up, the **Testing on** card shows the step it's on, such as **Installing Composer packages…**, with its progress.
+3. When the site is ready, the **Testing on** card shows its address, **Open site**, and a menu with **Open in {applet.sites}**, **Reset database…** (a fresh copy of the branch's database), **Open database**, and **Update the branch site** when the site serves an older commit than the one you test. **Start over at** _head_ **without results…** there starts a new session at the pull request's head; when the branch site serves another commit, a note says it keeps serving that one until you update it.
 
-If a step fails, the target bar names it, with **Open in {applet.sites}**, where its log is. Without a Project for the repository, **Run locally** offers **Open a project folder…** instead.
+If a step fails, the **Testing on** card names it, with **Open in {applet.sites}**, where its log is. Without a Project for the repository, **Run locally** offers **Open a project folder…** instead.
 
 ## Test at a URL
 
@@ -38,7 +38,7 @@ The address goes with your sign-off, on its **Tested by** line, without anything
 
 The checklist lists the steps to test, under a thin bar that shows how far you are. Under **More**, {applet.review} fills in your operating system, such as **macOS 26**; choose the **Browser** you test in, and it's remembered for your next session.
 
-The next step to test shows **Pass** and **Fail**, with **Blocked** and **N/A** in its **···** menu; any other step shows them when you point at it. Once a step has a result, it reads as a word, such as **Passed**. The results:
+The next step to test is highlighted in blue and shows **Fail** and **Pass**, with **Blocked** and **N/A** in its **···** menu; any other step shows them when you point at it. Once a step has a result, its circle shows it: a green tick for **Passed**, a red cross for **Failed**, and a failed step's note shows under it in red. The results:
 
 | Result      | Means                                                        |
 | ----------- | ------------------------------------------------------------ |
@@ -73,7 +73,7 @@ When someone pushes to the pull request after you tested it, a notice at the top
   - every other step keeps its result and note, marked **Carried from 3f2a1c0**;
   - the steps you added, and your [screenshots](./evidence.md), come along; a screenshot says which commit it was taken on.
 
-  Test the steps marked **To re-test**: giving a step a result clears its marks. With [Run locally](#run-locally), **Update the branch site** in the target bar moves the branch site to the new commit; with an address, make sure it serves the new commit.
+  Test the steps marked **To re-test**: giving a step a result clears its marks. With [Run locally](#run-locally), **Update the branch site** in the **Testing on** card moves the branch site to the new commit; with an address, make sure it serves the new commit.
 
 - **Start over at 9b8e7d1 without results…**, in the page's **···** menu (also **Start over at the new head** in the command palette), tests the new commit from the beginning, after asking. The session you leave stays in your history, but its results don't carry over.
 - Or [sign off](./signing-off.md) what you tested. GitHub shows that review as outdated.

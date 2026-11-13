@@ -11,6 +11,8 @@
 // closed row reserves no line for it (at the end of the help, a hidden toggle would wrap a long sentence onto a blank
 // line).
 // Its test id is the row's own plus `.details.toggle`, and the open details' is the row's plus `.details`.
+// Settings v2 (§1b): the `lead` slot puts a 30px grey icon tile (CommonIconTile) before the label; rows sit in a card,
+// 12 px apart over a hairline.
 import { ChevronRight } from '@lucide/vue';
 import { computed, ref, useAttrs, useId } from 'vue';
 
@@ -39,9 +41,12 @@ const detailsOpen = ref(false);
   <div
     data-slot="setting-row"
     :data-stacked="stacked || undefined"
-    class="group/setting border-line-faint flex flex-col gap-1 border-b py-2 last:border-b-0"
+    class="group/setting border-line-faint flex flex-col gap-1 border-b py-3 last:border-b-0"
   >
     <div :class="stacked ? 'flex flex-col gap-2' : 'flex items-center justify-between gap-6'">
+      <div v-if="$slots.lead" data-slot="setting-row-lead" class="flex shrink-0 self-start">
+        <slot name="lead" />
+      </div>
       <CommonCollapsible v-model:open="detailsOpen" class="min-w-0 flex-1">
         <div class="flex items-baseline gap-2">
           <label :id="labelId" :for="controlId" class="text-text text-sm font-medium">{{ label }}</label>

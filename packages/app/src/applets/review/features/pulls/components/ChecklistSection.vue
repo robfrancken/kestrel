@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { REVIEW_LIMITS, StepTitleSchema, type ReviewSession } from '@suite/contracts';
 import { Plus } from '@lucide/vue';
-import { CommonButton, CommonInput } from '@suite/ui-kit';
+import { CommonButton, CommonCard, CommonInput } from '@suite/ui-kit';
 import { computed, nextTick, shallowRef, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -16,9 +16,10 @@ import CaptureViewer from './CaptureViewer.vue';
 import EvidenceViewer from './EvidenceViewer.vue';
 import StepRow from './StepRow.vue';
 
-// The session's checklist (review design §4.1): headed by its name, a row per step, and + Add a step. UI design pass
-// (board AirSession): the first step without a result is the next one, whose row shows Pass and Fail. Each row
-// shows its step's screenshots (Phase 2 plan §3.4), from blob URLs this section makes and revokes, and opens the viewer.
+// The session's checklist (review design §4.1) in a card: headed by its name, a row per step, and + Add a step. UI
+// design pass (board AirSession): the first step without a result is the next one, whose row shows Pass and Fail. Each
+// row shows its step's screenshots (Phase 2 plan §3.4), from blob URLs this section makes and revokes, and opens the
+// viewer.
 // The pull request's own checkboxes (§3.6) come under their own heading. Phase 3 plan §3.1.1 (PR 10): each row's
 // captures open the capture viewer, and the row that last had the focus is the one the review window captures for.
 // WP 14.14b: a row focused for the first time starts its step's database snapshot, and File a finding… files from it.
@@ -100,81 +101,87 @@ function onAddKeydown(event: KeyboardEvent): void {
 </script>
 
 <template>
-  <section class="flex flex-col" aria-labelledby="review-checklist-name" data-testid="review.checklist">
-    <h2
-      id="review-checklist-name"
-      class="text-text-3 mb-1.5 text-xs font-medium"
-      data-testid="review.session.checklistName"
-    >
-      {{ session.checklist.name }}
-    </h2>
-    <ul class="grid" data-testid="review.checklist.steps">
-      <template v-for="(step, index) in session.steps" :key="step.id">
-        <li
-          v-if="index === firstFromPull"
-          class="text-text-3 pt-5 pb-1.5 text-xs font-medium"
-          data-testid="review.checklist.fromPull"
-        >
-          <h4>{{ ht('review.checklist.fromPull') }}</h4>
-        </li>
-        <StepRow
-          :ref="(row) => setRow(step.id, row)"
-          :step="step"
-          :read-only="readOnly"
-          :next="step.id === next"
-          :evidence="evidence.forStep(step.id)"
-          :captures="windows.forStep(step.id)"
-          :tested-sha="session.testedSha"
-          :plain="session.mode === 'product'"
-          @result="(result) => sessions.setStep(step.id, result)"
-          @note="(note) => sessions.setNote(step.id, note)"
-          @move="(by) => move(index, by)"
-          @evidence="(files) => evidence.add(step.id, files)"
-          @view="(item) => evidence.view(item)"
-          @capture="(capture) => windows.view(capture)"
-          @finding="findings.fileFrom(step.id)"
-          @focusin="focused(step.id)"
-          @keydown="(event: KeyboardEvent) => captureKey(event, step.id)"
-        />
-      </template>
-    </ul>
-    <EvidenceViewer :session="session" />
-    <CaptureViewer :session="session" />
-    <div v-if="!readOnly" class="flex items-center gap-2 pt-2">
-      <template v-if="adding">
-        <label for="review-new-step" class="sr-only">{{ t('review.step.newLabel') }}</label>
-        <CommonInput
-          id="review-new-step"
-          ref="input"
-          v-model="newTitle"
-          class="h-7 flex-1 text-sm"
-          :placeholder="t('review.step.newPlaceholder')"
-          data-testid="review.step.newTitle"
-          @keydown="onAddKeydown"
-        />
-        <CommonButton
-          size="xs"
-          :disabled="!titleValid"
-          :disabled-reason="addWhy"
-          data-testid="review.step.addConfirm"
-          @click="add"
-          >{{ t('review.step.addConfirm') }}</CommonButton
-        >
-        <CommonButton variant="ghost" size="xs" data-testid="review.step.addCancel" @click="adding = false">{{
-          t('review.step.addCancel')
-        }}</CommonButton>
-      </template>
-      <CommonButton
-        v-else
-        variant="ghost"
-        size="xs"
-        class="text-text-2"
-        data-testid="review.step.add"
-        @click="startAdding"
+  <CommonCard class="gap-0 px-2 py-2">
+    <section aria-labelledby="review-checklist-name" data-testid="review.checklist">
+      <h2
+        id="review-checklist-name"
+        class="text-text-3 px-3 pt-1.5 pb-1 text-xs font-medium"
+        data-testid="review.session.checklistName"
       >
-        <Plus class="size-3.5" aria-hidden="true" />
-        {{ t('review.step.add') }}
-      </CommonButton>
-    </div>
-  </section>
+        {{ session.checklist.name }}
+      </h2>
+      <ul class="grid gap-0.5" data-testid="review.checklist.steps">
+        <template v-for="(step, index) in session.steps" :key="step.id">
+          <li
+            v-if="index === firstFromPull"
+            class="text-text-3 px-3 pt-4 pb-1 text-xs font-medium"
+            data-testid="review.checklist.fromPull"
+          >
+            <h4>{{ ht('review.checklist.fromPull') }}</h4>
+          </li>
+          <StepRow
+            :ref="(row) => setRow(step.id, row)"
+            :step="step"
+            :read-only="readOnly"
+            :next="step.id === next"
+            :evidence="evidence.forStep(step.id)"
+            :captures="windows.forStep(step.id)"
+            :tested-sha="session.testedSha"
+            :plain="session.mode === 'product'"
+            @result="(result) => sessions.setStep(step.id, result)"
+            @note="(note) => sessions.setNote(step.id, note)"
+            @move="(by) => move(index, by)"
+            @evidence="(files) => evidence.add(step.id, files)"
+            @view="(item) => evidence.view(item)"
+            @capture="(capture) => windows.view(capture)"
+            @finding="findings.fileFrom(step.id)"
+            @focusin="focused(step.id)"
+            @keydown="(event: KeyboardEvent) => captureKey(event, step.id)"
+          />
+        </template>
+      </ul>
+      <EvidenceViewer :session="session" />
+      <CaptureViewer :session="session" />
+      <div v-if="!readOnly" class="flex items-center gap-2 px-1 pt-1.5 pb-0.5">
+        <template v-if="adding">
+          <label for="review-new-step" class="sr-only">{{ t('review.step.newLabel') }}</label>
+          <CommonInput
+            id="review-new-step"
+            ref="input"
+            v-model="newTitle"
+            class="h-7 flex-1 text-sm"
+            :placeholder="t('review.step.newPlaceholder')"
+            data-testid="review.step.newTitle"
+            @keydown="onAddKeydown"
+          />
+          <CommonButton
+            size="xs"
+            :disabled="!titleValid"
+            :disabled-reason="addWhy"
+            data-testid="review.step.addConfirm"
+            @click="add"
+            >{{ t('review.step.addConfirm') }}</CommonButton
+          >
+          <CommonButton
+            variant="ghost"
+            size="xs"
+            data-testid="review.step.addCancel"
+            @click="adding = false"
+            >{{ t('review.step.addCancel') }}</CommonButton
+          >
+        </template>
+        <CommonButton
+          v-else
+          variant="ghost"
+          size="xs"
+          class="text-text-2"
+          data-testid="review.step.add"
+          @click="startAdding"
+        >
+          <Plus class="size-3.5" aria-hidden="true" />
+          {{ t('review.step.add') }}
+        </CommonButton>
+      </div>
+    </section>
+  </CommonCard>
 </template>
