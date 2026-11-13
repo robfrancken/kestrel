@@ -45,14 +45,3 @@ export const envText = (lines: readonly { key: string; value: string }[]): strin
 export const canAddServices = (services: SiteServices): boolean =>
   services.runtime.state === 'ready' &&
   (services.source.kind === 'none' || services.source.kind === 'generated');
-
-/** What a service is, by its name or image (UI design pass v2, board OutServices): its card's icon and colour. */
-export type ServiceKind = 'database' | 'cache' | 'mail' | 'search' | 'other';
-export function serviceKind(name: string): ServiceKind {
-  const n = name.toLowerCase();
-  if (/mysql|maria|postgres|pgsql|mongo|sqlserver|mssql/.test(n)) return 'database';
-  if (/redis|valkey|memcache|keydb/.test(n)) return 'cache';
-  if (/mail|smtp/.test(n)) return 'mail';
-  if (/meili|elastic|typesense|opensearch|solr/.test(n)) return 'search';
-  return 'other';
-}

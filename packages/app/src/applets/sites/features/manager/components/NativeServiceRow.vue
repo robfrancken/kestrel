@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { NativeService } from '@suite/contracts';
 import { Copy, Download, ExternalLink, Play, ScrollText, Square, Trash2 } from '@lucide/vue';
-import { CommonBadge, CommonButton, CommonChip, CommonIconTile } from '@suite/ui-kit';
+import { CommonBadge, CommonButton, CommonChip } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -15,13 +15,13 @@ import {
   nativeName,
   nativeTone,
 } from '../composables/native';
-import { installText, megabytes, RUNTIME_TILES, runtimeKey } from '../composables/runtimes';
+import { installText, megabytes, runtimeKey } from '../composables/runtimes';
 import { envText } from '../composables/services';
 import { useManagedStore } from '../stores/managed';
 import { useNativeStore } from '../stores/native';
 import { useSitesStore } from '../stores/sites';
 
-// One native instance (local sites Phase 3 plan §3.3; UI design pass v2, board OutNative: a card with its kind's tile,
+// One native instance (local sites Phase 3 plan §3.3; UI design pass v2, board OutNative: a card with
 // its state as a badge, and its address, version, data and the sites that use it as chips), then its one main action (Install, Start or Stop for all sites, which asks first), Open in database or Open mail while it runs, its log, the .env
 // lines with Copy ({brand} never writes them), and Remove. Without a build for this computer it says to use a
 // Compose service instead.
@@ -119,9 +119,6 @@ async function copyEnv(): Promise<void> {
     :data-testid="id()"
   >
     <div class="flex flex-wrap items-center gap-3">
-      <CommonIconTile :size="40" :tone="RUNTIME_TILES[service.kind].tone">
-        <component :is="RUNTIME_TILES[service.kind].icon" aria-hidden="true" />
-      </CommonIconTile>
       <div class="grid min-w-0 flex-1 gap-1">
         <div class="flex flex-wrap items-center gap-2">
           <p class="text-text text-sm font-semibold">{{ nativeName(t, service) }}</p>
