@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import type { DeployProjectSection } from '@suite/contracts';
+import { CircleMinus, GitBranch, Layers, Share2, Zap } from '@lucide/vue';
 import {
   CommonButton,
+  CommonCard,
   CommonLabel,
   CommonMoreFold,
   CommonSwitch,
@@ -20,11 +22,11 @@ import RecipeEnvironment from './RecipeEnvironment.vue';
 import RecipeField from './RecipeField.vue';
 import RecipeSmokeChecks from './RecipeSmokeChecks.vue';
 
-// The Recipe tab (deploy applet design §3.2, §4.1 "Recipe"; UI design pass, board OrbRecipe): the project file's
-// `deploy` key as a form, grouped as Getting the code, Building, Going live and each environment, with the shared paths
-// and the commands before and after the switch folded under "More" (which opens while one of them is wrong), validated
-// inline by the contract's schema, and Save to project file, which names the file it writes. Create recipe starts from the
-// core's suggestion (detected facts only). The recipe is the team's: a saved change needs this machine's approval again
+// The Recipe tab (deploy applet design §3.2, §4.1 "Recipe"; UI design pass v2, board OrbRecipe): the project file's
+// `deploy` key as a form under a blue "saved in the project file" strip, grouped as cards (Getting the code, Building,
+// Going live and each environment), with the shared paths and the commands before and after the switch folded under
+// "More" (which opens while one of them is wrong), validated inline by the contract's schema, and Save to project file,
+// which names the file it writes. Create recipe starts from the core's suggestion (detected facts only). The recipe is the team's: a saved change needs this machine's approval again
 // before it runs (review of #147); so do its smoke checks and each environment's overrides.
 const { t } = useI18n();
 const ctx = useShell();
@@ -134,14 +136,21 @@ async function save(): Promise<void> {
     @input="touched = true"
   >
     <div class="grid gap-1">
-      <p class="text-text-2">{{ t('deploy.recipe.intro', { project: store.project?.name ?? '' }) }}</p>
+      <p
+        class="bg-info-soft text-info inline-flex items-center gap-2 justify-self-start rounded-[10px] px-3 py-2 text-xs font-medium"
+        data-testid="deploy.recipe.intro"
+      >
+        <Share2 class="size-3.5 shrink-0" aria-hidden="true" />
+        {{ t('deploy.recipe.intro', { project: store.project?.name ?? '' }) }}
+      </p>
       <p v-if="ui.draft" class="text-text-2 text-xs" data-testid="deploy.recipe.suggested">
         {{ t('deploy.recipe.suggested') }}
       </p>
     </div>
 
-    <section class="grid gap-4" aria-labelledby="deploy-recipe-code">
-      <h3 id="deploy-recipe-code" class="text-text-3 text-xs font-medium">
+    <CommonCard class="gap-4 px-5 py-4" role="group" aria-labelledby="deploy-recipe-code">
+      <h3 id="deploy-recipe-code" class="text-text flex items-center gap-2 text-sm font-semibold">
+        <GitBranch class="text-applet-deploy size-4" aria-hidden="true" />
         {{ t('deploy.recipe.group.code') }}
       </h3>
       <div class="grid gap-1">
@@ -219,10 +228,11 @@ async function save(): Promise<void> {
           />
         </div>
       </template>
-    </section>
+    </CommonCard>
 
-    <section class="grid gap-4" aria-labelledby="deploy-recipe-build">
-      <h3 id="deploy-recipe-build" class="text-text-3 text-xs font-medium">
+    <CommonCard class="gap-4 px-5 py-4" role="group" aria-labelledby="deploy-recipe-build">
+      <h3 id="deploy-recipe-build" class="text-text flex items-center gap-2 text-sm font-semibold">
+        <Layers class="text-applet-deploy size-4" aria-hidden="true" />
         {{ t('deploy.recipe.group.build') }}
       </h3>
       <RecipeField
@@ -251,10 +261,11 @@ async function save(): Promise<void> {
         :label="t('deploy.recipe.timeoutMinutes')"
         :error="shownError('timeoutMinutes')"
       />
-    </section>
+    </CommonCard>
 
-    <section class="grid gap-4" aria-labelledby="deploy-recipe-live">
-      <h3 id="deploy-recipe-live" class="text-text-3 text-xs font-medium">
+    <CommonCard class="gap-4 px-5 py-4" role="group" aria-labelledby="deploy-recipe-live">
+      <h3 id="deploy-recipe-live" class="text-text flex items-center gap-2 text-sm font-semibold">
+        <Zap class="text-applet-deploy size-4" aria-hidden="true" />
         {{ t('deploy.recipe.group.live') }}
       </h3>
       <template v-if="releases">
@@ -330,10 +341,11 @@ async function save(): Promise<void> {
         </div>
       </template>
       <RecipeSmokeChecks v-model:checks="form.smoke" :error-of="shownError" @touched="touched = true" />
-    </section>
+    </CommonCard>
 
-    <section class="grid gap-3" aria-labelledby="deploy-recipe-environments">
-      <h3 id="deploy-recipe-environments" class="text-text-3 text-xs font-medium">
+    <CommonCard class="gap-4 px-5 py-4" role="group" aria-labelledby="deploy-recipe-environments">
+      <h3 id="deploy-recipe-environments" class="text-text flex items-center gap-2 text-sm font-semibold">
+        <CircleMinus class="text-applet-deploy size-4" aria-hidden="true" />
         {{ t('deploy.recipe.environments') }}
       </h3>
       <p class="text-text-3 text-xs">{{ t('deploy.recipe.environmentsHint') }}</p>
@@ -348,7 +360,7 @@ async function save(): Promise<void> {
           @touched="touched = true"
         />
       </template>
-    </section>
+    </CommonCard>
 
     <CommonMoreFold
       v-if="releases"
