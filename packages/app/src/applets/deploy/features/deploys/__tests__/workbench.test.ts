@@ -56,9 +56,9 @@ describe('the sidebar', () => {
     expect(staging.querySelector('[data-testid^="shared.environmentBadge"]')).toBeNull();
     expect(staging.querySelector('svg')?.getAttribute('style')).toContain('var(--env-staging)');
     expect(textOf('deploy.sidebar.target.staging')).toMatch(/^Staging/);
-    expect(
-      byTestId('deploy.sidebar.target.local')?.querySelector('svg')?.getAttribute('style'),
-    ).toContain('var(--color-text-3)');
+    expect(byTestId('deploy.sidebar.target.local')?.querySelector('svg')?.getAttribute('style')).toContain(
+      'var(--color-text-3)',
+    );
   });
 
   it('shows the window’s own environment first (the status bar’s rung is in the browser spec)', async () => {
