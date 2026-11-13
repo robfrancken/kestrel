@@ -31,7 +31,9 @@ async function openCode(page: Page, settings: Record<string, unknown> = {}): Pro
   await openApp(page, app, { scenario: 'code', settings });
   await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId(`projects.picker.project.${SHOP}`).click();
-  await expect(page.getByTestId('projects.picker.trigger')).toHaveAccessibleName(/environment: Local/);
+  await expect(page.getByTestId('projects.environment.trigger')).toHaveAccessibleName(
+    'Environment: Local (Local)',
+  );
   await page.getByTestId('shell.switcher.code').click();
   await expect(page.getByTestId('code.sidebar.section.project')).toBeVisible();
 }
