@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { CommonButton, CommonCard } from '@suite/ui-kit';
-import { RotateCw, Gauge, KeyRound } from '@lucide/vue';
+import { RotateCw } from '@lucide/vue';
 import { computed, onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -64,8 +64,8 @@ const rotate = (): Promise<void> =>
     </template>
 
     <CommonCard class="items-start gap-2 p-4" data-testid="mcp.token">
-      <h4 class="text-text m-0 flex items-center gap-2 text-sm font-semibold">
-        <KeyRound class="text-text-3 size-4 shrink-0" aria-hidden="true" />{{ t('mcp.token.heading') }}
+      <h4 class="text-text m-0 text-sm font-semibold">
+        {{ t('mcp.token.heading') }}
       </h4>
       <p class="text-text-2 text-sm">{{ t('mcp.token.description') }}</p>
       <CommonButton
@@ -82,8 +82,8 @@ const rotate = (): Promise<void> =>
     </CommonCard>
 
     <CommonCard class="gap-4 p-4" data-testid="mcp.limits">
-      <h4 class="text-text m-0 flex items-center gap-2 text-sm font-semibold">
-        <Gauge class="text-text-3 size-4 shrink-0" aria-hidden="true" />{{ t('mcp.limits.heading') }}
+      <h4 class="text-text m-0 text-sm font-semibold">
+        {{ t('mcp.limits.heading') }}
       </h4>
       <SettingNumberField
         v-for="limit in LIMITS"

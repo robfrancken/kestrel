@@ -26,11 +26,11 @@ describe('the deploy applet’s Settings entries', () => {
     expect(typeof helper === 'string' && helper.trim().length > 0).toBe(true);
   });
 
-  // Settings v2 (board SetOrbit): one Deploys card, its row with its own tile and its unit.
-  it('groups its entry under Deploys, with its own tile and unit', () => {
+  // Settings v2 (board SetOrbit): one Deploys card, its row and its unit. Rows have no tile (UI design pass, "Icon
+  // tiles: only where they carry meaning").
+  it('groups its entry under Deploys, with its unit', () => {
     const [section] = feature.settingsSections ?? [];
     expect(section?.headings?.['deploy.historyLimit']).toBe('deploy.settings.heading.deploys');
-    expect(section?.icons?.rows?.['deploy.historyLimit']).toBeDefined();
     expect(message('deploy.settings.heading.deploys')).toBe('Deploys');
     expect(message('settings.setting.deploy.historyLimit.unit')).toBe('runs');
   });

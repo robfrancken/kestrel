@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { Eye } from '@lucide/vue';
 import { MCP_SOURCES, type McpSource, type McpStatus } from '@suite/contracts';
 import { CommonSwitch, CommonCard } from '@suite/ui-kit';
 import { useI18n } from 'vue-i18n';
@@ -16,8 +15,8 @@ const CARRIES_ROWS: ReadonlySet<McpSource> = new Set(['findings', 'requests']);
 
 <template>
   <CommonCard class="gap-3 p-4" data-testid="mcp.sources">
-    <h4 class="text-text m-0 flex items-center gap-2 text-sm font-semibold">
-      <Eye class="text-text-3 size-4 shrink-0" aria-hidden="true" />{{ t('mcp.sources.heading') }}
+    <h4 class="text-text m-0 text-sm font-semibold">
+      {{ t('mcp.sources.heading') }}
     </h4>
     <div v-for="source in MCP_SOURCES" :key="source" class="flex items-start gap-3">
       <CommonSwitch
