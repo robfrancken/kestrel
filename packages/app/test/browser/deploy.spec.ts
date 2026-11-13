@@ -299,7 +299,7 @@ test('the .env editor is write-only, and the deploy key shows only its public ha
   await expect(value).toHaveAttribute('type', 'password');
   await value.fill(secret);
   await expect(page.getByTestId('deploy.env.summary')).toHaveText('Set DB_PASSWORD');
-  await page.getByTestId('deploy.env.save').click();
+  await page.getByTestId('deploy.env.bar.action').click();
   await expect(page.getByTestId('projects.confirm')).not.toContainText(secret);
   await page.getByTestId('projects.confirm.run').click();
   await expect(page.getByTestId('deploy.env.key.DB_PASSWORD.value')).toHaveCount(0);
