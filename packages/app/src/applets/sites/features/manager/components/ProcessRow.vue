@@ -24,7 +24,8 @@ import { useSitesStore } from '../stores/sites';
 // or Stop: Start or Restart stays in view when it is stopped or crashed, and a running process's Restart and Stop show
 // on hover or focus. A problem says why under it. The command as it runs, port, uptime, restarts and a crashed
 // process's last lines (read once when it crashes) fold under the card's Details, whose toggle shows on hover or focus,
-// and stays in view while it is open or the process has crashed.
+// and stays in view while it is open or the process has crashed. It shows or hides at once, with no fade: half faded,
+// its text misses 4.5:1 (axe caught it fading in as a crashed state arrived).
 const LAST_LINES = 50;
 const props = defineProps<{ site: Site; process: SiteProcess }>();
 const { t } = useI18n();
@@ -117,7 +118,7 @@ const ACTION = {
             <button
               type="button"
               :data-testid="`${id}.details.toggle`"
-              class="text-text-2 hover:text-text focus-visible:ring-ring/50 inline-flex shrink-0 items-center gap-0.5 rounded-sm text-xs whitespace-nowrap outline-none transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:ring-3 data-[state=open]:opacity-100 motion-reduce:transition-none"
+              class="text-text-2 hover:text-text focus-visible:ring-ring/50 inline-flex shrink-0 items-center gap-0.5 rounded-sm text-xs whitespace-nowrap outline-none group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:ring-3 data-[state=open]:opacity-100"
               :class="state === 'crashed' ? '' : 'opacity-0'"
             >
               <ChevronRight
