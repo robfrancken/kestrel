@@ -154,6 +154,7 @@ describe('the Recipe tab', () => {
     app = await mountDeploy();
     await showDeploy(app, 'deploy.target.staging');
     await showTab('recipe');
+    await click('deploy.recipe.edit');
     await waitFor('deploy.recipe.php');
     expect(byTestId('deploy.recipe.save.disabledReason')).toBeNull();
     await type('deploy.recipe.php', 'eight');
