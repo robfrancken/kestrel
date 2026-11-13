@@ -8,10 +8,9 @@ import {
   CommonDropdownMenuContent,
   CommonDropdownMenuItem,
   CommonDropdownMenuTrigger,
-  CommonIconTile,
   type CommonStatusTone,
 } from '@suite/ui-kit';
-import { Info, MoreHorizontal, Server as ServerIcon } from '@lucide/vue';
+import { Info, MoreHorizontal } from '@lucide/vue';
 import { onMounted, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -26,7 +25,7 @@ import ServerTestOutcome from './ServerTestOutcome.vue';
 
 // Settings → Servers (suite integration §5.4): list, create, edit, test and delete. Deleting a Server something still
 // uses shows what uses it (SERVER_IN_USE). Settings v2 (board SetServers): Add a server sits in the page header
-// (ServersActions); each Server is a card with its tile, name, address in mono, environment badge and a badge for its
+// (ServersActions); each Server is a card with its name, address in mono, environment badge and a badge for its
 // last test (Reachable, Not reachable, Not checked), with Test, Edit and Delete in its ··· menu.
 const ctx = useShell();
 const { t } = useI18n();
@@ -102,7 +101,6 @@ const outcomeOf = (serverId: string): TestOutcome | null => {
       >
         <CommonCard class="gap-2 p-4">
           <div class="flex items-center gap-3">
-            <CommonIconTile :size="40"><ServerIcon aria-hidden="true" /></CommonIconTile>
             <div class="min-w-0 flex-1">
               <p class="m-0 truncate text-sm font-semibold" translate="no">{{ server.name }}</p>
               <p class="text-text-2 m-0 truncate font-mono text-xs" translate="no">

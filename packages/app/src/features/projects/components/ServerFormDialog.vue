@@ -17,14 +17,13 @@ import {
   CommonDialogFooter,
   CommonDialogHeader,
   CommonDialogTitle,
-  CommonIconTile,
   CommonInput,
   CommonLabel,
   CommonNativeSelect,
   CommonNativeSelectOption,
   CommonSegmented,
 } from '@suite/ui-kit';
-import { Plus, Server as ServerIcon } from '@lucide/vue';
+import { Plus } from '@lucide/vue';
 import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -47,8 +46,8 @@ import ServerTestOutcome from './ServerTestOutcome.vue';
 
 // Create or edit a Server (suite integration §3.5, §5.4), from Settings → Servers or the overview's Create new….
 // A new Server created from an environment is linked to it. Test connects with the saved settings. Moving a saved
-// Server to a looser protection level says so, and Save asks first. Settings v2 (board SetServerForm): a server tile
-// in the header, Sign in with as segmented choices, small labels over the sign-in and the jump hosts, and Cancel as
+// Server to a looser protection level says so, and Save asks first. Settings v2 (board SetServerForm): Sign in
+// with as segmented choices, small labels over the sign-in and the jump hosts, and Cancel as
 // the secondary button.
 const props = defineProps<{
   serverId: string | null;
@@ -173,7 +172,6 @@ const addJumpBlocked = computed((): string | null =>
   <CommonDialog :open="true" @update:open="(open: boolean) => !open && close()">
     <CommonDialogContent class="max-h-[85vh] overflow-auto sm:max-w-xl" data-testid="projects.servers.form">
       <CommonDialogHeader class="flex-row items-center gap-3 text-left">
-        <CommonIconTile :size="40"><ServerIcon aria-hidden="true" /></CommonIconTile>
         <div class="grid gap-0.5">
           <CommonDialogTitle>{{
             serverId === null ? t('projects.servers.form.newTitle') : t('projects.servers.form.editTitle')

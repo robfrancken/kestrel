@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { McpLauncher, McpSnippet } from '@suite/contracts';
-import { Copy, Bot } from '@lucide/vue';
+import { Copy } from '@lucide/vue';
 import {
   CommonButton,
   CommonTabs,
@@ -40,8 +40,8 @@ async function copy(snippet: McpSnippet): Promise<void> {
 
 <template>
   <CommonCard class="gap-3 p-4" data-testid="mcp.snippets">
-    <h4 class="text-text m-0 flex items-center gap-2 text-sm font-semibold">
-      <Bot class="text-text-3 size-4 shrink-0" aria-hidden="true" />{{ t('mcp.snippets.heading') }}
+    <h4 class="text-text m-0 text-sm font-semibold">
+      {{ t('mcp.snippets.heading') }}
     </h4>
     <p
       v-if="launcher === null || snippets.length === 0"

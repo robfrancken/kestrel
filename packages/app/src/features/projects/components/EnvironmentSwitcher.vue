@@ -8,7 +8,6 @@ import {
   CommonDropdownMenuLabel,
   CommonDropdownMenuSeparator,
   CommonDropdownMenuTrigger,
-  CommonIconTile,
 } from '@suite/ui-kit';
 import { Check, ChevronDown, Settings2 } from '@lucide/vue';
 import { computed, shallowRef, watch } from 'vue';
@@ -29,7 +28,7 @@ import SwitcherTrigger from './SwitcherTrigger.vue';
 // saying what its protection does (the Projects page's sentence), a check on the current one, then Edit environments….
 // The title bar's environment chip opens the same menu (projects.switchEnvironment). Collapsed, it is the dot alone,
 // with the environment in its tooltip. v2 (board ShellEnv): the menu opens with "Environments of <project>"; each row
-// has a tile tinted in the environment's colour, its name, its protection as a badge (icon and two words, the sentence
+// has its environment's colour as a dot, its name, its protection as a badge (icon and two words, the sentence
 // in its tooltip and for screen readers) and a tick on the current one.
 const props = defineProps<{ collapsed?: boolean }>();
 const ctx = useShell();
@@ -126,9 +125,7 @@ const rows = computed(() =>
         :data-testid="`projects.environment.${item.key}`"
         @select="store.selectEnvironment(item.key)"
       >
-        <CommonIconTile :size="30" :style="{ '--tile': `var(--env-${item.tag})` }">
-          <ConnectionColorDot class="size-2.5" :color="null" :environment="item.tag" />
-        </CommonIconTile>
+        <ConnectionColorDot class="size-2.5 shrink-0" :color="null" :environment="item.tag" />
         <span class="min-w-0 flex-1 truncate font-medium" translate="no">{{ item.name }}</span>
         <CommonBadge
           v-if="badge"

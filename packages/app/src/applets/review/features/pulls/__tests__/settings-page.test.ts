@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { byTestId, mountReview, settle, waitFor, type TestApp } from './helpers';
 
 // Board SetAirlock v2: Sessions, Pull requests and Evidence as cards; "Sessions start in" as QA, Design and Product
-// cards; units in grey.
+// cards; units in grey. No row or heading has an icon (UI design pass, "Icon tiles: only where they carry meaning").
 
 let app: TestApp | null = null;
 afterEach(() => {
@@ -14,7 +14,7 @@ afterEach(() => {
 const BASE = 'settings.setting.review.mode.control';
 
 describe("the review applet's settings page", () => {
-  it('picks how sessions start from three cards, in its own cards with their icons', async () => {
+  it('picks how sessions start from three cards, in its own cards, with no icons on rows or headings', async () => {
     app = await mountReview();
     await app.shell.commands.execute('settings.open', { section: 'review' });
     const section = await waitFor('settings.section.review');
@@ -31,6 +31,7 @@ describe("the review applet's settings page", () => {
       byTestId('settings.setting.review.refreshMinutes')?.querySelector('[data-slot="number-unit"]')
         ?.textContent,
     ).toBe('min');
-    expect(section.querySelectorAll('[data-slot="setting-row-lead"] [data-slot="icon-tile"]').length).toBe(3);
+    expect(section.querySelectorAll('[data-slot="setting-row"] [data-slot="icon-tile"]')).toHaveLength(0);
+    expect(section.querySelectorAll('h3 svg, h4 svg')).toHaveLength(0);
   });
 });

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { toSuiteError, type Snippet, type SnippetFileRead } from '@suite/contracts';
-import { CommonButton, CommonIconTile, CommonInput, CommonKbd } from '@suite/ui-kit';
-import { CornerDownLeft, FileDown, FileText, FileUp, Pencil, Plus, Trash2 } from '@lucide/vue';
+import { CommonButton, CommonInput, CommonKbd } from '@suite/ui-kit';
+import { CornerDownLeft, FileDown, FileUp, Pencil, Plus, Trash2 } from '@lucide/vue';
 import { useVirtualList } from '@vueuse/core';
 import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -23,8 +23,7 @@ import { useSnippets } from '../stores/snippets';
 import ImportDialog from './ImportDialog.vue';
 import SnippetDialog from './SnippetDialog.vue';
 
-// The snippets panel (WP 5.13 plan §2.10–§2.11; UI-27, board NebSnippets: each row leads with a file tile): a
-// search, then this connection's snippets and those for every
+// The snippets panel (WP 5.13 plan §2.10–§2.11; UI-27, board NebSnippets): a search, then this connection's snippets and those for every
 // connection, as a virtualized list. Enter or Insert inserts through query.insertSnippet; F2 edits, Delete deletes.
 // Library text came from the user or a file: it renders as text, with control and bidi characters as escapes.
 
@@ -322,7 +321,6 @@ onMounted(() => handle(takeRequest()));
             @keydown="onRowKeydown($event, item.data.snippet)"
             @dblclick="insert(item.data.snippet)"
           >
-            <CommonIconTile :size="30" applet="database"><FileText aria-hidden="true" /></CommonIconTile>
             <div
               class="min-w-0 flex-1"
               :title="

@@ -132,6 +132,7 @@ function harness(settings: Partial<Record<'sites.autoRestart' | 'sites.stopOnQui
     probe: (port) => Promise.resolve(!h.busy.has(port)),
     answers: () => Promise.resolve(h.ready.value),
     identity: () => Promise.resolve({ ...h.identity }),
+    identityNow: () => ({ ...h.identity }),
     changed: () => void (h.changed += 1),
     crashLoop: (_siteId, key) => void h.loops.push(key),
     platform: 'darwin',
@@ -439,7 +440,9 @@ describe('supervisor re-adoption', () => {
     expect(h.stops).toEqual([]);
   });
 
-  it('on quit, leaves a re-adopted process for the next core to stop once its identity matches', async () => {
+  // Sites design §5.3: quitting with sites.stopOnQuit signals every site, a re-adopted one included (the daily e2e
+  // run found a site from the last session still serving after a quit with it on).
+  it('on quit, stops a re-adopted process that is still that process, with what this core spawned', async () => {
     const h = harness();
     h.store.siteProcesses.put(row(h));
     h.alive.add(777);
@@ -447,13 +450,24 @@ describe('supervisor re-adoption', () => {
     await h.supervisor.start(h.siteId, ['queue']);
     h.exitOnStop.value = false;
     h.supervisor.close();
-    expect(h.stops.map((stop) => stop.pid)).toEqual([h.spawned[0]?.pid]);
+    expect(h.stops.map((stop) => stop.pid).sort()).toEqual([777, h.spawned[0]?.pid].sort());
     expect(rows(h).every((r) => r.stopRequested)).toBe(true);
     expect(
       rows(h)
         .map((r) => r.processKey)
         .sort(),
     ).toEqual(['queue', 'web']);
+  });
+
+  it('on quit, kills nothing whose pid is now another program, and leaves it for the next core', async () => {
+    const h = harness();
+    h.store.siteProcesses.put(row(h));
+    h.alive.add(777);
+    await h.supervisor.adopt();
+    h.identity.program = '/usr/bin/vim';
+    h.supervisor.close();
+    expect(h.stops).toEqual([]);
+    expect(rows(h)).toEqual([expect.objectContaining({ processKey: 'web', stopRequested: true })]);
   });
 
   it('stops what a quit asked to stop, once it is gone', async () => {

@@ -1,14 +1,7 @@
 <script setup lang="ts">
 import type { ReviewSession } from '@suite/contracts';
-import { Bug, TriangleAlert } from '@lucide/vue';
-import {
-  CommonButton,
-  CommonCard,
-  CommonChip,
-  CommonIconTile,
-  CommonProgress,
-  CommonSwitch,
-} from '@suite/ui-kit';
+import { Bug } from '@lucide/vue';
+import { CommonButton, CommonCard, CommonChip, CommonProgress, CommonSwitch } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -22,7 +15,7 @@ import FindingView from './FindingView.vue';
 // The session's findings (capture and snapshot design §8.3, §14; WP 14.14b): Track database changes with its estimate,
 // the step snapshot's progress and Cancel while its job runs, and the findings filed from this session's steps, each
 // by its title, step and counts, which open the finding view. Filing starts from a step's row. UI design pass v2, board
-// AirSession: a side card, each finding a row with an alert tile, its title and its step as a chip.
+// AirSession: a side card, each finding a row with its title and its step as a chip.
 const props = defineProps<{ session: ReviewSession }>();
 const { t, locale } = useI18n();
 const findings = useFindingsStore();
@@ -100,7 +93,6 @@ const stepNumber = (stepId: string): number | null => {
         class="flex min-w-0 items-start gap-3 rounded-[9px] px-1.5 py-2"
         :data-testid="`review.findings.${finding.id}`"
       >
-        <CommonIconTile :size="30" tone="danger"><TriangleAlert aria-hidden="true" /></CommonIconTile>
         <div class="grid min-w-0 flex-1 justify-items-start gap-1">
           <CommonButton
             variant="link"

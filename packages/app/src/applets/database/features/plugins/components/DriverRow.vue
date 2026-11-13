@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { Database } from '@lucide/vue';
-import { CommonButton, CommonCard, CommonChip, CommonIconTile } from '@suite/ui-kit';
+import { CommonButton, CommonCard, CommonChip } from '@suite/ui-kit';
 import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -11,7 +10,7 @@ import DriverDetails from './DriverDetails.vue';
 
 // One driver on the Drivers page (WP 5.2 plan §3.9): name, version, engines and publisher; chips for an update, a
 // revoked or unavailable driver (with the core's message as text) and conformance; then what can be done with it.
-// Settings v2 (board SetDrivers): a card with an engine tile, the version as a mono chip, and the conformance badge.
+// Settings v2 (board SetDrivers): a card with the driver's name, the version as a mono chip, and the conformance badge.
 const props = defineProps<{ row: DriverRow; actions: DriverActions }>();
 const { t } = useI18n();
 const open = shallowRef(false);
@@ -44,7 +43,6 @@ const notInstallable = computed(() => {
   <li class="flex min-w-0" :data-testid="base">
     <CommonCard class="min-w-0 flex-1 gap-2 p-4">
       <div class="flex flex-wrap items-start justify-between gap-3">
-        <CommonIconTile applet="database" :size="40"><Database aria-hidden="true" /></CommonIconTile>
         <div class="flex min-w-0 flex-1 flex-col gap-0.5">
           <span class="flex flex-wrap items-center gap-2">
             <span class="text-text font-semibold" translate="no" :data-testid="`${base}.name`">{{

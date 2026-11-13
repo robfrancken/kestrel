@@ -62,6 +62,8 @@ export interface SupervisorDeps {
   /** Whether something accepts connections on the loopback port. */
   answers(port: number): Promise<boolean>;
   identity(pid: number): Promise<ProcessIdentity | null>;
+  /** `identity`, read before it returns: the core is closing and will await nothing. */
+  identityNow(pid: number): ProcessIdentity | null;
   /** A site's runtime changed. */
   changed(siteId: string): void;
   /** A process kept crashing and its restarts stopped. */
@@ -83,8 +85,8 @@ export interface Supervisor {
   /** Start-up (§5.3): re-adopts what the last core left running, and stops what an unfinished quit asked to stop. */
   adopt(): Promise<void>;
   /**
-   * The core is closing (§5.3): with sites.stopOnQuit every row is marked stopRequested and every process this core
-   * spawned is asked to stop; else they keep running.
+   * The core is closing (§5.3): with sites.stopOnQuit every row is marked stopRequested and every site is asked to
+   * stop, a re-adopted process only while it is still that process; else they keep running.
    */
   close(): void;
 }
@@ -558,10 +560,14 @@ export function createSupervisor(deps: SupervisorDeps): Supervisor {
       telling.clear();
       if (!settings()['sites.stopOnQuit']) return;
       deps.store.siteProcesses.requestStopAll();
-      // Only what this core spawned: a re-adopted process can't have its identity read again now, so the next core
-      // stops it once its identity matches (stopRequested).
-      for (const slot of slots.values())
-        if (slot.running && !slot.running.watch) deps.stopTree(slot.running.pid, STOP_GRACE_MS);
+      // A re-adopted process (one the last core started) is stopped only while it is still that process, read now:
+      // the core exits right after this. One that can't be read stays stopRequested, for the next core to stop.
+      for (const slot of slots.values()) {
+        const running = slot.running;
+        if (running === null) continue;
+        if (running.watch && !sameProcess(running.row, deps.identityNow(running.pid))) continue;
+        deps.stopTree(running.pid, STOP_GRACE_MS);
+      }
     },
   };
 }

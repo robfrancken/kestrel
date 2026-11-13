@@ -7,10 +7,9 @@ import {
   CommonDropdownMenuLabel,
   CommonDropdownMenuSeparator,
   CommonDropdownMenuTrigger,
-  CommonIconTile,
   CommonInput,
 } from '@suite/ui-kit';
-import { Check, ChevronsUpDown, Folder, FolderKanban, FolderOpen, Inbox, Settings2 } from '@lucide/vue';
+import { Check, ChevronsUpDown, FolderKanban, FolderOpen, Settings2 } from '@lucide/vue';
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -25,7 +24,7 @@ import SwitcherTrigger from './SwitcherTrigger.vue';
 // button showing the Project's name across its full width. Its menu holds only Projects: No Project and the Projects,
 // a check on the active one, then Open a project folder… and Manage Projects…. The environment has its own switcher
 // just under it (EnvironmentSwitcher.vue). Collapsed (a narrow window), it is an icon with the name in its tooltip.
-// Only with labs.projects on. v2 (board ShellProject): "Find a project" on top; each Project with a folder tile, its
+// Only with labs.projects on. v2 (board ShellProject): "Find a project" on top; each Project with its
 // environments' dots, a tick on the active one and a "File error" badge where its project file has one; then No
 // project ("loose things"), Open a project folder… and Manage projects with their icons.
 const props = defineProps<{ collapsed?: boolean }>();
@@ -108,7 +107,6 @@ const keepTyping = (event: KeyboardEvent): void => {
         :data-testid="`projects.picker.project.${project.id}`"
         @select="store.select(project.id)"
       >
-        <CommonIconTile :size="30"><Folder aria-hidden="true" /></CommonIconTile>
         <span class="min-w-0 flex-1 truncate font-medium" translate="no">{{ project.name }}</span>
         <span class="flex shrink-0 gap-1" aria-hidden="true">
           <span
@@ -135,7 +133,6 @@ const keepTyping = (event: KeyboardEvent): void => {
       </CommonDropdownMenuItem>
       <CommonDropdownMenuSeparator />
       <CommonDropdownMenuItem class="gap-2.5" data-testid="projects.picker.none" @select="store.select(null)">
-        <CommonIconTile :size="30"><Inbox aria-hidden="true" /></CommonIconTile>
         <span class="min-w-0 flex-1 truncate">{{ t('projects.picker.none') }}</span>
         <span class="text-text-3 text-xs">{{ t('projects.picker.noneHint') }}</span>
         <Check class="size-3.5 shrink-0" :class="activeId === null ? '' : 'invisible'" aria-hidden="true" />

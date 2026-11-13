@@ -4,12 +4,11 @@ import {
   CommonBadge,
   CommonCard,
   CommonChip,
-  CommonIconTile,
   CommonListCard,
   CommonListRow,
   CommonMoreFold,
 } from '@suite/ui-kit';
-import { Check, KeyRound, Layers, Link2, Minus } from '@lucide/vue';
+import { Check, KeyRound, Link2, Minus } from '@lucide/vue';
 import { computed } from 'vue';
 
 import { useT } from '../composables/context';
@@ -19,7 +18,7 @@ import DdlSection from './sections/DdlSection.vue';
 import InfoSection from './sections/InfoSection.vue';
 import TriggersSection from './sections/TriggersSection.vue';
 
-// A table's structure (UI-15; UI-27, board NebStructure): a Columns card as a table (a key or link tile on key columns,
+// A table's structure (UI-15; UI-27, board NebStructure): a Columns card as a table (a small key or link icon on key columns,
 // the type in mono in the code accent, a "Primary key" badge or a chip for what a foreign key points at, a tick where
 // empty is allowed, the default as a mono chip), then two list cards: Indexes (their columns as chips, Unique as a
 // badge) and the tables pointing here. Checks, triggers, the CREATE statement and the engine's details fold under
@@ -74,13 +73,13 @@ const columns = computed(() =>
           >
             <th scope="row" class="px-3 py-2 font-normal">
               <span class="flex min-w-0 items-center gap-2.5">
-                <CommonIconTile v-if="column.isPrimaryKey" :size="30" tone="warning"
-                  ><KeyRound aria-hidden="true"
-                /></CommonIconTile>
-                <CommonIconTile v-else-if="reference" :size="30" applet="database"
-                  ><Link2 aria-hidden="true"
-                /></CommonIconTile>
-                <span v-else class="w-[30px] shrink-0" aria-hidden="true" />
+                <KeyRound
+                  v-if="column.isPrimaryKey"
+                  class="text-warning size-4 shrink-0"
+                  aria-hidden="true"
+                />
+                <Link2 v-else-if="reference" class="text-text-2 size-4 shrink-0" aria-hidden="true" />
+                <span v-else class="size-4 shrink-0" aria-hidden="true" />
                 <span class="truncate font-mono" translate="no">{{ column.name }}</span>
               </span>
             </th>
@@ -133,9 +132,6 @@ const columns = computed(() =>
         <ul v-else class="m-0 list-none p-0">
           <li v-for="index in indexes" :key="index.name">
             <CommonListRow :data-testid="`structure.overview.index.${index.name}`">
-              <template #lead
-                ><CommonIconTile :size="30"><Layers aria-hidden="true" /></CommonIconTile
-              ></template>
               <template #title
                 ><span class="font-mono" translate="no">{{ index.name }}</span></template
               >
@@ -164,9 +160,6 @@ const columns = computed(() =>
         <ul v-else class="m-0 list-none p-0">
           <li v-for="from in structure.referencedBy" :key="from.name">
             <CommonListRow>
-              <template #lead
-                ><CommonIconTile :size="30" applet="database"><Link2 aria-hidden="true" /></CommonIconTile
-              ></template>
               <template #title
                 ><span class="font-mono" translate="no">{{
                   `${from.table}.${from.columns.join(', ')}`

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CommonIconTile, CommonRadioCard, CommonRadioCardGroup } from '@suite/ui-kit';
+import { CommonRadioCard, CommonRadioCardGroup } from '@suite/ui-kit';
 import { Cloud, Layers, X } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -14,7 +14,7 @@ import { useCloudFormStore } from './store';
 // A cloud tunnel instead of SSH (WP 5.19 plan §3.10): none, an AWS Systems Manager port forward, or a Kubernetes
 // port-forward, run by the user's own aws and kubectl. A connection can't use SSH and a cloud tunnel together
 // (`cloudConflict`'s `tunnelConflict`), so while SSH hops are set these picks are disabled, and SshSection is while a
-// tunnel is set; each says why. UI-27 (board NebCloud): the choices are pick cards with a tile and one line each.
+// tunnel is set; each says why. UI-27 (board NebCloud): the choices are pick cards with a small icon and one line each.
 defineProps<{ errors: Record<string, string> }>();
 const store = useConnectionDraftStore();
 const cloud = useCloudFormStore();
@@ -22,7 +22,6 @@ const { t } = useI18n();
 
 const kind = computed<TunnelKind | 'none'>(() => store.draft?.tunnel?.kind ?? 'none');
 const sshSet = computed(() => store.sshOn);
-const TONE = { none: 'neutral', awsSsm: 'warning', kubernetes: 'info' } as const;
 const ICON = { none: X, awsSsm: Cloud, kubernetes: Layers } as const;
 
 function choose(next: string): void {
@@ -57,9 +56,11 @@ function choose(next: string): void {
           :data-testid="`connections.cloud.tunnel.kind.${option}`"
         >
           <template #title>
-            <CommonIconTile :size="30" :tone="TONE[option as keyof typeof TONE]"
-              ><component :is="ICON[option as keyof typeof ICON]" aria-hidden="true"
-            /></CommonIconTile>
+            <component
+              :is="ICON[option as keyof typeof ICON]"
+              class="text-text-2 size-4 shrink-0"
+              aria-hidden="true"
+            />
             {{
               option === 'none'
                 ? t('connections.cloud.tunnel.none')

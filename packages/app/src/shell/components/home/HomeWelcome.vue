@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import { CommonBadge, CommonCard, CommonChip, CommonIconTile, type CommonStatusTone } from '@suite/ui-kit';
-import { Database, FolderOpen, Laptop, UserRoundX } from '@lucide/vue';
-import { computed, type Component } from 'vue';
+import { CommonBadge, CommonCard, CommonChip, CommonIconTile } from '@suite/ui-kit';
+import { Laptop, UserRoundX } from '@lucide/vue';
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { foundApps, useDetectedApps } from '#app/shared/composables/detected-apps';
-import { ICONS } from '#app/shared/icons';
 import { useShellInternal } from '#app/shell/use-shell';
 
 // Home with no Project yet (UI design pass §3, board FirstRun v2): the five applets' tiles, the welcome and one line,
@@ -20,10 +19,6 @@ const found = computed(() => foundApps(apps.value, locale.value));
 
 interface Choice {
   key: 'project' | 'connect' | 'import';
-  icon: Component;
-  /** The card's tile: an applet's accent, a tone, or grey. */
-  applet?: string;
-  tone?: CommonStatusTone;
   /** What it finds or takes, as chips (data: engine and app names aren't translated). */
   chips: { text: string; data?: boolean }[];
   /** The import card's count, as an info badge. */
@@ -45,7 +40,6 @@ const choices = computed(() => {
   const all: (Choice & { shown: boolean })[] = [
     {
       key: 'project',
-      icon: FolderOpen,
       chips: [
         { text: t('shell.home.welcome.project.finds.databases') },
         { text: t('shell.home.welcome.project.finds.site') },
@@ -56,8 +50,6 @@ const choices = computed(() => {
     },
     {
       key: 'connect',
-      icon: Database,
-      applet: 'database',
       chips: [
         ...ENGINES.map((text) => ({ text, data: true })),
         { text: t('shell.home.welcome.connect.more') },
@@ -68,8 +60,6 @@ const choices = computed(() => {
     },
     {
       key: 'import',
-      icon: ICONS.import,
-      tone: 'info',
       badge: t(
         'shell.home.welcome.import.found',
         { count: found.value.count.toLocaleString() },
@@ -108,10 +98,7 @@ const choices = computed(() => {
           <CommonCard
             class="relative flex-1 gap-0 p-[22px] focus-within:ring-3 focus-within:ring-ring/50 hover:shadow-[0_0_0_1px_var(--input),0_1px_3px_var(--line-faint)]"
           >
-            <CommonIconTile :applet="choice.applet" :tone="choice.tone" :size="44"
-              ><component :is="choice.icon" aria-hidden="true"
-            /></CommonIconTile>
-            <h2 class="m-0 mt-[18px] text-[calc(var(--suite-ui-font-size)*16/14)] font-semibold">
+            <h2 class="m-0 text-[calc(var(--suite-ui-font-size)*16/14)] font-semibold">
               <button
                 type="button"
                 class="text-left outline-none after:absolute after:inset-0 after:rounded-[14px] after:content-['']"

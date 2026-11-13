@@ -1,15 +1,6 @@
 <script setup lang="ts">
 import type { ReviewSession } from '@suite/contracts';
-import {
-  Check,
-  Copy,
-  Database,
-  DatabaseBackup,
-  ExternalLink,
-  GitBranch,
-  RefreshCw,
-  RotateCcw,
-} from '@lucide/vue';
+import { Check, Copy, Database, DatabaseBackup, ExternalLink, RefreshCw, RotateCcw } from '@lucide/vue';
 import { CommonBadge, CommonButton, CommonChip, CommonIconTile, CommonSpinner } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -85,7 +76,6 @@ const stepLabel = (step: string): string => {
     </template>
     <div v-else-if="view.kind === 'running'" class="grid w-full gap-3">
       <div class="flex items-center gap-3">
-        <CommonIconTile applet="sites" :size="36"><GitBranch aria-hidden="true" /></CommonIconTile>
         <div class="grid min-w-0 flex-1 gap-2">
           <span class="text-text truncate text-sm font-semibold">{{
             t('review.target.settingUp', { branch })

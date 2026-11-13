@@ -43,20 +43,24 @@ describe('settings view', () => {
     expect(crumbs()).toEqual(['Settings', 'General']);
   });
 
-  it('draws the v2 frame: page icons, the page tile and line, groups as cards, rows led by a tile', async () => {
+  // UI design pass, "Icon tiles: only where they carry meaning": the index keeps its small icons; the page title,
+  // the group headings and the rows have none.
+  it('draws the v2 frame: index icons, the title and line, groups as cards, rows with no tile', async () => {
     app = await mountSettingsApp();
     await openSettings(app, 'general');
     const entry = byTestId('settings.sections.general');
     expect(entry?.getAttribute('aria-current')).toBe('page');
     expect(entry?.querySelector('svg')).not.toBeNull();
     const head = byTestId('settings.page.general');
-    expect(head?.querySelector('[data-slot="icon-tile"]')).not.toBeNull();
+    expect(head?.querySelector('[data-slot="icon-tile"], svg')).toBeNull();
     expect(byTestId('settings.page.description')?.textContent?.trim()).toBe('This computer');
     const section = byTestId('settings.section.general');
     const cards = section?.querySelectorAll('[data-slot="card"]') ?? [];
     expect(cards.length).toBeGreaterThan(0);
     const row = cards[0]?.querySelector('[data-slot="setting-row"]');
-    expect(row?.querySelector('[data-slot="setting-row-lead"] [data-slot="icon-tile"]')).not.toBeNull();
+    expect(row).not.toBeNull();
+    expect(row?.querySelector('[data-slot="icon-tile"]')).toBeNull();
+    expect(section?.querySelector('h3 svg, h4 svg')).toBeNull();
   });
 
   it('lists its pages in groups: a page per suite-wide section, one per applet (UI design pass §2)', async () => {

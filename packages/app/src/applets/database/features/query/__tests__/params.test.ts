@@ -59,7 +59,8 @@ describe('query parameters', () => {
     void tab.flow.runAll();
     await waitFor('query.params.dialog');
     const dialog = byTestId('query.params.dialog');
-    expect(dialog?.querySelector('[data-slot="icon-tile"]')).not.toBeNull();
+    // The dialog's heading is just its words (UI design pass "Icon tiles").
+    expect(dialog?.querySelector('[data-slot="icon-tile"]')).toBeNull();
     expect(byTestId('query.params.apart')?.textContent?.trim()).toBe('Sent apart from the SQL');
     expect(byTestId('query.params.row.name')?.querySelector('[data-slot="chip"]')?.textContent?.trim()).toBe(
       ':name',

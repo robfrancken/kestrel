@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { ConnectionConfig } from '@suite/contracts';
-import { CommonChip, CommonIconTile } from '@suite/ui-kit';
-import { Clock, Database } from '@lucide/vue';
+import { CommonChip } from '@suite/ui-kit';
+import { Clock } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -14,10 +14,9 @@ import {
   whereOf,
 } from '#app/applets/database/features/connections/composables/format';
 
-// A connection's card in the start page's grid (UI-21, board NebList): an icon tile (in the database accent until the
-// tile takes an engine's own colour), the name
-// over the engine, the environment badge (dotted in its environment's colour, or below staging the connection's own, as
-// the environment pill does), chips for where it points (the file or the address, else the SSH hop it goes through),
+// A connection's card in the start page's grid (UI-21, board NebList): the name over the engine (no icon tile: the
+// words say what it is, UI design pass "Icon tiles"), the environment badge (dotted in its environment's colour, or
+// below staging the connection's own, as the environment pill does), chips for where it points (the file or the address, else the SSH hop it goes through),
 // SSH and read-only, and when it was last opened on a footer line. Where it points in full is part of its accessible
 // name and its tooltip. `ids` are the parts the card's treeitem is named by (1.0 audit SR-1).
 const props = defineProps<{
@@ -53,9 +52,6 @@ const lastUsed = computed(() =>
 
 <template>
   <div class="flex min-w-0 items-center gap-3">
-    <CommonIconTile :size="40" applet="database" data-testid="connections.tree.engineTile"
-      ><Database aria-hidden="true"
-    /></CommonIconTile>
     <span class="flex min-w-0 flex-1 flex-col" :title="where">
       <span
         :id="ids.name"

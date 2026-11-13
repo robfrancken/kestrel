@@ -70,9 +70,9 @@ describe('the lists', () => {
     expect(byTestId('plugins.tab.installed')?.closest('[data-variant]')?.getAttribute('data-variant')).toBe(
       'segmented',
     );
-    expect(
-      byTestId('plugins.row.csv-files')?.querySelector('[data-slot="card"] [data-slot="icon-tile"]'),
-    ).not.toBeNull();
+    // A driver's card is its words: no icon tile (UI design pass "Icon tiles").
+    expect(byTestId('plugins.row.csv-files')?.querySelector('[data-slot="card"]')).not.toBeNull();
+    expect(byTestId('plugins.row.csv-files')?.querySelector('[data-slot="icon-tile"]')).toBeNull();
     expect(byTestId('plugins.row.csv-files.version')?.getAttribute('data-slot')).toBe('chip');
     await showTab('available');
     expect(rowIds()).toEqual(['csv-files', 'decline-me', 'duck-tales', 'evil', 'old-proto']);

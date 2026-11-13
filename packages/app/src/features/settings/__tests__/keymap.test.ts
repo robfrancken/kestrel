@@ -126,6 +126,8 @@ describe('keymap editor', () => {
     // UI-13 (board SetShortcuts): a small heading per category over its rows.
     const group = row('fixture.hello')?.closest('[data-testid^="settings.keymap.group."]');
     expect(group?.querySelector('h3')?.textContent).toContain('Fixture');
+    // A heading is just its words (UI design pass, "Icon tiles: only where they carry meaning").
+    expect(group?.querySelector('h3 svg, h3 [data-slot="icon-tile"]')).toBeNull();
     // Settings v2: each category is a card.
     expect(group?.getAttribute('data-slot')).toBe('card');
     expect(row('fixture.hello', 'title')?.textContent).toContain('Say hello');

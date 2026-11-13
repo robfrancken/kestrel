@@ -65,14 +65,16 @@ describe('the plan tree', () => {
     expect(first).toBeGreaterThan(1_900);
   });
 
-  it('leads each step with a tile, and tints the slowest step red with a red bar (UI-27, board NebPlan)', async () => {
+  it('leads each step with a small icon, and tints the slowest step red with a red bar (UI-27, board NebPlan)', async () => {
     const w = render(analyzedPlan());
     await nextTick();
     const hot = w.get('[data-hottest="true"]');
     expect(hot.classes()).toContain('bg-danger');
     const row = w.findAll('[role="row"][aria-level]').find((r) => r.find('[data-hottest="true"]').exists());
     expect(row?.classes()).toContain('bg-danger-soft');
-    expect(w.get('[data-testid="query.plan.row.n3"] [data-slot="icon-tile"]').exists()).toBe(true);
+    // A small icon, not a tile (UI design pass "Icon tiles").
+    expect(w.find('[data-testid="query.plan.row.n3"] svg.size-4').exists()).toBe(true);
+    expect(w.find('[data-testid="query.plan.row.n3"] [data-slot="icon-tile"]').exists()).toBe(false);
   });
 
   it('leads each step with what it does, in words, then its rows (UI-15)', async () => {

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { CodeEnvironmentInfo, Project } from '@suite/contracts';
-import { Cpu, Folder, FolderOpen, Globe, Layers, Server, SquareTerminal } from '@lucide/vue';
 import {
   CommonBadge,
   CommonButton,
@@ -10,11 +9,10 @@ import {
   CommonDialogFooter,
   CommonDialogHeader,
   CommonDialogTitle,
-  CommonIconTile,
   CommonRadioCardGroup,
   CommonRadioGroupItem,
 } from '@suite/ui-kit';
-import { computed, shallowRef, watch, type Component } from 'vue';
+import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
@@ -24,7 +22,7 @@ import { useWorkbenchTabsStore, type WorkbenchTab } from '../stores/tabs';
 import type { TargetChoice } from '../stores/targets';
 
 // Where a scratchpad runs (UI design pass v2, board "ComTarget"; run-code design §6 "Toolbar"): pick cards, two by two,
-// each with a tile for how it runs, for plain PHP, each environment of the Project (how it runs there, an "Asks before
+// each in words (no tile: the icon rule), for plain PHP, each environment of the Project (how it runs there, an "Asks before
 // changes" badge where changes to data ask first, and what keeps it from running), a folder on this computer, and the
 // local site a tinker hand-off chose; the chosen card is tinted in the code accent. Nothing changes until Choose; the
 // folder card then asks for the folder. "Set up where … runs" opens Configure target… for the current environment.
@@ -79,13 +77,7 @@ function environmentHelp(key: string): string {
     .filter((sentence) => sentence !== null)
     .join(' ');
 }
-/** An environment's tile: how it runs there. */
-const PLACE_ICON: Record<string, Component> = { local: Folder, docker: Layers, server: Server, sites: Globe };
-function environmentIcon(key: string): Component {
-  const info = props.environments.find((e) => e.environmentKey === key);
-  return PLACE_ICON[environmentPlace(info, '').kind] ?? Folder;
-}
-// A pick card: the tile, the words, the radio on the right; the chosen one tinted in the code accent.
+// A pick card: the words, the radio on the right; the chosen one tinted in the code accent.
 const PICK =
   'bg-background flex cursor-pointer items-start gap-3 rounded-[12px] p-3.5 shadow-[0_0_0_1px_var(--border)] has-disabled:cursor-default has-disabled:opacity-60 has-[[role=radio][aria-checked=true]]:bg-[color-mix(in_srgb,var(--applet-code)_7%,var(--background))] has-[[role=radio][aria-checked=true]]:shadow-[0_0_0_1.5px_var(--applet-code)] dark:bg-card';
 
@@ -125,7 +117,6 @@ function configure(): void {
   <CommonDialog v-model:open="open">
     <CommonDialogContent class="gap-5 sm:max-w-[600px]" data-testid="code.target.dialog">
       <CommonDialogHeader class="flex-row items-center gap-3 text-left">
-        <CommonIconTile applet="code" :size="40"><Cpu aria-hidden="true" /></CommonIconTile>
         <div class="grid min-w-0 gap-0.5">
           <CommonDialogTitle>{{ t('code.target.dialog.title', { name: tab.title }) }}</CommonDialogTitle>
           <CommonDialogDescription>{{ t('code.target.dialog.description') }}</CommonDialogDescription>
@@ -139,7 +130,6 @@ function configure(): void {
         @update:model-value="(value) => (selected = String(value))"
       >
         <label for="code-target-none" :class="PICK">
-          <CommonIconTile :size="36"><SquareTerminal aria-hidden="true" /></CommonIconTile>
           <span class="grid min-w-0 flex-1 gap-0.5">
             <span class="text-text text-sm font-medium">{{ t('code.target.dialog.none.title') }}</span>
             <span
@@ -157,7 +147,6 @@ function configure(): void {
           />
         </label>
         <label v-if="target.kind === 'site'" for="code-target-site" :class="PICK">
-          <CommonIconTile applet="sites" :size="36"><Globe aria-hidden="true" /></CommonIconTile>
           <span class="grid min-w-0 flex-1 gap-0.5">
             <span class="text-text truncate text-sm font-medium">{{
               t('code.target.dialog.site.title', { name: tab.title })
@@ -183,9 +172,6 @@ function configure(): void {
             :for="`code-target-env-${env.key}`"
             :class="PICK"
           >
-            <CommonIconTile applet="code" :size="36"
-              ><component :is="environmentIcon(env.key)" aria-hidden="true"
-            /></CommonIconTile>
             <span class="grid min-w-0 flex-1 justify-items-start gap-1">
               <span class="text-text flex min-w-0 items-center gap-1.5 text-sm font-medium">
                 <span class="truncate">{{ project.name }}</span>
@@ -213,7 +199,6 @@ function configure(): void {
           </label>
         </template>
         <label for="code-target-folder" :class="PICK">
-          <CommonIconTile :size="36"><FolderOpen aria-hidden="true" /></CommonIconTile>
           <span class="grid min-w-0 flex-1 gap-0.5">
             <span class="text-text truncate text-sm font-medium">{{
               folder ? folderName(folder) : t('code.target.dialog.folder.title')

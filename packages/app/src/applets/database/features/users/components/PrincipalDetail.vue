@@ -3,13 +3,12 @@ import type { DbPrincipal, ObjectRef, PrincipalRef } from '@suite/contracts';
 import {
   CommonButton,
   CommonChip,
-  CommonIconTile,
   CommonTabs,
   CommonTabsContent,
   CommonTabsList,
   CommonTabsTrigger,
 } from '@suite/ui-kit';
-import { Check, KeyRound, User, Users, X } from '@lucide/vue';
+import { Check, KeyRound, X } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -41,7 +40,7 @@ import PrivilegeMatrix from './PrivilegeMatrix.vue';
 
 // The selected account (WP 5.11 plan §2.9; UI-15, board NebUsers): its name as a heading and what it is in words, then Attributes, Membership, Settings (where the
 // driver has role settings) and Privileges (where it lists them; "What it can do" in words above the grid). Every edit stages a change on the tab.
-// UI-27 (board NebUsers): a user tile, the name in mono and its facts as chips, Reset the password, and "What it can do"
+// UI-27 (board NebUsers): the name in mono and its facts as chips, Reset the password, and "What it can do"
 // as tick rows with the privileges as a mono chip, then cross rows for what its access level rules out.
 
 const props = defineProps<{ tab: UsersTab; mac: boolean }>();
@@ -173,9 +172,6 @@ async function rename(account: DbPrincipal): Promise<void> {
     >
       <div class="flex flex-wrap items-end gap-x-4 gap-y-2 px-5 pt-4 pb-2">
         <div v-if="principal" class="flex min-w-0 items-start gap-3">
-          <CommonIconTile :size="40" applet="database"
-            ><component :is="principal.kind === 'role' ? Users : User" aria-hidden="true"
-          /></CommonIconTile>
           <div class="flex min-w-0 flex-col gap-1.5">
             <h2
               class="m-0 min-w-0 truncate font-mono text-lg font-semibold"
@@ -266,9 +262,7 @@ async function rename(account: DbPrincipal): Promise<void> {
               class="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1"
               data-testid="users.can.line"
             >
-              <CommonIconTile :size="30" tone="success" class="row-span-2"
-                ><Check aria-hidden="true"
-              /></CommonIconTile>
+              <Check class="text-success row-span-2 size-4 shrink-0" aria-hidden="true" />
               <span class="text-sm font-medium" translate="no">{{ line.words }}</span>
               <span
                 ><CommonChip mono translate="no">{{ line.privileges }}</CommonChip></span
@@ -280,7 +274,7 @@ async function rename(account: DbPrincipal): Promise<void> {
               class="grid grid-cols-[auto_1fr] items-center gap-x-3"
               data-testid="users.cannot.line"
             >
-              <CommonIconTile :size="30" tone="danger"><X aria-hidden="true" /></CommonIconTile>
+              <X class="text-danger size-4 shrink-0" aria-hidden="true" />
               <span class="text-sm font-medium">{{ t(`users.cannot.${key}`) }}</span>
             </li>
           </ul>

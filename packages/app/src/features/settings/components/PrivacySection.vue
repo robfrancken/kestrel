@@ -1,14 +1,5 @@
 <script setup lang="ts">
-import {
-  Bug,
-  ChevronRight,
-  Copy,
-  FolderOpen,
-  KeyRound,
-  ScrollText,
-  ShieldCheck,
-  TriangleAlert,
-} from '@lucide/vue';
+import { ChevronRight, Copy, FolderOpen, ShieldCheck, TriangleAlert } from '@lucide/vue';
 import {
   CommonAlert,
   CommonAlertDescription,
@@ -27,7 +18,7 @@ import SettingRow from './controls/SettingRow.vue';
 // Privacy and diagnostics (WP 2.7 item 3, APP-7): what the app sends, the log level and folder, diagnostics for bug
 // reports (redacted by the core), and the real secret-storage status from `app.info`; a settings row each (UI design
 // pass §2). Settings v2 (board SetPrivacy): a green card says it sends nothing about you, with the way to Network;
-// then Logs, Reporting a problem and Secret storage as cards, each row led by its tile.
+// then Logs, Reporting a problem and Secret storage as cards, with no icon on rows or headings.
 type AppInfo = Awaited<ReturnType<ReturnType<typeof useCore>['app']['info']>>;
 
 const shell = useShell();
@@ -71,13 +62,10 @@ function showNetwork(): void {
     </CommonCard>
 
     <CommonCard class="gap-0 px-4 py-1">
-      <GroupHeading :text="t('settings.privacy.logsGroup')" :icon="ScrollText" />
-      <SettingRow setting-key="privacy.logLevel" :icon="ScrollText" />
+      <GroupHeading :text="t('settings.privacy.logsGroup')" />
+      <SettingRow setting-key="privacy.logLevel" />
 
       <CommonSettingRow :label="t('settings.privacy.logsTitle')" data-testid="settings.privacy.logs">
-        <template #lead>
-          <CommonIconTile :size="30"><FolderOpen aria-hidden="true" /></CommonIconTile>
-        </template>
         <template #default="{ id, describedBy }">
           <CommonButton
             v-if="shell.platform.isElectron && logsPath"
@@ -99,14 +87,11 @@ function showNetwork(): void {
     </CommonCard>
 
     <CommonCard class="gap-0 px-4 py-1">
-      <GroupHeading :text="t('settings.privacy.reportGroup')" :icon="Bug" />
+      <GroupHeading :text="t('settings.privacy.reportGroup')" />
       <CommonSettingRow
         :label="t('settings.privacy.diagnosticsTitle')"
         :help="t('settings.privacy.diagnosticsHint')"
       >
-        <template #lead>
-          <CommonIconTile :size="30"><Bug aria-hidden="true" /></CommonIconTile>
-        </template>
         <template #default="{ id, describedBy }">
           <CommonButton
             :id="id"
@@ -127,9 +112,6 @@ function showNetwork(): void {
         :help="info ? undefined : t('settings.privacy.loading')"
         stacked
       >
-        <template #lead>
-          <CommonIconTile :size="30"><KeyRound aria-hidden="true" /></CommonIconTile>
-        </template>
         <template v-if="info" #default>
           <p class="text-text text-sm" data-testid="settings.privacy.secretStorage">
             {{ t('settings.privacy.secretBackend', { backend: info.secretStorage.backend }) }}

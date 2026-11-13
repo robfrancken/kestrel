@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Project, ProjectEnvironment } from '@suite/contracts';
-import { Check, Clock, Folder, Share2 } from '@lucide/vue';
+import { Check, Folder, Share2 } from '@lucide/vue';
 import {
   CommonBadge,
   CommonChip,
@@ -139,9 +139,6 @@ function showTimeline(): void {
           @click="ui.tab = 'overview'"
           >{{ t('projects.page.back', { name: project.name }) }}</CommonButton
         >
-      </template>
-      <template #lead>
-        <CommonIconTile :size="44"><Clock aria-hidden="true" /></CommonIconTile>
       </template>
       <template #title>
         <span class="text-[calc(var(--suite-ui-font-size)*22/14)]">{{

@@ -1,3 +1,5 @@
+import { createServer, type AddressInfo } from 'node:net';
+
 import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
 import type { ConnectionConfig, PromptRequest } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
@@ -146,4 +148,17 @@ export function confirmPrompts(core: CoreClient): () => void {
         response: { kind: 'confirm', confirmed: true, typedText: request.typed?.expected ?? '' },
       });
   });
+}
+
+/**
+ * Points this test's app at a free port for the site router, before it starts a site. The default, 8180, is the
+ * developer's own: an app left running on this machine (`pnpm dev`) holds it, and the test's router then can't listen.
+ */
+export async function ownRouterPort(core: CoreClient): Promise<number> {
+  const server = createServer();
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as AddressInfo;
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  await core.settings.set({ key: 'sites.routerPort', value: port });
+  return port;
 }

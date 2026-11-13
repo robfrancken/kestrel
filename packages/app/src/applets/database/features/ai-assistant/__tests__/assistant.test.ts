@@ -167,8 +167,8 @@ describe('the AI assistant (WP 5.17)', () => {
     await app.shell.commands.execute('ai.ask', { tabId: 'tab-1' });
     await waitFor('aiAssistant.ask');
     expect(assistant().ask.value?.phase).toBe('editing');
-    // UI-27 (board NebAI): the Ask box leads with a sparkle tile, and Cancel is secondary.
-    expect(byTestId('aiAssistant.ask')?.querySelector('[data-slot="icon-tile"]')).not.toBeNull();
+    // The Ask box's heading is just its words (UI design pass "Icon tiles"), and Cancel is secondary.
+    expect(byTestId('aiAssistant.ask')?.querySelector('[data-slot="icon-tile"]')).toBeNull();
     expect(byTestId('aiAssistant.ask.cancel')?.getAttribute('data-variant')).toBe('secondary');
     assistant().setPrompt('customers with two orders');
     const sent = assistant().sendAsk();
@@ -177,9 +177,9 @@ describe('the AI assistant (WP 5.17)', () => {
     expect(review.mode).toBe('send');
     expect(review.preview.user).toContain('customers with two orders');
     expect((await waitFor('aiAssistant.context.user')).textContent).toBe(review.preview.user);
-    // UI-27 (board NebAISent): a tile, the parts as badges, and "No passwords".
+    // UI-27 (board NebAISent): no icon tile (UI design pass "Icon tiles"), the parts as badges, and "No passwords".
     const dialog = byTestId('aiAssistant.context.dialog');
-    expect(dialog?.querySelector('[data-slot="icon-tile"]')).not.toBeNull();
+    expect(dialog?.querySelector('[data-slot="icon-tile"]')).toBeNull();
     expect(
       dialog
         ?.querySelector('[data-testid="aiAssistant.context.parts"] [data-tone="success"]')

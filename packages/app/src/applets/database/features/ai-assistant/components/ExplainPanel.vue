@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { toSuiteError } from '@suite/contracts';
-import { CommonButton, CommonIconTile, CommonSpinner } from '@suite/ui-kit';
-import { MessageSquareText, Sparkles } from '@lucide/vue';
+import { CommonButton, CommonSpinner } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -13,8 +12,8 @@ import BlockedNotice from './BlockedNotice.vue';
 import ContextChip from './ContextChip.vue';
 
 // Explain query and Why is this slow? (WP 5.17 plan §3.7.3, AI-7): the answer streams in, split at the instructions' headings, as text with
-// each code block's Copy. Nothing in it inserts or runs anything. UI-27 (board NebAI): a sparkle tile in the header,
-// and each section as a row: a tile, its heading and its text.
+// each code block's Copy. Nothing in it inserts or runs anything. UI-27 (board NebAI): each section is its heading
+// and its text (no icon tiles: UI design pass "Icon tiles").
 const assistant = useAssistant();
 const { t } = useI18n();
 
@@ -41,7 +40,6 @@ const failure = computed(() =>
     />
     <template v-else>
       <div class="border-line-faint flex flex-wrap items-center gap-2.5 border-b px-3 py-3">
-        <CommonIconTile :size="30" applet="code"><Sparkles aria-hidden="true" /></CommonIconTile>
         <h2 class="m-0 text-sm font-semibold" data-testid="aiAssistant.panel.heading">
           {{
             t(state.task === 'explainPlan' ? 'aiAssistant.panel.planTitle' : 'aiAssistant.panel.explainTitle')
@@ -97,12 +95,9 @@ const failure = computed(() =>
         <section
           v-for="(section, index) in sections"
           :key="index"
-          class="border-line-faint grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 border-t pt-3 first-of-type:border-t-0 first-of-type:pt-0"
+          class="border-line-faint flex flex-col gap-0.5 border-t pt-3 first-of-type:border-t-0 first-of-type:pt-0"
           :data-testid="`aiAssistant.panel.section.${index}`"
         >
-          <CommonIconTile :size="30" applet="code" class="row-span-2"
-            ><MessageSquareText aria-hidden="true"
-          /></CommonIconTile>
           <h3
             v-if="section.title"
             class="m-0 text-sm font-semibold"
@@ -113,7 +108,6 @@ const failure = computed(() =>
           <AnswerText
             :text="section.body"
             class="text-text-2"
-            :class="section.title ? '' : 'col-start-2'"
             :testid="`aiAssistant.panel.section.${index}.body`"
           />
         </section>

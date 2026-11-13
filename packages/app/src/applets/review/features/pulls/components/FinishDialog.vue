@@ -10,7 +10,7 @@ import {
   type SuiteError,
   type Verdict,
 } from '@suite/contracts';
-import { Check, ClipboardCheck, ExternalLink, Mail, Rocket, X } from '@lucide/vue';
+import { ExternalLink, Rocket } from '@lucide/vue';
 import {
   CommonAvatar,
   CommonAvatarFallback,
@@ -23,7 +23,6 @@ import {
   CommonDialogFooter,
   CommonDialogHeader,
   CommonDialogTitle,
-  CommonIconTile,
   CommonLabel,
   CommonMoreFold,
   CommonProgressRing,
@@ -51,7 +50,7 @@ import RecordText from './RecordText.vue';
 import ResultBadges from './ResultBadges.vue';
 import ResultsBar from './ResultsBar.vue';
 
-// The finish dialog (review design §3.5, §4.1; UI design pass v2, board AirFinish): the review tile, the pull request
+// The finish dialog (review design §3.5, §4.1; UI design pass v2, board AirFinish): the pull request
 // and its author and branch; how the steps went as a card (a ring, the bar, a badge per result, and the sentence for
 // screen readers); three verdicts as pick cards in plain words, Needs changes in red once picked (choices that can't
 // be made say why); a note for the author in its own card; the preview's warnings; and one line on where it is posted, as whom, who sees it, and that it replaces the earlier summary comment or
@@ -155,12 +154,6 @@ const previewShown = shallowRef(false);
 const recordLabel = computed(() =>
   preview.value?.record.kind === 'status' ? t('review.finish.tab.status') : t('review.finish.tab.checkRun'),
 );
-/** Each verdict's tile: its icon and tone. */
-const VERDICT_TILE = {
-  approve: { icon: Check, tone: 'success' },
-  requestChanges: { icon: X, tone: 'danger' },
-  comment: { icon: Mail, tone: 'neutral' },
-} as const;
 /** The initials of a login, for an avatar: the login is the name the host gives. */
 const initials = (login: string): string => login.slice(0, 2).toUpperCase();
 
@@ -225,7 +218,6 @@ const links = computed(() => {
       data-testid="review.finish.dialog"
     >
       <CommonDialogHeader class="flex-row items-center gap-3.5 text-left">
-        <CommonIconTile applet="review" :size="44"><ClipboardCheck aria-hidden="true" /></CommonIconTile>
         <div class="grid min-w-0 gap-1.5">
           <CommonDialogTitle v-if="session" class="text-[calc(var(--suite-ui-font-size)*22/14)]">{{
             t('review.finish.title', { number: ht('review.pull.number', { n: session.number }) })
@@ -322,9 +314,6 @@ const links = computed(() => {
                   : 'has-[[role=radio][aria-checked=true]]:shadow-[0_0_0_1.5px_var(--text)]'
               "
             >
-              <CommonIconTile :size="36" :tone="VERDICT_TILE[value].tone">
-                <component :is="VERDICT_TILE[value].icon" aria-hidden="true" />
-              </CommonIconTile>
               <span class="grid min-w-0 flex-1 gap-0.5">
                 <span class="text-text text-sm font-medium">{{ t(`review.finish.choice.${value}`) }}</span>
                 <span

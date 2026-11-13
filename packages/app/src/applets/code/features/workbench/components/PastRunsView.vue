@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import type { CodeRunSummary, CodeScratchpadRef } from '@suite/contracts';
-import { Clock, RotateCcw, ScrollText, SquareTerminal, X } from '@lucide/vue';
+import { RotateCcw, ScrollText, SquareTerminal, X } from '@lucide/vue';
 import {
   CommonBadge,
   CommonButton,
   CommonChip,
-  CommonIconTile,
   CommonListCard,
   CommonListRow,
   CommonPageHeader,
@@ -166,9 +165,6 @@ function timeline(): void {
       class="items-center"
       data-testid="code.pastRuns.header"
     >
-      <template #lead>
-        <CommonIconTile applet="code" :size="40"><Clock aria-hidden="true" /></CommonIconTile>
-      </template>
       <template #title>
         <span class="text-[calc(var(--suite-ui-font-size)*22/14)]">{{ t('code.pastRuns.title') }}</span>
       </template>
@@ -243,9 +239,6 @@ function timeline(): void {
             :data-testid="`code.pastRuns.run.${run.summary.runId}`"
             @click="open(run)"
           >
-            <template #lead>
-              <CommonIconTile applet="code" :size="32"><SquareTerminal aria-hidden="true" /></CommonIconTile>
-            </template>
             <template #title>{{ run.name }}</template>
             <template #meta>
               <CommonChip translate="no">{{
