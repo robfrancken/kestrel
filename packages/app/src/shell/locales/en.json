@@ -287,20 +287,25 @@
       },
       "welcome": {
         "title": "Welcome to {brand}",
-        "body": "Start with what you need today. The rest is in the sidebar whenever you want it.",
+        "body": "Start with what you need today.",
         "project": {
           "title": "Open a project folder",
-          "body": "{brand} looks inside and finds its databases, site and servers."
+          "finds": {
+            "databases": "Finds databases",
+            "site": "site",
+            "servers": "servers"
+          }
         },
         "connect": {
           "title": "Add a database",
-          "body": "PostgreSQL, MySQL, MariaDB, SQLite and more."
+          "more": "and more"
         },
         "import": {
           "title": "Bring your connections",
-          "body": "Found one in {apps}. | Found {count} in {apps}."
+          "found": "1 found | {count} found"
         },
-        "local": "Everything stays on this computer. No account needed."
+        "local": "Stays on this computer",
+        "noAccount": "No account needed"
       }
     },
     "split": {

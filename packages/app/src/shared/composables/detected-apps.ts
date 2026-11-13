@@ -39,6 +39,8 @@ export interface FoundApps {
   count: number;
   /** Their names as one list in `locale`: "TablePlus and Beekeeper Studio". */
   names: string;
+  /** Their names, one each (FirstRun v2 shows them as chips). */
+  apps: string[];
   /** connections.importExternal's arguments: with one app, its wizard opens at that app. */
   importArgs: { source: string } | undefined;
 }
@@ -50,6 +52,7 @@ export function foundApps(apps: readonly DetectedApp[], locale: string): FoundAp
     sources: found.map((app) => app.source),
     count: found.reduce((sum, app) => sum + (app.count ?? 0), 0),
     names: new Intl.ListFormat(locale, { type: 'conjunction' }).format(found.map((app) => app.name)),
+    apps: found.map((app) => app.name),
     importArgs: found.length === 1 && only ? { source: only.source } : undefined,
   };
 }
