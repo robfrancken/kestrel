@@ -94,24 +94,30 @@ for (const [theme, kind] of [
       });
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
 
-      // Production: the red line and the outlined production pill.
+      // Production: the red line and the red production pill. The UI design pass of 2026-11-12 replaced the outlined
+      // pill with the v2 status badge (SAFE-4, #618; the badge, #652): a soft red fill, red text and a red dot, no
+      // outline.
       await openConnection(page, 'prod-eu', PROD_EU);
       await expectLoudCue(page, 'var(--env-production)');
       const pill = page.getByTestId('safety.environment.badge');
       await expect(pill).toBeVisible();
       await expect(pill).toHaveCSS('background-color', await cssColor(page, 'var(--env-production-soft)'));
-      await expect(pill).toHaveCSS('border-top-color', await cssColor(page, 'var(--env-production-border)'));
       await expect(pill).toHaveCSS('color', await cssColor(page, 'var(--env-production-text)'));
+      await expect(pill.getByTestId('shared.environmentBadge.dot')).toHaveCSS(
+        'background-color',
+        await cssColor(page, 'var(--env-production)'),
+      );
       await expect(page.getByTestId('shell.inset')).toBeVisible();
       await page.screenshot({ path: testInfo.outputPath(`production-${theme}-${shape}.png`) });
 
-      // The palette names the window's environment; the highlighted command is flat.
+      // The palette names the window's environment; the highlighted command sits on a soft grey fill (UI design pass
+      // v2, board ShellPalette, #695: it replaced the inset ring).
       await openPalette(page);
       await expect(page.getByTestId('shell.palette.scope')).toContainText('prod-eu · Production');
       const selected = page.locator(
         '[data-testid="shell.palette.list"] [role="option"][aria-selected="true"]',
       );
-      expect(await selected.evaluate((el) => getComputedStyle(el).boxShadow)).toContain('inset');
+      await expect(selected).toHaveCSS('background-color', await cssColor(page, 'var(--neutral-soft)'));
       await expect(page.getByTestId('shell.palette.hint.run')).toBeVisible();
       await page.screenshot({ path: testInfo.outputPath(`palette-${theme}-${shape}.png`) });
       await page.keyboard.press('Escape');
