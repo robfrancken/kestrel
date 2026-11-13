@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { EXPLORE_STEP_ID, type ReviewSession } from '@suite/contracts';
-import { Flag } from '@lucide/vue';
-import { CommonCard, CommonIconTile } from '@suite/ui-kit';
+import { CommonCard } from '@suite/ui-kit';
 import { computed, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -61,7 +60,6 @@ function onKeydown(event: KeyboardEvent): void {
       class="bg-info-soft flex items-start gap-3 rounded-[14px] px-4 py-3.5 shadow-[0_0_0_1px_color-mix(in_srgb,var(--info)_25%,transparent)]"
       data-testid="review.explore.charterCard"
     >
-      <CommonIconTile :size="32" tone="info"><Flag aria-hidden="true" /></CommonIconTile>
       <div class="grid min-w-0 gap-0.5">
         <h3 class="text-text-2 text-xs">{{ t('review.explore.charter') }}</h3>
         <p

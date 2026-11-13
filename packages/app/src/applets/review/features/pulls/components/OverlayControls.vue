@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { Eye, EyeOff, Image as ImageIcon, ImageUp, Trash2 } from '@lucide/vue';
-import { CommonButton, CommonCard, CommonIconTile, CommonKbd, CommonSegmented } from '@suite/ui-kit';
+import { Eye, EyeOff, ImageUp, Trash2 } from '@lucide/vue';
+import { CommonButton, CommonCard, CommonKbd, CommonSegmented } from '@suite/ui-kit';
 import { computed, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -78,7 +78,6 @@ function onKeydown(event: KeyboardEvent): void {
       @change="onPick"
     />
     <div class="flex items-center gap-2.5">
-      <CommonIconTile :size="30" tone="info"><ImageIcon aria-hidden="true" /></CommonIconTile>
       <div class="grid min-w-0 flex-1">
         <span class="text-text text-sm font-semibold">{{ t('review.overlay.title') }}</span>
         <span

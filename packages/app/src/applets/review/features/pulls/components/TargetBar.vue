@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { repoSlug, TargetUrlSchema, type ReviewSession } from '@suite/contracts';
-import { Copy, ExternalLink, Eye, FolderOpen, Globe, Link } from '@lucide/vue';
-import { CommonButton, CommonCard, CommonIconTile, CommonInput } from '@suite/ui-kit';
+import { Copy, ExternalLink, Eye, Globe } from '@lucide/vue';
+import { CommonButton, CommonCard, CommonInput } from '@suite/ui-kit';
 import { computed, nextTick, shallowRef, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -42,7 +42,7 @@ const openProjectTip = computed(() =>
 );
 /** No target yet and not typing one: "Where are you testing?" with the ways to answer. */
 const choosing = computed(() => !editing.value && props.session.target.kind === 'none');
-// A way to answer it: a card with a tile, a title and one line, as the board's pick cards.
+// A way to answer it: a card with a title and one line, as the board's pick cards.
 const PICK =
   'focus-visible:ring-ring bg-background hover:bg-surface-2 flex items-center gap-3 rounded-[12px] p-3.5 text-left shadow-[0_0_0_1px_var(--border)] outline-none focus-visible:ring-2 dark:bg-card';
 const canOpenWindow = computed(
@@ -174,7 +174,6 @@ function onKeydown(event: KeyboardEvent): void {
           data-testid="review.target.runLocally"
           @click="sites.runLocally()"
         >
-          <CommonIconTile applet="sites" :size="36"><Globe aria-hidden="true" /></CommonIconTile>
           <span class="grid min-w-0 gap-0.5">
             <span class="text-text text-sm font-medium">{{ t('review.target.runLocally') }}</span>
             <span class="text-text-3 text-xs">{{ t('review.target.runLocallyHint') }}</span>
@@ -188,14 +187,12 @@ function onKeydown(event: KeyboardEvent): void {
           data-testid="review.target.openProject"
           @click="sites.openProject()"
         >
-          <CommonIconTile applet="sites" :size="36"><FolderOpen aria-hidden="true" /></CommonIconTile>
           <span class="grid min-w-0 gap-0.5">
             <span class="text-text text-sm font-medium">{{ t('review.target.openProject') }}</span>
             <span class="text-text-3 text-xs">{{ openProjectTip }}</span>
           </span>
         </button>
         <button type="button" :class="PICK" data-testid="review.target.url" @click="edit">
-          <CommonIconTile :size="36"><Link aria-hidden="true" /></CommonIconTile>
           <span class="grid min-w-0 gap-0.5">
             <span class="text-text text-sm font-medium">{{ t('review.target.testAtUrl') }}</span>
             <span class="text-text-3 text-xs">{{ t('review.target.testAtUrlHint') }}</span>

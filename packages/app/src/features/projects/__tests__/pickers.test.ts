@@ -39,7 +39,8 @@ describe('pickers', () => {
     await until(() => useProjectsStore().projects.length === 3);
     await openMenu('projects.picker.trigger');
     const shop = await waitFor(`projects.picker.project.${PROJECT_IDS.shop}`);
-    expect(shop.querySelector('[data-slot="icon-tile"]')).not.toBeNull();
+    // A menu row is its words: no tile (the icon rule).
+    expect(shop.querySelector('[data-slot="icon-tile"]')).toBeNull();
     expect(byTestId(`projects.picker.project.${PROJECT_IDS.broken}.fileError`)?.textContent?.trim()).toBe(
       'File error',
     );
@@ -88,10 +89,12 @@ describe('pickers', () => {
     expect(byTestId('projects.picker.menu')).toBeNull();
     await until(() => (byTestId('projects.environment.production.protection')?.textContent ?? '') !== '');
     expect(byTestId('projects.environment.edit')).not.toBeNull();
-    // v2 (board ShellEnv): a heading naming the Project; each row a tinted tile and its protection as a badge.
+    // v2 (board ShellEnv): a heading naming the Project; each row its colour's dot (no tile) and its protection as a
+    // badge.
     expect(byTestId('projects.environment.heading')?.textContent?.trim()).toMatch(/^Environments of /);
+    expect(byTestId('projects.environment.production')?.querySelector('[data-slot="icon-tile"]')).toBeNull();
     expect(
-      byTestId('projects.environment.production')?.querySelector('[data-slot="icon-tile"]'),
+      byTestId('projects.environment.production')?.querySelector('[data-testid="shared.connectionColorDot"]'),
     ).not.toBeNull();
     expect(byTestId('projects.environment.production.protection')?.getAttribute('title')).not.toBe('');
     await click('projects.environment.production');
