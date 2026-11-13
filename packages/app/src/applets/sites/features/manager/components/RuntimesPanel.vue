@@ -1,13 +1,29 @@
 <script setup lang="ts">
-import type { ManagedRuntime } from '@suite/contracts';
+import type { ManagedRuntime, ManagedRuntimeKind } from '@suite/contracts';
 import {
+  Cloud,
+  Cpu,
+  Database,
+  Download,
+  Layers,
+  Mail,
+  ShieldCheck,
+  Trash2,
+  Zap,
+  type LucideIcon,
+} from '@lucide/vue';
+import {
+  CommonBadge,
   CommonButton,
+  CommonChip,
   CommonDialog,
   CommonDialogContent,
   CommonDialogDescription,
   CommonDialogHeader,
   CommonDialogTitle,
+  CommonIconTile,
   CommonProgress,
+  type CommonStatusTone,
 } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -24,7 +40,8 @@ import {
 } from '../composables/runtimes';
 import { useManagedStore } from '../stores/managed';
 
-// The runtimes panel (local sites Phase 3 plan §3.1): what {brand} can download for this computer, and what it has,
+// The runtimes panel (local sites Phase 3 plan §3.1; UI design pass v2, board OutRuntimes; a tile per runtime, its size
+// as a chip, Installed or In use as a badge): what {brand} can download for this computer, and what it has,
 // grouped by kind. An available build shows its exact size, its host and its licence before anything downloads; an
 // install shows its progress and can be cancelled; an installed runtime shows its disk use, an update when the
 // manifest has a newer build of its line, and Delete download…, which asks first and waits while a site or a native
@@ -43,14 +60,24 @@ function removeWhy(runtime: ManagedRuntime): string | undefined {
   return store.removing === runtimeKey(runtime) ? t('sites.runtimes.why.removing') : undefined;
 }
 
+/** Each kind's tile (UI design pass v2, board OutRuntimes). */
+const KIND_TILES: Readonly<Record<ManagedRuntimeKind, { icon: LucideIcon; tone: CommonStatusTone }>> = {
+  php: { icon: Cpu, tone: 'info' },
+  node: { icon: Zap, tone: 'success' },
+  mysql: { icon: Database, tone: 'warning' },
+  mariadb: { icon: Database, tone: 'warning' },
+  postgres: { icon: Database, tone: 'info' },
+  redis: { icon: Layers, tone: 'danger' },
+  mailpit: { icon: Mail, tone: 'info' },
+  cloudflared: { icon: Cloud, tone: 'warning' },
+};
+
+/** Its size on disk, or where a download comes from; whether it's installed or in use is the badge. */
 function details(runtime: ManagedRuntime): string {
-  if (runtime.state === 'installed') {
-    const installed =
-      runtime.diskBytes === null
-        ? t('sites.runtimes.installed')
-        : t('sites.runtimes.installedSize', { size: megabytes(runtime.diskBytes, locale.value) });
-    return runtime.inUse ? t('sites.runtimes.inUse', { details: installed }) : installed;
-  }
+  if (runtime.state === 'installed')
+    return runtime.diskBytes === null
+      ? t('sites.runtimes.installed')
+      : t('sites.runtimes.onDisk', { size: megabytes(runtime.diskBytes, locale.value) });
   return t('sites.runtimes.download', {
     size: megabytes(runtime.size, locale.value),
     host: runtime.host,
@@ -66,28 +93,41 @@ function update(runtime: ManagedRuntime): void {
 <template>
   <CommonDialog v-model:open="store.open">
     <CommonDialogContent v-if="store.open" class="sm:max-w-xl" data-testid="sites.runtimes.panel">
-      <CommonDialogHeader>
-        <CommonDialogTitle>{{ t('sites.runtimes.title') }}</CommonDialogTitle>
-        <CommonDialogDescription>{{ t('sites.runtimes.description') }}</CommonDialogDescription>
+      <CommonDialogHeader class="flex-row items-start gap-3 text-left">
+        <CommonIconTile applet="sites" :size="40"><Cpu aria-hidden="true" /></CommonIconTile>
+        <div class="grid min-w-0 gap-1">
+          <CommonDialogTitle>{{ t('sites.runtimes.title') }}</CommonDialogTitle>
+          <CommonDialogDescription>{{ t('sites.runtimes.description') }}</CommonDialogDescription>
+        </div>
       </CommonDialogHeader>
       <p v-if="!store.loaded" class="text-text-3 text-sm">{{ t('sites.runtimes.loading') }}</p>
       <div v-else class="-mx-1 max-h-[60vh] min-h-0 overflow-auto px-1">
         <section v-for="group in groups" :key="group.kind" class="pb-3">
-          <h3 class="text-text-3 pb-1 text-xs font-medium">{{ t(`sites.runtimes.kind.${group.kind}`) }}</h3>
-          <ul class="divide-border divide-y">
+          <h3 class="text-text-3 pb-1 text-xs font-medium tracking-wide uppercase">
+            {{ t(`sites.runtimes.kind.${group.kind}`) }}
+          </h3>
+          <ul class="grid gap-0.5">
             <li
               v-for="runtime in group.rows"
               :key="runtimeKey(runtime)"
-              class="flex flex-col gap-1.5 py-2"
+              class="flex flex-col gap-1.5 px-1 py-2"
               :data-testid="id(runtime)"
             >
               <div class="flex items-center gap-3">
-                <div class="min-w-0 flex-1">
-                  <p class="text-text-1 text-sm font-medium">{{ runtimeName(t, runtime) }}</p>
-                  <p class="text-text-3 truncate text-xs">
-                    {{ details(runtime) }}
-                  </p>
+                <CommonIconTile :size="32" :tone="KIND_TILES[runtime.kind].tone"
+                  ><component :is="KIND_TILES[runtime.kind].icon" aria-hidden="true"
+                /></CommonIconTile>
+                <div class="grid min-w-0 flex-1 justify-items-start gap-1">
+                  <p class="text-text text-sm font-medium">{{ runtimeName(t, runtime) }}</p>
+                  <CommonChip class="max-w-full">{{ details(runtime) }}</CommonChip>
                 </div>
+                <CommonBadge
+                  v-if="runtime.state === 'installed'"
+                  :tone="runtime.inUse ? 'success' : 'neutral'"
+                  >{{
+                    t(runtime.inUse ? 'sites.runtimes.inUseBadge' : 'sites.runtimes.installed')
+                  }}</CommonBadge
+                >
                 <template v-if="running(runtime)">
                   <CommonButton
                     size="sm"
@@ -115,6 +155,7 @@ function update(runtime: ManagedRuntime): void {
                     :data-testid="id(runtime, 'remove')"
                     @click="store.remove(runtime)"
                   >
+                    <Trash2 class="size-3.5" aria-hidden="true" />
                     {{ t('sites.runtimes.remove') }}
                   </CommonButton>
                 </template>
@@ -125,6 +166,7 @@ function update(runtime: ManagedRuntime): void {
                   :data-testid="id(runtime, 'install')"
                   @click="store.ask(runtime.kind, runtime.version)"
                 >
+                  <Download class="size-3.5" aria-hidden="true" />
                   {{ t('sites.runtimes.install') }}
                 </CommonButton>
               </div>
@@ -149,6 +191,10 @@ function update(runtime: ManagedRuntime): void {
           </ul>
         </section>
       </div>
+      <p class="text-text-3 flex items-center gap-2 text-xs">
+        <ShieldCheck class="size-3.5 shrink-0" aria-hidden="true" />
+        {{ t('sites.runtimes.checked') }}
+      </p>
     </CommonDialogContent>
   </CommonDialog>
 </template>

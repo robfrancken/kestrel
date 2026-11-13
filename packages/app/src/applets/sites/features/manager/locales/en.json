@@ -750,9 +750,7 @@
         "cloudflared": "cloudflared"
       },
       "installed": "Installed",
-      "installedSize": "Installed · {size} on disk",
       "download": "{size} from {host} · {licence}",
-      "inUse": "{details} · In use",
       "inUseHint": "A running site, service or code run uses it: stop that first",
       "install": "Install",
       "update": "Update to {version}",
@@ -792,7 +790,10 @@
       },
       "why": {
         "removing": "It is being deleted."
-      }
+      },
+      "onDisk": "{size} on disk",
+      "inUseBadge": "In use",
+      "checked": "Each download is checked against its SHA-256 before it runs."
     },
     "system": {
       "title": "System integration",
