@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { ChevronRight } from '@lucide/vue';
+import { ArrowDownUp, ChevronRight, Layers, Link2, Search, Table2 } from '@lucide/vue';
 import type { ExplainNode, ExplainPlan, ObjectRef } from '@suite/contracts';
 import {
+  CommonChip,
   CommonContextMenu,
+  CommonIconTile,
   CommonContextMenuContent,
   CommonContextMenuItem,
   CommonContextMenuTrigger,
@@ -17,8 +19,8 @@ import { stepWords } from '../words';
 import HighlightPill from './HighlightPill.vue';
 
 // The plan as a tree (WP 5.9 plan Task F1b; UI-15, board NebPlan): a virtualised WAI-ARIA treegrid, one row per step
-// leading with what it does in words (words.ts), then its rows and a bar for its share of the whole, the costliest in
-// amber. The engine's step names, loops, times and costs are in the details panel and the Text view. Focus stays on the grid and aria-activedescendant names
+// leading with a tile for its kind and what it does in words (words.ts), then its rows as a chip and a bar for its
+// share of the whole in the database accent; the costliest step is tinted red, with a red bar (UI-27, board NebPlan). The engine's step names, loops, times and costs are in the details panel and the Text view. Focus stays on the grid and aria-activedescendant names
 // the current row: ↑ ↓ move, → ← expand and collapse (← on a leaf goes to its parent), Home and End, Enter or Space
 // selects, and the context-menu key opens the row's menu. Every step starts expanded. The grid is its own scroll
 // element, so the region that scrolls is the one the keyboard focuses.
@@ -37,7 +39,7 @@ const emit = defineEmits<{
 const { t } = useI18n();
 const prefix = useId();
 
-const ROW = 32;
+const ROW = 40;
 // The columns keep their widths and the tree scrolls sideways when the area is narrower.
 const COLUMNS = 'grid-cols-[minmax(16rem,1fr)_9rem_9rem]';
 
@@ -140,6 +142,16 @@ function words(node: ExplainNode): string {
   return t(`query.plan.step.${key}`, params);
 }
 /** The rows it gave: measured under ANALYZE, else the estimate. */
+/** A step's tile icon, from the engine's node type (UI-27, board NebPlan): a lookup, a read, a join, a sort, or other. */
+function iconOf(node: ExplainNode) {
+  const type = node.type.toLowerCase();
+  if (/index|lookup|seek/.test(type)) return Search;
+  if (/scan|table/.test(type)) return Table2;
+  if (/join|loop|hash/.test(type)) return Link2;
+  if (/sort|order/.test(type)) return ArrowDownUp;
+  return Layers;
+}
+
 function rowsText(node: ExplainNode): string {
   if (node.actualRows !== null)
     return t('query.plan.step.rows', { n: formatCount(node.actualRows) }, node.actualRows);
@@ -195,7 +207,12 @@ const percent = (node: ExplainNode): string => `${Math.round(share(node, measure
             class="absolute top-0 left-0 grid w-full cursor-default items-center gap-3 px-3 select-none"
             :class="[
               COLUMNS,
-              selected === row.node.id ? 'bg-accent text-text' : 'text-text hover:bg-accent',
+              selected === row.node.id
+                ? 'bg-accent text-text'
+                : row.node.id === hottest
+                  ? 'bg-danger-soft text-text'
+                  : 'text-text hover:bg-accent',
+              'rounded-[10px]',
               cursor === row.node.id ? 'ring-ring ring-1 ring-inset' : '',
             ]"
             :style="{ height: `${ROW}px`, transform: `translateY(${start}px)` }"
@@ -214,6 +231,12 @@ const percent = (node: ExplainNode): string => `${Math.round(share(node, measure
                 aria-hidden="true"
                 @click.stop="setCollapsed(row.node.id, !collapsed.has(row.node.id))"
               />
+              <CommonIconTile
+                :size="30"
+                :applet="row.node.id === hottest ? undefined : 'database'"
+                :tone="row.node.id === hottest ? 'danger' : undefined"
+                ><component :is="iconOf(row.node)" aria-hidden="true"
+              /></CommonIconTile>
               <span
                 class="truncate"
                 translate="no"
@@ -229,19 +252,26 @@ const percent = (node: ExplainNode): string => `${Math.round(share(node, measure
                 :selected-row="selected === row.node.id"
               />
             </div>
-            <div role="gridcell" class="text-text-2 truncate text-right tabular-nums">
-              {{ rowsText(row.node) }}
+            <div role="gridcell" class="flex justify-end tabular-nums">
+              <CommonChip class="max-w-full truncate">{{ rowsText(row.node) }}</CommonChip>
             </div>
             <div role="gridcell" class="flex items-center gap-2">
-              <span class="bg-surface-2 h-1 min-w-0 flex-1 overflow-hidden rounded-full" aria-hidden="true">
+              <span
+                class="bg-neutral-soft h-1.5 min-w-0 flex-1 overflow-hidden rounded-full"
+                aria-hidden="true"
+              >
                 <span
                   class="block h-full rounded-full"
-                  :class="row.node.id === hottest ? 'bg-warning' : 'bg-text'"
+                  :class="row.node.id === hottest ? 'bg-danger' : 'bg-applet-database'"
                   :data-hottest="row.node.id === hottest ? 'true' : undefined"
                   :style="{ width: percent(row.node) }"
                 />
               </span>
-              <span class="w-9 text-right text-xs tabular-nums">{{ percent(row.node) }}</span>
+              <span
+                class="w-9 text-right text-xs font-semibold tabular-nums"
+                :class="row.node.id === hottest ? 'text-danger' : 'text-applet-database'"
+                >{{ percent(row.node) }}</span
+              >
             </div>
           </div>
         </div>
