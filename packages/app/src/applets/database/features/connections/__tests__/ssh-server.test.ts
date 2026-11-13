@@ -53,6 +53,13 @@ describe('Connect through an SSH server', () => {
       'Add a server…',
     ]);
     expect(route().value).toBe(SAVED_SERVER_IDS.shopProd);
+    // UI-27 (board NebAdd): the server picker sits in the switch's own row.
+    expect(route().closest('[data-testid="connections.form.ssh.row"]')).toBe(
+      byTestId('connections.form.ssh.row'),
+    );
+    expect(byTestId('connections.form.ssh.row')?.contains(byTestId('connections.form.ssh.enabled'))).toBe(
+      true,
+    );
     expect(byTestId('connections.form.ssh.0.host')).toBeNull();
     expect(summary()).toBe('via bastion-eu → shop-prod.example.com');
 

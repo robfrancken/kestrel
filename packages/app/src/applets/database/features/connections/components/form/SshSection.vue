@@ -5,7 +5,6 @@ import {
   CommonLabel,
   CommonNativeSelect,
   CommonNativeSelectOption,
-  CommonSettingRow,
   CommonSwitch,
 } from '@suite/ui-kit';
 import { Plus } from '@lucide/vue';
@@ -79,46 +78,48 @@ const addBlocked = computed(() =>
 <template>
   <fieldset v-if="store.draft" class="grid gap-3">
     <legend class="sr-only">{{ t('connections.ssh.title') }}</legend>
-    <div class="border-line-faint border-t">
-      <CommonSettingRow
+    <!-- UI-27 (board NebAdd): one soft row, the switch and its label, then the server picker on the right once on. -->
+    <div
+      class="bg-neutral-soft/60 flex flex-wrap items-center gap-3 rounded-[12px] px-3 py-2.5"
+      data-testid="connections.form.ssh.row"
+    >
+      <CommonSwitch
         id="connections-ssh-enabled"
-        :label="t('connections.ssh.enabled')"
-        :help="t('connections.ssh.help')"
-      >
-        <template #default="{ id, describedBy }">
-          <CommonSwitch
-            :id="id"
-            :model-value="store.sshOn"
-            :disabled="cloudTunnel && !store.sshOn"
-            :aria-describedby="describedBy"
-            data-testid="connections.form.ssh.enabled"
-            @update:model-value="(on: boolean) => bag.remap(store.setSsh(on))"
-          />
-        </template>
-      </CommonSettingRow>
-    </div>
-    <div v-if="store.sshOn" class="grid gap-1">
-      <CommonLabel for="connections-ssh-route">{{ t('connections.ssh.server') }}</CommonLabel>
-      <CommonNativeSelect
-        id="connections-ssh-route"
-        class="w-full"
-        :model-value="serverId ?? OWN_HOPS"
-        data-testid="connections.form.ssh.route"
-        @change="choose"
-      >
-        <CommonNativeSelectOption v-if="serverId !== null && !server" :value="serverId">{{
-          t('connections.ssh.missingServer')
-        }}</CommonNativeSelectOption>
-        <CommonNativeSelectOption v-for="s in store.servers" :key="s.id" :value="s.id">{{
-          serverLabel(s)
-        }}</CommonNativeSelectOption>
-        <CommonNativeSelectOption :value="OWN_HOPS">{{
-          t('connections.ssh.ownHops')
-        }}</CommonNativeSelectOption>
-        <CommonNativeSelectOption v-if="canAddServer" :value="ADD_SERVER">{{
-          t('connections.ssh.addServer')
-        }}</CommonNativeSelectOption>
-      </CommonNativeSelect>
+        :model-value="store.sshOn"
+        :disabled="cloudTunnel && !store.sshOn"
+        aria-describedby="connections-ssh-help"
+        data-testid="connections.form.ssh.enabled"
+        @update:model-value="(on: boolean) => bag.remap(store.setSsh(on))"
+      />
+      <CommonLabel for="connections-ssh-enabled" class="flex-1 font-medium">{{
+        t('connections.ssh.enabled')
+      }}</CommonLabel>
+      <span id="connections-ssh-help" class="sr-only">{{ t('connections.ssh.help') }}</span>
+      <template v-if="store.sshOn">
+        <CommonLabel for="connections-ssh-route" class="sr-only">{{
+          t('connections.ssh.server')
+        }}</CommonLabel>
+        <CommonNativeSelect
+          id="connections-ssh-route"
+          class="bg-background w-60 rounded-full"
+          :model-value="serverId ?? OWN_HOPS"
+          data-testid="connections.form.ssh.route"
+          @change="choose"
+        >
+          <CommonNativeSelectOption v-if="serverId !== null && !server" :value="serverId">{{
+            t('connections.ssh.missingServer')
+          }}</CommonNativeSelectOption>
+          <CommonNativeSelectOption v-for="s in store.servers" :key="s.id" :value="s.id">{{
+            serverLabel(s)
+          }}</CommonNativeSelectOption>
+          <CommonNativeSelectOption :value="OWN_HOPS">{{
+            t('connections.ssh.ownHops')
+          }}</CommonNativeSelectOption>
+          <CommonNativeSelectOption v-if="canAddServer" :value="ADD_SERVER">{{
+            t('connections.ssh.addServer')
+          }}</CommonNativeSelectOption>
+        </CommonNativeSelect>
+      </template>
     </div>
     <p v-if="route" class="text-text-2 text-xs" data-testid="connections.form.ssh.summary">
       {{ t('connections.ssh.summary', { route }) }}
