@@ -63,7 +63,9 @@ describe('a new password', () => {
     for (const seen of [saved, tab.payload.value, tab.changes.value, tab.box, document.body.innerHTML])
       expect(JSON.stringify(seen)).not.toContain(PASSWORD);
     expect(one('users.changes.row').textContent).toContain('Set a new password for shop_app');
-  });
+    // The file's first test: it pays the users tab's first mount (the feature's modules load cold) on top of the
+    // password dialog's round trip, about 5 s in the whole file on a loaded machine; the checks stay as they are.
+  }, 15_000);
 });
 
 describe('review and apply', () => {
