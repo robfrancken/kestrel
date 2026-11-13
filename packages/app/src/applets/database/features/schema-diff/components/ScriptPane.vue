@@ -129,7 +129,11 @@ const pickFormat = (value: unknown) => {
         </CommonButton>
       </div>
     </div>
-    <p v-if="canOpenInQuery && !empty" class="text-text-3 px-3 pt-2 text-sm" data-testid="schemaDiff.script.where">
+    <p
+      v-if="canOpenInQuery && !empty"
+      class="text-text-3 px-3 pt-2 text-sm"
+      data-testid="schemaDiff.script.where"
+    >
       {{ t('schemaDiff.script.where', { target: targetLabel }) }}
     </p>
     <CommonAlert

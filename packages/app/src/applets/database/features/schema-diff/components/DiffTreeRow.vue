@@ -18,7 +18,10 @@ const DOTS = { added: 'bg-success', removed: 'bg-danger', changed: 'bg-warning' 
 const label = computed(() => {
   const item = props.row.item;
   if (!item) return t(`schemaDiff.kind.${props.row.group}`);
-  return t(`schemaDiff.words.${item.change}`, { kind: t(`schemaDiff.kindWord.${item.kind}`), name: item.name });
+  return t(`schemaDiff.words.${item.change}`, {
+    kind: t(`schemaDiff.kindWord.${item.kind}`),
+    name: item.name,
+  });
 });
 const checkValue = computed(() => (props.check === 'mixed' ? 'indeterminate' : props.check === 'true'));
 </script>
@@ -56,11 +59,9 @@ const checkValue = computed(() => (props.check === 'mixed' ? 'indeterminate' : p
       :class="DOTS[row.item.change]"
       :data-change="row.item.change"
     />
-    <span
-      class="min-w-0 flex-1 truncate"
-      :class="row.level === 1 ? 'text-text-3 text-xs' : ''"
-      >{{ label }}</span
-    >
+    <span class="min-w-0 flex-1 truncate" :class="row.level === 1 ? 'text-text-3 text-xs' : ''">{{
+      label
+    }}</span>
     <span
       v-if="row.item?.destructive"
       class="text-danger border-danger rounded-sm border px-1 text-xs font-medium"

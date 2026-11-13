@@ -21,19 +21,19 @@ describe('the account list', () => {
   it('marks the connection’s own account, and filters and searches', async () => {
     app = await mountUsers();
     const tab = await openUsers(app);
-    expect(rowOf('shop_ro')?.textContent).toContain('You');
+    expect(rowOf('shop_ro')?.textContent).toContain('· you');
     tab.update({ filter: 'roles' });
     await flushPromises();
     expect(byTestId('users.list.row').every((row) => row.textContent?.includes('Role'))).toBe(true);
     tab.update({ filter: 'all' });
     tab.search.value = 'shop_a';
     await flushPromises();
-    expect(byTestId('users.list.row').map((row) => row.textContent?.trim().split(/\s/)[0])).toEqual([
-      'shop_app',
-    ]);
+    expect(
+      byTestId('users.list.row').map((row) => row.querySelector('[translate="no"]')?.textContent?.trim()),
+    ).toEqual(['shop_app']);
   });
 
-  it('marks the selected account with the selection bar, not a fill, so its pills keep their contrast', async () => {
+  it('marks the selected account with the selection bar, not a fill, so its text keeps its contrast', async () => {
     app = await mountUsers();
     await openUsers(app);
     rowOf('shop_app')?.click();

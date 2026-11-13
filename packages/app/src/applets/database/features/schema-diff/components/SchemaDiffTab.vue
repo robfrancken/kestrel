@@ -97,15 +97,23 @@ async function openDefinitions(): Promise<void> {
 
 <template>
   <div ref="root" class="flex h-full min-h-0 flex-col" data-testid="schemaDiff.tab">
-    <CommonPageHeader :menu-label="t('schemaDiff.header.menu')" class="px-6 pt-5 pb-3" data-testid="schemaDiff.header">
+    <CommonPageHeader
+      :menu-label="t('schemaDiff.header.menu')"
+      class="px-6 pt-5 pb-3"
+      data-testid="schemaDiff.header"
+    >
       <template #breadcrumb>
         <span translate="no">{{ scopeLabel(payload.target) }}</span>
       </template>
       <template #title>
-        <span translate="no">{{ t('schemaDiff.header.title', { source: sourceName, target: targetName }) }}</span>
+        <span translate="no">{{
+          t('schemaDiff.header.title', { source: sourceName, target: targetName })
+        }}</span>
       </template>
       <template #status>
-        <CommonStatusLine :tone="status.tone" data-testid="schemaDiff.header.status">{{ status.text }}</CommonStatusLine>
+        <CommonStatusLine :tone="status.tone" data-testid="schemaDiff.header.status">{{
+          status.text
+        }}</CommonStatusLine>
       </template>
       <template #actions>
         <CommonButton
@@ -172,7 +180,9 @@ async function openDefinitions(): Promise<void> {
       :action="{ label: t('schemaDiff.toolbar.compare'), commandId: 'schemaDiff.compare' }"
     />
     <template v-else-if="state.diff">
-      <div class="text-text-3 border-line-faint flex flex-wrap items-center gap-x-3 border-b px-6 py-1.5 text-xs">
+      <div
+        class="text-text-3 border-line-faint flex flex-wrap items-center gap-x-3 border-b px-6 py-1.5 text-xs"
+      >
         <span data-testid="schemaDiff.summary">{{ summary }}</span>
         <span v-for="warning in state.diff.warnings ?? []" :key="warning" data-testid="schemaDiff.warning">{{
           warning

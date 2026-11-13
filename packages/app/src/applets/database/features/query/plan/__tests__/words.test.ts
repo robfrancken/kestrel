@@ -6,7 +6,13 @@ import { node } from './fixtures';
 // UI-15 (board NebPlan): each step of a plan leads with what it does, in words, from the contract's fields (its
 // table, whether it reads the whole table, the engine's condition) rather than the engine's own node name.
 
-const orders = { connectionId: 'c1', database: 'shop', schema: 'public', name: 'orders', kind: 'table' } as const;
+const orders = {
+  connectionId: 'c1',
+  database: 'shop',
+  schema: 'public',
+  name: 'orders',
+  kind: 'table',
+} as const;
 
 describe('stepWords', () => {
   it('says a full scan reads every row, and what it keeps', () => {
@@ -15,17 +21,26 @@ describe('stepWords', () => {
       params: { table: 'public.orders' },
     });
     expect(
-      stepWords(node('a', { type: 'Seq Scan', relation: orders, fullScan: true, detail: "(status = 'paid'::text)" })),
+      stepWords(
+        node('a', { type: 'Seq Scan', relation: orders, fullScan: true, detail: "(status = 'paid'::text)" }),
+      ),
     ).toEqual({ key: 'scanAllKeep', params: { table: 'public.orders', cond: "status = 'paid'" } });
     expect(
-      stepWords(node('a', { type: 'SCAN', relation: orders, fullScan: true, detail: "Filter: (status = 'paid')" })),
+      stepWords(
+        node('a', { type: 'SCAN', relation: orders, fullScan: true, detail: "Filter: (status = 'paid')" }),
+      ),
     ).toEqual({ key: 'scanAllKeep', params: { table: 'public.orders', cond: "status = 'paid'" } });
   });
 
   it('says an index step looks rows up, naming the condition only when there is one', () => {
     expect(
       stepWords(
-        node('a', { type: 'Index Scan', relation: orders, detail: 'orders_pkey', extra: { 'Index Cond': '(id = 3)' } }),
+        node('a', {
+          type: 'Index Scan',
+          relation: orders,
+          detail: 'orders_pkey',
+          extra: { 'Index Cond': '(id = 3)' },
+        }),
       ),
     ).toEqual({ key: 'lookupWhere', params: { table: 'public.orders', cond: 'id = 3' } });
     expect(stepWords(node('a', { type: 'SEARCH', relation: orders, detail: 'orders_pkey' }))).toEqual({
@@ -53,7 +68,10 @@ describe('stepWords', () => {
   });
 
   it('keeps the engine’s name for a step it can’t put in words', () => {
-    expect(stepWords(node('a', { type: 'CTE Scan' }))).toEqual({ key: 'other', params: { type: 'CTE Scan' } });
+    expect(stepWords(node('a', { type: 'CTE Scan' }))).toEqual({
+      key: 'other',
+      params: { type: 'CTE Scan' },
+    });
     expect(stepWords(node('a', { type: 'Custom', relation: orders, fullScan: false }))).toEqual({
       key: 'read',
       params: { table: 'public.orders' },

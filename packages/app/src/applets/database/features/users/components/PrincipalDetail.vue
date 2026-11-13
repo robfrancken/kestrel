@@ -122,7 +122,6 @@ async function rename(account: DbPrincipal): Promise<void> {
   });
   if (name !== null && name.trim() !== '') stageAlter(props.tab, account, { name: name.trim() });
 }
-
 </script>
 
 <template>
@@ -156,7 +155,9 @@ async function rename(account: DbPrincipal): Promise<void> {
           >
             {{ accountLabel(principal) }}
           </h2>
-          <p class="text-text-2 text-sm" data-testid="users.detail.words">{{ principalWords(principal, t) }}</p>
+          <p class="text-text-2 text-sm" data-testid="users.detail.words">
+            {{ principalWords(principal, t) }}
+          </p>
         </div>
         <CommonTabsList class="ml-auto" :aria-label="t('users.detail.views')">
           <CommonTabsTrigger

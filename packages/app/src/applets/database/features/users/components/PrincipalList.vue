@@ -90,7 +90,6 @@ function onKeydown(event: KeyboardEvent): void {
   else return;
   event.preventDefault();
 }
-
 </script>
 
 <template>

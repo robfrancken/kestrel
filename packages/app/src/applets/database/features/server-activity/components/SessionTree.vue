@@ -200,7 +200,11 @@ function doing(process: ServerProcess): string {
 /** Amber when it waits or holds a transaction open, red when it has run far too long; words, not colour alone. */
 function doingClass(process: ServerProcess): string {
   if (longRunning(process) === 'danger') return 'text-danger';
-  if (process.state === 'waiting' || process.state === 'idleInTransaction' || longRunning(process) === 'warning')
+  if (
+    process.state === 'waiting' ||
+    process.state === 'idleInTransaction' ||
+    longRunning(process) === 'warning'
+  )
     return 'text-warning';
   return 'text-text-2';
 }

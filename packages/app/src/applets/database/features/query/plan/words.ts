@@ -25,7 +25,11 @@ function clean(text: string): string {
 }
 
 /** The step's condition: the first of `keys` in its extra properties, else its detail when `fits` takes it. */
-function condition(node: ExplainNode, keys: readonly string[], fits: (detail: string) => boolean): string | null {
+function condition(
+  node: ExplainNode,
+  keys: readonly string[],
+  fits: (detail: string) => boolean,
+): string | null {
   for (const key of keys) {
     const value = node.extra[key];
     if (typeof value === 'string' && value.trim() !== '') return clean(value);
@@ -34,7 +38,13 @@ function condition(node: ExplainNode, keys: readonly string[], fits: (detail: st
 }
 
 /** A step's key with its condition named: "Sort" → "Sort by …". */
-const NAMED = { scanAll: 'scanAllKeep', lookup: 'lookupWhere', join: 'joinOn', sort: 'sortBy', group: 'groupBy' } as const;
+const NAMED = {
+  scanAll: 'scanAllKeep',
+  lookup: 'lookupWhere',
+  join: 'joinOn',
+  sort: 'sortBy',
+  group: 'groupBy',
+} as const;
 
 /** The step as `key`, or as its named form when it has a condition. */
 function named(key: keyof typeof NAMED, cond: string | null, params: Record<string, string> = {}): StepWords {

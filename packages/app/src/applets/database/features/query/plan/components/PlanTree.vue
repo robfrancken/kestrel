@@ -12,15 +12,7 @@ import { computed, shallowRef, useId, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { formatCount } from '#app/applets/database/features/query/composables/display';
-import {
-  costliest,
-  flatten,
-  highlightsByNode,
-  measureOf,
-  share,
-  type PlanRow,
-  type WidthBy,
-} from '../model';
+import { costliest, flatten, highlightsByNode, measureOf, share, type PlanRow, type WidthBy } from '../model';
 import { stepWords } from '../words';
 import HighlightPill from './HighlightPill.vue';
 
@@ -237,7 +229,9 @@ const percent = (node: ExplainNode): string => `${Math.round(share(node, measure
                 :selected-row="selected === row.node.id"
               />
             </div>
-            <div role="gridcell" class="text-text-2 truncate text-right tabular-nums">{{ rowsText(row.node) }}</div>
+            <div role="gridcell" class="text-text-2 truncate text-right tabular-nums">
+              {{ rowsText(row.node) }}
+            </div>
             <div role="gridcell" class="flex items-center gap-2">
               <span class="bg-surface-2 h-1 min-w-0 flex-1 overflow-hidden rounded-full" aria-hidden="true">
                 <span

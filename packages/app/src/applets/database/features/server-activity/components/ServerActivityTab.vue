@@ -83,7 +83,9 @@ const status = computed(() => {
   const parts = [t('serverActivity.header.sessions', { count: items.length }, items.length)];
   if (waiting > 0) parts.push(t('serverActivity.header.waiting', { count: waiting }, waiting));
   const seconds = payload.value.refreshSeconds;
-  parts.push(seconds === 0 ? t('serverActivity.header.manual') : t('serverActivity.header.every', { seconds }));
+  parts.push(
+    seconds === 0 ? t('serverActivity.header.manual') : t('serverActivity.header.every', { seconds }),
+  );
   return { tone: waiting > 0 ? ('warning' as const) : ('neutral' as const), text: parts.join(' · ') };
 });
 const features = computed(() => shell.context.get('connection.capabilities')?.features ?? []);

@@ -58,7 +58,7 @@ describe('the plan tree', () => {
     await nextTick();
     const el = grid(w).element as HTMLElement;
     expect(el.tabIndex).toBe(0);
-    el.scrollTop = 28 * 2_000;
+    el.scrollTop = 32 * 2_000;
     el.dispatchEvent(new Event('scroll'));
     await nextTick();
     const first = Math.min(...rows(w).map((row) => Number(row.attributes('aria-rowindex'))));

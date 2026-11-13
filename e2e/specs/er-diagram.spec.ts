@@ -57,14 +57,14 @@ test.describe('on SQLite, export', () => {
 
       const png = path.join(userFolder(), 'diagram.png');
       await stubFileDialogs(app, { save: png });
-      await page.getByTestId('erDiagram.toolbar.export').click();
+      await page.getByTestId('erDiagram.toolbar.more').click();
       await page.getByTestId('erDiagram.export.pngWhole').click();
       await expect.poll(() => existsSync(png)).toBe(true);
       expect([...readFileSync(png).subarray(0, 8)]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
       const svg = path.join(userFolder(), 'diagram.svg');
       await stubFileDialogs(app, { save: svg });
-      await page.getByTestId('erDiagram.toolbar.export').click();
+      await page.getByTestId('erDiagram.toolbar.more').click();
       await page.getByTestId('erDiagram.export.svgWhole').click();
       await expect.poll(() => existsSync(svg)).toBe(true);
       const text = readFileSync(svg, 'utf8');

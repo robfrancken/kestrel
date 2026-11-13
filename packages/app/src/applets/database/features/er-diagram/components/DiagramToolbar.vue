@@ -101,7 +101,12 @@ const depth = computed({
         <CommonLabel :for="`${id}-depth`" class="text-text-2 text-sm font-normal">{{
           t('erDiagram.toolbar.depth')
         }}</CommonLabel>
-        <CommonNativeSelect :id="`${id}-depth`" v-model="depth" class="w-36" data-testid="erDiagram.toolbar.depth">
+        <CommonNativeSelect
+          :id="`${id}-depth`"
+          v-model="depth"
+          class="w-36"
+          data-testid="erDiagram.toolbar.depth"
+        >
           <CommonNativeSelectOption v-for="n in [1, 2, 3]" :key="n" :value="String(n)">
             {{ t('erDiagram.toolbar.depthOption', { n }, n) }}
           </CommonNativeSelectOption>
@@ -134,7 +139,11 @@ const depth = computed({
         {{ t('erDiagram.export.mermaid') }}
       </CommonDropdownMenuItem>
       <CommonDropdownMenuSeparator />
-      <CommonDropdownMenuItem :disabled="!ready" data-testid="erDiagram.copy.image" @select="run('erDiagram.copyImage')">
+      <CommonDropdownMenuItem
+        :disabled="!ready"
+        data-testid="erDiagram.copy.image"
+        @select="run('erDiagram.copyImage')"
+      >
         {{ t('erDiagram.copy.image') }}
       </CommonDropdownMenuItem>
       <CommonDropdownMenuItem
