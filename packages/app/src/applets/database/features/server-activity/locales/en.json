@@ -194,6 +194,13 @@
       "waiting": "{count} is waiting | {count} is waiting | {count} are waiting",
       "every": "refreshed every {seconds} seconds",
       "manual": "refreshed when you ask"
+    },
+    "stat": {
+      "active": "Running",
+      "waiting": "Waiting",
+      "idleInTransaction": "Idle in a transaction",
+      "connections": "Connections",
+      "connectionsOf": "{current} of {max}"
     }
   }
 }

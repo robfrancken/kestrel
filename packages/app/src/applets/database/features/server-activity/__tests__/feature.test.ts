@@ -5,7 +5,7 @@ import { duplicateIds, renderBefore } from '#app/shell/__tests__/harness';
 import ServerActivityTab from '../components/ServerActivityTab.vue';
 import { disposeActivityTabs } from '../stores/activity';
 import { ACTIVITY_TAB_TYPE } from '../feature';
-import { CONNECTION_IDS, mountActivity, openActivity, settle, type ActivityApp } from './helpers';
+import { CONNECTION_IDS, mountActivity, openActivity, settle, until, type ActivityApp } from './helpers';
 
 // The feature's commands (WP 5.10 plan §2.9): one Server activity tab per connection, offered only when the driver
 // lists sessions, and its refresh bound only on that tab.
@@ -29,6 +29,23 @@ describe('server activity commands', () => {
     await app.shell.commands.execute('serverActivity.open');
     expect(activityTabs(app)).toHaveLength(1);
     expect(app.shell.tabs.active()?.type).toBe(ACTIVITY_TAB_TYPE);
+  });
+
+  it('counts sessions by state as stat tiles (UI-27, board NebActivity)', async () => {
+    app = await mountActivity();
+    const tab = await openActivity(app);
+    await until(() => (tab.sessions.value?.items.length ?? 0) > 0);
+    await settle();
+    const items = tab.sessions.value?.items ?? [];
+    const value = (id: string): string =>
+      document
+        .querySelector(`[data-testid="serverActivity.stat.${id}"] [data-slot="stat-tile-value"]`)
+        ?.textContent?.trim() ?? '';
+    expect(value('active')).toBe(String(items.filter((p) => p.state === 'active').length));
+    expect(value('waiting')).toBe(String(items.filter((p) => p.state === 'waiting').length));
+    expect(value('idleInTransaction')).toBe(
+      String(items.filter((p) => p.state === 'idleInTransaction').length),
+    );
   });
 
   it('is offered only for a driver that lists sessions', async () => {
