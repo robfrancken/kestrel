@@ -25,6 +25,36 @@ export function principalWords(principal: DbPrincipal, t: (key: string) => strin
   return keys.flatMap((key) => (key === null ? [] : [t(key)])).join(' · ');
 }
 
+/** An account's access in one word (UI-27, board NebUsers): its badge in the list. */
+export type Access = 'owner' | 'schema' | 'readWrite' | 'readOnly';
+
+const SCHEMA = new Set([
+  'ALL PRIVILEGES',
+  'ALL',
+  'CREATE',
+  'ALTER',
+  'DROP',
+  'INDEX',
+  'REFERENCES',
+  'TRIGGER',
+]);
+const WRITE = new Set(['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']);
+
+/**
+ * What an account may do, in one word: the owner for a superuser; else, from its own grants in the chosen database,
+ * schema changes, then writes, then reads alone. Null with no grants, or before they are read.
+ */
+export function accessOf(principal: DbPrincipal, grants: readonly PrivilegeGrant[] | null): Access | null {
+  if (principal.attributes['superuser'] === true) return 'owner';
+  if (!grants) return null;
+  const own = grants
+    .filter((g) => g.principal.name === principal.name && (g.principal.host ?? null) === principal.host)
+    .map((g) => g.privilege.toUpperCase());
+  if (own.some((p) => SCHEMA.has(p))) return 'schema';
+  if (own.some((p) => WRITE.has(p))) return 'readWrite';
+  return own.includes('SELECT') ? 'readOnly' : null;
+}
+
 type Translate = (key: string, params?: Record<string, unknown>) => string;
 
 /** What an account may do on one thing, in words, with the privileges it holds there. */

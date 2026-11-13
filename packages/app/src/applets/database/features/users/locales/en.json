@@ -310,6 +310,12 @@
       "update": "Change rows in {target}",
       "delete": "Delete rows from {target}",
       "write": "Change the rows of {target}"
+    },
+    "access": {
+      "owner": "Owner",
+      "schema": "Schema",
+      "readWrite": "Read & write",
+      "readOnly": "Read only"
     }
   }
 }

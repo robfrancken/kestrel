@@ -217,6 +217,9 @@ describe('the plot', () => {
     expect(plot().getAttribute('aria-label')).toMatch(/^Bar chart of sum of total by status, \d+ points?$/);
     // One tab stop: nothing inside the plot takes focus; the cursor moves within it.
     expect(plot().querySelectorAll('[tabindex]')).toHaveLength(0);
+    // UI-27 (board NebCharts): a sum gets its total as the headline, captioned with what it sums.
+    expect(byTestId('charts.headline')?.textContent).toContain('by status');
+    expect(byTestId('charts.headline.total')?.textContent?.trim()).toMatch(/^[\d.,]+[KMB]?$/);
   });
 });
 

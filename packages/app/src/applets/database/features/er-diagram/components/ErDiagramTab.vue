@@ -142,7 +142,9 @@ function createTable(): void {
       </CommonResizablePanel>
       <CommonResizableHandle />
       <CommonResizablePanel :default-size="60" :min-size="30" class="p-3">
-        <CommonCard class="h-full gap-0 overflow-hidden py-0">
+        <CommonCard
+          class="h-full gap-0 overflow-hidden bg-[radial-gradient(var(--input)_1px,transparent_1px)] [background-size:16px_16px] py-0"
+        >
           <DiagramCanvas :session="session" />
         </CommonCard>
       </CommonResizablePanel>

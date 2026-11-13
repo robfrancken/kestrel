@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CommonButton, CommonCard, CommonSpinner, CommonStatusLine } from '@suite/ui-kit';
+import { CommonBadge, CommonButton, CommonCard, CommonSpinner, CommonStatusLine } from '@suite/ui-kit';
 import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -12,6 +12,7 @@ import type { ChartNotice } from '../composables/notices';
 import type { ChartDrawn } from '../composables/session';
 import { useChartsStore } from '../stores/charts';
 import ChartConfig from './ChartConfig.vue';
+import { chartHeadline } from '../composables/headline';
 import ChartPlot from './ChartPlot.vue';
 import ChartTable from './ChartTable.vue';
 import ChartToolbar from './ChartToolbar.vue';
@@ -45,6 +46,31 @@ function noticeText(notice: ChartNotice): string {
   return t(`charts.notice.${notice.kind}`, numbers, count);
 }
 const rows = computed(() => source.value?.rowCount ?? 0);
+
+/** The big number over the chart and its change badge (UI-27, board NebCharts). */
+const headline = computed(() =>
+  status.value === 'ready' && spec.value && data.value ? chartHeadline(spec.value, data.value) : null,
+);
+const total = computed(() =>
+  headline.value
+    ? new Intl.NumberFormat(locale.value, { notation: 'compact', maximumFractionDigits: 1 }).format(
+        headline.value.total,
+      )
+    : '',
+);
+const change = computed(() => {
+  const moved = headline.value?.change;
+  if (!moved) return null;
+  const ratio = new Intl.NumberFormat(locale.value, {
+    style: 'percent',
+    maximumFractionDigits: 0,
+    signDisplay: 'exceptZero',
+  }).format(moved.ratio);
+  return {
+    tone: moved.ratio < 0 ? ('danger' as const) : ('success' as const),
+    text: t('charts.headline.change', { change: ratio, at: moved.at ?? t('charts.null') }),
+  };
+});
 </script>
 
 <template>
@@ -132,8 +158,26 @@ const rows = computed(() => source.value?.rowCount ?? 0);
         </div>
         <template v-else-if="status === 'ready' && data && spec && labels">
           <ChartTable v-if="state.show === 'data'" :data="data" :labels="labels" :locale="locale" />
+          <div
+            v-else-if="headline"
+            class="flex shrink-0 flex-col items-start gap-1 px-5 pt-4"
+            data-testid="charts.headline"
+          >
+            <span class="text-text-2 text-xs" translate="no">{{
+              t('charts.headline.caption', { series: labels.series[0], x: labels.x })
+            }}</span>
+            <span
+              class="text-text text-3xl leading-tight font-semibold tabular-nums"
+              data-testid="charts.headline.total"
+              >{{ total }}</span
+            >
+            <CommonBadge v-if="change" :tone="change.tone" data-testid="charts.headline.change">{{
+              change.text
+            }}</CommonBadge>
+          </div>
           <ChartPlot
-            v-else
+            v-if="state.show !== 'data'"
+            class="min-h-0 flex-1"
             :spec="spec"
             :data="data"
             :labels="labels"

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { DbPrincipal } from '@suite/contracts';
-import { CommonIconTile } from '@suite/ui-kit';
+import { CommonBadge, CommonIconTile } from '@suite/ui-kit';
 import { User, Users } from '@lucide/vue';
 import { useVirtualizer } from '@tanstack/vue-virtual';
 import { computed, useId, useTemplateRef, watch } from 'vue';
@@ -8,7 +8,7 @@ import { useI18n } from 'vue-i18n';
 
 import { useSidebarRowHeight } from '#app/shared/row-height';
 import { principalKey } from '../composables/changes';
-import { accountLabel, principalWords } from '../composables/format';
+import { accountLabel, principalWords, type Access } from '../composables/format';
 
 // The account list (WP 5.11 plan §2.9): a virtualised WAI-ARIA listbox. Focus stays on the list and
 // aria-activedescendant names the current account: ↑ ↓, Page Up/Down, Home and End move it (the detail follows),
@@ -22,6 +22,8 @@ const props = defineProps<{
   selectedKey: string | null;
   /** Keys of the accounts with staged changes. */
   changed: ReadonlySet<string>;
+  /** Each account's access in one word, by key; an account without one has no badge. */
+  access: ReadonlyMap<string, Access>;
   mac: boolean;
 }>();
 const emit = defineEmits<{ select: [principal: DbPrincipal]; details: []; drop: [principal: DbPrincipal] }>();
@@ -30,6 +32,7 @@ const prefix = useId();
 const rowHeight = useSidebarRowHeight();
 
 const keyOf = (principal: DbPrincipal): string => principalKey(principal);
+const ACCESS_TONE = { owner: 'danger', schema: 'warning', readWrite: 'info', readOnly: 'success' } as const;
 const index = computed(() =>
   props.principals.findIndex((principal) => keyOf(principal) === props.selectedKey),
 );
@@ -144,6 +147,14 @@ function onKeydown(event: KeyboardEvent): void {
             principalWords(principals[item.index]!, t)
           }}</span>
         </span>
+        <CommonBadge
+          v-if="access.get(keyOf(principals[item.index]!))"
+          :tone="ACCESS_TONE[access.get(keyOf(principals[item.index]!))!]"
+          :dot="false"
+          class="shrink-0"
+          data-testid="users.list.access"
+          >{{ t(`users.access.${access.get(keyOf(principals[item.index]!))}`) }}</CommonBadge
+        >
       </div>
     </div>
   </div>

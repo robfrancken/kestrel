@@ -124,6 +124,10 @@
       "imageDone": "Copied the chart as an image",
       "dataDone": "Copied the chart’s data",
       "failed": "The chart couldn’t be copied"
+    },
+    "headline": {
+      "caption": "{series} by {x}",
+      "change": "{change} on {at}"
     }
   }
 }
