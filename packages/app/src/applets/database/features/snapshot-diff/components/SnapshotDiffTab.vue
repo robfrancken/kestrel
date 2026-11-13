@@ -3,13 +3,12 @@ import { toSuiteError, type RowsDiff, type SuiteError } from '@suite/contracts';
 import {
   CommonBadge,
   CommonCard,
-  CommonIconTile,
   CommonNotice,
   CommonPageHeader,
   CommonSpinner,
   CommonStatTile,
 } from '@suite/ui-kit';
-import { ArrowLeftRight, Lock, Minus, Pencil, Plus, Table2 } from '@lucide/vue';
+import { Lock, Minus, Pencil, Plus, Table2 } from '@lucide/vue';
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -64,9 +63,6 @@ const STATS = [
 <template>
   <div class="flex h-full min-h-0 flex-col gap-4 overflow-auto px-8 pt-7 pb-8" data-testid="snapshotDiff.tab">
     <CommonPageHeader :menu-label="t('snapshotDiff.tab.title')">
-      <template #lead>
-        <CommonIconTile :size="44" applet="database"><ArrowLeftRight aria-hidden="true" /></CommonIconTile>
-      </template>
       <template #title>{{ t('snapshotDiff.tab.title') }}</template>
       <template #status>
         <div class="flex flex-wrap items-center gap-2">
