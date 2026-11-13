@@ -12,23 +12,13 @@ import { computed, shallowRef, useId, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { formatCount } from '#app/applets/database/features/query/composables/display';
-import {
-  costliest,
-  flatten,
-  formatCost,
-  formatMs,
-  highlightsByNode,
-  measureOf,
-  relationName,
-  selfTimeMs,
-  share,
-  type PlanRow,
-  type WidthBy,
-} from '../model';
+import { costliest, flatten, highlightsByNode, measureOf, share, type PlanRow, type WidthBy } from '../model';
+import { stepWords } from '../words';
 import HighlightPill from './HighlightPill.vue';
 
-// The plan as a tree (WP 5.9 plan Task F1b): a virtualised WAI-ARIA treegrid, one row per step with its table, rows,
-// loops, time and cost, and a bar for its share of the whole. Focus stays on the grid and aria-activedescendant names
+// The plan as a tree (WP 5.9 plan Task F1b; UI-15, board NebPlan): a virtualised WAI-ARIA treegrid, one row per step
+// leading with what it does in words (words.ts), then its rows and a bar for its share of the whole, the costliest in
+// amber. The engine's step names, loops, times and costs are in the details panel and the Text view. Focus stays on the grid and aria-activedescendant names
 // the current row: ↑ ↓ move, → ← expand and collapse (← on a leaf goes to its parent), Home and End, Enter or Space
 // selects, and the context-menu key opens the row's menu. Every step starts expanded. The grid is its own scroll
 // element, so the region that scrolls is the one the keyboard focuses.
@@ -47,9 +37,9 @@ const emit = defineEmits<{
 const { t } = useI18n();
 const prefix = useId();
 
-const ROW = 28;
+const ROW = 32;
 // The columns keep their widths and the tree scrolls sideways when the area is narrower.
-const COLUMNS = 'grid-cols-[minmax(11rem,1fr)_8rem_5rem_6.5rem_4rem_8.5rem_4.5rem_6.5rem]';
+const COLUMNS = 'grid-cols-[minmax(16rem,1fr)_9rem_9rem]';
 
 const collapsed = shallowRef<ReadonlySet<string>>(new Set());
 const cursor = shallowRef<string>(props.selected ?? props.plan.root.id);
@@ -144,13 +134,18 @@ function onKeydown(event: KeyboardEvent): void {
   event.preventDefault();
 }
 
-const dash = '—';
-const count = (n: number | null): string => (n === null ? dash : formatCount(n));
-function time(node: ExplainNode): string {
-  const self = selfTimeMs(node);
-  return node.actualTimeMs === null || self === null
-    ? dash
-    : `${formatMs(self)} / ${formatMs(node.actualTimeMs)}`;
+/** What the step does, in words (UI-15, board NebPlan); its engine name is the tooltip and in the details. */
+function words(node: ExplainNode): string {
+  const { key, params } = stepWords(node);
+  return t(`query.plan.step.${key}`, params);
+}
+/** The rows it gave: measured under ANALYZE, else the estimate. */
+function rowsText(node: ExplainNode): string {
+  if (node.actualRows !== null)
+    return t('query.plan.step.rows', { n: formatCount(node.actualRows) }, node.actualRows);
+  if (node.estimatedRows !== null)
+    return t('query.plan.step.rowsAbout', { n: formatCount(node.estimatedRows) }, node.estimatedRows);
+  return '';
 }
 /** The costliest step's bar is amber (UI-15, board NebPlan); every other bar is ink. */
 const hottest = computed(() => costliest(props.plan, props.widthBy)?.node.id ?? null);
@@ -173,23 +168,18 @@ const percent = (node: ExplainNode): string => `${Math.round(share(node, measure
       >
         <div
           role="none"
-          class="relative min-w-[58rem]"
+          class="relative min-w-[36rem]"
           :style="{ height: `${virtualizer.getTotalSize()}px` }"
         >
           <div
             role="row"
             aria-rowindex="1"
-            class="border-line text-text-3 bg-background sticky top-0 z-10 grid items-center gap-2 border-b px-2 text-xs"
+            class="border-line text-text-3 bg-background sticky top-0 z-10 grid items-center gap-3 border-b px-3 text-xs"
             :class="COLUMNS"
             :style="{ height: `${ROW}px` }"
           >
-            <span role="columnheader">{{ t('query.plan.column.operation') }}</span>
-            <span role="columnheader">{{ t('query.plan.column.relation') }}</span>
-            <span role="columnheader" class="text-right">{{ t('query.plan.column.estimated') }}</span>
+            <span role="columnheader">{{ t('query.plan.step.column') }}</span>
             <span role="columnheader" class="text-right">{{ t('query.plan.column.actual') }}</span>
-            <span role="columnheader" class="text-right">{{ t('query.plan.column.loops') }}</span>
-            <span role="columnheader" class="text-right">{{ t('query.plan.column.time') }}</span>
-            <span role="columnheader" class="text-right">{{ t('query.plan.column.cost') }}</span>
             <span role="columnheader">{{ t(`query.plan.widthBy.${measure}`) }}</span>
           </div>
 
@@ -202,10 +192,10 @@ const percent = (node: ExplainNode): string => `${Math.round(share(node, measure
             :aria-expanded="row.hasChildren ? !collapsed.has(row.node.id) : undefined"
             :aria-selected="selected === row.node.id"
             :aria-rowindex="index + 2"
-            class="absolute top-0 left-0 grid w-full cursor-default items-center gap-2 px-2 select-none"
+            class="absolute top-0 left-0 grid w-full cursor-default items-center gap-3 px-3 select-none"
             :class="[
               COLUMNS,
-              selected === row.node.id ? 'bg-accent text-text' : 'text-text-2 hover:bg-accent',
+              selected === row.node.id ? 'bg-accent text-text' : 'text-text hover:bg-accent',
               cursor === row.node.id ? 'ring-ring ring-1 ring-inset' : '',
             ]"
             :style="{ height: `${ROW}px`, transform: `translateY(${start}px)` }"
@@ -215,51 +205,35 @@ const percent = (node: ExplainNode): string => `${Math.round(share(node, measure
           >
             <div
               role="gridcell"
-              class="flex min-w-0 items-center gap-1"
-              :style="{ paddingLeft: `${row.depth * 14}px` }"
+              class="flex min-w-0 items-center gap-1.5"
+              :style="{ paddingLeft: `${row.depth * 16}px` }"
             >
               <ChevronRight
-                class="size-3.5 shrink-0 transition-transform motion-reduce:transition-none"
+                class="text-text-3 size-3.5 shrink-0 transition-transform motion-reduce:transition-none"
                 :class="[row.hasChildren ? '' : 'invisible', collapsed.has(row.node.id) ? '' : 'rotate-90']"
                 aria-hidden="true"
                 @click.stop="setCollapsed(row.node.id, !collapsed.has(row.node.id))"
               />
-              <span class="text-text truncate" :title="row.node.detail ?? undefined">{{
-                row.node.type
-              }}</span>
-              <template v-for="highlight in highlights.get(row.node.id) ?? []" :key="highlight.kind">
-                <HighlightPill
-                  v-if="highlight.kind !== 'estimateMiss'"
-                  :highlight="highlight"
-                  :testid="`query.plan.highlight.${row.node.id}.${highlight.kind}`"
-                  :selected-row="selected === row.node.id"
-                />
-              </template>
+              <span
+                class="truncate"
+                translate="no"
+                :title="row.node.detail ? `${row.node.type}: ${row.node.detail}` : row.node.type"
+                :data-testid="`query.plan.words.${row.node.id}`"
+                >{{ words(row.node) }}</span
+              >
+              <HighlightPill
+                v-for="highlight in highlights.get(row.node.id) ?? []"
+                :key="highlight.kind"
+                :highlight="highlight"
+                :testid="`query.plan.highlight.${row.node.id}.${highlight.kind}`"
+                :selected-row="selected === row.node.id"
+              />
             </div>
-            <div role="gridcell" class="truncate">{{ relationName(row.node.relation) }}</div>
-            <div role="gridcell" class="text-right font-mono tabular-nums">
-              {{ count(row.node.estimatedRows) }}
+            <div role="gridcell" class="text-text-2 truncate text-right tabular-nums">
+              {{ rowsText(row.node) }}
             </div>
-            <div role="gridcell" class="flex items-center justify-end gap-1 font-mono tabular-nums">
-              <template v-for="highlight in highlights.get(row.node.id) ?? []" :key="highlight.kind">
-                <HighlightPill
-                  v-if="highlight.kind === 'estimateMiss'"
-                  :highlight="highlight"
-                  :testid="`query.plan.highlight.${row.node.id}.${highlight.kind}`"
-                  :selected-row="selected === row.node.id"
-                />
-              </template>
-              {{ count(row.node.actualRows) }}
-            </div>
-            <div role="gridcell" class="text-right font-mono tabular-nums">{{ count(row.node.loops) }}</div>
-            <div role="gridcell" class="truncate text-right font-mono tabular-nums">
-              {{ time(row.node) }}
-            </div>
-            <div role="gridcell" class="text-right font-mono tabular-nums">
-              {{ row.node.totalCost === null ? dash : formatCost(row.node.totalCost) }}
-            </div>
-            <div role="gridcell" class="flex items-center gap-1.5">
-              <span class="bg-surface-2 h-1.5 min-w-0 flex-1 overflow-hidden rounded-full" aria-hidden="true">
+            <div role="gridcell" class="flex items-center gap-2">
+              <span class="bg-surface-2 h-1 min-w-0 flex-1 overflow-hidden rounded-full" aria-hidden="true">
                 <span
                   class="block h-full rounded-full"
                   :class="row.node.id === hottest ? 'bg-warning' : 'bg-text'"
@@ -267,7 +241,7 @@ const percent = (node: ExplainNode): string => `${Math.round(share(node, measure
                   :style="{ width: percent(row.node) }"
                 />
               </span>
-              <span class="w-9 text-right font-mono text-xs tabular-nums">{{ percent(row.node) }}</span>
+              <span class="w-9 text-right text-xs tabular-nums">{{ percent(row.node) }}</span>
             </div>
           </div>
         </div>

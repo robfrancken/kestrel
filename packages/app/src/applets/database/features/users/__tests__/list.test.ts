@@ -21,19 +21,19 @@ describe('the account list', () => {
   it('marks the connection’s own account, and filters and searches', async () => {
     app = await mountUsers();
     const tab = await openUsers(app);
-    expect(rowOf('shop_ro')?.textContent).toContain('You');
+    expect(rowOf('shop_ro')?.textContent).toContain('· you');
     tab.update({ filter: 'roles' });
     await flushPromises();
     expect(byTestId('users.list.row').every((row) => row.textContent?.includes('Role'))).toBe(true);
     tab.update({ filter: 'all' });
     tab.search.value = 'shop_a';
     await flushPromises();
-    expect(byTestId('users.list.row').map((row) => row.textContent?.trim().split(/\s/)[0])).toEqual([
-      'shop_app',
-    ]);
+    expect(
+      byTestId('users.list.row').map((row) => row.querySelector('[translate="no"]')?.textContent?.trim()),
+    ).toEqual(['shop_app']);
   });
 
-  it('marks the selected account with the selection bar, not a fill, so its pills keep their contrast', async () => {
+  it('marks the selected account with the selection bar, not a fill, so its text keeps its contrast', async () => {
     app = await mountUsers();
     await openUsers(app);
     rowOf('shop_app')?.click();
@@ -169,16 +169,17 @@ describe('the attributes', () => {
     expect(inert('users.attributes.drop')).toBe(false);
   });
 
-  it('says why Review changes is disabled, and drops the reason once a change is staged', async () => {
+  it('shows Review N changes as the main button once a change is staged (UI-15)', async () => {
     app = await mountUsers();
     const tab = await openUsers(app);
-    expect(reasonOf('users.toolbar.review')).toBe('No changes to review');
+    expect(byTestId('users.toolbar.review')).toEqual([]);
     tab.select({ name: 'shop_app' });
     await settle(10);
     one('users.attributes.canLogin').click();
     await flushPromises();
     expect(reasonOf('users.toolbar.review')).toBeNull();
     expect(inert('users.toolbar.review')).toBe(false);
+    expect(one('users.toolbar.review').textContent).toContain('Review 1 change');
   });
 
   it('says why Add role and Add setting are disabled until there is something to add', async () => {

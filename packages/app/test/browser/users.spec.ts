@@ -36,7 +36,7 @@ test('stages an attribute and a password, reviews them masked, and applies after
   await openConnection(page, 'prod-eu', PROD_EU);
   await runFromPalette(page, 'Users & roles');
 
-  await expect(account(page, 'shop_ro')).toContainText('You');
+  await expect(account(page, 'shop_ro')).toContainText('· you');
   await account(page, 'shop_app').click();
   await page.locator('[data-testid="users.attributes.field"][data-key="createdb"]').click();
   await page.getByTestId('users.attributes.setPassword').click();

@@ -93,7 +93,7 @@ test('exports the whole diagram as SVG through the browser prompt, and copies it
   await expect(page.getByTestId('erDiagram.root')).toHaveAttribute('data-status', 'ready');
 
   // A browser has no save dialog, so a prompt asks for the path; the mock core keeps the file.
-  await page.getByTestId('erDiagram.toolbar.export').click();
+  await page.getByTestId('erDiagram.toolbar.more').click();
   await page.getByTestId('erDiagram.export.svgWhole').click();
   const input = page.getByTestId('shell.dialog.input');
   await expect(input).toBeVisible();
@@ -101,7 +101,7 @@ test('exports the whole diagram as SVG through the browser prompt, and copies it
   await page.getByTestId('shell.dialog.confirm').click();
   await expect(page.getByText('Exported the diagram to /home/me/app-diagram.svg')).toBeVisible();
 
-  await page.getByTestId('erDiagram.toolbar.copy').click();
+  await page.getByTestId('erDiagram.toolbar.more').click();
   await page.getByTestId('erDiagram.copy.mermaid').click();
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toMatch(/^erDiagram\n/);
   const text = await page.evaluate(() => navigator.clipboard.readText());

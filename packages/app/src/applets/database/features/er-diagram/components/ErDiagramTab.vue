@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import {
-  CommonAlert,
-  CommonAlertDescription,
   CommonButton,
+  CommonNotice,
   CommonResizableHandle,
   CommonResizablePanel,
   CommonResizablePanelGroup,
@@ -17,14 +16,16 @@ import { createSession } from '../composables/session';
 import { useErDiagramStore } from '../stores/diagram';
 import type { ErDiagramPayload } from '../types';
 import DiagramCanvas from './DiagramCanvas.vue';
+import DiagramControls from './DiagramControls.vue';
 import DiagramToolbar from './DiagramToolbar.vue';
 import TableDetails from './TableDetails.vue';
 import TableList from './TableList.vue';
 import TablePicker from './TablePicker.vue';
 
-// The ER diagram tab (WP 5.8 plan §2.6, §2.10): the toolbar, then the table list, the canvas and the focused table's
+// The ER diagram tab (WP 5.8 plan §2.6, §2.10; UI-15, board NebER): the page header, then the table list, the canvas and the focused table's
 // details, or the state the diagram is in: counting and reading (with Cancel), an empty schema, one too big to draw
-// whole (the picker), cancelled, failed (with Retry). A banner says when the schema changed since.
+// whole (the picker), cancelled, failed (with Retry). A notice says when the schema changed since; the zoom, Fit and
+// Re-layout float at the bottom right.
 const props = defineProps<{ tab: { id: string; connectionId: string | null; payload: ErDiagramPayload } }>();
 const { t } = useI18n();
 const shell = useShell();
@@ -69,19 +70,16 @@ function createTable(): void {
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 flex-col" data-testid="erDiagram.root" :data-status="status">
+  <div class="relative flex h-full min-h-0 flex-col" data-testid="erDiagram.root" :data-status="status">
     <DiagramToolbar :session="session" />
-    <CommonAlert v-if="changed" class="mx-3 mt-2 flex items-center gap-3" data-testid="erDiagram.changed">
-      <CommonAlertDescription class="flex-1">{{ t('erDiagram.changed.message') }}</CommonAlertDescription>
-      <CommonButton
-        size="sm"
-        variant="outline"
-        data-testid="erDiagram.changed.reload"
-        @click="session.load()"
-      >
-        {{ t('erDiagram.changed.reload') }}
-      </CommonButton>
-    </CommonAlert>
+    <CommonNotice v-if="changed" tone="needsYou" class="mx-6 mb-2" data-testid="erDiagram.changed">
+      {{ t('erDiagram.changed.message') }}
+      <template #action>
+        <CommonButton variant="outline" data-testid="erDiagram.changed.reload" @click="session.load()">
+          {{ t('erDiagram.changed.reload') }}
+        </CommonButton>
+      </template>
+    </CommonNotice>
 
     <div
       v-if="busy"
@@ -150,6 +148,7 @@ function createTable(): void {
         <TableDetails :session="session" />
       </CommonResizablePanel>
     </CommonResizablePanelGroup>
+    <DiagramControls :session="session" class="absolute right-4 bottom-4 z-10" />
     <p class="sr-only" role="status" aria-live="polite">{{ announced }}</p>
   </div>
 </template>

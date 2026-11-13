@@ -204,6 +204,11 @@ describe('From template… in the tab', () => {
     app = await mountUsers();
     const tab = await openUsers(app);
     const sent = vi.spyOn(app.transport(), 'send');
+    // UI-15: From a template… sits in the header's ··· menu.
+    const more = one('users.header.more');
+    more.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+    more.click();
+    await until(() => byTestId('users.toolbar.template').length > 0);
     one('users.toolbar.template').click();
     await until(() => byTestId('users.template.dialog').length > 0);
     // The scope is the privileges view's: it loads when the dialog opens.

@@ -10,9 +10,9 @@ Choose **Server activity** in the **Connection** menu, from the connection's rig
 
 ## Sessions, locks and the server
 
-**View** switches between three lists:
+The line under the title counts the sessions and how many are waiting. **Sessions**, **Locks** and **Server** switch between three lists:
 
-- **Sessions:** every connection to the server, with what it is running and for how long. A session waiting for another one is shown under it. **Hide idle**, **Hide background** and **Hide {brand}'s sessions** keep the list short.
+- **Sessions:** every connection to the server, its user, what it's doing in words ("Running · 14 s", "Waiting for 412 · 9 s", "Idle in a transaction · 3 min") and its statement. Its database, client and application are in the details. A session waiting for another one is shown under it. **Hide idle**, **Hide background** and **Hide {brand}'s sessions** keep the list short.
 - **Locks:** the locks held and waited for. **Only waiting** shows just the ones holding someone up.
 - **Server:** the version, how long it has been up, connections, replication and SSL, and its **Variables** and **Status counters**.
 

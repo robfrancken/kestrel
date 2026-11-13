@@ -542,6 +542,33 @@
         "scanTime": "Most of the time ({share}) goes to reading every row of {table}. An index on the columns it filters by would let it jump straight to the rows it needs.",
         "scanCost": "Most of the estimated cost ({share}) is reading every row of {table}. An index on the columns it filters by would let it jump straight to the rows it needs.",
         "step": "{type} on {table}"
+      },
+      "step": {
+        "scanAll": "Read every row of {table}",
+        "scanAllKeep": "Read every row of {table}, keep {cond}",
+        "lookup": "Look up {table} by index",
+        "lookupWhere": "Look up {table} where {cond}",
+        "read": "Read {table}",
+        "join": "Join the rows",
+        "joinOn": "Join on {cond}",
+        "sort": "Sort the rows",
+        "sortBy": "Sort by {cond}",
+        "group": "Add up the rows",
+        "groupBy": "Add up the rows by {cond}",
+        "hash": "Build a lookup of the rows",
+        "limit": "Keep the first rows",
+        "write": "Change the rows",
+        "writeIn": "Change rows in {table}",
+        "unique": "Remove duplicate rows",
+        "append": "Put the results together",
+        "materialize": "Keep the rows in memory",
+        "gather": "Collect the parallel workers' rows",
+        "query": "Run the query",
+        "other": "{type}",
+        "rows": "{n} row | {n} rows",
+        "rowsAbout": "about {n} row | about {n} rows",
+        "column": "Step",
+        "share": "Share"
       }
     },
     "params": {

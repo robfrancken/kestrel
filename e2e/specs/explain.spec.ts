@@ -34,7 +34,7 @@ test.describe('on SQLite', () => {
     await editor.type("SELECT * FROM suite_big WHERE v = 'v42'");
     await page.keyboard.press('ControlOrMeta+Alt+E');
     await plan.shown();
-    const scan = plan.row('suite_big').filter({ hasText: /SCAN/ });
+    const scan = plan.row(/Read every row of \S*suite_big/);
     await expect(scan).toBeVisible();
     await expect(plan.highlight(scan, 'seqScanLarge')).toBeVisible();
     await expect(plan.summary).toContainText('Estimated, without running it');
