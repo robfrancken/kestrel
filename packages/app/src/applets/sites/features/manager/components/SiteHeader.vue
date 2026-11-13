@@ -1,9 +1,18 @@
 <script setup lang="ts">
 import type { Project, Site } from '@suite/contracts';
-import { CommonButton, CommonDropdownMenuItem, CommonPageHeader, CommonStatusLine } from '@suite/ui-kit';
+import { Copy, Globe } from '@lucide/vue';
+import {
+  CommonBadge,
+  CommonButton,
+  CommonChip,
+  CommonDropdownMenuItem,
+  CommonIconTile,
+  CommonPageHeader,
+} from '@suite/ui-kit';
 import { computed } from 'vue';
-import { I18nT, useI18n } from 'vue-i18n';
+import { useI18n } from 'vue-i18n';
 
+import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
 import ShortcutHint from '#app/shared/components/ShortcutHint.vue';
 import { useShell } from '#app/shell/use-shell';
 import {
@@ -23,16 +32,14 @@ import AlsoServedBy from './AlsoServedBy.vue';
 import SharePill from './SharePill.vue';
 import SiteNotice from './SiteNotice.vue';
 
-// The shown site's header (local sites design §11.1; UI design pass, UI-6 board "OutSite"): the name, one sentence of
-// state ("Running at shop.localhost:8180", the address copied on click) with the shared pill while a share is on,
-// Stop or Start beside exactly one primary button (Start site when nothing serves, Open in browser once it does),
-// and a ··· menu with Restart, Share… (while it serves, Phase 3 plan §3.4), Compare with the server… (§3.5), Run a
-// branch… (a Project's main site, Phase 2), Tinker in the code applet (§4.6, while its command exists) and Open the
-// folder. A site suspended while idle says so under its state. Under the header, the other tools serving the folder,
-// and the page's one notice. `back` shows "← name" above the title
-// on the details view.
-const props = defineProps<{ site: Site; project: Project | null; back?: boolean }>();
-const emit = defineEmits<{ back: [] }>();
+// The shown site's header (local sites design §11.1; UI design pass, board OutSite v2): a sites tile, the name, then its
+// state as a badge, its address (copied on click) with the shared pill while a share is on, and its facts as chips:
+// PHP and Node, the kind, and its environment's badge. On the right, Stop or Start beside exactly one primary button
+// (Start site when nothing serves, Open in browser once it does), and a ··· menu with Restart, Share… (while it serves,
+// Phase 3 plan §3.4), Compare with the server… (§3.5), Run a branch… (a Project's main site, Phase 2), Tinker in the
+// code applet (§4.6, while its command exists) and Open the folder. A site suspended while idle says so under its
+// state. Under the header, the other tools serving the folder, and the page's one notice.
+const props = defineProps<{ site: Site; project: Project | null }>();
 const { t } = useI18n();
 const ctx = useShell();
 const store = useSitesStore();
@@ -51,6 +58,12 @@ function compare(): void {
 const live = computed(() => (shareActive(props.site.share) ? props.site.share : null));
 
 const state = computed(() => props.site.runtime.state);
+const php = computed(() => props.site.php.runtime);
+const usesPhp = computed(() => props.site.kind === 'laravel' || props.site.kind === 'php');
+const node = computed(() => props.site.node?.runtime ?? null);
+const environment = computed(
+  () => props.project?.environments.find((env) => env.key === props.site.environmentKey) ?? null,
+);
 const primary = computed(() => primaryAction(props.site));
 const canShare = computed(() => !live.value && state.value === 'running' && props.site.directUrl !== null);
 const canRunBranch = computed(() => props.site.branch === null && props.site.projectId !== null);
@@ -60,45 +73,51 @@ const tinker = computed(() => available(tinkerOf(props.site), (id) => ctx.comman
 <template>
   <div class="grid gap-4">
     <CommonPageHeader :menu-label="t('sites.header.more', { name: site.name })" data-testid="sites.header">
-      <template v-if="back" #breadcrumb>
-        <button
-          type="button"
-          class="focus-visible:ring-ring rounded-sm outline-none hover:underline focus-visible:ring-2"
-          data-testid="sites.tabs.overview"
-          @click="emit('back')"
-        >
-          {{ t('sites.overview.back', { name: site.name }) }}
-        </button>
-      </template>
       <template #title>
-        <span class="block truncate" data-testid="sites.header.name">{{ site.name }}</span>
+        <span class="flex min-w-0 items-center gap-3.5">
+          <CommonIconTile applet="sites" :size="44"><Globe aria-hidden="true" /></CommonIconTile>
+          <span
+            class="block truncate text-[calc(var(--suite-ui-font-size)*22/14)]"
+            data-testid="sites.header.name"
+            >{{ site.name }}</span
+          >
+        </span>
       </template>
       <template #status>
-        <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          <CommonStatusLine :tone="stateTone(state)" class="text-[calc(var(--suite-ui-font-size)*15/14)]">
-            <I18nT v-if="site.url" keypath="sites.header.status.at" tag="span" scope="global">
-              <template #state>
-                <span data-testid="sites.header.state">{{ t(`sites.state.${state}`) }}</span>
-              </template>
-              <template #url>
-                <button
-                  type="button"
-                  class="focus-visible:ring-ring text-text decoration-text/25 hover:decoration-text rounded-sm underline underline-offset-3 outline-none focus-visible:ring-2"
-                  :title="t('sites.header.copyUrl', { url: site.url })"
-                  data-testid="sites.header.url"
-                  @click="copyUrl(site.url)"
-                >
-                  {{ site.url }}
-                </button>
-              </template>
-            </I18nT>
-            <span v-else data-testid="sites.header.state">{{ t(`sites.state.${state}`) }}</span>
-          </CommonStatusLine>
+        <div class="mt-1 flex min-w-0 flex-wrap items-center gap-2 pl-[58px]">
+          <CommonBadge :tone="stateTone(state)" data-testid="sites.header.state">{{
+            t(`sites.state.${state}`)
+          }}</CommonBadge>
+          <button
+            v-if="site.url"
+            type="button"
+            class="focus-visible:ring-ring text-text decoration-text/25 hover:decoration-text inline-flex items-center gap-1 rounded-sm text-xs underline underline-offset-3 outline-none focus-visible:ring-2"
+            :title="t('sites.header.copyUrl', { url: site.url })"
+            data-testid="sites.header.url"
+            @click="copyUrl(site.url)"
+          >
+            {{ site.url }}<Copy class="text-text-3 size-3" aria-hidden="true" />
+          </button>
           <SharePill v-if="live" :site="site" :share="live" />
+          <CommonChip v-if="usesPhp" data-testid="sites.header.php">{{
+            php
+              ? t('sites.header.php', { version: php.version, source: t(`sites.source.${php.source}`) })
+              : t('sites.header.noPhp')
+          }}</CommonChip>
+          <CommonChip v-if="node" data-testid="sites.overview.node">{{
+            t('sites.overview.node', { version: node.version })
+          }}</CommonChip>
+          <CommonChip data-testid="sites.header.kind">{{ t(`sites.kind.${site.kind}`) }}</CommonChip>
+          <EnvironmentBadge
+            v-if="environment"
+            :environment="environment.tag"
+            :label="environment.name"
+            data-testid="sites.header.environment"
+          />
         </div>
         <p
           v-if="site.runtime.suspended"
-          class="text-text-3 mt-1 text-sm"
+          class="text-text-3 mt-1 pl-[58px] text-xs"
           data-testid="sites.header.suspended"
         >
           {{ t('sites.header.suspended') }}

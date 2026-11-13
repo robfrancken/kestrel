@@ -8,15 +8,16 @@ import {
   mountSites,
   openMenu,
   showSites,
+  showTab,
   textOf,
   until,
   waitFor,
   type TestApp,
 } from './helpers';
 
-// UI-6 (UI design pass, board "OutSite"): the site page reads "Running at …" with one notice, "What's running" and
-// "What it uses" in words, and a footer line; the ··· menu holds Restart, Share, Compare with the server, Run a branch,
-// Tinker and Open the folder; "Logs, requests and details" opens the tabs, and "← name" comes back.
+// Board OutSite v2: the site page's header shows its state as a badge, its address and its facts as chips, with one
+// notice; the tabs are a segmented control, the Overview first, with the processes as cards and what it uses as pills;
+// the ··· menu holds Restart, Share, Compare with the server, Run a branch, Tinker and Open the folder.
 
 let app: TestApp | null = null;
 afterEach(() => {
@@ -26,27 +27,30 @@ afterEach(() => {
 });
 
 describe('the site page', () => {
-  it('says where the site runs in words, with what runs and what it uses', async () => {
+  it('shows its state as a badge with its address and facts, what runs and what it uses (board OutSite v2)', async () => {
     app = await mountSites();
     await showSites(app);
     await until(() => textOf('sites.header.state') === 'Running');
+    expect(byTestId('sites.header.state')?.getAttribute('data-tone')).toBe('success');
+    expect(textOf('sites.header.url')).toBe('http://shop.localhost:8180');
+    expect(byTestId('sites.header.kind')?.getAttribute('data-slot')).toBe('chip');
     expect(
-      byTestId('sites.header')?.querySelector('[data-slot="page-header-status"]')?.textContent,
-    ).toContain('Running at http://shop.localhost:8180');
+      byTestId('sites.header')?.querySelector('[data-slot="icon-tile"]')?.getAttribute('data-applet'),
+    ).toBe('sites');
     expect(textOf('sites.process.web')).toContain('The web server');
     expect(textOf('sites.process.web.state')).toBe('Running');
     await waitFor('sites.overview.uses');
     expect(textOf('sites.overview.uses')).toContain('Its database');
-    expect(textOf('sites.overview.footer')).toContain('Logs, requests and details');
   });
 
-  // UI-12 item 7: a process row reads as a sentence with its action; the command, port, uptime and last lines fold
-  // under its Details.
-  it('says each process as a sentence, with its command under Details', async () => {
+  // Board OutSite v2: a process is a card with its name, its command and port in brief, and its state as a badge; the
+  // full command, port, uptime and last lines fold under its Details.
+  it('shows each process as a card, with its full command under Details', async () => {
     app = await mountSites();
     await showSites(app);
     await until(() => textOf('sites.process.web.state') === 'Running');
-    expect(textOf('sites.process.web.summary')).toMatch(/^The web server\s*·\s*Running$/);
+    expect(textOf('sites.process.web.summary')).toMatch(/^The web server.*artisan/);
+    expect(byTestId('sites.process.web.state')?.getAttribute('data-slot')).toBe('badge');
     expect(byTestId('sites.process.web')?.querySelector('code')).toBeNull();
     expect(byTestId('sites.process.web.port')).toBeNull();
     const toggle = await waitFor('sites.process.web.details.toggle');
@@ -84,17 +88,27 @@ describe('the site page', () => {
     expect(reveal).toHaveBeenCalledWith(useManagerUiStore().shown?.rootPath);
   });
 
-  it('opens the details from the footer, and comes back to the page', async () => {
+  it('shows its tabs as a segmented control, the Overview first', async () => {
     app = await mountSites();
     await showSites(app);
-    await click('sites.overview.details');
-    await waitFor('sites.tabs.logs');
-    expect(byTestId('sites.overview')).toBeNull();
-    expect(useManagerUiStore().tab).toBe('logs');
-    expect(textOf('sites.tabs.overview')).toBe('← shop');
-    await click('sites.tabs.overview');
     await waitFor('sites.overview');
-    expect(byTestId('sites.tabs.logs')).toBeNull();
+    const list = (await waitFor('sites.tabs.overview')).closest('[data-variant]');
+    expect(list?.getAttribute('data-variant')).toBe('segmented');
+    const tabs = [...(list?.querySelectorAll<HTMLElement>('[data-testid^="sites.tabs."]') ?? [])].map(
+      (tab) => tab.dataset['testid'],
+    );
+    expect(tabs.slice(0, 5)).toEqual([
+      'sites.tabs.overview',
+      'sites.tabs.logs',
+      'sites.tabs.requests',
+      'sites.tabs.services',
+      'sites.tabs.recipe',
+    ]);
+    await showTab('logs');
+    expect(useManagerUiStore().tab).toBe('logs');
+    expect(byTestId('sites.overview')).toBeNull();
+    await showTab('overview');
+    await waitFor('sites.overview');
   });
 
   it('runs a branch from the menu, in the short dialog with its database as cards', async () => {

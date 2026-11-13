@@ -122,9 +122,6 @@
         "at": "Also served by {tool} at {url}",
         "only": "Also served by {tool}"
       },
-      "status": {
-        "at": "{state} at {url}"
-      },
       "more": "More for {name}",
       "openFolder": "Open the folder"
     },
@@ -171,9 +168,7 @@
       "branchDatabase": "Its own database, “{name}”",
       "node": "Node {version}",
       "checksPass": "{n} check passes | {n} checks pass",
-      "checksSome": "{ok} of {total} checks pass",
-      "details": "Logs, requests and details",
-      "back": "← {name}"
+      "checksSome": "{ok} of {total} checks pass"
     },
     "uptime": {
       "seconds": "{n} s",

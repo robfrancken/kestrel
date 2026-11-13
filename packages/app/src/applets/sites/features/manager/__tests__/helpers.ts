@@ -93,17 +93,8 @@ export function sidebarIds(section: 'project' | 'other'): string[] {
   );
 }
 
-/**
- * Shows a tab (UI-6): the Overview is the site page, back from the details by "← name"; the other tabs sit under the
- * footer's "Logs, requests and details". Reka's tab triggers activate on mousedown, not click.
- */
+/** Shows a tab (board OutSite v2: the tabs always show, the Overview first). Reka's triggers activate on mousedown. */
 export async function showTab(tab: SiteTab): Promise<void> {
-  if (tab === 'overview') {
-    if (byTestId('sites.overview') === null) await click('sites.tabs.overview');
-    await waitFor('sites.overview');
-    return;
-  }
-  if (byTestId(`sites.tabs.${tab}`) === null) await click('sites.overview.details');
   const trigger = await waitFor(`sites.tabs.${tab}`);
   trigger.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
   await flushPromises();
