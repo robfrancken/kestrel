@@ -477,11 +477,14 @@ describe('checks', () => {
     await click('deploy.toolbar.more');
     await click('deploy.toolbar.checks');
     await waitFor('deploy.checks.row.lock');
-    // UI design pass (board OrbChecks): the ones that don't pass first; those that pass fold into one line.
-    expect(textOf('deploy.checks.summary')).toMatch(/^\d+ of \d+ pass\. Checked just now\.$/);
-    expect(byTestId('deploy.checks.row.git')).toBeNull();
-    await click('deploy.checks.passed.toggle');
+    // UI design pass v2 (board OrbChecks): the ones that don't pass first as cards; the first four that pass in a list
+    // card, the rest folded into "N more pass".
+    expect(textOf('deploy.checks.summary')).toMatch(/^\d+ of \d+ pass$/);
+    expect(textOf('deploy.checks.checked')).toContain('Checked just now.');
     expect(textOf('deploy.checks.row.git')).toContain('git');
+    expect(byTestId('deploy.checks.row.disk')).toBeNull();
+    await click('deploy.checks.passed.toggle');
+    expect(textOf('deploy.checks.row.disk')).toContain('Free disk');
     expect(textOf('deploy.checks.row.lock.lock')).toContain('prepared');
     const broken = watchParams(app, 'deploy.lock.break');
     await click('deploy.checks.breakLock');
