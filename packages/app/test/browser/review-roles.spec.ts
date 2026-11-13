@@ -85,7 +85,16 @@ test('in design mode, overlays a mock-up on the review window and nudges it by k
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Shift+ArrowDown');
   await expect(page.getByTestId('review.overlay.offset')).toHaveText('1, 10 px');
-  await expect(page.getByTestId('review.overlay.difference')).toHaveCount(0);
+  // REVIEW-20 (#638): Difference blends the mock-up, and O hides it and shows it again, keeping its place.
+  await page.getByTestId('review.overlay.difference').click();
+  await expect(page.getByTestId('review.overlay.difference')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByTestId('review.overlay.normal')).toHaveAttribute('aria-checked', 'false');
+  await page.getByTestId('review.overlay.controls').focus();
+  await page.keyboard.press('o');
+  await expect(page.getByTestId('review.overlay.toggle')).toContainText('Show');
+  await expect(page.getByTestId('review.overlay.offset')).toHaveText('1, 10 px');
+  await page.keyboard.press('o');
+  await expect(page.getByTestId('review.overlay.toggle')).toContainText('Hide');
   await page.getByTestId('review.overlay.remove').click();
   await expect(page.getByTestId('review.overlay.opacity')).toHaveCount(0);
 });
