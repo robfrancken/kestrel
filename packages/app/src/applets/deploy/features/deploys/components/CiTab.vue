@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { DeployTarget } from '@suite/contracts';
-import { Check, Circle, Zap } from '@lucide/vue';
+import { Check, Circle } from '@lucide/vue';
 import {
   CommonBadge,
   CommonButton,
@@ -119,7 +119,6 @@ const canWrite = computed(
 <template>
   <div class="grid gap-6" data-testid="deploy.ci">
     <CommonCard class="flex-row items-start gap-3 px-4 py-4" data-testid="deploy.ci.row">
-      <CommonIconTile :size="44" applet="deploy"><Zap aria-hidden="true" /></CommonIconTile>
       <div class="grid min-w-0 flex-1 gap-1.5">
         <label id="deploy-ci-switch-label" for="deploy-ci-switch" class="text-text font-semibold">{{
           t('deploy.ci.switch', { branch: target.settings?.branch ?? '' })

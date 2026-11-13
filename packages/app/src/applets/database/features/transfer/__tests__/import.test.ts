@@ -74,9 +74,10 @@ describe('import wizard: file and preview', () => {
   it('starts on the file step and needs a path to continue', async () => {
     await openWizard(CONNECTION_IDS.prodEu);
     expect(byTestId('transfer.import.stage.file')?.getAttribute('aria-current')).toBe('step');
-    // UI-27 (board NebImport): the steps run across a card, under a header tile.
+    // UI-27 (board NebImport): the steps run across a card; no header tile, as a tool page isn't an object (UI design
+    // pass, "Icon tiles").
     expect(byTestId('transfer.import.step')?.closest('[data-slot="card"]')).not.toBeNull();
-    expect(byTestId('transfer.import.page')?.querySelector('[data-slot="icon-tile"]')).not.toBeNull();
+    expect(byTestId('transfer.import.page')?.querySelector('[data-slot="icon-tile"]')).toBeNull();
     expect(off('transfer.import.next')).toBe(true);
     await type('transfer.import.file', '/data/people.csv');
     expect(off('transfer.import.next')).toBe(false);

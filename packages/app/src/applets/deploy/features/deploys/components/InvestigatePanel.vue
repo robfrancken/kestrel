@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { DeployEnvChangedSince, DeployRun } from '@suite/contracts';
-import { Database, KeyRound, SquareTerminal } from '@lucide/vue';
+import { Database, SquareTerminal } from '@lucide/vue';
 import { CommonButton, CommonIconTile, CommonListCard, CommonListRow } from '@suite/ui-kit';
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -82,9 +82,6 @@ const lists = computed(() => {
       </template>
     </CommonListRow>
     <CommonListRow :title="t('deploy.run.investigate.envKeysRow')">
-      <template #lead>
-        <CommonIconTile :size="32" tone="neutral"><KeyRound aria-hidden="true" /></CommonIconTile>
-      </template>
       <template v-if="changed" #meta>
         <span
           class="text-text-2 grid gap-0.5 text-xs"

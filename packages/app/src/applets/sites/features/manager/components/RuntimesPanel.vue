@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ManagedRuntime } from '@suite/contracts';
-import { Cpu, Download, ShieldCheck, Trash2 } from '@lucide/vue';
+import { Download, ShieldCheck, Trash2 } from '@lucide/vue';
 import {
   CommonBadge,
   CommonButton,
@@ -10,7 +10,6 @@ import {
   CommonDialogDescription,
   CommonDialogHeader,
   CommonDialogTitle,
-  CommonIconTile,
   CommonProgress,
 } from '@suite/ui-kit';
 import { computed } from 'vue';
@@ -21,7 +20,6 @@ import {
   installPercent,
   installText,
   megabytes,
-  RUNTIME_TILES,
   runtimeGroups,
   runtimeKey,
   runtimeName,
@@ -29,8 +27,8 @@ import {
 } from '../composables/runtimes';
 import { useManagedStore } from '../stores/managed';
 
-// The runtimes panel (local sites Phase 3 plan §3.1; UI design pass v2, board OutRuntimes; a tile per runtime, its size
-// as a chip, Installed or In use as a badge): what {brand} can download for this computer, and what it has,
+// The runtimes panel (local sites Phase 3 plan §3.1; UI design pass v2, board OutRuntimes; each runtime's
+// size as a chip, Installed or In use as a badge): what {brand} can download for this computer, and what it has,
 // grouped by kind. An available build shows its exact size, its host and its licence before anything downloads; an
 // install shows its progress and can be cancelled; an installed runtime shows its disk use, an update when the
 // manifest has a newer build of its line, and Delete download…, which asks first and waits while a site or a native
@@ -71,7 +69,6 @@ function update(runtime: ManagedRuntime): void {
   <CommonDialog v-model:open="store.open">
     <CommonDialogContent v-if="store.open" class="sm:max-w-xl" data-testid="sites.runtimes.panel">
       <CommonDialogHeader class="flex-row items-start gap-3 text-left">
-        <CommonIconTile applet="sites" :size="40"><Cpu aria-hidden="true" /></CommonIconTile>
         <div class="grid min-w-0 gap-1">
           <CommonDialogTitle>{{ t('sites.runtimes.title') }}</CommonDialogTitle>
           <CommonDialogDescription>{{ t('sites.runtimes.description') }}</CommonDialogDescription>
@@ -91,9 +88,6 @@ function update(runtime: ManagedRuntime): void {
               :data-testid="id(runtime)"
             >
               <div class="flex items-center gap-3">
-                <CommonIconTile :size="32" :tone="RUNTIME_TILES[runtime.kind].tone"
-                  ><component :is="RUNTIME_TILES[runtime.kind].icon" aria-hidden="true"
-                /></CommonIconTile>
                 <div class="grid min-w-0 flex-1 justify-items-start gap-1">
                   <p class="text-text text-sm font-medium">{{ runtimeName(t, runtime) }}</p>
                   <CommonChip class="max-w-full">{{ details(runtime) }}</CommonChip>

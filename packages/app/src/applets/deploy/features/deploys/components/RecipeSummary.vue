@@ -1,34 +1,18 @@
 <script setup lang="ts">
 import type { DeployProjectSection } from '@suite/contracts';
-import {
-  Activity,
-  Clock,
-  Database,
-  FolderOpen,
-  GitBranch,
-  Layers,
-  Link,
-  Plus,
-  Rocket,
-  ShieldCheck,
-  SquareTerminal,
-  Upload,
-  type LucideIcon,
-} from '@lucide/vue';
+import { Plus } from '@lucide/vue';
 import {
   CommonBadge,
   CommonButton,
   CommonChip,
-  CommonIconTile,
   CommonListCard,
   CommonListRow,
   CommonMoreFold,
-  type CommonStatusTone,
 } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { recipeMore, recipeSummary, type SummaryRowKind } from '../composables/recipe-summary';
+import { recipeMore, recipeSummary } from '../composables/recipe-summary';
 import { useTargetsStore } from '../stores/targets';
 import { useDeployUiStore } from '../stores/ui';
 
@@ -59,25 +43,6 @@ const moreLabel = computed(() =>
   }),
 );
 
-const TILES: Readonly<Record<SummaryRowKind, { icon: LucideIcon; tone?: CommonStatusTone }>> = {
-  strategy: { icon: Rocket },
-  source: { icon: Upload },
-  repository: { icon: Link },
-  branch: { icon: GitBranch },
-  path: { icon: FolderOpen },
-  php: { icon: SquareTerminal },
-  step: { icon: SquareTerminal, tone: 'info' },
-  noSteps: { icon: SquareTerminal },
-  timeout: { icon: Clock },
-  migrate: { icon: Database, tone: 'info' },
-  keepReleases: { icon: Layers },
-  health: { icon: Activity, tone: 'success' },
-  smoke: { icon: ShieldCheck, tone: 'success' },
-  shared: { icon: FolderOpen },
-  beforeSwitch: { icon: SquareTerminal },
-  afterSwitch: { icon: SquareTerminal },
-  overrides: { icon: Layers },
-};
 const BADGES = {
   flagged: { key: 'deploy.recipe.summary.flagged', tone: 'warning' },
   rollsBack: { key: 'deploy.recipe.summary.rollsBack', tone: 'success' },
@@ -101,11 +66,6 @@ const BADGES = {
       <ul class="grid">
         <li v-for="row in group.rows" :key="row.id" :data-testid="`deploy.recipe.summary.${row.id}`">
           <CommonListRow :title="row.label">
-            <template #lead>
-              <CommonIconTile :size="30" :tone="TILES[row.kind].tone"
-                ><component :is="TILES[row.kind].icon" aria-hidden="true"
-              /></CommonIconTile>
-            </template>
             <template #trailing>
               <CommonChip
                 v-for="value in row.values"

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Site, SiteProcess } from '@suite/contracts';
-import { ChevronRight, Cog } from '@lucide/vue';
+import { ChevronRight } from '@lucide/vue';
 import {
   CommonBadge,
   CommonButton,
@@ -8,7 +8,6 @@ import {
   CommonCollapsible,
   CommonCollapsibleContent,
   CommonCollapsibleTrigger,
-  CommonIconTile,
 } from '@suite/ui-kit';
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -18,7 +17,7 @@ import { useShell } from '#app/shell/use-shell';
 import { commandLine, processActions, processNameKey, stateTone, uptime } from '../composables/view';
 import { useSitesStore } from '../stores/sites';
 
-// One card of the Overview's processes (local sites design §11.1; board OutSite v2; UI-12 item 7): a tile, the process
+// One card of the Overview's processes (local sites design §11.1; board OutSite v2; UI-12 item 7): the process
 // in words ("The queue worker", or the user's own key) with its command and port under it, and its state as a badge;
 // then where it comes from when that isn't detection (the recipe or the user's own, §10.1), and its own Start, Restart
 // or Stop: Start or Restart stays in view when it is stopped or crashed, and a running process's Restart and Stop show
@@ -83,7 +82,6 @@ const ACTION = {
     <CommonCard class="gap-0 px-[14px] py-3">
       <CommonCollapsible v-model:open="open" class="grid gap-2">
         <div class="flex min-w-0 items-center gap-2.5">
-          <CommonIconTile applet="sites" :size="32"><Cog aria-hidden="true" /></CommonIconTile>
           <span class="min-w-0 flex-1" :data-testid="`${id}.summary`">
             <span
               class="block truncate font-medium"
