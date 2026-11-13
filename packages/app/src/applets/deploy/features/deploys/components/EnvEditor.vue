@@ -1,7 +1,15 @@
 <script setup lang="ts">
 import type { DeployEnvChange, DeployEnvKeys, DeployTarget } from '@suite/contracts';
 import { KeyRound, Plus, Trash2, Undo2 } from '@lucide/vue';
-import { CommonBadge, CommonButton, CommonCard, CommonInput, CommonStatusLine } from '@suite/ui-kit';
+import {
+  CommonActionPill,
+  CommonBadge,
+  CommonButton,
+  CommonCard,
+  CommonChip,
+  CommonIconTile,
+  CommonInput,
+} from '@suite/ui-kit';
 import { computed, reactive, ref, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -11,8 +19,8 @@ import { envSummary, isEnvName, serverName, serverParams } from '../composables/
 import { useTargetsStore } from '../stores/targets';
 
 // The environment's .env (deploy Phase 2 plan §3.6, DEPLOY-18; UI design pass v2, board OrbEnvFile), write-only: each
-// key a row with its name, dots for its value, Set, Empty or Will change, and Change; the bar under the list says what
-// Write will do, with Undo. The Server sends each key's name and whether
+// key a row with its key tile, its name, dots for its value, Set, Empty or Will change as a badge, and Change; while
+// anything changes, the action pill says what Write will do, with Undo. The Server sends each key's name and whether
 // it is empty; a value is typed into a password field, lives only in this component until Save sends it (never in a
 // store), and is cleared once sent, whatever the core answers. What Save will do is said by key name only, as the
 // approval's summary is. Values never come back. Save names the Server it writes to, and asks first, listing them, when
@@ -158,13 +166,9 @@ async function save(): Promise<void> {
 <template>
   <section class="grid gap-3" data-testid="deploy.env">
     <div class="flex flex-wrap items-center gap-2">
-      <CommonBadge
-        v-if="keys"
-        variant="secondary"
-        class="min-w-0 font-mono font-normal break-all whitespace-normal"
-        data-testid="deploy.env.file"
-        >{{ keys.exists ? keys.file : t('deploy.env.noFile', { file: keys.file }) }}</CommonBadge
-      >
+      <CommonChip v-if="keys" mono class="min-w-0" data-testid="deploy.env.file">{{
+        keys.exists ? keys.file : t('deploy.env.noFile', { file: keys.file })
+      }}</CommonChip>
       <CommonButton
         v-if="!added"
         size="sm"
@@ -177,7 +181,7 @@ async function save(): Promise<void> {
         {{ t('deploy.env.add') }}
       </CommonButton>
     </div>
-    <CommonCard v-if="keys && keys.keys.length > 0" class="gap-0 overflow-hidden rounded-[14px] p-0">
+    <CommonCard v-if="keys && keys.keys.length > 0" class="gap-0 overflow-hidden p-0">
       <ul class="divide-line-faint grid divide-y" :aria-label="t('deploy.env.title')">
         <li
           v-for="key in keys.keys"
@@ -187,7 +191,9 @@ async function save(): Promise<void> {
           :data-testid="`deploy.env.key.${key.name}`"
         >
           <span class="flex flex-wrap items-center gap-3">
-            <KeyRound class="text-text-3 size-4 shrink-0" aria-hidden="true" />
+            <CommonIconTile :size="30" :tone="changed(key.name) ? 'warning' : 'neutral'"
+              ><KeyRound aria-hidden="true"
+            /></CommonIconTile>
             <code
               class="min-w-0 flex-1 font-mono text-[13px]"
               :class="removing.has(key.name) ? 'text-text-3 line-through' : 'text-text'"
@@ -196,9 +202,7 @@ async function save(): Promise<void> {
             <span v-if="!key.empty" class="text-text-3 font-mono tracking-widest" aria-hidden="true">{{
               t('deploy.env.dots')
             }}</span>
-            <CommonStatusLine :tone="stateOf(key).tone" class="text-xs">{{
-              stateOf(key).text
-            }}</CommonStatusLine>
+            <CommonBadge :tone="stateOf(key).tone">{{ stateOf(key).text }}</CommonBadge>
             <CommonButton
               v-if="values[key.name] === undefined && !removing.has(key.name)"
               size="sm"
@@ -237,7 +241,7 @@ async function save(): Promise<void> {
     </CommonCard>
     <p v-else-if="keys" class="text-text-2 text-sm">{{ t('deploy.env.none') }}</p>
     <p v-if="keys?.truncated" class="text-text-3 text-xs">{{ t('deploy.env.truncated') }}</p>
-    <CommonCard v-if="added" class="gap-1.5 rounded-[14px] px-4 py-3 text-xs">
+    <CommonCard v-if="added" class="gap-1.5 px-4 py-3 text-xs">
       <div class="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
         <CommonInput
           v-model="added.name"
@@ -265,34 +269,20 @@ async function save(): Promise<void> {
         {{ newProblem }}
       </p>
     </CommonCard>
-    <div
-      class="bg-surface-1 border-line sticky bottom-3 flex flex-wrap items-center gap-2 rounded-[14px] border px-4 py-2.5 shadow-sm"
-      data-testid="deploy.env.bar"
-    >
-      <span v-if="summary" class="text-text min-w-0 flex-1 text-sm" data-testid="deploy.env.summary">{{
-        summary
-      }}</span>
-      <span v-else class="text-text-3 min-w-0 flex-1 text-xs">{{ t('deploy.env.writeOnly') }}</span>
-      <CommonButton
-        v-if="changes.length > 0 || added"
-        size="sm"
-        variant="ghost"
-        data-testid="deploy.env.undo"
-        @click="undo"
-        >{{ t('deploy.env.undo') }}</CommonButton
-      >
-      <CommonButton
-        size="sm"
-        :disabled="newProblem !== null"
-        :disabled-reason="saveOff"
-        data-testid="deploy.env.save"
-        @click="save"
-        >{{ saveLabel }}</CommonButton
-      >
-    </div>
+    <p class="text-text-3 text-xs">{{ t('deploy.env.writeOnly') }}</p>
     <p v-if="saveOff" class="text-text-3 text-xs" data-testid="deploy.env.save.disabledReason">
       {{ saveOff }}
     </p>
-    <p v-if="summary" class="text-text-3 text-xs">{{ t('deploy.env.writeOnly') }}</p>
+    <CommonActionPill
+      v-if="summary"
+      class="sticky bottom-3 justify-self-center"
+      :action-label="saveLabel"
+      :undo-label="t('deploy.env.undo')"
+      data-testid="deploy.env.bar"
+      @undo="undo"
+      @action="save"
+    >
+      <span data-testid="deploy.env.summary">{{ summary }}</span>
+    </CommonActionPill>
   </section>
 </template>
