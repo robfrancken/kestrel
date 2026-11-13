@@ -111,7 +111,7 @@ test('shop’s Services tab lists the native MySQL its .env points at', async ({
   await page.getByTestId(`sites.sidebar.site.${SHOP}`).click();
   await siteTab(page, 'services');
   await expect(page.getByTestId('sites.services.native.mysql-8.4')).toContainText('MySQL 8.4');
-  await page.getByTestId('sites.services.native.open').click();
+  await page.getByTestId('sites.services.native.mysql-8.4.open').click();
   await expect(page.getByTestId('sites.native.panel')).toBeVisible();
 });
 
