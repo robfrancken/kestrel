@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CommonCheckbox, CommonLabel } from '@suite/ui-kit';
+import { CommonSwitch, CommonLabel } from '@suite/ui-kit';
 import { useI18n } from 'vue-i18n';
 
 import type { JsonState } from '#app/applets/database/features/transfer/composables/export-options';
@@ -11,11 +11,11 @@ const { t } = useI18n();
 
 <template>
   <div class="flex items-center gap-2">
-    <CommonCheckbox
+    <CommonSwitch
       id="transfer-export-pretty"
       :model-value="model.pretty"
       data-testid="transfer.export.json.pretty"
-      @update:model-value="(v) => (model = { pretty: v === true })"
+      @update:model-value="(v: boolean) => (model = { pretty: v })"
     />
     <CommonLabel for="transfer-export-pretty">{{ t('transfer.export.json.pretty') }}</CommonLabel>
   </div>

@@ -4,17 +4,18 @@ import {
   CommonAlert,
   CommonAlertDescription,
   CommonButton,
+  CommonChip,
   CommonDialog,
   CommonDialogContent,
   CommonDialogDescription,
   CommonDialogFooter,
   CommonDialogHeader,
   CommonDialogTitle,
+  CommonIconTile,
   CommonLabel,
-  CommonNativeSelect,
-  CommonNativeSelectOption,
 } from '@suite/ui-kit';
-import { computed, shallowRef, watch } from 'vue';
+import { Braces, Database, Download, List, Sheet } from '@lucide/vue';
+import { computed, nextTick, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
@@ -59,6 +60,24 @@ watch(
 );
 
 const several = computed(() => source.value?.kind === 'tables');
+/** Each format's pick (UI-27, board NebExport): an icon over its name, in a radio group the arrows move through. */
+const FORMAT_ICONS = { csv: Sheet, tsv: Sheet, json: Braces, ndjson: List, sql: Database } as const;
+function onFormatKey(event: KeyboardEvent, index: number): void {
+  const step =
+    event.key === 'ArrowRight' || event.key === 'ArrowDown'
+      ? 1
+      : event.key === 'ArrowLeft' || event.key === 'ArrowUp'
+        ? -1
+        : 0;
+  if (step === 0) return;
+  event.preventDefault();
+  const next = FORMATS[(index + step + FORMATS.length) % FORMATS.length];
+  if (next === undefined) return;
+  formatChoice.value = next;
+  void nextTick(() =>
+    document.querySelector<HTMLElement>(`[data-testid="transfer.export.format.${next}"]`)?.focus(),
+  );
+}
 const summary = computed(() => (source.value ? describeSource(source.value, t) : []));
 const filters = computed(() => [
   { name: format.value.toUpperCase(), extensions: [EXTENSIONS[format.value]] },
@@ -115,27 +134,44 @@ async function start(): Promise<void> {
 <template>
   <CommonDialog :open="source !== null" @update:open="(open: boolean) => !open && ui.close()">
     <CommonDialogContent v-if="source" class="sm:max-w-xl" data-testid="transfer.export.dialog">
-      <CommonDialogHeader>
-        <CommonDialogTitle>{{ t('transfer.export.title') }}</CommonDialogTitle>
-        <CommonDialogDescription as="div" data-testid="transfer.export.source">
-          <p v-for="(line, i) in summary" :key="i" :class="i > 0 ? 'truncate font-mono text-xs' : ''">
-            {{ line }}
-          </p>
-        </CommonDialogDescription>
+      <CommonDialogHeader class="flex-row items-start gap-3">
+        <CommonIconTile :size="40" applet="database"><Download aria-hidden="true" /></CommonIconTile>
+        <div class="flex min-w-0 flex-col gap-1.5">
+          <CommonDialogTitle>{{ t('transfer.export.title') }}</CommonDialogTitle>
+          <CommonDialogDescription
+            as="div"
+            class="flex flex-wrap gap-1.5"
+            data-testid="transfer.export.source"
+          >
+            <CommonChip v-for="(line, i) in summary" :key="i" :mono="i > 0" class="max-w-full truncate">{{
+              line
+            }}</CommonChip>
+          </CommonDialogDescription>
+        </div>
       </CommonDialogHeader>
       <form class="grid gap-4" @submit.prevent="start">
-        <div class="grid gap-1">
-          <CommonLabel for="transfer-export-format">{{ t('transfer.export.format') }}</CommonLabel>
-          <CommonNativeSelect
-            id="transfer-export-format"
-            v-model="formatChoice"
-            class="w-full"
-            data-testid="transfer.export.format"
+        <div
+          role="radiogroup"
+          :aria-label="t('transfer.export.format')"
+          class="grid grid-cols-5 gap-2"
+          data-testid="transfer.export.format"
+        >
+          <CommonButton
+            v-for="(f, index) in FORMATS"
+            :key="f"
+            type="button"
+            role="radio"
+            variant="outline"
+            :aria-checked="formatChoice === f"
+            :tabindex="formatChoice === f ? 0 : -1"
+            class="bg-background h-auto flex-col gap-1.5 rounded-[12px] py-3 text-xs font-semibold aria-checked:bg-[color-mix(in_srgb,var(--applet-database)_8%,transparent)] aria-checked:ring-2 aria-checked:ring-[var(--applet-database)]"
+            :data-testid="`transfer.export.format.${f}`"
+            @click="formatChoice = f"
+            @keydown="onFormatKey($event, index)"
           >
-            <CommonNativeSelectOption v-for="f in FORMATS" :key="f" :value="f">{{
-              t(`transfer.format.${f}`)
-            }}</CommonNativeSelectOption>
-          </CommonNativeSelect>
+            <component :is="FORMAT_ICONS[f]" class="text-text-2 size-4" aria-hidden="true" />
+            {{ t(`transfer.format.${f}`) }}
+          </CommonButton>
         </div>
         <DelimitedOptions
           v-if="format === 'csv' || format === 'tsv'"
@@ -195,7 +231,7 @@ async function start(): Promise<void> {
             :disabled="!canStart"
             :disabled-reason="startBlocked"
             data-testid="transfer.export.start"
-            >{{ t('transfer.export.start') }}</CommonButton
+            ><Download aria-hidden="true" />{{ t('transfer.export.start') }}</CommonButton
           >
         </CommonDialogFooter>
       </form>

@@ -26,7 +26,7 @@ export class Transfer {
   /** Fills the open export dialog and starts it; the save (or, for several tables, directory) dialog answers `filePath`. */
   async exportTo(format: 'csv' | 'tsv' | 'json' | 'ndjson' | 'sql', filePath: string): Promise<void> {
     await expect(this.exportDialog()).toBeVisible();
-    await this.id('transfer.export.format').selectOption(format);
+    await this.id(`transfer.export.format.${format}`).click();
     await this.browse('transfer.export.path', filePath);
     await this.id('transfer.export.start').click();
     await expect(this.exportDialog()).toBeHidden();
