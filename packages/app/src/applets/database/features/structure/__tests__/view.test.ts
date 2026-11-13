@@ -158,14 +158,20 @@ describe('structure tab', () => {
     );
     expect(byTestId('structure.header.view.structure')?.getAttribute('data-state')).toBe('active');
     const key = structure.columns.find((c) => c.isPrimaryKey);
-    if (key) expect(text(`structure.column.${key.name}`)).toContain(`${key.dataType} · primary key`);
+    // UI-27 (board NebStructure): the key as a badge beside the type, a link as a chip.
+    if (key) {
+      expect(text(`structure.column.${key.name}`)).toContain(key.dataType);
+      expect(text(`structure.column.${key.name}`)).toContain('Primary key');
+    }
     const fk = structure.foreignKeys.find((f) => f.columns.length === 1);
     if (fk)
       expect(text(`structure.column.${fk.columns[0]}`)).toContain(
         `→ ${fk.referencedTable}.${fk.referencedColumns[0]}`,
       );
     for (const from of structure.referencedBy)
-      expect(text('structure.overview.referencedBy')).toContain(from.table);
+      expect(text('structure.overview.referencedBy')).toContain(`${from.table}.${from.columns.join(', ')}`);
+    for (const index of structure.indexes)
+      expect(byTestId(`structure.overview.index.${index.name}`)?.textContent).toContain(index.name);
     expect(byTestId('structure.section.columns')).toBeNull();
     await click('structure.edit');
     await waitFor('structure.section.columns');

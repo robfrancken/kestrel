@@ -1,10 +1,10 @@
 import type { ColumnDef, IndexDef, TableStructure } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { columnDefault, columnType, indexColumns, referencedBy } from '../composables/words';
+import { columnDefault, indexParts, referenceOf } from '../composables/words';
 
-// UI-15 (board NebStructure): a table's structure read in words. A column's type names its key or what it points
-// at, the default says "next number" for a counter, and the tables that point here form one sentence.
+// UI-15 and UI-27 (board NebStructure): what a table's structure shows. A foreign key names what it points at, the
+// default says "next number" for a counter, and an index lists its columns, one chip each.
 
 const t = (key: string, params?: Record<string, unknown>): string =>
   params ? `${key}(${Object.values(params).join('|')})` : key;
@@ -54,14 +54,9 @@ const structure = {
 } as unknown as TableStructure;
 
 describe('a structure in words', () => {
-  it('names the primary key and what a foreign key points at', () => {
-    expect(columnType(column('id', { isPrimaryKey: true }), structure, t)).toBe(
-      'structure.words.primaryKey(bigint)',
-    );
-    expect(columnType(column('customer_id'), structure, t)).toBe(
-      'structure.words.references(bigint|customers.id)',
-    );
-    expect(columnType(column('status', { dataType: 'varchar(20)' }), structure, t)).toBe('varchar(20)');
+  it('names what a single-column foreign key points at', () => {
+    expect(referenceOf(column('customer_id'), structure)).toBe('customers.id');
+    expect(referenceOf(column('status'), structure)).toBeNull();
   });
 
   it('says a counter counts and a generated column how it is worked out', () => {
@@ -74,7 +69,7 @@ describe('a structure in words', () => {
     );
   });
 
-  it('lists an index’s columns, and says when it is unique', () => {
+  it('lists an index’s columns, with desc and expressions', () => {
     const index: IndexDef = {
       name: 'orders_pkey',
       columns: [
@@ -86,19 +81,6 @@ describe('a structure in words', () => {
       method: null,
       where: null,
     };
-    expect(indexColumns(index, t, 'en')).toBe('structure.words.unique(id and lower(email) desc)');
-    expect(indexColumns({ ...index, unique: false, columns: index.columns.slice(0, 1) }, t, 'en')).toBe('id');
-  });
-
-  it('puts the tables that point here in one sentence', () => {
-    expect(referencedBy(structure, t, 'en')).toBe(
-      'structure.words.referencedBy(order_items.order_id and refunds.order_id)',
-    );
-    expect(referencedBy({ ...structure, referencedBy: [] }, t, 'en')).toBe(
-      'structure.words.referencedByNone',
-    );
-    expect(referencedBy({ ...structure, referencedBy: structure.referencedBy.slice(1) }, t, 'en')).toBe(
-      'structure.words.referencedByOne(refunds.order_id)',
-    );
+    expect(indexParts(index)).toEqual(['id', 'lower(email) desc']);
   });
 });
