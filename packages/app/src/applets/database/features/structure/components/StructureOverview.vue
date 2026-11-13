@@ -1,24 +1,32 @@
 <script setup lang="ts">
 import type { TableStructure } from '@suite/contracts';
-import { CommonMoreFold } from '@suite/ui-kit';
+import {
+  CommonBadge,
+  CommonCard,
+  CommonChip,
+  CommonIconTile,
+  CommonListCard,
+  CommonListRow,
+  CommonMoreFold,
+} from '@suite/ui-kit';
+import { Check, KeyRound, Layers, Link2, Minus } from '@lucide/vue';
 import { computed } from 'vue';
-import { useI18n } from 'vue-i18n';
 
 import { useT } from '../composables/context';
-import { columnDefault, columnType, indexColumns, referencedBy } from '../composables/words';
+import { columnDefault, indexParts, referenceOf } from '../composables/words';
 import ConstraintsSection from './sections/ConstraintsSection.vue';
 import DdlSection from './sections/DdlSection.vue';
 import InfoSection from './sections/InfoSection.vue';
 import TriggersSection from './sections/TriggersSection.vue';
 
-// A table's structure, read in words (UI-15, board NebStructure): its columns (the type naming its key or what it
-// points at, "Empty allowed", the default), its indexes, and the tables that point here, as rows with hairline
-// dividers. Checks, triggers, the CREATE statement and the engine's details fold under "More". Views show their
-// columns, with the definition and details in the fold. Changing anything is "Change the structure…" in the header.
+// A table's structure (UI-15; UI-27, board NebStructure): a Columns card as a table (a key or link tile on key columns,
+// the type in mono in the code accent, a "Primary key" badge or a chip for what a foreign key points at, a tick where
+// empty is allowed, the default as a mono chip), then two list cards: Indexes (their columns as chips, Unique as a
+// badge) and the tables pointing here. Checks, triggers, the CREATE statement and the engine's details fold under
+// "More". Views show their columns, with the definition and details in the fold. Changing anything is "Change the
+// structure…" in the header.
 const props = defineProps<{ structure: TableStructure; ddl: string; relation: boolean }>();
-const { locale: i18nLocale } = useI18n();
 const t = useT();
-const locale = computed(() => i18nLocale.value);
 
 const indexes = computed(() => props.structure.indexes);
 const triggers = computed(() => props.structure.triggers.length);
@@ -29,71 +37,146 @@ const triggersText = computed(() => {
     : t('structure.overview.triggers', { count: triggers.value });
 });
 const hasRules = computed(() => props.structure.checks.length > 0 || props.structure.uniques.length > 0);
+const columns = computed(() =>
+  props.structure.columns.map((column) => ({
+    column,
+    reference: referenceOf(column, props.structure),
+    defaultText: columnDefault(column, t),
+  })),
+);
 </script>
 
 <template>
-  <div class="flex max-w-[52rem] flex-col gap-6" data-testid="structure.overview">
-    <section :aria-label="t('structure.overview.columns')" data-testid="structure.overview.columns">
-      <h3 class="text-text-3 mb-1 text-sm font-medium">{{ t('structure.overview.columns') }}</h3>
-      <div class="text-text-3 grid grid-cols-[26%_34%_18%_22%] py-1.5 text-xs" aria-hidden="true">
-        <span>{{ t('structure.overview.column') }}</span>
-        <span>{{ t('structure.overview.type') }}</span>
-        <span>{{ t('structure.overview.emptyAllowed') }}</span>
-        <span>{{ t('structure.overview.default') }}</span>
-      </div>
-      <dl class="divide-line-faint divide-y">
-        <div
-          v-for="column in structure.columns"
-          :key="column.name"
-          class="grid min-h-11 grid-cols-[26%_34%_18%_22%] items-center py-1.5"
-          :data-testid="`structure.column.${column.name}`"
-          :data-type="column.dataType"
-          :data-generated="column.generated ? 'true' : 'false'"
-        >
-          <dt class="truncate pr-3 font-medium" translate="no">{{ column.name }}</dt>
-          <dd class="truncate pr-3" translate="no" :title="columnType(column, structure, t)">
-            {{ columnType(column, structure, t) }}
-          </dd>
-          <dd>
-            {{ column.nullable ? t('structure.columns.yes') : t('structure.columns.no') }}
-          </dd>
-          <dd class="text-text-2 truncate" translate="no" :title="columnDefault(column, t)">
-            {{ columnDefault(column, t) }}
-          </dd>
-        </div>
-      </dl>
-    </section>
+  <div class="flex max-w-[60rem] flex-col gap-4" data-testid="structure.overview">
+    <CommonCard class="gap-0 px-1.5 py-3" data-testid="structure.overview.columns">
+      <h2 class="text-text m-0 px-3 pt-1 pb-2 text-sm font-semibold">
+        {{ t('structure.overview.columns')
+        }}<span class="text-text-3 ml-1.5 font-normal">{{ structure.columns.length }}</span>
+      </h2>
+      <table class="w-full table-fixed border-collapse text-left">
+        <thead class="text-text-3 text-xs">
+          <tr>
+            <th class="w-[30%] px-3 py-2 font-normal">{{ t('structure.overview.column') }}</th>
+            <th class="w-[24%] px-3 py-2 font-normal">{{ t('structure.overview.type') }}</th>
+            <th class="w-[22%] px-3 py-2 font-normal">{{ t('structure.overview.key') }}</th>
+            <th class="w-[10%] px-3 py-2 font-normal">{{ t('structure.overview.empty') }}</th>
+            <th class="px-3 py-2 font-normal">{{ t('structure.overview.default') }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="{ column, reference, defaultText } in columns"
+            :key="column.name"
+            class="border-line-faint border-t"
+            :data-testid="`structure.column.${column.name}`"
+            :data-type="column.dataType"
+            :data-generated="column.generated ? 'true' : 'false'"
+          >
+            <th scope="row" class="px-3 py-2 font-normal">
+              <span class="flex min-w-0 items-center gap-2.5">
+                <CommonIconTile v-if="column.isPrimaryKey" :size="30" tone="warning"
+                  ><KeyRound aria-hidden="true"
+                /></CommonIconTile>
+                <CommonIconTile v-else-if="reference" :size="30" applet="database"
+                  ><Link2 aria-hidden="true"
+                /></CommonIconTile>
+                <span v-else class="w-[30px] shrink-0" aria-hidden="true" />
+                <span class="truncate font-mono" translate="no">{{ column.name }}</span>
+              </span>
+            </th>
+            <td
+              class="text-applet-code truncate px-3 py-2 font-mono text-xs"
+              translate="no"
+              :title="column.dataType"
+            >
+              {{ column.dataType }}
+            </td>
+            <td class="px-3 py-2">
+              <CommonBadge v-if="column.isPrimaryKey" tone="warning" :dot="false">{{
+                t('structure.overview.primaryKey')
+              }}</CommonBadge>
+              <CommonChip v-else-if="reference" mono translate="no">{{
+                t('structure.overview.pointsAt', { target: reference })
+              }}</CommonChip>
+            </td>
+            <td class="px-3 py-2">
+              <Check v-if="column.nullable" class="text-success size-4" aria-hidden="true" />
+              <Minus v-else class="text-text-3 size-4" aria-hidden="true" />
+              <span class="sr-only">{{
+                column.nullable ? t('structure.overview.emptyAllowed') : t('structure.overview.required')
+              }}</span>
+            </td>
+            <td class="min-w-0 px-3 py-2">
+              <CommonChip
+                v-if="defaultText"
+                mono
+                class="max-w-full truncate"
+                translate="no"
+                :title="defaultText"
+                >{{ defaultText }}</CommonChip
+              >
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </CommonCard>
 
-    <section
-      v-if="relation"
-      :aria-label="t('structure.overview.indexes')"
-      data-testid="structure.overview.indexes"
-    >
-      <h3 class="text-text-3 mb-1 text-sm font-medium">{{ t('structure.overview.indexes') }}</h3>
-      <p v-if="indexes.length === 0" class="text-text-2">{{ t('structure.overview.noIndexes') }}</p>
-      <ul v-else class="divide-line-faint divide-y">
-        <li
-          v-for="index in indexes"
-          :key="index.name"
-          class="flex min-h-11 items-center justify-between gap-4 py-1.5"
-          :data-testid="`structure.overview.index.${index.name}`"
-        >
-          <span class="truncate" translate="no">{{ index.name }}</span>
-          <span class="text-text-2 truncate text-sm" translate="no">{{
-            indexColumns(index, t, locale)
-          }}</span>
-        </li>
-      </ul>
-    </section>
-
-    <section
-      v-if="relation"
-      :aria-label="t('structure.overview.referencedBy')"
-      data-testid="structure.overview.referencedBy"
-    >
-      <h3 class="text-text-3 mb-1 text-sm font-medium">{{ t('structure.overview.referencedBy') }}</h3>
-      <p class="text-text-2" translate="no">{{ referencedBy(structure, t, locale) }}</p>
-    </section>
+    <div v-if="relation" class="grid gap-4 md:grid-cols-2">
+      <CommonListCard
+        :title="t('structure.overview.indexes')"
+        :count="indexes.length"
+        data-testid="structure.overview.indexes"
+      >
+        <p v-if="indexes.length === 0" class="text-text-2 m-0 px-3 py-2">
+          {{ t('structure.overview.noIndexes') }}
+        </p>
+        <ul v-else class="m-0 list-none p-0">
+          <li v-for="index in indexes" :key="index.name">
+            <CommonListRow :data-testid="`structure.overview.index.${index.name}`">
+              <template #lead
+                ><CommonIconTile :size="30"><Layers aria-hidden="true" /></CommonIconTile
+              ></template>
+              <template #title
+                ><span class="font-mono" translate="no">{{ index.name }}</span></template
+              >
+              <template #meta>
+                <span class="flex flex-wrap gap-1">
+                  <CommonChip v-for="part in indexParts(index)" :key="part" mono translate="no">{{
+                    part
+                  }}</CommonChip>
+                </span>
+              </template>
+              <template v-if="index.unique" #trailing>
+                <CommonBadge tone="info" :dot="false">{{ t('structure.overview.unique') }}</CommonBadge>
+              </template>
+            </CommonListRow>
+          </li>
+        </ul>
+      </CommonListCard>
+      <CommonListCard
+        :title="t('structure.overview.referencedBy')"
+        :count="structure.referencedBy.length"
+        data-testid="structure.overview.referencedBy"
+      >
+        <p v-if="structure.referencedBy.length === 0" class="text-text-2 m-0 px-3 py-2">
+          {{ t('structure.words.referencedByNone') }}
+        </p>
+        <ul v-else class="m-0 list-none p-0">
+          <li v-for="from in structure.referencedBy" :key="from.name">
+            <CommonListRow>
+              <template #lead
+                ><CommonIconTile :size="30" applet="database"><Link2 aria-hidden="true" /></CommonIconTile
+              ></template>
+              <template #title
+                ><span class="font-mono" translate="no">{{
+                  `${from.table}.${from.columns.join(', ')}`
+                }}</span></template
+              >
+            </CommonListRow>
+          </li>
+        </ul>
+      </CommonListCard>
+    </div>
 
     <p v-if="relation" class="text-text-3 text-sm" data-testid="structure.overview.triggers">
       {{ triggersText }}

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { DEPLOY_LOG_FOLLOWS_MAX, type DeployLogSource, type DeployTarget } from '@suite/contracts';
-import { ArrowDownToLine, ChevronsUp, RefreshCw } from '@lucide/vue';
+import { ArrowDownToLine, ChevronsUp, Lock, RefreshCw } from '@lucide/vue';
 import {
   CommonButton,
   CommonCheckbox,
@@ -319,6 +319,11 @@ function onScroll(): void {
         </div>
       </div>
     </div>
-    <p class="text-text-3 shrink-0 text-xs">{{ t('deploy.logs.readHint') }}</p>
+    <p
+      class="bg-neutral-soft text-text-2 inline-flex shrink-0 items-center gap-2 self-start rounded-[10px] px-3 py-2 text-xs"
+    >
+      <Lock class="size-3.5 shrink-0" aria-hidden="true" />
+      {{ t('deploy.logs.readHint') }}
+    </p>
   </div>
 </template>

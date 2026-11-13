@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import type { DbPrincipal } from '@suite/contracts';
+import { CommonIconTile } from '@suite/ui-kit';
+import { User, Users } from '@lucide/vue';
 import { useVirtualizer } from '@tanstack/vue-virtual';
 import { computed, useId, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -110,7 +112,7 @@ function onKeydown(event: KeyboardEvent): void {
         :key="String(item.key)"
         role="option"
         :aria-selected="item.index === index"
-        class="border-line-faint absolute inset-x-0 flex cursor-default flex-col justify-center gap-0.5 border-b px-3"
+        class="border-line-faint absolute inset-x-0 flex cursor-default items-center gap-3 border-b px-3"
         :class="
           item.index === index
             ? 'shadow-[inset_3px_0_0_var(--selection-bar),inset_0_0_0_1px_var(--accent-ring)]'
@@ -121,20 +123,27 @@ function onKeydown(event: KeyboardEvent): void {
         data-testid="users.list.row"
         @click="emit('select', principals[item.index]!)"
       >
-        <span class="flex min-w-0 items-center gap-1.5 text-sm" dir="ltr" style="unicode-bidi: isolate">
-          <span class="truncate font-medium" translate="no">{{ accountLabel(principals[item.index]!) }}</span>
-          <span
-            v-if="changed.has(keyOf(principals[item.index]!))"
-            class="text-warning flex shrink-0 items-center gap-1 text-xs"
-            data-testid="users.list.changed"
-            ><span class="bg-warning size-1.5 rounded-full" aria-hidden="true" />{{
-              t('users.list.changed')
-            }}</span
-          >
+        <CommonIconTile :size="30" :applet="item.index === index ? 'database' : undefined"
+          ><component :is="principals[item.index]!.kind === 'role' ? Users : User" aria-hidden="true"
+        /></CommonIconTile>
+        <span class="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
+          <span class="flex min-w-0 items-center gap-1.5 text-sm" dir="ltr" style="unicode-bidi: isolate">
+            <span class="truncate font-mono font-medium" translate="no">{{
+              accountLabel(principals[item.index]!)
+            }}</span>
+            <span
+              v-if="changed.has(keyOf(principals[item.index]!))"
+              class="text-warning flex shrink-0 items-center gap-1 text-xs"
+              data-testid="users.list.changed"
+              ><span class="bg-warning size-1.5 rounded-full" aria-hidden="true" />{{
+                t('users.list.changed')
+              }}</span
+            >
+          </span>
+          <span class="text-text-3 truncate text-xs" data-testid="users.list.words">{{
+            principalWords(principals[item.index]!, t)
+          }}</span>
         </span>
-        <span class="text-text-3 truncate text-xs" data-testid="users.list.words">{{
-          principalWords(principals[item.index]!, t)
-        }}</span>
       </div>
     </div>
   </div>

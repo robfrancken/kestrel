@@ -162,6 +162,11 @@
       "destructive": "{count} would drop or narrow something on {target}",
       "swap": "Swap sides",
       "compareAgain": "Compare again"
+    },
+    "stat": {
+      "added": "New",
+      "changed": "Changed",
+      "removed": "Removed"
     }
   }
 }

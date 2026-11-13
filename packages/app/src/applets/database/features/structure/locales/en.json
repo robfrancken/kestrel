@@ -352,12 +352,7 @@
       }
     },
     "words": {
-      "primaryKey": "{type} · primary key",
-      "references": "{type} → {target}",
       "nextNumber": "next number",
-      "unique": "{columns} · unique",
-      "referencedBy": "{tables} point here.",
-      "referencedByOne": "{tables} points here.",
       "referencedByNone": "No other table points here."
     },
     "header": {
@@ -380,7 +375,7 @@
       "default": "Default",
       "indexes": "Indexes",
       "noIndexes": "No indexes.",
-      "referencedBy": "Referenced by",
+      "referencedBy": "Pointing here",
       "noTriggers": "No triggers.",
       "triggers": "{count} triggers run on changes to this table.",
       "triggersOne": "1 trigger runs on changes to this table.",
@@ -388,7 +383,13 @@
       "moreView": "More: the definition and details",
       "checks": "Checks and unique rules",
       "definition": "The CREATE statement",
-      "details": "Details"
+      "details": "Details",
+      "key": "Key",
+      "empty": "Empty",
+      "primaryKey": "Primary key",
+      "pointsAt": "→ {target}",
+      "unique": "Unique",
+      "required": "Required"
     }
   }
 }

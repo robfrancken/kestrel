@@ -108,6 +108,15 @@ describe('keymap editor', () => {
     expect(description).toBe('Click one to change it');
   });
 
+  it('tints the row being recorded blue, with the recorder in a blue outline (Settings v2)', async () => {
+    app = await mountSettingsApp();
+    await openKeymap(app);
+    byTestId('settings.keymap.fixture.hello.record')?.click();
+    await settle();
+    expect(byTestId('settings.keymap.row.fixture.hello')?.className).toContain('bg-info-soft');
+    expect(byTestId('settings.keymap.recorder')?.className).toContain('border-info');
+  });
+
   it('lists every registered command under its category, with its binding, and marks a custom one', async () => {
     app = await mountSettingsApp();
     await openKeymap(app);
@@ -117,6 +126,8 @@ describe('keymap editor', () => {
     // UI-13 (board SetShortcuts): a small heading per category over its rows.
     const group = row('fixture.hello')?.closest('[data-testid^="settings.keymap.group."]');
     expect(group?.querySelector('h3')?.textContent).toContain('Fixture');
+    // Settings v2: each category is a card.
+    expect(group?.getAttribute('data-slot')).toBe('card');
     expect(row('fixture.hello', 'title')?.textContent).toContain('Say hello');
     expect(row('fixture.hello', 'binding')?.textContent).toContain('Ctrl+Alt+H');
     expect(row('fixture.hello', 'source')).toBeNull();

@@ -172,10 +172,9 @@
       "replaced": "Replaced"
     },
     "releases": {
-      "title": "Releases on the server",
+      "title": "Releases",
       "refresh": "Refresh",
       "current": "Live",
-      "unknown": "unknown",
       "notLive": "never live",
       "migrations": "ran {n} migration | ran {n} migrations",
       "rollback": "Roll back to this",
@@ -185,7 +184,10 @@
       "noHistory": "No deploys recorded on the server yet.",
       "historyMeta": "{by} · {at}",
       "rollbackHint": "A rollback rolls back every server in {environment} once you approve its plan. Migrations stay as they are.",
-      "intro": "{server} keeps the last {n} releases. Rolling back switches the site and doesn’t undo migrations."
+      "intro": "{server} keeps the last {n} releases. Rolling back switches the site and doesn’t undo migrations.",
+      "kept": "Releases kept",
+      "onServer": "on {server}",
+      "liveFor": "Live for"
     },
     "recipe": {
       "suggested": "Suggested from what {brand} detected in the Project. Nothing is written until you save.",
@@ -352,11 +354,11 @@
       "lockHeld": "Held by {by} ({state}) since {since}",
       "breakLockHint": "The deploy that held the lock is gone; clearing it lets a new deploy start.",
       "again": "Check again",
-      "summary": "{pass} of {total} pass.",
+      "summary": "{pass} of {total} pass",
       "checked": "Checked {age} ago.",
       "problems": "Checks that don’t pass",
-      "passing": "Checks that pass",
-      "passFold": "{n} check passes | {n} checks pass",
+      "passing": "Passing",
+      "passFold": "{n} more passes | {n} more pass",
       "readOnly": "Checks only read; fixing asks first.",
       "checkedNow": "Checked just now."
     },
@@ -894,7 +896,10 @@
       "showFile": "Show the file",
       "hideFile": "Hide the file",
       "copyOnce": "Setting up or rotating puts the private key on your clipboard once; {brand} never shows it again.",
-      "keyPlaceAfter": "· {place}"
+      "keyPlaceAfter": "· {place}",
+      "provider": "GitHub Actions",
+      "skipsGate": "Skips the release gate",
+      "stepsDone": "{n} of {total}"
     },
     "off": {
       "target": {
