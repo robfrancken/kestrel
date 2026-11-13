@@ -73,18 +73,18 @@ const tinker = computed(() => available(tinkerOf(props.site), (id) => ctx.comman
 <template>
   <div class="grid gap-4">
     <CommonPageHeader :menu-label="t('sites.header.more', { name: site.name })" data-testid="sites.header">
+      <template #lead>
+        <CommonIconTile applet="sites" :size="44"><Globe aria-hidden="true" /></CommonIconTile>
+      </template>
       <template #title>
-        <span class="flex min-w-0 items-center gap-3.5">
-          <CommonIconTile applet="sites" :size="44"><Globe aria-hidden="true" /></CommonIconTile>
-          <span
-            class="block truncate text-[calc(var(--suite-ui-font-size)*22/14)]"
-            data-testid="sites.header.name"
-            >{{ site.name }}</span
-          >
-        </span>
+        <span
+          class="block truncate text-[calc(var(--suite-ui-font-size)*22/14)]"
+          data-testid="sites.header.name"
+          >{{ site.name }}</span
+        >
       </template>
       <template #status>
-        <div class="mt-1 flex min-w-0 flex-wrap items-center gap-2 pl-[58px]">
+        <div class="mt-1 flex min-w-0 flex-wrap items-center gap-2">
           <CommonBadge :tone="stateTone(state)" data-testid="sites.header.state">{{
             t(`sites.state.${state}`)
           }}</CommonBadge>
@@ -117,7 +117,7 @@ const tinker = computed(() => available(tinkerOf(props.site), (id) => ctx.comman
         </div>
         <p
           v-if="site.runtime.suspended"
-          class="text-text-3 mt-1 pl-[58px] text-xs"
+          class="text-text-3 mt-1 text-xs"
           data-testid="sites.header.suspended"
         >
           {{ t('sites.header.suspended') }}
