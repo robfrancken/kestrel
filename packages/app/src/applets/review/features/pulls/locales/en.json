@@ -80,6 +80,7 @@
       "title": "Pull requests",
       "menu": "More for the pull requests",
       "loading": "Loading the pull requests",
+      "stillLoading": "Still asking GitHub for the pull requests…",
       "status": {
         "all": "{n} open in {repository} on GitHub.",
         "reviewRequested": "{n} asking for your review in {repository} on GitHub.",
@@ -609,6 +610,7 @@
         "title": "Merge requests",
         "menu": "More for the merge requests",
         "loading": "Loading the merge requests",
+        "stillLoading": "Still asking GitLab for the merge requests…",
         "status": {
           "all": "{n} open in {repository} on GitLab.",
           "reviewRequested": "{n} asking for your review in {repository} on GitLab.",

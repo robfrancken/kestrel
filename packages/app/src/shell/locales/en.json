@@ -211,6 +211,9 @@
       "clearFilters": "Clear filters",
       "retry": "Retry"
     },
+    "errorNotice": {
+      "details": "Show the details"
+    },
     "connectionPicker": {
       "title": "Choose a connection",
       "titleMenu": "Choose a linked connection",

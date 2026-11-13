@@ -3,7 +3,9 @@
 export * from './common';
 // Written by hand, outside the generated families (WP 5.22 §3.7).
 export * from './common/config-provider';
-// Written by hand: the UI design pass's shared page patterns (UI-1b).
+// Written by hand: the UI design pass's shared page patterns (UI-1b, UI-14).
+export * from './common/empty-state';
+export * from './common/loading-rows';
 export * from './common/more-fold';
 export * from './common/notice';
 export * from './common/page-header';

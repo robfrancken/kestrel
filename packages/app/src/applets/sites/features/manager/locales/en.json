@@ -63,8 +63,8 @@
       }
     },
     "empty": {
-      "none": "Run a project’s site from {brand}.",
-      "noneHelp": "Sites you add are listed in the sidebar. Pick one to see it here, with its logs and requests.",
+      "none": "No sites yet",
+      "noneHelp": "Open a project folder and {applet.sites} runs it at a .localhost address.",
       "project": "{name} has no site yet.",
       "projectHelp": "Add it to run it from {brand}, then see it here with its logs and requests.",
       "loadFailed": "The sites couldn’t be listed.",
