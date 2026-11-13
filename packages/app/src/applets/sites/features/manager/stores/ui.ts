@@ -59,6 +59,12 @@ export const useManagerUiStore = defineStore('sites.manager.ui', () => {
     tab.value = show;
   }
 
+  /** Back to the list of sites (under No project; with a Project, its first site). */
+  function showList(): void {
+    chosenId.value = null;
+    tab.value = 'overview';
+  }
+
   /** The site's Logs tab on that process (a branch site's run log, say). */
   function showLog(siteId: string, process: string): void {
     select(siteId, 'logs');
@@ -114,6 +120,7 @@ export const useManagerUiStore = defineStore('sites.manager.ui', () => {
     shownId,
     shown,
     select,
+    showList,
     showLog,
     openAdd,
     addProcess,

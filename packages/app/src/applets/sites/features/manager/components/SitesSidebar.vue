@@ -121,6 +121,15 @@ const EMPTY = 'text-text-3 px-3 py-1 text-xs';
         </ul>
       </section>
       <section v-if="store.projectId === null" data-testid="sites.sidebar.section.other">
+        <button
+          v-if="ui.shownId !== null"
+          type="button"
+          class="text-text-2 hover:text-text focus-visible:ring-ring mb-1 flex h-7 w-full items-center rounded-[9px] px-2.5 text-left text-xs outline-none focus-visible:ring-2"
+          data-testid="sites.sidebar.all"
+          @click="ui.showList()"
+        >
+          {{ t('sites.list.all') }}
+        </button>
         <ul>
           <SiteItem
             v-for="site in store.shown"
