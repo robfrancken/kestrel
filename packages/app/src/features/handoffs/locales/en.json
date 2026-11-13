@@ -7,7 +7,8 @@
     "sheet": {
       "title": "Open this link?",
       "notificationTitle": "Open in {applet}?",
-      "fromNotification": "From a {brand} notification.",
+      "fromNotification": "From a {brand} notification",
+      "fromLink": "From a link",
       "refusedTitle": "This link can't be opened",
       "where": {
         "applet": "In {applet}: {what}.",
