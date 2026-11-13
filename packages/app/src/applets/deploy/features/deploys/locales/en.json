@@ -894,7 +894,10 @@
       "showFile": "Show the file",
       "hideFile": "Hide the file",
       "copyOnce": "Setting up or rotating puts the private key on your clipboard once; {brand} never shows it again.",
-      "keyPlaceAfter": "· {place}"
+      "keyPlaceAfter": "· {place}",
+      "provider": "GitHub Actions",
+      "skipsGate": "Skips the release gate",
+      "stepsDone": "{n} of {total}"
     },
     "off": {
       "target": {
