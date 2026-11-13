@@ -531,7 +531,9 @@
       },
       "fallsBack": "Falls back to",
       "commitsTitle": "Commits",
-      "buildLog": "Build log"
+      "buildLog": "Build log",
+      "goesLive": "Goes live",
+      "instant": "Instant"
     },
     "flag": {
       "missingWhere": "no WHERE",

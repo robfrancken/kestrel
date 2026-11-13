@@ -362,6 +362,12 @@ describe('releases', () => {
     await click(`deploy.releases.rollback.${older!.releaseId}`);
     await until(() => byTestId('deploy.plan') !== null);
     expect(textOf('deploy.plan')).toContain(`Roll Staging back to ${older!.releaseId}`);
+    // v2 (board OrbRollback): what is live → what goes live, the steps, and that migrations stay; no stat tiles.
+    expect(textOf('deploy.plan.rollbackFrom')).toContain(live!.releaseId);
+    expect(textOf('deploy.plan.rollbackFrom')).toContain('Goes live');
+    expect(byTestId('deploy.plan.stats')).toBeNull();
+    expect(byTestId('deploy.plan.step.switch')?.textContent).toContain('Instant');
+    expect(byTestId('deploy.plan.warning.migrationsNotUndone')).not.toBeNull();
   });
 });
 

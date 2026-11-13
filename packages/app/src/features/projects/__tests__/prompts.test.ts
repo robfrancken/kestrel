@@ -136,6 +136,9 @@ describe('confirm prompt: the safety ladder (F3)', () => {
     type('projects.confirm.typed', 'Production');
     await settle();
     expect(run.disabled).toBe(true);
+    // v2 (board OrbConfirm): the field counts what is typed against the name, and says it doesn't match yet.
+    expect(byTestId('projects.confirm.counter')?.textContent).toBe('10/10');
+    expect(byTestId('projects.confirm.typed')?.getAttribute('aria-invalid')).toBe('true');
     byTestId('projects.confirm.typed')?.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
     );
