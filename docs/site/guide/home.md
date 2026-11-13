@@ -16,10 +16,12 @@ To go back to your tabs, click **{applet.database}** in the sidebar, or press <k
 
 Home is about the window's [Project](./projects.md), the one the switcher at the top of the sidebar shows.
 
-- **At the top**: the Project's name and its environments in one sentence, and **Project settings**, which opens the [Projects overview](./projects.md#the-projects-overview).
+- **At the top**: the Project's name, its folder and how many environments it has, and **Project**, which opens the [Projects overview](./projects.md#the-projects-overview).
 - **One notice**, only when something needs you, such as a deploy that failed or one waiting for your approval. Its button takes you to it.
-- **Your tools for the Project**: one row per tool, saying in a sentence how it stands, such as how many databases the Project links, where its site runs, how many pull requests wait for you to test, or how the last deploy went. Click a row to open that tool.
-- **Lately**: the three newest things that happened in the Project, and a link to its [timeline](./projects.md#the-project-timeline).
+- **A count for each tool** that has one, such as **Databases**, **Sites running**, **Pull requests** or **Commits behind**. Click one to open that tool.
+- **A card for each environment**, with **Working here** on the one you're in.
+- **Jump back in**: one row per tool, saying how it stands, such as where its site runs, how many pull requests wait for you to test, or how the last deploy went. Click a row to open that tool.
+- **Activity**: the newest things that happened in the Project, and **Timeline**, which opens its [timeline](./projects.md#the-project-timeline).
 
 ## The first time
 
