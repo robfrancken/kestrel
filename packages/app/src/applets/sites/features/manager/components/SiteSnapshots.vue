@@ -1,26 +1,7 @@
 <script setup lang="ts">
 import type { Site, Snapshot } from '@suite/contracts';
-import {
-  Camera,
-  ClipboardCheck,
-  Database,
-  Layers,
-  RotateCcw,
-  Sparkles,
-  Square,
-  Trash2,
-  UserRound,
-  type LucideIcon,
-} from '@lucide/vue';
-import {
-  CommonButton,
-  CommonChip,
-  CommonIconTile,
-  CommonListCard,
-  CommonListRow,
-  CommonStatTile,
-  type CommonStatusTone,
-} from '@suite/ui-kit';
+import { Camera, Layers, RotateCcw, Square, Trash2 } from '@lucide/vue';
+import { CommonButton, CommonChip, CommonListCard, CommonListRow, CommonStatTile } from '@suite/ui-kit';
 import { computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -31,7 +12,7 @@ import SnapshotPlanDialog from './SnapshotPlanDialog.vue';
 
 // A branch site's Snapshots tab (capture and snapshot design §10.1, §16.5 item 3, WP 13.19d; UI design pass v2, board
 // OutSnapshots): how many and their size on disk as stat tiles, then the snapshots of its own database as a list card,
-// newest first, each with its origin's tile and chips, the seeded one Reset to clean state restores among them. Restore and Remove show the core's
+// newest first, each with its chips, the seeded one Reset to clean state restores among them. Restore and Remove show the core's
 // plan first (SnapshotPlanDialog). A restore replaces the database the site uses, so it waits until the site is
 // stopped; a copy an interrupted snapshot left can only be removed.
 const props = defineProps<{ site: Site }>();
@@ -58,13 +39,6 @@ const restoreWhy = (snapshot: Snapshot): string | undefined => {
   if (running.value) return t('sites.snapshots.stopFirst');
   if (store.busy) return busyWhy.value;
   return snapshot.bytes === null ? t('sites.snapshots.why.interrupted') : undefined;
-};
-/** Each origin's tile (UI design pass v2, board OutSnapshots). */
-const ORIGINS: Readonly<Record<Snapshot['origin'], { icon: LucideIcon; tone: CommonStatusTone }>> = {
-  user: { icon: UserRound, tone: 'neutral' },
-  step: { icon: ClipboardCheck, tone: 'info' },
-  beforeMigrate: { icon: Database, tone: 'warning' },
-  seeded: { icon: Sparkles, tone: 'success' },
 };
 /** What the snapshots take on disk, together. */
 const onDisk = computed(() =>
@@ -106,11 +80,6 @@ const id = (snapshot: Snapshot, part?: string): string =>
         <ul :aria-label="t('sites.snapshots.list', { database: target.database })">
           <li v-for="snapshot in store.snapshots" :key="snapshot.id" :data-testid="id(snapshot)">
             <CommonListRow :title="nameOf(snapshot)">
-              <template #lead>
-                <CommonIconTile :size="32" :tone="ORIGINS[snapshot.origin].tone"
-                  ><component :is="ORIGINS[snapshot.origin].icon" aria-hidden="true"
-                /></CommonIconTile>
-              </template>
               <template #meta>
                 <CommonChip>{{ t(`sites.snapshots.origin.${snapshot.origin}`) }}</CommonChip>
                 <CommonChip v-if="snapshot.bytes !== null">{{

@@ -8,7 +8,6 @@ import {
   CommonDialogDescription,
   CommonDialogHeader,
   CommonDialogTitle,
-  CommonIconTile,
   CommonStatTile,
 } from '@suite/ui-kit';
 import { computed } from 'vue';
@@ -44,7 +43,6 @@ const logOf = computed(() => {
   <CommonDialog v-model:open="store.open">
     <CommonDialogContent v-if="store.open" class="sm:max-w-2xl" data-testid="sites.native.panel">
       <CommonDialogHeader class="flex-row items-start gap-3 text-left">
-        <CommonIconTile applet="sites" :size="40"><Layers aria-hidden="true" /></CommonIconTile>
         <div class="grid min-w-0 gap-1.5">
           <CommonDialogTitle>{{ t('sites.native.title') }}</CommonDialogTitle>
           <div class="flex flex-wrap items-center gap-2">

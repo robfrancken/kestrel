@@ -1,13 +1,12 @@
 <script setup lang="ts">
 import type { DeployEnvChange, DeployEnvKeys, DeployTarget } from '@suite/contracts';
-import { KeyRound, Plus, Trash2, Undo2 } from '@lucide/vue';
+import { Plus, Trash2, Undo2 } from '@lucide/vue';
 import {
   CommonActionPill,
   CommonBadge,
   CommonButton,
   CommonCard,
   CommonChip,
-  CommonIconTile,
   CommonInput,
 } from '@suite/ui-kit';
 import { computed, reactive, ref, shallowRef } from 'vue';
@@ -19,7 +18,7 @@ import { envSummary, isEnvName, serverName, serverParams } from '../composables/
 import { useTargetsStore } from '../stores/targets';
 
 // The environment's .env (deploy Phase 2 plan §3.6, DEPLOY-18; UI design pass v2, board OrbEnvFile), write-only: each
-// key a row with its key tile, its name, dots for its value, Set, Empty or Will change as a badge, and Change; while
+// key a row with its name, dots for its value, Set, Empty or Will change as a badge, and Change; while
 // anything changes, the action pill says what Write will do, with Undo. The Server sends each key's name and whether
 // it is empty; a value is typed into a password field, lives only in this component until Save sends it (never in a
 // store), and is cleared once sent, whatever the core answers. What Save will do is said by key name only, as the
@@ -191,9 +190,6 @@ async function save(): Promise<void> {
           :data-testid="`deploy.env.key.${key.name}`"
         >
           <span class="flex flex-wrap items-center gap-3">
-            <CommonIconTile :size="30" :tone="changed(key.name) ? 'warning' : 'neutral'"
-              ><KeyRound aria-hidden="true"
-            /></CommonIconTile>
             <code
               class="min-w-0 flex-1 font-mono text-[13px]"
               :class="removing.has(key.name) ? 'text-text-3 line-through' : 'text-text'"

@@ -1,24 +1,7 @@
 <script setup lang="ts">
-import {
-  CircleMinus,
-  Cpu,
-  Database,
-  Globe,
-  Lock,
-  RotateCw,
-  Shield,
-  Sparkles,
-  type LucideIcon,
-} from '@lucide/vue';
+import { RotateCw } from '@lucide/vue';
 import type { CommonStatusTone } from '@suite/ui-kit';
-import {
-  CommonBadge,
-  CommonButton,
-  CommonCard,
-  CommonChip,
-  CommonIconTile,
-  CommonSpinner,
-} from '@suite/ui-kit';
+import { CommonBadge, CommonButton, CommonCard, CommonChip, CommonSpinner } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -29,8 +12,8 @@ import { accessHint, canChange, sizeOf, unitText, uptimeOf } from '../composable
 import { useServerPageStore } from '../stores/page';
 
 // The Server's Overview (DEPLOY-21, plan §3.3, design §3.13 "The probe"; UI design pass v2, board OrbServer): what the
-// read-only probe found, shown first. "What runs here" is a card per PHP version, service and tool, each with its icon
-// tile, its state as a badge and chips; then what the Server serves (each linked environment, its path, Open) and how {applet.deploy}
+// read-only probe found, shown first. "What runs here" is a card per PHP version, service and tool, each with its state
+// as a badge and chips (no icon tile: the badge says the state); then what the Server serves (each linked environment, its path, Open) and how {applet.deploy}
 // set it up (Provision this server, or Provision again, which open the Provision tab: nothing is checked or planned
 // until it shows); then the machine's facts. The access row says whether {applet.deploy} can change the Server, and
 // what to add when it can't; without root or passwordless sudo it names another saved record of the same machine to
@@ -48,8 +31,6 @@ const offerProvision = computed(() => changeable.value && page.state !== null &&
 interface Card {
   id: string;
   title: string;
-  icon: LucideIcon;
-  tile: CommonStatusTone;
   tone: CommonStatusTone;
   state: string;
   chips: string[];
@@ -60,8 +41,6 @@ const phpCards = computed((): Card[] =>
   (probe.value?.php ?? []).map((v) => ({
     id: `php-${v.version}`,
     title: t('deploy.server.overview.phpVersion', { version: v.version }),
-    icon: Cpu,
-    tile: 'info' as const,
     tone: FPM_TONE[v.fpm],
     state: t(`deploy.server.fpm.${v.fpm}`),
     chips: v.cliDefault ? [t('deploy.server.overview.cliDefault')] : [],
@@ -73,27 +52,18 @@ const serviceCards = computed((): Card[] =>
     .map((s) => ({
       id: s.id,
       title: s.version === null ? s.id : `${s.id} ${s.version}`,
-      icon: Database,
-      tile: s.active ? 'success' : 'warning',
       tone: s.active ? 'success' : 'warning',
       state: t(s.active ? 'deploy.server.overview.running' : 'deploy.server.overview.stopped'),
       chips: [],
     })),
 );
 const TOOLS = ['nginx', 'supervisor', 'ufw', 'certbot'] as const;
-const TOOL_ICONS: Record<(typeof TOOLS)[number], { icon: LucideIcon; tile: CommonStatusTone }> = {
-  nginx: { icon: Globe, tile: 'success' },
-  supervisor: { icon: RotateCw, tile: 'neutral' },
-  ufw: { icon: Shield, tile: 'info' },
-  certbot: { icon: Lock, tile: 'success' },
-};
 const toolCards = computed((): Card[] => {
   const found = probe.value?.tools;
   if (!found) return [];
   return TOOLS.map((tool) => ({
     id: tool,
     title: t(`deploy.server.overview.tool.${tool}`),
-    ...TOOL_ICONS[tool],
     tone: found[tool] === null ? 'neutral' : 'success',
     state: t(found[tool] === null ? 'deploy.server.overview.absent' : 'deploy.server.overview.installed'),
     chips: found[tool] === null ? [] : [`${tool} ${found[tool]}`],
@@ -188,9 +158,6 @@ const rows = computed(() => {
               :data-testid="`deploy.server.overview.card.${card.id}`"
             >
               <div class="flex items-center gap-3">
-                <CommonIconTile :size="36" :tone="card.tile"
-                  ><component :is="card.icon" aria-hidden="true"
-                /></CommonIconTile>
                 <span class="text-text min-w-0 flex-1 truncate font-semibold">{{ card.title }}</span>
                 <CommonBadge :tone="card.tone" class="shrink-0">{{ card.state }}</CommonBadge>
               </div>
@@ -216,7 +183,6 @@ const rows = computed(() => {
             :key="`${env.projectId}/${env.environmentKey}`"
             class="flex items-center gap-3"
           >
-            <CommonIconTile :size="36" tone="warning"><CircleMinus aria-hidden="true" /></CommonIconTile>
             <span class="grid min-w-0 flex-1 justify-items-start gap-1">
               <span class="text-text truncate font-medium">{{ t('deploy.server.environment', env) }}</span>
               <CommonChip v-if="path" mono>{{ path }}</CommonChip>
@@ -232,7 +198,6 @@ const rows = computed(() => {
         </CommonCard>
         <CommonCard class="gap-3 px-4 py-3.5" data-testid="deploy.server.overview.setUp">
           <div class="flex items-center gap-3">
-            <CommonIconTile :size="36" applet="deploy"><Sparkles aria-hidden="true" /></CommonIconTile>
             <h3 class="text-text text-sm font-semibold">{{ t('deploy.server.overview.setUp') }}</h3>
           </div>
           <p class="text-text-2 text-sm">

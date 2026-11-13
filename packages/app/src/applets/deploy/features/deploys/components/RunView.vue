@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowLeft, FileText, RotateCcw, RotateCw, Rocket, Server as ServerIcon, X } from '@lucide/vue';
+import { ArrowLeft, FileText, RotateCcw, RotateCw, Rocket, X } from '@lucide/vue';
 import {
   CommonBadge,
   CommonButton,
@@ -303,7 +303,6 @@ const revision = computed(() => {
                 class="flex-row items-center gap-3 px-4 py-3"
                 data-testid="deploy.run.server"
               >
-                <CommonIconTile applet="deploy" :size="32"><ServerIcon aria-hidden="true" /></CommonIconTile>
                 <span class="text-text min-w-0 flex-1 truncate font-semibold">{{ run.serverName }}</span>
                 <CommonBadge v-if="current" tone="info">{{ stepLabel(current, t) }}</CommonBadge>
               </CommonCard>
