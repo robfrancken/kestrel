@@ -8,6 +8,7 @@ export * from './applets/code';
 export * from './applets/sites';
 export * from './applets/review';
 export * from './applets/deploy';
+export * from './applets/monitor';
 export * from './bounded';
 export * from './capture';
 export * from './catalog';

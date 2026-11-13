@@ -612,4 +612,24 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.InstalledPluginSchema>>().toEqualTypeOf<c.InstalledPlugin>();
     expectTypeOf<Out<typeof c.PluginProgressSchema>>().toEqualTypeOf<c.PluginProgress>();
   });
+
+  it('the monitor applet, Phase 1 (monitor applet design §4.13, 2.58.0)', () => {
+    expectTypeOf<Out<typeof c.MonitorAccessSchema>>().toEqualTypeOf<c.MonitorAccess>();
+    expectTypeOf<Out<typeof c.MonitoredServerSchema>>().toEqualTypeOf<c.MonitoredServer>();
+    expectTypeOf<Out<typeof c.MonitorServerDetailSchema>>().toEqualTypeOf<c.MonitorServerDetail>();
+    expectTypeOf<Out<typeof c.MonitorAvailableServerSchema>>().toEqualTypeOf<c.MonitorAvailableServer>();
+    expectTypeOf<Out<typeof c.MonitorServerListSchema>>().toEqualTypeOf<c.MonitorServerList>();
+    expectTypeOf<Out<typeof c.MonitorSeriesSchema>>().toEqualTypeOf<c.MonitorSeries>();
+    expectTypeOf<Out<typeof c.MonitorSampleValueSchema>>().toEqualTypeOf<c.MonitorSampleValue>();
+    expectTypeOf<Out<typeof c.MonitorServiceSchema>>().toEqualTypeOf<c.MonitorService>();
+    expectTypeOf<Out<typeof c.MonitorLogSourceSchema>>().toEqualTypeOf<c.MonitorLogSource>();
+    expectTypeOf<Out<typeof c.MonitorLogEntrySchema>>().toEqualTypeOf<c.MonitorLogEntry>();
+    expectTypeOf<Out<typeof c.MonitorLogFilterSchema>>().toEqualTypeOf<c.MonitorLogFilter>();
+    expectTypeOf<Out<typeof c.MonitorErrorGroupSummarySchema>>().toEqualTypeOf<c.MonitorErrorGroupSummary>();
+    expectTypeOf<Out<typeof c.MonitorErrorGroupSchema>>().toEqualTypeOf<c.MonitorErrorGroup>();
+    expectTypeOf<Out<typeof c.MonitorUpdatesSchema>>().toEqualTypeOf<c.MonitorUpdates>();
+    expectTypeOf<Out<typeof c.MonitorRulesSchema>>().toEqualTypeOf<c.MonitorRules>();
+    expectTypeOf<Out<typeof c.MonitorAlertSchema>>().toEqualTypeOf<c.MonitorAlert>();
+    expectTypeOf<Out<typeof c.MonitorRuleIdSchema>>().toEqualTypeOf<c.MonitorRuleId>();
+  });
 });

@@ -14,13 +14,13 @@ import {
 } from '../index';
 
 describe('applet ids', () => {
-  it('lists the database, code, sites, review and deploy applets in rail order, with unique, well-formed ids', () => {
-    expect(APPLET_IDS).toEqual(['database', 'code', 'sites', 'review', 'deploy']);
+  it('lists the database, code, sites, review, deploy and monitor applets in rail order, with unique, well-formed ids', () => {
+    expect(APPLET_IDS).toEqual(['database', 'code', 'sites', 'review', 'deploy', 'monitor']);
     expect(new Set(APPLET_IDS).size).toBe(APPLET_IDS.length);
     for (const id of APPLET_IDS) expect(isAppletId(id)).toBe(true);
   });
 
-  it.each(['database', 'code', 'sites', 'deploy', 'review', 'abc2'])('accepts %s', (id) =>
+  it.each(['database', 'code', 'sites', 'deploy', 'review', 'monitor', 'abc2'])('accepts %s', (id) =>
     expect(isAppletId(id)).toBe(true),
   );
   it.each(['', 'Database', 'my-applet', '2db', 'db.x'])('rejects %j', (id) =>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { CommonButton, CommonCard, CommonChip, CommonIconTile, CommonPageHeader } from '@suite/ui-kit';
-import { ArrowRight, Check, Upload } from '@lucide/vue';
+import { CommonButton, CommonCard, CommonChip, CommonPageHeader } from '@suite/ui-kit';
+import { ArrowRight, Check } from '@lucide/vue';
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -141,9 +141,6 @@ async function commit(): Promise<void> {
 <template>
   <div class="flex h-full min-h-0 flex-col overflow-auto" data-testid="transfer.import.page">
     <CommonPageHeader :menu-label="t('transfer.import.title')" class="px-6 pt-5 pb-3">
-      <template #lead>
-        <CommonIconTile :size="44" applet="database"><Upload aria-hidden="true" /></CommonIconTile>
-      </template>
       <template v-if="initialRef" #breadcrumb>
         <span translate="no">{{ initialRef.name }}</span>
       </template>

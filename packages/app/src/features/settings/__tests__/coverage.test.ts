@@ -17,6 +17,23 @@ const ALLOWED_GAPS: Partial<Record<SettingKey, string>> = {
   'connections.awsCliPath': 'UI arrives with WP 5.19 PR 7',
   'connections.kubectlPath': 'UI arrives with WP 5.19 PR 7',
   'connections.azCliPath': 'UI arrives with WP 5.19 PR 7',
+  'monitor.focusedSeconds':
+    'the monitor applet’s Settings page arrives with WP 16.7 (monitor applet design §5.4)',
+  'monitor.backgroundMinutes':
+    'the monitor applet’s Settings page arrives with WP 16.7 (monitor applet design §5.4)',
+  'monitor.concurrency':
+    'the monitor applet’s Settings page arrives with WP 16.7 (monitor applet design §5.4)',
+  'monitor.maxSessions':
+    'the monitor applet’s Settings page arrives with WP 16.7 (monitor applet design §5.4)',
+  'monitor.logs.retentionDays':
+    'the monitor applet’s Settings page arrives with WP 16.7 (monitor applet design §5.4)',
+  'monitor.logs.maxMiB':
+    'the monitor applet’s Settings page arrives with WP 16.7 (monitor applet design §5.4)',
+  'monitor.logs.accessLines':
+    'the monitor applet’s Settings page arrives with WP 16.7 (monitor applet design §5.4)',
+  'monitor.notifications.perServerPerHour':
+    'the monitor applet’s Settings page arrives with WP 16.7 (monitor applet design §5.4)',
+  'monitor.rules': 'the monitor applet’s Settings page arrives with WP 16.7 (monitor applet design §5.4)',
 };
 
 // Each section loads lazily: in a busy full run that takes longer than the harness's 2 s wait. (The helpers set the

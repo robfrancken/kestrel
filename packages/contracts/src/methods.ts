@@ -14,6 +14,7 @@ import { CODE_METHODS } from './applets/code/methods';
 import { SITES_METHODS } from './applets/sites/methods';
 import { REVIEW_METHODS } from './applets/review/methods';
 import { DEPLOY_METHODS } from './applets/deploy/methods';
+import { MONITOR_METHODS } from './applets/monitor/methods';
 import { CAPTURE_METHODS } from './capture';
 import { MCP_METHODS } from './mcp';
 import { AI_METHODS } from './ai';
@@ -958,6 +959,8 @@ export const CORE_METHODS = {
   ...REVIEW_METHODS,
   // Deploy applet design §3.8.
   ...DEPLOY_METHODS,
+  // Monitor applet design §4.13 (WP 16.1).
+  ...MONITOR_METHODS,
   // Capture and snapshot design §8.2 and §16.2: the shared capture.* and snapshots.* namespaces.
   ...CAPTURE_METHODS,
   ...SNAPSHOTS_METHODS,

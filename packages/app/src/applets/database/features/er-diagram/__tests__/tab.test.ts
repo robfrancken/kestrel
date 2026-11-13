@@ -62,8 +62,8 @@ describe('the canvas', () => {
     expect(canvas().getAttribute('data-layout-runner')).toBe('inline');
     expect(canvas().getAttribute('role')).toBe('application');
     expect(session.zoom.value).toBeLessThan(0.5);
-    // UI-27 (board NebER): a tile in the header, and the canvas in a card.
-    expect(byTestId('erDiagram.toolbar')?.querySelector('[data-slot="icon-tile"]')).not.toBeNull();
+    // UI-27 (board NebER): the canvas in a card, and no header tile: a tool page isn't an object (UI design pass).
+    expect(byTestId('erDiagram.toolbar')?.querySelector('[data-slot="icon-tile"]')).toBeNull();
     expect(canvas().closest('[data-slot="card"]')).not.toBeNull();
   });
 

@@ -10,6 +10,7 @@ function expectedFile(method: string): string {
   if (method.startsWith('sites.')) return `applets/sites/handlers/${sitesFile(method)}`;
   if (method.startsWith('review.')) return `applets/review/handlers/${reviewFile(method)}`;
   if (method.startsWith('deploy.')) return `applets/deploy/handlers/${deployFile(method)}`;
+  if (method.startsWith('monitor.')) return `applets/monitor/handlers/${monitorFile(method)}`;
   if (method.startsWith('drafts.') || method.startsWith('uiState.')) return 'workspace.ts';
   return `${method.split('.')[0] ?? ''}.ts`;
 }
@@ -56,6 +57,12 @@ function reviewFile(method: string): string {
   // WP 14.14a (2.35.0): findings.
   if (method.startsWith('review.findings.')) return 'findings.ts';
   return 'submit.ts';
+}
+
+// Monitor applet design §4.13 (WP 16.1): the same files as the core's.
+function monitorFile(method: string): string {
+  const ns = method.split('.')[1] ?? '';
+  return ns === 'rules' ? 'alerts.ts' : `${ns}.ts`;
 }
 
 // Deploy applet design §3.8 and deploy Phase 2 plan §5: the same files as the core's.

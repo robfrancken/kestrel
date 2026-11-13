@@ -377,6 +377,33 @@ const SPEC_METHODS = [
   'deploy.ci.apply',
   'deploy.ci.discard',
   'deploy.ci.writeWorkflow',
+  // Monitor applet design §4.13 (WP 16.1, 2.58.0): Phase 1.
+  'monitor.servers.list',
+  'monitor.servers.watch',
+  'monitor.servers.unwatch',
+  'monitor.servers.setLogin',
+  'monitor.servers.get',
+  'monitor.servers.focus',
+  'monitor.servers.unfocus',
+  'monitor.servers.mute',
+  'monitor.servers.deleteData',
+  'monitor.servers.check',
+  'monitor.health.series',
+  'monitor.services.list',
+  'monitor.services.pin',
+  'monitor.logs.sources',
+  'monitor.logs.setSource',
+  'monitor.logs.addSource',
+  'monitor.logs.removeSource',
+  'monitor.logs.search',
+  'monitor.logs.live',
+  'monitor.errors.list',
+  'monitor.errors.get',
+  'monitor.errors.setStatus',
+  'monitor.updates.get',
+  'monitor.alerts.list',
+  'monitor.alerts.snooze',
+  'monitor.rules.setForServer',
   // Capture and snapshot design §8.2 and §16.2 (2.34.0): the shared capture.* and snapshots.* namespaces.
   'capture.requests.list',
   'capture.requests.get',
@@ -452,6 +479,10 @@ const BROADCAST = [
   'deploy.job.changed',
   'deploy.provision.changed',
   'deploy.smoke.changed',
+  // Monitor applet design §4.13 (2.58.0).
+  'monitor.server.changed',
+  'monitor.errors.changed',
+  'monitor.alert.changed',
   'capture.requests.added',
   'snapshots.changed',
   'mcp.changed',
@@ -488,6 +519,8 @@ const ORIGIN_ROUTED = [
   'deploy.job.step',
   'deploy.job.output',
   'deploy.logs.lines',
+  'monitor.health.sample',
+  'monitor.logs.appended',
   'ai.delta',
   'ai.finished',
 ];
@@ -495,7 +528,7 @@ const ORIGIN_ROUTED = [
 describe('RPC catalog (spec 02 §5)', () => {
   it('has exactly the methods in the spec', () => {
     expect(Object.keys(CORE_METHODS).sort()).toEqual([...SPEC_METHODS].sort());
-    expect(Object.keys(CORE_METHODS)).toHaveLength(385);
+    expect(Object.keys(CORE_METHODS)).toHaveLength(411);
   });
 
   it('has exactly the events in the spec, with their routing', () => {
@@ -836,6 +869,9 @@ describe('derived catalog types', () => {
       | 'deploy.job.changed'
       | 'deploy.provision.changed'
       | 'deploy.smoke.changed'
+      | 'monitor.server.changed'
+      | 'monitor.errors.changed'
+      | 'monitor.alert.changed'
       | 'capture.requests.added'
       | 'snapshots.changed'
       | 'mcp.changed'
