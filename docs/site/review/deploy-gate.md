@@ -58,6 +58,6 @@ A deploy's plan shows a **Release gates** row with the answer and its line, and 
 
 ## The approval view
 
-The approval view shows the answer for one commit: its state, its line, the pull request with its base and final commit, the sign-off's check run or status, and who approved it, with links to each on GitHub. **Test this pull request** opens the pull request in {applet.review}, to test it and sign it off.
+The approval view shows the answer for one commit: its state as a badge beside the commit or branch, its line, then the pull request as a card with its base and final commit, the sign-off's check run or status, and who approved it, with links to each on GitHub. Asked about what a deploy would ship, it lists every pull request merged since the live commit, each with its state. **Test #128** opens the pull request in {applet.review}, to test it and sign it off, and **Open the pull request** opens it on GitHub.
 
 It opens from **Open in {applet.review}** in a deploy's plan, from the notification when a pull request you tested is [merged](./links.md#notifications), and from a [link](./links.md#links). It only reads: it never starts a session or posts anything.
