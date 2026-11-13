@@ -223,10 +223,12 @@ describe('a deploy', () => {
     await click('deploy.sheet.start');
     await waitFor('deploy.run.step.fetch');
     await until(() => byTestId('deploy.plan') !== null);
-    // UI design pass (board OrbPlan): what happens, in numbered plain steps; the steps so far and the log fold away.
+    // UI design pass v2 (board OrbPlan): what happens, as a timeline of numbered steps; the steps so far and the log
+    // open from the Commits card's Build log.
     expect(textOf('deploy.plan.steps')).toContain('Switch the site to the new release');
+    expect(byTestId('deploy.plan.stats')).not.toBeNull();
     expect(byTestId('deploy.run.step.fetch')).toBeNull();
-    await click('deploy.plan.commits.toggle');
+    await click('deploy.plan.buildLog');
     expect(textOf('deploy.run.step.build:1')).toContain('composer install');
     expect(byTestId('deploy.run.step.fetch')?.dataset['state']).toBe('ok');
     expect(textOf('deploy.plan')).toContain('Deploy develop to Staging');

@@ -464,7 +464,6 @@
       "titleRollback": "Roll {environment} back to {release}",
       "commit": "{ref} {'@'} {sha} “{subject}”",
       "since": "{n} commit since {sha} | {n} commits since {sha}",
-      "by": "· {author}",
       "moreCommits": "and {n} more | and {n} more",
       "destructive": "· {n} destructive | · {n} destructive",
       "migrationsFailed": "The migration preview failed:",
@@ -505,9 +504,7 @@
       "ready": "The new release is built and ready. Nothing is live yet.",
       "readyRollback": "The release is ready to switch back to. Nothing has changed yet.",
       "whatHappens": "What happens when you deploy",
-      "fold": "The commits, and the build log",
       "sql": "Show the SQL it runs",
-      "keep": "You can roll back to any of the last {n} releases.",
       "do": {
         "migrate": "Run the database migrations",
         "migrateN": "Run {n} database migration | Run {n} database migrations",
@@ -522,7 +519,19 @@
         "afterSwitch": "Run {n} command after the switch | Run {n} commands after the switch",
         "steps": "Run {n} step | Run {n} steps",
         "other": "{step}"
-      }
+      },
+      "readyBadge": "Built · ready",
+      "readyBadgeRollback": "Ready to switch back",
+      "stat": {
+        "commits": "Commit | Commits",
+        "migrations": "Migration | Migrations",
+        "build": "Build",
+        "passed": "Passed",
+        "releases": "Releases to roll back to"
+      },
+      "fallsBack": "Falls back to",
+      "commitsTitle": "Commits",
+      "buildLog": "Build log"
     },
     "flag": {
       "missingWhere": "no WHERE",

@@ -183,9 +183,9 @@ test('a deploy streams its steps, flags a destructive migration and goes live on
   await expect(page.getByTestId('deploy.plan.statement.0')).toContainText('drop table legacy_sessions');
   await expect(page.getByTestId('deploy.plan.statement.0')).toContainText('drop');
   await expect(page.getByTestId('deploy.plan.rung')).toHaveText('Deploys here: confirm (default)');
-  // The commits, the steps so far and the build log fold away.
-  await page.getByTestId('deploy.plan.commits.toggle').click();
+  // The commits are a list card; the steps so far and the build log open from its Build log.
   await expect(page.getByTestId('deploy.plan.commitList')).toBeVisible();
+  await page.getByTestId('deploy.plan.buildLog').click();
   await expect(page.getByTestId('deploy.run.step.fetch')).toHaveAttribute('data-state', 'ok');
   await expect(page.getByTestId('deploy.run.step.build:1')).toContainText('composer install');
   await expect(page.getByTestId('deploy.run.log')).toContainText('$ composer install');
