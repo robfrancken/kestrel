@@ -71,8 +71,8 @@ export const SCENES: Scene[] = [
         // The migrations' SQL, unfolded under its step, and the commits with the steps so far and the build log.
         await page.getByTestId('deploy.plan.sql.toggle').click();
         await page.getByTestId('deploy.plan.statement.0').waitFor();
-        await page.getByTestId('deploy.plan.commits.toggle').click();
         await page.getByTestId('deploy.plan.commitList').waitFor();
+        await page.getByTestId('deploy.plan.buildLog').click();
         await settle(page);
       },
     },

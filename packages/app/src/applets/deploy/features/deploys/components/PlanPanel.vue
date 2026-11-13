@@ -1,8 +1,25 @@
 <script setup lang="ts">
 import type { DeployRun } from '@suite/contracts';
-import { ArrowLeft, ChevronDown, ShieldCheck } from '@lucide/vue';
 import {
+  Activity,
+  ArrowLeft,
+  ChevronDown,
+  Clock,
+  Database,
+  ExternalLink,
+  FileText,
+  GitBranch,
+  Layers,
+  RotateCcw,
+  RotateCw,
+  Rocket,
+  ShieldCheck,
+} from '@lucide/vue';
+import {
+  CommonBadge,
   CommonButton,
+  CommonCard,
+  CommonChip,
   CommonCollapsible,
   CommonCollapsibleContent,
   CommonCollapsibleTrigger,
@@ -10,12 +27,18 @@ import {
   CommonLabel,
   CommonMoreFold,
   CommonNotice,
+  CommonIconTile,
+  CommonListCard,
+  CommonListRow,
   CommonPageHeader,
+  CommonStatTile,
   CommonStatusLine,
+  type CommonStatusTone,
 } from '@suite/ui-kit';
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
 import ShortcutHint from '#app/shared/components/ShortcutHint.vue';
 import { useShell } from '#app/shell/use-shell';
 import {
@@ -25,9 +48,10 @@ import {
   runHandoff,
   sqlReviewHandoff,
 } from '../composables/handoffs';
-import { orderedStatements, planThen, planWarnings, shortSha } from '../composables/view';
+import { formatDuration, orderedStatements, planThen, planWarnings, shortSha } from '../composables/view';
 import { useTargetsStore } from '../stores/targets';
 import { useDeployUiStore } from '../stores/ui';
+import PersonAvatar from './PersonAvatar.vue';
 import RunLog from './RunLog.vue';
 import RunServers from './RunServers.vue';
 import StepList from './StepList.vue';
@@ -142,6 +166,28 @@ const off = computed(() => {
   return canApprove.value ? null : t('deploy.off.plan.reason');
 });
 const commitCount = computed(() => plan.value.commits.length + plan.value.moreCommits);
+const envTag = computed(() => targets.environment(props.run.environmentKey)?.tag ?? null);
+/** The build: how long the prepare stage's steps took, and whether they all passed. */
+const build = computed(() => {
+  const steps = props.run.steps.filter((step) => step.stage === 'prepare');
+  const ms = steps.reduce((sum, step) => sum + (step.durationMs ?? 0), 0);
+  const took = steps.length === 0 ? null : formatDuration(ms);
+  return {
+    took: took ? t('deploy.duration', took) : '—',
+    passed: steps.length > 0 && steps.every((s) => s.state === 'ok'),
+  };
+});
+const showLog = shallowRef(false);
+/** Each step's tile: its icon and tone. */
+const TILES: Record<string, { icon: typeof Database; tone?: CommonStatusTone; applet?: string }> = {
+  migrate: { icon: Database, tone: 'neutral' },
+  switch: { icon: Layers, applet: 'deploy' },
+  health: { icon: Activity, tone: 'success' },
+};
+const tileOf = (key: string) =>
+  key === 'migrate' && destructive.value > 0
+    ? { icon: Database, tone: 'danger' as const }
+    : (TILES[key] ?? { icon: RotateCw, tone: 'neutral' as const });
 
 const SQL_REVIEW = 'database.openSqlReview';
 const connections = shallowRef<string[]>([]);
@@ -165,11 +211,14 @@ const review = computed(() =>
 
 <template>
   <section
-    class="mx-auto flex w-full max-w-[680px] flex-col gap-7 px-6 pt-9 pb-12 sm:px-10"
+    class="mx-auto flex w-full max-w-[1000px] flex-col gap-5 px-6 pt-9 pb-12 sm:px-10"
     aria-labelledby="deploy-plan-title"
     data-testid="deploy.plan"
   >
     <CommonPageHeader :menu-label="t('deploy.plan.title', { ref: plan.ref, environment })">
+      <template #lead>
+        <CommonIconTile applet="deploy" :size="44"><Rocket aria-hidden="true" /></CommonIconTile>
+      </template>
       <template #breadcrumb>
         <CommonButton
           variant="link"
@@ -190,14 +239,20 @@ const review = computed(() =>
         }}</span>
       </template>
       <template #status>
-        <CommonStatusLine>{{
-          t(rollback ? 'deploy.plan.readyRollback' : 'deploy.plan.ready')
-        }}</CommonStatusLine>
+        <div class="mt-0.5 flex flex-wrap items-center gap-1.5">
+          <EnvironmentBadge v-if="envTag" :environment="envTag" :label="environment" />
+          <CommonBadge
+            tone="success"
+            :title="t(rollback ? 'deploy.plan.readyRollback' : 'deploy.plan.ready')"
+            >{{ t(rollback ? 'deploy.plan.readyBadgeRollback' : 'deploy.plan.readyBadge') }}</CommonBadge
+          >
+          <CommonChip mono>{{ plan.ref }}</CommonChip>
+        </div>
         <p v-if="off" class="text-text-3 mt-1 text-xs" data-testid="deploy.plan.disabledReason">{{ off }}</p>
       </template>
       <template #actions>
         <CommonButton
-          variant="secondary"
+          variant="outline"
           :disabled-reason="busyOff"
           data-testid="deploy.plan.discard"
           @click="$emit('discard')"
@@ -212,11 +267,14 @@ const review = computed(() =>
           @click="$emit('refresh')"
           >{{ t('deploy.plan.refresh') }}</CommonButton
         >
-        <CommonButton v-else :disabled-reason="off" data-testid="deploy.plan.approve" @click="approve">{{
-          rollback
-            ? t('deploy.plan.approveRollback', { environment })
-            : t('deploy.plan.approve', { environment })
-        }}</CommonButton>
+        <CommonButton v-else :disabled-reason="off" data-testid="deploy.plan.approve" @click="approve">
+          <Rocket class="size-3.5" aria-hidden="true" />
+          {{
+            rollback
+              ? t('deploy.plan.approveRollback', { environment })
+              : t('deploy.plan.approve', { environment })
+          }}
+        </CommonButton>
       </template>
     </CommonPageHeader>
 
@@ -224,107 +282,193 @@ const review = computed(() =>
       t(stale ? 'deploy.plan.changed' : 'deploy.plan.expired')
     }}</CommonNotice>
 
+    <div class="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="deploy.plan.stats">
+      <CommonStatTile
+        :value="commitCount"
+        :label="t('deploy.plan.stat.commits', commitCount)"
+        applet="deploy"
+      >
+        <template #icon><GitBranch aria-hidden="true" /></template>
+      </CommonStatTile>
+      <CommonStatTile
+        :value="plan.migrations.pending.length"
+        :label="t('deploy.plan.stat.migrations', plan.migrations.pending.length)"
+        :tone="destructive > 0 ? 'danger' : 'neutral'"
+      >
+        <template #icon><Database aria-hidden="true" /></template>
+        <CommonBadge v-if="destructive > 0" tone="danger">{{ t('deploy.pending.deletesData') }}</CommonBadge>
+      </CommonStatTile>
+      <CommonStatTile :value="build.took" :label="t('deploy.plan.stat.build')" tone="success">
+        <template #icon><Clock aria-hidden="true" /></template>
+        <CommonBadge v-if="build.passed" tone="success">{{ t('deploy.plan.stat.passed') }}</CommonBadge>
+      </CommonStatTile>
+      <CommonStatTile :value="keepReleases ?? '—'" :label="t('deploy.plan.stat.releases')" tone="neutral">
+        <template #icon><RotateCcw aria-hidden="true" /></template>
+      </CommonStatTile>
+    </div>
+
     <RunServers v-if="run.servers.length > 0" :run="run" />
 
-    <section class="flex flex-col" aria-labelledby="deploy-plan-happens">
-      <h2 id="deploy-plan-happens" class="text-text-3 mb-1.5 text-xs font-medium">
-        {{ t('deploy.plan.whatHappens') }}
-      </h2>
-      <ol class="flex flex-col" data-testid="deploy.plan.steps">
-        <li
-          v-for="(step, n) in happens"
-          :key="`${step.key}-${n}`"
-          class="border-line-faint flex gap-4 border-b py-3.5 text-sm"
-          :data-testid="`deploy.plan.step.${step.key}`"
-        >
-          <span class="text-text-3 w-5 shrink-0 tabular-nums">{{ n + 1 }}</span>
-          <div class="grid min-w-0 flex-1 gap-1.5">
-            <span class="text-text">{{ step.text }}</span>
-            <div
-              v-if="step.key === 'migrate'"
-              class="grid gap-1.5 text-xs"
-              data-testid="deploy.plan.migrations"
-            >
-              <CommonNotice
-                v-if="destructive > 0"
-                tone="needsYou"
-                data-testid="deploy.plan.warning.destructiveMigrations"
+    <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+      <CommonCard class="gap-3 px-5 py-4" data-testid="deploy.plan.happens">
+        <h2 id="deploy-plan-happens" class="text-text text-sm font-semibold">
+          {{ t('deploy.plan.whatHappens') }}
+        </h2>
+        <ol class="flex flex-col" data-testid="deploy.plan.steps">
+          <li
+            v-for="(step, n) in happens"
+            :key="`${step.key}-${n}`"
+            class="relative flex gap-3 pb-5 text-sm last:pb-0"
+            :data-testid="`deploy.plan.step.${step.key}`"
+          >
+            <span
+              v-if="n < happens.length - 1"
+              class="bg-line absolute top-9 bottom-0 left-[17px] w-px"
+              aria-hidden="true"
+            />
+            <CommonIconTile :size="36" :tone="tileOf(step.key).tone" :applet="tileOf(step.key).applet">
+              <component :is="tileOf(step.key).icon" aria-hidden="true" />
+            </CommonIconTile>
+            <div class="grid min-w-0 flex-1 gap-1.5 pt-2">
+              <span class="text-text font-medium"
+                ><span class="text-text-3 mr-2 font-normal tabular-nums">{{ n + 1 }}</span
+                >{{ step.text }}</span
               >
-                {{ t('deploy.warning.destructiveMigrations') }}
-                <span class="text-danger font-medium">{{
-                  t('deploy.plan.destructive', { n: destructive }, destructive)
-                }}</span>
-                <template v-if="review" #action>
+              <div
+                v-if="step.key === 'migrate'"
+                class="grid gap-1.5 text-xs"
+                data-testid="deploy.plan.migrations"
+              >
+                <div v-if="destructive > 0 || review" class="flex flex-wrap items-center gap-1.5">
+                  <CommonBadge
+                    v-if="destructive > 0"
+                    tone="danger"
+                    :title="t('deploy.warning.destructiveMigrations')"
+                    data-testid="deploy.plan.warning.destructiveMigrations"
+                    >{{ t('deploy.plan.destructive', { n: destructive }, destructive) }}</CommonBadge
+                  >
                   <CommonButton
-                    variant="outline"
-                    size="sm"
+                    v-if="review && (destructive > 0 || plan.migrations.status === 'pending')"
+                    variant="ghost"
+                    size="xs"
+                    class="text-text-2"
                     data-testid="deploy.plan.openInDatabase"
                     @click="runHandoff(review)"
-                    >{{ t('deploy.plan.openInDatabase') }}</CommonButton
                   >
-                </template>
-              </CommonNotice>
-              <CommonButton
-                v-else-if="review && plan.migrations.status === 'pending'"
-                variant="link"
-                size="xs"
-                class="text-text-2 h-auto justify-self-start p-0 text-xs underline"
-                data-testid="deploy.plan.openInDatabase"
-                @click="runHandoff(review)"
-                >{{ t('deploy.plan.openInDatabase') }}</CommonButton
+                    <ExternalLink class="size-3" aria-hidden="true" />
+                    {{ t('deploy.plan.openInDatabase') }}
+                  </CommonButton>
+                </div>
+                <p v-if="destructive > 0" class="text-text-2">
+                  {{ t('deploy.warning.destructiveMigrations') }}
+                </p>
+                <p v-if="plan.migrations.status === 'failed'" class="text-danger">
+                  {{ t('deploy.plan.migrationsFailed') }}
+                  <span class="font-mono" v-text="plan.migrations.error ?? ''" />
+                </p>
+                <p v-else-if="plan.migrations.status !== 'pending'" class="text-text-2">
+                  {{ t(`deploy.plan.migrations.${plan.migrations.status}`) }}
+                </p>
+                <p v-if="plan.migrations.tableMissing" class="text-text-3">
+                  {{ t('deploy.plan.tableMissing') }}
+                </p>
+                <CommonMoreFold
+                  v-if="statements.length > 0"
+                  :label="t('deploy.plan.sql')"
+                  data-testid="deploy.plan.sql"
+                >
+                  <ol class="grid max-h-48 gap-0.5 overflow-auto">
+                    <li
+                      v-for="(statement, s) in statements"
+                      :key="s"
+                      class="grid grid-cols-[minmax(0,12rem)_minmax(0,1fr)_auto] items-baseline gap-3 rounded px-2 py-0.5"
+                      :class="statement.flags.length > 0 ? 'bg-danger-soft' : ''"
+                      :data-testid="`deploy.plan.statement.${s}`"
+                    >
+                      <span class="text-text-3 truncate font-mono" :title="statement.migration">{{
+                        statement.migration
+                      }}</span>
+                      <span
+                        class="text-text truncate font-mono"
+                        :title="statement.sql"
+                        v-text="statement.sql"
+                      />
+                      <span class="text-danger font-medium">{{
+                        statement.flags.map((flag) => t(`deploy.flag.${flag}`)).join(', ')
+                      }}</span>
+                    </li>
+                  </ol>
+                </CommonMoreFold>
+              </div>
+              <span
+                v-else-if="step.key === 'health' && plan.previous"
+                class="text-text-2 flex flex-wrap items-center gap-1.5 text-xs"
               >
-              <p v-if="plan.migrations.status === 'failed'" class="text-danger">
-                {{ t('deploy.plan.migrationsFailed') }}
-                <span class="font-mono" v-text="plan.migrations.error ?? ''" />
-              </p>
-              <p v-else-if="plan.migrations.status !== 'pending'" class="text-text-2">
-                {{ t(`deploy.plan.migrations.${plan.migrations.status}`) }}
-              </p>
-              <p v-if="plan.migrations.tableMissing" class="text-text-3">
-                {{ t('deploy.plan.tableMissing') }}
-              </p>
-              <CommonMoreFold
-                v-if="statements.length > 0"
-                :label="t('deploy.plan.sql')"
-                data-testid="deploy.plan.sql"
-              >
-                <ol class="grid max-h-48 gap-0.5 overflow-auto">
-                  <li
-                    v-for="(statement, s) in statements"
-                    :key="s"
-                    class="grid grid-cols-[minmax(0,12rem)_minmax(0,1fr)_auto] items-baseline gap-3 rounded px-2 py-0.5"
-                    :class="statement.flags.length > 0 ? 'bg-danger-soft' : ''"
-                    :data-testid="`deploy.plan.statement.${s}`"
-                  >
-                    <span class="text-text-3 truncate font-mono" :title="statement.migration">{{
-                      statement.migration
-                    }}</span>
-                    <span
-                      class="text-text truncate font-mono"
-                      :title="statement.sql"
-                      v-text="statement.sql"
-                    />
-                    <span class="text-danger font-medium">{{
-                      statement.flags.map((flag) => t(`deploy.flag.${flag}`)).join(', ')
-                    }}</span>
-                  </li>
-                </ol>
-              </CommonMoreFold>
+                <RotateCcw class="size-3" aria-hidden="true" />
+                {{ t('deploy.plan.fallsBack') }}
+                <CommonChip
+                  mono
+                  :title="t('deploy.plan.do.healthBack', { release: plan.previous.releaseId })"
+                  >{{ shortSha(plan.previous.sha) || plan.previous.releaseId }}</CommonChip
+                >
+              </span>
             </div>
-            <span v-else-if="step.key === 'health' && plan.previous" class="text-text-2 text-xs">{{
-              t('deploy.plan.do.healthBack', { release: plan.previous.releaseId })
-            }}</span>
-          </div>
-        </li>
-      </ol>
-      <p
-        v-if="plan.serverReaches.length > 0"
-        class="text-text-2 pt-3 text-xs"
-        data-testid="deploy.plan.reaches"
+          </li>
+        </ol>
+        <p v-if="plan.serverReaches.length > 0" class="text-text-2 text-xs" data-testid="deploy.plan.reaches">
+          {{ t('deploy.plan.reaches', { hosts: plan.serverReaches.join(' · ') }) }}
+        </p>
+      </CommonCard>
+
+      <CommonListCard
+        :title="t('deploy.plan.commitsTitle')"
+        :count="commitCount"
+        data-testid="deploy.plan.commits"
       >
-        {{ t('deploy.plan.reaches', { hosts: plan.serverReaches.join(' · ') }) }}
-      </p>
-    </section>
+        <template #action>
+          <CommonButton
+            size="xs"
+            variant="ghost"
+            class="text-text-2"
+            :aria-expanded="showLog"
+            data-testid="deploy.plan.buildLog"
+            @click="showLog = !showLog"
+          >
+            <FileText class="size-3.5" aria-hidden="true" />
+            {{ t('deploy.plan.buildLog') }}
+          </CommonButton>
+        </template>
+        <ul v-if="plan.commits.length > 0" data-testid="deploy.plan.commitList">
+          <li v-for="commit in plan.commits" :key="commit.sha">
+            <CommonListRow :title="commit.subject">
+              <template #lead><PersonAvatar :name="commit.author" /></template>
+              <template #meta
+                ><CommonChip mono>{{ shortSha(commit.sha) }}</CommonChip></template
+              >
+            </CommonListRow>
+          </li>
+          <li v-if="plan.moreCommits > 0" class="text-text-3 px-3 py-1 text-xs">
+            {{ t('deploy.plan.moreCommits', { n: plan.moreCommits }, plan.moreCommits) }}
+          </li>
+        </ul>
+        <p v-if="plan.commit" class="text-text-3 px-3 pt-1 text-xs" data-testid="deploy.plan.commit">
+          {{
+            t('deploy.plan.commit', {
+              ref: plan.ref,
+              sha: shortSha(plan.commit.sha),
+              subject: plan.commit.subject,
+            })
+          }}
+          <span v-if="!rollback && plan.previous">{{
+            t('deploy.plan.since', { n: commitCount, sha: shortSha(plan.previous.sha) }, commitCount)
+          }}</span>
+        </p>
+        <div v-if="showLog" class="grid gap-2 px-3 pt-2" data-testid="deploy.plan.log">
+          <StepList :steps="run.steps" />
+          <div class="flex h-72 min-h-0 flex-col"><RunLog /></div>
+        </div>
+      </CommonListCard>
+    </div>
 
     <ul v-if="warnings.length > 0" class="grid gap-1.5" data-testid="deploy.plan.warnings">
       <li v-for="warning in warnings" :key="warning" :data-testid="`deploy.plan.warning.${warning}`">
@@ -388,42 +532,14 @@ const review = computed(() =>
       </CommonCollapsibleContent>
     </CommonCollapsible>
 
-    <CommonMoreFold :label="t('deploy.plan.fold')" data-testid="deploy.plan.commits">
-      <div class="grid gap-3 text-xs">
-        <p v-if="plan.commit" class="text-text-2" data-testid="deploy.plan.commit">
-          {{
-            t('deploy.plan.commit', {
-              ref: plan.ref,
-              sha: shortSha(plan.commit.sha),
-              subject: plan.commit.subject,
-            })
-          }}
-          <span v-if="!rollback && plan.previous" class="text-text-3">{{
-            t('deploy.plan.since', { n: commitCount, sha: shortSha(plan.previous.sha) }, commitCount)
-          }}</span>
-        </p>
-        <ul v-if="plan.commits.length > 0" class="grid gap-0.5" data-testid="deploy.plan.commitList">
-          <li v-for="commit in plan.commits" :key="commit.sha" class="text-text-2 truncate">
-            <span class="font-mono">{{ shortSha(commit.sha) }}</span> {{ commit.subject }}
-            <span class="text-text-3">{{ t('deploy.plan.by', { author: commit.author }) }}</span>
-          </li>
-          <li v-if="plan.moreCommits > 0" class="text-text-3">
-            {{ t('deploy.plan.moreCommits', { n: plan.moreCommits }, plan.moreCommits) }}
-          </li>
-        </ul>
-        <StepList :steps="run.steps" />
-        <div class="flex h-72 min-h-0 flex-col"><RunLog /></div>
-      </div>
-    </CommonMoreFold>
-
     <p
-      class="text-text-3 flex flex-wrap text-xs [&>*+*]:before:mx-1.5 [&>*+*]:before:content-['·']"
+      class="bg-warning-soft text-warning inline-flex items-center gap-2 self-start rounded-[10px] px-3 py-2 text-xs font-medium"
       data-testid="deploy.plan.footer"
     >
+      <ShieldCheck class="size-3.5 shrink-0" aria-hidden="true" />
       <span data-testid="deploy.plan.rung">{{
         t('deploy.plan.rung', { rung: t(`deploy.rung.${plan.rung.rung}`), source: rungSource })
       }}</span>
-      <span v-if="keepReleases !== null">{{ t('deploy.plan.keep', { n: keepReleases }) }}</span>
     </p>
   </section>
 </template>
