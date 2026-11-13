@@ -1,15 +1,11 @@
 <script setup lang="ts">
 import type { EffectiveSafetyPolicy } from '@suite/contracts';
 import {
-  CommonButton,
   CommonDropdownMenu,
   CommonDropdownMenuContent,
   CommonDropdownMenuItem,
   CommonDropdownMenuSeparator,
   CommonDropdownMenuTrigger,
-  CommonTooltip,
-  CommonTooltipContent,
-  CommonTooltipTrigger,
 } from '@suite/ui-kit';
 import { Check, ChevronDown } from '@lucide/vue';
 import { computed, shallowRef, watch } from 'vue';
@@ -22,6 +18,7 @@ import { showProject } from '../composables/page';
 import { protectionSentence } from '../composables/protection';
 import { useProjectsStore } from '../stores/projects';
 import { useProjectsUiStore } from '../stores/ui';
+import SwitcherTrigger from './SwitcherTrigger.vue';
 
 // The environment switcher, just under the Project switcher in the app's sidebar (UI design pass §1.1): a slim line
 // with the active environment's coloured dot, its name and a chevron. Hidden without a Project, or when the Project's
@@ -74,32 +71,27 @@ const protection = (key: string): string => {
 
 <template>
   <CommonDropdownMenu v-if="shown && current" v-model:open="ui.environmentMenu">
-    <CommonTooltip :disabled="!props.collapsed">
-      <CommonTooltipTrigger as-child>
-        <CommonDropdownMenuTrigger as-child>
-          <CommonButton
-            variant="ghost"
-            class="text-text-2 hover:bg-surface-3 hover:text-text dark:hover:bg-surface-3 mt-1 h-[30px] min-w-0 rounded-[8px] font-normal"
-            :class="props.collapsed ? 'size-[30px] self-center p-0' : 'w-full justify-start gap-2 px-2.5'"
-            :aria-label="label"
-            data-testid="projects.environment.trigger"
+    <CommonDropdownMenuTrigger as-child>
+      <SwitcherTrigger
+        slim
+        :collapsed="props.collapsed"
+        :tooltip="label"
+        :aria-label="label"
+        data-testid="projects.environment.trigger"
+      >
+        <ConnectionColorDot class="size-2 shrink-0" :color="null" :environment="current.tag" />
+        <template v-if="!props.collapsed">
+          <span
+            class="min-w-0 flex-1 truncate text-left"
+            :title="current.name"
+            translate="no"
+            data-testid="projects.environment.name"
+            >{{ current.name }}</span
           >
-            <ConnectionColorDot class="size-2 shrink-0" :color="null" :environment="current.tag" />
-            <template v-if="!props.collapsed">
-              <span
-                class="min-w-0 flex-1 truncate text-left"
-                :title="current.name"
-                translate="no"
-                data-testid="projects.environment.name"
-                >{{ current.name }}</span
-              >
-              <ChevronDown class="text-text-3 size-3 shrink-0" aria-hidden="true" />
-            </template>
-          </CommonButton>
-        </CommonDropdownMenuTrigger>
-      </CommonTooltipTrigger>
-      <CommonTooltipContent side="right">{{ label }}</CommonTooltipContent>
-    </CommonTooltip>
+          <ChevronDown class="text-text-3 size-3 shrink-0" aria-hidden="true" />
+        </template>
+      </SwitcherTrigger>
+    </CommonDropdownMenuTrigger>
     <CommonDropdownMenuContent
       align="start"
       :side="props.collapsed ? 'right' : 'bottom'"

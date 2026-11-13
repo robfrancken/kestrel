@@ -49,17 +49,18 @@ test('the switcher truncates a long name, collapses to an icon in a narrow windo
   await page.getByTestId('projects.openFolder.create').click();
   await expect(page.getByTestId('projects.openFolder')).toBeHidden();
 
-  // UI design pass §1.1: "<Project> · <environment>" in a white button at the top of the sidebar.
+  // UI design pass §1.1: the Project's name in a white button at the top of the sidebar, and its environment on a
+  // slim line under it.
   const project = page.getByTestId('projects.picker.trigger');
   await expect(project).toContainText(LONG.slice(0, 10));
-  await expect(page.getByTestId('projects.picker.trigger')).toHaveAccessibleName(
-    /environment: Production with/,
-  );
+  await expect(project).toHaveAccessibleName(`Project: ${LONG}`);
+  const environment = page.getByTestId('projects.environment.trigger');
+  await expect(environment).toHaveAccessibleName(/^Environment: Production with/);
   const truncated = await project.locator('span.truncate').evaluate((el) => el.scrollWidth > el.clientWidth);
   expect(truncated).toBe(true);
   const sidebar = await page.getByTestId('shell.switcher').boundingBox();
-  const button = await project.boundingBox();
-  expect(sidebar && button && button.x + button.width <= sidebar.x + sidebar.width).toBe(true);
+  for (const button of [await project.boundingBox(), await environment.boundingBox()])
+    expect(sidebar && button && button.x + button.width <= sidebar.x + sidebar.width).toBe(true);
   await page.screenshot({ path: testInfo.outputPath('switcher-1280.png') });
 
   // Below 900 px the sidebar is icons; the switcher's words move to its tooltip and accessible name.
