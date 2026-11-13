@@ -172,6 +172,30 @@ describe('a connection with a pre-connect command', () => {
     expect(app.mock.state.open.has(stagingShop)).toBe(false);
   });
 
+  // A double-click on a connection's name: its first click opens the connection, and its second lands outside the
+  // dialog that just showed. That press isn't a request to cancel; a press outside later still is.
+  it('ignores the outside press of the double-click that opened it, and cancels on a later one', async () => {
+    app = await mountConnections();
+    withCommand(app, 'wait');
+    const calls = watchCalls(app);
+    const pressOutside = async (): Promise<void> => {
+      document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+      document.body.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
+      document.body.dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0 }));
+      await settle(20);
+    };
+    await click(`connections.tree.name.${stagingShop}`);
+    await waitFor('connections.opening');
+    await pressOutside();
+    expect(byTestId('connections.opening')).not.toBeNull();
+    expect(calls).not.toContain('connections.close');
+
+    await settle(600);
+    await pressOutside();
+    await until(() => byTestId('connections.opening') === null);
+    expect(calls).toContain('connections.close');
+  });
+
   it('keeps a cancelled open closed even when the core had already opened it', async () => {
     app = await mountConnections();
     const testApp = app;
