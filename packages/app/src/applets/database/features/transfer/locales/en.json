@@ -148,6 +148,24 @@
       "review": {
         "title": "Review the import",
         "description": "The import runs these statements; rows go in batches of {rows}."
+      },
+      "page": {
+        "tab": "Import",
+        "titleInto": "Import into {table}",
+        "status": "From a CSV file. Nothing is written until the last step.",
+        "steps": "Steps",
+        "stage": {
+          "file": "Choose the file",
+          "match": "Match the columns",
+          "check": "Check and import"
+        },
+        "next": {
+          "match": "Next: match the columns",
+          "check": "Next: check"
+        },
+        "fileDone": "{file} · 1 row | {file} · {rows} rows",
+        "matchDone": "Into {table}",
+        "nothingYet": "Nothing is written until you import."
       }
     },
     "target": {

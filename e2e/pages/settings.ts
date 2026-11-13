@@ -127,9 +127,9 @@ export class Settings {
   async importTheme(): Promise<void> {
     await this.section('appearance');
     await this.page.getByTestId('settings.themes.import').click();
-    const dialog = this.page.getByTestId('settings.themes.importDialog');
+    const dialog = this.page.getByTestId('settings.themes.importPage');
     await expect(dialog).toBeVisible();
-    await this.page.getByTestId('settings.themes.importDialog.save').click();
+    await this.page.getByTestId('settings.themes.importPage.save').click();
     await expect(dialog).toBeHidden();
   }
 

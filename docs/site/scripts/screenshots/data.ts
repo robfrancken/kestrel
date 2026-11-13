@@ -462,7 +462,7 @@ export const SCENES: Scene[] = [
     async run(page) {
       await openProdEu(page);
       await runCommand(page, 'Import CSV');
-      await page.getByTestId('transfer.import.dialog').waitFor();
+      await page.getByTestId('transfer.import.page').waitFor();
       await typeInto(page, 'transfer.import.file', '/data/people.csv');
       await press(page, 'transfer.import.next');
       await page.getByTestId('transfer.import.sample.row').first().waitFor();

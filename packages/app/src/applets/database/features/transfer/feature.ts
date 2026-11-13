@@ -1,14 +1,15 @@
 import { suiteError, type ExportSource, type ObjectKind, type ObjectRef } from '@suite/contracts';
 import { ArchiveRestore, DatabaseBackup, Download } from '@lucide/vue';
 
-import { defineFeature, type FeatureContext, type MenuContext } from '#app/shell/types';
+import { defineFeature, type FeatureContext, type MenuContext, type TabOf } from '#app/shell/types';
 import { ICONS } from '#app/shared/icons';
 import { listenForJobs } from './composables/job-events';
 import { useTransferUiStore } from './stores/ui';
+import { IMPORT_TAB, type ImportPayload } from './types';
 
 // WP 2.5 item 6: export, CSV import, SQL files, backup and restore, and the jobs they run (XFER-1–4). The core does
 // the work (2.5a); this feature collects the choices, asks for confirmation through `executionConfirm` and shows
-// the jobs.
+// the jobs. The import is a page in its own tab (UI-15); the others are dialogs.
 
 let shared: FeatureContext | null = null;
 /** The feature context `setup` received; commands run outside components. */
@@ -22,6 +23,26 @@ function connectionOf(given: string | undefined): string {
   const id = given ?? transferContext().context.get('connection.id');
   if (!id) throw suiteError('INVALID_INPUT', 'Open a connection first');
   return id;
+}
+
+/** Opens the import page for `ref` (or for no table yet), or shows the one already open for it. */
+function openImport(ref: ObjectRef | null): void {
+  const ctx = transferContext();
+  const connectionId = connectionOf(ref?.connectionId);
+  const same = (tab: { type: string; connectionId: string | null; payload: unknown }): boolean =>
+    tab.type === IMPORT_TAB &&
+    tab.connectionId === connectionId &&
+    JSON.stringify((tab.payload as ImportPayload).ref) === JSON.stringify(ref);
+  const existing = ctx.tabs.find(same);
+  if (existing) {
+    ctx.tabs.open(existing, { replaceId: existing.id, activate: true });
+    return;
+  }
+  const payload: ImportPayload = { ref: ref ? JSON.parse(JSON.stringify(ref)) : null };
+  ctx.tabs.open(
+    { type: IMPORT_TAB, title: ctx.i18n.t('transfer.import.page.tab'), connectionId, pinned: false, payload },
+    { activate: true },
+  );
 }
 
 /**
@@ -129,8 +150,7 @@ export default defineFeature({
       icon: ICONS.import,
       when: hasConnection,
       run: (args) => {
-        const ref = (args as { ref?: ObjectRef } | undefined)?.ref ?? null;
-        useTransferUiStore().open({ kind: 'importCsv', connectionId: connectionOf(ref?.connectionId), ref });
+        openImport((args as { ref?: ObjectRef } | undefined)?.ref ?? null);
       },
     },
     {
@@ -257,6 +277,14 @@ export default defineFeature({
       when: hasConnection,
       group: '5-transfer',
       order: 3,
+    },
+  ],
+  tabs: [
+    {
+      type: IMPORT_TAB,
+      component: () => import('./components/import/ImportPage.vue'),
+      icon: ICONS.import,
+      title: (tab: TabOf<ImportPayload>) => tab.title,
     },
   ],
   panels: [

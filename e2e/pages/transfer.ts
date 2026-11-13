@@ -38,11 +38,11 @@ export class Transfer {
 
   // CSV import (XFER-2).
 
-  readonly importDialog = (): Locator => this.id('transfer.import.dialog');
+  readonly importPage = (): Locator => this.id('transfer.import.page');
 
   /** Picks the file (the open dialog answers `filePath`) and moves to the preview. */
   async importFile(filePath: string): Promise<void> {
-    await expect(this.importDialog()).toBeVisible();
+    await expect(this.importPage()).toBeVisible();
     await this.browse('transfer.import.file', filePath);
     await this.next();
     await expect(this.id('transfer.import.preview')).toBeVisible();

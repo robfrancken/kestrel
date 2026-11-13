@@ -6,12 +6,12 @@ import { expect, type Locator, type Page } from '@playwright/test';
 export class Snippets {
   readonly panel: Locator;
   readonly dialog: Locator;
-  readonly importDialog: Locator;
+  readonly importPage: Locator;
 
   constructor(readonly page: Page) {
     this.panel = page.getByTestId('snippets.panel');
     this.dialog = page.getByTestId('snippets.dialog');
-    this.importDialog = page.getByTestId('snippets.import.dialog');
+    this.importPage = page.getByTestId('snippets.import.dialog');
   }
 
   /** The row that shows `name`. */
@@ -52,9 +52,9 @@ export class Snippets {
   /** Import…: the test answers the open dialog first (stubFileDialogs); then the scope, and Import. */
   async importFile(scope: 'global' | 'connection' = 'global'): Promise<void> {
     await this.panel.getByTestId('snippets.panel.import').click();
-    await expect(this.importDialog).toBeVisible();
-    await this.importDialog.getByTestId('snippets.import.scope').selectOption(scope);
-    await this.importDialog.getByTestId('snippets.import.confirm').click();
-    await expect(this.importDialog).toBeHidden();
+    await expect(this.importPage).toBeVisible();
+    await this.importPage.getByTestId('snippets.import.scope').selectOption(scope);
+    await this.importPage.getByTestId('snippets.import.confirm').click();
+    await expect(this.importPage).toBeHidden();
   }
 }

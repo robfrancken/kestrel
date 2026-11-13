@@ -166,7 +166,7 @@ test('export, import, SQL file, backup and restore from the keyboard, with the j
 
   // Import CSV: file → preview → target (new, inferred, edited) → mapping → options → review → confirm on production.
   await runFromPalette(page, 'Import CSV');
-  await expect(page.getByTestId('transfer.import.dialog')).toBeVisible();
+  await expect(page.getByTestId('transfer.import.page')).toBeVisible();
   await typeInto(page, 'transfer.import.file', '/data/people.csv');
   await press(page, 'transfer.import.next');
   await expect(page.getByTestId('transfer.import.preview')).toBeVisible();
@@ -185,7 +185,7 @@ test('export, import, SQL file, backup and restore from the keyboard, with the j
   await shoot(page, testInfo, 'import-review');
   await press(page, 'edits.review.commit');
   await confirmSafety(page, /prod-eu/);
-  await expect(page.getByTestId('transfer.import.dialog')).toBeHidden();
+  await expect(page.getByTestId('transfer.import.page')).toBeHidden();
 
   // Run a SQL file.
   await runFromPalette(page, 'Run SQL file');
@@ -272,7 +272,7 @@ test("the import review's Import button takes a mouse click", async ({ page }) =
   await expect(page.getByTestId('edits.review.sql')).toContainText('INSERT INTO');
   await page.getByTestId('edits.review.commit').click({ timeout: 5_000 });
   await confirmSafety(page, /prod-eu/);
-  await expect(page.getByTestId('transfer.import.dialog')).toBeHidden();
+  await expect(page.getByTestId('transfer.import.page')).toBeHidden();
   expect(errors).toEqual([]);
 });
 
