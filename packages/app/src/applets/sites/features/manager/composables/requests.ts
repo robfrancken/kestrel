@@ -1,4 +1,5 @@
 import { CAPTURE_REDACTED, CAPTURED_REQUEST_ID_PATTERN, type CapturedRequest } from '@suite/contracts';
+import type { CommonStatusTone } from '@suite/ui-kit';
 
 import { analyse, summaryParts, type Lens } from '#app/shared/lens';
 
@@ -70,3 +71,32 @@ export function multipartParts(text: string): MultipartPart[] | null {
     return null;
   }
 }
+
+/** A response status in its colour (UI design pass v2, board OutRequests): 5xx red, 4xx amber, 3xx blue, 2xx green. */
+export function statusTone(status: number | null): CommonStatusTone {
+  if (status === null) return 'neutral';
+  if (status >= 500) return 'danger';
+  if (status >= 400) return 'warning';
+  if (status >= 300) return 'info';
+  return 'success';
+}
+
+const METHOD_TONES: Readonly<Record<string, CommonStatusTone>> = {
+  GET: 'info',
+  POST: 'success',
+  PUT: 'warning',
+  PATCH: 'warning',
+  DELETE: 'danger',
+};
+/** A request method in its colour; any other method grey. */
+export const methodTone = (method: string): CommonStatusTone => METHOD_TONES[method] ?? 'neutral';
+
+const TONE_TEXT: Readonly<Record<CommonStatusTone, string>> = {
+  info: 'text-info',
+  success: 'text-success',
+  warning: 'text-warning',
+  danger: 'text-danger',
+  neutral: 'text-text-2',
+};
+/** A method's colour as a text class. */
+export const methodClass = (method: string): string => TONE_TEXT[methodTone(method)];

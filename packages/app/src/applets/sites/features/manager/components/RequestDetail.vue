@@ -2,7 +2,9 @@
 import type { CapturedRequest, Site } from '@suite/contracts';
 import { Copy, FileCode } from '@lucide/vue';
 import {
+  CommonBadge,
   CommonButton,
+  CommonChip,
   CommonTabs,
   CommonTabsContent,
   CommonTabsList,
@@ -11,11 +13,12 @@ import {
 import { useI18n } from 'vue-i18n';
 
 import { useShell } from '#app/shell/use-shell';
-import { curlOf, editorPath, multipartParts } from '../composables/requests';
+import { curlOf, editorPath, methodClass, multipartParts, statusTone } from '../composables/requests';
 import RequestQueries from './RequestQueries.vue';
 
-// One captured request (capture and snapshot design §8.4): Request, Response, Queries, Logs, Exceptions, Mail and
-// Jobs. Every body, log and mail is shown as text, never rendered: HTML appears as its source, in a <pre>, with no
+// One captured request (capture and snapshot design §8.4; UI design pass v2, board OutRequests): the method in its
+// colour, the path, the status as a badge and the time as a chip, then segmented tabs: Request, Response, Queries,
+// Logs, Exceptions, Mail and Jobs. Every body, log and mail is shown as text, never rendered: HTML appears as its source, in a <pre>, with no
 // v-html and no frame. Copy as cURL leaves out every redacted header. Exceptions the app reports with its own report()
 // skip the recorder, which the Exceptions tab says.
 const props = defineProps<{ request: CapturedRequest; site: Site }>();
@@ -51,13 +54,18 @@ const count = (tab: (typeof TABS)[number]): number | null => {
 
 <template>
   <section class="flex min-h-0 flex-1 flex-col" data-testid="sites.requests.detail">
-    <header class="border-line flex flex-wrap items-center gap-2 border-b px-3 py-2 text-xs">
-      <span class="font-mono font-semibold">{{ request.method }}</span>
-      <span class="min-w-0 flex-1 truncate font-mono" :title="request.path">{{ request.path }}</span>
-      <span class="text-text-2">{{ request.status ?? t('sites.requests.noStatus') }}</span>
-      <span v-if="request.ms !== null" class="text-text-3">{{
-        t('sites.requests.ms', { ms: Math.round(request.ms) })
+    <header class="flex flex-wrap items-center gap-2 px-4 pt-3.5 pb-2">
+      <span class="font-mono text-base font-semibold" :class="methodClass(request.method)">{{
+        request.method
       }}</span>
+      <span class="min-w-0 truncate font-mono text-base" :title="request.path">{{ request.path }}</span>
+      <CommonBadge :tone="statusTone(request.status)" :dot="false">{{
+        request.status ?? t('sites.requests.noStatus')
+      }}</CommonBadge>
+      <CommonChip v-if="request.ms !== null">{{
+        t('sites.requests.ms', { ms: Math.round(request.ms) })
+      }}</CommonChip>
+      <span class="flex-1" />
       <span v-if="request.visitor" class="text-text-3">{{
         t('sites.requests.visitor', { visitor: request.visitor })
       }}</span>
@@ -67,7 +75,7 @@ const count = (tab: (typeof TABS)[number]): number | null => {
       </CommonButton>
     </header>
     <CommonTabs default-value="request" class="flex min-h-0 flex-1 flex-col gap-0">
-      <CommonTabsList class="mx-3 mt-2 self-start">
+      <CommonTabsList variant="segmented" class="mx-4 mt-1 self-start">
         <CommonTabsTrigger
           v-for="tab in TABS"
           :key="tab"

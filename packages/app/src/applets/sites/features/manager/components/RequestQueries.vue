@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { CapturedRequest, Site } from '@suite/contracts';
-import { Copy, FileCode, Telescope } from '@lucide/vue';
-import { CommonButton } from '@suite/ui-kit';
+import { Copy, FileCode, Telescope, Zap } from '@lucide/vue';
+import { CommonBadge, CommonButton, CommonChip } from '@suite/ui-kit';
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -27,6 +27,8 @@ const { t } = useI18n();
 const ctx = useShell();
 const settings = useSettingsStore();
 const lens = computed(() => lensOf(props.request, settings.settings['code.lens.slowQueryMs']));
+/** How many queries ran as part of an N+1 group: the amber line's count. */
+const nPlusOne = computed(() => lens.value.queries.filter((query) => query.groupId !== null).length);
 const picker = connectionPickerState();
 const explaining = shallowRef<ExplainContext | null>(null);
 watch(
@@ -74,6 +76,14 @@ function open(file: string, line: number): void {
 <template>
   <div class="grid gap-3 p-3" data-testid="sites.requests.queries">
     <p class="text-text-2 text-xs" data-testid="sites.requests.queries.summary">{{ summary }}</p>
+    <p
+      v-if="nPlusOne > 0"
+      class="bg-warning-soft text-warning flex items-center gap-2 rounded-[10px] px-3 py-2 text-xs font-medium"
+      data-testid="sites.requests.queries.nPlusOne"
+    >
+      <Zap class="size-3.5 shrink-0" aria-hidden="true" />
+      {{ t('sites.requests.nPlusOneHint', { n: nPlusOne }, nPlusOne) }}
+    </p>
     <p v-if="request.truncated.queries" class="text-text-3 text-xs">
       {{ t('sites.requests.queriesTruncated') }}
     </p>
@@ -83,22 +93,20 @@ function open(file: string, line: number): void {
     <div
       v-for="(query, i) in lens.queries"
       :key="query.index"
-      class="border-line grid gap-1 rounded-sm border p-2"
+      class="border-line-faint grid gap-1.5 border-b pb-3 last:border-b-0"
       :data-testid="`sites.requests.query.${query.index}`"
     >
       <div class="flex flex-wrap items-center gap-1.5 text-xs">
-        <span class="text-text-2 font-mono">{{
+        <CommonChip class="tabular-nums">{{
           t('sites.requests.ms', { ms: query.event.timeMs.toFixed(1) })
-        }}</span>
-        <span v-if="query.slow" class="bg-warning-soft text-warning rounded-sm px-1">{{
-          t('sites.requests.badge.slow')
-        }}</span>
-        <span v-if="query.groupId !== null" class="bg-danger-soft text-danger rounded-sm px-1">{{
+        }}</CommonChip>
+        <CommonBadge v-if="query.slow" tone="warning">{{ t('sites.requests.badge.slow') }}</CommonBadge>
+        <CommonBadge v-if="query.groupId !== null" tone="danger">{{
           t('sites.requests.badge.nPlusOne')
-        }}</span>
-        <span v-else-if="query.duplicateOf !== null" class="bg-warning-soft text-warning rounded-sm px-1">{{
+        }}</CommonBadge>
+        <CommonBadge v-else-if="query.duplicateOf !== null" tone="warning">{{
           t('sites.requests.badge.duplicate')
-        }}</span>
+        }}</CommonBadge>
         <span class="text-text-3">{{ query.event.connection }}</span>
         <span class="ml-auto flex items-center gap-1">
           <CommonButton
@@ -135,7 +143,7 @@ function open(file: string, line: number): void {
           </CommonButton>
         </span>
       </div>
-      <pre class="bg-surface-2 overflow-x-auto rounded-sm p-2 font-mono text-xs whitespace-pre-wrap">{{
+      <pre class="bg-surface-2 overflow-x-auto rounded-[8px] p-2 font-mono text-xs whitespace-pre-wrap">{{
         query.event.sql
       }}</pre>
       <pre

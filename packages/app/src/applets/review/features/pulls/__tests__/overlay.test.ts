@@ -110,7 +110,8 @@ describe('the overlay controls', () => {
 
     await click('review.overlay.difference');
     await until(() => sent.at(-1)?.['blend'] === 'difference');
-    expect(byTestId('review.overlay.difference')?.getAttribute('aria-pressed')).toBe('true');
+    // Normal and Difference are a segmented control (UI design pass v2, board AirWindow).
+    expect(byTestId('review.overlay.difference')?.getAttribute('aria-checked')).toBe('true');
 
     // Hidden keeps its place and stays on; O, or the button, shows it again.
     await click('review.overlay.toggle');
