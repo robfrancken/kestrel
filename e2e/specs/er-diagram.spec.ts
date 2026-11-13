@@ -29,11 +29,14 @@ test.describe('on SQLite', () => {
       const { erDiagram } = pagesFor(page);
       await erDiagram.open();
       await expect(erDiagram.canvas).toHaveAttribute('data-layout-runner', 'worker');
+      // SQLite keys have no names; the driver calls them `<table>_fk_<n>` (the diagram's own `fk_<n>` is for an empty one).
       await erDiagram.find('er_child');
-      await expect(erDiagram.edge('er_child', 'fk_1')).toHaveCount(1);
-      await expect(page.getByTestId('erDiagram.details.relation.fk_1')).toContainText('er_parent (pa, pb)');
+      await expect(erDiagram.edge('er_child', 'er_child_fk_1')).toHaveCount(1);
+      await expect(page.getByTestId('erDiagram.details.relation.er_child_fk_1')).toContainText(
+        'er_parent (pa, pb)',
+      );
       await erDiagram.find('er_tree');
-      await expect(erDiagram.edge('er_tree', 'fk_1')).toHaveCount(1);
+      await expect(erDiagram.edge('er_tree', 'er_tree_fk_1')).toHaveCount(1);
     },
   );
 });
@@ -103,8 +106,9 @@ test.describe('on SQLite, positions and the cap', () => {
           .get({ key: `erDiagram.layout:${connection.id}:${database}.` })
           .then(({ value }) => value !== null);
       await expect.poll(async () => (await saved('main')) || (await saved(''))).toBe(true);
+      // The window comes back with its connection and the diagram tab (APP-2), so there is no list to open it from.
       await reloadApp(page);
-      await openSaved(page, 'diagram');
+      await pagesFor(page).explorer.expectConnected('diagram');
       await erDiagram.open();
       await expect(erDiagram.node('er_b')).toHaveAttribute('transform', moved ?? '');
     },
@@ -122,7 +126,8 @@ test.describe('on SQLite, positions and the cap', () => {
       );
       await runSql(core, connection.id, `${tables.join(';\n')};`);
       await pagesFor(page).shell.runCommand('Show ER diagram', 'erDiagram.open');
-      await expect(page.getByTestId('erDiagram.picker')).toContainText('501');
+      // The 501 tables, plus the shop fixture's suite_customers and suite_orders that openSqlite loads.
+      await expect(page.getByTestId('erDiagram.picker')).toContainText('503 tables');
       await page.getByTestId('erDiagram.picker.search').fill('t_042');
       await page.getByTestId('erDiagram.picker.item.t_042').click();
       const { erDiagram } = pagesFor(page);

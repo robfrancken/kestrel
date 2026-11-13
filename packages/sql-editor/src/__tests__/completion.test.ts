@@ -1,4 +1,5 @@
 import {
+  completionStatus,
   CompletionContext,
   startCompletion,
   type Completion,
@@ -203,6 +204,24 @@ describe('completion sources', () => {
     expect(startCompletion(off.view)).toBe(false);
     const on = await mountEditor({ modelValue: 'SEL' });
     expect(startCompletion(on.view)).toBe(true);
+  });
+
+  // Mod+Enter right after typing opens the values dialog while the list is still on its way: it must not open later
+  // over an editor nobody is in, and cover it when the dialog gives the focus back.
+  it('drops a pending completion when the editor loses the focus', async () => {
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 200));
+    const shown = await mountEditor({ modelValue: 'SEL' });
+    startCompletion(shown.view);
+    await settle();
+    expect(completionStatus(shown.view.state)).toBe('active');
+
+    const left = await mountEditor({ modelValue: 'SEL' });
+    startCompletion(left.view);
+    expect(completionStatus(left.view.state)).toBe('pending');
+    left.view.contentDOM.dispatchEvent(new FocusEvent('blur'));
+    await settle();
+    expect(completionStatus(left.view.state)).toBeNull();
+    expect(document.querySelector('.cm-tooltip-autocomplete')?.closest('.cm-editor')).not.toBe(left.view.dom);
   });
 });
 

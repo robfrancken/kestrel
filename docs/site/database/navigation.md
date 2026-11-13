@@ -10,7 +10,7 @@ The sidebar's **Objects** panel shows what's in the database. At the top are the
 
 <DocsScreenshot name="explorer" alt="The Objects panel for prod-eu: the connection's header, the database switcher, Find a table, and the public schema with its tables folded and its views, materialized views, functions, procedures, triggers, sequences and types listed" caption="The object tree" />
 
-Objects are grouped by kind: **Tables** (with their **Partitions** under them), **Views**, **Materialized views**, **Foreign tables**, **Functions**, **Procedures**, **Triggers**, **Sequences** and **Types**, depending on what the engine has. Each group shows how many objects it holds. On PostgreSQL, the tree starts with your schemas; on MySQL and MariaDB, with your databases.
+Objects are grouped by kind: **Tables** (with their **Partitions** under them), **Views**, **Materialized views**, **Foreign tables**, **Functions**, **Procedures**, **Triggers**, **Sequences** and **Types**, depending on what the engine has. Each group shows how many objects it holds. On PostgreSQL, the tree starts with your schemas; on MySQL and MariaDB, with your databases. With only one, as in SQLite, there's nothing to nest: each group is a small heading such as **Tables · 27**, with its objects in a flat list under it, and clicking the heading folds it.
 
 The tree loads each level only when you open it, so it stays quick with tens of thousands of tables.
 

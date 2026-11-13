@@ -17,3 +17,11 @@ export const FOCUS_RING = 'focus-visible:ring-ring/50 focus-visible:ring-3 focus
 // The secondary button's look on the ladder (soft grey surface-3), which CommonButton's `secondary` and every dialog's
 // Cancel draw (UI-12 item 1: one look for backing out).
 export const SECONDARY = 'bg-surface-3 text-text hover:bg-surface-3/80';
+
+// The segmented look of the v2 parts (UI design pass §1b): a grey track whose chosen item is raised in white, the others
+// in the second text step. CommonTabsList variant="segmented" with its triggers, CommonSegmented and the shell's right
+// panel tabs draw it. Each part adds its own height and text size. `segment-chosen:` (styles.css) picks the chosen item
+// whichever part draws it: an active tab, a checked radio or a selected tab button.
+export const SEGMENTED_TRACK = 'gap-0.5 rounded-[12px] bg-neutral-soft p-[3px]';
+export const SEGMENTED_ITEM =
+  'rounded-[9px] px-3 text-text-2 hover:text-text segment-chosen:bg-background segment-chosen:text-text segment-chosen:shadow-[0_0_0_1px_var(--border),0_1px_2px_var(--line-faint)] dark:segment-chosen:bg-surface-3 dark:segment-chosen:text-text';

@@ -9,6 +9,7 @@ import { useForwardProps } from 'reka-ui';
 import { computed, provide, toRef } from 'vue';
 
 import { cn } from '#ui-kit/lib/utils';
+import { SEGMENTED_TRACK } from '#ui-kit/lib/variants';
 import Inner from '#ui-kit/ui/tabs/TabsList.vue';
 import { TABS_VARIANT, type TabsVariant } from './variant';
 
@@ -24,7 +25,7 @@ provide(
 );
 const LOOK: Record<TabsVariant, string> = {
   line: 'h-auto gap-1 rounded-none border-b bg-transparent p-0',
-  segmented: 'h-auto w-fit gap-0.5 rounded-[12px] border-0 bg-neutral-soft p-[3px]',
+  segmented: `h-auto w-fit border-0 ${SEGMENTED_TRACK}`,
 };
 const bound = computed(() => ({
   ...forwarded.value,

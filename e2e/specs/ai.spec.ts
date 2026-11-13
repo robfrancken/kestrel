@@ -1,6 +1,8 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 
+import type { CoreClient } from '@suite/rpc';
+
 import { expect, test } from '../fixtures/app';
 import { pagesFor } from '../pages';
 import { newQuery, openSqlite } from './helpers';
@@ -59,6 +61,13 @@ function startProvider(): Promise<LocalProvider> {
   );
 }
 
+/**
+ * The connection's history, newest first, as entry ids. Opening the fixture records its four seeding statements
+ * (`loadFixture` runs them through query.run), so the AI step is judged by what it adds: nothing (AI-6, AI-7).
+ */
+const historyIds = async (core: CoreClient, connectionId: string): Promise<string[]> =>
+  (await core.history.search({ connectionId, limit: 50 })).map((entry) => entry.id);
+
 let provider: LocalProvider;
 test.beforeEach(async () => {
   provider = await startProvider();
@@ -85,6 +94,7 @@ test.describe('on SQLite', () => {
       });
       const connection = await openSqlite(page, core, pick);
       await core.ai.access.set({ connectionId: connection.id, enabled: true });
+      const seeded = await historyIds(core, connection.id);
 
       const editor = await newQuery(page);
       await editor.content.click();
@@ -109,7 +119,7 @@ test.describe('on SQLite', () => {
       await expect(page.getByTestId('aiAssistant.ask')).toBeHidden();
       await page.keyboard.press('Tab');
       await expect(editor.content).toContainText("UPDATE suite_customers SET name = 'Ada L.' WHERE id = 1;");
-      expect((await core.history.search({ connectionId: connection.id, limit: 5 })).length).toBe(0);
+      expect(await historyIds(core, connection.id)).toEqual(seeded);
 
       // Running it asks first, as AI text does before every write, whatever the level.
       await page.keyboard.press('ControlOrMeta+Enter');
@@ -137,6 +147,7 @@ test.describe('on SQLite', () => {
       });
       const connection = await openSqlite(page, core, pick);
       await core.ai.access.set({ connectionId: connection.id, enabled: true });
+      const seeded = await historyIds(core, connection.id);
       const editor = await newQuery(page);
       await editor.type('SELECT * FROM suite_customers WHERE id = 1');
       const { shell } = pagesFor(page);
@@ -147,7 +158,7 @@ test.describe('on SQLite', () => {
       await expect(page.getByTestId('aiAssistant.panel')).toContainText('UPDATE suite_customers');
       await expect.poll(() => provider.sent.length).toBe(1);
       expect(provider.sent[0]).toContain('SELECT * FROM suite_customers WHERE id = 1');
-      expect((await core.history.search({ connectionId: connection.id, limit: 5 })).length).toBe(0);
+      expect(await historyIds(core, connection.id)).toEqual(seeded);
     },
   );
 

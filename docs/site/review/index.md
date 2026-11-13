@@ -42,7 +42,7 @@ Open it from the sidebar on the left of the window, or with <kbd>⌥⌘4</kbd> /
 
 ## Signing off
 
-- [Finish testing](./signing-off.md#finish-testing): **Approve**, **Request changes** or **Comment only**, with a summary.
+- [Finish testing](./signing-off.md#finish-testing): **It works**, **Needs changes** or **Just a note**, with a summary.
 - [What is posted](./signing-off.md#what-is-posted): exactly what goes to GitHub, previewed before you post.
 - [What stays on your computer](./signing-off.md#what-stays-on-your-computer): everything else.
 

@@ -269,7 +269,7 @@ test(
     await grid.waitForRows();
     await grid.pickForeignKey(0, 'region', 'Auck', 'Auckland');
     await expect.poll(() => grid.cellText(0, 'region')).toMatch(/^AKL\b/);
-    await expect(tableBrowser.pending).toHaveText('1 change');
+    await tableBrowser.expectPending(1);
     await tableBrowser.review();
     expect(await editsReview.statementTexts()).toHaveLength(1);
     await editsReview.commit();
@@ -300,10 +300,11 @@ test(
     await shell.activateTab(/suite_customers/);
     await grid.select(0, 'name');
     await tableBrowser.showRowDetail();
-    const line = rowDetail.referencedBy('suite_orders · customer_id');
+    // The v2 row detail words its line "suite_orders.customer_id points here"; the grid's submenu keeps the dot.
+    const line = rowDetail.referencedBy('suite_orders.customer_id');
     await expect(line).toBeVisible();
     await expect(line.locator('[data-testid$=".result"]')).toHaveCount(0);
-    await expect(await rowDetail.count('suite_orders · customer_id')).toHaveText('2 rows');
+    await expect(await rowDetail.count('suite_orders.customer_id')).toHaveText('2 rows');
     expect(
       await querySql(core, connection.id, 'SELECT count(*) FROM suite_orders WHERE customer_id = 1'),
     ).toEqual([[2]]);
@@ -397,7 +398,7 @@ async function bulkEditTasks(page: Page, core: CoreClient, connectionId: string)
   await expect(tableBrowser.rowField('title', 'unique')).toHaveText('unique: one value per row');
   await expect(tableBrowser.rowField('title', 'value')).toHaveAttribute('readonly', '');
   await rowDetail.setText('status', 'done');
-  await expect(tableBrowser.pending).toHaveText('12 changes');
+  await tableBrowser.expectPending(12);
 
   await tableBrowser.review();
   const statements = await editsReview.statementTexts();
@@ -465,7 +466,7 @@ test(
     await expect(pasteRows.mapping(0)).toHaveValue('n');
     await expect(pasteRows.add).toHaveText('Add 25 rows');
     await pasteRows.accept();
-    await expect(tableBrowser.pending).toHaveText('25 changes');
+    await tableBrowser.expectPending(25);
 
     await tableBrowser.review();
     const statements = await editsReview.statementTexts();
@@ -514,7 +515,7 @@ test.describe('paste as new rows on MySQL', () => {
       await expect(pasteRows.mapping(0)).toHaveValue('name');
       await expect(pasteRows.mapping(1)).toHaveValue('qty');
       await pasteRows.accept();
-      await expect(tableBrowser.pending).toHaveText('25 changes');
+      await tableBrowser.expectPending(25);
       await tableBrowser.review();
       expect(await editsReview.statementTexts()).toHaveLength(25);
       await editsReview.commit();

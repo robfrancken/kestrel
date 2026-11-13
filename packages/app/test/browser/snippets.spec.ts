@@ -69,8 +69,10 @@ test('makes a snippet, completes it in a query with its tab stops, and imports a
   await page.getByTestId('shell.dialog.confirm').click();
   await expect(page.getByTestId('snippets.import.dialog')).toContainText('6 snippets found.');
   await page.getByTestId('snippets.import.confirm').click();
-  // The fixture's own selall is skipped: the panel's took that prefix.
-  await expect(page.getByText('Imported 5 snippets.')).toBeVisible();
+  // The fixture's own selall is skipped: the panel's took that prefix. The reason joins the title on one line (UI-14).
+  await expect(
+    page.getByText('Imported 5 snippets: 1 was skipped: its prefix is taken, or the library is full.'),
+  ).toBeVisible();
   await expect(page.locator('[data-testid^="snippets.item."][role="listitem"]')).toHaveCount(6);
 
   await page.screenshot({ path: testInfo.outputPath('snippets-panel-light.png') });

@@ -118,6 +118,18 @@ function standIn(a: TestApp, parts: Partial<QueryEditorHandle> = {}): StandIn {
   return { handle, suggestions };
 }
 
+/**
+ * Sends the Explain request a command started, answering the context dialog when it shows. The command reaches the
+ * assistant after an await, so until then there is no Explain at all: wait for one that is past preparing.
+ */
+async function sendExplain(): Promise<void> {
+  await until(() => {
+    const explaining = assistant().explain.value;
+    return assistant().review.value !== null || (explaining !== null && explaining.phase !== 'preparing');
+  });
+  assistant().review.value?.answer(true);
+}
+
 /** Sends the open box, answering the context dialog with `send` when it shows. */
 async function sendBox(send = true): Promise<void> {
   const sent = assistant().sendAsk();
@@ -280,11 +292,15 @@ describe('the AI assistant (WP 5.17)', () => {
     // The right panels show in a connection's workspace.
     await openConnection(app, CONNECTION_IDS.localSqlite);
     standIn(app, { statementAt: () => ({ from: 0, to: 37, sql: 'SELECT * FROM orders WHERE status = 1' }) });
+    const runs = watchRequests(app, 'query.run');
+    const plans = watchRequests(app, 'explain.plan');
     const explaining = app.shell.commands.execute('ai.explainQuery', { tabId: 'tab-1' });
-    await until(() => assistant().review.value !== null || assistant().explain.value?.phase !== 'preparing');
-    assistant().review.value?.answer(true);
+    await sendExplain();
     await explaining;
     expect(assistant().explain.value?.phase).toBe('done');
+    // AI-7: explaining runs nothing, not even EXPLAIN.
+    expect(runs).toEqual([]);
+    expect(plans).toEqual([]);
     expect(app.shell.featureContext.panels.active('right')).toBe('aiAssistant');
     await waitFor('aiAssistant.panel.section.2.title', 10_000);
     expect(byTestId('aiAssistant.panel.section.0.title')?.textContent?.trim()).toBe('What it does');
@@ -304,6 +320,8 @@ describe('the AI assistant (WP 5.17)', () => {
     app = await mountAssistant();
     await openConnection(app, CONNECTION_IDS.localSqlite);
     const contexts = watchRequests(app, 'ai.context');
+    const runs = watchRequests(app, 'query.run');
+    const plans = watchRequests(app, 'explain.plan');
     const plan = {
       engine: 'sqlite',
       analyzed: false,
@@ -338,8 +356,7 @@ describe('the AI assistant (WP 5.17)', () => {
     };
     standIn(app, { plan: () => ({ sql: 'SELECT * FROM orders WHERE status = 1', plan }) });
     const explaining = app.shell.commands.execute('ai.explainPlan', { tabId: 'tab-1' });
-    await until(() => assistant().review.value !== null || assistant().explain.value?.phase !== 'preparing');
-    assistant().review.value?.answer(true);
+    await sendExplain();
     await explaining;
     const request = (contexts[0]!['request'] ?? {}) as Record<string, unknown>;
     expect(request).toMatchObject({
@@ -351,6 +368,9 @@ describe('the AI assistant (WP 5.17)', () => {
     expect(JSON.stringify(request)).not.toContain('RAW_PLAN_TEXT');
     expect(request['plan']).toMatchObject({ root: { id: '1', detail: 'SCAN orders' } });
     expect(assistant().explain.value).toMatchObject({ task: 'explainPlan', phase: 'done' });
+    // AI-7: the plan on show is sent as it is; nothing runs to get another.
+    expect(runs).toEqual([]);
+    expect(plans).toEqual([]);
     await waitFor('aiAssistant.panel.section.2.title', 10_000);
     expect(byTestId('aiAssistant.panel.section.0.title')?.textContent?.trim()).toBe('Where the time goes');
     expect(byTestId('aiAssistant.panel.section.1.title')?.textContent?.trim()).toBe('What to try');

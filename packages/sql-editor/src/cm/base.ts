@@ -21,6 +21,7 @@ import {
 import type { SqlDialect } from '@suite/sql-tools';
 
 import type { EditorSettings } from '../types';
+import { dropPendingCompletionOnBlur } from './completion-blur';
 import { sqlCompletionSource } from './completion/source';
 import { diagnosticsExtensions } from './diagnostics';
 import { dialectFor, sqlDialect } from './dialects';
@@ -57,7 +58,9 @@ export const settingsExtensions = (settings: EditorSettings): Extension => [
   settings.wordWrap ? EditorView.lineWrapping : [],
   EditorState.tabSize.of(settings.tabSize),
   indentUnit.of(' '.repeat(Math.max(1, settings.tabSize))),
-  settings.autocomplete ? autocompletion({ override: [sqlCompletionSource, snippetSource] }) : [],
+  settings.autocomplete
+    ? [autocompletion({ override: [sqlCompletionSource, snippetSource] }), dropPendingCompletionOnBlur]
+    : [],
   themeExtensions(settings),
 ];
 

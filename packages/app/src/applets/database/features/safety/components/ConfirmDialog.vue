@@ -8,13 +8,13 @@ import {
   CommonAlertDialogHeader,
   CommonAlertDialogTitle,
   CommonButton,
-  CommonInput,
-  CommonLabel,
+  CommonTypeToConfirm,
 } from '@suite/ui-kit';
 import { SECRET_NAME_PATTERN } from '@suite/contracts';
 import { computed, shallowRef, watch } from 'vue';
 
-import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
+import ExecutionConfirmHead from '#app/shared/components/ExecutionConfirmHead.vue';
+import { executionDanger } from '#app/shared/execution-danger';
 import { visibleControls } from '#app/shared/controls';
 import { cellText } from '#app/shared/foreign-keys/cell-text';
 
@@ -28,7 +28,10 @@ import StatementList from './StatementList.vue';
 // floor that asked for more (suite principles §4.3) gets one line naming the Project environment. A caller's `note`
 // shows under the origin line, as text, and its `action` names the confirm button. A kill (WP 5.10) names the session
 // it stops: its id, user, database and statement, which another session wrote, so they show as text with their bidi
-// and control characters made visible.
+// and control characters made visible. UI-33 (board PatDialogs, Production): the shared ExecutionConfirmHead (a shield
+// tile, red by the shared executionDanger rule, then the environment, the statement count and "Destructive" as badges),
+// and the name typed into CommonTypeToConfirm (red ring, N/M counter). The gate's rules are unchanged: what must be typed, and when, come from
+// the request.
 const props = defineProps<{ queue: ConfirmQueue<ExecutionRequest> }>();
 const ctx = useSafetyContext();
 const t = (key: string, params?: Record<string, unknown>): string => ctx.i18n.t(key, params);
@@ -91,12 +94,8 @@ const confirmBlocked = computed(() => {
     ? t('safety.confirm.blocked.typeName', { name: r.connectionName })
     : t('safety.confirm.blocked.mismatch', { name: r.connectionName });
 });
-const destructive = computed(
-  () =>
-    request.value !== null &&
-    (request.value.environment === 'production' ||
-      request.value.statements.some((s) => s.classification.destructive)),
-);
+/** Red for production or a statement that destroys data: the shared rule, as the head's tile shows it. */
+const destructive = computed(() => (request.value ? executionDanger(request.value).danger : false));
 
 function answer(ok: boolean): void {
   const item = current.value;
@@ -132,12 +131,17 @@ function focusCancel(event: Event): void {
       @open-auto-focus="focusCancel"
     >
       <CommonAlertDialogHeader>
-        <CommonAlertDialogTitle class="flex flex-wrap items-center gap-2">
-          <span data-testid="safety.confirm.heading">{{ t(headingKey(request.origin), params) }}</span>
-          <span class="inline-flex" data-testid="safety.confirm.environment"
-            ><EnvironmentBadge :environment="request.environment"
-          /></span>
-        </CommonAlertDialogTitle>
+        <ExecutionConfirmHead
+          :environment="request.environment"
+          :statements="request.statements"
+          applet="database"
+          test-id-prefix="safety.confirm"
+          :t="t"
+        >
+          <CommonAlertDialogTitle>
+            <span data-testid="safety.confirm.heading">{{ t(headingKey(request.origin), params) }}</span>
+          </CommonAlertDialogTitle>
+        </ExecutionConfirmHead>
         <CommonAlertDialogDescription class="text-text-2" data-testid="safety.confirm.origin">{{
           t(originKey(request.origin))
         }}</CommonAlertDialogDescription>
@@ -195,12 +199,11 @@ function focusCancel(event: Event): void {
             )
           }}
         </p>
-        <CommonLabel for="safety-confirm-typed">{{ t('safety.confirm.typedLabel') }}</CommonLabel>
-        <CommonInput
+        <CommonTypeToConfirm
           id="safety-confirm-typed"
           v-model="typed"
-          autocomplete="off"
-          spellcheck="false"
+          :expected="request.connectionName"
+          :label="t('safety.confirm.typedLabel')"
           :placeholder="request.connectionName"
           data-testid="safety.confirm.typedName"
           @keydown.enter.prevent="confirm()"

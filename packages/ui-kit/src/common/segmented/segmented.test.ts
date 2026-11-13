@@ -48,6 +48,7 @@ describe('CommonSegmented', () => {
     const allow = control.get('[data-testid="rung.allow"]');
     expect(allow.attributes('data-tone')).toBe('success');
     expect(allow.attributes('style')).toContain('--segment: var(--success)');
-    expect(allow.classes()).toContain('data-[state=checked]:bg-(--segment)');
+    expect(allow.classes()).toContain('segment-chosen:bg-(--segment)');
+    expect(allow.classes()).not.toContain('segment-chosen:bg-background');
   });
 });

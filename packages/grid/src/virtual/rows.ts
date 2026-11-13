@@ -1,7 +1,7 @@
 import { observeElementRect, useVirtualizer } from '@tanstack/vue-virtual';
-import { computed, ref, watch, watchEffect, type Ref } from 'vue';
+import { computed, ref, shallowRef, watch, watchEffect, type Ref } from 'vue';
 
-import { createScrollMap, isScaled, rowsHeight, type ScrollGeometry } from './scale';
+import { createScrollMap, isScaled, rowShift, rowsHeight, type ScrollGeometry } from './scale';
 import { observeScroll } from './scroll';
 
 // Row virtualization (WP 1.9 item 1). Rows have one fixed height from the density, so the virtualizer never
@@ -21,13 +21,20 @@ export interface RowVirtualizerOptions {
 }
 
 export function useRowVirtualizer(scrollElement: Ref<HTMLElement | null>, options: RowVirtualizerOptions) {
+  /**
+   * The viewport's height to the fraction of a pixel, as a ResizeObserver reports its content box (the viewport has
+   * no padding or border, so that is the area clientHeight measures). clientHeight rounds it: a 318.5 px viewport
+   * (a layout at device scale 2) reads 319, and the end of a scaled scroll would leave the last row half a pixel
+   * below the bottom.
+   */
+  const contentHeight = shallowRef<number | null>(null);
   const geometry = (): ScrollGeometry => {
     const el = scrollElement.value;
     return {
       rowCount: options.count(),
       rowHeight: options.rowHeight(),
       headerHeight: options.headerHeight(),
-      viewportHeight: el ? el.clientHeight || el.offsetHeight : 0,
+      viewportHeight: el ? (contentHeight.value ?? (el.clientHeight || el.offsetHeight)) : 0,
     };
   };
   const map = createScrollMap(geometry);
@@ -40,7 +47,7 @@ export function useRowVirtualizer(scrollElement: Ref<HTMLElement | null>, option
   const sync = (scrollTop: number, isScrolling: boolean) => {
     const offset = map.toOffset(scrollTop);
     current = offset;
-    shift.value = Math.round(scrollTop - offset);
+    shift.value = rowShift(scrollTop, offset);
     report?.(offset, isScrolling);
   };
 
@@ -67,6 +74,19 @@ export function useRowVirtualizer(scrollElement: Ref<HTMLElement | null>, option
         }),
     })),
   );
+  watchEffect((onCleanup) => {
+    const el = scrollElement.value;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(([entry]) => {
+      contentHeight.value = entry?.contentRect.height || null;
+      if (isScaled(geometry())) sync(el.scrollTop, false);
+    });
+    observer.observe(el);
+    onCleanup(() => {
+      observer.disconnect();
+      contentHeight.value = null;
+    });
+  });
   // The virtualizer caches sizes per item: a density change must drop them.
   watch(options.rowHeight, () => virtualizer.value.measure());
   // A new row count or row height changes the mapping of the current scroll position. Past the cap (before or
@@ -119,6 +139,8 @@ export function useRowVirtualizer(scrollElement: Ref<HTMLElement | null>, option
     canvasHeight: computed(() => rowsHeight(geometry())),
     /** Whether the rows are past the cap and scroll through the scaled mapping. */
     scaled,
+    /** The viewport's height to the fraction of a pixel, where clientHeight rounds it. */
+    viewportHeight: () => geometry().viewportHeight,
     /** The offset in the full-size content at the top of the viewport. */
     offset: () => map.toOffset(scrollElement.value?.scrollTop ?? 0),
     /** Scrolls so `offset` is at the top of the viewport, exactly, even past the cap. */

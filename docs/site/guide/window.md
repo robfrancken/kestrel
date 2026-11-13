@@ -60,7 +60,7 @@ Drag the line between two panes to resize them. When the window is too narrow fo
 
 ## The sidebar and panels
 
-Around its tabs, {applet.database} has a sidebar on the left, a right panel and a bottom panel. The sidebar holds the object tree; the right panel holds the query history, saved queries and the row detail; the bottom panel holds the console log and the jobs list. A panel with several parts shows them as tabs along its top, and its close button (**Close the right panel** or **Close the bottom panel**) hides it.
+Around its tabs, {applet.database} has a sidebar on the left, a right panel and a bottom panel. The sidebar holds the object tree; the right panel, a card beside your tabs, holds the snippets, the query history, saved queries and the row detail, as a row of choices along its top (such as **Snippets** and **History**); the bottom panel holds the console log and the jobs list, as tabs along its top. Either panel's close button (**Close the right panel** or **Close the bottom panel**) hides it.
 
 | Panel        | Show or hide it                        |
 | ------------ | -------------------------------------- |
