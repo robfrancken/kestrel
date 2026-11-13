@@ -52,7 +52,12 @@ watch(
 </script>
 
 <template>
-  <div ref="root" class="flex h-full min-h-0 flex-col" data-testid="shell.split">
+  <div
+    ref="root"
+    class="flex h-full min-h-0 flex-col"
+    :class="list.length > 1 && !narrow ? 'p-1.5' : ''"
+    data-testid="shell.split"
+  >
     <PaneView
       v-if="narrow && shownPane"
       :key="shownPane.id"
