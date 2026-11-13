@@ -596,8 +596,11 @@
       "opacity": "Opacity",
       "offsetText": "{x}, {y} px",
       "follow": "Follow the page",
+      "difference": "Difference",
+      "hide": "Hide",
+      "show": "Show",
       "remove": "Remove",
-      "keys": "The arrow keys nudge it by a pixel, Shift by 10.",
+      "keys": "The arrow keys nudge it by a pixel, Shift by 10. O hides or shows it.",
       "error": "Couldn’t show the mock-up"
     },
     "gitlab": {

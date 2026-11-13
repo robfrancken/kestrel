@@ -19,7 +19,8 @@ import { posted, sha, SHOP, signIn, test as github, writes } from './review-gith
 //     and metadata ports are refused and listed as blocked in the strip, and a capture keeps the refused request;
 // 19. an exploratory session on #128: a note, the wrap-up previewed exactly as posted, and one comment is all the fake
 //     GitHub receives (no review, check run, status or approval);
-// 20. in design mode, a mock-up overlaid on the review window (main's overlay window shows it) and removed;
+// 20. in design mode, a mock-up overlaid on the review window (main's overlay window shows it), nudged, blended by
+//     Difference over a capture of the site, hidden in place with `O` and shown again, and removed;
 // 21. a product-mode Approve of #128: the QA step was left out, so the dialog warns and no check run or status is posted;
 // 22. GitLab: signed in through the fake's device grant, !12 approved: the fake receives an approve with the tested
 //     sha, one note and one commit status;
@@ -199,7 +200,7 @@ test(
 );
 
 test(
-  'in design mode, a mock-up is overlaid on the review window and removed',
+  'in design mode, a mock-up is overlaid on the review window, blended by difference, hidden and removed',
   { tag: ['@REVIEW-20'] },
   async ({ app, page, core, hostile }) => {
     const review = pagesFor(page).review;
@@ -218,6 +219,28 @@ test(
     await page.getByTestId('review.overlay.controls').focus();
     await page.keyboard.press('Shift+ArrowRight');
     await expect(page.getByTestId('review.overlay.offset')).toHaveText('10, 0 px');
+    // Difference: a separate window can't blend with the site, so the page blends with a capture of it.
+    await page.getByTestId('review.overlay.difference').click();
+    await expect(overlay()!.locator('body')).toHaveClass(/difference/);
+    await expect(overlay()!.locator('#backdrop')).toHaveAttribute('src', /^data:image\/jpeg;base64,/, {
+      timeout: 10_000,
+    });
+    await expect
+      .poll(() =>
+        overlay()!
+          .locator('#overlay')
+          .evaluate((img) => getComputedStyle(img).mixBlendMode),
+      )
+      .toBe('difference');
+    // Hidden with O: the image keeps its source and place, and O shows it again.
+    await page.getByTestId('review.overlay.controls').focus();
+    await page.keyboard.press('o');
+    await expect(overlay()!.locator('body')).toHaveClass(/hidden/);
+    await expect(overlay()!.locator('#overlay')).toBeHidden();
+    await expect(overlay()!.locator('#overlay')).toHaveAttribute('src', /^data:image\/png;base64,/);
+    await expect(overlay()!.locator('#overlay')).toHaveAttribute('style', /translate\(10px, 0px\)/);
+    await page.keyboard.press('o');
+    await expect(overlay()!.locator('#overlay')).toBeVisible();
     await review.removeOverlay();
     await expect.poll(() => overlay() === undefined, { timeout: 20_000 }).toBe(true);
   },

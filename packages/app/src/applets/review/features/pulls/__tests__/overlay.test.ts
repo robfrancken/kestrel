@@ -16,8 +16,8 @@ import {
 
 // Review Phase 3 plan §3.2.2 (PR 11, REVIEW-20) on the mock's `review` scenario: in design mode with a review window
 // open, the strip offers Overlay a mock-up…: a PNG, JPEG or WebP picked here, sent with its opacity, offset and follow
-// (the core sniffs and walks it and stores nothing); the opacity, the arrow keys (⇧ for 10 px) and Follow re-send it;
-// Remove turns it off. "Difference" and show/hide aren't in OverlayFields (#371's note), so the strip has neither.
+// (the core sniffs and walks it and stores nothing); the opacity, the arrow keys (⇧ for 10 px), Follow, Difference and
+// show/hide (the button or `O`, 2.57.0) re-send it; Remove turns it off.
 
 let app: TestApp | null = null;
 afterEach(() => {
@@ -54,6 +54,19 @@ async function pick(file: File): Promise<void> {
   await settle();
 }
 
+/** The show params the app sent for the overlay (the typed client is a proxy, so the transport is watched). */
+function sentOverlays(): Record<string, unknown>[] {
+  const seen: Record<string, unknown>[] = [];
+  const transport = app!.transport();
+  const send = transport.send.bind(transport);
+  transport.send = (message) => {
+    if (message.t === 'req' && message.method === 'review.browser.overlay')
+      seen.push(message.params as Record<string, unknown>);
+    send(message);
+  };
+  return seen;
+}
+
 const shown = async (): Promise<boolean> =>
   (await app!.shell.core.client.review.browser.list())[0]?.overlay ?? false;
 
@@ -67,11 +80,19 @@ describe('the overlay controls', () => {
     await openWindow('design');
     expect(byTestId('review.overlay.difference')).toBeNull();
     expect(byTestId('review.overlay.toggle')).toBeNull();
+    const sent = sentOverlays();
     await pick(new File([PNG], 'mock-up.png', { type: 'image/png' }));
     await until(() => byTestId('review.overlay.opacity') !== null);
     expect(await shown()).toBe(true);
     const windows = useReviewWindowStore();
-    expect(windows.overlay).toMatchObject({ opacity: 0.5, offset: { x: 0, y: 0 }, follow: true });
+    expect(windows.overlay).toMatchObject({
+      opacity: 0.5,
+      offset: { x: 0, y: 0 },
+      follow: true,
+      blend: 'normal',
+      visible: true,
+    });
+    expect(sent.at(-1)).toMatchObject({ blend: 'normal', visible: true });
 
     const opacity = byTestId('review.overlay.opacity') as HTMLInputElement;
     opacity.value = '30';
@@ -86,6 +107,26 @@ describe('the overlay controls', () => {
 
     await click('review.overlay.follow');
     await until(() => windows.overlay?.follow === false);
+
+    await click('review.overlay.difference');
+    await until(() => sent.at(-1)?.['blend'] === 'difference');
+    expect(byTestId('review.overlay.difference')?.getAttribute('aria-pressed')).toBe('true');
+
+    // Hidden keeps its place and stays on; O, or the button, shows it again.
+    await click('review.overlay.toggle');
+    await until(() => sent.at(-1)?.['visible'] === false);
+    expect(sent.at(-1)).toMatchObject({ offset: { x: 0, y: 10 }, blend: 'difference' });
+    expect(byTestId('review.overlay.toggle')?.textContent).toContain('Show');
+    expect(await shown()).toBe(true);
+    press(nudge, 'o');
+    await until(() => sent.at(-1)?.['visible'] === true);
+    press(nudge, 'O', { shiftKey: true });
+    await until(() => windows.overlay?.visible === false);
+    // Not with a modifier, and not while the opacity slider has the focus.
+    press(nudge, 'o', { metaKey: true });
+    press(byTestId('review.overlay.opacity')!, 'o');
+    await settle();
+    expect(windows.overlay?.visible).toBe(false);
 
     await click('review.overlay.remove');
     await until(() => windows.overlay === null);

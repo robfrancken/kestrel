@@ -259,6 +259,7 @@ export function createReviewWindows(deps: ReviewWindowDeps): ReviewWindows {
         createWindow: (options) => deps.electron.createWindow(options),
         preload: deps.overlayPreload,
         readScroll: () => capture.readScroll(),
+        capturePage: () => view.webContents.capturePage(),
         every,
       }),
     };
