@@ -269,7 +269,7 @@ test(
     await grid.waitForRows();
     await grid.pickForeignKey(0, 'region', 'Auck', 'Auckland');
     await expect.poll(() => grid.cellText(0, 'region')).toMatch(/^AKL\b/);
-    await expect(tableBrowser.pending).toHaveText('1 change');
+    await tableBrowser.expectPending(1);
     await tableBrowser.review();
     expect(await editsReview.statementTexts()).toHaveLength(1);
     await editsReview.commit();
@@ -397,7 +397,7 @@ async function bulkEditTasks(page: Page, core: CoreClient, connectionId: string)
   await expect(tableBrowser.rowField('title', 'unique')).toHaveText('unique: one value per row');
   await expect(tableBrowser.rowField('title', 'value')).toHaveAttribute('readonly', '');
   await rowDetail.setText('status', 'done');
-  await expect(tableBrowser.pending).toHaveText('12 changes');
+  await tableBrowser.expectPending(12);
 
   await tableBrowser.review();
   const statements = await editsReview.statementTexts();
@@ -465,7 +465,7 @@ test(
     await expect(pasteRows.mapping(0)).toHaveValue('n');
     await expect(pasteRows.add).toHaveText('Add 25 rows');
     await pasteRows.accept();
-    await expect(tableBrowser.pending).toHaveText('25 changes');
+    await tableBrowser.expectPending(25);
 
     await tableBrowser.review();
     const statements = await editsReview.statementTexts();
@@ -514,7 +514,7 @@ test.describe('paste as new rows on MySQL', () => {
       await expect(pasteRows.mapping(0)).toHaveValue('name');
       await expect(pasteRows.mapping(1)).toHaveValue('qty');
       await pasteRows.accept();
-      await expect(tableBrowser.pending).toHaveText('25 changes');
+      await tableBrowser.expectPending(25);
       await tableBrowser.review();
       expect(await editsReview.statementTexts()).toHaveLength(25);
       await editsReview.commit();
