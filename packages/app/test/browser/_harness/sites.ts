@@ -1,31 +1,19 @@
 import { expect, type Page } from '@playwright/test';
 
-// The sites applet's site page (UI design pass, UI-6): the Overview is the page; the Logs, Requests, Settings, Recipe,
-// Services and Snapshots tabs open from its footer's "Logs, requests and details", and "← name" comes back; the
+// The sites applet's site page (board OutSite v2): its tabs always show as a segmented control, the Overview first; the
 // secondary actions sit in the header's ··· menu; the health ladder shows under "N checks pass"; and Run a branch folds
 // its plan's steps under "What it will do"; a process row folds its command and last lines under Details; and the
 // sidebar's ··· menu opens Runtimes, Native services and System integration (UI-12). Each helper goes there by
 // keyboard, so the keyboard-only tests use them too.
 
-/** Opens the shown site's details (its tabs), unless they show. */
+/** Waits for the shown site's tabs, which always show beside its header. */
 export async function openSiteDetails(page: Page): Promise<void> {
   await expect(page.getByTestId('sites.header')).toBeVisible();
-  if (await page.getByTestId('sites.tabs.logs').isVisible()) return;
-  await page.getByTestId('sites.overview.details').focus();
-  await page.keyboard.press('Enter');
   await expect(page.getByTestId('sites.tabs.logs')).toBeVisible();
 }
 
-/** Shows a site's tab: the Overview is the page itself, the others are the details. */
+/** Shows a site's tab, by keyboard. */
 export async function siteTab(page: Page, name: string): Promise<void> {
-  if (name === 'overview') {
-    if (await page.getByTestId('sites.tabs.overview').isVisible()) {
-      await page.getByTestId('sites.tabs.overview').focus();
-      await page.keyboard.press('Enter');
-    }
-    await expect(page.getByTestId('sites.overview')).toBeVisible();
-    return;
-  }
   await openSiteDetails(page);
   await page.getByTestId(`sites.tabs.${name}`).focus();
   await page.keyboard.press('Enter');
