@@ -243,14 +243,16 @@ describe('the Home view', () => {
     expect(byTestId('home.header')).toBeNull();
     expect(byTestId('home.empty.title')?.tagName).toBe('H1');
     expect(byTestId('home.empty.title')?.textContent?.trim()).toBe(`Welcome to ${brand.name}`);
-    expect(byTestId('home.empty.local')?.textContent).toBe(
-      'Everything stays on this computer. No account needed.',
-    );
+    expect(byTestId('home.empty.local')?.textContent).toBe('Stays on this computerNo account needed');
+    // The five applets' tiles sit over the welcome.
+    expect(
+      byTestId('home.empty')?.querySelectorAll('[data-slot="icon-tile"][data-applet]').length,
+    ).toBeGreaterThan(0);
     // Without the commands there is nothing to offer.
     expect(document.querySelectorAll('[data-testid^="home.empty.action."]')).toHaveLength(0);
   });
 
-  it('offers a project folder first, as the main action, then adding a database', async () => {
+  it('offers a project folder first, then adding a database, each as a start card', async () => {
     const ran: string[] = [];
     app = await withHome(
       () => () => undefined,
@@ -266,10 +268,10 @@ describe('the Home view', () => {
       'home.empty.action.project',
       'home.empty.action.connect',
     ]);
-    expect(actions.map((a) => a.getAttribute('data-variant'))).toEqual(['default', 'secondary']);
-    expect(actions[0]?.textContent).toContain('Open a project folder');
-    expect(actions[0]?.textContent).toContain(`${brand.name} looks inside`);
-    expect(actions[1]?.textContent).toContain('Add a database');
+    expect(actions[0]?.textContent?.trim()).toBe('Open a project folder');
+    expect(actions[0]?.closest('[data-slot="card"]')?.textContent).toContain('Finds databases');
+    expect(actions[1]?.textContent?.trim()).toBe('Add a database');
+    expect(actions[1]?.closest('[data-slot="card"]')?.textContent).toContain('PostgreSQL');
     for (const action of actions) action.click();
     await settle();
     expect(ran).toEqual(['project', 'connect']);
@@ -290,10 +292,12 @@ describe('the Home view', () => {
       ],
     );
     const action = await waitFor('home.empty.action.import');
-    expect(action.textContent).toContain('Bring your connections');
-    expect(action.textContent).toContain('Found 4 in TablePlus and Beekeeper Studio.');
-    // The only choice it can run is the main one.
-    expect(action.getAttribute('data-variant')).toBe('default');
+    expect(action.textContent?.trim()).toBe('Bring your connections');
+    const card = action.closest('[data-slot="card"]');
+    expect(card?.querySelector('[data-slot="badge"][data-tone="info"]')?.textContent?.trim()).toBe('4 found');
+    expect([...(card?.querySelectorAll('[data-slot="chip"]') ?? [])].map((chip) => chip.textContent)).toEqual(
+      ['TablePlus', 'Beekeeper Studio'],
+    );
     action.click();
     await settle();
     expect(ran).toEqual([undefined]);
