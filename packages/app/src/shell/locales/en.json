@@ -135,7 +135,9 @@
         "title": "Run {count} statement? | Run {count} statements?",
         "message": "These statements will run on {connection} ({environment}).",
         "typeName": "Type {name} to confirm",
-        "confirm": "Run"
+        "confirm": "Run",
+        "count": "{count} statement | {count} statements",
+        "destructive": "Destructive"
       }
     },
     "error": {
