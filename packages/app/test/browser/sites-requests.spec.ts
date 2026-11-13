@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 
-import { openApp, test, type MockApp } from './_harness';
+import { chooseProject, type MockApp, openApp, test } from './_harness';
 import { siteTab } from './_harness/sites';
 
 // WP 13.20e (capture and snapshot design §8.4): shop's Requests tab on the mock. The list hides assets until asked,
@@ -18,11 +18,13 @@ test.beforeAll(({ mockApp }) => {
 });
 
 const SHOP = '0191f0a0-0000-7000-8000-00000000e001';
+const SHOP_PROJECT = '0191f0a0-0000-7000-8000-00000000b001';
 const row = (page: Page, path: string) =>
   page.locator(`[data-testid^="sites.requests.row."][data-path="${path}"]`);
 
 async function openRequests(page: Page, settings: Record<string, unknown> = {}): Promise<void> {
   await openApp(page, app, { scenario: 'sites', settings });
+  await chooseProject(page, SHOP_PROJECT);
   await page.getByTestId('shell.switcher.sites').click();
   await page.getByTestId(`sites.sidebar.site.${SHOP}`).click();
   await siteTab(page, 'requests');

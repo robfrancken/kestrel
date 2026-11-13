@@ -59,7 +59,8 @@ describe('where it runs', () => {
   });
 
   it("starts on a global scratchpad's own place: no folder", async () => {
-    app = await mountCode();
+    // scratch is in no Project, so it shows under No project (UI-19).
+    app = await mountCode({ project: null });
     await openScratchpad(app, 'scratch');
     await until(() => targetText().includes('plain PHP'));
   });
@@ -111,7 +112,8 @@ describe('Run', () => {
   });
 
   it('runs once when Run is pressed twice before the first answer', async () => {
-    app = await mountCode();
+    // scratch is in no Project, so it shows under No project (UI-19).
+    app = await mountCode({ project: null });
     const sent = watchParams(app, 'code.run');
     await openScratchpad(app, 'scratch');
     const first = app.shell.commands.execute('code.run');
@@ -123,7 +125,8 @@ describe('Run', () => {
   });
 
   it('offers Cancel in place of Run while running, and keeps the focus on it', async () => {
-    app = await mountCode();
+    // scratch is in no Project, so it shows under No project (UI-19).
+    app = await mountCode({ project: null });
     await openScratchpad(app, 'scratch');
     const view = shownTab();
     expect(byTestId('code.toolbar.cancel')).toBeNull();

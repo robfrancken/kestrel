@@ -5,45 +5,37 @@ import { shallowRef } from 'vue';
 
 import { ENVIRONMENT_ORDER } from '../composables/format';
 
-// The start page's connection list (WP 1.11 scope item 1, start-page redesign, UI-4a): which sections are collapsed
-// (kept in uiState), the search text, and the pure functions that lay the list out, grouped by project, and plan
-// drag-and-drop moves.
+// The start page's connection list (WP 1.11 scope item 1, start-page redesign, UI-4a): which groups are collapsed
+// (kept in uiState), the search text, and the pure functions that lay the list out and plan drag-and-drop moves. A
+// Project is a workspace (UI design pass principle 9, UI-19): the start page passes only the connections its scope
+// shows, so the list has no Project headings.
 
 export const COLLAPSED_KEY = 'connections.tree.collapsed';
 /** The "Not in a group" row's id, and its key in the collapsed set (group ids are UUIDs). */
 export const UNGROUPED = 'ungrouped';
-/** The "Not in a project" row's id, and its key in the collapsed set. */
-export const UNLINKED = 'unlinked';
 
 /** What the list shows: connections matching the search text. */
 export interface TreeFilter {
   query: string;
+  /**
+   * Whether the page lists a connection at all (its Project scope, UI-19). A group that holds connections, none of
+   * them listed, is left out; a group with no connections at all still shows: it is where a new one starts.
+   */
+  listed?: (connection: ConnectionConfig) => boolean;
 }
 
-/** A Project and the connections linked to any of its environments (composables/projects.ts). */
-export interface ProjectSection {
-  id: string;
-  name: string;
-  connectionIds: readonly string[];
-}
-
-/** A section header's summary: how many connections it holds (after the filter) and their environments. */
+/** A group header's summary: how many connections it holds (after the filter) and their environments. */
 interface Summary {
   count: number;
   environments: EnvironmentTag[];
 }
 
 export type TreeRow =
-  | ({ kind: 'project'; id: string; depth: 1; name: string; expanded: boolean } & Summary)
-  | ({ kind: 'unlinked'; id: typeof UNLINKED; depth: 1; expanded: boolean } & Summary)
   | ({ kind: 'group'; id: string; depth: number; group: ConnectionGroup; expanded: boolean } & Summary)
   | ({ kind: 'ungrouped'; id: typeof UNGROUPED; depth: number; expanded: boolean } & Summary)
   | { kind: 'connection'; id: string; depth: number; connection: ConnectionConfig };
 
 export type DropPosition = 'before' | 'after' | 'inside';
-
-/** A project header's row id: Project ids and group ids are UUIDs, so the prefix keeps them apart. */
-export const projectRowId = (projectId: string): string => `project:${projectId}`;
 
 const byOrder = <T extends { order: number; name: string }>(a: T, b: T): number =>
   a.order - b.order || a.name.localeCompare(b.name);
@@ -67,67 +59,56 @@ const summarize = (connections: readonly ConnectionConfig[]): Summary => ({
 });
 
 /**
- * The rows on screen. Each project with a matching linked connection comes first, its connections flat under it; a
- * connection linked to several shows under the first. The rest follow in their groups, under "Not in a project" when
- * there are project rows, where groups with none of them are left out (Move to group still lists them): depth first, a group's subgroups, then its connections; connections outside any group last,
- * under "Not in a group" when there are groups. While filtering, only matching connections and their ancestor groups
- * show, all expanded.
+ * The rows on screen: the connections in their groups, depth first, a group's subgroups, then its connections;
+ * connections outside any group last, under "Not in a group" when there are groups. While filtering, only matching
+ * connections and their ancestor groups show, all expanded.
  */
 export function layoutTree(
   connections: readonly ConnectionConfig[],
   groups: readonly ConnectionGroup[],
   collapsed: ReadonlySet<string>,
   filter: TreeFilter,
-  projects: readonly ProjectSection[] = [],
 ): TreeRow[] {
   const filtering = filter.query.trim() !== '';
   const open = (id: string): boolean => filtering || !collapsed.has(id);
-  const visible = connections.filter((c) => matches(c, filter));
-  const rows: TreeRow[] = [];
-  const placed = new Set<string>();
-  for (const project of projects) {
-    const linked = visible
-      .filter((c) => project.connectionIds.includes(c.id) && !placed.has(c.id))
-      .sort((a, b) => a.name.localeCompare(b.name));
-    if (linked.length === 0) continue;
-    linked.forEach((c) => placed.add(c.id));
-    const id = projectRowId(project.id);
-    const expanded = open(id);
-    rows.push({ kind: 'project', id, depth: 1, name: project.name, expanded, ...summarize(linked) });
-    if (expanded)
-      for (const connection of linked)
-        rows.push({ kind: 'connection', id: connection.id, depth: 2, connection });
-  }
-  const rest = visible.filter((c) => !placed.has(c.id));
-  const groupRows = layoutGroups(rest, groups, open, filtering, rows.length > 0 ? 1 : 0);
-  if (rows.length === 0) return groupRows;
-  if (groupRows.length === 0) return rows;
-  const expanded = open(UNLINKED);
-  rows.push({ kind: 'unlinked', id: UNLINKED, depth: 1, expanded, ...summarize(rest) });
-  return expanded ? [...rows, ...groupRows] : rows;
+  const listed = filter.listed ?? (() => true);
+  return layoutGroups(
+    connections.filter((c) => listed(c) && matches(c, filter)),
+    connections,
+    groups,
+    open,
+    filtering,
+  );
 }
 
-/** `visible` in the user's groups, `offset` levels in; under "Not in a project" (offset 1) empty groups are left out. */
+/**
+ * `visible` in the user's groups. A group with none of them is left out while filtering, and when it holds other
+ * connections (`all`) that the scope doesn't list.
+ */
 function layoutGroups(
   visible: readonly ConnectionConfig[],
+  all: readonly ConnectionConfig[],
   groups: readonly ConnectionGroup[],
   open: (id: string) => boolean,
   filtering: boolean,
-  offset: number,
 ): TreeRow[] {
   const known = new Set(groups.map((g) => g.id));
   const parentOf = (g: ConnectionGroup): string | null =>
     g.parentId !== null && known.has(g.parentId) ? g.parentId : null;
   const groupOf = (c: ConnectionConfig): string | null =>
     c.groupId !== null && known.has(c.groupId) ? c.groupId : null;
-  const inside = (groupId: string, seen: ReadonlySet<string> = new Set()): ConnectionConfig[] =>
+  const inside = (
+    groupId: string,
+    from: readonly ConnectionConfig[] = visible,
+    seen: ReadonlySet<string> = new Set(),
+  ): ConnectionConfig[] =>
     seen.has(groupId)
       ? []
       : [
-          ...visible.filter((c) => groupOf(c) === groupId),
+          ...from.filter((c) => groupOf(c) === groupId),
           ...groups
             .filter((g) => parentOf(g) === groupId)
-            .flatMap((g) => inside(g.id, new Set([...seen, groupId]))),
+            .flatMap((g) => inside(g.id, from, new Set([...seen, groupId]))),
         ];
 
   const rows: TreeRow[] = [];
@@ -135,7 +116,7 @@ function layoutGroups(
     for (const group of groups.filter((g) => parentOf(g) === parentId).sort(byOrder)) {
       if (seen.has(group.id)) continue;
       const summary = summarize(inside(group.id));
-      if ((filtering || offset > 0) && summary.count === 0) continue;
+      if (summary.count === 0 && (filtering || inside(group.id, all).length > 0)) continue;
       const expanded = open(group.id);
       rows.push({ kind: 'group', id: group.id, depth, group, expanded, ...summary });
       if (expanded) walk(group.id, depth + 1, new Set([...seen, group.id]));
@@ -146,13 +127,13 @@ function layoutGroups(
     for (const connection of visible.filter((c) => groupOf(c) === groupId).sort(byOrder))
       rows.push({ kind: 'connection', id: connection.id, depth, connection });
   };
-  walk(null, offset + 1, new Set());
+  walk(null, 1, new Set());
   const ungrouped = visible.filter((c) => groupOf(c) === null);
   if (rows.length > 0 && ungrouped.length > 0) {
     const expanded = open(UNGROUPED);
-    rows.push({ kind: 'ungrouped', id: UNGROUPED, depth: offset + 1, expanded, ...summarize(ungrouped) });
-    if (expanded) pushConnections(null, offset + 2);
-  } else pushConnections(null, offset + 1);
+    rows.push({ kind: 'ungrouped', id: UNGROUPED, depth: 1, expanded, ...summarize(ungrouped) });
+    if (expanded) pushConnections(null, 2);
+  } else pushConnections(null, 1);
   return rows;
 }
 

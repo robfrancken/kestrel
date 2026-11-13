@@ -13,8 +13,8 @@ import { useCount } from './start/count';
 import ConnectionCells from './tree/ConnectionCells.vue';
 import TreeRowMenu from './tree/TreeRowMenu.vue';
 
-// The saved connections as a WAI-ARIA tree (spec 03 §9), as calm rows over hairlines (UI-4a, board NebList): each
-// Project's databases under its name, then the rest under "Not in a project" in the user's groups. Arrows move,
+// The saved connections as a WAI-ARIA tree (spec 03 §9), as calm rows over hairlines (UI-4a, board NebList): the
+// connections the start page's scope shows (UI-19), in the user's groups. Arrows move,
 // Right/Left expand and collapse, Enter connects (or toggles a heading), F2 edits or renames, Delete deletes, Shift+F10
 // or the context-menu key opens the row's menu. A click on a connection's name or a double click on its row connects;
 // a click on a heading toggles it. Rows drag onto groups and "Not in a group" (move inside) and onto connections
@@ -46,18 +46,11 @@ const summary = (row: { count: number; environments: EnvironmentTag[] }): string
     connections: count(row.count),
     environments: row.environments.map((e) => t(`shell.environment.${e}`)).join(', '),
   });
-/** A connection lines up under its group's name; a nested group steps in. A Project's heading takes no step. */
-const sectioned = computed(() => props.rows[0]?.kind === 'project');
-const indent = (row: TreeRow): string => {
-  const depth = row.depth - (sectioned.value ? 1 : 0);
-  return `${(row.kind === 'connection' ? Math.max(0, depth - 2) : Math.max(0, depth - 1)) * 16}px`;
-};
+/** A connection lines up under its group's name; a nested group steps in. */
+const indent = (row: TreeRow): string =>
+  `${(row.kind === 'connection' ? Math.max(0, row.depth - 2) : Math.max(0, row.depth - 1)) * 16}px`;
 const rowName = (row: TreeRow): string => {
   switch (row.kind) {
-    case 'project':
-      return row.name;
-    case 'unlinked':
-      return t('connections.tree.unlinked');
     case 'group':
       return row.group.name;
     case 'ungrouped':
@@ -101,8 +94,6 @@ function activate(row: TreeRow): void {
 }
 
 const isHeader = (row: TreeRow): row is Exclude<TreeRow, { kind: 'connection' }> => row.kind !== 'connection';
-/** A Project's heading or "Not in a project": a section, not a group of the user's. */
-const isSection = (row: TreeRow): boolean => row.kind === 'project' || row.kind === 'unlinked';
 /** Rows with a menu: connections and the user's groups. */
 const hasMenu = (row: TreeRow): row is Extract<TreeRow, { kind: 'connection' | 'group' }> =>
   row.kind === 'connection' || row.kind === 'group';
@@ -176,7 +167,6 @@ function onDragStart(event: DragEvent, row: TreeRow): void {
 }
 
 function onDragOver(event: DragEvent, row: TreeRow): void {
-  if (isSection(row)) return;
   event.preventDefault();
   dropTarget.value = { id: row.id, position: positionOf(event, row) };
 }
@@ -184,7 +174,6 @@ function onDragOver(event: DragEvent, row: TreeRow): void {
 function onDrop(event: DragEvent, row: TreeRow): void {
   event.preventDefault();
   dropTarget.value = null;
-  if (isSection(row)) return;
   emit('drop', row, positionOf(event, row));
 }
 
@@ -221,9 +210,7 @@ const setMenu = (id: string, open: boolean): void => {
       :class="[
         row.kind === 'connection'
           ? 'border-line-faint hover:bg-surface-3 h-14 gap-4 rounded-sm border-b px-2'
-          : isSection(row)
-            ? 'h-9 items-end gap-2 px-2 pb-1.5 not-first:mt-5'
-            : 'border-line-faint hover:bg-surface-3 h-10 gap-2 border-b px-2',
+          : 'border-line-faint hover:bg-surface-3 h-10 gap-2 border-b px-2',
         {
           'border-t-primary border-t-2': dropTarget?.id === row.id && dropTarget.position === 'before',
           'border-b-primary border-b-2': dropTarget?.id === row.id && dropTarget.position === 'after',
@@ -246,9 +233,8 @@ const setMenu = (id: string, open: boolean): void => {
         <span class="flex min-w-0 items-center gap-1.5" :style="{ paddingLeft: indent(row) }">
           <span
             :id="partId(index, 'name')"
-            :translate="row.kind === 'group' || row.kind === 'project' ? 'no' : undefined"
-            class="truncate"
-            :class="isSection(row) ? 'text-text-3 text-xs font-medium' : 'text-text font-medium'"
+            :translate="row.kind === 'group' ? 'no' : undefined"
+            class="text-text truncate font-medium"
             >{{ rowName(row) }}</span
           >
           <CommonButton
@@ -256,9 +242,6 @@ const setMenu = (id: string, open: boolean): void => {
             size="icon-xs"
             tabindex="-1"
             class="text-text-3"
-            :class="
-              isSection(row) ? 'opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100' : ''
-            "
             :aria-label="row.expanded ? t('connections.tree.collapse') : t('connections.tree.expand')"
             :title="row.expanded ? t('connections.tree.collapse') : t('connections.tree.expand')"
             :data-testid="`connections.tree.toggle.${row.id}`"
@@ -271,14 +254,12 @@ const setMenu = (id: string, open: boolean): void => {
         <span :id="partId(index, 'summary')" class="sr-only">{{ summary(row) }}</span>
         <span class="flex-1" />
         <span
-          v-if="!isSection(row)"
           class="text-text-3 text-xs tabular-nums"
           aria-hidden="true"
           data-testid="connections.tree.count"
           >{{ row.count }}</span
         >
         <CommonButton
-          v-if="!isSection(row)"
           variant="ghost"
           size="icon-xs"
           tabindex="-1"

@@ -12,7 +12,7 @@ Click **Another repository** beside the page's title (it reads **Choose a reposi
 - **Recent** lists the last eight repositories you chose.
 - **Choose a repository…** (also in the [command palette](../guide/command-palette.md)) takes any repository: type it as `owner/name`, or paste a link to any of its pages on GitHub, or its clone URL. With a code sign-in, the dialog also lists the repositories **Where the GitHub App is installed**.
 
-Each window remembers its repository, its filter and the pull request you opened.
+A [Project](../guide/projects.md) is a workspace: with one open, the page lists its repository's pull requests. Choosing another repository switches the window to the Project whose repository it is, or to **No Project** when it belongs to none, and a message says so. With **No Project**, the page shows the repository you chose last. Each window remembers its repository, its filter and the pull request you opened.
 
 The page's **···** menu shows who you're signed in as on the repository's host, and offers **Sign in to GitHub** or **Open Settings → Accounts**. It says so when the sign-in has expired.
 

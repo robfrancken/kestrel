@@ -193,3 +193,16 @@ export function settingsEntry(page: Page, section: string): Locator {
     )
     .first();
 }
+
+/**
+ * Makes `projectId` the window's Project (null: No project) through the sidebar's Project switcher. A Project is a
+ * workspace (UI design pass principle 9, UI-19): an applet lists only the window's Project's things, so a spec chooses
+ * the Project a site, scratchpad or Server belongs to before it opens it.
+ */
+export async function chooseProject(page: Page, projectId: string | null): Promise<void> {
+  await page.getByTestId('projects.picker.trigger').click();
+  await page
+    .getByTestId(projectId === null ? 'projects.picker.none' : `projects.picker.project.${projectId}`)
+    .click();
+  await expect(page.getByTestId('projects.picker.menu')).toBeHidden();
+}

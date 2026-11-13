@@ -39,7 +39,8 @@ async function showSite(siteId: string, name: string): Promise<void> {
 
 describe('the health ladder', () => {
   it("shows the first failing rung's one action, and composer install follows task-vendor's log", async () => {
-    app = await mountSites();
+    // The site is in no Project, so it shows under No project (UI-19).
+    app = await mountSites({ project: null });
     await showSites(app);
     await showSite(SITE_IDS.api, 'api');
     // UI-6: the first rung's sentence and action are the page's notice; the ladder shows under "N checks pass".

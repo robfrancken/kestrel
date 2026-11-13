@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 import { encode } from 'uqr';
 
-import { openApp, test, type MockApp } from './_harness';
+import { chooseProject, type MockApp, openApp, test } from './_harness';
 import { openSiteMenu, siteMenu } from './_harness/sites';
 
 // WP 13.18c (local sites Phase 3 plan §3.4, PR 15): the Share dialog, its QR code, the indicators and the tunnel tokens
@@ -20,6 +20,7 @@ test.beforeAll(({ mockApp }) => {
 });
 
 const SHOP = '0191f0a0-0000-7000-8000-00000000e001';
+const SHOP_PROJECT = '0191f0a0-0000-7000-8000-00000000b001';
 
 async function openSites(
   page: Page,
@@ -27,6 +28,7 @@ async function openSites(
   settings: Record<string, unknown> = {},
 ): Promise<void> {
   await openApp(page, app, { scenario, settings });
+  await chooseProject(page, SHOP_PROJECT);
   await page.getByTestId('shell.switcher.sites').click();
   await page.getByTestId(`sites.sidebar.site.${SHOP}`).click();
   await expect(page.getByTestId('sites.header')).toBeVisible();
@@ -99,6 +101,7 @@ test('a LAN share names the interface, starts only on Share and confirmation, an
 
 test('a shared site shows the pill and the sidebar badge, and Stop ends it', async ({ page }) => {
   await openApp(page, app, { scenario: 'sites-shared', home: true });
+  await chooseProject(page, SHOP_PROJECT);
   await page.getByTestId('shell.switcher.sites').click();
   await page.getByTestId(`sites.sidebar.site.${SHOP}`).click();
   await expect(page.getByTestId(`sites.sidebar.shared.${SHOP}`)).toBeVisible();

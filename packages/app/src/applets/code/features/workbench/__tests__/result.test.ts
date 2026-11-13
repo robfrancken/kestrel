@@ -408,7 +408,8 @@ describe('what the safety levels stopped', () => {
   });
 
   it('says a Dry run without Laravel’s database layer stopped before the code ran', async () => {
-    app = await mountCode();
+    // scratch is in no Project, so it shows under No project (UI-19).
+    app = await mountCode({ project: null });
     await openScratchpad(app, 'scratch');
     const tabId = useWorkbenchTabsStore().activeId ?? '';
     // The control offers only Write here; any other caller can still ask the core for a Dry run.
