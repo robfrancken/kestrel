@@ -314,7 +314,7 @@
       "privacy": {
         "logLevel": {
           "label": "Log level",
-          "description": "How much detail {brand} writes to its logs; secrets are never logged.",
+          "description": "Never passwords or results",
           "details": "Errors only writes the least, Debug the most. A change applies the next time {brand} starts."
         }
       },
@@ -424,12 +424,17 @@
       }
     },
     "privacy": {
-      "statement": "{brand} has no telemetry. It connects only to what you configured or explicitly started: your databases, your SSH hosts and Servers, and GitHub to check for updates (if enabled). Settings → Network lists every host it has connected to.",
-      "logsTitle": "Logs",
+      "heroTitle": "Sends nothing about you",
+    "heroHint": "Only the hosts in Network",
+    "network": "Network",
+    "logsGroup": "Logs",
+    "reportGroup": "Reporting a problem",
+    "statement": "{brand} has no telemetry. It connects only to what you configured or explicitly started: your databases, your SSH hosts and Servers, and GitHub to check for updates (if enabled). Settings → Network lists every host it has connected to.",
+      "logsTitle": "Log files",
       "logsPath": "Log files are in {path}",
       "openLogs": "Open logs folder",
       "diagnosticsTitle": "Diagnostics",
-      "diagnosticsHint": "Text for bug reports. Passwords and other secrets are removed.",
+      "diagnosticsHint": "Versions, settings, recent errors",
       "copyDiagnostics": "Copy diagnostics",
       "copied": "Diagnostics copied to the clipboard",
       "copyFailed": "Couldn't copy diagnostics",
