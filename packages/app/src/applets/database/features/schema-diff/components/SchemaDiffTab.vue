@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   CommonButton,
+  CommonIconTile,
   CommonNotice,
   CommonPageHeader,
   CommonStatusLine,
@@ -8,7 +9,9 @@ import {
   CommonResizablePanel,
   CommonResizablePanelGroup,
   CommonSpinner,
+  CommonStatTile,
 } from '@suite/ui-kit';
+import { ArrowLeftRight, Minus, Pencil, Plus } from '@lucide/vue';
 import { computed, nextTick, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -57,6 +60,19 @@ function scopeLabel(scope: ScopeChoice): string {
 const items = computed(() => state.diff?.items ?? []);
 const focused = computed(() => items.value.find((i) => i.id === state.focusedId) ?? null);
 const destructive = computed(() => items.value.filter((i) => i.destructive && state.checked.has(i.id)));
+/** The differences by kind, as stat tiles (UI-27, board NebDiff). */
+const STATS = [
+  { change: 'added', tone: 'success', icon: Plus },
+  { change: 'changed', tone: 'info', icon: Pencil },
+  { change: 'removed', tone: 'warning', icon: Minus },
+] as const;
+const stats = computed(() =>
+  STATS.map((stat) => ({
+    ...stat,
+    count: state.diff?.items.filter((item) => item.change === stat.change).length ?? 0,
+  })),
+);
+
 const summary = computed(() => {
   const diff = state.diff;
   if (!diff) return '';
@@ -102,6 +118,9 @@ async function openDefinitions(): Promise<void> {
       class="px-6 pt-5 pb-3"
       data-testid="schemaDiff.header"
     >
+      <template #lead>
+        <CommonIconTile :size="44" applet="database"><ArrowLeftRight aria-hidden="true" /></CommonIconTile>
+      </template>
       <template #breadcrumb>
         <span translate="no">{{ scopeLabel(payload.target) }}</span>
       </template>
@@ -180,6 +199,18 @@ async function openDefinitions(): Promise<void> {
       :action="{ label: t('schemaDiff.toolbar.compare'), commandId: 'schemaDiff.compare' }"
     />
     <template v-else-if="state.diff">
+      <div class="grid shrink-0 grid-cols-3 gap-3 px-6 pt-3">
+        <CommonStatTile
+          v-for="stat in stats"
+          :key="stat.change"
+          :value="stat.count"
+          :label="t(`schemaDiff.stat.${stat.change}`)"
+          :tone="stat.tone"
+          :data-testid="`schemaDiff.stat.${stat.change}`"
+        >
+          <template #icon><component :is="stat.icon" aria-hidden="true" /></template>
+        </CommonStatTile>
+      </div>
       <div
         class="text-text-3 border-line-faint flex flex-wrap items-center gap-x-3 border-b px-6 py-1.5 text-xs"
       >

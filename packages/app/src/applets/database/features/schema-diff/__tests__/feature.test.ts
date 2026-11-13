@@ -122,6 +122,14 @@ describe('Compare', () => {
     });
     expect(payloadOf(app).options.ignoreComments).toBe(true);
     expect(byTestId('schemaDiff.summary')?.textContent).toMatch(/differences/);
+    // UI-27 (board NebDiff): the counts by kind, as stat tiles.
+    const tiles = ['added', 'changed', 'removed'].map((kind) => byTestId(`schemaDiff.stat.${kind}`));
+    expect(tiles.every((tile) => tile !== null)).toBe(true);
+    const total = tiles.reduce(
+      (sum, tile) => sum + Number(tile?.querySelector('[data-slot="stat-tile-value"]')?.textContent ?? 0),
+      0,
+    );
+    expect(byTestId('schemaDiff.summary')?.textContent).toContain(String(total));
   });
 
   it('shows the empty state before the first compare, with Compare as its action', async () => {

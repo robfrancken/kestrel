@@ -18,6 +18,7 @@ export * from './common/chip';
 export * from './common/icon-tile';
 export * from './common/list-card';
 export * from './common/progress-ring';
+export * from './common/segmented';
 export * from './common/sparkline';
 export * from './common/stat-tile';
 export {
