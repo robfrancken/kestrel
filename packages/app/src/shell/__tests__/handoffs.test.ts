@@ -140,3 +140,61 @@ describe('hand-offs bound to the catalogue', () => {
     expect(build({})).not.toThrow();
   });
 });
+
+// UI design pass principle 9 (UI-19): a Project is a workspace, so a hand-off for another Project's thing switches the
+// window to that Project first, whoever ran it (a link, Search, another applet); one for the window's own Project, or
+// with the Projects lab off, just runs.
+describe('a hand-off for another Project', () => {
+  const order: string[] = [];
+  const switching = defineFeature({
+    id: 'switching',
+    commands: [
+      {
+        id: 'projects.switch',
+        title: 'labs.run',
+        palette: false,
+        run: (args) => void order.push(`switch:${String((args as { projectId: string | null }).projectId)}`),
+      },
+      {
+        id: 'labs.openThing',
+        title: 'labs.run',
+        handoff: { kinds: [{ applet: 'labs', kind: 'thing' }] },
+        run: (args) => void order.push(`run:${(args as HandoffArgs).projectId}`),
+      },
+    ],
+  });
+  const envelope = (projectId: string) => ({
+    projectId,
+    environmentKey: 'local',
+    targetId: 't1',
+    payload: {},
+  });
+  const mountSwitching = (settings: { 'labs.projects'?: boolean } = {}) =>
+    mountTestApp({
+      applets: [databaseApplet, labsApplet],
+      features: [labsFeature, switching],
+      catalogs: [labsCatalog],
+      settings,
+    });
+
+  it('switches the window to it first, then runs', async () => {
+    order.length = 0;
+    app = await mountSwitching();
+    await app.shell.featureContext.commands.execute('labs.openThing', envelope('p2'));
+    expect(order).toEqual(['switch:p2', 'run:p2']);
+  });
+
+  it('just runs for the window’s own Project, or with the Projects lab off', async () => {
+    order.length = 0;
+    app = await mountSwitching();
+    app.shell.workspace.setActiveProject({ projectId: 'p1', environmentKey: 'local' });
+    await app.shell.featureContext.commands.execute('labs.openThing', envelope('p1'));
+    expect(order).toEqual(['run:p1']);
+    app.unmount();
+
+    order.length = 0;
+    app = await mountSwitching({ 'labs.projects': false });
+    await app.shell.featureContext.commands.execute('labs.openThing', envelope('p2'));
+    expect(order).toEqual(['run:p2']);
+  });
+});
