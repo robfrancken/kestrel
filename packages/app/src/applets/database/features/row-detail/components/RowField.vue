@@ -260,7 +260,7 @@ async function save(): Promise<void> {
     shell.toasts.show({
       kind: 'error',
       title: t('rowDetail.field.saveFailed'),
-      ...(message ? { description: message } : {}),
+      ...(message ? { reason: message } : {}),
     });
   }
 }

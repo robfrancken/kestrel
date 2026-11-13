@@ -215,7 +215,7 @@ function unavailable(name: string): void {
   shell.toasts.show({
     kind: 'info',
     title: t('openAnything.unavailable'),
-    description: t('openAnything.unavailableDetail', { name }),
+    reason: t('openAnything.unavailableDetail', { name }),
   });
 }
 
@@ -289,7 +289,7 @@ async function openConnection(id: string, name: string, newWindow: boolean): Pro
     shell.toasts.show({
       kind: 'error',
       title: t('openAnything.openFailed', { name }),
-      description:
+      reason:
         error instanceof Error ? error.message : String((error as { message?: unknown }).message ?? error),
     });
   } finally {
@@ -388,7 +388,7 @@ function runAt(index: number, modified: boolean): void {
     shell.toasts.show({
       kind: 'error',
       title: t('openAnything.openFailed', { name: item.label }),
-      description: error instanceof Error ? error.message : String(error),
+      reason: error instanceof Error ? error.message : String(error),
     }),
   );
 }

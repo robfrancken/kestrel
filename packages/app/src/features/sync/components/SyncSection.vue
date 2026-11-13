@@ -42,7 +42,7 @@ const failed = (cause: unknown): void =>
   shell.toasts.show({
     kind: 'error',
     title: t('sync.failed'),
-    ...(cause instanceof Error ? { description: errorText(cause, shell.i18n) } : {}),
+    ...(cause instanceof Error ? { reason: errorText(cause, shell.i18n) } : {}),
   });
 
 /**

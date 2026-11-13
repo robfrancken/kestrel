@@ -74,7 +74,7 @@ export async function tryCore<T>(
     if (failure.code === 'PROMPT_CANCELLED' || failure.code === 'CANCELLED') return undefined;
     if (onError?.(failure) === true) return undefined;
     const ctx = deploys();
-    ctx.toasts.show({ kind: 'error', title: ctx.i18n.t(title), description: failureText(failure, ctx.i18n) });
+    ctx.toasts.show({ kind: 'error', title: ctx.i18n.t(title), reason: failureText(failure, ctx.i18n) });
     return undefined;
   }
 }

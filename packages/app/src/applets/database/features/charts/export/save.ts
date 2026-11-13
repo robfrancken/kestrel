@@ -58,7 +58,11 @@ const tooLarge = (ctx: ExportContext) =>
   ctx.toasts.show({ kind: 'error', title: ctx.i18n.t('charts.export.tooLarge') });
 
 const failed = (ctx: ExportContext, key: string, cause: unknown) =>
-  ctx.toasts.show({ kind: 'error', title: ctx.i18n.t(key), description: errorText(toSuiteError(cause), ctx.i18n) });
+  ctx.toasts.show({
+    kind: 'error',
+    title: ctx.i18n.t(key),
+    reason: errorText(toSuiteError(cause), ctx.i18n),
+  });
 
 /** Asks where to save the chart and writes it there. False when it isn't drawn, the user cancelled, or it failed. */
 export async function saveChart(

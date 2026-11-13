@@ -117,7 +117,10 @@ const lensMarks = computed<readonly LensMark[]>(() =>
   current.value ? lensMarksOf(current.value, slowMs.value) : [],
 );
 
-/** The core refused the last Write here: it needs a dry run first (the safety ladder's preview rung). */
+/**
+ * The core refused the last Write here (it needs a dry run first: the safety ladder's preview rung), or the last run
+ * here couldn't start.
+ */
 const refusal = computed(() => {
   const found = runs.refusal(props.tab.id);
   return found && sameTarget(found.target, facts.target.value) ? found : null;
@@ -218,15 +221,22 @@ function close(): void {
                     >{{ t('code.history.latest') }}</CommonButton
                   >
                 </div>
-                <CommonNotice v-if="refusal" tone="needsYou" class="shrink-0" data-testid="code.refusal">
+                <CommonNotice
+                  v-if="refusal"
+                  :tone="refusal.reason === 'failed' ? 'failed' : 'needsYou'"
+                  class="shrink-0"
+                  data-testid="code.refusal"
+                >
                   {{
-                    t(
-                      facts.laravel.value === false
-                        ? 'code.refusal.previewRequiredPlain'
-                        : 'code.refusal.previewRequired',
-                    )
+                    refusal.reason === 'failed'
+                      ? refusal.text
+                      : t(
+                          facts.laravel.value === false
+                            ? 'code.refusal.previewRequiredPlain'
+                            : 'code.refusal.previewRequired',
+                        )
                   }}
-                  <template v-if="facts.laravel.value !== false" #action>
+                  <template v-if="refusal.reason !== 'failed' && facts.laravel.value !== false" #action>
                     <CommonButton
                       variant="secondary"
                       size="sm"

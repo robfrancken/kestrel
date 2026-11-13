@@ -103,7 +103,7 @@ export async function cancelOpening(ctx: FeatureContext): Promise<void> {
     ctx.toasts.show({
       kind: 'error',
       title: ctx.i18n.t('connections.closeFailed'),
-      description: errorText(toSuiteError(error), ctx.i18n),
+      reason: errorText(toSuiteError(error), ctx.i18n),
     });
   }
 }

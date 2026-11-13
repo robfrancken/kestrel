@@ -679,7 +679,7 @@
       "runBranch": "run branch",
       "branchName": "branch name",
       "noSite": "This environment has no site",
-      "notRunning": "{name} isn’t running. Start it first."
+      "notRunning": "{name} isn’t running"
     },
     "home": {
       "none": "No site yet",

@@ -2,6 +2,7 @@ import type { Site, SiteBranch } from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { openDatabaseHandoff, runsHandoff, tinkerHandoff } from '../composables/handoffs';
+import { useSitesStore } from '../stores/sites';
 import {
   byTestId,
   click,
@@ -271,5 +272,24 @@ describe('in the app', () => {
     const open = vi.spyOn(running.shell.platform, 'openExternal').mockResolvedValue();
     await running.shell.commands.execute('sites.openSiteUrl', envelope);
     expect(open).toHaveBeenCalledWith(expect.stringMatching(/^http:\/\/shop\.localhost:\d+$/));
+  });
+
+  it('"open site" on a stopped site says so in one line, with Start as its action (UI-14)', async () => {
+    app = await mountSites();
+    const envelope = { projectId: PROJECT_IDS.shop, environmentKey: 'local', payload: {} };
+    await app.shell.featureContext.core.sites.stop({ siteId: SITE_IDS.shop });
+    const shop = () => useSitesStore().sites.find((site) => site.id === SITE_IDS.shop);
+    await until(() => shop()?.url === null);
+    const show = vi.spyOn(app.shell.toasts, 'show');
+    await app.shell.commands.execute('sites.openSiteUrl', envelope);
+    const toast = show.mock.calls[0]?.[0];
+    expect(toast).toMatchObject({
+      kind: 'info',
+      title: `${shop()?.name} isn’t running`,
+      action: { label: 'Start' },
+    });
+    expect(toast).not.toHaveProperty('reason');
+    toast?.action?.run();
+    await until(() => shop()?.url !== null);
   });
 });

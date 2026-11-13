@@ -47,7 +47,6 @@
     },
     "editor": {
       "notSet": "No editor command is set",
-      "notSetHint": "Choose how to open files in your editor in Settings → General.",
       "set": "Set editor command",
       "failed": "{file} couldn't be opened in your editor"
     }

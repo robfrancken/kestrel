@@ -31,8 +31,12 @@ const changed = (): Settings => ({
 describe('export and import, as data', () => {
   // UI clarity follow-ups from #535: the export is the whole settings object, this computer's own settings included,
   // and the import sets those aside (NON_PORTABLE_SETTINGS), with their values, for the preview to list.
-  it('exports the whole settings object; reading it back sets this computer\'s own settings aside', () => {
-    const settings = { ...changed(), 'shell.editorCommand': 'code {path}', 'privacy.logLevel': 'debug' as const };
+  it("exports the whole settings object; reading it back sets this computer's own settings aside", () => {
+    const settings = {
+      ...changed(),
+      'shell.editorCommand': 'code {path}',
+      'privacy.logLevel': 'debug' as const,
+    };
     const text = exportSettings(settings);
     const file = JSON.parse(text) as { settings: Settings };
     expect(Object.keys(file).sort()).toEqual(['format', 'settings', 'version']);
@@ -40,7 +44,11 @@ describe('export and import, as data', () => {
     const result = parseSettingsFile(text);
     if (!result.ok) throw new Error('not parsed');
     const own = new Set<string>(NON_PORTABLE_SETTINGS);
-    expect(Object.keys(result.settings).sort()).toEqual(Object.keys(settings).filter((k) => !own.has(k)).sort());
+    expect(Object.keys(result.settings).sort()).toEqual(
+      Object.keys(settings)
+        .filter((k) => !own.has(k))
+        .sort(),
+    );
     expect(result.settings['appearance.theme']).toBe('dark');
     expect(Object.keys(result.skipped).sort()).toEqual([...NON_PORTABLE_SETTINGS].sort());
     expect(result.skipped['shell.editorCommand']).toBe('code {path}');
@@ -252,7 +260,7 @@ describe('export and import, in the view', () => {
       JSON.stringify({ format: 'suite.settings', version: 1, settings: { 'code.phpBinary': '/tmp/php' } }),
     );
     expect(byTestId('settings.import.preview')).toBeNull();
-    expect(toast.mock.calls[0]?.[0].description).toContain('1 setting specific to this computer');
+    expect(toast.mock.calls[0]?.[0].reason).toContain('1 setting specific to this computer');
     expect(await app.shell.core.client.settings.get()).toEqual(before);
   });
 

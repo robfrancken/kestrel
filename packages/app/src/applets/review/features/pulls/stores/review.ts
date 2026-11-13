@@ -49,7 +49,7 @@ export const useReviewStore = defineStore('review.pulls', () => {
     const e = toSuiteError(error);
     if (e.code === 'CANCELLED' || e.code === 'PROMPT_CANCELLED') return;
     const c = context();
-    c.toasts.show({ kind: 'error', title: c.i18n.t(title), description: errorText(e, c.i18n) });
+    c.toasts.show({ kind: 'error', title: c.i18n.t(title), reason: errorText(e, c.i18n) });
   }
 
   /** Opens a page in the user's browser through main, which opens https only. */

@@ -16,7 +16,7 @@ export function connectionActions(ctx: FeatureContext) {
   const t = (key: string, params?: Record<string, unknown>): string => ctx.i18n.t(key, params);
   const refresh = (): Promise<void> => store.refresh(ctx.core);
   const failed = (title: string, error: unknown): void =>
-    ctx.toasts.show({ kind: 'error', title, description: errorText(toSuiteError(error), ctx.i18n) });
+    ctx.toasts.show({ kind: 'error', title, reason: errorText(toSuiteError(error), ctx.i18n) });
 
   /** Runs a core change; a failure becomes an error toast. */
   async function attempt(title: string, work: () => Promise<void>): Promise<void> {
@@ -147,7 +147,7 @@ export function connectionActions(ctx: FeatureContext) {
         ctx.toasts.show({
           kind: 'success',
           title: count === 1 ? t('connections.file.exportedOne') : t('connections.file.exported', { count }),
-          description: t('connections.file.noSecrets'),
+          reason: t('connections.file.noSecrets'),
         });
       });
     },
@@ -166,7 +166,7 @@ export function connectionActions(ctx: FeatureContext) {
               : t('connections.file.imported', { count: imported.length }),
           ...(skipped.length > 0
             ? {
-                description: skipped
+                reason: skipped
                   .map((s) => t('connections.file.skipped', { name: s.name, reason: s.reason }))
                   .join('\n'),
               }

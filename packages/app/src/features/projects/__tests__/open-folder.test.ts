@@ -65,21 +65,25 @@ describe('Open folder as Project', () => {
       'staging',
       'production',
     ]);
-    const toast = show.mock.calls[0]?.[0];
-    expect(toast?.title).toBe('Environments come from the project file');
-    expect(toast?.description).not.toContain('left out');
+    // One line naming them (UI-14).
+    expect(show.mock.calls.map(([toast]) => toast)).toEqual([
+      { kind: 'info', title: 'Environments come from the project file: Local, Staging, Production' },
+    ]);
   });
 
   it("says an invalid project file can't be read and stays untouched", async () => {
     app = await mountEmpty();
+    const show = vi.spyOn(app.shell.toasts, 'show');
     await openFolder(BROKEN);
-    expect((await waitFor('projects.openFolder.fileState')).textContent).toContain(
-      `${PROJECT_FILE} in this folder can't be read. It stays untouched`,
-    );
+    // The dialog's notice says it before Create, and the overview after: no toast (UI-14).
+    const notice = await waitFor('projects.openFolder.fileState');
+    expect(notice.textContent).toContain(`${PROJECT_FILE} in this folder can't be read. It stays untouched`);
+    expect(notice.closest('[data-slot="notice"]')?.getAttribute('data-tone')).toBe('needsYou');
     expect(byTestId('projects.environments.add')).toBeNull();
     await click('projects.openFolder.create');
     await until(() => byTestId('projects.openFolder') === null);
     expect(useProjectsStore().active?.project.fileState).toBe('invalid');
+    expect(show).not.toHaveBeenCalled();
   });
 
   it('holds Create and the editor back while it checks the folder', async () => {

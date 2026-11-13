@@ -33,12 +33,12 @@ async function projectRepository(
   ctx: FeatureContext,
   projectId: string | undefined,
 ): Promise<RepoRef | null> {
-  let why: { description: string } | null = null;
+  let why: { reason: string } | null = null;
   if (projectId !== undefined) {
     try {
       return (await ctx.core.review.repositories.resolve({ projectId })).repository;
     } catch (error) {
-      why = { description: toSuiteError(error).message };
+      why = { reason: toSuiteError(error).message };
     }
   }
   ctx.toasts.show({ kind: 'error', title: ctx.i18n.t('review.verb.noRepository'), ...why });

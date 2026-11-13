@@ -157,15 +157,15 @@ export function watchResults(app: TestApp, method: string): unknown[] {
   return results;
 }
 
-/** The toasts the app showed, by kind, title and description. */
-export function watchToasts(app: TestApp): { kind: string; title: string; description?: string }[] {
-  const shown: { kind: string; title: string; description?: string }[] = [];
+/** The toasts the app showed, by kind, title and reason. */
+export function watchToasts(app: TestApp): { kind: string; title: string; reason?: string }[] {
+  const shown: { kind: string; title: string; reason?: string }[] = [];
   const show = app.shell.toasts.show.bind(app.shell.toasts);
   vi.spyOn(app.shell.toasts, 'show').mockImplementation((options) => {
     shown.push({
       kind: options.kind,
       title: options.title,
-      ...(options.description === undefined ? {} : { description: options.description }),
+      ...(options.reason === undefined ? {} : { reason: options.reason }),
     });
     show(options);
   });

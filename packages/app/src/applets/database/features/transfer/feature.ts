@@ -50,7 +50,7 @@ const openDialog =
     const { context, toasts, i18n } = transferContext();
     if (!given?.connectionId && context.get('connection.id') === null) {
       const action = i18n.t(`transfer.command.${kind}`);
-      toasts.show({ kind: 'info', title: action, description: i18n.t('transfer.openFirst', { action }) });
+      toasts.show({ kind: 'info', title: i18n.t('transfer.openFirst', { action }) });
       return;
     }
     const connectionId = await openHere(given?.connectionId);

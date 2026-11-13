@@ -50,7 +50,7 @@ const failed = (title: string) => (error: unknown) =>
   shell.toasts.show({
     kind: 'error',
     title,
-    description: error instanceof Error ? errorText(error, shell.featureContext.i18n) : String(error),
+    reason: error instanceof Error ? errorText(error, shell.featureContext.i18n) : String(error),
   });
 
 const verbEntries = computed((): Entry[] => {

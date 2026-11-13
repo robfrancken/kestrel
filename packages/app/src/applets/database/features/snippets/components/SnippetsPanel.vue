@@ -200,7 +200,7 @@ async function finishImport(scope: string | null): Promise<void> {
       title: added === 1 ? t('snippets.import.doneOne') : t('snippets.import.doneMany', { count: added }),
       ...(skipped > 0
         ? {
-            description:
+            reason:
               skipped === 1
                 ? t('snippets.import.skippedOne')
                 : t('snippets.import.skippedMany', { count: skipped }),

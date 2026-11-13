@@ -34,7 +34,7 @@ import {
 // clipboard history or sync (macOS) may keep the key. Push-to-deploy reaches one Server for now. From #418's review: a
 // Project or environment switch discards the open plan and reads the status again; a plan the core refuses as changed
 // or expired offers Plan again; a workflow that changed since it was read is read again; a status that fails to load
-// offers Retry; and a severalServers refusal toasts the tab's own line. A rotate asks first at every level, naming the
+// offers Retry; and a severalServers refusal shows the tab's own line as its notice. A rotate asks first at every level, naming the
 // Server and the CI secret (UI clarity audit 32). From #533's review: Update installs over the Server's key, so it
 // replaces that key and asks the same way, and a double click on the apply button asks once.
 
@@ -394,9 +394,11 @@ describe('a plan or workflow that changed', () => {
     const statuses = watchParams(app, 'deploy.ci.status');
 
     await click('deploy.ci.workflow.write');
-    await until(() => toasts.length === 1);
-    expect(toasts[0]).toMatchObject({ kind: 'warning', title: 'The workflow changed' });
-    expect(toasts[0]?.description).toContain('nothing was written');
+    // A decision to make: the tab's notice, not a toast (UI-14).
+    await until(() => byTestId('deploy.ci.notice') !== null);
+    expect(byTestId('deploy.ci.notice')?.dataset['tone']).toBe('needsYou');
+    expect(byTestId('deploy.ci.notice')?.textContent).toContain('nothing was written');
+    expect(toasts).toEqual([]);
     await until(() => statuses.length === 1);
     expect((await client.deploy.ci.status(STAGING)).workflow.state).toBe('absent');
     // Another hash: the text the tab kept isn't the workflow's any more.
@@ -405,21 +407,14 @@ describe('a plan or workflow that changed', () => {
 });
 
 describe('severalServers', () => {
-  it('toasts the tab’s own line, which names the environment', async () => {
+  it('words the refusal with the tab’s own line, which names the environment', async () => {
     app = await mountDeploy();
-    const toasts = watchToasts(app);
     const refused = toSuiteError(
       suiteError('DEPLOY_TARGET_INVALID', 'Push-to-deploy deploys to one Server', {
         data: { reason: 'severalServers' },
       }),
     );
-    expect(ciRefusal('deploy.error.ciPlan', () => 'Fleet')(refused)).toBe(true);
-    expect(toasts).toEqual([
-      {
-        kind: 'error',
-        title: 'Couldn’t plan push-to-deploy',
-        description: expect.stringContaining('Fleet deploys to several Servers') as unknown,
-      },
-    ]);
+    expect(ciRefusal(refused, 'Fleet')).toContain('Fleet deploys to several Servers');
+    expect(ciRefusal(toSuiteError(suiteError('IO_ERROR', 'disk')), 'Fleet')).toBeNull();
   });
 });

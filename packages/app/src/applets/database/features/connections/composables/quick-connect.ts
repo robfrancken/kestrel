@@ -49,7 +49,7 @@ export async function quickConnect(ctx: FeatureContext, url?: string): Promise<v
     ctx.toasts.show({
       kind: 'error',
       title: t('connections.quick.failed'),
-      description: errorText(toSuiteError(error), ctx.i18n),
+      reason: errorText(toSuiteError(error), ctx.i18n),
     });
   }
 }

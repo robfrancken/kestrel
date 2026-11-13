@@ -49,7 +49,7 @@ export function listenForNotifications(ctx: FeatureContext): () => void {
     ctx.toasts.show({
       kind: TOAST_KIND[notification.level],
       title: notification.title,
-      ...(notification.body === '' ? {} : { description: notification.body }),
+      ...(notification.body === '' ? {} : { reason: notification.body }),
       ...(notification.link === null
         ? {}
         : {

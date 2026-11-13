@@ -62,7 +62,7 @@ async function imported(event: Event): Promise<void> {
       kind: 'info',
       title: t('settings.import.nothing'),
       ...(skipped.length > 0
-        ? { description: t('settings.import.skippedCount', { count: skipped.length }, skipped.length) }
+        ? { reason: t('settings.import.skippedCount', { count: skipped.length }, skipped.length) }
         : {}),
     });
     return;
@@ -92,7 +92,7 @@ async function apply(): Promise<void> {
   shell.toasts.show({
     kind: 'success',
     title: t('settings.import.done'),
-    description: t('settings.import.doneCount', { count: keys.length }),
+    reason: t('settings.import.doneCount', { count: keys.length }),
   });
 }
 </script>

@@ -72,7 +72,7 @@ function reporting(work: Promise<unknown>, title: string): void {
     shell.toasts.show({
       kind: 'error',
       title,
-      description:
+      reason:
         isSuiteError(error) || error instanceof Error
           ? errorText(error, shell.featureContext.i18n)
           : String(error),

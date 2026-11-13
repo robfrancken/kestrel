@@ -89,7 +89,7 @@ describe('database.inspectRowAsModel', () => {
       await inspectRowAsModel(ctx, { ...envelope, payload: { table: TABLE, key: { id: 42 } } });
       expect(execute).not.toHaveBeenCalled();
       expect(show).toHaveBeenCalledWith(
-        expect.objectContaining({ kind: 'error', description: `database.throughApp.reason.${reason}` }),
+        expect.objectContaining({ kind: 'error', reason: `database.throughApp.reason.${reason}` }),
       );
     }
   });
@@ -105,7 +105,7 @@ describe('database.inspectRowAsModel', () => {
       await inspectRowAsModel(ctx, { ...PLACE, payload: { table, key } });
       expect(execute).not.toHaveBeenCalled();
       expect(show).toHaveBeenCalledWith(
-        expect.objectContaining({ kind: 'error', description: `database.throughApp.reason.${reason}` }),
+        expect.objectContaining({ kind: 'error', reason: `database.throughApp.reason.${reason}` }),
       );
     }
   });
@@ -154,7 +154,7 @@ describe('database.fixThroughApp', () => {
       await fixThroughApp(ctx, { ...PLACE, payload: { table, where: '`id` = 1', changes } });
       expect(execute).not.toHaveBeenCalled();
       expect(show).toHaveBeenCalledWith(
-        expect.objectContaining({ kind: 'error', description: `database.throughApp.reason.${reason}` }),
+        expect.objectContaining({ kind: 'error', reason: `database.throughApp.reason.${reason}` }),
       );
     }
   });

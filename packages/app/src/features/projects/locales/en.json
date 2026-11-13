@@ -34,9 +34,7 @@
       "pathConfirm": "Choose",
       "name": "Name",
       "environmentsHint": "Used when the folder has no project file. If the folder has a project file, its environments are used and these are left out.",
-      "fromFile": "Environments come from the project file",
-      "fromFileHelp": "The folder's project file sets them: {names}.",
-      "invalidFileHelp": "Until it's fixed, the Project has one Local environment. The Project overview shows what's wrong.",
+      "fromFile": "Environments come from the project file: {names}",
       "noFileHint": "This folder has no project file, so these become the Project's environments.",
       "fileOk": "Environments come from {file} in this folder.",
       "fileInvalid": "{file} in this folder can't be read. It stays untouched: until it's fixed, the Project has one Local environment.",
@@ -81,7 +79,6 @@
     "file": {
       "save": "Write project file",
       "saveHint": "Writes the project file into the Project folder. Commit it to share it: {brand} doesn’t commit.",
-      "invalid": "The project file is invalid",
       "errorAtLine": "Line {line}: {message}"
     },
     "overview": {

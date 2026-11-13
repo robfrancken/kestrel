@@ -191,7 +191,7 @@ describe('editing a query result', () => {
       // The inserted row has no stored row: Copy says to run the query again instead of copying other values.
       expect(await copy(app, resultId, [range(3, 5)])).toMatchObject({
         text: null,
-        toast: { kind: 'error', description: 'Run the query again to copy these rows.' },
+        toast: { kind: 'error', reason: 'Run the query again to copy these rows.' },
       });
     });
   });

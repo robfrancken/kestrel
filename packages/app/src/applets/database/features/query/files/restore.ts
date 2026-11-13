@@ -4,7 +4,7 @@ import { textHash } from './text-hash';
 // Database 1.x §6.3, the restore table: a file tab coming back from a restart, after its draft loads, against what
 // `sqlFiles.read` finds on disk now (null: gone, or no longer a readable text file).
 
-export type FileBanner = 'changedOnDisk' | 'deleted' | 'saveConflict' | null;
+export type FileBanner = 'changedOnDisk' | 'deleted' | 'saveConflict' | 'readFailed' | 'saveFailed' | null;
 
 export interface RestoredFile {
   text: string;

@@ -43,7 +43,7 @@ describe('import', () => {
       expect.objectContaining({
         kind: 'success',
         title: 'Imported 5 snippets.',
-        description: '1 was skipped: its prefix is taken, or the library is full.',
+        reason: '1 was skipped: its prefix is taken, or the library is full.',
       }),
     );
   });

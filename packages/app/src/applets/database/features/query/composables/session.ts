@@ -83,7 +83,7 @@ export function switchDatabase(
     notify.toasts.show({
       kind: 'error',
       title: notify.t('query.toolbar.databaseFailed'),
-      description: errorText(toSuiteError(error), notify),
+      reason: errorText(toSuiteError(error), notify),
     });
   });
 }

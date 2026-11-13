@@ -65,7 +65,7 @@ export const useLinkSheet = defineStore('handoffs-sheet', () => {
       ctx?.toasts.show({
         kind: 'error',
         title: ctx.i18n.t('handoffs.sheet.failed'),
-        ...(error instanceof Error ? { description: errorText(error, ctx.i18n) } : {}),
+        ...(error instanceof Error ? { reason: errorText(error, ctx.i18n) } : {}),
       });
     }
   };
@@ -103,7 +103,7 @@ export const useLinkSheet = defineStore('handoffs-sheet', () => {
       ctx.toasts.show({
         kind: 'error',
         title: ctx.i18n.t('handoffs.sheet.failed'),
-        ...(error instanceof Error ? { description: errorText(error, ctx.i18n) } : {}),
+        ...(error instanceof Error ? { reason: errorText(error, ctx.i18n) } : {}),
       });
     }
   };
