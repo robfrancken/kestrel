@@ -17,7 +17,7 @@ To include what the step changed in the database, switch on **Track database cha
 
 ## See your findings
 
-The session's **Findings** list shows each one, with the step and the commit it was tested on. Open one to see what it kept: **Show the capture**, the site's records with **Open in {applet.sites}**, and the database changes with **Open in {applet.database}**. **Remove** deletes a finding from your computer; what was posted stays.
+The session's **Findings** list shows each one, with the step and the commit it was tested on. Open one to see what it kept: the address and the commit as chips, then three tiles, **Screenshot** (click it to see it), **Network log** with how many requests it kept (click it to go to them) and **Capture** from the review window (click it to replay it); then the site's records with **Open in {applet.sites}**, and the database changes with **Open in {applet.database}**. **Remove** deletes a finding from your computer; what was posted stays. A grey line at the bottom says what stays on this computer: a posted finding carries your words and counts only.
 
 ## Post a finding
 

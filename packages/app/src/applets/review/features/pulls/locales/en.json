@@ -789,11 +789,19 @@
       },
       "view": {
         "caption": "{step} · tested on {sha}",
-        "screenshot": "With the step’s screenshot",
-        "noScreenshot": "No screenshot",
+        "screenshot": "The step’s screenshot",
+        "noScreenshot": "None",
         "capture": "Show the capture",
-        "captureKept": "With the review window’s capture",
-        "noCapture": "No capture"
+        "captureKept": "From the review window",
+        "noCapture": "None",
+        "screenshotTitle": "Screenshot",
+        "openScreenshot": "Open the screenshot",
+        "networkTitle": "Network log",
+        "showRecords": "Show the requests",
+        "requests": "No requests | 1 request | {n} requests",
+        "captureTitle": "Capture",
+        "where": "Step {step} · {number}",
+        "privacy": "A posted finding carries your words and counts only: the address, requests, screenshots and rows stay on this computer."
       },
       "records": "The site’s records of the step’s requests",
       "request": {
