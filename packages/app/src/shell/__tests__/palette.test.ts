@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { calls } from './fixtures/everything';
+import { calls, fixtureFeature } from './fixtures/everything';
 import { byTestId, CONNECTION_IDS, mountTestApp, openConnection, settle, type TestApp } from './harness';
 
 // Design language D3 (§3 item 6), Review Focus 3: the command palette on the shared palette frame keeps its keyboard and
-// screen-reader model; the selection is flat (accent fill and ring), matched characters stand out, the scope pill
-// names the window's environment, and the footer shows what Enter does.
+// screen-reader model; the selection is flat (a soft grey fill, UI design pass v2), matched characters stand out, the
+// scope pill names the window's environment, and the footer shows the keys it answers.
 
 let app: TestApp | null = null;
 afterEach(() => {
@@ -49,25 +49,40 @@ describe('command palette', () => {
     expect(input.getAttribute('aria-activedescendant')).toBe(options().at(-1)?.id);
   });
 
-  it('groups commands by category, alphabetically for an empty query, each group named', async () => {
-    app = await mountTestApp();
+  // UI design pass v2, board ShellPalette: the applets' commands are one group, Actions, with their category on the
+  // right; the shell's own keep their groups, alphabetically after it.
+  it('puts the applets’ commands under Actions first, then the shell’s groups alphabetically, each named', async () => {
+    app = await mountTestApp({ features: [{ feature: fixtureFeature, applet: 'database' }] });
     await open(app);
     const groups = [
       ...document.querySelectorAll<HTMLElement>('[data-testid="shell.palette.list"] [role="group"]'),
     ];
     const labels = groups.map((g) => g.getAttribute('aria-label') ?? '');
-    expect(labels.length).toBeGreaterThan(1);
-    expect(labels).toEqual([...labels].sort((a, b) => a.localeCompare(b)));
+    expect(labels[0]).toBe('Actions');
+    const rest = labels.slice(1);
+    expect(rest.length).toBeGreaterThan(0);
+    expect(rest).toEqual([...rest].sort((a, b) => a.localeCompare(b)));
     for (const group of groups) expect(group.textContent).toContain(group.getAttribute('aria-label'));
+    const actions = groups[0]?.querySelectorAll('[role="option"]') ?? [];
+    for (const option of actions)
+      expect(option.querySelector<HTMLElement>('[data-testid="shared.palette.icon"]')?.style.color).toContain(
+        '--applet-',
+      );
   });
 
-  it('draws the highlighted item flat: the accent fill and its ring', async () => {
+  it('draws the highlighted item flat on a soft grey fill', async () => {
     app = await mountTestApp();
     await open(app);
     const [first, second] = options();
-    expect(first?.className).toContain('bg-accent-soft');
-    expect(first?.className).toContain('shadow-[inset_0_0_0_1px_var(--accent-ring)]');
-    expect(second?.className).not.toContain('bg-accent-soft');
+    expect(first?.className).toContain('bg-neutral-soft');
+    expect(second?.className).not.toContain('bg-neutral-soft');
+  });
+
+  it('reads a leading ">" as asking for commands only', async () => {
+    app = await mountTestApp();
+    await open(app, '> hello');
+    expect(byTestId('shell.palette.item.fixture.hello')).not.toBeNull();
+    expect(byTestId('shell.palette.empty')).toBeNull();
   });
 
   it('draws an icon in every tile, a generic one for a command without its own', async () => {
@@ -98,10 +113,13 @@ describe('command palette', () => {
     ).not.toBeNull();
   });
 
-  it('shows Run in the footer for a highlighted command, and no hint with nothing to run', async () => {
+  // UI design pass v2, board ShellPalette: keycaps for move, open and ">" commands only.
+  it('shows move, open and commands only in the footer, and no open with nothing to run', async () => {
     app = await mountTestApp();
     const input = await open(app);
-    expect(byTestId('shell.palette.hint.run')?.textContent).toContain('Run');
+    expect(byTestId('shell.palette.hint.move')?.textContent).toContain('move');
+    expect(byTestId('shell.palette.hint.run')?.textContent).toContain('open');
+    expect(byTestId('shell.palette.hint.commands')?.textContent).toContain('commands only');
     input.value = 'zzzzzzzz';
     input.dispatchEvent(new Event('input'));
     await settle();

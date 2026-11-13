@@ -3,7 +3,10 @@ import type { InjectionKey } from 'vue';
 
 // The palette frame (design-language design §3 item 6): the command palette and Open Anything draw through it.
 
-/** A footer keycap and what it does to the highlighted item: '↵' Run, '⌘↵' New tab, 'Tab' Actions, '>' Commands. */
+/**
+ * Footer keycaps and what they do: '↵' Open, '⌘↵' New tab, 'Tab' Actions. Space-separated keys ('↑ ↓') draw one keycap
+ * each.
+ */
 export interface PaletteHint {
   keys: string;
   label: string;

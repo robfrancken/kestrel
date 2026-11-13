@@ -68,13 +68,18 @@
       "emptyHere": "No command you can run here matches.",
       "onlyIn": "Only in {applet}",
       "off": "Not available right now",
-      "verbs": "Verbs",
       "scope": "{project} · {environment}",
       "hint": {
-        "run": "Run"
+        "move": "move",
+        "run": "open",
+        "commands": "commands only"
       },
       "linkStep": "Link a {kind} to {project} · {environment}…",
-      "argument": "{phrase} ‹{placeholder}›"
+      "argument": "{phrase} ‹{placeholder}›",
+      "group": {
+        "actions": "Actions"
+      },
+      "esc": "esc"
     },
     "tabs": {
       "label": "Open tabs",
