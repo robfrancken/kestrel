@@ -261,10 +261,10 @@ describe('toolbar', () => {
     for (const id of ['refresh', 'filters', 'columns', 'addRow', 'duplicate', 'delete'])
       expect(byTestId(`tableBrowser.toolbar.${id}`), id).not.toBeNull();
     expect(byTestId('tableBrowser.toolbar.pending')).toBeNull();
-    // UI-4b: Structure and the contributions sit in the header's ··· menu.
+    // UI-15: Structure is the header's Data / Structure switch; the contributions sit in its ··· menu (UI-4b).
+    expect(byTestId('tableBrowser.header.view.structure')).not.toBeNull();
     await click('tableBrowser.header.more');
-    await waitFor('tableBrowser.toolbar.structure');
-    expect(byTestId('tableBrowser.toolbar.contribution.transfer.export')).not.toBeNull();
+    await waitFor('tableBrowser.toolbar.contribution.transfer.export');
   });
 
   // #79: the contributions see the applied filters and sort, as plain data that can cross the message port.
@@ -296,7 +296,7 @@ describe('toolbar', () => {
     app = await mountTable();
     await openTable(app, sqliteRef('orders'));
     expect(byTestId('tableBrowser.header.more')).toBeNull();
-    expect(byTestId('tableBrowser.toolbar.structure')).toBeNull();
+    expect(byTestId('tableBrowser.header.view')).toBeNull();
   });
 
   it('refreshes the page', async () => {

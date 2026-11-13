@@ -16,6 +16,7 @@ import {
   openStructure,
   settle,
   showSection,
+  waitFor,
   waitForEditorText,
   type TestApp,
 } from './helpers';
@@ -31,7 +32,11 @@ afterEach(() => {
   app = null;
 });
 
-const text = (id: string): string => byTestId(id)?.textContent ?? '';
+const text = (id: string): string => byTestId(id)?.textContent?.trim() ?? '';
+const click = async (id: string): Promise<void> => {
+  (await waitFor(id)).click();
+  await settle();
+};
 /** What an element shows: its text plus the values of the form fields inside it. */
 const shown = (id: string): string => {
   const element = byTestId(id);
@@ -73,7 +78,9 @@ describe('structure tab', () => {
         await openStructure(app, ref);
         expect(byTestId('structure.loaded')?.getAttribute('data-ref')).toBe(ref.name);
 
-        const columns = await showSection('columns');
+        const relation = ref.kind === 'table';
+        // UI-15: a table opens its editor (openStructure); a view shows the overview, read-only.
+        const columns = relation ? await showSection('columns') : await waitFor('structure.overview.columns');
         for (const column of structure.columns) {
           const row = byTestId(`structure.column.${column.name}`);
           expect(row, `${ref.name}.${column.name}`).not.toBeNull();
@@ -83,7 +90,6 @@ describe('structure tab', () => {
           structure.columns.length,
         );
 
-        const relation = ref.kind === 'table';
         expect(byTestId('structure.section.indexes') !== null).toBe(relation);
         expect(byTestId('structure.section.foreignKeys') !== null).toBe(relation);
         expect(byTestId('structure.section.constraints') !== null).toBe(relation);
@@ -113,7 +119,8 @@ describe('structure tab', () => {
           }
         }
 
-        await showSection('info');
+        if (relation) await showSection('info');
+        else await click('structure.overview.more.toggle');
         for (const [key, value] of Object.entries(structure.info)) {
           expect(text(`structure.info.${key}`)).toContain(value);
         }
@@ -125,17 +132,44 @@ describe('structure tab', () => {
     }, 400_000);
   }
 
-  it('shows views read-only, with Columns, DDL and Info only', async () => {
+  it('shows views read-only: the columns, with the definition and details under More', async () => {
     app = await mountStructure(CONNECTION_IDS.prodEu);
     await openStructure(app, await findRef(app, CONNECTION_IDS.prodEu, 'active_products'));
-    expect(byTestId('structure.section.columns')).not.toBeNull();
-    expect(byTestId('structure.section.ddl')).not.toBeNull();
-    expect(byTestId('structure.section.info')).not.toBeNull();
-    expect(byTestId('structure.section.indexes')).toBeNull();
-    const columns = await showSection('columns');
-    expect(columns.querySelector('input, select, textarea, button[data-testid*="drop"]')).toBeNull();
+    expect(byTestId('structure.edit')).toBeNull();
+    expect(byTestId('structure.section.columns')).toBeNull();
+    expect(byTestId('structure.overview.indexes')).toBeNull();
+    const overview = await waitFor('structure.overview');
+    expect(overview.querySelector('input, select, textarea, button[data-testid*="drop"]')).toBeNull();
     expect(byTestId('structure.toolbar.review')).toBeNull();
-    expect(byTestId('structure.columns.add')).toBeNull();
+    expect(byTestId('structure.header.view')).toBeNull();
+    await click('structure.overview.more.toggle');
+    await waitFor('structure.ddl');
+    await waitFor('structure.info');
+  });
+
+  it('reads a table in words, and opens the editor from Change the structure…', async () => {
+    app = await mountStructure(CONNECTION_IDS.prodEu);
+    const ref = await findRef(app, CONNECTION_IDS.prodEu, 'orders');
+    const structure = await app.shell.featureContext.core.schema.table({ ref });
+    await openStructure(app, ref, { overview: true });
+    expect(text('structure.header.title')).toBe('orders');
+    expect(text('structure.header.status')).toBe(
+      `${structure.columns.length} columns · ${structure.indexes.length} indexes`,
+    );
+    expect(byTestId('structure.header.view.structure')?.getAttribute('data-state')).toBe('on');
+    const key = structure.columns.find((c) => c.isPrimaryKey);
+    if (key) expect(text(`structure.column.${key.name}`)).toContain(`${key.dataType} · primary key`);
+    const fk = structure.foreignKeys.find((f) => f.columns.length === 1);
+    if (fk)
+      expect(text(`structure.column.${fk.columns[0]}`)).toContain(
+        `→ ${fk.referencedTable}.${fk.referencedColumns[0]}`,
+      );
+    for (const from of structure.referencedBy) expect(text('structure.overview.referencedBy')).toContain(from.table);
+    expect(byTestId('structure.section.columns')).toBeNull();
+    await click('structure.edit');
+    await waitFor('structure.section.columns');
+    await click('structure.toolbar.done');
+    await waitFor('structure.overview');
   });
 
   it('shows the DDL in a read-only SQL editor', async () => {

@@ -6,21 +6,21 @@ See how a table is built, and change it with forms instead of writing `ALTER TAB
 
 ## View a table's structure
 
-Right-click a table in the sidebar and choose **Open structure**, or click **Open table structure** at the right of a table tab's toolbar. The structure tab has a tab for each part of the table:
+Right-click a table in the sidebar and choose **Open structure**, or pick **Structure** in the **Data / Structure** switch at the top of a table tab. The page reads like a description of the table:
 
-- **Columns:** name, type, whether it can be NULL, default, auto increment, comment and collation, with a key for the primary key. Generated and identity columns are marked.
-- **Indexes:** columns, whether it's unique, method and condition.
-- **Foreign keys:** the columns, the table and columns they reference, and what happens on update and delete. **Referenced by** lists the foreign keys in other tables that point here.
-- **Constraints:** check constraints and unique constraints.
-- **Triggers:** timing, events and definition.
-- **DDL:** the `CREATE` statement for the table.
-- **Info:** the table's comment and details such as owner, storage engine, collation, size and estimated rows, depending on the database.
+- **Columns:** each column's name, its type (with **primary key**, or the column it points at, such as `bigint → customers.id`), whether it can be empty, and its default. A counter's default reads **next number**.
+- **Indexes:** each index's name and columns, and whether it's unique.
+- **Referenced by:** the columns in other tables that point here, in one sentence.
 
-Views and materialized views show their columns, DDL and info, read-only.
+Checks and unique rules, triggers, the `CREATE` statement and details such as owner, storage engine, collation and size fold under **More**. The **···** menu has **Copy CREATE TABLE** and **Show in the ER diagram**.
+
+Views and materialized views show their columns, with the definition and details under **More**, read-only.
+
+<DocsScreenshot name="structure-overview" alt="The structure of customers on prod-eu: its columns with their types, whether they can be empty and their defaults, then its indexes and the tables that point to it" caption="A table's structure" />
 
 ## Change a table
 
-Edit the table in place. Each change is staged and marked **Added**, **Changed** or **Dropped**, and nothing happens in the database until you apply it.
+Click **Change the structure…** to edit the table. The editor has a tab for each part: **Columns**, **Indexes**, **Foreign keys**, **Constraints**, **Triggers**, **DDL** and **Info**. Each change is staged and marked **Added**, **Changed** or **Dropped**, and nothing happens in the database until you apply it.
 
 - **Columns:** add with **Add column**, rename, change the type, NULL, default, comment or collation, and drop. On MySQL and MariaDB you can also choose where a new column goes, by dragging it or with its arrows.
 - **Indexes, foreign keys, checks and unique constraints:** add and drop. To change one, drop it and add it again.
@@ -29,9 +29,9 @@ Edit the table in place. Each change is staged and marked **Added**, **Changed**
 
 The type picker lists the database's built-in types and your own types, such as enums, with fields for length, precision and scale where they apply. A default is **No default**, **NULL**, a **Value** or an **Expression**.
 
-The **Pending changes** list at the bottom shows everything you've staged. Undo a single change there, or click **Discard all changes to this table**, which asks first and can't be undone.
+The **Pending changes** list at the bottom shows everything you've staged. Undo a single change there, or click **Undo changes** at the top, which asks first and can't be undone. With nothing staged, **Done** goes back to the overview.
 
-<DocsScreenshot name="structure" alt="The structure of customers on prod-eu, Columns tab: phone renamed to mobile and marked Changed, preferences marked Dropped, a new column nickname of type text marked Added, Discard all changes to this table and Review 3 changes in the toolbar, and three pending changes listed at the bottom" caption="The structure tab" />
+<DocsScreenshot name="structure" alt="The structure of customers on prod-eu, Columns tab: phone renamed to mobile and marked Changed, preferences marked Dropped, a new column nickname of type text marked Added, Undo changes and Review 3 changes in the header, and three pending changes listed at the bottom" caption="The structure tab" />
 
 ### Review and apply
 

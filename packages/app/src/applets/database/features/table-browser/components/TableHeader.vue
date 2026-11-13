@@ -4,6 +4,7 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ShortcutHint from '#app/shared/components/ShortcutHint.vue';
+import TableViewSwitch from '#app/shared/components/TableViewSwitch.vue';
 import type { FixAction } from '#app/shared/through-app';
 import { useConnectionsStore } from '#app/shell/stores/connections';
 import { useShellInternal } from '#app/shell/use-shell';
@@ -13,7 +14,8 @@ import { plain } from '../types';
 
 // The table's page header (UI-4b, board NebTable): its name; one line of status in words, the rows in the database
 // and the changes that aren't saved yet; "Review N changes" as the main button, with "Undo changes" beside it, once
-// there are changes. Structure, "Fix this through the app" and every feature's `tableToolbar` items (Export… from
+// there are changes. UI-15 (boards NebStructure, NebRowDetail): the Data / Structure switch sits before them while
+// the structure feature is there. "Fix this through the app" and every feature's `tableToolbar` items (Export… from
 // 2.5) sit in the ··· menu.
 const props = defineProps<{
   controller: TableTabController;
@@ -65,7 +67,7 @@ const contributions = computed(() => {
       return { command: m.command, label: i18n.te(key) ? t(key) : key, args: m.args?.(context) };
     });
 });
-const hasMenu = computed(() => hasStructure.value || props.fix !== null || contributions.value.length > 0);
+const hasMenu = computed(() => props.fix !== null || contributions.value.length > 0);
 
 function run(command: string, args: unknown): void {
   void shell.commands.run(command, args, 'menu').catch(() => undefined);
@@ -92,11 +94,13 @@ function run(command: string, args: unknown): void {
         </template>
       </CommonStatusLine>
     </template>
-    <template v-if="pending > 0" #actions>
-      <CommonButton variant="secondary" data-testid="tableBrowser.toolbar.discard" @click="emit('discard')">
+    <template v-if="pending > 0 || hasStructure" #actions>
+      <TableViewSwitch v-if="hasStructure" current="data" :table-ref="ref" test-id-prefix="tableBrowser.header" />
+      <CommonButton
+        v-if="pending > 0" variant="secondary" data-testid="tableBrowser.toolbar.discard" @click="emit('discard')">
         {{ t('tableBrowser.header.undo') }}
       </CommonButton>
-      <CommonButton data-testid="tableBrowser.toolbar.review" @click="emit('review')">
+      <CommonButton v-if="pending > 0" data-testid="tableBrowser.toolbar.review" @click="emit('review')">
         {{ t('tableBrowser.toolbar.review', { count: formatCount(pending) }, pending) }}
         <ShortcutHint command-id="tableBrowser.commit" class="ml-1" aria-hidden="true" />
       </CommonButton>
@@ -120,14 +124,6 @@ function run(command: string, args: unknown): void {
       >
         {{ item.label }}
         <ShortcutHint :command-id="item.command" class="ml-auto" aria-hidden="true" />
-      </CommonDropdownMenuItem>
-      <CommonDropdownMenuItem
-        v-if="hasStructure"
-        data-testid="tableBrowser.toolbar.structure"
-        @select="run('structure.open', { ref })"
-      >
-        {{ t('tableBrowser.toolbar.structure') }}
-        <ShortcutHint command-id="structure.open" class="ml-auto" aria-hidden="true" />
       </CommonDropdownMenuItem>
     </template>
   </CommonPageHeader>
