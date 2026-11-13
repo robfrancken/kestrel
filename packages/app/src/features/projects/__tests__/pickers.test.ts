@@ -73,6 +73,12 @@ describe('pickers', () => {
     expect(byTestId('projects.picker.menu')).toBeNull();
     await until(() => (byTestId('projects.environment.production.protection')?.textContent ?? '') !== '');
     expect(byTestId('projects.environment.edit')).not.toBeNull();
+    // v2 (board ShellEnv): a heading naming the Project; each row a tinted tile and its protection as a badge.
+    expect(byTestId('projects.environment.heading')?.textContent?.trim()).toMatch(/^Environments of /);
+    expect(
+      byTestId('projects.environment.production')?.querySelector('[data-slot="icon-tile"]'),
+    ).not.toBeNull();
+    expect(byTestId('projects.environment.production.protection')?.getAttribute('title')).not.toBe('');
     await click('projects.environment.production');
     await until(() => accent() === 'var(--env-production)');
     expect(app.shell.workspace.activeProject).toEqual({

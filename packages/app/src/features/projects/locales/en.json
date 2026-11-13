@@ -22,7 +22,8 @@
       "projects": "Projects",
       "environments": "Environments",
       "projectLabel": "Project: {name}",
-      "environmentLabel": "Environment: {environment} ({tag})"
+      "environmentLabel": "Environment: {environment} ({tag})",
+      "environmentsOf": "Environments of {project}"
     },
     "toast": {
       "restoreMissing": "The Project this window had open is gone, so it shows No Project.",

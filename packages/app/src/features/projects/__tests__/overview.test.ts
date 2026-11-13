@@ -281,7 +281,7 @@ describe('the Projects page', () => {
     expect(byTestId('projects.overview.editEnvironments')).toBeNull();
     const primaries = [...(byTestId('projects.overview.detail')?.querySelectorAll(PRIMARY_BUTTON) ?? [])];
     expect(primaries.map((b) => b.getAttribute('data-testid'))).toEqual(['projects.environments.save']);
-    expect(byTestId('projects.environments.cancel')?.getAttribute('data-variant')).toBe('outline');
+    expect(byTestId('projects.environments.cancel')?.getAttribute('data-variant')).toBe('secondary');
   });
 
   it('asks before deleting a Project, saying what it deletes, and keeps it on Cancel', async () => {
