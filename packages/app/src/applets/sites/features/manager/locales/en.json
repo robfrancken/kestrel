@@ -1157,6 +1157,12 @@
       "why": {
         "loading": "Wait while {brand} looks for the ways to share.",
         "starting": "The share is starting."
+      },
+      "kindHelp": {
+        "lan": "Phones and colleagues on the same Wi-Fi",
+        "cloudflare": "A temporary link on the internet, through Cloudflare",
+        "ngrok": "A link on the internet through your ngrok account",
+        "expose": "A link on the internet through your Expose account"
       }
     },
     "requests": {
