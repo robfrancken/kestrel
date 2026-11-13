@@ -24,10 +24,7 @@
     "replaced": "{database} is replaced: everything in it now goes, and only these tables come back.",
     "masking": {
       "title": "Masked columns",
-      "table": "Table",
-      "column": "Column",
       "fn": "Masked as",
-      "reason": "Why",
       "noneFound": "No column of these tables needed masking."
     },
     "fn": {
@@ -48,8 +45,8 @@
       "secret": "A secret, always masked"
     },
     "checkByHand": {
-      "title": "Check by hand",
-      "description": "Text and JSON columns of masked tables that no rule names: free text can hold personal data."
+      "description": "Text and JSON columns of masked tables that no rule names: free text can hold personal data.",
+      "badge": "Check by hand: {column}"
     },
     "limits": "Masking doesn’t cover data in JSON or free-text columns no rule names, binary columns, or tables left out of the clone. Postgres clones copy only the tables: their enums, domains, extension types such as citext, trigger functions and other schemas aren’t copied, so a table that needs them fails to clone and nothing is replaced. MySQL and MariaDB clones copy no triggers. It is a development convenience, not anonymisation for compliance.",
     "steps": "Steps ({count})",
