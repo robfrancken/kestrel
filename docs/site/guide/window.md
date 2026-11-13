@@ -2,13 +2,13 @@
 
 Every applet shares one window. The title bar runs across the top and the sidebar down the left, to the bottom of the window. The applet you're in fills a white panel to the right of the sidebar, with the status bar along its bottom.
 
-<DocsScreenshot name="window" alt="The window on a production connection: the sidebar with shop · Production, Home and the applets by name, the title bar with a breadcrumb, the object tree, a table tab and the status bar with a red PRODUCTION badge" caption="The window" />
+<DocsScreenshot name="window" alt="The window on a production connection: the sidebar with shop · Production, Home and the applets by what they do, the title bar with a breadcrumb, the object tree, a table tab and the status bar with a red PRODUCTION badge" caption="The window" />
 
 ## The title bar
 
 **The breadcrumb**, in the middle, says where you are. In {applet.database} it reads the applet, then the open connection, then the active tab, such as **{applet.database} / prod-eu / orders**. On Home it shows {brand}'s name, and on a page such as Settings, the page's name. In a narrow window each part shortens before anything else does; point at it to see the whole path.
 
-On a **staging** or **production** environment, a thin line in the environment's colour runs along the top of the window, so you can't miss where you are. Production is always red. On staging, a connection's own colour, when it has one, takes the place of the environment's. Local, development and testing environments get no line. When the colour comes from an open connection, the title bar also shows its pill, such as **shop-prod · Production**, in every applet and on Home, so the line always says why; point at it to read that a connection in that environment is open.
+On a **staging** or **production** environment, a thin line in the environment's colour runs along the top of the window, so you can't miss where you are. On **production** the whole title bar is red as well, and its text stays readable on it. Production is always red. On staging, a connection's own colour, when it has one, takes the place of the environment's. Local, development and testing environments get no line. When the colour comes from an open connection, the title bar also shows its pill, such as **shop-prod · Production**, in every applet and on Home, so the colour always says why; point at it to read that a connection in that environment is open.
 
 On macOS, drag the title bar to move the window; its empty space is the window's handle. On Windows and Linux it sits under the system's own title bar.
 
@@ -16,20 +16,20 @@ On macOS, drag the title bar to move the window; its empty space is the window's
 
 The column on the left switches between the parts of {brand}. From top to bottom:
 
-| Line                                               | What it does                                                                                                                               | Shortcut                               |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------- |
-| The Project switcher, such as **shop · Local**     | Shows the window's Project and environment, and changes them. [Projects and environments](./projects.md#the-project-switcher) explains it. | <kbd>⌥⌘P</kbd> / <kbd>Ctrl+Alt+P</kbd> |
-| **Home**                                           | Goes to [Home](./home.md)                                                                                                                  | <kbd>⌥⌘0</kbd> / <kbd>Ctrl+Alt+0</kbd> |
-| **{applet.database}** {applet.database.descriptor} | The [{applet.database.title}](../database/index.md) applet                                                                                 | <kbd>⌥⌘1</kbd> / <kbd>Ctrl+Alt+1</kbd> |
-| **{applet.code}** {applet.code.descriptor}         | The [{applet.code.title}](../code/index.md) applet                                                                                         | <kbd>⌥⌘2</kbd> / <kbd>Ctrl+Alt+2</kbd> |
-| **{applet.sites}** {applet.sites.descriptor}       | The [{applet.sites.title}](../sites/index.md) applet                                                                                       | <kbd>⌥⌘3</kbd> / <kbd>Ctrl+Alt+3</kbd> |
-| **{applet.review}** {applet.review.descriptor}     | The [{applet.review.title}](../review/index.md) applet                                                                                     | <kbd>⌥⌘4</kbd> / <kbd>Ctrl+Alt+4</kbd> |
-| **{applet.deploy}** {applet.deploy.descriptor}     | The [{applet.deploy.title}](../deploy/index.md) applet                                                                                     | <kbd>⌥⌘5</kbd> / <kbd>Ctrl+Alt+5</kbd> |
-| **Search**, at the bottom                          | Opens the [command palette](./command-palette.md)                                                                                          | <kbd>⌘K</kbd> / <kbd>Ctrl+K</kbd>      |
-| **Notifications**                                  | Lists your [notifications](#notifications), with the number you haven't read                                                               |                                        |
-| **Settings**                                       | Opens [Settings](./settings.md)                                                                                                            | <kbd>⌘,</kbd> / <kbd>Ctrl+,</kbd>      |
+| Line                                           | What it does                                                                                                                               | Shortcut                               |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------- |
+| The Project switcher, such as **shop · Local** | Shows the window's Project and environment, and changes them. [Projects and environments](./projects.md#the-project-switcher) explains it. | <kbd>⌥⌘P</kbd> / <kbd>Ctrl+Alt+P</kbd> |
+| **Home**                                       | Goes to [Home](./home.md)                                                                                                                  | <kbd>⌥⌘0</kbd> / <kbd>Ctrl+Alt+0</kbd> |
+| **{applet.database.descriptor}**               | The [{applet.database.title}](../database/index.md) applet                                                                                 | <kbd>⌥⌘1</kbd> / <kbd>Ctrl+Alt+1</kbd> |
+| **{applet.code.descriptor}**                   | The [{applet.code.title}](../code/index.md) applet                                                                                         | <kbd>⌥⌘2</kbd> / <kbd>Ctrl+Alt+2</kbd> |
+| **{applet.sites.descriptor}**                  | The [{applet.sites.title}](../sites/index.md) applet                                                                                       | <kbd>⌥⌘3</kbd> / <kbd>Ctrl+Alt+3</kbd> |
+| **{applet.review.descriptor}**                 | The [{applet.review.title}](../review/index.md) applet                                                                                     | <kbd>⌥⌘4</kbd> / <kbd>Ctrl+Alt+4</kbd> |
+| **{applet.deploy.descriptor}**                 | The [{applet.deploy.title}](../deploy/index.md) applet                                                                                     | <kbd>⌥⌘5</kbd> / <kbd>Ctrl+Alt+5</kbd> |
+| **Search**, at the bottom                      | Opens the [command palette](./command-palette.md)                                                                                          | <kbd>⌘K</kbd> / <kbd>Ctrl+K</kbd>      |
+| **Notifications**                              | Lists your [notifications](#notifications), with the number you haven't read                                                               |                                        |
+| **Settings**                                   | Opens [Settings](./settings.md)                                                                                                            | <kbd>⌘,</kbd> / <kbd>Ctrl+,</kbd>      |
 
-The line you're on has a grey fill. Each applet keeps its state while you're away from it, so switching back finds everything as you left it. The applets are also in the command palette, under **Go to**. In a window narrower than about 900 pixels the sidebar shows icons only; point at one to see its name.
+Each applet's line says what it does; its name, such as {applet.database}, shows in the title bar and at the top of the applet. The line you're on has a grey fill. Each applet keeps its state while you're away from it, so switching back finds everything as you left it. The applets are also in the command palette, under **Go to**. In a window narrower than about 900 pixels the sidebar shows icons only; point at one to see its words.
 
 ## Tabs
 

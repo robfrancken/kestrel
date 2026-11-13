@@ -99,7 +99,7 @@ On a SQLite connection, {brand} refuses `ATTACH` and `VACUUM INTO` at every safe
 {brand} makes the connection you're working on hard to miss:
 
 - **The environment badge** in the status bar shows the environment. On staging and production it is outlined in the environment's colour, with a ringed dot; on production it is always red and reads **PRODUCTION**. On the other environments its dot takes the connection's colour, if you picked one.
-- **The top line.** On staging and production a solid line in the environment's colour runs along the top of the window. Production is always red; a staging connection's own colour, if you picked one, takes the environment's place.
+- **The top line and the title bar.** On staging and production a solid line in the environment's colour runs along the top of the window, and on production the whole title bar is red too. Production is always red; a staging connection's own colour, if you picked one, takes the environment's place.
 - **The window title** names the connection, then "— production" on a production connection and "(read-only)" when safe mode is read-only.
 
 ## Every change shows its SQL first
